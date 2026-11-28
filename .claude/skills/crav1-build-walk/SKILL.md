@@ -13,11 +13,11 @@ color: blue
 
 # Build walk
 
-The user wants one guided walk of one work branch, from the tasks on that branch through verify, commit, the pull request, merging the base into the branch, merging that pull request, the tick, and the next task. It is in the Build lane. It is not a starter option.
+The user wants one guided walk of one work branch, from its tasks through verify, commit, the pull request, the merge, the tick, and the next task. It is in the Build lane. It is not a starter option.
 
 Command: `/crav1-build-walk`. A slug, then a `T#` or a branch, may follow. `orders-capacity` is a slice. `T3` is one task. `feat/orders-cicd` builds every open task on that branch in task order, in one run that stops only for a real stop and always before the merge (1.155.0).
 
-It does not replace the skills it opens. It does not push, open a pull request, merge, or run a live change until this run's `yes`. It never rebases.
+It does not replace the skills it opens. It does not push, open a pull request, merge, or run a live change until this run's `yes`. It never rebases. Kit 2.0 merges never use squash. Both merges use a merge commit.
 
 Before it reads the spec folder, it fetches the specs repo (1.151.0). The rule is [references/sync.md](references/sync.md). When it starts on a branch, it writes an `In progress:` line in `docs/specs/<slug>/claims.md` and, after yes, commits and pushes only that file. The rule is [references/claims.md](references/claims.md). When the walk ends, or the user stops, it commits the files it wrote and pushes the specs repo after one yes.
 

@@ -21,7 +21,7 @@ Name the branch instead of a task:
 /crav1-build-walk orders-capacity feat/orders-cicd
 ```
 
-The walk lists the open tasks on that branch in task order, shows the first thing that would stop it, and asks one `yes`. That yes writes one claim line that names every open task on the branch, such as `In progress: feat/orders-cicd, T2, T3, T5, person A, since 2026-11-14T09:00:00+01:00`, and covers every commit and push in the run. Then, for each task, it fetches and merges origin in when behind (never a rebase), builds the task, runs its tests, commits it, records it, and pushes, with one line such as `T2 done, tests green, starting T3`. Every few tasks that line adds a soft hint to continue in a fresh session. It is never a stop.
+The walk lists the open tasks on that branch in task order, shows the first thing that would stop it, and asks one `yes`. That yes writes one claim line that names every open task on the branch, such as `In progress: feat/orders-cicd, T2, T3, T5, person A, since 2026-11-14T09:00:00+01:00`, and covers every commit and push in the run. Then, for each task, it fetches and merges origin in when behind (never a rebase), builds the task, runs its tests, commits it, records it, and pushes, with one line such as `T2 done, tests green, starting T3`. Kit 2.0 merges never use squash. That merge-in is a merge commit, and the pull request merge is a merge commit. Every few tasks that line adds a soft hint to continue in a fresh session. It is never a stop.
 
 It stops only for:
 

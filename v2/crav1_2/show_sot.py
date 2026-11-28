@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from crav1_2.errors import EngineError
 from crav1_2.fold import fold_events
 from crav1_2.repo import read_events, require_init
-from crav1_2.schema import HYPHEN_WORD
 from crav1_2.views import view_files
+
+_ABOUT = re.compile(r"^about-([A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)$", re.IGNORECASE)
 
 _WORDS = "Words: none, facts, decisions, assumptions, about-<topic>."
 
@@ -42,9 +44,21 @@ def _words(words: list[str]) -> tuple[str, str | None]:
     word = words[0]
     if word in {"facts", "decisions", "assumptions"}:
         return word, None
-    if word.startswith("about-") and word != "about" and HYPHEN_WORD.fullmatch(word):
-        return "about", word[len("about-") :]
+    topic = _about_topic(word)
+    if topic:
+        return "about", topic
     raise EngineError("Refused: unknown word. " + _WORDS)
+
+
+def _about_topic(word: str) -> str | None:
+    """The topic after about-, keeping the case the user typed."""
+    match = _ABOUT.fullmatch(word)
+    if not match:
+        return None
+    topic = match.group(1)
+    if topic.casefold() == "about" and "-" not in topic:
+        return None
+    return topic
 
 
 def _mentions(text: str, topic: str) -> bool:
@@ -76,12 +90,63 @@ def _about(state: dict, topic: str) -> str:
         if _mentions(row.get("text") or "", topic):
             hits.append(f"- {row['assumption']}")
     body = "\n".join(hits) if hits else "(none)"
-    return f"# About {topic}\n\n{body}\n"
+    return f"# About {_header_topic(topic, state)}\n\n{body}\n"
+
+
+def _header_topic(topic: str, state: dict) -> str:
+    """Show the topic without lowercasing an acronym the notes already use."""
+    forms: dict[str, set[str]] = {}
+    chunks = []
+    for note in state["notes"].values():
+        chunks.append(str(note.get("title") or ""))
+        for passage in note.get("passage_list") or []:
+            chunks.append(str(passage.get("quote") or ""))
+        for block in note.get("know") or []:
+            chunks.append(str(block.get("heading") or ""))
+            chunks.append(str(block.get("body") or ""))
+    for token in re.findall(r"[A-Za-z0-9]+", " ".join(chunks)):
+        forms.setdefault(token.casefold(), set()).add(token)
+    parts = []
+    for part in topic.split("-"):
+        if len(part) >= 2 and part.isalpha() and part.isupper():
+            parts.append(part)
+            continue
+        acronym = next(
+            (
+                form
+                for form in sorted(forms.get(part.casefold(), ()))
+                if len(form) >= 2 and form.isalpha() and form.isupper()
+            ),
+            None,
+        )
+        parts.append(acronym or part)
+    return " ".join(parts)
 
 
 def _broken(repo: Path, state: dict) -> list[str]:
+    """Source files that no longer hold the quote, and note pointers that do not resolve."""
     lines = []
-    for note in sorted(state["notes"].values(), key=lambda item: item["note"]):
+    notes = state["notes"]
+    for note in sorted(notes.values(), key=lambda item: item["note"]):
+        ids = {item["id"] for item in note.get("passage_list") or []}
+        page = repo / "sot" / note["note"] / "note.md"
+        if not page.is_file():
+            lines.append(f"- {note['note']}: note file is missing")
+        else:
+            try:
+                page_text = page.read_text(encoding="utf-8")
+            except (OSError, UnicodeError):
+                page_text = ""
+                lines.append(f"- {note['note']}: note file is not UTF-8 text")
+            else:
+                for passage in note.get("passage_list") or []:
+                    anchor = f'id="{passage["id"]}"'
+                    if anchor not in page_text:
+                        lines.append(f"- {note['note']} {passage['id']}: note has no anchor")
+        for block in note.get("know") or []:
+            for cite in block.get("cites") or []:
+                if cite not in ids:
+                    lines.append(f"- {note['note']}: cite {cite} is not a passage")
         for passage in note.get("passage_list") or []:
             path = passage.get("path")
             if not path:
@@ -99,4 +164,12 @@ def _broken(repo: Path, state: dict) -> list[str]:
                     problem = "" if quote in body else "quote is gone"
             if problem:
                 lines.append(f"- {note['note']} {passage['id']}: {problem}")
+    for fact in sorted(state["facts"].values(), key=lambda item: item["fact"]):
+        note = notes.get(fact["note"])
+        if note is None:
+            lines.append(f"- {fact['fact']}: note {fact['note']} is missing")
+            continue
+        ids = {item["id"] for item in note.get("passage_list") or []}
+        if fact.get("passage") not in ids:
+            lines.append(f"- {fact['fact']}: {fact['passage']} is not in {fact['note']}")
     return lines

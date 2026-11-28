@@ -116,7 +116,7 @@ class Capture(unittest.TestCase):
             "originals": originals,
         }
         before = snapshot(self.root)
-        dry = run(self.root, "add-to-sot", "session", "chat", "dry-run", stdin=json.dumps(payload))
+        dry = run(self.root, "add-to-sot", "session", "chat", "dry-run", "verbose", stdin=json.dumps(payload))
         preview = body_of(dry)
         self.assertTrue(preview["dry_run"])
         self.assertFalse(preview["wrote"])
@@ -434,7 +434,7 @@ class ThisSession(unittest.TestCase):
 
     def test_dry_run_and_stop_write_nothing(self):
         before = snapshot(self.root)
-        dry = body_of(run(self.root, "add-to-sot", "this-session", "dry-run", stdin=json.dumps(self._payload())))
+        dry = body_of(run(self.root, "add-to-sot", "this-session", "dry-run", "verbose", stdin=json.dumps(self._payload())))
         self.assertTrue(dry["dry_run"])
         self.assertIn("`/crav1-2-link-to-spec partner-b-feed`", dry["ending"])
         self.assertNotIn("Also recorded:", dry["ending"])

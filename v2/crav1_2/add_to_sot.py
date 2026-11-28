@@ -14,8 +14,15 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from crav1_2.cards import build_keep_card, format_card
-from crav1_2.ending import capture_follow, render_ending
+from crav1_2.ending import capture_follow, render_ending, render_held
 from crav1_2.errors import EngineError
+from crav1_2.holds import held_matches
+from crav1_2.intake import (
+    drop_low_value,
+    is_placeholder_name,
+    resolve_source_file,
+    stamp_mail_passages,
+)
 from crav1_2.fold import empty_state, fold_events
 from crav1_2.lint import lint_events
 from crav1_2.notes import render_note
@@ -38,7 +45,7 @@ from crav1_2.schema import (
 from crav1_2.sessions import write_session
 from crav1_2.ulid import ulid
 
-_WORDS = "Words: mail, chat, meeting, session, document, fact, from-sources, this-session, dry-run."
+_WORDS = "Words: mail, chat, meeting, session, document, fact, from-sources, this-session, dry-run, verbose."
 _SOURCE = {"mail", "chat", "meeting", "session", "document", "fact", "from-sources", "this-session"}
 _CARD = {"keep-all", "pick-some", "stop"}
 _PAYLOAD_KEYS = {
@@ -55,6 +62,7 @@ class Invocation:
     from_sources: bool = False
     this_session: bool = False
     dry_run: bool = False
+    verbose: bool = False
     card: str | None = None
     picks: list[int] = field(default_factory=list)
     run_pick: str | None = None
@@ -79,6 +87,9 @@ def parse_invocation(words: list[str]) -> Invocation:
             continue
         if word == "dry-run":
             inv.dry_run = True
+            continue
+        if word == "verbose":
+            inv.verbose = True
             continue
         if word in _CARD:
             if inv.card and inv.card != word:
@@ -226,10 +237,12 @@ def _prepare(repo: Path, inv: Invocation, payload: dict) -> dict:
     redactions.extend(more)
     added_by = _added_by(repo, payload, passages)
     added = datetime.now().astimezone().date().isoformat()
-    originals, more = _originals(payload.get("originals") or [])
+    originals, more = _originals(payload.get("originals") or [], repo)
     redactions.extend(more)
-    originals, more, source_display = _attach_mail(repo, inv, payload, originals)
+    originals, more, source_display, mail_path = _attach_mail(repo, inv, payload, originals)
     redactions.extend(more)
+    if mail_path is not None:
+        passages = stamp_mail_passages(passages, mail_path.read_bytes(), str(date))
     vendor = None
     captured = None
     session_id = None
@@ -253,7 +266,12 @@ def _prepare(repo: Path, inv: Invocation, payload: dict) -> dict:
     if existing:
         passages, know = _drop_existing(existing, passages, know)
     if inv.this_session and not passages:
-        return {"empty": True, "note_id": existing["note"] if existing else None}
+        prior = (existing or {}).get("passage_list") or []
+        return {
+            "empty": True,
+            "note_id": existing["note"] if existing else None,
+            "held": held_matches(repo, prior),
+        }
     questions = open_questions(repo) if inv.this_session else []
     matches = _matches(passages, questions) if inv.this_session else []
     slug = payload.get("slug") or _slugify(title)
@@ -311,6 +329,9 @@ def _extractor(raw: object, inv: Invocation) -> tuple[list[dict], list[dict]]:
     passages = []
     for row in rows:
         passages.append(_one_passage(row, inv))
+    passages, index_map = drop_low_value(passages)
+    if not passages:
+        raise EngineError("Refused: every passage was a signature, boilerplate, or an empty quote.")
     know = []
     for block in raw.get("know") or []:
         if not isinstance(block, dict):
@@ -320,8 +341,9 @@ def _extractor(raw: object, inv: Invocation) -> tuple[list[dict], list[dict]]:
         if not isinstance(body, str) or "\n" in body or "\r" in body:
             raise EngineError("Refused: a know-about body must be a single line.")
         cites = block.get("cites") if "cites" in block else []
-        if not isinstance(cites, list) or any(type(cite) is not int or cite < 0 or cite >= len(passages) for cite in cites):
+        if not isinstance(cites, list) or any(type(cite) is not int or cite < 0 or cite >= len(rows) for cite in cites):
             raise EngineError("Refused: know-about cites are indexes into the passages.")
+        cites = [index_map[cite] for cite in cites if cite in index_map]
         if not heading:
             raise EngineError("Refused: a know-about heading must be a single line.")
         know.append({"heading": heading, "body": body, "cites": list(cites)})
@@ -441,7 +463,7 @@ def _redact_know(know: list[dict]) -> tuple[list[dict], list[str]]:
     return cleaned, kinds
 
 
-def _originals(items: object) -> tuple[list[tuple[str, bytes]], list[str]]:
+def _originals(items: object, repo: Path) -> tuple[list[tuple[str, bytes]], list[str]]:
     if not isinstance(items, list):
         raise EngineError("Refused: originals must be a list.")
     loaded = []
@@ -466,9 +488,7 @@ def _originals(items: object) -> tuple[list[tuple[str, bytes]], list[str]]:
                 raise EngineError("Refused: original text must be a string.")
             data = item["text"].encode("utf-8")
         elif "from" in item:
-            path = Path(str(item["from"]))
-            if not path.is_file():
-                raise EngineError(f"Refused: {name} is not a file.")
+            path = resolve_source_file(repo, str(item["from"]))
             data = path.read_bytes()
         else:
             raise EngineError("Refused: an original needs from or text.")
@@ -483,9 +503,9 @@ def _originals(items: object) -> tuple[list[tuple[str, bytes]], list[str]]:
 def _added_by(repo: Path, payload: dict, passages: list[dict]) -> str:
     """The person running the command. Never a passage speaker.
 
-    The skill may pass ``added_by``. When it does not, the name is
-    ``git config user.name``. A name that matches a speaker is refused,
-    including when that name is the only one git can offer.
+    The skill may pass ``added_by``. When it does not, or when that value is
+    a placeholder such as person A, the name is ``git config user.name``.
+    A placeholder and a name that matches a speaker are refused.
     """
     speakers = set()
     for passage in passages:
@@ -493,16 +513,28 @@ def _added_by(repo: Path, payload: dict, passages: list[dict]) -> str:
         if isinstance(who, str) and who.strip():
             speakers.add(who.strip().casefold())
     raw = payload.get("added_by")
+    passed = None
     if raw is not None:
-        name = _line(raw, "added_by")
-        if not name or _same_speaker(name, speakers):
+        passed = _line(raw, "added_by")
+        if passed and is_placeholder_name(passed):
+            passed = None
+        elif passed and _same_speaker(passed, speakers):
             raise EngineError("Refused: added_by is the person running the command, not a speaker label.")
-        return name
+        elif passed:
+            return passed
     git_name = _git_user_name(repo)
+    if git_name and is_placeholder_name(git_name):
+        raise EngineError(
+            "Refused: added_by must be the person running the command. A placeholder such as person A is not a name."
+        )
     if git_name and not _same_speaker(git_name, speakers):
         return git_name
     if git_name:
         raise EngineError("Refused: added_by is the person running the command, not a speaker label.")
+    if raw is not None and is_placeholder_name(_line(raw, "added_by") or ""):
+        raise EngineError(
+            "Refused: added_by must be the person running the command. A placeholder such as person A is not a name."
+        )
     raise EngineError(
         "Refused: added_by is the person running the command. Pass it, or set git user.name. It must not be a speaker label."
     )
@@ -533,7 +565,7 @@ def _git_user_name(repo: Path) -> str | None:
 
 def _attach_mail(
     repo: Path, inv: Invocation, payload: dict, originals: list[tuple[str, bytes]]
-) -> tuple[list[tuple[str, bytes]], list[str], str | None]:
+) -> tuple[list[tuple[str, bytes]], list[str], str | None, Path | None]:
     """Copy the mail file as an original when the run names one.
 
     The extractor does not have to list it. Secret values are removed the
@@ -547,23 +579,17 @@ def _attach_mail(
         raise EngineError("Refused: the mail file is given twice and they differ.")
     chosen = raw or word
     if not chosen:
-        return originals, [], None
+        return originals, [], None, None
     if inv.from_sources:
         raise EngineError("Refused: from-sources copies nothing.")
     if "mail" not in inv.kinds:
         raise EngineError("Refused: source is the mail file. Pass it with the mail word.")
-    path = Path(chosen)
-    if not path.is_file():
-        alt = repo / chosen
-        if alt.is_file():
-            path = alt
-        else:
-            raise EngineError("Refused: the mail file is not a file.")
+    path = resolve_source_file(repo, chosen)
     name = path.name
     if any(existing == name for existing, _data in originals):
-        return originals, [], chosen
-    extra, found = _originals([{"name": name, "from": str(path)}])
-    return extra + originals, found, chosen
+        return originals, [], chosen, path
+    extra, found = _originals([{"name": name, "from": str(path)}], repo)
+    return extra + originals, found, chosen, path
 
 
 def _matches(passages: list[dict], questions: list[dict]) -> list[dict]:
@@ -665,18 +691,7 @@ def _preamble(passages: list[dict], compacted: bool) -> str:
 
 def _preview(repo: Path, prepared: dict, inv: Invocation) -> dict:
     if prepared.get("empty"):
-        return {
-            "wrote": False,
-            "dry_run": True,
-            "note_id": prepared.get("note_id"),
-            "note_markdown": "",
-            "events": [],
-            "ending": render_ending([], None),
-            "card": None,
-            "card_text": "",
-            "proposal": "",
-            "parked": None,
-        }
+        return _empty_result(prepared, dry_run=True)
     state, _events = _state(repo)
     selected = _selection(inv, prepared)
     events, markdown, specs = _events_for(prepared, selected, "s-0000", state)
@@ -1048,16 +1063,22 @@ def _stopped() -> dict:
 
 
 def _empty(prepared: dict) -> dict:
+    return _empty_result(prepared, dry_run=False)
+
+
+def _empty_result(prepared: dict, *, dry_run: bool) -> dict:
+    held = prepared.get("held") or []
+    ending = render_held(held) if held else render_ending([], None)
     return {
         "wrote": False,
-        "dry_run": False,
+        "dry_run": dry_run,
         "note_id": prepared.get("note_id"),
         "note_markdown": "",
         "events": [],
-        "ending": render_ending([], None),
+        "ending": ending,
         "card": None,
         "card_text": "",
-        "proposal": "Nothing new in this session.",
+        "proposal": "" if held else "Nothing new in this session.",
         "parked": None,
     }
 

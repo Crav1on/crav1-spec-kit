@@ -22,4 +22,6 @@ A word in the invocation is taken. Do not ask. If the word is not one of these, 
 
 Run `python -X utf8 -m crav1_2 show-sot` and the word. `PYTHONPATH` is `~/.crav1-2/engine`, or `v2` in this kit repo. The project is the working directory. Add `repo <path>` only when it is somewhere else.
 
-Print the `text` field. If it has a broken-pointer section, include it. Do not add a `Next:` line. Do not tell the user to edit a file. There is no card.
+Do not pipe or redirect the engine output (`| head`, `| python -c`, `>`). Read it directly. `plain` prints the text instead of JSON.
+
+Print the `text` field. If it has a broken-pointer section, include it. That section names a missing note file, a passage anchor that is gone, a cite that is not a passage, and a source quote that is gone. Do not add a `Next:` line. Do not tell the user to edit a file. There is no card.

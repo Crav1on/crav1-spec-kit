@@ -135,6 +135,34 @@ def render_covered() -> str:
     return text
 
 
+def render_held(matches: list[dict]) -> str:
+    """The note still speaks to an open question that holds a task. Suggest the link. Do not say nothing needed."""
+    specs: list[str] = []
+    tasks: list[str] = []
+    questions: list[str] = []
+    for row in matches:
+        if row["spec"] not in specs:
+            specs.append(row["spec"])
+        for task in row["tasks"]:
+            if task not in tasks:
+                tasks.append(task)
+        if row["question"] not in questions:
+            questions.append(row["question"])
+    shown = ", ".join(tasks)
+    if len(questions) == 1:
+        lead = f"The note still has an open question that holds {shown}."
+        link = "Link it into the spec:"
+    else:
+        lead = f"The note still has {len(questions)} open questions that hold {shown}."
+        link = "Link them into the spec:"
+    lines = ["Run next:", lead, "", link]
+    for slug in specs:
+        lines.append(f"`/crav1-2-link-to-spec {slug}`")
+    text = "\n".join(lines) + "\n"
+    _check(text)
+    return text
+
+
 def _check(text: str) -> None:
     if not text.startswith("Run next:"):
         raise EngineError("Refused: the ending must start with Run next.")

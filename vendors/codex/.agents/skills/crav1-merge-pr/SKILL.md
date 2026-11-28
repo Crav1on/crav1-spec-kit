@@ -18,7 +18,7 @@ Read `../crav1-docs/reference/kit-rules.md` first.
 
 # Merge a pull request
 
-Merge **one** named pull request with a **merge commit**, then stop. Never squash. Never rebase.
+Merge **one** named pull request with a **merge commit**, then stop. Never squash. Never rebase. Kit 2.0 merges never use squash.
 
 Command: `$crav1-merge-pr`.
 

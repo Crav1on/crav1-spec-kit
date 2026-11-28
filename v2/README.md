@@ -10,7 +10,7 @@ Phase 1 is complete in this alpha: add-to-sot, show-sot, and link-to-spec. Nothi
 
 Capture one source as one note. Words: `mail`, `chat`, `meeting`, `session`, `document`, `fact`, `from-sources`, `this-session`, and `dry-run`. Kind words combine into one note. A word in the invocation is taken as given. A missing word stops and lists those words.
 
-The engine checks the source-extractor JSON, assigns passage ids (`p-001` upward), copies originals after secret redaction (the value is dropped, the kind is kept), appends one `note.added` event, and rebuilds the views. A mail file passed as `source` (or as a `.eml` word) is copied the same way, so the note points back at it. A passage time may be `HH:MM` or `YYYY-MM-DD HH:MM` with an optional zone, and the note shows that full value. The Added line uses the engine's clock and `git config user.name` (or the name the skill passes), never a speaker. Quotes keep the names in the source; only secret values are removed. `from-sources` writes a thin note that points at `docs/sources/<folder>/` and copies nothing. `dry-run` prints the note and the events and writes nothing. When the note does not already hold a matched answer, the ending suggests the matching `/crav1-add-to-spec` command and does not run it.
+The engine checks the source-extractor JSON, assigns passage ids (`p-001` upward), copies originals after secret redaction (the value is dropped, the kind is kept), appends one `note.added` event, and rebuilds the views. A mail file passed as `source` (or as a `.eml` word) is copied the same way, so the note points back at it. A relative path resolves under the project. An absolute path is used as given. The engine does not try a second directory. A passage time may be `HH:MM` or `YYYY-MM-DD HH:MM` with an optional zone, and the note shows that full value. A mail passage takes the date of the message that contains the quote, not the import date and not the thread's first date. The field table is in the capture reference. The Added line uses the engine's clock and `git config user.name` (or the name the skill passes), never a speaker and never a placeholder such as person A. Quotes keep the names in the source; only secret values are removed. A signature, boilerplate line, or empty quote is dropped. `from-sources` writes a thin note that points at `docs/sources/<folder>/` and copies nothing. The default JSON omits the note body and the events. `verbose` keeps them. `plain` prints text. Do not pipe the output. `dry-run` writes nothing. When the note does not already hold a matched answer, the ending suggests the matching `/crav1-add-to-spec` command and does not run it.
 
 ## this-session
 
@@ -28,11 +28,15 @@ The engine writes the finder inputs (notes, spec, decisions, tasks) to files and
 
 Each card has 2 to 4 hyphen-only options. Each option names its impact and its undo, and `skip` is always available. A recommendation is present only when a fact is cited. Otherwise the card names the missing fact and who could give it.
 
-Write-back adds only `crav1-2:item` lines, each with one origin tag (`[src:]`, `[dec:]`, or `[asm:]`) and a pointer. No 1.x line is edited. `dry-run` prints the cards and the proposed items and writes nothing. When every item is covered and there is no card, the ending is `Run next: nothing needed; the spec already covers this note.`, including on `dry-run`. `park` and `resume` use the session file, including from a fresh chat. The ending starts with `Run next:` and has at most one `Also recorded:` line.
+Write-back adds only `crav1-2:item` lines, each with one origin tag (`[src:]`, `[dec:]`, or `[asm:]`) and a pointer. No 1.x line is edited. `dry-run` prints the cards and the proposed items and writes nothing. When every item is covered and there is no card, the ending is `Run next: nothing needed; the spec already covers this note.`, including on `dry-run`. When the note still speaks to an open question that holds a task, that ending instead names `/crav1-2-link-to-spec` and the read is not recorded. `park` and `resume` use the session file, including from a fresh chat. The ending starts with `Run next:` and has at most one `Also recorded:` line.
 
 ## /crav1-2-show-sot
 
-Read-only. Words: `none` (or no word) for the index, `facts`, `decisions`, `assumptions`, and `about-<topic>`. It writes nothing. A broken pointer is reported in the reply, not written into the view.
+Read-only. Words: `none` (or no word) for the index, `facts`, `decisions`, `assumptions`, and `about-<topic>`. It writes nothing. A broken pointer is reported in the reply, not written into the view. That includes a missing note file, a missing passage anchor, a cite that is not a passage, and a fact that points at a missing note. An `about-` header keeps an acronym the notes use, so `about-api` renders as `# About API` when the notes say API.
+
+## Merges
+
+Kit 2.0 merges never use squash. `/crav1-finalize-commit`, the build walk, and `/crav1-merge-pr` use a merge commit.
 
 ## Try it
 

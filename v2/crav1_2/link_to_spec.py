@@ -15,8 +15,9 @@ from datetime import timedelta
 from pathlib import Path
 
 from crav1_2.cards import card_problems
-from crav1_2.ending import render_covered, render_settled
+from crav1_2.ending import render_covered, render_held, render_settled
 from crav1_2.errors import EngineError
+from crav1_2.holds import held_matches
 from crav1_2.fold import fold_events
 from crav1_2.lines import line_has_mark, one_x_lines_unchanged
 from crav1_2.lint import lint_events
@@ -165,6 +166,8 @@ def link_to_spec(repo: Path, words: list[str], payload: dict | None) -> dict:
     if inv.dry_run:
         return _preview(plan)
     if not plan["cards"]:
+        if plan.get("held"):
+            return _suggest_held(plan)
         done = _finalize(repo, _shell(repo, plan, parked=False), [])
         done["ending"] = render_covered()
         return done
@@ -311,6 +314,10 @@ def _build_plan(repo: Path, inv: Invocation, payload: dict) -> dict:
     gaps = [gap for gap in gaps if not gap.get("covered")]
     answers = _answer_rows(state, inv.slug, allowed, cite)
     cards = _cards(gaps, answers, ids)
+    passages = []
+    for note in selected:
+        passages.extend(note.get("passage_list") or [])
+    held = [] if cards else held_matches(repo, passages)
     return {
         "spec": inv.slug,
         "notes": sorted(allowed),
@@ -319,6 +326,7 @@ def _build_plan(repo: Path, inv: Invocation, payload: dict) -> dict:
         "gaps": gaps,
         "answers": answers,
         "cards": cards,
+        "held": held,
         "reserved": sorted(ids.taken),
     }
 
@@ -643,7 +651,10 @@ def _preview(plan: dict) -> dict:
     proposed = []
     for card in plan["cards"]:
         proposed.extend(card["proposed"])
-    ending = render_covered() if not plan["cards"] else None
+    if not plan["cards"]:
+        ending = render_held(plan["held"]) if plan.get("held") else render_covered()
+    else:
+        ending = None
     return {
         "wrote": False,
         "dry_run": True,
@@ -653,6 +664,23 @@ def _preview(plan: dict) -> dict:
         "card_text": texts[0] if texts else "",
         "cards": texts,
         "proposed_items": proposed,
+        "parked": None,
+        "session": None,
+        "events": [],
+    }
+
+
+def _suggest_held(plan: dict) -> dict:
+    """Covered would say nothing needed, but an open question still holds a task."""
+    return {
+        "wrote": False,
+        "dry_run": False,
+        "needs_finder": False,
+        "spec": plan["spec"],
+        "ending": render_held(plan["held"]),
+        "card_text": "",
+        "cards": [],
+        "proposed_items": [],
         "parked": None,
         "session": None,
         "events": [],

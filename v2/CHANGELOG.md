@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.0.0-alpha.5 (unreleased)
+
+Session fixes on the alpha.4 engine. Not released. No tag.
+
+- `references/capture.md` has a passage field table: kind, who, when, quote, label, answers, path, lines, and the know and note fields.
+- A mail passage takes the date of the message that contains the quote. The import date and the thread's first date are not copied onto every passage. A quote in two messages, with two dates, is refused. The reply names the candidate dates.
+- add-to-sot JSON is compact. It omits `note_markdown` and `events`. The word `verbose` keeps them. The word `plain` prints text instead of JSON. The skills say not to pipe or redirect the engine output.
+- `added_by` is the runner. A placeholder such as person A is refused. When the passed name is a placeholder and `git config user.name` is a real name, that git name is recorded.
+- show-sot warns in the reply when a note file is missing, a passage anchor is gone, a know cite is not a passage, or a fact points at a missing note or passage. It still writes nothing.
+- A relative source path resolves under the project. An absolute path is used as given. A file that exists only in the working directory is not used. The reply asks for a project path or an absolute path.
+- The extractor drops a signature, a sign-off, confidentiality or unsubscribe boilerplate, and an empty quoted line. A note that would have no passage left is refused.
+- When every finder item is covered, and the note still speaks to an open question that holds a task, the ending names `/crav1-2-link-to-spec`. It does not say nothing needed, and it does not record the read.
+- An `about-` header keeps an acronym the notes already use, and it keeps the case in the word. `about-api` is `# About API` when the notes say API.
+- Kit 2.0 merges never use squash. `/crav1-finalize-commit`, the build walk, and `/crav1-merge-pr` use a merge commit. The skills and the walkthroughs say so.
+
 ## 2.0.0-alpha.4 (unreleased)
 
 `/crav1-2-add-to-sot` mail capture. Not released. No tag.

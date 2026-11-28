@@ -57,6 +57,8 @@ A review is not a merge ask. Opening a pull request is not a merge ask either.
 
 Not written: branch deletion, work item links, squash or rebase merges.
 
+Kit 2.0 merges never use squash. `/crav1-finalize-commit` and `/crav1-merge-pr` use a merge commit.
+
 ## On a base branch (1.99.0)
 
 When you are on `main`, `develop`, the `Merges into` branch or a `release/*` branch and anything staged is code (outside `docs/` and the root Markdown files), `/crav1-finalize-commit` never commits there, even with `commit-now`. Its one prompt becomes `Commit on a work branch?`: **Create feat/<slug> from <into> and commit (Recommended)**, **Use an existing branch**, or **stop**. A typed branch name is that card's free-text answer, hint `Type a branch name` (1.130.0). Create moves your staged changes onto the new branch and commits there. `new-branch` answers it in one line. Spec and doc commits on a base branch are unchanged, and so is the specs repo.
