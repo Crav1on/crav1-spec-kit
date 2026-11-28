@@ -37,7 +37,8 @@ Rules:
 - `kind` is `mail`, `chat`, `meeting`, `session`, `document`, or `fact`. Omit `label` and `answers` unless the source is a session.
 - One passage is one mail paragraph, one chat message, one transcript turn, or one session answer.
 - The quote is the source's words, including people's names. Do not paraphrase. Do not relabel a person as person A, person B, or partner B. Do not write `[redacted: personal data]`. Keep the quote on one line.
-- For a mail, `when` is the date and time the message was sent: `YYYY-MM-DD HH:MM`, plus a zone when the mail has one (`2026-11-24 15:57+01:00`). Do not drop the day. A same-day chat may use `HH:MM`.
+- For a mail, `when` is the date and time that message was sent: `YYYY-MM-DD HH:MM`, plus a zone when the mail has one (`2026-11-24 15:57+01:00`). Each message keeps its own Date header. Do not copy the import date, or the thread's first date, onto every passage. Do not drop the day. A same-day chat may use `HH:MM`.
+- Omit a signature, a sign-off, a confidentiality or unsubscribe boilerplate line, and an empty quoted line. Do not return those passages.
 - `who` is the name the source uses for that speaker. Do not invent a person, and do not replace a real name with a label.
 - `cites` are indexes into `passages`, starting at 0. Do not invent `p-001`.
 - A know-about answer with nothing to cite uses `"cites": []`. Do not set `inferred`. The engine does.

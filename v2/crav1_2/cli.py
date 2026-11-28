@@ -45,6 +45,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _main(argv: list[str]) -> int:
+    plain, argv = _take_plain(argv)
     if not argv or argv[0] in {"help"}:
         _usage()
         return 0 if argv and argv[0] == "help" else 2
@@ -56,52 +57,55 @@ def _main(argv: list[str]) -> int:
         print("Refused: unknown command. " + _word_list(), file=sys.stderr)
         return 2
     if command == "check-lines":
-        return _check_lines(argv[1:])
+        return _check_lines(argv[1:], plain=plain)
     args, repo = _take_repo(argv[1:])
     if command == "init":
         if args:
             raise EngineError("Refused: init takes no other words.")
-        _emit(init_repo(repo))
+        _emit(init_repo(repo), plain=plain)
         return 0
     if command == "append":
         if args:
             raise EngineError("Refused: append reads JSON from stdin.")
-        _emit(append_events(repo, _stdin_events()))
+        _emit(append_events(repo, _stdin_events()), plain=plain)
         return 0
     if command == "show-state":
         if args:
             raise EngineError("Refused: show-state takes no other words.")
-        _emit(show_state(repo))
+        _emit(show_state(repo), plain=plain)
         return 0
     if command == "rebuild-views":
         if args:
             raise EngineError("Refused: rebuild-views takes no other words.")
-        _emit(rebuild_views(repo))
+        _emit(rebuild_views(repo), plain=plain)
         return 0
     if command == "lint":
         if args:
             raise EngineError("Refused: lint takes no other words.")
         findings = lint_repo(repo)
-        _emit({"ok": not findings, "findings": findings})
+        _emit({"ok": not findings, "findings": findings}, plain=plain)
         return 1 if findings else 0
     if command == "add-to-sot":
         parse_invocation(args)
-        _emit(add_to_sot(repo, args, _object_stdin("add-to-sot")))
+        payload = add_to_sot(repo, args, _object_stdin("add-to-sot"))
+        if "verbose" not in args:
+            payload = _compact_add(payload)
+        _emit(payload, plain=plain)
         return 0
     if command == "show-sot":
-        _emit(show_sot(repo, args))
+        _emit(show_sot(repo, args), plain=plain)
         return 0
     if command == "link-to-spec":
-        _emit(link_to_spec(repo, args, _object_stdin("link-to-spec")))
+        _emit(link_to_spec(repo, args, _object_stdin("link-to-spec")), plain=plain)
         return 0
     status = {"session-open": "open", "session-park": "parked", "session-end": "ended"}[command]
     if len(args) != 1:
         raise EngineError(f"Refused: {command} takes a session id.")
-    _emit(record_session(repo, args[0], status))
+    _emit(record_session(repo, args[0], status), plain=plain)
     return 0
 
 
-def _check_lines(args: list[str]) -> int:
+def _check_lines(args: list[str], plain: bool = False) -> int:
     if len(args) != 2:
         raise EngineError("Refused: check-lines takes the before file and the after file.")
     before = Path(args[0]).read_text(encoding="utf-8")
@@ -109,7 +113,7 @@ def _check_lines(args: list[str]) -> int:
     unchanged = one_x_lines_unchanged(before, after)
     marks = owned_mark_lines(after)
     ok = unchanged and not marks
-    _emit({"ok": ok, "unchanged": unchanged, "marks": marks})
+    _emit({"ok": ok, "unchanged": unchanged, "marks": marks}, plain=plain)
     return 0 if ok else 1
 
 
@@ -154,8 +158,67 @@ def _take_repo(args: list[str]) -> tuple[list[str], Path]:
     return args, Path.cwd()
 
 
-def _emit(payload: dict) -> None:
+def _emit(payload: dict, plain: bool = False) -> None:
+    if plain:
+        sys.stdout.write(_plain_text(payload))
+        return
     sys.stdout.write(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True) + "\n")
+
+
+def _take_plain(argv: list[str]) -> tuple[bool, list[str]]:
+    """`plain` is a word. It is not a dashed flag, and it is not a repo path."""
+    kept = []
+    plain = False
+    skip_next = False
+    for arg in argv:
+        if skip_next:
+            kept.append(arg)
+            skip_next = False
+            continue
+        if arg == "repo":
+            kept.append(arg)
+            skip_next = True
+            continue
+        if arg == "plain":
+            plain = True
+            continue
+        kept.append(arg)
+    return plain, kept
+
+
+def _compact_add(payload: dict) -> dict:
+    """Drop the note body and the event list. `verbose` keeps them."""
+    out = {key: value for key, value in payload.items() if key not in {"note_markdown", "events"}}
+    events = payload.get("events")
+    if isinstance(events, list):
+        out["event_count"] = len(events)
+    return out
+
+
+def _plain_text(payload: dict) -> str:
+    parts = []
+    ending = payload.get("ending")
+    if isinstance(ending, str) and ending.strip():
+        parts.append(ending.rstrip())
+    card = payload.get("card_text")
+    if isinstance(card, str) and card.strip():
+        parts.append(card.rstrip())
+    proposal = payload.get("proposal")
+    if isinstance(proposal, str) and proposal.strip():
+        parts.append(proposal.rstrip())
+    text = payload.get("text")
+    if isinstance(text, str) and text.strip():
+        parts.append(text.rstrip())
+    note = payload.get("note_markdown")
+    if isinstance(note, str) and note.strip():
+        parts.append(note.rstrip())
+    if payload.get("wrote") is True and payload.get("note_id"):
+        parts.append(f"Wrote note {payload['note_id']}.")
+    elif payload.get("wrote") is False and not parts:
+        parts.append("Wrote nothing.")
+    if not parts:
+        parts.append("Wrote nothing.")
+    return "\n\n".join(parts) + "\n"
 
 
 def _word_list() -> str:
@@ -167,6 +230,7 @@ def _usage() -> None:
         "crav1-2 engine (alpha). Words: " + ", ".join(WORDS) + ".\n"
         "The project is the working directory. Add `repo <path>` at the end to point elsewhere.\n"
         "append reads one JSON object, or one object per line, from stdin.\n"
-        "add-to-sot and link-to-spec read one JSON object from stdin. show-sot writes nothing.",
+        "add-to-sot and link-to-spec read one JSON object from stdin. show-sot writes nothing.\n"
+        "plain prints text. verbose on add-to-sot keeps the note and the events. Do not pipe the output.",
         file=sys.stderr,
     )
