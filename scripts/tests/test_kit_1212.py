@@ -321,5 +321,59 @@ class KitOutputStaysEnglish(unittest.TestCase):
         self.assertIn("the summary lines and the ending stay in English (1.212.0)", drafting)
 
 
+CLAIMS = SK / "crav1-build-walk/scripts/claims.py"
+OLD_TASKS = ("# Tasks\n\n- [ ] T3 Add the queue (branch: feat/orders-store)\n"
+             "- [ ] T5 Store a retried order once (branch: feat/orders-store)\n")
+NEW_TASKS = ("# Tasks\n\n- [ ] T3 Add the queue (branch: feat/orders-store)\n"
+             "- [ ] T5 Store a retried order once, with its retry id (branch: feat/orders-store)\n")
+
+
+class ClaimedEditsSurvive(unittest.TestCase):
+    """Item 5: an approved edit to a claimed line is not put back by preserve."""
+
+    def folder(self, tmp: str) -> Path:
+        root = Path(tmp) / "orders-api"
+        write(root / "tasks.md", NEW_TASKS)
+        write(root / "claims.md", "# Claims\n\nIn progress: feat/orders-store, T3, T5, person A, "
+                                  "since 2026-11-29T09:00:00+01:00\n")
+        write(Path(tmp) / "before.md", OLD_TASKS)
+        return root
+
+    def test_reclaimed_line_without_approval_comes_back(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self.folder(tmp)
+            code, out = run_json(CLAIMS, "preserve", "--before", str(Path(tmp) / "before.md"),
+                                 "--after", str(root / "tasks.md"), "--root", str(root))
+            self.assertEqual(code, 0, out)
+            self.assertIn("- [ ] T5 Store a retried order once (branch: feat/orders-store)", out["text"])
+
+    def test_approved_edit_stays_after_reclaim(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self.folder(tmp)
+            code, out = run_json(CLAIMS, "preserve", "--before", str(Path(tmp) / "before.md"),
+                                 "--after", str(root / "tasks.md"), "--root", str(root),
+                                 "--approved", "T5", "--write")
+            self.assertEqual(code, 0, out)
+            self.assertEqual(out["accepted"], ["T5"])
+            self.assertEqual((root / "tasks.md").read_text(encoding="utf-8"), NEW_TASKS)
+            self.assertEqual(out["line"], "Kept your approved edit: T5.")
+
+    def test_other_claimed_lines_still_come_back(self):
+        cm = load(CLAIMS, "claims_1212")
+        after = NEW_TASKS.replace("T3 Add the queue", "T3 Add the queue and the dead-letter queue")
+        out = cm.preserve_claimed(OLD_TASKS, after, ["T3", "T5"], ["T5"])
+        self.assertIn("- [ ] T3 Add the queue (branch: feat/orders-store)", out["text"])
+        self.assertIn("with its retry id", out["text"])
+        self.assertEqual(out["kept"], ["T3"])
+        self.assertEqual(out["line"], "Kept claimed tasks: T3. Kept your approved edit: T5.")
+
+    def test_safe_flow_is_documented(self):
+        text = (SK / "crav1-build-walk/references/claims.md").read_text(encoding="utf-8")
+        self.assertIn("**Release, edit, preserve, re-claim.**", text)
+        self.assertIn("Re-claiming before `preserve` puts the old line back.", text)
+        for skill in ("crav1-plan-from-spec", "crav1-tighten-plan", "crav1-tighten-and-plan-ready-to-build"):
+            self.assertIn("--write [--approved <T#>]`", (SK / skill / "SKILL.md").read_text(encoding="utf-8"), skill)
+
+
 if __name__ == "__main__":
     unittest.main()

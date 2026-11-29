@@ -53,3 +53,12 @@ A mid-walk stop, such as before a merge step, does not clear the claim.
 `<interpreter> -X utf8 scripts/claims.py clear --root <spec-folder> --branch <branch>` clears that branch. Add `--tasks T27` to clear one task.
 
 Normalized content stamps ignore `In progress:` and `Claim max age:` lines.
+
+## Edit a claimed task line (1.212.0)
+
+`claims.py preserve` puts every claimed line back as it was in `--before`. An edit the user wants on a claimed line takes one of two flows, never a mix:
+
+- **Release, edit, preserve, re-claim.** `claims.py clear --root <spec-folder> --branch <branch> --tasks T5`, edit the line, run `preserve` (T5 is no longer claimed, so its edit stays), then `claims.py add` for T5 again. Re-claiming before `preserve` puts the old line back.
+- **Approve on a card.** Keep the claim. Show the old and new line on one card. After yes, run `preserve` with `--approved T5`. That line stays as edited; other claimed lines still come back. The reply says `Kept your approved edit: T5.`
+
+Never pass `--approved` for a line the user has not seen on a card.
