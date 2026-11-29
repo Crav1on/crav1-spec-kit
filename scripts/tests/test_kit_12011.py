@@ -294,7 +294,8 @@ class ReadyCheck(unittest.TestCase):
     def test_after_waits_until_the_pr_merges(self):
         tasks = (
             "- [x] T1: Land the README (PR 12) (branch: feat/orders-api) (after: )\n"
-            "- [ ] T2: Delete the old orders queue (branch: feat/orders-api) (after: T1)\n"
+            # 1.212.0: T2 is on another branch; a same-branch task builds on the pushed work.
+            "- [ ] T2: Delete the old orders queue (branch: feat/orders-queue) (after: T1)\n"
             "- [ ] T3: Write the expiry note (branch: feat/orders-notes) (after: )\n"
         )
         root = spec_folder(tasks)

@@ -587,12 +587,29 @@ def dependency_open_prs(tasks, walks=None, host_merged=None):
             pr = None
         if pr:
             open_of[task["id"]] = pr
+    by_id = {task["id"]: task for task in tasks or []}
+
+    def branch_of(task_id):
+        # 1.212.0: the task line's branch, else the walk that lists it.
+        task = by_id.get(task_id) or {}
+        named = task.get("branch") or task.get("map")
+        if named:
+            return named
+        for key, walk in (walks or {}).items():
+            if task_id in {int(n) for n in (walk.get("tasks") or ())} | {int(n) for n in (walk.get("built") or ())}:
+                return key
+        return None
+
     holds = {}
     for task in tasks or []:
         if task.get("done"):
             continue
+        own = branch_of(task["id"])
         for dep in task.get("deps") or []:
             if dep in open_of:
+                if own and branch_of(dep) == own:
+                    # 1.212.0: the same branch builds on the pushed work.
+                    continue
                 holds[task["id"]] = open_of[dep]
                 break
     return holds

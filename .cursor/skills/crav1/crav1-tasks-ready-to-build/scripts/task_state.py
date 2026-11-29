@@ -448,7 +448,8 @@ def walk_starts(root, user: str | None = None) -> dict:
     states = slice_states(root)
     claims = read_claims(root)
     listed = progress_branches(root)
-    return {f"T{int(task['id'])}": _walk_start(root, task, states, claims, user, listed) for task in parsed}
+    settled = settled_on_branch(root)
+    return {f"T{int(task['id'])}": _walk_start(root, task, states, claims, user, listed, settled) for task in parsed}
 
 
 def progress_branches(root) -> dict:
@@ -466,6 +467,51 @@ def progress_branches(root) -> dict:
             out.setdefault(f"T{int(number)}", branch)
     return out
 
+
+def task_branches(root) -> dict:
+    """{"T5": branch}: the task line's `(branch:)` or `(map:)`, else its progress branch (1.212.0)."""
+    root = Path(root)
+    path = root / "tasks.md"
+    out = dict(progress_branches(root))
+    if path.is_file():
+        for task in _build_map().parse_tasks(path.read_text(encoding="utf-8")):
+            named = task.get("branch") or task.get("map")
+            if named:
+                out[f"T{int(task['id'])}"] = named
+    return out
+
+
+def settled_on_branch(root, walks: dict | None = None) -> dict:
+    """{"T5": branch} for tasks pushed and verified on an unmerged branch (1.212.0).
+
+    Pushed is a done push step after the task joined the branch, or a walk
+    that ends at comment or wait-merge. Verified is a done verify step after
+    it joined, or a verify.md status that passes. A later task on the same
+    branch builds on that pushed work, so for its `(after:)` this task is
+    done. A task on another branch still waits for the merge.
+    """
+    root = Path(root)
+    if walks is None:
+        walks = _build_map().progress_state(root) if (root / "build-progress").is_dir() else {}
+    verify = (root / "verify.md").read_text(encoding="utf-8") if (root / "verify.md").is_file() else ""
+    statuses = {f"T{int(n)}": status for n, status in _VERIFY_ROW.findall(verify)}
+    out: dict = {}
+    for branch, walk in (walks or {}).items():
+        if walk.get("merged"):
+            continue
+        pushed = set(walk.get("pushed") or ())
+        if walk.get("wait_merge"):
+            pushed |= set(walk.get("tasks") or ())
+        for number in sorted(pushed):
+            token = f"T{int(number)}"
+            if int(number) in set(walk.get("verified") or ()) or verify_passed(statuses.get(token)):
+                out.setdefault(token, branch)
+    return out
+
+
+def same_branch_done(dep: str, task_branch: str | None, settled: dict) -> bool:
+    """True when `dep` is pushed and verified on the task's own branch (1.212.0)."""
+    return bool(task_branch) and settled.get(dep) == task_branch
 
 
 def _open_after_pr(root, task: dict):
@@ -530,7 +576,7 @@ def walk_start(root, task: str, user: str | None = None) -> dict:
 
 
 def _walk_start(root: Path, task: dict, states: dict, claims: list[dict], user: str | None,
-                listed: dict | None = None) -> dict:
+                listed: dict | None = None, settled: dict | None = None) -> dict:
     token = f"T{int(task['id'])}"
     branch = task.get("branch") or task.get("map") or (listed or {}).get(token)
     header = _progress_header(root, branch)
@@ -563,6 +609,9 @@ def _walk_start(root: Path, task: dict, states: dict, claims: list[dict], user: 
     open_deps = []
     for dep in task.get("deps") or []:
         dep_state = (states.get(f"T{int(dep)}") or {}).get("state", OPEN)
+        if dep_state == MERGE_WAIT and same_branch_done(f"T{int(dep)}", branch, settled or {}):
+            # 1.212.0: pushed and verified on this same branch; build on it.
+            continue
         if dep_state not in (DONE, TICK_PENDING):
             open_deps.append(f"T{int(dep)}")
     if open_deps:

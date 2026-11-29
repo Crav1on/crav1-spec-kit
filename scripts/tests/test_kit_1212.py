@@ -143,5 +143,52 @@ class TaskRouteReadsBranchProgress(unittest.TestCase):
             self.assertEqual(starts["T5"]["phase"], "wait-merge")
 
 
+class SameBranchAfter(unittest.TestCase):
+    """Item 4: a pushed, verified task on the same branch is done for `after:`."""
+
+    def test_walk_starts_the_next_task_on_the_same_branch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = spec_folder(tmp)
+            starts = load(TS, "ts_1212_same").walk_starts(root, "person A")
+            self.assertTrue(starts["T6"]["startable"], starts["T6"])
+            self.assertEqual(starts["T6"]["phase"], "build")
+            # Another branch still waits for the merge.
+            self.assertFalse(starts["T7"]["startable"])
+            self.assertEqual(starts["T7"]["waits_on"], ["T5"])
+
+    def test_not_verified_still_waits(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            text = PUSHED.replace("- Step: verify\n  Done: 2026-11-28T10:10:00+01:00\n  Result: done\n\n", "")
+            root = spec_folder(tmp, progress=text)
+            starts = load(TS, "ts_1212_unverified").walk_starts(root, "person A")
+            self.assertFalse(starts["T6"]["startable"])
+
+    def test_ready_check_rows(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = spec_folder(tmp)
+            wp = load(WP, "wp_1212_rows")
+            rows = {row["task"]: row for row in wp.build_rows(root)}
+            self.assertEqual(rows["T6"]["bucket"], "ready", rows["T6"])
+            self.assertEqual(rows["T6"]["same_branch_done"], ["T5"])
+            self.assertNotEqual(rows["T7"]["bucket"], "ready")
+            wp.apply_task_branches(root, list(rows.values()))
+            wp.apply_progress_waits(root, list(rows.values()))
+            self.assertEqual(wp.apply_merge_deadlocks(list(rows.values())), [])
+            wp.propagate_held(list(rows.values()), [wp._waiting(rows["T5"])] if rows["T5"].get("bucket") == "waiting" else [])
+            self.assertEqual(rows["T6"]["bucket"], "ready")
+
+    def test_ticked_dependency_with_an_open_pr_on_the_same_branch(self):
+        bm = load(BM, "bm_1212_open")
+        tasks = [
+            {"id": 1, "done": True, "rest": "Land the README (PR 12) (branch: feat/orders-api)", "deps": [],
+             "branch": "feat/orders-api"},
+            {"id": 2, "done": False, "rest": "Delete the old queue (branch: feat/orders-api)", "deps": [1],
+             "branch": "feat/orders-api"},
+            {"id": 3, "done": False, "rest": "Write the note (branch: feat/orders-notes)", "deps": [1],
+             "branch": "feat/orders-notes"},
+        ]
+        self.assertEqual(bm.dependency_open_prs(tasks, {}, None), {3: 12})
+
+
 if __name__ == "__main__":
     unittest.main()
