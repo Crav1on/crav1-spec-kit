@@ -29,4 +29,4 @@ runs by itself: Calls no skill. It names `/crav1-record-approval` and `/crav1-pl
 you run next: /crav1-record-approval; /crav1-plan-from-spec; /crav1-finalize-commit
 first: `/crav1-design-ui orders-dashboard The orders dashboard screen is in the spec. Design its screens before the plan. Do not write code.`
 walkthrough: from-design-ui.md
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.211.0/docs/reference/skills/crav1-design-ui.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.212.0/docs/reference/skills/crav1-design-ui.md

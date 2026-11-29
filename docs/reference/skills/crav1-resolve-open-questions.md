@@ -32,6 +32,8 @@ Conflict lines (1.111.0) are listed after the questions; settling one replaces o
 
 1.134.0: on apply, a kept item opens `..[`/crav1-add-to-spec`](crav1-add-to-spec.md)/references/fact.md` and does not start [`/crav1-add-to-spec`](crav1-add-to-spec.md). The rule is `docs/reference/open-skill-file.md`.
 
+1.212.0: the stale-state check finds the question by its words (`--question`), never its `Q#`.
+
 ## Choice words
 
 Exact words for bots and scripted runs (no `--flags`). A word in the invocation takes that choice without asking. A headless or bot run with no word stops and names the valid words.

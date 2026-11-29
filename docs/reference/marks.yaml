@@ -673,7 +673,7 @@ marks:
       - "(after: T1, T3)"
       - "(after: PR 87)"
       - "(after: T1, PR 87)"
-    meaning: "The task needs those tasks done first, or waits until that pull request is merged."
+    meaning: "The task needs those tasks done first, or waits until that pull request is merged. A same-branch task pushed and verified counts as done (1.212.0)."
     written_by: [crav1-plan-from-spec, crav1-tighten-plan]
     read_by: [crav1-tasks-ready-to-build, crav1-help]
     readiness: true

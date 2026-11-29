@@ -14,6 +14,8 @@ Drafts the open questions for a person, a spec, or a topic as a mail, a meeting 
 
 1.141.0: an `## Approval needed` item with no matching `Approved:` line is drafted the same way, including as a PR comment. `Asked:` and `Pending:` go under that item. It does not write `Approved:` and it never sends.
 
+1.212.0: a spec on the command keeps the draft to that spec; `all-specs` widens it. The ending stays in English.
+
 ## Choice words
 
 Exact words for bots and scripted runs (no `--flags`). A word in the invocation takes that choice without asking. A headless or bot run with no word stops and names the valid words.
@@ -23,6 +25,7 @@ Exact words for bots and scripted runs (no `--flags`). A word in the invocation 
 | Show or ask | `show` | show the overview (read-only) |
 | Show or ask | `ask` | draft the questions to ask |
 | Channel after ask (optional) | `research` | a self-contained research request, marked pending for the typed name or git user.name (1.77.0) |
+| Scope (optional) | `all-specs` | a repo-wide sweep (1.212.0) |
 
 ## Runs when
 

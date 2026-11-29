@@ -81,6 +81,7 @@ subagents: none
 - $crav1-resolve-open-questions | List (optional, never asked) | `detailed` `apply`
 - $crav1-show-or-ask-open-questions | Show or ask | `show` `ask`
 - $crav1-show-or-ask-open-questions | Channel after ask (optional) | `research`
+- $crav1-show-or-ask-open-questions | Scope (optional) | `all-specs`
 - $crav1-record-approval | Write the line | `accept`
 - $crav1-add-to-spec | What you have | `fact` `dump` `code-change` `meeting` `mail` `chat`
 - $crav1-design-ui | The HTML mock (optional; a word in the invocation takes that choice without asking) | `with-mock` `skip-mock`
@@ -197,4 +198,4 @@ cross_cutting:
   subagents: []
 ```
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.211.0/docs/guild-routing.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.212.0/docs/guild-routing.md

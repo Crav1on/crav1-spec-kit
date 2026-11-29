@@ -121,3 +121,11 @@ A task name is the outcome after a `` `fix/x` from `develop` `` clause. Parenthe
 ## 1.199.0 changes
 
 Two branches that share one plan step no longer print the same description; each describes itself from its task names. The merge card names a deploy or pipeline side effect only when `pipeline_trigger.py check --repo <code checkout> --branch <base>` in `crav1-merge-pr` finds a pipeline file whose trigger covers the base, and then only as a trigger, never that a deploy starts. `/crav1-open-pr` stops after one host read when the pull request is someone else's and up to date.
+
+## 1.212.0 changes
+
+- `/crav1-build-walk orders-api T5` reads T5's branch progress file first: pushed means waiting for the merge, as the branch route says.
+- T6 `(after: T5)` on the same branch starts once T5 is pushed and verified.
+- A merged task with open verify checks is only in Waiting, which names the checks.
+- A PR merged outside the walk gets one card to record the merge.
+- The walk's before-merge notes go to the PR body's Risks / before merge part.

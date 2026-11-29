@@ -9,7 +9,7 @@ license: MIT
 disable-model-invocation: true
 metadata:
   crav1-vendor: codex
-  crav1-version: 1.211.0
+  crav1-version: 1.212.0
 ---
 
 Read `../crav1-docs/reference/kit-rules.md` first.
@@ -101,7 +101,7 @@ Build each `P#`'s options from [references/catalog.md](references/catalog.md) (`
 
 ## Claimed tasks (1.151.0)
 
-A task listed in `docs/specs/<slug>/claims.md` as `In progress:` is left unchanged: no renumber, reorder, rewrite, or removal. Other tasks may change. After writing `tasks.md`, run `<interpreter> -X utf8 scripts/claims.py preserve --before <old tasks.md> --after docs/specs/<slug>/tasks.md --root <spec-folder> --write`, as `crav1-docs/reference/running-scripts.md` says, and say once which claimed tasks were kept.
+A task listed in `docs/specs/<slug>/claims.md` as `In progress:` is left unchanged: no renumber, reorder, rewrite, or removal. Other tasks may change. After writing `tasks.md`, run `<interpreter> -X utf8 scripts/claims.py preserve --before <old tasks.md> --after docs/specs/<slug>/tasks.md --root <spec-folder> --write [--approved <T#>]`, as `crav1-docs/reference/running-scripts.md` says, and say once which claimed tasks were kept.
 
 ## Hard rules
 

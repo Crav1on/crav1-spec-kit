@@ -30,6 +30,8 @@ One plan issue at a time; patches plan/tasks only (spec findings go to tighten-s
 
 1.201.1: a task line that says `after PR 87 merges` and has no `(after: PR 87)` is a candidate `P#`. On yes, `plan_check.py after-pr --root <spec-folder> --yes` writes the mark.
 
+1.212.0: `claims.py preserve --approved <T#>` keeps a claimed-line edit approved on a card.
+
 ## Runs when
 
 Plan findings, or mushy tasks. Called by the user.

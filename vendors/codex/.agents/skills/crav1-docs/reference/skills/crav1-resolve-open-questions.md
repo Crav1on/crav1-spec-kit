@@ -33,6 +33,7 @@ flow:
 - The card is not asked without the table.
 - on apply, a kept item opens `../crav1-add-to-spec/references/fact.md` and does not start `$crav1-add-to-spec`.
 - The rule is `docs/reference/open-skill-file.md`.
+- the stale-state check finds the question by its words (`--question`), never its `Q#`.
 
 ## Choice words
 - question: List (optional, never asked)
@@ -44,4 +45,4 @@ runs by itself: On apply, a kept item opens `$crav1-add-to-spec` `references/fac
 you run next: $crav1-ado-sync; $crav1-design-ui; $crav1-plan-from-spec
 first: `$crav1-resolve-open-questions @docs/specs/<slug>/spec.md`
 walkthrough: from-draft-spec.md
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.211.0/docs/reference/skills/crav1-resolve-open-questions.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.212.0/docs/reference/skills/crav1-resolve-open-questions.md

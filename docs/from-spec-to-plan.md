@@ -76,3 +76,5 @@ The run ends as [How a run ends](reference/run-ending.md) says: Run next, never 
 ## Claimed tasks (1.151.0)
 
 A task listed in `docs/specs/<slug>/claims.md` as `In progress:` is left unchanged: no renumber, reorder, rewrite, or removal. Other tasks may change. After writing `tasks.md`, the plan step preserves those lines and says once which claimed tasks were kept.
+
+Since 1.212.0 an edit approved on a card stays (`--approved <T#>`).

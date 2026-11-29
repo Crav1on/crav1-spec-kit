@@ -27,4 +27,4 @@ Show the draft in one block the user can copy. Under it, one line: `Nothing was 
 
 ## Language
 
-English by default. When the user names a language, write the draft in that language. The gathered list in the chat stays in the language of this chat. Quoted technical names, product names, and values stay as they are.
+English by default. When the user names a language, write the draft in that language. The gathered list, the summary lines and the ending stay in English (1.212.0), whatever language the spec or the draft uses. Quoted technical names, product names, and values stay as they are.

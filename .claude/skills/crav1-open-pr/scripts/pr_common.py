@@ -20,6 +20,10 @@ Subcommands, each printing one JSON object:
           pending; `blocked` names what stops a merge.
   claim   --root <spec-folder> --branch <branch>
           The In progress: lines in claims.md for that branch. Read-only.
+  risks   --root <spec-folder> --branch <head> [--note <text>]...
+          The PR body's `### Risks / before merge` lines (1.212.0):
+          plan.md's Risks for this branch's tasks, release gates on them,
+          and the walk's before-merge notes. Read-only.
   behind  --head <ref> --base <ref> [--repo <dir>]
           Commits the head is behind and ahead of the base, and the
           catch-up advice: merge the base in, never rebase.
@@ -398,6 +402,102 @@ def fit_body(text: str, limit: int = ADO_LIMIT) -> dict:
             steps.append("task-cut")
             body = "\n".join(lines)
     return {"body": body, "length": len(body), "limit": limit, "fits": fits(body), "trimmed": steps}
+
+
+# ---------- risks and before-merge notes for the PR body (1.212.0) ----------
+
+RISKS_HEADING = "### Risks / before merge"
+_TASK_ROW = re.compile(r"^\s*-\s*\[[ xX]\]\s*\**\s*T(\d+)\b(.*)$")
+_ON_BRANCH = re.compile(r"\((?:branch|map):\s*`?([^)`\s]+)`?\s*\)", re.I)
+_AFTER_RELEASE = re.compile(r"\(after-release:\s*([^)\s]+)\s*\)", re.I)
+_T_ID = re.compile(r"\bT(\d+)\b")
+
+
+def _branch_tasks(root: Path, branch: str) -> tuple[set[int], dict[int, str]]:
+    """The task ids on this branch (tasks.md marks and its progress header), and every task line."""
+    ids: set[int] = set()
+    rests: dict[int, str] = {}
+    tasks = root / "tasks.md"
+    if tasks.is_file():
+        for line in tasks.read_text(encoding="utf-8").splitlines():
+            match = _TASK_ROW.match(line)
+            if not match:
+                continue
+            rests[int(match.group(1))] = match.group(2)
+            named = _ON_BRANCH.search(match.group(2))
+            if named and named.group(1) == branch:
+                ids.add(int(match.group(1)))
+    progress = root / "build-progress" / f"{(branch or '').replace('/', '--')}.md"
+    if progress.is_file():
+        head = progress.read_text(encoding="utf-8").split("\n- Step:", 1)[0]
+        listed = re.search(r"^Tasks:\s*(.*)$", head, re.M)
+        if listed:
+            ids.update(int(n) for n in _T_ID.findall(listed.group(1)))
+    return ids, rests
+
+
+def plan_risks(plan_text: str) -> list[str]:
+    """The bullets under plan.md's `## Risks`, in order. An empty `- ` is not a risk."""
+    lines: list[str] = []
+    inside = False
+    for line in (plan_text or "").splitlines():
+        if line.startswith("## "):
+            inside = line[3:].strip().lower() == "risks"
+            continue
+        if not inside:
+            continue
+        match = re.match(r"^\s*[-*]\s+(.*\S)\s*$", line)
+        if match:
+            lines.append(match.group(1))
+        elif lines and line.startswith("  ") and line.strip():
+            lines[-1] += " " + line.strip()
+    return lines
+
+
+def risk_lines(root: Path, branch: str, notes: list[str] | None = None) -> list[str]:
+    """Risks and before-merge notes for one branch's pull request (1.212.0).
+
+    plan.md's `## Risks` bullets that name no task, or name a task on this
+    branch; a release gate `(after-release: <branch>)` on a task on this
+    branch; then the walk's own before-merge notes (`notes`). Read-only.
+    """
+    root = Path(root)
+    ids, rests = _branch_tasks(root, branch)
+    out: list[str] = []
+    seen: set[str] = set()
+
+    def add(text: str) -> None:
+        text = " ".join(str(text or "").split())
+        if text and text.casefold() not in seen:
+            seen.add(text.casefold())
+            out.append(text)
+
+    plan = root / "plan.md"
+    for risk in plan_risks(plan.read_text(encoding="utf-8") if plan.is_file() else ""):
+        named = {int(n) for n in _T_ID.findall(risk)}
+        if not named or not ids or named & ids:
+            add(risk)
+    for number in sorted(ids):
+        gate = _AFTER_RELEASE.search(rests.get(number, ""))
+        if gate:
+            add(f"T{number} waits for the first release to {gate.group(1)} and a prod yes.")
+    for note in notes or []:
+        add(note)
+    return out
+
+
+def risks_section(lines: list[str]) -> str | None:
+    if not lines:
+        return None
+    return RISKS_HEADING + "\n" + "\n".join(f"- {line}" for line in lines)
+
+
+def cmd_risks(args) -> int:
+    root = Path(args.root)
+    if not root.is_dir():
+        return emit({"ok": False, "error": "root", "detail": f"no spec folder {root}"}, 2)
+    lines = risk_lines(root, args.branch, args.note)
+    return emit({"ok": True, "branch": args.branch, "lines": lines, "section": risks_section(lines)})
 
 
 def limit_of(out: dict) -> int:
@@ -1071,6 +1171,10 @@ def main(argv: list[str] | None = None) -> int:
     ft.add_argument("--limit", type=int, default=ADO_LIMIT)
     ft.add_argument("--text", action="store_true", help="print only the trimmed body, to redirect into the file you pass to create")
     ft.add_argument("--show", action="store_true", help="print the trimmed body in the JSON")
+    rk = sub.add_parser("risks", help="risks and before-merge notes for the PR body (1.212.0)")
+    rk.add_argument("--root", required=True, help="the spec folder")
+    rk.add_argument("--branch", required=True, help="the head branch")
+    rk.add_argument("--note", action="append", default=[], help="a before-merge note from the walk; repeatable")
     b = sub.add_parser("behind")
     b.add_argument("--head", required=True)
     b.add_argument("--base", required=True)
@@ -1094,7 +1198,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "host":
         return emit(host_of(args.remote_url))
     return {"find": cmd_find, "checks": cmd_checks, "claim": cmd_claim, "behind": cmd_behind, "fit": cmd_fit, "resolve": cmd_resolve,
-            "candidates": cmd_candidates}[args.cmd](args)
+            "candidates": cmd_candidates, "risks": cmd_risks}[args.cmd](args)
 
 
 if __name__ == "__main__":

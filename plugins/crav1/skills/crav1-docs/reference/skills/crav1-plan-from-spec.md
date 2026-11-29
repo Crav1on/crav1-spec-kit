@@ -43,9 +43,10 @@ flow:
 - a task that waits for another pull request ends its line with `(after: PR 87)`.
 - When the text says `after PR 87 merges` and the mark is missing, `plan_check.py order` names the line.
 - On yes, `plan_check.py after-pr --root <spec-folder> --yes` writes the mark.
+- `claims.py preserve --approved <T#>` keeps a claimed-line edit approved on a card.
 called_by: Called by the user.
 runs by itself: Calls no skill.
 you run next: /crav1-review-plan; /crav1-ado-sync; /crav1-tasks-ready-to-build; /crav1-build-tasks
 first: `/crav1-plan-from-spec @docs/specs/<slug>/ The spec is accepted. Write plan.md and tasks.md. Do not write code.`
 walkthrough: from-spec-to-plan.md
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.211.0/docs/reference/skills/crav1-plan-from-spec.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.212.0/docs/reference/skills/crav1-plan-from-spec.md

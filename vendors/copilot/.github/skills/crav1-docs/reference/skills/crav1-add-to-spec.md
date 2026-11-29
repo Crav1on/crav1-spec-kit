@@ -75,6 +75,7 @@ flow:
 - `migrate-formats` adds the record to every PR note and moves old review follow-ups notes into it, after a dry-run diff and one yes; idempotent, nothing lost.
 - `pr<n> candidates` reads only the PR record's `to spec` and `to decision` Points not yet `in spec` (`references/pr-candidates.md`), takes them into a spec as one fact with the PR note as the source, a decision not yet made as an open question with `Pending: <name>`, and sets `in spec <slug>` on each.
 - `/crav1-pr-status` names this command; you type it.
+- `stale_state_lines.py --question` matches by words or stable id; a bare `Q#` is refused.
 
 ## Choice words
 - question: What you have
@@ -90,4 +91,4 @@ runs by itself: A fact: Calls no skill. A dump: Calls no skill. A code change: C
 you run next: /crav1-tighten-spec; /crav1-finalize-commit
 first: `/crav1-add-to-spec @docs/specs/<slug>/ <the new information, in your words> Add this to that spec. Do not write code. Do not plan.`
 walkthrough: from-add.md
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.211.0/docs/reference/skills/crav1-add-to-spec.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.212.0/docs/reference/skills/crav1-add-to-spec.md

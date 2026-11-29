@@ -26,6 +26,8 @@ Read `references/asked.md` ("Pending first") only when questions are already mar
 
 Collect every open question that fits the selection.
 
+**One spec stays one spec (1.212.0).** A spec on the command (`$crav1-show-or-ask-open-questions <slug>`, as a walk or the ready check prints it) or an `@` of one spec scopes the gather to that spec. A person or a topic named with it narrows inside that spec. It never adds questions from other specs. Gather across specs only for a repo-wide sweep: a person or topic with no spec named, or the word `all-specs`. The ending names the one spec it read.
+
 Person, spec, topic, branch, and pull request (`pr71`, `#71`) follow skill `crav1-add-to-spec`, `references/scope.md`.
 
 Skip a question that already has a clear `Answered:` line. Say how many were skipped and why. Skip a question with an `Asked:` line for this person unless the user asks to ask again. Say how many were skipped and when they were asked. Also gather each `## Approval needed` item with no matching `Approved:` line. Read `references/approval.md`.

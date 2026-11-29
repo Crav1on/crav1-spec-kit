@@ -82,3 +82,5 @@ When the spec already has a tighten-and-plan walk and this edit only touches Mat
 A dump or a code change confirms the sort on one card: `yes (Recommended)`, or typed changes on that card's free-text answer (1.130.0). Since 1.145.0 that reply prints a findings table immediately before the card. The card names each item and its recommendation. It does not say `table above` unless that table is in the reply. The card is not asked without the table. A meeting item stays its own question, which already names the item. See [From a dump](from-add-to-spec-dump.md) and [From a code change](from-add-to-spec-code-change.md).
 
 Reference page: [add-to-spec](reference/skills/crav1-add-to-spec.md)
+
+Since 1.212.0 the stale-state check (`--question`) matches a question by its words, not its place.

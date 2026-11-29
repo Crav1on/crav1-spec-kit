@@ -3502,7 +3502,12 @@ def build_rows(root: Path, excluded: set[str] | None = None, aliases: list | Non
         # A merged pull request is built, so later tasks do not wait on it.
         if task["merged"]:
             task["done"] = True
-    analysed = order.analyse(tasks)
+    # 1.212.0: a dependency pushed and verified on the task's own branch is
+    # done for its (after:); only a dependency on another branch waits for
+    # the merge. The order itself is unchanged.
+    same_branch = _same_branch_deps(root, tasks)
+    analysed = order.analyse([dict(task, deps=[dep for dep in task["deps"] if dep not in same_branch.get(task["id"], ())])
+                              for task in tasks])
     by_reason = {row["id"]: row for row in analysed["rows"]}
     task_ids = [f"T{task['id']}" for task in tasks]
     recorded = resolve_ever_recorded(root)
@@ -3604,6 +3609,37 @@ def build_rows(root: Path, excluded: set[str] | None = None, aliases: list | Non
 def _attach_deps(row: dict, task: dict) -> None:
     row["deps"] = [f"T{dep}" for dep in task["deps"]]
     row["dep_recorded"] = bool(task["recorded"])
+    if task.get("same_branch_done"):
+        row["same_branch_done"] = [f"T{dep}" for dep in task["same_branch_done"]]
+
+
+def _same_branch_deps(root: Path, tasks: list[dict]) -> dict[int, set[int]]:
+    """{task id: dependency ids pushed and verified on the same branch} (1.212.0).
+
+    Also sets each task's `same_branch_done`, so the hold and deadlock
+    checks that read the rows skip those dependencies too.
+    """
+    try:
+        ts = task_state_mod()
+        walks = map_mod().progress_state(root) if (Path(root) / "build-progress").is_dir() else {}
+        settled = ts.settled_on_branch(root, walks)
+        branches = ts.task_branches(root) if settled else {}
+    except Exception:  # noqa: BLE001 - without the state the old waits stay
+        return {}
+    # A task that is itself built or pushed waits for its own merge; only an
+    # open task is freed by a settled dependency.
+    busy = {int(n) for walk in walks.values() if not walk.get("merged")
+            for key in ("built", "pushed") for n in walk.get(key) or ()}
+    out: dict[int, set[int]] = {}
+    for task in tasks:
+        if task["id"] in busy:
+            continue
+        own = branches.get(f"T{task['id']}")
+        done = {dep for dep in task.get("deps") or () if ts.same_branch_done(f"T{dep}", own, settled)}
+        if done:
+            out[task["id"]] = done
+            task["same_branch_done"] = sorted(done)
+    return out
 
 
 def resolve_is_keep(root: Path) -> bool:
@@ -5092,6 +5128,9 @@ def apply_merge_deadlocks(rows: list[dict]) -> list[str]:
         if not task or not branch or row.get("bucket") == "done" or row.get("merge_wait"):
             continue
         for dep in row.get("deps") or []:
+            if dep in (row.get("same_branch_done") or ()):
+                # 1.212.0: pushed and verified on this branch; not a deadlock.
+                continue
             info = (by_task.get(dep) or {}).get("merge_wait") or {}
             if (info.get("pr") and info.get("branch") == branch
                     and task_state_mod().row_state(by_task.get(dep) or {}) == task_state_mod().MERGE_WAIT):
@@ -5762,7 +5801,10 @@ def propagate_held(rows: list[dict], hits: list[dict]) -> None:
                 continue
             if "no plan" in reason or "no tasks" in reason or "plan risk" in reason:
                 continue
-            deps = [dep for dep in row.get("deps") or [] if dep in held]
+            # 1.212.0: a dependency pushed and verified on this same branch
+            # does not hold the task; the task builds on that pushed work.
+            settled = set(row.get("same_branch_done") or ())
+            deps = [dep for dep in row.get("deps") or [] if dep in held and dep not in settled]
             if not deps:
                 continue
             tag = "recorded" if row.get("dep_recorded") else "inferred"
@@ -5782,7 +5824,8 @@ def propagate_held(rows: list[dict], hits: list[dict]) -> None:
             # first, then the ones not built yet.
             by_id = {r.get("task"): r for r in rows if r.get("task")}
             unbuilt = [dep for dep in row.get("deps") or []
-                       if dep and dep not in held and (by_id.get(dep) or {}).get("bucket") not in ("done", None)]
+                       if dep and dep not in held and dep not in settled
+                       and (by_id.get(dep) or {}).get("bucket") not in ("done", None)]
             if unbuilt:
                 text += " and " + ", ".join(unbuilt) + " (not built)"
             row["bucket"] = "waiting"

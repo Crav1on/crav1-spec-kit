@@ -217,4 +217,6 @@ the ready check and the build map name a task by its text up to the first verify
 
 a held task quotes the question's own `Q:` or `question:` line. A waits-on list names only the T numbers, for example `waits on T3, T5`, while the task itself stays `Ship the form (T12)`. Who has the answer is the `owner:` line, then `Ask:`.
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.211.0/docs/from-tasks-ready-to-build.md
+a pushed task is never offered, and a dependency pushed and verified on the same branch counts as done.
+
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.212.0/docs/from-tasks-ready-to-build.md

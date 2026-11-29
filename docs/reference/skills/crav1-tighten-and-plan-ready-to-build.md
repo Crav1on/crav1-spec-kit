@@ -90,6 +90,8 @@ The progress file is `docs/specs/<slug>/walk-progress.md`. It records the step, 
 
 1.163.0: the ready-check Loop offer and Run next entry use `fix-loop` and `fix-loop <n>` only. The spaced form is no longer accepted. The `walk_progress.py fix-loop` subcommand is unchanged, except a successful preview (no `--yes`) now exits 0. Other kit choice words follow the same hyphen-only rule. A not-ready ending starts with `Run next:` for the first real next step, with a plain reason such as `The plan was reopened for review, so T5, T9 and T43 wait until [`/crav1-tighten-plan`](crav1-tighten-plan.md) finishes.`
 
+1.212.0: `claims.py preserve --approved <T#>` keeps an approved edit.
+
 ## Runs when
 
 A spec should be tightened and planned until it is ready to build. Called by the user.

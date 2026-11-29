@@ -602,23 +602,31 @@ def _ends_nl(text: str) -> bool:
     return bool(text) and text.endswith("\n")
 
 
-def preserve_claimed(before: str, after: str, claimed: list[str]) -> dict:
+def preserve_claimed(before: str, after: str, claimed: list[str], approved: list[str] | None = None) -> dict:
     """Restore claimed task lines: no renumber, reorder, rewrite, or removal.
 
     The exact original line comes back. A claimed T# that was dropped is
     reinserted next to the previous surviving neighbor, or at its old index.
     A line whose T# changed but whose body matches a claimed line is the
     original T# again. Other tasks may change. The reply lists the kept ids.
+
+    `approved` (1.212.0) names claimed tasks whose edit the user approved on
+    a card: their new line stays, even when the task was claimed again
+    before preserve ran. They are listed under `accepted`.
     """
     tokens = task_tokens(claimed)
+    accepted_tokens = task_tokens(approved or [])
     if not tokens:
-        return {"ok": True, "text": after, "kept": [], "changed": False, "line": "no claimed tasks were kept"}
+        return {"ok": True, "text": after, "kept": [], "accepted": [], "changed": False,
+                "line": "no claimed tasks were kept"}
     before_lines = (before or "").splitlines()
     after_lines = (after or "").splitlines()
     original = _task_map(before)
-    claimed_set = [token for token in tokens if token in original]
+    accepted = [token for token in tokens if token in original and token in accepted_tokens]
+    claimed_set = [token for token in tokens if token in original and token not in accepted_tokens]
     if not claimed_set:
-        return {"ok": True, "text": after, "kept": [], "changed": False, "line": "no claimed tasks were kept"}
+        line = ("Kept your approved edit: " + ", ".join(accepted) + ".") if accepted else "no claimed tasks were kept"
+        return {"ok": True, "text": after, "kept": [], "accepted": accepted, "changed": False, "line": line}
 
     bodies = {}
     for token in claimed_set:
@@ -676,10 +684,14 @@ def preserve_claimed(before: str, after: str, claimed: list[str]) -> dict:
     changed = text_out != after
     # 1.197.0: say nothing when the claimed tasks were not touched.
     kept_line = ("Kept claimed tasks: " + ", ".join(claimed_set) + ".") if changed else None
+    if accepted:
+        approved_line = "Kept your approved edit: " + ", ".join(accepted) + "."
+        kept_line = f"{kept_line} {approved_line}" if kept_line else approved_line
     return {
         "ok": True,
         "text": text_out,
         "kept": claimed_set,
+        "accepted": accepted,
         "changed": changed,
         "line": kept_line,
     }
@@ -753,7 +765,11 @@ def cmd_preserve(args: argparse.Namespace) -> int:
     else:
         loaded = load_claims(Path(args.root) if args.root else after_path.parent)
         claimed = claimed_ids(loaded["claims"])
-    result = preserve_claimed(before, after, claimed)
+    try:
+        approved = task_tokens(args.approved) if args.approved else []
+    except ValueError as exc:
+        return fail("approved", str(exc))
+    result = preserve_claimed(before, after, claimed, approved)
     if args.write and result.get("changed"):
         # 1.180.0 (M1): keep the file's own line endings.
         with open(after_path, "w", encoding="utf-8", newline="") as handle:
@@ -861,6 +877,8 @@ def main(argv: list[str] | None = None) -> int:
     pres.add_argument("--after", required=True)
     pres.add_argument("--root", default=None)
     pres.add_argument("--tasks", default=None)
+    pres.add_argument("--approved", default=None,
+                      help="claimed T#s whose edit the user approved on a card; their new line stays (1.212.0)")
     pres.add_argument("--write", action="store_true")
     pres.set_defaults(func=cmd_preserve)
 

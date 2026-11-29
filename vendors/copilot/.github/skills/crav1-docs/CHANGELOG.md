@@ -2,6 +2,22 @@
 
 Notable changes to **CRAV1 Spec Kit** (`crav1`). Version matches `plugins/crav1/.cursor-plugin/plugin.json`.
 
+## 1.212.0 (2026-11-29)
+
+Nine build-walk and related fixes from project-repo sessions. Behaviour fixes only; no new skill.
+
+- **Stale-state check.** It matched notes by a question's place in the list, so after a removal it flagged another question's notes. It now matches by the question's words or stable id (`--question`). A bare `Q#` is refused; a removed question is listed under `gone`.
+- **Open-questions draft.** A spec on the command keeps the draft to that spec, even with a person or topic named. Other specs come in only with no spec named, or `all-specs`.
+- **English output.** A branch's summary line was copied from a plan step in the project's language. Such a step is no longer copied (`Builds the open tasks below.`). Kit output stays in English.
+- **Same-branch tasks.** A task pushed and verified on the same branch now counts as done for `(after:)`. Only a dependency on another branch, or not verified yet, waits for the merge.
+- **Claimed edits.** `claims.py preserve` put back an edit made between release and re-claim. `--approved <T#>` keeps an edit approved on a card; the safe flow is release, edit, preserve, re-claim.
+- **Risks in the PR.** `/crav1-open-pr` adds `### Risks / before merge` from `pr_common.py risks`: plan.md's Risks for the branch, release gates, and the walk's before-merge notes.
+- **Task route.** `next --task` offered start-task for a task already pushed. `walk_start` now reads the branch's progress file first, so it agrees with `next --branch` (I8).
+- **Tick loop.** The walk offered `Tick T#` that `tick_only.py` refused. A merged task with open verify checks is now `wait-verify`, in the Waiting line only.
+- **Merged outside the walk.** When the progress file ends before merge-pr and names a PR, the walk reads its host state (read-only) and offers one yes card to record the merge (`progress record-merge`).
+
+Tests: `scripts/tests/test_kit_1212.py`.
+
 ## 1.211.0 (2026-11-28)
 
 A UI design step before the plan, signed off one screen at a time through the existing approval flow.
@@ -172,21 +188,5 @@ Thread replies from the kit, one re-check shape, an answered status, lighter PR 
 - **PR number on someone else's branch.** A task verified on another person's branch names the branch's PR in the Waiting and held lines, from the Match `Branch:` line `(PR n)`, a task's `(PR n)` note, or any author's build-progress log; with none the wording stays.
 
 Docs and tests: pr-status, commit, build walk and tighten-and-plan walkthroughs, readiness, run-ending, pr-record and data layout; `scripts/tests/test_kit_1199.py`. Maintainers get a dry-run tester for a kit pull request on a real project (CONTRIBUTING.md); it is not part of the kit, update never installs it, kit-lint keeps it out of skills and user docs, and it reports whether your repo is unchanged.
-
-## 1.198.0 (2026-11-20)
-
-Build-walk endings that follow the real step, checked facts, release gates in the build walk, a kit update line, fewer cards, container-aware dependency checks and ready-check ending fixes.
-
-- **Step labels.** Build-walk Run next labels follow the step: `Merge PR 71 for T5:`, `Check PR 71's merge for T5:`, `Tick T5, now that PR 71 is merged:`. Task names are the first sentence, at most 120 characters.
-- **Checked facts.** `next --code-repo` (or the progress header's `Code repo:`) counts commits behind the base before saying so; not behind skips to the merge. A `nothing-to-do` step moves on. The lead says only what was checked.
-- **Record in one call.** `progress record --step build,verify,commit` and `--pr 71`. `next --task` falls back to the branch named in the task line or the map.
-- **Release gate in the build walk.** Release-gated tasks are left out of the build-walk ending, and a manual task with no branch is listed alone, never under a generated branch name.
-- **Kit update line.** `update_kit.py available --vendor copilot` and both walks' starts say `Kit update available: <installed> -> <latest>` with `/crav1-update-kit`; read-only, short timeout, silent offline.
-- **Fewer cards.** One yes pushes and opens the pull request; Open PR only appears only when the head is pushed. `Not yet` on the merge card also commits and pushes the walk's specs files.
-- **Dependency containers.** New `dep_check.py containers` finds docker or podman containers, stopped ones and a stopped podman machine, and recommends starting them; install only when nothing exists. A worker runs only the tests that do not need a down dependency, then reports the blocker.
-- **Ready-check ending.** Not-ready with tasks that can start names the hard hit and those tasks. Your own pushed task waits for its PR's merge. `Resume the walk` appears only for held questions and names who answers. A repeated question is shown once and cut near 120 characters. A result that only reflects waits is recorded without a card. A lone build-map change is `Commit the updated build map:`.
-- **Small fixes.** No `Next:` lines in walk prose. pr-status finds the Azure DevOps organization in `repos.md`. merge-pr fetches before the PR-note check. Every Windows `--query` value is quoted. Build-walk cards show plain labels.
-
-Docs and tests: build walk, tighten and plan, verify, update kit and pr-status walkthroughs; `scripts/tests/test_kit_1198.py`.
 
 The newest 15 releases are above. The full changelog is https://github.com/Crav1on/crav1-spec-kit/blob/main/CHANGELOG.md.

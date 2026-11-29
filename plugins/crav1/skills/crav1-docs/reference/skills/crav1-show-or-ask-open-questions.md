@@ -14,6 +14,7 @@ flow:
 - an `## Approval needed` item with no matching `Approved:` line is drafted the same way, including as a PR comment.
 - `Asked:` and `Pending:` go under that item.
 - It does not write `Approved:` and it never sends.
+- a spec on the command keeps the draft to that spec; `all-specs` widens it.
 
 ## Choice words
 - question: Show or ask
@@ -21,9 +22,11 @@ flow:
   - `ask`: draft the questions to ask
 - question: Channel after ask (optional)
   - `research`: a self-contained research request, marked pending for the typed name or git user.name
+- question: Scope (optional)
+  - `all-specs`: a repo-wide sweep
 called_by: Called by the user.
 runs by itself: Calls no skill.
 you run next: /crav1-add-to-spec; /crav1-record-approval; /crav1-finalize-commit
 first: `/crav1-show-or-ask-open-questions The open questions for <a person, one-spec, or a topic>, as a mail.`
 walkthrough: from-show-or-ask-open-questions.md
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.211.0/docs/reference/skills/crav1-show-or-ask-open-questions.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.212.0/docs/reference/skills/crav1-show-or-ask-open-questions.md

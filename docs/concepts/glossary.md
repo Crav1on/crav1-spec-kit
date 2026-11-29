@@ -139,6 +139,14 @@ Words the kit uses in its skills and docs. Abbreviations are written in full fir
 
 **Tick pending.** The verify status **Implemented, verified, tick pending** (1.136.0). The evidence passed, the `tasks.md` row is still `[ ]`, and the pull request is recorded merged. It is not Not implemented. The open checkbox is a Gap. Verify may tick that one row after a yes. `/crav1-build-tasks` can tick it with no worker whatever the ready-check result, including `not-ready`. That tick does not start a worker and does not re-implement.
 
+**`wait-verify`, `record-merge`.** Build-walk phases (1.212.0): a merged task whose verify checks are open waits in the Waiting line only; a PR merged outside the walk gets one card to record the merge.
+
+**Risks / before merge.** The PR body part from `pr_common.py risks` (1.212.0).
+
+**Stable question id.** A question's words or stored key, not its `Q#` (1.212.0, `--question`).
+
+**`--approved`, `all-specs`.** `claims.py preserve --approved <T#>` keeps an edit approved on a card; `all-specs` widens an open-questions draft past the named spec (1.212.0).
+
 **Needs tick.** The `task_order.py` section for a recorded-merged task that is still unticked (1.136.0). The task is done for dependency order, so it is not Ready and not Next.
 
 **Slice, slug.** A slice is one feature's spec folder. Its slug is the folder name under `docs/specs/`.
