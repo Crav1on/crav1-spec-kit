@@ -208,6 +208,59 @@ def progress_tasks(text: str | None) -> dict:
     return {"listed": listed, "built": built, "all": everything}
 
 
+# 1.212.0: steps that push the branch, and the results that count as done.
+_STEP_ROW = re.compile(r"^-\s*Step:\s*(?P<step>[^\n]*?)\s*$(?P<body>(?:\n[ \t]+.*)*)", re.M | re.I)
+PUSH_STEPS = ("open-pr", "comment", "merge-base", "wait-merge")
+_PUSHED_RESULT = re.compile(r"^(done|opened|merged|pushed|commented|waits?|nothing[- ]to[- ]do|skipped|not needed)\b", re.I)
+_DONE_RESULT = re.compile(r"^(done|merged|nothing[- ]to[- ]do|skipped|not needed)\b", re.I)
+
+
+def progress_pushed(text: str | None) -> dict:
+    """The tasks a build-progress file shows pushed, and verified (1.212.0).
+
+    A task joins the branch at its last `start T#` step, else at the first
+    `build T#` step naming it, else (listed on the header) before the first
+    step. It is pushed when a done `open-pr`, `comment`, `merge-base` or
+    `wait-merge` step comes after it joined, and verified when a done
+    `verify` step does. So a task built and pushed with plain `build` and
+    `open-pr` steps is pushed, the same answer `build_walk.py next --branch`
+    gives, and a task started after the push is not.
+    Returns {"pushed": [T#], "verified": [T#]}.
+    """
+    text = text or ""
+    head = text.split("\n- Step:", 1)[0]
+    line = re.search(r"^Tasks:\s*(.*)$", head, re.M)
+    joined: dict[str, int] = {}
+    if line:
+        for n in re.findall(r"\bT(\d+)\b", line.group(1)):
+            joined.setdefault(f"T{int(n)}", -1)
+    pushed: list[str] = []
+    verified: list[str] = []
+    for index, match in enumerate(_STEP_ROW.finditer(text)):
+        step = " ".join(match.group("step").split()).lower()
+        result = re.search(r"^[ \t]+Result:\s*(.*)$", match.group("body") or "", re.M)
+        result_text = result.group(1).strip() if result else ""
+        named = [f"T{int(n)}" for n in re.findall(r"\bt(\d+)\b", step)]
+        if step.startswith("start ") and named:
+            for task in named:
+                joined[task] = index
+            continue
+        if step.startswith("build") and named:
+            for task in named:
+                joined.setdefault(task, index)
+            continue
+        base = step.split(" ", 1)[0]
+        if base in PUSH_STEPS and (base == "wait-merge" or _PUSHED_RESULT.match(result_text)):
+            for task, at in joined.items():
+                if at < index and task not in pushed:
+                    pushed.append(task)
+        elif base == "verify" and _DONE_RESULT.match(result_text):
+            for task, at in joined.items():
+                if at < index and task not in verified:
+                    verified.append(task)
+    return {"pushed": pushed, "verified": verified}
+
+
 def deadlock_text(task: str, dep: str, pr, branch: str | None = None) -> str:
     """The one wording for a merge deadlock (M4), map and ready check alike."""
     where = f" is on {branch} and" if branch else ""
@@ -394,7 +447,25 @@ def walk_starts(root, user: str | None = None) -> dict:
     parsed = _build_map().parse_tasks(text)
     states = slice_states(root)
     claims = read_claims(root)
-    return {f"T{int(task['id'])}": _walk_start(root, task, states, claims, user) for task in parsed}
+    listed = progress_branches(root)
+    return {f"T{int(task['id'])}": _walk_start(root, task, states, claims, user, listed) for task in parsed}
+
+
+def progress_branches(root) -> dict:
+    """{"T5": branch} for each task a build-progress file lists or builds (1.212.0).
+
+    The walk reads the branch's progress file first, so a task whose line
+    names no branch still routes to the branch that built it.
+    """
+    root = Path(root)
+    if not (root / "build-progress").is_dir():
+        return {}
+    out: dict = {}
+    for branch, walk in (_build_map().progress_state(root) or {}).items():
+        for number in sorted(set(walk.get("tasks") or ()) | set(walk.get("built") or ())):
+            out.setdefault(f"T{int(number)}", branch)
+    return out
+
 
 
 def _open_after_pr(root, task: dict):
@@ -458,9 +529,10 @@ def walk_start(root, task: str, user: str | None = None) -> dict:
     return starts[token]
 
 
-def _walk_start(root: Path, task: dict, states: dict, claims: list[dict], user: str | None) -> dict:
+def _walk_start(root: Path, task: dict, states: dict, claims: list[dict], user: str | None,
+                listed: dict | None = None) -> dict:
     token = f"T{int(task['id'])}"
-    branch = task.get("branch") or task.get("map")
+    branch = task.get("branch") or task.get("map") or (listed or {}).get(token)
     header = _progress_header(root, branch)
     owner = header["owner"] or "self"
     out = {

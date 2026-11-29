@@ -1838,8 +1838,14 @@ def progress_state(directory):
         # 1.180.0: the walk's last step is comment or wait-merge, the same
         # rule the ready check uses for tasks that wait on the merge.
         waits = step in ("comment", "wait-merge") and not merged
+        # 1.212.0: a task pushed on this branch (plain build and open-pr
+        # steps too) waits for the merge, as `next --branch` says.
+        shown = task_state.progress_pushed(text)
+        pushed = {int(task[1:]) for task in shown["pushed"]}
+        verified = {int(task[1:]) for task in shown["verified"]}
         found[key] = {"built": built, "pr": int(prs[-1]) if prs else None, "merged": merged, "tasks": listed,
-                      "failed": failed and not merged, "wait_merge": waits}
+                      "failed": failed and not merged, "wait_merge": waits,
+                      "pushed": pushed, "verified": verified}
     return found
 
 
@@ -1919,6 +1925,8 @@ def apply_task_states(tasks, walks):
     merged_ids = {int(n) for walk in (walks or {}).values() if walk.get("merged") for n in walk.get("tasks") or ()}
     built_ids = {int(n) for walk in (walks or {}).values() if not walk.get("merged") for n in walk.get("built") or ()}
     built_ids |= {int(n) for walk in (walks or {}).values() if walk.get("wait_merge") for n in walk.get("tasks") or ()}
+    # 1.212.0: pushed on an unmerged branch is merge-wait, never open work.
+    built_ids |= {int(n) for walk in (walks or {}).values() if not walk.get("merged") for n in walk.get("pushed") or ()}
     out = {}
     for task in tasks:
         state = task_state.task_state(task["done"], task["id"] in merged_ids, None, task["id"] in built_ids)
