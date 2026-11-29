@@ -375,5 +375,42 @@ class ClaimedEditsSurvive(unittest.TestCase):
             self.assertIn("--write [--approved <T#>]`", (SK / skill / "SKILL.md").read_text(encoding="utf-8"), skill)
 
 
+PRC = SK / "crav1-open-pr/scripts/pr_common.py"
+
+
+class PrBodyKeepsRisks(unittest.TestCase):
+    """Item 6: the PR body has a Risks / before merge part from plan.md and the walk."""
+
+    def test_risks_for_this_branch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = spec_folder(tmp)
+            code, out = run_json(PRC, "risks", "--root", str(root), "--branch", "feat/orders-store",
+                                 "--note", "Merge after the orders-db pull request.")
+            self.assertEqual(code, 0, out)
+            self.assertEqual(out["lines"], ["Do not deploy to PROD before the queue migration is done (T5).",
+                                            "Merge after the orders-db pull request."])
+            self.assertTrue(out["section"].startswith("### Risks / before merge\n- Do not deploy to PROD"))
+            # The other branch's risk is its own.
+            code, other = run_json(PRC, "risks", "--root", str(root), "--branch", "feat/orders-cicd")
+            self.assertEqual(other["lines"], ["The build pipeline needs the new agent pool (T7)."])
+
+    def test_release_gate_and_no_section(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tasks = TASKS.replace("(after: T5) (branch: feat/orders-cicd)",
+                                  "(after: T5) (after-release: main) (branch: feat/orders-cicd)")
+            root = spec_folder(tmp, tasks=tasks)
+            pc = load(PRC, "prc_1212")
+            self.assertIn("T7 waits for the first release to main and a prod yes.",
+                          pc.risk_lines(root, "feat/orders-cicd"))
+            write(root / "plan.md", "# Plan\n\n## Risks\n\n- \n")
+            self.assertIsNone(pc.risks_section(pc.risk_lines(root, "feat/orders-store")))
+
+    def test_draft_rules_name_the_part(self):
+        text = (SK / "crav1-open-pr/references/draft.md").read_text(encoding="utf-8")
+        self.assertIn("### Risks / before merge", text)
+        self.assertIn("scripts/pr_common.py risks --root <spec-folder> --branch <head>", text)
+        self.assertNotIn("no risks, merge order", text)
+
+
 if __name__ == "__main__":
     unittest.main()
