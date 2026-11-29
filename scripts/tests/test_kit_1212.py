@@ -265,5 +265,26 @@ class StaleStateStableQuestionId(unittest.TestCase):
             self.assertEqual([row["text"] for row in out["notes"]], ["- Waiting for person A's pick."])
 
 
+class DraftStaysOnTheWalkedSpec(unittest.TestCase):
+    """Item 2: a spec on the command scopes the open-questions draft to that spec."""
+
+    def test_ask_branch_scopes_to_the_named_spec(self):
+        text = (SK / "crav1-show-or-ask-open-questions/branches/ask/BRANCH.md").read_text(encoding="utf-8")
+        self.assertIn("One spec stays one spec (1.212.0)", text)
+        self.assertIn("It never adds questions from other specs.", text)
+        self.assertIn("`all-specs`", text)
+
+    def test_choice_word_and_shared_scope(self):
+        skill = (SK / "crav1-show-or-ask-open-questions/SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("- `all-specs`: a repo-wide sweep.", skill)
+        scope = (SK / "crav1-add-to-spec/references/scope.md").read_text(encoding="utf-8")
+        self.assertIn("**Spec and person, or spec and topic (1.212.0).** Only that spec's questions", scope)
+
+    def test_ready_check_names_the_spec_on_the_command(self):
+        wp = load(WP, "wp_1212_ask")
+        self.assertEqual(wp._command_with_slug("/crav1-show-or-ask-open-questions", "orders-api"),
+                         "/crav1-show-or-ask-open-questions orders-api")
+
+
 if __name__ == "__main__":
     unittest.main()

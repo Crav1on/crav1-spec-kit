@@ -27,6 +27,7 @@ Exact words for bots and scripted runs. There are no `--flags`.
 
 - Show or ask: `show` / `ask`.
 - After `ask`: `research` drafts a research request; read `references/research.md`.
+- `all-specs`: a repo-wide sweep. Without it, a spec on the command scopes the draft to that spec (1.212.0).
 
 When the invocation contains one of these words (for example `/crav1-show-or-ask-open-questions show`), take that choice and do not ask. This holds for a person, a bot, or a headless run.
 
