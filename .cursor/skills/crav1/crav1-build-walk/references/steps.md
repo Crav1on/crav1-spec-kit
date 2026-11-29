@@ -10,7 +10,7 @@ Own mode, in order. A step with nothing to do says so, records `nothing-to-do`, 
 4. Open the pull request. On `yes`, open `../crav1-open-pr/SKILL.md`. That one yes is its push-and-open choice (1.198.0): show the draft, then push when the head is not on the remote yet and open the pull request, with no second card. An edit they ask for still gets the draft again first. Each before-merge note this walk named (a Waiting line, a live gate, the user's `do not deploy to PROD before X`) goes to the body's Risks / before merge part as one `--note` (1.212.0).
 5. Merge the base into the branch. Name the base (`develop` when that is the into branch). On `yes`, `git merge <base>`. Never rebase. A branch that is not behind records `nothing-to-do`.
 6. Merge the pull request. The `yes` card names the number. Then open `../crav1-merge-pr/SKILL.md`. If checks are red, or the PR record says not ready, wait. Do not invent a merge.
-7. Tick a recorded-merged row that is still `[ ]`. On `yes`, follow the tick-only path in `../crav1-build-tasks/SKILL.md`. Do not re-implement.
+7. Tick a recorded-merged row that is still `[ ]`. On `yes`, follow the tick-only path in `../crav1-build-tasks/SKILL.md`. Do not re-implement. The walk offers a tick only when the tick-only check would take it (1.212.0). A merged task whose verify checks are still open, such as a deploy-time check, is phase `wait-verify`: it is only in the Waiting line, which names the checks, and not a Run next entry. Run verify once those checks ran.
 8. The next task. Each branch whose tasks can start is its own Run next entry. None left, the one entry is verify (1.157.0):
 
 ```text

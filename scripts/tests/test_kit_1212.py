@@ -412,5 +412,58 @@ class PrBodyKeepsRisks(unittest.TestCase):
         self.assertNotIn("no risks, merge order", text)
 
 
+MERGED_STEP = ("\n- Step: merge-pr\n  Done: 2026-11-28T12:00:00+01:00\n"
+               "  Result: merged (PR 41, merge commit 1a2b3c4d)\n")
+VERIFY_HEAD = "# Verify\n\n## Tasks — overview (dependency order)\n\n| T# | Title | Status | Verify |\n| --- | --- | --- | --- |\n"
+
+
+def bw_main(bw, *argv: str) -> dict:
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        bw.main(list(argv))
+    return json.loads(out.getvalue())
+
+
+class TickWaitsForVerify(unittest.TestCase):
+    """Item 8: a merged task with open verify checks is Waiting only, never `Tick T#`."""
+
+    def test_open_checks_are_waiting_not_run_next(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            verify = VERIFY_HEAD + "| T5 | Store | Claimed done, unverified | deploy health check on TEST |\n"
+            root = spec_folder(tmp, progress=PUSHED + MERGED_STEP, verify=verify)
+            tick = load(SK / "crav1-build-tasks/scripts/tick_only.py", "tick_1212")
+            self.assertEqual(tick.tick_check(root, 5)["code"], "not-tick-only")
+            first = run_json(BW, "next", "--root", str(root), "--branch", "feat/orders-store")[1]
+            again = run_json(BW, "next", "--root", str(root), "--branch", "feat/orders-store")[1]
+            for out in (first, again):
+                self.assertEqual(out["phase"], "wait-verify", out)
+                self.assertNotIn("Tick T5", out["ending"])
+                self.assertNotIn("Run next:", out["ending"])
+                self.assertIn("Waiting: the open verify checks for T5 (deploy health check on TEST)", out["ending"])
+                self.assertIn("merged in PR 41", out["ending"])
+            self.assertEqual(first["ending"], again["ending"])
+
+    def test_passing_verify_still_offers_the_tick(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            verify = VERIFY_HEAD + "| T5 | Store | Implemented, verified, tick pending | tests at 1a2b3c4 |\n"
+            root = spec_folder(tmp, progress=PUSHED + MERGED_STEP, verify=verify)
+            out = run_json(BW, "next", "--root", str(root), "--branch", "feat/orders-store")[1]
+            self.assertEqual(out["phase"], "tick")
+            self.assertIn("Tick T5, now that PR 41 is merged:", out["ending"])
+
+    def test_only_the_blocked_task_waits(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            progress = PUSHED.replace("Tasks: Store a retried order once (T5)",
+                                      "Tasks: Store a retried order once (T5), Add the retry note (T6)")
+            verify = (VERIFY_HEAD + "| T5 | Store | Implemented, verified, tick pending | tests |\n"
+                      "| T6 | Note | Claimed done, unverified | smoke test after deploy |\n")
+            root = spec_folder(tmp, progress=progress + MERGED_STEP, verify=verify)
+            out = run_json(BW, "next", "--root", str(root), "--branch", "feat/orders-store")[1]
+            self.assertEqual(out["phase"], "tick")
+            self.assertIn("Tick T5, now that PR 41 is merged:", out["ending"])
+            self.assertNotIn("Tick T5 and T6", out["ending"])
+            self.assertIn("Waiting: the open verify checks for T6 (smoke test after deploy)", out["ending"])
+
+
 if __name__ == "__main__":
     unittest.main()

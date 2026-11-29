@@ -83,6 +83,7 @@ SUPPRESSED = {
     "tick": ["/crav1-open-pr"],
     "comment": ["/crav1-open-pr", "/crav1-merge-pr"],
     "wait-merge": ["/crav1-open-pr", "/crav1-merge-pr"],
+    "wait-verify": ["/crav1-open-pr", "/crav1-merge-pr"],
     "next-task": ["/crav1-open-pr"],
     "grouping": [],
 }
@@ -911,6 +912,8 @@ def _because(phase: str, state: dict) -> tuple[str, str]:
         return ("/crav1-build-walk", f"ticks on {branch} wait until {named} is merged")
     if phase == "tick":
         return ("/crav1-build-walk", f"the next step on {branch} is to tick {tasks or 'the tasks'}")
+    if phase == "wait-verify":
+        return ("/crav1-build-walk", f"the tick on {branch} waits for open verify checks")
     if phase == "next-task":
         nxt = state.get("next_branch")
         nxt_tasks = _task_list(state.get("next_tasks") or [])
@@ -920,6 +923,17 @@ def _because(phase: str, state: dict) -> tuple[str, str]:
     if owner == "other":
         return ("/crav1-build-walk", f"the walk is on {branch} in other-owner mode")
     return ("/crav1-build-walk", f"the walk is on {branch}")
+
+
+def verify_wait_sentence(state: dict) -> str:
+    """`the open verify checks for T5 (deploy health check on TEST) on feat/x, merged in PR 41;
+    the tick comes after they pass` (1.212.0)."""
+    branch = state.get("branch") or "this branch"
+    pr = state.get("pr")
+    merged = f", merged in PR {pr}" if pr else ", merged"
+    waits = state.get("verify_waits") or []
+    named = verify_waits_text(waits) or "the task"
+    return f"the open verify checks for {named} on {branch}{merged}; the tick comes after they pass"
 
 
 def _waiting_line(phase: str, state: dict, because: str) -> str:
@@ -948,6 +962,8 @@ def _waiting_line(phase: str, state: dict, because: str) -> str:
         # 1.184.0: every task on the branch is named once there are two.
         ticked = (", ".join(ids[:-1]) + " and " + ids[-1] + f" on {branch} are ticked") if len(ids) > 1 else f"the tasks on {branch} are ticked"
         text = (f"{who} to merge {named}" if who else f"{named} to be merged") + f", then {ticked}"
+    elif phase == "wait-verify":
+        text = verify_wait_sentence(state)
     else:
         text = because
     return f"Waiting: {text}."
@@ -955,11 +971,41 @@ def _waiting_line(phase: str, state: dict, because: str) -> str:
 
 # Phases that wait on a person or a merge. With no Next line (1.157.0), the
 # reason is a Waiting line when the caller passed none.
-WAIT_PHASES = {"confirm-owner", "approval", "live-yes", "wait-merge"}
+WAIT_PHASES = {"confirm-owner", "approval", "live-yes", "wait-merge", "wait-verify"}
 
 # Phases where the current branch is not a Run next entry when Waiting says
-# why (1.171.0): only someone else's merge moves it on.
-SKIP_CURRENT_PHASES = {"wait-merge"}
+# why (1.171.0): only someone else's merge moves it on. 1.212.0: a merged
+# task whose verify checks are still open waits the same way, until those
+# checks run; the walk never offers a tick tick_only.py refuses.
+SKIP_CURRENT_PHASES = {"wait-merge", "wait-verify"}
+
+
+def verify_waits_text(waits: list, pr=None) -> str:
+    """`T5 (deploy health check on TEST)`: what each merged task's tick waits on (1.212.0)."""
+    parts = []
+    for item in waits or []:
+        what = (item.get("checks") or "").strip() or (
+            f"verify.md says {item['status']}" if item.get("status") else "no passing verify row")
+        parts.append(f"{item['task']} ({what})")
+    return _join_names(parts)
+
+
+def tick_holds(root, tasks: list) -> dict:
+    """{"T5": tick_check(...)} for each task tick_only.py would refuse (1.212.0)."""
+    try:
+        tick = _load("crav1-build-tasks", "tick_only.py")
+    except Exception:  # noqa: BLE001 - without the script the tick is offered as before
+        return {}
+    out = {}
+    for item in tasks or []:
+        try:
+            token = _task_token(normalize_task(item)["id"])
+        except InputError:
+            continue
+        found = tick.tick_check(Path(root), _task_number(token))
+        if found.get("code") == "not-tick-only":
+            out[token] = found
+    return out
 
 
 def lead_for(phase: str, state: dict, uncommitted=None) -> str:
@@ -1006,6 +1052,8 @@ def lead_for(phase: str, state: dict, uncommitted=None) -> str:
         text = f"{named} is open for {tasks}, and its merge is next"
     elif phase == "tick":
         text = f"{tasks} is merged, and the tick is next"
+    elif phase == "wait-verify":
+        text = f"{tasks} is merged in {named}, and the tick waits for open verify checks"
     elif phase == "next-task":
         text = f"{tasks} is done on {branch}"
     elif phase in ("approval", "confirm-owner", "live-yes", "live-dry", "permission-refused"):
@@ -1062,6 +1110,11 @@ def next_for(state: dict) -> dict:
         # No Next line carries the reason any more (1.157.0): say it as Waiting,
         # in plain words that name who or what and why (1.164.0).
         waiting = _waiting_line(phase, state, because)
+    if phase == "tick" and state.get("verify_waits"):
+        # 1.212.0: the tasks that can tick are Run next; a merged task whose
+        # verify checks are open is only in Waiting, naming what it waits on.
+        extra = f"Waiting: {verify_wait_sentence(state)}."
+        waiting = [waiting, extra] if waiting else extra
     branch = state.get("branch") or ""
     tasks = state.get("tasks") or []
     entries = []
@@ -1499,6 +1552,17 @@ def state_from_files(root: Path, branch: str, waiting: str | None = None, who: s
             state["phase"] = "merge-pr"
         elif behind:
             state["behind_count"] = behind
+    if state["phase"] == "tick":
+        # 1.212.0: never offer a tick tick_only.py refuses. A merged task whose
+        # verify checks are still open waits for them, in Waiting only.
+        holds = tick_holds(root, state["tasks"])
+        if holds:
+            state["verify_waits"] = [dict(found, task=token) for token, found in holds.items()]
+            left = [task for task in state["tasks"] if _task_token(normalize_task(task)["id"]) not in holds]
+            if left:
+                state["tasks"] = left
+            else:
+                state["phase"] = "wait-verify"
     if waiting:
         state["waiting"] = waiting
     if not who and state["owner"] == "other" and info.get("author"):
