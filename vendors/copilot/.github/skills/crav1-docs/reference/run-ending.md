@@ -4,6 +4,8 @@ Every skill ends a run in this shape (1.122.0). The skill still chooses which st
 
 A skill names the next step. It does not run it, unless that skill already runs the step today. The tighten-and-plan walk runs the steps inside the walk. Every other skill only names the step.
 
+Kit output stays in English (1.212.0), whatever language the spec or plan uses. Only a requested draft and quoted names keep theirs.
+
 A script that prints Run next accepts `--vendor` (1.201.0). With no flag, and for cursor, claude, and copilot, the command prefix stays `/`. `--vendor codex` prints `$crav1-` in place of `/crav1-`. A path such as `.cursor/skills/crav1/crav1-help` is left as written.
 
 ## The shared walk ending (1.156.0)

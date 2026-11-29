@@ -38,6 +38,8 @@ Push the change branch only after an explicit yes, then open one pull request (n
 
 1.114.0: when a pull request is already open for the branch, it pushes (after your yes), shows the new commits since the description was written, and offers update description, add as comment, push only or stop. Add as comment comes first on someone else's pull request. The comment says what was pushed and why, written for reviewers. You see the exact text first. `yes (Recommended)` posts it as shown. A typed change on that card's free-text answer redrafts it. Nothing is posted until yes. Next-step lines elsewhere name the pull request, for example [`/crav1-open-pr`](crav1-open-pr.md) to push to PR 77 and update its description or comment.
 
+1.212.0: the body has `### Risks / before merge` from `pr_common.py risks`.
+
 ## Runs when
 
 Commits exist; want a pull request. Called by the user.

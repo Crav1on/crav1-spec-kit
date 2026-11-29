@@ -2,6 +2,22 @@
 
 Notable changes to **CRAV1 Spec Kit** (`crav1`). Version matches `plugins/crav1/.cursor-plugin/plugin.json`.
 
+## 1.212.0 (2026-11-29)
+
+Nine build-walk and related fixes from project-repo sessions. Behaviour fixes only; no new skill.
+
+- **Stale-state check.** It matched notes by a question's place in the list, so after a removal it flagged another question's notes. It now matches by the question's words or stable id (`--question`). A bare `Q#` is refused; a removed question is listed under `gone`.
+- **Open-questions draft.** A spec on the command keeps the draft to that spec, even with a person or topic named. Other specs come in only with no spec named, or `all-specs`.
+- **English output.** A branch's summary line was copied from a plan step in the project's language. Such a step is no longer copied (`Builds the open tasks below.`). Kit output stays in English.
+- **Same-branch tasks.** A task pushed and verified on the same branch now counts as done for `(after:)`. Only a dependency on another branch, or not verified yet, waits for the merge.
+- **Claimed edits.** `claims.py preserve` put back an edit made between release and re-claim. `--approved <T#>` keeps an edit approved on a card; the safe flow is release, edit, preserve, re-claim.
+- **Risks in the PR.** `/crav1-open-pr` adds `### Risks / before merge` from `pr_common.py risks`: plan.md's Risks for the branch, release gates, and the walk's before-merge notes.
+- **Task route.** `next --task` offered start-task for a task already pushed. `walk_start` now reads the branch's progress file first, so it agrees with `next --branch` (I8).
+- **Tick loop.** The walk offered `Tick T#` that `tick_only.py` refused. A merged task with open verify checks is now `wait-verify`, in the Waiting line only.
+- **Merged outside the walk.** When the progress file ends before merge-pr and names a PR, the walk reads its host state (read-only) and offers one yes card to record the merge (`progress record-merge`).
+
+Tests: `scripts/tests/test_kit_1212.py`.
+
 ## 1.211.0 (2026-11-28)
 
 A UI design step before the plan, signed off one screen at a time through the existing approval flow.

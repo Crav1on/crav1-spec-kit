@@ -455,7 +455,55 @@ def tasks_sentence(names, limit=TASK_SUMMARY_LIMIT):
     return ""
 
 
+# 1.212.0: kit output stays in English. Common function words of other
+# languages a project may write its plan in; a plan step in one of them is
+# never copied into a kit line. Words that are also English are left out.
+_ENGLISH_WORDS = frozenset(
+    "the and to of a in is for on with that it as be by are from this an or not when each so then "
+    "at its no one only after before into uses use add adds new has have will can should".split()
+)
+_OTHER_WORDS = frozenset((
+    "och att det som för med är på ett inte av den har kan ska från eller när så också efter innan "
+    "nya alla vid detta denna till "
+    "og ikke af er skal fra når også før ved dette "
+    "und der das nicht mit ist für ein eine zu auf von werden wird oder wenn auch dem des sich "
+    "het een niet voor zijn wordt ook naar bij "
+    "le la les et est pour dans une avec pas sur du au aux "
+    "el los las y que para una es del lo "
+    "não um uma em il di che non sono ja ei että tai kun myös"
+).split())
+_OTHER_LETTERS = re.compile(r"[åäöøæßñ]")
+FOREIGN_ABOUT = "Builds the open tasks below."
+
+
+def not_english(text):
+    """True when a line reads as another language, not English (1.212.0).
+
+    Two or more function words or letters of another language, and more of
+    them than English function words. A Swedish place name in an English
+    sentence stays English.
+    """
+    words = re.findall(r"[^\W\d_]+", str(text or "").lower())
+    foreign = sum(1 for word in words if word in _OTHER_WORDS or _OTHER_LETTERS.search(word))
+    english = sum(1 for word in words if word in _ENGLISH_WORDS)
+    return foreign >= 2 and foreign > english
+
+
 def about_sentence(text, limit=DESCRIPTION_LIMIT, names=None):
+    """The branch line in English only (1.212.0); see _about_sentence.
+
+    A plan step or task names in another language are not copied into this
+    kit line. The line is then a fixed English sentence; the task names
+    under it keep their own words.
+    """
+    raw = "" if not_english(text) else text
+    line = _about_sentence(raw, limit=limit, names=names)
+    if line and not_english(line):
+        return FOREIGN_ABOUT
+    return line
+
+
+def _about_sentence(text, limit=DESCRIPTION_LIMIT, names=None):
     """What a branch does, for its Run next block (1.164.0, 1.165.0, 1.166.0).
 
     In order, the first that gives a line:

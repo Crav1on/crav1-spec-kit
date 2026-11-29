@@ -112,6 +112,47 @@ def tick_text(text, number):
     return "".join(out), changed
 
 
+def verify_row(verify_text, number):
+    """(status, verify cell) of the task's verify.md overview row, or ("", "")."""
+    for line in (verify_text or "").splitlines():
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if len(cells) >= 3 and re.fullmatch(rf"T{int(number)}", cells[0]):
+            return cells[2], (cells[3] if len(cells) >= 4 else "")
+    return "", ""
+
+
+def tick_check(root, number, walk=None):
+    """The tick-only decision without the ready check (1.212.0).
+
+    {"code": "tick-only" | "not-tick-only" | "already-ticked" | "no-task" | "no-tasks",
+     "task", "status", "checks", "merged", "verified"}. The walk asks this
+    before it offers a tick, so it never offers one this script refuses.
+    """
+    root = Path(root)
+    tasks_path = root / "tasks.md"
+    out = {"task": f"T{int(number)}", "status": "", "checks": "", "merged": False, "verified": False}
+    if not tasks_path.is_file():
+        return dict(out, code="no-tasks")
+    walk = walk or load_walk()
+    tasks_text = tasks_path.read_text(encoding="utf-8")
+    spec_path = root / "spec.md"
+    spec_text = spec_path.read_text(encoding="utf-8") if spec_path.is_file() else ""
+    rests = walk._task_rests(tasks_text)
+    parsed = {task["id"]: task for task in walk.order_mod().parse(tasks_text)}
+    if number not in rests or number not in parsed:
+        return dict(out, code="no-task")
+    if parsed[number]["done"]:
+        return dict(out, code="already-ticked")
+    merged = walk._task_merged(rests.get(number, ""), walk._merged_branches(spec_text))
+    verify_path = root / "verify.md"
+    verify_text = verify_path.read_text(encoding="utf-8") if verify_path.is_file() else ""
+    status = walk._overview_status(verify_text, f"T{number}")
+    verified = already_verified(status)
+    _row_status, checks = verify_row(verify_text, number)
+    code = "tick-only" if (merged or verified) else "not-tick-only"
+    return dict(out, code=code, status=status or "", checks=checks, merged=bool(merged), verified=bool(verified))
+
+
 def main(argv):
     _utf8_stdout()
     if not argv or argv[0] in ("-h", "--help"):
@@ -135,32 +176,13 @@ def main(argv):
     tasks_path = root / "tasks.md"
     if not tasks_path.is_file():
         return emit({"ok": False, "code": "no-tasks", "worker": False, "ticked": False}, 2)
-    walk = load_walk()
     tasks_text = tasks_path.read_text(encoding="utf-8")
-    spec_path = root / "spec.md"
-    spec_text = spec_path.read_text(encoding="utf-8") if spec_path.is_file() else ""
-    rests = walk._task_rests(tasks_text)
-    rest = rests.get(number, "")
-    if number not in rests:
+    found = tick_check(root, number)
+    if found["code"] in ("no-task", "already-ticked"):
         return emit({
-            "ok": False, "code": "no-task", "task": f"T{number}", "worker": False, "ticked": False,
+            "ok": False, "code": found["code"], "task": f"T{number}", "worker": False, "ticked": False,
         }, 2)
-    parsed = {task["id"]: task for task in walk.order_mod().parse(tasks_text)}
-    task = parsed.get(number)
-    if task is None:
-        return emit({
-            "ok": False, "code": "no-task", "task": f"T{number}", "worker": False, "ticked": False,
-        }, 2)
-    if task["done"]:
-        return emit({
-            "ok": False, "code": "already-ticked", "task": f"T{number}", "worker": False, "ticked": False,
-        }, 2)
-    merged = walk._task_merged(rest, walk._merged_branches(spec_text))
-    verify_path = root / "verify.md"
-    verify_text = verify_path.read_text(encoding="utf-8") if verify_path.is_file() else ""
-    status = walk._overview_status(verify_text, f"T{number}")
-    verified = already_verified(status)
-    if not merged and not verified:
+    if found["code"] == "not-tick-only":
         return emit({
             "ok": False,
             "code": "not-tick-only",

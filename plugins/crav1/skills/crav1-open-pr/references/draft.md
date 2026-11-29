@@ -12,7 +12,7 @@ When base, head, and the checks are settled, write the draft into the user-visib
 <slug>: <short summary>
 ```
 
-**Body** (format B, 1.176.0): a short fixed shape that always fits, on GitHub and on Azure DevOps. Four parts, in this order, and nothing else:
+**Body** (format B, 1.176.0): a short fixed shape that always fits, on GitHub and on Azure DevOps. These parts, in this order, and nothing else:
 
 ```markdown
 <Summary: 2–3 sentences on what this branch delivers and why. No links.>
@@ -21,11 +21,16 @@ When base, head, and the checks are settled, write the draft into the user-visib
 - T5 Orders CI/CD: infra Bicep for dev, test and prod. Adds the three environments and their settings.
 - T6 Orders CI/CD: deploy pipeline with DEV, TEST and PROD stages. Deploys each stage after the one before passes.
 
+### Risks / before merge
+- Do not deploy to PROD before the queue migration is done (T5).
+
 ### Verified
 <1–2 lines: what was run or checked, where, the result and the date (YYYY-MM-DD).>
 
 AB#52
 ```
+
+**Risks / before merge (1.212.0).** Run `<interpreter> -X utf8 scripts/pr_common.py risks --root <spec-folder> --branch <head>`, with one `--note "<text>"` per before-merge note the walk names (for example `do not deploy to PROD before X`), as `crav1-docs/reference/running-scripts.md` says. Paste its `section` as written. It holds plan.md's `## Risks` lines that name no task or a task on this branch, a release gate on a task on this branch, and the walk's notes. When `section` is null, leave the part out. Never drop a line to make the body shorter.
 
 **Summary.** From the spec H1 and acceptance, or the commit subjects, in plain words. It is not a heading.
 
@@ -35,7 +40,7 @@ AB#52
 
 **Work item.** The last line, only when [references/work-item-mention.md](../../crav1-finalize-commit/branches/message-only/references/work-item-mention.md) resolves a mention for that slug (plugin: sibling `skills/crav1-finalize-commit/branches/message-only/references/work-item-mention.md`): `#<id>` on Azure Repos, `AB#<id>` on GitHub, or the file's full token. On Azure DevOps, only a line whose work item home matches this repo's `Work items go to` cell in `docs/system/repos.md` is mentioned. No mention: leave the line out. The hint from that reference, when it has one, is a single sentence after the draft, not inside the body. Do not pass `--work-items` or `--transition-work-items` because of it.
 
-**Not in the body.** No links at all: no spec, plan, task list or verify link, nothing under `docs/specs/`, no code or file links, no `Full notes` link. No per-file detail, no Changes list, no walk or run recap, no risks, merge order, open-items or questions section. That detail lives in the commit messages. A missing rollback on an infra, pipeline or PROD change is said in the chat only: `No rollback stated; add one in your edit if you want it.`
+**Not in the body.** No links at all: no spec, plan, task list or verify link, nothing under `docs/specs/`, no code or file links, no `Full notes` link. No per-file detail, no Changes list, no walk or run recap, merge order, open-items or questions section. Risks go only in the Risks / before merge part above. That detail lives in the commit messages. A missing rollback on an infra, pipeline or PROD change is said in the chat only: `No rollback stated; add one in your edit if you want it.`
 
 **Slug.** It comes from `feat/<slug>` or `spec/<slug>`. Else (1.64.0) it is the spec whose `Synced at` lines, Match `Branch:` list or task `(branch: …)` parts name the head, in this repo or in the sibling spec repo found under **Base branch**; when several specs name it, leave the slug out of the title. If the head name has no slug and exactly one `docs/specs/<slug>/` folder changed vs base (not `_template/`), use that slug. If several changed, leave the slug out of the title. The slug's files are sources; the body never links them.
 

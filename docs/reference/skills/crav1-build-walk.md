@@ -64,6 +64,8 @@ A task that needs code from an unmerged branch is cut from that branch. The prog
 
 1.201.1: the same helper drops a leading `` `fix/x` from `develop` `` clause and parenthesised marks such as `(manual, secret, …)`, so the label and the Tasks line are the outcome. `claims.py add` prints the line and leaves `claims.md` unchanged until `--yes`. A second start on the same claim keeps the original since time. `progress start-task` does not pass a new since, so the time stays. A task that says `(after: PR 87)` or `after PR 87 merges` stays held until the host says PR 87 is merged, and the walk ending says `waits for PR 87 to merge`.
 
+1.212.0: `next --task` reads the branch progress file first (I8). Phases `wait-verify` (Waiting only) and `record-merge` (one card, then `progress record-merge`).
+
 ## Choice words
 
 Exact words for bots and scripted runs (no `--flags`). A word in the invocation takes that choice without asking. A headless or bot run with no word stops and names the valid words.

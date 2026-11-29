@@ -11,10 +11,17 @@ It writes nothing until --yes. A verbatim quote line is listed under
 excluded and is never changed. On yes, each open-state sub-note gains
 `Superseded <date> by <decision>` and each derived line is reworded.
 
-Section ids: a heading slug (`constraints`, `open-questions`), `C#` for a
-top-level bullet under Constraints, or `Q#` for a top-level bullet under
-Open questions. `--changed` may be repeated. `--old` and `--new` pair in
-order; one `--new` replaces every `--old`.
+Section ids: a heading slug (`constraints`, `open-questions`), or `C#` for a
+top-level bullet under Constraints. `--changed` may be repeated. `--old` and
+`--new` pair in order; one `--new` replaces every `--old`.
+
+A question is matched by a stable id, never by its place in the list
+(1.212.0): `--question "<the question's words>"` or `--question <12-hex id>`
+(the stable key the ready check stores). A `Q#` under `--changed` matches
+only a bullet that carries that id in its own text, such as `(Q3)` or
+`**Q3**`; a bare display number is refused, because removing a question
+shifts the numbers and would flag another question's notes. A `--question`
+that no longer matches (the question was removed) is listed under `gone`.
 """
 from __future__ import annotations
 
@@ -139,24 +146,85 @@ def parse_items(text: str) -> list[dict]:
     return sections
 
 
-def selected_rows(sections: list[dict], changed: list[str]) -> tuple[set[int], dict[int, dict]]:
+_QUESTION_BLOCKS = None
+_OWN_ID = re.compile(r"\(\s*(Q\d+)\s*\)|^\*\*\s*(Q\d+)\b|^(Q\d+)\s*[:.)]", re.I)
+_HEX_ID = re.compile(r"^[0-9a-f]{12}$")
+
+
+def _blocks():
+    """question_blocks.py from crav1-tasks-ready-to-build: the one stable question key."""
+    global _QUESTION_BLOCKS
+    if _QUESTION_BLOCKS is None:
+        import importlib.util
+        path = Path(__file__).resolve().parents[2] / "crav1-tasks-ready-to-build" / "scripts" / "question_blocks.py"
+        spec = importlib.util.spec_from_file_location("question_blocks_stale", path)
+        if spec is None or spec.loader is None or not path.is_file():
+            fail(f"cannot load {path}")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        _QUESTION_BLOCKS = module
+    return _QUESTION_BLOCKS
+
+
+def question_text(item: dict) -> str:
+    """The question's words, as the ready check reads them (the bullet's first line)."""
+    return re.sub(r"^- ", "", item["text"]).strip()
+
+
+def own_id(item: dict) -> str | None:
+    """`Q3` when the bullet carries that id in its own text, else None."""
+    match = _OWN_ID.search(question_text(item))
+    if not match:
+        return None
+    return next(group for group in match.groups() if group).upper()
+
+
+def question_matches(item: dict, wanted: str) -> bool:
+    """True when `wanted` (the question's words or its 12-hex stable id) is this question."""
+    qb = _blocks()
+    text = question_text(item)
+    value = " ".join(str(wanted or "").split())
+    if not value:
+        return False
+    key = qb.question_stable_key(text)
+    if _HEX_ID.match(value.lower()):
+        return value.lower() in (key, qb.question_key(text))
+    if qb.question_stable_key(value) == key:
+        return True
+    return qb.question_similarity(value, text) >= qb.CLOSE_QUESTION
+
+
+def selected_rows(sections: list[dict], changed: list[str], questions: list[str] | None = None) -> tuple[set[int], dict[int, dict]]:
     """Line numbers in the changed sections or items, and a label for each item line."""
     wanted = {item.strip() for item in changed if item.strip()}
+    lowered = {w.lower() for w in wanted}
+    questions = [q for q in (questions or []) if str(q).strip()]
     rows: set[int] = set()
     labels: dict[int, dict] = {}
     for section in sections:
-        codes = {"C": "C", "Q": "Q"}
         prefix = "Q" if section["slug"] == "open-questions" else "C" if section["slug"] in ("constraints", "constraint") else ""
-        whole = section["slug"] in wanted or section["title"].lower() in {w.lower() for w in wanted}
+        whole = section["slug"] in wanted or section["title"].lower() in lowered
         for number, item in enumerate(section["items"], start=1):
-            code = f"{prefix}{number}" if prefix else ""
             name = display_name(item["text"])
-            hit = whole or (code and code in wanted) or (code and code.lower() in {w.lower() for w in wanted})
+            if prefix == "Q":
+                # 1.212.0: a question is matched by its own id or its words,
+                # never by its place: a removed question shifts the places.
+                carried = own_id(item)
+                code = carried or f"Q{number}"
+                hit = whole or bool(carried and carried.lower() in lowered) or any(
+                    question_matches(item, value) for value in questions)
+                key = _blocks().question_stable_key(question_text(item)) if hit else None
+            else:
+                code = f"{prefix}{number}" if prefix else ""
+                hit = whole or bool(code and code.lower() in lowered)
+                key = None
             if not hit:
                 continue
             for row in item["rows"]:
                 rows.add(row)
                 labels[row] = {"section": section["slug"], "id": code or section["slug"], "name": name}
+                if key:
+                    labels[row]["key"] = key
         if whole:
             for row in section.get("loose") or []:
                 rows.add(row)
@@ -219,10 +287,21 @@ def card_question(notes: int, lines: int) -> str:
     return f"Update {lines} {line_word}?"
 
 
-def analyse(text: str, changed: list[str], pairs: list[tuple[str, str]], decision: str, when: str) -> dict:
+def analyse(text: str, changed: list[str], pairs: list[tuple[str, str]], decision: str, when: str,
+            questions: list[str] | None = None) -> dict:
     sections = parse_items(text)
-    scope, labels = selected_rows(sections, changed)
-    if changed and not scope:
+    questions = [q for q in (questions or []) if str(q).strip()]
+    carried = {own_id(item) for section in sections if section["slug"] == "open-questions"
+               for item in section["items"]} - {None}
+    bare = [value for value in changed if re.fullmatch(r"Q\d+", value.strip(), re.I) and value.strip().upper() not in carried]
+    if bare:
+        fail(", ".join(bare) + " is a display number, not a stable id. Pass --question with the question's "
+             "words or its id, so a removed question cannot shift the match to another question's notes.")
+    scope, labels = selected_rows(sections, changed, questions)
+    gone = [value for value in questions
+            if not any(question_matches(item, value) for section in sections
+                       if section["slug"] == "open-questions" for item in section["items"])]
+    if changed and not scope and not questions:
         fail("no section matched --changed: " + ", ".join(changed))
     olds = [old for old, _new in pairs if old]
     notes: list[dict] = []
@@ -278,13 +357,17 @@ def analyse(text: str, changed: list[str], pairs: list[tuple[str, str]], decisio
         "question": question,
         "n_notes": len(notes),
         "n_lines": len(derived),
+        "gone": gone,
     }
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="List stale open-state notes and old values in a spec.")
     parser.add_argument("--spec", required=True)
-    parser.add_argument("--changed", action="append", default=[], help="Section slug, C#, or Q#. Repeat for several.")
+    parser.add_argument("--changed", action="append", default=[],
+                        help="Section slug, C#, or a Q# the bullet itself carries. Repeat for several.")
+    parser.add_argument("--question", action="append", default=[],
+                        help="The question's words or its 12-hex stable id (1.212.0). Repeat for several.")
     parser.add_argument("--old", action="append", default=[], help="Old words still in the spec. Repeat for several.")
     parser.add_argument("--new", action="append", default=[], help="Words that replace --old. One value covers every --old.")
     parser.add_argument("--decision", default="", help="Words after 'Superseded <date> by'.")
@@ -300,7 +383,7 @@ def main(argv: list[str] | None = None) -> int:
     pairs = _pairs(args.old, args.new)
     decision = " ".join(args.decision.split()) or (args.new[0] if args.new else "the decision")
     text = path.read_text(encoding="utf-8")
-    found = analyse(text, args.changed, pairs, decision, when)
+    found = analyse(text, args.changed, pairs, decision, when, args.question)
     needs_new = [row for row in found["lines"] if not any(new for _old, new in pairs)]
     payload = {
         "ok": True,
@@ -314,6 +397,7 @@ def main(argv: list[str] | None = None) -> int:
         "n_notes": found["n_notes"],
         "n_lines": found["n_lines"],
         "header": found["header"],
+        "gone": found["gone"],
         "question": found["question"] if (found["notes"] or found["lines"]) else None,
         "card": None,
     }

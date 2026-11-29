@@ -88,6 +88,8 @@ flow:
 - `claims.py add` prints the line and leaves `claims.md` unchanged until `--yes`.
 - `progress start-task` does not pass a new since, so the time stays.
 - A task that says `(after: PR 87)` or `after PR 87 merges` stays held until the host says PR 87 is merged, and the walk ending says `waits for PR 87 to merge`.
+- `next --task` reads the branch progress file first (I8).
+- Phases `wait-verify` (Waiting only) and `record-merge` (one card, then `progress record-merge`).
 
 ## Choice words
 - question: Do this step
@@ -104,4 +106,4 @@ runs by itself: Opens `$crav1-build-tasks`, `$crav1-verify-build-against-spec`, 
 you run next: $crav1-build-walk; $crav1-verify-build-against-spec
 first: `$crav1-build-walk @docs/specs/<slug>/`
 walkthrough: from-build-walk.md
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.211.0/docs/reference/skills/crav1-build-walk.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.212.0/docs/reference/skills/crav1-build-walk.md

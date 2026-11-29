@@ -6,7 +6,9 @@
    - **Cut from v0:** move to non-goals/later; remove from Open questions.
 2. After **Answer** or **Cut from v0**, and not after **Keep open**, run the stale-state check before the recap. The script is `../crav1-add-to-spec/scripts/stale_state_lines.py --spec docs/specs/<slug>/spec.md`. Pick the interpreter as `crav1-docs/reference/running-scripts.md` says.
 
-   `<interpreter> -X utf8 ../crav1-add-to-spec/scripts/stale_state_lines.py --spec docs/specs/<slug>/spec.md --changed <Q# or the constraint id> --old "<old date or old option>" --new "<the decision's words>" --decision "<short decision>"`
+   `<interpreter> -X utf8 ../crav1-add-to-spec/scripts/stale_state_lines.py --spec docs/specs/<slug>/spec.md --question "<the question's words>" --old "<old date or old option>" --new "<the decision's words>" --decision "<short decision>"`
+
+   For a constraint pass `--changed <C#>` instead of `--question`. A question is matched by its words or its stable id, never by its `Q#` (1.212.0): the question was just removed, so the numbers moved. A bare `Q#` is refused. A removed question is listed under `gone`, and only the lines that carry the old value are found.
 
    It lists notes under that constraint or question that still say `Possible answer`, `Waiting for`, `stands until`, `not a settlement`, or `**Conflict:**`, and other lines that still carry the old value. A blockquote, an `Answered:` line, and a line whose old value sits only inside quotes are excluded and never changed. When `n_notes` and `n_lines` are both 0, say nothing and go on. Otherwise ask one batch card. The question is the script's `question`, `Mark N notes superseded and update M lines?`, and the reply shows its `diff`. On yes, run the same command with `--yes`. That appends `Superseded <date> by <decision>.` to each note and rewords the derived lines. On leave, write nothing else. Do not search only for the removed question title.
 3. Recap **Added / Removed / Still open** for this `Q#`.

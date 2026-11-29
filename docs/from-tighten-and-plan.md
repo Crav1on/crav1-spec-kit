@@ -160,3 +160,5 @@ A finding recorded before topics existed has an empty topic. The next `start` de
 ## 1.211.0 changes
 
 At the walk start, each signed-off screen with a material change since its yes gets one line, for example `Orders list (S1) was signed off; the states changed since, so its yes is cleared on the next UI step.` See [Design the UI](from-design-ui.md).
+
+Since 1.212.0 `claims.py preserve --approved <T#>` keeps an approved edit, and a plan step not in English is not copied into Run next.

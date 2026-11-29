@@ -37,9 +37,10 @@ flow:
 - `yes (Recommended)` posts it as shown.
 - A typed change on that card's free-text answer redrafts it.
 - Next-step lines elsewhere name the pull request, for example `$crav1-open-pr` to push to PR 77 and update its description or comment.
+- the body has `### Risks / before merge` from `pr_common.py risks`.
 called_by: Called by the user.
 runs by itself: Calls no skill.
 you run next: $crav1-review-pr; $crav1-pr-status
 first: `$crav1-open-pr @docs/specs/<slug>/`
 walkthrough: from-commit.md
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.211.0/docs/reference/skills/crav1-open-pr.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.212.0/docs/reference/skills/crav1-open-pr.md

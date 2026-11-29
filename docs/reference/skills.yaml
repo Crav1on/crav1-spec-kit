@@ -599,6 +599,7 @@ skills:
   - '1.130.0: the batch is one card. `yes (Recommended)` applies every recommendation. Typed changes go on that card''s free-text answer, for example `Q1 A, Q3 keep` or `C1: keep it open`. An item not mentioned keeps its recommendation. There is no Edits option.'
   - '1.145.0: the question batch, the conflict batch, and the apply list each print a findings table in that same reply before the card. The card names each item and its recommendation. It does not say `table above`. The card is not asked without the table.'
   - '1.134.0: on apply, a kept item opens `../crav1-add-to-spec/references/fact.md` and does not start `/crav1-add-to-spec`. The rule is `docs/reference/open-skill-file.md`.'
+  - '1.212.0: the stale-state check finds the question by its words (`--question`), never its `Q#`.'
   use_when: Open questions remain
   table:
     reads: Open questions, assumptions and Conflict lines in `spec.md`, and the playbook file on apply
@@ -630,6 +631,10 @@ skills:
     words:
     - word: "research"
       means: "a self-contained research request, marked pending for the typed name or git user.name (1.77.0)"
+  - question: Scope (optional)
+    words:
+    - word: "all-specs"
+      means: "a repo-wide sweep (1.212.0)"
   lane: cross-cutting
   group: Meetings and open questions
   starter: false
@@ -647,6 +652,7 @@ skills:
     or meeting questions. No spec names in the draft. Nothing is sent. Yes, no, or pending records whether
     they were asked.
   - '1.141.0: an `## Approval needed` item with no matching `Approved:` line is drafted the same way, including as a PR comment. `Asked:` and `Pending:` go under that item. It does not write `Approved:` and it never sends.'
+  - '1.212.0: a spec on the command keeps the draft to that spec; `all-specs` widens it. The ending stays in English.'
   use_when: You want to see what is still open, or draft questions to ask
   table:
     reads: Open questions on the specs for a person, a spec, or a topic
@@ -811,6 +817,7 @@ skills:
   - '1.86.0: Match `Branch:` is one line per branch, a new one in sorted place (repo, then branch); `migrate-formats` splits old `; `-joined lists, markers kept.'
   - '1.97.0: the PR note holds one shared `## PR record` (`references/pr-record.md`) that `/crav1-pr-status`, `/crav1-review-pr`, this skill and `/crav1-merge-pr` read and write, one sorted line per point, other pull request, reader, readiness and state. `pr<n> all` adds a Point per new thread and keeps the host status as a tag. The host reads for every skill are in `references/pr-threads.md`. `migrate-formats` adds the record to every PR note and moves old review follow-ups notes into it, after a dry-run diff and one yes; idempotent, nothing lost.'
   - '1.100.0: `pr<n> candidates` reads only the PR record''s `to spec` and `to decision` Points not yet `in spec` (`references/pr-candidates.md`), takes them into a spec as one fact with the PR note as the source, a decision not yet made as an open question with `Pending: <name>`, and sets `in spec <slug>` on each. `/crav1-pr-status` names this command; you type it.'
+  - '1.212.0: `stale_state_lines.py --question` matches by words or stable id; a bare `Q#` is refused.'
   use_when: New information for specs that already exist
   table:
     reads: 'A fact: That information and one `spec.md`; A dump: The dump and existing spec folders; A
@@ -998,6 +1005,7 @@ skills:
   - '1.151.0: a task listed in `claims.md` as `In progress:` is left unchanged: no renumber, reorder, rewrite, or removal. After writing `tasks.md`, the step preserves those lines and says once which claimed tasks were kept.'
   - '1.161.0: `plan_check.py order` also lists branches that wait for each other as a `Branch loop:` line with the recommended fix in plain words. Before the recap, apply it on the user''s yes with `walk_progress.py fix-loop --root <spec-folder> --pick <n> --yes`.'
   - '1.201.1: a task that waits for another pull request ends its line with `(after: PR 87)`. When the text says `after PR 87 merges` and the mark is missing, `plan_check.py order` names the line. On yes, `plan_check.py after-pr --root <spec-folder> --yes` writes the mark.'
+  - '1.212.0: `claims.py preserve --approved <T#>` keeps a claimed-line edit approved on a card.'
   use_when: Spec is accepted
   table:
     reads: Spec, diagrams, ADRs; the named repo and branch when the slice is partial
@@ -1076,6 +1084,7 @@ skills:
   - '1.151.0: a task listed in `claims.md` as `In progress:` is left unchanged: no renumber, reorder, rewrite, or removal. After writing `tasks.md`, the step preserves those lines and says once which claimed tasks were kept.'
   - '1.161.0: `plan_check.py order` also lists branches that wait for each other as a `Branch loop:` line with the fixes the ready check offers, in the same plain words. Each is a candidate `P#` with the new `fix-loop` option. The batch yes applies it with `walk_progress.py fix-loop --root <spec-folder> --pick <n> --yes`, which writes the `(map:)` marks or drops the one wait in `tasks.md` and rebuilds `build-map.md`.'
   - '1.201.1: a task line that says `after PR 87 merges` and has no `(after: PR 87)` is a candidate `P#`. On yes, `plan_check.py after-pr --root <spec-folder> --yes` writes the mark.'
+  - '1.212.0: `claims.py preserve --approved <T#>` keeps a claimed-line edit approved on a card.'
   use_when: Plan findings, or mushy tasks
   table:
     reads: Plan, tasks, spec, and those findings
@@ -1150,6 +1159,7 @@ skills:
   - '1.137.0: tick-only ticks a recorded-merged or already-verified `[ ]` row whatever the ready-check result, including `not-ready`. It starts no worker and does not re-implement. A `not-ready` result still starts no worker for any other task. `scripts/resolve_spec.py` then accepts one unique ordered token subsequence (`cc 1.0` matches `cc-process-1-0`). Several matches are listed and the run stops. No match lists the nearest slugs.'
   - '1.143.0: a live command the assistant''s permission check refused, when the user''s yes is already on record, is `permission_refused`, not `needs_yes`. Waiting says the yes is on record and the check blocked the command. The offer is to run that exact command, or allow that one command and rerun. Next is the build step again after the command has run. It does not suggest working around the check. `scripts/permission_block.py` distinguishes the two.'
   - '1.144.0: the spec folder command is `<interpreter> -X utf8 <skill crav1-tasks-ready-to-build>/scripts/resolve_spec.py "<query>" --root docs/specs`. Tick-only is `scripts/tick_only.py --root <spec-folder> T#`. `--recommend` names `docs/specs/<slug>`. On Windows `<interpreter>` is `python` with `PYTHONUTF8=1`. Elsewhere it is `python3`.'
+  - '1.212.0: `tick_only.tick_check` is the tick decision the walk asks before it offers a tick.'
   use_when: You want to build one task, a range, or all unticked tasks
   table:
     reads: 'Inside each worker: One `T#`, the plan, and the spec; One task: One `T#` and the persist rule;
@@ -1276,6 +1286,7 @@ skills:
   - '1.186.0: `/crav1-build-walk <slug> <T#>` starts an open, unclaimed task as new work even when the branch''s other tasks wait for the merge; wait-merge applies only once every task is pushed. `build_walk.py next --task` returns `start`, and `progress start-task` claims the task, adds it to the header and records `start <T#>`. A task that cannot start gets a card and a Run next from the script. On another person''s branch a take-in task (`(take-in: develop)`, or text that says it takes in develop) may merge the base into the branch with its own yes: `git merge --no-ff`, the whole suite and the linter, a push after yes and one comment; the pull request merge stays with its owner, and the ending names who merges.'
   - '1.187.0: the task name in the lead, the ending under Run next and the yes card stops at the first verify item (`; integration —`, `; contract —`, `; system —`, `; unit —`, `(verify: ...`), so a task line with its checks shows only its name, such as `Build T8 PR 12 takes in develop after PR 10 merges, with the conflicts resolved on feat/orders-api:`. The one helper is `task_order.task_name`.'
   - '1.201.1: the same helper drops a leading `` `fix/x` from `develop` `` clause and parenthesised marks such as `(manual, secret, …)`, so the label and the Tasks line are the outcome. `claims.py add` prints the line and leaves `claims.md` unchanged until `--yes`. A second start on the same claim keeps the original since time. `progress start-task` does not pass a new since, so the time stays. A task that says `(after: PR 87)` or `after PR 87 merges` stays held until the host says PR 87 is merged, and the walk ending says `waits for PR 87 to merge`.'
+  - '1.212.0: `next --task` reads the branch progress file first (I8). Phases `wait-verify` (Waiting only) and `record-merge` (one card, then `progress record-merge`).'
   use_when: A ready slice should be built one work branch at a time, through the pull request and the merge
   table:
     reads: The spec folder, the build map, the pull request author, and commit authors
@@ -1531,6 +1542,7 @@ skills:
   - '1.68.0: the into step is offered and written: a head that split off another spec branch gets one yes/no question, and a sub-branch''s PR goes into its spec branch.'
   - '1.98.0: the body is format A: a 1-2 line summary, then Changes (grouped by area, at most about 8 link-first bullets, each with a bold title and what and why; the why only from the spec, a plan task, a commit message or a code comment), Verified (the check written out, with dates), Risks and rollback, Merge order, Not in this PR, Questions for reviewers and Work item, each left out when empty. File and line links are pinned to the head commit (Azure DevOps `version=GC<sha>`, GitHub `blob/<sha>/…?plain=1#L<n>`). There is no Spec section and no link to the spec. A missing rollback on an infra, pipeline or PROD change is said in the chat only. `/crav1-pr-status` reads the Merge order, Questions for reviewers and Not in this PR sections on its next run.'
   - '1.114.0: when a pull request is already open for the branch, it pushes (after your yes), shows the new commits since the description was written, and offers update description, add as comment, push only or stop. Add as comment comes first on someone else''s pull request. The comment says what was pushed and why, written for reviewers. You see the exact text first. `yes (Recommended)` posts it as shown. A typed change on that card''s free-text answer redrafts it. Nothing is posted until yes. Next-step lines elsewhere name the pull request, for example `/crav1-open-pr` to push to PR 77 and update its description or comment.'
+  - '1.212.0: the body has `### Risks / before merge` from `pr_common.py risks`.'
   use_when: Commits exist; want a pull request
   table:
     reads: The change branch, the spec, and `verify.md`
@@ -1983,6 +1995,7 @@ skills:
   - '1.186.0: `task_state.walk_start` says whether the walk can start a task now. The ready check offers `/crav1-build-walk <slug> <T#>` only when it can (invariant I8), so the ready check and the walk agree.'
   - '1.187.0: the open-task list, Run next and `build-map.md` name a task by its text up to the first verify item, through the shared `task_order.task_name`; unbalanced parentheses are dropped and stray spaces such as `( x` and `develop ,` are tidied.'
   - '1.201.1: a free-text `(PR 12)` or `(PR 7 merged into develop)` does not mark a task done. Only a tick or the kit mark `(PR n, merged)` or `(PR n) merged` does. A task with `(after: T#)` stays held while that task''s pull request is open, on the ready check and on the build map, and the held line says `waits for PR <n> to merge`. A task that says `(after: PR 87)`, or whose text says `after PR 87 merges`, stays held until the host says PR 87 is merged. The ready check, the build map and the walk ending all say `waits for PR 87 to merge`. When the code repo is not recorded, the check uses the same one-time repo question as 1.177.2. A pull request the host says is merged is cleared with `/crav1-build-walk <slug> T#`. A `--text` read that does not pass `--write-map` does not add a `PR author` line. A blocked line names only tasks that wait on that block.'
+  - '1.212.0: a pushed task is never offered; a same-branch dependency pushed and verified counts as done.'
   choice_words:
   - question: Show the build map?
     words:
@@ -2504,6 +2517,7 @@ skills:
   - '1.156.0: the ready check uses the shared walk ending (`scripts/walk_ending.py`, the same one the standalone ready check and build-walk use), and `readiness` is brief by default; `--full` prints the complete JSON only on an explicit ask. The skill points at that ending instead of describing it.'
   - '1.161.0: the readiness ending follows each `Loop:` line with the fix offer, the recommended fix first (`fix-loop`, then `fix-loop <n>`), and a ready or ready-partial ending adds the Run next entry `/crav1-tasks-ready-to-build <slug> fix-loop`. The JSON has `loop_card` and `loop_fixes`. New subcommand `walk_progress.py fix-loop --root <spec-folder> [--pick <n>] [--yes]`: without `--yes` it writes nothing and prints the card; with it, it writes `tasks.md` and `build-map.md` and reports what is left.'
   - '1.163.0: the ready-check Loop offer and Run next entry use `fix-loop` and `fix-loop <n>` only. The spaced form is no longer accepted. The `walk_progress.py fix-loop` subcommand is unchanged, except a successful preview (no `--yes`) now exits 0. Other kit choice words follow the same hyphen-only rule. A not-ready ending starts with `Run next:` for the first real next step, with a plain reason such as `The plan was reopened for review, so T5, T9 and T43 wait until /crav1-tighten-plan finishes.`'
+  - '1.212.0: `claims.py preserve --approved <T#>` keeps an approved edit.'
   use_when: A spec should be tightened and planned until it is ready to build
   table:
     reads: The spec folder, an optional playbook (outside the project or under `docs/playbooks/`), and the progress file when one exists

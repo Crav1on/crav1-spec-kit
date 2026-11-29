@@ -50,6 +50,8 @@ A meeting (was `/crav1-meeting-to-specs`): Minutes, a transcript, an email, or a
 
 1.100.0: `pr<n> candidates` reads only the PR record's `to spec` and `to decision` Points not yet `in spec` (`references/pr-candidates.md`), takes them into a spec as one fact with the PR note as the source, a decision not yet made as an open question with `Pending: <name>`, and sets `in spec <slug>` on each. [`/crav1-pr-status`](crav1-pr-status.md) names this command; you type it.
 
+1.212.0: `stale_state_lines.py --question` matches by words or stable id; a bare `Q#` is refused.
+
 ## Choice words
 
 Exact words for bots and scripted runs (no `--flags`). A word in the invocation takes that choice without asking. A headless or bot run with no word stops and names the valid words.

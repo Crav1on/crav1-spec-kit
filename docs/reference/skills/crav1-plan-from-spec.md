@@ -36,6 +36,8 @@ File-level `plan.md` and `tasks.md`; each verify note names the checks before co
 
 1.201.1: a task that waits for another pull request ends its line with `(after: PR 87)`. When the text says `after PR 87 merges` and the mark is missing, `plan_check.py order` names the line. On yes, `plan_check.py after-pr --root <spec-folder> --yes` writes the mark.
 
+1.212.0: `claims.py preserve --approved <T#>` keeps a claimed-line edit approved on a card.
+
 ## Runs when
 
 Spec is accepted. Called by the user.

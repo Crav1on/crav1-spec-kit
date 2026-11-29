@@ -224,6 +224,7 @@ flow:
 - When the code repo is not recorded, the check uses the same one-time repo question as 1.177.2.
 - A pull request the host says is merged is cleared with `$crav1-build-walk <slug> T#`.
 - A `--text` read that does not pass `--write-map` does not add a `PR author` line.
+- a pushed task is never offered; a same-branch dependency pushed and verified counts as done.
 
 ## Choice words
 - question: Show the build map?
@@ -243,4 +244,4 @@ runs by itself: Calls no skill.
 you run next: $crav1-build-walk; $crav1-build-tasks
 first: `$crav1-tasks-ready-to-build @docs/specs/<slug>/`
 walkthrough: from-tasks-ready-to-build.md
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.211.0/docs/reference/skills/crav1-tasks-ready-to-build.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.212.0/docs/reference/skills/crav1-tasks-ready-to-build.md

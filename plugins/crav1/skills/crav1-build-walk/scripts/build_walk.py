@@ -22,6 +22,7 @@ Usage (JSON on stdout):
   build_walk.py live --json <file>
   build_walk.py stamp --tasks <file>
   build_walk.py record --root <spec-folder> --branch <name> --step <id> --yes
+  build_walk.py progress record-merge --root <spec-folder> --branch <name> --pr <n> [--sha <sha>] [--date <d>] --yes
   build_walk.py resolve-stamps --file <build-progress.md> [--yes]
 
 Standard library only.
@@ -83,6 +84,7 @@ SUPPRESSED = {
     "tick": ["/crav1-open-pr"],
     "comment": ["/crav1-open-pr", "/crav1-merge-pr"],
     "wait-merge": ["/crav1-open-pr", "/crav1-merge-pr"],
+    "wait-verify": ["/crav1-open-pr", "/crav1-merge-pr"],
     "next-task": ["/crav1-open-pr"],
     "grouping": [],
 }
@@ -911,6 +913,8 @@ def _because(phase: str, state: dict) -> tuple[str, str]:
         return ("/crav1-build-walk", f"ticks on {branch} wait until {named} is merged")
     if phase == "tick":
         return ("/crav1-build-walk", f"the next step on {branch} is to tick {tasks or 'the tasks'}")
+    if phase == "wait-verify":
+        return ("/crav1-build-walk", f"the tick on {branch} waits for open verify checks")
     if phase == "next-task":
         nxt = state.get("next_branch")
         nxt_tasks = _task_list(state.get("next_tasks") or [])
@@ -920,6 +924,17 @@ def _because(phase: str, state: dict) -> tuple[str, str]:
     if owner == "other":
         return ("/crav1-build-walk", f"the walk is on {branch} in other-owner mode")
     return ("/crav1-build-walk", f"the walk is on {branch}")
+
+
+def verify_wait_sentence(state: dict) -> str:
+    """`the open verify checks for T5 (deploy health check on TEST) on feat/x, merged in PR 41;
+    the tick comes after they pass` (1.212.0)."""
+    branch = state.get("branch") or "this branch"
+    pr = state.get("pr")
+    merged = f", merged in PR {pr}" if pr else ", merged"
+    waits = state.get("verify_waits") or []
+    named = verify_waits_text(waits) or "the task"
+    return f"the open verify checks for {named} on {branch}{merged}; the tick comes after they pass"
 
 
 def _waiting_line(phase: str, state: dict, because: str) -> str:
@@ -948,6 +963,8 @@ def _waiting_line(phase: str, state: dict, because: str) -> str:
         # 1.184.0: every task on the branch is named once there are two.
         ticked = (", ".join(ids[:-1]) + " and " + ids[-1] + f" on {branch} are ticked") if len(ids) > 1 else f"the tasks on {branch} are ticked"
         text = (f"{who} to merge {named}" if who else f"{named} to be merged") + f", then {ticked}"
+    elif phase == "wait-verify":
+        text = verify_wait_sentence(state)
     else:
         text = because
     return f"Waiting: {text}."
@@ -955,11 +972,41 @@ def _waiting_line(phase: str, state: dict, because: str) -> str:
 
 # Phases that wait on a person or a merge. With no Next line (1.157.0), the
 # reason is a Waiting line when the caller passed none.
-WAIT_PHASES = {"confirm-owner", "approval", "live-yes", "wait-merge"}
+WAIT_PHASES = {"confirm-owner", "approval", "live-yes", "wait-merge", "wait-verify"}
 
 # Phases where the current branch is not a Run next entry when Waiting says
-# why (1.171.0): only someone else's merge moves it on.
-SKIP_CURRENT_PHASES = {"wait-merge"}
+# why (1.171.0): only someone else's merge moves it on. 1.212.0: a merged
+# task whose verify checks are still open waits the same way, until those
+# checks run; the walk never offers a tick tick_only.py refuses.
+SKIP_CURRENT_PHASES = {"wait-merge", "wait-verify"}
+
+
+def verify_waits_text(waits: list, pr=None) -> str:
+    """`T5 (deploy health check on TEST)`: what each merged task's tick waits on (1.212.0)."""
+    parts = []
+    for item in waits or []:
+        what = (item.get("checks") or "").strip() or (
+            f"verify.md says {item['status']}" if item.get("status") else "no passing verify row")
+        parts.append(f"{item['task']} ({what})")
+    return _join_names(parts)
+
+
+def tick_holds(root, tasks: list) -> dict:
+    """{"T5": tick_check(...)} for each task tick_only.py would refuse (1.212.0)."""
+    try:
+        tick = _load("crav1-build-tasks", "tick_only.py")
+    except Exception:  # noqa: BLE001 - without the script the tick is offered as before
+        return {}
+    out = {}
+    for item in tasks or []:
+        try:
+            token = _task_token(normalize_task(item)["id"])
+        except InputError:
+            continue
+        found = tick.tick_check(Path(root), _task_number(token))
+        if found.get("code") == "not-tick-only":
+            out[token] = found
+    return out
 
 
 def lead_for(phase: str, state: dict, uncommitted=None) -> str:
@@ -1006,6 +1053,8 @@ def lead_for(phase: str, state: dict, uncommitted=None) -> str:
         text = f"{named} is open for {tasks}, and its merge is next"
     elif phase == "tick":
         text = f"{tasks} is merged, and the tick is next"
+    elif phase == "wait-verify":
+        text = f"{tasks} is merged in {named}, and the tick waits for open verify checks"
     elif phase == "next-task":
         text = f"{tasks} is done on {branch}"
     elif phase in ("approval", "confirm-owner", "live-yes", "live-dry", "permission-refused"):
@@ -1062,6 +1111,11 @@ def next_for(state: dict) -> dict:
         # No Next line carries the reason any more (1.157.0): say it as Waiting,
         # in plain words that name who or what and why (1.164.0).
         waiting = _waiting_line(phase, state, because)
+    if phase == "tick" and state.get("verify_waits"):
+        # 1.212.0: the tasks that can tick are Run next; a merged task whose
+        # verify checks are open is only in Waiting, naming what it waits on.
+        extra = f"Waiting: {verify_wait_sentence(state)}."
+        waiting = [waiting, extra] if waiting else extra
     branch = state.get("branch") or ""
     tasks = state.get("tasks") or []
     entries = []
@@ -1405,6 +1459,10 @@ def phase_from_progress(info: dict) -> str:
     result = (last.get("result") or "").lower()
     if step == "wait-merge":
         return "tick" if result.startswith("merged") else "wait-merge"
+    if step == "merge-pr" and result.startswith("merged"):
+        # 1.212.0: a merge recorded outside the walk (record-merge, the ready
+        # check's host check) is the tick next, in other-owner mode too.
+        return "tick"
     if not result.startswith(DONE_RESULTS):
         return step if step in STEP_NAMES else "build"
     if step in order:
@@ -1499,6 +1557,17 @@ def state_from_files(root: Path, branch: str, waiting: str | None = None, who: s
             state["phase"] = "merge-pr"
         elif behind:
             state["behind_count"] = behind
+    if state["phase"] == "tick":
+        # 1.212.0: never offer a tick tick_only.py refuses. A merged task whose
+        # verify checks are still open waits for them, in Waiting only.
+        holds = tick_holds(root, state["tasks"])
+        if holds:
+            state["verify_waits"] = [dict(found, task=token) for token, found in holds.items()]
+            left = [task for task in state["tasks"] if _task_token(normalize_task(task)["id"]) not in holds]
+            if left:
+                state["tasks"] = left
+            else:
+                state["phase"] = "wait-verify"
     if waiting:
         state["waiting"] = waiting
     if not who and state["owner"] == "other" and info.get("author"):
@@ -1701,6 +1770,29 @@ def progress_start_task(root: Path, branch: str, task: str | None, user: str | N
                   "line": f"Claimed {token} and added it to {path.name}."})
 
 
+def progress_record_merge(root: Path, branch: str, pr, sha: str | None, date: str | None, yes: bool) -> int:
+    """Record a merge done outside the walk, after the card's yes (1.212.0).
+
+    The same merge-pr result the ready check's host check writes
+    (walk_progress.record_pr_merged). Without --yes it writes nothing.
+    """
+    number = str(pr or "").lstrip("#")
+    if not number.isdigit():
+        return _bad("pr", "record-merge needs --pr <n>")
+    path = progress_path(root, branch)
+    if not path.is_file():
+        return _bad("file", "No build progress file yet. Run progress init first.")
+    if not yes:
+        return _emit({"ok": True, "wrote": False, "path": str(path),
+                      "line": f"Preview only. Add --yes after the user's yes to record PR {number}'s merge."})
+    wrote = walk_mod().record_pr_merged(root, int(number), sha, date, branch)
+    if wrote is None:
+        return _emit({"ok": True, "wrote": False, "path": str(path),
+                      "line": f"PR {number}'s merge is already recorded in {path.name}."})
+    return _emit({"ok": True, "wrote": True, "path": str(wrote),
+                  "line": f"Recorded PR {number}'s merge in {Path(wrote).name}."})
+
+
 def cmd_progress(args: argparse.Namespace) -> int:
     root = Path(args.root)
     if not root.is_dir():
@@ -1711,6 +1803,9 @@ def cmd_progress(args: argparse.Namespace) -> int:
         return _bad("branch", str(exc))
     if args.action == "start-task":
         return progress_start_task(root, args.branch, args.task, args.user, args.yes)
+    if args.action == "record-merge":
+        return progress_record_merge(root, args.branch, args.pr, getattr(args, "sha", None),
+                                     getattr(args, "date", None), args.yes)
     if args.action == "init":
         if path.is_file():
             return _emit({"ok": True, "wrote": False, "path": str(path), "line": "The build progress file already exists. Nothing was rewritten."})
@@ -1801,6 +1896,80 @@ def recommended_branch_for(root: Path, task) -> str | None:
     return lines[0]
 
 
+# 1.212.0: a pull request merged outside the walk. Tests may set HOST_LOOKUP
+# to a callable (root, pr) -> {"state": {...}}; the default is the ready
+# check's read-only host lookup (gh or az), off with CRAV1_NO_HOST_LOOKUP.
+HOST_LOOKUP = None
+BEFORE_MERGE = {"open-pr", "merge-base", "merge-pr", "comment", "wait-merge"}
+
+
+def host_pr_state(root, pr) -> dict | None:
+    """PR <n>'s state on its own host, read-only, or None when unread (1.212.0)."""
+    lookup = HOST_LOOKUP
+    try:
+        if lookup is None:
+            lookup = walk_mod().host_pr_lookup
+        return (lookup(Path(root), int(pr)) or {}).get("state")
+    except Exception:  # noqa: BLE001 - an unread host leaves the walk as it was
+        return None
+
+
+def merged_outside(root: Path, state: dict) -> dict | None:
+    """The record-the-merge offer when the host says the PR merged (1.212.0).
+
+    Only when the branch's progress file ends before merge-pr and names a
+    pull request. One yes card; the yes runs `progress record-merge`.
+    """
+    pr = state.get("pr")
+    if not state.get("progress_file") or not pr or state.get("phase") not in BEFORE_MERGE:
+        return None
+    found = host_pr_state(root, pr)
+    if not found or found.get("state") != "merged":
+        return None
+    branch = state.get("branch") or ""
+    slug = Path(root).name
+    command = (f"build_walk.py progress record-merge --root docs/specs/{slug} --branch {branch} --pr {int(pr)}"
+               + (f" --sha {found['sha']}" if found.get("sha") else "")
+               + (f" --date {found['date']}" if found.get("date") else "") + " --yes")
+    name = progress_path(Path(root), branch).name
+    return {
+        "pr": int(pr),
+        "sha": found.get("sha"),
+        "date": found.get("date"),
+        "command": command,
+        "card": {
+            "question": (f"PR {int(pr)} is merged on the host, but {name} stops before merge-pr. "
+                         "Record the merge now?"),
+            "options": [
+                {"word": "record-merge", "label": "Record the merge (Recommended)",
+                 "text": (f"Add a merge-pr result for PR {int(pr)} to {name}, so the walk goes on to the tick. "
+                          "Nothing is pushed or merged on the host.")},
+                {"word": "stop", "label": "Stop", "text": "Change nothing and end the walk here."},
+            ],
+        },
+    }
+
+
+def apply_merged_outside(result: dict, offer: dict, state: dict, slug: str | None) -> dict:
+    """The walk's reply when the merge happened outside it (1.212.0)."""
+    branch = state.get("branch") or ""
+    pr = offer["pr"]
+    invoked = f"/crav1-build-walk {slug} {branch}" if slug else f"/crav1-build-walk {branch}"
+    result.update({
+        "phase": "record-merge",
+        "lead": f"PR {pr} is merged on the host; the build progress file for {branch} stops before merge-pr.",
+        "card": offer["card"],
+        "record_merge": {key: offer[key] for key in ("pr", "sha", "date", "command")},
+        "suppressed": ["/crav1-open-pr", "/crav1-merge-pr"],
+        "command": invoked,
+    })
+    entry = {"run": f"Record the merge of PR {pr}, done outside the walk:\n`{invoked}`"}
+    result["next"] = [_one(invoked, f"PR {pr} merged outside the walk and its merge is not recorded")]
+    result["ending"] = _compose_ending([entry], None, state.get("uncommitted"), state.get("catch_up"))
+    result["count"] = 1
+    return result
+
+
 def cmd_next(args: argparse.Namespace) -> int:
     try:
         if args.json:
@@ -1845,6 +2014,10 @@ def cmd_next(args: argparse.Namespace) -> int:
             state["phase"] = current_phase(state)
         result = next_for(state)
         start = raw.get("start") if isinstance(raw, dict) else None
+        if not args.json and not start:
+            offer = merged_outside(Path(args.root), state)
+            if offer:
+                result = apply_merged_outside(result, offer, state, _slug_for(state))
         if start:
             slug = Path(args.root).name
             fields = start_fields(start, slug, raw.get("branch") or "", user, state)
@@ -1975,7 +2148,9 @@ def main(argv: list[str] | None = None) -> int:
     nxt.set_defaults(func=cmd_next)
 
     prog = sub.add_parser("progress")
-    prog.add_argument("action", choices=["init", "record", "start-task"])
+    prog.add_argument("action", choices=["init", "record", "start-task", "record-merge"])
+    prog.add_argument("--sha", help="The merge commit, for record-merge (1.212.0).")
+    prog.add_argument("--date", help="The host's merge date, for record-merge (1.212.0).")
     prog.add_argument("--task")
     prog.add_argument("--user")
     prog.add_argument("--root", required=True)

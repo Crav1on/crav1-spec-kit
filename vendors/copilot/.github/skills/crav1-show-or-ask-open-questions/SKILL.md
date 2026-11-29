@@ -9,7 +9,7 @@ license: MIT
 disable-model-invocation: true
 metadata:
   crav1-vendor: copilot
-  crav1-version: 1.211.0
+  crav1-version: 1.212.0
 ---
 
 Read `../crav1-docs/reference/kit-rules.md` first.
@@ -33,6 +33,7 @@ Exact words for bots and scripted runs. There are no `--flags`.
 
 - Show or ask: `show` / `ask`.
 - After `ask`: `research` drafts a research request; read `references/research.md`.
+- `all-specs`: a repo-wide sweep. Without it, a spec on the command scopes the draft to that spec (1.212.0).
 
 When the invocation contains one of these words (for example `/crav1-show-or-ask-open-questions show`), take that choice and do not ask. This holds for a person, a bot, or a headless run.
 
@@ -57,7 +58,7 @@ Read `references/asked.md` ("Parked and retired specs (1.60.0)") only when a spe
 
 The only files this command writes are `docs/specs/<slug>/spec.md` and `docs/architecture/spec.md`, and in those files only the `Asked:` and `Pending:` lines under open questions and under `## Approval needed` items, and the transfer data policy after a yes, as the personal-data check says. It does not write `Approved:`. It does not write `docs/system/`, `plan.md`, `tasks.md`, `verify.md`, or a draft file. It does not send, post, or reply. It does not commit, push, or open a pull request.
 
-End with:
+End with these lines, in English even when the draft is not (1.212.0):
 
 - the draft kind, the language, and who it is for
 - how many questions, from which specs (paths, for the user only)

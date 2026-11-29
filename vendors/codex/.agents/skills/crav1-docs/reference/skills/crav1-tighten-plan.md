@@ -34,9 +34,10 @@ flow:
 - The batch yes applies it with `walk_progress.py fix-loop --root <spec-folder> --pick <n> --yes --vendor codex`, which writes the `(map:)` marks or drops the one wait in `tasks.md` and rebuilds `build-map.md`.
 - a task line that says `after PR 87 merges` and has no `(after: PR 87)` is a candidate `P#`.
 - On yes, `plan_check.py after-pr --root <spec-folder> --yes --vendor codex` writes the mark.
+- `claims.py preserve --approved <T#>` keeps a claimed-line edit approved on a card.
 called_by: Called by the user.
 runs by itself: Calls no skill.
 you run next: $crav1-ado-sync; $crav1-tasks-ready-to-build; $crav1-build-walk; $crav1-build-tasks; $crav1-build-features
 first: `$crav1-tighten-plan @docs/specs/<slug>/`
 walkthrough: from-spec-to-plan.md
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.211.0/docs/reference/skills/crav1-tighten-plan.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.212.0/docs/reference/skills/crav1-tighten-plan.md

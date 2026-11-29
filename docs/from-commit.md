@@ -139,3 +139,5 @@ Since 1.207.0 an unfinished spec walk comes first: `Resume the spec walk:` and `
 ## 1.200.0 changes
 
 `scripts/ending.py` prints the ending from the shared helper, Run next first. A failed commit has no Run next. When a `design/<topic>` branch is checked out or owns the change, the helper shows a stay card and never offers the default branch.
+
+Since 1.212.0 the pull request body has a `### Risks / before merge` part, from plan.md's Risks and the walk's notes.

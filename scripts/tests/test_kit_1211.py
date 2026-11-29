@@ -510,9 +510,10 @@ class SkillsYamlAndDocs(unittest.TestCase):
         self.assertIn("crav1-design-ui/assets/experience.md\tdocs/specs/_template/ui/experience.md", rows)
 
     def test_version_stamped(self):
+        # 1.212.0: a later release moves the newest heading; 1.211.0 stays released.
         plugin = json.loads((ROOT / "plugins/crav1/.cursor-plugin/plugin.json").read_text(encoding="utf-8"))
-        self.assertEqual(plugin["version"], "1.211.0")
-        self.assertTrue((ROOT / "CHANGELOG.md").read_text(encoding="utf-8").split("\n## ", 1)[1].startswith("1.211.0 (2026-11-28)"))
+        self.assertGreaterEqual(tuple(int(n) for n in plugin["version"].split(".")), (1, 211, 0))
+        self.assertIn("\n## 1.211.0 (2026-11-28)\n", (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":
