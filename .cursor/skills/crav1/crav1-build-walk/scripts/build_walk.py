@@ -22,6 +22,7 @@ Usage (JSON on stdout):
   build_walk.py live --json <file>
   build_walk.py stamp --tasks <file>
   build_walk.py record --root <spec-folder> --branch <name> --step <id> --yes
+  build_walk.py progress record-merge --root <spec-folder> --branch <name> --pr <n> [--sha <sha>] [--date <d>] --yes
   build_walk.py resolve-stamps --file <build-progress.md> [--yes]
 
 Standard library only.
@@ -1458,6 +1459,10 @@ def phase_from_progress(info: dict) -> str:
     result = (last.get("result") or "").lower()
     if step == "wait-merge":
         return "tick" if result.startswith("merged") else "wait-merge"
+    if step == "merge-pr" and result.startswith("merged"):
+        # 1.212.0: a merge recorded outside the walk (record-merge, the ready
+        # check's host check) is the tick next, in other-owner mode too.
+        return "tick"
     if not result.startswith(DONE_RESULTS):
         return step if step in STEP_NAMES else "build"
     if step in order:
@@ -1765,6 +1770,29 @@ def progress_start_task(root: Path, branch: str, task: str | None, user: str | N
                   "line": f"Claimed {token} and added it to {path.name}."})
 
 
+def progress_record_merge(root: Path, branch: str, pr, sha: str | None, date: str | None, yes: bool) -> int:
+    """Record a merge done outside the walk, after the card's yes (1.212.0).
+
+    The same merge-pr result the ready check's host check writes
+    (walk_progress.record_pr_merged). Without --yes it writes nothing.
+    """
+    number = str(pr or "").lstrip("#")
+    if not number.isdigit():
+        return _bad("pr", "record-merge needs --pr <n>")
+    path = progress_path(root, branch)
+    if not path.is_file():
+        return _bad("file", "No build progress file yet. Run progress init first.")
+    if not yes:
+        return _emit({"ok": True, "wrote": False, "path": str(path),
+                      "line": f"Preview only. Add --yes after the user's yes to record PR {number}'s merge."})
+    wrote = walk_mod().record_pr_merged(root, int(number), sha, date, branch)
+    if wrote is None:
+        return _emit({"ok": True, "wrote": False, "path": str(path),
+                      "line": f"PR {number}'s merge is already recorded in {path.name}."})
+    return _emit({"ok": True, "wrote": True, "path": str(wrote),
+                  "line": f"Recorded PR {number}'s merge in {Path(wrote).name}."})
+
+
 def cmd_progress(args: argparse.Namespace) -> int:
     root = Path(args.root)
     if not root.is_dir():
@@ -1775,6 +1803,9 @@ def cmd_progress(args: argparse.Namespace) -> int:
         return _bad("branch", str(exc))
     if args.action == "start-task":
         return progress_start_task(root, args.branch, args.task, args.user, args.yes)
+    if args.action == "record-merge":
+        return progress_record_merge(root, args.branch, args.pr, getattr(args, "sha", None),
+                                     getattr(args, "date", None), args.yes)
     if args.action == "init":
         if path.is_file():
             return _emit({"ok": True, "wrote": False, "path": str(path), "line": "The build progress file already exists. Nothing was rewritten."})
@@ -1865,6 +1896,80 @@ def recommended_branch_for(root: Path, task) -> str | None:
     return lines[0]
 
 
+# 1.212.0: a pull request merged outside the walk. Tests may set HOST_LOOKUP
+# to a callable (root, pr) -> {"state": {...}}; the default is the ready
+# check's read-only host lookup (gh or az), off with CRAV1_NO_HOST_LOOKUP.
+HOST_LOOKUP = None
+BEFORE_MERGE = {"open-pr", "merge-base", "merge-pr", "comment", "wait-merge"}
+
+
+def host_pr_state(root, pr) -> dict | None:
+    """PR <n>'s state on its own host, read-only, or None when unread (1.212.0)."""
+    lookup = HOST_LOOKUP
+    try:
+        if lookup is None:
+            lookup = walk_mod().host_pr_lookup
+        return (lookup(Path(root), int(pr)) or {}).get("state")
+    except Exception:  # noqa: BLE001 - an unread host leaves the walk as it was
+        return None
+
+
+def merged_outside(root: Path, state: dict) -> dict | None:
+    """The record-the-merge offer when the host says the PR merged (1.212.0).
+
+    Only when the branch's progress file ends before merge-pr and names a
+    pull request. One yes card; the yes runs `progress record-merge`.
+    """
+    pr = state.get("pr")
+    if not state.get("progress_file") or not pr or state.get("phase") not in BEFORE_MERGE:
+        return None
+    found = host_pr_state(root, pr)
+    if not found or found.get("state") != "merged":
+        return None
+    branch = state.get("branch") or ""
+    slug = Path(root).name
+    command = (f"build_walk.py progress record-merge --root docs/specs/{slug} --branch {branch} --pr {int(pr)}"
+               + (f" --sha {found['sha']}" if found.get("sha") else "")
+               + (f" --date {found['date']}" if found.get("date") else "") + " --yes")
+    name = progress_path(Path(root), branch).name
+    return {
+        "pr": int(pr),
+        "sha": found.get("sha"),
+        "date": found.get("date"),
+        "command": command,
+        "card": {
+            "question": (f"PR {int(pr)} is merged on the host, but {name} stops before merge-pr. "
+                         "Record the merge now?"),
+            "options": [
+                {"word": "record-merge", "label": "Record the merge (Recommended)",
+                 "text": (f"Add a merge-pr result for PR {int(pr)} to {name}, so the walk goes on to the tick. "
+                          "Nothing is pushed or merged on the host.")},
+                {"word": "stop", "label": "Stop", "text": "Change nothing and end the walk here."},
+            ],
+        },
+    }
+
+
+def apply_merged_outside(result: dict, offer: dict, state: dict, slug: str | None) -> dict:
+    """The walk's reply when the merge happened outside it (1.212.0)."""
+    branch = state.get("branch") or ""
+    pr = offer["pr"]
+    invoked = f"/crav1-build-walk {slug} {branch}" if slug else f"/crav1-build-walk {branch}"
+    result.update({
+        "phase": "record-merge",
+        "lead": f"PR {pr} is merged on the host; the build progress file for {branch} stops before merge-pr.",
+        "card": offer["card"],
+        "record_merge": {key: offer[key] for key in ("pr", "sha", "date", "command")},
+        "suppressed": ["/crav1-open-pr", "/crav1-merge-pr"],
+        "command": invoked,
+    })
+    entry = {"run": f"Record the merge of PR {pr}, done outside the walk:\n`{invoked}`"}
+    result["next"] = [_one(invoked, f"PR {pr} merged outside the walk and its merge is not recorded")]
+    result["ending"] = _compose_ending([entry], None, state.get("uncommitted"), state.get("catch_up"))
+    result["count"] = 1
+    return result
+
+
 def cmd_next(args: argparse.Namespace) -> int:
     try:
         if args.json:
@@ -1909,6 +2014,10 @@ def cmd_next(args: argparse.Namespace) -> int:
             state["phase"] = current_phase(state)
         result = next_for(state)
         start = raw.get("start") if isinstance(raw, dict) else None
+        if not args.json and not start:
+            offer = merged_outside(Path(args.root), state)
+            if offer:
+                result = apply_merged_outside(result, offer, state, _slug_for(state))
         if start:
             slug = Path(args.root).name
             fields = start_fields(start, slug, raw.get("branch") or "", user, state)
@@ -2039,7 +2148,9 @@ def main(argv: list[str] | None = None) -> int:
     nxt.set_defaults(func=cmd_next)
 
     prog = sub.add_parser("progress")
-    prog.add_argument("action", choices=["init", "record", "start-task"])
+    prog.add_argument("action", choices=["init", "record", "start-task", "record-merge"])
+    prog.add_argument("--sha", help="The merge commit, for record-merge (1.212.0).")
+    prog.add_argument("--date", help="The host's merge date, for record-merge (1.212.0).")
     prog.add_argument("--task")
     prog.add_argument("--user")
     prog.add_argument("--root", required=True)

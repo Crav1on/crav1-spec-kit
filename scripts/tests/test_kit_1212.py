@@ -465,5 +465,58 @@ class TickWaitsForVerify(unittest.TestCase):
             self.assertIn("Waiting: the open verify checks for T6 (smoke test after deploy)", out["ending"])
 
 
+class MergedOutsideTheWalk(unittest.TestCase):
+    """Item 9: the walk reads the PR state and offers to record the merge."""
+
+    def setUp(self):
+        self.bw = load(BW, "bw_1212_outside")
+
+    def test_merged_on_the_host_offers_one_yes_card(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            verify = VERIFY_HEAD + "| T5 | Store | Implemented, verified, tick pending | tests |\n"
+            root = spec_folder(tmp, verify=verify)
+            calls = []
+
+            def merged(where, pr):
+                calls.append(pr)
+                return {"state": {"state": "merged", "sha": "1a2b3c4d", "date": "2026-11-29"}}
+
+            self.bw.HOST_LOOKUP = merged
+            out = bw_main(self.bw, "next", "--root", str(root), "--branch", "feat/orders-store")
+            self.assertEqual(calls, [41])
+            self.assertEqual(out["phase"], "record-merge")
+            self.assertIn("PR 41 is merged on the host", out["lead"])
+            self.assertEqual([o["word"] for o in out["card"]["options"]], ["record-merge", "stop"])
+            self.assertTrue(out["card"]["options"][0]["label"].endswith("(Recommended)"))
+            self.assertIn("progress record-merge", out["record_merge"]["command"])
+            self.assertNotIn("Merge PR 41", out["ending"])
+            before = (root / "build-progress/feat--orders-store.md").read_text(encoding="utf-8")
+            preview = bw_main(self.bw, "progress", "record-merge", "--root", str(root),
+                              "--branch", "feat/orders-store", "--pr", "41")
+            self.assertFalse(preview["wrote"])
+            self.assertEqual((root / "build-progress/feat--orders-store.md").read_text(encoding="utf-8"), before)
+            wrote = bw_main(self.bw, "progress", "record-merge", "--root", str(root), "--branch", "feat/orders-store",
+                            "--pr", "41", "--sha", "1a2b3c4d", "--date", "2026-11-29", "--yes")
+            self.assertTrue(wrote["wrote"], wrote)
+            text = (root / "build-progress/feat--orders-store.md").read_text(encoding="utf-8")
+            self.assertIn("- Step: merge-pr", text)
+            self.assertIn("merged (PR 41, merge commit 1a2b3c4d, merged on host 2026-11-29)", text)
+            after = bw_main(self.bw, "next", "--root", str(root), "--branch", "feat/orders-store")
+            self.assertEqual(after["phase"], "tick")
+
+    def test_open_on_the_host_changes_nothing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = spec_folder(tmp)
+            self.bw.HOST_LOOKUP = lambda where, pr: {"state": {"state": "open"}}
+            out = bw_main(self.bw, "next", "--root", str(root), "--branch", "feat/orders-store")
+            self.assertIn(out["phase"], ("merge-base", "merge-pr"))
+            self.assertNotIn("card", out)
+
+    def test_other_owner_merge_recorded_is_the_tick(self):
+        info = {"owner": "other", "steps": [{"step": "comment", "result": "done"},
+                                            {"step": "merge-pr", "result": "merged (PR 41, merged on host)"}]}
+        self.assertEqual(self.bw.phase_from_progress(info), "tick")
+
+
 if __name__ == "__main__":
     unittest.main()

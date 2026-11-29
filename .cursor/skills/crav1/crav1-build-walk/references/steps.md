@@ -11,6 +11,7 @@ Own mode, in order. A step with nothing to do says so, records `nothing-to-do`, 
 5. Merge the base into the branch. Name the base (`develop` when that is the into branch). On `yes`, `git merge <base>`. Never rebase. A branch that is not behind records `nothing-to-do`.
 6. Merge the pull request. The `yes` card names the number. Then open `../crav1-merge-pr/SKILL.md`. If checks are red, or the PR record says not ready, wait. Do not invent a merge.
 7. Tick a recorded-merged row that is still `[ ]`. On `yes`, follow the tick-only path in `../crav1-build-tasks/SKILL.md`. Do not re-implement. The walk offers a tick only when the tick-only check would take it (1.212.0). A merged task whose verify checks are still open, such as a deploy-time check, is phase `wait-verify`: it is only in the Waiting line, which names the checks, and not a Run next entry. Run verify once those checks ran.
+   Merged outside the walk (1.212.0): when the progress file ends before merge-pr and names a pull request, `next` reads that pull request's state from its host, read-only (`gh` or `az`). When it is merged, `next` returns phase `record-merge` and one `card` (`record-merge` or `stop`). On `record-merge`, run its `record_merge.command` as written, then go on to the tick.
 8. The next task. Each branch whose tasks can start is its own Run next entry. None left, the one entry is verify (1.157.0):
 
 ```text
