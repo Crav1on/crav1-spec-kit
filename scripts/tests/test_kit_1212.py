@@ -286,5 +286,40 @@ class DraftStaysOnTheWalkedSpec(unittest.TestCase):
                          "/crav1-show-or-ask-open-questions orders-api")
 
 
+WE = SK / "crav1-tasks-ready-to-build/scripts/walk_ending.py"
+SWEDISH_STEP = ("**Lagra ordern.** Lagra en ombeställd order en gång så att den inte dubbleras. "
+                "Kön ska också visa när det är klart.")
+
+
+class KitOutputStaysEnglish(unittest.TestCase):
+    """Item 3: a summary line is never copied from a plan in another language."""
+
+    def test_branch_summary_line_is_english(self):
+        we = load(WE, "we_1212")
+        names = ["Lagra en ombeställd order (T5)", "Visa kön för ordern (T6)"]
+        block = we.branch_block("feat/orders-store", names, slug="orders-api", about=SWEDISH_STEP)
+        lines = block.splitlines()
+        self.assertEqual(lines[1], "Builds the open tasks below.")
+        self.assertNotIn("ombeställd order en gång", block)
+        # The task names keep their own words.
+        self.assertIn("- Lagra en ombeställd order (T5)", block)
+        self.assertEqual(we.about_sentence(SWEDISH_STEP, names=names), "Builds the open tasks below.")
+
+    def test_english_text_with_a_place_name_is_kept(self):
+        we = load(WE, "we_1212_en")
+        about = "Deploy the orders API to the Malmö and Göteborg data centres."
+        self.assertFalse(we.not_english(about))
+        self.assertIn("Malmö", we.about_sentence(about))
+        self.assertTrue(we.not_english(SWEDISH_STEP))
+
+    def test_rule_is_written_down(self):
+        rules = (ROOT / "docs/reference/standing-rules.md").read_text(encoding="utf-8")
+        self.assertIn("Kit output stays in English (1.212.0)", rules)
+        ending = (ROOT / "docs/reference/run-ending.md").read_text(encoding="utf-8")
+        self.assertIn("Kit output stays in English (1.212.0)", ending)
+        drafting = (SK / "crav1-show-or-ask-open-questions/references/drafting.md").read_text(encoding="utf-8")
+        self.assertIn("the summary lines and the ending stay in English (1.212.0)", drafting)
+
+
 if __name__ == "__main__":
     unittest.main()
