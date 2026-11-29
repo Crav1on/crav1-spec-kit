@@ -190,5 +190,80 @@ class SameBranchAfter(unittest.TestCase):
         self.assertEqual(bm.dependency_open_prs(tasks, {}, None), {3: 12})
 
 
+STALE = SK / "crav1-add-to-spec/scripts/stale_state_lines.py"
+QUESTIONS = """# Orders API
+
+## Open questions
+
+- Which queue holds a retried order?
+  - Possible answer: the main queue, waiting for person A.
+- Which week does the cutover use?
+  - The earlier date stands until person B answers.
+- Who signs off the retry limit?
+  - Waiting for person A's pick.
+"""
+
+
+class StaleStateStableQuestionId(unittest.TestCase):
+    """Item 1: the stale-state check matches a question by a stable id, not its number."""
+
+    def removed_first(self, tmp: str) -> Path:
+        path = Path(tmp) / "spec.md"
+        # The first question was removed after the list was numbered.
+        text = QUESTIONS.replace("- Which queue holds a retried order?\n  - Possible answer: the main queue, "
+                                 "waiting for person A.\n", "")
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def test_question_words_flag_only_that_questions_notes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self.removed_first(tmp)
+            code, out = run_json(STALE, "--spec", str(path), "--question", "Which week does the cutover use?",
+                                 "--decision", "week 50", "--date", "2026-11-29")
+            self.assertEqual(code, 0, out)
+            texts = [row["text"] for row in out["notes"]]
+            self.assertEqual(texts, ["- The earlier date stands until person B answers."])
+            self.assertEqual(out["gone"], [])
+
+    def test_stable_id_matches_after_a_removal(self):
+        qb = load(SK / "crav1-tasks-ready-to-build/scripts/question_blocks.py", "qb_1212")
+        key = qb.question_stable_key("Who signs off the retry limit?")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self.removed_first(tmp)
+            code, out = run_json(STALE, "--spec", str(path), "--question", key, "--decision", "person A",
+                                 "--date", "2026-11-29")
+            self.assertEqual(code, 0, out)
+            self.assertEqual([row["text"] for row in out["notes"]], ["- Waiting for person A's pick."])
+            self.assertEqual(out["notes"][0]["key"], key)
+
+    def test_a_bare_display_number_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self.removed_first(tmp)
+            code, out = run_json(STALE, "--spec", str(path), "--changed", "Q2", "--decision", "x",
+                                 "--date", "2026-11-29")
+            self.assertNotEqual(code, 0)
+            self.assertFalse(out.get("ok", True))
+            self.assertIn("--question", out["message"])
+
+    def test_removed_question_is_gone_not_another_one(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self.removed_first(tmp)
+            code, out = run_json(STALE, "--spec", str(path), "--question", "Which queue holds a retried order?",
+                                 "--decision", "the main queue", "--date", "2026-11-29")
+            self.assertEqual(code, 0, out)
+            self.assertEqual(out["notes"], [])
+            self.assertEqual(out["gone"], ["Which queue holds a retried order?"])
+
+    def test_an_id_the_bullet_carries_still_matches(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "spec.md"
+            path.write_text(QUESTIONS.replace("- Who signs off the retry limit?", "- Who signs off the retry limit? (Q7)"),
+                            encoding="utf-8")
+            code, out = run_json(STALE, "--spec", str(path), "--changed", "Q7", "--decision", "person A",
+                                 "--date", "2026-11-29")
+            self.assertEqual(code, 0, out)
+            self.assertEqual([row["text"] for row in out["notes"]], ["- Waiting for person A's pick."])
+
+
 if __name__ == "__main__":
     unittest.main()
