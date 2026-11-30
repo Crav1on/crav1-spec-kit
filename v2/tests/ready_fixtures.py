@@ -348,5 +348,50 @@ BRANCH_LOOP = {
     "expect": {"result": "ready-partial", "buckets": {"T1": "blocked", "T2": "blocked", "T3": "blocked", "T4": "ready"}},
 }
 
+WALK_QUESTION_IDS = {
+    "slug": "contoso-walk-ids",
+    "files": {
+        "spec.md": SPEC_PLAIN,
+        "plan.md": PLAN_OK,
+        "tasks.md": "# Tasks\n\n- [ ] T1: Add the order table\n",
+        "walk-progress.md": (
+            "# Walk progress\n\nWalk: tighten-and-plan-ready-to-build\n\n- Step: tighten-spec\n"
+            "  Done: 2026-11-20T10:00:00+01:00\n  Result: done\n  Spec version: 0123456789ab\n"
+            "  Question ids: contoso-q1@0123456789ab=a contoso-q2@0123456789ab\n"
+        ),
+    },
+    "expect": {"result": "ready", "buckets": {"T1": "ready"}},
+}
+
+DUPLICATE_IDS = {
+    "slug": "contoso-duplicate-ids",
+    "files": {
+        "spec.md": SPEC_PLAIN + "\n## Open questions\n\n- Q: Which currency?\n  - Blocks: T2\n- Q: Which currency?\n  - Blocks: T4\n",
+        "plan.md": PLAN_OK,
+        "tasks.md": (
+            "# Tasks\n\n"
+            "- [ ] T1: Add a (after: T2)\n"
+            "- [ ] T2: Add b (after: )\n"
+            "- [x] T1: Add c (after: )\n"
+            "- [ ] T4: Add d (after: )\n"
+        ),
+        "verify.md": VERIFY_T1,
+    },
+    "expect": {"result": "not-ready", "buckets": {"T2": "blocked", "T4": "blocked"},
+               "questions": {"Which currency?": ["T2", "T4"]}},
+}
+
+BAD_BYTES_TASKS = {
+    "slug": "contoso-bad-bytes",
+    "files": {
+        "spec.md": SPEC_PLAIN,
+        "plan.md": PLAN_OK,
+        "tasks.md": "# Tasks\n\n- [ ] T1: Add the order table\n",
+    },
+    "bytes": {"tasks.md": b"# Tasks\n\n- [ ] T1: Add the \xff\xfe table\n"},
+    "expect": {"refused": "not UTF-8", "refused_1x": "UnicodeDecodeError"},
+}
+
 ALL = [ALL_READY, MERGE_WAIT, APPROVAL, QUESTION, WHOLE_SLICE, SAME_BRANCH, MERGED_OUTSIDE,
-       BROKEN_WALK, BROKEN_TASKS, BROKEN_SIDE_FILES, ORDER_PROBLEMS, NO_PLAN, OWN_CLAIM, BRANCH_LOOP]
+       BROKEN_WALK, BROKEN_TASKS, BROKEN_SIDE_FILES, ORDER_PROBLEMS, NO_PLAN, OWN_CLAIM, BRANCH_LOOP,
+       WALK_QUESTION_IDS, DUPLICATE_IDS, BAD_BYTES_TASKS]

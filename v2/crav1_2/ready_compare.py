@@ -112,8 +112,16 @@ def normalize_two(out: dict) -> dict:
         "result": out["result"],
         "counts": {key: out["counts"][key] for key in COUNT_KEYS},
         "tasks": {row["task"]: {"bucket": row["bucket"], "reason": row["reason"], "who": row["who"]} for row in out["tasks"]},
-        "questions": {item["question"]: list(item["holds"]) for item in out["questions"]},
+        "questions": _two_questions(out["questions"]),
     }
+
+
+def _two_questions(items: list[dict]) -> dict[str, list[str]]:
+    """Grouped by the quoted sentence, as the 1.x reasons quote it; two questions may share one."""
+    out: dict[str, list[str]] = {}
+    for item in items:
+        out.setdefault(item["question"], []).extend(task for task in item["holds"] if task not in out[item["question"]])
+    return out
 
 
 def _who(value) -> str:
@@ -125,6 +133,8 @@ def differences(two: dict, one: dict, names: dict[str, str]) -> list[str]:
     if not two["ok"] or not one["ok"]:
         if not two["ok"] and not one["ok"]:
             if one["message"] and one["message"] in two["message"]:
+                return []
+            if "UnicodeDecodeError" in one["message"] and "is not UTF-8" in two["message"]:
                 return []
             return [f"Both checks refuse the slice, for different reasons. 2.0: {two['message']} 1.x: {one['message']}"]
         if not two["ok"]:

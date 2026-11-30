@@ -92,10 +92,11 @@ def order_reasons(tasks: list[dict]) -> dict[int, str | None]:
     by = {task["id"]: task for task in tasks}
     cycles = _cycles(ids, {task["id"]: task["deps"] for task in tasks})
     out: dict[int, str | None] = {}
-    for task in tasks:
+    # One answer per id, from the last line with that id, as 1.x keys its tasks.
+    for number in sorted(by):
+        task = by[number]
         if task["done"]:
             continue
-        number = task["id"]
         missing = [dep for dep in task["deps"] if dep not in ids]
         open_deps = [dep for dep in task["deps"] if dep in ids and not by[dep]["done"]]
         tag = "recorded" if task["recorded"] else "inferred"
@@ -275,8 +276,9 @@ def build_rows(facts: Slice) -> tuple[list[dict], list[dict]]:
         return [{"bucket": "blocked", "task": None, "reason": "no tasks.md"}], []
     merged_branches = sr.merged_branch_names(facts.spec_text)
     walk_merged = sr.merged_walk_tasks(facts.root, facts.walks)
+    rests = {task["id"]: task["rest"] for task in tasks}  # a repeated id reads its last line, as in 1.x
     for task in tasks:
-        task["merged"] = sr.task_merged(task["rest"], merged_branches) or f"T{task['id']}" in walk_merged
+        task["merged"] = sr.task_merged(rests[task["id"]], merged_branches) or f"T{task['id']}" in walk_merged
         task["done"] = task["ticked"] or task["merged"]
     same_branch = _same_branch_deps(facts, tasks)
     reasons = order_reasons([dict(task, deps=[d for d in task["deps"] if d not in same_branch.get(task["id"], ())])
@@ -914,6 +916,8 @@ def evaluate(repo: Path, slug: str, user: str | None = None) -> dict:
     propagate_held(rows, held)
     result = slice_result(rows, kinds)
     answers, problems = _sot_answers(repo, slug)
+    problems += [f"build-progress/{name} is not UTF-8, so it was skipped. 1.x stops on this file."
+                 for name in sr.unreadable_progress(root)]
     order = waves([{"id": int(row["task"][1:]), "deps": [int(d[1:]) for d in row.get("deps") or []]}
                    for row in task_rows])
     by_task = {row["task"]: row for row in task_rows}

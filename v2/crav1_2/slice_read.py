@@ -22,7 +22,10 @@ def read(root: Path, name: str) -> str | None:
     path = root / name
     if not path.is_file():
         return None
-    return path.read_text(encoding="utf-8", errors="replace")
+    try:
+        return path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as exc:
+        raise EngineError(f"Refused: {name} is not UTF-8 (byte {exc.start}), so the ready check stops, as 1.x does.") from exc
 
 
 def section(text: str | None, heading: str) -> list[str]:
@@ -816,6 +819,18 @@ def file_pr(text: str | None) -> int | None:
     return int(prs[-1]) if prs else None
 
 
+def unreadable_progress(root: Path) -> list[str]:
+    """build-progress files that are not UTF-8. progress_files() skips them."""
+    folder = root / "build-progress"
+    bad = []
+    for path in sorted(folder.glob("*.md")) if folder.is_dir() else []:
+        try:
+            path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            bad.append(path.name)
+    return bad
+
+
 def progress_files(root: Path) -> list[tuple[Path, str]]:
     folder = root / "build-progress"
     if not folder.is_dir():
@@ -991,7 +1006,7 @@ _FINDING_ID = re.compile(r"^P[1-9][0-9]*$")
 _HEX12 = re.compile(r"^[0-9a-fA-F]{12}$")
 _SECTION_VALUE = re.compile(r"^(?:none|[a-z0-9-]+@[0-9a-f]{12}(?: [a-z0-9-]+@[0-9a-f]{12})*)$")
 _QUESTION_ID_VALUE = re.compile(
-    r"^(?:none|[A-Za-z0-9._-]+@[0-9a-f]{12}(?:\([0-9a-f]{12}\))?(?: [A-Za-z0-9._-]+@[0-9a-f]{12}(?:\([0-9a-f]{12}\))?)*)$"
+    r"^(?:none|[A-Za-z0-9._-]+@[0-9a-f]{12}(?:=a)?(?: [A-Za-z0-9._-]+@[0-9a-f]{12}(?:=a)?)*)$"
 )
 _BRANCH_RUN = re.compile(
     r"^- Branch run: (?P<branch>\S+): (?P<state>.+?) \((?P<when>\d{4}-\d{2}-\d{2}T[^)\s]+)\)\. "

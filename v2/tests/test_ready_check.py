@@ -33,6 +33,10 @@ def make_project(fixture: dict) -> Path:
         path = root / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
+    for rel, blob in (fixture.get("bytes") or {}).items():
+        path = root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(blob)
     if fixture.get("events") or fixture.get("events_raw"):
         log = project / ".crav1-2" / "events.jsonl"
         log.parent.mkdir(parents=True, exist_ok=True)
@@ -73,7 +77,7 @@ class Parity(unittest.TestCase):
             self.assertFalse(out["two"]["ok"])
             self.assertFalse(out["one_x"]["ok"])
             self.assertIn(expect["refused"], out["two"]["message"])
-            self.assertIn(expect["refused"], out["one_x"]["message"])
+            self.assertIn(expect.get("refused_1x", expect["refused"]), out["one_x"]["message"])
             return out
         two = out["two"]
         self.assertEqual(two["result"], expect["result"], two["text"])
@@ -147,6 +151,27 @@ class Parity(unittest.TestCase):
     def test_own_claim_is_not_held(self):
         self.check(fx.OWN_CLAIM)
 
+    def test_walk_progress_question_ids_as_1x_writes_them(self):
+        # Both read the `id@hash=a` form 1.x writes. The step's stamps do not
+        # match the files, so 1.x sees a reopened step: the one difference
+        # left on purpose (2.0 does not judge stamp drift), and it is named.
+        out, unchanged = self.results[fx.WALK_QUESTION_IDS["slug"]]
+        self.assertTrue(unchanged)
+        self.assertTrue(out["two"]["ok"], out["text"])
+        self.assertTrue(out["one_x"]["ok"], out["text"])
+        self.assertEqual(out["one_x"]["reopened"], ["tighten-spec"])
+        self.assertEqual(out["one_x"]["tasks"], {"T1": {"bucket": "ready", "reason": "", "who": None}})
+        self.assertEqual({row["task"]: row["bucket"] for row in out["two"]["tasks"]}, {"T1": "ready"})
+        self.assertTrue(any("reopened walk steps (tighten-spec)" in item for item in out["differences"]))
+        self.assertIn("Whether a later edit reopened a step", out["two"]["text"])
+        self.assertIn("1.x result stands", out["text"])
+
+    def test_repeated_task_id_reads_its_last_line(self):
+        self.check(fx.DUPLICATE_IDS)
+
+    def test_tasks_file_that_is_not_utf8_is_refused_by_both(self):
+        self.check(fx.BAD_BYTES_TASKS)
+
     def test_branches_in_a_loop(self):
         out = self.check(fx.BRANCH_LOOP)
         rows = {row["task"]: row for row in out["two"]["tasks"]}
@@ -166,6 +191,15 @@ class ReadOnly(unittest.TestCase):
         self.assertEqual(before, snapshot(self.project))
         self.assertEqual(out["wrote"], [])
         self.assertIn("Wrote nothing.", out["text"])
+
+    def test_build_progress_that_is_not_utf8_is_a_problem(self):
+        # 1.x stops on this file (a difference left on purpose); 2.0 skips it and says so.
+        bad = self.project / "docs/specs/contoso-question/build-progress/feat--contoso-x.md"
+        bad.parent.mkdir(parents=True)
+        bad.write_bytes(b"Branch: feat/contoso-x\n\xff\xfe\n")
+        out = evaluate(self.project, "contoso-question", USER)
+        self.assertEqual(out["problems"], ["build-progress/feat--contoso-x.md is not UTF-8, so it was skipped. "
+                                           "1.x stops on this file."])
 
     def test_cli_words_and_refusals(self):
         env = dict(os.environ, PYTHONPATH=str(V2))
