@@ -28,7 +28,7 @@ flow:
 - It does not say `table above`.
 - Collapsing those questions onto one card prints the same table.
 - The card is not asked without the table.
-- when the spec just written has `walk-progress.md` and `resume` says `restamp_only`, the change is only `## Match`, `## In the code`, a `Synced at` line, or an already-answered question.
+- when the spec just written has `walk-progress.md` and `resume` says `restamp_only`, the change is only `## Match`, `## In the code`, `## Trace`, a `Synced at` line, or an already-answered question.
 - One card offers Restamp (Recommended) or Leave the stamps.
 - Restamp runs `walk_progress.py restamp-covered --root <spec-folder> --yes`.
 - The rule is `references/walk-restamp.md`.
@@ -91,4 +91,4 @@ runs by itself: A fact: Calls no skill. A dump: Calls no skill. A code change: C
 you run next: /crav1-tighten-spec; /crav1-finalize-commit
 first: `/crav1-add-to-spec @docs/specs/<slug>/ <the new information, in your words> Add this to that spec. Do not write code. Do not plan.`
 walkthrough: from-add.md
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.212.0/docs/reference/skills/crav1-add-to-spec.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.213.0/docs/reference/skills/crav1-add-to-spec.md

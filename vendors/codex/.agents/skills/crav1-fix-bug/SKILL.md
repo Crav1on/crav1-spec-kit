@@ -8,7 +8,7 @@ license: MIT
 disable-model-invocation: true
 metadata:
   crav1-vendor: codex
-  crav1-version: 1.212.0
+  crav1-version: 1.213.0
 ---
 
 Read `../crav1-docs/reference/kit-rules.md` first.

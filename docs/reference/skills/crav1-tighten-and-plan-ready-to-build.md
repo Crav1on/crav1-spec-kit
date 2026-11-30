@@ -92,6 +92,8 @@ The progress file is `docs/specs/<slug>/walk-progress.md`. It records the step, 
 
 1.212.0: `claims.py preserve --approved <T#>` keeps an approved edit.
 
+1.213.0: `## Trace` and a `## Synced at` section join `## Match` and `## In the code` in the restamp-only set. A pure code sync (the In the code quote, a Match `Branch:` line, `Synced at`, a Trace line) sets `restamp_only` and reopens no step.
+
 ## Runs when
 
 A spec should be tightened and planned until it is ready to build. Called by the user.

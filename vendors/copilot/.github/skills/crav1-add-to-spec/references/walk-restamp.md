@@ -6,7 +6,7 @@ Run `<interpreter> -X utf8 <skill crav1-tighten-and-plan-ready-to-build>/scripts
 
 Say `reopen_line` once when it is present.
 
-When `restamp_only` is true, the change is only `## Match`, `## In the code`, a `Synced at:` line, or an already-answered question. No step reopens. Offer one card:
+When `restamp_only` is true, the change is only `## Match`, `## In the code`, `## Trace`, a `Synced at:` line or `## Synced at` section (Trace and the section since 1.213.0), or an already-answered question. No step reopens. Offer one card:
 
 - Restamp (Recommended). Run `walk_progress.py restamp-covered --root <spec-folder> --yes --vendor copilot`. `Done` and `Result` stay.
 - Leave the stamps. Do not run it. Resume still does not reopen.

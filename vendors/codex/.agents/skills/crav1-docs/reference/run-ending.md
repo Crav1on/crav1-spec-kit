@@ -218,9 +218,31 @@ On a feature branch, with no unfinished walk, `Next` stays `$crav1-open-pr` when
 Left: 2 gaps to tighten, 3 open questions. Next: $crav1-tighten-spec orders-retry, because those gaps are still in the spec.
 ```
 
+## A script's ending comes first (1.213.0)
+
+When a script prints the run's ending (its `text`, `reply` or `ending` field, a `next` block, or `--text` output), the order of the reply is:
+
+1. The script's lines, printed once and as-is, in the script's order: `Run next:` first, then the lines it puts after Run next (`Held:`, `Walk on`, proposals, `Waiting:`, `Uncommitted:`). Never retype, reorder, or drop a line.
+2. Then, at most, a short summary of what the run did that those lines do not already say: three short lines or fewer. No list, no table, and never a second Run next or a `Next:` line.
+
+Nothing goes above the script's lines except a card the run asks, which comes before the ending, and the one short lead sentence the ready checks, the build walk and the verify reply allow (1.164.0). A long summary before `Run next:` is wrong. Those walk endings add no summary after: their ending is the last thing in the reply.
+
+```text
+Run next:
+1 item is still pending.
+
+Go on with the sweep:
+`$crav1-update-specs-from-changes-and-prs manual-flow`
+
+Waiting: orders-web, because fetch failed (login expired).
+Uncommitted: 3 files; commit with `$crav1-finalize-commit` when ready.
+
+Wrote the note and Synced at for orders-api feat/orders-retry.
+```
+
 ## Order
 
-After the skill's own recap, print Run next (or, in a skill not moved yet, its one `Next:` line), then any `Waiting` lines, then `Uncommitted` when it applies. Nothing else is a next-step list.
+After the skill's own recap, print Run next (or, in a skill not moved yet, its one `Next:` line), then any `Waiting` lines, then `Uncommitted` when it applies. Nothing else is a next-step list. When a script prints the ending, the section above sets the order instead: the script's lines first, then at most a short summary.
 
 The tighten-and-plan ready check is the exception (1.150.0). Print `Run next:` first, then each held line, then any `Loop` and `Waiting` lines, then at most the one-line `$crav1-build-tasks` alternative, then `Uncommitted` when it applies. No `Next:` line follows the Waiting lines (1.153.0). `Run next:` is not a second step. It is the same build-walk command, short enough to start in a new session.
 

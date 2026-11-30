@@ -74,4 +74,4 @@ Reference page: [add-to-spec](reference/skills/crav1-add-to-spec.md)
 
 the stale-state check (`--question`) matches a question by its words, not its place.
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.212.0/docs/from-add.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.213.0/docs/from-add.md

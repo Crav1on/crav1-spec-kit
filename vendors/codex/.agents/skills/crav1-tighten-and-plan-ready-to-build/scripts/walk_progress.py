@@ -616,7 +616,9 @@ REQUIREMENT_STEPS = (
 )
 QUESTION_STEPS = ("resolve-open-questions",)
 # These sections may change without reopening. add-to-spec can restamp.
-RESTAMP_SLUGS = frozenset({"match", "in-the-code"})
+# Trace and a `## Synced at` section are a sync record, not a requirement
+# (1.213.0): a pure code sync writes them and must not reopen the walk.
+RESTAMP_SLUGS = frozenset({"match", "in-the-code", "trace", "synced-at"})
 # Approval needed is omitted from the stamp entirely (1.141.0).
 _SKIP_SECTIONS = frozenset({"approval-needed"})
 SECTION_STEPS = {
@@ -633,11 +635,12 @@ SECTION_STEPS = {
     "background": REQUIREMENT_STEPS,
     "context": REQUIREMENT_STEPS,
     "what-the-dump-says": REQUIREMENT_STEPS,
-    "trace": REQUIREMENT_STEPS,
     "research-findings": REQUIREMENT_STEPS,
     "open-questions": QUESTION_STEPS,
     "match": (),
     "in-the-code": (),
+    "trace": (),
+    "synced-at": (),
 }
 SECTION_TITLES = {
     "preamble": "the spec introduction",
@@ -658,6 +661,7 @@ SECTION_TITLES = {
     "open-questions": "Open questions",
     "match": "Match",
     "in-the-code": "In the code",
+    "synced-at": "Synced at",
 }
 _HEADING = re.compile(r"^##\s+(.+?)\s*$")
 _SYNCED_LINE = re.compile(r"^Synced at:\s+\S", re.I)
@@ -9027,7 +9031,8 @@ def _settle_stamp_hunks(lines: list[str], hunks: list[dict], data: dict) -> list
 def restamp_covered(args: argparse.Namespace) -> None:
     """Refresh spec stamps when the edit reopens no step (1.148.0).
 
-    Match, In the code, a Synced at line, and an already-answered question.
+    Match, In the code, Trace, a Synced at line or section (Trace and the
+    section since 1.213.0), and an already-answered question.
     Done and Result stay. A requirement change is refused.
     """
     root = Path(args.root)

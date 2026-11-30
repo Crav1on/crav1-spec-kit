@@ -30,4 +30,4 @@ Check `budget` between items. When it says stop, finish the item already begun, 
 
 ## What the user sees
 
-The proposal list first, then the ending from `ending`. The list is the spec changes this run did not write. Applying them is the manual flow named on `Next` when that is the step.
+The ending from `ending`, its `text` printed once and as-is, as [common.md](common.md) says: `Run next:` first, then the proposal list and the other lines the script gives (1.213.0). The list is the spec changes this run did not write. Applying them is the manual flow named on Run next when that is the step. At most a short summary follows it.
