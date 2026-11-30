@@ -114,3 +114,5 @@ From the repository root:
 ```bash
 python -m unittest discover -s v2/tests -v
 ```
+
+The ready-check parity tests run the 1.x `walk_progress.py` from this checkout. `CRAV1_2_SWEEP=200 python -m unittest discover -s v2/tests -p test_ready_sweep.py` runs a longer random sweep; `CRAV1_2_SWEEP_FROM` sets the first seed.

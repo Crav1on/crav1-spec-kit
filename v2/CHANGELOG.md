@@ -12,7 +12,8 @@ Phase 3: the engine owns slice state with a read-only ready check. Not released.
 - New skill `/crav1-2-ready-check`, read-only, installed for Cursor and Claude Code. Codex stays skipped.
 - Scenarios without a test (phase-2 Given/When/Then ids) are a hook in `crav1_2.scenarios`. The check is not built, because the phase-2 parser is not on `main`.
 - `docs/ready-check-parity.md` maps each 1.x rule to its 2.0 home and lists the differences left on purpose: no host lookup, no git, no step-stamp drift, nothing written.
-- Fourteen synthetic contoso slices and a seeded random sweep check that 2.0 and 1.x give the same result.
+- A file that is not UTF-8 stops the check, as in 1.x. A build-progress file that is not UTF-8 is skipped and listed as a problem; 1.x stops on it.
+- Seventeen synthetic contoso slices and a seeded random sweep check that 2.0 and 1.x give the same result.
 
 ## 2.0.0-alpha.5 (unreleased)
 
