@@ -122,6 +122,16 @@ class ReadableRefs(Project):
         self.assertEqual(names.refs(["T1", "T3"]), "Keep the feed (T1), Add login page (T3)")
         self.assertEqual(Names().refs([]), "none")
 
+    def test_same_task_code_in_two_specs_keeps_each_name(self):
+        other = self.root / "docs" / "specs" / "partner-b-feed"
+        other.mkdir(parents=True)
+        (other / "tasks.md").write_text("# Tasks\n\n- [ ] T1 Send the weekly file\n", encoding="utf-8")
+        names = names_for(self.root)
+        self.assertEqual(names.ref("T1"), "Unnamed task (T1)")
+        self.assertEqual(names.ref("T1", SLUG), "Keep the feed (T1)")
+        self.assertEqual(names.ref("T1", "partner-b-feed"), "Send the weekly file (T1)")
+        self.assertEqual(names.ref("T3"), "Add login page (T3)")
+
     def test_held_ending_names_the_task(self):
         text = render_held([{
             "spec": SLUG, "question": "Who signs off?", "tasks": ["T3"],

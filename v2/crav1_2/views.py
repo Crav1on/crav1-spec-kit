@@ -79,12 +79,14 @@ def render_decisions(state: dict, names: Names | None = None) -> str:
             blocks.append(f'<a id="{did}"></a>\n**{fallback(did)} ({did})** · superseded by {shown}')
             continue
         over = ", ".join(decision.get("over") or [])
+        card = (state.get("cards") or {}).get(decision.get("card") or "") or {}
+        spec = ((state.get("gaps") or {}).get(card.get("gap") or "") or {}).get("spec")
         body = [
             f'<a id="{did}"></a>',
             f"**{names.short(did)}** · {decision.get('at', '')} · chosen {decision.get('chosen', '')} · over {over}",
             f"Accepting: {decision.get('accepting', '')}",
             "Facts: " + names.refs(list(decision.get("facts") or [])),
-            "Affects: " + names.refs(list(decision.get("affects") or [])),
+            "Affects: " + names.refs(list(decision.get("affects") or []), spec=spec),
             f"Check: {decision.get('check', '')}",
             "Card: " + (names.short(decision["card"]) if decision.get("card") else "none"),
         ]

@@ -131,6 +131,7 @@ class Names:
     def __init__(self) -> None:
         self._names: dict[str, str] = {}
         self._passages: dict[tuple[str, str], str] = {}
+        self._scoped: dict[tuple[str, str], str] = {}
 
     def add(self, code: str, name: object) -> None:
         text = clean_name(name, code)
@@ -142,17 +143,19 @@ class Names:
         if text:
             self._passages[(note, passage)] = text
 
-    def name(self, code: str) -> str:
+    def name(self, code: str, spec: str | None = None) -> str:
+        if spec and (spec, code) in self._scoped:
+            return self._scoped[(spec, code)]
         return self._names.get(code, "")
 
-    def ref(self, code: str) -> str:
-        return ref(self.name(code), code)
+    def ref(self, code: str, spec: str | None = None) -> str:
+        return ref(self.name(code, spec), code)
 
-    def short(self, code: str, words: int = SHORT_WORDS) -> str:
-        return short(self.name(code), code, words)
+    def short(self, code: str, words: int = SHORT_WORDS, spec: str | None = None) -> str:
+        return short(self.name(code, spec), code, words)
 
-    def refs(self, codes: list[str], *, tight: bool = True) -> str:
-        shown = [self.short(code) if tight else self.ref(code) for code in codes]
+    def refs(self, codes: list[str], *, tight: bool = True, spec: str | None = None) -> str:
+        shown = [self.short(code, spec=spec) if tight else self.ref(code, spec) for code in codes]
         return join(shown) if shown else "none"
 
     def passage(self, note: str, passage: str, *, tight: bool = True) -> str:
@@ -195,18 +198,36 @@ class Names:
         return self
 
     def load_repo(self, repo: Path, spec: str | None = None) -> "Names":
+        """Spec and task names. Each spec's names are kept under that spec.
+
+        T1 exists in many specs, so a code is also a plain (spec-free) name
+        only when every spec that has it gives it the same name, or when
+        ``spec`` picks one spec.
+        """
         root = repo / "docs" / "specs"
         if not root.is_dir():
             return self
         folders = [root / spec] if spec else sorted(path for path in root.iterdir() if path.is_dir())
+        seen: dict[str, set[str]] = {}
         for folder in folders:
-            for name, loader in (("spec.md", self.load_spec), ("tasks.md", self.load_tasks)):
+            found: dict[str, str] = {}
+            for name, reader in (("spec.md", spec_names), ("tasks.md", task_names)):
                 path = folder / name
-                if path.is_file():
-                    try:
-                        loader(path.read_text(encoding="utf-8"))
-                    except (OSError, UnicodeError):
-                        continue
+                if not path.is_file():
+                    continue
+                try:
+                    rows = reader(path.read_text(encoding="utf-8"))
+                except (OSError, UnicodeError):
+                    continue
+                for code, text in rows.items():
+                    found.setdefault(code, text)
+            for code, text in found.items():
+                if text:
+                    self._scoped[(folder.name, code)] = text
+                    seen.setdefault(code, set()).add(text)
+        for code, texts in seen.items():
+            if len(texts) == 1:
+                self.add(code, next(iter(texts)))
         return self
 
 
