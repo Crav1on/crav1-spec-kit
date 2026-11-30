@@ -8,6 +8,10 @@ Refused: .crav1/, .cursor/, .claude/, docs/notes/, docs/sources/, docs/system/,
 the repo-root .gitattributes, any other path, a path that escapes the project,
 a 1.x mark, and a change to a 1.x line.
 
+Todos are the one exception under .crav1/: ``guarded_todo_append`` appends to
+.crav1/todos.md (team, committed) and .crav1/todos.local.md (personal,
+gitignored), and adds its rule lines to .crav1/.gitignore and .gitattributes.
+
 One change to 1.x lines is allowed, through ``guarded_convert`` only: after
 the scenarios card's yes, the old acceptance check lines it listed become
 Given/When/Then scenarios in the same acceptance section.
@@ -88,6 +92,10 @@ def locate(repo, rel: str):
         raise PathGuardError("Refused: the project directory does not exist.")
     rel = normalize_rel(rel)
     classify(rel)
+    return _resolve(repo, rel)
+
+
+def _resolve(repo, rel: str):
     root = repo.resolve()
     current = root
     for part in rel.split("/"):
@@ -210,6 +218,69 @@ def guarded_convert(
     text = newline.join(out)
     atomic_write(path, text.encode("utf-8"))
     return text
+
+
+TODO_FILES = {".crav1/todos.md": "team", ".crav1/todos.local.md": "personal"}
+TODO_RULES = {
+    ".crav1/.gitignore": {"todos.local.md", "!todos.md", "!.gitattributes", "!.gitignore"},
+    ".crav1/.gitattributes": {"todos.md merge=union"},
+}
+TODO_MARK = "<!-- crav1-todo "
+
+
+def guarded_todo_append(repo, rel: str, tail: bytes, *, header: bytes | None = None) -> None:
+    """Append lines to a todo file, or one rule line to .crav1/.gitignore or .gitattributes.
+
+    These are the only .crav1/ paths kit 2.0 writes, and it only appends.
+    Each write is one ``write`` on a file opened for append, so parallel
+    sessions add whole lines and never overwrite each other. A header is
+    written once, by the session that creates the file.
+    """
+    rel = normalize_rel(rel)
+    if rel not in TODO_FILES and rel not in TODO_RULES:
+        raise PathGuardError(f"Refused: {rel} is not a kit 2.0 todo path.")
+    if not repo.is_dir():
+        raise PathGuardError("Refused: the project directory does not exist.")
+    _rel, path = _resolve(repo, rel)
+    if not tail or not tail.endswith(b"\n") or b"\x00" in tail:
+        raise PathGuardError("Refused: a todo line must be UTF-8 and end in a newline.")
+    try:
+        text = tail.decode("utf-8")
+    except UnicodeError as exc:
+        raise PathGuardError("Refused: a todo line must be UTF-8.") from exc
+    for line in text.splitlines():
+        if rel in TODO_FILES:
+            if not line.startswith("- [") or TODO_MARK not in line:
+                raise PathGuardError(f"Refused: {rel} takes only todo lines.")
+        elif line and line not in TODO_RULES[rel]:
+            raise PathGuardError(f"Refused: {rel} takes only the todo rule lines.")
+        if line_has_mark(line):
+            raise PathGuardError(f"Refused: {rel} would write a 1.x mark.")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if header is not None:
+        try:
+            # O_APPEND as well: a parallel session may append between the
+            # create and this write, and its line must not be overwritten.
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_APPEND, 0o644)
+        except FileExistsError:
+            pass
+        else:
+            try:
+                _write_all(fd, header)
+            finally:
+                os.close(fd)
+    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
+    try:
+        _write_all(fd, tail)
+    finally:
+        os.close(fd)
+
+
+def _write_all(fd: int, data: bytes) -> None:
+    view = memoryview(data)
+    while view:
+        written = os.write(fd, view)
+        view = view[written:]
 
 
 def guarded_append(repo, rel: str, tail: bytes) -> None:

@@ -24,4 +24,6 @@ Run `python -X utf8 -m crav1_2 show-sot` and the word. `PYTHONPATH` is `~/.crav1
 
 Do not pipe or redirect the engine output (`| head`, `| python -c`, `>`). Read it directly. `plain` prints the text instead of JSON.
 
+When this is the first kit 2.0 command in the session, run `todo reminders` first and print its `text` when it is not empty. That command writes nothing either.
+
 Print the `text` field. If it has a broken-pointer section, include it. That section names a missing note file, a passage anchor that is gone, a cite that is not a passage, and a source quote that is gone. Do not add a `Next:` line. Do not tell the user to edit a file. There is no card.

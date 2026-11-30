@@ -709,6 +709,7 @@ def _preview(repo: Path, prepared: dict, inv: Invocation) -> dict:
         "card_text": _card_text(prepared),
         "proposal": prepared.get("preamble") or "",
         "parked": None,
+        "todo_candidates": _todo_candidates(selected, specs),
     }
 
 
@@ -816,7 +817,20 @@ def _write(repo: Path, prepared: dict, inv: Invocation) -> dict:
         "proposal": "",
         "parked": None,
         "paths": written,
+        "todo_candidates": _todo_candidates(selected, specs),
     }
+
+
+def _todo_candidates(selected: list[tuple[int, dict]], specs: list[str]) -> list[dict]:
+    """Passages labelled todo or open. The ending offers them as personal todos; nothing is added here."""
+    rows = []
+    for _index, passage in selected:
+        if passage.get("label") in {"todo", "open"} and passage.get("quote"):
+            row = {"text": str(passage["quote"])}
+            if len(specs) == 1:
+                row["spec"] = specs[0]
+            rows.append(row)
+    return rows
 
 
 def _events_for(prepared: dict, selected: list[tuple[int, dict]], run: str, state: dict) -> tuple[list[dict], str, list[str]]:

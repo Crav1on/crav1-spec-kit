@@ -37,6 +37,8 @@ Run `init` once when `.crav1-2/engine.json` is missing. Then run `add-to-sot` an
 
 Do not pipe or redirect the engine output (`| head`, `| python -c`, `>`). Read it directly. `plain` prints text instead of JSON. The default JSON is compact: it omits `note_markdown` and `events`. Pass `verbose` to keep them.
 
+When this is the first kit 2.0 command in the session, run `todo reminders` first and print its `text` when it is not empty. The ending may carry reminders and one todo pickup card. Print them as they are. When the user answers that card, follow skill `crav1-2-todo`.
+
 Print the engine's `ending` first when it is present. It already starts with `Run next:`. Do not add a `Next:` line. Do not add a second step. Do not ask a card about writing the event or the index. Do not tell the user to edit a file.
 
 When that ending names `/crav1-add-to-spec`, print the command and stop. Do not run it. It is a suggestion until kit 2.0 and 1.x split.

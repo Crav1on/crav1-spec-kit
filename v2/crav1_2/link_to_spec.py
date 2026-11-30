@@ -803,7 +803,18 @@ def _finalize(repo: Path, session: dict, choices: list[dict]) -> dict:
         "parked": None,
         "session": session["id"],
         "events": [validate_event(event) for event in events],
+        "todo_candidates": _todo_candidates(plan),
     }
+
+
+def _todo_candidates(plan: dict) -> list[dict]:
+    """Open questions this run wrote. The ending offers each as a personal todo; nothing is added here."""
+    rows = []
+    for gap in plan["gaps"]:
+        for item in gap.get("_items") or []:
+            if item["section"] == "Open questions" and item["origin"] == "src" and not item["text"].startswith("See also:"):
+                rows.append({"text": f"Get an answer from {gap['who']}: {item['text']}", "spec": plan["spec"]})
+    return rows
 
 
 def _effects(repo: Path, plan: dict, choices: list[dict], ids: "_Ids") -> dict:

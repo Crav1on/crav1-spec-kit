@@ -9,6 +9,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import unittest
 from pathlib import Path
 
@@ -58,8 +59,9 @@ def run_cli(repo, *args, stdin=None):
     return subprocess.run(
         [sys.executable, "-X", "utf8", "-m", "crav1_2", *args],
         cwd=repo,
-        input=stdin,
+        input=stdin if stdin is not None else "",
         text=True,
+        timeout=120,
         capture_output=True,
         env={**os.environ, "PYTHONPATH": str(V2)},
     )
@@ -365,6 +367,268 @@ class Scenarios(Project):
         self.assertIn("### AC2: A blocked account sees why", after)
         refused = run_cli(self.root, "scenarios", SLUG, "--yes")
         self.assertEqual(refused.returncode, 2)
+
+
+def git(repo, *args):
+    proc = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True)
+    if proc.returncode != 0:
+        raise AssertionError(proc.stderr or proc.stdout)
+    return proc.stdout
+
+
+class Todos(Project):
+    def setUp(self):
+        super().setUp()
+        git(self.root, "init", "-q", "-b", "main")
+        git(self.root, "config", "user.name", "Alex Example")
+        git(self.root, "config", "user.email", "alex@example.com")
+
+    def todo(self, *words, stdin=None):
+        return body_of(run_cli(self.root, "todo", *words, stdin=json.dumps(stdin) if stdin is not None else None))
+
+    def test_personal_is_default_gitignored_team_is_committed(self):
+        personal = self.todo("add", stdin={"text": "Ask partner B about the Monday window"})
+        self.assertEqual(personal["todo"]["scope"], "personal")
+        team = self.todo("add", "team", stdin={"text": "Check the contoso feed window"})
+        self.assertEqual(team["todo"]["scope"], "team")
+        self.assertIn("(td-", team["ending"])
+        self.assertEqual(bare_codes(team["ending"]), [])
+        status = git(self.root, "status", "--porcelain", "-uall", ".crav1")
+        self.assertIn(".crav1/todos.md", status)
+        self.assertNotIn("todos.local.md", status)
+        self.assertIn("todos.local.md", git(self.root, "check-ignore", ".crav1/todos.local.md"))
+        self.assertIn("todos.md merge=union", (self.root / ".crav1" / ".gitattributes").read_text(encoding="utf-8"))
+        local = (self.root / ".crav1" / "todos.local.md").read_text(encoding="utf-8")
+        self.assertIn("Ask partner B about the Monday window", local)
+        self.assertNotIn("Check the contoso feed window", local)
+
+    def test_glossary_star_ignore_still_commits_the_team_file(self):
+        folder = self.root / ".crav1"
+        folder.mkdir()
+        (folder / ".gitignore").write_text("*\n", encoding="utf-8")
+        self.todo("add", "team", stdin={"text": "Check the contoso feed window"})
+        self.todo("add", stdin={"text": "Read the partner B thread"})
+        rules = (folder / ".gitignore").read_text(encoding="utf-8").splitlines()
+        self.assertEqual(rules[0], "*")
+        self.assertIn("!todos.md", rules)
+        status = git(self.root, "status", "--porcelain", "-uall", ".crav1")
+        self.assertIn(".crav1/todos.md", status)
+        self.assertNotIn("todos.local.md", status)
+
+    def test_team_file_never_takes_a_person_or_customer_name(self):
+        append_events(self.root, [validate_event(note_event(1, passage_list=[
+            {"id": "p-001", "kind": "mail", "who": "Jordan Example", "quote": QUOTE},
+        ]))])
+        for text in (
+            "Ask Jordan Example about the window",
+            "Ask Jordan about the window",
+            "Mail jordan@example.com about the window",
+            "Ping @jordan about the window",
+            "Ask Alex about the window",
+        ):
+            refused = run_cli(self.root, "todo", "add", "team", stdin=json.dumps({"text": text}))
+            self.assertEqual(refused.returncode, 2, text)
+            self.assertIn("keep it personal", refused.stderr)
+        self.assertFalse((self.root / ".crav1" / "todos.md").exists())
+        allowed = self.todo("add", "team", stdin={"text": "Ask person A and partner B about the contoso window"})
+        self.assertTrue(allowed["wrote"])
+        personal = self.todo("add", stdin={"text": "Ask Jordan Example about the window"})
+        self.assertTrue(personal["wrote"])
+        team_text = (self.root / ".crav1" / "todos.md").read_text(encoding="utf-8")
+        self.assertNotIn("Jordan", team_text)
+        self.assertNotIn("Alex", team_text)
+
+    def test_reminders_at_session_start_and_under_endings(self):
+        self.todo("add", stdin={"text": "Ask partner B about the Monday window", "remind": "2026-11-20"})
+        self.todo("add", stdin={"text": "Read the contoso thread", "remind": "2099-01-01"})
+        start = self.todo("reminders", "2026-11-30")
+        self.assertIn("Reminders:", start["text"])
+        self.assertIn("Ask partner B about the Monday window (td-", start["text"])
+        self.assertIn("10 days ago", start["text"])
+        self.assertNotIn("contoso thread", start["text"])
+        self.assertEqual(bare_codes(start["text"]), [])
+        quiet = self.todo("reminders", "2026-11-01")
+        self.assertEqual(quiet["text"], "")
+        for words in (["reminders"], ["list"]):
+            # stdin stays open, as in an agent shell. The command must not wait on it.
+            proc = subprocess.Popen(
+                [sys.executable, "-X", "utf8", "-m", "crav1_2", "todo", *words],
+                cwd=self.root, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                env={**os.environ, "PYTHONPATH": str(V2)},
+            )
+            timer = threading.Timer(60, proc.kill)
+            timer.start()
+            try:
+                out = proc.stdout.read()
+                proc.wait()
+            finally:
+                timer.cancel()
+                proc.stdin.close()
+                proc.stdout.close()
+            self.assertEqual(proc.returncode, 0, words)
+            self.assertIn(b'"wrote": false', out)
+        listing = body_of(run_cli(self.root, "scenarios", SLUG, stdin=json.dumps({})))
+        self.assertIsNone(listing["ending"])
+        payload = {
+            "title": "Contoso window",
+            "date": "2026-11-26",
+            "slug": "contoso-window",
+            "added_by": "Alex Example",
+            "extractor": {"passages": [{"kind": "fact", "who": "person A", "quote": "The window opens on Monday."}]},
+        }
+        written = body_of(run_cli(self.root, "add-to-sot", "fact", stdin=json.dumps(payload)))
+        self.assertTrue(written["ending"].startswith("Run next:"))
+        self.assertIn("Reminders:\n- Ask partner B about the Monday window (td-", written["ending"])
+        self.assertLess(written["ending"].index("Also recorded:"), written["ending"].index("Reminders:"))
+        self.assertNotRegex(written["ending"], r"(?m)^Next:")
+
+    def test_auto_pickup_is_one_question_at_the_ending_added_on_yes(self):
+        payload = {
+            "title": "Contoso window",
+            "date": "2026-11-26",
+            "slug": "contoso-window",
+            "added_by": "Alex Example",
+            "extractor": {"passages": [
+                {"kind": "chat", "who": "person A", "quote": "The window opens on Monday."},
+                {"kind": "chat", "who": "person A", "label": "todo", "quote": "Send partner B the window times."},
+                {"kind": "chat", "who": "person A", "label": "open", "quote": "Who owns the expiry alert?"},
+            ]},
+        }
+        written = body_of(run_cli(self.root, "add-to-sot", "chat", stdin=json.dumps(payload)))
+        ending = written["ending"]
+        self.assertEqual(ending.count("Card:"), 1)
+        self.assertIn("Card: Add 2 todos from this run to your personal list?", ending)
+        self.assertIn("**Add All (Recommended)** (`add-all`)", ending)
+        self.assertFalse((self.root / ".crav1" / "todos.local.md").exists())
+        pickup = written["todo_pickup"]
+        self.assertEqual([row["text"] for row in pickup["todos"]], ["Send partner B the window times.", "Who owns the expiry alert?"])
+        added = self.todo("pickup", "pick-some", "1", stdin={"todos": pickup["todos"]})
+        self.assertEqual(len(added["added"]), 1)
+        local = (self.root / ".crav1" / "todos.local.md").read_text(encoding="utf-8")
+        self.assertIn("Send partner B the window times.", local)
+        self.assertIn('"auto":true', local)
+        self.assertNotIn("Who owns the expiry alert?", local)
+        again = body_of(run_cli(self.root, "add-to-sot", "chat", stdin=json.dumps(dict(payload, slug="contoso-window-2"))))
+        self.assertIn("Card: Add 1 todo from this run", again["ending"])
+        skipped = self.todo("pickup", "skip", stdin={"todos": again["todo_pickup"]["todos"]})
+        self.assertFalse(skipped["wrote"])
+
+    def test_auto_close_on_task_tick_pr_merge_and_approval(self):
+        task = self.todo("add", "team", stdin={"text": "Add login page (T3) after the review"})
+        self.assertEqual(task["todo"]["task"], "T3")
+        self.assertEqual(task["todo"]["spec"], SLUG)
+        pr = self.todo("add", stdin={"text": "Watch PR #12 for the contoso feed"})
+        self.assertEqual(pr["todo"]["pr"], 12)
+        approval = self.todo("add", stdin={"text": "Chase the go-live sign-off", "spec": SLUG, "approval": "Go-live of the contoso portal (C2)"})
+        listing = self.todo("list")
+        self.assertNotIn("done:", listing["text"])
+        tasks = self.root / "docs" / "specs" / SLUG / "tasks.md"
+        tasks.write_text(TASKS.replace("- [ ] T3", "- [x] T3"), encoding="utf-8")
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-q", "-m", "work")
+        git(self.root, "checkout", "-q", "-b", "feature")
+        (self.root / "readme.md").write_text("contoso\n", encoding="utf-8")
+        git(self.root, "add", "readme.md")
+        git(self.root, "commit", "-q", "-m", "feature")
+        git(self.root, "checkout", "-q", "main")
+        git(self.root, "merge", "-q", "--no-ff", "feature", "-m", "Merge pull request #12 from contoso/feature")
+        spec = self.spec_path()
+        spec.write_text(spec.read_text(encoding="utf-8") + (
+            "\n## Approval needed\n\n- Go-live of the contoso portal (C2)\n  - Person: person A\n  - Holds: T3\n"
+            "  - Approved: person A, 2026-11-29, mail, \"Yes, go ahead.\" (accepted by Alex Example 2026-11-30)\n"
+        ), encoding="utf-8")
+        before = (self.root / ".crav1" / "todos.md").read_bytes()
+        shown = self.todo("list")
+        self.assertIn("done: task Add login page (T3) is ticked", shown["text"])
+        self.assertIn("done: pull request #12 is merged", shown["text"])
+        self.assertIn("done: approval Go-live of the contoso portal (C2) is recorded", shown["text"])
+        self.assertEqual((self.root / ".crav1" / "todos.md").read_bytes(), before)
+        swept = self.todo("sweep")
+        self.assertEqual(sorted(swept["closed"]), sorted([task["todo"]["id"], pr["todo"]["id"], approval["todo"]["id"]]))
+        self.assertIn("closed: task Add login page (T3) is ticked", (self.root / ".crav1" / "todos.md").read_text(encoding="utf-8"))
+        self.assertEqual(self.todo("sweep")["closed"], [])
+
+    def test_move_offer_close_reopen_and_remind(self):
+        work = self.todo("add", "team", stdin={"text": "Add a retry for the partner B feed", "spec": SLUG})
+        ident = work["todo"]["id"]
+        listing = self.todo("list")
+        self.assertIn(f"`/crav1-2-todo move {ident}`", listing["text"])
+        card = self.todo("move", ident)
+        self.assertFalse(card["wrote"])
+        self.assertEqual([option["word"] for option in card["card"]["options"]], ["to-spec", "to-plan", "keep-todo"])
+        self.assertIn("Missing fact:", card["card_text"])
+        self.assertEqual(bare_codes(card["card_text"]), [], card["card_text"])
+        kept = self.todo("move", ident, "keep-todo")
+        self.assertFalse(kept["wrote"])
+        moved = self.todo("move", ident, "to-spec")
+        self.assertIn(f'`/crav1-add-to-spec {SLUG} fact "Add a retry for the partner B feed"`', moved["ending"])
+        self.assertNotIn("Add a retry", self.spec_path().read_text(encoding="utf-8"))
+        self.assertEqual(self.todo("list")["todos"][0]["status"], "moved")
+        reopened = self.todo("reopen", f"Add a retry for the partner B feed ({ident})")
+        self.assertTrue(reopened["wrote"])
+        self.todo("remind", ident, "2026-12-02")
+        closed = self.todo("close", ident, stdin={"why": "the feed retries already"})
+        self.assertIn(f"closed Add a retry for the partner B feed ({ident})", closed["ending"])
+        state = self.todo("list")["todos"][0]
+        self.assertEqual((state["status"], state["remind"]), ("closed", "2026-12-02"))
+        refused = run_cli(self.root, "todo", "close", "td-zzzzzz")
+        self.assertEqual(refused.returncode, 2)
+
+    def test_parallel_sessions_append_without_losing_a_line(self):
+        script = (
+            "import sys, json\n"
+            "sys.path.insert(0, sys.argv[1])\n"
+            "from pathlib import Path\n"
+            "from crav1_2.todos import add_todo\n"
+            "for n in range(6):\n"
+            "    add_todo(Path(sys.argv[2]), {'text': f'Session {sys.argv[3]} todo {n}'}, scope=sys.argv[4])\n"
+        )
+        procs = [
+            subprocess.Popen([sys.executable, "-c", script, str(V2), str(self.root), str(n), "team" if n % 2 else "personal"])
+            for n in range(6)
+        ]
+        for proc in procs:
+            self.assertEqual(proc.wait(timeout=120), 0)
+        from crav1_2.todos import fold, read_records
+
+        todos = fold(read_records(self.root))
+        self.assertEqual(len(todos), 36)
+        for rel in (".crav1/todos.md", ".crav1/todos.local.md"):
+            text = (self.root / rel).read_text(encoding="utf-8")
+            self.assertEqual(text.count("# "), 1, rel)
+            for line in text.splitlines():
+                if line.startswith("- "):
+                    self.assertTrue(line.endswith("-->"), line)
+
+    def test_link_to_spec_offers_its_open_question_as_a_todo(self):
+        append_events(self.root, [validate_event(note_event(1, passage_list=[
+            {"id": "p-001", "kind": "chat", "who": "person A", "quote": QUOTE},
+        ]))])
+        finder = {"at": "2026-11-26T13:31:00+01:00", "finder": {"items": [{
+            "status": "conflicting", "note": NOTE, "passages": ["p-001"], "impact": 2, "uncertainty": 2,
+            "holds": [], "section": "Constraints", "who": "person A",
+            "text": "Can partner B's static address be listed before go-live?",
+        }]}}
+        opened = body_of(run_cli(self.root, "link-to-spec", SLUG, stdin=json.dumps(finder)))
+        self.assertNotIn("todo_pickup", opened)
+        done = body_of(run_cli(self.root, "link-to-spec", "ask-owner", stdin="{}"))
+        self.assertIn("Card: Add 1 todo from this run to your personal list?", done["ending"])
+        self.assertEqual(done["todo_pickup"]["todos"][0]["spec"], SLUG)
+        self.assertIn("Get an answer from person A:", done["todo_pickup"]["todos"][0]["text"])
+        self.assertNotIn("todo_candidates", done)
+
+    def test_only_todo_paths_under_crav1_are_written(self):
+        from crav1_2.errors import PathGuardError
+        from crav1_2.paths import guarded_todo_append, guarded_write
+
+        with self.assertRaises(PathGuardError):
+            guarded_todo_append(self.root, ".crav1/kit.json", b"- [ ] x <!-- crav1-todo {} -->\n")
+        with self.assertRaises(PathGuardError):
+            guarded_todo_append(self.root, ".crav1/todos.md", b"free text\n")
+        with self.assertRaises(PathGuardError):
+            guarded_todo_append(self.root, ".crav1/.gitignore", b"kit.json\n")
+        with self.assertRaises(PathGuardError):
+            guarded_write(self.root, ".crav1/todos.md", b"# overwrite\n")
 
 
 if __name__ == "__main__":

@@ -16,6 +16,8 @@ from crav1_2.repo import append_events, init_repo, rebuild_views, record_session
 from crav1_2.scenarios import scenarios_command, spec_template
 from crav1_2.schema import validate_event
 from crav1_2.show_sot import show_sot
+from crav1_2.todos import attach as attach_todos
+from crav1_2.todos import TODO_STDIN, todo_command
 
 WORDS = (
     "init",
@@ -32,6 +34,7 @@ WORDS = (
     "link-to-spec",
     "scenarios",
     "spec-template",
+    "todo",
 )
 
 
@@ -93,13 +96,19 @@ def _main(argv: list[str]) -> int:
         payload = add_to_sot(repo, args, _object_stdin("add-to-sot"))
         if "verbose" not in args:
             payload = _compact_add(payload)
-        _emit(payload, plain=plain)
+        _emit(_with_todos(repo, payload), plain=plain)
         return 0
     if command == "show-sot":
         _emit(show_sot(repo, args), plain=plain)
         return 0
     if command == "link-to-spec":
-        _emit(link_to_spec(repo, args, _object_stdin("link-to-spec")), plain=plain)
+        _emit(_with_todos(repo, link_to_spec(repo, args, _object_stdin("link-to-spec"))), plain=plain)
+        return 0
+    if command == "todo":
+        # Only these words read stdin. The others never wait on it, so a
+        # session-start `todo reminders` cannot hang on an open stdin.
+        reads = bool(args) and args[0] in TODO_STDIN
+        _emit(todo_command(repo, args, _optional_stdin("todo") if reads else {}), plain=plain)
         return 0
     if command == "spec-template":
         if args:
@@ -107,7 +116,7 @@ def _main(argv: list[str]) -> int:
         _emit({"wrote": False, "text": spec_template()}, plain=plain)
         return 0
     if command == "scenarios":
-        _emit(scenarios_command(repo, args, _optional_stdin("scenarios")), plain=plain)
+        _emit(_with_todos(repo, scenarios_command(repo, args, _optional_stdin("scenarios"))), plain=plain)
         return 0
     status = {"session-open": "open", "session-park": "parked", "session-end": "ended"}[command]
     if len(args) != 1:
@@ -141,6 +150,15 @@ def _object_stdin(command: str) -> dict:
     if not isinstance(raw, dict):
         raise EngineError(f"Refused: {command} reads one JSON object.")
     return raw
+
+
+def _with_todos(repo: Path, payload: dict) -> dict:
+    """Reminders and one batched todo pickup question under the ending. Read-only."""
+    candidates = payload.pop("todo_candidates", None)
+    try:
+        return attach_todos(repo, payload, candidates)
+    except (EngineError, OSError, ValueError):
+        return payload
 
 
 def _optional_stdin(command: str) -> dict:
@@ -258,6 +276,7 @@ def _usage() -> None:
         "The project is the working directory. Add `repo <path>` at the end to point elsewhere.\n"
         "append reads one JSON object, or one object per line, from stdin.\n"
         "add-to-sot and link-to-spec read one JSON object from stdin. show-sot writes nothing.\n"
+        "scenarios and todo read an optional JSON object from stdin. spec-template prints the 2.0 spec template.\n"
         "plain prints text. verbose on add-to-sot keeps the note and the events. Do not pipe the output.",
         file=sys.stderr,
     )
