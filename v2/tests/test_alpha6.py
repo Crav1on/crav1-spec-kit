@@ -447,6 +447,15 @@ class Todos(Project):
         team_text = (self.root / ".crav1" / "todos.md").read_text(encoding="utf-8")
         self.assertNotIn("Jordan", team_text)
         self.assertNotIn("Alex", team_text)
+        (self.root / "readme.md").write_text("contoso\n", encoding="utf-8")
+        git(self.root, "add", "readme.md")
+        git(self.root, "commit", "-q", "--author", "Mark Example <mark@example.com>", "-m", "readme")
+        git(self.root, "commit", "-q", "--allow-empty", "--author", "Build Bot <bot@example.com>", "-m", "ci")
+        plain = self.todo("add", "team", stdin={"text": "Mark the release and build step #1 of the contoso feed"})
+        self.assertTrue(plain["wrote"])
+        self.assertNotIn("pr", plain["todo"])
+        named = run_cli(self.root, "todo", "add", "team", stdin=json.dumps({"text": "Ask Mark Example about the window"}))
+        self.assertEqual(named.returncode, 2)
 
     def test_reminders_at_session_start_and_under_endings(self):
         self.todo("add", stdin={"text": "Ask partner B about the Monday window", "remind": "2026-11-20"})

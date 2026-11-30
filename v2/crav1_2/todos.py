@@ -73,7 +73,14 @@ _WORK = re.compile(
 )
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
 _HANDLE = re.compile(r"(?<![\w.])@[A-Za-z][\w.-]*")
-_PR = re.compile(r"(?:\bPR\s*|pull request\s*)#?(\d+)\b|(?<![\w/])#(\d+)\b", re.IGNORECASE)
+_PR = re.compile(r"\b(?:PR|pull request)\s*#?(\d+)\b", re.IGNORECASE)
+# First names that are also ordinary words. A team todo such as "Mark the
+# release" is not refused because an author is called Mark.
+_COMMON_FIRST = frozenset({
+    "april", "art", "bill", "build", "case", "chase", "dean", "faith", "frank", "grace", "grant",
+    "hope", "joy", "june", "mark", "max", "may", "page", "ray", "release", "rich", "rose", "sky",
+    "summer", "test", "will", "github", "dependabot", "renovate",
+})
 _REMINDER_CAP = 3
 _FIELDS = {"text", "remind", "spec", "task", "pr", "approval", "at", "today", "why", "todos", "todo"}
 
@@ -288,7 +295,7 @@ def known_names(repo: Path) -> list[str]:
         name = re.sub(r"\s+", " ", name).strip()
         if len(name) < 3 or is_placeholder_name(name) or name.lower() in {"engine", "user", "assistant"}:
             continue
-        if name.startswith("crav1-2-") or "[bot]" in name:
+        if name.startswith("crav1-2-") or "[bot]" in name or re.search(r"\b(?:bot|actions?)\b", name, re.IGNORECASE):
             continue
         if name not in names:
             names.append(name)
@@ -307,7 +314,7 @@ def name_problem(repo: Path, text: str) -> str | None:
         if re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text, re.IGNORECASE):
             return name
         first = name.split(" ")[0]
-        if len(first) >= 3 and first[:1].isupper() and first.isalpha():
+        if " " in name and len(first) >= 3 and first[:1].isupper() and first.isalpha() and first.casefold() not in _COMMON_FIRST:
             if re.search(rf"(?<!\w){re.escape(first)}(?!\w)", text):
                 return first
     return None
@@ -442,7 +449,7 @@ def _fields(repo: Path, raw: dict, scope: str) -> dict:
     pr = raw.get("pr")
     if pr in (None, ""):
         match = _PR.search(text)
-        pr = int(match.group(1) or match.group(2)) if match else None
+        pr = int(match.group(1)) if match else None
     elif isinstance(pr, bool) or not re.fullmatch(r"#?\d+", str(pr)):
         raise EngineError("Refused: pr is a pull request number.")
     if pr is not None:
