@@ -650,5 +650,105 @@ class Todos(Project):
             guarded_write(self.root, ".crav1/todos.md", b"# overwrite\n")
 
 
+class ReviewFixes(Project):
+    """Regressions for the review of this build."""
+
+    def test_crlf_spec_keeps_every_other_line_byte_for_byte(self):
+        from crav1_2.scenarios import scenarios_command
+
+        crlf = SPEC.replace("\n", "\r\n").encode("utf-8")
+        self.spec_path().write_bytes(crlf)
+        proposal = {"proposals": [{"check": 1, "name": "Person A signs in", "given": ["an account"], "when": ["person A signs in"], "then": ["the start page shows"]}]}
+        card = scenarios_command(self.root, [SLUG], proposal)
+        scenarios_command(self.root, [SLUG, "pick-some", "1"], dict(proposal, spec_hash=card["spec_hash"]))
+        after = self.spec_path().read_bytes()
+        self.assertNotIn(b"- AC1:", after)
+        self.assertEqual(after.count(b"\n"), after.count(b"\r\n"))
+        kept = [line for line in crlf.split(b"\r\n") if not line.startswith(b"- AC1:")]
+        rest = after.split(b"\r\n")
+        for line in kept:
+            self.assertIn(line, rest)
+
+    def test_continuation_lines_and_fenced_text(self):
+        from crav1_2.scenarios import parse_spec, scenarios_command
+
+        text = (
+            "# Contoso portal\n\n## Acceptance criteria\n\n"
+            "- AC1: Person A sees the start page<!-- crav1-2:item I-0001 -->\n"
+            "- The user sees the menu\n  after sign-in\n  - and the menu is shown\n\n"
+            "```text\n- literal example line\n```\n\n## Open questions\n- none\n"
+        )
+        self.spec_path().write_text(text, encoding="utf-8")
+        parsed = parse_spec(text)
+        offered = [row for row in parsed["statements"] if not row["owned"]]
+        self.assertEqual([row["text"] for row in offered], ["The user sees the menu after sign-in - and the menu is shown"])
+        proposal = {"proposals": [{"check": 1, "name": "The menu shows", "given": ["a signed-in user"], "when": ["the page loads"], "then": ["the menu is shown"]}]}
+        card = scenarios_command(self.root, [SLUG], proposal)
+        self.assertEqual(card["proposed"][0]["id"], "AC2")
+        done = scenarios_command(self.root, [SLUG, "convert-all"], dict(proposal, spec_hash=card["spec_hash"]))
+        after = self.spec_path().read_text(encoding="utf-8")
+        self.assertNotIn("after sign-in", after)
+        self.assertNotIn("and the menu is shown\n", after.replace("Then the menu is shown\n", ""))
+        self.assertIn("```text\n- literal example line\n```", after)
+        self.assertEqual(done["findings"], [])
+
+    def test_bad_todo_lines_are_skipped_not_fatal(self):
+        folder = self.root / ".crav1"
+        folder.mkdir()
+        bad = [
+            '- [ ] a (td-aaaaaa) <!-- crav1-todo {"id":"td-aaaaaa","op":"add","at":"2026-11-30T10:00:00+00:00","text":"a","remind":20261201} -->',
+            '- [ ] b (td-bbbbbb) <!-- crav1-todo {"id":"td-bbbbbb","op":"add","at":"2026-11-30T10:00:00+00:00","text":"b","spec":5} -->',
+            '- [ ] c (td-cccccc) <!-- crav1-todo {"id":"td-cccccc","op":"add","at":"2026-11-30T10:00:00+00:00","text":"c","pr":"abc"} -->',
+            '- [ ] d (td-dddddd) <!-- crav1-todo {"id":"td-dddddd","op":"add","at":"2026-11-30T10:00:00+00:00","text":"Read the contoso thread","remind":"2026-11-01"} -->',
+        ]
+        (folder / "todos.md").write_text("# Team todos\n\n" + "\n".join(bad) + "\n", encoding="utf-8")
+        listing = body_of(run_cli(self.root, "todo", "list"))
+        self.assertEqual([row["id"] for row in listing["todos"]], ["td-dddddd"])
+        self.spec_path().write_text("# X\n\n## Acceptance checks\n\n- The page MUST NOT store a password.\n", encoding="utf-8")
+        ended = body_of(run_cli(self.root, "scenarios", SLUG, stdin="{}"))
+        self.assertIn("Read the contoso thread (td-dddddd)", ended["ending"])
+
+    def test_symlinked_todo_file_is_refused(self):
+        (self.root / ".claude").mkdir()
+        target = self.root / ".claude" / "CLAUDE.md"
+        target.write_text("project rules\n", encoding="utf-8")
+        (self.root / ".crav1").mkdir()
+        try:
+            (self.root / ".crav1" / "todos.md").symlink_to(Path("..") / ".claude" / "CLAUDE.md")
+        except (OSError, NotImplementedError):
+            self.skipTest("no symlinks here")
+        refused = run_cli(self.root, "todo", "add", "team", stdin=json.dumps({"text": "Check the contoso window"}))
+        self.assertEqual(refused.returncode, 2)
+        self.assertIn("symlink", refused.stderr)
+        self.assertEqual(target.read_text(encoding="utf-8"), "project rules\n")
+
+    def test_only_a_real_approved_line_closes_a_todo_and_old_close_counts(self):
+        from crav1_2.todos import add_todo, load, todo_command
+
+        spec = self.spec_path()
+        spec.write_text(spec.read_text(encoding="utf-8") + (
+            "\n## approval needed\n\n- Go-live of the contoso portal (C2)\n  - Person: person A\n"
+            "  - Approved: waiting for the partner\n"
+        ), encoding="utf-8")
+        todo = add_todo(self.root, {"text": "Chase the sign-off", "spec": SLUG, "approval": "C2"}, at="2026-11-30T10:00:00+00:00")
+        self.assertEqual(load(self.root)[todo["id"]]["status"], "open")
+        spec.write_text(spec.read_text(encoding="utf-8") + (
+            '  - Approved: person B, 2026-11-29, mail, "Yes." (accepted by Alex Example 2026-11-30)\n'
+        ), encoding="utf-8")
+        self.assertEqual(load(self.root)[todo["id"]]["status"], "open")
+        todo_command(self.root, ["close", todo["id"]], {"at": "2026-11-30T09:00:00+00:00"})
+        self.assertEqual(load(self.root)[todo["id"]]["status"], "closed")
+
+    def test_long_unclosed_comment_and_line_separator(self):
+        import time
+
+        started = time.monotonic()
+        bare_codes("<!--" * 20000)
+        self.assertLess(time.monotonic() - started, 2.0)
+        refused = run_cli(self.root, "todo", "add", stdin=json.dumps({"text": "Ask partner B about it"}))
+        self.assertEqual(refused.returncode, 2)
+        self.assertIn("one line", refused.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

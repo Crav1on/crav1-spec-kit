@@ -32,6 +32,8 @@ Phase 2, first build. Not released. No tag.
 - A todo is done when its task is ticked, its pull request is merged (a merge commit `Merge pull request #N`), or its approval item has an `Approved:` line. A task such as `(T3)` or `PR #12` in the text is picked up. Lists show it as done without writing. `sweep`, and every todo write, records the close line.
 - A todo is not a task. A todo that names a spec and reads like work gets a `move` offer. The move card (`to-spec`, `to-plan`, `keep-todo`) closes it as moved and names the 1.x command. It does not edit the spec.
 - `todo reminders` and `todo list` never read stdin, so a session-start check cannot hang.
+- A todo line with a field of the wrong type is skipped, so one bad line in the team file does not break a run. A close stamped before its add (clock skew) still counts. A todo path or a converted spec that goes through a symlink is refused.
+- The conversion keeps CRLF and every other line byte for byte. It removes a check's indented continuation lines with it, skips fenced text, and never reuses an id that a 2.0 line already holds. A todo auto-closes on approval only for a full 1.x `Approved:` line from the item's person.
 
 ## 2.0.0-alpha.5 (unreleased)
 

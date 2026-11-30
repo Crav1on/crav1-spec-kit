@@ -81,6 +81,10 @@ _COMMON_FIRST = frozenset({
     "hope", "joy", "june", "mark", "max", "may", "page", "ray", "release", "rich", "rose", "sky",
     "summer", "test", "will", "github", "dependabot", "renovate",
 })
+# The 1.x Approved line: person, source date, source, "quote" (accepted by recorder date).
+_APPROVED = re.compile(
+    r'^Approved:\s*(.*?),\s*\d{4}-\d{2}-\d{2},\s*.+?,\s*"[^"]*"\s*\(accepted by .+? \d{4}-\d{2}-\d{2}\)\s*$'
+)
 _REMINDER_CAP = 3
 _FIELDS = {"text", "remind", "spec", "task", "pr", "approval", "at", "today", "why", "todos", "todo"}
 
@@ -107,7 +111,7 @@ def read_records(repo: Path) -> list[dict]:
                 data = json.loads(match.group(1))
             except ValueError:
                 continue
-            if not isinstance(data, dict) or not _ID.fullmatch(str(data.get("id") or "")):
+            if not _record_ok(data):
                 continue
             order += 1
             data["scope"] = scope
@@ -116,15 +120,47 @@ def read_records(repo: Path) -> list[dict]:
     return records
 
 
+def _record_ok(data: object) -> bool:
+    """A line a teammate wrote by hand, or an older engine, is skipped when a field has the wrong type."""
+    if not isinstance(data, dict) or not isinstance(data.get("id"), str) or not _ID.fullmatch(data["id"]):
+        return False
+    if data.get("op") not in {"add", "close", "reopen", "remind", "move"}:
+        return False
+    try:
+        parse_at(str(data.get("at")))
+    except EngineError:
+        return False
+    for key in ("text", "why", "approval", "to"):
+        if data.get(key) is not None and not isinstance(data[key], str):
+            return False
+    if data.get("op") == "add" and not (isinstance(data.get("text"), str) and data["text"].strip()):
+        return False
+    if data.get("remind") is not None:
+        try:
+            date.fromisoformat(str(data["remind"]) if isinstance(data["remind"], str) else "")
+        except ValueError:
+            return False
+    if data.get("spec") is not None and not (isinstance(data["spec"], str) and SPEC_SLUG.fullmatch(data["spec"])):
+        return False
+    if data.get("task") is not None and not (isinstance(data["task"], str) and re.fullmatch(r"T\d+", data["task"])):
+        return False
+    pr = data.get("pr")
+    if pr is not None and (isinstance(pr, bool) or not isinstance(pr, int) or pr < 1):
+        return False
+    return True
+
+
 def fold(records: list[dict]) -> dict[str, dict]:
+    """Adds first, then every other change in time order.
+
+    A close stamped before its add (clock skew between teammates) still
+    counts, because it is applied after all adds.
+    """
     todos: dict[str, dict] = {}
 
     def key(row: dict):
-        try:
-            stamp = parse_at(str(row.get("at"))).timestamp()
-        except EngineError:
-            stamp = 0.0
-        return (stamp, row["_order"])
+        stamp = parse_at(str(row.get("at"))).timestamp()
+        return (0 if row.get("op") == "add" else 1, stamp, row["_order"])
 
     for row in sorted(records, key=key):
         ident = row["id"]
@@ -236,7 +272,7 @@ def _approval_item(spec_text: str, wanted: str) -> dict | None:
     current = None
     for line in spec_text.splitlines():
         if line.startswith("## "):
-            inside = line.strip() == "## Approval needed"
+            inside = line.strip().lower() == "## approval needed"
             current = None
             continue
         if not inside:
@@ -247,17 +283,27 @@ def _approval_item(spec_text: str, wanted: str) -> dict | None:
             current = {
                 "name": re.sub(r"\s*\([A-Z]{1,2}\d+\)", "", body).strip(),
                 "code": match.group(1) if match else None,
-                "approved": False,
+                "person": None,
+                "approved_by": [],
             }
             items.append(current)
             continue
-        stripped = line.strip().lstrip("- ").strip()
-        if current is None:
+        # Marks are the "  - " lines under an item, as in the 1.x approval script.
+        if current is None or not line.startswith("  - "):
             continue
-        if stripped.startswith("Cleared:"):
-            current["approved"] = False
-        elif stripped.startswith("Approved:"):
-            current["approved"] = True
+        mark = line[4:].strip()
+        if mark.lower().startswith("person:"):
+            current["person"] = mark.split(":", 1)[1].strip()
+        elif mark.startswith("Cleared:"):
+            current["approved_by"] = []
+        elif mark.startswith("Approved:"):
+            parsed = _APPROVED.match(mark)
+            if parsed:
+                current["approved_by"].append(parsed.group(1).strip())
+    for item in items:
+        who = (item["person"] or "").casefold()
+        found = item["approved_by"]
+        item["approved"] = any(name.casefold() == who for name in found) if who else len(found) == 1
     for item in items:
         if code and item["code"] == code:
             return item
@@ -396,7 +442,8 @@ def _line_text(value: object, what: str, limit: int = 240) -> str:
     if not isinstance(value, str):
         raise EngineError(f"Refused: {what} must be text on one line.")
     text = re.sub(r"[ \t]+", " ", value).strip()
-    if not text or "\n" in text or "\r" in text:
+    # splitlines also breaks on U+2028, U+0085, and form feeds, which would split a todo line.
+    if not text or text.splitlines() != [text]:
         raise EngineError(f"Refused: {what} must be text on one line.")
     if len(text) > limit:
         raise EngineError(f"Refused: {what} is longer than {limit} characters.")

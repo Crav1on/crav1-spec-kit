@@ -99,6 +99,23 @@ def code_of(value: object) -> str | None:
     return match.group(1) if match else None
 
 
+def _drop_comments(text: str) -> str:
+    """Remove HTML comments in one pass. An unclosed comment runs to the end."""
+    out = []
+    at = 0
+    while True:
+        start = text.find("<!--", at)
+        if start < 0:
+            out.append(text[at:])
+            break
+        out.append(text[at:start] + " ")
+        stop = text.find("-->", start + 4)
+        if stop < 0:
+            break
+        at = stop + 3
+    return "".join(out)
+
+
 def bare_codes(text: str) -> list[str]:
     """Codes printed without a name in front of them.
 
@@ -107,7 +124,7 @@ def bare_codes(text: str) -> list[str]:
     or plumbing and do not count. A code
     counts as named when it sits alone in parentheses after a name.
     """
-    body = re.sub(r"<!--.*?-->", " ", text, flags=re.S)
+    body = _drop_comments(text)
     body = re.sub(r"(?ms)^```[^\n]*\n.*?^```[ \t]*$", " ", body)
     body = re.sub(r"`[^`\n]*`", " ", body)
     body = re.sub(r'\bid="[^"]*"', " ", body)

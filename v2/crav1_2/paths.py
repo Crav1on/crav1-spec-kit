@@ -95,6 +95,15 @@ def locate(repo, rel: str):
     return _resolve(repo, rel)
 
 
+def _no_symlink(repo, rel: str) -> None:
+    """Refuse a path with a symlink on it. A committed symlink must not redirect a write."""
+    current = repo
+    for part in rel.split("/"):
+        current = current / part
+        if current.is_symlink():
+            raise PathGuardError(f"Refused: {rel} goes through a symlink.")
+
+
 def _resolve(repo, rel: str):
     root = repo.resolve()
     current = root
@@ -185,20 +194,24 @@ def guarded_convert(
     rel, path = locate(repo, rel)
     if classify(rel) != "spec" or not rel.endswith("/spec.md"):
         raise PathGuardError(f"Refused: {rel} is not a spec.md.")
+    _no_symlink(repo, rel)
     if not path.is_file():
         raise PathGuardError(f"Refused: {rel} is a 1.x file kit 2.0 does not create.")
-    current = path.read_text(encoding="utf-8")
+    # Bytes, not read_text: read_text turns CRLF into LF, and every line must keep its ending.
+    current = path.read_bytes().decode("utf-8")
     if current != before:
         raise PathGuardError(f"Refused: {rel} changed since the card was shown.")
     newline = "\r\n" if "\r\n" in before else "\n"
-    lines = before.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    # One piece per line, each with its own ending. Indexes match parse_spec,
+    # which splits on LF after turning CRLF into LF.
+    pieces = re.findall(r"[^\n]*\n|[^\n]+$", before)
     start, end = span
     if not removed:
         raise PathGuardError("Refused: no check to convert.")
     for index in removed:
-        if not start < index < end or index >= len(lines):
+        if not start < index < end or index >= len(pieces):
             raise PathGuardError("Refused: a converted line is outside the acceptance section.")
-        if lines[index] != expected.get(index):
+        if pieces[index].rstrip("\n").rstrip("\r") != expected.get(index):
             raise PathGuardError(f"Refused: {rel} line {index + 1} is not the check the card showed.")
     if not start < insert_at <= end:
         raise PathGuardError("Refused: scenarios go inside the acceptance section.")
@@ -206,16 +219,19 @@ def guarded_convert(
         if "\n" in line or "\r" in line or line_has_mark(line) or "crav1-2:item" in line:
             raise PathGuardError(f"Refused: {rel} would write a 1.x mark.")
     drop = set(removed)
+    added = [line + newline for line in block]
     out: list[str] = []
-    for index, line in enumerate(lines):
+    for index, piece in enumerate(pieces):
         if index == insert_at:
-            out.extend(block)
+            out.extend(added)
         if index in drop:
             continue
-        out.append(line)
-    if insert_at >= len(lines):
-        out.extend(block)
-    text = newline.join(out)
+        out.append(piece)
+    if insert_at >= len(pieces):
+        if out and not out[-1].endswith("\n"):
+            out[-1] += newline
+        out.extend(added)
+    text = "".join(out)
     atomic_write(path, text.encode("utf-8"))
     return text
 
@@ -241,6 +257,7 @@ def guarded_todo_append(repo, rel: str, tail: bytes, *, header: bytes | None = N
         raise PathGuardError(f"Refused: {rel} is not a kit 2.0 todo path.")
     if not repo.is_dir():
         raise PathGuardError("Refused: the project directory does not exist.")
+    _no_symlink(repo, rel)
     _rel, path = _resolve(repo, rel)
     if not tail or not tail.endswith(b"\n") or b"\x00" in tail:
         raise PathGuardError("Refused: a todo line must be UTF-8 and end in a newline.")

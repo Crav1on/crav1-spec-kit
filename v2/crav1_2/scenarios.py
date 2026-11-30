@@ -95,7 +95,7 @@ def parse_spec(text: str) -> dict:
     acceptance section is a plain statement: a rule, a limit, or an old
     behaviour check that the conversion card can offer to turn into a scenario.
     """
-    lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    lines = text.replace("\r\n", "\n").split("\n")
     scenarios: list[Scenario] = []
     statements: list[dict] = []
     loose: list[dict] = []
@@ -105,11 +105,24 @@ def parse_spec(text: str) -> dict:
     accept_end: int | None = None
     current: Scenario | None = None
     in_examples = False
+    fence: str | None = None
     index = 0
     while index < len(lines):
         raw = lines[index]
         number = index + 1
         stripped = raw.strip()
+        # A fenced block is literal text: no scenario, step, or check inside it.
+        if fence is not None:
+            if stripped.startswith(fence):
+                fence = None
+            index += 1
+            continue
+        if stripped.startswith(("```", "~~~")):
+            current = _close(current, scenarios)
+            in_examples = False
+            fence = stripped[:3]
+            index += 1
+            continue
         section_match = _SECTION.match(raw)
         if section_match:
             current = _close(current, scenarios)
@@ -182,15 +195,25 @@ def parse_spec(text: str) -> dict:
         if in_accept:
             bullet = _BULLET.match(raw)
             if bullet and bullet.group(2).strip():
-                body = re.sub(r"\s*<!--.*?-->\s*", " ", bullet.group(2)).strip()
+                # Indented lines right under the bullet (a wrapped line, a sub-bullet) belong to it.
+                indices = [index]
+                probe = index + 1
+                while probe < len(lines) and lines[probe].strip() and lines[probe][:1] in {" ", "\t"}:
+                    indices.append(probe)
+                    probe += 1
+                parts = [bullet.group(2)] + [lines[i].strip() for i in indices[1:]]
+                body = re.sub(r"\s*<!--.*?-->\s*", " ", " ".join(parts)).strip()
                 statements.append({
                     "line": number,
                     "index": index,
+                    "indices": indices,
                     "id": bullet.group(1),
                     "text": body,
                     "kind": classify(body),
-                    "owned": "crav1-2:item" in raw,
+                    "owned": any("crav1-2:item" in lines[i] for i in indices),
                 })
+                index = probe
+                continue
         index += 1
     _close(current, scenarios)
     if accept_start is not None and accept_end is None:
@@ -396,7 +419,11 @@ def scenarios_command(repo: Path, words: list[str], payload: dict | None) -> dic
     path = repo / rel
     if not path.is_file():
         raise EngineError(f"Refused: {rel} does not exist.")
-    text = path.read_text(encoding="utf-8")
+    try:
+        # Bytes: keep CRLF, so the spec hash and the write see the file as it is.
+        text = path.read_bytes().decode("utf-8")
+    except UnicodeError as exc:
+        raise EngineError(f"Refused: {rel} is not UTF-8 text.") from exc
     parsed = parse_spec(text)
     payload = payload or {}
     extra = set(payload) - {"proposals", "spec_hash"}
@@ -490,8 +517,12 @@ def _parse_words(words: list[str]) -> tuple[str, bool, str | None, list[int]]:
 
 def _old_checks(parsed: dict) -> list[dict]:
     rows = []
+    span = parsed["accept_span"]
     for row in parsed["statements"]:
         if row["owned"]:
+            continue
+        # Conversion writes into the first acceptance section only, so only its checks are offered.
+        if span is None or not span[0] < row["index"] < span[1]:
             continue
         rows.append(dict(row))
     for number, row in enumerate(rows, 1):
@@ -543,7 +574,8 @@ def _proposals(raw: object, old: list[dict], parsed: dict) -> list[dict]:
         raise EngineError("Refused: proposals must be a non-empty list.")
     by_number = {row["number"]: row for row in old}
     taken = {item.id for item in parsed["scenarios"] if item.id}
-    taken.update(row["id"] for row in old if row["id"])
+    # Every statement id counts, including a 2.0-owned line the card does not offer.
+    taken.update(row["id"] for row in parsed["statements"] if row["id"])
     next_number = max((int(code[2:]) for code in taken), default=0)
     seen = set()
     rows = []
@@ -696,6 +728,6 @@ def _apply(repo: Path, rel: str, text: str, parsed: dict, chosen: list[dict]) ->
     for row in chosen:
         block.append("")
         block.extend(row["block"])
-    removed = [row["old"]["index"] for row in chosen]
-    expected = {row["old"]["index"]: lines[row["old"]["index"]] for row in chosen}
+    removed = [index for row in chosen for index in row["old"]["indices"]]
+    expected = {index: lines[index] for index in removed}
     return guarded_convert(repo, rel, text, removed=removed, expected=expected, insert_at=end, block=block, span=span)

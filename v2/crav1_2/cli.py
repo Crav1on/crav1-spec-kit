@@ -157,7 +157,8 @@ def _with_todos(repo: Path, payload: dict) -> dict:
     candidates = payload.pop("todo_candidates", None)
     try:
         return attach_todos(repo, payload, candidates)
-    except (EngineError, OSError, ValueError):
+    except (EngineError, OSError, ValueError, TypeError):
+        # A todo problem never breaks the run it is attached to.
         return payload
 
 
