@@ -4,7 +4,11 @@ This folder is the kit 2.0 skeleton on `main`, next to 1.x. Nothing here is rele
 
 The engine is Python 3.10 or newer, standard library only. It appends `.crav1-2/events.jsonl`, folds that log into state, and rebuilds `sot/index.md`, `sot/facts.md`, `sot/decisions.md`, and `sot/assumptions.md`. A note page (`sot/<YYYY-MM-DD-slug>/note.md`) is rendered with passage anchors when the log carries the passage text. The engine does not commit.
 
-Phase 1 is complete in this alpha: add-to-sot, show-sot, and link-to-spec. Nothing here is released.
+Phase 1 is complete in this alpha: add-to-sot, show-sot, and link-to-spec. Phase 2 starts in 2.0.0-alpha.6 with readable references, scenarios, and todos. Nothing here is released.
+
+## Readable references
+
+Every card and text the engine prints names a coded item by its plain name first and its code after it, in parentheses: `Add login page (T3) waits on Approval from person A (C2)`. A tight line uses a short name and the code, never a code on its own. Task names come from `tasks.md`, labelled lines (`- C2: ...`, `### AC1: ...`) from `spec.md`, and facts, decisions, assumptions, items, cards, passages, and notes from the event log. An item with no known name shows its kind, such as `Unnamed task (T9)`. Codes stay searchable and typeable: input takes `T3` or `Add login page (T3)`. The formatting is one helper, `crav1_2/refs.py`.
 
 ## /crav1-2-add-to-sot
 
@@ -33,6 +37,33 @@ Write-back adds only `crav1-2:item` lines, each with one origin tag (`[src:]`, `
 ## /crav1-2-show-sot
 
 Read-only. Words: `none` (or no word) for the index, `facts`, `decisions`, `assumptions`, and `about-<topic>`. It writes nothing. A broken pointer is reported in the reply, not written into the view. That includes a missing note file, a missing passage anchor, a cite that is not a passage, and a fact that points at a missing note. An `about-` header keeps an acronym the notes use, so `about-api` renders as `# About API` when the notes say API.
+
+## /crav1-2-scenarios
+
+Behaviour checks are Given/When/Then scenarios with stable ids:
+
+```text
+### AC1: Person A signs in with a work account
+Given a work account for person A
+When person A signs in
+Then the start page shows person A's name
+```
+
+MUST rules and non-functional limits stay plain bullets in the same acceptance section. A data variation is one scenario whose steps name a `<column>`, followed by an `Examples:` table. The keywords Given, When, Then, And, But, and Examples stay English, even in a Swedish spec. The kit assumes no language and no test framework: a scenario is plain spec text. `spec-template` prints the 2.0 spec template (`crav1_2/templates/spec.md`).
+
+`/crav1-2-scenarios <slug>` lists the spec's scenarios and plain statements, and runs the scenario lint. When old 1.x acceptance checks describe behaviour, the agent drafts one scenario for each, and the engine shows one card: `convert-all`, `pick-some`, or `skip`, with no recommendation (only the spec owner knows whether a scenario says what the check meant). On yes the engine replaces those lines and keeps every other line. An id the old check had stays. A MUST rule or a limit is never converted. `dry-run` writes nothing. The write is refused when the spec changed since the card.
+
+`lint` checks every spec's scenarios: duplicate and missing ids, steps out of order, a keyword in another language, a MUST inside a scenario, and an example table that does not match its steps. The ready check that flags a scenario without a test comes in phase 3. `ready_check_rows` in `crav1_2/scenarios.py` is its hook.
+
+## /crav1-2-todo
+
+Team todos are in `.crav1/todos.md` and are committed. Personal todos are in `.crav1/todos.local.md`, which `.crav1/.gitignore` lists. Personal is the default, also for every auto-captured todo. Words: `add` (or `add team`), `list`, `reminders`, `close`, `reopen`, `remind`, `move`, `pickup`, and `sweep`. A todo's code looks like `td-ab12cd`.
+
+Both files are append-only and safe for parallel sessions: each line is one change, written with one append, and the newest line for a todo wins. `.crav1/.gitattributes` gets `todos.md merge=union`. The team file never holds a customer's or a person's name: an e-mail address, an @handle, and any name the project already knows (SoT speakers, git authors, the git user) are refused there.
+
+The kit cannot fire on its own. Reminders show at session start (each 2.0 skill runs `todo reminders` first, which writes nothing) and under every engine ending. When a run finds todo candidates (a passage labelled `todo` or `open`, or an open question it wrote), its ending ends with one card that proposes them. Nothing is added until the answer.
+
+A todo is done when its task is ticked in `tasks.md`, its pull request is merged (`Merge pull request #N`), or its `## Approval needed` item has an `Approved:` line. Lists show that without writing. `sweep` and every todo write record the close line. A todo is not a task: when one names a spec and reads like work, `list` offers `move`, which closes it as moved and names `/crav1-add-to-spec` or `/crav1-plan-from-spec`. It does not edit the spec.
 
 ## Merges
 
@@ -77,7 +108,7 @@ python v2/install.py --home /tmp/crav1-2-home uninstall
 
 `dry-run` prints the card and the proposed item and writes nothing. Drop `dry-run` to open the card, then send the card word (`add-pointer`, `skip`, and the rest) with `{}` on stdin. `add-to-sot this-session` records answers without closing questions. `link-to-spec` then offers `close-all`, `pick-some`, or `skip`.
 
-`append` reads one JSON object, or one object per line, from stdin. `rebuild-views` rewrites the generated pages. `lint` checks ids, pointers, a single origin kind, and MUST on an assumption item. `check-lines before after` reports whether a shared spec's 1.x lines changed.
+`append` reads one JSON object, or one object per line, from stdin. `rebuild-views` rewrites the generated pages. `lint` checks ids, pointers, a single origin kind, MUST on an assumption item, and every spec's scenarios. `check-lines before after` reports whether a shared spec's 1.x lines changed. `spec-template` prints the 2.0 spec template. `scenarios <slug>` and `todo <word>` back the two phase 2 skills.
 
 User-level files:
 
@@ -88,7 +119,7 @@ User-level files:
 
 Codex is skipped. 1.x 1.204.0 installs Codex into the project `.agents/skills/` tree and has no matching user-level path.
 
-Install refuses when an installed 1.x kit is older than 1.205.0. If no 1.x install is found, install continues and says so. Uninstall deletes only listed files whose bytes still match. A changed file is listed and left in place. A project's `sot/` and `.crav1-2/` event log are never part of that list.
+Install refuses when an installed 1.x kit is older than 1.205.0. If no 1.x install is found, install continues and says so. Uninstall deletes only listed files whose bytes still match. A changed file is listed and left in place. A project's `sot/`, `.crav1-2/` event log, and `.crav1/` todo files are never part of that list.
 
 ## Tests
 
