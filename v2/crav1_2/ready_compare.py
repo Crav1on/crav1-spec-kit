@@ -19,7 +19,7 @@ import tempfile
 from pathlib import Path
 
 from crav1_2.errors import EngineError
-from crav1_2.ready_check import BUCKET_TITLE, BUCKETS, COUNT_KEYS, RESULT_WORDS, evaluate, git_user, slice_root
+from crav1_2.ready_check import BUCKET_TITLE, BUCKETS, COUNT_KEYS, RESULT_WORDS, evaluate, git_user, render, slice_root
 
 ONE_X_SCRIPT = "crav1-tighten-and-plan-ready-to-build/scripts/walk_progress.py"
 ONE_X_PLACES = (
@@ -221,8 +221,8 @@ def render_compare(out: dict, names: dict[str, str]) -> str:
     two = out["two"]
     lines = [f"Ready check for {out['slug']}, kit 2.0 compared with kit 1.x (read-only)", "", "== Kit 2.0 =="]
     if two.get("ok"):
-        body = two["text"].splitlines()[2:]
-        lines += [line for line in body if line not in ("Wrote nothing.",)]
+        body = render(dict(two, run_next=None)).splitlines()[2:]
+        lines += [line for line in body if line != "Wrote nothing."]
     else:
         lines.append(f"2.0 refuses the slice: {two['message']}")
     lines += ["", "== Kit 1.x (walk_progress.py readiness) =="] + _render_one_x(out["one_x"], names)
@@ -232,4 +232,10 @@ def render_compare(out: dict, names: dict[str, str]) -> str:
     else:
         lines += [f"- {item}" for item in out["differences"]]
     lines += ["", f"1.x ran on a temporary copy of docs/specs/{out['slug']}/ with host lookups off. Wrote nothing."]
+    if out["same"] and two.get("ok"):
+        ending = two["run_next"]
+    else:
+        ending = (f"Run next:\n2.0 and 1.x do not agree on this slice yet, so the 1.x result stands:\n"
+                  f"`/crav1-tasks-ready-to-build {out['slug']}`\n")
+    lines += ["", ending.rstrip("\n")]
     return "\n".join(lines) + "\n"

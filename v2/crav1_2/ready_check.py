@@ -19,6 +19,7 @@ from pathlib import Path
 
 from crav1_2 import branch_map
 from crav1_2 import slice_read as sr
+from crav1_2.ending import _check as _check_ending
 from crav1_2.errors import EngineError, SchemaError
 from crav1_2.repo import read_events
 from crav1_2.scenarios import scenarios_without_tests
@@ -940,6 +941,7 @@ def evaluate(repo: Path, slug: str, user: str | None = None) -> dict:
                 + ([".crav1-2/events.jsonl"] if (repo / ".crav1-2" / "events.jsonl").is_file() else []),
         "wrote": [],
     }
+    out["run_next"] = ready_ending(out)
     out["text"] = render(out)
     return out
 
@@ -1027,4 +1029,30 @@ def render(out: dict) -> str:
     if not out["scenarios"]["checked"]:
         lines.append(f"- {out['scenarios']['reason']}")
     lines += ["", "Source: " + ", ".join(out["read"]), "Wrote nothing."]
+    if out.get("run_next"):
+        lines += ["", out["run_next"].rstrip("\n")]
     return "\n".join(lines) + "\n"
+
+
+def ready_ending(out: dict) -> str:
+    """One Run next block. It names a command and runs nothing."""
+    slug = out["slug"]
+    answered = [question for question in out["questions"] if question["answers_in_sot"]]
+    if answered:
+        why = (f"The SoT already answers {len(answered)} blocking open question"
+               f"{'s' if len(answered) > 1 else ''}. Close {'them' if len(answered) > 1 else 'it'} in the spec:")
+        command = f"/crav1-2-link-to-spec {slug}"
+    elif out["result"] == "not-ready" and out["questions"]:
+        why = "An open question blocks tasks. Settle the open questions:"
+        command = f"/crav1-resolve-open-questions {slug}"
+    elif out["can_start"]:
+        count = len(out["can_start"])
+        why = (f"{count} task{'s' if count > 1 else ''} can start. "
+               "The 1.x ready check names the branch for each one and writes the build map:")
+        command = f"/crav1-tasks-ready-to-build {slug}"
+    else:
+        why = "Nothing can start yet. The 1.x ready check names the first real next step:"
+        command = f"/crav1-tasks-ready-to-build {slug}"
+    text = f"Run next:\n{why}\n`{command}`\n"
+    _check_ending(text)
+    return text
