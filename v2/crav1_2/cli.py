@@ -13,6 +13,7 @@ from crav1_2.events import load_jsonl
 from crav1_2.lines import one_x_lines_unchanged, owned_mark_lines
 from crav1_2.lint import lint_repo
 from crav1_2.repo import append_events, init_repo, rebuild_views, record_session, show_state
+from crav1_2.scenarios import scenarios_command, spec_template
 from crav1_2.schema import validate_event
 from crav1_2.show_sot import show_sot
 
@@ -29,6 +30,8 @@ WORDS = (
     "add-to-sot",
     "show-sot",
     "link-to-spec",
+    "scenarios",
+    "spec-template",
 )
 
 
@@ -98,6 +101,14 @@ def _main(argv: list[str]) -> int:
     if command == "link-to-spec":
         _emit(link_to_spec(repo, args, _object_stdin("link-to-spec")), plain=plain)
         return 0
+    if command == "spec-template":
+        if args:
+            raise EngineError("Refused: spec-template takes no other words.")
+        _emit({"wrote": False, "text": spec_template()}, plain=plain)
+        return 0
+    if command == "scenarios":
+        _emit(scenarios_command(repo, args, _optional_stdin("scenarios")), plain=plain)
+        return 0
     status = {"session-open": "open", "session-park": "parked", "session-end": "ended"}[command]
     if len(args) != 1:
         raise EngineError(f"Refused: {command} takes a session id.")
@@ -123,6 +134,22 @@ def _object_stdin(command: str) -> dict:
     text = sys.stdin.read()
     if not text.strip():
         raise EngineError(f"Refused: {command} reads JSON from stdin.")
+    try:
+        raw = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise EngineError(f"Refused: not a JSON object ({exc.msg}).") from exc
+    if not isinstance(raw, dict):
+        raise EngineError(f"Refused: {command} reads one JSON object.")
+    return raw
+
+
+def _optional_stdin(command: str) -> dict:
+    """One JSON object on stdin, or nothing (an empty object)."""
+    if sys.stdin is None or sys.stdin.isatty():
+        return {}
+    text = sys.stdin.read()
+    if not text.strip():
+        return {}
     try:
         raw = json.loads(text)
     except json.JSONDecodeError as exc:

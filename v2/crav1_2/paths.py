@@ -7,6 +7,10 @@ edit of an existing docs/specs/<slug>/{spec,plan,tasks}.md.
 Refused: .crav1/, .cursor/, .claude/, docs/notes/, docs/sources/, docs/system/,
 the repo-root .gitattributes, any other path, a path that escapes the project,
 a 1.x mark, and a change to a 1.x line.
+
+One change to 1.x lines is allowed, through ``guarded_convert`` only: after
+the scenarios card's yes, the old acceptance check lines it listed become
+Given/When/Then scenarios in the same acceptance section.
 """
 
 from __future__ import annotations
@@ -149,6 +153,63 @@ def guarded_write(repo, rel: str, data: bytes) -> None:
     elif not original:
         _marks(text, rel)
     atomic_write(path, data)
+
+
+def guarded_convert(
+    repo,
+    rel: str,
+    before: str,
+    *,
+    removed: list[int],
+    expected: dict[int, str],
+    insert_at: int,
+    block: list[str],
+    span: tuple[int, int],
+) -> str:
+    """Replace old acceptance check lines in a spec.md with scenario lines.
+
+    This is the one write that changes 1.x lines, and only after the
+    conversion card's yes. The guard rebuilds the file from the instructions
+    itself: the listed lines (each still holding the bytes the card showed)
+    are dropped, the block goes in at one place inside the acceptance
+    section, and every other line keeps its bytes and its line ending.
+    """
+    rel, path = locate(repo, rel)
+    if classify(rel) != "spec" or not rel.endswith("/spec.md"):
+        raise PathGuardError(f"Refused: {rel} is not a spec.md.")
+    if not path.is_file():
+        raise PathGuardError(f"Refused: {rel} is a 1.x file kit 2.0 does not create.")
+    current = path.read_text(encoding="utf-8")
+    if current != before:
+        raise PathGuardError(f"Refused: {rel} changed since the card was shown.")
+    newline = "\r\n" if "\r\n" in before else "\n"
+    lines = before.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    start, end = span
+    if not removed:
+        raise PathGuardError("Refused: no check to convert.")
+    for index in removed:
+        if not start < index < end or index >= len(lines):
+            raise PathGuardError("Refused: a converted line is outside the acceptance section.")
+        if lines[index] != expected.get(index):
+            raise PathGuardError(f"Refused: {rel} line {index + 1} is not the check the card showed.")
+    if not start < insert_at <= end:
+        raise PathGuardError("Refused: scenarios go inside the acceptance section.")
+    for line in block:
+        if "\n" in line or "\r" in line or line_has_mark(line) or "crav1-2:item" in line:
+            raise PathGuardError(f"Refused: {rel} would write a 1.x mark.")
+    drop = set(removed)
+    out: list[str] = []
+    for index, line in enumerate(lines):
+        if index == insert_at:
+            out.extend(block)
+        if index in drop:
+            continue
+        out.append(line)
+    if insert_at >= len(lines):
+        out.extend(block)
+    text = newline.join(out)
+    atomic_write(path, text.encode("utf-8"))
+    return text
 
 
 def guarded_append(repo, rel: str, tail: bytes) -> None:

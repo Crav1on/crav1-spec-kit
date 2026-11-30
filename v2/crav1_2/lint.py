@@ -211,6 +211,7 @@ def _inside(repo: Path, rel: str) -> Path | None:
 
 def lint_repo(repo: Path) -> list[dict]:
     from crav1_2.repo import read_events, require_init
+    from crav1_2.scenarios import lint_repo_specs
 
     require_init(repo)
-    return lint_events(read_events(repo), repo)
+    return lint_events(read_events(repo), repo) + lint_repo_specs(repo)

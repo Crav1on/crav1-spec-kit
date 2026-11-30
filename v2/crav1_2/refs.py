@@ -102,11 +102,13 @@ def code_of(value: object) -> str | None:
 def bare_codes(text: str) -> list[str]:
     """Codes printed without a name in front of them.
 
-    Command spans in backticks, HTML anchors and comments, link targets, and
-    ``#anchor`` fragments are input or plumbing and do not count. A code
+    Command spans in backticks, fenced blocks (literal file text), HTML
+    anchors and comments, link targets, and ``#anchor`` fragments are input
+    or plumbing and do not count. A code
     counts as named when it sits alone in parentheses after a name.
     """
     body = re.sub(r"<!--.*?-->", " ", text, flags=re.S)
+    body = re.sub(r"(?ms)^```[^\n]*\n.*?^```[ \t]*$", " ", body)
     body = re.sub(r"`[^`\n]*`", " ", body)
     body = re.sub(r'\bid="[^"]*"', " ", body)
     body = re.sub(r"\]\([^)]*\)", "] ", body)

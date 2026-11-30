@@ -193,5 +193,179 @@ class ReadableRefs(Project):
         self.assertEqual(findings[0]["id"], "F-0009")
 
 
+SWEDISH = """# Kontoso-portalen
+
+## Acceptanskriterier
+
+- Sidan MÅSTE visa ett enkelt felmeddelande.
+
+### AC1: Person A loggar in med ett jobbkonto
+Given ett jobbkonto för person A
+When person A loggar in
+Then visas startsidan
+
+### AC2: Ett låst konto
+Givet ett låst konto
+När person A loggar in
+Så visas ett meddelande
+"""
+
+
+class Scenarios(Project):
+    def test_template_has_scenarios_rules_and_limits(self):
+        from crav1_2.scenarios import TEMPLATE, parse_spec, lint_scenarios, spec_template
+
+        text = spec_template()
+        parsed = parse_spec(text)
+        self.assertEqual([item.id for item in parsed["scenarios"]], ["AC1", "AC2"])
+        self.assertEqual([row["kind"] for row in parsed["statements"]], ["rule", "limit"])
+        outline = parsed["scenarios"][1]
+        self.assertEqual(outline.examples["header"], ["state", "message"])
+        self.assertEqual(len(outline.examples["rows"]), 2)
+        self.assertEqual(lint_scenarios(text), [])
+        printed = body_of(run_cli(self.root, "spec-template"))
+        self.assertEqual(printed["text"], text)
+        from install import payloads
+
+        listed = [rel for rel, _data in payloads(V2)]
+        self.assertIn(".crav1-2/engine/crav1_2/templates/spec.md", listed)
+        self.assertTrue(TEMPLATE.is_file())
+
+    def test_parser_reads_ids_steps_and_keeps_english_keywords(self):
+        from crav1_2.scenarios import lint_scenarios, parse_spec, ready_check_rows
+
+        parsed = parse_spec(SWEDISH)
+        first = parsed["scenarios"][0].as_dict()
+        self.assertEqual(first["id"], "AC1")
+        self.assertEqual(first["name"], "Person A loggar in med ett jobbkonto")
+        self.assertEqual([step["keyword"] for step in first["steps"]], ["Given", "When", "Then"])
+        self.assertEqual(parsed["statements"][0]["kind"], "rule")
+        findings = lint_scenarios(SWEDISH, "kontoso")
+        codes = {row["code"] for row in findings}
+        self.assertIn("scenario-keyword", codes)
+        self.assertTrue(all(row.get("id") != "AC1" for row in findings), findings)
+        self.assertTrue(any("Keywords stay English" in row["message"] for row in findings))
+        rows = ready_check_rows(SWEDISH)
+        self.assertEqual([row["id"] for row in rows], ["AC1", "AC2"])
+        self.assertTrue(all(row["test"] is None for row in rows))
+
+    def test_lint_flags_duplicate_and_missing_ids(self):
+        from crav1_2.scenarios import lint_scenarios
+
+        text = (
+            "# Contoso portal\n\n## Acceptance checks\n\n- AC1: Person A signs in.\n\n"
+            "### AC1: Person A signs out\nGiven a signed-in person A\nWhen person A signs out\nThen the start page shows\n\n"
+            "### Partner B reads the feed\nGiven a feed\nWhen partner B reads it\nThen the rows show\n\n"
+            "Given a loose step\n\n"
+            "### AC3: Wrong order\nThen it shows\nWhen it runs\nGiven a start\n\n"
+            "### AC4: Data\nGiven a <kind> account\nWhen person A signs in\nThen it says <result>\n\n"
+            "Examples:\n| kind | result |\n| --- | --- |\n| locked |\n"
+        )
+        findings = lint_scenarios(text, SLUG)
+        codes = [row["code"] for row in findings]
+        self.assertEqual(codes.count("scenario-id-duplicate"), 1)
+        self.assertEqual(codes.count("scenario-id-missing"), 2)
+        self.assertIn("scenario-steps", codes)
+        self.assertIn("scenario-examples", codes)
+        duplicate = next(row for row in findings if row["code"] == "scenario-id-duplicate")
+        self.assertEqual(duplicate["id"], "AC1")
+        self.assertIn("Person A signs out (AC1)", duplicate["message"])
+        for row in findings:
+            self.assertEqual(bare_codes(row["message"]), [], row["message"])
+        (self.spec_path()).write_text(text, encoding="utf-8")
+        linted = run_cli(self.root, "lint")
+        self.assertEqual(linted.returncode, 1)
+        self.assertIn("scenario-id-duplicate", linted.stdout)
+
+    def _proposals(self):
+        return {"proposals": [
+            {
+                "check": 1,
+                "name": "Person A signs in with a work account",
+                "given": ["a work account for person A"],
+                "when": ["person A signs in"],
+                "then": ["the contoso portal shows the start page"],
+            },
+            {
+                "check": 2,
+                "name": "A blocked account sees why",
+                "given": ["a work account that is <state>"],
+                "when": ["person A signs in"],
+                "then": ["the page says <message>"],
+                "examples": {"header": ["state", "message"], "rows": [["locked", "Your account is locked"], ["expired", "Your password has expired"]]},
+            },
+        ]}
+
+    def test_listing_offers_only_behaviour_checks(self):
+        from crav1_2.scenarios import scenarios_command
+
+        listing = scenarios_command(self.root, [SLUG], {})
+        self.assertTrue(listing["needs_proposal"])
+        self.assertEqual([row["kind"] for row in listing["statements"]], ["behaviour", "behaviour", "rule", "limit"])
+        self.assertIn("1. Person A signs in with a work account (AC1)", listing["text"])
+        self.assertEqual(bare_codes(listing["text"]), [], listing["text"])
+        with self.assertRaises(Exception) as caught:
+            scenarios_command(self.root, [SLUG], {"proposals": [{
+                "check": 3, "name": "No password", "given": ["x"], "when": ["y"], "then": ["z"],
+            }]})
+        self.assertIn("MUST rules and limits stay plain statements", str(caught.exception))
+
+    def test_card_then_convert_all_keeps_other_lines(self):
+        from crav1_2.lines import one_x_lines_unchanged
+        from crav1_2.scenarios import lint_scenarios, parse_spec, scenarios_command
+
+        before = self.spec_path().read_bytes()
+        card = scenarios_command(self.root, [SLUG, "dry-run"], self._proposals())
+        self.assertTrue(card["dry_run"])
+        self.assertEqual(self.spec_path().read_bytes(), before)
+        self.assertIsNone(card["card"]["recommended"])
+        self.assertIn("Missing fact:", card["card_text"])
+        words = [option["word"] for option in card["card"]["options"]]
+        self.assertEqual(words, ["convert-all", "pick-some", "skip"])
+        self.assertIn("### AC2: A blocked account sees why", card["card_text"])
+        self.assertEqual(bare_codes(card["card_text"]), [], card["card_text"])
+        stale = dict(self._proposals(), spec_hash="0" * 16)
+        with self.assertRaises(Exception):
+            scenarios_command(self.root, [SLUG, "convert-all"], stale)
+        self.assertEqual(self.spec_path().read_bytes(), before)
+        done = scenarios_command(self.root, [SLUG, "convert-all"], dict(self._proposals(), spec_hash=card["spec_hash"]))
+        self.assertTrue(done["wrote"])
+        after = self.spec_path().read_text(encoding="utf-8")
+        parsed = parse_spec(after)
+        self.assertEqual([item.id for item in parsed["scenarios"]], ["AC1", "AC2"])
+        self.assertEqual(lint_scenarios(after), [])
+        self.assertNotIn("- AC1: Person A signs in", after)
+        self.assertIn("- The page MUST NOT store the password.", after)
+        self.assertIn("- The sign-in page loads within 2 seconds.", after)
+        self.assertIn("Examples:\n| state | message |\n| --- | --- |\n| locked | Your account is locked |", after)
+        old_lines = before.decode("utf-8").splitlines()
+        kept = [line for line in old_lines if not line.startswith(("- AC1:", "- [ ] Failure case"))]
+        self.assertEqual([line for line in after.splitlines() if line in kept and line.strip()], [line for line in kept if line.strip()])
+        self.assertFalse(one_x_lines_unchanged(before.decode("utf-8"), after))
+        self.assertTrue(done["ending"].startswith("Run next:"))
+        self.assertIn("`/crav1-tighten-spec contoso-portal`", done["ending"])
+        self.assertEqual(done["ending"].count("Also recorded:"), 1)
+        self.assertEqual(bare_codes(done["ending"]), [], done["ending"])
+        again = scenarios_command(self.root, [SLUG], {})
+        self.assertFalse(again["needs_proposal"])
+
+    def test_pick_some_and_skip_over_the_cli(self):
+        card = body_of(run_cli(self.root, "scenarios", SLUG, stdin=json.dumps(self._proposals())))
+        before = self.spec_path().read_bytes()
+        skipped = body_of(run_cli(self.root, "scenarios", SLUG, "skip", stdin=json.dumps(dict(self._proposals(), spec_hash=card["spec_hash"]))))
+        self.assertFalse(skipped["wrote"])
+        self.assertEqual(self.spec_path().read_bytes(), before)
+        picked = body_of(run_cli(
+            self.root, "scenarios", SLUG, "pick-some", "2",
+            stdin=json.dumps(dict(self._proposals(), spec_hash=card["spec_hash"])),
+        ))
+        self.assertTrue(picked["wrote"])
+        after = self.spec_path().read_text(encoding="utf-8")
+        self.assertIn("- AC1: Person A signs in with a work account.", after)
+        self.assertIn("### AC2: A blocked account sees why", after)
+        refused = run_cli(self.root, "scenarios", SLUG, "--yes")
+        self.assertEqual(refused.returncode, 2)
+
+
 if __name__ == "__main__":
     unittest.main()
