@@ -2,6 +2,29 @@
 
 Both flows use this file. The script `scripts/sweep_progress.py` in this skill owns `docs/system/sweep-progress.md`. Pick the interpreter as `crav1-docs/reference/running-scripts.md` says. Pass `--yes` only after this run is going ahead: after the manual fetch answer, or at the start of auto flow. A call without `--yes` writes nothing.
 
+## Commands (1.213.0)
+
+Every subcommand and its arguments. This list is complete: do not run `--help`. Each call prints JSON. `<root>` is the specs repo; `<when>` and `<now>` are timestamps such as `2026-11-30T10:00:00+01:00`, left out for the current time.
+
+- `scope --root <root> --specs-url <origin url> [--repo <name>]`: the repos in scope. Writes nothing.
+- `start --root <root> --flow manual-flow|auto-flow --specs-url <origin url> [--repo <name>] [--budget <minutes>] [--include-specs-comments yes|no] [--when <when>] [--replace] --yes`
+- `note-fetch --root <root> --repo <name> --result ok|local|failed|missing|signed-out [--open <n,n>|-] [--detail <reason>] [--when <when>] --yes`: `--detail` is required for `failed` and `missing`.
+- `add-item --root <root> --kind branch|pr --repo <name> --ref <branch or n> [--draft] [--closed-since] [--head-branch <branch>] --yes`
+- `drop --root <root> --id <id> --yes`
+- `begin-item --root <root> --id <id> [--now <now>] --yes`
+- `complete --root <root> --id <id> --outcome notes|synced-at|notes+synced-at|proposal|spec [--slug <slug[,slug]>] [--conflict] [--question] [--proposal <text>] [--now <now>] --yes`: pass `--slug` for every spec the item wrote, so the ending can run the walk check.
+- `skip --root <root> --id <id> --reason <text> [--waiting] [--now <now>] --yes`
+- `pause --root <root> --yes`
+- `finish --root <root> --yes`
+- `resume --root <root> [--now <now>]`: the next item, the counts, and the budget. Writes nothing.
+- `budget --root <root> [--now <now>]`: whether to stop. Writes nothing.
+- `ending --root <root> [--files <n>] [--slug <slug[,slug]>] [--leave-stamps] [--now <now>]`: the run's ending. Writes nothing.
+- `synced-at --spec <spec.md> --repo <name> --branch <branch> --sha <sha> --date <YYYY-MM-DD> [--yes]`: plans the stamp; writes it only with `--yes`.
+- `write-card --spec <spec.md> --line "<where>=<line>" [--line ...]`: the planned lines, then the write card. Writes nothing.
+- `read-line --head <sha> --push <n> --comment-time <token|none> --date <YYYY-MM-DD>`: the `Read: sweep` line. Writes nothing.
+
+A write without `--yes` prints `needs-yes` and exits 2. A budget stop exits 3. `--vendor codex` prints `$crav1-` commands.
+
 ## Scope
 
 `scope --root <specs repo> --specs-url <origin url>` reads `docs/system/repos.md`. In scope: every row with a URL whose status is not `proposed`, except the specs repo. A named repo narrows to that one row. A proposed row, or a row with no URL, is listed and skipped.

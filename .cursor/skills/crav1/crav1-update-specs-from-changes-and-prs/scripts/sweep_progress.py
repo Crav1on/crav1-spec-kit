@@ -33,6 +33,8 @@ Commands (JSON on stdout):
       [--now <timestamp>]
       (1.213.0: counts uncommitted docs/ files with git, runs the walk check
       on each slice the sweep wrote, and returns the whole ending as text)
+  synced-at --spec <spec.md> --repo <name> --branch <branch> --sha <sha>
+      --date <YYYY-MM-DD> [--yes]
   write-card --spec <spec.md> --line "<where>=<line>" [--line ...]
       (1.213.0: prints the planned spec lines, then the write card)
   budget --root <specs-repo> [--now <timestamp>]
