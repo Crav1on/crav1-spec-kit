@@ -4,7 +4,7 @@ This folder is the kit 2.0 skeleton on `main`, next to 1.x. Nothing here is rele
 
 The engine is Python 3.10 or newer, standard library only. It appends `.crav1-2/events.jsonl`, folds that log into state, and rebuilds `sot/index.md`, `sot/facts.md`, `sot/decisions.md`, and `sot/assumptions.md`. A note page (`sot/<YYYY-MM-DD-slug>/note.md`) is rendered with passage anchors when the log carries the passage text. The engine does not commit.
 
-Phase 1 is complete in this alpha: add-to-sot, show-sot, and link-to-spec. Nothing here is released.
+Phase 1 is complete in this alpha: add-to-sot, show-sot, and link-to-spec. Phase 3 adds a read-only ready check that owns a slice's state. Nothing here is released.
 
 ## /crav1-2-add-to-sot
 
@@ -33,6 +33,23 @@ Write-back adds only `crav1-2:item` lines, each with one origin tag (`[src:]`, `
 ## /crav1-2-show-sot
 
 Read-only. Words: `none` (or no word) for the index, `facts`, `decisions`, `assumptions`, and `about-<topic>`. It writes nothing. A broken pointer is reported in the reply, not written into the view. That includes a missing note file, a missing passage anchor, a cite that is not a passage, and a fact that points at a missing note. An `about-` header keeps an acronym the notes use, so `about-api` renders as `# About API` when the notes say API.
+
+## /crav1-2-ready-check
+
+Read-only. It says which tasks of one 1.x slice are ready, which wait and on what, and which open questions block. It writes nothing: not `build-map.md`, `tasks.md`, `plan.md`, or `verify.md`. `/crav1-tasks-ready-to-build` (1.x) still names the branches and writes the build map.
+
+```bash
+PYTHONPATH=v2 python -m crav1_2 ready-check <slug> plain
+PYTHONPATH=v2 python -m crav1_2 ready-check <slug> compare-1x plain
+```
+
+Words: the slug (required), `compare-1x`, `user <name>` (whose claims count as yours; default `git config user.name`), `plain`, and `repo <path>` last. Options are words, not flags.
+
+The engine reads `docs/specs/<slug>/` as 1.x writes it (`spec.md`, `plan.md`, `tasks.md`, `verify.md`, `claims.md`, `build-progress/`, `walk-progress.md`) and `.crav1-2/events.jsonl`. It applies the 1.x ready rules in the 1.x order and does not import a 1.x script. The JSON has `result` (`ready`, `ready-partial`, `not-ready`), `counts`, `tasks` in dependency order (each with its bucket, reason, and who it waits for), `can_start`, `held`, `questions` (the open questions that hold tasks, with any answer the SoT already matched), `warnings`, `problems`, `not_checked`, `scenarios`, and `read`. `text` is the plain reply, ending with one `Run next:` block. Tasks are named plain name first, id in parentheses, as in `Add the refund route (T2)`.
+
+`compare-1x` also runs the installed 1.x `walk_progress.py readiness` as its own process, on a temporary copy of the slice, with host lookups off. It prints both results and every difference in plain words. It looks in the project's `.cursor`, `.claude`, `.agents`, and `.github` skill folders, then `~/.claude/skills`, then the kit checkout the engine runs from. When the two differ, the 1.x result stands.
+
+A broken `walk-progress.md` is refused, as 1.x refuses it. A broken event log is listed as a problem, and the result still comes from the 1.x files. Scenarios without a test (phase-2 Given/When/Then ids) are a hook only until the phase-2 parser is on `main`. What 2.0 does not check, and why, is in `docs/ready-check-parity.md`.
 
 ## Merges
 
