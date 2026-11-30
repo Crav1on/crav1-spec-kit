@@ -54,12 +54,20 @@ That line is the sweep's watermark. It is not yours. `/crav1-pr-status` `since-l
 
 `Synced at` stays the branch stamp. This command does not write a second sha.
 
+## Each spec write (manual flow)
+
+Since 1.213.0 the run prints the exact lines it plans to write for an item before it asks: the `## In the code` quote, the Match `Branch:` line, the `Synced at` line and the `## Trace` line, each under the heading it goes to. Then the card asks **Write the lines above (Recommended)** or **No, notes only**. The card never comes without those lines in the same reply; the script that builds it refuses when there are none. Notes only writes no spec line and no `Synced at`.
+
 ## After
 
-Proposals, when there are any, are printed first. Then Run next, never a `Next:` line (1.200.0).
+Since 1.213.0 the ending comes from the script and is printed first, as-is: Run next, then any walk line, the proposals, Waiting and Uncommitted. A short summary of the run may follow it, never a long one above it. Never a `Next:` line (1.200.0).
 
-When items are still pending, `Next` is this same command, because the queue is not finished. When a conflict or an open question was written onto a spec, `Next` is `/crav1-resolve-open-questions` for those slugs. When the only leftover is proposals, `Next` is `/crav1-update-specs-from-changes-and-prs manual-flow`, because those spec changes are not written yet. Otherwise `Next` is `nothing needed now`.
+When items are still pending, Run next is this same command, because the queue is not finished. When a conflict or an open question was written onto a spec, Run next is `/crav1-resolve-open-questions` for those slugs. When the only leftover is proposals, Run next is `/crav1-update-specs-from-changes-and-prs manual-flow`, because those spec changes are not written yet. Otherwise it is `nothing needed now`.
 
-A repo that was skipped is a `Waiting` line. When files changed: `Uncommitted: 2 files; commit with /crav1-finalize-commit when ready.` This command does not commit, and it does not run the next step. See [How a run ends](reference/run-ending.md).
+**The walk check (1.213.0).** When a slice the sweep wrote has a tighten-and-plan walk (`walk-progress.md`), the ending checks it. A change that reopened walk steps is Run next: it names the steps and gives `/crav1-tighten-and-plan-ready-to-build <slug>` to resume. A pure code sync changes only `## Match`, `## In the code`, `## Trace` and `Synced at`, and reopens nothing; the Restamp card is asked before the ending, and if the stamps were not refreshed the restamp is Run next.
+
+A repo that was skipped is a `Waiting` line. When files under `docs/` are left uncommitted, the script finds them with `git status` and says so: `Uncommitted: 2 files; commit with /crav1-finalize-commit when ready.` This command does not commit, and it does not run the next step. See [How a run ends](reference/run-ending.md).
+
+A repo with no open pull requests is recorded with `note-fetch --open -` (1.213.0).
 
 Reference page: [update specs from changes and pull requests](reference/skills/crav1-update-specs-from-changes-and-prs.md)

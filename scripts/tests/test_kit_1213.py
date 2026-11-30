@@ -360,5 +360,82 @@ class Item1LinesBeforeTheWriteCard(unittest.TestCase):
         self.assertIn("The write card never comes before the lines it writes.", text)
 
 
+class Item5ScriptLinesFirst(unittest.TestCase):
+    def test_run_ending_states_the_order(self):
+        text = (ROOT / "docs/reference/run-ending.md").read_text(encoding="utf-8")
+        self.assertIn("## A script's ending comes first (1.213.0)", text)
+        section = text.split("## A script's ending comes first (1.213.0)", 1)[1].split("\n## ", 1)[0]
+        first = section.index("1. The script's lines")
+        second = section.index("2. Then, at most, a short summary")
+        self.assertLess(first, second)
+        self.assertIn("A long summary before `Run next:` is wrong.", section)
+        # The vendored copy carries the same text once the docs are synced.
+        copy = SK / "crav1-docs/reference/run-ending.md"
+        self.assertEqual(copy.read_text(encoding="utf-8"), text)
+
+    def test_sweep_files_agree_on_the_order(self):
+        for rel in ("SKILL.md", "references/common.md", "references/auto-flow.md"):
+            body = (SWEEP_DIR / rel).read_text(encoding="utf-8")
+            self.assertIn("A script's ending comes first", body if rel != "references/auto-flow.md"
+                          else (SWEEP_DIR / "references/common.md").read_text(encoding="utf-8"))
+            self.assertNotIn("Print proposals first", body, rel)
+            self.assertNotIn("The proposal list first", body, rel)
+            self.assertIn("as-is", body, rel)
+        walk = (ROOT / "docs/from-update-specs-from-changes-and-prs.md").read_text(encoding="utf-8")
+        self.assertNotIn("Proposals, when there are any, are printed first", walk)
+
+    def test_ending_text_is_in_print_order(self):
+        sp = load(SWEEP, "sweep_progress_1213")
+        state = {"items": [{"status": "pending", "flags": "-", "extra": "-"}],
+                 "header": {"Flow": "auto-flow", "Scope": "all"},
+                 "proposals": [{"key": "contoso-orders pr 71", "slug": "contoso-orders", "text": "Quote the retry rule."}],
+                 "waiting": [{"repo": "contoso-web", "reason": "fetch failed", "detail": "login expired"}]}
+        out = sp.ending_lines(state, 2)
+        text = sp.ending_text(out)
+        self.assertTrue(text.startswith("Run next:\n"))
+        order = [text.index(part) for part in ("Run next:", "contoso-orders pr 71", "Waiting: contoso-web", "Uncommitted: 2 files")]
+        self.assertEqual(order, sorted(order))
+        self.assertTrue(text.endswith("when ready."))
+
+
+class Item6CommandsListedInCommon(unittest.TestCase):
+    def test_every_subcommand_and_argument_is_listed(self):
+        import argparse
+        sp = load(SWEEP, "sweep_progress_1213_cli")
+        parser = sp.build()
+        text = (SWEEP_DIR / "references/common.md").read_text(encoding="utf-8")
+        section = text.split("## Commands (1.213.0)", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("do not run `--help`", section)
+        sub = next(action for action in parser._actions if isinstance(action, argparse._SubParsersAction))
+        self.assertGreaterEqual(len(sub.choices), 16)
+        for name, command in sub.choices.items():
+            bullet = next((line for line in section.splitlines() if line.startswith(f"- `{name} ")), None)
+            self.assertIsNotNone(bullet, f"{name} is not listed")
+            for action in command._actions:
+                for flag in action.option_strings:
+                    if flag in ("-h", "--help"):
+                        continue
+                    self.assertIn(flag, bullet, f"{name} {flag}")
+                if action.required and action.option_strings:
+                    self.assertNotIn(f"[{action.option_strings[0]}", bullet, f"{name} {action.option_strings[0]} is required")
+
+    def test_skill_points_at_the_list(self):
+        text = (SWEEP_DIR / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("**Commands**", text)
+
+
+class Release(unittest.TestCase):
+    def test_version_stamped(self):
+        plugin = json.loads((ROOT / "plugins/crav1/.cursor-plugin/plugin.json").read_text(encoding="utf-8"))
+        self.assertEqual(plugin["version"], "1.213.0")
+        changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+        self.assertTrue(changelog.split("\n## ", 1)[1].startswith("1.213.0 (2026-11-30)"))
+
+    def test_fixtures_use_generic_names(self):
+        text = Path(__file__).read_text(encoding="utf-8")
+        names = set(re.findall(r"\bcontoso-[a-z]+\b", text))
+        self.assertTrue(names <= {"contoso-orders", "contoso-specs", "contoso-web"}, names)
+
+
 if __name__ == "__main__":
     unittest.main()
