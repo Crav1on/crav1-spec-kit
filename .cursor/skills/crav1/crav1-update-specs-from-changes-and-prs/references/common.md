@@ -20,6 +20,8 @@ Read-only `git fetch`. Never push, delete, or rebase. Record `note-fetch` before
 - `missing` when no checkout was found
 - `signed-out` when `gh` or `az` for that URL is not signed in
 
+`--open` takes that repo's open pull request numbers, comma separated, for example `--open 71,73`. A repo with no open pull requests passes `--open -` (an empty value, or no `--open`, means the same, 1.213.0); the progress file records `open -`.
+
 `failed` and `missing` skip the repo. `signed-out` still allows branch items from refs already on disk, and skips pull request threads. Do not log in. One Waiting line per skipped repo or rate limit. The run continues.
 
 ## Inventory

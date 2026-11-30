@@ -158,5 +158,57 @@ class Item2TraceIsRestampOnly(unittest.TestCase):
         self.assertFalse(out["restamp_only"])
 
 
+def sweep(root: Path, command: str, *args: str) -> tuple[int, dict]:
+    return run(SWEEP, command, "--root", str(root), *args, cwd=root)
+
+
+def sweep_root() -> tempfile.TemporaryDirectory:
+    tmp = tempfile.TemporaryDirectory()
+    root = Path(tmp.name)
+    write(root / "docs/system/repos.md", REPOS)
+    code, out = sweep(root, "start", "--flow", "manual-flow", "--specs-url", SPECS_URL, "--when", WHEN, "--yes")
+    assert code == 0, out
+    return tmp
+
+
+class Item4NoOpenPullRequests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = sweep_root()
+        self.root = Path(self.tmp.name)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def progress(self) -> str:
+        return (self.root / "docs/system/sweep-progress.md").read_text(encoding="utf-8")
+
+    def test_dash_records_no_open_pull_requests(self):
+        code, out = sweep(self.root, "note-fetch", "--repo", "contoso-orders", "--result", "ok", "--open", "-",
+                          "--when", WHEN, "--yes")
+        self.assertEqual(code, 0, out)
+        self.assertIn("- contoso-orders | ok | ", self.progress())
+        self.assertIn("| open - |", self.progress())
+
+    def test_empty_value_records_none_too(self):
+        code, out = sweep(self.root, "note-fetch", "--repo", "contoso-orders", "--result", "ok", "--open", "",
+                          "--when", WHEN, "--yes")
+        self.assertEqual(code, 0, out)
+        self.assertIn("| open - |", self.progress())
+
+    def test_numbers_still_sort_and_words_still_fail(self):
+        code, _ = sweep(self.root, "note-fetch", "--repo", "contoso-orders", "--result", "ok", "--open", "73, 71",
+                        "--when", WHEN, "--yes")
+        self.assertEqual(code, 0)
+        self.assertIn("| open 71,73 |", self.progress())
+        code, out = sweep(self.root, "note-fetch", "--repo", "contoso-orders", "--result", "ok", "--open", "none-yet",
+                          "--when", WHEN, "--yes")
+        self.assertEqual(code, 1)
+        self.assertIn("- for none", out["message"])
+
+    def test_documented(self):
+        text = (SWEEP_DIR / "references/common.md").read_text(encoding="utf-8")
+        self.assertIn("`--open -`", text)
+
+
 if __name__ == "__main__":
     unittest.main()

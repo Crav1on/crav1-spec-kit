@@ -14,7 +14,8 @@ Commands (JSON on stdout):
       [--when <timestamp>] [--replace] --yes
   note-fetch --root <specs-repo> --repo <name>
       --result ok|local|failed|missing|signed-out
-      [--open <n,n>] [--detail <text>] [--when <timestamp>] --yes
+      [--open <n,n>|-] [--detail <text>] [--when <timestamp>] --yes
+      (--open - , an empty --open, or no --open records no open pull requests)
   add-item --root <specs-repo> --kind branch|pr --repo <name> --ref <ref>
       [--draft] [--closed-since] [--head-branch <branch>] --yes
   drop --root <specs-repo> --id <id> --yes
@@ -504,7 +505,8 @@ def add_waiting(state: dict, repo: str, reason: str, detail: str) -> None:
 
 
 def open_list(text: str | None) -> str:
-    if not text:
+    """The open pull request numbers. `-`, an empty value, or no --open records none (1.213.0)."""
+    if text is None or text.strip() in {"", "-"}:
         return "-"
     numbers = []
     for part in text.split(","):
@@ -512,7 +514,7 @@ def open_list(text: str | None) -> str:
         if not part:
             continue
         if not part.isdigit():
-            fail("open", "Open pull request numbers are digits.")
+            fail("open", "Open pull request numbers are digits, comma separated, or - for none.")
         numbers.append(int(part))
     if not numbers:
         return "-"
