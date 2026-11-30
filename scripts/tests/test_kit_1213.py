@@ -298,5 +298,67 @@ class Item3EndingSeesTheWalk(unittest.TestCase):
                         out["walk"])
 
 
+PLANNED = [
+    "In the code=> A second post with the same id returns 200.",
+    "Match=- Branch: contoso-orders feat/orders-dedupe",
+    "Synced at=Synced at: contoso-orders feat/orders-retry@155b5c4, 2026-11-30",
+    "Trace=- 2026-11-30: sweep contoso-orders feat/orders-retry marked 1 new, 2 already there.",
+]
+
+
+class Item1LinesBeforeTheWriteCard(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.spec = self.root / "docs/specs/contoso-orders/spec.md"
+        write(self.spec, SPEC)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def card(self, *lines: str) -> tuple[int, dict]:
+        args = []
+        for line in lines:
+            args += ["--line", line]
+        return run(SWEEP, "write-card", "--spec", "docs/specs/contoso-orders/spec.md", *args, cwd=self.root)
+
+    def test_no_lines_no_card(self):
+        code, out = self.card()
+        self.assertEqual(code, 1)
+        self.assertEqual(out["error"], "no-lines")
+        self.assertNotIn("card", out)
+        self.assertNotIn("text", out)
+
+    def test_every_planned_line_is_printed_before_the_card(self):
+        code, out = self.card(*PLANNED)
+        self.assertEqual(code, 0, out)
+        text = out["text"]
+        at_card = text.index("Card: ")
+        for entry in PLANNED:
+            line = entry.split("=", 1)[1]
+            self.assertIn(line, text[:at_card], line)
+            self.assertNotIn(line, out["card"])
+        for label in ("Under `## In the code`:", "Under `## Match`:", "Before the first heading:", "Under `## Trace`:"):
+            self.assertIn(label, text[:at_card])
+        self.assertTrue(out["card"].startswith("Card: Write the lines above to `docs/specs/contoso-orders/spec.md`?"))
+        self.assertIn("**Write the lines above (Recommended)**", out["card"])
+        self.assertIn("the 4 lines above", out["card"])
+        self.assertIn("**No, notes only**", out["card"])
+        self.assertNotIn("as shown", text)
+        self.assertIsNone(re.search(r"\bP\d+\b", text))
+        self.assertEqual(self.spec.read_text(encoding="utf-8"), SPEC)  # writes nothing
+
+    def test_a_bad_synced_at_line_is_refused(self):
+        code, out = self.card("Synced at=Synced at: contoso-orders feat/orders-retry, today")
+        self.assertEqual(code, 1)
+        self.assertEqual(out["error"], "synced-at")
+
+    def test_manual_flow_builds_the_card_from_the_lines(self):
+        text = (SWEEP_DIR / "references/manual-flow.md").read_text(encoding="utf-8")
+        self.assertIn("scripts/sweep_progress.py write-card --spec <spec.md>", text)
+        self.assertIn("`the lines above`", text)
+        self.assertIn("The write card never comes before the lines it writes.", text)
+
+
 if __name__ == "__main__":
     unittest.main()

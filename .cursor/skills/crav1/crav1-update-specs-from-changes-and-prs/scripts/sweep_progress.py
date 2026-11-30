@@ -1284,6 +1284,96 @@ def cmd_synced_at(args: argparse.Namespace) -> None:
     emit({"ok": True, "written": after != before, "line": line}, 0)
 
 
+SYNCED_LINE_RE = re.compile(r"^Synced at: \S+ \S+@[0-9a-f]{7}, \d{4}-\d{2}-\d{2}( \(dropped\))?$")
+PREAMBLE_WHERE = {"synced at", "before the first heading", "preamble"}
+
+
+def shown_path(path: Path) -> str:
+    """A spec path as a repo path, never an absolute one."""
+    text = str(path).replace("\\", "/")
+    if not path.is_absolute():
+        return text
+    try:
+        return path.resolve().relative_to(Path.cwd().resolve()).as_posix()
+    except ValueError:
+        pass
+    at = text.rfind("/docs/specs/")
+    return text[at + 1:] if at >= 0 else path.name
+
+
+def planned_lines(raw: list[str]) -> list[tuple[str, str]]:
+    """`<where>=<line>` pairs, in the order given, grouped by where they go."""
+    groups: dict[str, list[str]] = {}
+    order: list[str] = []
+    for entry in raw:
+        where, sep, line = entry.partition("=")
+        where = where.strip().lstrip("#").strip()
+        line = line.rstrip()
+        if not sep or not where or not line.strip():
+            fail("line", "Each --line is <where>=<line>, for example \"Match=- Branch: orders-api feat/orders-retry\".")
+        if "\n" in line or "\r" in line:
+            fail("line", "One spec line per --line. Pass a second --line for the next one.")
+        key = "Synced at" if where.lower() in PREAMBLE_WHERE else where
+        if key == "Synced at" and not SYNCED_LINE_RE.fullmatch(line):
+            fail("synced-at", "A Synced at line is `Synced at: <repo> <branch>@<short sha>, <date>`; take it from synced-at.")
+        if key not in groups:
+            groups[key] = []
+            order.append(key)
+        groups[key].append(line)
+    return [(key, line) for key in order for line in groups[key]]
+
+
+def write_card_text(spec: str, lines: list[tuple[str, str]]) -> tuple[str, str]:
+    """The planned spec lines, then the write card that names them as the lines above (1.213.0)."""
+    out = [f"Planned lines for `{spec}`:"]
+    current = None
+    for where, line in lines:
+        if where != current:
+            label = "Before the first heading:" if where == "Synced at" else f"Under `## {where}`:"
+            if current is not None:
+                out.append("```")
+            out += ["", label, "```text"]
+            current = where
+        out.append(line)
+    out.append("```")
+    count = len(lines)
+    noun = "line" if count == 1 else "lines"
+    stamp = any(where == "Synced at" for where, _line in lines)
+    stamp_text = ", the Synced at stamp included" if stamp else ""
+    card = "\n".join([
+        f"Card: Write the {noun} above to `{spec}`?",
+        f"- **Write the {noun} above (Recommended)** (`yes`): write the {count} {noun} above into `{spec}`{stamp_text}. "
+        "Why: they are what this item's read found.",
+        "- **No, notes only** (`notes-only`): keep the note and the PR note. No spec line and no Synced at stamp is written.",
+        "Free-text hint: `Type your changes, e.g. drop the Trace line`. A line that answer does not mention is written as printed.",
+    ])
+    return "\n".join(out), card
+
+
+def cmd_write_card(args: argparse.Namespace) -> None:
+    """Print the planned spec lines, then the write card (1.213.0). Writes nothing.
+
+    The card is never built without the lines: no --line is refused.
+    """
+    spec = args.spec
+    if not spec.is_file():
+        fail("spec", "The spec file does not exist.")
+    if not args.line:
+        fail("no-lines", "The write card needs the planned spec lines. Pass each with --line; "
+                         "never ask the card without them printed first.")
+    lines = planned_lines(args.line)
+    shown = shown_path(spec)
+    block, card = write_card_text(shown, lines)
+    emit({
+        "ok": True,
+        "written": False,
+        "spec": shown,
+        "lines": [{"where": where, "line": line} for where, line in lines],
+        "card": card,
+        "text": block + "\n\n" + card,
+    }, 0)
+
+
 def build() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Sweep progress file")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -1393,6 +1483,11 @@ def build() -> argparse.ArgumentParser:
     synced.add_argument("--date", required=True)
     synced.add_argument("--yes", action="store_true")
     synced.set_defaults(func=cmd_synced_at)
+
+    card = sub.add_parser("write-card", help="print the planned spec lines, then the write card; writes nothing")
+    card.add_argument("--spec", required=True, type=lambda value: __import__("pathlib").Path(value))
+    card.add_argument("--line", action="append", default=[])
+    card.set_defaults(func=cmd_write_card)
 
     read = sub.add_parser("read-line")
     read.add_argument("--head", required=True)
