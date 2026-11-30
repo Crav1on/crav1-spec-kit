@@ -210,5 +210,93 @@ class Item4NoOpenPullRequests(unittest.TestCase):
         self.assertIn("`--open -`", text)
 
 
+def git(root: Path, *args: str) -> None:
+    subprocess.run(["git", "-C", str(root), "-c", "user.name=person-a", "-c", "user.email=a@example.com", *args],
+                   check=True, capture_output=True)
+
+
+class Item3EndingSeesTheWalk(unittest.TestCase):
+    """The sweep's ending names a reopened walk, offers the restamp, and counts uncommitted files."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        write(self.root / "docs/system/repos.md", REPOS)
+        self.folder = self.root / "docs/specs/contoso-orders"
+        write(self.folder / "spec.md", SPEC)
+        record_walk(self.folder)
+        git(self.root, "init", "-q", "-b", "main")
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-q", "-m", "seed")
+        code, out = sweep(self.root, "start", "--flow", "manual-flow", "--specs-url", SPECS_URL, "--when", WHEN, "--yes")
+        self.assertEqual(code, 0, out)
+        sweep(self.root, "note-fetch", "--repo", "contoso-orders", "--result", "ok", "--open", "-", "--when", WHEN, "--yes")
+        sweep(self.root, "add-item", "--kind", "branch", "--repo", "contoso-orders", "--ref", "feat/orders-retry", "--yes")
+        code, res = sweep(self.root, "resume", "--now", WHEN)
+        self.ident = res["next_item"]["id"]
+        sweep(self.root, "begin-item", "--id", self.ident, "--now", WHEN, "--yes")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def finish_item(self, text: str, slug: bool = True) -> dict:
+        (self.folder / "spec.md").write_text(text, encoding="utf-8")
+        args = ["--slug", "contoso-orders"] if slug else []
+        code, out = sweep(self.root, "complete", "--id", self.ident, "--outcome", "spec", *args, "--now", WHEN, "--yes")
+        self.assertEqual(code, 0, out)
+        sweep(self.root, "finish", "--yes")
+        code, out = sweep(self.root, "ending")
+        self.assertEqual(code, 0, out)
+        return out
+
+    def test_reopened_walk_is_run_next_and_names_the_steps(self):
+        edited = sync_edit(SPEC).replace("sends the same order twice.", "sends the same order twice or three times.")
+        out = self.finish_item(edited)
+        self.assertNotIn("nothing needed now", out["next"])
+        self.assertTrue(out["next"].startswith("Run next:\n"))
+        self.assertIn("contoso-orders reopens tighten-spec", out["next"])
+        self.assertIn("plan-from-spec", out["next"])
+        self.assertIn("`/crav1-tighten-and-plan-ready-to-build contoso-orders`", out["next"])
+        self.assertEqual(out["reopened"][0]["slug"], "contoso-orders")
+
+    def test_uncommitted_files_are_counted_without_files(self):
+        out = self.finish_item(sync_edit(SPEC))
+        # spec.md and sweep-progress.md, found by git, not passed with --files.
+        self.assertIn("docs/specs/contoso-orders/spec.md", out["uncommitted_files"])
+        self.assertIn("docs/system/sweep-progress.md", out["uncommitted_files"])
+        self.assertTrue(out["uncommitted"].startswith("Uncommitted: 2 files"), out["uncommitted"])
+        self.assertIn("`/crav1-finalize-commit`", out["uncommitted"])
+        self.assertTrue(out["text"].rstrip().endswith(out["uncommitted"]))
+
+    def test_restamp_only_offers_the_restamp_card_and_run_next(self):
+        out = self.finish_item(sync_edit(SPEC), slug=False)  # found from the uncommitted spec.md
+        self.assertIn("restamp_card", out)
+        self.assertTrue(out["restamp_card"].startswith("Card: Restamp the walk on contoso-orders?"))
+        self.assertIn("**Restamp (Recommended)**", out["restamp_card"])
+        self.assertIn("Restamp the walk on contoso-orders:", out["next"])
+        self.assertIn("restamp-covered --root docs/specs/contoso-orders --yes`", out["next"])
+        self.assertNotIn("nothing needed now", out["next"])
+        code, left = sweep(self.root, "ending", "--leave-stamps")
+        self.assertEqual(left["next"], "Run next: nothing needed now.")
+        self.assertNotIn("restamp_card", left)
+        command = out["restamp"][0]["command"].split()
+        self.assertIn("restamp-covered", command)
+        code, stamped = run(WALK, "restamp-covered", "--root", str(self.folder), "--yes")
+        self.assertEqual(code, 0, stamped)
+        code, after = sweep(self.root, "ending")
+        self.assertEqual(after["next"], "Run next: nothing needed now.")
+        self.assertIn("/crav1-finalize-commit", after["uncommitted"])
+
+    def test_pending_items_still_come_first(self):
+        sweep(self.root, "add-item", "--kind", "branch", "--repo", "contoso-orders", "--ref", "feat/orders-zz", "--yes")
+        (self.folder / "spec.md").write_text(SPEC.replace("twice.", "twice or more."), encoding="utf-8")
+        sweep(self.root, "complete", "--id", self.ident, "--outcome", "spec", "--slug", "contoso-orders",
+              "--now", WHEN, "--yes")
+        code, out = sweep(self.root, "ending")
+        self.assertIn("1 item is still pending.", out["next"])
+        self.assertTrue(any(line.startswith("Walk on contoso-orders: Changed: Problem.") for line in out["walk"]),
+                        out["walk"])
+
+
 if __name__ == "__main__":
     unittest.main()

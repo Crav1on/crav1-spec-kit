@@ -29,7 +29,12 @@ Commands (JSON on stdout):
   pause --root <specs-repo> --yes
   finish --root <specs-repo> --yes
   resume --root <specs-repo> [--now <timestamp>]
-  ending --root <specs-repo> [--files <n>] [--now <timestamp>]
+  ending --root <specs-repo> [--files <n>] [--slug <slug[,slug]>] [--leave-stamps]
+      [--now <timestamp>]
+      (1.213.0: counts uncommitted docs/ files with git, runs the walk check
+      on each slice the sweep wrote, and returns the whole ending as text)
+  write-card --spec <spec.md> --line "<where>=<line>" [--line ...]
+      (1.213.0: prints the planned spec lines, then the write card)
   budget --root <specs-repo> [--now <timestamp>]
   read-line --head <sha> --push <n> --comment-time <token> --date <YYYY-MM-DD>
 
@@ -41,7 +46,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
+import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -557,12 +564,143 @@ def run_next(reason: str, label: str, cmd: str) -> str:
     return f"Run next:\n{reason}\n\n{label}\n`{cmd}`"
 
 
-def ending_lines(state: dict, files: int) -> dict:
+WALK_SCRIPT = Path(__file__).resolve().parents[2] / "crav1-tighten-and-plan-ready-to-build" / "scripts" / "walk_progress.py"
+# Where the sweep and add-to-spec write: specs, system, notes, sources, research.
+KIT_WRITE_DIRS = ("docs",)
+
+
+def uncommitted_kit_files(root) -> list[str] | None:
+    """Uncommitted files under docs/, where the kit writes (1.213.0).
+
+    Read-only `git status`. None when root is not a git checkout or git is missing.
+    """
+    if root is None:
+        return None
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(root), "status", "--porcelain", "--untracked-files=all", "--", *KIT_WRITE_DIRS],
+            capture_output=True, text=True, encoding="utf-8", timeout=30,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if proc.returncode != 0:
+        return None
+    paths = []
+    for line in proc.stdout.splitlines():
+        if len(line) < 4:
+            continue
+        path = line[3:].strip()
+        if " -> " in path:
+            path = path.split(" -> ", 1)[1]
+        paths.append(path.strip('"'))
+    return sorted(set(paths))
+
+
+def touched_slugs(state: dict, extra: list[str], paths: list[str]) -> list[str]:
+    """Slugs this sweep wrote: `complete --slug`, `ending --slug`, and uncommitted spec.md files."""
+    found: set[str] = set()
+    for item in state["items"]:
+        value = item.get("extra") or "-"
+        if item["status"] not in {"done", "collected"} or value == "-" or value.startswith("reason:"):
+            continue
+        found.update(part for part in value.split(",") if SLUG_RE.fullmatch(part))
+    found.update(part for part in extra if SLUG_RE.fullmatch(part))
+    for path in paths:
+        parts = path.split("/")
+        if len(parts) == 4 and parts[:2] == ["docs", "specs"] and parts[3] == "spec.md" and SLUG_RE.fullmatch(parts[2]):
+            found.add(parts[2])
+    return sorted(found)
+
+
+def walk_checks(root, slugs: list[str]) -> list[dict]:
+    """The walk check for each touched slice that has walk-progress.md (1.213.0).
+
+    Runs the tighten-and-plan walk's own read-only `resume`. A slice with no
+    walk, or a kit without that skill, is left out.
+    """
+    out = []
+    if root is None or not WALK_SCRIPT.is_file():
+        return out
+    for slug in slugs:
+        folder = root / "docs" / "specs" / slug
+        if not (folder / "walk-progress.md").is_file():
+            continue
+        try:
+            proc = subprocess.run(
+                [sys.executable, "-X", "utf8", str(WALK_SCRIPT), "resume", "--root", str(folder), "--no-playbook"],
+                capture_output=True, text=True, encoding="utf-8", timeout=120,
+                env=dict(os.environ, PYTHONUTF8="1", PYTHONDONTWRITEBYTECODE="1"),
+            )
+            payload = json.loads(proc.stdout)
+        except (OSError, subprocess.SubprocessError, ValueError):
+            continue
+        if not payload.get("ok") or not payload.get("reopen_line"):
+            continue
+        out.append({
+            "slug": slug,
+            "reopen_steps": list(payload.get("reopen_steps") or []),
+            "restamp_only": bool(payload.get("restamp_only")),
+            "reopen_line": payload["reopen_line"],
+            "changed": list(payload.get("changed_sections") or []),
+            "playbook": payload.get("playbook"),
+        })
+    return out
+
+
+def _interpreter() -> str:
+    return "python" if os.name == "nt" else "python3"
+
+
+def restamp_command(root, slug: str) -> str:
+    """The walk's own restamp call for one slice, as running-scripts.md picks the interpreter."""
+    try:
+        script = os.path.relpath(WALK_SCRIPT, root).replace(os.sep, "/")
+    except ValueError:
+        script = ""
+    if not script or script.startswith(".."):
+        script = "<skill crav1-tighten-and-plan-ready-to-build>/scripts/walk_progress.py"
+    return f"{_interpreter()} -X utf8 {script} restamp-covered --root docs/specs/{slug} --yes"
+
+
+def _and(parts: list[str]) -> str:
+    if len(parts) <= 1:
+        return "".join(parts)
+    return ", ".join(parts[:-1]) + " and " + parts[-1]
+
+
+def restamp_card(slugs: list[str]) -> str:
+    """The Restamp card (add-to-spec references/walk-restamp.md), asked before the ending."""
+    noun = "walk" if len(slugs) == 1 else "walks"
+    return "\n".join([
+        f"Card: Restamp the {noun} on {_and(slugs)}?",
+        "- **Restamp (Recommended)** (`restamp`): refresh the walk's spec stamps. Done and Result stay, "
+        "and no step reopens. Why: only Match, In the code, Trace or Synced at lines changed.",
+        "- **Leave the stamps** (`leave`): change nothing. The walk still does not reopen.",
+    ])
+
+
+def ending_text(out: dict) -> str:
+    """The whole ending in print order (1.213.0): Run next, walk lines, proposals, Waiting, Uncommitted."""
+    parts = [out["next"]]
+    extra = list(out.get("walk") or []) + list(out["proposals"]) + list(out["waiting"])
+    if out.get("uncommitted"):
+        extra.append(out["uncommitted"])
+    if extra:
+        parts.append("\n".join(extra))
+    return "\n\n".join(parts)
+
+
+def ending_lines(state: dict, files: int, walks: list[dict] | None = None, root=None,
+                 leave_stamps: bool = False) -> dict:
     pending = [item for item in state["items"] if item["status"] in {"pending", "current"}]
     flow = state["header"]["Flow"]
     scope = state["header"]["Scope"]
     scope_text = "" if scope == "all" else f" {scope}"
     command = f"/crav1-update-specs-from-changes-and-prs"
+    walks = sorted(walks or [], key=lambda row: row["slug"])
+    reopened = [walk for walk in walks if walk["reopen_steps"]]
+    restamp = [walk for walk in walks if walk["restamp_only"] and not walk["reopen_steps"]]
+    walk_said = False
     if pending:
         noun = "item is" if len(pending) == 1 else "items are"
         nxt = run_next(f"{len(pending)} {noun} still pending.", "Go on with the sweep:", f"{command} {flow}{scope_text}")
@@ -574,8 +712,32 @@ def ending_lines(state: dict, files: int) -> dict:
         noun = "spec change is" if len(state["proposals"]) == 1 else "spec changes are"
         word = "a proposal" if len(state["proposals"]) == 1 else "proposals"
         nxt = run_next(f"{len(state['proposals'])} {noun} still {word}.", "Review the proposals one by one:", f"{command} manual-flow{scope_text}")
+    elif reopened:
+        # 1.213.0: the sweep's spec edits reopened a walk. Name the steps and offer the resume.
+        reasons = []
+        for walk in reopened:
+            changed = f" (changed: {', '.join(walk['changed'])})" if walk.get("changed") else ""
+            reasons.append(f"{walk['slug']} reopens {_and(walk['reopen_steps'])}{changed}")
+        entries = []
+        for walk in reopened:
+            target = walk["playbook"] or walk["slug"]
+            entries.append(f"Resume the walk on {walk['slug']}:\n`/crav1-tighten-and-plan-ready-to-build {target}`")
+        nxt = (f"Run next:\nThe sweep's spec edits reopened the walk: {'; '.join(reasons)}.\n\n"
+               + "\n".join(entries))
+        walk_said = True
+    elif restamp and not leave_stamps:
+        # 1.213.0: only Match, In the code, Trace or Synced at changed. No step reopens; the stamps are behind.
+        slugs = [walk["slug"] for walk in restamp]
+        entries = [f"Restamp the walk on {slug}:\n`{restamp_command(root, slug)}`" for slug in slugs]
+        nxt = (f"Run next:\nOnly Match, In the code, Trace or Synced at lines changed on {_and(slugs)}. "
+               "No walk step reopens; the walk's stamps are behind.\n\n" + "\n".join(entries))
+        walk_said = True
     else:
         nxt = "Run next: nothing needed now."
+    walk_lines = []
+    if not walk_said:
+        for walk in reopened:
+            walk_lines.append(f"Walk on {walk['slug']}: {walk['reopen_line']}")
     waiting = [
         f"Waiting: {wait['repo']}, because {wait['reason']} ({wait['detail']})."
         for wait in sorted(state["waiting"], key=lambda row: (row["repo"].lower(), row["reason"]))
@@ -588,7 +750,15 @@ def ending_lines(state: dict, files: int) -> dict:
     for proposal in sorted(state["proposals"], key=lambda row: row["key"].lower()):
         where = "" if proposal["slug"] == "-" else f" on {proposal['slug']}"
         proposals.append(f"{proposal['key']}{where}: {proposal['text']}")
-    return {"next": nxt, "waiting": waiting, "uncommitted": uncommitted, "proposals": proposals}
+    out = {"next": nxt, "waiting": waiting, "uncommitted": uncommitted, "proposals": proposals}
+    if walks:
+        out["walk"] = walk_lines
+        out["reopened"] = [{"slug": walk["slug"], "steps": walk["reopen_steps"], "line": walk["reopen_line"]}
+                           for walk in reopened]
+        if restamp and not leave_stamps:
+            out["restamp"] = [{"slug": walk["slug"], "command": restamp_command(root, walk["slug"])} for walk in restamp]
+            out["restamp_card"] = restamp_card([walk["slug"] for walk in restamp])
+    return out
 
 
 def public_item(item: dict) -> dict:
@@ -1028,7 +1198,19 @@ def cmd_ending(args: argparse.Namespace) -> None:
     if args.files < 0:
         fail("files", "The file count is zero or more.")
     _path, _before, state = load_state(args.root, False)
-    emit({"ok": True, **ending_lines(state, args.files)}, 0)
+    # 1.213.0: count the kit-written files git still shows as uncommitted, and run
+    # the walk check for every slice this sweep wrote, so a reopened walk is named.
+    paths = uncommitted_kit_files(args.root)
+    files = args.files or 0
+    if paths is not None:
+        files = max(files, len(paths))
+    extra = [part.strip() for part in (args.slug or "").split(",") if part.strip()]
+    walks = walk_checks(args.root, touched_slugs(state, extra, paths or []))
+    out = ending_lines(state, files, walks, root=args.root, leave_stamps=args.leave_stamps)
+    payload = {"ok": True, **out, "text": ending_text(out)}
+    if paths is not None:
+        payload["uncommitted_files"] = paths
+    emit(payload, 0)
 
 
 def cmd_budget(args: argparse.Namespace) -> None:
@@ -1193,6 +1375,8 @@ def build() -> argparse.ArgumentParser:
     ending = sub.add_parser("ending")
     shared(ending)
     ending.add_argument("--files", type=int, default=0)
+    ending.add_argument("--slug")
+    ending.add_argument("--leave-stamps", action="store_true")
     ending.add_argument("--now")
     ending.set_defaults(func=cmd_ending)
 
