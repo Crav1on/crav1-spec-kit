@@ -8,6 +8,8 @@ from pathlib import Path
 
 from crav1_2.add_to_sot import add_to_sot, parse_invocation
 from crav1_2.link_to_spec import link_to_spec
+from crav1_2.ready_check import evaluate
+from crav1_2.ready_compare import compare
 from crav1_2.errors import EngineError
 from crav1_2.events import load_jsonl
 from crav1_2.lines import one_x_lines_unchanged, owned_mark_lines
@@ -29,7 +31,9 @@ WORDS = (
     "add-to-sot",
     "show-sot",
     "link-to-spec",
+    "ready-check",
 )
+READY_WORDS = ("compare-1x", "user")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -98,10 +102,33 @@ def _main(argv: list[str]) -> int:
     if command == "link-to-spec":
         _emit(link_to_spec(repo, args, _object_stdin("link-to-spec")), plain=plain)
         return 0
+    if command == "ready-check":
+        return _ready_check(args, repo, plain)
     status = {"session-open": "open", "session-park": "parked", "session-end": "ended"}[command]
     if len(args) != 1:
         raise EngineError(f"Refused: {command} takes a session id.")
     _emit(record_session(repo, args[0], status), plain=plain)
+    return 0
+
+
+def _ready_check(args: list[str], repo: Path, plain: bool) -> int:
+    """`ready-check <slug> [compare-1x] [user <name>]`. Read-only."""
+    words = list(args)
+    user = None
+    if "user" in words:
+        at = words.index("user")
+        if at + 1 >= len(words):
+            raise EngineError("Refused: user takes a name, as in `user person A`.")
+        user = words[at + 1]
+        del words[at:at + 2]
+    compare_1x = "compare-1x" in words
+    words = [word for word in words if word != "compare-1x"]
+    if len(words) != 1:
+        raise EngineError("Refused: ready-check takes one slug, then optional words: " + ", ".join(READY_WORDS) + ".")
+    if compare_1x:
+        _emit(compare(repo, words[0], user), plain=plain)
+    else:
+        _emit(evaluate(repo, words[0], user), plain=plain)
     return 0
 
 
