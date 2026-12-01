@@ -4,12 +4,12 @@ description: >-
   Use when the user asks where one open pull request stands. Lists every
   thread point as done, agreed, declined, open, or waiting, who owes the next
   step, dependencies, and a merge-readiness line. `since-last` shows only
-  changes. Saves the PR record in the specs repo notes.
+  changes. Names fix when threads wait on the author. Saves the PR record.
 license: MIT
 disable-model-invocation: true
 metadata:
   crav1-vendor: codex
-  crav1-version: 1.215.0
+  crav1-version: 1.216.0
 ---
 
 Read `../crav1-docs/reference/kit-rules.md` first.

@@ -6,7 +6,9 @@
 
 ## Purpose
 
-Read one named open pull request and report whether it can ship.
+Read one named open pull request and report whether it can ship. The word fix works the threads waiting on the author.
+
+1.216.0: [`/crav1-review-pr`](crav1-review-pr.md) fix` (or `fix <pr>`) is the author's side, and the case where the reviewer owes code they promised in a thread. `scripts/fix_review.py plan` reads the PR note and the open threads and prints one row per thread: fix, skip, pushback or decision, plus a one-line why. It stops for a yes. On yes each fix is its own commit, with a test when the comment asks for one, and the project's tests are run. Nothing is pushed without a yes. One reply per thread names the fixing commit. The exact text is shown, a typed edit such as "drop the second line" redrafts it, and it is posted only on a yes to the latest text, inside the existing thread. Someone else's comment is not edited. A decision goes to [`/crav1-add-to-spec`](crav1-add-to-spec.md) or is named as an open question and the code is left as it is. A pushback drafts a disagreement instead of a code change. The PR note gains `## Fix record`. Every write or post line names what changes, where it lands and who sees it. Catching the branch up says merge develop into the branch.
 
 1.214.0: [`/crav1-review-pr`](crav1-review-pr.md) <pr>` is the one command for re-checking a previously reviewed pull request after more work. It re-reviews on its own when the PR note already holds an earlier review, from the recorded SHA (`scripts/re_review.py`), plus the old files those commits touch, then a short pass for clashes. `full` forces a fresh full review. A note with no SHA, a SHA that is no longer reachable, or a touched area of half the pull request or more, falls back to a full review and says why. [`/crav1-pr-status`](crav1-pr-status.md) is the thread-only check. The re-review replies in the old review thread, or posts a new comment when that thread is closed, resolved, or missing, and does not edit the old comment. The PR note is the only file updated before a yes.
 
@@ -52,10 +54,11 @@ Exact words for bots and scripted runs (no `--flags`). A word in the invocation 
 | The comment as posted | `newest-comment` | several candidates: take the newest match by you |
 | The comment as posted | `skip-comment-record` | do not record; the review goes on |
 | A pull request already reviewed (1.214.0) | `full` | a fresh full review, even when the PR note has a reviewed SHA. With no word, an earlier review in the PR note is a re-review |
+| Threads waiting on you (1.216.0) | `fix` | the author's side, and a reviewer who promised code. One row per thread (fix, skip, pushback or decision), then a yes before any commit or reply |
 
 ## Runs when
 
-This turn names an open pull request. Called by the user.
+This turn names an open pull request, or asks to fix its review threads. Called by the user.
 
 ## Prompts
 
@@ -69,13 +72,13 @@ Reads one named open pull request, its diff, the spec, the body, and the require
 
 ## Writes
 
-In short: The PR note in `docs/notes/` with its PR record (findings, follow-ups, questions) and the comment as drafted and as posted.
+In short: The PR note in `docs/notes/` with its PR record (findings, follow-ups, questions) and the comment as drafted and as posted. The word fix also writes the fix record, and after a yes commits on the pull request branch and posts replies in the existing threads.
 
-Writes the PR note in `docs/notes/YYYY-MM/` with its `## PR record` (a Point per finding, follow-up and question, and the `- Reviewed:` SHA) and regenerates the notes indexes, updating the same note on a re-review, with the comment as drafted and as posted in its history. After the user's yes, posts a reply in the old review thread, or a new comment when that thread is closed or missing, and the matching vote. It does not edit the old comment.
+Writes the PR note in `docs/notes/YYYY-MM/` with its `## PR record` (a Point per finding, follow-up and question, and the `- Reviewed:` SHA) and regenerates the notes indexes, updating the same note on a re-review, with the comment as drafted and as posted in its history. After the user's yes, posts a reply in the old review thread, or a new comment when that thread is closed or missing, and the matching vote. It does not edit the old comment. The word fix, after a yes, writes `## Fix record` on the same note, commits one change per fix thread on the pull request branch, and posts one reply inside each existing thread.
 
 ## Does not
 
-Leaves code, the spec, the plan, and the merge alone. Never resolves a thread without a yes.
+A review leaves code, the spec, the plan, and the merge alone. The word fix commits on the pull request branch after a yes and does not push without a yes. It never resolves a thread without a yes, and it never edits someone else's comment.
 
 Limits and exceptions: spark, specify, verify, [`/crav1-open-pr`](crav1-open-pr.md), and [`/crav1-merge-pr`](crav1-merge-pr.md) do not run it. An outside pull request names [`/crav1-refresh-system-notes`](crav1-refresh-system-notes.md) after merge and does not run it.
 

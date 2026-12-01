@@ -10,6 +10,8 @@ writes: Writes the PR note's `## PR record` (a Point per point, Order, your Read
 leaves alone: Leaves code, specs, plans, tasks and work items alone. Never posts a reply, votes, approves, merges, or changes a thread without its own yes. Leaves a `Read: sweep` line alone.
 limits: Signed out, the one prompt is the signed-out question and the offers are listed as text for the next run. Headless and bot runs ask nothing and list the offers as text.
 flow:
+- when threads wait on the author, or the reviewer promised code in a thread, the first Run next names `$crav1-review-pr fix` and does not run it.
+- `crav1-review-pr` `scripts/fix_review.py suggest` prints the line.
 - a bare number is resolved from the kit's records before this checkout's remote (`pr_common.py resolve`), and only the resolved host's CLI is named.
 - The ending is Run next, the label above the command; nothing needed is `Run next: nothing needed now.`, never a `Next:` line.
 - `Order` lines come from the ready check's merge list and `build-progress/`, questions from the spec's open questions; with neither it says so plainly.
@@ -45,4 +47,4 @@ runs by itself: Calls no other skill. Names `$crav1-add-to-spec pr<n> candidates
 you run next: $crav1-merge-pr; $crav1-add-to-spec; $crav1-ado-sync; $crav1-review-pr
 first: `$crav1-pr-status pr<n> Where does this pull request stand, and what do I owe?`
 walkthrough: from-pr-status.md
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.215.0/docs/reference/skills/crav1-pr-status.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.216.0/docs/reference/skills/crav1-pr-status.md

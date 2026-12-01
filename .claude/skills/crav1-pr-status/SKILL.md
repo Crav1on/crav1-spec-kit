@@ -4,7 +4,7 @@ description: >-
   Use when the user asks where one open pull request stands. Lists every
   thread point as done, agreed, declined, open, or waiting, who owes the next
   step, dependencies, and a merge-readiness line. `since-last` shows only
-  changes. Saves the PR record in the specs repo notes.
+  changes. Names fix when threads wait on the author. Saves the PR record.
 disable-model-invocation: true
 icon: list-checks
 color: orange
