@@ -65,7 +65,7 @@ A build walk's claim is an `In progress:` line in `docs/specs/<slug>/claims.md` 
 
 ## The source branch after a merge
 
-`<interpreter> -X utf8 scripts/pr_common.py branch-check --source <head> --pr <n>` says whether `/crav1-merge-pr` deletes the source branch with the merge (1.217.0). It reads the open pull requests whose base is that branch: `gh pr list --base <head> --state open` on GitHub, `az repos pr list --target-branch refs/heads/<head> --status active` on Azure DevOps. None: `delete`, and the merge is `gh pr merge <n> --merge --delete-branch`, or the Azure DevOps complete call with `--delete-source-branch true`. The branch is kept, and the ending says why in plain words, when another open pull request uses it as its base (a stacked base, for example `feature/some-feature` under another open pull request in the contoso repo), when it is a base branch (main, master, develop, `release/*`, a `--protect` branch), with `keep-branch`, or when the list could not be read. The merge itself stays a merge commit, never squash or rebase. The script deletes nothing itself.
+`<interpreter> -X utf8 scripts/pr_common.py branch-check --source <head> --pr <n>` says whether `/crav1-merge-pr` deletes the source branch with the merge (1.217.0): `--delete-branch` on GitHub, `--delete-source-branch true` on Azure DevOps. It keeps the branch, and says why, when another open pull request uses it as its base, when it is a base branch, with `keep-branch`, or when the open pull requests could not be read. It deletes nothing itself.
 
 ## Risks and before-merge notes
 

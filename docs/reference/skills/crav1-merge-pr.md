@@ -8,7 +8,7 @@
 
 Merge one named pull request with a merge commit.
 
-1.217.0: after the merge the source branch is deleted: `gh pr merge --merge --delete-branch` on GitHub, `--delete-source-branch true` on the Azure DevOps complete call (`--squash false` stays). `scripts/pr_common.py branch-check` runs first. It keeps the branch, and the ending says why in plain words, when another open pull request uses it as its base (a stacked base), when it is a base branch (main, master, develop, `release/*`, the `Merges into` branch), with `keep-branch`, or when the open pull requests could not be read. The ending always has one `Branch:` line: which branch was deleted, or why it was kept. Claims prune and the merged-since-sync check take `--merged <branch>=<merge commit>` so a deleted branch still counts. Still a merge commit, never squash or rebase; a branch that is behind gets merge develop into the branch, never a rebase.
+1.217.0: the merge deletes the source branch: `gh pr merge --merge --delete-branch`, or `--delete-source-branch true` on the Azure DevOps complete call. `scripts/pr_common.py branch-check` keeps it when another open pull request uses it as its base, a base branch, `keep-branch`, or an unread list. The ending has one `Branch:` line: deleted, or kept and why.
 
 1.208.0: advice to merge the base in settles pristine kit copies with `kit_merge.py settle` and commits that merge with `kit_merge.py commit` (`git commit --no-edit --cleanup=strip`), as [`/crav1-finalize-commit`](crav1-finalize-commit.md) `references/pull.md` says.
 

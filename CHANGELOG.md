@@ -2,6 +2,19 @@
 
 Notable changes to **CRAV1 Spec Kit** (`crav1`). Version matches `plugins/crav1/.cursor-plugin/plugin.json`.
 
+## 1.217.0 (2026-12-01)
+
+`/crav1-merge-pr` deletes the source branch after it merges a pull request, unless another open pull request uses that branch as its base.
+
+- **Still a merge commit.** The merge is a regular merge commit, never squash and never rebase. A branch that is behind still gets the same advice: merge develop into the branch (or the base into the branch), never a rebase.
+- **Then the branch goes.** On GitHub the merge is `gh pr merge --merge --delete-branch`. On Azure DevOps the complete call is `az repos pr update ... --status completed --squash false --delete-source-branch true`. The old rule, no branch delete unless you asked, is gone.
+- **A stacked base stays.** Before the merge, `scripts/pr_common.py branch-check` reads the open pull requests whose base is the source branch. When one exists, for example `feature/some-feature` is the base of another open pull request in the contoso repo, the branch is kept: no `--delete-branch` on GitHub, `--delete-source-branch false` on Azure DevOps. A base branch (main, master, develop, `release/*`, the `Merges into` branch) is kept too, and so is a branch when you say `keep-branch` or when the open pull requests could not be read.
+- **The ending says what happened.** The run ends with one `Branch:` line: which branch was deleted, or why it was kept, for example `Branch: kept feature/some-feature, because PR 12 (feature/next-step) is still open and uses it as its base.` When the host did not delete a branch it should have, the line says so and gives the command to delete it by hand.
+- **The build walk.** Its merge card says the merge also deletes the branch, and its ending repeats the `Branch:` line. `/crav1-open-pr` and `/crav1-review-pr` still never merge.
+- **A deleted branch still counts as merged.** The claims prune and the merged-since-sync check after the merge take `--merged <branch>=<merge commit>`, so a claim on the deleted branch still clears and the take-in card still shows.
+
+Tests: `scripts/tests/test_kit_1217.py`.
+
 ## 1.216.0 (2026-12-01)
 
 `/crav1-review-pr fix` works the review threads that are waiting on the author, and a thread where the reviewer promised code.
