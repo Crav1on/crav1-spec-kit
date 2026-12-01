@@ -38,3 +38,5 @@ gh pr checks <n-or-url>
 # GitHub (Source branch)
 
 1.217.0. On GitHub the branch check reads `gh pr list --base <source> --state open`: the open pull requests whose base is the source branch. None: the merge is `gh pr merge <n-or-url> --merge --delete-branch`, which deletes the branch on GitHub and the local branch. One or more: the merge is `gh pr merge <n-or-url> --merge`, and the branch stays. A repository setting that deletes head branches on its own is the host's choice, not the kit's; the ending says what is really there.
+
+`gh pr merge --delete-branch` can merge and then fail on the branch step, for example when the local branch cannot be switched away from. When it exits non-zero, read `gh pr view <n-or-url> --json state,mergeCommit` before you call it a failed merge. `MERGED` with a merge commit means the merge went through: go on to after-merge, and let the `Branch:` line say what happened to the branch. Do not run the merge again.

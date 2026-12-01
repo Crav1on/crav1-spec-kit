@@ -227,6 +227,8 @@ class MergeSkillText(unittest.TestCase):
         self.assertIn("merge develop into the branch", source)
         github = read("crav1-merge-pr/references/github.md")
         self.assertIn("gh pr list --base <source> --state open", github)
+        self.assertIn("read `gh pr view <n-or-url> --json state,mergeCommit` before you call it a failed merge",
+                      github)
 
     def test_azure_complete_carries_the_flag(self):
         az = read("crav1-merge-pr/references/azure-devops.md")
