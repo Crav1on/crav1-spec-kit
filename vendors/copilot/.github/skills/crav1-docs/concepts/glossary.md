@@ -262,4 +262,4 @@ Where a word is a folder or a file, [Data layout](data-layout.md) has the detail
 
 **Guild, guild bot.** A team of agents that routes kit work by lane, with a process orchestrator or guild lead that pauses a lane and hands questions to the researcher. See [guild routing](../guild-routing.md).
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.216.0/docs/concepts/glossary.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.217.0/docs/concepts/glossary.md

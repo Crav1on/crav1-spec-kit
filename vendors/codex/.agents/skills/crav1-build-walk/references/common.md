@@ -59,7 +59,7 @@ Show each option by its plain label only (1.198.0). The word in backticks (`yes`
 The card that merges names the pull request number:
 
 Card: Merge PR 71 into develop?
-- **Merge PR 71 (Recommended)** (`yes`): merge PR 71 now, then the walk opens the merge step. Why: its checks are green and the record says ready.
+- **Merge PR 71 (Recommended)** (`yes`): merge PR 71 now with a merge commit and delete its branch, then the walk opens the merge step. Why: its checks are green and the record says ready.
 - **Not yet** (`stop`): leave PR 71 open, commit and push the walk's specs files, and pause the walk.
 
 `Not yet` covers the specs-repo settle in [sync.md](sync.md) (1.198.0): no second card for that push.
@@ -67,6 +67,8 @@ Card: Merge PR 71 into develop?
 The card names a deploy or pipeline side effect only when `pipeline_trigger.py check --repo <code checkout> --branch <base> --path <changed file>` in `crav1-merge-pr` finds a pipeline file whose trigger covers the base (and the changed paths, when the file lists paths), and then only as `develop has a trigger in azure-pipelines.yml`, never that a deploy starts (1.199.0). No trigger found: say nothing about a deploy.
 
 That `yes` is the explicit ask `$crav1-merge-pr` requires. The walk opens `../crav1-merge-pr/SKILL.md` only after it.
+
+The branch part of the card follows that skill's branch check (1.217.0). When it says `keep`, the option says so instead, for example `merge PR 71 now with a merge commit and keep feature/some-feature, because PR 72 (feature/next-step) is still open and uses it as its base`. The walk's ending repeats the merge step's `Branch:` line: which branch was deleted, or why it was kept.
 
 Never rebase. A branch that is behind is fixed by merging the base into it, after `yes`.
 

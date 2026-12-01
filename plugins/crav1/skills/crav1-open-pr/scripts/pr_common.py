@@ -39,6 +39,17 @@ Subcommands, each printing one JSON object:
           that names `PR <n>` without a URL takes its host from a
           `Code repo:` line or the only docs/system/repos.md row; with no
           host it is `ask`, never the remote.
+  branch-check --source <head> [--pr <n>] [--host github|azure]
+          [--protect <branch>]... [--keep] [--remote <name>] [--repo <dir>]
+          [--from-json <file>]
+          Delete or keep the source branch after a merge (1.217.0). It reads
+          the open pull requests whose base is that branch. Any one: keep
+          it (stacked base). A base branch (main, master, develop,
+          release/*, a --protect branch), keep-branch, or a list that could
+          not be read: keep it. Otherwise delete it. `flag` is the merge
+          flag (`--delete-branch` on GitHub, `--delete-source-branch true`
+          or `false` on Azure DevOps); `show` and `ending` are the plain
+          lines. It deletes nothing itself.
 
 The interpreter is crav1-docs/reference/running-scripts.md. The canonical
 copy lives in skill crav1-open-pr; the other three skills ship a thin copy
@@ -207,6 +218,113 @@ def cmd_find(args) -> int:
     if code != 0:
         return emit({"status": "cli-failed", "host": host, "line": (err or out).strip()[:300]}, 1)
     return emit(summarize_find(json.loads(out or "[]"), args.branch, args.base))
+
+
+# 1.217.0: the source branch after a merge. Deleted, except a branch another
+# open pull request uses as its base, a base branch, or one the user keeps.
+BASE_BRANCHES = ("main", "master", "develop")
+DELETE_FLAG = {"github": "--delete-branch", "azure": "--delete-source-branch true"}
+KEEP_FLAG = {"github": "", "azure": "--delete-source-branch false"}
+
+
+def is_base_branch(branch: str, protect: list[str] | None = None) -> bool:
+    name = (branch or "").removeprefix("refs/heads/")
+    return name in BASE_BRANCHES or name.startswith("release/") or name in set(protect or [])
+
+
+def stacked_on(items: list[dict], source: str, merging: int | None = None) -> list[dict]:
+    """Open pull requests whose base (target) branch is the source branch."""
+    rows = []
+    for it in items:
+        status = (it.get("state") or it.get("status") or "open").lower()
+        if status not in ("open", "active"):
+            continue
+        target = it.get("baseRefName") or (it.get("targetRefName") or "").removeprefix("refs/heads/")
+        number = it.get("number") or it.get("pullRequestId")
+        if target != source or (merging is not None and number == merging):
+            continue
+        head = it.get("headRefName") or (it.get("sourceRefName") or "").removeprefix("refs/heads/")
+        rows.append({"number": number, "url": it.get("url") or "", "head": head})
+    return rows
+
+
+def plan_source_branch(source: str, host: str, items: list[dict] | None, merging: int | None = None,
+                       protect: list[str] | None = None, keep: bool = False, why: str = "",
+                       remote: str = "origin") -> dict:
+    """Delete or keep the source branch after the merge, with the plain lines to say.
+
+    `items` is the list of open pull requests read from the host; None means
+    it could not be read, and then the branch is kept.
+    """
+    source = (source or "").removeprefix("refs/heads/")
+    stacked: list[dict] = []
+    if keep:
+        reason = "asked"
+        because = "you asked to keep it"
+    elif is_base_branch(source, protect):
+        reason = "base-branch"
+        because = "it is a base branch, not a work branch"
+    elif items is None:
+        reason = "not-checked"
+        because = ("the open pull requests could not be read, so it is not known whether one uses it as its base"
+                   + (f" ({why})" if why else ""))
+    else:
+        stacked = stacked_on(items, source, merging)
+        if stacked:
+            reason = "stacked-base"
+            names = [f"PR {s['number']}" + (f" ({s['head']})" if s["head"] else "") for s in stacked]
+            if len(names) == 1:
+                because = f"{names[0]} is still open and uses it as its base"
+            else:
+                listed = ", ".join(names[:-1]) + " and " + names[-1]
+                because = f"{listed} are still open and use it as their base"
+        else:
+            reason = "none"
+            because = ""
+    action = "keep" if reason != "none" else "delete"
+    flags = DELETE_FLAG if action == "delete" else KEEP_FLAG
+    out = {"status": "ok", "host": host, "source": source, "action": action, "reason": reason,
+           "stacked": stacked, "flag": flags.get(host, "")}
+    if action == "delete":
+        out["show"] = f"Branch: delete {source} after the merge."
+        out["ending"] = f"Branch: deleted {source} after the merge."
+        out["ending_if_still_there"] = (f"Branch: {source} is still on {remote}; the host did not delete it. "
+                                        f"Delete it by hand: git push {remote} --delete {source}")
+    else:
+        out["show"] = f"Branch: keep {source}, because {because}."
+        out["ending"] = f"Branch: kept {source}, because {because}."
+        if reason == "stacked-base":
+            which = ("that pull request merges or moves" if len(stacked) == 1
+                     else "those pull requests merge or move")
+            out["ending"] += f" Delete it after {which} to another base."
+    return out
+
+
+def cmd_source_branch(args) -> int:
+    host = args.host
+    if not host:
+        host = host_of(_remote_url(args.repo))["host"]
+    if host not in ("github", "azure") and not args.from_json:
+        out = plan_source_branch(args.source, host, None, args.pr, args.protect, args.keep,
+                                 "the remote is neither GitHub nor Azure DevOps", args.remote)
+        return emit(out)
+    items, why = None, ""
+    if args.from_json:
+        raw = json.loads(Path(args.from_json).read_text(encoding="utf-8"))
+        items = raw.get("value", raw) if isinstance(raw, dict) else raw
+    elif not args.keep and not is_base_branch(args.source, args.protect):
+        if host == "github":
+            cmd = ["gh", "pr", "list", "--base", args.source, "--state", "open",
+                   "--json", "number,url,headRefName,baseRefName"]
+        else:
+            cmd = ["az", "repos", "pr", "list", "--target-branch", f"refs/heads/{args.source}",
+                   "--status", "active", "--output", "json"]
+        code, out, err = _run(cmd, cwd=args.repo)
+        if code == 0:
+            items = json.loads(out or "[]")
+        else:
+            why = _first_line(err or out) or f"{cmd[0]} failed"
+    return emit(plan_source_branch(args.source, host, items, args.pr, args.protect, args.keep, why, args.remote))
 
 
 def _state_of(raw: str | None) -> str:
@@ -1188,6 +1306,16 @@ def main(argv: list[str] | None = None) -> int:
                    help="this checkout's host already showed a pull request with that number")
     r.add_argument("--no-host-check", action="store_true",
                    help="do not check the code repos' hosts when this checkout holds no code (1.197.0)")
+    bc = sub.add_parser("branch-check", help="delete or keep the source branch after the merge (1.217.0)")
+    bc.add_argument("--source", required=True, help="the pull request's source (head) branch")
+    bc.add_argument("--pr", type=int, help="the pull request being merged")
+    bc.add_argument("--host", choices=["github", "azure"], help="default: from this checkout's remote")
+    bc.add_argument("--protect", action="append", default=[],
+                    help="a base branch to keep, such as the repo's Merges into branch; repeatable")
+    bc.add_argument("--keep", action="store_true", help="the user said keep-branch")
+    bc.add_argument("--remote", default="origin")
+    bc.add_argument("--repo")
+    bc.add_argument("--from-json", help="the open pull requests, as gh or az printed them")
     cd = sub.add_parser("candidates", help="spec and decision candidates in a PR note's record (1.193.0)")
     cd.add_argument("--note", required=True)
     cd.add_argument("--pick", help="numbers in record order, e.g. 1,3")
@@ -1198,7 +1326,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "host":
         return emit(host_of(args.remote_url))
     return {"find": cmd_find, "checks": cmd_checks, "claim": cmd_claim, "behind": cmd_behind, "fit": cmd_fit, "resolve": cmd_resolve,
-            "candidates": cmd_candidates, "risks": cmd_risks}[args.cmd](args)
+            "candidates": cmd_candidates, "risks": cmd_risks, "branch-check": cmd_source_branch}[args.cmd](args)
 
 
 if __name__ == "__main__":

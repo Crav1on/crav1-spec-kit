@@ -34,3 +34,7 @@ gh pr checks <n-or-url>
 ```
 
 `state` must be `OPEN`.
+
+# GitHub (Source branch)
+
+1.217.0. On GitHub the branch check reads `gh pr list --base <source> --state open`: the open pull requests whose base is the source branch. None: the merge is `gh pr merge <n-or-url> --merge --delete-branch`, which deletes the branch on GitHub and the local branch. One or more: the merge is `gh pr merge <n-or-url> --merge`, and the branch stays. A repository setting that deletes head branches on its own is the host's choice, not the kit's; the ending says what is really there.

@@ -79,6 +79,27 @@ def prefer_ref(repo: str, name: str) -> str:
     return ""
 
 
+def parse_merged(values: list[str] | None) -> dict:
+    """`<branch>=<merge sha>` pairs from --merged (1.217.0)."""
+    out = {}
+    for value in values or []:
+        branch, _, sha = (value or "").partition("=")
+        if branch.strip() and sha.strip():
+            out[branch.strip()] = sha.strip()
+    return out
+
+
+def merged_tip(repo: str, name: str, merged: dict | None = None) -> str:
+    """The branch ref, as prefer_ref finds it. When the merge deleted the branch
+    (1.217.0) and `merged` names its merge commit, the tip is that commit's second
+    parent: the source branch as it was merged. "" when neither is there."""
+    ref = prefer_ref(repo, name)
+    if ref or not merged or name not in merged:
+        return ref
+    cand = f"{merged[name]}^2"
+    return cand if ref_ok(repo, cand) else ""
+
+
 def is_ancestor(repo: str, older: str, newer: str) -> bool:
     try:
         done = subprocess.run(["git", "-C", repo, "merge-base", "--is-ancestor", older, newer],

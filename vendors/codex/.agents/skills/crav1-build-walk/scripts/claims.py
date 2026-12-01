@@ -23,7 +23,9 @@ is ticked in tasks.md, or the branch tip is merged into origin/<base> (the
 shared start_check.py rule in crav1-add-to-spec). It prints one summary line,
 `Cleared 2 finished claims: T5 (PR 71), T8 (ticked).` Unfinished claims,
 yours or anyone's, are never touched; an unfinished claim keeps its age
-warning, a finished one never gets one.
+warning, a finished one never gets one. When the merge deleted the branch
+(1.217.0), `--merged <branch>=<merge sha>` lets the merge commit's second
+parent stand in for the gone tip.
 
 Usage: claims.py <add|clear|list|preserve|prune|stamp-strip> [options]
 The interpreter is crav1-docs/reference/running-scripts.md. The kit wrapper
@@ -790,8 +792,11 @@ def _start_check():
 
 
 def prune(root: Path, code_repo: str | None = None, base: str = "develop", no_fetch: bool = False,
-          dry_run: bool = False) -> dict:
-    """Clear finished claims, no card (1.196.0). Unfinished claims are never touched."""
+          dry_run: bool = False, merged: dict | None = None) -> dict:
+    """Clear finished claims, no card (1.196.0). Unfinished claims are never touched.
+
+    `merged` maps a branch the merge deleted to its merge commit (1.217.0), so
+    a claim on that branch still clears once the branch is gone."""
     loaded = load_claims(root)
     ticked = ticked_ids(root)
     sc = _start_check() if code_repo else None
@@ -803,7 +808,7 @@ def prune(root: Path, code_repo: str | None = None, base: str = "develop", no_fe
         if finished_by_tick(claim, ticked):
             why = "ticked"
         elif sc and base_ref:
-            tip = sc.prefer_ref(code_repo, claim["branch"])
+            tip = sc.merged_tip(code_repo, claim["branch"], merged)
             hit = sc.tip_merged(code_repo, tip, base_ref) if tip else None
             if not hit and tip and sc.is_ancestor(code_repo, tip, base_ref):
                 hit = {"pr": None}
@@ -826,7 +831,8 @@ def prune(root: Path, code_repo: str | None = None, base: str = "develop", no_fe
 
 
 def cmd_prune(args: argparse.Namespace) -> int:
-    return emit(prune(Path(args.root), args.code_repo, args.base, args.no_fetch, args.dry_run))
+    merged = _start_check().parse_merged(args.merged) if args.merged else None
+    return emit(prune(Path(args.root), args.code_repo, args.base, args.no_fetch, args.dry_run, merged))
 
 
 def cmd_stamp_strip(args: argparse.Namespace) -> int:
@@ -888,6 +894,8 @@ def main(argv: list[str] | None = None) -> int:
     prune_p.add_argument("--base", default="develop", help="the branch work merges into; origin/<base> first")
     prune_p.add_argument("--no-fetch", action="store_true")
     prune_p.add_argument("--dry-run", action="store_true", help="report only, write nothing")
+    prune_p.add_argument("--merged", action="append", default=[],
+                         help="<branch>=<merge sha> for a branch the merge deleted (1.217.0); repeatable")
     prune_p.set_defaults(func=cmd_prune)
 
     strip_p = sub.add_parser("stamp-strip")
