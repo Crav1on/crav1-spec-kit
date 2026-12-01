@@ -50,13 +50,21 @@ Notes and `Synced at` do not each wait for a yes.
 
 `Synced at` stays the branch stamp.
 
+## Each spec write (manual flow)
+
+the run prints the exact lines it plans to write for an item before it asks: the `## In the code` quote, the Match `Branch:` line, the `Synced at` line and the `## Trace` line, each under the heading it goes to. The card never comes without those lines in the same reply; the script that builds it refuses when there are none. Notes only writes no spec line and no `Synced at`.
+
 ## After
 
-Then Run next, never a `Next:` line.
+A short summary of the run may follow it, never a long one above it. Never a `Next:` line.
 
-When items are still pending, `Next` is this same command, because the queue is not finished. When a conflict or an open question was written onto a spec, `Next` is `$crav1-resolve-open-questions` for those slugs. When the only leftover is proposals, `Next` is `$crav1-update-specs-from-changes-and-prs manual-flow`, because those spec changes are not written yet. Otherwise `Next` is `nothing needed now`.
+When a conflict or an open question was written onto a spec, Run next is `$crav1-resolve-open-questions` for those slugs. When the only leftover is proposals, Run next is `$crav1-update-specs-from-changes-and-prs manual-flow`, because those spec changes are not written yet. Otherwise it is `nothing needed now`.
 
-A repo that was skipped is a `Waiting` line. When files changed: `Uncommitted: 2 files; commit with $crav1-finalize-commit when ready.` This command does not commit, and it does not run the next step.
+**The walk check.** When a slice the sweep wrote has a tighten-and-plan walk (`walk-progress.md`), the ending checks it. A change that reopened walk steps is Run next: it names the steps and gives `$crav1-tighten-and-plan-ready-to-build <slug>` to resume. A pure code sync changes only `## Match`, `## In the code`, `## Trace` and `Synced at`, and reopens nothing; the Restamp card is asked before the ending, and if the stamps were not refreshed the restamp is Run next.
+
+A repo that was skipped is a `Waiting` line. When files under `docs/` are left uncommitted, the script finds them with `git status` and says so: `Uncommitted: 2 files; commit with $crav1-finalize-commit when ready.` This command does not commit, and it does not run the next step.
+
+A repo with no open pull requests is recorded with `note-fetch --open -`.
 
 Reference page: [update specs from changes and pull requests](reference/skills/crav1-update-specs-from-changes-and-prs.md)
 

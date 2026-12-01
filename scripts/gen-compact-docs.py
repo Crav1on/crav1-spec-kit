@@ -63,9 +63,13 @@ DROP_FILES = ("reference/skills.yaml", "reference/marks.yaml")
 # Research measured about 412k tokens a copy and estimated about 130k if
 # walkthroughs shrank to 30%. The behavior sentences are the facts, so they
 # stay. This gate is the measured compact size plus a little room.
-# 1.216.0: 253k. The fix word adds a walkthrough section, glossary rows,
-# a skill page and a changelog section on top of the 1.212.0 252k gate.
-TOKEN_BUDGET = 253_000
+# 1.212.0: 252k. 1.211.0 left 135 tokens of room; the nine 1.212.0 fixes
+# add about 0.9k of walkthrough, glossary and reference lines after trimming.
+# 1.215.0: 253k. 1.214.0 still fit in 252k. Keeping that re-review and the
+# sweep fixes measures 252,216, so the gate moves to 253k.
+# 1.216.0: 254k. The 1.215.0 sweep and the fix word together measure
+# 253,534, past the 253k gate, so the gate moves to 254k.
+TOKEN_BUDGET = 254_000
 TOKEN_RATIO = 0.60
 
 TOKEN = re.compile(r"\w+|[^\w\s]", re.UNICODE)

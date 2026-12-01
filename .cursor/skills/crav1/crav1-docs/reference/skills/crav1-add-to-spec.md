@@ -28,7 +28,7 @@ flow:
 - It does not say `table above`.
 - Collapsing those questions onto one card prints the same table.
 - The card is not asked without the table.
-- when the spec just written has `walk-progress.md` and `resume` says `restamp_only`, the change is only `## Match`, `## In the code`, a `Synced at` line, or an already-answered question.
+- when the spec just written has `walk-progress.md` and `resume` says `restamp_only`, the change is only `## Match`, `## In the code`, `## Trace`, a `Synced at` line, or an already-answered question.
 - One card offers Restamp (Recommended) or Leave the stamps.
 - Restamp runs `walk_progress.py restamp-covered --root <spec-folder> --yes`.
 - The rule is `references/walk-restamp.md`.

@@ -155,6 +155,8 @@ flow:
 - The `walk_progress.py fix-loop` subcommand is unchanged, except a successful preview (no `--yes`) now exits 0.
 - A not-ready ending starts with `Run next:` for the first real next step, with a plain reason such as `The plan was reopened for review, so T5, T9 and T43 wait until /crav1-tighten-plan finishes.`
 - `claims.py preserve --approved <T#>` keeps an approved edit.
+- `## Trace` and a `## Synced at` section join `## Match` and `## In the code` in the restamp-only set.
+- A pure code sync (the In the code quote, a Match `Branch:` line, `Synced at`, a Trace line) sets `restamp_only` and reopens no step.
 called_by: Called by the user.
 runs by itself: Opens each locked skill's file from this skill's folder and follows it, including `/crav1-resolve-open-questions` `references/apply.md` on yes when a playbook is applied. The ready check does not open `/crav1-tasks-ready-to-build`. It runs `readiness --write-map`. It does not start those skills as slash commands. It does not run Build.
 you run next: /crav1-build-walk; /crav1-build-tasks
