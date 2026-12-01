@@ -2,7 +2,7 @@
 
 Notable changes to **CRAV1 Spec Kit** (`crav1`). Version matches `plugins/crav1/.cursor-plugin/plugin.json`.
 
-## 1.213.0 (2026-11-30)
+## 1.215.0 (2026-11-30)
 
 Six fixes to `/crav1-update-specs-from-changes-and-prs` (the sweep) and its walk check, from a manual-flow sweep. Behaviour fixes only; no new skill.
 
@@ -13,7 +13,19 @@ Six fixes to `/crav1-update-specs-from-changes-and-prs` (the sweep) and its walk
 - **Ending order.** A long summary came before the script's Run next block. `run-ending.md` now says it plainly under **A script's ending comes first**: the script's lines first, as-is, then at most a short summary. The sweep's skill, rules and walkthrough say the same.
 - **No `--help` calls.** The sweep's `common.md` lists every `sweep_progress.py` subcommand with its arguments, so nothing needs `--help` first.
 
-Tests: `scripts/tests/test_kit_1213.py`.
+Tests: `scripts/tests/test_kit_1215.py`.
+
+## 1.214.0 (2026-12-01)
+
+`/crav1-review-pr` re-checks a pull request that was already reviewed, from the commit that review recorded.
+
+- **One command.** Plain `/crav1-review-pr <pr>` is a re-review when the PR note already holds an earlier review. No extra word. The word `full` forces a fresh full review of the whole pull request. `/crav1-pr-status` stays the thread-only check.
+- **Where it starts.** The PR note records the exact commit as `- Reviewed: <full sha> | <date> | <what was covered>`. The next run starts there. A note with no full SHA falls back to a full review.
+- **What it reads.** The new commits since that SHA, in full, plus the old files they touch. `scripts/re_review.py` searches the checkout for the changed names (callers, tests, config). It then takes a short look over the whole pull request for clashes: duplicated logic, contradicting settings, tests that no longer cover. A merge of the target branch, or of `develop`, into the pull request branch is left out.
+- **When it widens.** The run falls back to a full review, and says why, when the old SHA is no longer reachable or the touched area is about half the pull request or more. The note says what was covered: `re-reviewed from <old sha> to <new sha>, plus N touched old files`.
+- **The comment.** The old review comment is never edited. The reply starts with `Re-review at <sha>`, in the old review's thread: earlier points done or still open, then the new findings. A closed, resolved, or missing thread gets a new comment that links the old one. A new finding on a line gets its own thread on that line. The exact text is shown first and posted only on a yes, on Azure DevOps and on GitHub. Only the PR note on disk is updated before that yes. Every write or post line names where it lands and who sees it.
+
+Tests: `scripts/tests/test_kit_1214.py`.
 
 ## 1.212.0 (2026-11-29)
 
@@ -173,16 +185,5 @@ A vendor table, with no change to a Cursor and Claude Code update.
 - **Dry run.** The maintainer dry run takes `--add <vendor>` (repeatable). It plans and applies that vendor inside the temp worktree after the normal update, then lists each vendor's folder and skill count. The update plan step prints counts by kind and at most 10 sample paths.
 
 Docs and tests: update-kit walkthrough, glossary, data layout, run-ending, and `scripts/tests/test_kit_1201.py`.
-
-## 1.200.0 (2026-11-22)
-
-One design-session start, shared ending checks, and a shorter dry run.
-
-- **Design session.** `/crav1-design-architecture` with or without a topic, and with or without `resume`, opens the same status screen from the topic files. `resume` changes nothing. Park and end print `Session parked` or `Session ended` and `/crav1-design-architecture <topic>`. The session stays open across decisions, endings and commits. `next` is the guided card. A proposal and a briefing share one decisions section. Stage numbers start at 1. A routed requirement names the slice and the text, and that ending starts with Run next and a full `/crav1-add-to-spec` command. `settle-preview` recommends one by one and settles nothing. `stop and commit` commits only because this skill says that phrase is a yes.
-- **Endings.** A shared check refuses a `Next:` line, a Waiting line that carries a command, and an Uncommitted line that names the commit command outside a code span. `/crav1-add-to-spec` and `/crav1-finalize-commit` print their endings from that helper. A design branch that is checked out or owns the change gets a stay card, and the card never offers the default branch. Question waits name the question and who it waits on when that text is known. A held line that waits on a pull request names the PR number. When local files have no number, a read-only host lookup may supply the one open pull request for that branch. The leftover `Next:` examples are gone, so the baseline is empty. Card wording is checked on every skill.
-- **GitHub replies.** `gh_threads.py reply` previews a reply in a review thread and, after a yes, posts it and can resolve the thread. open-pr offers the same one-thread card.
-- **Dry run.** The maintainer dry run summarises update detect and plan to a count and the changed files, and hides the spurious no-upstream line.
-
-Docs and tests: design walkthrough, glossary, data layout, and `scripts/tests/test_kit_1200.py`.
 
 The newest 15 releases are above. The full changelog is https://github.com/Crav1on/crav1-spec-kit/blob/main/CHANGELOG.md.

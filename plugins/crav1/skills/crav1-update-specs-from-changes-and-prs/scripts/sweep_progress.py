@@ -31,12 +31,12 @@ Commands (JSON on stdout):
   resume --root <specs-repo> [--now <timestamp>]
   ending --root <specs-repo> [--files <n>] [--slug <slug[,slug]>] [--leave-stamps]
       [--now <timestamp>]
-      (1.213.0: counts uncommitted docs/ files with git, runs the walk check
+      (1.215.0: counts uncommitted docs/ files with git, runs the walk check
       on each slice the sweep wrote, and returns the whole ending as text)
   synced-at --spec <spec.md> --repo <name> --branch <branch> --sha <sha>
       --date <YYYY-MM-DD> [--yes]
   write-card --spec <spec.md> --line "<where>=<line>" [--line ...]
-      (1.213.0: prints the planned spec lines, then the write card)
+      (1.215.0: prints the planned spec lines, then the write card)
   budget --root <specs-repo> [--now <timestamp>]
   read-line --head <sha> --push <n> --comment-time <token> --date <YYYY-MM-DD>
 
@@ -514,7 +514,7 @@ def add_waiting(state: dict, repo: str, reason: str, detail: str) -> None:
 
 
 def open_list(text: str | None) -> str:
-    """The open pull request numbers. `-`, an empty value, or no --open records none (1.213.0)."""
+    """The open pull request numbers. `-`, an empty value, or no --open records none (1.215.0)."""
     if text is None or text.strip() in {"", "-"}:
         return "-"
     numbers = []
@@ -572,7 +572,7 @@ KIT_WRITE_DIRS = ("docs",)
 
 
 def uncommitted_kit_files(root) -> list[str] | None:
-    """Uncommitted files under docs/, where the kit writes (1.213.0).
+    """Uncommitted files under docs/, where the kit writes (1.215.0).
 
     Read-only `git status`. None when root is not a git checkout or git is missing.
     """
@@ -615,7 +615,7 @@ def touched_slugs(state: dict, extra: list[str], paths: list[str]) -> list[str]:
 
 
 def walk_checks(root, slugs: list[str]) -> list[dict]:
-    """The walk check for each touched slice that has walk-progress.md (1.213.0).
+    """The walk check for each touched slice that has walk-progress.md (1.215.0).
 
     Runs the tighten-and-plan walk's own read-only `resume`. A slice with no
     walk, or a kit without that skill, is left out.
@@ -682,7 +682,7 @@ def restamp_card(slugs: list[str]) -> str:
 
 
 def ending_text(out: dict) -> str:
-    """The whole ending in print order (1.213.0): Run next, walk lines, proposals, Waiting, Uncommitted."""
+    """The whole ending in print order (1.215.0): Run next, walk lines, proposals, Waiting, Uncommitted."""
     parts = [out["next"]]
     extra = list(out.get("walk") or []) + list(out["proposals"]) + list(out["waiting"])
     if out.get("uncommitted"):
@@ -715,7 +715,7 @@ def ending_lines(state: dict, files: int, walks: list[dict] | None = None, root=
         word = "a proposal" if len(state["proposals"]) == 1 else "proposals"
         nxt = run_next(f"{len(state['proposals'])} {noun} still {word}.", "Review the proposals one by one:", f"{command} manual-flow{scope_text}")
     elif reopened:
-        # 1.213.0: the sweep's spec edits reopened a walk. Name the steps and offer the resume.
+        # 1.215.0: the sweep's spec edits reopened a walk. Name the steps and offer the resume.
         reasons = []
         for walk in reopened:
             changed = f" (changed: {', '.join(walk['changed'])})" if walk.get("changed") else ""
@@ -728,7 +728,7 @@ def ending_lines(state: dict, files: int, walks: list[dict] | None = None, root=
                + "\n".join(entries))
         walk_said = True
     elif restamp and not leave_stamps:
-        # 1.213.0: only Match, In the code, Trace or Synced at changed. No step reopens; the stamps are behind.
+        # 1.215.0: only Match, In the code, Trace or Synced at changed. No step reopens; the stamps are behind.
         slugs = [walk["slug"] for walk in restamp]
         entries = [f"Restamp the walk on {slug}:\n`{restamp_command(root, slug)}`" for slug in slugs]
         nxt = (f"Run next:\nOnly Match, In the code, Trace or Synced at lines changed on {_and(slugs)}. "
@@ -1200,7 +1200,7 @@ def cmd_ending(args: argparse.Namespace) -> None:
     if args.files < 0:
         fail("files", "The file count is zero or more.")
     _path, _before, state = load_state(args.root, False)
-    # 1.213.0: count the kit-written files git still shows as uncommitted, and run
+    # 1.215.0: count the kit-written files git still shows as uncommitted, and run
     # the walk check for every slice this sweep wrote, so a reopened walk is named.
     paths = uncommitted_kit_files(args.root)
     files = args.files or 0
@@ -1326,7 +1326,7 @@ def planned_lines(raw: list[str]) -> list[tuple[str, str]]:
 
 
 def write_card_text(spec: str, lines: list[tuple[str, str]]) -> tuple[str, str]:
-    """The planned spec lines, then the write card that names them as the lines above (1.213.0)."""
+    """The planned spec lines, then the write card that names them as the lines above (1.215.0)."""
     out = [f"Planned lines for `{spec}`:"]
     current = None
     for where, line in lines:
@@ -1353,7 +1353,7 @@ def write_card_text(spec: str, lines: list[tuple[str, str]]) -> tuple[str, str]:
 
 
 def cmd_write_card(args: argparse.Namespace) -> None:
-    """Print the planned spec lines, then the write card (1.213.0). Writes nothing.
+    """Print the planned spec lines, then the write card (1.215.0). Writes nothing.
 
     The card is never built without the lines: no --line is refused.
     """

@@ -64,4 +64,4 @@ Run next, with the label `Record each screen's yes, since the screens are writte
 
 Reference page: [design-ui](reference/skills/crav1-design-ui.md)
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.213.0/docs/from-design-ui.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.215.0/docs/from-design-ui.md

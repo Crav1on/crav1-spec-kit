@@ -761,7 +761,7 @@ skills:
   - '1.134.0: `references/pr-record.md`, `references/merge-safe.md`, and `references/handoffs-picture.md` name other skills and do not run them. They do not open those files. A command-only refusal is not a reason to stop. The rule is `docs/reference/open-skill-file.md`.'
   - '1.130.0: a dump sort, a code-change sort, and the same kind of confirm are one card. `yes (Recommended)` writes what was shown. Typed changes go on that card''s free-text answer. An item not mentioned keeps what was shown. There is no Edits option. Keep, leave, and dismiss stay real options on a meeting item.'
   - '1.145.0: a dump sort, a code-change sort, flagged lines, and images in a mail print a findings table in that same reply before the card. The card names each item and its recommendation. It does not say `table above`. A meeting item stays its own question. Collapsing those questions onto one card prints the same table. The card is not asked without the table.'
-  - '1.148.0: when the spec just written has `walk-progress.md` and `resume` says `restamp_only`, the change is only `## Match`, `## In the code`, `## Trace` (1.213.0), a `Synced at` line, or an already-answered question. One card offers Restamp (Recommended) or Leave the stamps. Restamp runs `walk_progress.py restamp-covered --root <spec-folder> --yes`. No step reopens. The command does not start the walk. The rule is `references/walk-restamp.md`.'
+  - '1.148.0: when the spec just written has `walk-progress.md` and `resume` says `restamp_only`, the change is only `## Match`, `## In the code`, `## Trace` (1.215.0), a `Synced at` line, or an already-answered question. One card offers Restamp (Recommended) or Leave the stamps. Restamp runs `walk_progress.py restamp-covered --root <spec-folder> --yes`. No step reopens. The command does not start the walk. The rule is `references/walk-restamp.md`.'
   - 'A fact (was `/crav1-add-to-spec`): New information aimed at one spec that already exists is **`/crav1-add-to-spec`**.
     `/crav1-tighten-spec` stays for mushy wording. Match, intake, spark, and ideas create the folders.
     This command does not plan.'
@@ -1610,6 +1610,10 @@ skills:
       means: "several candidates: take the newest match by you"
     - word: "skip-comment-record"
       means: "do not record; the review goes on"
+  - question: A pull request already reviewed (1.214.0)
+    words:
+    - word: "full"
+      means: "a fresh full review, even when the PR note has a reviewed SHA. With no word, an earlier review in the PR note is a re-review"
   lane: cross-cutting
   group: Commit and pull request
   starter: false
@@ -1619,10 +1623,11 @@ skills:
   walkthrough: docs/from-review-pr.md
   purpose: Read one named open pull request and report whether it can ship.
   in_depth:
+  - '1.214.0: `/crav1-review-pr <pr>` is the one command for re-checking a previously reviewed pull request after more work. It re-reviews on its own when the PR note already holds an earlier review, from the recorded SHA (`scripts/re_review.py`), plus the old files those commits touch, then a short pass for clashes. `full` forces a fresh full review. A note with no SHA, a SHA that is no longer reachable, or a touched area of half the pull request or more, falls back to a full review and says why. `/crav1-pr-status` is the thread-only check. The re-review replies in the old review thread, or posts a new comment when that thread is closed, resolved, or missing, and does not edit the old comment. The PR note is the only file updated before a yes.'
   - '1.177.0: a bare number (`82`, `pr82`, `PR 82`) is resolved from the kit''s records first (`pr_common.py resolve`: build-progress files, the merge list, PR notes, `docs/system/repos.md`). One record match is the pull request on its own host, even when this checkout''s remote is another; several, or a record and a known remote pull request, are asked. It names only the CLI of the resolved host and ends with Run next, never a `Next:` line.'
   - '1.176.0: the body check reads the short format B description (summary, one line per task, Verified, work item) task by task; an older format A body is still checked bullet by bullet. The merge order comes from the ready check''s merge list and `build-progress/`, not the description, or it says the kit has none recorded.'
   - '1.172.0: `scripts/ado_threads.py list`, `compare --draft <file>` and `post --file <file> --yes` read and post Azure DevOps threads. It reads `az -o json` from stdout as bytes and decodes UTF-8, then UTF-8 with a BOM, then cp1252, so a Windows code page no longer breaks the JSON. A post is always a new top-level thread. `comment-as-posted.md` is read only when the PR note''s draft has no `## Comment as posted` section.'
-  - '1.171.0: an Azure DevOps re-review posts a new top-level thread, not a reply in an earlier thread; it replies in a thread only to answer a question asked there. After the post offer the reply ends with Run next (`/crav1-finalize-commit`, then `git push`) while the PR note is uncommitted, and the Uncommitted line shows in chat.'
+  - '1.171.0: after the post offer the reply ends with Run next (`/crav1-finalize-commit`, then `git push`) while the PR note is uncommitted, and the Uncommitted line shows in chat. Since 1.214.0 a re-review replies in the old thread when it is open. A new top-level thread is for a thread that is closed, resolved, or missing.'
   - '1.164.0: the fetch card for an older copy on disk follows the card wording rule in `docs/reference/question-cards.md`: one sentence names the older copy, then `Fetch the pull request''s two branches before the review?`.'
   - '1.158.0: the shared pull-request steps are `crav1-docs/reference/pr-common.md` and `scripts/pr_common.py`. Ship or not moved word for word to `references/ship.md`, and the one-line pointers are one list, Which file, when.'
   - When an open pull request is named, **`/crav1-review-pr`** reads the diff and says whether it can
@@ -1642,9 +1647,9 @@ skills:
     PR note's shared PR record (one `follow-up` Point each, with its file and line, 1.97.0), which a
     re-review updates and `/crav1-ado-sync` reads as open items. The same PR note keeps the comment as drafted and,
     once you post it, the comment as posted, word for word. Re-review replies use the
-    same voice. After your yes it posts that block as one comment and sets the matching vote. A re-review reads the earlier findings from the pull
+    same voice. After your yes it posts that block and sets the matching vote. A first review posts one comment. A re-review replies in the old thread, or posts a new comment when that thread is closed or missing, and does not edit the old comment (1.214.0). A re-review reads the earlier findings from the pull
     request's own threads and marks each fixed (with the commit), partly fixed, still open, or no longer
-    relevant. It never resolves a thread without your yes. It does not edit or merge. `/crav1-open-pr` may name it and does not run it. `/crav1-merge-pr` does
+    relevant. It never resolves a thread without your yes. It does not edit code or merge. `/crav1-open-pr` may name it and does not run it. `/crav1-merge-pr` does
     not run it. Spark, specify, and verify do not run it.
   - Reads one named open pull request. When the slug has `plan.md`, spec, plan, `verify.md`, the body,
     and a required green linter must hold before it says ship. When the slug has no `plan.md` or `tasks.md`,
@@ -1678,8 +1683,8 @@ skills:
     the slug has `plan.md`, also reads the plan and `verify.md`. When the slug has no `plan.md` or `tasks.md`,
     reads the pipeline's recorded test results instead and does not treat a missing `verify.md` as a finding.
   writes: Writes the PR note in `docs/notes/YYYY-MM/` with its `## PR record` (a Point per finding, follow-up and
-    question) and regenerates the notes indexes, updating the same note on a re-review, with the comment as
-    drafted and as posted in its history. After the user's yes, posts one comment and the matching vote.
+    question, and the `- Reviewed:` SHA) and regenerates the notes indexes, updating the same note on a re-review, with the comment as
+    drafted and as posted in its history. After the user's yes, posts a reply in the old review thread, or a new comment when that thread is closed or missing, and the matching vote. It does not edit the old comment.
   leaves_alone: Leaves code, the spec, the plan, and the merge alone. Never resolves a thread without a yes.
   exceptions: spark, specify, verify, `/crav1-open-pr`, and `/crav1-merge-pr` do not run it. An outside
     pull request names `/crav1-refresh-system-notes` after merge and does not run it.
@@ -1735,6 +1740,7 @@ skills:
   - 'It writes all of it to the PR note''s shared `## PR record`, the same record `/crav1-review-pr`, `/crav1-add-to-spec` and `/crav1-merge-pr` use; `/crav1-merge-pr` stops on `Ready: no`. Replies are drafts and are never posted. A thread status change on the host is offered one thread at a time and made only on that thread''s yes. Spec or decision candidates are named with the command to type, `/crav1-add-to-spec pr<n> candidates`; pr-status never runs it. Follow-ups are drafts; no work item is created.'
   - '1.98.0: also reads the pull request description: a `### Merge order` section becomes `Order` lines, `### Questions for reviewers` becomes Points tagged `asked; from description <date>`, and `### Not in this PR` is offered as follow-ups (a `follow-up` Point only on a yes). `/crav1-open-pr` writes those sections.'
   - '1.100.0: the output ends with `Next for you` before the `Ready` line: **Now** (steps nothing blocks, commands in route order), **After <name> answers <point>** (one group per person, with each path when the thread names the options), and **Later** (steps behind a merge, `Ready: yes` or a push). Commands are named, never run. The closing prompt no longer asks about spec candidates; it names `/crav1-add-to-spec pr<n> candidates` instead.'
+  - '1.214.0: re-checking the code of a pull request that was already reviewed is `/crav1-review-pr <pr>`. This skill stays the thread-only check.'
   use_when: You want to know what is done and what is left on a pull request, and what you owe
   table:
     reads: The pull request's threads, pushes and commits, its diff, and its PR record
@@ -2446,9 +2452,9 @@ skills:
   - 'Default scope is every row with a URL that is not `proposed`, except the specs repo. Manual flow asks once whether to read that repo''s pull request comments this time. Auto flow leaves it out unless the repo was named. Neither flow reads the specs repo''s branches. Base branches (`main`, `master`, `develop`, `release/*`, and `Merges into`) are not items. Slack, mail, issues, and a new `/crav1-review-pr` are out.'
   - 'Manual flow asks once before a read-only fetch, then confirms the inventory (items can be dropped), then goes one by one. Small groups of at most four are offered when there are more than eight items. A spec change is shown before it is written. Auto flow fetches without asking and writes notes and `Synced at` only. Every spec change is a proposal.'
   - 'State is `docs/system/sweep-progress.md`, written only by `scripts/sweep_progress.py`. A stopped run resumes the same queue and does not redo a finished item. A pull request whose threads were read gets one `Read: sweep` line on its PR note. The budget is 20 minutes unless a number is given, and the script will not go past 45. A failed fetch skips that repo, lists it under Waiting, and the run continues.'
-  - 'The run does not commit, push, post, vote, resolve a thread, or run `/crav1-review-pr`, `/crav1-pr-status`, `/crav1-resolve-open-questions`, or `/crav1-finalize-commit`. The script''s ending prints first, Run next at the top, then the proposals, Waiting and Uncommitted (1.213.0). Run next is this command when items or proposals remain, or `/crav1-resolve-open-questions` when a conflict or open question was written onto a spec. The commit stays on Uncommitted.'
+  - 'The run does not commit, push, post, vote, resolve a thread, or run `/crav1-review-pr`, `/crav1-pr-status`, `/crav1-resolve-open-questions`, or `/crav1-finalize-commit`. The script''s ending prints first, Run next at the top, then the proposals, Waiting and Uncommitted (1.215.0). Run next is this command when items or proposals remain, or `/crav1-resolve-open-questions` when a conflict or open question was written onto a spec. The commit stays on Uncommitted.'
   - '1.134.0: each item opens `../crav1-add-to-spec/SKILL.md` and follows that item''s choice words. It does not start `/crav1-add-to-spec` as a command. The rule is `docs/reference/open-skill-file.md`.'
-  - '1.213.0: in manual flow, `sweep_progress.py write-card` prints the exact planned spec lines (the In the code quote, the Match `Branch:` line, `Synced at`, Trace) before the write card, and the card says `the lines above`; with no lines it refuses. The ending counts the uncommitted `docs/` files with git and runs the walk check on each slice it wrote: a reopened walk is Run next with the steps named, and stamps that are only behind get the Restamp card. `note-fetch --open -` records no open pull requests. `references/common.md` lists every subcommand with its arguments, so no `--help` is needed.'
+  - '1.215.0: in manual flow, `sweep_progress.py write-card` prints the exact planned spec lines (the In the code quote, the Match `Branch:` line, `Synced at`, Trace) before the write card, and the card says `the lines above`; with no lines it refuses. The ending counts the uncommitted `docs/` files with git and runs the walk check on each slice it wrote: a reopened walk is Run next with the steps named, and stamps that are only behind get the Restamp card. `note-fetch --open -` records no open pull requests. `references/common.md` lists every subcommand with its arguments, so no `--help` is needed.'
   use_when: Many repos or pull requests should be caught up into the specs
   table:
     reads: '`docs/system/repos.md`, `Synced at`, sibling checkouts, and open or recently closed pull requests on the host'
@@ -2519,7 +2525,7 @@ skills:
   - '1.161.0: the readiness ending follows each `Loop:` line with the fix offer, the recommended fix first (`fix-loop`, then `fix-loop <n>`), and a ready or ready-partial ending adds the Run next entry `/crav1-tasks-ready-to-build <slug> fix-loop`. The JSON has `loop_card` and `loop_fixes`. New subcommand `walk_progress.py fix-loop --root <spec-folder> [--pick <n>] [--yes]`: without `--yes` it writes nothing and prints the card; with it, it writes `tasks.md` and `build-map.md` and reports what is left.'
   - '1.163.0: the ready-check Loop offer and Run next entry use `fix-loop` and `fix-loop <n>` only. The spaced form is no longer accepted. The `walk_progress.py fix-loop` subcommand is unchanged, except a successful preview (no `--yes`) now exits 0. Other kit choice words follow the same hyphen-only rule. A not-ready ending starts with `Run next:` for the first real next step, with a plain reason such as `The plan was reopened for review, so T5, T9 and T43 wait until /crav1-tighten-plan finishes.`'
   - '1.212.0: `claims.py preserve --approved <T#>` keeps an approved edit.'
-  - '1.213.0: `## Trace` and a `## Synced at` section join `## Match` and `## In the code` in the restamp-only set. A pure code sync (the In the code quote, a Match `Branch:` line, `Synced at`, a Trace line) sets `restamp_only` and reopens no step.'
+  - '1.215.0: `## Trace` and a `## Synced at` section join `## Match` and `## In the code` in the restamp-only set. A pure code sync (the In the code quote, a Match `Branch:` line, `Synced at`, a Trace line) sets `restamp_only` and reopens no step.'
   use_when: A spec should be tightened and planned until it is ready to build
   table:
     reads: The spec folder, an optional playbook (outside the project or under `docs/playbooks/`), and the progress file when one exists

@@ -121,4 +121,4 @@ The merge card names a deploy or pipeline side effect only when `pipeline_trigge
 - A PR merged outside the walk gets one card to record the merge.
 - The walk's before-merge notes go to the PR body's Risks / before merge part.
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.213.0/docs/from-build-walk.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.215.0/docs/from-build-walk.md

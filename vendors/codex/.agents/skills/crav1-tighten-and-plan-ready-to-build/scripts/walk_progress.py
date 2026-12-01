@@ -617,7 +617,7 @@ REQUIREMENT_STEPS = (
 QUESTION_STEPS = ("resolve-open-questions",)
 # These sections may change without reopening. add-to-spec can restamp.
 # Trace and a `## Synced at` section are a sync record, not a requirement
-# (1.213.0): a pure code sync writes them and must not reopen the walk.
+# (1.215.0): a pure code sync writes them and must not reopen the walk.
 RESTAMP_SLUGS = frozenset({"match", "in-the-code", "trace", "synced-at"})
 # Approval needed is omitted from the stamp entirely (1.141.0).
 _SKIP_SECTIONS = frozenset({"approval-needed"})
@@ -9032,7 +9032,7 @@ def restamp_covered(args: argparse.Namespace) -> None:
     """Refresh spec stamps when the edit reopens no step (1.148.0).
 
     Match, In the code, Trace, a Synced at line or section (Trace and the
-    section since 1.213.0), and an already-answered question.
+    section since 1.215.0), and an already-answered question.
     Done and Result stay. A requirement change is refused.
     """
     root = Path(args.root)

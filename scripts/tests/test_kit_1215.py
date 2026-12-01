@@ -1,4 +1,4 @@
-"""1.213.0: add-to-spec sweep and its walk check, from a manual-flow sweep.
+"""1.215.0: add-to-spec sweep and its walk check, from a manual-flow sweep.
 
 Generic examples only: contoso-orders, partner B, person A.
 """
@@ -363,8 +363,8 @@ class Item1LinesBeforeTheWriteCard(unittest.TestCase):
 class Item5ScriptLinesFirst(unittest.TestCase):
     def test_run_ending_states_the_order(self):
         text = (ROOT / "docs/reference/run-ending.md").read_text(encoding="utf-8")
-        self.assertIn("## A script's ending comes first (1.213.0)", text)
-        section = text.split("## A script's ending comes first (1.213.0)", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("## A script's ending comes first (1.215.0)", text)
+        section = text.split("## A script's ending comes first (1.215.0)", 1)[1].split("\n## ", 1)[0]
         first = section.index("1. The script's lines")
         second = section.index("2. Then, at most, a short summary")
         self.assertLess(first, second)
@@ -404,7 +404,7 @@ class Item6CommandsListedInCommon(unittest.TestCase):
         sp = load(SWEEP, "sweep_progress_1213_cli")
         parser = sp.build()
         text = (SWEEP_DIR / "references/common.md").read_text(encoding="utf-8")
-        section = text.split("## Commands (1.213.0)", 1)[1].split("\n## ", 1)[0]
+        section = text.split("## Commands (1.215.0)", 1)[1].split("\n## ", 1)[0]
         self.assertIn("do not run `--help`", section)
         sub = next(action for action in parser._actions if isinstance(action, argparse._SubParsersAction))
         self.assertGreaterEqual(len(sub.choices), 16)
@@ -427,9 +427,9 @@ class Item6CommandsListedInCommon(unittest.TestCase):
 class Release(unittest.TestCase):
     def test_version_stamped(self):
         plugin = json.loads((ROOT / "plugins/crav1/.cursor-plugin/plugin.json").read_text(encoding="utf-8"))
-        self.assertEqual(plugin["version"], "1.213.0")
+        self.assertEqual(plugin["version"], "1.215.0")
         changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-        self.assertTrue(changelog.split("\n## ", 1)[1].startswith("1.213.0 (2026-11-30)"))
+        self.assertTrue(changelog.split("\n## ", 1)[1].startswith("1.215.0 (2026-11-30)"))
 
     def test_fixtures_use_generic_names(self):
         text = Path(__file__).read_text(encoding="utf-8")

@@ -218,7 +218,7 @@ On a feature branch, with no unfinished walk, `Next` stays `$crav1-open-pr` when
 Left: 2 gaps to tighten, 3 open questions. Next: $crav1-tighten-spec orders-retry, because those gaps are still in the spec.
 ```
 
-## A script's ending comes first (1.213.0)
+## A script's ending comes first (1.215.0)
 
 When a script prints the run's ending (its `text`, `reply` or `ending` field, a `next` block, or `--text` output), the order of the reply is:
 

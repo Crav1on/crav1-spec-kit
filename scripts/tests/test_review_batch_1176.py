@@ -152,7 +152,7 @@ class N1StaleBaseline(unittest.TestCase):
         wp = load(WALK, "walk_progress_1176_reason")
         hits = {h["step"]: h for h in wp.reopened_hits(self.root)}
         self.assertIn("What the dump says", hits["tighten-spec"]["reason"])
-        # 1.213.0: Trace is restamp only, so it no longer reopens tighten-spec.
+        # 1.215.0: Trace is restamp only, so it no longer reopens tighten-spec.
         self.assertNotIn("Trace", hits["tighten-spec"]["reason"])
         self.assertNotIn("Constraints", hits["tighten-spec"]["reason"])
 

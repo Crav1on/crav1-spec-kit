@@ -47,7 +47,7 @@ EXPECT = {
     "open-questions": ("resolve-open-questions",),
     "match": (),
     "in-the-code": (),
-    # 1.213.0: Trace and a Synced at section are a sync record, restamp only.
+    # 1.215.0: Trace and a Synced at section are a sync record, restamp only.
     "trace": (),
     "synced-at": (),
 }

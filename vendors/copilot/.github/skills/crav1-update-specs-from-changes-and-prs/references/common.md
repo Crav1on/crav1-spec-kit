@@ -2,7 +2,7 @@
 
 Both flows use this file. The script `scripts/sweep_progress.py --vendor copilot` in this skill owns `docs/system/sweep-progress.md`. Pick the interpreter as `crav1-docs/reference/running-scripts.md` says. Pass `--yes` only after this run is going ahead: after the manual fetch answer, or at the start of auto flow. A call without `--yes` writes nothing.
 
-## Commands (1.213.0)
+## Commands (1.215.0)
 
 Every subcommand and its arguments. This list is complete: do not run `--help`. Each call prints JSON. `<root>` is the specs repo; `<when>` and `<now>` are timestamps such as `2026-11-30T10:00:00+01:00`, left out for the current time.
 
@@ -43,7 +43,7 @@ Read-only `git fetch`. Never push, delete, or rebase. Record `note-fetch` before
 - `missing` when no checkout was found
 - `signed-out` when `gh` or `az` for that URL is not signed in
 
-`--open` takes that repo's open pull request numbers, comma separated, for example `--open 71,73`. A repo with no open pull requests passes `--open -` (an empty value, or no `--open`, means the same, 1.213.0); the progress file records `open -`.
+`--open` takes that repo's open pull request numbers, comma separated, for example `--open 71,73`. A repo with no open pull requests passes `--open -` (an empty value, or no `--open`, means the same, 1.215.0); the progress file records `open -`.
 
 `failed` and `missing` skip the repo. `signed-out` still allows branch items from refs already on disk, and skips pull request threads. Do not log in. One Waiting line per skipped repo or rate limit. The run continues.
 
@@ -80,12 +80,12 @@ The budget starts at `start`. Default 20 minutes. The hard stop is 45, which the
 
 ## Ending
 
-`ending` is the run's ending. `--files <n>` is optional: the script counts the uncommitted files under `docs/` itself with a read-only `git status`, the progress file included, and uses the larger number (1.213.0). It also runs the walk check, the tighten-and-plan walk's read-only `resume`, on every slice this sweep wrote (`complete --slug`, `ending --slug`, or an uncommitted `spec.md`) that has `walk-progress.md` beside it.
+`ending` is the run's ending. `--files <n>` is optional: the script counts the uncommitted files under `docs/` itself with a read-only `git status`, the progress file included, and uses the larger number (1.215.0). It also runs the walk check, the tighten-and-plan walk's read-only `resume`, on every slice this sweep wrote (`complete --slug`, `ending --slug`, or an uncommitted `spec.md`) that has `walk-progress.md` beside it.
 
 When the ending has `restamp_card`, ask that card first, before the ending, as skill `crav1-add-to-spec` `references/walk-restamp.md` says. Restamp runs each `restamp` command; then call `ending` again. Leave the stamps calls `ending --leave-stamps`. A headless run takes Restamp.
 
-Print the script's `text` once, as-is, as the ending, in the order [run-ending.md](../../crav1-docs/reference/run-ending.md) gives under **A script's ending comes first** (1.213.0): `Run next:` first, with the reason, the label on its own line and the command alone in its code span (1.193.0); then any `Walk on` line, the proposal lines, each `Waiting` line, and `Uncommitted` when files changed. At most a short summary of what the run did follows it, never a recap above it. A commit is not the Run next step; `Uncommitted` names `/crav1-finalize-commit`. A failed fetch is `Waiting`, not Run next. Never write a `Next:` line.
+Print the script's `text` once, as-is, as the ending, in the order [run-ending.md](../../crav1-docs/reference/run-ending.md) gives under **A script's ending comes first** (1.215.0): `Run next:` first, with the reason, the label on its own line and the command alone in its code span (1.193.0); then any `Walk on` line, the proposal lines, each `Waiting` line, and `Uncommitted` when files changed. At most a short summary of what the run did follows it, never a recap above it. A commit is not the Run next step; `Uncommitted` names `/crav1-finalize-commit`. A failed fetch is `Waiting`, not Run next. Never write a `Next:` line.
 
-Pending items: Run next is this command, same flow and scope. A conflict or an open question that was written onto a spec: Run next is `/crav1-resolve-open-questions` for those slugs. Proposals and nothing pending: Run next is this command's `manual-flow`. A walk the sweep's edits reopened: Run next names the reopened steps and resumes the walk with `/crav1-tighten-and-plan-ready-to-build <slug>` (1.213.0); when something above comes first, a `Walk on <slug>:` line still names those steps. A walk whose stamps are only behind (Match, In the code, Trace or Synced at changed) and were not restamped: Run next is the restamp. Otherwise it is `Run next: nothing needed now.`
+Pending items: Run next is this command, same flow and scope. A conflict or an open question that was written onto a spec: Run next is `/crav1-resolve-open-questions` for those slugs. Proposals and nothing pending: Run next is this command's `manual-flow`. A walk the sweep's edits reopened: Run next names the reopened steps and resumes the walk with `/crav1-tighten-and-plan-ready-to-build <slug>` (1.215.0); when something above comes first, a `Walk on <slug>:` line still names those steps. A walk whose stamps are only behind (Match, In the code, Trace or Synced at changed) and were not restamped: Run next is the restamp. Otherwise it is `Run next: nothing needed now.`
 
 Do not commit. Do not start a watcher.

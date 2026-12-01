@@ -25,8 +25,9 @@ uses (1.182.0), so a post does not 404 for want of them. `--org`,
 It reads `az ... -o json` from stdout as bytes, never through a shell
 redirect, and decodes UTF-8 first, then UTF-8 with a BOM, then cp1252, so a
 Windows console code page does not break the JSON. `--from-file` reads saved
-az output instead of calling az. A post is always a new top-level thread
-(`parentCommentId` 0), as a re-review needs (1.171.0). Nothing is posted
+az output instead of calling az. `post` opens a new top-level thread (`parentCommentId` 0). A re-review
+whose old thread is still open uses `reply` instead (1.214.0). `inline`
+opens one thread on a file line for a new finding. Nothing is posted
 without `--yes`. Output is one JSON object; errors have `ok: false`.
 """
 from __future__ import annotations
@@ -232,6 +233,20 @@ def post_body(text: str) -> dict:
     return {"comments": [{"parentCommentId": 0, "content": text, "commentType": 1}], "status": 1}
 
 
+def inline_body(text: str, path: str, line: int) -> dict:
+    """One new thread on a file line (1.214.0). The old review comment is not edited."""
+    file_path = path if str(path).startswith("/") else "/" + str(path)
+    return {
+        "comments": [{"parentCommentId": 0, "content": text, "commentType": 1}],
+        "status": 1,
+        "threadContext": {
+            "filePath": file_path,
+            "rightFileStart": {"line": int(line), "offset": 1},
+            "rightFileEnd": {"line": int(line), "offset": 1},
+        },
+    }
+
+
 def brief_lines(threads: list[dict], limit: int = 200) -> list[str]:
     """`thread 195 | active | src/app.py:12 | person A | <last 200 characters>` (1.199.0).
 
@@ -424,6 +439,29 @@ def cmd_compare(args) -> dict:
     found = compare(load_threads(args), draft)
     found["ok"] = True
     return found
+
+
+def cmd_inline(args) -> dict:
+    """Preview, or with --yes post, one thread on a file line. Never edits an existing comment."""
+    text = decode(Path(args.file).read_bytes())
+    body = inline_body(text, args.path, args.line)
+    where = f"{args.path}:{args.line}"
+    if not args.yes:
+        return {"ok": True, "posted": False, "body": body, "path": args.path, "file_line": args.line,
+                "line": f"Preview only. Add --yes after the user's yes to post a thread on PR {args.pr} at {where}."}
+    fd, tmp = tempfile.mkstemp(suffix=".json")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(body, handle, ensure_ascii=False)
+        cmd = _route(args) + ["--http-method", "POST", "--in-file", tmp]
+        data = json.loads(decode(run_az(cmd)) or "{}")
+    finally:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+    return {"ok": True, "posted": True, "thread": data.get("id"), "path": args.path, "file_line": args.line,
+            "line": f"Posted a thread on PR {args.pr} at {where} (reviewers on the pull request see it)."}
 
 
 def cmd_post(args) -> dict:
@@ -641,6 +679,11 @@ def main(argv: list[str] | None = None) -> int:
     pst = sub.add_parser("post")
     pst.add_argument("--file", required=True)
     pst.add_argument("--yes", action="store_true")
+    inl = sub.add_parser("inline", help="post one thread on a file line (1.214.0)")
+    inl.add_argument("--file", required=True)
+    inl.add_argument("--path", required=True)
+    inl.add_argument("--line", required=True, type=int)
+    inl.add_argument("--yes", action="store_true")
     prv = sub.add_parser("pr")
     its = sub.add_parser("iterations")
     chg = sub.add_parser("changes")
@@ -668,7 +711,7 @@ def main(argv: list[str] | None = None) -> int:
     snc.add_argument("--note", required=True, help="the PR note; its Read line and saved description are the recorded state")
     snc.add_argument("--who", required=True, help="the name on your Read line")
     snc.add_argument("--from-dir", help="saved threads.json, iterations.json and pr.json instead of az")
-    for p in (lst, cmp_, pst, prv, its, chg, sts, snc, rpl):
+    for p in (lst, cmp_, pst, inl, prv, its, chg, sts, snc, rpl):
         _common(p)
     args = parser.parse_args(argv)
     if args.cmd == "set-point":
@@ -678,7 +721,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0 if result.get("ok") else 2
     fill_route(args)
     try:
-        result = {"list": cmd_list, "compare": cmd_compare, "post": cmd_post, "pr": cmd_pr,
+        result = {"list": cmd_list, "compare": cmd_compare, "post": cmd_post, "inline": cmd_inline, "pr": cmd_pr,
                   "iterations": cmd_iterations, "changes": cmd_changes, "set-status": cmd_set_status, "reply": cmd_reply,
                   "since-last": cmd_since_last}[args.cmd](args)
     except (OSError, RuntimeError, json.JSONDecodeError) as exc:
