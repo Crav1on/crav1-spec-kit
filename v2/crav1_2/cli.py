@@ -8,6 +8,8 @@ from pathlib import Path
 
 from crav1_2.add_to_sot import add_to_sot, parse_invocation
 from crav1_2.link_to_spec import link_to_spec
+from crav1_2.ready_check import evaluate
+from crav1_2.ready_compare import compare
 from crav1_2.errors import EngineError
 from crav1_2.events import load_jsonl
 from crav1_2.lines import one_x_lines_unchanged, owned_mark_lines
@@ -35,7 +37,9 @@ WORDS = (
     "scenarios",
     "spec-template",
     "todo",
+    "ready-check",
 )
+READY_WORDS = ("compare-1x", "user")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -118,10 +122,33 @@ def _main(argv: list[str]) -> int:
     if command == "scenarios":
         _emit(_with_todos(repo, scenarios_command(repo, args, _optional_stdin("scenarios"))), plain=plain)
         return 0
+    if command == "ready-check":
+        return _ready_check(args, repo, plain)
     status = {"session-open": "open", "session-park": "parked", "session-end": "ended"}[command]
     if len(args) != 1:
         raise EngineError(f"Refused: {command} takes a session id.")
     _emit(record_session(repo, args[0], status), plain=plain)
+    return 0
+
+
+def _ready_check(args: list[str], repo: Path, plain: bool) -> int:
+    """`ready-check <slug> [compare-1x] [user <name>]`. Read-only."""
+    words = list(args)
+    user = None
+    if "user" in words:
+        at = words.index("user")
+        if at + 1 >= len(words):
+            raise EngineError("Refused: user takes a name, as in `user person A`.")
+        user = words[at + 1]
+        del words[at:at + 2]
+    compare_1x = "compare-1x" in words
+    words = [word for word in words if word != "compare-1x"]
+    if len(words) != 1:
+        raise EngineError("Refused: ready-check takes one slug, then optional words: " + ", ".join(READY_WORDS) + ".")
+    if compare_1x:
+        _emit(compare(repo, words[0], user), plain=plain)
+    else:
+        _emit(evaluate(repo, words[0], user), plain=plain)
     return 0
 
 
@@ -278,6 +305,7 @@ def _usage() -> None:
         "append reads one JSON object, or one object per line, from stdin.\n"
         "add-to-sot and link-to-spec read one JSON object from stdin. show-sot writes nothing.\n"
         "scenarios and todo read an optional JSON object from stdin. spec-template prints the 2.0 spec template.\n"
+        "ready-check <slug> is read-only. compare-1x and user <name> are its optional words.\n"
         "plain prints text. verbose on add-to-sot keeps the note and the events. Do not pipe the output.",
         file=sys.stderr,
     )

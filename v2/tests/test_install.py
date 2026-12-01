@@ -43,7 +43,7 @@ class Install(unittest.TestCase):
         plugin = self.home / ".cursor" / "plugins" / "local" / "crav1-2" / ".cursor-plugin" / "plugin.json"
         manifest = json.loads(plugin.read_text(encoding="utf-8"))
         self.assertEqual(manifest["name"], "crav1-2")
-        self.assertEqual(manifest["version"], "2.0.0-alpha.6")
+        self.assertEqual(manifest["version"], "2.0.0-alpha.7")
         skill = self.home / ".claude" / "skills" / "crav1-2-help" / "SKILL.md"
         self.assertIn("alpha", skill.read_text(encoding="utf-8").lower())
         self.assertFalse((self.home / ".claude" / "CLAUDE.md").exists())
@@ -55,7 +55,14 @@ class Install(unittest.TestCase):
         cursor_gap = self.home / ".cursor" / "plugins" / "local" / "crav1-2" / "agents" / gap.name
         self.assertEqual(gap.read_bytes(), cursor_gap.read_bytes())
         self.assertIn("crav1-2-gap-finder-agent", gap.read_text(encoding="utf-8"))
-        for name in ("crav1-2-add-to-sot", "crav1-2-show-sot", "crav1-2-link-to-spec"):
+        for name in (
+            "crav1-2-add-to-sot",
+            "crav1-2-show-sot",
+            "crav1-2-link-to-spec",
+            "crav1-2-scenarios",
+            "crav1-2-todo",
+            "crav1-2-ready-check",
+        ):
             claude_skill = self.home / ".claude" / "skills" / name / "SKILL.md"
             cursor_skill = self.home / ".cursor" / "plugins" / "local" / "crav1-2" / "skills" / name / "SKILL.md"
             self.assertEqual(claude_skill.read_bytes(), cursor_skill.read_bytes())
@@ -66,7 +73,7 @@ class Install(unittest.TestCase):
             capture_output=True,
             env={**__import__("os").environ, "PYTHONPATH": str(engine)},
         )
-        self.assertEqual(probe.stdout.strip(), "2.0.0-alpha.6", probe.stderr)
+        self.assertEqual(probe.stdout.strip(), "2.0.0-alpha.7", probe.stderr)
         report = json.loads(run(self.home, "status").stdout)
         self.assertTrue(report["installed"])
         self.assertEqual(report["changed"], [])

@@ -2,8 +2,8 @@
 name: crav1-2-help
 description: >-
   Alpha help for kit 2.0. Use when someone asks what this crav1-2 install
-  can do. Names add-to-sot, show-sot, link-to-spec, scenarios, and todo.
-  Writes nothing.
+  can do. Names add-to-sot, show-sot, link-to-spec, scenarios, todo, and
+  ready-check. Writes nothing.
 ---
 
 # crav1-2 help (alpha)
@@ -15,6 +15,7 @@ This install is an alpha. It is not a release. It writes nothing from this skill
 - `/crav1-2-link-to-spec <slug>` reads notes that have not been read against that 1.x spec, shows cards, and writes `crav1-2:item` lines. `dry-run` writes nothing. `park` and `resume` use the session file.
 - `/crav1-2-scenarios <slug>` lists a spec's Given/When/Then scenarios, runs the scenario lint, and offers one card that turns old acceptance checks into scenarios.
 - `/crav1-2-todo` keeps team todos (`.crav1/todos.md`, committed) and personal todos (`.crav1/todos.local.md`, gitignored), with reminders.
+- `/crav1-2-ready-check <slug>` says which tasks of that 1.x slice are ready, which wait and on what, and which open questions block. It writes nothing. `compare-1x` also runs the 1.x ready check and lists every difference.
 
 Every card and ending names a coded item by its plain name first and its code after it, for example `Add login page (T3) waits on Approval from person A (C2)`. Type the code, or the whole readable form, as input.
 

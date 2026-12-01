@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.0.0-alpha.7 (unreleased)
+
+Phase 3: the engine owns slice state with a read-only ready check. Not released. No tag. This version follows the released 2.0.0-alpha.6 and keeps the alpha.7 number on purpose.
+
+- `python -m crav1_2 ready-check <slug>` reads a 1.x slice (`spec.md`, `plan.md`, `tasks.md`, `verify.md`, `claims.md`, `build-progress/`, `walk-progress.md`) and `.crav1-2/events.jsonl`. It says which tasks are ready, which wait and on what, and which open questions block. It writes nothing.
+- The rules are the 1.x ready check's, reimplemented in the engine and applied in the 1.x order: done and needs verify, no plan, question, risk, and approval holds, dependency order and cycles, claims, merge waits, same-branch pushed and verified work, branch loops, merge deadlocks, open pull request holds, walk starts, release gates, held dependents, the counts, and the result. No 1.x script is imported.
+- The word `compare-1x` also runs the installed 1.x ready check on a temporary copy of the slice, with host lookups off. It prints both results and every difference in plain words, the task's plain name first and its id in parentheses.
+- A blocking question that the SoT already answered (`answer.matched`) shows that note and passage, and the ending names `/crav1-2-link-to-spec`. The question stays open and still blocks.
+- A broken `walk-progress.md` is refused, as in 1.x. A broken event log is listed as a problem, and the result still comes from the 1.x files.
+- New skill `/crav1-2-ready-check`, read-only, installed for Cursor and Claude Code. Codex stays skipped.
+- Scenarios without a test use the phase-2 parser. `scenarios_without_tests` reads the slice `spec.md` through `ready_check_rows` and lists each scenario whose test is empty. This build does not look for a covering test, so every parsed scenario is listed.
+- `docs/ready-check-parity.md` maps each 1.x rule to its 2.0 home and lists the differences left on purpose: no host lookup, no git, no step-stamp drift, nothing written.
+- A file that is not UTF-8 stops the check, as in 1.x. A build-progress file that is not UTF-8 is skipped and listed as a problem; 1.x stops on it.
+- Seventeen synthetic contoso slices and a seeded random sweep check that 2.0 and 1.x give the same result.
+
 ## 2.0.0-alpha.6 (unreleased)
 
 Phase 2, first build. Not released. No tag.

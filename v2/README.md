@@ -1,10 +1,10 @@
 # CRAV1 kit 2.0 (alpha)
 
-This folder is the kit 2.0 skeleton on `main`, next to 1.x. Nothing here is released. The 1.x doc check skips this folder so a 2.0 file is not treated as a 1.x workflow copy. A repo turns it on with `flags-on kit2`.
+This folder is the kit 2.0 skeleton on `main`, next to 1.x. 2.0.0-alpha.6 is released. 2.0.0-alpha.7 is not. The 1.x doc check skips this folder so a 2.0 file is not treated as a 1.x workflow copy. A repo turns it on with `flags-on kit2`.
 
 The engine is Python 3.10 or newer, standard library only. It appends `.crav1-2/events.jsonl`, folds that log into state, and rebuilds `sot/index.md`, `sot/facts.md`, `sot/decisions.md`, and `sot/assumptions.md`. A note page (`sot/<YYYY-MM-DD-slug>/note.md`) is rendered with passage anchors when the log carries the passage text. The engine does not commit.
 
-Phase 1 is complete in this alpha: add-to-sot, show-sot, and link-to-spec. Phase 2 starts in 2.0.0-alpha.6 with readable references, scenarios, and todos. Nothing here is released.
+Phase 1 is complete in this alpha: add-to-sot, show-sot, and link-to-spec. Phase 2, released as 2.0.0-alpha.6, adds readable references, scenarios, and todos. Phase 3 adds a read-only ready check that owns a slice's state. This 2.0.0-alpha.7 build is not released.
 
 ## Readable references
 
@@ -53,7 +53,7 @@ MUST rules and non-functional limits stay plain bullets in the same acceptance s
 
 `/crav1-2-scenarios <slug>` lists the spec's scenarios and plain statements, and runs the scenario lint. When old 1.x acceptance checks describe behaviour, the agent drafts one scenario for each, and the engine shows one card: `convert-all`, `pick-some`, or `skip`, with no recommendation (only the spec owner knows whether a scenario says what the check meant). On yes the engine replaces those lines and keeps every other line. An id the old check had stays. A MUST rule or a limit is never converted. `dry-run` writes nothing. The write is refused when the spec changed since the card.
 
-`lint` checks every spec's scenarios: duplicate and missing ids, steps out of order, a keyword in another language, a MUST inside a scenario, and an example table that does not match its steps. The ready check that flags a scenario without a test comes in phase 3. `ready_check_rows` in `crav1_2/scenarios.py` is its hook.
+`lint` checks every spec's scenarios: duplicate and missing ids, steps out of order, a keyword in another language, a MUST inside a scenario, and an example table that does not match its steps. The ready check lists each scenario `ready_check_rows` parsed whose test is empty. This build does not look for a covering test.
 
 ## /crav1-2-todo
 
@@ -64,6 +64,23 @@ Both files are append-only and safe for parallel sessions: each line is one chan
 The kit cannot fire on its own. Reminders show at session start (each 2.0 skill runs `todo reminders` first, which writes nothing) and under every engine ending. When a run finds todo candidates (a passage labelled `todo` or `open`, or an open question it wrote), its ending ends with one card that proposes them. Nothing is added until the answer.
 
 A todo is done when its task is ticked in `tasks.md`, its pull request is merged (`Merge pull request #N`), or its `## Approval needed` item has an `Approved:` line. Lists show that without writing. `sweep` and every todo write record the close line. A todo is not a task: when one names a spec and reads like work, `list` offers `move`, which closes it as moved and names `/crav1-add-to-spec` or `/crav1-plan-from-spec`. It does not edit the spec.
+
+## /crav1-2-ready-check
+
+Read-only. It says which tasks of one 1.x slice are ready, which wait and on what, and which open questions block. It writes nothing: not `build-map.md`, `tasks.md`, `plan.md`, or `verify.md`. `/crav1-tasks-ready-to-build` (1.x) still names the branches and writes the build map.
+
+```bash
+PYTHONPATH=v2 python -m crav1_2 ready-check <slug> plain
+PYTHONPATH=v2 python -m crav1_2 ready-check <slug> compare-1x plain
+```
+
+Words: the slug (required), `compare-1x`, `user <name>` (whose claims count as yours; default `git config user.name`), `plain`, and `repo <path>` last. Options are words, not flags.
+
+The engine reads `docs/specs/<slug>/` as 1.x writes it (`spec.md`, `plan.md`, `tasks.md`, `verify.md`, `claims.md`, `build-progress/`, `walk-progress.md`) and `.crav1-2/events.jsonl`. It applies the 1.x ready rules in the 1.x order and does not import a 1.x script. The JSON has `result` (`ready`, `ready-partial`, `not-ready`), `counts`, `tasks` in dependency order (each with its bucket, reason, and who it waits for), `can_start`, `held`, `questions` (the open questions that hold tasks, with any answer the SoT already matched), `warnings`, `problems`, `not_checked`, `scenarios`, and `read`. `text` is the plain reply, ending with one `Run next:` block. Tasks are named plain name first, id in parentheses, as in `Add the refund route (T2)`.
+
+`compare-1x` also runs the installed 1.x `walk_progress.py readiness` as its own process, on a temporary copy of the slice, with host lookups off. It prints both results and every difference in plain words. It looks in the project's `.cursor`, `.claude`, `.agents`, and `.github` skill folders, then `~/.claude/skills`, then the kit checkout the engine runs from. When the two differ, the 1.x result stands.
+
+A broken `walk-progress.md` is refused, as 1.x refuses it. A broken event log is listed as a problem, and the result still comes from the 1.x files. Scenarios without a test come from the phase-2 parser: each scenario in `spec.md` whose test is empty. This build does not look for a covering test, so every parsed scenario is listed. What 2.0 does not check, and why, is in `docs/ready-check-parity.md`.
 
 ## Merges
 
@@ -108,7 +125,7 @@ python v2/install.py --home /tmp/crav1-2-home uninstall
 
 `dry-run` prints the card and the proposed item and writes nothing. Drop `dry-run` to open the card, then send the card word (`add-pointer`, `skip`, and the rest) with `{}` on stdin. `add-to-sot this-session` records answers without closing questions. `link-to-spec` then offers `close-all`, `pick-some`, or `skip`.
 
-`append` reads one JSON object, or one object per line, from stdin. `rebuild-views` rewrites the generated pages. `lint` checks ids, pointers, a single origin kind, MUST on an assumption item, and every spec's scenarios. `check-lines before after` reports whether a shared spec's 1.x lines changed. `spec-template` prints the 2.0 spec template. `scenarios <slug>` and `todo <word>` back the two phase 2 skills.
+`append` reads one JSON object, or one object per line, from stdin. `rebuild-views` rewrites the generated pages. `lint` checks ids, pointers, a single origin kind, MUST on an assumption item, and every spec's scenarios. `check-lines before after` reports whether a shared spec's 1.x lines changed. `ready-check <slug>` is the read-only phase 3 check. `spec-template` prints the 2.0 spec template. `scenarios <slug>` and `todo <word>` back the two phase 2 skills.
 
 User-level files:
 
@@ -128,3 +145,5 @@ From the repository root:
 ```bash
 python -m unittest discover -s v2/tests -v
 ```
+
+The ready-check parity tests run the 1.x `walk_progress.py` from this checkout. `CRAV1_2_SWEEP=200 python -m unittest discover -s v2/tests -p test_ready_sweep.py` runs a longer random sweep; `CRAV1_2_SWEEP_FROM` sets the first seed.

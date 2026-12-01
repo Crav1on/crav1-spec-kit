@@ -21,8 +21,9 @@ the rest of the spec is in another language. Scenarios are plain spec text:
 the kit does not assume a language or a test framework.
 
 This module parses scenarios and their ids, lints them, and builds the card
-that converts old 1.x acceptance checks into scenarios. The ready check that
-flags a scenario without a test is phase 3; ``ready_check_rows`` is its hook.
+that converts old 1.x acceptance checks into scenarios. The ready check calls
+``scenarios_without_tests``, which reads the slice spec through
+``ready_check_rows`` and lists each scenario whose ``test`` is empty.
 """
 
 from __future__ import annotations
@@ -78,8 +79,8 @@ class Scenario:
             "line": self.line,
             "steps": [{"keyword": key, "text": text} for key, text, _line in self.steps],
             "examples": self.examples,
-            # Phase 3: the ready check fills this with the test that covers the
-            # scenario, and flags a scenario that has none. Not built here.
+            # The parser does not look for a covering test. scenarios_without_tests
+            # lists a scenario whose test is empty.
             "test": None,
         }
 
@@ -270,11 +271,11 @@ def scenario_ids(text: str) -> list[str]:
 
 
 def ready_check_rows(text: str) -> list[dict]:
-    """Phase 3 hook. One row per scenario with an id; ``test`` stays None.
+    """One row per scenario with an id. ``test`` stays None.
 
-    The phase 3 ready check reads these rows, finds the test that covers each
-    scenario, and flags a scenario without one. Alpha.6 does not build that
-    check and never fills ``test``.
+    ``scenarios_without_tests`` reads these rows. This parser does not look
+    for a covering test, so ``test`` stays empty and the ready check lists
+    the scenario.
     """
     return [item.as_dict() for item in parse_spec(text)["scenarios"] if item.id]
 
@@ -731,3 +732,25 @@ def _apply(repo: Path, rel: str, text: str, parsed: dict, chosen: list[dict]) ->
     removed = [index for row in chosen for index in row["old"]["indices"]]
     expected = {index: lines[index] for index in removed}
     return guarded_convert(repo, rel, text, removed=removed, expected=expected, insert_at=end, block=block, span=span)
+
+
+def scenarios_without_tests(root: Path) -> dict:
+    """Scenarios in this slice's spec that have no covering test.
+
+    Reads ``spec.md`` through ``ready_check_rows``. A row whose ``test`` is
+    empty is a scenario without a test. This build does not search the repo
+    for a test, so every parsed scenario is listed. It writes nothing.
+    """
+    spec = Path(root) / "spec.md"
+    if not spec.is_file():
+        return {"checked": True, "reason": "", "scenarios": []}
+    try:
+        text = spec.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        return {"checked": False, "reason": "spec.md is not UTF-8, so scenarios were not checked.", "scenarios": []}
+    missing = []
+    for row in ready_check_rows(text):
+        if row.get("test"):
+            continue
+        missing.append({"id": row["id"], "title": (row.get("name") or "").strip()})
+    return {"checked": True, "reason": "", "scenarios": missing}
