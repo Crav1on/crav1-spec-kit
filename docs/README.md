@@ -163,6 +163,7 @@ You change the kit itself.
 2. [Agent instructions for this repo](../AGENTS.md)
 3. [`skills.yaml`](reference/skills.yaml) and the generator `scripts/gen-skill-docs.py`
 4. [Changelog](../CHANGELOG.md) (full history; installs bundle the newest 15)
+5. [Kit 2.0 script versus model audit, 2026-12-01](audits/2026-12-01-v2-script-vs-llm-audit.md)
 
 ## Renamed skills (1.56.0)
 

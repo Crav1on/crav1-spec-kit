@@ -58,7 +58,8 @@ VERBATIM = (
     "reference/workflow.yaml",
     "reference/index.yaml",
 )
-DROP_DIRS = ("proposals", "specs", "system", "notes")
+# audits/ is a human page, same as notes: no skill reads it from the bundle.
+DROP_DIRS = ("proposals", "specs", "system", "notes", "audits")
 DROP_FILES = ("reference/skills.yaml", "reference/marks.yaml")
 # Research measured about 412k tokens a copy and estimated about 130k if
 # walkthroughs shrank to 30%. The behavior sentences are the facts, so they
