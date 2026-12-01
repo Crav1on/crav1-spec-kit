@@ -103,6 +103,7 @@ subagents: none
 - /crav1-review-pr | PR branches on disk older than the pull request | `fetch-pr-branches` `use-disk` `stop-pr-review`
 - /crav1-review-pr | The comment as posted | `comment-posted` `newest-comment` `skip-comment-record`
 - /crav1-review-pr | A pull request already reviewed | `full`
+- /crav1-review-pr | Threads waiting on you | `fix`
 - /crav1-pr-status | Which pull request | `pr<n>`
 - /crav1-pr-status | Your side (optional; picked from the PR author otherwise) | `as-reviewer` `as-author`
 - /crav1-pr-status | How much | `since-last` `no-code`
@@ -199,4 +200,4 @@ cross_cutting:
   subagents: []
 ```
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.214.0/docs/guild-routing.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.216.0/docs/guild-routing.md

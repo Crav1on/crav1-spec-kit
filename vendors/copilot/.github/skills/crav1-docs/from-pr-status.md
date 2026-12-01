@@ -90,7 +90,7 @@ A point that asked for a host setting, such as a required build on `develop`, be
 
 a bare number is resolved with `--root` set to the specs repo root, and a record that names the number without its host is asked about instead of read on this checkout's remote.
 
-that is Run next, never a `Next:` line: a plain label, then the command alone in its code span, for the first thing nothing blocks. A bare number such as `82` is looked up in the kit's records before this checkout's remote, as [Shared pull-request steps](reference/pr-common.md) says. A step that waits on a person or another pull request is a `Waiting:` line. Candidates stay in the report; `/crav1-pr-status` names `/crav1-add-to-spec` when you take them. Follow-ups stay drafts for `/crav1-ado-sync`. Merge is `/crav1-merge-pr` only after `Ready: yes`.
+when threads wait on the author, or you promised code in a thread, the first Run next is `/crav1-review-pr fix` and this command does not run it. that is Run next, never a `Next:` line: a plain label, then the command alone in its code span, for the first thing nothing blocks. A bare number such as `82` is looked up in the kit's records before this checkout's remote, as [Shared pull-request steps](reference/pr-common.md) says. A step that waits on a person or another pull request is a `Waiting:` line. Candidates stay in the report; `/crav1-pr-status` names `/crav1-add-to-spec` when you take them. Follow-ups stay drafts for `/crav1-ado-sync`. Merge is `/crav1-merge-pr` only after `Ready: yes`.
 
 Reference page: [pr-status](reference/skills/crav1-pr-status.md)
 
@@ -102,4 +102,4 @@ Reference page: [pr-status](reference/skills/crav1-pr-status.md)
 
 When your drafted reply and a status change are for the same thread, `/crav1-pr-status` asks one card, `Post your reply in thread 195 and set it to fixed?`, and on yes runs `ado_threads.py reply --pr <n> --thread <id> --file <draft file> --status fixed --yes`, which replies inside the thread, sets it fixed and marks the draft posted in the PR note. A question that was answered and accepted is `answered` in the record, said as `answered; no code change`. The card comes before the ending, which is printed once; waiting on someone ends with a label and `/crav1-pr-status <pr> since-last` alone in its code span, and you are `you`. The run reads threads with `list --brief`, runs merged-since-sync once and the ready check only when the PR closes a task. `pr_common.py checks --ref <n>` passes the Azure DevOps organization to both `az` calls.
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.214.0/docs/from-pr-status.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.216.0/docs/from-pr-status.md

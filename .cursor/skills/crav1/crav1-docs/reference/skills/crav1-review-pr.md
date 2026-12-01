@@ -3,13 +3,17 @@
 # /crav1-review-pr
 
 lane: cross-cutting | group: Commit and pull request | starter: no | stage: stable | since: 1.6.0 | prompts: 2
-purpose: Read one named open pull request and report whether it can ship.
-use_when: This turn names an open pull request
+purpose: Read one named open pull request and report whether it can ship. The word fix works the threads waiting on the author.
+use_when: This turn names an open pull request, or asks to fix its review threads
 reads: Reads one named open pull request, its diff, the spec, the body, and the required linter. When the slug has `plan.md`, also reads the plan and `verify.md`. When the slug has no `plan.md` or `tasks.md`, reads the pipeline's recorded test results instead and does not treat a missing `verify.md` as a finding.
-writes: Writes the PR note in `docs/notes/YYYY-MM/` with its `## PR record` (a Point per finding, follow-up and question, and the `- Reviewed:` SHA) and regenerates the notes indexes, updating the same note on a re-review, with the comment as drafted and as posted in its history. After the user's yes, posts a reply in the old review thread, or a new comment when that thread is closed or missing, and the matching vote. It does not edit the old comment.
-leaves alone: Leaves code, the spec, the plan, and the merge alone. Never resolves a thread without a yes.
+writes: Writes the PR note in `docs/notes/YYYY-MM/` with its `## PR record` (a Point per finding, follow-up and question, and the `- Reviewed:` SHA) and regenerates the notes indexes, updating the same note on a re-review, with the comment as drafted and as posted in its history. After the user's yes, posts a reply in the old review thread, or a new comment when that thread is closed or missing, and the matching vote. It does not edit the old comment. The word fix, after a yes, writes `## Fix record` on the same note, commits one change per fix thread on the pull request branch, and posts one reply inside each existing thread.
+leaves alone: A review leaves code, the spec, the plan, and the merge alone. The word fix commits on the pull request branch after a yes and does not push without a yes. It never resolves a thread without a yes, and it never edits someone else's comment.
 limits: spark, specify, verify, `/crav1-open-pr`, and `/crav1-merge-pr` do not run it. An outside pull request names `/crav1-refresh-system-notes` after merge and does not run it.
 flow:
+- `/crav1-review-pr fix` (or `fix <pr>`) is the author's side, and the case where the reviewer owes code they promised in a thread.
+- `scripts/fix_review.py plan` reads the PR note and the open threads and prints one row per thread: fix, skip, pushback or decision, plus a one-line why.
+- A decision goes to `/crav1-add-to-spec` or is named as an open question and the code is left as it is.
+- The PR note gains `## Fix record`.
 - `/crav1-review-pr <pr>` is the one command for re-checking a previously reviewed pull request after more work.
 - It re-reviews on its own when the PR note already holds an earlier review, from the recorded SHA (`scripts/re_review.py`), plus the old files those commits touch, then a short pass for clashes.
 - `full` forces a fresh full review.
@@ -63,9 +67,11 @@ flow:
   - `skip-comment-record`: do not record; the review goes on
 - question: A pull request already reviewed
   - `full`: a fresh full review, even when the PR note has a reviewed SHA. With no word, an earlier review in the PR note is a re-review
+- question: Threads waiting on you
+  - `fix`: the author's side, and a reviewer who promised code. One row per thread (fix, skip, pushback or decision), then a yes before any commit or reply
 called_by: Called by the user.
 runs by itself: Calls no skill.
 you run next: /crav1-merge-pr; /crav1-tighten-spec; /crav1-plan-from-spec; /crav1-build-tasks; /crav1-finalize-commit; /crav1-pr-status; /crav1-refresh-system-notes after an outside pull request merges
 first: `/crav1-review-pr https://github.com/<owner>/<repo>/pull/<n> Read the diff. Do not edit. Do not run the tests. Do not merge.`
 walkthrough: from-review-pr.md
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.214.0/docs/reference/skills/crav1-review-pr.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.216.0/docs/reference/skills/crav1-review-pr.md

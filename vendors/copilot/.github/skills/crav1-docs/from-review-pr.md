@@ -198,9 +198,19 @@ Before 1.97.0 the follow-ups lived in a separate `docs/notes/YYYY-MM/review-pr-[
 
 No `spec.md` edit. No `plan.md` edit.
 
+## Fix the threads waiting on you (1.216.0)
+
+`/crav1-review-pr fix` or `/crav1-review-pr fix <pr>` is the author's side, and the case where you promised code in a thread. The word `full` still forces a full review.
+
+It reads the PR note and the open threads waiting on you, then shows one row per thread: `fix`, `skip`, `pushback` or `decision`, with a one-line why.
+
+On yes, each `fix` is its own commit on the pull request branch. A `pushback` is a reasoned disagreement, shown for a yes, and the code stays as it is. A `decision` goes to `/crav1-add-to-spec` when the point is already a candidate, or it is named as an open question.
+
+The PR note gains a `## Fix record` section.
+
 ## After
 
-On an outside pull request, the last line names `/crav1-refresh-system-notes` and the review does not run it.
+When threads wait on the author, the ending names `/crav1-review-pr fix` and does not run it. On an outside pull request, the last line names `/crav1-refresh-system-notes` and the review does not run it.
 
 ```text
 /crav1-merge-pr
@@ -221,4 +231,4 @@ The run ends as [How a run ends](reference/run-ending.md) says: Run next, never 
 
 `ado_threads.py` takes the Azure DevOps organization, project and repository from the code repo's git remote, so posting the review thread no longer fails with 404 when they are not passed. `--org`, `--project` and `--repo` still override.
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.214.0/docs/from-review-pr.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.216.0/docs/from-review-pr.md

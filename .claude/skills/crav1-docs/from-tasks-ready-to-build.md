@@ -219,4 +219,4 @@ a held task quotes the question's own `Q:` or `question:` line. A waits-on list 
 
 a pushed task is never offered, and a dependency pushed and verified on the same branch counts as done.
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.214.0/docs/from-tasks-ready-to-build.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.216.0/docs/from-tasks-ready-to-build.md

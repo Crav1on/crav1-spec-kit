@@ -1119,6 +1119,37 @@ marks:
     mention: '- Reviewed:'
     since: 1.214.0
 
+  - id: fix-record
+    name: "Fix record"
+    group: notes
+    files: ["docs/notes/YYYY-MM/YYYY-MM-DD-pr-<repo>-<n>.md (history, after the PR record)"]
+    format: "## Fix record, <YYYY-MM-DD>"
+    pattern: '^## Fix record, \d{4}-\d{2}-\d{2}$'
+    examples:
+      - "## Fix record, 2026-12-01"
+    meaning: "What /crav1-review-pr fix did with each thread waiting on the author. One dated section. A later run on the same date replaces that section's lines. Earlier dates stay."
+    written_by: [crav1-review-pr]
+    read_by: [crav1-review-pr]
+    mention: '## Fix record'
+    since: 1.216.0
+
+  - id: fix-line
+    name: "Fix line"
+    group: notes
+    files: ["docs/notes/YYYY-MM/YYYY-MM-DD-pr-<repo>-<n>.md (under Fix record)"]
+    format: "- Fix: thread <id> | <fix|skip|pushback|decision> | <short sha or -> | <replied|drafted|handed off|left> | <why>"
+    pattern: '^- Fix: thread \d+ \| (fix|skip|pushback|decision) \| ([0-9a-f]{7}|-) \| (replied|drafted|handed off|left) \| .+$'
+    examples:
+      - "- Fix: thread 104 | fix | abc1234 | replied | The thread asks for a code change, and it is waiting on you."
+      - "- Fix: thread 106 | pushback | - | drafted | Say merge develop into the branch. Do not rebuild the branch history."
+      - "- Fix: thread 109 | decision | - | handed off | This asks for a decision, not a code change."
+      - "- Fix: thread 105 | skip | - | left | This thread is not waiting on you."
+    meaning: "One thread from a fix plan. The short SHA is set only for a fix that was committed. A decision or a pushback does not change the Point. Reviewers on the pull request do not see this line."
+    written_by: [crav1-review-pr]
+    read_by: [crav1-review-pr]
+    mention: '- Fix:'
+    since: 1.216.0
+
   - id: pr-record-state
     name: "State (PR record)"
     group: notes

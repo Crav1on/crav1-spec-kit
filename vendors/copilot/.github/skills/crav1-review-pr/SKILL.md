@@ -1,15 +1,15 @@
 ---
 name: crav1-review-pr
 description: >-
-  Use when the user asks whether one named open pull request can ship, or to
-  re-check one already reviewed. Checks the new commits since the recorded
-  SHA, drafts a comment, and posts only after a yes. The word full reviews
-  the whole pull request. Does not edit, test, or merge.
+  Use when the user asks whether one named open pull request can ship, to
+  re-check one already reviewed, or to work review threads with the word fix.
+  The word full reviews the whole pull request. fix plans and replies only
+  after a yes. Does not merge.
 license: MIT
 disable-model-invocation: true
 metadata:
   crav1-vendor: copilot
-  crav1-version: 1.214.0
+  crav1-version: 1.216.0
 ---
 
 Read `../crav1-docs/reference/kit-rules.md` first.
@@ -32,10 +32,11 @@ You read the diff. You do not edit code, the spec, or the plan, run or ask to ru
 
 ## Output (1.113.0)
 
-Read `references/output.md` ("Output") every run, before you show anything. The chat shows only the postable review, its verdict, one line naming the PR note, and the post offer; everything else is the kit record in the PR note, and outside context gets its own read-only section. After the post offer, end with Run next (1.171.0), no Next line: `Commit the PR note:` with `/crav1-finalize-commit`, then `Then push the specs repo:` with `git push`, each alone in its code span. Uncommitted shows in chat.
+Read `references/output.md` ("Output") every run, before you show anything. The chat shows only the postable review, its verdict, one line naming the PR note, and the post offer; everything else is the kit record in the PR note, and outside context gets its own read-only section. After the post offer, end with Run next (1.171.0), no Next line: `Commit the PR note:` with `/crav1-finalize-commit`, then `Then push the specs repo:` with `git push`, each alone in its code span.
 
 ## Which file, when
 
+- `fix`: `references/fix.md`. Read it and stop.
 - Posted by the user, or posted before: `references/posted-comments.md` ("Comment as posted first").
 - Resolving the pull request (a number, a URL, `<repo> <n>`, or a branch), or none named: `references/which-pr.md` ("Which pull request").
 - Gathering spec, plan, verify, body and linter state: `references/reading.md` ("What to read besides the diff").
@@ -55,7 +56,7 @@ Shared steps (host order, Windows, state, claims, catching up, signing in): [pr-
 
 ## Choice words
 
-Exact words for bots and scripted runs (`branch`, `fetch-pr-branches`, `use-disk`, `stop-pr-review`, `comment-posted`, `newest-comment`, `skip-comment-record`, `full`). There are no `--flags`. Read `references/choice-words.md` ("Choice words") when a word is given or a question would offer them.
+Exact words for bots and scripted runs (`branch`, `fetch-pr-branches`, `use-disk`, `stop-pr-review`, `comment-posted`, `newest-comment`, `skip-comment-record`, `full`, `fix`). There are no `--flags`. Read `references/choice-words.md` ("Choice words") when a word is given or a question would offer them.
 
 ## First section
 

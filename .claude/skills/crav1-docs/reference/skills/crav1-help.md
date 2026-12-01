@@ -10,6 +10,8 @@ writes: Writes an answer in the chat that ends with its source file and anchor, 
 leaves alone: Leaves every file alone.
 limits: does not answer from memory, from general knowledge, or from GitHub. When the docs do not cover a question it says "the kit doesn't say". On pushback it re-reads the cited file and changes the answer only when the file says otherwise. When `crav1-docs/` is missing (only skill folders were copied), it answers from the skill files only and says so.
 flow:
+- when review threads wait on the author, or the reviewer promised code in a thread, the ending names `/crav1-review-pr fix` and does not run it.
+- The line comes from `crav1-review-pr` `scripts/fix_review.py suggest`.
 - `todo` items are three lines, the item, a plain label, then the command alone in its code span, with no `Next: <skill>`.
 - `status` adds the one-line `/crav1-build-tasks <T#>` hint that the ready check no longer prints.
 - `status` takes its Run next from the ready check (`walk_progress.py readiness --skip-sync --text`, no build map written), so help and the ready check recommend the same command.
@@ -41,4 +43,4 @@ runs by itself: Calls no skill.
 you run next: The skill or route step it names
 first: `/crav1-help I have new information from a meeting and tasks that are not built. What do I run, in order?`
 walkthrough: from-help.md
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.214.0/docs/reference/skills/crav1-help.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.216.0/docs/reference/skills/crav1-help.md
