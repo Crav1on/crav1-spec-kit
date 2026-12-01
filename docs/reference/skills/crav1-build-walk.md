@@ -8,6 +8,8 @@
 
 Walk one work branch from build through merge, with one Next while it runs.
 
+1.217.0: the merge card says the merge also deletes the work branch, for example `merge PR 71 now with a merge commit and delete its branch`. When another open pull request uses the branch as its base, the card and the ending say it is kept and why. The ending repeats the merge step's `Branch:` line.
+
 1.180.0: `claims.py preserve --write` keeps claimed rows in their tasks.md order, not the claims.md order, and keeps the file's line endings.
 
 1.176.0: `branch_run.py plan` labels a task with its short title from `verify.md` (else the map name, never cut with dots); the full name stays in `full` for the ending.

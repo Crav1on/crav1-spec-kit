@@ -242,6 +242,7 @@ The merged skills take exact choice words instead of `--flags`. A word in the in
 | `/crav1-pr-status` | How much | `since-last` · `no-code` |
 | `/crav1-merge-pr` | Also check the latest pipeline runs? | `pipeline-runs` |
 | `/crav1-merge-pr` | The PR record says not ready (1.97.0) | `anyway` |
+| `/crav1-merge-pr` | Delete the source branch after the merge? (1.217.0) | `keep-branch` |
 | `/crav1-help` | Also check the latest pipeline runs? | `pipeline-runs` |
 | `/crav1-help` | What to do next (optional, never asked) | `todo` · `todo-next` · `todo-top N` |
 | `/crav1-tasks-ready-to-build` | Show the build map? | `build-map` |

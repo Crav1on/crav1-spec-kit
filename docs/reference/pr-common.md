@@ -63,6 +63,10 @@ A build walk's claim is an `In progress:` line in `docs/specs/<slug>/claims.md` 
 
 `<interpreter> -X utf8 scripts/pr_common.py behind --head <head> --base <base>` counts the commits the head is behind and ahead of the base. A branch that is behind, or has conflicts, catches up by merging the base into it: `git merge <base>` on the head, or `git pull --no-rebase`, resolve any conflicts, then push. Never suggest a rebase, `pull --rebase`, or a force-push. A rejected push is fixed by pulling with a merge. Since 1.208.0 a conflict in pristine installed kit copies is `kit_merge.py settle`, and that merge commit is `kit_merge.py commit` (`git commit --no-edit --cleanup=strip`), as `/crav1-finalize-commit` `references/pull.md` says.
 
+## The source branch after a merge
+
+`<interpreter> -X utf8 scripts/pr_common.py branch-check --source <head> --pr <n>` says whether `/crav1-merge-pr` deletes the source branch with the merge (1.217.0). It reads the open pull requests whose base is that branch: `gh pr list --base <head> --state open` on GitHub, `az repos pr list --target-branch refs/heads/<head> --status active` on Azure DevOps. None: `delete`, and the merge is `gh pr merge <n> --merge --delete-branch`, or the Azure DevOps complete call with `--delete-source-branch true`. The branch is kept, and the ending says why in plain words, when another open pull request uses it as its base (a stacked base, for example `feature/some-feature` under another open pull request in the contoso repo), when it is a base branch (main, master, develop, `release/*`, a `--protect` branch), with `keep-branch`, or when the list could not be read. The merge itself stays a merge commit, never squash or rebase. The script deletes nothing itself.
+
 ## Risks and before-merge notes
 
 `scripts/pr_common.py risks --root <spec-folder> --branch <head> [--note "<text>"]` prints the read-only `### Risks / before merge` part (1.212.0); `section` is null when empty.
