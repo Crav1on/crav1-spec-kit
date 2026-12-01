@@ -22,7 +22,7 @@ Bring new information into existing specs; asks what you have: a fact, a dump, a
 
 1.145.0: a dump sort, a code-change sort, flagged lines, and images in a mail print a findings table in that same reply before the card. The card names each item and its recommendation. It does not say `table above`. A meeting item stays its own question. Collapsing those questions onto one card prints the same table. The card is not asked without the table.
 
-1.148.0: when the spec just written has `walk-progress.md` and `resume` says `restamp_only`, the change is only `## Match`, `## In the code`, a `Synced at` line, or an already-answered question. One card offers Restamp (Recommended) or Leave the stamps. Restamp runs `walk_progress.py restamp-covered --root <spec-folder> --yes`. No step reopens. The command does not start the walk. The rule is `references/walk-restamp.md`.
+1.148.0: when the spec just written has `walk-progress.md` and `resume` says `restamp_only`, the change is only `## Match`, `## In the code`, `## Trace` (1.215.0), a `Synced at` line, or an already-answered question. One card offers Restamp (Recommended) or Leave the stamps. Restamp runs `walk_progress.py restamp-covered --root <spec-folder> --yes`. No step reopens. The command does not start the walk. The rule is `references/walk-restamp.md`.
 
 A fact (was [`/crav1-add-to-spec`](crav1-add-to-spec.md)): New information aimed at one spec that already exists is **[`/crav1-add-to-spec`](crav1-add-to-spec.md)**. [`/crav1-tighten-spec`](crav1-tighten-spec.md) stays for mushy wording. Match, intake, spark, and ideas create the folders. This command does not plan.
 

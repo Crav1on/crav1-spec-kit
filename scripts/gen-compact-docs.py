@@ -65,7 +65,9 @@ DROP_FILES = ("reference/skills.yaml", "reference/marks.yaml")
 # stay. This gate is the measured compact size plus a little room.
 # 1.212.0: 252k. 1.211.0 left 135 tokens of room; the nine 1.212.0 fixes
 # add about 0.9k of walkthrough, glossary and reference lines after trimming.
-TOKEN_BUDGET = 252_000
+# 1.215.0: 253k. 1.214.0 still fit in 252k. Keeping that re-review and the
+# sweep fixes measures 252,216, so the gate moves to 253k.
+TOKEN_BUDGET = 253_000
 TOKEN_RATIO = 0.60
 
 TOKEN = re.compile(r"\w+|[^\w\s]", re.UNICODE)

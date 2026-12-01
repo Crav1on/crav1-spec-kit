@@ -43,11 +43,13 @@ EXPECT = {
     "background": REQUIREMENT,
     "context": REQUIREMENT,
     "what-the-dump-says": REQUIREMENT,
-    "trace": REQUIREMENT,
     "research-findings": REQUIREMENT,
     "open-questions": ("resolve-open-questions",),
     "match": (),
     "in-the-code": (),
+    # 1.215.0: Trace and a Synced at section are a sync record, restamp only.
+    "trace": (),
+    "synced-at": (),
 }
 HEADINGS = {
     "problem": "Problem",
@@ -66,6 +68,7 @@ HEADINGS = {
     "research-findings": "Research findings",
     "match": "Match",
     "in-the-code": "In the code",
+    "synced-at": "Synced at",
 }
 
 
