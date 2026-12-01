@@ -67,7 +67,9 @@ DROP_FILES = ("reference/skills.yaml", "reference/marks.yaml")
 # add about 0.9k of walkthrough, glossary and reference lines after trimming.
 # 1.215.0: 253k. 1.214.0 still fit in 252k. Keeping that re-review and the
 # sweep fixes measures 252,216, so the gate moves to 253k.
-TOKEN_BUDGET = 253_000
+# 1.216.0: 254k. The 1.215.0 sweep and the fix word together measure
+# 253,534, past the 253k gate, so the gate moves to 254k.
+TOKEN_BUDGET = 254_000
 TOKEN_RATIO = 0.60
 
 TOKEN = re.compile(r"\w+|[^\w\s]", re.UNICODE)

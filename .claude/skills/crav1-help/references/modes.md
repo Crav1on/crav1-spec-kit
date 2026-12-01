@@ -32,6 +32,7 @@ The message is `next`, or describes where the user is ("new information from a m
 3. Answer with the route's steps in order, numbered. Mark each step done, next, skipped, or to do from the file state, with one reason each (for example "skipped: no `work-item.md`"). Keep every step, including optional ones, and say why an optional one applies or not.
 4. Name the first step to run. Do not run it.
 5. When the route reaches building tasks, add one line: `/crav1-tasks-ready-to-build` can run any time to list which tasks are ready and why the others are blocked. For a question about which tasks are ready, name that command instead of judging the tasks yourself.
+6. When review threads wait on the author, or the reviewer promised code in a thread, the first Run next is `/crav1-review-pr fix` (1.216.0). Run `crav1-review-pr` `scripts/fix_review.py suggest` when the PR note or the threads are on disk, and use its label and command when `suggest` is true. Do not run the command. When `suggest` is false, do not name `fix`.
 
 ### 4. A concept
 

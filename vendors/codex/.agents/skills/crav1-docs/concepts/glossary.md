@@ -164,6 +164,10 @@ Where a word is a folder or a file, [Data layout](data-layout.md) has the detail
 
 **Findings table.** The chat table printed immediately before a batch card. Columns are Id, Issue, Options, and Recommendation. It is not a file under `docs/specs/`. The card names each item and its recommendation, for example `P4 tasks miss the 400 path: add a test`. The card is not asked without the table in that same reply, and it does not say `table above` unless that table is in the reply. `$crav1-tighten-plan`, `$crav1-tighten-spec`, `$crav1-resolve-open-questions`, `$crav1-add-to-spec`, `$crav1-suggest-tests-for-code`, `$crav1-existing-to-specs`, `$crav1-what-do-we-know-about-this`, and `$crav1-tighten-and-plan-ready-to-build` use it when one card applies a yes to several items. See [Question cards](../reference/question-cards.md).
 
+**Fix plan.** The table `$crav1-review-pr fix` shows before any commit. One row per open thread waiting on you, or a thread where you promised code: `fix`, `skip`, `pushback` or `decision`, and a one-line why. Nothing is committed until yes.
+
+**Fix record.** The `## Fix record, <date>` section on the PR note. One `- Fix:` line per thread that `$crav1-review-pr fix` handled: the action, the short commit SHA when there is one, and whether the reply was posted.
+
 **Glossary rows.** The words a source already uses, in `docs/system/glossary.md`. New rows are added in sorted place by term. Existing rows are not rewritten. A meaning the source does not state is `to be researched`. `$crav1-glossary` shows the rows, answers one word, and fills `to be researched` rows: from `docs/` with a file and line link, or from the web for public terms after a yes. `$crav1-glossary as-file` writes the list to `.crav1/glossary-list.md`, ignored by git.
 
 **Match status.** Under a spec's `## Match`: done, partial, not in the code, or retired.
@@ -218,7 +222,7 @@ Where a word is a folder or a file, [Data layout](data-layout.md) has the detail
 
 **Into branch.** The branch a work branch merges into: its `(into <branch>)` marker on the Match `Branch:` list, else the repo's `Merges into` branch, else the default branch. It is the branch's fork point and its pull request base. The kit offers the marker with a yes/no question and writes it after a yes; a headless run writes nothing and treats the branch as stacked.
 
-**Re-review.** A later `$crav1-review-pr <pr>` of a pull request whose PR note already holds a review. It reads the new commits since the recorded SHA, plus the old files those commits touch, then a short pass for clashes. The word `full` forces a fresh full review. `$crav1-pr-status` is the thread-only check and does not re-review the code.
+**Re-review.** A later `$crav1-review-pr <pr>` of a pull request whose PR note already holds a review. It reads the new commits since the recorded SHA, plus the old files those commits touch, then a short pass for clashes. The word `full` forces a fresh full review. `$crav1-pr-status` is the thread-only check and does not re-review the code. The word `fix` is the author's side of those threads, not a re-review.
 
 **Reviewed commit.** The `- Reviewed: <full sha> | <date> | <what this run covered>` line on the PR record. `$crav1-review-pr` writes it. The next re-review starts at that SHA. A note with no full SHA gets a full review. The covered sentence on a re-review is `re-reviewed from <old sha> to <new sha>, plus N touched old files`.
 
@@ -258,4 +262,4 @@ Where a word is a folder or a file, [Data layout](data-layout.md) has the detail
 
 **Guild, guild bot.** A team of agents that routes kit work by lane, with a process orchestrator or guild lead that pauses a lane and hands questions to the researcher. See [guild routing](../guild-routing.md).
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.215.0/docs/concepts/glossary.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.216.0/docs/concepts/glossary.md

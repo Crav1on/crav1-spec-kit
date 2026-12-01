@@ -84,8 +84,8 @@ It never fetches an answer from GitHub.
 
 Reference page: [help](reference/skills/crav1-help.md) · Routes: [Workflow routes](reference/workflow.md)
 
-The run ends as [How a run ends](reference/run-ending.md) says: Run next, never a `Next:` line. `/crav1-help status` takes its Run next from the ready check itself (read only, no build map written), so help and `/crav1-tasks-ready-to-build` recommend the same command. `Waiting:` only when a step is blocked, and `Uncommitted:` when files changed and are not committed.
+The run ends as [How a run ends](reference/run-ending.md) says: Run next, never a `Next:` line. when review threads wait on the author, that Run next is `/crav1-review-pr fix` and help does not run it. `/crav1-help status` takes its Run next from the ready check itself (read only, no build map written), so help and `/crav1-tasks-ready-to-build` recommend the same command. `Waiting:` only when a step is blocked, and `Uncommitted:` when files changed and are not committed.
 
 each `/crav1-help todo` item is the item on one line, a plain label on the next, and the command alone in its code span below it, for example `Answer the question:` above `/crav1-resolve-open-questions orders-api`. `/crav1-help status` is now where the one-line `/crav1-build-tasks <T#>` hint lives; the ready check no longer prints it.
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.215.0/docs/from-help.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.216.0/docs/from-help.md
