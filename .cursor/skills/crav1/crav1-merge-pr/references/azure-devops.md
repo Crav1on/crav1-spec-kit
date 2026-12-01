@@ -86,12 +86,14 @@ When those settings are absent, the table above is the whole policy check.
 When **Host** says to use `az`, and the read and policy checks have passed, including the merge-type check above:
 
 ```text
-az repos pr update --org <org-url> --id <n> --status completed --squash false --detect false --output json
+az repos pr update --org <org-url> --id <n> --status completed --squash false --delete-source-branch true --detect false --output json
 ```
 
-`--squash false` is the no-fast-forward merge commit. On Azure DevOps, a non-squash completion without an explicit `mergeStrategy` is `noFastForward`. `--output` is a global flag so the completion body can be read. Do not pass `--project`, `--repository`, or `--merge-strategy`. `az repos pr update` does not accept them. Do not pass `--squash true`, `--bypass-policy`, `--bypass-policy-reason`, `--delete-source-branch`, `--transition-work-items`, `--auto-complete`, or `--merge-commit-message`.
+`--squash false` is the no-fast-forward merge commit. On Azure DevOps, a non-squash completion without an explicit `mergeStrategy` is `noFastForward`. `--delete-source-branch true` deletes the source branch once the merge completes (1.217.0). That is the command when `pr_common.py branch-check` says `delete`. When it says `keep` (another open pull request uses the branch as its base, a base branch, or `keep-branch`), pass its `flag`, `--delete-source-branch false`, in the same place, so a completion option already on the pull request cannot delete it. `--output` is a global flag so the completion body can be read. Do not pass `--project`, `--repository`, or `--merge-strategy`. `az repos pr update` does not accept them. Do not pass `--squash true`, `--bypass-policy`, `--bypass-policy-reason`, `--transition-work-items`, `--auto-complete`, or `--merge-commit-message`.
 
-If this command fails, stop. Do not retry. Do not try `--squash true`, `--status completed` alone, `--merge-strategy`, or any other strategy. A status-only complete copies completion options already on the pull request, and those can be squash. Print the Azure DevOps fallback. Do not claim the pull request was merged. Do not run `az rest`. Do not start a sign-in.
+On Azure DevOps the branch check reads `az repos pr list --target-branch refs/heads/<source> --status active`: the active pull requests whose target is the source branch.
+
+If this command fails, stop. Do not retry. Do not try `--squash true`, `--status completed` alone, `--merge-strategy`, any other strategy, or the call without the branch flag. A status-only complete copies completion options already on the pull request, and those can be squash. Print the Azure DevOps fallback. Do not claim the pull request was merged. Do not run `az rest`. Do not start a sign-in.
 
 On success, fetch the pull request again and confirm it. Do not treat the update body as the last word. The update response can still say `status` `active` after a successful complete. Only the re-read counts.
 

@@ -198,8 +198,10 @@ class MergeStaysTheSame(unittest.TestCase):
         for needle in (
             "Merge **one** named pull request with a **merge commit**, then stop. Never squash. Never rebase.",
             "Strategy: merge commit (GitHub --merge; Azure Repos noFastForward via --squash false). Not squash. Not rebase.",
-            "gh pr merge <n-or-url> --merge",
-            "Do not pass `--squash`, `--rebase`, `--admin`, `--auto`, or `--delete-branch`.",
+            # 1.217.0: the merge deletes the source branch unless the branch check keeps it.
+            "gh pr merge <n-or-url> --merge --delete-branch",
+            "When the branch check says `keep`, leave out `--delete-branch`.",
+            "Do not pass `--squash`, `--rebase`, `--admin`, or `--auto`.",
             "gh pr view <n-or-url> --json state,mergeCommit --jq .mergeCommit.oid",
             "If merge fails, show the error and the GitHub fallback. Do not retry with another strategy. Do not claim a merge.",
             "- No squash (`--squash true`, squash merge, `mergeStrategy` `squash`). Azure DevOps complete uses `--squash false`, which is the no-fast-forward merge commit.",
