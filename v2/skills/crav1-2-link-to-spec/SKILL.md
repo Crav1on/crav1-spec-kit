@@ -37,6 +37,8 @@ Run `init` once when `.crav1-2/engine.json` is missing. Then run `link-to-spec` 
 
 Do not pipe or redirect the engine output (`| head`, `| python -c`, `>`). Read it directly. `plain` prints text instead of JSON.
 
+When this is the first kit 2.0 command in the session, run `todo reminders` first and print its `text` when it is not empty. The ending may carry reminders and one todo pickup card. Print them as they are. When the user answers that card, follow skill `crav1-2-todo`.
+
 Print the engine's `ending` first when it is present. It already starts with `Run next:`. Do not add a `Next:` line. Do not add a second step. Do not ask a card about writing the event or the index. Do not tell the user to edit a file.
 
 When the ending says the note still has an open question that holds a task, print that ending and stop. It names `/crav1-2-link-to-spec`. Do not run it again in this turn. Do not say that nothing is needed.

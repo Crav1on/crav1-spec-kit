@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 
 from crav1_2.questions import match_answer
+from crav1_2.refs import task_names
 from crav1_2.schema import SPEC_SLUG
 
 _BLOCKS = re.compile(r"^(?:-\s*)?Blocks:\s*(.*)$", re.IGNORECASE)
@@ -82,12 +83,14 @@ def held_matches(repo: Path, passages: list[dict]) -> list[dict]:
                 tasks_text = tasks_path.read_text(encoding="utf-8")
             except (OSError, UnicodeError):
                 tasks_text = ""
+        titles = task_names(tasks_text or "")
         for row in questions_holding_tasks(spec_text, tasks_text):
             if match_answer(blob, [{"spec": slug, "question": row["question"]}]):
                 matches.append({
                     "spec": slug,
                     "question": row["question"],
                     "tasks": list(row["tasks"]),
+                    "task_names": {task: titles.get(task, "") for task in row["tasks"]},
                 })
     return matches
 

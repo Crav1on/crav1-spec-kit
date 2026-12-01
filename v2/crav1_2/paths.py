@@ -7,6 +7,14 @@ edit of an existing docs/specs/<slug>/{spec,plan,tasks}.md.
 Refused: .crav1/, .cursor/, .claude/, docs/notes/, docs/sources/, docs/system/,
 the repo-root .gitattributes, any other path, a path that escapes the project,
 a 1.x mark, and a change to a 1.x line.
+
+Todos are the one exception under .crav1/: ``guarded_todo_append`` appends to
+.crav1/todos.md (team, committed) and .crav1/todos.local.md (personal,
+gitignored), and adds its rule lines to .crav1/.gitignore and .gitattributes.
+
+One change to 1.x lines is allowed, through ``guarded_convert`` only: after
+the scenarios card's yes, the old acceptance check lines it listed become
+Given/When/Then scenarios in the same acceptance section.
 """
 
 from __future__ import annotations
@@ -84,6 +92,19 @@ def locate(repo, rel: str):
         raise PathGuardError("Refused: the project directory does not exist.")
     rel = normalize_rel(rel)
     classify(rel)
+    return _resolve(repo, rel)
+
+
+def _no_symlink(repo, rel: str) -> None:
+    """Refuse a path with a symlink on it. A committed symlink must not redirect a write."""
+    current = repo
+    for part in rel.split("/"):
+        current = current / part
+        if current.is_symlink():
+            raise PathGuardError(f"Refused: {rel} goes through a symlink.")
+
+
+def _resolve(repo, rel: str):
     root = repo.resolve()
     current = root
     for part in rel.split("/"):
@@ -149,6 +170,134 @@ def guarded_write(repo, rel: str, data: bytes) -> None:
     elif not original:
         _marks(text, rel)
     atomic_write(path, data)
+
+
+def guarded_convert(
+    repo,
+    rel: str,
+    before: str,
+    *,
+    removed: list[int],
+    expected: dict[int, str],
+    insert_at: int,
+    block: list[str],
+    span: tuple[int, int],
+) -> str:
+    """Replace old acceptance check lines in a spec.md with scenario lines.
+
+    This is the one write that changes 1.x lines, and only after the
+    conversion card's yes. The guard rebuilds the file from the instructions
+    itself: the listed lines (each still holding the bytes the card showed)
+    are dropped, the block goes in at one place inside the acceptance
+    section, and every other line keeps its bytes and its line ending.
+    """
+    rel, path = locate(repo, rel)
+    if classify(rel) != "spec" or not rel.endswith("/spec.md"):
+        raise PathGuardError(f"Refused: {rel} is not a spec.md.")
+    _no_symlink(repo, rel)
+    if not path.is_file():
+        raise PathGuardError(f"Refused: {rel} is a 1.x file kit 2.0 does not create.")
+    # Bytes, not read_text: read_text turns CRLF into LF, and every line must keep its ending.
+    current = path.read_bytes().decode("utf-8")
+    if current != before:
+        raise PathGuardError(f"Refused: {rel} changed since the card was shown.")
+    newline = "\r\n" if "\r\n" in before else "\n"
+    # One piece per line, each with its own ending. Indexes match parse_spec,
+    # which splits on LF after turning CRLF into LF.
+    pieces = re.findall(r"[^\n]*\n|[^\n]+$", before)
+    start, end = span
+    if not removed:
+        raise PathGuardError("Refused: no check to convert.")
+    for index in removed:
+        if not start < index < end or index >= len(pieces):
+            raise PathGuardError("Refused: a converted line is outside the acceptance section.")
+        if pieces[index].rstrip("\n").rstrip("\r") != expected.get(index):
+            raise PathGuardError(f"Refused: {rel} line {index + 1} is not the check the card showed.")
+    if not start < insert_at <= end:
+        raise PathGuardError("Refused: scenarios go inside the acceptance section.")
+    for line in block:
+        if "\n" in line or "\r" in line or line_has_mark(line) or "crav1-2:item" in line:
+            raise PathGuardError(f"Refused: {rel} would write a 1.x mark.")
+    drop = set(removed)
+    added = [line + newline for line in block]
+    out: list[str] = []
+    for index, piece in enumerate(pieces):
+        if index == insert_at:
+            out.extend(added)
+        if index in drop:
+            continue
+        out.append(piece)
+    if insert_at >= len(pieces):
+        if out and not out[-1].endswith("\n"):
+            out[-1] += newline
+        out.extend(added)
+    text = "".join(out)
+    atomic_write(path, text.encode("utf-8"))
+    return text
+
+
+TODO_FILES = {".crav1/todos.md": "team", ".crav1/todos.local.md": "personal"}
+TODO_RULES = {
+    ".crav1/.gitignore": {"todos.local.md", "!todos.md", "!.gitattributes", "!.gitignore"},
+    ".crav1/.gitattributes": {"todos.md merge=union"},
+}
+TODO_MARK = "<!-- crav1-todo "
+
+
+def guarded_todo_append(repo, rel: str, tail: bytes, *, header: bytes | None = None) -> None:
+    """Append lines to a todo file, or one rule line to .crav1/.gitignore or .gitattributes.
+
+    These are the only .crav1/ paths kit 2.0 writes, and it only appends.
+    Each write is one ``write`` on a file opened for append, so parallel
+    sessions add whole lines and never overwrite each other. A header is
+    written once, by the session that creates the file.
+    """
+    rel = normalize_rel(rel)
+    if rel not in TODO_FILES and rel not in TODO_RULES:
+        raise PathGuardError(f"Refused: {rel} is not a kit 2.0 todo path.")
+    if not repo.is_dir():
+        raise PathGuardError("Refused: the project directory does not exist.")
+    _no_symlink(repo, rel)
+    _rel, path = _resolve(repo, rel)
+    if not tail or not tail.endswith(b"\n") or b"\x00" in tail:
+        raise PathGuardError("Refused: a todo line must be UTF-8 and end in a newline.")
+    try:
+        text = tail.decode("utf-8")
+    except UnicodeError as exc:
+        raise PathGuardError("Refused: a todo line must be UTF-8.") from exc
+    for line in text.splitlines():
+        if rel in TODO_FILES:
+            if not line.startswith("- [") or TODO_MARK not in line:
+                raise PathGuardError(f"Refused: {rel} takes only todo lines.")
+        elif line and line not in TODO_RULES[rel]:
+            raise PathGuardError(f"Refused: {rel} takes only the todo rule lines.")
+        if line_has_mark(line):
+            raise PathGuardError(f"Refused: {rel} would write a 1.x mark.")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if header is not None:
+        try:
+            # O_APPEND as well: a parallel session may append between the
+            # create and this write, and its line must not be overwritten.
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_APPEND, 0o644)
+        except FileExistsError:
+            pass
+        else:
+            try:
+                _write_all(fd, header)
+            finally:
+                os.close(fd)
+    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
+    try:
+        _write_all(fd, tail)
+    finally:
+        os.close(fd)
+
+
+def _write_all(fd: int, data: bytes) -> None:
+    view = memoryview(data)
+    while view:
+        written = os.write(fd, view)
+        view = view[written:]
 
 
 def guarded_append(repo, rel: str, tail: bytes) -> None:

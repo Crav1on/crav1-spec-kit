@@ -16,7 +16,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-ENGINE = "2.0.0-alpha.5"
+ENGINE = "2.0.0-alpha.6"
 MIN_1X = (1, 205, 0)
 CODEX_NOTE = (
     "skipped: 1.x Codex install writes project .agents/skills/ and has no user-level skills path"
@@ -46,7 +46,8 @@ def source_root() -> Path:
 
 def payloads(root: Path) -> list[tuple[str, bytes]]:
     files: list[tuple[str, bytes]] = []
-    for path in sorted((root / "crav1_2").rglob("*.py")):
+    engine_files = list((root / "crav1_2").rglob("*.py")) + list((root / "crav1_2" / "templates").glob("*.md"))
+    for path in sorted(engine_files):
         if "__pycache__" in path.parts:
             continue
         rel = Path(".crav1-2") / "engine" / path.relative_to(root)
@@ -247,7 +248,7 @@ def _prune(home: Path, rels: list[str]) -> None:
             folder = parent
     engine = home / ".crav1-2" / "engine"
     crav = home / ".crav1-2"
-    for folder in (engine / "crav1_2", engine, crav):
+    for folder in (engine / "crav1_2" / "templates", engine / "crav1_2", engine, crav):
         if folder.is_dir() and not folder.is_symlink() and not any(folder.iterdir()):
             try:
                 folder.rmdir()

@@ -29,6 +29,7 @@ from crav1_2.notes import render_note
 from crav1_2.questions import match_answer, open_questions
 from crav1_2.quotes import annotate_quotes
 from crav1_2.redact import redact_bytes, redact_text
+from crav1_2.refs import short
 from crav1_2.repo import append_events, read_events, rebuild_views, require_init
 from crav1_2.schema import (
     FILE_NAME,
@@ -281,7 +282,7 @@ def _prepare(repo: Path, inv: Invocation, payload: dict) -> dict:
     verified = [index for index, passage in enumerate(passages) if passage.get("verified") is True]
     fact_ids = _next_facts(state, len(verified))
     card = build_keep_card(fact_ids) if inv.this_session else None
-    why = _why(fact_ids)
+    why = _why(fact_ids, [passages[index].get("quote") for index in verified])
     preamble = _preamble(passages, payload.get("compacted") is True) if inv.this_session else ""
     redaction_list = sorted(set(redactions))
     return {
@@ -665,12 +666,14 @@ def _next_facts(state: dict, count: int) -> list[str]:
     return [f"F-{number:04d}" for number in range(start, start + count)]
 
 
-def _why(fact_ids: list[str]) -> str:
+def _why(fact_ids: list[str], quotes: list[str | None] | None = None) -> str:
     if not fact_ids:
         return ""
-    if len(fact_ids) == 1:
-        return f"{fact_ids[0]} is a quote checked against the session file"
-    return ", ".join(fact_ids) + " are quotes checked against the session file"
+    quotes = list(quotes or [])
+    shown = [short(quotes[i] if i < len(quotes) else "", fact) for i, fact in enumerate(fact_ids)]
+    if len(shown) == 1:
+        return f"{shown[0]} is a quote checked against the session file"
+    return ", ".join(shown) + " are quotes checked against the session file"
 
 
 def _preamble(passages: list[dict], compacted: bool) -> str:
@@ -706,6 +709,7 @@ def _preview(repo: Path, prepared: dict, inv: Invocation) -> dict:
         "card_text": _card_text(prepared),
         "proposal": prepared.get("preamble") or "",
         "parked": None,
+        "todo_candidates": _todo_candidates(selected, specs),
     }
 
 
@@ -805,13 +809,28 @@ def _write(repo: Path, prepared: dict, inv: Invocation) -> dict:
         "note_id": prepared["note_id"],
         "note_markdown": markdown,
         "events": events,
-        "ending": render_ending(specs, prepared["note_id"], _follow(repo, prepared, selected)),
+        "ending": render_ending(
+            specs, prepared["note_id"], _follow(repo, prepared, selected), note_title=prepared.get("title")
+        ),
         "card": prepared.get("card"),
         "card_text": "",
         "proposal": "",
         "parked": None,
         "paths": written,
+        "todo_candidates": _todo_candidates(selected, specs),
     }
+
+
+def _todo_candidates(selected: list[tuple[int, dict]], specs: list[str]) -> list[dict]:
+    """Passages labelled todo or open. The ending offers them as personal todos; nothing is added here."""
+    rows = []
+    for _index, passage in selected:
+        if passage.get("label") in {"todo", "open"} and passage.get("quote"):
+            row = {"text": str(passage["quote"])}
+            if len(specs) == 1:
+                row["spec"] = specs[0]
+            rows.append(row)
+    return rows
 
 
 def _events_for(prepared: dict, selected: list[tuple[int, dict]], run: str, state: dict) -> tuple[list[dict], str, list[str]]:

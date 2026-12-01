@@ -1,5 +1,40 @@
 # Changelog
 
+## 2.0.0-alpha.6 (unreleased)
+
+Phase 2, first build. Not released. No tag.
+
+**Readable references**
+
+- Every card and text the engine prints names a coded item by its plain name first and its code after it, in parentheses: `Add login page (T3) waits on Approval from person A (C2)`. That covers tasks, constraints, scenarios, facts, decisions, assumptions, items, cards, gaps, passages, notes, and todos.
+- A tight line (a card's Why, an Also recorded line, a list) uses a short name and the code. It never shows a code on its own. An item with no known name shows its kind, for example `Unnamed task (T9)`.
+- One helper, `crav1_2/refs.py`, does the formatting. It reads task names from `tasks.md`, labelled lines such as `- C2: ...` and `### AC1: ...` from `spec.md`, and the rest from the event log.
+- Codes stay searchable and typeable. A finder hold may be `T1` or `Keep the feed (T1)`. A todo may be named `td-ab12cd` or by its readable form.
+- The note page shows a passage as its quote, then its code: `"The window opens on Monday." (p-001) · chat · person A`. Facts, decisions, and assumptions pages lead with the name. A Waits on line names the open question: `Waits on: Can partner B's static address be… (D-0001)`.
+- Lint and show-sot broken-pointer messages name the item too. A finding's `id` field keeps the bare code.
+
+**Acceptance checks as scenarios**
+
+- The 2.0 spec template (`crav1_2/templates/spec.md`, printed by `spec-template`) writes behaviour checks as Given/When/Then scenarios with stable ids: `### AC1: name`. MUST rules and non-functional limits stay plain bullets.
+- A data variation is one scenario. A step names a `<column>`, and an `Examples:` table follows (Scenario Outline style).
+- The keywords Given, When, Then, And, But, and Examples stay English, also in a Swedish spec. The kit assumes no test framework: a scenario is plain spec text.
+- The engine parses scenarios and their ids. `lint` now also checks every spec's scenarios: a duplicate id, a missing id, steps that are not Given, When, Then in order, a keyword in another language, a MUST inside a scenario, and an example table that does not match its steps.
+- `/crav1-2-scenarios <slug>` lists the scenarios and the plain statements and offers one card that turns old 1.x acceptance checks into scenarios: `convert-all`, `pick-some`, or `skip`. The card shows each old check and the scenario it becomes. The engine writes on yes. It never tells the user to edit the file. An id the old check had stays, so task marks such as `(spec: AC1)` still point at it. A MUST rule or a limit is never converted. The write is refused when the spec changed since the card.
+- The ready check that flags a scenario without a test is phase 3. `ready_check_rows` is its hook. Every row has `test` set to none in this build.
+
+**Team and personal todos**
+
+- `/crav1-2-todo` keeps team todos in `.crav1/todos.md` (committed) and personal todos in `.crav1/todos.local.md` (listed in `.crav1/.gitignore`). Personal is the default, also for every auto-captured todo.
+- Both files are append-only. Each line is one change, and the newest line for a todo wins. A line is one append, so parallel sessions do not overwrite each other. `.crav1/.gitattributes` gets `todos.md merge=union`. When `.crav1/.gitignore` is `*`, the kit adds `!todos.md` so the team file is still committed.
+- The team file never holds a customer's or a person's name. An e-mail address, an @handle, and a name the project already knows (SoT speakers, git authors, the git user) are refused there. Placeholders such as person A are fine.
+- The kit cannot fire on its own. Reminders show at session start (`todo reminders`, which writes nothing) and under the endings of add-to-sot, link-to-spec, and scenarios.
+- Auto-pickup: a passage labelled `todo` or `open`, and an open question a link-to-spec run wrote, are proposed in one card at the ending (`add-all`, `add-team`, `pick-some`, `skip`). Nothing is added until the answer.
+- A todo is done when its task is ticked, its pull request is merged (a merge commit `Merge pull request #N`), or its approval item has an `Approved:` line. A task such as `(T3)` or `PR #12` in the text is picked up. Lists show it as done without writing. `sweep`, and every todo write, records the close line.
+- A todo is not a task. A todo that names a spec and reads like work gets a `move` offer. The move card (`to-spec`, `to-plan`, `keep-todo`) closes it as moved and names the 1.x command. It does not edit the spec.
+- `todo reminders` and `todo list` never read stdin, so a session-start check cannot hang.
+- A todo line with a field of the wrong type is skipped, so one bad line in the team file does not break a run. A close stamped before its add (clock skew) still counts. A todo path or a converted spec that goes through a symlink is refused.
+- The conversion keeps CRLF and every other line byte for byte. It removes a check's indented continuation lines with it, skips fenced text, and never reuses an id that a 2.0 line already holds. A todo auto-closes on approval only for a full 1.x `Approved:` line from the item's person.
+
 ## 2.0.0-alpha.5 (unreleased)
 
 Session fixes on the alpha.4 engine. Not released. No tag.

@@ -22,6 +22,7 @@ from crav1_2.fold import fold_events
 from crav1_2.lines import line_has_mark, one_x_lines_unchanged
 from crav1_2.lint import lint_events
 from crav1_2.notes import render_note
+from crav1_2.refs import Names, code_of, names_for, short
 from crav1_2.repo import append_events, read_events, rebuild_views, require_init
 from crav1_2.schema import (
     HYPHEN_WORD,
@@ -279,6 +280,7 @@ def _build_plan(repo: Path, inv: Invocation, payload: dict) -> dict:
     at = payload.get("at") or now_iso()
     at = _after(at, events)
     ids = _Ids(state)
+    names = names_for(repo, spec=inv.slug, state=state)
     facts: list[dict] = []
 
     def cite(note_id: str, passage_id: str, hint: str | None) -> tuple[str, str | None]:
@@ -302,6 +304,7 @@ def _build_plan(repo: Path, inv: Invocation, payload: dict) -> dict:
             })
             return existing, known.get("weak")
         ident = ids.take("F")
+        names.add(ident, passage["quote"])
         facts.append({
             "fact": ident, "note": note_id, "passage": passage_id,
             "quote": passage["quote"], "weak": weak, "new": True,
@@ -313,7 +316,7 @@ def _build_plan(repo: Path, inv: Invocation, payload: dict) -> dict:
         gaps.append(_gap_from(raw, cite, ids, inv.slug))
     gaps = [gap for gap in gaps if not gap.get("covered")]
     answers = _answer_rows(state, inv.slug, allowed, cite)
-    cards = _cards(gaps, answers, ids)
+    cards = _cards(gaps, answers, ids, names)
     passages = []
     for note in selected:
         passages.extend(note.get("passage_list") or [])
@@ -357,6 +360,9 @@ def _gap_from(raw: object, cite, ids: "_Ids", spec: str) -> dict:
     if impact not in (1, 2, 3) or uncertainty not in (1, 2, 3):
         raise EngineError("Refused: impact and uncertainty must be 1, 2, or 3.")
     holds = raw.get("holds") if "holds" in raw else []
+    if isinstance(holds, list):
+        # A task may be typed as T12 or as its readable form, Name (T12).
+        holds = [code_of(item) or item if isinstance(item, str) else item for item in holds]
     if not isinstance(holds, list) or any(not isinstance(item, str) or not re.fullmatch(r"T\d+", item) for item in holds):
         raise EngineError("Refused: holds must be a list of task ids like T12.")
     file_name = raw.get("file") or "spec.md"
@@ -436,17 +442,18 @@ def _answer_rows(state: dict, spec: str, allowed: set[str], cite) -> list[dict]:
     return rows
 
 
-def _cards(gaps: list[dict], answers: list[dict], ids: "_Ids") -> list[dict]:
+def _cards(gaps: list[dict], answers: list[dict], ids: "_Ids", names: Names | None = None) -> list[dict]:
+    names = names or Names()
     real = [gap for gap in gaps if not gap.get("covered")]
     high = [gap for gap in real if not gap["low"]]
     low = [gap for gap in real if gap["low"]]
     high.sort(key=lambda gap: (-(gap["impact"] * gap["uncertainty"]), -gap["impact"], gap["gap"]))
     low.sort(key=lambda gap: gap["gap"])
-    cards = [_gap_card(gap, ids) for gap in high]
+    cards = [_gap_card(gap, ids, names) for gap in high]
     if low:
-        cards.append(_assumption_card(low, ids))
+        cards.append(_assumption_card(low, ids, names))
     if answers:
-        cards.append(_answer_card(answers, ids))
+        cards.append(_answer_card(answers, ids, names))
     for card in cards:
         problems = card_problems(card["card"])
         if problems:
@@ -454,7 +461,7 @@ def _cards(gaps: list[dict], answers: list[dict], ids: "_Ids") -> list[dict]:
     return cards
 
 
-def _gap_card(gap: dict, ids: "_Ids") -> dict:
+def _gap_card(gap: dict, ids: "_Ids", names: Names) -> dict:
     options = [_option(*row) for row in _GAP_OPTIONS[gap["kind"]]]
     card = _backed(
         f"What should the spec do with this {gap['kind']} gap?",
@@ -464,7 +471,7 @@ def _gap_card(gap: dict, ids: "_Ids") -> dict:
         gap["who"],
         "No cited passage backs a recommendation for this gap.",
     )
-    holds = ", ".join(gap["holds"]) if gap["holds"] else "none"
+    holds = names.refs(gap["holds"])
     preamble = (
         f"Impact {gap['impact']}, uncertainty {gap['uncertainty']}, holds {holds}.\n"
         f"Proposed: {gap['text']}"
@@ -478,12 +485,12 @@ def _gap_card(gap: dict, ids: "_Ids") -> dict:
         "preamble": preamble,
         "proposed": [],
     }
-    entry["card_text"] = _render(card, preamble)
+    entry["card_text"] = _render(card, preamble, names)
     entry["proposed"] = _preview_lines(gap, card.get("recommended"))
     return entry
 
 
-def _assumption_card(gaps: list[dict], ids: "_Ids") -> dict:
+def _assumption_card(gaps: list[dict], ids: "_Ids", names: Names) -> dict:
     facts = []
     for gap in gaps:
         for fact in gap["facts"]:
@@ -514,14 +521,14 @@ def _assumption_card(gaps: list[dict], ids: "_Ids") -> dict:
         "preamble": preamble,
         "proposed": [],
     }
-    entry["card_text"] = _render(card, preamble)
+    entry["card_text"] = _render(card, preamble, names)
     entry["proposed"] = []
     for gap in gaps:
         entry["proposed"].extend(_preview_lines(gap, "accept-all"))
     return entry
 
 
-def _answer_card(answers: list[dict], ids: "_Ids") -> dict:
+def _answer_card(answers: list[dict], ids: "_Ids", names: Names) -> dict:
     facts = []
     for answer in answers:
         if answer["fact"] not in facts:
@@ -555,7 +562,7 @@ def _answer_card(answers: list[dict], ids: "_Ids") -> dict:
         "preamble": "\n".join(lines),
         "proposed": [_answered_preview(answer) for answer in answers],
     }
-    entry["card_text"] = _render(card, entry["preamble"])
+    entry["card_text"] = _render(card, entry["preamble"], names)
     return entry
 
 
@@ -583,7 +590,8 @@ def _end(text: str) -> str:
     return body + "."
 
 
-def _render(card: dict, preamble: str) -> str:
+def _render(card: dict, preamble: str, names: Names | None = None) -> str:
+    names = names or Names()
     lines = []
     if preamble.strip():
         lines.append(preamble.rstrip())
@@ -599,7 +607,7 @@ def _render(card: dict, preamble: str) -> str:
         impact = _end(option["impact"])
         undo = _end(option["undo"])
         if option["word"] == recommended:
-            facts = ", ".join(card.get("facts") or [])
+            facts = names.refs(list(card.get("facts") or []))
             why = f"{facts} is cited in the note" if len(card.get("facts") or []) == 1 else f"{facts} are cited in the note"
             lines.append(
                 f"- **{label} (Recommended)** (`{option['word']}`): {impact} Undo: {undo} Why: {why}."
@@ -795,7 +803,18 @@ def _finalize(repo: Path, session: dict, choices: list[dict]) -> dict:
         "parked": None,
         "session": session["id"],
         "events": [validate_event(event) for event in events],
+        "todo_candidates": _todo_candidates(plan),
     }
+
+
+def _todo_candidates(plan: dict) -> list[dict]:
+    """Open questions this run wrote. The ending offers each as a personal todo; nothing is added here."""
+    rows = []
+    for gap in plan["gaps"]:
+        for item in gap.get("_items") or []:
+            if item["section"] == "Open questions" and item["origin"] == "src" and not item["text"].startswith("See also:"):
+                rows.append({"text": f"Get an answer from {gap['who']}: {item['text']}", "spec": plan["spec"]})
+    return rows
 
 
 def _effects(repo: Path, plan: dict, choices: list[dict], ids: "_Ids") -> dict:
@@ -874,7 +893,7 @@ def _apply_gap(card, gap, word, ids, plan, extras, written, text_of, put) -> Non
         affects = [item, *gap["holds"]]
         decision = _decision(extras, ids, card, word, plan, gap["facts"], affects, "The question is in the spec.", "An open question was written.")
         for task in gap["holds"]:
-            _write_waits(plan, task, decision, ids, written, text_of, put, extras)
+            _write_waits(plan, task, decision, ids, written, text_of, put, extras, name=gap["text"])
         return
     if gap["attach"] == "see-also" and gap.get("question"):
         _write_see_also(gap, item, plan, written, text_of, put)
@@ -994,9 +1013,10 @@ def _write_see_also(gap, item, plan, written, text_of, put) -> None:
     written.append({"file": rel, "item": item, "origin": "src", "text": gap["text"], "preview": line})
 
 
-def _write_waits(plan, task, decision, ids, written, text_of, put, extras) -> None:
+def _write_waits(plan, task, decision, ids, written, text_of, put, extras, name: str = "") -> None:
     item = ids.take("I")
-    line = waits_line(decision, item)
+    shown = short(name, decision)
+    line = waits_line(shown, item)
     rel = f"docs/specs/{plan['spec']}/tasks.md"
     try:
         current = text_of(rel)
@@ -1011,11 +1031,11 @@ def _write_waits(plan, task, decision, ids, written, text_of, put, extras) -> No
         "spec": plan["spec"],
         "file": "tasks.md",
         "section": "Tasks",
-        "text": f"Waits on: {decision}",
+        "text": f"Waits on: {shown}",
         "origin": "dec",
         "refs": [decision],
     }))
-    written.append({"file": rel, "item": item, "origin": "dec", "text": f"Waits on: {decision}", "preview": line})
+    written.append({"file": rel, "item": item, "origin": "dec", "text": f"Waits on: {shown}", "preview": line})
 
 
 def _decision(extras, ids, card, word, plan, facts, affects, check, accepting) -> str:
@@ -1115,16 +1135,17 @@ def _commit_files(repo: Path, files: dict[str, str]) -> None:
 
 
 def _recorded(built: dict, spec: str) -> str | None:
+    """The one Also recorded line. Tight: a short name, then the code."""
     items = []
     decisions = []
     assumptions = []
     for kind, data in built["extras"]:
         if kind == "decision.recorded":
-            decisions.append(data["decision"])
+            decisions.append(short(data.get("accepting"), data["decision"]))
         elif kind == "assumption.recorded":
-            assumptions.append(data["assumption"])
+            assumptions.append(short(data.get("text"), data["assumption"]))
     for row in built["written"]:
-        items.append(row["item"])
+        items.append(short(row.get("text"), row["item"]))
     parts = []
     if items:
         parts.append("items " + ", ".join(items))
