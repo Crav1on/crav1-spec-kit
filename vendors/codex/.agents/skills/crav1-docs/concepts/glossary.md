@@ -172,7 +172,7 @@ Where a word is a folder or a file, [Data layout](data-layout.md) has the detail
 
 **PR note.** One note per pull request in the specs repo's `docs/notes/YYYY-MM/`, filed by the pull request's created date, `kind: pull request`, holding its title and description (a changed description is appended as a dated section). Written by `$crav1-review-pr`, `$crav1-merge-pr`, and the code-change branch of `$crav1-add-to-spec`, and `$crav1-pr-status`. It holds the PR record.
 
-**PR record.** The PR note's `## PR record` section: one merge-safe line per point, dependent pull request, reader, readiness and state, shared by `$crav1-pr-status`, `$crav1-review-pr`, `$crav1-add-to-spec` and `$crav1-merge-pr`. `$crav1-merge-pr` stops on `Ready: no` unless you say `anyway`.
+**PR record.** The PR note's `## PR record` section: one merge-safe line per point, dependent pull request, reader, readiness, reviewed commit and state, shared by `$crav1-pr-status`, `$crav1-review-pr`, `$crav1-add-to-spec` and `$crav1-merge-pr`. `$crav1-merge-pr` stops on `Ready: no` unless you say `anyway`.
 
 **Specs repo, code repo.** The specs repo is the checkout with `docs/specs/`; a code repo is a repo in its `docs/system/repos.md`. `$crav1-review-pr` reviews a code repo's pull request from the specs repo, or with both open.
 
@@ -218,6 +218,10 @@ Where a word is a folder or a file, [Data layout](data-layout.md) has the detail
 
 **Into branch.** The branch a work branch merges into: its `(into <branch>)` marker on the Match `Branch:` list, else the repo's `Merges into` branch, else the default branch. It is the branch's fork point and its pull request base. The kit offers the marker with a yes/no question and writes it after a yes; a headless run writes nothing and treats the branch as stacked.
 
+**Re-review.** A later `$crav1-review-pr <pr>` of a pull request whose PR note already holds a review. It reads the new commits since the recorded SHA, plus the old files those commits touch, then a short pass for clashes. The word `full` forces a fresh full review. `$crav1-pr-status` is the thread-only check and does not re-review the code.
+
+**Reviewed commit.** The `- Reviewed: <full sha> | <date> | <what this run covered>` line on the PR record. `$crav1-review-pr` writes it. The next re-review starts at that SHA. A note with no full SHA gets a full review. The covered sentence on a re-review is `re-reviewed from <old sha> to <new sha>, plus N touched old files`.
+
 **Reverted.** A merged branch whose change was later undone on the base branch (a `This reverts commit` message or the reverse patch). Shown as `merged, reverted on <base> (<sha>)`; report only, it never blocks done.
 
 **Promotion.** How far merged work has got along a repo's environment chain (dev, test, prod), read from `docs/environments/promotion.md` and shown as the `Promotion:` status line. Report only; done stays merged into the base branch. See [environments-promotion.md](../environments-promotion.md).
@@ -254,4 +258,4 @@ Where a word is a folder or a file, [Data layout](data-layout.md) has the detail
 
 **Guild, guild bot.** A team of agents that routes kit work by lane, with a process orchestrator or guild lead that pauses a lane and hands questions to the researcher. See [guild routing](../guild-routing.md).
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.212.0/docs/concepts/glossary.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.214.0/docs/concepts/glossary.md

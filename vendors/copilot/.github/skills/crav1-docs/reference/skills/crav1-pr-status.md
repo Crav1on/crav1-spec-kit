@@ -29,6 +29,7 @@ flow:
 - the output ends with `Next for you` before the `Ready` line: **Now** (steps nothing blocks, commands in route order), **After <name> answers <point>** (one group per person, with each path when the thread names the options), and **Later** (steps behind a merge, `Ready: yes` or a push).
 - Commands are named, never run.
 - The closing prompt no longer asks about spec candidates; it names `/crav1-add-to-spec pr<n> candidates` instead.
+- re-checking the code of a pull request that was already reviewed is `/crav1-review-pr <pr>`.
 
 ## Choice words
 - question: Which pull request
@@ -44,4 +45,4 @@ runs by itself: Calls no other skill. Names `/crav1-add-to-spec pr<n> candidates
 you run next: /crav1-merge-pr; /crav1-add-to-spec; /crav1-ado-sync; /crav1-review-pr
 first: `/crav1-pr-status pr<n> Where does this pull request stand, and what do I owe?`
 walkthrough: from-pr-status.md
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.212.0/docs/reference/skills/crav1-pr-status.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.214.0/docs/reference/skills/crav1-pr-status.md

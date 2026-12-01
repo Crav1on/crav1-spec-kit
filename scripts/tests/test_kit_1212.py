@@ -520,10 +520,10 @@ class MergedOutsideTheWalk(unittest.TestCase):
 
 class Release(unittest.TestCase):
     def test_version_stamped(self):
+        # 1.214.0: a later release moves the newest heading; 1.212.0 stays released.
         plugin = json.loads((ROOT / "plugins/crav1/.cursor-plugin/plugin.json").read_text(encoding="utf-8"))
-        self.assertEqual(plugin["version"], "1.212.0")
-        changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-        self.assertTrue(changelog.split("\n## ", 1)[1].startswith("1.212.0 (2026-11-29)"))
+        self.assertGreaterEqual(tuple(int(n) for n in plugin["version"].split(".")), (1, 212, 0))
+        self.assertIn("\n## 1.212.0 (2026-11-29)\n", (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":
