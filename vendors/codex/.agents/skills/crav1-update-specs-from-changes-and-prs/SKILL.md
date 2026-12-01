@@ -10,7 +10,7 @@ license: MIT
 disable-model-invocation: true
 metadata:
   crav1-vendor: codex
-  crav1-version: 1.212.0
+  crav1-version: 1.215.0
 ---
 
 Read `../crav1-docs/reference/kit-rules.md` first.
@@ -37,7 +37,7 @@ Card: Which flow should this run use?
 - **`manual-flow`:** read [references/manual-flow.md](references/manual-flow.md), then [references/common.md](references/common.md). Do not open `references/auto-flow.md`.
 - **`auto-flow`:** read [references/auto-flow.md](references/auto-flow.md), then [references/common.md](references/common.md). Do not open `references/manual-flow.md`.
 
-Both flows use `scripts/sweep_progress.py --vendor codex` in this skill. That script is the state machine. Do not keep a second copy of its gates in chat, and do not hand-edit `docs/system/sweep-progress.md`. Pick the interpreter as `crav1-docs/reference/running-scripts.md` says.
+Both flows use `scripts/sweep_progress.py --vendor codex` in this skill. That script is the state machine. Do not keep a second copy of its gates in chat, and do not hand-edit `docs/system/sweep-progress.md`. Pick the interpreter as `crav1-docs/reference/running-scripts.md` says. Every subcommand and its arguments are under **Commands** in [references/common.md](references/common.md) (1.215.0); do not run `--help`.
 
 ## What the words change
 
@@ -53,4 +53,4 @@ It does not run `$crav1-review-pr`, `$crav1-pr-status`, `$crav1-resolve-open-que
 
 Do not invent a repo that is not in `repos.md`. Do not read Slack, mail, or issues. Do not sweep a base branch. The specs repo's branches are never read.
 
-End as [run-ending.md](../crav1-docs/reference/run-ending.md) says. The lines come from the script's `ending` command. Print proposals first when that list is not empty, then `Next`, then `Waiting`, then `Uncommitted`. Do not run the next step.
+End as [run-ending.md](../crav1-docs/reference/run-ending.md) says under **A script's ending comes first** (1.215.0). The lines come from the script's `ending` command, its `text` field, printed once and as-is: `Run next:` first, then any `Walk on` line, the proposals, `Waiting`, and `Uncommitted`. At most a short summary follows; nothing long goes above it. Do not run the next step.

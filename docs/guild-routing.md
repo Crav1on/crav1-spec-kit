@@ -235,6 +235,7 @@ The merged skills take exact choice words instead of `--flags`. A word in the in
 | `/crav1-review-pr` | Review a branch (optional, 1.80.0) | `branch` |
 | `/crav1-review-pr` | PR branches on disk older than the pull request | `fetch-pr-branches` · `use-disk` · `stop-pr-review` |
 | `/crav1-review-pr` | The comment as posted | `comment-posted` · `newest-comment` · `skip-comment-record` |
+| `/crav1-review-pr` | A pull request already reviewed (1.214.0) | `full` |
 | `/crav1-pr-status` | Which pull request | `pr<n>` |
 | `/crav1-pr-status` | Your side (optional; picked from the PR author otherwise) | `as-reviewer` · `as-author` |
 | `/crav1-pr-status` | How much | `since-last` · `no-code` |

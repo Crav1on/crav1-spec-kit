@@ -57,4 +57,4 @@ Reference page: [show-or-ask-open-questions](reference/skills/crav1-show-or-ask-
 
 `$crav1-show-or-ask-open-questions orders-api` keeps the draft to orders-api, even for person A; `all-specs` widens it.
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.212.0/docs/from-show-or-ask-open-questions.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.215.0/docs/from-show-or-ask-open-questions.md

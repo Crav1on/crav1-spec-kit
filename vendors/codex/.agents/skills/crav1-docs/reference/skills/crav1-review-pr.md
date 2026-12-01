@@ -6,10 +6,14 @@ lane: cross-cutting | group: Commit and pull request | starter: no | stage: stab
 purpose: Read one named open pull request and report whether it can ship.
 use_when: This turn names an open pull request
 reads: Reads one named open pull request, its diff, the spec, the body, and the required linter. When the slug has `plan.md`, also reads the plan and `verify.md`. When the slug has no `plan.md` or `tasks.md`, reads the pipeline's recorded test results instead and does not treat a missing `verify.md` as a finding.
-writes: Writes the PR note in `docs/notes/YYYY-MM/` with its `## PR record` (a Point per finding, follow-up and question) and regenerates the notes indexes, updating the same note on a re-review, with the comment as drafted and as posted in its history. After the user's yes, posts one comment and the matching vote.
+writes: Writes the PR note in `docs/notes/YYYY-MM/` with its `## PR record` (a Point per finding, follow-up and question, and the `- Reviewed:` SHA) and regenerates the notes indexes, updating the same note on a re-review, with the comment as drafted and as posted in its history. After the user's yes, posts a reply in the old review thread, or a new comment when that thread is closed or missing, and the matching vote. It does not edit the old comment.
 leaves alone: Leaves code, the spec, the plan, and the merge alone. Never resolves a thread without a yes.
 limits: spark, specify, verify, `$crav1-open-pr`, and `$crav1-merge-pr` do not run it. An outside pull request names `$crav1-refresh-system-notes` after merge and does not run it.
 flow:
+- `$crav1-review-pr <pr>` is the one command for re-checking a previously reviewed pull request after more work.
+- It re-reviews on its own when the PR note already holds an earlier review, from the recorded SHA (`scripts/re_review.py`), plus the old files those commits touch, then a short pass for clashes.
+- `full` forces a fresh full review.
+- `$crav1-pr-status` is the thread-only check.
 - a bare number (`82`, `pr82`, `PR 82`) is resolved from the kit's records first (`pr_common.py resolve`: build-progress files, the merge list, PR notes, `docs/system/repos.md`).
 - It names only the CLI of the resolved host and ends with Run next, never a `Next:` line.
 - The merge order comes from the ready check's merge list and `build-progress/`, not the description, or it says the kit has none recorded.
@@ -17,7 +21,7 @@ flow:
 - It reads `az -o json` from stdout as bytes and decodes UTF-8, then UTF-8 with a BOM, then cp1252, so a Windows code page no longer breaks the JSON.
 - A post is always a new top-level thread.
 - `comment-as-posted.md` is read only when the PR note's draft has no `## Comment as posted` section.
-- After the post offer the reply ends with Run next (`$crav1-finalize-commit`, then `git push`) while the PR note is uncommitted, and the Uncommitted line shows in chat.
+- after the post offer the reply ends with Run next (`$crav1-finalize-commit`, then `git push`) while the PR note is uncommitted, and the Uncommitted line shows in chat.
 - the fetch card for an older copy on disk follows the card wording rule in `docs/reference/question-cards.md`: one sentence names the older copy, then `Fetch the pull request's two branches before the review?`.
 - the shared pull-request steps are `crav1-docs/reference/pr-common.md` and `scripts/pr_common.py`.
 - Ship or not moved word for word to `references/ship.md`, and the one-line pointers are one list, Which file, when.
@@ -57,9 +61,11 @@ flow:
   - `comment-posted`: only record the posted comment, no review
   - `newest-comment`: several candidates: take the newest match by you
   - `skip-comment-record`: do not record; the review goes on
+- question: A pull request already reviewed
+  - `full`: a fresh full review, even when the PR note has a reviewed SHA. With no word, an earlier review in the PR note is a re-review
 called_by: Called by the user.
 runs by itself: Calls no skill.
 you run next: $crav1-merge-pr; $crav1-tighten-spec; $crav1-plan-from-spec; $crav1-build-tasks; $crav1-finalize-commit; $crav1-pr-status; $crav1-refresh-system-notes after an outside pull request merges
 first: `$crav1-review-pr https://github.com/<owner>/<repo>/pull/<n> Read the diff. Do not edit. Do not run the tests. Do not merge.`
 walkthrough: from-review-pr.md
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.212.0/docs/reference/skills/crav1-review-pr.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.215.0/docs/reference/skills/crav1-review-pr.md

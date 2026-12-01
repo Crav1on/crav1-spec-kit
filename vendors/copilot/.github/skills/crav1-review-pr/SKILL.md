@@ -2,14 +2,14 @@
 name: crav1-review-pr
 description: >-
   Use when the user asks whether one named open pull request can ship, or to
-  re-review it. Checks it against the spec, plan, verify and linter, drafts a
-  paste-ready comment, and posts or votes only after a yes. Works across
-  repos. Does not edit, test, or merge.
+  re-check one already reviewed. Checks the new commits since the recorded
+  SHA, drafts a comment, and posts only after a yes. The word full reviews
+  the whole pull request. Does not edit, test, or merge.
 license: MIT
 disable-model-invocation: true
 metadata:
   crav1-vendor: copilot
-  crav1-version: 1.212.0
+  crav1-version: 1.215.0
 ---
 
 Read `../crav1-docs/reference/kit-rules.md` first.
@@ -55,7 +55,7 @@ Shared steps (host order, Windows, state, claims, catching up, signing in): [pr-
 
 ## Choice words
 
-Exact words for bots and scripted runs (`branch`, `fetch-pr-branches`, `use-disk`, `stop-pr-review`, `comment-posted`, `newest-comment`, `skip-comment-record`). There are no `--flags`. Read `references/choice-words.md` ("Choice words") when a word is given or a question would offer them.
+Exact words for bots and scripted runs (`branch`, `fetch-pr-branches`, `use-disk`, `stop-pr-review`, `comment-posted`, `newest-comment`, `skip-comment-record`, `full`). There are no `--flags`. Read `references/choice-words.md` ("Choice words") when a word is given or a question would offer them.
 
 ## First section
 
@@ -97,7 +97,7 @@ Read `references/posting.md` ("Post it") only when the user answers the post que
 - Read-only toward the code repo and its host. The only git write there is the fetch of the pull request's two branches after **Fetch only the PR's two branches** or `fetch-pr-branches`.
 - No test run, and no ask to run tests. When the slug has `plan.md`, quote `verify.md` or say it is missing. When the pull request is outside the kit, do not say `verify.md` is missing. Read the pipeline's recorded test results.
 - No linter install, branch-protection change, or required-check edit.
-- No comment, no vote, and no thread resolve without the user's yes in [Post it](#post-it). One comment, no inline threads, never Reject. No label, no reviewer assignment.
+- No comment, no vote, and no thread resolve without the user's yes in [Post it](#post-it). Posts as `references/posting.md` says. Never Reject. No label, no reviewer assignment.
 - Suggest merging `<base>` into the branch, never a rebase, `pull --rebase`, or a force-push.
 - Do not run `/crav1-refresh-system-notes`; the kit record names it once, for after the merge.
 - Posting takes only the review block. Never the kit record or the context file.

@@ -26,6 +26,8 @@ It writes all of it to the PR note's shared `## PR record`, the same record [`/c
 
 1.100.0: the output ends with `Next for you` before the `Ready` line: **Now** (steps nothing blocks, commands in route order), **After <name> answers <point>** (one group per person, with each path when the thread names the options), and **Later** (steps behind a merge, `Ready: yes` or a push). Commands are named, never run. The closing prompt no longer asks about spec candidates; it names [`/crav1-add-to-spec`](crav1-add-to-spec.md) pr<n> candidates` instead.
 
+1.214.0: re-checking the code of a pull request that was already reviewed is [`/crav1-review-pr`](crav1-review-pr.md) <pr>`. This skill stays the thread-only check.
+
 ## Choice words
 
 Exact words for bots and scripted runs (no `--flags`). A word in the invocation takes that choice without asking. A headless or bot run with no word stops and names the valid words.
