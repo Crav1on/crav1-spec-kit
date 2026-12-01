@@ -1,7 +1,7 @@
 {
   "name": "crav1-2",
   "version": "2.0.0-alpha.7",
-  "description": "CRAV1 kit 2.0 alpha. add-to-sot (including this-session), show-sot, link-to-spec, and a read-only ready-check. Not a release.",
+  "description": "CRAV1 kit 2.0 alpha. add-to-sot (including this-session), show-sot, link-to-spec, scenarios, todo, and a read-only ready-check. Not a release.",
   "author": {
     "name": "Crav1"
   },

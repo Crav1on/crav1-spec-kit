@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 
 from crav1_2.errors import EngineError
+from crav1_2.refs import ref, short
 from crav1_2.schema import SPEC_SLUG
 
 # 1.x has no session or document word. session is a chat; a document is a dump.
@@ -20,7 +21,12 @@ _ONE_X = {
 _LIST_CAP = 6
 
 
-def render_ending(specs: list[str], note_id: str | None, follow: list[str] | None = None) -> str:
+def render_ending(
+    specs: list[str],
+    note_id: str | None,
+    follow: list[str] | None = None,
+    note_title: str | None = None,
+) -> str:
     if specs:
         slug = specs[0]
         extra = ""
@@ -38,7 +44,7 @@ def render_ending(specs: list[str], note_id: str | None, follow: list[str] | Non
     else:
         lines = ["Run next: nothing needed now."]
     if note_id:
-        lines.extend(["", f"Also recorded: note {note_id}."])
+        lines.extend(["", f"Also recorded: note {ref(note_title, note_id)}."])
     text = "\n".join(lines) + "\n"
     _check(text)
     return text
@@ -143,9 +149,11 @@ def render_held(matches: list[dict]) -> str:
     for row in matches:
         if row["spec"] not in specs:
             specs.append(row["spec"])
+        titles = row.get("task_names") or {}
         for task in row["tasks"]:
-            if task not in tasks:
-                tasks.append(task)
+            shown_task = short(titles.get(task), task)
+            if shown_task not in tasks:
+                tasks.append(shown_task)
         if row["question"] not in questions:
             questions.append(row["question"])
     shown = ", ".join(tasks)

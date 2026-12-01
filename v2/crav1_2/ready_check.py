@@ -1030,8 +1030,17 @@ def render(out: dict) -> str:
     for problem in out["problems"]:
         lines += ["", f"Problem: {problem}"]
     lines += ["", "Not checked here:"] + [f"- {item}" for item in out["not_checked"]]
-    if not out["scenarios"]["checked"]:
-        lines.append(f"- {out['scenarios']['reason']}")
+    scenarios = out["scenarios"]
+    if scenarios["checked"]:
+        found = scenarios.get("scenarios") or []
+        if found:
+            lines += ["", "Scenarios without a test"]
+            for item in found:
+                title = (item.get("title") or "").strip()
+                ident = item.get("id") or ""
+                lines.append(f"- {title} ({ident})" if title else f"- {ident}")
+    else:
+        lines.append(f"- {scenarios['reason']}")
     lines += ["", "Source: " + ", ".join(out["read"]), "Wrote nothing."]
     if out.get("run_next"):
         lines += ["", out["run_next"].rstrip("\n")]

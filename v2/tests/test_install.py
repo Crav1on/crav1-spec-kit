@@ -55,7 +55,14 @@ class Install(unittest.TestCase):
         cursor_gap = self.home / ".cursor" / "plugins" / "local" / "crav1-2" / "agents" / gap.name
         self.assertEqual(gap.read_bytes(), cursor_gap.read_bytes())
         self.assertIn("crav1-2-gap-finder-agent", gap.read_text(encoding="utf-8"))
-        for name in ("crav1-2-add-to-sot", "crav1-2-show-sot", "crav1-2-link-to-spec", "crav1-2-ready-check"):
+        for name in (
+            "crav1-2-add-to-sot",
+            "crav1-2-show-sot",
+            "crav1-2-link-to-spec",
+            "crav1-2-scenarios",
+            "crav1-2-todo",
+            "crav1-2-ready-check",
+        ):
             claude_skill = self.home / ".claude" / "skills" / name / "SKILL.md"
             cursor_skill = self.home / ".cursor" / "plugins" / "local" / "crav1-2" / "skills" / name / "SKILL.md"
             self.assertEqual(claude_skill.read_bytes(), cursor_skill.read_bytes())

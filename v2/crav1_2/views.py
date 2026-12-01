@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 
 from crav1_2.notes import render_note
+from crav1_2.refs import Names, clean_name, fallback, names_for, short
 
 BANNER = "Generated from the event log. Do not edit."
 DECISION_BANNER = "Generated from the event log. Do not edit. Entries are never edited, only superseded."
@@ -32,13 +33,18 @@ def render_index(state: dict) -> str:
         return _finish(lines)
     for note in notes:
         kinds = ", ".join(note.get("kinds") or [])
+        title = clean_name(note.get("title"), note["note"]) or fallback(note["note"])
         lines.append(
-            f"- {note['date']} · [{note['note']}]({note['note']}/note.md) · {kinds} · {note['passages']} passages"
+            f"- {note['date']} · [{title}]({note['note']}/note.md) ({note['note']}) · {kinds} · {note['passages']} passages"
         )
     return _finish(lines)
 
 
-def render_facts(state: dict) -> str:
+def _names(state: dict, names: Names | None) -> Names:
+    return names if names is not None else names_for(state=state)
+
+
+def render_facts(state: dict, names: Names | None = None) -> str:
     facts = sorted(state["facts"].values(), key=lambda fact: _num(fact["fact"]))
     lines = ["# Facts", "", BANNER, ""]
     if not facts:
@@ -51,13 +57,14 @@ def render_facts(state: dict) -> str:
         relative = f"{fact['note']}/note.md#{fact['passage']}"
         weak = f" · {fact['weak']}" if fact.get("weak") else ""
         blocks.append(
-            f'<a id="{fid}"></a>\n**{fid}** → [{target}]({relative}) "{fact["quote"]}"{weak}'
+            f'<a id="{fid}"></a>\n**{short(fact["quote"], fid)}** → [{target}]({relative}) "{fact["quote"]}"{weak}'
         )
     lines.append("\n\n".join(blocks))
     return _finish(lines)
 
 
-def render_decisions(state: dict) -> str:
+def render_decisions(state: dict, names: Names | None = None) -> str:
+    names = _names(state, names)
     decisions = sorted(state["decisions"].values(), key=lambda item: _num(item["decision"]))
     lines = ["# Decisions", "", DECISION_BANNER, ""]
     if not decisions:
@@ -67,49 +74,56 @@ def render_decisions(state: dict) -> str:
     for decision in decisions:
         did = decision["decision"]
         if decision.get("missing"):
-            blocks.append(f'<a id="{did}"></a>\n**{did}** · superseded by {decision.get("superseded_by")}')
+            later = decision.get("superseded_by")
+            shown = names.short(later) if later else "none"
+            blocks.append(f'<a id="{did}"></a>\n**{fallback(did)} ({did})** · superseded by {shown}')
             continue
         over = ", ".join(decision.get("over") or [])
+        card = (state.get("cards") or {}).get(decision.get("card") or "") or {}
+        spec = ((state.get("gaps") or {}).get(card.get("gap") or "") or {}).get("spec")
         body = [
             f'<a id="{did}"></a>',
-            f"**{did}** · {decision.get('at', '')} · chosen {decision.get('chosen', '')} · over {over}",
+            f"**{names.short(did)}** · {decision.get('at', '')} · chosen {decision.get('chosen', '')} · over {over}",
             f"Accepting: {decision.get('accepting', '')}",
-            "Facts: " + ", ".join(decision.get("facts") or []),
-            "Affects: " + ", ".join(decision.get("affects") or []),
+            "Facts: " + names.refs(list(decision.get("facts") or [])),
+            "Affects: " + names.refs(list(decision.get("affects") or []), spec=spec),
             f"Check: {decision.get('check', '')}",
-            f"Card: {decision.get('card', '')}",
+            "Card: " + (names.short(decision["card"]) if decision.get("card") else "none"),
         ]
         if decision.get("superseded_by"):
-            body.append(f"Superseded by {decision['superseded_by']}")
+            body.append(f"Superseded by {names.short(decision['superseded_by'])}")
         blocks.append("\n".join(body))
     lines.append("\n\n".join(blocks))
     return _finish(lines)
 
 
-def render_assumptions(state: dict) -> str:
+def render_assumptions(state: dict, names: Names | None = None) -> str:
+    names = _names(state, names)
     rows = sorted(state["assumptions"].values(), key=lambda item: _num(item["assumption"]))
     open_rows = [row for row in rows if not row.get("closed_by")]
     closed_rows = [row for row in rows if row.get("closed_by")]
     lines = ["# Assumptions", "", BANNER, "", "## Open", ""]
-    lines.append(_assumption_block(open_rows, closed=False))
+    lines.append(_assumption_block(open_rows, names, closed=False))
     lines.extend(["", "## Closed", ""])
-    lines.append(_assumption_block(closed_rows, closed=True))
+    lines.append(_assumption_block(closed_rows, names, closed=True))
     return _finish(lines)
 
 
-def _assumption_block(rows: list[dict], *, closed: bool) -> str:
+def _assumption_block(rows: list[dict], names: Names, *, closed: bool) -> str:
     if not rows:
         return "(none)"
     blocks = []
     for row in rows:
         aid = row["assumption"]
+        by = names.short(row["closed_by"]) if row.get("closed_by") else ""
         if row.get("missing"):
-            extra = f" · closed by {row.get('closed_by')}" if closed else ""
-            blocks.append(f'<a id="{aid}"></a>\n**{aid}**{extra}')
+            extra = f" · closed by {by}" if closed else ""
+            blocks.append(f'<a id="{aid}"></a>\n**{fallback(aid)} ({aid})**{extra}')
             continue
-        head = f'<a id="{aid}"></a>\n**{aid}** · gap {row.get("gap", "")}'
+        gap = names.short(row["gap"]) if row.get("gap") else "none"
+        head = f'<a id="{aid}"></a>\n**{names.short(aid)}** · gap {gap}'
         if closed:
-            head += f" · closed by {row.get('closed_by')}"
+            head += f" · closed by {by}"
         body = [
             head,
             row.get("text", ""),
@@ -121,13 +135,18 @@ def _assumption_block(rows: list[dict], *, closed: bool) -> str:
     return "\n\n".join(blocks)
 
 
-def view_files(state: dict) -> dict[str, str]:
-    """Repo-relative path to UTF-8 text, each ending in one LF."""
+def view_files(state: dict, names: Names | None = None) -> dict[str, str]:
+    """Repo-relative path to UTF-8 text, each ending in one LF.
+
+    ``names`` adds plain names the log does not hold, such as task titles from
+    a spec's tasks.md. Without it, every name comes from the log.
+    """
+    names = _names(state, names)
     files = {
         "sot/index.md": render_index(state),
-        "sot/facts.md": render_facts(state),
-        "sot/decisions.md": render_decisions(state),
-        "sot/assumptions.md": render_assumptions(state),
+        "sot/facts.md": render_facts(state, names),
+        "sot/decisions.md": render_decisions(state, names),
+        "sot/assumptions.md": render_assumptions(state, names),
     }
     for note_id in sorted(state["notes"]):
         files[f"sot/{note_id}/note.md"] = render_note(state["notes"][note_id])

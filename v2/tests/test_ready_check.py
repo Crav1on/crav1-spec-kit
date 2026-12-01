@@ -12,7 +12,6 @@ import os
 import subprocess
 import sys
 import unittest
-from pathlib import Path
 
 from support import REPO, V2, remove, temp_dir, ulid_n
 
@@ -250,10 +249,43 @@ class Differences(unittest.TestCase):
 
 
 class ScenarioHook(unittest.TestCase):
-    def test_not_built_until_phase_two(self):
-        found = scenarios_without_tests(Path("."))
-        self.assertFalse(found["checked"])
-        self.assertIn("phase-2", found["reason"])
+    def test_lists_scenarios_the_parser_found(self):
+        root = temp_dir()
+        self.addCleanup(lambda: remove(root))
+        (root / "spec.md").write_text(
+            "### AC1: Person A signs in\n"
+            "Given a work account\n"
+            "When person A signs in\n"
+            "Then the start page shows\n",
+            encoding="utf-8",
+        )
+        found = scenarios_without_tests(root)
+        self.assertTrue(found["checked"])
+        self.assertEqual(found["reason"], "")
+        self.assertEqual(found["scenarios"], [{"id": "AC1", "title": "Person A signs in"}])
+        empty_root = temp_dir()
+        self.addCleanup(lambda: remove(empty_root))
+        empty = scenarios_without_tests(empty_root)
+        self.assertTrue(empty["checked"])
+        self.assertEqual(empty["scenarios"], [])
+
+    def test_reply_names_them(self):
+        from crav1_2.ready_check import render
+        text = render({
+            "slug": "contoso-feed",
+            "result": "ready",
+            "counts": dict.fromkeys(("ready", "waiting", "waits_in_order", "blocked", "needs_verify", "done"), 0),
+            "tasks": [],
+            "questions": [],
+            "warnings": [],
+            "problems": [],
+            "not_checked": ["Whether the host merged a pull request the slice waits on (2.0 reads local files only)."],
+            "scenarios": {"checked": True, "reason": "", "scenarios": [{"id": "AC1", "title": "Person A signs in"}]},
+            "read": ["docs/specs/contoso-feed/spec.md"],
+            "run_next": "Run next:\nnothing\n",
+        })
+        self.assertIn("Scenarios without a test", text)
+        self.assertIn("Person A signs in (AC1)", text)
 
 
 if __name__ == "__main__":

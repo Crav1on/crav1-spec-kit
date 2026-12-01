@@ -216,13 +216,13 @@ class Alpha5(unittest.TestCase):
         appended = run(self.root, "append", stdin=json.dumps(validate_event(fact)) + "\n")
         self.assertEqual(appended.returncode, 0, appended.stderr)
         pointed = body_of(run(self.root, "show-sot"))
-        self.assertIn("p-999 is not in", pointed["text"])
+        self.assertIn("(p-999) is not in", pointed["text"])
         state = {"notes": {"2026-11-28-api-channel": {
             "note": "2026-11-28-api-channel",
             "passage_list": [{"id": "p-001", "quote": "The API stays."}],
             "know": [{"heading": "API", "body": "stays", "cites": ["p-999"]}],
         }}, "facts": {}}
-        self.assertTrue(any("cite p-999" in line for line in _broken(self.root, state)))
+        self.assertTrue(any("cite Unnamed passage (p-999)" in line for line in _broken(self.root, state)))
 
     def test_relative_source_resolves_under_the_project(self):
         inbox = self.root / "inbox"
@@ -295,8 +295,8 @@ class Alpha5(unittest.TestCase):
         self.assertNotIn("Sent from my iPhone", note)
         self.assertNotIn("Best regards", note)
         self.assertNotIn("confidential", note)
-        self.assertEqual(note.count("**p-"), 1)
-        self.assertIn("Cites: [p-001]", note)
+        self.assertEqual(note.count('<a id="p-'), 1)
+        self.assertIn("(p-001)", note.split("Cites: ", 1)[1])
         empty = run(self.root, "add-to-sot", "mail", stdin=json.dumps({
             "title": "Sign off",
             "date": "2026-11-28",
@@ -325,7 +325,7 @@ class Alpha5(unittest.TestCase):
             "finder": {"items": [{"status": "covered", "note": "2026-11-25-outbound-channel", "passages": ["p-001"]}]},
         })
         self.assertNotIn("nothing needed", covered["ending"])
-        self.assertIn("holds T1", covered["ending"])
+        self.assertIn("holds Name the window (T1)", covered["ending"])
         self.assertIn("`/crav1-2-link-to-spec weekly-file`", covered["ending"])
         self.assertFalse(covered["wrote"])
         log = (self.root / ".crav1-2" / "events.jsonl").read_text(encoding="utf-8")
