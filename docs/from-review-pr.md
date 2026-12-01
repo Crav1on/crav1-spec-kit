@@ -232,9 +232,19 @@ Before 1.97.0 the follow-ups lived in a separate `docs/notes/YYYY-MM/review-pr-[
 
 No code edit. No `spec.md` edit. No `plan.md` edit. No test run. No comment, vote, or thread resolve without your yes. The only file it writes is the PR note with its PR record, in the specs repo. In the code repo it only fetches the pull request's two branches, and only after you pick that. No branch-protection change. No merge.
 
+## Fix the threads waiting on you (1.216.0)
+
+`/crav1-review-pr fix` or `/crav1-review-pr fix <pr>` is the author's side, and the case where you promised code in a thread. It is not a re-review. The word `full` still forces a full review.
+
+It reads the PR note and the open threads waiting on you, then shows one row per thread: `fix`, `skip`, `pushback` or `decision`, with a one-line why. It stops for a yes. Nothing is committed or posted before that.
+
+On yes, each `fix` is its own commit on the pull request branch. A comment that asks for a test gets a test in that commit, and the project's tests are run. Nothing is pushed without a yes. A `pushback` is a reasoned disagreement, shown for a yes, and the code stays as it is. A `decision` goes to `/crav1-add-to-spec` when the point is already a candidate, or it is named as an open question. The code is not changed for it.
+
+Each reply is shown in full. A typed edit such as "drop the second line" redrafts it. It is posted only on a yes to the latest text, inside the existing thread. Someone else's comment is not edited. The PR note gains a `## Fix record` section. Every write or post line names what changes, where it lands, and who sees it. When the branch needs the target's commits, the reply says merge develop into the branch.
+
 ## After
 
-A clean review stops. On an outside pull request, the last line names `/crav1-refresh-system-notes` and the review does not run it. Merge is a later turn, and only when that turn asks:
+A clean review stops. When threads wait on the author, the ending names `/crav1-review-pr fix` and does not run it. On an outside pull request, the last line names `/crav1-refresh-system-notes` and the review does not run it. Merge is a later turn, and only when that turn asks:
 
 ```text
 /crav1-merge-pr

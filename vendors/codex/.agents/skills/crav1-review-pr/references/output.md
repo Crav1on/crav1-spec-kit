@@ -36,6 +36,10 @@ The chat shows:
 
 Also save that read-only section as its own file next to the PR note, named after it with `-context` at the end (`<date>-pr-<repo>-<n>-context` in the same `docs/notes/YYYY-MM/` folder). Run the personal-data and secrets check of skill `crav1-add-to-spec`, `references/sources.md`, on it first. Front matter `kind: review context`, `pr_note:` the PR note path, and `source:` naming each added source. Link it from the PR note's record as `Context: <path>`. A re-review adds a dated section; it never rewrites an old one. No specs repo: write nothing and keep the section in the chat.
 
+## Threads waiting on the author (1.216.0)
+
+When this run is a review, not the word `fix`, and open threads wait on the author (or you promised code in a thread), run `scripts/fix_review.py suggest`. Pick the interpreter as `crav1-docs/reference/running-scripts.md` says. When `suggest` is true, its label and command are the first Run next, before the commit lines. The command is `$crav1-review-pr fix` with the pull request number when `suggest` printed one. Do not run it. When `suggest` is false, do not name `fix`.
+
 ## Posting
 
 Posting or pushing to a host only ever takes the review block. Never the kit record, the read-only section, or the context file.

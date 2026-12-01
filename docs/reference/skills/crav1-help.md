@@ -8,6 +8,8 @@
 
 Answer questions about the kit from its own local docs, with the source file and anchor for every answer.
 
+1.216.0: when review threads wait on the author, or the reviewer promised code in a thread, the ending names [`/crav1-review-pr`](crav1-review-pr.md) fix` and does not run it. The line comes from `crav1-review-pr` `scripts/fix_review.py suggest`.
+
 1.176.0: `todo` items are three lines, the item, a plain label, then the command alone in its code span, with no `Next: <skill>`. `status` adds the one-line [`/crav1-build-tasks`](crav1-build-tasks.md) <T#>` hint that the ready check no longer prints.
 
 1.176.0: `status` takes its Run next from the ready check (`walk_progress.py readiness --skip-sync --text`, no build map written), so help and the ready check recommend the same command. No `Next:` line.
