@@ -50,7 +50,7 @@ The walk reads its own state from the files: `build_walk.py next --root docs/spe
 | Commit | `yes` | Opens `$crav1-finalize-commit` |
 | Pull request | `yes` | Opens `$crav1-open-pr`. Own mode only |
 | Base | `yes` | Merges `develop` (the into branch) into the work branch. Never a rebase. Own mode only |
-| Merge | `yes`, and the card names the pull request | Opens `$crav1-merge-pr`. That yes is the ask. Own mode only |
+| Merge | `yes`, and the card names the pull request | Opens `$crav1-merge-pr`. That yes is the ask. The merge commit deletes the work branch, unless another open pull request uses it as its base; the ending says which (1.217.0). Own mode only |
 | Tick | `yes` when the only leftover is the checkbox | Ticks a recorded-merged row. Does not re-implement |
 | Next task | Pick the next branch, or stop | One Run next entry per ready branch, or verify when no work branch remains |
 
@@ -121,4 +121,4 @@ The merge card names a deploy or pipeline side effect only when `pipeline_trigge
 - A PR merged outside the walk gets one card to record the merge.
 - The walk's before-merge notes go to the PR body's Risks / before merge part.
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.216.0/docs/from-build-walk.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.217.0/docs/from-build-walk.md

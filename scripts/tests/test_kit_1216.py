@@ -396,10 +396,11 @@ class NoteAndSuggest(unittest.TestCase):
 
 class ReleaseText(unittest.TestCase):
     def test_version_and_the_fix_word(self):
+        # 1.217.0: a later release moves the newest heading; 1.216.0 stays released.
         plugin = json.loads((ROOT / "plugins/crav1/.cursor-plugin/plugin.json").read_text(encoding="utf-8"))
-        self.assertEqual(plugin["version"], "1.216.0")
+        self.assertGreaterEqual(tuple(int(n) for n in plugin["version"].split(".")), (1, 216, 0))
         changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-        self.assertTrue(changelog.split("\n## ", 1)[1].startswith("1.216.0 (2026-12-01)"))
+        self.assertIn("\n## 1.216.0 (2026-12-01)\n", changelog)
         skill = (SKILL / "SKILL.md").read_text(encoding="utf-8")
         fix = (SKILL / "references/fix.md").read_text(encoding="utf-8")
         choice = (SKILL / "references/choice-words.md").read_text(encoding="utf-8")

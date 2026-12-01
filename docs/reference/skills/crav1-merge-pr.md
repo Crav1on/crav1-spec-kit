@@ -8,6 +8,8 @@
 
 Merge one named pull request with a merge commit.
 
+1.217.0: the merge deletes the source branch: `gh pr merge --merge --delete-branch`, or `--delete-source-branch true` on the Azure DevOps complete call. `scripts/pr_common.py branch-check` keeps it when another open pull request uses it as its base, a base branch, `keep-branch`, or an unread list. The ending has one `Branch:` line: deleted, or kept and why.
+
 1.208.0: advice to merge the base in settles pristine kit copies with `kit_merge.py settle` and commits that merge with `kit_merge.py commit` (`git commit --no-edit --cleanup=strip`), as [`/crav1-finalize-commit`](crav1-finalize-commit.md) `references/pull.md` says.
 
 1.177.0: a bare number is resolved from the kit's records before this checkout's remote (`pr_common.py resolve`); several candidates are asked, never picked. Only the resolved host's CLI is named, and the ending is Run next, never a `Next:` line.
@@ -40,6 +42,7 @@ Exact words for bots and scripted runs (no `--flags`). A word in the invocation 
 | --- | --- | --- |
 | Also check the latest pipeline runs? | `pipeline-runs` | check the latest successful Azure DevOps runs behind the Promotion line (read-only) |
 | The PR record says not ready (1.97.0) | `anyway` | merge although the record's `Ready:` line says no; host checks, policies and reviews still apply |
+| Delete the source branch after the merge? (1.217.0) | `keep-branch` | merge, but keep the source branch |
 
 ## Runs when
 
@@ -53,17 +56,17 @@ Prompt budget: 0 (asks nothing). A prompt may hold several questions. See the as
 
 In short: That named pull request.
 
-Reads one named pull request, and the merge-readiness line of its PR record in the specs repo.
+Reads one named pull request, the open pull requests whose base is its source branch, and the merge-readiness line of its PR record in the specs repo.
 
 ## Writes
 
-In short: A merge commit on the host, a fast-forward of the local default branch when the tree is clean, and the PR note with its PR record in the specs repo.
+In short: A merge commit on the host, the deletion of its source branch unless another open pull request uses it as its base, a fast-forward of the local default branch when the tree is clean, and the PR note with its PR record in the specs repo.
 
-Writes a merge commit on the host, and fast-forwards local default when the tree is clean after a confirmed two-parent merge. Then writes or reuses the PR note in the specs repo's `docs/notes/YYYY-MM/`, with its PR record's `State` and `Ready` lines set to merged (not committed).
+Writes a merge commit on the host and deletes the source branch with it, unless another open pull request uses that branch as its base, and fast-forwards local default when the tree is clean after a confirmed two-parent merge. Then writes or reuses the PR note in the specs repo's `docs/notes/YYYY-MM/`, with its PR record's `State` and `Ready` lines set to merged (not committed).
 
 ## Does not
 
-Leaves squash, rebase, branch deletion, and work-item links alone.
+Leaves squash, rebase, every other branch, and work-item links alone.
 
 Limits and exceptions: a required red host check stops it, and so does a PR record whose `Ready` line says no, unless the turn says `anyway`. It does not run [`/crav1-review-pr`](crav1-review-pr.md) or [`/crav1-pr-status`](crav1-pr-status.md).
 

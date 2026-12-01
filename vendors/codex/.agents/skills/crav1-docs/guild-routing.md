@@ -109,6 +109,7 @@ subagents: none
 - $crav1-pr-status | How much | `since-last` `no-code`
 - $crav1-merge-pr | Also check the latest pipeline runs? | `pipeline-runs`
 - $crav1-merge-pr | The PR record says not ready | `anyway`
+- $crav1-merge-pr | Delete the source branch after the merge? | `keep-branch`
 - $crav1-help | Also check the latest pipeline runs? | `pipeline-runs`
 - $crav1-help | What to do next (optional, never asked) | `todo` `todo-next` `todo-top N`
 - $crav1-tasks-ready-to-build | Show the build map? | `build-map`
@@ -200,4 +201,4 @@ cross_cutting:
   subagents: []
 ```
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.216.0/docs/guild-routing.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.217.0/docs/guild-routing.md

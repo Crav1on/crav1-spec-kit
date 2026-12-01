@@ -2,14 +2,14 @@
 name: crav1-merge-pr
 description: >-
   Use only when this turn explicitly asks to merge a named pull request.
-  Merges with a merge commit on GitHub or Azure Repos, never squash or rebase,
-  and stops when the PR record says not ready unless told anyway. Saves the
-  merged state in the PR note.
+  Merges with a merge commit, never squash or rebase,
+  then deletes the source branch unless another open pull request uses it as
+  its base. Stops on a not-ready PR record unless told anyway.
 license: MIT
 disable-model-invocation: true
 metadata:
   crav1-vendor: codex
-  crav1-version: 1.216.0
+  crav1-version: 1.217.0
 ---
 
 Read `../crav1-docs/reference/kit-rules.md` first.
@@ -24,7 +24,7 @@ Command: `$crav1-merge-pr`.
 
 Run it only when **this turn** explicitly asks to merge a specific pull request, named by number or URL. `$crav1-open-pr`, a build-tasks loop, `$crav1-review-pr`, or an earlier turn naming a URL is not that ask. If this turn does not name a pull request, ask which one. That turn is the question only. No merge.
 
-The steps shared with open-pr, pr-status and review-pr (which pull request, host order, Windows, state, claims, catching up, signing in) are [pr-common.md](../crav1-docs/reference/pr-common.md) (1.158.0). Read it every run. The merge rules here win over that page.
+The steps shared with open-pr, pr-status and review-pr are [pr-common.md](../crav1-docs/reference/pr-common.md) (1.158.0). Read it every run. The merge rules here win over that page.
 
 ## Which pull request
 
@@ -32,7 +32,7 @@ A number (`123`, `pr82`) or a URL, as [pr-common.md](../crav1-docs/reference/pr-
 
 ## Host
 
-Resolve **one** merge path, in this order: GitHub `gh`, then Azure DevOps `az`, then printed commands and web UI steps. Do not claim the pull request was merged unless that path returned a merge commit hash. On Azure DevOps, that commit must also have two parents, counted with `git rev-list` after the completed re-read (commits API only when git cannot see the commit).
+Resolve **one** merge path, in this order: GitHub `gh`, then Azure DevOps `az`, then printed commands and web UI steps. Do not claim the pull request was merged unless that path returned a merge commit hash. On Azure DevOps, `git rev-list` must also count two parents.
 
 Read `references/github.md` ("GitHub (Host)") for GitHub or another host, `references/azure-devops.md` ("Azure DevOps (`az`)") for Azure DevOps.
 
@@ -50,7 +50,7 @@ GitHub: `gh pr ready <n-or-url>`. That is the whole ready step. Do not pass extr
 
 ## What must pass
 
-Required checks, branch policies, and reviews must pass. If anything blocks, stop and report what. Do not merge. A red required host check stops this skill; `$crav1-review-pr` does not replace that stop. Never bypass (no `gh pr merge --admin`, `--bypass-policy`, `bypassPolicy: true`, or admin override in the web UI steps you print).
+Required checks, branch policies, and reviews must pass. If anything blocks, stop and report what. Do not merge. A red required host check stops this skill; `$crav1-review-pr` does not replace that stop. Never bypass (see **Hard rules**).
 
 Read `references/github.md` ("GitHub (What must pass)") only when the remote is GitHub, and `references/azure-devops.md` ("Azure DevOps (What must pass)") only when it is Azure DevOps. `scripts/pr_common.py checks --ref <n-or-url>` only sums them up for the chat; it is not the gate.
 
@@ -66,9 +66,14 @@ Before the merge command, show:
 Title: <title>
 Source: <source> → Target: <target>
 Strategy: merge commit (GitHub --merge; Azure Repos noFastForward via --squash false). Not squash. Not rebase.
+Branch: <the branch check's show line>
 ```
 
-Name a deploy side effect only if `scripts/pipeline_trigger.py check --repo <checkout> --branch <target>` finds one. Then merge. If a blocker stopped you, show those three lines and the blocker, and do not merge.
+Name a deploy side effect only if `scripts/pipeline_trigger.py check --repo <checkout> --branch <target>` finds one. Then merge. If a blocker stopped you, show those lines and the blocker, and do not merge.
+
+## Source branch (1.217.0)
+
+Read `references/source-branch.md` before the merge command, every run. Never delete a branch another open pull request uses as its base.
 
 ## Merge
 
@@ -77,10 +82,10 @@ Name a deploy side effect only if `scripts/pipeline_trigger.py check --repo <che
 When **Host** says to use `gh`:
 
 ```text
-gh pr merge <n-or-url> --merge
+gh pr merge <n-or-url> --merge --delete-branch
 ```
 
-Do not pass `--squash`, `--rebase`, `--admin`, `--auto`, or `--delete-branch`.
+When the branch check says `keep`, leave out `--delete-branch`. Do not pass `--squash`, `--rebase`, `--admin`, or `--auto`.
 
 On success, read the merge commit:
 
@@ -99,7 +104,7 @@ Read `references/azure-devops.md` ("Azure DevOps (Merge)") only when the remote 
 ## Fallback and after the merge
 
 - The merge cannot run (no CLI, no rights, blocked): `references/fallback.md` ("Fallback (no merge)"). Not signed in or no rights: its "Auth notes".
-- The merge went through: `references/after-merge.md` ("After it merged", "Local main", "Branches"; "Tracker" when a work item is linked).
+- The merge went through: `references/after-merge.md` ("After it merged", "Local main", "Branches"; "Tracker" when a work item is linked). The ending names the deleted or kept branch.
 
 ## Claims (1.158.0)
 
@@ -114,19 +119,20 @@ After a confirmed merge (1.196.0), clear finished claims with no card, as [after
 - No second strategy attempt after a refusal or a failed `az repos pr update`.
 - No `git commit`, no stash, no new branch, no force-push.
 - The only files this skill writes are the PR note with its PR record (and the generated notes indexes) and the claims prune in the specs repo, after a confirmed merge. Never committed.
-- No branch delete unless the user asked in this turn.
+- Delete only the source branch, only as **Source branch** says.
 - No dialog-box or browser Microsoft sign-in (`az login`, `az devops login`, device code, or a web login). No token printed, echoed, or created; an `AZURE_DEVOPS_EXT_PAT` the user already set is the PAT route in **Auth notes**.
 - Do not run `az rest` to complete, update, or bypass a pull request. The parent-count fallback in **Merge** may GET one commit when git cannot see it.
 - Do not claim a merge commit hash the host did not return.
 - Do not claim a no-fast-forward merge unless the parent count was verified as two. A null `lastMergeCommit.parents` is not that count.
 - Do not run this skill from `$crav1-open-pr`, `crav1-build-task-agent`, or `$crav1-review-pr`. A yes on `$crav1-build-walk`'s card that names this pull request is the ask in this turn. The walk opens this file after that yes.
-- Do not run `$crav1-review-pr`. A review is not a merge ask. A required host check that is red still stops this skill.
+- Do not run `$crav1-review-pr`; a review is not a merge ask.
 - When `$crav1-build-walk` opened this file, do not print a Run next of your own. The walk prints its ending (1.142.0).
 
 ## Choice words (1.69.0)
 
 - Pipeline runs: `pipeline-runs` (check the latest successful Azure DevOps runs behind the Promotion line without asking). There are no `--flags`.
 - Not ready: `anyway` (1.97.0; merge although the PR record says `Ready: no`; host checks still apply).
+- Source branch: `keep-branch` (1.217.0; keep it).
 
 ## Run ending (1.122.0)
 

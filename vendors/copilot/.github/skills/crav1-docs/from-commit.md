@@ -37,7 +37,7 @@ It drafts first, then offers commit, copy, change, or stop (1.83.0: there is no 
 | Commit | Pick commit, copy, change, or stop | `/crav1-finalize-commit` offers commit first. After the commit, it checks the message, and when a host or tool added any trailer or line to that unpushed commit (Cursor, Claude Code, Copilot, Aider, Codex and other listed tools), strips those known tool trailers once, keeps `Signed-off-by` and a real person's `Co-authored-by` (1.94.0) and keeps the work item line. `/crav1-finalize-commit` commits only when you also asked for that in the same turn |
 | Pull request | `/crav1-open-pr`, then pick push and open, open only, or stop | Shows the title and the body (since 1.176.0 a short fixed shape: a 2–3 sentence summary, one line per task with its full name and what it does, 1–2 lines on how it was verified, and the work-item mention; no links at all) before asking. Pushes only after an explicit yes. Opens one pull request against the default branch. Does not merge |
 | Review (optional, later turn) | `/crav1-review-pr <pull request>` | Reads the diff against the spec, plan, and `verify.md`, and says whether it can ship. Writes nothing. See [From a pull request review](from-review-pr.md) |
-| Merge (later turn) | `/crav1-merge-pr <pull request>` and say merge | Merges only when that turn asks. Always a merge commit: no squash, no rebase, no policy bypass. Stops when a required host check is red. Confirms two parents, then fast-forwards the local default branch when the tree is clean. Does not run the review |
+| Merge (later turn) | `/crav1-merge-pr <pull request>` and say merge | Merges only when that turn asks. Always a merge commit: no squash, no rebase, no policy bypass. Stops when a required host check is red. Confirms two parents, then fast-forwards the local default branch when the tree is clean. Deletes the source branch with the merge (1.217.0), except a branch another open pull request uses as its base, a base branch, or `keep-branch`; the ending says which branch was deleted or why it was kept. Does not run the review |
 
 ## What gets written
 
@@ -45,7 +45,7 @@ It drafts first, then offers commit, copy, change, or stop (1.83.0: there is no 
 - `.githooks/commit-msg` and the trailer-hook answer, when you pick strip trailers.
 - The git commit, when you pick commit.
 - A push of the change branch and one pull request, after a yes.
-- A merge commit on the host, when you ask to merge.
+- A merge commit on the host, when you ask to merge, and the deletion of its source branch unless another open pull request uses that branch as its base.
 
 Kit 2.0 merges never use squash. `/crav1-finalize-commit` and `/crav1-merge-pr` use a merge commit.
 
@@ -130,4 +130,4 @@ an unfinished spec walk comes first: `Resume the spec walk:` and `/crav1-tighten
 
 the pull request body has a `### Risks / before merge` part, from plan.md's Risks and the walk's notes.
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.216.0/docs/from-commit.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.217.0/docs/from-commit.md

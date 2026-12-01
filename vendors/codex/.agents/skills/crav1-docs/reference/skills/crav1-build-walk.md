@@ -10,6 +10,9 @@ writes: Writes `docs/specs/<slug>/build-progress/<branch>.md` after yes, with no
 leaves alone: Leaves `spec.md` alone except that live-yes note. Does not tick a row itself. Does not push, open, or merge before `yes`. Does not overwrite another user's `In progress:` claim. Does not edit another owner's pull request description unless this run said `edit-description`. Never rebases.
 limits: A headless run stops before any step. An unnamed current user is not a switch. A merged or deleted branch is not offered. An unapproved Approval needed item is not built. An `Approved:` line does not run the live change. Other-owner mode does not open, merge the base, or merge the pull request. It is not a starter option.
 flow:
+- the merge card says the merge also deletes the work branch, for example `merge PR 71 now with a merge commit and delete its branch`.
+- When another open pull request uses the branch as its base, the card and the ending say it is kept and why.
+- The ending repeats the merge step's `Branch:` line.
 - `claims.py preserve --write` keeps claimed rows in their tasks.md order, not the claims.md order, and keeps the file's line endings.
 - `branch_run.py plan` labels a task with its short title from `verify.md` (else the map name, never cut with dots); the full name stays in `full` for the ending.
 - `branch_run.py record` keeps the specs repo (`--specs-repo`, default the top level of `--root`) and the code repo (`--code-repo`) apart, checks both before writing, commits `verify.md` with the progress file and the work-item mention, and pushes both.
@@ -106,4 +109,4 @@ runs by itself: Opens `$crav1-build-tasks`, `$crav1-verify-build-against-spec`, 
 you run next: $crav1-build-walk; $crav1-verify-build-against-spec
 first: `$crav1-build-walk @docs/specs/<slug>/`
 walkthrough: from-build-walk.md
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.216.0/docs/reference/skills/crav1-build-walk.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.217.0/docs/reference/skills/crav1-build-walk.md
