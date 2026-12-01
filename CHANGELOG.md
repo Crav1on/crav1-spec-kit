@@ -2,6 +2,18 @@
 
 Notable changes to **CRAV1 Spec Kit** (`crav1`). Version matches `plugins/crav1/.cursor-plugin/plugin.json`.
 
+## 1.214.0 (2026-12-01)
+
+`/crav1-review-pr` re-checks a pull request that was already reviewed, from the commit that review recorded.
+
+- **One command.** Plain `/crav1-review-pr <pr>` is a re-review when the PR note already holds an earlier review. No extra word. The word `full` forces a fresh full review of the whole pull request. `/crav1-pr-status` stays the thread-only check.
+- **Where it starts.** The PR note records the exact commit as `- Reviewed: <full sha> | <date> | <what was covered>`. The next run starts there. A note with no full SHA falls back to a full review.
+- **What it reads.** The new commits since that SHA, in full, plus the old files they touch. `scripts/re_review.py` searches the checkout for the changed names (callers, tests, config). It then takes a short look over the whole pull request for clashes: duplicated logic, contradicting settings, tests that no longer cover. A merge of the target branch, or of `develop`, into the pull request branch is left out.
+- **When it widens.** The run falls back to a full review, and says why, when the old SHA is no longer reachable or the touched area is about half the pull request or more. The note says what was covered: `re-reviewed from <old sha> to <new sha>, plus N touched old files`.
+- **The comment.** The old review comment is never edited. The reply starts with `Re-review at <sha>`, in the old review's thread: earlier points done or still open, then the new findings. A closed, resolved, or missing thread gets a new comment that links the old one. A new finding on a line gets its own thread on that line. The exact text is shown first and posted only on a yes, on Azure DevOps and on GitHub. Only the PR note on disk is updated before that yes. Every write or post line names where it lands and who sees it.
+
+Tests: `scripts/tests/test_kit_1214.py`.
+
 ## 1.212.0 (2026-11-29)
 
 Nine build-walk and related fixes from project-repo sessions. Behaviour fixes only; no new skill.

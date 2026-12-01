@@ -15,7 +15,7 @@ https://github.com/<owner>/<repo>/pull/<n>
 Read the diff. Do not edit. Do not run the tests. Do not merge.
 ```
 
-On Azure DevOps, the review lists, checks and posts threads with `scripts/ado_threads.py`. It reads the az output safely on Windows, so a Swedish or other non-ASCII character in a comment no longer breaks the listing, and a re-review is always posted as a new thread.
+On Azure DevOps, the review lists, checks and posts threads with `scripts/ado_threads.py`.
 
 ## Steps
 
@@ -139,11 +139,19 @@ Secrets are removed and named by kind, and the source line says `Verbatim except
 
 For bots: `comment-posted` records only, `newest-comment` takes the newest match, and `skip-comment-record` skips the step.
 
-## Re-review
+## Re-review (1.214.0)
+
+`/crav1-review-pr <pr>` is the one command for re-checking a pull request that was already reviewed, after more work has landed. `/crav1-pr-status` stays the thread-only check: it says where each thread stands and does not re-review the code.
+
+Changes that arrived by merging the target branch, or `develop`, into the pull request branch are left out.
+
+The note records the commit with `- Reviewed: <full sha> | <date> | <what was covered>`. The covered line on a re-review is `re-reviewed from <old sha> to <new sha>, plus N touched old files`. The word `full` forces that full review.
 
 A resolved thread whose problem is still there is flagged `resolved but still open`.
 
 Lines are never copied from the earlier review.
+
+The reply starts with `Re-review at <sha>`.
 
 ## Specs in another repo (1.65.0)
 
@@ -213,4 +221,4 @@ The run ends as [How a run ends](reference/run-ending.md) says: Run next, never 
 
 `ado_threads.py` takes the Azure DevOps organization, project and repository from the code repo's git remote, so posting the review thread no longer fails with 404 when they are not passed. `--org`, `--project` and `--repo` still override.
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.212.0/docs/from-review-pr.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.214.0/docs/from-review-pr.md

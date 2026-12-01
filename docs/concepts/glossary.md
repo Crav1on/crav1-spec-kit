@@ -167,7 +167,7 @@ Words the kit uses in its skills and docs. Abbreviations are written in full fir
 
 **PR note.** One note per pull request in the specs repo's `docs/notes/YYYY-MM/`, filed by the pull request's created date, `kind: pull request`, holding its title and description (a changed description is appended as a dated section). Written by `/crav1-review-pr`, `/crav1-merge-pr`, and the code-change branch of `/crav1-add-to-spec` (1.65.0), and `/crav1-pr-status` (1.97.0). It holds the PR record.
 
-**PR record.** The PR note's `## PR record` section: one merge-safe line per point, dependent pull request, reader, readiness and state, shared by `/crav1-pr-status`, `/crav1-review-pr`, `/crav1-add-to-spec` and `/crav1-merge-pr`. `/crav1-merge-pr` stops on `Ready: no` unless you say `anyway` (1.97.0).
+**PR record.** The PR note's `## PR record` section: one merge-safe line per point, dependent pull request, reader, readiness, reviewed commit and state, shared by `/crav1-pr-status`, `/crav1-review-pr`, `/crav1-add-to-spec` and `/crav1-merge-pr`. `/crav1-merge-pr` stops on `Ready: no` unless you say `anyway` (1.97.0).
 
 **Specs repo, code repo.** The specs repo is the checkout with `docs/specs/`; a code repo is a repo in its `docs/system/repos.md`. `/crav1-review-pr` reviews a code repo's pull request from the specs repo, or with both open (1.65.0).
 
@@ -212,6 +212,10 @@ Words the kit uses in its skills and docs. Abbreviations are written in full fir
 **Sub-branch.** A short branch for one task, for example `feat/orders-capacity-t3`, that merges into the spec branch, not the base. It counts toward the `Sub-branches:` progress line only, never toward done; one that never merged once the spec branch reached the base is reported as `left behind`. Since 1.68.0.
 
 **Into branch.** The branch a work branch merges into: its `(into <branch>)` marker on the Match `Branch:` list, else the repo's `Merges into` branch, else the default branch. It is the branch's fork point and its pull request base. The kit offers the marker with a yes/no question and writes it after a yes (1.68.0); a headless run writes nothing and treats the branch as stacked.
+
+**Re-review.** A later `/crav1-review-pr <pr>` of a pull request whose PR note already holds a review. It reads the new commits since the recorded SHA, plus the old files those commits touch, then a short pass for clashes. The word `full` forces a fresh full review. `/crav1-pr-status` is the thread-only check and does not re-review the code (1.214.0).
+
+**Reviewed commit.** The `- Reviewed: <full sha> | <date> | <what this run covered>` line on the PR record. `/crav1-review-pr` writes it. The next re-review starts at that SHA. A note with no full SHA gets a full review. The covered sentence on a re-review is `re-reviewed from <old sha> to <new sha>, plus N touched old files` (1.214.0).
 
 **Reverted.** A merged branch whose change was later undone on the base branch (a `This reverts commit` message or the reverse patch). Shown as `merged, reverted on <base> (<sha>)`; report only, it never blocks done. Since 1.68.0.
 

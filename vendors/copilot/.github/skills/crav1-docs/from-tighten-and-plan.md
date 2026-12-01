@@ -155,4 +155,4 @@ At the walk start, each signed-off screen with a material change since its yes g
 
 `claims.py preserve --approved <T#>` keeps an approved edit, and a plan step not in English is not copied into Run next.
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.212.0/docs/from-tighten-and-plan.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.214.0/docs/from-tighten-and-plan.md

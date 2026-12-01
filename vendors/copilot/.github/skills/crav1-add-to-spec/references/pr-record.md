@@ -22,6 +22,7 @@ One line per item, `- <Kind>: …`, fields split by ` | `. Kinds, in this order:
 | Point | `- Point: <anchor> \| <status> \| <owner> \| <tags or -> \| <text>` | point |
 | Read | `- Read: <name> \| <head short sha>, push <n>, newest comment <YYYY-MM-DDTHH:MMZ> \| <YYYY-MM-DD>` | person who ran `/crav1-pr-status` |
 | Ready | `- Ready: <yes \| no \| merged> \| <why> \| <YYYY-MM-DD> by <skill>` | pull request |
+| Reviewed | `- Reviewed: <full sha> \| <YYYY-MM-DD> \| <what this run covered>` | pull request (1.214.0) |
 | State | `- State: <active \| draft \| merged \| abandoned \| closed> \| <YYYY-MM-DD>` | pull request |
 
 Examples:
@@ -69,7 +70,7 @@ These follow [merge-safe.md](merge-safe.md) so two people's runs rarely conflict
 | Skill | Writes |
 | --- | --- |
 | `/crav1-pr-status` | Every kind: classifies each Point, adds Points for new threads and for the description's Questions for reviewers (and Not in this PR on a yes, 1.98.0), sets `Order`, its own `Read`, `Ready` and `State`, and adds `## Replies as drafted` history. |
-| `/crav1-review-pr` | One Point per finding, follow-up and question of its review (`open`, `follow-up`, `waiting on <author>` with `asked`), `not posted <date>` tags, `done <sha>` on a re-review, `State`, and the `## Comment as drafted` / `## Comment as posted` history. |
+| `/crav1-review-pr` | One Point per finding, follow-up and question of its review (`open`, `follow-up`, `waiting on <author>` with `asked`), `not posted <date>` tags, `done <sha>` on a re-review, `State`, the `- Reviewed:` line (the full SHA and what the run covered, 1.214.0), and the `## Comment as drafted` / `## Comment as posted` history. |
 | `/crav1-add-to-spec` | `pr<n> all`: a Point (`open`, `thread <id>`, `host <status>`) for each new thread and the `## PR updates as of` history; `in spec <slug>` when a point is taken into a spec (`pr<n> candidates` takes the `to spec` and `to decision` Points, 1.100.0); `answered <date>` when a comment answers a spec open question. |
 | `/crav1-merge-pr` | Reads `Ready` before the merge. After the merge: `State: merged` and `Ready: merged`. |
 

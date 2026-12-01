@@ -6,7 +6,7 @@ After a Cursor plugin install, the short command loop is [plugins/crav1/README.m
 
 New in 1.97.0.
 
-It is the same command family as [`$crav1-review-pr`](from-review-pr.md) and `$crav1-merge-pr`. A review judges the code; `$crav1-pr-status` tracks the conversation about it. It never posts, votes or merges.
+It is the same command family as [`$crav1-review-pr`](from-review-pr.md) and `$crav1-merge-pr`. A review judges the code; `$crav1-pr-status` tracks the conversation about it. It never posts, votes or merges. Re-checking a pull request that was already reviewed, after more work, is `$crav1-review-pr <pr>`.
 
 ## First prompt
 
@@ -102,4 +102,4 @@ Reference page: [pr-status](reference/skills/crav1-pr-status.md)
 
 When your drafted reply and a status change are for the same thread, `$crav1-pr-status` asks one card, `Post your reply in thread 195 and set it to fixed?`, and on yes runs `ado_threads.py reply --pr <n> --thread <id> --file <draft file> --status fixed --yes`, which replies inside the thread, sets it fixed and marks the draft posted in the PR note. A question that was answered and accepted is `answered` in the record, said as `answered; no code change`. The card comes before the ending, which is printed once; waiting on someone ends with a label and `$crav1-pr-status <pr> since-last` alone in its code span, and you are `you`. The run reads threads with `list --brief`, runs merged-since-sync once and the ready check only when the PR closes a task. `pr_common.py checks --ref <n>` passes the Azure DevOps organization to both `az` calls.
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.212.0/docs/from-pr-status.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.214.0/docs/from-pr-status.md
