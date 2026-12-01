@@ -4,7 +4,7 @@ Kit not in this project yet? [Install first](install.md) (Cursor and Claude Code
 
 Use this when a pull request has comments and replies, and you want to know what is done, what is left and why, and what you owe. New in 1.97.0. A kit script this command runs uses the interpreter in [Running a kit script](reference/running-scripts.md).
 
-This is cross-cutting. It is not a lane and not a bot. It is the same command family as [`/crav1-review-pr`](from-review-pr.md) and `/crav1-merge-pr`. A review judges the code; `/crav1-pr-status` tracks the conversation about it. It never posts, votes or merges.
+This is cross-cutting. It is not a lane and not a bot. It is the same command family as [`/crav1-review-pr`](from-review-pr.md) and `/crav1-merge-pr`. A review judges the code; `/crav1-pr-status` tracks the conversation about it. It never posts, votes or merges. Re-checking a pull request that was already reviewed, after more work, is `/crav1-review-pr <pr>`. This command is the thread-only check.
 
 ## First prompt
 

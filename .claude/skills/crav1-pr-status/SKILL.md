@@ -16,7 +16,7 @@ Say where **one** named open pull request stands: what is done, what is left and
 
 Command: `/crav1-pr-status`.
 
-This is cross-cutting. It is not a lane and not a bot. It is the same command family as `/crav1-review-pr` and `/crav1-merge-pr`. A review judges the code; this skill tracks the conversation about it.
+This is cross-cutting. It is not a lane and not a bot. It is the same command family as `/crav1-review-pr` and `/crav1-merge-pr`. A review judges the code; this skill tracks the conversation about it. Re-checking a pull request that was already reviewed, after more work, is `/crav1-review-pr <pr>`. This skill is the thread-only check.
 
 Run it when this turn names a pull request (number or URL) or clearly asks for its status. No pull request named and the current branch has exactly one open pull request: use it and say so. Otherwise ask which one (a prompt for a value the user left out; outside the budget). Do not pick the newest.
 

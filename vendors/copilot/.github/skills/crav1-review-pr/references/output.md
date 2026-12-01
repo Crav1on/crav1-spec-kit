@@ -14,11 +14,12 @@ Every review has two parts:
 When this turn adds no outside context, the chat shows only:
 
 1. `Verdict: <Approve | Approve with comments | Changes needed>`
-2. The review as one fenced block, ready to paste.
+2. The review as one fenced block, ready to paste. A re-review block starts with `Re-review at <sha>`.
 3. One line: `Kit record: <PR note path>` (or `Kit record: not saved, no specs repo` when none is found).
-4. The post offer (`references/posting.md`).
+4. The lands line for that write: the file path, and who sees it. The script's `lands.line` is that line. Reviewers on the pull request do not see the note.
+5. The post offer (`references/posting.md`).
 
-Nothing else. Write the kit record into the PR note silently. A question the run must ask (which pull request, fetching branches, posting) still goes to the chat as its own turn.
+Nothing else. Write the kit record into the PR note silently. A question the run must ask (which pull request, fetching branches, posting) still goes to the chat as its own turn. Every write or post line names where it lands and who sees it.
 
 ## With outside context
 

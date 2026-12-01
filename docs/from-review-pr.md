@@ -23,7 +23,7 @@ That slash command *is* the prompt.
 
 If the message does not name a pull request, the command asks which one and stops. It does not pick the newest.
 
-On Azure DevOps, the review lists, checks and posts threads with `scripts/ado_threads.py` (1.172.0). It reads the az output safely on Windows, so a Swedish or other non-ASCII character in a comment no longer breaks the listing, and a re-review is always posted as a new thread.
+On Azure DevOps, the review lists, checks and posts threads with `scripts/ado_threads.py` (1.172.0). It reads the az output safely on Windows, so a Swedish or other non-ASCII character in a comment no longer breaks the listing. A re-review replies in the old review thread when that thread is still open, and posts a new thread when it is closed, resolved, or missing (1.214.0).
 
 ## Steps
 
@@ -171,15 +171,19 @@ The pasted or fetched text goes through the personal-data and secrets check firs
 
 For bots: `comment-posted` records only, `newest-comment` takes the newest match, and `skip-comment-record` skips the step. A headless run with several candidates or none stops and names these words. No word posts.
 
-## Re-review
+## Re-review (1.214.0)
 
-When the pull request already has review comments, the next run is a re-review. It reads the earlier findings from the pull request's own comments and threads, from anyone, including the points of an earlier one-comment review. When the PR note has the comment as posted, the earlier points are its points (1.67.0). When nothing was posted, the new comment has no **Since last time**; the chat still says which points of the newest drafted comment are fixed or open.
+`/crav1-review-pr <pr>` is the one command for re-checking a pull request that was already reviewed, after more work has landed. You do not add a word. `/crav1-pr-status` stays the thread-only check: it says where each thread stands and does not re-review the code.
 
-Each earlier finding gets one line first: **Fixed** (with the short commit SHA), **Partly fixed**, **Still open**, or **No longer relevant**. A resolved thread whose problem is still there is flagged `resolved but still open`. In the comment, earlier points go under **Since last time**, then new points under the normal sections. **Since last time** lists only points the reviewers saw. A finding you cut from the posted comment is shown in the chat with its mark and kept out of the new comment unless you say to include it.
+The run is a re-review when the PR note already holds an earlier review. It reads the new commits since the SHA that review recorded, in full, plus the old files those commits touch. A script searches the checkout for the changed names, so callers, tests and config are found rather than guessed. It then takes a short look over the whole pull request for clashes between the old code and the new: duplicated logic, settings that contradict each other, tests that no longer cover. Changes that arrived by merging the target branch, or `develop`, into the pull request branch are left out.
+
+The note records the commit with `- Reviewed: <full sha> | <date> | <what was covered>`. The covered line on a re-review is `re-reviewed from <old sha> to <new sha>, plus N touched old files`. A note with no SHA, a SHA that is no longer in the history, or a touched area of about half the pull request or more, falls back to a full review and says why. The word `full` forces that full review.
+
+Each earlier finding gets one line first: **Fixed** (with the short commit SHA), **Partly fixed**, **Still open**, or **No longer relevant**. A point is **Fixed** only when a commit since the recorded SHA touched it. A resolved thread whose problem is still there is flagged `resolved but still open`. In the comment, earlier points go under **Since last time**, then new points under the normal sections. **Since last time** lists only points the reviewers saw. A finding you cut from the posted comment is shown in the chat with its mark and kept out of the new comment unless you say to include it.
 
 Since 1.114.1 a re-review fetches the pull request again and reads every file and line link from the head commit as it is now. After a new push or a force-push, a point whose code moved links its new lines, and a point whose code is gone is marked fixed or no longer relevant. Lines are never copied from the earlier review.
 
-On post, the re-review starts a new top-level thread (Azure DevOps) or posts a new review (GitHub), so it shows at the top of the pull request (1.171.0). It replies in an earlier thread only to answer a question asked there. Afterwards it offers to resolve existing threads whose points are fixed, and resolves them only on your yes.
+The reply starts with `Re-review at <sha>`. It is posted in the old review's thread. The old comment is not edited. When that thread is closed or resolved, or the comment is missing, the reply is a new top-level comment that links the old one. A new finding tied to a line also gets its own thread on that line. The exact text is shown first, and it is posted only after a yes. Only the PR note on disk is updated before that yes. The chat names the file, or the pull request thread, and who sees it.
 
 ## Specs in another repo (1.65.0)
 

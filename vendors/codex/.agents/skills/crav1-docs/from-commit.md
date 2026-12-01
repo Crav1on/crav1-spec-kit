@@ -130,4 +130,4 @@ an unfinished spec walk comes first: `Resume the spec walk:` and `$crav1-tighten
 
 the pull request body has a `### Risks / before merge` part, from plan.md's Risks and the walk's notes.
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.212.0/docs/from-commit.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.215.0/docs/from-commit.md
