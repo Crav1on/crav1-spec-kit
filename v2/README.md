@@ -6,7 +6,7 @@ The engine is Python 3.10 or newer, standard library only. It appends `.crav1-2/
 
 Phase 1 is complete in this alpha: add-to-sot, show-sot, and link-to-spec. Phase 2, released as 2.0.0-alpha.6, adds readable references, scenarios, and todos. Phase 3 adds a read-only ready check that owns a slice's state. This 2.0.0-alpha.7 build is not released.
 
-Every 1.x function and where it lives in 2.0: [docs/parity-ledger.md](docs/parity-ledger.md).
+Every 1.x function and where it lives in 2.0, grouped into capabilities: [docs/parity-ledger.md](docs/parity-ledger.md).
 
 ## Readable references
 
