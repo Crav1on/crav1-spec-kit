@@ -456,6 +456,7 @@ Every mark and line format the kit writes inside product files, generated from [
 | Branch run status | `- Branch run: <branch>: <state> (<ISO time>). Log: build-progress/<file>.md` | `docs/specs/<slug>/walk-progress.md` (under ## Branch runs) | `/crav1-build-walk` | `/crav1-build-walk`, `/crav1-tasks-ready-to-build`, `/crav1-tighten-and-plan-ready-to-build` | 1.155.0 |
 | In progress claim | `In progress: <branch>, <T#>, <user>, since <ISO time>` | `docs/specs/<slug>/claims.md` | `/crav1-build-walk` | `/crav1-build-walk`, `/crav1-tasks-ready-to-build`, `/crav1-tighten-and-plan-ready-to-build`, `/crav1-plan-from-spec`, `/crav1-tighten-plan` | 1.151.0 |
 | Claim max age | `Claim max age: <N> days` | `docs/specs/<slug>/claims.md` | `/crav1-build-walk` | `/crav1-build-walk`, `/crav1-tasks-ready-to-build`, `/crav1-tighten-and-plan-ready-to-build` | 1.151.0 |
+| Work item answer | `Work item answer: <id or none>` | `docs/specs/<slug>/build-progress/<branch>.md` (header) | `/crav1-finalize-commit` | `/crav1-finalize-commit`, `/crav1-build-walk` | 1.218.0 |
 
 ### `docs/playbooks/`
 

@@ -20,7 +20,7 @@ Merge list: none
   Content stamp: normalized
 ```
 
-`Owner: other` is other-owner mode, only after `switch`. `Cut from:` is the branch this one was cut from. `Merge:` lines are the ordered merge list. `Merge list: none` means this branch was cut from the base.
+`Work item answer: <id or none>` (1.218.0) is the user's answer to the one work-item question of this run, written by `work_item_pick.py --remember` in `crav1-finalize-commit`, so later commits in the run do not ask again. `Owner: other` is other-owner mode, only after `switch`. `Cut from:` is the branch this one was cut from. `Merge:` lines are the ordered merge list. `Merge list: none` means this branch was cut from the base.
 
 ## Run section (1.155.0)
 

@@ -471,5 +471,91 @@ class F5ReviewPacket(unittest.TestCase):
         self.assertFalse(out["index"])
 
 
+WORK_ITEM_PICK = SK / "crav1-finalize-commit/scripts/work_item_pick.py"
+WORK_ITEMS = """Work item: 52 — Order notes
+Work item: 81 — Billing retry
+Work item: 1234 — task: T3 Show the note
+"""
+CHAIN_TASKS = """# Tasks
+
+## Order notes
+
+- [ ] T1 Add the orders note field
+- [ ] T3 Show the note on the order page
+
+## Billing retry
+
+- [ ] T5 Retry a failed charge
+
+## Shared
+
+- [ ] T7 Update the shared docs
+"""
+
+
+class F6WorkItemChain(unittest.TestCase):
+    """Task -> Feature -> Spec; ask only when ambiguous, then remember for the run."""
+
+    def setUp(self):
+        self.root = tmpdir()
+        (self.root / "work-item.md").write_text(WORK_ITEMS, encoding="utf-8")
+        (self.root / "tasks.md").write_text(CHAIN_TASKS, encoding="utf-8")
+        self.progress = self.root / "build-progress/feat--orders-note.md"
+        self.progress.parent.mkdir()
+        self.progress.write_text("Walk: build-walk\nBranch: feat/orders-note\nTasks: T3\n\n- Step: build\n"
+                                 "  Done: 2026-12-03T10:00:00+00:00\n  Result: done\n", encoding="utf-8")
+
+    def pick(self, *args):
+        return js(WORK_ITEM_PICK, "--file", str(self.root / "work-item.md"), *args)
+
+    def test_feature_from_task_heading_plus_task_item(self):
+        out = self.pick("--task", "T3", "--host", "azure")
+        self.assertEqual(out["status"], "one")
+        self.assertEqual(out["mention"]["id"], "52")
+        self.assertEqual(out["from"], "the task's heading in tasks.md")
+        self.assertEqual(out["task_mentions"], [{"task": "T3", "id": "1234"}])
+        self.assertEqual(out["text"], "#52 #1234")
+
+    def test_feature_only_when_task_has_no_item(self):
+        out = self.pick("--task", "T5", "--host", "github")
+        self.assertEqual(out["text"], "AB#81")
+        self.assertNotIn("task_mentions", out)
+
+    def test_ambiguous_asks_then_remembers(self):
+        out = self.pick("--task", "T7", "--progress", str(self.progress))
+        self.assertEqual(out["status"], "ask")
+        self.assertEqual(out["options"][-1], "No mention")
+        need = self.pick("--remember", "81 - Billing retry", "--progress", str(self.progress))
+        self.assertEqual(need["status"], "needs-yes")
+        self.assertNotIn("Work item answer", self.progress.read_text(encoding="utf-8"))
+        wrote = self.pick("--remember", "81 - Billing retry", "--progress", str(self.progress), "--yes")
+        self.assertEqual(wrote["line"], "Work item answer: 81")
+        text = self.progress.read_text(encoding="utf-8")
+        self.assertLess(text.index("Work item answer: 81"), text.index("- Step: build"))
+        again = self.pick("--task", "T7", "--progress", str(self.progress))
+        self.assertEqual(again["status"], "one")
+        self.assertEqual(again["mention"]["id"], "81")
+        self.assertEqual(again["from"], "this run's earlier answer")
+
+    def test_no_mention_answer_is_kept(self):
+        self.pick("--remember", "No mention", "--progress", str(self.progress), "--yes")
+        out = self.pick("--task", "T7", "--progress", str(self.progress))
+        self.assertEqual(out["status"], "none")
+
+    def test_tasks_on_two_features_ask(self):
+        out = self.pick("--task", "T1", "--task", "T5")
+        self.assertEqual(out["status"], "ask")
+
+    def test_one_feature_is_the_spec(self):
+        (self.root / "work-item.md").write_text("Work item: 52\n", encoding="utf-8")
+        out = self.pick("--task", "T7", "--host", "azure")
+        self.assertEqual(out["text"], "#52")
+
+    def test_mark_and_docs(self):
+        self.assertIn("work-item-answer", (DOCS / "reference/marks.yaml").read_text(encoding="utf-8"))
+        self.assertIn("**The chain (1.218.0).**",
+                      read("crav1-finalize-commit/branches/message-only/references/work-item-mention.md"))
+
+
 if __name__ == "__main__":
     unittest.main()

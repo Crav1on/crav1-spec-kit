@@ -2054,3 +2054,18 @@ marks:
     read_by: [crav1-build-walk]
     since: 1.142.0
 
+
+  - id: work-item-answer
+    name: "Work item answer"
+    group: walk
+    files: ["docs/specs/<slug>/build-progress/<branch>.md (header)"]
+    format: "Work item answer: <id or none>"
+    pattern: '^Work item answer: (?:AB#\d+|#\d+|\d+|none)$'
+    examples:
+      - "Work item answer: 52"
+      - "Work item answer: none"
+    meaning: "The user's answer to this run's one work-item question, asked only when the Task to Feature to Spec chain is ambiguous. Later commits in the run read it and do not ask again."
+    written_by: [crav1-finalize-commit]
+    read_by: [crav1-finalize-commit, crav1-build-walk]
+    mention: 'Work item answer:'
+    since: 1.218.0
