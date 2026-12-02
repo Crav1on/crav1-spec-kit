@@ -6,9 +6,10 @@ Read this at the start of `$crav1-build-walk`, and again when a walk branch fini
 
 ## Pull before reading
 
-Before reading or writing the spec folder, run `<interpreter> -X utf8 scripts/repo_sync.py status --repo <specs-repo> --vendor codex`, as `crav1-docs/reference/running-scripts.md` says. That fetch is read-only.
+Before reading or writing the spec folder, run `<interpreter> -X utf8 scripts/repo_sync.py status --repo docs/specs/<slug> --pull-other-slices --vendor codex`, as `crav1-docs/reference/running-scripts.md` says. The fetch is read-only.
 
-- Behind origin: stop. Print the script's `ending`. Run next is `git pull --no-rebase` (merge, never rebase). Do not read or write yet.
+- Behind origin, and the incoming commits touch only other slices' files (1.218.0): the script has already pulled them (`git pull --no-rebase`). Say its one `pulled_line` and continue.
+- Behind origin, and the incoming commits touch this slice: stop. Print the script's `line` and `ending`. Run next is `git pull --no-rebase` (merge, never rebase). Do not read or write yet.
 - Diverged: stop. The same Run next applies. Merge origin in, never rebase.
 - Ahead: continue. The ready check shows it in the `**Catch up first**` block with `git push` (1.167.0); in a walk, the push is the settle card below.
 - No upstream, or the fetch failed (offline): say so once and continue from the local copy.

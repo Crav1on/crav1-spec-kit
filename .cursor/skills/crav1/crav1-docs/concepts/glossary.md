@@ -262,4 +262,8 @@ Where a word is a folder or a file, [Data layout](data-layout.md) has the detail
 
 **Guild, guild bot.** A team of agents that routes kit work by lane, with a process orchestrator or guild lead that pauses a lane and hands questions to the researcher. See [guild routing](../guild-routing.md).
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.217.0/docs/concepts/glossary.md
+**Gap and fix path.** The one flow for a gap, bug or missing piece found mid-work: a read-only check says whether it is real, already covered by a task, works as designed, or not a kit or project issue; only a real gap gets the **Add as work?** card (small fix or spec change), and on yes the kit writes the task rows or the spec line itself. See [gap-path.md](../reference/gap-path.md).
+
+**Checks line.** `Checks: <test command>; in: <folder>; setup: <notes>` in `plan.md`. The build walk runs it after merging the base into a branch, before the push; verify runs it first.
+
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.218.0/docs/concepts/glossary.md

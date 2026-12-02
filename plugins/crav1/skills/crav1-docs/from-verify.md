@@ -89,4 +89,8 @@ there is one wording for evidence that passed while the row is still `[ ]`: `Imp
 
 When a test dependency is down, `/crav1-verify-build-against-spec` runs `scripts/dep_check.py containers --service <name>` first: a stopped docker or podman container, or a stopped podman machine, gets its start commands (`podman machine start`, `podman start <name>`), and an install is offered only when no runtime or container exists.
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.217.0/docs/from-verify.md
+## 1.218.0 changes
+
+`verify_rows.py rerun --file docs/specs/orders-api/verify.md --plan <file> --yes` writes several rows in one write, and `rerun-unchanged` re-dates only rows whose inputs did not change. The plan's `Checks:` line is the first test command.
+
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.218.0/docs/from-verify.md

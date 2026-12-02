@@ -1003,16 +1003,28 @@ def not_ready_next(slug: str, counts: dict | None, question_first: bool) -> str 
 
 # ---------- The verify reply (1.168.0) ----------
 
+# One row per status key (1.218.0): a key listed twice printed its count twice.
 VERIFY_STATUSES = (
     ("tick_pending", "Implemented, verified, tick pending", "verified, tick pending"),
-    # 1.182.0: the old on-branch wording is the same state as tick pending.
-    ("tick_pending", "Implemented, verified on branch", "verified, tick pending"),
     ("verified", "Implemented, verified", "verified"),
     ("failed", "Implemented, verify failed", "failed"),
     ("not_implemented", "Not implemented", "not implemented"),
     ("unverified", "Claimed done, unverified", "unverified"),
     ("no_task", "Acceptance with no task", "acceptance with no task"),
 )
+# Older labels that read as one of the keys above. They are matched, never printed.
+# 1.182.0: the old on-branch wording is the same state as tick pending.
+VERIFY_LABEL_ALIASES = (
+    ("tick_pending", "Implemented, verified on branch"),
+)
+
+
+def _status_labels():
+    """(key, label) pairs to match, the longer labels first so a prefix never wins."""
+    pairs = [(key, label) for key, label, _word in VERIFY_STATUSES] + list(VERIFY_LABEL_ALIASES)
+    return sorted(pairs, key=lambda pair: -len(pair[1]))
+
+
 TASK_LINE = re.compile(r"^\s*- \[(?: |x|X)\] (T\d+)\b")
 FINALIZE_COMMAND = "/crav1-finalize-commit"
 
@@ -1038,7 +1050,7 @@ def _section(text, prefix):
 def status_key(status):
     """The verify status key for a Status cell, or "" (1.168.0)."""
     plain = _plain(status).lower()
-    for key, label, _word in VERIFY_STATUSES:
+    for key, label in _status_labels():
         if plain.startswith(label.lower()):
             return key
     return ""
@@ -1054,12 +1066,20 @@ def verify_counts(text):
         if len(cells) < 2:
             continue
         key = ""
-        for k, label, _word in VERIFY_STATUSES:
+        for k, label in _status_labels():
             if _plain(cells[0]).lower() == label.lower():
                 key = k
+                break
         if key and cells[1].strip().isdigit():
-            counts[key] = int(cells[1])
+            # An old and a new label for one state add up (1.218.0), never twice in the total.
+            counts[key] = counts.get(key, 0) + int(cells[1])
     return counts
+
+
+def verify_total(counts):
+    """Tasks counted once per status key (1.218.0). A `total` entry is ignored."""
+    keys = {key for key, _label, _word in VERIFY_STATUSES}
+    return sum(int((counts or {}).get(key, 0) or 0) for key in keys)
 
 
 def verify_tasks(text):

@@ -9,7 +9,7 @@ license: MIT
 disable-model-invocation: true
 metadata:
   crav1-vendor: codex
-  crav1-version: 1.217.0
+  crav1-version: 1.218.0
 ---
 
 Read `../crav1-docs/reference/kit-rules.md` first.
@@ -105,6 +105,7 @@ Read `references/azure-devops.md` ("Azure DevOps (Merge)") only when the remote 
 
 - The merge cannot run (no CLI, no rights, blocked): `references/fallback.md` ("Fallback (no merge)"). Not signed in or no rights: its "Auth notes".
 - The merge went through: `references/after-merge.md` ("After it merged", "Local main", "Branches"; "Tracker" when a work item is linked). The ending names the deleted or kept branch.
+- The merge went through and the trigger check above found a trigger on the target, or the invocation has `pipeline-runs`: `references/pipeline-run.md` (1.218.0). A run that has not started yet is never a failed check.
 
 ## Claims (1.158.0)
 

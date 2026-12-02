@@ -2,6 +2,28 @@
 
 Notable changes to **CRAV1 Spec Kit** (`crav1`). Version matches `plugins/crav1/.cursor-plugin/plugin.json`.
 
+## 1.218.0 (2026-12-03)
+
+Fixes from a review of a real session on 1.217.0, and one clear path for a gap or bug found in the middle of other work.
+
+- **Gap and fix path.** One shared flow (`crav1-docs/reference/gap-path.md`, `scripts/gap_path.py` in `crav1-fix-bug`) for the build walk and its branch runs, add-to-spec, verify, fix-bug, review-pr and the ready check. First a read-only check: is it a real gap, already covered by a task, working as designed, or not a kit or project issue? Only a real gap gets the **Add as work?** card, with a recommended size: a small fix (one or two task rows) or a spec change (one acceptance line, then plan). On yes the kit writes the rows or the line itself and gives one ready-to-copy Run next. Skills read the page only when a gap turns up.
+- **Fix a bug looks at the tasks first.** `/crav1-fix-bug` looks once at `tasks.md`: a row that covers the fix goes to `/crav1-build-tasks <slug> T<n>`, and a missing row gets small-fix rows, never "go run plan-from-spec". After add-to-spec adds a spec line, its ending says plainly whether that creates work.
+- **A live yes does not reopen the plan.** The tasks stamp ignores a `(live yes: …)` note, as it already ignored a checkbox and `(PR n)`. One function owns what the stamp ignores.
+- **Verify counts tick pending once.** The Result line no longer prints it twice, and the total counts each task once.
+- **Pipeline run after a merge.** `scripts/pipeline_run.py` in `crav1-merge-pr` checks that the pipeline started a run for the merge commit, matching by commit and queue time. A run that has not started yet, or a host that cannot be read, is never a failed check. `watch` stops on a stage's display name, and `approvals` says plainly, before any approval card, when you are not on the stage's approver list, which is fixed when the stage is created. It is read-only by design, uses your existing `az` login, and never approves.
+- **Pull other slices' commits.** When the specs repo is behind only with commits to other slices, the walk and the ready check pull them (`git pull --no-rebase`) and say one line of what came in. They stop only for changes to this slice, and a stopped ready check no longer prints a counts row of zeros.
+- **Plan review packet.** Each spec section is capped to the lines around the match, and the packet stays under 64 KB, with a section index instead of the text when it would be larger.
+- **Work item on commits.** The mention follows Task, then Feature, then Spec: the Feature on every commit, plus the task's own work item when it has one. It asks only when that is ambiguous, and the run remembers the answer (`Work item answer:` in the progress file).
+- **Verify rows in one write.** `verify_rows.py rerun --plan <file> --yes` writes a batch of rows at once and skips a header row; `rerun-unchanged` re-dates only rows whose inputs did not change.
+- **One field, no pipes.** `--get <field>` on `build_walk.py next`, `repo_sync.py status`, `verify_rows.py set` and `walk_progress.py readiness`.
+- **Pull request risks.** The body lists only the risks that touch its own tasks, and the rest as one line with a count.
+- **Pushed ending.** `finalize-commit` `scripts/ending.py --pushed` says the branch is in step with origin and has no push entry.
+- **Merge the base into the branch.** `/crav1-build-walk merge-base <branch>` shows the incoming commits, and one yes merges the base in with a merge commit, runs the plan's new `Checks:` line (on by default, `skip-checks` to leave it out), stops before the push when a check fails and says what broke, pushes, records the step, and offers to switch the checkout back. Never a rebase.
+- **Small things.** A script that only needs your yes exits 0 and says so in its JSON. `running-scripts.md` says to set `MSYS_NO_PATHCONV=1` for a `rev:path` argument on Git Bash. `/crav1-help` quotes the readiness script's counts, never its own. A build-map rewrite that changed only generated text is put back, so there is nothing to commit.
+- **Commits in text.** Endings describe a commit by what it did, with the short hash in parentheses at the end, for example `Merged base into the branch (88c478c).`
+
+Tests: `scripts/tests/test_kit_1218.py`.
+
 ## 1.217.0 (2026-12-01)
 
 `/crav1-merge-pr` deletes the source branch after it merges a pull request, unless another open pull request uses that branch as its base.
@@ -178,15 +200,5 @@ The installed docs bundle is a compact edition for the kit's skills. The human p
 - **Plan shift.** The Codex install step in `docs/proposals/multi-vendor.md` moves from 1.203.0 to 1.204.0. Copilot moves to 1.205.0 and the bootstrap install to 1.206.0.
 
 Docs and tests: install, help walkthrough, glossary, data layout, and `scripts/tests/test_compact_docs_1203.py`.
-
-## 1.202.0 (2026-11-24)
-
-Generated Codex and Copilot trees, plus three ready-check and plan-count fixes. Nothing here is installed.
-
-- **Vendor trees.** `scripts/sync-crav1-vendors.py` writes `vendors/codex/` (`.agents/skills/`) and `vendors/copilot/` (`.github/skills/` plus `.github/instructions/crav1.instructions.md`). Each generated skill opens with the kit-rules line. Codex commands are `$crav1-` and its Run next script calls pass `--vendor codex`. Copilot keeps `/crav1-` and passes `--vendor copilot`. Command-only Codex skills get `agents/openai.yaml`. The project's `AGENTS.md` is not written. CI fails when a committed tree drifts, and kit-lint checks the per-vendor rules. Update still installs only Cursor and Claude Code.
-- **Held list.** A task whose only wait is an `(after:)` on a task that is not built yet is listed under Held, with the reason on that line. An own pull-request wait is on the held line too. The same sentence is not printed again underneath.
-- **Open count.** `plan_check.py open-count --review <file>` prints `open: <n>` from the reviewer's `P#` lines. The walk uses that value. `reviewed --items` recomputes the Reviewed line from the items file.
-
-Docs and tests: tighten-and-plan and spec-to-plan walkthroughs, glossary, data layout, and `scripts/tests/test_kit_1202.py`.
 
 The newest 15 releases are above. The full changelog is https://github.com/Crav1on/crav1-spec-kit/blob/main/CHANGELOG.md.

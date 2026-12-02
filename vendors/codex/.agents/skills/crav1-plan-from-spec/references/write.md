@@ -71,6 +71,7 @@ Use the template in this skill’s `assets/plan.md`. Fill:
 - **Approach** — ordered steps for v0; reference diagrams
 - **Files likely touched** — real paths if a repo exists; otherwise proposed paths consistent with the spec, marked `(proposed)`
 - **Linter** — whether this repo has a linter or checker for the code those files will hold. See **Linter, before Build** in `references/checks.md`. Specify does not name the linter
+- **Checks** (1.218.0) — one line, `Checks: <test command>; in: <folder>; setup: <what must run first, or none>`, from the repo's `AGENTS.md`, README, package or build files. `$crav1-build-walk` runs it after it merges the base into the branch, before the push, and verify runs it first. No test command found: `Checks: none` and say so in one line
 - **Requirements trace** — table: acceptance / REQ id → task ids
 - **Risks** — one entry per kept-open question, as **Blocks lines** in `references/write.md` says, and each stale research finding. One line per mark: the stale line, and the note path when there is one. Stale research does not block the plan. Do not clear the mark.
 - **Out of scope** — spec non-goals; do not plan them

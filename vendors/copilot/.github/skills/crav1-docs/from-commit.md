@@ -130,4 +130,11 @@ an unfinished spec walk comes first: `Resume the spec walk:` and `/crav1-tighten
 
 the pull request body has a `### Risks / before merge` part, from plan.md's Risks and the walk's notes.
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.217.0/docs/from-commit.md
+## 1.218.0 changes
+
+- `scripts/ending.py --pushed --vendor copilot` says the branch is in step with origin and has no push entry.
+- The work-item mention follows Task, then Feature, then Spec: the Feature on every commit, plus the task's own work item when it has one. It asks only when that is ambiguous, and the run keeps the answer (`Work item answer:`).
+- After a merge, `/crav1-merge-pr` checks that the pipeline started a run for the merge commit. A run that has not started yet is not a failed check. Before an approval card it says plainly when you are not on the stage's approver list.
+- The pull request body lists only risks that touch its tasks, and the rest as one counted line.
+
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.218.0/docs/from-commit.md

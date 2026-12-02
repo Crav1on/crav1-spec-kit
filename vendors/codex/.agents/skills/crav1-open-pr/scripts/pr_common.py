@@ -575,9 +575,11 @@ def plan_risks(plan_text: str) -> list[str]:
 def risk_lines(root: Path, branch: str, notes: list[str] | None = None) -> list[str]:
     """Risks and before-merge notes for one branch's pull request (1.212.0).
 
-    plan.md's `## Risks` bullets that name no task, or name a task on this
-    branch; a release gate `(after-release: <branch>)` on a task on this
-    branch; then the walk's own before-merge notes (`notes`). Read-only.
+    1.218.0: only plan.md `## Risks` bullets that name a task on this branch
+    are listed. The rest (slice-wide, or other branches' tasks) are one line
+    with their count, so the body is not flooded. Then a release gate
+    `(after-release: <branch>)` on a task on this branch, then the walk's own
+    before-merge notes (`notes`). Read-only.
     """
     root = Path(root)
     ids, rests = _branch_tasks(root, branch)
@@ -591,16 +593,22 @@ def risk_lines(root: Path, branch: str, notes: list[str] | None = None) -> list[
             out.append(text)
 
     plan = root / "plan.md"
+    other = 0
     for risk in plan_risks(plan.read_text(encoding="utf-8") if plan.is_file() else ""):
         named = {int(n) for n in _T_ID.findall(risk)}
-        if not named or not ids or named & ids:
+        if ids and named & ids:
             add(risk)
+        else:
+            other += 1
     for number in sorted(ids):
         gate = _AFTER_RELEASE.search(rests.get(number, ""))
         if gate:
             add(f"T{number} waits for the first release to {gate.group(1)} and a prod yes.")
     for note in notes or []:
         add(note)
+    if other:
+        add(f"{other} other risk{'s' if other != 1 else ''} in plan.md {'cover' if other != 1 else 'covers'} "
+            "the rest of the slice, not this pull request's tasks.")
     return out
 
 
