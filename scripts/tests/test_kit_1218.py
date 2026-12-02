@@ -1077,5 +1077,22 @@ class AGapPath(unittest.TestCase):
             self.assertNotIn("gap-path.md", read(f"{skill}/SKILL.md"), skill)
 
 
+RUN_ENDING = SK / "crav1-tasks-ready-to-build/scripts/run_ending.py"
+
+
+class CommitsInText(unittest.TestCase):
+    """A commit is named by what it did, short hash in parentheses at the end."""
+
+    def test_commit_phrase(self):
+        re_mod = load(RUN_ENDING, "re1218")
+        self.assertEqual(re_mod.commit_phrase("merged base into the branch", MERGE), "Merged base into the branch (88c478c).")
+        self.assertEqual(re_mod.commit_phrase("88c478c Add the orders note"), "Add the orders note (88c478c).")
+        self.assertEqual(re_mod.commit_phrase("Add the orders note"), "Add the orders note.")
+
+    def test_rule_and_lines(self):
+        self.assertIn("## Commits in text (1.218.0)", (DOCS / "reference/run-ending.md").read_text(encoding="utf-8"))
+        self.assertIn("last reviewed commit ({sha[:7]})", read("crav1-review-pr/scripts/re_review.py"))
+
+
 if __name__ == "__main__":
     unittest.main()
