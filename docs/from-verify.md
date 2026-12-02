@@ -92,4 +92,4 @@ When a test dependency is down, `/crav1-verify-build-against-spec` runs `scripts
 
 ## 1.218.0 changes
 
-The Result line counts tick pending once. `verify_rows.py rerun --plan <file> --yes` writes several rows in one write, and `rerun-unchanged` re-dates only rows whose inputs did not change. The plan's `Checks:` line is the first test command. An acceptance line with no task offers the [gap and fix path](reference/gap-path.md) card.
+The Result line counts tick pending once. `verify_rows.py rerun --file docs/specs/orders-api/verify.md --plan <file> --yes` writes several rows in one write, and `rerun-unchanged` re-dates only rows whose inputs did not change. The plan's `Checks:` line is the first test command. An acceptance line with no task offers the [gap and fix path](reference/gap-path.md) card.
