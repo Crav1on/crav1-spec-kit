@@ -1094,5 +1094,24 @@ class CommitsInText(unittest.TestCase):
         self.assertIn("last reviewed commit ({sha[:7]})", read("crav1-review-pr/scripts/re_review.py"))
 
 
+class Release(unittest.TestCase):
+    def test_version_stamped(self):
+        plugin = json.loads((ROOT / "plugins/crav1/.cursor-plugin/plugin.json").read_text(encoding="utf-8"))
+        self.assertGreaterEqual(tuple(int(n) for n in plugin["version"].split(".")), (1, 218, 0))
+        changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+        self.assertIn("\n## 1.218.0 (2026-12-03)\n", changelog)
+        section = changelog.split("\n## 1.218.0 (2026-12-03)\n", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("test_kit_1218.py", section)
+        self.assertIn("Add as work?", section)
+        self.assertNotIn("rebase the", section)
+
+    def test_no_v2_change_and_worktrees_ignored(self):
+        ignore = (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
+        self.assertIn(".claude/worktrees/", ignore)
+        tracked = subprocess.run(["git", "-C", str(ROOT), "ls-files", ".claude/worktrees"], capture_output=True,
+                                 text=True, check=False).stdout.strip()
+        self.assertEqual(tracked, "")
+
+
 if __name__ == "__main__":
     unittest.main()
