@@ -107,5 +107,45 @@ class F1LiveYesStamp(unittest.TestCase):
         self.assertNotIn("LIVE_YES.sub(\"\", norm)", BUILD_WALK.read_text(encoding="utf-8"))
 
 
+WALK_ENDING = SK / "crav1-tasks-ready-to-build/scripts/walk_ending.py"
+VERIFY_TLDR = """# Verify
+
+## TL;DR
+
+| Status | Count | Tasks |
+|--------|-------|-------|
+| Implemented, verified | 1 | T1 |
+| Implemented, verified, tick pending | 2 | T2, T3 |
+| Not implemented | 1 | T4 |
+"""
+
+
+class F2VerifyResultLine(unittest.TestCase):
+    """tick pending prints once, and the total counts each task once."""
+
+    def setUp(self):
+        self.we = load(WALK_ENDING, "we1218")
+
+    def test_status_keys_unique(self):
+        keys = [key for key, _label, _word in self.we.VERIFY_STATUSES]
+        self.assertEqual(len(keys), len(set(keys)))
+
+    def test_result_line_once(self):
+        line = self.we.result_line(self.we.verify_counts(VERIFY_TLDR))
+        self.assertEqual(line.count("tick pending"), 1)
+        self.assertEqual(line, "Result: 2 verified, tick pending, 1 verified, 1 not implemented.")
+        self.assertEqual(self.we.verify_total(self.we.verify_counts(VERIFY_TLDR)), 4)
+
+    def test_old_label_still_reads_and_adds(self):
+        text = VERIFY_TLDR + ""
+        text = text.replace("| Not implemented | 1 | T4 |",
+                            "| Implemented, verified on branch | 1 | T4 |")
+        counts = self.we.verify_counts(text)
+        self.assertEqual(counts["tick_pending"], 3)
+        self.assertEqual(self.we.verify_total(counts), 4)
+        self.assertEqual(self.we.status_key("Implemented, verified on branch"), "tick_pending")
+        self.assertEqual(self.we.status_key("Implemented, verified"), "verified")
+
+
 if __name__ == "__main__":
     unittest.main()
