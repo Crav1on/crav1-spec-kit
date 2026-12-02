@@ -147,5 +147,174 @@ class F2VerifyResultLine(unittest.TestCase):
         self.assertEqual(self.we.status_key("Implemented, verified"), "verified")
 
 
+PIPELINE_RUN = SK / "crav1-merge-pr/scripts/pipeline_run.py"
+VERIFY_PIPELINE_RUN = SK / "crav1-verify-build-against-spec/scripts/pipeline_run.py"
+MERGE = "88c478c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6"
+REPOS_MD = """# Repos
+
+| Repo | Purpose | Status | URL | Merges into | Work items go to |
+| --- | --- | --- | --- | --- | --- |
+| orders-api | API | active | https://dev.azure.com/contoso/Orders/_git/orders-api | develop | |
+"""
+
+
+def specs_repo(repos: str = REPOS_MD) -> Path:
+    root = tmpdir()
+    (root / "docs/system").mkdir(parents=True)
+    (root / "docs/system/repos.md").write_text(repos, encoding="utf-8")
+    return root
+
+
+def fixture(data: dict) -> str:
+    path = tmpdir() / "az.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    return str(path)
+
+
+def build(run_id, sha, queued, status="inProgress", result=None, name="orders-ci"):
+    return {"id": run_id, "buildNumber": f"20261203.{run_id}", "sourceVersion": sha, "queueTime": queued,
+            "status": status, "result": result, "definition": {"name": name}}
+
+
+class F3PipelineStarted(unittest.TestCase):
+    """A run for the merge commit is matched by commit and queue time."""
+
+    def started(self, data, *extra):
+        return js(PIPELINE_RUN, "started", "--root", str(specs_repo()), "--commit", MERGE[:7],
+                  "--branch", "develop", "--pipeline", "orders-ci", "--from-json", fixture(data), *extra)
+
+    def test_match_by_commit_not_top_row(self):
+        runs = [build(1, "aaaaaaa1111", "2026-12-03T10:05:00Z", "completed", "failed"),
+                build(2, MERGE, "2026-12-03T10:01:00Z", "completed", "failed"),
+                build(3, MERGE, "2026-12-03T10:04:00Z")]
+        out = self.started({"runs": runs})
+        self.assertEqual(out["run"], 3)
+        self.assertEqual(out["state"], "running")
+        self.assertFalse(out["failed"])
+        self.assertEqual(out["line"], "Pipeline orders-ci run 20261203.3 for the merge (88c478c): running.")
+        self.assertEqual(out["target"]["org"], "https://dev.azure.com/contoso")
+        self.assertEqual(out["target"]["project"], "Orders")
+
+    def test_missing_run_is_not_started_not_failed(self):
+        out = self.started({"runs": [build(1, "bbbbbbb2222", "2026-12-03T10:05:00Z", "completed", "failed")]})
+        self.assertEqual(out["state"], "not-started")
+        self.assertFalse(out["failed"])
+        self.assertIn("Not a failed check", out["line"])
+
+    def test_no_login_is_unknown(self):
+        out = self.started({"_error": "no-login"})
+        self.assertEqual(out["state"], "unknown")
+        self.assertFalse(out["failed"])
+        self.assertIn("az has no login", out["line"])
+
+    def test_failed_only_when_confirmed(self):
+        out = self.started({"runs": [build(5, MERGE, "2026-12-03T10:05:00Z", "completed", "failed")]})
+        self.assertEqual(out["state"], "failed")
+        self.assertTrue(out["failed"])
+
+    def test_other_pipeline_ignored(self):
+        out = self.started({"runs": [build(5, MERGE, "2026-12-03T10:05:00Z", name="docs-ci")]})
+        self.assertEqual(out["state"], "not-started")
+
+    def test_verify_wrapper_runs_the_same_helper(self):
+        out = js(VERIFY_PIPELINE_RUN, "started", "--root", str(specs_repo()), "--commit", MERGE,
+                 "--from-json", fixture({"runs": [build(7, MERGE, "2026-12-03T10:05:00Z")]}))
+        self.assertEqual(out["run"], 7)
+
+    def test_docs_point_merge_and_verify_at_it(self):
+        self.assertIn("references/pipeline-run.md", read("crav1-merge-pr/SKILL.md"))
+        self.assertIn("pipeline_run.py started", read("crav1-merge-pr/references/after-merge.md"))
+        self.assertIn("pipeline_run.py started", read("crav1-verify-build-against-spec/SKILL.md"))
+
+
+TIMELINE = {"records": [
+    {"id": "s1", "type": "Stage", "name": "Build", "identifier": "build", "state": "completed",
+     "result": "succeeded", "order": 1},
+    {"id": "s2", "type": "Stage", "name": "Deploy to Test", "identifier": "deploy_test",
+     "state": "inProgress", "order": 2},
+    {"id": "c1", "type": "Checkpoint", "parentId": "s2", "state": "inProgress"},
+    {"id": "a1", "type": "Checkpoint.Approval", "parentId": "c1", "state": "inProgress"},
+]}
+
+
+class F11PipelineRun(unittest.TestCase):
+    """watch matches display names; approvals preflight; read-only enforced."""
+
+    def setUp(self):
+        self.root = str(specs_repo())
+
+    def test_watch_stops_on_display_name(self):
+        done = {"records": [dict(TIMELINE["records"][0]),
+                            dict(TIMELINE["records"][1], state="completed", result="succeeded")]}
+        data = {"run": build(9, MERGE, "2026-12-03T10:00:00Z"), "timeline": done}
+        out = js(PIPELINE_RUN, "watch", "--root", self.root, "--run", "9", "--stop-on", "deploy to  test",
+                 "--from-json", fixture(data))
+        self.assertEqual(out["stop"], "stage Deploy to Test succeeded")
+
+    def test_watch_identifier_is_not_the_name(self):
+        data = {"run": build(9, MERGE, "2026-12-03T10:00:00Z"),
+                "timeline": {"records": [TIMELINE["records"][0]]}}
+        out = js(PIPELINE_RUN, "watch", "--root", self.root, "--run", "9", "--stop-on", "deploy_test",
+                 "--from-json", fixture(data))
+        self.assertIn("Stage names on this run: Build.", out["stop_on_unmatched"])
+
+    def test_watch_stops_on_waiting_approval(self):
+        data = {"run": build(9, MERGE, "2026-12-03T10:00:00Z"), "timeline": TIMELINE}
+        out = js(PIPELINE_RUN, "watch", "--root", self.root, "--run", "9", "--stop-on", "Deploy to Prod",
+                 "--from-json", fixture(data))
+        self.assertEqual(out["stop"], "stage Deploy to Test waits for an approval")
+
+    def approval(self, approver):
+        return {"id": "ap1", "stageName": "Deploy to Test", "pipeline": {"owner": {"id": 9}},
+                "steps": [{"assignedApprover": approver}],
+                "_links": {"web": {"href": "https://dev.azure.com/contoso/Orders/_build/results?buildId=9"}}}
+
+    def test_approvals_not_on_list(self):
+        data = {"account": {"user": {"name": "person.a@contoso.com"}},
+                "approvals": [self.approval({"displayName": "person B", "uniqueName": "person.b@contoso.com"})],
+                "checks": [{"id": 4, "settings": {"approvers": [{"uniqueName": "person.a@contoso.com"}]}}]}
+        out = js(PIPELINE_RUN, "approvals", "--root", self.root, "--run", "9", "--environment", "3",
+                 "--from-json", fixture(data))
+        self.assertEqual(out["state"], "not-on-list")
+        self.assertIsNone(out["card"])
+        self.assertIn("You are not on the approver list for Deploy to Test (person B)", out["line"])
+        self.assertIn("fixed when the stage is created", out["line"])
+        self.assertIn("added to the environment now", out["line"])
+
+    def test_approvals_on_list_card_never_approves(self):
+        data = {"account": {"user": {"name": "person.a@contoso.com"}},
+                "approvals": [self.approval({"displayName": "person A", "uniqueName": "person.a@contoso.com"})]}
+        out = js(PIPELINE_RUN, "approvals", "--root", self.root, "--run", "9", "--from-json", fixture(data))
+        self.assertEqual(out["state"], "on-list")
+        self.assertTrue(out["card"]["options"][0].endswith("(Recommended)"))
+        self.assertIn("never approves", out["card"]["note"])
+
+    def test_read_only_enforced(self):
+        mod = load(PIPELINE_RUN, "pr1218")
+        for bad in (["rest", "--method", "patch", "--url", "x"], ["pipelines", "run", "--id", "1"],
+                    ["rest", "--method", "get", "--url", "x", "--body", "{}"],
+                    ["rest", "--method", "get", "--url", "x", "--headers", "Authorization=Bearer x"],
+                    ["rest", "--method", "get", "--method", "post", "--url", "x"]):
+            with self.assertRaises(mod.ReadOnlyError):
+                mod.check_read_only(bad)
+        mod.check_read_only(["account", "show"])
+        mod.check_read_only(["rest", "--method", "get", "--url", "https://dev.azure.com/contoso/Orders/_apis/x"])
+        text = PIPELINE_RUN.read_text(encoding="utf-8")
+        self.assertFalse('"--detect"' in text or "devops configure" in text.split('"""', 2)[2],
+                         "pipeline_run.py must not detect or configure az defaults")
+
+    def test_org_from_repos_md_or_args(self):
+        two = REPOS_MD + "| billing | API | active | https://dev.azure.com/contoso/Billing/_git/billing | | |\n"
+        root = str(specs_repo(two))
+        out = js(PIPELINE_RUN, "started", "--root", root, "--commit", MERGE, "--from-json", fixture({"runs": []}))
+        self.assertEqual(out["error"], "several-targets")
+        out = js(PIPELINE_RUN, "started", "--root", root, "--repo", "billing", "--commit", MERGE,
+                 "--from-json", fixture({"runs": []}))
+        self.assertEqual(out["target"]["project"], "Billing")
+        out = js(PIPELINE_RUN, "started", "--root", str(tmpdir()), "--org", "contoso", "--project", "Orders",
+                 "--commit", MERGE, "--from-json", fixture({"runs": []}))
+        self.assertEqual(out["target"]["org"], "https://dev.azure.com/contoso")
+
+
 if __name__ == "__main__":
     unittest.main()
