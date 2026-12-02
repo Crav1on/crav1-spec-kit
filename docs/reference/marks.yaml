@@ -2069,3 +2069,19 @@ marks:
     read_by: [crav1-finalize-commit, crav1-build-walk]
     mention: 'Work item answer:'
     since: 1.218.0
+
+  - id: plan-checks
+    name: "Checks"
+    group: plan
+    files: ["docs/specs/<slug>/plan.md (under ## Checks)"]
+    format: "Checks: <test command>; in: <folder>; setup: <notes>"
+    pattern: '^Checks: (?:none|[^;]+(?:; in: [^;]+)?(?:; setup: .+)?)$'
+    examples:
+      - "Checks: npm test; in: services/orders; setup: docker compose up -d db"
+      - "Checks: dotnet test"
+      - "Checks: none"
+    meaning: "The command that proves the slice still works, where it runs, and what must run first. The build walk runs it after it merges the base into the branch, before the push; verify runs it first."
+    written_by: [crav1-plan-from-spec]
+    read_by: [crav1-build-walk, crav1-verify-build-against-spec]
+    mention: 'Checks:'
+    since: 1.218.0

@@ -736,5 +736,122 @@ class F12PushedEnding(unittest.TestCase):
         self.assertIn("`git push`", out)
 
 
+MERGE_BASE = SK / "crav1-build-walk/scripts/merge_base.py"
+
+
+def code_pair(check_passes: bool = True) -> tuple[Path, Path, Path]:
+    """origin, a code checkout on main, and a spec folder with a progress file."""
+    base = tmpdir()
+    origin = base / "origin.git"
+    subprocess.run(GIT + ["init", "-q", "--bare", str(origin)], check=True)
+    code = base / "code"
+    subprocess.run(GIT + ["init", "-q", str(code)], check=True)
+    (code / "check.py").write_text(f"import sys\nsys.exit({0 if check_passes else 3})\n", encoding="utf-8")
+    (code / "app.txt").write_text("one\n", encoding="utf-8")
+    g(code, "add", "-A")
+    g(code, "commit", "-q", "-m", "Start the app")
+    g(code, "remote", "add", "origin", str(origin))
+    g(code, "push", "-q", "-u", "origin", "main")
+    g(code, "checkout", "-q", "-b", "develop")
+    g(code, "push", "-q", "-u", "origin", "develop")
+    g(code, "checkout", "-q", "-b", "feature/some-feature")
+    (code / "feature.txt").write_text("feature\n", encoding="utf-8")
+    g(code, "add", "-A")
+    g(code, "commit", "-q", "-m", "Add the feature")
+    g(code, "push", "-q", "-u", "origin", "feature/some-feature")
+    g(code, "checkout", "-q", "develop")
+    (code / "base.txt").write_text("base\n", encoding="utf-8")
+    g(code, "add", "-A")
+    g(code, "commit", "-q", "-m", "Add the base change")
+    g(code, "push", "-q", "origin", "develop")
+    g(code, "checkout", "-q", "main")
+    spec = base / "specs/docs/specs/orders-note"
+    (spec / "build-progress").mkdir(parents=True)
+    (spec / "plan.md").write_text(f"# Plan\n\n## Checks\n\nChecks: {sys.executable} check.py; in: .; setup: none\n",
+                                  encoding="utf-8")
+    (spec / "tasks.md").write_text(TASKS, encoding="utf-8")
+    (spec / "spec.md").write_text("# orders-note\n", encoding="utf-8")
+    (spec / "build-progress/feature--some-feature.md").write_text(
+        "Walk: build-walk\nSlice: docs/specs/orders-note/\nBranch: feature/some-feature\nOwner: self\nTasks: T1\n"
+        "Cut from: develop\nMerge list: none\n", encoding="utf-8")
+    return origin, code, spec
+
+
+class F13MergeBase(unittest.TestCase):
+    """merge-base: incoming commits, a merge commit, checks, push, record, checkout."""
+
+    def mb(self, cmd, code, spec, *extra):
+        return js(MERGE_BASE, cmd, "--root", str(spec), "--branch", "feature/some-feature",
+                  "--code-repo", str(code), "--base", "develop", *extra, env=GIT_ENV)
+
+    def test_plan_lists_incoming_and_card(self):
+        _o, code, spec = code_pair()
+        out = self.mb("plan", code, spec)
+        self.assertEqual(out["state"], "behind")
+        self.assertRegex(out["incoming"][0], r"^Add the base change \([0-9a-f]{7}\)$")
+        self.assertTrue(out["card"]["options"][0].endswith("(Recommended)"))
+        self.assertIn("never a rebase", out["card"]["result"])
+        self.assertEqual(out["checks"]["where"], ".")
+
+    def test_run_needs_yes(self):
+        _o, code, spec = code_pair()
+        proc = run(MERGE_BASE, "run", "--root", str(spec), "--branch", "feature/some-feature",
+                   "--code-repo", str(code), "--base", "develop")
+        self.assertEqual(proc.returncode, 0)
+        self.assertEqual(json.loads(proc.stdout)["state"], "needs-yes")
+
+    def test_run_merges_checks_pushes_records(self):
+        _o, code, spec = code_pair()
+        out = self.mb("run", code, spec, "--yes")
+        self.assertEqual(out["state"], "merged", out)
+        self.assertTrue(out["pushed"])
+        sha = out["merge_commit"]
+        self.assertTrue(out["line"].startswith(f"Merged develop into the branch ({sha})."))
+        self.assertNotIn("rebase", out["line"].lower())
+        parents = g(code, "rev-list", "--parents", "-n", "1", "HEAD").split()
+        self.assertEqual(len(parents), 3)
+        self.assertEqual(g(code, "rev-parse", "HEAD"), g(code, "rev-parse", "origin/feature/some-feature"))
+        progress = (spec / "build-progress/feature--some-feature.md").read_text(encoding="utf-8")
+        self.assertIn("- Step: merge-base", progress)
+        self.assertIn(f"merged develop into the branch ({sha}), checks passed", progress)
+        self.assertEqual(out["checkout"], "feature/some-feature")
+        self.assertIn("You started on main.", out["checkout_line"])
+        self.assertEqual(out["switch_card"]["command"], "git checkout main")
+
+    def test_failed_checks_stop_before_push(self):
+        _o, code, spec = code_pair(check_passes=False)
+        before = g(code, "rev-parse", "origin/feature/some-feature")
+        out = self.mb("run", code, spec, "--yes")
+        self.assertEqual(out["state"], "checks-failed")
+        self.assertFalse(out["pushed"])
+        self.assertIn("exited 3", out["line"])
+        self.assertIn("Stopped before the push", out["line"])
+        self.assertEqual(g(code, "rev-parse", "origin/feature/some-feature"), before)
+        self.assertNotIn("merge-base", (spec / "build-progress/feature--some-feature.md").read_text(encoding="utf-8"))
+
+    def test_skip_checks(self):
+        _o, code, spec = code_pair(check_passes=False)
+        out = self.mb("run", code, spec, "--skip-checks", "--yes")
+        self.assertEqual(out["state"], "merged")
+        self.assertIn("Checks skipped", out["line"])
+
+    def test_conflict_is_undone(self):
+        _o, code, spec = code_pair()
+        g(code, "checkout", "-q", "feature/some-feature")
+        (code / "base.txt").write_text("other\n", encoding="utf-8")
+        g(code, "add", "-A")
+        g(code, "commit", "-q", "-m", "Clash")
+        out = self.mb("run", code, spec, "--yes")
+        self.assertEqual(out["state"], "conflict")
+        self.assertEqual(out["files"], ["base.txt"])
+        self.assertFalse((code / ".git/MERGE_HEAD").exists())
+
+    def test_docs(self):
+        self.assertIn("references/merge-base.md", read("crav1-build-walk/SKILL.md"))
+        self.assertIn("Checks:", (DOCS / "specs/_template/plan.md").read_text(encoding="utf-8"))
+        self.assertIn("**Checks** (1.218.0)", read("crav1-plan-from-spec/references/write.md"))
+        self.assertIn("Checks line (1.218.0)", read("crav1-verify-build-against-spec/references/test-dependencies.md"))
+
+
 if __name__ == "__main__":
     unittest.main()

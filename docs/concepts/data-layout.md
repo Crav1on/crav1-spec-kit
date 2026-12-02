@@ -399,6 +399,7 @@ Every mark and line format the kit writes inside product files, generated from [
 | (map: …) | `(map: [<repo> ]<branch>)` | `docs/specs/<slug>/tasks.md` (end of a task line) | `/crav1-plan-from-spec`, `/crav1-create-feature-branch`, `/crav1-tasks-ready-to-build`, `/crav1-tighten-plan` | `/crav1-tasks-ready-to-build`, `/crav1-build-tasks`, `/crav1-create-feature-branch`, `/crav1-build-features` | 1.128.0 |
 | Runs live | `(Runs live)` | `docs/specs/<slug>/tasks.md` (on a task line) | `/crav1-build-walk` | `/crav1-build-walk` | 1.142.0 |
 | Live yes | `(live yes: <name>, <YYYY-MM-DD>)` | `docs/specs/<slug>/tasks.md` (on a Runs live task line) | `/crav1-build-walk` | `/crav1-build-walk` | 1.142.0 |
+| Checks | `Checks: <test command>; in: <folder>; setup: <notes>` | `docs/specs/<slug>/plan.md` (under ## Checks) | `/crav1-plan-from-spec` | `/crav1-build-walk`, `/crav1-verify-build-against-spec` | 1.218.0 |
 
 ### `ui/` (UI design, 1.211.0)
 

@@ -39,6 +39,7 @@ Otherwise read [references/common.md](references/common.md) once. Then open only
 - A task needs code that is still only on an unmerged branch: read [references/stack.md](references/stack.md).
 - Starting on a branch, or `release-claim`: read [references/claims.md](references/claims.md).
 - The first action of a run, or the walk is ending or the user stopped: read [references/sync.md](references/sync.md).
+- The invocation is `merge-base <branch>`, or the step is merge-base: read [references/merge-base.md](references/merge-base.md) (1.218.0).
 - The step itself: read [references/steps.md](references/steps.md).
 
 A headless or bot run stops before any step. This walk is guided only. It does not guess a mode.
@@ -53,6 +54,7 @@ Exact words. There are no `--flags`. A word in the invocation answers its questi
 - `edit-description` — change that pull request's description. Other-owner mode only, and only because this run asked.
 - `stop` — write nothing further. At the end of a walk, still offer the settle-and-push card unless the user already refused it.
 - `release-claim` — clear this branch's claim, then commit and push `claims.md` after yes.
+- `skip-checks` — on merge-base, do not run the plan's checks before the push (1.218.0).
 
 ## Locked steps
 
