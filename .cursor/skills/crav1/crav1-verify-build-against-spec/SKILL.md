@@ -48,6 +48,7 @@ Read `references/work-branches.md` only when the spec has work branches (its `Sy
 Read `references/sub-branches.md` ("Sub-branches and reverts") only when a branch entry has `(into <spec branch>)`, or a merged change was later undone on the base.
 
 Read `references/promotion.md` ("Promotion") only when the spec repo has `docs/environments/promotion.md`, or the invocation has `pipeline-runs`.
+
 Acceptance lines with **no** `T#` stay in the detail matrix as **missing** coverage — also list their ids in the TL;DR.
 
 ## Results (unchanged meanings)

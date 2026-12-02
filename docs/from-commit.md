@@ -141,3 +141,10 @@ Since 1.207.0 an unfinished spec walk comes first: `Resume the spec walk:` and `
 `scripts/ending.py` prints the ending from the shared helper, Run next first. A failed commit has no Run next. When a `design/<topic>` branch is checked out or owns the change, the helper shows a stay card and never offers the default branch.
 
 Since 1.212.0 the pull request body has a `### Risks / before merge` part, from plan.md's Risks and the walk's notes.
+
+## 1.218.0 changes
+
+- `scripts/ending.py --pushed` says the branch is in step with origin and has no push entry.
+- The work-item mention follows Task, then Feature, then Spec: the Feature on every commit, plus the task's own work item when it has one. It asks only when that is ambiguous, and the run keeps the answer (`Work item answer:`).
+- After a merge, `/crav1-merge-pr` checks that the pipeline started a run for the merge commit. A run that has not started yet is not a failed check. Before an approval card it says plainly when you are not on the stage's approver list.
+- The pull request body lists only risks that touch its tasks, and the rest as one counted line.

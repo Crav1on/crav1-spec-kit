@@ -256,3 +256,7 @@ Words the kit uses in its skills and docs. Abbreviations are written in full fir
 **Transfer data policy.** The once-per-repo rule for the personal-data check. See [Data policy](data-policy.md).
 
 **Guild, guild bot.** A team of agents that routes kit work by lane, with a process orchestrator or guild lead that pauses a lane and hands questions to the researcher. See [guild routing](../guild-routing.md).
+
+**Gap and fix path.** The one flow for a gap, bug or missing piece found mid-work (1.218.0): a read-only check says whether it is real, already covered by a task, works as designed, or not a kit or project issue; only a real gap gets the **Add as work?** card (small fix or spec change), and on yes the kit writes the task rows or the spec line itself. See [gap-path.md](../reference/gap-path.md).
+
+**Checks line.** `Checks: <test command>; in: <folder>; setup: <notes>` in `plan.md` (1.218.0). The build walk runs it after merging the base into a branch, before the push; verify runs it first.

@@ -268,3 +268,7 @@ The checks are those of a pull request review: spec, plan, `verify.md`, the secr
 The run ends as [How a run ends](reference/run-ending.md) says: Run next, never a `Next:` line (1.171.0). While the PR note is uncommitted, Run next is `Commit the PR note:` with `/crav1-finalize-commit`, then `Then push the specs repo:` with `git push`, each command alone in its code span. `Waiting:` only when a step is blocked, and `Uncommitted:` in chat when files changed and are not committed.
 
 Since 1.182.0 `ado_threads.py` takes the Azure DevOps organization, project and repository from the code repo's git remote, so posting the review thread no longer fails with 404 when they are not passed. `--org`, `--project` and `--repo` still override.
+
+## 1.218.0 changes
+
+A Plan or Build **fix** that no task holds is handed to the [gap and fix path](reference/gap-path.md) after the verdict. Its task rows, after a yes, are the only write; nothing on the pull request changes.

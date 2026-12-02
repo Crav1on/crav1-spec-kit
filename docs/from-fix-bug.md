@@ -53,3 +53,7 @@ Start the lane it named in a later turn. Do not treat this command as that lane.
 Reference page: [fix-bug](reference/skills/crav1-fix-bug.md)
 
 The run ends as [How a run ends](reference/run-ending.md) says: Run next, never a `Next:` line (1.200.0), `Waiting:` only when a step is blocked, and `Uncommitted:` when files changed and are not committed.
+
+## 1.218.0 changes
+
+With a spec folder, a plan or code miss gets one read-only look at `tasks.md` first. A row that covers the fix: Run next is `/crav1-build-tasks orders-api T3`. No row: the [gap and fix path](reference/gap-path.md) card **Add as work?**, small fix recommended; on yes the kit writes the rows and Run next builds them. It never sends a missing row to `/crav1-plan-from-spec`.

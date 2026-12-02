@@ -129,3 +129,10 @@ Two branches that share one plan step no longer print the same description; each
 - A merged task with open verify checks is only in Waiting, which names the checks.
 - A PR merged outside the walk gets one card to record the merge.
 - The walk's before-merge notes go to the PR body's Risks / before merge part.
+
+## 1.218.0 changes
+
+- `/crav1-build-walk merge-base feature/some-feature` shows the commits the base brings in, then one yes merges the base into the branch with a merge commit, runs the plan's `Checks:` line, pushes only when the checks pass, and offers to switch the checkout back. `skip-checks` leaves the checks out.
+- Behind origin with commits that touch only other slices: the walk pulls them (`git pull --no-rebase`) and says one line of what came in. It stops only for changes to this slice.
+- A gap found mid-walk goes through the [gap and fix path](reference/gap-path.md): is it real, then **Add as work?**; on yes the kit writes the task rows.
+- A `(live yes: …)` note no longer reopens the plan, and commits mention the work item from the task's Feature, asking at most once a run.

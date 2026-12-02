@@ -89,3 +89,7 @@ Since 1.182.0 there is one wording for evidence that passed while the row is sti
 ## 1.198.0 changes
 
 When a test dependency is down, `/crav1-verify-build-against-spec` runs `scripts/dep_check.py containers --service <name>` first: a stopped docker or podman container, or a stopped podman machine, gets its start commands (`podman machine start`, `podman start <name>`), and an install is offered only when no runtime or container exists. The worker runs only the tests that do not need the dependency, then reports the blocker.
+
+## 1.218.0 changes
+
+The Result line counts tick pending once. `verify_rows.py rerun --plan <file> --yes` writes several rows in one write, and `rerun-unchanged` re-dates only rows whose inputs did not change. The plan's `Checks:` line is the first test command. An acceptance line with no task offers the [gap and fix path](reference/gap-path.md) card.
