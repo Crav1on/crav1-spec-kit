@@ -88,7 +88,7 @@ Nothing is open. A capability added later for a new 1.x function, or a row that 
 
 ## Capabilities
 
-148 capabilities over 2,601 function rows. By capability status: partial 20, not yet 128.
+148 capabilities over 2,625 function rows: 2,601 for 1.x functions and 24 new by decision. By capability status: not yet 119, partial 18, folded 7, superseded 4, dropped 0. By row status: ported 77, folded 25, superseded 35, dropped 33, not yet 2,455 (24 of them new by decision).
 
 | ID | Area | Capability | 1.x skills | 2.0 home | Status | Functions | Rows |
 | --- | --- | --- | --- | --- | --- | ---: | --- |
@@ -113,22 +113,22 @@ Nothing is open. A capability added later for a new 1.x function, or a row that 
 | C019 | Start a slice | **Recheck repos against specs.** Find code no spec covers and spec claims whose code is gone, refresh the landscape list, and offer a card per gap. | `crav1-existing-to-specs` | none yet | `not yet` | 18 | [rows](#c019-recheck-repos-against-specs) |
 | C020 | Start a slice | **Offer a spec or feature branch while specifying.** Detect the default branch and offer `feat/` or `spec/` branches, never push, commit or reset. | `crav1-create-feature-branch` | none yet | `not yet` | 11 | [rows](#c020-offer-a-spec-or-feature-branch-while-specifying) |
 | C021 | Add new information | **Pick what kind of new information to add and route it.** Take a fact, dump, code change, meeting, mail, chat or PR reference; skip the question when the message shows the kind, and stop or point elsewhere when nothing fits. | `crav1-add-to-spec` | `crav1-2-add-to-sot` | `partial` | 10 | [rows](#c021-pick-what-kind-of-new-information-to-add-and-route-it) |
-| C022 | Add new information | **Add a fact to a spec as a quoted, labelled line.** Quote new information word for word as `**New:**`, say what is already there, label inferred links, settle conflicting or newer sources, and check what it changes in the system notes and other specs. | `crav1-add-to-spec` | `crav1-2-link-to-spec`, `crav1-2-add-to-sot`, `crav1_2/paths.py` | `not yet` | 17 | [rows](#c022-add-a-fact-to-a-spec-as-a-quoted-labelled-line) |
+| C022 | Add new information | **Add a fact to a spec as a quoted, labelled line.** Quote new information word for word as `**New:**`, say what is already there, label inferred links, settle conflicting or newer sources, and check what it changes in the system notes and other specs. | `crav1-add-to-spec` | `crav1-2-link-to-spec` (item lines and finder rules, decision 1), `crav1-2-add-to-sot`, `crav1_2/paths.py` | `superseded by crav1-2-link-to-spec` | 17 | [rows](#c022-add-a-fact-to-a-spec-as-a-quoted-labelled-line) |
 | C023 | Add new information | **Link answers and asked marks to open questions.** Match an answer in new information to its open question as `Answered:`, record `Asked:` and `Pending:` marks, and list leftover open-state lines. | `crav1-add-to-spec`, `crav1-docs` | `crav1-2-link-to-spec`, `crav1-2-add-to-sot` | `not yet` | 13 | [rows](#c023-link-answers-and-asked-marks-to-open-questions) |
 | C024 | Add new information | **Take hand-offs from other skills into a spec.** Accept quotes handed over by read-environment, suggest-tests, Azure Boards sync and the meeting path, each with its own quote form. | `crav1-add-to-spec` | none yet | `not yet` | 6 | [rows](#c024-take-hand-offs-from-other-skills-into-a-spec) |
-| C025 | Add new information | **Sort a pile of notes, tickets and docs onto many specs.** Sort a later pile into belongs-here, already-there and fits-nothing, confirm the sort once, and update the glossary and picture. | `crav1-add-to-spec` | `crav1-2-add-to-sot`, `crav1_2/quotes.py` | `not yet` | 11 | [rows](#c025-sort-a-pile-of-notes-tickets-and-docs-onto-many-specs) |
-| C026 | Add new information | **Turn meeting minutes or a transcript into spec items.** Extract items from minutes, a mail thread or a chat, match each to specs, and ask keep, later, leave or dismiss one by one. | `crav1-add-to-spec` | `crav1-2-add-to-sot`, `agents`, `crav1-2-ready-check` | `not yet` | 20 | [rows](#c026-turn-meeting-minutes-or-a-transcript-into-spec-items) |
-| C027 | Add new information | **Bring a commit, branch or pull request onto specs.** Read a code change against its fork point, sort it onto specs, and write a code-change note without repeating commits already imported. | `crav1-add-to-spec` | none yet | `not yet` | 6 | [rows](#c027-bring-a-commit-branch-or-pull-request-onto-specs) |
-| C028 | Add new information | **Read a pull request and its threads into a PR note.** Write one note per pull request with its description, comment threads and a PR record of points, and take its candidate points into specs. | `crav1-add-to-spec`, `crav1-docs` | none yet | `not yet` | 20 | [rows](#c028-read-a-pull-request-and-its-threads-into-a-pr-note) |
-| C029 | Add new information | **Sweep every repo's branches and pull requests into specs.** Inventory unmerged branches and open or merged pull requests per repo, take each through the add-to-spec note path within a time budget, and write spec lines only after a yes. | `crav1-update-specs-from-changes-and-prs` | none yet | `not yet` | 54 | [rows](#c029-sweep-every-repos-branches-and-pull-requests-into-specs) |
-| C030 | Add new information | **Keep an imported source as its own folder.** Store a mail, transcript, document or image once under `docs/sources/` with a README, convert it to text, and handle images and binaries. | `crav1-add-to-spec`, `crav1-bundle-to-specs`, `crav1-docs`, `crav1-existing-to-specs` | `crav1-2-add-to-sot`, `crav1-2-link-to-spec` | `partial` | 36 | [rows](#c030-keep-an-imported-source-as-its-own-folder) |
-| C031 | Add new information | **Check imported sources for personal data and secrets.** Redact secrets always; flag personal data under a transfer data policy rule and ask keep or redact. | `crav1-add-to-spec`, `crav1-docs`, `crav1-show-or-ask-open-questions`, `crav1-bundle-to-specs`, `crav1-review-pr` | `crav1_2/redact.py`, `crav1-2-add-to-sot` | `partial` | 25 | [rows](#c031-check-imported-sources-for-personal-data-and-secrets) |
-| C032 | Add new information | **Keep one full note per input.** Write every input as a dated note under `docs/notes/` with `used_by`, `Full source:` links and generated indexes. | `crav1-add-to-spec`, `crav1-docs`, `crav1-bundle-to-specs`, `crav1-existing-to-specs`, `crav1-ideas-to-spec`, `crav1-spark-to-spec`, `crav1-tighten-spec` | `crav1-2-link-to-spec`, `crav1-2-add-to-sot`, `crav1_2/views.py` and 3 more | `partial` | 23 | [rows](#c032-keep-one-full-note-per-input) |
+| C025 | Add new information | **Sort a pile of notes, tickets and docs onto many specs.** Sort a later pile into belongs-here, already-there and fits-nothing, confirm the sort once, and update the glossary and picture. | `crav1-add-to-spec` | planned: `crav1-2-link-to-spec` finder proposes the spec per item (decision 2), `crav1-2-add-to-sot`, `crav1_2/quotes.py` | `folded into crav1-2-link-to-spec` | 11 | [rows](#c025-sort-a-pile-of-notes-tickets-and-docs-onto-many-specs) |
+| C026 | Add new information | **Turn meeting minutes or a transcript into spec items.** Extract items from minutes, a mail thread or a chat, match each to specs, and ask keep, later, leave or dismiss one by one. | `crav1-add-to-spec` | `crav1-2-add-to-sot` `meeting` plus `crav1-2-link-to-spec` cards (decision 3), `agents`, `crav1-2-ready-check` | `superseded by crav1-2-add-to-sot` | 20 | [rows](#c026-turn-meeting-minutes-or-a-transcript-into-spec-items) |
+| C027 | Add new information | **Bring a commit, branch or pull request onto specs.** Read a code change against its fork point, sort it onto specs, and write a code-change note without repeating commits already imported. | `crav1-add-to-spec` | planned: `code-change` kind in `crav1-2-add-to-sot` (decision 4) | `folded into crav1-2-add-to-sot` | 6 | [rows](#c027-bring-a-commit-branch-or-pull-request-onto-specs) |
+| C028 | Add new information | **Read a pull request and its threads into a PR note.** Write one note per pull request with its description, comment threads and a PR record of points, and take its candidate points into specs. | `crav1-add-to-spec`, `crav1-docs` | planned: `pr` kind and PR record events in `crav1-2-add-to-sot` (decision 4) | `folded into crav1-2-add-to-sot` | 20 | [rows](#c028-read-a-pull-request-and-its-threads-into-a-pr-note) |
+| C029 | Add new information | **Sweep every repo's branches and pull requests into specs.** Inventory unmerged branches and open or merged pull requests per repo, take each through the add-to-spec note path within a time budget, and write spec lines only after a yes. | `crav1-update-specs-from-changes-and-prs` | planned: 2.0 sweep over `crav1-2-add-to-sot` (decision 4) | `not yet` | 54 | [rows](#c029-sweep-every-repos-branches-and-pull-requests-into-specs) |
+| C030 | Add new information | **Keep an imported source as its own folder.** Store a mail, transcript, document or image once under `docs/sources/` with a README, convert it to text, and handle images and binaries. | `crav1-add-to-spec`, `crav1-bundle-to-specs`, `crav1-docs`, `crav1-existing-to-specs` | `crav1-2-add-to-sot` (text copies, location record, re-read; decision 5), `crav1-2-link-to-spec` | `folded into crav1-2-add-to-sot` | 40 | [rows](#c030-keep-an-imported-source-as-its-own-folder) |
+| C031 | Add new information | **Check imported sources for personal data and secrets.** Redact secrets always; flag personal data under a transfer data policy rule and ask keep or redact. | `crav1-add-to-spec`, `crav1-docs`, `crav1-show-or-ask-open-questions`, `crav1-bundle-to-specs`, `crav1-review-pr` | `crav1_2/redact.py` (secrets always; data policy on by default, decision 6), `crav1-2-add-to-sot` | `partial` | 27 | [rows](#c031-check-imported-sources-for-personal-data-and-secrets) |
+| C032 | Add new information | **Keep one full note per input.** Write every input as a dated note under `docs/notes/` with `used_by`, `Full source:` links and generated indexes. | `crav1-add-to-spec`, `crav1-docs`, `crav1-bundle-to-specs`, `crav1-existing-to-specs`, `crav1-ideas-to-spec`, `crav1-spark-to-spec`, `crav1-tighten-spec` | `crav1-2-add-to-sot` notes in `sot/<date-slug>/note.md`, `crav1-2-link-to-spec`, `crav1_2/views.py` and 3 more; planned: `used_by`, `later_for`, `waiting_for` events (decision 7) | `superseded by crav1-2-add-to-sot` | 23 | [rows](#c032-keep-one-full-note-per-input) |
 | C033 | Add new information | **Mark research stale and clear it when it is updated.** Compare new information with `docs/research/`, mark a note stale after a yes, draft a revisit request, and clear or narrow the mark when the note is updated. | `crav1-add-to-spec`, `crav1-refresh-system-notes`, `crav1-docs`, `crav1-resolve-open-questions` | none yet | `not yet` | 18 | [rows](#c033-mark-research-stale-and-clear-it-when-it-is-updated) |
 | C034 | Add new information | **Track which branch and commit each spec was synced from.** Keep `Synced at` and Match `Branch:` lines merge-safe, report branch state and promotion, and sweep every open branch with new commits. | `crav1-add-to-spec`, `crav1-refresh-system-notes`, `crav1-docs` | `crav1_2/slice_read.py`, `crav1_2/branch_map.py`, `crav1_2/paths.py` | `not yet` | 18 | [rows](#c034-track-which-branch-and-commit-each-spec-was-synced-from) |
 | C035 | Add new information | **Take in commits merged since the last sync.** After a merge, check each `Synced at` branch for newly merged commits and offer one take-in card. | `crav1-add-to-spec`, `crav1-update-specs-from-changes-and-prs`, `crav1-build-walk`, `crav1-merge-pr`, `crav1-pr-status`, `crav1-tighten-and-plan-ready-to-build` | none yet | `not yet` | 9 | [rows](#c035-take-in-commits-merged-since-the-last-sync) |
 | C036 | Add new information | **Report the state of a spec's branches.** Say which work branches and sub-branches are merged, gone, rewritten or reverted. | `crav1-help`, `crav1-merge-pr`, `crav1-tasks-ready-to-build`, `crav1-verify-build-against-spec`, `crav1-add-to-spec` | none yet | `not yet` | 9 | [rows](#c036-report-the-state-of-a-specs-branches) |
-| C037 | Add new information | **Migrate 1.x files to the merge-safe and month-folder formats.** One-time rewrites of older note, spec and PR-record formats, with a dry run and a nothing-lost check. | `crav1-add-to-spec` | none yet | `not yet` | 5 | [rows](#c037-migrate-1x-files-to-the-merge-safe-and-month-folder-formats) |
+| C037 | Add new information | **Migrate 1.x files to the merge-safe and month-folder formats.** One-time rewrites of older note, spec and PR-record formats, with a dry run and a nothing-lost check. | `crav1-add-to-spec` | planned: 1.x-to-2.0 move step (decision 8); the 1.x migrations are dropped | `not yet` | 6 | [rows](#c037-migrate-1x-files-to-the-merge-safe-and-month-folder-formats) |
 | C038 | Add new information | **End an add-to-spec run and restamp the walk.** Report what was written, name the next step, and restamp a walk when only Match or trace lines changed. | `crav1-add-to-spec` | `crav1_2/ending.py` | `not yet` | 6 | [rows](#c038-end-an-add-to-spec-run-and-restamp-the-walk) |
 | C039 | Specify | **Walk spec issues one at a time.** List sharp issues in the spec, walk them on cards or in a batch, patch only what the pick allows, and say when the spec is tight enough. | `crav1-tighten-spec` | `crav1-2-scenarios`, `crav1_2/lint.py`, `crav1_2/cards.py` and 1 more | `not yet` | 27 | [rows](#c039-walk-spec-issues-one-at-a-time) |
 | C040 | Specify | **Check the spec against the committed code.** Read the code on the spec's repo and branch, and raise one issue per disagreement or gone branch. | `crav1-tighten-spec` | none yet | `not yet` | 14 | [rows](#c040-check-the-spec-against-the-committed-code) |
@@ -139,9 +139,9 @@ Nothing is open. A capability added later for a new 1.x function, or a row that 
 | C045 | Specify | **Settle conflicting quotes.** Write a `**Conflict:**` line instead of overwriting, show both sides, and settle it keeping both sources. | `crav1-resolve-open-questions`, `crav1-add-to-spec` | `crav1-2-link-to-spec` | `not yet` | 7 | [rows](#c045-settle-conflicting-quotes) |
 | C046 | Specify | **Record a person's yes on an approval item.** Create approval items that hold tasks, record `Approved:` lines with source and quote after a yes, and clear them on a material change. | `crav1-record-approval`, `crav1-tasks-ready-to-build`, `crav1-build-tasks`, `crav1-plan-from-spec`, `crav1-add-to-spec`, `crav1-docs` | `crav1_2/slice_read.py` | `partial` | 36 | [rows](#c046-record-a-persons-yes-on-an-approval-item) |
 | C047 | Specify | **Apply a filled-in playbook report back to the specs.** Read answers and changes from a filled report, sort new, settled and conflicting, confirm once, keep a copy under `docs/playbooks/`, also as the spec walk's first step. | `crav1-resolve-open-questions`, `crav1-tighten-and-plan-ready-to-build` | none yet | `not yet` | 29 | [rows](#c047-apply-a-filled-in-playbook-report-back-to-the-specs) |
-| C048 | Specify | **Keep the system picture current.** Add new parts and connections to the short description, diagram and connections list without rewriting, and offer a refresh when something changed. | `crav1-refresh-system-notes`, `crav1-add-to-spec`, `crav1-build-features`, `crav1-fix-bug`, `crav1-fix-build-gaps`, `crav1-read-environment` | none yet | `not yet` | 20 | [rows](#c048-keep-the-system-picture-current) |
+| C048 | Specify | **Keep the system picture current.** Add new parts and connections to the short description, diagram and connections list without rewriting, and offer a refresh when something changed. | `crav1-refresh-system-notes`, `crav1-add-to-spec`, `crav1-build-features`, `crav1-fix-bug`, `crav1-fix-build-gaps`, `crav1-read-environment` | planned: the 2.0 skills that own `docs/system/`, with the `crav1_2/paths.py` refusal lifted (decision 9) | `not yet` | 21 | [rows](#c048-keep-the-system-picture-current) |
 | C049 | Specify | **Suggest missing tests for one piece of code.** Read one area and its tests, suggest one check per real way to break it, and keep, leave or dismiss each into the spec. | `crav1-suggest-tests-for-code` | none yet | `not yet` | 22 | [rows](#c049-suggest-missing-tests-for-one-piece-of-code) |
-| C050 | Specify | **Export a spec to EARS, BDD, OpenSpec, YAML, JSON or BMAD.** Write only the requested formats under `export/`, add nothing that is not in the spec, and keep ids stable. | `crav1-export-spec`, `crav1-ideas-to-spec`, `crav1-bundle-to-specs` | `crav1-2-scenarios` | `not yet` | 24 | [rows](#c050-export-a-spec-to-ears-bdd-openspec-yaml-json-or-bmad) |
+| C050 | Specify | **Export a spec to EARS, BDD, OpenSpec, YAML, JSON or BMAD.** Write only the requested formats under `export/`, add nothing that is not in the spec, and keep ids stable. | `crav1-export-spec`, `crav1-ideas-to-spec`, `crav1-bundle-to-specs` | planned: 2.0 export of EARS, OpenSpec, YAML, JSON and BMAD, on request; BDD dropped, scenarios stay in `crav1-2-scenarios` (decision 10) | `not yet` | 24 | [rows](#c050-export-a-spec-to-ears-bdd-openspec-yaml-json-or-bmad) |
 | C051 | Specify | **Retire, merge or convert a spec without deleting it.** Move a finished spec to `retired/`, merge it into another, or turn it into a note, leaving a `Moved:` pointer and listing links to fix. | `crav1-retire-spec` | none yet | `not yet` | 23 | [rows](#c051-retire-merge-or-convert-a-spec-without-deleting-it) |
 | C052 | Specify | **Park a spec and pick it up again.** Mark a spec `Parked:` so other skills skip it, save notes for it, and fold the waiting notes back in on un-park. | `crav1-retire-spec` | none yet | `not yet` | 8 | [rows](#c052-park-a-spec-and-pick-it-up-again) |
 | C053 | Open questions | **Show every open question and its marks.** List open questions per spec with asked, pending and answered marks, approval items and counts per person. | `crav1-show-or-ask-open-questions` | `crav1-2-ready-check`, `crav1-2-show-sot` | `not yet` | 14 | [rows](#c053-show-every-open-question-and-its-marks) |
@@ -168,25 +168,25 @@ Nothing is open. A capability added later for a new 1.x function, or a row that 
 | C074 | Plan | **Review a plan with an independent reviewer.** Run the plan reviewer on spec, plan and tasks, list numbered issues, and stamp `Reviewed:` with the open count. | `crav1-review-plan` | `agents`, `crav1-2-ready-check`, `crav1_2/slice_read.py` | `not yet` | 22 | [rows](#c074-review-a-plan-with-an-independent-reviewer) |
 | C075 | Plan | **Walk plan findings one at a time.** List plan issues from the review and the checks, walk them on cards or in a batch, and patch only plan and tasks. | `crav1-tighten-plan` | `crav1-2-ready-check`, `crav1_2/ready_check.py`, `crav1_2/branch_map.py` | `not yet` | 40 | [rows](#c075-walk-plan-findings-one-at-a-time) |
 | C076 | Plan | **Fix plan issues from a fixed catalog of patches.** Split tasks, add verify kinds, cases, regression, integration and security checks, fix the trace, loops and files, or send it to the spec. | `crav1-tighten-plan` | none yet | `not yet` | 15 | [rows](#c076-fix-plan-issues-from-a-fixed-catalog-of-patches) |
-| C077 | Spec walk | **Walk a spec to ready-to-build, one step at a time.** Start or resume the guided walk, run its start checks, and never start Build. | `crav1-tighten-and-plan-ready-to-build` | none yet | `not yet` | 11 | [rows](#c077-walk-a-spec-to-ready-to-build-one-step-at-a-time) |
+| C077 | Spec walk | **Walk a spec to ready-to-build, one step at a time.** Start or resume the guided walk, run its start checks, and never start Build. | `crav1-tighten-and-plan-ready-to-build` | planned: new 2.0 walk skill that ends with `crav1-2-ready-check` (decision 12) | `not yet` | 12 | [rows](#c077-walk-a-spec-to-ready-to-build-one-step-at-a-time) |
 | C078 | Spec walk | **Run review, tighten, resolve, extras, UI and plan inside the walk.** Step through architecture review, tighten-spec, resolve, optional extras, the UI step, the plan, holds and plan review. | `crav1-tighten-and-plan-ready-to-build` | none yet | `not yet` | 24 | [rows](#c078-run-review-tighten-resolve-extras-ui-and-plan-inside-the-walk) |
 | C079 | Spec walk | **Send a plan finding back to the spec and continue.** Jump back from a spec-tagged plan finding to the skill that owns it, record it, and rerun what changed. | `crav1-tighten-and-plan-ready-to-build` | none yet | `not yet` | 10 | [rows](#c079-send-a-plan-finding-back-to-the-spec-and-continue) |
-| C080 | Spec walk | **Record each walk step and reopen only what changed.** Stamp each step with file versions, reopen only steps whose sections changed, and settle stamp-only conflicts. | `crav1-tighten-and-plan-ready-to-build` | `crav1_2/slice_read.py` | `partial` | 22 | [rows](#c080-record-each-walk-step-and-reopen-only-what-changed) |
+| C080 | Spec walk | **Record each walk step and reopen only what changed.** Stamp each step with file versions, reopen only steps whose sections changed, and settle stamp-only conflicts. | `crav1-tighten-and-plan-ready-to-build` | `crav1_2/slice_read.py`; planned: walk step and reopen events from the new 2.0 walk skill (decision 13) | `partial` | 23 | [rows](#c080-record-each-walk-step-and-reopen-only-what-changed) |
 | C081 | Spec walk | **End the spec walk with the ready check.** Run the ready check inside the walk, record its result, and offer jump-back or waiting lines. | `crav1-tighten-and-plan-ready-to-build` | `crav1_2/ready_check.py`, `crav1-2-ready-check` | `partial` | 27 | [rows](#c081-end-the-spec-walk-with-the-ready-check) |
 | C082 | Ready check | **Check which tasks are ready to build and name the next step.** Run the ready check for one spec or all specs, then lead with catch-up steps, one block per ready branch, held tasks and waiting lines. | `crav1-tasks-ready-to-build` | `crav1-2-ready-check`, `crav1_2/ready_check.py`, `crav1_2/ending.py` | `partial` | 23 | [rows](#c082-check-which-tasks-are-ready-to-build-and-name-the-next-step) |
 | C083 | Ready check | **Decide each task's state and the ready result.** Sort every task into ready, waiting, blocked, needs verify or done, count them, and give ready, ready-partial or not-ready. | `crav1-tasks-ready-to-build` | `crav1_2/ready_check.py`, `crav1_2/slice_read.py` | `partial` | 19 | [rows](#c083-decide-each-tasks-state-and-the-ready-result) |
-| C084 | Ready check | **Know which pull requests must merge, and in what order.** Hold tasks that wait on a pull request, find its owner from the host, and list the merges in order. | `crav1-tasks-ready-to-build` | `crav1_2/ready_check.py`, `crav1_2/slice_read.py` | `partial` | 11 | [rows](#c084-know-which-pull-requests-must-merge-and-in-what-order) |
-| C085 | Ready check | **Draw the build map of branches and waves.** Write `build-map.md` with tasks grouped onto branches in waves, a flowchart and overlap lines, and open it in the browser. | `crav1-tasks-ready-to-build` | `crav1_2/branch_map.py` | `partial` | 14 | [rows](#c085-draw-the-build-map-of-branches-and-waves) |
+| C084 | Ready check | **Know which pull requests must merge, and in what order.** Hold tasks that wait on a pull request, find its owner from the host, and list the merges in order. | `crav1-tasks-ready-to-build` | `crav1_2/ready_check.py`, `crav1_2/slice_read.py`; planned: merge and owner events from the 2.0 walk and PR skills, opt-in live lookup (decision 15) | `partial` | 13 | [rows](#c084-know-which-pull-requests-must-merge-and-in-what-order) |
+| C085 | Ready check | **Draw the build map of branches and waves.** Write `build-map.md` with tasks grouped onto branches in waves, a flowchart and overlap lines, and open it in the browser. | `crav1-tasks-ready-to-build` | `crav1_2/branch_map.py`; planned: map command that writes `build-map.md` on request (decision 16) | `partial` | 14 | [rows](#c085-draw-the-build-map-of-branches-and-waves) |
 | C086 | Build | **Pick a spec and the tasks to build, and set up the run.** Find the spec, list ready tasks in dependency order, take one task, a range or all tasks, and set the commit style and tool approvals once. | `crav1-build-tasks`, `crav1-docs` | `crav1-2-ready-check`, `crav1_2/ready_check.py` | `not yet` | 20 | [rows](#c086-pick-a-spec-and-the-tasks-to-build-and-set-up-the-run) |
 | C087 | Build | **Build each task in its own worker.** Implement, test, tick and commit one task per worker, return a status block, and handle needs-fix, needs-yes and blocked results. | `crav1-build-tasks` | none yet | `not yet` | 21 | [rows](#c087-build-each-task-in-its-own-worker) |
-| C088 | Build | **Build several specs in a row on one board.** Queue ready specs, run each spec's tasks in order on its own branch, and handle each status with choice words. | `crav1-build-features` | none yet | `not yet` | 23 | [rows](#c088-build-several-specs-in-a-row-on-one-board) |
+| C088 | Build | **Build several specs in a row on one board.** Queue ready specs, run each spec's tasks in order on its own branch, and handle each status with choice words. | `crav1-build-features` | planned: 2.0 branch run, one per spec branch (C096); build-tasks keeps one task or a range (decision 17) | `folded into the 2.0 branch run (C096)` | 23 | [rows](#c088-build-several-specs-in-a-row-on-one-board) |
 | C089 | Build | **Keep implementation code off base branches.** Offer a work branch before any code, stop on a base branch, and check before every edit and commit. | `crav1-create-feature-branch`, `crav1-build-tasks`, `crav1-build-features`, `crav1-docs` | none yet | `not yet` | 18 | [rows](#c089-keep-implementation-code-off-base-branches) |
 | C090 | Build | **Pick the right branch for each task.** Recommend a branch per task from the build map, check it out or create it, and record a different pick. | `crav1-create-feature-branch`, `crav1-build-tasks`, `crav1-build-features`, `crav1-build-walk` | `crav1_2/branch_map.py` | `not yet` | 18 | [rows](#c090-pick-the-right-branch-for-each-task) |
 | C091 | Build walk | **Walk one task or a whole branch, with choice words and resume.** Start the walk from a task, branch or no argument, read the state from files, and resume from the progress file. | `crav1-build-walk` | `crav1-2-ready-check`, `crav1_2/ready_check.py`, `crav1_2/slice_read.py` | `not yet` | 13 | [rows](#c091-walk-one-task-or-a-whole-branch-with-choice-words-and-resume) |
 | C092 | Build walk | **Keep the specs repo and code branch caught up during a walk.** Fetch before reading, catch up by merge never rebase, and settle and push the walk's files at the end. | `crav1-build-walk` | `crav1_2/slice_read.py` | `not yet` | 10 | [rows](#c092-keep-the-specs-repo-and-code-branch-caught-up-during-a-walk) |
 | C093 | Build walk | **Step the walk through commit, pull request, merge and tick.** Show one card per step, record each step in the progress file, and settle progress-file conflicts. | `crav1-build-walk` | none yet | `not yet` | 15 | [rows](#c093-step-the-walk-through-commit-pull-request-merge-and-tick) |
 | C094 | Build walk | **Build on another person's branch.** Detect another owner, offer switch or own, and comment instead of opening, merging or editing their pull request. | `crav1-build-walk` | none yet | `not yet` | 10 | [rows](#c094-build-on-another-persons-branch) |
-| C095 | Build walk | **Claim tasks so two people do not build the same one.** Write, warn on, release and prune claim lines in `claims.md`, and hold a claimed task in the ready check. | `crav1-build-walk`, `crav1-tasks-ready-to-build`, `crav1-tighten-and-plan-ready-to-build`, `crav1-plan-from-spec`, `crav1-merge-pr`, `crav1-tighten-plan` | `crav1_2/ready_check.py` | `partial` | 22 | [rows](#c095-claim-tasks-so-two-people-do-not-build-the-same-one) |
+| C095 | Build walk | **Claim tasks so two people do not build the same one.** Write, warn on, release and prune claim lines in `claims.md`, and hold a claimed task in the ready check. | `crav1-build-walk`, `crav1-tasks-ready-to-build`, `crav1-tighten-and-plan-ready-to-build`, `crav1-plan-from-spec`, `crav1-merge-pr`, `crav1-tighten-plan` | `crav1_2/ready_check.py`; planned: claim events in `.crav1-2/events.jsonl`, `claims.md` as a view, `merge=union` (decision 18) | `partial` | 24 | [rows](#c095-claim-tasks-so-two-people-do-not-build-the-same-one) |
 | C096 | Build walk | **Run every open task on a branch in one go.** Plan, start, guard, record and resume a whole-branch run, stopping only at real stops and before the merge. | `crav1-build-walk` | `crav1_2/branch_map.py` | `not yet` | 16 | [rows](#c096-run-every-open-task-on-a-branch-in-one-go) |
 | C097 | Build walk | **Run a live task only after a recorded yes.** Dry-run a runs-live script, ask for the live yes, stamp it on the task, and hold it for an unapproved item. | `crav1-build-walk` | none yet | `not yet` | 5 | [rows](#c097-run-a-live-task-only-after-a-recorded-yes) |
 | C098 | Build walk | **End a walk with Run next and Waiting lines.** Print the script ending as-is, with one entry per ready branch and Waiting lines that name who and why. | `crav1-build-walk` | `crav1_2/ready_check.py`, `crav1_2/slice_read.py`, `crav1-2-ready-check` | `not yet` | 15 | [rows](#c098-end-a-walk-with-run-next-and-waiting-lines) |
@@ -223,23 +223,23 @@ Nothing is open. A capability added later for a new 1.x function, or a row that 
 | C129 | Environments | **Map pipeline stages to environments, read-only.** Read Azure DevOps pipeline definitions, propose an environment mark per deployed resource and promotion lines per branch, and append them on a yes. | `crav1-map-pipeline-environments` | none yet | `not yet` | 36 | [rows](#c129-map-pipeline-stages-to-environments-read-only) |
 | C130 | Environments | **Show how far a branch has been promoted through environments.** Read `promotion.md` to report which environments a branch has reached, with an optional check of the latest pipeline runs. | `crav1-docs`, `crav1-verify-build-against-spec`, `crav1-help`, `crav1-merge-pr`, `crav1-tasks-ready-to-build`, `crav1-add-to-spec` | none yet | `not yet` | 14 | [rows](#c130-show-how-far-a-branch-has-been-promoted-through-environments) |
 | C131 | Environments | **Change a repo host setting through a checked-in script.** Draft an idempotent `apply` and read-only `check` script for a branch policy or pipeline setting, apply it only on a yes, and call it done only when `check` is all ok. | `crav1-host-setup` | none yet | `not yet` | 30 | [rows](#c131-change-a-repo-host-setting-through-a-checked-in-script) |
-| C132 | Explain and look up | **Answer kit questions from the local docs with a source.** Explain a skill, a concept, two skills side by side, the skill list or what is new, from local docs only, with a `Source:` line. | `crav1-help`, `crav1-build-walk`, `crav1-glossary` | `crav1-2-help` | `not yet` | 25 | [rows](#c132-answer-kit-questions-from-the-local-docs-with-a-source) |
+| C132 | Explain and look up | **Answer kit questions from the local docs with a source.** Explain a skill, a concept, two skills side by side, the skill list or what is new, from local docs only, with a `Source:` line. | `crav1-help`, `crav1-build-walk`, `crav1-glossary` | `crav1-2-help`; planned: 1.x-to-2.0 name table (decision 20) | `not yet` | 26 | [rows](#c132-answer-kit-questions-from-the-local-docs-with-a-source) |
 | C133 | Explain and look up | **Say where a slice is on its route and what runs next.** Read a slice's files to name its route step, task counts, branches and the next command, read-only. | `crav1-help` | `crav1-2-ready-check`, `crav1_2/ready_check.py`, `crav1-2-help` | `not yet` | 14 | [rows](#c133-say-where-a-slice-is-on-its-route-and-what-runs-next) |
 | C134 | Explain and look up | **Rank what to do next from the records.** List the top items for a person, spec, branch or pull request, each with its reason, age and command. | `crav1-help` | `crav1-2-todo` | `not yet` | 8 | [rows](#c134-rank-what-to-do-next-from-the-records) |
-| C135 | Explain and look up | **Answer what we know about one feature from all its docs.** Find one slice from a name or sentence and answer in fixed sections from spec, plan, tasks, notes and research, read-only. | `crav1-what-do-we-know-about-this` | `crav1-2-show-sot`, `crav1-2-ready-check`, `crav1-2-add-to-sot` | `not yet` | 31 | [rows](#c135-answer-what-we-know-about-one-feature-from-all-its-docs) |
-| C136 | Explain and look up | **Add live reads from Azure and Azure DevOps to an answer.** Read resource settings, recent changes, work items and pull requests read-only, with a production card and retry or skip. | `crav1-what-do-we-know-about-this` | none yet | `not yet` | 11 | [rows](#c136-add-live-reads-from-azure-and-azure-devops-to-an-answer) |
-| C137 | Explain and look up | **Write a short or full report on a feature, change, build or data model.** Write a report file outside the repo with fixed sections, diagrams and labelled live reads. | `crav1-what-do-we-know-about-this` | `crav1-2-ready-check` | `not yet` | 13 | [rows](#c137-write-a-short-or-full-report-on-a-feature-change-build-or-data-model) |
-| C138 | Explain and look up | **Write a playbook report and walk it with the user.** Write a playbook of kept items, answers needed, conflicts and steps, then walk it one item at a time and hand it to apply. | `crav1-what-do-we-know-about-this` | none yet | `not yet` | 23 | [rows](#c138-write-a-playbook-report-and-walk-it-with-the-user) |
-| C139 | Explain and look up | **Answer questions about the system from its notes.** Answer from `docs/system/` only, quoting it, go deeper on request, and list slices missing from the picture. | `crav1-explain-existing-system` | `crav1-2-show-sot` | `not yet` | 16 | [rows](#c139-answer-questions-about-the-system-from-its-notes) |
+| C135 | Explain and look up | **Answer what we know about one feature from all its docs.** Find one slice from a name or sentence and answer in fixed sections from spec, plan, tasks, notes and research, read-only. | `crav1-what-do-we-know-about-this` | planned: new 2.0 what-do-we-know skill over specs and `sot/`; `crav1-2-show-sot` stays a quick viewer (decision 21) | `not yet` | 32 | [rows](#c135-answer-what-we-know-about-one-feature-from-all-its-docs) |
+| C136 | Explain and look up | **Add live reads from Azure and Azure DevOps to an answer.** Read resource settings, recent changes, work items and pull requests read-only, with a production card and retry or skip. | `crav1-what-do-we-know-about-this` | planned: 2.0 read-environment (C124); what-do-we-know cites a saved read or runs "read live now" (decision 22) | `folded into the 2.0 read-environment (C124)` | 13 | [rows](#c136-add-live-reads-from-azure-and-azure-devops-to-an-answer) |
+| C137 | Explain and look up | **Write a short or full report on a feature, change, build or data model.** Write a report file outside the repo with fixed sections, diagrams and labelled live reads. | `crav1-what-do-we-know-about-this` | planned: new 2.0 what-do-we-know skill (decision 21); `crav1-2-ready-check` | `not yet` | 13 | [rows](#c137-write-a-short-or-full-report-on-a-feature-change-build-or-data-model) |
+| C138 | Explain and look up | **Write a playbook report and walk it with the user.** Write a playbook of kept items, answers needed, conflicts and steps, then walk it one item at a time and hand it to apply. | `crav1-what-do-we-know-about-this` | planned: new 2.0 what-do-we-know skill (decision 21) | `not yet` | 23 | [rows](#c138-write-a-playbook-report-and-walk-it-with-the-user) |
+| C139 | Explain and look up | **Answer questions about the system from its notes.** Answer from `docs/system/` only, quoting it, go deeper on request, and list slices missing from the picture. | `crav1-explain-existing-system` | planned: whole-system ask of the new 2.0 what-do-we-know skill (decision 23) | `folded into the 2.0 what-do-we-know skill` | 16 | [rows](#c139-answer-questions-about-the-system-from-its-notes) |
 | C140 | Explain and look up | **Explain a technology where this project uses it.** Explain one technology in a short or deeper answer, with every place the specs mention it and who owns it, and save it as a note on a yes. | `crav1-explain-tech` | none yet | `not yet` | 24 | [rows](#c140-explain-a-technology-where-this-project-uses-it) |
 | C141 | Explain and look up | **Explain a file, function or diff in plain words.** Walk code in run order, give reasons only from code and docs, or teach the language, with a small flowchart, read-only. | `crav1-explain-this-code` | none yet | `not yet` | 17 | [rows](#c141-explain-a-file-function-or-diff-in-plain-words) |
 | C142 | Explain and look up | **List, look up and research glossary terms.** Show the glossary or one term with its source, research terms with no meaning (docs first, the web only for public terms), and never rewrite a row that has a meaning. | `crav1-glossary`, `crav1-add-to-spec`, `crav1-docs` | none yet | `not yet` | 38 | [rows](#c142-list-look-up-and-research-glossary-terms) |
 | C143 | Kit | **Install the kit for Cursor, Claude Code or Codex.** Project drop-in, user scope, Cursor plugin and Codex vendor tree, listed with `/crav1` after install. | `crav1-docs` | `install.py` | `partial` | 6 | [rows](#c143-install-the-kit-for-cursor-claude-code-or-codex) |
-| C144 | Kit | **Update the installed kit to a published release.** Overlay a release tag with a three-way merge, keep project files, run migrations, and commit once after a yes. | `crav1-update-kit`, `crav1-docs` | `install.py` | `not yet` | 30 | [rows](#c144-update-the-installed-kit-to-a-published-release) |
-| C145 | Kit | **Add or remove a vendor such as Codex.** Install or remove one vendor's kit files from the installed release and print its command prefix. | `crav1-update-kit` | none yet | `not yet` | 11 | [rows](#c145-add-or-remove-a-vendor-such-as-codex) |
-| C146 | Kit | **Turn early-access flags on and off.** List, turn on and turn off flags in a local, ignored file. | `crav1-update-kit` | none yet | `not yet` | 6 | [rows](#c146-turn-early-access-flags-on-and-off) |
-| C147 | Kit | **Install or remove kit 2.0 beside 1.x.** With the `kit2` flag, install kit 2.0 at user level, offer to remove it when the flag is off, and protect project data. | `crav1-update-kit` | `install.py` | `partial` | 16 | [rows](#c147-install-or-remove-kit-20-beside-1x) |
-| C148 | Kit | **Try a kit change on a real project before release.** Maintainer dry run of a kit pull request or branch in a temp worktree, with one copyable report. | `crav1-update-kit` | none yet | `not yet` | 9 | [rows](#c148-try-a-kit-change-on-a-real-project-before-release) |
+| C144 | Kit | **Update the installed kit to a published release.** Overlay a release tag with a three-way merge, keep project files, run migrations, and commit once after a yes. | `crav1-update-kit`, `crav1-docs` | planned: 2.0 updater over `install.py` at user level, kit version pin; overlay dropped (decision 24) | `superseded by the 2.0 updater` | 33 | [rows](#c144-update-the-installed-kit-to-a-published-release) |
+| C145 | Kit | **Add or remove a vendor such as Codex.** Install or remove one vendor's kit files from the installed release and print its command prefix. | `crav1-update-kit` | planned: user-level vendors, Codex included, in `install.py` (decision 25) | `not yet` | 12 | [rows](#c145-add-or-remove-a-vendor-such-as-codex) |
+| C146 | Kit | **Turn early-access flags on and off.** List, turn on and turn off flags in a local, ignored file. | `crav1-update-kit` | planned: 2.0 early-access flags (decision 26) | `not yet` | 7 | [rows](#c146-turn-early-access-flags-on-and-off) |
+| C147 | Kit | **Install or remove kit 2.0 beside 1.x.** With the `kit2` flag, install kit 2.0 at user level, offer to remove it when the flag is off, and protect project data. | `crav1-update-kit` | `install.py`; the `kit2` flag and cards go at the 2.0 release (decision 26) | `partial` | 16 | [rows](#c147-install-or-remove-kit-20-beside-1x) |
+| C148 | Kit | **Try a kit change on a real project before release.** Maintainer dry run of a kit pull request or branch in a temp worktree, with one copyable report. | `crav1-update-kit` | planned: 2.0 PR dry run with a user-level install (decision 24) | `not yet` | 10 | [rows](#c148-try-a-kit-change-on-a-real-project-before-release) |
 
 ## How to read a row
 
@@ -787,7 +787,7 @@ Take a fact, dump, code change, meeting, mail, chat or PR reference; skip the qu
 
 Quote new information word for word as `**New:**`, say what is already there, label inferred links, settle conflicting or newer sources, and check what it changes in the system notes and other specs.
 
-1.x skills: `crav1-add-to-spec`. Status: `not yet`. 17 functions.
+1.x skills: `crav1-add-to-spec`. Status: `superseded by crav1-2-link-to-spec` (decision 1). 17 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -850,7 +850,7 @@ Accept quotes handed over by read-environment, suggest-tests, Azure Boards sync 
 
 Sort a later pile into belongs-here, already-there and fits-nothing, confirm the sort once, and update the glossary and picture.
 
-1.x skills: `crav1-add-to-spec`. Status: `not yet`. 11 functions.
+1.x skills: `crav1-add-to-spec`. Status: `folded into crav1-2-link-to-spec` (decision 2). 11 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -870,7 +870,7 @@ Sort a later pile into belongs-here, already-there and fits-nothing, confirm the
 
 Extract items from minutes, a mail thread or a chat, match each to specs, and ask keep, later, leave or dismiss one by one.
 
-1.x skills: `crav1-add-to-spec`. Status: `not yet`. 20 functions.
+1.x skills: `crav1-add-to-spec`. Status: `superseded by crav1-2-add-to-sot` (decision 3). 20 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -899,7 +899,7 @@ Extract items from minutes, a mail thread or a chat, match each to specs, and as
 
 Read a code change against its fork point, sort it onto specs, and write a code-change note without repeating commits already imported.
 
-1.x skills: `crav1-add-to-spec`. Status: `not yet`. 6 functions.
+1.x skills: `crav1-add-to-spec`. Status: `folded into crav1-2-add-to-sot` (decision 4). 6 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -914,7 +914,7 @@ Read a code change against its fork point, sort it onto specs, and write a code-
 
 Write one note per pull request with its description, comment threads and a PR record of points, and take its candidate points into specs.
 
-1.x skills: `crav1-add-to-spec`, `crav1-docs`. Status: `not yet`. 20 functions.
+1.x skills: `crav1-add-to-spec`, `crav1-docs`. Status: `folded into crav1-2-add-to-sot` (decision 4). 20 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -1006,7 +1006,7 @@ Inventory unmerged branches and open or merged pull requests per repo, take each
 
 Store a mail, transcript, document or image once under `docs/sources/` with a README, convert it to text, and handle images and binaries.
 
-1.x skills: `crav1-add-to-spec`, `crav1-bundle-to-specs`, `crav1-docs`, `crav1-existing-to-specs`. Status: `partial`. 36 functions.
+1.x skills: `crav1-add-to-spec`, `crav1-bundle-to-specs`, `crav1-docs`, `crav1-existing-to-specs`. Status: `folded into crav1-2-add-to-sot` (decision 5). 40 functions, 4 of them new by decision 5.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -1055,7 +1055,7 @@ Store a mail, transcript, document or image once under `docs/sources/` with a RE
 
 Redact secrets always; flag personal data under a transfer data policy rule and ask keep or redact.
 
-1.x skills: `crav1-add-to-spec`, `crav1-docs`, `crav1-show-or-ask-open-questions`, `crav1-bundle-to-specs`, `crav1-review-pr`. Status: `partial`. 25 functions.
+1.x skills: `crav1-add-to-spec`, `crav1-docs`, `crav1-show-or-ask-open-questions`, `crav1-bundle-to-specs`, `crav1-review-pr`. Status: `partial`. 27 functions, 2 of them new by decision 6.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -1091,7 +1091,7 @@ Redact secrets always; flag personal data under a transfer data policy rule and 
 
 Write every input as a dated note under `docs/notes/` with `used_by`, `Full source:` links and generated indexes.
 
-1.x skills: `crav1-add-to-spec`, `crav1-docs`, `crav1-bundle-to-specs`, `crav1-existing-to-specs`, `crav1-ideas-to-spec`, `crav1-spark-to-spec`, `crav1-tighten-spec`. Status: `partial`. 23 functions.
+1.x skills: `crav1-add-to-spec`, `crav1-docs`, `crav1-bundle-to-specs`, `crav1-existing-to-specs`, `crav1-ideas-to-spec`, `crav1-spark-to-spec`, `crav1-tighten-spec`. Status: `superseded by crav1-2-add-to-sot` (decision 7). 23 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -1213,7 +1213,7 @@ Say which work branches and sub-branches are merged, gone, rewritten or reverted
 
 One-time rewrites of older note, spec and PR-record formats, with a dry run and a nothing-lost check.
 
-1.x skills: `crav1-add-to-spec`. Status: `not yet`. 5 functions.
+1.x skills: `crav1-add-to-spec`. Status: `not yet` (the 5 migration rows are dropped by decision 8; the move step is new). 6 functions, 1 of them new by decision 8.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -1490,7 +1490,7 @@ Read answers and changes from a filled report, sort new, settled and conflicting
 
 Add new parts and connections to the short description, diagram and connections list without rewriting, and offer a refresh when something changed.
 
-1.x skills: `crav1-refresh-system-notes`, `crav1-add-to-spec`, `crav1-build-features`, `crav1-fix-bug`, `crav1-fix-build-gaps`, `crav1-read-environment`. Status: `not yet`. 20 functions.
+1.x skills: `crav1-refresh-system-notes`, `crav1-add-to-spec`, `crav1-build-features`, `crav1-fix-bug`, `crav1-fix-build-gaps`, `crav1-read-environment`. Status: `not yet`. 21 functions, 1 of them new by decision 9.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -2292,7 +2292,7 @@ Split tasks, add verify kinds, cases, regression, integration and security check
 
 Start or resume the guided walk, run its start checks, and never start Build.
 
-1.x skills: `crav1-tighten-and-plan-ready-to-build`. Status: `not yet`. 11 functions.
+1.x skills: `crav1-tighten-and-plan-ready-to-build`. Status: `not yet`. 12 functions, 1 of them new by decision 12.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -2365,7 +2365,7 @@ Jump back from a spec-tagged plan finding to the skill that owns it, record it, 
 
 Stamp each step with file versions, reopen only steps whose sections changed, and settle stamp-only conflicts.
 
-1.x skills: `crav1-tighten-and-plan-ready-to-build`. Status: `partial`. 22 functions.
+1.x skills: `crav1-tighten-and-plan-ready-to-build`. Status: `partial`. 23 functions, 1 of them new by decision 13.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -2493,7 +2493,7 @@ Sort every task into ready, waiting, blocked, needs verify or done, count them, 
 
 Hold tasks that wait on a pull request, find its owner from the host, and list the merges in order.
 
-1.x skills: `crav1-tasks-ready-to-build`. Status: `partial`. 11 functions.
+1.x skills: `crav1-tasks-ready-to-build`. Status: `partial`. 13 functions, 2 of them new by decision 15.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -2597,7 +2597,7 @@ Implement, test, tick and commit one task per worker, return a status block, and
 
 Queue ready specs, run each spec's tasks in order on its own branch, and handle each status with choice words.
 
-1.x skills: `crav1-build-features`. Status: `not yet`. 23 functions.
+1.x skills: `crav1-build-features`. Status: `folded into the 2.0 branch run (C096)` (decision 17). 23 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -2767,7 +2767,7 @@ Detect another owner, offer switch or own, and comment instead of opening, mergi
 
 Write, warn on, release and prune claim lines in `claims.md`, and hold a claimed task in the ready check.
 
-1.x skills: `crav1-build-walk`, `crav1-tasks-ready-to-build`, `crav1-tighten-and-plan-ready-to-build`, `crav1-plan-from-spec`, `crav1-merge-pr`, `crav1-tighten-plan`. Status: `partial`. 22 functions.
+1.x skills: `crav1-build-walk`, `crav1-tasks-ready-to-build`, `crav1-tighten-and-plan-ready-to-build`, `crav1-plan-from-spec`, `crav1-merge-pr`, `crav1-tighten-plan`. Status: `partial`. 24 functions, 2 of them new by decision 18.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -3756,7 +3756,7 @@ Draft an idempotent `apply` and read-only `check` script for a branch policy or 
 
 Explain a skill, a concept, two skills side by side, the skill list or what is new, from local docs only, with a `Source:` line.
 
-1.x skills: `crav1-help`, `crav1-build-walk`, `crav1-glossary`. Status: `not yet`. 25 functions.
+1.x skills: `crav1-help`, `crav1-build-walk`, `crav1-glossary`. Status: `not yet`. 26 functions, 1 of them new by decision 20.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -3831,7 +3831,7 @@ List the top items for a person, spec, branch or pull request, each with its rea
 
 Find one slice from a name or sentence and answer in fixed sections from spec, plan, tasks, notes and research, read-only.
 
-1.x skills: `crav1-what-do-we-know-about-this`. Status: `not yet`. 31 functions.
+1.x skills: `crav1-what-do-we-know-about-this`. Status: `not yet`. 32 functions, 1 of them new by decision 21.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -3872,7 +3872,7 @@ Find one slice from a name or sentence and answer in fixed sections from spec, p
 
 Read resource settings, recent changes, work items and pull requests read-only, with a production card and retry or skip.
 
-1.x skills: `crav1-what-do-we-know-about-this`. Status: `not yet`. 11 functions.
+1.x skills: `crav1-what-do-we-know-about-this`. Status: `folded into the 2.0 read-environment (C124)` (decision 22). 13 functions, 2 of them new by decision 22.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -3948,7 +3948,7 @@ Write a playbook of kept items, answers needed, conflicts and steps, then walk i
 
 Answer from `docs/system/` only, quoting it, go deeper on request, and list slices missing from the picture.
 
-1.x skills: `crav1-explain-existing-system`. Status: `not yet`. 16 functions.
+1.x skills: `crav1-explain-existing-system`. Status: `folded into the 2.0 what-do-we-know skill` (decision 23). 16 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -4094,7 +4094,7 @@ Project drop-in, user scope, Cursor plugin and Codex vendor tree, listed with `/
 
 Overlay a release tag with a three-way merge, keep project files, run migrations, and commit once after a yes.
 
-1.x skills: `crav1-update-kit`, `crav1-docs`. Status: `not yet`. 30 functions.
+1.x skills: `crav1-update-kit`, `crav1-docs`. Status: `superseded by the 2.0 updater` (decision 24). 33 functions, 3 of them new by decision 24.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -4136,7 +4136,7 @@ Overlay a release tag with a three-way merge, keep project files, run migrations
 
 Install or remove one vendor's kit files from the installed release and print its command prefix.
 
-1.x skills: `crav1-update-kit`. Status: `not yet`. 11 functions.
+1.x skills: `crav1-update-kit`. Status: `not yet`. 12 functions, 1 of them new by decision 25.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -4157,7 +4157,7 @@ Install or remove one vendor's kit files from the installed release and print it
 
 List, turn on and turn off flags in a local, ignored file.
 
-1.x skills: `crav1-update-kit`. Status: `not yet`. 6 functions.
+1.x skills: `crav1-update-kit`. Status: `not yet`. 7 functions, 1 of them new by decision 26.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -4198,7 +4198,7 @@ With the `kit2` flag, install kit 2.0 at user level, offer to remove it when the
 
 Maintainer dry run of a kit pull request or branch in a temp worktree, with one copyable report.
 
-1.x skills: `crav1-update-kit`. Status: `not yet`. 9 functions.
+1.x skills: `crav1-update-kit`. Status: `not yet`. 10 functions, 1 of them new by decision 24.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -4215,32 +4215,32 @@ Maintainer dry run of a kit pull request or branch in a temp worktree, with one 
 
 ## Appendix A: per-skill summary
 
-Counts per 1.x skill, by status. 49 skill folders, 2,601 functions. The last column names the capabilities that hold the skill's rows.
+Counts per 1.x skill, by status, after the owner decisions of 2026-12-02. 49 skill folders, 2,601 functions, plus 24 new rows that the decisions add with no 1.x skill. The last column names the capabilities that hold the skill's rows.
 
 | 1.x skill | Functions | ported | folded | superseded | dropped | not yet | Capabilities |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| [crav1-add-to-spec](#crav1-add-to-spec) | 204 | 4 | 0 | 2 | 0 | 198 | C021, C022, C023, C024, C025, C026, C027, C028, C030, C031, C032, C033, C034, C035, C036, C037, C038, C045, C046, C048, C073, C130, C142 |
+| [crav1-add-to-spec](#crav1-add-to-spec) | 204 | 4 | 1 | 26 | 12 | 161 | C021, C022, C023, C024, C025, C026, C027, C028, C030, C031, C032, C033, C034, C035, C036, C037, C038, C045, C046, C048, C073, C130, C142 |
 | [crav1-ado-sync](#crav1-ado-sync) | 61 | 0 | 0 | 0 | 0 | 61 | C119, C120, C121, C122, C123 |
 | [crav1-build-features](#crav1-build-features) | 28 | 0 | 0 | 0 | 0 | 28 | C048, C088, C089, C090 |
 | [crav1-build-tasks](#crav1-build-tasks) | 51 | 0 | 0 | 0 | 0 | 51 | C046, C086, C087, C089, C090 |
 | [crav1-build-walk](#crav1-build-walk) | 98 | 0 | 0 | 0 | 0 | 98 | C006, C035, C090, C091, C092, C093, C094, C095, C096, C097, C098, C132 |
-| [crav1-bundle-to-specs](#crav1-bundle-to-specs) | 46 | 0 | 0 | 1 | 0 | 45 | C013, C014, C015, C030, C031, C032, C050 |
+| [crav1-bundle-to-specs](#crav1-bundle-to-specs) | 46 | 0 | 1 | 1 | 0 | 44 | C013, C014, C015, C030, C031, C032, C050 |
 | [crav1-create-feature-branch](#crav1-create-feature-branch) | 31 | 0 | 0 | 0 | 0 | 31 | C020, C089, C090 |
 | [crav1-design-architecture](#crav1-design-architecture) | 70 | 0 | 0 | 0 | 0 | 70 | C056, C057, C058, C059, C060 |
 | [crav1-design-ui](#crav1-design-ui) | 31 | 0 | 0 | 0 | 0 | 31 | C063, C064 |
-| [crav1-docs](#crav1-docs) | 157 | 22 | 6 | 0 | 0 | 129 | C001, C002, C003, C004, C005, C006, C007, C008, C023, C028, C030, C031, C032, C033, C034, C046, C055, C073, C086, C089, C119, C125, C126, C130, C142, C143, C144 |
-| [crav1-existing-to-specs](#crav1-existing-to-specs) | 78 | 0 | 0 | 0 | 0 | 78 | C002, C016, C017, C018, C019, C030, C032 |
+| [crav1-docs](#crav1-docs) | 157 | 22 | 6 | 0 | 2 | 127 | C001, C002, C003, C004, C005, C006, C007, C008, C023, C028, C030, C031, C032, C033, C034, C046, C055, C073, C086, C089, C119, C125, C126, C130, C142, C143, C144 |
+| [crav1-existing-to-specs](#crav1-existing-to-specs) | 78 | 0 | 0 | 1 | 0 | 77 | C002, C016, C017, C018, C019, C030, C032 |
 | [crav1-explain-existing-system](#crav1-explain-existing-system) | 16 | 0 | 0 | 0 | 0 | 16 | C139 |
 | [crav1-explain-tech](#crav1-explain-tech) | 24 | 0 | 0 | 0 | 0 | 24 | C140 |
 | [crav1-explain-this-code](#crav1-explain-this-code) | 17 | 0 | 0 | 0 | 0 | 17 | C141 |
-| [crav1-export-spec](#crav1-export-spec) | 14 | 0 | 0 | 0 | 0 | 14 | C050 |
+| [crav1-export-spec](#crav1-export-spec) | 14 | 0 | 0 | 0 | 1 | 13 | C050 |
 | [crav1-finalize-commit](#crav1-finalize-commit) | 68 | 0 | 0 | 0 | 0 | 68 | C006, C105, C106, C107, C108 |
 | [crav1-fix-bug](#crav1-fix-bug) | 26 | 0 | 0 | 0 | 0 | 26 | C048, C104 |
 | [crav1-fix-build-gaps](#crav1-fix-build-gaps) | 25 | 0 | 0 | 0 | 0 | 25 | C048, C103 |
 | [crav1-glossary](#crav1-glossary) | 37 | 0 | 0 | 0 | 0 | 37 | C132, C142 |
-| [crav1-help](#crav1-help) | 49 | 0 | 2 | 3 | 0 | 44 | C036, C130, C132, C133, C134 |
+| [crav1-help](#crav1-help) | 49 | 0 | 2 | 3 | 2 | 42 | C036, C130, C132, C133, C134 |
 | [crav1-host-setup](#crav1-host-setup) | 30 | 0 | 0 | 0 | 0 | 30 | C131 |
-| [crav1-ideas-to-spec](#crav1-ideas-to-spec) | 43 | 0 | 0 | 1 | 0 | 42 | C011, C012, C032, C050 |
+| [crav1-ideas-to-spec](#crav1-ideas-to-spec) | 43 | 0 | 0 | 1 | 1 | 41 | C011, C012, C032, C050 |
 | [crav1-map-pipeline-environments](#crav1-map-pipeline-environments) | 36 | 0 | 0 | 0 | 0 | 36 | C129 |
 | [crav1-merge-pr](#crav1-merge-pr) | 40 | 0 | 0 | 0 | 0 | 40 | C035, C036, C095, C117, C118, C130 |
 | [crav1-model-data](#crav1-model-data) | 62 | 0 | 0 | 0 | 0 | 62 | C065, C066, C067 |
@@ -4260,15 +4260,17 @@ Counts per 1.x skill, by status. 49 skill folders, 2,601 functions. The last col
 | [crav1-show-or-ask-open-questions](#crav1-show-or-ask-open-questions) | 54 | 0 | 0 | 0 | 0 | 54 | C031, C053, C054, C055 |
 | [crav1-spark-to-spec](#crav1-spark-to-spec) | 41 | 0 | 0 | 1 | 0 | 40 | C009, C010, C032 |
 | [crav1-suggest-tests-for-code](#crav1-suggest-tests-for-code) | 22 | 0 | 0 | 0 | 0 | 22 | C049 |
-| [crav1-tasks-ready-to-build](#crav1-tasks-ready-to-build) | 110 | 37 | 14 | 0 | 0 | 59 | C036, C046, C072, C073, C082, C083, C084, C085, C095, C130 |
-| [crav1-tighten-and-plan-ready-to-build](#crav1-tighten-and-plan-ready-to-build) | 110 | 6 | 1 | 0 | 0 | 103 | C035, C042, C047, C077, C078, C079, C080, C081, C095 |
+| [crav1-tasks-ready-to-build](#crav1-tasks-ready-to-build) | 110 | 37 | 14 | 0 | 1 | 58 | C036, C046, C072, C073, C082, C083, C084, C085, C095, C130 |
+| [crav1-tighten-and-plan-ready-to-build](#crav1-tighten-and-plan-ready-to-build) | 110 | 6 | 1 | 0 | 5 | 98 | C035, C042, C047, C077, C078, C079, C080, C081, C095 |
 | [crav1-tighten-plan](#crav1-tighten-plan) | 56 | 0 | 0 | 0 | 0 | 56 | C075, C076, C095 |
 | [crav1-tighten-spec](#crav1-tighten-spec) | 56 | 0 | 0 | 1 | 0 | 55 | C032, C039, C040, C041, C042 |
-| [crav1-update-kit](#crav1-update-kit) | 71 | 8 | 0 | 0 | 0 | 63 | C144, C145, C146, C147, C148 |
+| [crav1-update-kit](#crav1-update-kit) | 71 | 8 | 0 | 0 | 9 | 54 | C144, C145, C146, C147, C148 |
 | [crav1-update-specs-from-changes-and-prs](#crav1-update-specs-from-changes-and-prs) | 56 | 0 | 0 | 0 | 0 | 56 | C029, C035 |
 | [crav1-verify-build-against-spec](#crav1-verify-build-against-spec) | 50 | 0 | 0 | 0 | 0 | 50 | C036, C042, C099, C100, C101, C130 |
 | [crav1-what-do-we-know-about-this](#crav1-what-do-we-know-about-this) | 78 | 0 | 0 | 0 | 0 | 78 | C135, C136, C137, C138 |
-| Total | 2601 | 77 | 23 | 10 | 0 | 2491 | 148 |
+| Total, 1.x functions | 2601 | 77 | 25 | 35 | 33 | 2431 | 148 |
+| New by decision (no 1.x skill) | 24 | 0 | 0 | 0 | 0 | 24 | C030, C031, C037, C048, C077, C080, C084, C095, C132, C135, C136, C144, C145, C146, C148 |
+| Total, all rows | 2625 | 77 | 25 | 35 | 33 | 2455 | 148 |
 
 ### crav1-add-to-spec
 
@@ -4572,9 +4574,10 @@ These rows were hard to classify when the ledger was seeded. Each one needs an o
 - **Ready rules in the engine with no fixture.** (C072, C046, C083) Merge deadlock, release gates, the walk-start offer, the plan review warning, `Holds: none`, and `Cleared:` are in `v2/crav1_2/` and in `v2/docs/ready-check-parity.md`, but no test builds them. They are `folded`.
 - **Card rules.** (C003) The `(Recommended)` label is tested, but not that the recommended option comes first. The "no Edits option" rule is tested only as "never says edit the file". Both stay `not yet`.
 - **Merge commit, never squash.** (C006, C117, C106) `test_alpha5.py` checks that the docs say it. 2.0 has no merge code, so the merge-pr, finalize-commit and walk rows stay `not yet`.
-- **What do we know.** (C135) `crav1-2-show-sot` reads only `sot/`. `/crav1-what-do-we-know-about-this` reads specs, plans, tasks, `docs/system/`, and live sources. Should show-sot replace it, or should a 2.0 skill read specs too?
-- **Notes and quoted sources.** (C032, C030) 1.x writes `docs/notes/YYYY-MM/` notes with `used_by` and `Full source:` links. 2.0 writes `sot/<date-slug>/note.md` with passage anchors. The spark, ideas, bundle and tighten-spec rows are `superseded by crav1-2-link-to-spec`. The add-to-spec note rows stay `not yet` because the layout and the index check differ.
-- **Personal data.** (C031) 1.x asks whether to keep or redact personal data, and keeps a transfer data policy. 2.0 keeps names on purpose and removes only secrets. Those rows carry `candidate to drop?`.
-- **System notes.** (C048, C017, C019) `v2/crav1_2/paths.py` refuses writes under `docs/system/`. If 2.0 drops system notes, the existing-to-specs and refresh-system-notes rows become drop candidates.
-- **Kit 2.0 install.** (C147) `test_install.py` proves `v2/install.py`, but not the 1.x `flags-on kit2` path or the `uninstall-kit2` / `keep-kit2` card that calls it. The installer rows are `ported`; the word and card rows stay `not yet`.
-- **Contradictions in 1.x text.** (C061, C128) The review-architecture skill forbids naming `/crav1-review-security` in its ending, but its reference page lists it as an optional next step. The read-environment reference page says it writes `promotion.md`, but the skill writes only `marks.md`. Each has a row that follows the skill text.
+- **What do we know.** (C135) Settled by decision 21: a new 2.0 what-do-we-know skill reads specs and `sot/` together; `crav1-2-show-sot` stays a quick `sot/`-only viewer.
+- **Notes and quoted sources.** (C032, C030) Settled by decisions 5 and 7: one note store in `sot/<date-slug>/note.md`, text copies only in the repo, and `used_by`, `later_for` and `waiting_for` as events. The rows that need those events or the text copies stay `not yet`.
+- **Personal data.** (C031) Settled by decision 6: secret redaction always; the per-import card is dropped; the data policy is on by default, opt-out only. A test that 2.0 keeps names (`test_fact_suggestion_has_no_file_and_names_are_not_redacted`) needs a look when the policy lands.
+- **System notes.** (C048, C017, C019) Settled by decision 9: `docs/system/` stays, and `v2/crav1_2/paths.py` will let the owning skills write there.
+- **Kit 2.0 install.** (C147) `test_install.py` proves `v2/install.py`, but not the 1.x `flags-on kit2` path or the `uninstall-kit2` / `keep-kit2` card that calls it. The installer rows are `ported`; the word and card rows stay `not yet` until decision 26 drops them at the 2.0 release. Decision 25 will change the ported "skips Codex" row.
+- **Contradictions in 1.x text.** (C061, C128) Settled by decisions 11 and 19: the skill text stands in both. The two reference pages are listed under [Queued 1.x fixes](#queued-1x-fixes).
+- **Tests that prove a behaviour a decision changes.** Some `ported` rows stay `ported` because their test still passes, but a decision changes the behaviour: the original copy in C030 (decision 5), the claim holds in C095 (decision 18), and the Codex skip in C147 (decision 25). Each row's note says so; re-check the status when the change lands.
