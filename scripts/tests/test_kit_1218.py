@@ -418,5 +418,58 @@ class F4PullOtherSlices(unittest.TestCase):
         self.assertTrue(out["reply"].startswith("Pulled 1 commit"))
 
 
+class F5ReviewPacket(unittest.TestCase):
+    """The spec range is capped to the section; the packet has a size budget."""
+
+    def setUp(self):
+        self.wp = load(WALK_PROGRESS, "wp1218p")
+
+    def test_range_capped_deep_in_a_long_section(self):
+        lines = ["# Spec", "", "## Acceptance"] + [f"- filler line {i} about contoso orders" for i in range(3000)]
+        lines[2500] = "- AC77 the note shows on the order page"
+        rng = self.wp._spec_range(lines, "the note shows on the order page")
+        self.assertIsNotNone(rng)
+        start, end = rng
+        self.assertLessEqual(end - start + 1, self.wp.SECTION_MAX_LINES)
+        self.assertLessEqual(start, 2501)
+        self.assertGreaterEqual(end, 2501)
+
+    def test_short_section_still_starts_at_heading(self):
+        lines = ["# Spec", "## Acceptance", "- AC1 add the note", "- AC2 show the note", "## Out of scope", "- x"]
+        self.assertEqual(self.wp._spec_range(lines, "show the note"), (2, 4))
+
+    def write_slice(self, tasks: int, filler: int) -> Path:
+        root = tmpdir()
+        spec = ["# Spec", "", "## Acceptance"]
+        task_lines = ["# Tasks", ""]
+        for n in range(1, tasks + 1):
+            spec += [f"- filler {n}-{i} " + "contoso " * 12 for i in range(filler)]
+            spec.append(f"- AC{n} marker{n} word{n} shows")
+            task_lines.append(f"- [ ] T{n} Build part {n} (spec: marker{n} word{n} shows)")
+        (root / "spec.md").write_text("\n".join(spec) + "\n", encoding="utf-8")
+        (root / "tasks.md").write_text("\n".join(task_lines) + "\n", encoding="utf-8")
+        (root / "plan.md").write_text("# Plan\n\n## Risks\n\n- none\n", encoding="utf-8")
+        return root
+
+    def test_packet_over_budget_is_an_index(self):
+        root = self.write_slice(tasks=40, filler=80)
+        out_file = tmpdir() / "packet.md"
+        out = js(WALK_PROGRESS, "review-packet", "--root", str(root), "--tasks",
+                 ",".join(f"T{n}" for n in range(1, 41)), "--out", str(out_file))
+        self.assertTrue(out["index"])
+        self.assertLess(out["packet_bytes"], 256 * 1024)
+        self.assertLessEqual(out_file.stat().st_size, self.wp.PACKET_MAX_BYTES)
+        text = out_file.read_text(encoding="utf-8")
+        self.assertIn("## spec.md section index", text)
+        self.assertNotIn("filler 3-5 ", text)
+        self.assertIn("section index", out["line"].replace("an index", "section index"))
+
+    def test_small_packet_keeps_text(self):
+        root = self.write_slice(tasks=2, filler=3)
+        out = js(WALK_PROGRESS, "review-packet", "--root", str(root), "--tasks", "T1,T2",
+                 "--out", str(tmpdir() / "p.md"))
+        self.assertFalse(out["index"])
+
+
 if __name__ == "__main__":
     unittest.main()

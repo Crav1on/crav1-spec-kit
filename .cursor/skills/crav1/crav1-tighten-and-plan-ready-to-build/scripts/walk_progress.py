@@ -8014,6 +8014,8 @@ _SPEC_REF = re.compile(r"\(spec:\s*([^)]+)\)", re.I)
 QUICK_MAX_TASKS = 3
 QUICK_MAX_LINES = 40
 SECTION_MAX_LINES = 60
+# 1.218.0: the packet stays well under the 256 KB a reviewer can take in one read.
+PACKET_MAX_BYTES = 64 * 1024
 
 
 def _git_out(root: Path, *args: str) -> str | None:
@@ -8045,20 +8047,44 @@ def _packet_section(text: str, heading: str) -> str:
 
 
 def _spec_range(spec_lines: list[str], ref: str) -> tuple[int, int] | None:
-    """Line range (1-based, inclusive) of the spec section that holds the ref words."""
+    """Line range (1-based, inclusive) of the spec section that holds the ref words.
+
+    1.218.0: capped to the section around the match. It climbs to the heading
+    above at most SECTION_MAX_LINES // 2 lines, and the whole range is at most
+    SECTION_MAX_LINES lines, so a match deep in a long section never pulls in
+    everything from its heading down.
+    """
     want = _tick_words(ref)
     if not want:
         return None
     for idx, line in enumerate(spec_lines):
         if want in _tick_words(line):
             start = idx
-            while start > 0 and not spec_lines[start].startswith("#"):
+            while start > 0 and not spec_lines[start].startswith("#") and idx - start < SECTION_MAX_LINES // 2:
                 start -= 1
             end = idx + 1
             while end < len(spec_lines) and not spec_lines[end].startswith("#") and end - start < SECTION_MAX_LINES:
                 end += 1
             return start + 1, end
     return None
+
+
+def _heading_above(spec_lines: list[str], line_no: int) -> str:
+    """The nearest `#` heading at or above a 1-based line, or ""."""
+    for idx in range(min(line_no, len(spec_lines)) - 1, -1, -1):
+        if spec_lines[idx].startswith("#"):
+            return spec_lines[idx].strip()
+    return ""
+
+
+def _merged_ranges(ranges: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    out: list[tuple[int, int]] = []
+    for start, end in sorted(ranges):
+        if out and start <= out[-1][1] + 1:
+            out[-1] = (out[-1][0], max(out[-1][1], end))
+        else:
+            out.append((start, end))
+    return out
 
 
 def review_packet(root: Path, since: str | None = None, tasks_arg: str | None = None) -> dict:
@@ -8091,20 +8117,37 @@ def review_packet(root: Path, since: str | None = None, tasks_arg: str | None = 
                 rng = _spec_range(spec_lines, part)
                 if rng and rng not in ranges:
                     ranges.append(rng)
-    ranges.sort()
+    ranges = _merged_ranges(ranges)
     parts = ["# Plan review packet", "", f"Tasks ({how}): " + (", ".join(wanted) or "none"), ""]
     parts += ["## Tasks", ""] + [task_lines[t][1] for t in wanted] + [""]
     for heading in ("Risks", "Linter"):
         sec = _packet_section(plan, heading)
         if sec:
             parts += [f"## plan.md {heading}", "", sec.split("\n", 1)[1].strip() if "\n" in sec else "", ""]
+    head = list(parts)
     parts += ["## spec.md sections (line ranges)", ""]
     for start, end in ranges:
-        parts += [f"### spec.md lines {start}-{end}", ""] + spec_lines[start - 1:end] + [""]
+        under = _heading_above(spec_lines, start)
+        title = f"### spec.md lines {start}-{end}" + (f" (under {under})" if under and under != spec_lines[start - 1].strip() else "")
+        parts += [title, ""] + spec_lines[start - 1:end] + [""]
+    text = "\n".join(parts).rstrip() + "\n"
+    index = False
+    if len(text.encode("utf-8")) > PACKET_MAX_BYTES:
+        # 1.218.0: over budget, a section index instead of the section text.
+        index = True
+        parts = head + ["## spec.md section index (read only the lines you need)", ""]
+        for start, end in ranges:
+            under = _heading_above(spec_lines, start) or "(no heading)"
+            parts.append(f"- lines {start}-{end}: {under}")
+        parts.append("")
+        text = "\n".join(parts).rstrip() + "\n"
+        if len(text.encode("utf-8")) > PACKET_MAX_BYTES:
+            cut = text.encode("utf-8")[:PACKET_MAX_BYTES - 200].decode("utf-8", "ignore")
+            text = cut.rsplit("\n", 1)[0] + "\n\n(packet cut at the size budget; read tasks.md for the rest)\n"
     quick = bool(wanted) and len(wanted) <= QUICK_MAX_TASKS and 0 <= changed_n <= QUICK_MAX_LINES
     return {"tasks": wanted, "how": how, "spec_ranges": [f"{a}-{b}" for a, b in ranges],
             "spec_bytes": len(spec.encode("utf-8")), "changed_lines": changed_n, "quick": quick,
-            "text": "\n".join(parts).rstrip() + "\n"}
+            "index": index, "packet_bytes": len(text.encode("utf-8")), "text": text}
 
 
 def review_packet_cmd(args: argparse.Namespace) -> None:
@@ -8119,6 +8162,8 @@ def review_packet_cmd(args: argparse.Namespace) -> None:
     mode = "quick" if packet["quick"] else "full"
     line = (f"Review packet: {len(packet['tasks'])} task{'s' if len(packet['tasks']) != 1 else ''}, "
             f"{len(packet['spec_ranges'])} spec section{'s' if len(packet['spec_ranges']) != 1 else ''}, {mode} review.")
+    if packet.get("index"):
+        line = line[:-1] + "; the spec sections are an index, since their text is over the size budget."
     emit({"ok": True, **packet, "mode": mode, "path": str(out), "line": line})
 
 
