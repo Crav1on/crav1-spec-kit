@@ -1,6 +1,6 @@
 # Pipeline run after a merge (1.218.0)
 
-Read only when `SKILL.md` or verify sends you here: after a confirmed merge when `scripts/pipeline_trigger.py check` found a trigger on the target branch, or when the invocation has `pipeline-runs`. One shared, read-only helper: `scripts/pipeline_run.py` in `crav1-merge-pr` (verify ships a thin wrapper with the same name). Azure DevOps only. Run it as `crav1-docs/reference/running-scripts.md` says.
+Read only when `SKILL.md` or verify sends you here: after a confirmed merge when the merge card's trigger check (`scripts/pipeline_trigger.py check --repo <checkout> --branch <target>`) found a trigger on the target branch, or when the invocation has `pipeline-runs`. One shared, read-only helper: `scripts/pipeline_run.py` in `crav1-merge-pr` (verify ships a thin wrapper with the same name). Azure DevOps only. Run it as `crav1-docs/reference/running-scripts.md` says.
 
 ## Did the merge start a run?
 

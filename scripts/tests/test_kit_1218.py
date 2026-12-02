@@ -656,5 +656,35 @@ class F7VerifyRowsBatch(unittest.TestCase):
         self.assertEqual(proc.stdout.strip(), "Preview only. Add --yes to write the row.")
 
 
+class F9GetField(unittest.TestCase):
+    """--get prints one field; running-scripts.md names it."""
+
+    def test_build_walk_next_get(self):
+        data = tmpdir() / "next.json"
+        data.write_text(json.dumps({"slug": "orders-note", "branch": "feature/some-feature", "phase": "build",
+                                    "tasks": ["T1 Add the note"]}), encoding="utf-8")
+        full = js(BUILD_WALK, "next", "--json", str(data))
+        proc = run(BUILD_WALK, "next", "--json", str(data), "--get", "ending")
+        self.assertEqual(proc.stdout.strip(), (full.get("ending") or "").strip())
+        self.assertFalse(proc.stdout.lstrip().startswith("{"))
+
+    def test_readiness_get(self):
+        root = tmpdir() / "docs/specs/orders-note"
+        root.mkdir(parents=True)
+        (root / "spec.md").write_text("# orders-note\n", encoding="utf-8")
+        (root / "tasks.md").write_text(TASKS, encoding="utf-8")
+        full = js(WALK_PROGRESS, "readiness", "--root", str(root), "--skip-sync", "--full")
+        proc = run(WALK_PROGRESS, "readiness", "--root", str(root), "--skip-sync", "--get", "result")
+        self.assertEqual(proc.stdout.strip(), full["result"])
+        proc = run(WALK_PROGRESS, "readiness", "--root", str(root), "--skip-sync", "--get", "counts.slug")
+        self.assertEqual(proc.stdout.strip(), "orders-note")
+
+    def test_running_scripts_doc(self):
+        text = (DOCS / "reference/running-scripts.md").read_text(encoding="utf-8")
+        for needle in ("build_walk.py next", "repo_sync.py status", "verify_rows.py set",
+                       "walk_progress.py readiness", "--get", "MSYS_NO_PATHCONV=1"):
+            self.assertIn(needle, text)
+
+
 if __name__ == "__main__":
     unittest.main()

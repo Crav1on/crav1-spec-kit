@@ -6477,7 +6477,21 @@ READ_FILES = ("spec.md", "plan.md", "tasks.md", "verify.md", "claims.md")
 
 
 def _emit_readiness(args: argparse.Namespace, out: dict) -> None:
-    """Brief by default (1.156.0). --full prints the complete JSON, --text the reply."""
+    """Brief by default (1.156.0). --full prints the complete JSON, --text the reply.
+
+    --get <field> (1.218.0) prints one field of the complete JSON (a dotted
+    path such as `counts.ready`): text as is, anything else as JSON.
+    """
+    if getattr(args, "get", None):
+        _utf8_stdout()
+        value = out
+        for part in str(args.get).split("."):
+            value = value.get(part) if isinstance(value, dict) else None
+        if isinstance(value, str):
+            print(value)
+        elif value is not None:
+            print(json.dumps(value, ensure_ascii=False, indent=2))
+        return
     if getattr(args, "text", False):
         _utf8_stdout()
         print(out.get("reply") or out.get("ending") or "")
@@ -9246,6 +9260,7 @@ def main(argv: list[str] | None = None) -> None:
     d.add_argument("--brief", action="store_true", help="The default (1.156.0): result, the counts row, the ending, the reply, and claim warnings.")
     d.add_argument("--full", action="store_true", help="Print the complete JSON. Only on an explicit ask.")
     d.add_argument("--text", action="store_true", help="Print only the finished reply text, to show as-is.")
+    d.add_argument("--get", help="Print only this field of the full JSON (dotted path, 1.218.0). Never pipe into head or grep.")
     d.add_argument("--new-question", action="append", default=[], help="Exact question key to treat as new, not as a recorded question.")
     d.add_argument("--skip-sync", action="store_true", help="Skip the fetch. Tests and an already-fetched copy.")
     d.add_argument("--user", default=None, help="Claim owner that is you. Default: git config user.name in the specs repo (1.160.0).")

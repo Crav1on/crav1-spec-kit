@@ -90,7 +90,32 @@ SUPPRESSED = {
 }
 
 
+# `next --get <field>` (1.218.0): print one field, so nobody pipes the JSON into head or grep.
+_GET: list = [None]
+
+
+def get_field(payload, path: str):
+    """One field by dotted path (`ending`, `walk_start.phase`), or None."""
+    value = payload
+    for part in str(path or "").split("."):
+        if isinstance(value, dict):
+            value = value.get(part)
+        elif isinstance(value, list) and part.isdigit() and int(part) < len(value):
+            value = value[int(part)]
+        else:
+            return None
+    return value
+
+
 def _emit(payload: dict, status: int = 0) -> int:
+    if _GET[0]:
+        value = get_field(payload, _GET[0])
+        if isinstance(value, str):
+            sys.stdout.write(value + "\n")
+        elif value is not None:
+            json.dump(value, sys.stdout, indent=2)
+            sys.stdout.write("\n")
+        return status
     json.dump(payload, sys.stdout, indent=2)
     sys.stdout.write("\n")
     return status
@@ -2146,6 +2171,7 @@ def main(argv: list[str] | None = None) -> int:
     nxt.add_argument("--task", help="A T# to start (1.186.0): an open task starts as new work.")
     nxt.add_argument("--code-repo", help="The code checkout, for a real behind check before merge-base (1.198.0).")
     nxt.add_argument("--user", help="The current user; default git config user.name.")
+    nxt.add_argument("--get", help="Print only this field (dotted path), never the whole JSON (1.218.0).")
     nxt.set_defaults(func=cmd_next)
 
     prog = sub.add_parser("progress")
@@ -2196,6 +2222,7 @@ def main(argv: list[str] | None = None) -> int:
     resolve.set_defaults(func=cmd_resolve)
 
     args = parser.parse_args(argv)
+    _GET[0] = getattr(args, "get", None)
     return args.func(args)
 
 
