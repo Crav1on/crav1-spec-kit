@@ -907,5 +907,175 @@ class F14Small(unittest.TestCase):
         self.assertEqual((repo / "build-map.md").read_text(encoding="utf-8"), real)
 
 
+GAP = SK / "crav1-fix-bug/scripts/gap_path.py"
+ADD_ENDING = SK / "crav1-add-to-spec/scripts/ending.py"
+GAP_SPEC = """# orders-note
+
+## Goals
+
+- Staff can add a note to an order.
+
+## Non-goals
+
+- Notes are never shown to the customer on the receipt.
+
+## Acceptance criteria
+
+- [ ] AC1 Staff add a note to an order.
+- [ ] AC2 The note shows on the order page.
+
+## Open questions
+
+- none
+"""
+GAP_TASKS = """# Tasks
+
+- [ ] T1: Add the orders note field in orders_api/notes.py (verify: test — notes unit test) (spec: AC1)
+- [x] T2: Store the note in the contoso orders table (verify: test — storage test) (spec: AC1)
+- [ ] T3: Show the note on the order page (verify: ui — order page shows note) (spec: AC2) (after: T1)
+"""
+
+
+class AGapPath(unittest.TestCase):
+    """Is it real? Add as work? On yes the kit writes the rows itself."""
+
+    def setUp(self):
+        self.root = tmpdir() / "orders-note"
+        self.root.mkdir()
+        (self.root / "spec.md").write_text(GAP_SPEC, encoding="utf-8")
+        (self.root / "tasks.md").write_text(GAP_TASKS, encoding="utf-8")
+
+    def check(self, text, *extra):
+        return js(GAP, "check", "--root", str(self.root), "--text", text, *extra)
+
+    def decide(self, text, klass, *extra):
+        return js(GAP, "decide", "--root", str(self.root), "--text", text, "--class", klass, *extra)
+
+    # 1. Is it real? One test per class.
+    def test_check_covered_by_open_task(self):
+        out = self.check("The note does not show on the order page")
+        self.assertEqual(out["suggested"], "covered")
+        self.assertEqual(out["suggested_task"], "T3")
+        self.assertIn("Root cause check: covered", out["line"])
+
+    def test_check_covered_by_named_file(self):
+        out = self.check("Saving fails with a null error", "--file", "src/orders_api/notes.py")
+        self.assertEqual(out["suggested_task"], "T1")
+
+    def test_check_works_as_designed(self):
+        out = self.check("Notes are not shown to the customer on the receipt")
+        self.assertEqual(out["suggested"], "works-as-designed")
+        self.assertIn("Non-goals", out["reason"])
+
+    def test_check_not_ours(self):
+        out = self.check("Push failed: 503 service unavailable from the host during an outage")
+        self.assertEqual(out["suggested"], "not-ours")
+        self.assertIn("503", out["outside"])
+
+    def test_check_real_gap(self):
+        out = self.check("Deleting an order leaves its notes behind in partner A export")
+        self.assertEqual(out["suggested"], "real-gap")
+        self.assertEqual(out["covered"], [])
+
+    def test_check_is_read_only(self):
+        before = (self.root / "tasks.md").read_text(encoding="utf-8"), (self.root / "spec.md").read_text(encoding="utf-8")
+        self.check("Deleting an order leaves its notes behind")
+        after = (self.root / "tasks.md").read_text(encoding="utf-8"), (self.root / "spec.md").read_text(encoding="utf-8")
+        self.assertEqual(before, after)
+
+    # 2. Add as work? Only real-gap has a card.
+    def test_decide_covered_open_runs_build_tasks(self):
+        out = self.decide("The note does not show", "covered", "--task", "T3")
+        self.assertIsNone(out["card"])
+        self.assertIn("Already covered by T3", out["line"])
+        self.assertIn("`/crav1-build-tasks orders-note T3`", out["ending"])
+
+    def test_decide_covered_done_goes_to_verify(self):
+        out = self.decide("The note is not stored", "covered", "--task", "T2")
+        self.assertIn("/crav1-verify-build-against-spec orders-note", out["ending"])
+
+    def test_decide_works_as_designed_and_not_ours(self):
+        for klass, start in (("works-as-designed", "Works as designed"), ("not-ours", "Not a kit or project issue")):
+            out = self.decide("x", klass, "--why", "the spec rules it out")
+            self.assertIsNone(out["card"])
+            self.assertTrue(out["line"].startswith(start))
+            self.assertEqual(out["ending"], "Run next: nothing needed now.\n")
+
+    def test_decide_real_gap_card_small_fix_recommended(self):
+        out = self.decide("Deleting an order fails to delete its notes", "real-gap", "--why", "nothing deletes notes",
+                          "--branch", "feature/some-feature")
+        card = out["card"]
+        self.assertEqual(card["question"], "Add as work?")
+        self.assertEqual(card["options"][0],
+                         "Add it as a small fix: 1 task row in tasks.md on feature/some-feature (Recommended)")
+        self.assertEqual(card["options"][-1], "Not now, add nothing")
+        self.assertEqual(card["words"][0], "small-fix")
+        self.assertEqual(len(card["options"]), 3)
+
+    def test_decide_real_gap_spec_change_recommended(self):
+        out = self.decide("Users can attach a file to a note; this is a new requirement", "real-gap")
+        self.assertEqual(out["size"], "spec")
+        self.assertTrue(out["card"]["options"][0].startswith("Add it as a spec change"))
+        self.assertTrue(out["card"]["options"][0].endswith("(Recommended)"))
+
+    # 3. On yes the kit writes the rows itself.
+    def test_add_small_fix_needs_yes_then_writes_rows(self):
+        args = ["add", "--root", str(self.root), "--size", "small", "--title", "Delete the notes with the order",
+                "--title", "Test that no note is left", "--branch", "feature/some-feature", "--spec-ref", "AC1"]
+        preview = js(GAP, *args)
+        self.assertTrue(preview["needs_yes"])
+        self.assertEqual((self.root / "tasks.md").read_text(encoding="utf-8"), GAP_TASKS)
+        out = js(GAP, *args, "--yes")
+        self.assertEqual(out["rows"], ["T4", "T5"])
+        text = (self.root / "tasks.md").read_text(encoding="utf-8")
+        self.assertIn("- [ ] T4: Delete the notes with the order (verify: test — a test that shows the fix) "
+                      "(spec: AC1) (branch: feature/some-feature)", text)
+        self.assertIn("- [ ] T5: Test that no note is left", text)
+        self.assertIn("(after: T4) (branch: feature/some-feature)", text)
+        self.assertEqual(out["ending"], "Run next:\n\nBuild the fix:\n`/crav1-build-tasks orders-note T4`\n")
+        self.assertTrue(text.startswith(GAP_TASKS))
+
+    def test_add_spec_change_writes_line(self):
+        out = js(GAP, "add", "--root", str(self.root), "--size", "spec",
+                 "--line", "AC3 Deleting an order deletes its notes.", "--yes")
+        spec = (self.root / "spec.md").read_text(encoding="utf-8")
+        self.assertIn("- [ ] AC2 The note shows on the order page.\n- [ ] AC3 Deleting an order deletes its notes.\n", spec)
+        self.assertIn("## Open questions", spec)
+        self.assertIn("`/crav1-plan-from-spec orders-note`", out["ending"])
+
+    def test_add_to_spec_ending_says_whether_it_creates_work(self):
+        out = js(ADD_ENDING, "--slug", "orders-note", "--creates-work")
+        self.assertTrue(out["ending"].startswith("The new spec line creates work: no task covers it yet."))
+        out = js(ADD_ENDING, "--slug", "orders-note", "--covered-by", "T3")
+        self.assertTrue(out["ending"].startswith("No new work: T3 already covers the new spec line."))
+        card = self.decide("AC3 Deleting an order deletes its notes", "real-gap", "--spec-added")["card"]
+        self.assertTrue(any("plan-from-spec" in option for option in card["options"]))
+
+    def test_fix_bug_f8_rule(self):
+        text = read("crav1-fix-bug/SKILL.md")
+        self.assertIn("one read-only look at `tasks.md`", text)
+        self.assertIn("Run next `/crav1-build-tasks <slug> T<n>`", text)
+        self.assertIn("Never send a missing row to `/crav1-plan-from-spec`", text)
+
+    def test_every_skill_points_at_the_one_page_not_up_front(self):
+        pointers = {
+            "crav1-build-walk/references/common.md": "then, not before",
+            "crav1-build-walk/references/branch-run.md": "gap-path.md",
+            "crav1-add-to-spec/SKILL.md": "gap-path.md",
+            "crav1-verify-build-against-spec/references/next-plan.md": "gap-path.md",
+            "crav1-fix-bug/SKILL.md": "gap-path.md",
+            "crav1-review-pr/references/first-section.md": "gap-path.md",
+            "crav1-tasks-ready-to-build/references/claims-and-sync.md": "then, not before",
+        }
+        for rel, needle in pointers.items():
+            self.assertIn(needle, read(rel), rel)
+        page = (DOCS / "reference/gap-path.md").read_text(encoding="utf-8")
+        for needle in ("## 1. Is it real?", "## 2. Add as work?", "## 3. On yes", "never ask the user to edit"):
+            self.assertIn(needle, page)
+        # The page is loaded only when a gap turns up: no SKILL.md tells you to read it first.
+        for skill in ("crav1-build-walk", "crav1-verify-build-against-spec", "crav1-review-pr", "crav1-tasks-ready-to-build"):
+            self.assertNotIn("gap-path.md", read(f"{skill}/SKILL.md"), skill)
+
+
 if __name__ == "__main__":
     unittest.main()
