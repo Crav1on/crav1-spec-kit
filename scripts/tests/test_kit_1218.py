@@ -557,5 +557,104 @@ class F6WorkItemChain(unittest.TestCase):
                       read("crav1-finalize-commit/branches/message-only/references/work-item-mention.md"))
 
 
+VERIFY_ROWS = SK / "crav1-verify-build-against-spec/scripts/verify_rows.py"
+VERIFY_MD = """# Verify
+
+Date: 2026-11-30
+
+## TL;DR
+
+| | Count | Ids |
+| --- | --- | --- |
+| Implemented, verified | 0 | |
+| Implemented, verified, tick pending | 0 | |
+| Implemented, verify failed | 0 | |
+| Not implemented | 3 | T1, T2, T3 |
+| Claimed done, unverified | 0 | |
+| Acceptance with no task | 0 | |
+
+## Tasks — overview (dependency order)
+
+| T# | Title | Status | Verify |
+| --- | --- | --- | --- |
+| T1 | Add the note | Not implemented | |
+| T2 | Migrate | Not implemented | |
+| T3 | Show the note | Not implemented | |
+
+## Row tips
+
+Written by `scripts/verify_rows.py`. A row whose branch and tip did not move is kept on the next verify.
+
+Spec stamp: 000000000000
+
+- T1: feature/some-feature aaaaaaaaaaaa
+- T2: feature/some-feature bbbbbbbbbbbb
+"""
+
+
+class F7VerifyRowsBatch(unittest.TestCase):
+    """rerun writes a plan in one write; rerun-unchanged re-dates only unchanged rows."""
+
+    def setUp(self):
+        self.root = tmpdir()
+        self.verify = self.root / "verify.md"
+        self.verify.write_text(VERIFY_MD, encoding="utf-8")
+
+    def plan(self, data) -> str:
+        path = self.root / "plan.json"
+        path.write_text(json.dumps(data), encoding="utf-8")
+        return str(path)
+
+    def test_rerun_plan_one_write_header_skipped(self):
+        rows = [["T#", "Status", "Evidence", "Branch", "Tip"],
+                ["T1", "Implemented, verified", "unit tests pass", "feature/some-feature", "cccccccccccc"],
+                {"task": "T3", "status": "Implemented, verified on branch", "evidence": "ui check at 1a2b3c4"}]
+        preview = js(VERIFY_ROWS, "rerun", "--file", str(self.verify), "--plan", self.plan(rows))
+        self.assertFalse(preview["wrote"])
+        self.assertEqual(self.verify.read_text(encoding="utf-8"), VERIFY_MD)
+        out = js(VERIFY_ROWS, "rerun", "--file", str(self.verify), "--plan", self.plan(rows), "--yes")
+        self.assertTrue(out["wrote"])
+        self.assertEqual(out["rows"], ["T1", "T3"])
+        self.assertEqual(out["skipped"], ["T#"])
+        text = self.verify.read_text(encoding="utf-8")
+        self.assertIn("| T1 | Add the note | Implemented, verified | unit tests pass |", text)
+        self.assertIn("| T3 | Show the note | Implemented, verified, tick pending | ui check at 1a2b3c4 |", text)
+        self.assertIn("| Not implemented | 1 | T2 |", text)
+        self.assertIn("- T1: feature/some-feature cccccccccccc", text)
+
+    def test_rerun_missing_row_named(self):
+        out = js(VERIFY_ROWS, "rerun", "--file", str(self.verify), "--plan",
+                 self.plan([{"task": "T9", "status": "Not implemented", "evidence": ""}]), "--yes")
+        self.assertFalse(out["wrote"])
+        self.assertIn("T9 (no row)", out["line"])
+
+    def test_rerun_unchanged_only_unchanged_rows(self):
+        tips = self.root / "tips.json"
+        tips.write_text(json.dumps({"T1": "aaaaaaaaaaaa1111", "T2": "dddddddddddd"}), encoding="utf-8")
+        out = js(VERIFY_ROWS, "rerun-unchanged", "--file", str(self.verify), "--tips-json", str(tips),
+                 "--stamp", "000000000000", "--date", "2026-12-03", "--yes")
+        self.assertEqual(out["bumped"], ["T1"])
+        self.assertIn("T2", out["left"])
+        self.assertFalse(out["dated"])
+        text = self.verify.read_text(encoding="utf-8")
+        self.assertIn("Date: 2026-11-30", text)
+        self.assertIn("- T2: feature/some-feature bbbbbbbbbbbb", text)
+
+    def test_rerun_unchanged_dates_when_nothing_left(self):
+        text = VERIFY_MD.replace("| T3 | Show the note | Not implemented | |\n", "").replace("T1, T2, T3", "T1, T2")
+        self.verify.write_text(text, encoding="utf-8")
+        tips = self.root / "tips.json"
+        tips.write_text(json.dumps({"T1": "aaaaaaaaaaaa", "T2": "bbbbbbbbbbbb"}), encoding="utf-8")
+        out = js(VERIFY_ROWS, "rerun-unchanged", "--file", str(self.verify), "--tips-json", str(tips),
+                 "--stamp", "000000000000", "--date", "2026-12-03", "--yes")
+        self.assertTrue(out["dated"])
+        self.assertIn("Date: 2026-12-03", self.verify.read_text(encoding="utf-8"))
+
+    def test_set_get_field(self):
+        proc = run(VERIFY_ROWS, "set", "--file", str(self.verify), "--task", "T2", "--status",
+                   "Implemented, verified", "--evidence", "ok", "--get", "line")
+        self.assertEqual(proc.stdout.strip(), "Preview only. Add --yes to write the row.")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -3,7 +3,13 @@
 
     verify_rows.py scope --file verify.md --repo <code repo> [--stamp <hash>]
     verify_rows.py set   --file verify.md --task T6 --status "Implemented, verified"
-                         --evidence "..." [--branch <b> --tip <sha>] [--yes]
+                         --evidence "..." [--branch <b> --tip <sha>] [--yes] [--get <field>]
+    verify_rows.py rerun --file verify.md --plan <rows.json> [--all-rows] [--yes]
+    verify_rows.py rerun-unchanged --file verify.md --repo <code repo> [--date <YYYY-MM-DD>] [--yes]
+
+1.218.0: `rerun` writes every row of a plan in one write (a header row in
+the plan is skipped). `rerun-unchanged` bumps the tip, and the Date line
+when nothing is left, only for rows whose inputs did not change.
 
 `scope` says which rows to verify again: a row whose branch or tip moved
 since the last verify, a row with no recorded tip, or every row when the
@@ -177,6 +183,98 @@ def scope(text: str, current: dict, stamp: str | None = None) -> dict:
     return {"rerun": rerun, "kept": kept, "stamp_moved": stamp_moved, "kept_line": why}
 
 
+PLAN_TASK = re.compile(r"^[Tt]?\d+$")
+
+
+def plan_rows(data) -> tuple[list[dict], list]:
+    """Rows from a rerun plan: a list of objects or of cells, or {"rows": [...]}.
+
+    A row whose task is not a T# (a table's header row such as `T#` or
+    `Task`, or a `---` rule) is skipped and returned second (1.218.0).
+    """
+    items = data.get("rows") if isinstance(data, dict) else data
+    rows, skipped = [], []
+    for item in items or []:
+        if isinstance(item, (list, tuple)):
+            cells = [str(c).strip() for c in item] + [""] * 5
+            item = {"task": cells[0], "status": cells[1], "evidence": cells[2],
+                    "branch": cells[3] or None, "tip": cells[4] or None}
+        if not isinstance(item, dict):
+            skipped.append(item)
+            continue
+        task = str(item.get("task") or "").strip()
+        if not PLAN_TASK.match(task):
+            skipped.append(task)
+            continue
+        rows.append({"task": "T" + str(int(task.lstrip("Tt"))), "status": str(item.get("status") or "").strip(),
+                     "evidence": str(item.get("evidence") or ""), "branch": item.get("branch"),
+                     "tip": item.get("tip")})
+    return rows, skipped
+
+
+def apply_plan(text: str, rows: list[dict], folder: Path, all_rows: bool = False) -> tuple[str, list[str], list[str]]:
+    """Every row of the plan in memory, then one recount and one Row tips write."""
+    states = task_state_mod()
+    text = states.rewrite_old_status(text)
+    done, missing = [], []
+    tips = None
+    for row in rows:
+        if row["status"] not in STATUSES:
+            missing.append(f"{row['task']} (status {row['status'] or 'missing'})")
+            continue
+        try:
+            text = set_row(text, row["task"], states.new_status(row["status"]), row["evidence"])
+        except KeyError:
+            missing.append(f"{row['task']} (no row)")
+            continue
+        done.append(row["task"])
+        if row.get("branch") and row.get("tip"):
+            tips = tips or read_tips(text)
+            tips["rows"][row["task"]] = {"branch": row["branch"], "tip": str(row["tip"])[:12]}
+    if tips is not None:
+        if not tips.get("stamp") or all_rows:
+            tips["stamp"] = spec_stamp(folder)
+        text = write_tips(text, tips)
+    return text, done, missing
+
+
+def rerun_unchanged(text: str, current: dict, stamp: str | None, date: str) -> tuple[str, dict]:
+    """Bump the tip of each row whose inputs did not change; leave the rest (1.218.0).
+
+    The `Date:` line moves only when no row is left to verify again, so a
+    partly checked file never looks current.
+    """
+    plan = scope(text, current, stamp)
+    tips = read_tips(text)
+    bumped = []
+    for task in plan["kept"]:
+        now = current.get(task)
+        old = tips["rows"].get(task)
+        if now and old and now[:12] != old["tip"]:
+            tips["rows"][task] = {"branch": old["branch"], "tip": now[:12]}
+        bumped.append(task)
+    new = write_tips(text, tips) if bumped else text
+    dated = False
+    if bumped and not plan["rerun"]:
+        new, count = re.subn(r"(?m)^Date:.*$", f"Date: {date}", new, count=1)
+        dated = bool(count)
+    return new, {"bumped": bumped, "left": plan["rerun"], "dated": dated, "stamp_moved": plan["stamp_moved"]}
+
+
+def _write_keep_endings(path: Path, new: str) -> None:
+    # Keep the file's own line endings (1.176.0): a CRLF checkout stays CRLF.
+    ending = "\r\n" if b"\r\n" in path.read_bytes() else "\n"
+    path.write_text(new, encoding="utf-8", newline=ending)
+
+
+def get_field(payload, path: str):
+    """One field by dotted path, or None (1.218.0)."""
+    value = payload
+    for part in str(path or "").split("."):
+        value = value.get(part) if isinstance(value, dict) else None
+    return value
+
+
 def main(argv: list[str] | None = None) -> int:
     _utf8_stdout()
     parser = argparse.ArgumentParser(description="Scoped verify rows")
@@ -196,6 +294,19 @@ def main(argv: list[str] | None = None) -> int:
     st.add_argument("--all-rows", action="store_true",
                     help="the last row of a full verify (every row rerun): moves the whole-file spec stamp (1.182.0)")
     st.add_argument("--yes", action="store_true")
+    st.add_argument("--get", help="print only this field of the result (1.218.0)")
+    rr = sub.add_parser("rerun", help="write every row of a rerun plan in one write (1.218.0)")
+    rr.add_argument("--file", required=True)
+    rr.add_argument("--plan", required=True, help="JSON: a list of {task, status, evidence, branch, tip}, or of cells")
+    rr.add_argument("--all-rows", action="store_true", help="the plan is a full verify: moves the spec stamp")
+    rr.add_argument("--yes", action="store_true")
+    ru = sub.add_parser("rerun-unchanged", help="bump date and tips only for rows whose inputs did not change (1.218.0)")
+    ru.add_argument("--file", required=True)
+    ru.add_argument("--repo", default=".")
+    ru.add_argument("--tips-json", help="T# -> sha, instead of reading git")
+    ru.add_argument("--stamp", help="defaults to the spec stamp of the verify.md folder")
+    ru.add_argument("--date", help="YYYY-MM-DD; defaults to today")
+    ru.add_argument("--yes", action="store_true")
     tk = sub.add_parser("tick", help="offer or write the tick for a task recorded merged (1.180.0)")
     tk.add_argument("--file", required=True)
     tk.add_argument("--task", required=True)
@@ -210,6 +321,40 @@ def main(argv: list[str] | None = None) -> int:
     except OSError as exc:
         return _out({"ok": False, "error": "file", "line": str(exc)})
     task = "T" + str(int(re.sub(r"^[Tt]", "", args.task))) if args.cmd == "set" else None
+    if args.cmd == "rerun":
+        try:
+            data = json.loads(Path(args.plan).read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            return _out({"ok": False, "error": "plan", "line": f"cannot read the plan: {exc}"})
+        rows, skipped = plan_rows(data)
+        new, done, missing = apply_plan(text, rows, path.parent, args.all_rows)
+        wrote = bool(args.yes and done and new != text)
+        if wrote:
+            _write_keep_endings(path, new)
+        names = ", ".join(done) or "no rows"
+        line = (f"Wrote {len(done)} row{'s' if len(done) != 1 else ''} in one write: {names}." if wrote
+                else f"Preview: {names}. Add --yes to write them in one write.")
+        if missing:
+            line += " Not written: " + ", ".join(missing) + "."
+        return _out({"ok": True, "wrote": wrote, "rows": done, "missing": missing,
+                     "skipped": [str(s) for s in skipped], "line": line})
+    if args.cmd == "rerun-unchanged":
+        if args.tips_json:
+            current = json.loads(Path(args.tips_json).read_text(encoding="utf-8"))
+        else:
+            current = {t: git_tip(args.repo, row["branch"]) for t, row in read_tips(text)["rows"].items()}
+        import datetime as _dt
+        date = args.date or _dt.date.today().isoformat()
+        new, info = rerun_unchanged(text, current, args.stamp or spec_stamp(path.parent), date)
+        wrote = bool(args.yes and new != text)
+        if wrote:
+            _write_keep_endings(path, new)
+        line = (f"Kept and re-dated: {', '.join(info['bumped'])}." if info["bumped"] else "No row has unchanged inputs.")
+        if info["left"]:
+            line += f" Verify again: {', '.join(info['left'])} (their inputs changed); the Date line stays."
+        if not args.yes and new != text:
+            line += " Preview only. Add --yes to write."
+        return _out({"ok": True, "wrote": wrote, **info, "line": line})
     if args.cmd == "scope":
         if args.tips_json:
             current = json.loads(Path(args.tips_json).read_text(encoding="utf-8"))
@@ -237,12 +382,15 @@ def main(argv: list[str] | None = None) -> int:
         new = write_tips(new, tips)
     wrote = False
     if args.yes:
-        # Keep the file's own line endings (1.176.0): a CRLF checkout stays CRLF.
-        ending = "\r\n" if b"\r\n" in path.read_bytes() else "\n"
-        path.write_text(new, encoding="utf-8", newline=ending)
+        _write_keep_endings(path, new)
         wrote = True
-    return _out({"ok": True, "wrote": wrote, "task": task, "status": status,
-                 "line": f"Wrote the {task} row." if wrote else "Preview only. Add --yes to write the row."})
+    payload = {"ok": True, "wrote": wrote, "task": task, "status": status,
+               "line": f"Wrote the {task} row." if wrote else "Preview only. Add --yes to write the row."}
+    if args.get:
+        value = get_field(payload, args.get)
+        sys.stdout.write(("" if value is None else value if isinstance(value, str) else json.dumps(value)) + "\n")
+        return 0
+    return _out(payload)
 
 
 def task_state_mod():
