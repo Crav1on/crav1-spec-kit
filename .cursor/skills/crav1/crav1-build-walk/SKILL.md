@@ -23,7 +23,7 @@ Before it reads the spec folder, it fetches the specs repo (1.151.0). The rule i
 
 The in-walk reply prints `ending` from `scripts/build_walk.py next --root <spec folder> --branch <branch>` (1.172.0), as-is. That text is the shared walk ending (1.156.0): `Run next:` first, then Built and Left, then Waiting and Uncommitted, and no Next line (1.157.0). Each command is alone in a code span, such as `` `/crav1-build-walk orders-api T3` ``, and another ready branch gets its own entries. The shape is in [run-ending.md](../crav1-docs/reference/run-ending.md); never add a line of your own. Before it, print only the JSON `lead` (1.171.0; [references/common.md](references/common.md)).
 
-The JSON object is documented in [references/common.md](references/common.md). Fields include `phase`, `owner`, `branch`, `tasks`, `base`, `pr`, `slug`, `root`, `spec_count`, `ready_branches`, `waiting`, and `uncommitted`. `tasks` may be `"T3"` or `{"id": "T3", "title": "Apply the CI build policy"}`. `T3` and `3` are the same id. Bad input returns `{"ok": false, "code", "line"}` and does not traceback.
+The JSON object and its fields are documented in [references/common.md](references/common.md). Bad input returns `{"ok": false, "code", "line"}` and does not traceback.
 
 ## Route first (1.142.0)
 
@@ -39,7 +39,7 @@ Otherwise read [references/common.md](references/common.md) once. Then open only
 - A task needs code that is still only on an unmerged branch: read [references/stack.md](references/stack.md).
 - Starting on a branch, or `release-claim`: read [references/claims.md](references/claims.md).
 - The first action of a run, or the walk is ending or the user stopped: read [references/sync.md](references/sync.md).
-- The invocation is `merge-base <branch>`, or the step is merge-base: read [references/merge-base.md](references/merge-base.md) (1.218.0).
+- `merge-base <branch>`, or the merge-base step: [references/merge-base.md](references/merge-base.md).
 - The step itself: read [references/steps.md](references/steps.md).
 
 A headless or bot run stops before any step. This walk is guided only. It does not guess a mode.
@@ -54,7 +54,7 @@ Exact words. There are no `--flags`. A word in the invocation answers its questi
 - `edit-description` — change that pull request's description. Other-owner mode only, and only because this run asked.
 - `stop` — write nothing further. At the end of a walk, still offer the settle-and-push card unless the user already refused it.
 - `release-claim` — clear this branch's claim, then commit and push `claims.md` after yes.
-- `skip-checks` — on merge-base, do not run the plan's checks before the push (1.218.0).
+- `skip-checks` — merge-base pushes without the plan's checks.
 
 ## Locked steps
 

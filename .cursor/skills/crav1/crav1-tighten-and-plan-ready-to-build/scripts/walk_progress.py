@@ -1147,7 +1147,12 @@ def versions(root: Path, playbook: Path | None = None) -> dict:
 
 
 def fail(code: str, message: str, status: int = 1) -> None:
-    json.dump({"ok": False, "code": code, "message": message}, sys.stdout)
+    payload = {"ok": False, "code": code, "message": message}
+    if code == "needs-yes":
+        # 1.218.0: needing the user's yes is an answer, not an error. Exit 0.
+        payload["needs_yes"] = True
+        status = 0
+    json.dump(payload, sys.stdout)
     sys.stdout.write("\n")
     raise SystemExit(status)
 
@@ -5627,6 +5632,45 @@ def own_claim_line(rows: list[dict]) -> str | None:
     return " ".join(parts) or None
 
 
+_MERMAID_BLOCK = re.compile(r"```mermaid\n.*?\n```", re.S)
+_GENERATED_TOKEN = re.compile(r"\b[0-9a-f]{7,40}\b|\d{4}-\d{2}-\d{2}(?:[T ][0-9:.+-]+Z?)?")
+
+
+def map_content(text: str) -> str:
+    """What a build map says, without its generated text (1.218.0).
+
+    The diagram block, HTML comments, commit hashes and dates are generated:
+    a kit update or a re-run rewrites them. Branches, tasks and states stay.
+    """
+    text = _lf_text(text or "")
+    text = _MERMAID_BLOCK.sub("", text)
+    text = re.sub(r"<!--.*?-->", "", text, flags=re.S)
+    text = _GENERATED_TOKEN.sub("", text)
+    return "\n".join(" ".join(line.split()) for line in text.split("\n") if line.strip())
+
+
+def keep_committed_map(root: Path, map_path: Path, new_text: str | None) -> bool:
+    """Put the committed build-map.md back when only generated text changed (1.218.0).
+
+    Then the ready check leaves nothing to commit for the map. Returns True
+    when it restored the committed file.
+    """
+    if new_text is None:
+        return False
+    try:
+        proc = subprocess.run(["git", "-C", str(root), "show", "HEAD:./build-map.md"], capture_output=True,
+                              timeout=20, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    if proc.returncode != 0:
+        return False
+    committed = proc.stdout.decode("utf-8", errors="replace")
+    if committed == new_text or map_content(committed) != map_content(new_text):
+        return False
+    map_path.write_bytes(proc.stdout)
+    return True
+
+
 def _uncounted_reason(sync: dict) -> str:
     """Why the ready check counted nothing (1.218.0)."""
     state = (sync or {}).get("state")
@@ -6763,6 +6807,8 @@ def _readiness(args: argparse.Namespace) -> None:
         if map_code:
             fail("build-map", map_text or "could not write build-map.md")
         map_after = map_path.read_text(encoding="utf-8") if map_path.is_file() else None
+        if keep_committed_map(root, map_path, map_after):
+            map_after = map_path.read_text(encoding="utf-8")
         map_write = (map_path, map_text, map_before, map_after)
     catch_up = catch_up_for(slug, gap, sync, root, host_unread)
     waiting_bits = list(loop_lines)
@@ -7051,8 +7097,9 @@ def ack_stamps(args: argparse.Namespace) -> None:
                 "after the line was shown and confirmed"
             ),
             "lines": lines,
+            "needs_yes": True,
         })
-        raise SystemExit(2)
+        raise SystemExit(0)  # 1.218.0: needing a yes is an answer
     acks = list(data.get("acks") or [])
     for when, names in pending:
         acks.append({"when": when, "steps": list(names)})
@@ -9032,7 +9079,8 @@ def resolve_stamps(args: argparse.Namespace) -> None:
             "line": line,
             "actions": actions,
             "message": "resolve-stamps writes the progress file only with --yes",
-        }, 2)
+            "needs_yes": True,
+        }, 0)
     label = theirs_data.get("slice") or f"docs/specs/{root.name}/"
     merged_runs = merge_branch_runs(ours_data.get("branch_runs"), theirs_data.get("branch_runs"))
     theirs_data["branch_runs"] = merged_runs
@@ -9157,8 +9205,9 @@ def restamp_covered(args: argparse.Namespace) -> None:
             "code": "needs-yes",
             "reopen_line": effect["reopen_line"],
             "message": "restamp-covered writes the progress file only with --yes",
+            "needs_yes": True,
         })
-        raise SystemExit(2)
+        raise SystemExit(0)  # 1.218.0: needing a yes is an answer
     now = versions(root)
     stamped = []
     for step, body in data["steps"].items():

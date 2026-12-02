@@ -173,7 +173,9 @@ class Parser(unittest.TestCase):
                 "--quote", "Yes, turn it on.", "--recorder", "Alex",
                 "--accepted", "2026-11-12",
             ])
-            self.assertNotEqual(refused.returncode, 0)
+            # 1.218.0: needing a yes exits 0 and says so in the JSON.
+            self.assertEqual(refused.returncode, 0)
+            self.assertTrue(json.loads(refused.stdout)["needs_yes"])
             self.assertNotIn(b"Approved:", (root / "spec.md").read_bytes())
             wrote = run_py(SCRIPT, [
                 "write", "--root", str(root), "--person", "a colleague",

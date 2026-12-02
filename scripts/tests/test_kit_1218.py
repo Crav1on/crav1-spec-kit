@@ -853,5 +853,59 @@ class F13MergeBase(unittest.TestCase):
         self.assertIn("Checks line (1.218.0)", read("crav1-verify-build-against-spec/references/test-dependencies.md"))
 
 
+TICK_ONLY = SK / "crav1-build-tasks/scripts/tick_only.py"
+SWEEP = SK / "crav1-update-specs-from-changes-and-prs/scripts/sweep_progress.py"
+
+
+class F14Small(unittest.TestCase):
+    """needs-yes exits 0; help quotes the script; the map keeps generated-only edits out."""
+
+    def test_walk_progress_needs_yes_exits_zero(self):
+        root = tmpdir() / "orders-note"
+        root.mkdir()
+        (root / "spec.md").write_text("# orders-note\n", encoding="utf-8")
+        proc = run(WALK_PROGRESS, "cover", "--root", str(root))
+        self.assertEqual(proc.returncode, 0, proc.stdout)
+        out = json.loads(proc.stdout)
+        self.assertEqual(out["code"], "needs-yes")
+        self.assertTrue(out["needs_yes"])
+
+    def test_sweep_needs_yes_exits_zero(self):
+        text = SWEEP.read_text(encoding="utf-8")
+        self.assertIn('"needs_yes": True', text)
+        self.assertNotIn('fail("needs-yes"', text)
+
+    def test_other_scripts_need_yes_exit_zero(self):
+        for rel in ("crav1-build-tasks/scripts/tick_only.py", "crav1-record-approval/scripts/approval_needed.py",
+                    "crav1-resolve-open-questions/scripts/playbook_store.py"):
+            self.assertIn("needs_yes", read(rel), rel)
+
+    def test_help_quotes_readiness_counts(self):
+        text = read("crav1-help/references/status.md")
+        self.assertIn("readiness --root <spec-folder> --skip-sync --get counts", text)
+        self.assertIn("never your own count", text)
+
+    def test_generated_only_map_change_is_put_back(self):
+        wp = load(WALK_PROGRESS, "wp1218m")
+        repo = tmpdir()
+        subprocess.run(GIT + ["init", "-q", str(repo)], check=True)
+        committed = ("# Build map\n\n```mermaid\nflowchart LR\n  classDef todo fill:#000\n```\n\n"
+                     "## Ready\n\n### feature/some-feature\n\n- Tasks:\n  - Add the note (T1)\n"
+                     "- Done at 1a2b3c4 on 2026-11-30\n")
+        (repo / "build-map.md").write_text(committed, encoding="utf-8")
+        g(repo, "add", "-A")
+        g(repo, "commit", "-q", "-m", "Add the map")
+        restyled = committed.replace("fill:#000", "fill:#1e3a8a").replace("1a2b3c4", "9f8e7d6").replace(
+            "2026-11-30", "2026-12-03")
+        (repo / "build-map.md").write_text(restyled, encoding="utf-8")
+        self.assertTrue(wp.keep_committed_map(repo, repo / "build-map.md", restyled))
+        self.assertEqual((repo / "build-map.md").read_text(encoding="utf-8"), committed)
+        self.assertEqual(g(repo, "status", "--porcelain"), "")
+        real = committed.replace("Add the note (T1)", "Add the note (T1)\n  - Show the note (T3)")
+        (repo / "build-map.md").write_text(real, encoding="utf-8")
+        self.assertFalse(wp.keep_committed_map(repo, repo / "build-map.md", real))
+        self.assertEqual((repo / "build-map.md").read_text(encoding="utf-8"), real)
+
+
 if __name__ == "__main__":
     unittest.main()

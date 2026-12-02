@@ -513,7 +513,7 @@ class SweepProgress(unittest.TestCase):
             self.root,
             ["note-fetch", "--repo", "orders-api", "--result", "ok", "--when", WHEN],
         )
-        self.assertEqual(code, 2)
+        self.assertEqual(code, 0)  # 1.218.0: needs-yes exits 0
         self.assertEqual(payload["error"], "needs-yes")
         self.assertEqual(self.progress(), before)
 

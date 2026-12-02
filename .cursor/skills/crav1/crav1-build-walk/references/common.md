@@ -29,7 +29,7 @@ Another branch whose tasks can start is its own Run next block, laid out as `cra
 | `phase` | The step the walk is on: `build`, `verify`, `commit`, `open-pr`, `merge-base`, `merge-pr`, `tick`, `next-task`, `comment`, `wait-merge`, `approval`, `live-dry`, `live-yes`, `permission-refused`, `confirm-owner`. Omitted: the script derives it |
 | `owner` | `self` or `other` |
 | `branch` | The work branch, for example `feat/orders-api-record` |
-| `tasks` | The tasks on this branch. Strings or `{id, title}` objects |
+| `tasks` | The tasks on this branch. Strings or `{id, title}` objects: `"T3"` or `{"id": "T3", "title": "Apply the CI build policy"}`. `T3` and `3` are the same id |
 | `base` | The branch this one merges back into. Default `develop` |
 | `pr` | The pull request number, when one is open |
 | `slug` | The slice, for example `orders-api`. On the command when the repo has more than one slice |
