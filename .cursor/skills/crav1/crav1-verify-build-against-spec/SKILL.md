@@ -48,9 +48,6 @@ Read `references/work-branches.md` only when the spec has work branches (its `Sy
 Read `references/sub-branches.md` ("Sub-branches and reverts") only when a branch entry has `(into <spec branch>)`, or a merged change was later undone on the base.
 
 Read `references/promotion.md` ("Promotion") only when the spec repo has `docs/environments/promotion.md`, or the invocation has `pipeline-runs`.
-
-A work branch merged since the last verify and the invocation has `pipeline-runs`: check that the pipeline started a run for that merge with `scripts/pipeline_run.py started` (1.218.0), as skill `crav1-merge-pr`, `references/pipeline-run.md` says. A run that has not started yet, or a host that could not be read, is not a failed check.
-
 Acceptance lines with **no** `T#` stay in the detail matrix as **missing** coverage — also list their ids in the TL;DR.
 
 ## Results (unchanged meanings)
