@@ -30,7 +30,7 @@ When base, head, and the checks are settled, write the draft into the user-visib
 AB#52
 ```
 
-**Risks / before merge (1.212.0).** Run `<interpreter> -X utf8 scripts/pr_common.py risks --root <spec-folder> --branch <head>`, with one `--note "<text>"` per before-merge note the walk names (for example `do not deploy to PROD before X`), as `crav1-docs/reference/running-scripts.md` says. Paste its `section` as written. It holds plan.md's `## Risks` lines that name no task or a task on this branch, a release gate on a task on this branch, and the walk's notes. When `section` is null, leave the part out. Never drop a line to make the body shorter.
+**Risks / before merge (1.212.0).** Run `<interpreter> -X utf8 scripts/pr_common.py risks --root <spec-folder> --branch <head>`, with one `--note "<text>"` per before-merge note the walk names (for example `do not deploy to PROD before X`), as `crav1-docs/reference/running-scripts.md` says. Paste its `section` as written. It holds plan.md's `## Risks` lines that name a task on this branch, a release gate on a task on this branch, the walk's notes, and one line with the count of the other risks (slice-wide, or other branches' tasks) instead of their text (1.218.0). When `section` is null, leave the part out. Never drop a line to make the body shorter.
 
 **Summary.** From the spec H1 and acceptance, or the commit subjects, in plain words. It is not a heading.
 

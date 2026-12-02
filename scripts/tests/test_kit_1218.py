@@ -686,5 +686,27 @@ class F9GetField(unittest.TestCase):
             self.assertIn(needle, text)
 
 
+PR_COMMON = SK / "crav1-open-pr/scripts/pr_common.py"
+
+
+class F10PrBodyRisks(unittest.TestCase):
+    """The PR body lists only risks touching its tasks; the rest is one counted line."""
+
+    def test_risks_scoped_to_this_pr(self):
+        root = tmpdir()
+        (root / "tasks.md").write_text(
+            "# Tasks\n\n- [ ] T1 Add the note (branch: feature/some-feature)\n"
+            "- [ ] T2 Migrate (branch: feature/other)\n", encoding="utf-8")
+        risks = ["Contoso data may be large.", "Partner A API is slow.", "T1 needs a feature flag.",
+                 "T2 needs a backup.", "Cache may go stale.", "Logs may hold personal data."]
+        (root / "plan.md").write_text("# Plan\n\n## Risks\n\n" + "".join(f"- {r}\n" for r in risks), encoding="utf-8")
+        out = js(PR_COMMON, "risks", "--root", str(root), "--branch", "feature/some-feature")
+        self.assertEqual(out["lines"], ["T1 needs a feature flag.",
+                                        "5 other risks in plan.md cover the rest of the slice, "
+                                        "not this pull request's tasks."])
+        for slice_wide in ("Contoso data may be large.", "Cache may go stale."):
+            self.assertNotIn(slice_wide, out["section"])
+
+
 if __name__ == "__main__":
     unittest.main()
