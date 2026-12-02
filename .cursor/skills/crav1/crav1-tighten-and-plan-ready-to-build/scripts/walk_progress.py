@@ -2352,6 +2352,8 @@ def start(args: argparse.Namespace) -> None:
         "resume": resume_payload(folder, no_playbook=not playbook_arg),
         "playbook_status": None,
     }
+    if sync.get("pulled_line"):
+        payload["pulled_line"] = sync["pulled_line"]  # 1.218.0: say it once, then go on
     kit = _kit_update(folder)
     if kit:
         payload["kit_update"] = kit["line"]
@@ -5625,11 +5627,28 @@ def own_claim_line(rows: list[dict]) -> str | None:
     return " ".join(parts) or None
 
 
+def _uncounted_reason(sync: dict) -> str:
+    """Why the ready check counted nothing (1.218.0)."""
+    state = (sync or {}).get("state")
+    if sync.get("touches_slice"):
+        return "origin has changes to this slice that this copy does not have yet."
+    if state == "diverged":
+        return "this copy and origin have both moved on; merge origin in first."
+    if sync.get("pull_error"):
+        return f"the automatic pull did not finish ({sync['pull_error']})."
+    return "this copy is behind origin, so the counts would be out of date."
+
+
 def preflight_sync(root: Path | None, skip: bool = False) -> dict:
-    """Fetch the specs repo. Behind or diverged stops before a read or write."""
+    """Fetch the specs repo. Behind or diverged stops before a read or write.
+
+    1.218.0: behind with commits that touch only other slices is pulled
+    (`git pull --no-rebase`) and the run goes on with one line of what came
+    in (`pulled_line`). Only commits that touch this slice stop it.
+    """
     if skip or root is None:
         return {"ok": True, "state": "skipped", "continue": True, "stop": False}
-    return sync_mod().inspect(root, do_fetch=True)
+    return sync_mod().inspect(root, do_fetch=True, pull_other_slices=True)
 
 
 def ready_branches(root: Path) -> list[dict]:
@@ -6430,6 +6449,10 @@ def brief_payload(out: dict) -> dict:
         brief["build_map_wrote"] = out["build_map_wrote"]
     if out.get("line") and out.get("stop"):
         brief["line"] = out["line"]
+    if out.get("counts_note"):
+        brief["counts_note"] = out["counts_note"]
+    if out.get("pulled_line"):
+        brief["pulled_line"] = out["pulled_line"]
     if out.get("reopen_cards"):
         brief["reopen_cards"] = out["reopen_cards"]
     if out.get("auto_clear"):
@@ -6466,7 +6489,10 @@ def reply_for(root: Path | None, out: dict) -> str:
     """The finished ready-check reply, from the shared ending (1.156.0)."""
     slug = _slug(root) if root is not None else ""
     if out.get("stop"):
-        return ending_mod().ready_reply(slug, "not-ready", None, out.get("ending") or "", stop=True)
+        reply = ending_mod().ready_reply(slug, "not-ready", None, out.get("ending") or "", stop=True)
+        # 1.218.0: say the real state (behind, and why it stops), never a zero counts row.
+        said = " ".join(part for part in (out.get("line"), out.get("counts_note")) if part)
+        return f"{said}\n\n{reply}".strip() if said else reply
     sources = [name for name in READ_FILES if root is not None and (root / name).is_file()]
     build_map = None
     if out.get("build_map_wrote"):
@@ -6570,7 +6596,10 @@ def _readiness(args: argparse.Namespace) -> None:
             "next_lines": [],
             "held_lines": [],
             "claim_warnings": [],
-            "counts": counts_for([], _slug(root) if root is not None else ""),
+            # 1.218.0: no all-zero counts row that reads as "nothing left".
+            # Nothing was counted; the note says why.
+            "counts": None,
+            "counts_note": "Not counted: " + _uncounted_reason(sync),
         }
         stopped["reply"] = reply_for(root, stopped)
         _emit_readiness(args, stopped)
@@ -6967,6 +6996,10 @@ def _readiness(args: argparse.Namespace) -> None:
         out["changed_questions"] = effect["changed_questions"]
         out["restamp_only"] = effect["restamp_only"]
     out["reply"] = reply_for(root, out)
+    if sync.get("pulled_line"):
+        # 1.218.0: what the automatic pull brought in, one line before the reply.
+        out["pulled_line"] = sync["pulled_line"]
+        out["reply"] = sync["pulled_line"] + "\n\n" + out["reply"]
     recorded = recorded_line(pr_state)
     if recorded:
         out["recorded"] = recorded

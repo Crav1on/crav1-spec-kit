@@ -316,5 +316,107 @@ class F11PipelineRun(unittest.TestCase):
         self.assertEqual(out["target"]["org"], "https://dev.azure.com/contoso")
 
 
+REPO_SYNC = SK / "crav1-build-walk/scripts/repo_sync.py"
+READY_REPO_SYNC = SK / "crav1-tasks-ready-to-build/scripts/repo_sync.py"
+
+
+def specs_pair(slugs=("orders-note", "billing-retry")) -> tuple[Path, Path, Path]:
+    """A bare origin, the user's clone, and a second clone that pushes."""
+    base = tmpdir()
+    origin = base / "origin.git"
+    subprocess.run(GIT + ["init", "-q", "--bare", str(origin)], check=True)
+    seed = base / "seed"
+    subprocess.run(GIT + ["init", "-q", str(seed)], check=True)
+    for slug in slugs:
+        folder = seed / "docs/specs" / slug
+        folder.mkdir(parents=True)
+        (folder / "spec.md").write_text(f"# {slug}\n", encoding="utf-8")
+        (folder / "tasks.md").write_text(TASKS, encoding="utf-8")
+    g(seed, "add", "-A")
+    g(seed, "commit", "-q", "-m", "seed")
+    g(seed, "remote", "add", "origin", str(origin))
+    g(seed, "push", "-q", "-u", "origin", "main")
+    mine = base / "mine"
+    subprocess.run(GIT + ["clone", "-q", str(origin), str(mine)], check=True)
+    return origin, mine, seed
+
+
+def push_change(seed: Path, rel: str, subject: str) -> None:
+    path = seed / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(path.read_text(encoding="utf-8") + "more\n" if path.exists() else "new\n", encoding="utf-8")
+    g(seed, "add", "-A")
+    g(seed, "commit", "-q", "-m", subject)
+    g(seed, "push", "-q", "origin", "main")
+
+
+GIT_ENV = {"GIT_AUTHOR_NAME": "person A", "GIT_AUTHOR_EMAIL": "a@example.com",
+           "GIT_COMMITTER_NAME": "person A", "GIT_COMMITTER_EMAIL": "a@example.com"}
+
+
+class F4PullOtherSlices(unittest.TestCase):
+    """Behind with only other slices' changes pulls; this slice's changes stop."""
+
+    def status(self, mine: Path, *extra: str, script: Path = REPO_SYNC):
+        return run(script, "status", "--repo", str(mine / "docs/specs/orders-note"), "--pull-other-slices",
+                   *extra, env=GIT_ENV)
+
+    def test_other_slices_only_pulls(self):
+        _origin, mine, seed = specs_pair()
+        push_change(seed, "docs/specs/billing-retry/tasks.md", "Add T4 to billing retry")
+        push_change(seed, "docs/specs/billing-retry/spec.md", "Tighten billing retry AC2")
+        proc = self.status(mine)
+        out = json.loads(proc.stdout)
+        self.assertEqual(proc.returncode, 0, proc.stdout)
+        self.assertFalse(out["stop"])
+        self.assertEqual(out["state"], "in-step")
+        self.assertEqual(out["pulled"]["commits"], 2)
+        self.assertEqual(out["pulled"]["slices"], ["billing-retry"])
+        self.assertTrue(out["pulled_line"].startswith("Pulled 2 commits from origin/main (another slice: billing-retry)"))
+        self.assertIn("this slice is unchanged", out["pulled_line"])
+        self.assertEqual(g(mine, "rev-parse", "HEAD"), g(seed, "rev-parse", "HEAD"))
+
+    def test_this_slice_stops(self):
+        _origin, mine, seed = specs_pair()
+        push_change(seed, "docs/specs/orders-note/tasks.md", "Split T3")
+        before = g(mine, "rev-parse", "HEAD")
+        proc = self.status(mine, script=READY_REPO_SYNC)
+        out = json.loads(proc.stdout)
+        self.assertTrue(out["stop"])
+        self.assertEqual(out["touches_slice"], ["docs/specs/orders-note/tasks.md"])
+        self.assertIn("change this slice", out["line"])
+        self.assertIn("git pull --no-rebase", out["ending"])
+        self.assertEqual(g(mine, "rev-parse", "HEAD"), before)
+
+    def test_without_flag_still_stops(self):
+        _origin, mine, seed = specs_pair()
+        push_change(seed, "docs/specs/billing-retry/tasks.md", "Add T4")
+        out = json.loads(run(REPO_SYNC, "status", "--repo", str(mine)).stdout)
+        self.assertTrue(out["stop"])
+
+    def test_get_field(self):
+        _origin, mine, seed = specs_pair()
+        proc = self.status(mine, "--get", "state")
+        self.assertEqual(proc.stdout.strip(), "in-step")
+
+    def test_ready_check_stop_has_no_zero_counts(self):
+        _origin, mine, seed = specs_pair()
+        push_change(seed, "docs/specs/orders-note/tasks.md", "Split T3")
+        out = js(WALK_PROGRESS, "readiness", "--root", str(mine / "docs/specs/orders-note"), env=GIT_ENV)
+        self.assertTrue(out["stop"])
+        self.assertIsNone(out["counts"])
+        self.assertIn("Not counted", out["counts_note"])
+        self.assertNotIn("| Slice |", out["reply"])
+        self.assertIn("behind origin/main", out["reply"])
+
+    def test_ready_check_pulls_other_slices_and_says_so(self):
+        _origin, mine, seed = specs_pair()
+        push_change(seed, "docs/specs/billing-retry/tasks.md", "Add T4 to billing retry")
+        out = js(WALK_PROGRESS, "readiness", "--root", str(mine / "docs/specs/orders-note"), env=GIT_ENV)
+        self.assertFalse(out["stop"])
+        self.assertIn("Pulled 1 commit", out["pulled_line"])
+        self.assertTrue(out["reply"].startswith("Pulled 1 commit"))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -2,9 +2,10 @@
 
 Read this at the start of `/crav1-tasks-ready-to-build`.
 
-Before reading a slice, run `<interpreter> -X utf8 scripts/repo_sync.py status --repo <specs-repo>`, as `crav1-docs/reference/running-scripts.md` says. That fetch is read-only.
+Before reading a slice, run `<interpreter> -X utf8 scripts/repo_sync.py status --repo docs/specs/<slug> --pull-other-slices`, as `crav1-docs/reference/running-scripts.md` says. `walk_progress.py readiness` does the same itself. The fetch is read-only.
 
-- Behind or diverged: stop. Run next is `git pull --no-rebase`. Never rebase.
+- Behind, and the incoming commits touch only other slices (1.218.0): they are pulled (`git pull --no-rebase`). Say the one `pulled_line` and continue.
+- Behind with changes to this slice, or diverged: stop. Run next is `git pull --no-rebase`. Never rebase. The reply says the real state (`counts_note`); print no counts row, since nothing was counted.
 - No upstream, or the fetch failed (offline): say so once and continue.
 - Ahead: continue, and print the Waiting line to push.
 - In step, or no git repository: continue.
