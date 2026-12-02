@@ -708,5 +708,33 @@ class F10PrBodyRisks(unittest.TestCase):
             self.assertNotIn(slice_wide, out["section"])
 
 
+COMMIT_ENDING = SK / "crav1-finalize-commit/scripts/ending.py"
+
+
+class F12PushedEnding(unittest.TestCase):
+    """--pushed: in step with origin, no push entry."""
+
+    def test_pushed_plain(self):
+        out = run(COMMIT_ENDING, "--pushed", "--branch", "feature/some-feature").stdout
+        self.assertTrue(out.startswith("Run next: nothing needed now."))
+        self.assertIn("The branch (feature/some-feature) is in step with origin.", out)
+        self.assertNotIn("git push", out)
+        self.assertNotIn("Push", out)
+
+    def test_pushed_with_pr_has_no_push_entry(self):
+        out = run(COMMIT_ENDING, "--pushed", "--pr", "12").stdout
+        self.assertNotIn("/crav1-open-pr pr12", out)
+        self.assertIn("in step with origin", out)
+
+    def test_pushed_feature_without_pr(self):
+        out = run(COMMIT_ENDING, "--pushed", "--feature").stdout
+        self.assertIn("`/crav1-open-pr`", out)
+        self.assertNotIn("Push and open", out)
+
+    def test_not_pushed_unchanged(self):
+        out = run(COMMIT_ENDING).stdout
+        self.assertIn("`git push`", out)
+
+
 if __name__ == "__main__":
     unittest.main()
