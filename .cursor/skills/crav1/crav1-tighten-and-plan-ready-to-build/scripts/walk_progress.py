@@ -174,6 +174,11 @@ _BRANCH_LINE = re.compile(r"^(?:- )?Branch:\s+\S", re.I)
 _PR_PAREN = re.compile(r"\s*\(PR\s+\d+(?:,\s*merged)?\)", re.I)
 _TRAILING_MERGED = re.compile(r"(?i)\s+merged$")
 _TRAILING_DONE = re.compile(r"(?i)\s+\(done\)$")
+# Task-line notes a stamp ignores (1.218.0). One owner: task_progress_stripped.
+# build_walk.py and branch_run.py call it instead of keeping their own list.
+_TASK_PR_NOTE = re.compile(r"\s*\(PR\s+\d+[^)]*\)", re.I)
+_TASK_DONE_NOTE = re.compile(r"(?i)\s*\(done\)")
+_TASK_LIVE_YES = re.compile(r"(?i)\s*\(live yes:[^)]*\)")
 
 # An edit confined to ## Open questions does not reopen these steps (1.137.0).
 # They compare Spec body. resolve-open-questions also compares Questions version.
@@ -296,13 +301,23 @@ def _ending_hashes(lf_text: str) -> set[str]:
     return {_hash12(lf), _hash12(crlf)}
 
 
-def _task_rest_stripped(rest: str) -> str:
-    """Drop a PR or done note the kit writes on a task line. Keep the title."""
-    rest = _PR_PAREN.sub("", rest)
-    rest = _TRAILING_DONE.sub("", rest)
+def task_progress_stripped(rest: str) -> str:
+    """The one owner of what a task-line stamp ignores. Keep the title.
+
+    Dropped: a `(PR n…)` note, a `(done)` note, a `(live yes: …)` note
+    (1.218.0, as references/live.md says), and a trailing `merged`.
+    """
+    rest = _TASK_PR_NOTE.sub("", rest or "")
+    rest = _TASK_LIVE_YES.sub("", rest)
+    rest = _TASK_DONE_NOTE.sub("", rest)
     rest = _TRAILING_MERGED.sub("", rest)
     rest = re.sub(r"[ \t]{2,}", " ", rest)
     return rest.rstrip()
+
+
+def _task_rest_stripped(rest: str) -> str:
+    """Drop a PR, done or live-yes note the kit writes on a task line."""
+    return task_progress_stripped(rest)
 
 
 def _strip_branch_progress(line: str) -> str:
@@ -338,8 +353,8 @@ def normalize_text(kind: str, text: str) -> str:
     """Content used for a stamp. LF, and progress marks removed.
 
     spec: a Match Branch line loses `(PR n)` and a trailing `merged`.
-    tasks: a checkbox is `[ ]`, and a PR or `(done)` note on that line is
-    dropped. plan, verify, playbook, and questions: line endings only.
+    tasks: a checkbox is `[ ]`, and a PR, `(done)` or `(live yes: …)` note
+    on that line is dropped (task_progress_stripped). plan, verify, playbook, and questions: line endings only.
     A branch name, `(into …)`, `(spec branch)`, `(branch:)`, and `(map:)` stay.
     In progress: and Claim max age: lines are ignored (1.151.0).
     """

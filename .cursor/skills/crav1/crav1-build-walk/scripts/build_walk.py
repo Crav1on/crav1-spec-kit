@@ -170,12 +170,13 @@ def progress_path(root: Path, branch: str) -> Path:
 
 
 def tasks_hash(text: str) -> str:
-    """Normalized hash. A live-yes note is progress, like a checkbox or (PR n)."""
+    """Normalized hash. A live-yes note is progress, like a checkbox or (PR n).
+
+    What a task line ignores is owned by walk_progress.task_progress_stripped
+    (1.218.0), so this hash and the walk's Tasks version agree.
+    """
     wp = walk_mod()
-    norm = wp.normalize_text("tasks", text or "")
-    norm = LIVE_YES.sub("", norm)
-    norm = re.sub(r"[ \t]{2,}", " ", norm)
-    return wp.version_text(norm)
+    return wp.version_text(wp.normalize_text("tasks", text or ""))
 
 
 def text_hash(kind: str, text: str) -> str:
