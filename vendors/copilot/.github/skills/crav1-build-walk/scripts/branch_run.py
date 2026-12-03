@@ -936,7 +936,8 @@ def ending(state: dict) -> dict:
         left.append(f"- Waiting on you: {cut(row.get('label') or row.get('task'))} ({cut(row.get('why') or '', 80)}); "
                     "say done when it is done")
     for row in state.get("waiting_check") or []:
-        left.append(f"- Done, waiting on its check: {cut(row.get('label') or row.get('task'))} "
+        # 1.221.0: a task that is not ticked is never called done; it waits.
+        left.append(f"- Waiting on its check, not ticked yet: {cut(row.get('label') or row.get('task'))} "
                     f"({cut(row.get('check') or '', 80)})")
     for row in state.get("skipped") or []:
         left.append(f"- Skipped {row.get('task')}: {row.get('why')}")

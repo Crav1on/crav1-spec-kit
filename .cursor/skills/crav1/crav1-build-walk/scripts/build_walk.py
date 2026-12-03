@@ -1104,7 +1104,18 @@ def lead_for(phase: str, state: dict, uncommitted=None) -> str:
     elif phase == "wait-verify":
         text = f"{tasks} {be} merged in {named}, and the tick waits for open verify checks"
     elif phase == "next-task":
-        text = f"{tasks} {be} done on {branch}"
+        # 1.221.0: done lists ticked tasks only; tick-pending ones wait.
+        held = [str(item.get("task")) for item in state.get("verify_waits") or [] if item.get("task")]
+        if held:
+            names = _join_names(held)
+            if tokens:
+                text = (f"{tasks} {be} done on {branch}; {names} {'wait' if len(held) > 1 else 'waits'} "
+                        "on open verify checks before the tick")
+            else:
+                text = (f"{names} {'are' if len(held) > 1 else 'is'} merged on {branch} and "
+                        f"{'wait' if len(held) > 1 else 'waits'} on open verify checks before the tick")
+        else:
+            text = f"{tasks} {be} done on {branch}"
     elif phase in ("approval", "confirm-owner", "live-yes", "live-dry", "permission-refused"):
         text = f"{tasks} on {branch} {wait} before it can go on"
     else:
@@ -1155,7 +1166,7 @@ def next_for(state: dict) -> dict:
         # No Next line carries the reason any more (1.157.0): say it as Waiting,
         # in plain words that name who or what and why (1.164.0).
         waiting = _waiting_line(phase, state, because)
-    if phase == "tick" and state.get("verify_waits"):
+    if phase in ("tick", "next-task") and state.get("verify_waits"):
         # 1.212.0: the tasks that can tick are Run next; a merged task whose
         # verify checks are open is only in Waiting, naming what it waits on.
         extra = f"Waiting: {verify_wait_sentence(state)}."
@@ -1734,6 +1745,25 @@ def state_from_files(root: Path, branch: str, waiting: str | None = None, who: s
                 state["tasks"] = left
             else:
                 state["phase"] = "wait-verify"
+    if state["phase"] == "next-task" and state["tasks"]:
+        # 1.221.0: the lead calls a task done only when tasks.md ticks it. A
+        # merged task still tick-pending (a deploy-time check not run yet)
+        # is named as waiting; one the tick would take sends the walk back
+        # to the tick.
+        def _ticked(task) -> bool:
+            return bool((titles.get(_task_token(normalize_task(task)["id"])) or {}).get("done"))
+
+        pending = [task for task in state["tasks"] if not _ticked(task)]
+        if pending:
+            holds = tick_holds(root, pending)
+            tickable = [task for task in pending if _task_token(normalize_task(task)["id"]) not in holds]
+            if tickable:
+                state["phase"] = "tick"
+                state["tasks"] = tickable
+            else:
+                state["tasks"] = [task for task in state["tasks"] if _ticked(task)]
+            if holds:
+                state["verify_waits"] = [dict(found, task=token) for token, found in holds.items()]
     if waiting:
         state["waiting"] = waiting
     if not who and state["owner"] == "other" and info.get("author"):

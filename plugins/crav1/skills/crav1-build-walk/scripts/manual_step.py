@@ -677,7 +677,9 @@ def cmd_done(args) -> dict:
     if args.checks == "pass":
         line = f"{task} is done: checks passed" + (", ticked." if verify_note else ", verify recorded and ticked.")
     else:
-        line = f"{task} is done and waits on its check ({state['waiting_check'][task]}); the walk goes on."
+        # 1.221.0: not ticked, so named as waiting, never as done.
+        line = (f"{task} waits on its check ({state['waiting_check'][task]}) and is not ticked yet; "
+                "the walk goes on.")
     if verify_note:
         line += f" Note: {verify_note}."
     go_on = startable_after(root, args.branch, set(state["parked"]) | set(state["waiting_check"]) | {task})

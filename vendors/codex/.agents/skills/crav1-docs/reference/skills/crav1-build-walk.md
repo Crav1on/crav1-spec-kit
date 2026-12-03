@@ -12,6 +12,8 @@ limits: A headless run stops before any step. An unnamed current user is not a s
 flow:
 - on a branch with a walk, every ending names `$crav1-build-walk <slug> <branch>` for the merge step, never `$crav1-merge-pr`, so the walk records the merge and ticks the verified tasks in one step.
 - `next` drops a step skill's `$crav1-merge-pr` line from the open-pr, merge-base, merge-pr and tick steps.
+- the ending lead calls a task done only when `tasks.md` ticks it.
+- A task that is built and merged but still waits on its tick, for example on a deploy-time check not run yet, is named as waiting, with a Waiting line that names the check, for example `T1 is done on feature/some-feature; T2 waits on open verify checks before the tick.`
 - a manual, secret, host-setup or live task pauses the walk with a guided checklist instead of ending it with "do this yourself" (`scripts/manual_step.py`, `references/manual-step.md`).
 - The task carries its own step block in `tasks.md` (setup, pre-check, action, wait, verify, resume), each step a short what-and-why line and its own copy-ready block, a read-only check after it, and an optional **How do I do this?**.
 - The ending takes the stop from the live run state, never says `Merge PR <n>` after that pull request merged, cuts task text at 120 characters, lists each task once, and offers to commit its own files on one yes (`build_walk.py commit-own --vendor codex`).

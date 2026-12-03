@@ -152,6 +152,7 @@ Two branches that share one plan step no longer print the same description; each
 
 - On a branch with a walk, the merge step is always the walk: the ending, the ready check and `/crav1-help status` name `/crav1-build-walk <slug> <branch>`, never `/crav1-merge-pr`, so the walk records the merge and ticks the verified tasks in one step.
 - When someone merges a walk branch with `/crav1-merge-pr` anyway, that skill records the merge in the walk itself, so the next walk run goes straight to the tick, with no separate record step.
+- The ending calls a task done only when it is ticked. A task that is built and merged but still waits on its tick, for example on a deploy-time check that has not run yet, is named as waiting, not done.
 
 ## 1.220.0 changes
 

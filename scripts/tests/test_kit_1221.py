@@ -232,7 +232,8 @@ class WalkEndingsFromLiveState(unittest.TestCase):
         text = out["ending"]
         self.assertIn("with T3", text)
         self.assertNotIn("Stopped: T2", text)
-        self.assertIn("Done, waiting on its check", text)
+        self.assertIn("Waiting on its check, not ticked yet", text)
+        self.assertNotIn("Done,", text)
 
     def test_merged_pull_request_is_not_merged_again(self):
         text = self._ending(pr=71, pr_state="merged", built=[{"task": "T1", "title": "Add the retry policy"}])
@@ -933,6 +934,60 @@ class MergePrRecordsTheWalk(unittest.TestCase):
         self.assertIn("references/walk-merge.md", after)
         self.assertIn("merge-pr-record --specs-repo", rule)
         self.assertIn("no second card", rule)
+
+
+# ---------- follow-up 3: the ending lists only ticked tasks as done ----------
+
+TASK_STATE = SK / "crav1-tasks-ready-to-build/scripts/task_state.py"
+
+
+class OnlyTickedIsDone(unittest.TestCase):
+    WAIT = {"task": "T2", "checks": "deploy health check on contoso-test"}
+
+    def test_lead_names_ticked_as_done_and_pending_as_waiting(self):
+        bw = load(BUILD_WALK, "bw1221_done")
+        state = bw.prepare_state({"phase": "next-task", "branch": "feature/some-feature", "tasks": ["T1"],
+                                  "pr": 71, "slug": "orders-api", "verify_waits": [self.WAIT]})
+        out = bw.next_for(state)
+        lead = bw.lead_for("next-task", state)
+        self.assertEqual(lead, "T1 is done on feature/some-feature; T2 waits on open verify checks before the tick.")
+        self.assertIn("Waiting: the open verify checks for T2 (deploy health check on contoso-test)", out["ending"])
+        only = bw.prepare_state({"phase": "next-task", "branch": "feature/some-feature", "tasks": [],
+                                 "verify_waits": [self.WAIT]})
+        self.assertEqual(bw.lead_for("next-task", only),
+                         "T2 is merged on feature/some-feature and waits on open verify checks before the tick.")
+
+    def test_state_keeps_a_tick_pending_task_out_of_done(self):
+        _repo, spec = slice_repo("# Tasks\n- [x] T1 Add the retry policy (branch: feature/some-feature)\n"
+                                 "- [ ] T2 Deploy the orders API (branch: feature/some-feature)\n")
+        js(BUILD_WALK, "progress", "init", "--root", str(spec), "--branch", "feature/some-feature",
+           "--tasks", "T1,T2", "--yes")
+        js(BUILD_WALK, "progress", "record", "--root", str(spec), "--branch", "feature/some-feature",
+           "--step", "build,verify,commit,open-pr,merge-base,merge-pr,tick", "--result", "done", "--yes")
+        bw = load(BUILD_WALK, "bw1221_state")
+        bw.tick_holds = lambda root, tasks: {"T2": dict(self.WAIT)} if any(
+            bw._task_token(bw.normalize_task(t)["id"]) == "T2" for t in tasks) else {}
+        state = bw.state_from_files(spec, "feature/some-feature")
+        self.assertEqual(state["phase"], "next-task")
+        self.assertEqual([bw._task_token(bw.normalize_task(t)["id"]) for t in state["tasks"]], ["T1"])
+        lead = bw.lead_for(state["phase"], bw.prepare_state(state))
+        self.assertTrue(lead.startswith("T1 is done on feature/some-feature; T2 waits"), lead)
+        self.assertNotIn("T1 and T2 are done", lead)
+        bw.tick_holds = lambda root, tasks: {}
+        back = bw.state_from_files(spec, "feature/some-feature")
+        self.assertEqual(back["phase"], "tick")
+
+    def test_branch_run_and_manual_lines_say_waiting(self):
+        mod = load(BRANCH_RUN, "br1221_wait")
+        text = mod.ending({"slug": "orders-api", "branch": "feature/some-feature", "base": "develop",
+                           "stop": {"kind": "next", "task": "T3"},
+                           "waiting_check": [{"task": "T2", "label": "Store the key (T2)", "check": "after the deploy"}]})["ending"]
+        self.assertIn("- Waiting on its check, not ticked yet: Store the key (T2) (after the deploy)", text)
+        self.assertNotIn("Done,", text)
+        source = MANUAL.read_text(encoding="utf-8")
+        self.assertNotIn("is done and waits on its check", source)
+        ts = TASK_STATE.read_text(encoding="utf-8")
+        self.assertIn("is merged and waits on its tick", ts)
 
 
 class Release(unittest.TestCase):
