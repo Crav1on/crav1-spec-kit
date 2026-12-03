@@ -49,4 +49,4 @@ With a spec folder, a plan or code miss gets one read-only look at `tasks.md` fi
 - **Root cause first.** When the cause is only inferred, `/crav1-fix-bug` runs a read-only investigation before anything else: host and CLI reads, file checks, run history, and the pipeline trigger against the changed paths. The verdict step of `scripts/root_cause.py` prints what each read confirms or rules out. Only a confirmed cause gets fix options, a recommendation and a lane's Run next. An unconfirmed or ruled-out cause says so, names the missing evidence, proposes no fix, and ends with a `Waiting:` line instead of a hand-off to a fix skill.
 - **Run history.** A run list is never read from its first row. `scripts/pipeline_run.py history` in `crav1-merge-pr` filters by the commit and/or the queue time around the event, sorts by queue time and lists every match, for Azure Pipelines and GitHub Actions lists alike.
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.218.0/docs/from-fix-bug.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.219.0/docs/from-fix-bug.md

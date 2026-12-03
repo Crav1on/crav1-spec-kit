@@ -824,5 +824,33 @@ class D7AlwaysOnRule(unittest.TestCase):
         self.assertIn(".grok/rules/crav1.md", (DOCS / "install.md").read_text(encoding="utf-8"))
 
 
+class Release(unittest.TestCase):
+    def test_version_stamped(self):
+        plugin = json.loads((ROOT / "plugins/crav1/.cursor-plugin/plugin.json").read_text(encoding="utf-8"))
+        self.assertGreaterEqual(tuple(int(n) for n in plugin["version"].split(".")), (1, 219, 0))
+        changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+        self.assertIn("\n## 1.219.0 (2026-12-03)\n", changelog)
+        section = changelog.split("\n## 1.219.0 (2026-12-03)\n", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("test_kit_1219.py", section)
+        for needle in ("Add these N lines to the spec?", "Skip it, with a reason", "never the first row",
+                       "AGENTS.md", "fix/..."):
+            self.assertIn(needle, section)
+        self.assertNotIn("rebase", section.lower())
+
+    def test_worktrees_ignored_and_not_tracked(self):
+        ignore = (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
+        self.assertIn(".claude/worktrees/", ignore)
+        tracked = subprocess.run(["git", "-C", str(ROOT), "ls-files", ".claude/worktrees"], capture_output=True,
+                                 text=True, check=False).stdout.strip()
+        self.assertEqual(tracked, "")
+
+    def test_no_rebase_in_new_text(self):
+        new = [DOCS / "reference/write-at-source.md", DOCS / "reference/gate-skip.md",
+               SK / "crav1-fix-bug/references/root-cause.md", SPEC_LINES, GATE, ROOT_CAUSE]
+        for path in new:
+            text = path.read_text(encoding="utf-8").lower()
+            self.assertNotIn("rebase", text, path)
+
+
 if __name__ == "__main__":
     unittest.main()

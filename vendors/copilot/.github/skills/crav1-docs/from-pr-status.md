@@ -107,4 +107,4 @@ When your drafted reply and a status change are for the same thread, `/crav1-pr-
 - A review thread with no Point yet gets one card in the closing prompt, **Add these N review threads to the PR record?** On yes the kit writes them as `open` Points in this run, so the sweep is not the first place they appear. With no new thread, nothing is asked.
 - Points marked `to spec` get a card too, **Add these N points to the spec?** (**Yes, write them**, **Change something**, **Not now**). On yes the kit writes each one as a `**New:**` quote under the heading it belongs to and tags the Point `in spec <slug> <date>`. `to decision` points still go through `/crav1-add-to-spec pr<n> candidates`. The steps are in [Write at the source](reference/write-at-source.md).
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.218.0/docs/from-pr-status.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.219.0/docs/from-pr-status.md

@@ -2,6 +2,22 @@
 
 Notable changes to **CRAV1 Spec Kit** (`crav1`). Version matches `plugins/crav1/.cursor-plugin/plugin.json`.
 
+## 1.219.0 (2026-12-03)
+
+The kit writes to the spec where the work happens, not later in a sweep. Every stop for an approval can be implied or skipped, always with a recorded reason. A bug's cause is confirmed before any fix is offered. Plus small script fixes. This is part 1 of 2; part 2 (1.220.0) covers where writes land, single-choice cards, questions aimed at the user, and the pull request follow-up path.
+
+- **Spec lines where the work happens.** After a work commit (`$crav1-finalize-commit`) and after a merge (`$crav1-merge-pr`), one card asks **Add these N lines to the spec?** (**Yes, write them**, **Change something**, **Not now**). `scripts/spec_lines.py` in `crav1-add-to-spec` collects the lines from what the work touched: In the code paths the spec does not name yet, the `Synced at` stamp, the Match `Branch:` line and one Trace line. The kit only words them and writes them on yes. When there are none, nothing is asked. The build walk's commit and merge steps get the same card. See `crav1-docs/reference/write-at-source.md`.
+- **Match line for any work branch.** `$crav1-open-pr` adds `- Branch: <head> (PR <n>)` for any work branch of the slice, `fix/...` included, not only `feat/` and `spec/` (`scripts/pr_common.py match-line`).
+- **Review threads as Points, in the same run.** `$crav1-merge-pr` and `$crav1-pr-status` offer a review thread that has no Point yet on one card, **Add these N review threads to the PR record?**, so the sweep is not the first place it appears.
+- **To spec points get a card.** `$crav1-pr-status` offers the points marked `to spec` with **Add these N points to the spec?** instead of only naming `$crav1-add-to-spec`. On yes the kit writes them and tags each Point `in spec <slug> <date>`.
+- **Approval gates: implied, wait, or skip with a reason.** One helper (`scripts/gate_skip.py` in `crav1-record-approval`) and one page (`crav1-docs/reference/gate-skip.md`) for every stop for an approval: the merge (including a spec Constraint that names an approver), verify, the ready check and the build walk. A test-only, docs-only or chore-only change is an implied approval, said as `Approval implied: test-only change (T69)`. Any other change gets one card: **Wait for the approval** or **Skip it, with a reason**. The typed reason is recorded in the spec Trace and on the merge line (`Ready: merged | 88c478c; Approval skipped: …`). There is never a silent skip, and a recorded skip releases the hold on its tasks. An empty reviewer list is not a pass when a spec Constraint names an approver, and the run says so plainly.
+- **Root cause first.** When `$crav1-fix-bug` only infers a cause, it runs a read-only investigation first: host and command-line reads, file checks, run history, and the pipeline trigger against the changed paths. `scripts/root_cause.py` reports what the evidence confirms and rules out. Only a confirmed cause gets fix options and a recommendation. An unconfirmed cause names the missing evidence, proposes no fix, and never hands off to a fix skill.
+- **Run history is never the first row.** `scripts/pipeline_run.py history` in `crav1-merge-pr` filters a run list by the commit and/or the queue time around the event, sorts it by queue time and lists every match, for Azure Pipelines and GitHub Actions. Verify, fix-bug and the Promotion `pipeline-runs` check use it; the `--top 1` read is gone.
+- **Small script fixes.** Tighten-plan refreshes the walk's tasks fingerprint when it finishes (`walk_progress.py tasks-stamp --vendor codex`): ticks and live-yes notes leave it, a real task change moves it. The pull request body lists only the risks that name a task on its branch, plus the walk's before-merge notes; the other risks are said in the chat. `pr_common.py fit` never treats a Risks line as a task line. `pr_common.py checks` reads Azure DevOps text safely when it comes as cp1252 (an ellipsis crashed it). A task line with two spaces after the checkbox is a task line. A hold on a task that does not exist is refused with a plain message.
+- **Always-on rule for the terminal app.** `$crav1-update-kit` also writes the kit's always-on rule into one marked block of the project's `AGENTS.md` (or `.grok/rules/crav1.md` when the project has a `.grok/` folder), so the terminal app and the editor both load it. `crav1.mdc` stays for the editor. Text outside the block is never changed.
+
+Tests: `scripts/tests/test_kit_1219.py`.
+
 ## 1.218.0 (2026-12-03)
 
 Fixes from a review of a real session on 1.217.0, and one clear path for a gap or bug found in the middle of other work.
@@ -188,17 +204,5 @@ Codex installs into a consumer project. Copilot stays generated and is not insta
 - **Plan.** Counts come first, then at most 10 sample paths, and every clash. A second apply that finds the same files changes nothing. A normal update of Cursor and Claude Code does not write Codex when Codex is not listed.
 
 Docs and tests: install, update-kit walkthrough, glossary, data layout, and `scripts/tests/test_kit_1204.py`.
-
-## 1.203.0 (2026-11-24)
-
-The installed docs bundle is a compact edition for the kit's skills. The human pages stay in `docs/`.
-
-- **Compact `crav1-docs`.** `scripts/gen-compact-docs.py` writes the bundle from the same sources as the human pages: `skills.yaml` for each skill page, the skills list, and guild routing; `marks.yaml` for the mark lines; the human Markdown for walkthroughs and concepts. Version-led history stamps (`1.123.0:`) are dropped. Commands, choices, writes, thresholds, and card steps stay. Each compact page ends with a `human:` link to the matching page at the installed tag.
-- **Unchanged rule files.** These nine are copied byte for byte: `running-scripts.md`, `run-ending.md`, `question-cards.md`, `open-skill-file.md`, `pr-common.md`, `workflow.md`, `standing-rules.md`, `workflow.yaml`, and `index.yaml`.
-- **Left out of the bundle.** `skills.yaml` and `marks.yaml` (generator sources), and `proposals/`, `specs/`, `system/`, and `notes/` (no skill reads them from the bundle). Paths a skill cites stay.
-- **`llms.txt`.** A repo-root index of the human `docs/` pages for tools outside the kit, generated with the bundle. It is not inside `crav1-docs`.
-- **Plan shift.** The Codex install step in `docs/proposals/multi-vendor.md` moves from 1.203.0 to 1.204.0. Copilot moves to 1.205.0 and the bootstrap install to 1.206.0.
-
-Docs and tests: install, help walkthrough, glossary, data layout, and `scripts/tests/test_compact_docs_1203.py`.
 
 The newest 15 releases are above. The full changelog is https://github.com/Crav1on/crav1-spec-kit/blob/main/CHANGELOG.md.

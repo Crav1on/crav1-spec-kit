@@ -73,10 +73,11 @@ DROP_FILES = ("reference/skills.yaml", "reference/marks.yaml")
 # rules, the --get and Git Bash lines in running-scripts.md, and one short
 # 1.218.0 section per changed walkthrough measure 257,172, so the gate moves
 # to 258k.
-# 1.219.0: 266k. The write-at-source and gate-skip pages, the root-cause
-# step and run-history rule for fix-bug, and one short 1.219.0 section per
-# changed walkthrough move the bundle past 258k, so the gate moves to 266k.
-TOKEN_BUDGET = 266_000
+# 1.219.0: 264k. The write-at-source and gate-skip pages, the root-cause
+# step and run-history rule for fix-bug, the always-on rule in install.md,
+# and one short 1.219.0 section per changed walkthrough measure 263,728, so
+# the gate moves to 264k.
+TOKEN_BUDGET = 264_000
 TOKEN_RATIO = 0.60
 
 TOKEN = re.compile(r"\w+|[^\w\s]", re.UNICODE)
