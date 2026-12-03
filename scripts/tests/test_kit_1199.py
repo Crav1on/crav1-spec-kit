@@ -374,4 +374,4 @@ class OtherBranchPrNumber(unittest.TestCase):
 
     def test_unknown_keeps_wording(self):
         text = self.ending(self.folder())
-        self.assertIn("Waiting: the pull request to merge, then T28, T37 and T39 are ticked.", text)
+        self.assertIn("Waiting: feat/orders-keys (no pull request yet) to merge, then T28, T37 and T39 are ticked.", text)

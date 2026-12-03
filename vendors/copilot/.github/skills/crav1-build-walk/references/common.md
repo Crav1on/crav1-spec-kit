@@ -51,7 +51,7 @@ Another branch whose tasks can start is its own Run next block, laid out as `cra
 A step that writes, pushes, opens, or merges shows the action in one sentence, then one card that names the action and its target:
 
 Card: Commit these 3 files on feat/orders-cicd?
-- **Commit them (Recommended)** (`yes`): commit the files shown, then the walk opens the commit step. Why: the step is done and checked.
+- **Commit them (Recommended)** (`yes`): commit the files shown locally on feat/orders-cicd (not pushed, only you see it), then the walk opens the commit step. Why: the step is done and checked.
 - **Stop here** (`stop`): write nothing and pause the walk at this step.
 
 Show each option by its plain label only (1.198.0). The word in backticks (`yes`, `stop`, `fast-forward`, `dependency-skip`) is the answer's id, never a `yes:` or `stop:` prefix on the label. A script card's `result` is plain text under the card, such as `On yes: fast-forwards your local develop. Nothing is pushed.`

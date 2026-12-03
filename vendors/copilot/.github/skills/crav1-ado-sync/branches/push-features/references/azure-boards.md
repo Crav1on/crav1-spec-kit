@@ -152,7 +152,7 @@ az devops invoke --area wit --resource updates --route-parameters project=<proje
 
 A not-found id is missing. Do not search by title.
 
-Post a comment only after the user says yes:
+Post a comment only after the user says yes. First show the exact comment text in a fenced block and say where it lands: `Posts a comment on Azure Boards work item <id> (the team sees it).` A typed change is applied and the text shown again; only a yes after the latest text posts it (`crav1-docs/reference/write-destinations.md`, 1.220.0):
 
 ```text
 az devops invoke --area wit --resource comments --route-parameters project=<project> workItemId=<id> --organization <org-url> --detect false --http-method POST --api-version 7.1-preview --in-file <body.json> -o json

@@ -667,6 +667,33 @@ def bare_code(text) -> bool:
     return bool(_BARE_CODE.fullmatch(head))
 
 
+# A card that writes or posts names where it lands (1.220.0, docs/reference/write-destinations.md).
+WRITE_VERB = re.compile(
+    r"(?i)\b(?:write|writes|written|post|posts|posted|comment on|commit|commits|push|pushes|publish|"
+    r"send|sends|save|saves|update the description|record|records)\b"
+)
+DESTINATION = re.compile(
+    r"(?i)\.(?:md|ya?ml|json|txt|ps1|sh|py)\b|\bpull request\b|\bPR \d|\bwork items?\b|\bAzure Boards\b|"
+    r"\borigin\b|\bspecs repo\b|\bcode repo\b|\bthe team\b|\bonly you\b|\blocally\b|\bhere only\b|"
+    r"\bnothing is written\b|\bwrites nothing\b|\bchange nothing\b|\bin the spec\b|\bthe plan\b|\bthe spec\b|"
+    r"\bon the branch\b|\bto the branch\b|\bfile\b|\bfolder\b|`[^`\n]*/[^`\n]*`|\bclaims\b|\bbuild map\b"
+)
+
+
+def destination_hits(question, options):
+    """A write or post card names the destination on its first option (1.220.0)."""
+    if not options:
+        return []
+    label, text = options[0]
+    first = f"{label} {text}"
+    # The card is a write or post card when its question or its first label says so.
+    if not WRITE_VERB.search(f"{question} {label}"):
+        return []
+    if DESTINATION.search(first) or DESTINATION.search(question):
+        return []
+    return [f"option `{label}` writes or posts but does not say where it lands and who sees it (1.220.0)"]
+
+
 def card_hits(question, options):
     """Problems with one card: its question and its (label, description) options."""
     hits = []
@@ -681,6 +708,11 @@ def card_hits(question, options):
         hits.append("two questions on one card; ask one question per card (1.190.0)")
     if not options:
         hits.append("the card has no options")
+    elif len(options) == 1:
+        # 1.220.0: a confirm card always has a second way out, such as
+        # `Change something` or `Not now`; one option is never a reason to go ahead.
+        hits.append("the card has one option; every confirm card has at least two, e.g. `Not now` (1.220.0)")
+    hits.extend(destination_hits(question, options))
     for index, (label, text) in enumerate(options):
         if bare_code(label):
             hits.append(f"option `{label}` is only a code; name the item and keep the code in parentheses")

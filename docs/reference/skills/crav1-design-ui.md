@@ -8,6 +8,8 @@
 
 Design a slice's user-facing screens after the spec is accepted and before the plan, with one sign-off item per screen.
 
+1.220.0: the closing yes card has at least two options and names the files it writes.
+
 Skips a slice that clearly has no UI; when unclear it asks once (design, or `UI: none (<reason>)`). `ui/design.md` holds the look, layout per screen and the tokens (one `yaml` block: colours, typography, spacing, radius). `ui/experience.md` holds each `### <name> (S<n>)` with at least the empty, loading, error and full-of-data states, its interactions, and yes/no checks `(S1-C1)`. The Markdown wins over any picture.
 
 One visual, always: an HTML mock under `ui/mock/` (zoom, docking, motion, a clickable flow; never shipped, not a plan input), PlantUML Salt (static layout), or Mermaid (flows and states); text art only when none renders.

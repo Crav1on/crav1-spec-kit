@@ -235,7 +235,8 @@ class TickPending(unittest.TestCase):
         self.assertIn("- [ ] T3:", text)
         self.assertIn("- [ ] T4:", text)
         code, out, err = run(TICK, ["--root", str(root), "T3", "--yes"])
-        self.assertEqual(code, 2, err + out)
+        # 1.220.0 (F8): not-tick-only is a clean answer (the worker path), exit 0.
+        self.assertEqual(code, 0, err + out)
         refused = json.loads(out)
         self.assertEqual(refused["code"], "not-tick-only")
         self.assertFalse(refused["worker"])

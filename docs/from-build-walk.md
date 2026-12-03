@@ -137,6 +137,14 @@ Two branches that share one plan step no longer print the same description; each
 - A gap found mid-walk goes through the [gap and fix path](reference/gap-path.md): is it real, then **Add as work?**; on yes the kit writes the task rows.
 - A `(live yes: …)` note no longer reopens the plan, and commits mention the work item from the task's Feature, asking at most once a run.
 
+## 1.220.0 changes
+
+- `next` offers the merge only when every task on the branch is built and a pull request exists; otherwise it builds the next task or opens the pull request.
+- A whole-branch run whose push is rejected because of other slices' commits merges origin in (never a rebase) and pushes again; it stops only for changes to this slice.
+- The walk shows the exact pull request title and body before it opens one, as `/crav1-open-pr` does, and asks one card.
+- Waiting lines name the task's own pull request, or its branch with `(no pull request yet)`, never one already recorded as merged. A claim that is verified and only waits for its merge gets one short line, not the over-3-days warning. Held entries show the task id and a short title, and lists of several tasks take plural verbs.
+- `code-behind --branch` compares the named work branch, and `--get <field>` works on `branch_run.py`, `repo_sync.py` and `pr_common.py`.
+
 ## 1.219.0 changes
 
 - The commit step and the merge step hand off to add-to-spec in the same run: one card, **Add these N lines to the spec?**, and the kit writes the lines on yes. Nothing is asked when there are none. See [Write at the source](reference/write-at-source.md).

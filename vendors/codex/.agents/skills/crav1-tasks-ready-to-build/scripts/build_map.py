@@ -566,7 +566,9 @@ def dependency_open_prs(tasks, walks=None, host_merged=None):
         if _pr_merged_line(rest) or not task.get("done"):
             continue
         pr = None
-        numbers = task_pr_numbers(rest)
+        # 1.220.0: only the task's own `(PR n)` note, never a number in prose
+        # such as `after PR 73 is deployed`.
+        numbers = task_pr_notes(rest)
         if numbers:
             pr = numbers[-1]
         for walk in (walks or {}).values():
@@ -869,6 +871,21 @@ def task_pr_numbers(rest):
     numbers = []
     for match in TASK_PR.finditer(rest or ""):
         number = int(match.group(1) or match.group(2))
+        if number not in numbers:
+            numbers.append(number)
+    return numbers
+
+
+# The kit's own pull-request note on a task line: `(PR 71)`, `(PR 71, merged)`,
+# `(PR #71)`. A number in prose is not a note (1.220.0).
+TASK_PR_NOTE = re.compile(r"\(PR\s*#?(\d+)\s*(?:\)|,)", re.I)
+
+
+def task_pr_notes(rest):
+    """Pull request numbers in the task line's `(PR n)` notes only (1.220.0)."""
+    numbers = []
+    for match in TASK_PR_NOTE.finditer(rest or ""):
+        number = int(match.group(1))
         if number not in numbers:
             numbers.append(number)
     return numbers
@@ -2653,6 +2670,35 @@ def _full_label(task):
 
 
 HELD_MAX = 120
+HELD_TITLE_MAX = 80
+
+
+def short_title(text, limit=HELD_TITLE_MAX):
+    """The first clause of a task name, at most about `limit` characters (1.220.0).
+
+    Marks in parentheses (system checks, branches, PR notes) are dropped, the
+    text stops at the first `;`, ` — `, ` - `, `: ` or sentence end, and a
+    longer clause is cut at a word boundary. The full text stays in tasks.md.
+    """
+    name = re.sub(r"\s*\([^()]*\)", "", str(text or ""))
+    name = re.sub(r"\s+", " ", name).strip()
+    clause = re.split(r";|\s[—–]\s|\s-\s|:\s|\.\s", name, maxsplit=1)[0].strip(" ,;.:")
+    if len(clause) > limit:
+        cut = clause[:limit].rsplit(" ", 1)[0].rstrip(" ,;.:")
+        # Never end on a small joining word such as `and` or `the`.
+        while re.search(r"\s(?:and|or|with|the|a|an|of|in|to|for|on|by|at|from)$", cut, re.I):
+            cut = cut.rsplit(" ", 1)[0].rstrip(" ,;.:")
+        clause = cut or clause[:limit]
+    return clause or "work"
+
+
+def _held_label(task):
+    """`Short title (T5)` for a held or waiting entry (1.220.0)."""
+    code = f"T{task['id']}"
+    full = task.get("full") or task.get("short") or ""
+    if full.startswith(code + " "):
+        full = full[len(code):]
+    return f"{short_title(full)} ({code})"
 
 
 def report_by_branch(built, rows, slug=None):
@@ -2718,7 +2764,8 @@ def report_by_branch(built, rows, slug=None):
         # One task per line under its branch heading (1.164.0).
         rows = [f"- `{group['branch']['name']}` ({_where(group['branch'])}):"]
         for task, row in group["items"]:
-            label = _full_label(task)
+            # 1.220.0: id and a short title; the full text stays in tasks.md.
+            label = _held_label(task)
             phrase = re.sub(r"([.!?])[.;]+", r"\1", held_phrase(row))
             # 1.198.0: a repeated question is shown once; later tasks point back.
             key = re.sub(r"\W+", " ", phrase.lower()).strip()

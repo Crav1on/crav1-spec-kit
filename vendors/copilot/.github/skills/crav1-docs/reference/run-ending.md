@@ -185,6 +185,16 @@ The command is in a code span (1.199.0). A PR skill whose only change is its own
 
 Do not put the commit command in `Next` or `Waiting`.
 
+## Written (1.220.0)
+
+A run that wrote or posted anything ends with one `Written:` line that lists every place, what landed there and who sees it, after `Uncommitted`. The wording is [write destinations](write-destinations.md); the shared helper prints it (`run_ending.py` `compose(..., written=[...])`, or `crav1-finalize-commit` `scripts/destinations.py written`).
+
+```text
+Written: `docs/specs/orders-api/tasks.md` (specs repo, only you until you push); a comment on pull request 71 (the team sees it).
+```
+
+A run that wrote nothing says `Written: nothing; shown here only.` A local commit says `not pushed`; a push says `origin`.
+
 ## Which step stays Next
 
 Rules that already pick a first step keep that choice, and use this shape.
@@ -242,7 +252,7 @@ Wrote the note and Synced at for orders-api feat/orders-retry.
 
 ## Order
 
-After the skill's own recap, print Run next (or, in a skill not moved yet, its one `Next:` line), then any `Waiting` lines, then `Uncommitted` when it applies. Nothing else is a next-step list. When a script prints the ending, the section above sets the order instead: the script's lines first, then at most a short summary.
+After the skill's own recap, print Run next (or, in a skill not moved yet, its one `Next:` line), then any `Waiting` lines, then `Uncommitted` when it applies, then `Written` (1.220.0). Nothing else is a next-step list. When a script prints the ending, the section above sets the order instead: the script's lines first, then at most a short summary.
 
 The tighten-and-plan ready check is the exception (1.150.0). Print `Run next:` first, then each held line, then any `Loop` and `Waiting` lines, then at most the one-line `/crav1-build-tasks` alternative, then `Uncommitted` when it applies. No `Next:` line follows the Waiting lines (1.153.0). `Run next:` is not a second step. It is the same build-walk command, short enough to start in a new session.
 

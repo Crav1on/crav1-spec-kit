@@ -159,4 +159,4 @@ At the walk start, each signed-off screen with a material change since its yes g
 
 When `$crav1-tighten-plan` finishes and it changed `tasks.md`, it refreshes the walk's tasks fingerprint (`walk_progress.py tasks-stamp --root <spec-folder> --yes --vendor codex`), so the walk does not reopen the review step for its own edit. Ticks and `(live yes: …)` notes never move the fingerprint; a real task change does. Task lines with two spaces after the checkbox (`- [ ] T4`) are read as task lines everywhere.
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.219.0/docs/from-tighten-and-plan.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.220.0/docs/from-tighten-and-plan.md

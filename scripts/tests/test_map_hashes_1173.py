@@ -141,7 +141,9 @@ class FullHeldNames(unittest.TestCase):
         rows = [{"task": "T5", "bucket": "waiting", "reason": "waits on the open question"}]
         report = bm.report_by_branch(built, rows)
         held = "\n".join(report["held_lines"])
-        self.assertIn("T5 " + long_name, held)
+        # 1.220.0: held entries show the id and a short title (first clause,
+        # about 80 characters); the full text stays in tasks.md.
+        self.assertIn("READMEs describe the receipts table, malformed partner payloads and the retry (T5)", held)
         self.assertNotIn("...", held)
 
 

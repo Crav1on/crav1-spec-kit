@@ -32,6 +32,10 @@ Where a word is a folder or a file, [Data layout](data-layout.md) has the detail
 
 **Branch (of a skill).** One path inside a merged skill, kept in `branches/<id>/BRANCH.md` next to its `SKILL.md`. It holds the old skill's rules unchanged. The opening question picks the branch.
 
+**Write destination.** Where a write or post lands and who sees it: chat only, a file in the specs or code repo (only you until you push), a local commit (not pushed), origin, a pull request, or a work item (the team sees it). Every write or post line and card names it, and the run ending's `Written:` line lists them. See [Write destinations](../reference/write-destinations.md).
+
+**Asked of you.** A question in a source that is addressed to you. `/crav1-add-to-spec` lists them in its ending and offers to draft a reply from the specs and notes, shown only and never sent.
+
 **Opening question.** The question a merged skill asks first, with options, to pick a branch. Skipped when the message already answers it or carries a choice word.
 
 **Recommended option.** In any question with options, the option the kit recommends is listed first and its label ends with ` (Recommended)`, such as `Keep (Recommended)`. The question text does not repeat it as `Recommendation: X`. A question with no recommendation has no label.
@@ -270,4 +274,4 @@ Where a word is a folder or a file, [Data layout](data-layout.md) has the detail
 
 **Approval gate, implied approval.** Any place the kit stops your work for someone's yes: the merge, verify, the ready check and the build walk. A test-only, docs-only or chore-only change is an implied approval. Any other change gets one card: **Wait for the approval** or **Skip it, with a reason**. The reason is recorded in the spec Trace and on the merge line; there is never a silent skip. See [gate-skip.md](../reference/gate-skip.md).
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.219.0/docs/concepts/glossary.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.220.0/docs/concepts/glossary.md

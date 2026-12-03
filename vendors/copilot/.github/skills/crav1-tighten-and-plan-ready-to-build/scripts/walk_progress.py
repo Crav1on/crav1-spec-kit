@@ -3751,7 +3751,15 @@ def apply_claims(root: Path | None, rows: list[dict], user: str | None = None, b
     apply_built_tasks(root, rows)
     cm = claims_mod()
     ticked = cm.ticked_ids(root) if hasattr(cm, "ticked_ids") else set()
-    warnings = cm.age_warnings(claims, loaded.get("max_age_days") or 3, ticked)
+    # 1.220.0: a claim that is verified and only waits for its merge is not stuck.
+    try:
+        waiting_merge = verified_on_branch(root) | set(progress_merge_waits(root))
+    except Exception:  # noqa: BLE001 - the warning stays as before
+        waiting_merge = set()
+    try:
+        warnings = cm.age_warnings(claims, loaded.get("max_age_days") or 3, ticked, waiting_merge)
+    except TypeError:
+        warnings = cm.age_warnings(claims, loaded.get("max_age_days") or 3, ticked)
     return {"claims": claims, "warnings": warnings, "ids": claims_mod().claimed_ids(claims)}
 
 
@@ -4139,7 +4147,8 @@ def fill_merge_prs(root: Path | None, rows: list[dict], opened: dict | None = No
             row["reason"] = reason.replace("waits for its pull request to merge", f"waits for PR {pr} to merge")
 
 
-_PR_NOTE = re.compile(r"\(PR\s+#?(\d+)\b", re.I)
+# 1.220.0: the `(PR n)` note only, not `(PR 73 is deployed first)` prose.
+_PR_NOTE = re.compile(r"\(PR\s+#?(\d+)\s*(?:\)|,)", re.I)
 
 
 def branch_pr_numbers(root: Path | None) -> dict:
@@ -5236,7 +5245,7 @@ def _dep_pr_numbers(root: Path | None) -> list[int]:
     for task in mod.parse_tasks((Path(root) / "tasks.md").read_text(encoding="utf-8")):
         if not task.get("done") or mod._pr_merged_line(task.get("rest") or ""):
             continue
-        for number in mod.task_pr_numbers(task.get("rest") or ""):
+        for number in mod.task_pr_notes(task.get("rest") or ""):
             if number not in numbers:
                 numbers.append(number)
     return numbers
@@ -5593,20 +5602,259 @@ def apply_verified_on_branch(root: Path | None, rows: list[dict]) -> None:
         row["reason"] = on_branch_phrase(info.get("branch") or "its branch", info.get("pr"), who)
 
 
-def merge_wait_lines(rows: list[dict]) -> list[str]:
-    """Plain Waiting lines for tasks that wait on a merge (1.171.0)."""
-    by_pr: dict = {}
+def merge_wait_lines(rows: list[dict], merged=()) -> list[str]:
+    """Plain Waiting lines for tasks that wait on a merge (1.171.0).
+
+    1.220.0: the line names the task's own open pull request, or its own
+    branch with `(no pull request yet)`. A pull request recorded as merged
+    (`merged`) is never named as a wait; that wait is satisfied.
+    """
+    done = set()
+    for number in merged or ():
+        try:
+            done.add(int(number))
+        except (TypeError, ValueError):
+            continue
+    groups: dict = {}
     for row in rows:
         info = row.get("merge_wait")
         if not info or not row.get("task"):
             continue
-        by_pr.setdefault(info.get("pr"), []).append(row["task"])
+        pr = info.get("pr")
+        try:
+            pr = int(pr) if pr else None
+        except (TypeError, ValueError):
+            pr = None
+        if pr in done:
+            continue
+        branch = str(info.get("branch") or "").strip() or None
+        key = ("pr", pr) if pr else ("branch", branch)
+        groups.setdefault(key, []).append(row["task"])
     lines = []
-    for pr, tasks in by_pr.items():
-        named = f"PR {pr}" if pr else "the pull request"
+    for (kind, value), tasks in groups.items():
+        if kind == "pr":
+            named = f"PR {value}"
+        elif value:
+            named = f"{value} (no pull request yet)"
+        else:
+            named = "its branch (no pull request yet)"
         joined = ", ".join(tasks[:-1]) + " and " + tasks[-1] if len(tasks) > 1 else tasks[0]
         lines.append(f"Waiting: {named} to merge, then {joined} {'are' if len(tasks) > 1 else 'is'} ticked.")
     return lines
+
+
+def _branch_key(name) -> str:
+    try:
+        return claims_mod().branch_key(name)
+    except Exception:  # noqa: BLE001 - an older claims module
+        return str(name or "").strip().strip("`").lower()
+
+
+def branch_can_start(rows: list[dict], report: dict | None, branch: str | None, can_start: list) -> list:
+    """The tasks that can start on `branch` (1.220.0).
+
+    A task is on the branch when its tasks.md line names it `(branch: …)`, or
+    the build map groups it there, or your claim puts it there. Branch names
+    compare without `origin/` or `refs/heads/`. A startable task on the branch
+    is never left out because of how the branch was written.
+    """
+    want = _branch_key(branch)
+    if not want:
+        return list(can_start)
+    on_branch: set = set()
+    for group in (report or {}).get("ready_branches") or []:
+        if _branch_key(group.get("branch")) == want:
+            on_branch.update(item.get("id") for item in group.get("tasks") or [])
+            on_branch.update(item.get("id") for item in group.get("open_tasks") or [])
+    for row in rows:
+        task = row.get("task")
+        if not task:
+            continue
+        claim = row.get("claim") if isinstance(row.get("claim"), dict) else {}
+        names = (row.get("task_branch"), row.get("branch"), claim.get("branch"),
+                 (row.get("merge_wait") or {}).get("branch") if isinstance(row.get("merge_wait"), dict) else None)
+        if any(_branch_key(name) == want for name in names if name):
+            on_branch.add(task)
+    return [task for task in can_start if task in on_branch]
+
+
+def recorded_merged_prs(root: Path | None) -> list[int]:
+    """Pull requests tasks.md or spec.md record with the kit merge mark (1.220.0).
+
+    `(PR 73, merged)` or `(PR 73) merged` on a task line or a `Branch:` line.
+    Prose such as `PR 73 is merged into develop` is not the mark. No host call.
+    """
+    if root is None:
+        return []
+    mod = map_mod()
+    out: list[int] = []
+    for name in ("tasks.md", "spec.md"):
+        path = Path(root) / name
+        if not path.is_file():
+            continue
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if not mod._pr_merged_line(line):
+                continue
+            for match in re.finditer(r"\(PR\s+#?(\d+)\s*(?:,\s*merged\b|\)\s*merged\b)", line, re.I):
+                number = int(match.group(1))
+                if number not in out:
+                    out.append(number)
+    return out
+
+
+def branch_lead(rows: list[dict], branch: str, can_start: list) -> str:
+    """The one lead sentence for a walk on `branch` (1.220.0, F7).
+
+    It is about the branch being walked only, never another person's
+    in-progress branch: what can start on it, else that nothing can.
+    """
+    if can_start:
+        return f"On {branch}: {_join(can_start)} can start now."
+    return f"On {branch}: nothing can start now."
+
+
+def _join(ids) -> str:
+    ids = [str(i) for i in ids if i]
+    if len(ids) <= 1:
+        return ids[0] if ids else ""
+    return ", ".join(ids[:-1]) + " and " + ids[-1]
+
+
+def branch_merged(code_repo, branch: str, base: str = "develop") -> bool | None:
+    """True when `branch` is already in `base` (`git merge-base --is-ancestor`, 1.220.0).
+
+    Reads origin/<branch> and origin/<base> first, then the local names.
+    None when the repo or a branch cannot be read. Never fetches.
+    """
+    if not code_repo or not branch or not Path(str(code_repo)).is_dir():
+        return None
+    repo = str(code_repo)
+
+    def ref(name):
+        for cand in (f"origin/{name}", name):
+            proc = subprocess.run(["git", "-C", repo, "rev-parse", "--verify", "-q", cand],
+                                  capture_output=True, text=True, check=False)
+            if proc.returncode == 0:
+                return cand
+        return None
+
+    head, into = ref(branch), ref(base)
+    if not head or not into:
+        return None
+    proc = subprocess.run(["git", "-C", repo, "merge-base", "--is-ancestor", head, into],
+                          capture_output=True, text=True, check=False)
+    if proc.returncode in (0, 1):
+        return proc.returncode == 0
+    return None
+
+
+_WAIT_BRANCH = re.compile(r"\b((?:feature|feat|hotfix|bugfix|fix|spec|chore|bug|release)/[A-Za-z0-9][A-Za-z0-9._/-]*)")
+
+
+def stale_waits(root: Path | None, pr_state: dict | None, code_repo=None, base: str = "develop") -> list[dict]:
+    """Explicit waits in tasks.md that already merged (1.220.0).
+
+    Only the `(after: …)` mark and the `after PR N merges` phrase are waits;
+    a pull request or branch named anywhere else in a task's text is not. A
+    pull request the host or a recorded merge says merged, or a branch
+    `git merge-base --is-ancestor` finds in the base, satisfies the wait.
+    Each entry is {task, pr | branch, card}: the card offers to clear the
+    stale line in tasks.md (`clear-wait ... --yes`). Read-only.
+    """
+    if root is None or not (Path(root) / "tasks.md").is_file():
+        return []
+    merged = set()
+    for number in (pr_state or {}).get("merged") or ():
+        try:
+            merged.add(int(number))
+        except (TypeError, ValueError):
+            continue
+    order = order_mod()
+    out = []
+    for task in map_mod().parse_tasks((Path(root) / "tasks.md").read_text(encoding="utf-8")):
+        if task.get("done"):
+            continue
+        rest = task.get("rest") or ""
+        token = f"T{int(task['id'])}"
+        for number in order.after_pr_numbers(rest):
+            if int(number) in merged:
+                out.append({"task": token, "pr": int(number), "card": clear_wait_card(token, f"pull request {number}")})
+        mark = order.AFTER.search(rest)
+        if mark and code_repo:
+            for name in _WAIT_BRANCH.findall(mark.group(1)):
+                if branch_merged(code_repo, name, base):
+                    out.append({"task": token, "branch": name, "card": clear_wait_card(token, name)})
+    return out
+
+
+def clear_wait_card(task: str, what: str) -> dict:
+    """The yes card that clears a wait already merged (1.220.0): two options, destination named."""
+    return {
+        "question": f"{task} waits for {what}, which is already merged. Clear that wait from tasks.md?",
+        "options": [
+            f"Yes, clear the wait in tasks.md (Recommended) - writes to tasks.md in the specs repo, only you see it until you push",
+            "Not now - nothing is written; the ready check still treats the wait as met",
+        ],
+    }
+
+
+def clear_wait_text(text: str, task: str, pr: int | None = None, branch: str | None = None) -> str:
+    """tasks.md with one merged wait removed from one task line (1.220.0).
+
+    Drops `PR n` (or the branch) from the `(after: …)` mark, the whole mark
+    when nothing is left, and the phrase `after PR n merges`. Other lines and
+    the rest of the task line stay as they are.
+    """
+    num = int(str(task).lstrip("Tt"))
+    lines = text.split("\n")
+    for i, line in enumerate(lines):
+        if not re.match(rf"^\s*[-*]\s*\[[ xX]\]\s*\**\s*T{num}\b", line):
+            continue
+
+        def fix_mark(match):
+            items = [item.strip() for item in match.group(1).split(",")]
+            keep = []
+            for item in items:
+                if pr is not None and re.fullmatch(rf"PR\s*#?{int(pr)}", item, re.I):
+                    continue
+                if branch and item.strip("`") == branch:
+                    continue
+                if item:
+                    keep.append(item)
+            return f"(after: {', '.join(keep)})" if keep else ""
+
+        new = re.sub(r"\(after:\s*([^)]*)\)", fix_mark, line)
+        if pr is not None:
+            new = re.sub(rf",?\s*\bafter\s+PR\s+#?{int(pr)}\s+merges\b", "", new, flags=re.I)
+        new = re.sub(r"[ \t]{2,}", " ", new).rstrip()
+        lines[i] = new
+        break
+    return "\n".join(lines)
+
+
+def clear_wait_cmd(args: argparse.Namespace) -> None:
+    """`clear-wait --root <spec> --task T5 --pr 73 [--yes]` (1.220.0).
+
+    Without --yes it prints the line before and after and writes nothing.
+    """
+    root = Path(args.root)
+    path = root / "tasks.md"
+    if not path.is_file():
+        fail("tasks", f"no tasks.md in {root}")
+    text = path.read_text(encoding="utf-8")
+    new = clear_wait_text(text, args.task, args.pr, args.wait_branch)
+    before = [line for line in text.split("\n") if line not in new.split("\n")]
+    after = [line for line in new.split("\n") if line not in text.split("\n")]
+    if new == text:
+        emit({"ok": True, "changed": False, "line": f"{args.task} has no such wait in tasks.md; nothing is written."})
+        return
+    if not args.yes:
+        emit({"ok": True, "changed": False, "needs_yes": True, "before": before, "after": after,
+              "line": "Shown here only, nothing is written. Writes to tasks.md in the specs repo after your yes."})
+        return
+    path.write_text(new, encoding="utf-8")
+    emit({"ok": True, "changed": True, "before": before, "after": after,
+          "line": f"Cleared the merged wait from {args.task}. Written to tasks.md in the specs repo, not committed or pushed."})
 
 
 def own_claim_line(rows: list[dict]) -> str | None:
@@ -6687,6 +6935,11 @@ def _readiness(args: argparse.Namespace) -> None:
             if number not in pr_state["merged"] and _host_merged(root, number):
                 pr_state["merged"].append(number)
         _note_after_prs(root, pr_state)
+        # 1.220.0: a pull request the slice's own files record as merged
+        # (`(PR 73, merged)`) meets a wait on it, with no host call.
+        for number in recorded_merged_prs(root):
+            if number not in pr_state["merged"]:
+                pr_state["merged"].append(number)
         aliases: list[dict] = []
         rows = build_rows(root, excluded=set(args.new_question or []), aliases=aliases)
         claim_info = apply_claims(root, rows, getattr(args, "user", None), getattr(args, "branch", None))
@@ -6829,7 +7082,7 @@ def _readiness(args: argparse.Namespace) -> None:
         # line repeats a listed PR.
         waiting_bits.append(merge_block)
     else:
-        waiting_bits.extend(line for line in merge_wait_lines(rows)
+        waiting_bits.extend(line for line in merge_wait_lines(rows, pr_state.get("merged") or ())
                             if not any(f"PR {pr} " in line for pr in pr_state.get("closed") or []))
     waiting_bits.extend(pr_state_lines(pr_state))
     if resolve_waiting:
@@ -6946,11 +7199,27 @@ def _readiness(args: argparse.Namespace) -> None:
         own_line = " ".join(kept) or None
     if own_line:
         ending = (ending + "\n\n" if ending else "") + own_line
+    # 1.220.0: a wait that already merged is met; say so once, and the skill
+    # asks each `stale_waits` card before anything is written.
+    stale = stale_waits(root, pr_state, getattr(args, "code_repo", None),
+                        getattr(args, "base", None) or "develop") if root is not None and root.is_dir() else []
+    if stale:
+        bits = [f"{item['task']} waits for {'PR ' + str(item['pr']) if item.get('pr') else item.get('branch')}"
+                for item in stale]
+        verb = "is" if len(stale) == 1 else "are"
+        stale_line = (f"Met: {_join(bits)}, already merged; that wait {verb} no longer a hold. "
+                      "Clearing it from tasks.md waits for your yes.")
+        ending = (ending + "\n\n" if ending else "") + stale_line
+    walked = getattr(args, "branch", None)
     out = {
         "ok": True,
         "ready": ready,
         "result": result,
-        "can_start": can_start,
+        # 1.220.0: with --branch, the tasks that can start on that branch.
+        "can_start": branch_can_start(rows, report, walked, can_start) if walked else can_start,
+        "can_start_all": can_start,
+        "lead": branch_lead(rows, walked, branch_can_start(rows, report, walked, can_start)) if walked else None,
+        "stale_waits": stale,
         "held": held,
         "because": because,
         "hard_hit": hard_line,
@@ -9360,9 +9629,19 @@ def main(argv: list[str] | None = None) -> None:
     d.add_argument("--skip-sync", action="store_true", help="Skip the fetch. Tests and an already-fetched copy.")
     d.add_argument("--user", default=None, help="Claim owner that is you. Default: git config user.name in the specs repo (1.160.0).")
     d.add_argument("--branch", default=None, help="The branch being walked. Your claim counts as yours only on this branch when given (1.160.0).")
+    d.add_argument("--code-repo", default=None, help="The code checkout: an `(after: <branch>)` wait whose branch is already in --base is met (1.220.0).")
+    d.add_argument("--base", default=None, help="The base branch for --code-repo (default develop, 1.220.0).")
     d.add_argument("--covered", action="append", default=[], help="A reopened step whose only change is a fact this walk just recorded and a finding covers: no card, clear it (1.196.0).")
     d.add_argument("--stale-seen", action="store_true", help="This walk saw something stale (code-drift behind, a merge since sync, a stale mark): reopen cards recommend rerun (1.195.0).")
     d.set_defaults(func=readiness)
+
+    cw = sub.add_parser("clear-wait", help="Clear a wait in tasks.md that already merged (1.220.0).")
+    cw.add_argument("--root", required=True, help="Spec folder.")
+    cw.add_argument("--task", required=True, help="T# whose wait to clear.")
+    cw.add_argument("--pr", type=int, default=None, help="The merged pull request the task waits for.")
+    cw.add_argument("--branch", dest="wait_branch", default=None, help="The merged branch the task waits for.")
+    cw.add_argument("--yes", action="store_true", help="Write tasks.md. Only after the card's yes.")
+    cw.set_defaults(func=clear_wait_cmd)
 
     u = sub.add_parser("unlinked")
     u.add_argument("--root", required=True)

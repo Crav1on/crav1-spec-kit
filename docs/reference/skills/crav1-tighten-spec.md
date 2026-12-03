@@ -8,6 +8,8 @@
 
 Walk an existing spec issue-by-issue.
 
+1.220.0: when the spec names a pull request, or a PR note's `used_by` names the slug, `crav1-add-to-spec` `scripts/pr_points.py pending` lists follow-up points not yet in the spec; the run prints one warning and names [`/crav1-add-to-spec`](crav1-add-to-spec.md) pr<n> candidates`. Read-only; no card.
+
 1.207.0: the batch hint names the item, for example `Login page (I1) keep`.
 
 One issue at a time, with explained resolutions (plus get a suggestion) and impact; patch only that issue after the user chooses. When the slice is partial or `## In the code` names paths, reads the committed code on the repo and branch the spec names before wording issues. A spec with no code behind it skips that read. Does not offer finish, add a test, or leave.

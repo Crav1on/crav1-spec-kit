@@ -8,6 +8,8 @@
 
 Bring new information into existing specs; asks what you have: a fact, a dump, a code change, or a meeting.
 
+1.220.0: `scripts/asked_of_you.py detect` finds questions in the source addressed to you; the ending lists them under `Asked of you:` and each gets a two-option card to draft a reply from the specs and notes, with sources, in the source's language, shown only and never sent. When the specs cannot answer, it says what is missing and offers an ask draft. `scripts/ending.py --written` adds the `Written:` line.
+
 1.211.0: when a target slice has `ui/experience.md`, it runs skill `crav1-design-ui` `scripts/ui_screens.py touches --root <spec-folder> --text "<the kept text>"` before the write card and says each line once: the change touches a signed-off screen. It does not edit `ui/` and does not clear a yes; [`/crav1-design-ui`](crav1-design-ui.md) decides whether the change is material.
 
 1.207.0: after an `Answered:` line, and when a stale research point is settled, `scripts/stale_state_lines.py` lists leftover open-state notes and old values. A quote is excluded. On yes each note gains `Superseded <date> by <decision>.`

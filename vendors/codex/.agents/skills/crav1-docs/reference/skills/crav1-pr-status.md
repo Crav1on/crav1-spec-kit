@@ -10,6 +10,9 @@ writes: Writes the PR note's `## PR record` (a Point per point, Order, your Read
 leaves alone: Leaves code, specs, plans, tasks and work items alone. Never posts a reply, votes, approves, merges, or changes a thread without its own yes. Leaves a `Read: sweep` line alone.
 limits: Signed out, the one prompt is the signed-out question and the offers are listed as text for the next run. Headless and bot runs ask nothing and list the offers as text.
 flow:
+- when a point becomes a follow-up and its fix changes code, the same yes also tags it `to spec` (`crav1-add-to-spec` `scripts/pr_points.py follow-up --changes-code`) and the run says so.
+- Run next then names `$crav1-add-to-spec pr<n> candidates` first and `$crav1-ado-sync` second.
+- A reply shows its exact text first and says where it lands; the `Written:` line lists every place the run changed.
 - a review thread with no Point yet gets one card in the closing prompt, **Add these N review threads to the PR record?**, and `to spec` Points get **Add these N points to the spec?** On yes the kit writes them in the same run (`scripts/spec_lines.py` in `crav1-add-to-spec`), and each Point taken into the spec is tagged `in spec <slug> <date>`.
 - `to decision` Points still go through `$crav1-add-to-spec pr<n> candidates`.
 - when threads wait on the author, or the reviewer promised code in a thread, the first Run next names `$crav1-review-pr fix` and does not run it.
@@ -49,4 +52,4 @@ runs by itself: Calls no other skill. Names `$crav1-add-to-spec pr<n> candidates
 you run next: $crav1-merge-pr; $crav1-add-to-spec; $crav1-ado-sync; $crav1-review-pr
 first: `$crav1-pr-status pr<n> Where does this pull request stand, and what do I owe?`
 walkthrough: from-pr-status.md
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.219.0/docs/reference/skills/crav1-pr-status.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.220.0/docs/reference/skills/crav1-pr-status.md

@@ -50,7 +50,12 @@ def _utf8_stdout() -> None:
 _utf8_stdout()
 
 
+_GET: str | None = None  # --get <field> for every subcommand (1.220.0)
+
+
 def emit(payload: dict, status: int = 0) -> int:
+    if _GET:
+        return emit_field(payload, _GET, status)
     _utf8_stdout()
     sys.stdout.write(json.dumps(payload, ensure_ascii=False, indent=2))
     sys.stdout.write("\n")
@@ -469,6 +474,51 @@ def push_repo(repo: Path) -> dict:
     }
 
 
+def push_other_slices(repo: Path, start: Path | None = None, branch: str | None = None) -> dict:
+    """Push; when rejected because origin has other-slice commits, merge and push again (1.220.0, F2).
+
+    The same other-slice path as the start of the walk (1.218.0): origin is
+    merged in (`git merge --no-edit`, never a rebase) and the push is
+    retried once. It stops only when the incoming commits change this slice
+    (`start` is the spec folder), the merge conflicts, or the second push
+    fails. Never --force.
+    """
+    repo = find_repo(Path(repo)) or Path(repo)
+    upstream = upstream_of(repo)
+    first = git(repo, "push") if upstream else git(repo, "push", "-u", "origin", branch or current_branch(repo) or "HEAD")
+    if first.returncode == 0:
+        return {"ok": True, "pushed": True, "merged": False}
+    upstream = upstream or upstream_of(repo)
+    fetched, error = fetch_repo(repo)
+    if not fetched or not upstream:
+        return {"ok": False, "pushed": False, "stop": True, "kind": "sync",
+                "line": "The push was rejected and origin could not be read. Merge origin in (never rebase), then rerun the walk.",
+                "detail": error or (first.stderr or first.stdout or "").strip()}
+    came = incoming(repo, upstream) or {"paths": [], "subjects": []}
+    prefix = slice_prefix(repo, start) if start is not None else None
+    touching = [path for path in came["paths"] if prefix and path.startswith(prefix)]
+    if touching:
+        return {"ok": False, "pushed": False, "stop": True, "kind": "sync", "touches_slice": touching,
+                "line": (f"The push was rejected: origin has changes to this slice ({prefix.rstrip('/')}). "
+                         "Merge origin in (never rebase) and check them, then rerun the walk.")}
+    merged = git(repo, "merge", "--no-edit", upstream)
+    if merged.returncode != 0:
+        if (repo / ".git" / "MERGE_HEAD").exists():
+            git(repo, "merge", "--abort")
+        return {"ok": False, "pushed": False, "stop": True, "kind": "sync",
+                "line": "The push was rejected and merging origin in conflicts. Merge it by hand (never rebase), then rerun the walk.",
+                "detail": (merged.stderr or merged.stdout or "").strip()}
+    second = git(repo, "push")
+    if second.returncode != 0:
+        return {"ok": False, "pushed": False, "stop": True, "kind": "sync",
+                "line": "Merged origin in, but the push was rejected again. Rerun the walk.",
+                "detail": (second.stderr or second.stdout or "").strip()}
+    slugs, other = _other_slices(came["paths"])
+    what = ", ".join(slugs) if slugs else (f"{other} other file{'s' if other != 1 else ''}" if other else "no file changes")
+    return {"ok": True, "pushed": True, "merged": True, "pulled": {"slices": slugs, "other_files": other},
+            "line": f"Merged origin in ({what}; this slice is unchanged) and pushed to origin."}
+
+
 def _need_yes(args: argparse.Namespace, words: str = "yes and stop") -> int | None:
     if getattr(args, "headless", False) and not getattr(args, "yes", False):
         return fail("headless", f"a headless run stops. The words are {words}.")
@@ -493,6 +543,30 @@ def get_field(payload, path: str):
         else:
             return None
     return value
+
+
+def pop_get(argv: list[str] | None) -> tuple[list[str], str | None]:
+    """Take `--get <field>` (or `--get=<field>`) out of argv, anywhere in it (1.220.0, F4).
+
+    The shared way a kit script gains `--get`: the caller parses the rest as
+    before and prints with emit_field when a field was asked for.
+    """
+    items = list(sys.argv[1:] if argv is None else argv)
+    field = None
+    out: list[str] = []
+    skip = False
+    for i, item in enumerate(items):
+        if skip:
+            skip = False
+            continue
+        if item == "--get" and i + 1 < len(items):
+            field, skip = items[i + 1], True
+            continue
+        if str(item).startswith("--get="):
+            field = str(item).split("=", 1)[1]
+            continue
+        out.append(item)
+    return out, field
 
 
 def emit_field(payload: dict, path: str, status: int = 0) -> int:
@@ -602,6 +676,28 @@ def cmd_push(args: argparse.Namespace) -> int:
     return emit(result, 0 if result.get("ok") else 2)
 
 
+def named_branch_upstream(repo: Path, branch: str | None) -> str | None:
+    """The upstream of a named local branch, else origin/<branch> when it exists (1.220.0)."""
+    if not branch:
+        return None
+    if git(repo, "rev-parse", "--verify", "-q", f"refs/heads/{branch}").returncode != 0:
+        return None
+    proc = git(repo, "rev-parse", "--abbrev-ref", "--symbolic-full-name", f"{branch}@{{upstream}}")
+    if proc.returncode == 0 and (proc.stdout or "").strip():
+        return proc.stdout.strip()
+    if git(repo, "rev-parse", "--verify", "-q", f"refs/remotes/origin/{branch}").returncode == 0:
+        return f"origin/{branch}"
+    return None
+
+
+def ahead_behind_ref(repo: Path, branch: str, upstream: str) -> tuple[int, int] | None:
+    proc = git(repo, "rev-list", "--left-right", "--count", f"refs/heads/{branch}...{upstream}")
+    if proc.returncode != 0:
+        return None
+    parts = (proc.stdout or "").strip().split()
+    return (int(parts[0]), int(parts[1])) if len(parts) == 2 else None
+
+
 def code_behind(repo: Path, do_fetch: bool = True, work_branch: str | None = None, task: str | None = None) -> dict:
     """Is the code branch behind origin before a build? (1.182.0)
 
@@ -612,8 +708,14 @@ def code_behind(repo: Path, do_fetch: bool = True, work_branch: str | None = Non
     root = find_repo(repo)
     if root is None:
         return {"ok": True, "state": "no-repo", "behind": 0, "ahead": 0, "stop": False, "card": None, "ending": None}
-    branch = current_branch(root) or "the branch"
+    checked_out = current_branch(root)
+    branch = checked_out or "the branch"
     upstream = upstream_of(root)
+    named = named_branch_upstream(root, work_branch) if work_branch else None
+    if named:
+        # 1.220.0 (F3): --branch names an existing work branch; compare that
+        # branch with its upstream, not whatever is checked out.
+        branch, upstream = work_branch, named
     if not upstream:
         return {"ok": True, "state": "no-upstream", "behind": 0, "ahead": 0, "stop": False, "card": None, "ending": None,
                 "line": f"{branch} has no upstream, so it was not compared with origin."}
@@ -622,10 +724,11 @@ def code_behind(repo: Path, do_fetch: bool = True, work_branch: str | None = Non
         if not fetched:
             return {"ok": True, "state": "offline", "behind": 0, "ahead": 0, "stop": False, "card": None, "ending": None,
                     "line": f"The code repo could not be fetched ({error}); building from the local copy."}
-    counts = ahead_behind(root, upstream) or (0, 0)
+    counts = (ahead_behind_ref(root, branch, upstream) if named else ahead_behind(root, upstream)) or (0, 0)
     ahead, behind = counts
     out = {"ok": True, "branch": branch, "upstream": upstream, "ahead": ahead, "behind": behind,
-           "stop": False, "card": None, "ending": None}
+           "stop": False, "card": None, "ending": None, "compared": "named" if named else "checked-out",
+           "checked_out": checked_out}
     commits = f"{behind} commit{'s' if behind != 1 else ''}"
     if behind and ahead:
         out.update(state="diverged", stop=True,
@@ -659,7 +762,11 @@ def cmd_code_behind(args: argparse.Namespace) -> int:
     if not args.yes or status.get("state") != "behind":
         return emit(status)
     root = find_repo(Path(args.repo))
-    proc = git(root, "merge", "--ff-only", status["upstream"])
+    if status.get("compared") == "named" and status.get("branch") != status.get("checked_out"):
+        # 1.220.0: the named branch is not checked out; fast-forward its ref only.
+        proc = git(root, "fetch", ".", f"{status['upstream']}:refs/heads/{status['branch']}")
+    else:
+        proc = git(root, "merge", "--ff-only", status["upstream"])
     if proc.returncode != 0:
         return emit({"ok": False, "code": "not-fast-forward", "state": "behind",
                      "line": f"{status['branch']} could not be fast-forwarded to {status['upstream']}. Nothing was changed."}, 2)
@@ -684,7 +791,9 @@ def _bind_vendor(argv):
 
 
 def main(argv: list[str] | None = None) -> int:
+    global _GET
     argv = _bind_vendor(argv)
+    argv, _GET = pop_get(argv)
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="cmd", required=True)
 

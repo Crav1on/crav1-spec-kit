@@ -63,6 +63,21 @@ A script that prints a card uses the same shape: a `Card:` line, then numbered o
 
 `scripts/kit-lint.py` reads only `Card:` lines and the option lines right under them, so prose is not checked. It flags a question with brackets, an option that does not say what happens, a Recommended option that is not first, a kit term from its short list, options listed inline instead of in a `Card:` block, a question with two question marks, and an option that corrects itself mid-sentence (1.190.0). Since 1.200.0 it checks every skill. Whether an option really says what happens still needs a person to read it.
 
+## Two options, always (1.220.0)
+
+Every confirm card has at least two options, the closing yes included. The second is **Change something** (a typed change; the list is shown again and nothing is written yet) or **Not now** (nothing is written). A card is never skipped, and a write never goes ahead without asking, because the card would have one option or because the questions tool cannot show a one-option card. A list card with one real entry (one spec folder, one repo, one candidate) still gets a second option such as **Something else** or **Not now**. With no questions tool, ask in plain text and name both words.
+
+### The closing yes
+
+```
+Card: Write these 3 changes?
+- **Yes, write to spec.md and tasks.md (Recommended)**: writes the lines shown to `docs/specs/orders-api/spec.md` and `tasks.md` (specs repo, only you until you push). Why: they are the changes you just read.
+- **Change something**: type the change; the list is shown again and nothing is written yet.
+- **Not now**: nothing is written.
+```
+
+A write or post option names where it lands and who sees it, as `write-destinations.md` says. `scripts/kit-lint.py` fails a `Card:` block with one option, and one whose write or post option does not name a destination.
+
 ## Walk card rules (1.196.0)
 
 These hold for the cards inside the spec walk: tighten-spec, tighten-plan, tighten-and-plan, the ready check and its reopen cards, and the pull-request sort and add-to-spec cards the walk asks.

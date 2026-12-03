@@ -57,7 +57,7 @@ Show the exact `text` in a fenced block. A `fix` reply names the fixing commit. 
 Then one card per thread, the same confirm pattern as `/crav1-open-pr` comments (`crav1-open-pr` `references/existing-pr.md`, "Edit before posting"). The script's `card` is that card.
 
 Card: Post this reply in thread 104?
-- **Post it (Recommended)**: Post the text exactly as shown. Nothing is posted until that yes.
+- **Post it (Recommended)**: Post the text exactly as shown in thread 104 on the pull request (the team sees it). Nothing is posted until that yes.
 - **Leave it**: Post nothing and keep the draft.
 
 Hint: `Type your changes, e.g. drop the second line`.

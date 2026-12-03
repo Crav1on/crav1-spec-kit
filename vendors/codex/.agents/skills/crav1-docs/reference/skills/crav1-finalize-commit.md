@@ -10,6 +10,8 @@ writes: Only write the message: Writes a host persist rule only when the user ch
 leaves alone: Only write the message: Leaves the git commit alone. Commit: Leaves push alone.
 limits: Only write the message: commits only when the user also asked to commit in that turn. Commit: the worker commits immediately and skips the menu.
 flow:
+- `scripts/destinations.py` is the one wording for where a write or post lands and who sees it (`line`, `option`, `written`), as `crav1-docs/reference/write-destinations.md` says.
+- `work_item_pick.py --remember` with `--task` saves the pick and returns the mention in one call.
 - after a commit on a work branch of one slice, one card **Add these N lines to the spec?** (Yes, write them / Change something / Not now).
 - `scripts/spec_lines.py` in `crav1-add-to-spec` collects the In the code, Synced at, Match and Trace lines from what the commit touched; the model only words them, and the kit writes them on yes.
 - Nothing is asked when N is 0.
@@ -78,4 +80,4 @@ runs by itself: Only write the message: Calls no skill. Commit: Calls `$crav1-fi
 you run next: $crav1-open-pr
 first: `$crav1-finalize-commit`
 walkthrough: from-commit.md
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.219.0/docs/reference/skills/crav1-finalize-commit.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.220.0/docs/reference/skills/crav1-finalize-commit.md

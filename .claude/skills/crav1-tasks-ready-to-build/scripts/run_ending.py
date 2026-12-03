@@ -11,6 +11,9 @@ import argparse
 import re
 import subprocess
 import sys
+
+sys.dont_write_bytecode = True
+
 from pathlib import Path
 
 
@@ -193,9 +196,28 @@ def check_ending(text: str) -> list[str]:
     return problems
 
 
+def written_line(entries) -> str:
+    """`Written: <place>; <place>.` from `<kind>:<target>` entries (1.220.0).
+
+    The wording is `crav1-finalize-commit` `scripts/destinations.py`, the one
+    helper for where a write lands and who sees it.
+    """
+    import importlib.util
+    path = Path(__file__).resolve().parents[2] / "crav1-finalize-commit" / "scripts" / "destinations.py"
+    spec = importlib.util.spec_from_file_location("destinations_ending", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.written([mod.parse_entry(item) for item in entries or []])
+
+
 def compose(reason: str, entries: list[tuple[str, str]] | None = None, *,
-            waiting: list[str] | None = None, uncommitted: int | None = None, push: bool = False) -> str:
-    """Run next first, then Waiting, then Uncommitted. Raises EndingError when the text breaks the rules (1.200.0)."""
+            waiting: list[str] | None = None, uncommitted: int | None = None, push: bool = False,
+            written: list[str] | None = None) -> str:
+    """Run next first, then Waiting, then Uncommitted, then Written. Raises EndingError when the text breaks the rules (1.200.0).
+
+    `written` (1.220.0) is a list of `<kind>:<target>` entries; an empty list
+    prints `Written: nothing; shown here only.`, None prints no line.
+    """
     entries = entries or []
     lines: list[str] = []
     if not entries and reason.strip() in ("", "nothing needed now."):
@@ -213,6 +235,8 @@ def compose(reason: str, entries: list[tuple[str, str]] | None = None, *,
             lines.append(text if text.startswith("Waiting:") else f"Waiting: {text}")
     if uncommitted:
         lines += ["", uncommitted_line(int(uncommitted), push=push)]
+    if written is not None:
+        lines += ["", written_line(written)]
     while lines and lines[-1] == "":
         lines.pop()
     return guard("\n".join(lines) + "\n")

@@ -77,7 +77,11 @@ DROP_FILES = ("reference/skills.yaml", "reference/marks.yaml")
 # step and run-history rule for fix-bug, the always-on rule in install.md,
 # and one short 1.219.0 section per changed walkthrough measure 263,728, so
 # the gate moves to 264k.
-TOKEN_BUDGET = 264_000
+# 1.220.0 after merging 1.219.0: the 1.219.0 pages and the write-destinations
+# page, the one-option and destination card rules, the asked-of-you and
+# pull-request follow-up lines, and one short 1.220.0 section per changed
+# walkthrough together measure 268,087, so the gate moves to 269k.
+TOKEN_BUDGET = 269_000
 TOKEN_RATIO = 0.60
 
 TOKEN = re.compile(r"\w+|[^\w\s]", re.UNICODE)
