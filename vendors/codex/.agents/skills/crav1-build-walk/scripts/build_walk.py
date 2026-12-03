@@ -944,6 +944,8 @@ def _because(phase: str, state: dict) -> tuple[str, str]:
         return ("/crav1-build-walk", f"the next step on {branch} is to open the pull request")
     if phase == "merge-base":
         base = state.get("base") or DEFAULT_BASE
+        if state.get("before_pr"):
+            return ("/crav1-build-walk", f"the next step is to merge {base} into {branch}, before the pull request opens")
         return ("/crav1-build-walk", f"the next step is to merge {base} into {branch}")
     if phase == "merge-pr":
         named = f"pull request {pr}" if pr else "the pull request"
@@ -1094,6 +1096,9 @@ def lead_for(phase: str, state: dict, uncommitted=None) -> str:
         base_name = state.get("base") or DEFAULT_BASE
         if state.get("behind_count"):
             text = f"{branch} is {state['behind_count']} commit{'s' if state['behind_count'] != 1 else ''} behind {base_name}, and that merge is next"
+            if state.get("before_pr"):
+                # 1.221.0: merged in first, so the pull request's diff does not move.
+                text += ", before the pull request opens"
         else:
             # 1.198.0: only checked facts. Unknown behind state is not stated as behind.
             text = f"{named} is open for {tasks}; the walk checks whether {branch} needs {base_name} merged in first"
@@ -1253,7 +1258,9 @@ def current_phase(facts: dict) -> str:
             return "tick"
         return "next-task"
     if not facts.get("pr_open"):
-        return "open-pr"
+        # 1.221.0: a branch behind its base merges the base in (never a
+        # rebase) before the pull request opens, so its diff does not move.
+        return "merge-base" if facts.get("behind") else "open-pr"
     if facts.get("behind"):
         return "merge-base"
     if not facts.get("pr_merged"):
@@ -1748,6 +1755,15 @@ def state_from_files(root: Path, branch: str, waiting: str | None = None, who: s
             state["phase"] = "merge-pr"
         elif behind:
             state["behind_count"] = behind
+    if state["phase"] == "open-pr" and state["owner"] != "other":
+        # 1.221.0: a branch behind its base merges the base in before the pull
+        # request opens, so the pull request's diff does not move after it
+        # opens. Only a real behind check moves the step; unknown stays.
+        behind = behind_count(code_repo or info.get("code_repo"), branch, state.get("base") or DEFAULT_BASE)
+        if behind:
+            state["phase"] = "merge-base"
+            state["behind_count"] = behind
+            state["before_pr"] = True
     if state["phase"] == "tick":
         # 1.212.0: never offer a tick tick_only.py refuses. A merged task whose
         # verify checks are still open waits for them, in Waiting only.

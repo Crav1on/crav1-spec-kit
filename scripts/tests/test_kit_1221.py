@@ -1128,6 +1128,58 @@ class MentionStyle(unittest.TestCase):
                          "Record")
 
 
+# ---------- follow-up 6: merge the base in before the pull request opens ----------
+
+class BaseBeforePullRequest(unittest.TestCase):
+    def test_behind_branch_merges_the_base_before_open_pr(self):
+        bw = load(BUILD_WALK, "bw1221_order")
+        facts = {"owner": "self", "built": True, "verified": True, "dirty": False, "pr_open": False}
+        self.assertEqual(bw.current_phase({**facts, "behind": True}), "merge-base")
+        self.assertEqual(bw.current_phase({**facts, "behind": False}), "open-pr")
+        self.assertEqual(bw.current_phase({**facts, "pr_open": True, "behind": True}), "merge-base")
+
+    def test_state_checks_behind_before_the_pull_request(self):
+        _repo, spec = slice_repo()
+        code = tmpdir()
+        g(code, "init", "-q")
+        write(code / "README.md", "# contoso orders\n")
+        g(code, "add", "-A")
+        g(code, "commit", "-qm", "init")
+        g(code, "branch", "develop")
+        g(code, "checkout", "-q", "-b", "feature/some-feature")
+        write(code / "retry.py", "RETRY = 3\n")
+        g(code, "add", "-A")
+        g(code, "commit", "-qm", "Add the retry policy")
+        g(code, "checkout", "-q", "develop")
+        write(code / "CHANGES.md", "- develop moved on\n")
+        g(code, "add", "-A")
+        g(code, "commit", "-qm", "Move develop on")
+        g(code, "checkout", "-q", "feature/some-feature")
+        js(BUILD_WALK, "progress", "init", "--root", str(spec), "--branch", "feature/some-feature",
+           "--tasks", "T1", "--cut-from", "develop", "--yes")
+        js(BUILD_WALK, "progress", "record", "--root", str(spec), "--branch", "feature/some-feature",
+           "--step", "build,verify,commit", "--result", "done", "--yes")
+        bw = load(BUILD_WALK, "bw1221_behind")
+        state = bw.state_from_files(spec, "feature/some-feature", code_repo=code)
+        self.assertEqual((state["phase"], state.get("before_pr"), state.get("behind_count")), ("merge-base", True, 1))
+        lead = bw.lead_for(state["phase"], bw.prepare_state(state))
+        self.assertIn("before the pull request opens", lead)
+        self.assertNotIn("rebase", lead.lower())
+        g(code, "merge", "--no-edit", "-q", "develop")
+        after = bw.state_from_files(spec, "feature/some-feature", code_repo=code)
+        self.assertEqual(after["phase"], "open-pr")
+
+    def test_rules_say_merge_before_opening(self):
+        steps = (SK / "crav1-build-walk/references/steps.md").read_text(encoding="utf-8")
+        branch_run = (SK / "crav1-build-walk/references/branch-run.md").read_text(encoding="utf-8")
+        self.assertIn("merges the base in first (1.221.0)", steps)
+        self.assertIn("before the pull request opens", branch_run)
+        for text in (steps, branch_run):
+            for line in text.lower().splitlines():
+                if "rebase" in line:
+                    self.assertRegex(line, r"never (a )?rebase")
+
+
 class Release(unittest.TestCase):
     def test_version_stamped(self):
         plugin = json.loads((ROOT / "plugins/crav1/.cursor-plugin/plugin.json").read_text(encoding="utf-8"))

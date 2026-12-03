@@ -12,6 +12,7 @@ limits: A headless run stops before any step. An unnamed current user is not a s
 flow:
 - on a branch with a walk, every ending names `/crav1-build-walk <slug> <branch>` for the merge step, never `/crav1-merge-pr`, so the walk records the merge and ticks the verified tasks in one step.
 - `next` drops a step skill's `/crav1-merge-pr` line from the open-pr, merge-base, merge-pr and tick steps.
+- a walk branch that is behind its base merges the base in (never a rebase) before it opens the pull request, so the pull request's diff does not move after it opens: `next` gives phase `merge-base` before `open-pr` when its real behind check finds commits, and a whole-branch run checks with `merge_base.py plan` before it opens the pull request.
 - the walk's specs-repo commits (the record step, `commit-own`, and the end-of-walk settle) take the work-item mention style from `work-item.md` and the specs repo: a full token such as `AB#52` as written, a bare id with the prefix the specs repo's own remotes give, and otherwise no mention, never a guessed bare `#52`.
 - the ending lead calls a task done only when `tasks.md` ticks it.
 - A task that is built and merged but still waits on its tick, for example on a deploy-time check not run yet, is named as waiting, with a Waiting line that names the check, for example `T1 is done on feature/some-feature; T2 waits on open verify checks before the tick.`
