@@ -264,8 +264,13 @@ def may_tick(owner: str | None, pr_merged: bool) -> bool:
 
 
 def push_comment(branch: str, pr: int | str, summary: str) -> dict:
-    """One comment for one push. It does not edit the pull request description."""
-    body = f"Pushed `{branch}`.\n\n{(summary or '').strip()}\n"
+    """One comment for one push. It does not edit the pull request description.
+
+    1.221.0: the summary is in plain words: task ids, verify rows, ticks and
+    specs commits are dropped; what changed and what was checked stay.
+    """
+    plain = _load("crav1-pr-status", "plain_reply.py").plain((summary or "").strip())
+    body = f"Pushed `{branch}`.\n\n{plain.strip()}\n"
     return {
         "kind": "comment",
         "pr": pr,

@@ -294,5 +294,66 @@ class WalkEndingsFromLiveState(unittest.TestCase):
         self.assertNotIn("docs/specs/orders-api/spec.md", bw.own_files(spec))
 
 
+# ---------- B. pull request replies in plain words ----------
+
+PLAIN = SK / "crav1-pr-status/scripts/plain_reply.py"
+FIX_REVIEW = SK / "crav1-review-pr/scripts/fix_review.py"
+KIT_LINT = ROOT / "scripts/kit-lint.py"
+
+DRAFT = """Fixed in a1b2c3d (T12).
+
+The retry now backs off for T12 and T13; pipeline run 4512 passed on feature/some-feature.
+| T12 | Implemented, verified | tests green |
+Ticked T12 and recorded verify in the specs repo.
+T13: the timeout is 30 seconds now, see https://dev.azure.com/contoso/orders/_build/results?buildId=4512
+Run next: /crav1-build-walk orders-api T14
+"""
+
+
+class PlainWordReplies(unittest.TestCase):
+    def test_kit_bookkeeping_is_dropped_and_facts_stay(self):
+        mod = load(PLAIN, "plain1221")
+        clean = mod.plain(DRAFT)
+        self.assertEqual(mod.hits(clean), [])
+        for fact in ("Fixed in a1b2c3d.", "pipeline run 4512 passed on feature/some-feature",
+                     "The timeout is 30 seconds now", "buildId=4512"):
+            self.assertIn(fact, clean)
+        for kit in ("T12", "Ticked", "specs repo", "Implemented, verified", "/crav1-", "Run next"):
+            self.assertNotIn(kit, clean)
+
+    def test_check_cli_exits_one_with_hits_and_clean_text(self):
+        path = write(tmpdir() / "draft.md", DRAFT)
+        proc = run(PLAIN, "check", "--file", str(path))
+        self.assertEqual(proc.returncode, 1)
+        out = json.loads(proc.stdout)
+        whats = {hit["what"] for hit in out["hits"]}
+        self.assertTrue({"a task id", "a tick", "the specs repo", "a kit command"} <= whats, whats)
+        self.assertIn("Fixed in a1b2c3d.", out["clean"])
+        ok = write(tmpdir() / "ok.md", "Thanks, fixed in a1b2c3d. Pipeline run 4512 passed.\n")
+        self.assertEqual(run(PLAIN, "check", "--file", str(ok)).returncode, 0)
+
+    def test_fix_reply_and_push_comment_are_plain(self):
+        fix = load(FIX_REVIEW, "fix1221")
+        text = fix.reply_body({"action": "fix", "needs_test": False}, "a1b2c3d4", "T12 ticked; the retry backs off now")
+        self.assertIn("Fixed in a1b2c3d.", text)
+        self.assertNotIn("T12", text)
+        bw = load(BUILD_WALK, "bw1221_comment")
+        body = bw.push_comment("feature/some-feature", 71, "T12 built and ticked, verify row added. Tests pass.")["body"]
+        self.assertNotIn("T12", body)
+        self.assertNotIn("verify row", body)
+
+    def test_kit_lint_flags_a_reply_draft_with_kit_words(self):
+        lint = load(KIT_LINT, "lint1221_reply")
+        kit = tmpdir()
+        import shutil
+        shutil.copytree(SK, kit / ".cursor/skills/crav1", ignore=shutil.ignore_patterns("crav1-docs", "__pycache__"))
+        self.assertEqual(lint.reply_draft_problems(str(kit)), [])
+        ref = kit / ".cursor/skills/crav1/crav1-pr-status/references/output.md"
+        ref.write_text(ref.read_text(encoding="utf-8") + "\nReply draft:\n\n```text\nDone, T12 is ticked.\n```\n",
+                       encoding="utf-8")
+        found = lint.reply_draft_problems(str(kit))
+        self.assertTrue(any("kit-only words" in item and "T12" in item for item in found), found)
+
+
 if __name__ == "__main__":
     unittest.main()

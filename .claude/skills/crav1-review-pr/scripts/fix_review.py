@@ -334,7 +334,26 @@ def table(rows: list[dict]) -> str:
     return "\n".join(lines)
 
 
+def plain_mod():
+    """skill crav1-pr-status scripts/plain_reply.py: replies in plain words (1.221.0)."""
+    import importlib.util
+    path = Path(__file__).resolve().parents[2] / "crav1-pr-status" / "scripts" / "plain_reply.py"
+    spec = importlib.util.spec_from_file_location("plain_reply_fr", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def reply_body(row: dict, sha: str | None, summary: str | None) -> str | None:
+    text = _reply_body(row, sha, summary)
+    if text is None:
+        return None
+    # 1.221.0: no task ids, verify rows, ticks or specs commits in a reply.
+    clean = plain_mod().plain(text)
+    return clean or text
+
+
+def _reply_body(row: dict, sha: str | None, summary: str | None) -> str | None:
     if row["action"] == "fix":
         short = short_sha(sha)
         if not short:
@@ -513,6 +532,10 @@ def cmd_reply(args) -> dict:
     if body is None:
         return {"ok": False, "error": "sha", "line": "A fix reply names a 7 to 40 character sha."}
     body, applied = apply_edit(body, args.edit)
+    dropped = plain_mod().hits(body)
+    if dropped:
+        # 1.221.0: checked before the card shows the text.
+        body = plain_mod().plain(body) or body
     if REBASE_WORD.search(body) or BANNED.search(body):
         return {"ok": False, "error": "wording", "line": "The reply is not kit-neutral."}
     posted = card_for(row["thread"], pr)
@@ -521,6 +544,7 @@ def cmd_reply(args) -> dict:
         "thread": row["thread"],
         "action": row["action"],
         "text": body,
+        "kit_words_dropped": [hit["word"] for hit in dropped],
         "applied": applied if args.edit else None,
         "where": "reply",
         "never_edit_other": True,

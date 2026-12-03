@@ -52,7 +52,7 @@ After the commits, draft one reply for each `fix` and `pushback` row:
 <interpreter> -X utf8 scripts/fix_review.py reply --threads <file> --note <PR note> --thread <id> --sha <sha> --pr <n>
 ```
 
-Show the exact `text` in a fenced block. A `fix` reply names the fixing commit. A `pushback` reply is the disagreement, and it names no commit. The text is kit-neutral: no skill, spec, plan, task, note, or tool name. It never says rebase.
+Show the exact `text` in a fenced block. A `fix` reply names the fixing commit. A `pushback` reply is the disagreement, and it names no commit. The text is kit-neutral: no skill, spec, plan, task, note, or tool name. It never says rebase. Since 1.221.0 the script also drops kit bookkeeping (task ids, verify rows, ticks, specs commits, walk state) with skill `crav1-pr-status` `scripts/plain_reply.py` before the card shows the text, and lists what it dropped in `kit_words_dropped`; the facts about the work stay.
 
 Then one card per thread, the same confirm pattern as `/crav1-open-pr` comments (`crav1-open-pr` `references/existing-pr.md`, "Edit before posting"). The script's `card` is that card.
 

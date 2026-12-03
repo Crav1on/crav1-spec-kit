@@ -27,7 +27,7 @@ After `take-in` (Recommended) on that card, the steps are the build steps:
 
 A check in the task that only the merge can pass, such as `the pull request is merged into develop`, waits with the tick. The ending names who merges: `Waiting: person A to merge pull request 7, then T2, T3 and T4 on feat/orders-fixes are ticked.`
 
-After a push, write one pull request comment that says what was pushed. One push, one comment. Post it only after `yes`. The comment does not change the description.
+After a push, write one pull request comment that says what was pushed. One push, one comment. Post it only after `yes`. The comment does not change the description. It is in plain words (1.221.0): `build_walk.py comment --branch <branch> --pr <n> --summary "<what changed>"` drops task ids, verify rows, ticks and specs commits from the summary, and keeps what changed and what was checked.
 
 `edit-description` is the only way to change the description, and only because this run asked. Without that word, leave the description as it is.
 
