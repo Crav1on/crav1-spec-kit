@@ -250,6 +250,33 @@ class MergedWaitIsMet(unittest.TestCase):
         self.assertEqual([(i["task"], i.get("branch")) for i in found], [("T8", "feature/some-feature")])
 
 
+class MergedWaitEndToEnd(unittest.TestCase):
+    """The real case: a task held on a pull request merged two weeks earlier."""
+
+    def test_recorded_merge_meets_the_wait_and_prose_does_not_block(self):
+        repo = tmpdir()
+        subprocess.run(GIT + ["init", "-q", str(repo)], check=True)
+        root = repo / "docs/specs/orders-api"
+        write(root / "spec.md", "# Orders API\n\n## Acceptance\n\n- AC1 Store a retried order once.\n- AC2 Show the retry note.\n")
+        write(root / "plan.md", "# Plan: orders-api\n\n## Steps\n\n1. **Store.** Store a retried order once.\n")
+        write(root / "tasks.md", "# Tasks: orders-api\n\n"
+              "- [x] T1 Store a retried order once (spec: AC1) (PR 73, merged) (branch: feature/some-feature)\n"
+              "- [ ] T2 Show the retry note (spec: AC2) (after: PR 73) (branch: feature/other-feature)\n")
+        out = js(WALK_PROGRESS, "readiness", "--root", str(root), "--skip-sync", "--full")
+        self.assertIn(73, out["pr_state"]["merged"])
+        self.assertIn("T2", out["can_start"])
+        self.assertNotIn("T2", out["held"])
+        self.assertEqual([(i["task"], i["pr"]) for i in out["stale_waits"]], [("T2", 73)])
+        self.assertIn("Met: T2 waits for PR 73, already merged", out["ending"])
+
+    def test_recorded_merge_mark_only(self):
+        wp = load(WALK_PROGRESS, "wp1220_rec")
+        root = write(tmpdir() / "orders-api" / "tasks.md",
+                     "- [x] T1 Store (PR 73, merged)\n- [x] T2 Note (PR 74) merged\n"
+                     "- [ ] T3 Later, PR 75 is merged into develop\n").parent
+        self.assertEqual(wp.recorded_merged_prs(root), [73, 74])
+
+
 class ReadinessPerBranch(unittest.TestCase):
     def setUp(self):
         self.wp = load(WALK_PROGRESS, "wp1220_branch")

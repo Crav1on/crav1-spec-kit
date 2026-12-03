@@ -25,7 +25,7 @@ It is not `/crav1-what-do-we-know-about-this` (what is known about one thing) an
 
 ## The script owns the judgement (1.156.0)
 
-The readiness script decides every task and prints the finished reply: the counts row, `Result:`, the shared ending, `Source:` and `Build map:`. Give that formatted reply once as your answer. Do not paste the raw tool output and then repeat the reply. At most one short lead sentence may come before it. Do not re-derive a rule, re-sort a list, or rewrite a line. Never add your own `Next:` line. The rules it applies, with `scripts/question_blocks.py` and `scripts/task_order.py`, are in [references/rules.md](references/rules.md); read that only when the script cannot run, or to explain one result. The shared ending is `scripts/walk_ending.py --json <state> --vendor copilot` beside this skill, described in [run-ending.md](../crav1-docs/reference/run-ending.md).
+The readiness script decides every task and prints the finished reply: the counts row, `Result:`, the shared ending, `Source:` and `Build map:`. Give that formatted reply once. Do not paste the raw tool output and then repeat the reply. At most one short lead sentence may come before it. Do not re-derive a rule, re-sort a list, or rewrite a line. Never add your own `Next:` line. The rules it applies, with `scripts/question_blocks.py` and `scripts/task_order.py`, are in [references/rules.md](references/rules.md); read that only when the script cannot run, or to explain one result. The shared ending is `scripts/walk_ending.py --json <state> --vendor copilot` beside this skill, described in [run-ending.md](../crav1-docs/reference/run-ending.md).
 
 ## Steps, in order
 
@@ -35,7 +35,7 @@ The readiness script decides every task and prints the finished reply: the count
 4. **Run it.** Per slice: `<interpreter> -X utf8 scripts/walk_progress.py readiness --root <spec-folder> --write-map --text --vendor copilot` (skill `crav1-tighten-and-plan-ready-to-build`). Pick the interpreter as `crav1-docs/reference/running-scripts.md` says. That rewrites `build-map.md` with `scripts/build_map.py --vendor copilot` and prints the reply, ending `Build map: docs/specs/<slug>/build-map.md`. Print it, slice after slice. With `full`, run `--full` instead and add the per-task lists and the Order line from its `rows`, as [references/rules.md](references/rules.md) shows, then the same `ending`.
 5. **Build map word.** With `build-map`, run `scripts/build_map.py docs/specs/<slug> --chat --vendor copilot` and print only that summary: each wave, then that wave's Overlap lines. `--recommend T#` prints the branch to offer; the first line is the name (1.140.0). Do not hand-edit or invent the map. Read `references/build-map.md` only when the script cannot run.
 6. **Loop.** A `Loop:` line is followed by the fix offer. Never tell the user to edit `tasks.md` by hand. On `fix-loop` or `fix-loop <n>`, read [references/loop-fix.md](references/loop-fix.md): run `walk_progress.py fix-loop --root <spec-folder> --pick <n> --text --vendor copilot`, ask its card, and on yes run it again with `--yes` (1.161.0).
-7. **Repo, owner.** For `code repo not recorded` or `owner not recorded`, read [references/pr-owner.md](references/pr-owner.md): repo first, rerun.
+7. **Repo, owner.** For `code repo not recorded` or `owner not recorded`, read [references/pr-owner.md](references/pr-owner.md): repo first, rerun. `Met:` line: [references/stale-waits.md](references/stale-waits.md).
 8. **Stop.** Do not run either command the reply names.
 
 ## What it reads

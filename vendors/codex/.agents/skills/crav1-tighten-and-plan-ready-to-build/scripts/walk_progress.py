@@ -5678,6 +5678,30 @@ def branch_can_start(rows: list[dict], report: dict | None, branch: str | None, 
     return [task for task in can_start if task in on_branch]
 
 
+def recorded_merged_prs(root: Path | None) -> list[int]:
+    """Pull requests tasks.md or spec.md record with the kit merge mark (1.220.0).
+
+    `(PR 73, merged)` or `(PR 73) merged` on a task line or a `Branch:` line.
+    Prose such as `PR 73 is merged into develop` is not the mark. No host call.
+    """
+    if root is None:
+        return []
+    mod = map_mod()
+    out: list[int] = []
+    for name in ("tasks.md", "spec.md"):
+        path = Path(root) / name
+        if not path.is_file():
+            continue
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if not mod._pr_merged_line(line):
+                continue
+            for match in re.finditer(r"\(PR\s+#?(\d+)\s*(?:,\s*merged\b|\)\s*merged\b)", line, re.I):
+                number = int(match.group(1))
+                if number not in out:
+                    out.append(number)
+    return out
+
+
 def branch_lead(rows: list[dict], branch: str, can_start: list) -> str:
     """The one lead sentence for a walk on `branch` (1.220.0, F7).
 
@@ -6911,6 +6935,11 @@ def _readiness(args: argparse.Namespace) -> None:
             if number not in pr_state["merged"] and _host_merged(root, number):
                 pr_state["merged"].append(number)
         _note_after_prs(root, pr_state)
+        # 1.220.0: a pull request the slice's own files record as merged
+        # (`(PR 73, merged)`) meets a wait on it, with no host call.
+        for number in recorded_merged_prs(root):
+            if number not in pr_state["merged"]:
+                pr_state["merged"].append(number)
         aliases: list[dict] = []
         rows = build_rows(root, excluded=set(args.new_question or []), aliases=aliases)
         claim_info = apply_claims(root, rows, getattr(args, "user", None), getattr(args, "branch", None))
@@ -7170,6 +7199,17 @@ def _readiness(args: argparse.Namespace) -> None:
         own_line = " ".join(kept) or None
     if own_line:
         ending = (ending + "\n\n" if ending else "") + own_line
+    # 1.220.0: a wait that already merged is met; say so once, and the skill
+    # asks each `stale_waits` card before anything is written.
+    stale = stale_waits(root, pr_state, getattr(args, "code_repo", None),
+                        getattr(args, "base", None) or "develop") if root is not None and root.is_dir() else []
+    if stale:
+        bits = [f"{item['task']} waits for {'PR ' + str(item['pr']) if item.get('pr') else item.get('branch')}"
+                for item in stale]
+        verb = "is" if len(stale) == 1 else "are"
+        stale_line = (f"Met: {_join(bits)}, already merged; that wait {verb} no longer a hold. "
+                      "Clearing it from tasks.md waits for your yes.")
+        ending = (ending + "\n\n" if ending else "") + stale_line
     walked = getattr(args, "branch", None)
     out = {
         "ok": True,
@@ -7179,8 +7219,7 @@ def _readiness(args: argparse.Namespace) -> None:
         "can_start": branch_can_start(rows, report, walked, can_start) if walked else can_start,
         "can_start_all": can_start,
         "lead": branch_lead(rows, walked, branch_can_start(rows, report, walked, can_start)) if walked else None,
-        "stale_waits": stale_waits(root, pr_state, getattr(args, "code_repo", None),
-                                   getattr(args, "base", None) or "develop") if root is not None and root.is_dir() else [],
+        "stale_waits": stale,
         "held": held,
         "because": because,
         "hard_hit": hard_line,
