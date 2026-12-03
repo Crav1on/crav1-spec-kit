@@ -175,6 +175,15 @@ def build(state: dict) -> dict:
                 "The build walk is not finished.",
                 [("Continue the build walk:", f"/crav1-build-walk {slug}")],
                 uncommitted=count)
+    elif state.get("pushed"):
+        # 1.218.0: the commit is already on origin. No push entry.
+        if state.get("feature") and not pr:
+            ending = helper.compose(
+                "No pull request is open for this branch.",
+                [("Open the pull request:", "/crav1-open-pr")],
+                uncommitted=count)
+        else:
+            ending = helper.compose("nothing needed now.", uncommitted=count)
     elif pr:
         ending = helper.compose(
             f"PR {pr} does not have this commit yet.",
@@ -190,6 +199,9 @@ def build(state: dict) -> dict:
             "The commit is only local.",
             [("Push the specs repo:", "git push")],
             uncommitted=count)
+    if state.get("pushed"):
+        where = f" ({branch})" if branch else ""
+        ending = ending.rstrip("\n") + f"\n\nThe branch{where} is in step with origin.\n"
     return {"ending": ending, "card": card, "switch_to_default": False}
 
 
@@ -220,10 +232,12 @@ def main(argv=None) -> int:
     parser.add_argument("--feature", action="store_true")
     parser.add_argument("--failed", action="store_true")
     parser.add_argument("--uncommitted", type=int, default=0)
+    parser.add_argument("--pushed", action="store_true",
+                        help="the commit is already on origin: say the branch is in step, no push entry (1.218.0)")
     args = parser.parse_args(argv)
     result = build({"root": args.root, "slug": args.slug, "branch": args.branch, "pr": args.pr,
                     "walk": args.walk, "feature": args.feature, "failed": args.failed,
-                    "uncommitted": args.uncommitted or None})
+                    "uncommitted": args.uncommitted or None, "pushed": args.pushed})
     print(result["ending"], end="")
     if result["card"]:
         print(json.dumps({"card": result["card"], "switch_to_default": False}, ensure_ascii=False, indent=2))

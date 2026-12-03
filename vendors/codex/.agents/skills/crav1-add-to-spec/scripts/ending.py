@@ -54,7 +54,17 @@ def build(state: dict) -> dict:
             uncommitted=count)
     else:
         ending = helper.compose("nothing needed now.", [], uncommitted=count)
-    return {"ending": ending, "card": card, "switch_to_default": False}
+    out = {"ending": ending, "card": card, "switch_to_default": False}
+    # 1.218.0: say plainly whether the new spec line creates work.
+    covered = str(state.get("covered_by") or "").strip()
+    if covered:
+        out["work_line"] = f"No new work: {covered} already covers the new spec line."
+    elif state.get("creates_work"):
+        out["work_line"] = ("The new spec line creates work: no task covers it yet. "
+                            "Add as work? (crav1-docs/reference/gap-path.md)")
+    if out.get("work_line"):
+        out["ending"] = out["work_line"] + "\n\n" + out["ending"]
+    return out
 
 
 def _bind_vendor(argv):
@@ -81,9 +91,13 @@ def main(argv=None) -> int:
     parser.add_argument("--changed", action="store_true")
     parser.add_argument("--reopened", action="store_true")
     parser.add_argument("--uncommitted", type=int, default=0)
+    parser.add_argument("--creates-work", action="store_true",
+                        help="the new spec line has no task yet (gap_path.py check said real-gap, 1.218.0)")
+    parser.add_argument("--covered-by", default="", help="the T# that already covers the new spec line (1.218.0)")
     args = parser.parse_args(argv)
     result = build({"root": args.root, "slug": args.slug, "changed": args.changed,
-                    "reopened": args.reopened, "uncommitted": args.uncommitted or None})
+                    "reopened": args.reopened, "uncommitted": args.uncommitted or None,
+                    "creates_work": args.creates_work, "covered_by": args.covered_by})
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0
 

@@ -523,7 +523,9 @@ class ReadinessSyncTests(unittest.TestCase):
             git(other, "config", "user.email", "person-a@example.com")
             git(other, "config", "user.name", "person A")
             git(other, "config", "commit.gpgsign", "false")
-            (other / "extra.md").write_text("upstream\n", encoding="utf-8")
+            # 1.218.0: an upstream change to another slice is pulled; one to this slice stops.
+            upstream_tasks = other / spec.relative_to(work) / "tasks.md"
+            upstream_tasks.write_text(upstream_tasks.read_text(encoding="utf-8") + "\nupstream\n", encoding="utf-8")
             commit_all(other, "Upstream ahead")
             git(other, "push", "origin", "HEAD")
             code, payload, err = run_py(WALK, ["readiness", "--full", "--root", str(spec)])

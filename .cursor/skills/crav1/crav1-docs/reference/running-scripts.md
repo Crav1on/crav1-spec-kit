@@ -25,6 +25,29 @@ py -3 -X utf8 <skill folder>/scripts/<script>.py
 
 Do not redirect a script's output with `>` and do not pipe it into another program. Read the output directly. That includes bash `| head`, `| tail` and `| grep`, and PowerShell `Select-Object` (1.201.1). A session that piped an ending through `head` cut it off at a lone `{`. In PowerShell, do not redirect a script's output with `>` either: a redirect adds a byte order mark (BOM), and the JSON then fails to parse (1.164.0).
 
+## One field (1.218.0)
+
+When you need one value, ask the script for it with `--get <field>` instead of piping. The field is a dotted path into the JSON. Text prints as is; a list or an object prints as JSON. A missing field prints nothing.
+
+```text
+<interpreter> -X utf8 <skill crav1-build-walk>/scripts/build_walk.py next --root docs/specs/<slug> --branch <branch> --get ending
+<interpreter> -X utf8 <skill crav1-build-walk>/scripts/repo_sync.py status --repo docs/specs/<slug> --get line
+<interpreter> -X utf8 <skill crav1-verify-build-against-spec>/scripts/verify_rows.py set --file docs/specs/<slug>/verify.md --task T3 --status "Implemented, verified" --evidence "<evidence>" --get line
+<interpreter> -X utf8 <skill crav1-tighten-and-plan-ready-to-build>/scripts/walk_progress.py readiness --root docs/specs/<slug> --get counts.ready
+```
+
+## Git Bash and `rev:path` (1.218.0)
+
+On Windows Git Bash (MSYS), set `MSYS_NO_PATHCONV=1` for a command that passes a `rev:path` argument, such as `git show HEAD:docs/specs/<slug>/tasks.md` or a script flag that takes one. Without it, MSYS rewrites the path part into a Windows path and git cannot find the file.
+
+```bash
+MSYS_NO_PATHCONV=1 git show HEAD:docs/specs/<slug>/tasks.md
+```
+
+## Exit codes (1.218.0)
+
+A script that finds something that needs the user's yes exits 0 and says so in its JSON (`needs_yes`, `status: needs-yes`, or a `card`). A non-zero exit means the script could not run or the input was wrong, never "ask the user".
+
 In a skill instruction, `<interpreter>` means that choice. The command still includes every argument the script requires.
 
 ```text

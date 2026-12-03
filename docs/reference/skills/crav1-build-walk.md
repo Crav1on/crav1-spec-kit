@@ -77,6 +77,7 @@ Exact words for bots and scripted runs (no `--flags`). A word in the invocation 
 | Do this step | `yes` | do the write, push, open, or merge just shown |
 | Do this step | `stop` | do not do it |
 | Do this step | `release-claim` | clear this branch's In progress: claim, then commit and push claims.md after yes |
+| Merge the base into the branch | `skip-checks` | merge the base in and push without running the plan's checks |
 | Whose branch | `switch` | build on the other person's branch, in other-owner mode |
 | Whose branch | `own` | this branch is ours |
 | Pull request description | `edit-description` | change the other owner's pull request description, only because this run asked |

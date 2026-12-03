@@ -111,6 +111,7 @@ Install:
 - [Shared pull-request steps](reference/pr-common.md). What open-pr, merge-pr, pr-status and review-pr share: which pull request, host order, state and checks, claims, catching up by merging the base in, signing in, and the `pr_common.py` script.
 - [Running a kit script](reference/running-scripts.md). On Windows use `python`, elsewhere `python3`, then `py -3`, with `PYTHONUTF8=1` and `-X utf8`. The Store alias message means that command was not found.
 - [Question cards](reference/question-cards.md). The recommended choice, plus the card's free-text answer for typed changes. No option whose only job is to send the user to type somewhere else. A batch of several items prints a findings table in that reply immediately before the card, and the card names each item.
+- [Gap and fix path](reference/gap-path.md). A gap, bug or missing piece found mid-work: is it real, add it as work, and the kit writes the rows.
 - [Opening another kit skill](reference/open-skill-file.md). Open the sibling `SKILL.md` with the file-read tool. A command-only refusal is not a reason to stop.
 - [Guild routing](guild-routing.md). Which lane each command belongs to.
 - [Environment marks](environments-marks.md). The line format of `docs/environments/marks.md`.
@@ -195,4 +196,4 @@ The old names were removed in 1.58.0 and no longer run. Use the new name, with t
 | `/crav1-exploratory-test` | [`/crav1-run-exploratory-test`](reference/skills/crav1-run-exploratory-test.md) | — |
 | `/crav1-feature-branch` | [`/crav1-create-feature-branch`](reference/skills/crav1-create-feature-branch.md) | — |
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.217.0/docs/README.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.218.0/docs/README.md

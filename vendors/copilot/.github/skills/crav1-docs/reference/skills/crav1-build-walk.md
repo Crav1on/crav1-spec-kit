@@ -99,6 +99,8 @@ flow:
   - `yes`: do the write, push, open, or merge just shown
   - `stop`: do not do it
   - `release-claim`: clear this branch's In progress: claim, then commit and push claims.md after yes
+- question: Merge the base into the branch
+  - `skip-checks`: merge the base in and push without running the plan's checks
 - question: Whose branch
   - `switch`: build on the other person's branch, in other-owner mode
   - `own`: this branch is ours
@@ -109,4 +111,4 @@ runs by itself: Opens `/crav1-build-tasks`, `/crav1-verify-build-against-spec`, 
 you run next: /crav1-build-walk; /crav1-verify-build-against-spec
 first: `/crav1-build-walk @docs/specs/<slug>/`
 walkthrough: from-build-walk.md
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.217.0/docs/reference/skills/crav1-build-walk.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.218.0/docs/reference/skills/crav1-build-walk.md

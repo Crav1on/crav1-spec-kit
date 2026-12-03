@@ -1239,6 +1239,10 @@ skills:
       means: "do not do it"
     - word: "release-claim"
       means: "clear this branch's In progress: claim, then commit and push claims.md after yes"
+  - question: Merge the base into the branch
+    words:
+    - word: "skip-checks"
+      means: "merge the base in and push without running the plan's checks"
   - question: Whose branch
     words:
     - word: "switch"

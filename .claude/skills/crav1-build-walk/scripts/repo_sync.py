@@ -3,7 +3,11 @@
 
 fetch is read-only. A copy that is behind origin stops before a walk or a
 ready check reads or writes; Run next is `git pull --no-rebase` (merge,
-never rebase). No upstream, or a failed fetch, is said once and the command
+never rebase). 1.218.0: when the walk or the ready check starts on a spec
+folder and the incoming commits touch only other slices' files, it pulls
+them itself (`git pull --no-rebase`) and says one line of what came in;
+it stops only when they touch this slice. `status --get <field>` prints one
+field. No upstream, or a failed fetch, is said once and the command
 continues. Ahead continues with a Waiting line to push. Diverged stops.
 
 At the end of a walk, settle lists uncommitted files the walk wrote, and
@@ -230,8 +234,91 @@ def fetch_repo(repo: Path) -> tuple[bool, str | None]:
     return False, short
 
 
-def inspect(start: Path, do_fetch: bool = True) -> dict:
-    """Fetch (optional) and report the specs repo's relation to origin."""
+def slice_prefix(repo: Path, start: Path) -> str | None:
+    """`docs/specs/<slug>/` when start is a spec folder (or inside one), else None."""
+    rel = _rel(repo, Path(start))
+    parts = rel.split("/")
+    if len(parts) >= 3 and parts[0] == "docs" and parts[1] == "specs" and parts[2]:
+        return "/".join(parts[:3]) + "/"
+    return None
+
+
+def incoming(repo: Path, upstream: str) -> dict | None:
+    """The files and commit subjects origin has that HEAD does not. None when git cannot say."""
+    names = git(repo, "diff", "--name-only", f"HEAD...{upstream}")
+    subjects = git(repo, "log", "--format=%s", f"HEAD..{upstream}")
+    if names.returncode != 0 or subjects.returncode != 0:
+        return None
+    return {
+        "paths": [line.strip() for line in (names.stdout or "").splitlines() if line.strip()],
+        "subjects": [line.strip() for line in (subjects.stdout or "").splitlines() if line.strip()],
+    }
+
+
+def _other_slices(paths: list[str]) -> tuple[list[str], int]:
+    slugs: list[str] = []
+    other = 0
+    for path in paths:
+        parts = path.split("/")
+        if len(parts) >= 4 and parts[0] == "docs" and parts[1] == "specs":
+            if parts[2] not in slugs:
+                slugs.append(parts[2])
+        else:
+            other += 1
+    return slugs, other
+
+
+def auto_pull(repo: Path, payload: dict, prefix: str | None) -> dict:
+    """Behind, and nothing incoming touches this slice: pull (merge, never rebase) (1.218.0).
+
+    Returns the new payload, with `pulled` and one `line` of what came in. A
+    change to this slice, an unknown diff, or a failed pull keeps the stop.
+    """
+    if payload.get("state") != "behind" or not prefix or not payload.get("upstream"):
+        return payload
+    came = incoming(repo, payload["upstream"])
+    if came is None:
+        return payload
+    touching = [path for path in came["paths"] if path.startswith(prefix)]
+    if touching:
+        payload["touches_slice"] = touching
+        payload["message"] = payload["line"] = (
+            payload["line"].rstrip(".") + f", and the incoming commits change this slice ({prefix.rstrip('/')}). Pull first."
+        )
+        return payload
+    proc = git(repo, "pull", "--no-rebase", "--no-edit", "--quiet", timeout=120)
+    if proc.returncode != 0:
+        if (repo / ".git" / "MERGE_HEAD").exists():
+            git(repo, "merge", "--abort")
+        payload["pull_error"] = ((proc.stderr or proc.stdout or "").strip().splitlines() or ["git pull failed"])[-1]
+        return payload
+    behind = payload.get("behind") or 0
+    slugs, other = _other_slices(came["paths"])
+    fresh = _status_payload(repo, True, None)
+    what = []
+    if slugs:
+        what.append(("other slices: " if len(slugs) > 1 else "another slice: ") + ", ".join(slugs))
+    if other:
+        what.append(f"{other} other file{'s' if other != 1 else ''}")
+    first = came["subjects"][0] if came["subjects"] else ""
+    line = (f"Pulled {behind} commit{'s' if behind != 1 else ''} from {payload['upstream']} "
+            f"({'; '.join(what) or 'no file changes'}); this slice is unchanged.")
+    if first:
+        line += f" Latest: {first}."
+    fresh["pulled"] = {"commits": behind, "slices": slugs, "other_files": other,
+                       "subjects": came["subjects"][:10]}
+    fresh["pulled_line"] = line
+    fresh["line"] = fresh["message"] = line if fresh.get("state") == "in-step" else f"{line} {fresh.get('line') or ''}".strip()
+    return fresh
+
+
+def inspect(start: Path, do_fetch: bool = True, pull_other_slices: bool = False) -> dict:
+    """Fetch (optional) and report the specs repo's relation to origin.
+
+    pull_other_slices (1.218.0): when start is a spec folder and origin is
+    only ahead with commits that do not touch that slice, pull them
+    (`git pull --no-rebase`) and continue with one line of what came in.
+    """
     repo = find_repo(start)
     if repo is None:
         return {
@@ -251,7 +338,10 @@ def inspect(start: Path, do_fetch: bool = True) -> dict:
     fetch_error = None
     if do_fetch:
         fetched, fetch_error = fetch_repo(repo)
-    return _status_payload(repo, fetched, fetch_error)
+    payload = _status_payload(repo, fetched, fetch_error)
+    if pull_other_slices:
+        payload = auto_pull(repo, payload, slice_prefix(repo, Path(start)))
+    return payload
 
 
 def settle_lists(repo: Path, written: list[str]) -> dict:
@@ -392,9 +482,36 @@ def cmd_fetch(args: argparse.Namespace) -> int:
     return emit(payload, 0 if payload.get("continue") or payload.get("ok") else 1)
 
 
+def get_field(payload, path: str):
+    """One field by dotted path (`sync.line`, `pulled.commits`), or None (1.218.0)."""
+    value = payload
+    for part in str(path or "").split("."):
+        if isinstance(value, dict):
+            value = value.get(part)
+        elif isinstance(value, list) and part.isdigit() and int(part) < len(value):
+            value = value[int(part)]
+        else:
+            return None
+    return value
+
+
+def emit_field(payload: dict, path: str, status: int = 0) -> int:
+    """--get <field>: print only that field. Text as is, anything else as JSON."""
+    _utf8_stdout()
+    value = get_field(payload, path)
+    if isinstance(value, str):
+        sys.stdout.write(value + "\n")
+    elif value is not None:
+        sys.stdout.write(json.dumps(value, ensure_ascii=False, indent=2) + "\n")
+    return status
+
+
 def cmd_status(args: argparse.Namespace) -> int:
-    payload = inspect(Path(args.repo), do_fetch=not args.no_fetch)
+    payload = inspect(Path(args.repo), do_fetch=not args.no_fetch,
+                      pull_other_slices=bool(getattr(args, "pull_other_slices", False)))
     status = 1 if payload.get("stop") else 0
+    if getattr(args, "get", None):
+        return emit_field(payload, args.get, status)
     return emit(payload, status)
 
 
@@ -579,6 +696,9 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--repo", required=True)
         if extra:
             p.add_argument("--no-fetch", action="store_true")
+            p.add_argument("--pull-other-slices", action="store_true",
+                           help="--repo is a spec folder: pull when origin's commits touch only other slices")
+            p.add_argument("--get", help="print only this field (dotted path), never the whole JSON")
         p.set_defaults(func=func)
 
     s = sub.add_parser("settle")

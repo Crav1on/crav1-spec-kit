@@ -84,3 +84,7 @@ A dump or a code change confirms the sort on one card: `yes (Recommended)`, or t
 Reference page: [add-to-spec](reference/skills/crav1-add-to-spec.md)
 
 Since 1.212.0 the stale-state check (`--question`) matches a question by its words, not its place.
+
+## 1.218.0 changes
+
+After a spec line is added, the ending says plainly whether it creates work: `No new work: T3 already covers the new spec line.`, or that no task covers it yet, with the [gap and fix path](reference/gap-path.md) card **Add as work?**.

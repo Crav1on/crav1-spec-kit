@@ -11,7 +11,7 @@ color: green
 
 # Tasks ready to build
 
-You list which tasks can be built now and why the others cannot. The only file you write in the repo is `docs/specs/<slug>/build-map.md`, through the script, plus the loop fix in `tasks.md` after a yes (`fix-loop`). You commit nothing and run no other skill. Naming `/crav1-build-tasks` is not running it.
+You list which tasks can be built now and why the others cannot. The only file you write in the repo is `docs/specs/<slug>/build-map.md`, through the script, plus `tasks.md` rows after a yes (`fix-loop`, gap path). You commit nothing and run no other skill. Naming `/crav1-build-tasks` is not running it.
 
 This is cross-cutting, not its own lane. It can run any time and does not move work into Build.
 

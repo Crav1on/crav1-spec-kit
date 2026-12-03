@@ -121,4 +121,4 @@ The run ends as [How a run ends](reference/run-ending.md) says: Run next, never 
 
 `/crav1-tighten-plan` leaves a task listed in `docs/specs/<slug>/claims.md` as `In progress:` unchanged: no renumber, reorder, rewrite, or removal. After writing `tasks.md` it preserves those lines and says once which claimed tasks were kept. an approved edit stays (`--approved <T#>`), and the walk asks `tick_only.tick_check` before it offers a tick.
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.217.0/docs/from-plan-to-build.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.218.0/docs/from-plan-to-build.md

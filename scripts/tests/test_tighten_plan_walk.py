@@ -169,7 +169,7 @@ class Progress(unittest.TestCase):
             "record", "--root", str(self.root), "--step", "tighten-spec",
             "--result", "done", "--when", WHEN,
         ])
-        self.assertEqual(code, 2)
+        self.assertEqual(code, 0)  # 1.218.0: needs-yes exits 0
         self.assertEqual(payload["code"], "needs-yes")
         self.assertFalse((self.root / "walk-progress.md").exists())
         self.record("tighten-spec")

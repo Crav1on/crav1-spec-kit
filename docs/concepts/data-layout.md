@@ -399,6 +399,7 @@ Every mark and line format the kit writes inside product files, generated from [
 | (map: …) | `(map: [<repo> ]<branch>)` | `docs/specs/<slug>/tasks.md` (end of a task line) | `/crav1-plan-from-spec`, `/crav1-create-feature-branch`, `/crav1-tasks-ready-to-build`, `/crav1-tighten-plan` | `/crav1-tasks-ready-to-build`, `/crav1-build-tasks`, `/crav1-create-feature-branch`, `/crav1-build-features` | 1.128.0 |
 | Runs live | `(Runs live)` | `docs/specs/<slug>/tasks.md` (on a task line) | `/crav1-build-walk` | `/crav1-build-walk` | 1.142.0 |
 | Live yes | `(live yes: <name>, <YYYY-MM-DD>)` | `docs/specs/<slug>/tasks.md` (on a Runs live task line) | `/crav1-build-walk` | `/crav1-build-walk` | 1.142.0 |
+| Checks | `Checks: <test command>; in: <folder>; setup: <notes>` | `docs/specs/<slug>/plan.md` (under ## Checks) | `/crav1-plan-from-spec` | `/crav1-build-walk`, `/crav1-verify-build-against-spec` | 1.218.0 |
 
 ### `ui/` (UI design, 1.211.0)
 
@@ -456,6 +457,7 @@ Every mark and line format the kit writes inside product files, generated from [
 | Branch run status | `- Branch run: <branch>: <state> (<ISO time>). Log: build-progress/<file>.md` | `docs/specs/<slug>/walk-progress.md` (under ## Branch runs) | `/crav1-build-walk` | `/crav1-build-walk`, `/crav1-tasks-ready-to-build`, `/crav1-tighten-and-plan-ready-to-build` | 1.155.0 |
 | In progress claim | `In progress: <branch>, <T#>, <user>, since <ISO time>` | `docs/specs/<slug>/claims.md` | `/crav1-build-walk` | `/crav1-build-walk`, `/crav1-tasks-ready-to-build`, `/crav1-tighten-and-plan-ready-to-build`, `/crav1-plan-from-spec`, `/crav1-tighten-plan` | 1.151.0 |
 | Claim max age | `Claim max age: <N> days` | `docs/specs/<slug>/claims.md` | `/crav1-build-walk` | `/crav1-build-walk`, `/crav1-tasks-ready-to-build`, `/crav1-tighten-and-plan-ready-to-build` | 1.151.0 |
+| Work item answer | `Work item answer: <id or none>` | `docs/specs/<slug>/build-progress/<branch>.md` (header) | `/crav1-finalize-commit` | `/crav1-finalize-commit`, `/crav1-build-walk` | 1.218.0 |
 
 ### `docs/playbooks/`
 

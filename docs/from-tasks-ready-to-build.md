@@ -226,3 +226,7 @@ Since 1.187.0 the ready check and the build map name a task by its text up to th
 Since 1.209.0 a held task quotes the question's own `Q:` or `question:` line. A statement, an answer line, or the raw reply on the bullet is not that question. A waits-on list names only the T numbers, for example `waits on T3, T5`, while the task itself stays `Ship the form (T12)`. Who has the answer is the `owner:` line, then `Ask:`. The runner, from a claim or from an Asked or Pending line, is used only when neither is recorded.
 
 Since 1.212.0 a pushed task is never offered, and a dependency pushed and verified on the same branch counts as done.
+
+## 1.218.0 changes
+
+Behind origin with commits that touch only other slices, the check pulls them and says one line of what came in. When it does stop for a pull, it prints no counts row of zeros; it says why nothing was counted. A build-map rewrite that changed only generated text is put back, so there is nothing to commit. A gap the check turns up goes through the [gap and fix path](reference/gap-path.md).

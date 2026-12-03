@@ -28,7 +28,7 @@ After a step that may have changed files:
 
 1. If the tree is clean, skip. Say skipped.
 2. Follow `crav1-finalize-commit` **draft** (persist rule), its **commit** steps and its `references/added-lines.md`.
-3. Show Summary/Description, then **`commit` immediately**. No copy / change / stop menu. When the Description ends with a blank line and a work-item mention (`#<id>` or `AB#<id>`), that line is part of the message. Commit it. Keep it when you compare HEAD and when you amend away added lines. A missing `work-item.md` does not fail this worker.
+3. Show Summary/Description, then **`commit` immediately**. No copy / change / stop menu. When the Description ends with a blank line and a work-item mention (`#<id>` or `AB#<id>`), that line is part of the message. Commit it. Keep it when you compare HEAD and when you amend away added lines. A missing `work-item.md` does not fail this worker. The mention comes from the chain Task → Feature → Spec (1.218.0): `work_item_pick.py --file docs/specs/<slug>/work-item.md --task <T#> --progress <build-progress file>` in `crav1-finalize-commit`, as its `branches/message-only/references/work-item-mention.md` says under **The chain**. It asks only when that chain is ambiguous, once per run.
 4. Do not push.
 
 If commit fails or added lines come back after one strip: stop with `STATUS: failed`.

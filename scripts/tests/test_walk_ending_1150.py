@@ -309,7 +309,7 @@ class SelfReopen(unittest.TestCase):
                 encoding="utf-8",
             )
             code, missing = run(["clear", "--root", str(root), "--step", "tasks-ready-to-build"])
-            self.assertEqual(code, 2)
+            self.assertEqual(code, 0)  # 1.218.0: needs-yes exits 0
             self.assertEqual(missing["code"], "needs-yes")
             cleared_plan = must([
                 "clear", "--root", str(root), "--step", "review-and-tighten-plan", "--card",
