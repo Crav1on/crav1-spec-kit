@@ -1637,6 +1637,18 @@ def commit_own_offer(files: list[str], branch: str) -> dict:
     }
 
 
+def specs_mention(root: Path, repo: Path | None = None) -> str | None:
+    """The work-item mention for a specs-repo commit, in work-item.md's and the repo's style (1.221.0).
+
+    `AB#52` as written, a bare id with the specs repo's remote prefix, or
+    nothing; never a guessed bare `#N`.
+    """
+    try:
+        return _load("crav1-finalize-commit", "work_item_pick.py").mention_for(Path(root), repo)["text"]
+    except Exception:  # noqa: BLE001 - no picker, no mention
+        return None
+
+
 def commit_own(root: Path, branch: str, yes: bool, pr=None, message: str | None = None) -> dict:
     """Commit only the walk's own files (1.221.0). Nothing is pushed."""
     files = own_files(root, pr)
@@ -1652,13 +1664,15 @@ def commit_own(root: Path, branch: str, yes: bool, pr=None, message: str | None 
     for name in files:
         _git(top, "add", "--", name)
     subject = message or f"Record the build walk's own files for {branch}"
+    mention = specs_mention(Path(root), top)
     # Only these files go in the commit; the list goes to git in a file, so
     # it never meets the Windows command line limit (1.220.1).
     fd, listed = tempfile.mkstemp(suffix=".txt")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             handle.write("\n".join(files) + "\n")
-        done = _git(top, "commit", "-m", subject, f"--pathspec-from-file={listed}")
+        body = ["-m", mention] if mention and mention not in subject else []
+        done = _git(top, "commit", "-m", subject, *body, f"--pathspec-from-file={listed}")
     finally:
         try:
             os.unlink(listed)

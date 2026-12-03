@@ -1068,6 +1068,66 @@ class PipelinesByName(unittest.TestCase):
         self.assertIn("because the clock moved", reason)
 
 
+# ---------- follow-up 5: the mention style comes from work-item.md and the repo ----------
+
+PICK = SK / "crav1-finalize-commit/scripts/work_item_pick.py"
+
+
+class MentionStyle(unittest.TestCase):
+    def _slice(self, line: str, remote: str | None):
+        repo, spec = slice_repo()
+        write(spec / "work-item.md", line + "\n")
+        if remote:
+            g(repo, "remote", "add", "origin", remote)
+        g(repo, "add", "-A")
+        g(repo, "commit", "-qm", "work item")
+        return repo, spec
+
+    def test_full_token_as_written_and_bare_id_from_the_repo(self):
+        wi = load(PICK, "pick1221")
+        _repo, spec = self._slice("Work item: AB#52 — Orders API", None)
+        self.assertEqual(wi.mention_for(spec)["text"], "AB#52")
+        _repo, spec = self._slice("Work item: 52", "https://github.com/contoso/specs.git")
+        self.assertEqual(wi.mention_for(spec)["text"], "AB#52")
+        _repo, spec = self._slice("Work item: 52", "https://dev.azure.com/contoso/Orders/_git/specs")
+        self.assertEqual(wi.mention_for(spec)["text"], "#52")
+        _repo, spec = self._slice("Work item: 52", None)
+        self.assertIsNone(wi.mention_for(spec)["text"])
+        _repo, spec = self._slice("# Work item\n\nAB#2 Orders CI/CD", None)
+        self.assertEqual(wi.mention_for(spec)["text"], "AB#2")
+
+    def test_cli_repo_flag_never_guesses_a_bare_hash(self):
+        repo, spec = self._slice("Work item: 52", "https://github.com/contoso/specs.git")
+        out = js(PICK, "--file", str(spec / "work-item.md"), "--repo", str(repo))
+        self.assertEqual(out["text"], "AB#52")
+        bare, spec2 = self._slice("Work item: 52", None)
+        out = js(PICK, "--file", str(spec2 / "work-item.md"), "--repo", str(bare))
+        self.assertNotIn("text", out)
+        self.assertIn("no mention", out["no_text"])
+
+    def test_walk_record_commit_takes_the_repo_style(self):
+        repo, spec = self._slice("Work item: 52", "https://github.com/contoso/specs.git")
+        js(BRANCH_RUN, "start", "--root", str(spec), "--branch", "feature/some-feature", "--user", "person A", "--yes")
+        out = js(BRANCH_RUN, "record", "--root", str(spec), "--branch", "feature/some-feature", "--task", "T1",
+                 "--commit", "abcdef1234", "--tests", "green", "--specs-repo", str(repo))
+        self.assertTrue(out["committed"], out)
+        body = g(repo, "log", "-1", "--format=%B")
+        self.assertTrue(body.endswith("AB#52"), body)
+        self.assertNotRegex(body, r"(?<!AB)#52")
+
+    def test_commit_own_and_settle_add_the_mention(self):
+        repo, spec = self._slice("Work item: AB#52", None)
+        write(spec / "build-progress/feature--some-feature.md", "# Build progress\n")
+        done = js(BUILD_WALK, "commit-own", "--root", str(spec), "--branch", "feature/some-feature", "--yes")
+        self.assertTrue(done["committed"], done)
+        self.assertTrue(g(repo, "log", "-1", "--format=%B").endswith("AB#52"))
+        rs = load(SK / "crav1-build-walk/scripts/repo_sync.py", "rs1221")
+        self.assertEqual(rs.with_mention(repo, ["docs/specs/orders-api/claims.md"], "Record the walk"),
+                         "Record the walk\n\nAB#52")
+        self.assertEqual(rs.with_mention(repo, ["docs/specs/orders-api/a.md", "docs/specs/other/b.md"], "Record"),
+                         "Record")
+
+
 class Release(unittest.TestCase):
     def test_version_stamped(self):
         plugin = json.loads((ROOT / "plugins/crav1/.cursor-plugin/plugin.json").read_text(encoding="utf-8"))

@@ -599,11 +599,20 @@ def _inside(path: Path, repo: Path) -> bool:
         return False
 
 
-def work_item_mention(root: Path) -> str | None:
-    """`AB#2` from work-item.md, when the slice has one (1.176.0)."""
-    text = _read(Path(root) / "work-item.md")
-    match = re.search(r"\bAB#\d+\b", text)
-    return match.group(0) if match else None
+def work_item_mention(root: Path, specs_repo: Path | None = None, tasks: list[str] | None = None) -> str | None:
+    """The work-item mention for a specs-repo commit (1.176.0, 1.221.0).
+
+    1.221.0: the style comes from work-item.md and the specs repo
+    (`work_item_pick.mention_for` in crav1-finalize-commit): a full token such
+    as `AB#2` is used as written, a bare id takes the specs repo's remote
+    prefix, and anything else is no mention, never a guessed bare `#N`.
+    """
+    try:
+        return _load("crav1-finalize-commit", "work_item_pick.py").mention_for(
+            Path(root), specs_repo, tasks or [])["text"]
+    except Exception:  # noqa: BLE001 - no picker: only a full AB# token is safe
+        match = re.search(r"\bAB#\d+\b", _read(Path(root) / "work-item.md"))
+        return match.group(0) if match else None
 
 
 def repos_for(root: Path, repo: Path | None = None, specs_repo: Path | None = None,
@@ -681,7 +690,7 @@ def record(root: Path, branch: str, task: str, commit: str, tests: str,
     for item in paths:
         _git(specs, "add", "--", item)
     subject = f"Record {task} on {branch} with its verify evidence"
-    mention = work_item_mention(root)
+    mention = work_item_mention(root, specs, [task])
     message = subject + (f"\n\n{mention}" if mention else "")
     proc = _git(specs, "commit", "-m", message)
     out["committed"] = proc.returncode == 0

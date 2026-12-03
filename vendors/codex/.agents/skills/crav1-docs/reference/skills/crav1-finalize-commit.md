@@ -10,6 +10,7 @@ writes: Only write the message: Writes a host persist rule only when the user ch
 leaves alone: Only write the message: Leaves the git commit alone. Commit: Leaves push alone.
 limits: Only write the message: commits only when the user also asked to commit in that turn. Commit: the worker commits immediately and skips the menu.
 flow:
+- a specs-repo commit takes the work-item mention style from `work-item.md` and the specs repo, never a guessed bare `#N`: `work_item_pick.py --repo <specs repo>` uses a full token such as `AB#52` as written, gives a bare id the prefix of the specs repo's own remotes, and otherwise adds no mention.
 - the ending ends with the shared `Written:` line for its commit, `Written: a local commit on feature/some-feature (not pushed, only you).`, or origin when the branch is already pushed; `scripts/ending.py --written <kind>:<target> --vendor codex` adds any other place the run wrote.
 - The verify reply, the ready check and the build walk endings take the same `--written`.
 - `scripts/destinations.py` is the one wording for where a write orpost lands and who sees it (`line`, `option`, `written`), as `crav1-docs/reference/write-destinations.md` says.

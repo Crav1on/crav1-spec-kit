@@ -8,6 +8,8 @@
 
 Draft the commit message, then commit, copy, change, or stop.
 
+1.221.0: a specs-repo commit takes the work-item mention style from `work-item.md` and the specs repo, never a guessed bare `#N`: `work_item_pick.py --repo <specs repo>` uses a full token such as `AB#52` as written, gives a bare id the prefix of the specs repo's own remotes, and otherwise adds no mention.
+
 1.221.0: the ending ends with the shared `Written:` line for its commit, `Written: a local commit on feature/some-feature (not pushed, only you).`, or origin when the branch is already pushed; `scripts/ending.py --written <kind>:<target>` adds any other place the run wrote. The verify reply, the ready check and the build walk endings take the same `--written`.
 
 1.220.0: `scripts/destinations.py` is the one wording for where a write orpost lands and who sees it (`line`, `option`, `written`), as `crav1-docs/reference/write-destinations.md` says. `work_item_pick.py --remember` with `--task` saves the pick and returns the mention in one call.

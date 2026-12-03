@@ -94,6 +94,8 @@ When the numeric id has no prefix, print one non-blocking line only if a slug wa
 
 When a full token was used, skip that line.
 
+**Specs-repo commits (1.221.0).** A commit in the specs repo takes its mention style from `work-item.md` and from the specs repo itself, never from the code repo and never by guessing: a full token (`AB#52`, `#52`) as written, a bare id with the prefix the specs repo's own remotes give in the table above, and otherwise no mention. Never write a bare `#<id>` the table did not choose. Run `<interpreter> -X utf8 scripts/work_item_pick.py --file docs/specs/<slug>/work-item.md --repo <specs repo>` in `crav1-finalize-commit` and use its `text`. The build walk's own specs commits (the record step, the commit of its own files, and the end-of-walk settle) do the same in their scripts.
+
 ## No mention
 
 | Situation | What to print |

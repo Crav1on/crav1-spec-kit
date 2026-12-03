@@ -164,3 +164,5 @@ The ending says what the commit wrote and where, as the last line: `Written: a l
 When the merged branch has a build walk, `/crav1-merge-pr` records the merge in the walk itself, with no second card, and Run next leads with the walk on that branch to tick the verified tasks. A merge made outside the walk needs no separate record step.
 
 A pipeline is named by its name first, with its numbers in parentheses, for example `contoso-api-cd (pipeline 7, run 359)`, never a bare run number. When only the id is known, the kit reads the name from the host.
+
+A commit in the specs repo takes its work-item mention style from `work-item.md` and from the specs repo: `AB#52` as written, a bare id with the prefix the specs repo's own remotes give, and otherwise no mention. It never guesses a bare `#52`.

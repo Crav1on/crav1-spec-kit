@@ -617,6 +617,35 @@ def cmd_merge(args: argparse.Namespace) -> int:
     return emit(result, 0 if result.get("ok") else 2)
 
 
+def with_mention(repo: Path, paths: list[str], message: str) -> str:
+    """The message plus the slice's work-item mention, in work-item.md's and the repo's style (1.221.0).
+
+    Only when every written spec file is in one slice. A full token such as
+    `AB#52` is used as written, a bare id takes the specs repo's remote
+    prefix, and anything else adds nothing; never a guessed bare `#N`.
+    """
+    slugs = set()
+    for item in paths:
+        parts = Path(str(item)).as_posix().split("/")
+        if len(parts) > 3 and parts[:2] == ["docs", "specs"]:
+            slugs.add(parts[2])
+    if len(slugs) != 1:
+        return message
+    try:
+        import importlib.util
+
+        path = Path(__file__).resolve().parents[2] / "crav1-finalize-commit" / "scripts" / "work_item_pick.py"
+        spec = importlib.util.spec_from_file_location("crav1_work_item_pick_sync", path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        mention = mod.mention_for(Path(repo) / "docs" / "specs" / slugs.pop(), repo)["text"]
+    except Exception:  # noqa: BLE001 - no picker, no mention
+        return message
+    if not mention or mention in message:
+        return message
+    return message.rstrip("\n") + "\n\n" + mention
+
+
 def cmd_commit(args: argparse.Namespace) -> int:
     blocked = _need_yes(args)
     if blocked is not None:
@@ -632,7 +661,8 @@ def cmd_commit(args: argparse.Namespace) -> int:
             "action": "commit the walk's files",
         }
         return emit(listed)
-    result = commit_paths(repo, _written_from(args), args.message or "Record the walk in the specs repo")
+    written = _written_from(args)
+    result = commit_paths(repo, written, with_mention(repo, written, args.message or "Record the walk in the specs repo"))
     if result.get("ok"):
         status = inspect(repo, do_fetch=False)
         result["ahead"] = status.get("ahead") or 0

@@ -18,8 +18,13 @@ the same call it saves the answer and returns the pick that uses it; an `ask` re
 `remember_command`, the one command to run with the user's answer. `--host azure|github` adds the `text`.
 
   work_item_pick.py --file docs/specs/<slug>/work-item.md [--slice <name>]... [--task T3]...
-      [--tasks docs/specs/<slug>/tasks.md] [--progress <file>] [--host azure|github]
+      [--tasks docs/specs/<slug>/tasks.md] [--progress <file>] [--host azure|github] [--repo <git dir>]
   work_item_pick.py --file docs/specs/<slug>/work-item.md --remember <id|none> --progress <file> --yes
+
+1.221.0: `--repo <git dir>` takes the prefix from that repo's remotes, so a
+specs-repo commit uses the specs repo's own style. A full token in
+work-item.md is used as written; a bare id with no one host gets no mention,
+never a guessed `#N`.
 """
 from __future__ import annotations
 
@@ -107,6 +112,67 @@ def _token(wid: str, host: str | None) -> str | None:
     if host == "github":
         return f"AB#{wid}"
     return None
+
+
+AZURE_REMOTE = re.compile(r"(?:^|[@/.])(?:dev\.azure\.com|[\w-]+\.visualstudio\.com)(?:[:/]|$)", re.I)
+GITHUB_REMOTE = re.compile(r"(?:^|[@/])github\.com(?:[:/]|$)", re.I)
+
+
+def repo_host(repo) -> str | None:
+    """`azure` or `github` from the repo's fetch remotes, as the Remote prefix table says (1.221.0).
+
+    Mixed hosts, another host, or no remote: None, so a bare id gets no
+    mention rather than a guessed `#N`.
+    """
+    if repo is None:
+        return None
+    import subprocess
+
+    try:
+        proc = subprocess.run(["git", "-C", str(repo), "remote", "-v"], capture_output=True, text=True,
+                              check=False, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    hosts = set()
+    for line in (proc.stdout or "").splitlines():
+        parts = line.split()
+        if len(parts) < 3 or parts[2] != "(fetch)":
+            continue
+        url = parts[1]
+        hosts.add("azure" if AZURE_REMOTE.search(url) else "github" if GITHUB_REMOTE.search(url) else "other")
+    return hosts.pop() if len(hosts) == 1 and hosts != {"other"} else None
+
+
+def mention_for(spec_dir, repo=None, tasks: list[str] | None = None, answer: str | None = None) -> dict:
+    """The work-item mention for a commit in the specs repo (1.221.0).
+
+    The style comes from work-item.md: a full token (`AB#52`, `#52`) is used
+    as written. A bare id takes its prefix from the committing repo's
+    remotes (`#52` on Azure Repos, `AB#52` on GitHub). Anything else is no
+    mention: never a guessed bare `#N`, never one copied from git log.
+    """
+    spec_dir = Path(spec_dir)
+    path = spec_dir / "work-item.md"
+    text = path.read_text(encoding="utf-8") if path.is_file() else ""
+    if not text:
+        return {"text": None, "why": "no work-item.md"}
+    tasks_path = spec_dir / "tasks.md"
+    tasks_md = tasks_path.read_text(encoding="utf-8") if tasks_path.is_file() else ""
+    found = pick(text, [], tasks or [], tasks_md, answer)
+    if found.get("status") == "none":
+        # An older free-form file (`AB#2 Orders CI/CD`): one distinct full
+        # token outside comments is the file's own style, so it is used.
+        tokens = set(re.findall(r"(?<![\w#])AB#\d+\b", re.sub(r"<!--.*?-->", "", text, flags=re.S)))
+        if len(tokens) == 1:
+            return {"text": tokens.pop(), "host": None, "from": "the one full token in work-item.md"}
+    if found.get("status") != "one":
+        return {"text": None, "why": "ask" if found.get("status") == "ask" else "no usable line"}
+    host = repo_host(repo if repo is not None else spec_dir)
+    ids = [found["mention"]["id"]] + [item["id"] for item in found.get("task_mentions") or []]
+    tokens = [tok for tok in (_token(wid, host) for wid in ids) if tok]
+    if not tokens:
+        return {"text": None, "why": "bare id and the repo's remotes do not name one host"}
+    return {"text": " ".join(dict.fromkeys(tokens)), "host": host, "from": found.get("from")}
 
 
 def _ask(lines: list[dict]) -> dict:
@@ -203,6 +269,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--tasks", help="tasks.md (default: next to work-item.md)")
     ap.add_argument("--progress", help="the run's build-progress file: reads and keeps the run's answer")
     ap.add_argument("--host", choices=("azure", "github"), help="adds the mention text with this host's prefix")
+    ap.add_argument("--repo", help="the repo being committed (1.221.0): its remotes pick the prefix when --host is not given")
     ap.add_argument("--remember", help="the user's answer for this run: an id, a label, or none")
     ap.add_argument("--yes", action="store_true", help="with --remember: write it")
     a = ap.parse_args(argv)
@@ -228,7 +295,17 @@ def main(argv: list[str] | None = None) -> int:
     tasks_md = tasks_path.read_text(encoding="utf-8") if tasks_path.is_file() else ""
     progress = Path(a.progress) if a.progress else None
     answer = remembered(progress.read_text(encoding="utf-8")) if progress and progress.is_file() else None
-    out = pick(text, a.slice, a.task, tasks_md, answer, a.host) if text else {"status": "none", "lines": 0, "missing": True}
+    host = a.host or (repo_host(a.repo) if a.repo else None)
+    out = pick(text, a.slice, a.task, tasks_md, answer, host) if text else {"status": "none", "lines": 0, "missing": True}
+    if a.repo and not a.host and out.get("status") == "one" and "text" not in out:
+        # 1.221.0: a full token in work-item.md stays as written; a bare id on
+        # a repo whose remotes name no one host gets no mention, never `#N`.
+        tokens = [tok for tok in [_token(out["mention"]["id"], None)]
+                  + [_token(item["id"], None) for item in out.get("task_mentions") or []] if tok]
+        if tokens:
+            out["text"] = " ".join(dict.fromkeys(tokens))
+        else:
+            out["no_text"] = "The id has no prefix and the repo's remotes do not name one host, so no mention."
     if saved:
         out["remembered"] = saved
     if out.get("status") == "ask":
