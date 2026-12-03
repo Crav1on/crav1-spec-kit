@@ -9,7 +9,7 @@ import unittest
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
 from crav1_2.flow_yaml import FlowYamlError, parse
-from crav1_2.flows import FLOWS_DIR, check_text, flow_names, load, load_clean, ordered_parts
+from crav1_2.flows import FLOWS_DIR, check_text, flow_names, load, load_clean, ordered_parts, parse_ref
 from support import V2, remove, temp_dir
 
 from flow_fixtures import ORDER
@@ -106,6 +106,9 @@ class Loader(unittest.TestCase):
         settle = next(part for part in flow["parts"] if part["id"] == "settle-questions")
         self.assertEqual([item["code"] for item in settle["writes"]], ["spec:open-questions"])
         self.assertEqual(flow["files"]["spec"]["aliases"], {"acceptance-criteria": "acceptance-checks"})
+        item, problem = parse_ref("spec:Acceptance criteria", flow)
+        self.assertIsNone(problem)
+        self.assertEqual((item["code"], item["name"]), ("spec:acceptance-checks", "Acceptance checks"))
 
     def test_a_valid_flow_with_after_and_ids(self):
         text = flow_text(

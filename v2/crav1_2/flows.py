@@ -96,6 +96,8 @@ def parse_ref(text: object, flow: dict | None = None) -> tuple[dict | None, str 
         key = slug(target)
         if not key:
             return None, f"{raw} needs a section heading"
+        entry = ((flow or {}).get("files") or {}).get(kind) or {}
+        key = (entry.get("aliases") or {}).get(key, key)
         return make_ref(kind, key, _section_name(flow, kind, key) or target), None
     if kind == "spec-id":
         if not SPEC_ID.fullmatch(target):
