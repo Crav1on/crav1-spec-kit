@@ -525,6 +525,17 @@ class A_Destinations(unittest.TestCase):
         self.assertEqual(out["who"], "the team")
         self.assertEqual(run(DEST, "written").stdout.strip(), "Written: nothing; shown here only.")
 
+    def test_shared_ending_prints_written_last(self):
+        helper = load(SK / "crav1-tasks-ready-to-build/scripts/run_ending.py", "run_ending1220")
+        text = helper.compose("The spec changed.", [("Tighten the spec:", "/crav1-tighten-spec orders-api")],
+                              uncommitted=1, written=["file:docs/specs/orders-api/spec.md", "commit:feature/some-feature"])
+        lines = text.strip().split("\n")
+        self.assertTrue(lines[0].startswith("Run next:"))
+        self.assertEqual(lines[-1], "Written: `docs/specs/orders-api/spec.md` (specs repo, only you until you push); "
+                                    "a local commit on feature/some-feature (not pushed, only you).")
+        self.assertIn("Written: nothing; shown here only.", helper.compose("nothing needed now.", written=[]))
+        self.assertNotIn("Written:", helper.compose("nothing needed now."))
+
     def test_unknown_kind_is_a_usage_error(self):
         self.assertEqual(run(DEST, "line", "--kind", "fax").returncode, 2)
 
