@@ -303,6 +303,33 @@ def finished_by_tick(claim: dict, ticked: set[str]) -> bool:
     return bool(claim.get("tasks")) and all(t in ticked for t in claim["tasks"])
 
 
+def merge_waiting_ids(root: Path) -> set[str]:
+    """T#s that are verified and only wait for their merge (1.220.0).
+
+    A verify.md row that says `tick pending` or `verified on branch`, or a
+    build-progress file whose last step is `comment` or `wait-merge`.
+    Read-only; a file that cannot be read adds nothing.
+    """
+    out: set[str] = set()
+    root = Path(root)
+    verify = root / "verify.md"
+    if verify.is_file():
+        for line in verify.read_text(encoding="utf-8", errors="replace").splitlines():
+            cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+            if len(cells) >= 3 and re.fullmatch(r"T\d+", cells[0]):
+                status = cells[2].lower()
+                if "tick pending" in status or "verified on branch" in status:
+                    out.add(f"T{int(cells[0][1:])}")
+    folder = root / "build-progress"
+    if folder.is_dir():
+        for path in folder.glob("*.md"):
+            text = path.read_text(encoding="utf-8", errors="replace")
+            steps = re.findall(r"^- Step:\s*(\S+)", text, re.M)
+            if steps and steps[-1].lower() in ("comment", "wait-merge"):
+                out.update(f"T{int(n)}" for n in re.findall(r"\bT(\d+)\b", text))
+    return out
+
+
 def join_ids(ids) -> str:
     """`T23, T24 and T25` (1.220.0): commas, then `and` before the last."""
     ids = [str(i) for i in ids if str(i)]
@@ -445,7 +472,7 @@ def add_claim(
     if path.is_file() and write:
         parsed = load_claims(root, now=now, age_days=age_days)
         claims_out = parsed["claims"]
-        warnings = age_warnings(parsed["claims"], parsed["max_age_days"])
+        warnings = age_warnings(parsed["claims"], parsed["max_age_days"], None, merge_waiting_ids(root))
     else:
         claims_out = [{k: v for k, v in claim.items() if k != "when"} for claim in out]
         warnings = []
@@ -777,7 +804,8 @@ def cmd_clear(args: argparse.Namespace) -> int:
 def cmd_list(args: argparse.Namespace) -> int:
     now = parse_when(args.now) if args.now else now_utc()
     loaded = load_claims(Path(args.root), now=now, age_days=args.age_days)
-    warnings = age_warnings(loaded["claims"], loaded["max_age_days"], ticked_ids(Path(args.root)))
+    warnings = age_warnings(loaded["claims"], loaded["max_age_days"], ticked_ids(Path(args.root)),
+                            merge_waiting_ids(Path(args.root)))
     return emit({
         "ok": True,
         "path": loaded["path"],

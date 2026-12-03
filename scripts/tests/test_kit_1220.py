@@ -130,6 +130,14 @@ class ClaimWarningsStayQuiet(unittest.TestCase):
         out = self.cm.age_warnings([self.claim(["T9"])], 3, set())
         self.assertIn("Warning: T9 has been in progress", out[0])
 
+    def test_claims_list_reads_merge_waits_from_files(self):
+        root = tmpdir() / "orders-api"
+        write(root / "verify.md", "| Task | Check | Status |\n| --- | --- | --- |\n"
+                                  "| T23 | unit | Implemented, verified, tick pending |\n")
+        write(root / "build-progress" / "feature--some-feature.md",
+              "# Build progress\n\nTasks: T24\n\n- Step: build T24\n  Result: done\n\n- Step: wait-merge\n  Result: waiting (PR 9)\n")
+        self.assertEqual(self.cm.merge_waiting_ids(root), {"T23", "T24"})
+
     def test_branch_names_compare_without_origin(self):
         self.assertTrue(self.cm.same_branch("origin/feature/some-feature", "feature/some-feature"))
         self.assertTrue(self.cm.is_own({"user": "person A", "branch": "`feature/some-feature`"}, "person A",
