@@ -221,4 +221,11 @@ a pushed task is never offered, and a dependency pushed and verified on the same
 
 ## 1.218.0 changes
 
+## 1.220.0 changes
+
+- A wait is only the task's `(after: …)` mark or `after PR <n> merges`. A pull request named in a task's description is never a wait. When that pull request is recorded as merged (`(PR 73, merged)` in `tasks.md` or `spec.md`, or the host says so), or the branch is already in the base, the wait is met: the task can start, and the reply says so on one `Met:` line. A yes card offers to clear the stale wait from `tasks.md` (`walk_progress.py clear-wait --root <spec folder> --task T<n> --pr <n> --vendor copilot`); **Not now** writes nothing.
+- Waiting lines name the task's own pull request, or its branch with `(no pull request yet)`, never one recorded as merged.
+- A claim that is verified and only waits for its merge gets one short line instead of the over-3-days warning. Held entries show the task id and a short title (the first clause, about 80 characters); the full text stays in `tasks.md`. Lists of several tasks take plural verbs.
+- `readiness --branch <branch>` lists what can start on that branch in `can_start` (everything: `can_start_all`) and gives a `lead` sentence about that branch only.
+
 human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.220.0/docs/from-tasks-ready-to-build.md
