@@ -1631,10 +1631,24 @@ def commit_own(root: Path, branch: str, yes: bool, pr=None, message: str | None 
     if not yes:
         return {"ok": True, "committed": False, "files": files, "offer": commit_own_offer(files, branch),
                 "line": f"Preview: commits {len(files)} file(s). Add --yes after the user's yes."}
+    import os
+    import tempfile
+
     for name in files:
         _git(top, "add", "--", name)
     subject = message or f"Record the build walk's own files for {branch}"
-    done = _git(top, "commit", "-m", subject, "--", *files)
+    # Only these files go in the commit; the list goes to git in a file, so
+    # it never meets the Windows command line limit (1.220.1).
+    fd, listed = tempfile.mkstemp(suffix=".txt")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write("\n".join(files) + "\n")
+        done = _git(top, "commit", "-m", subject, f"--pathspec-from-file={listed}")
+    finally:
+        try:
+            os.unlink(listed)
+        except OSError:
+            pass
     head = (_git(top, "rev-parse", "--short", "HEAD") or "").strip()
     current = (_git(top, "rev-parse", "--abbrev-ref", "HEAD") or "").strip() or branch
     if done is None:

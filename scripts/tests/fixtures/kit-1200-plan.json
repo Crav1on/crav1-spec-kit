@@ -39,7 +39,7 @@
   },
   "heads_up": {
     "branch": "main",
-    "text": "You are on main. Only this branch gets the new kit. Other branches stay on the old kit until you merge this branch into them. Say merge develop into the branch. Never rebase. If this branch should not get the new kit, merge first or switch branch, then run the command again.",
+    "text": "You are on main. Only this branch gets the new kit. Other branches stay on the old kit until main is merged into them. Never rebase. If this branch should not get the new kit, switch branch, then run the command again.",
     "uncommitted_kit": [],
     "uncommitted_project": []
   },

@@ -44,8 +44,9 @@ The heads-up card is not skipped. A word in the opening message is not the yes. 
 - Files updated, merged, deleted, left alone, and any clash.
 - The commit `Update CRAV1 kit vA to vB`, or why there is none.
 - Tell the user to reload the window so the host loads the new skills.
-- When `.crav1/flags.local.json` is present, one `kit2_line`. It names the version that will be installed and the version installed now. With no flag file, that line is absent and kit 2.0 is not mentioned.
-- The plan `files` object is the counts plus the changed lists. Unchanged paths are the `unchanged` count unless `--list-unchanged`.
+- When `.crav1/flags.local.json` is present, one `kit2_line`: the plan's names the version that will be installed and the version installed now; after apply it says `Now X; was Y`. With no flag file, that line is absent and kit 2.0 is not mentioned.
+- The plan and apply JSON give counts; the changed path lists are in `paths_file`, or inline with `--list-paths` (1.221.0).
+- The ending: `update_kit.py ending` with `ending_args`, plus `--committed-on <branch>` after the kit commit. It ends with the `Written:` line (the commit on the branch, not pushed; kit 2.0 in your user folder).
 
 ## Run ending (1.122.0)
 

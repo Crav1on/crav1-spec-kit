@@ -630,5 +630,76 @@ class WaitsWithoutCodeRepo(unittest.TestCase):
         self.assertEqual(wp.stale_waits(spec, {}, None, "develop"), [])
 
 
+# ---------- G. update-kit session findings ----------
+
+FLAGS = SK / "crav1-update-kit/scripts/flags.py"
+
+
+class UpdateKitFindings(unittest.TestCase):
+    def setUp(self):
+        self.uk = load(UPDATE_KIT, "uk1221")
+
+    def test_big_path_lists_go_to_a_file_and_small_ones_stay(self):
+        many = {"files": {"counts": {"update": 300}, "update": [f".cursor/skills/crav1/x{i}.md" for i in range(300)],
+                          "clash": [{"path": "a.md"}]},
+                "card": {"question": "Update the kit on develop?"}, "kit2_line": None, "ending_args": []}
+        slim = self.uk.slim_paths(many, "plan-test")
+        self.assertNotIn("update", slim["files"])
+        self.assertEqual(slim["files"]["counts"]["update"], 300)
+        self.assertEqual(slim["files"]["clash"], [{"path": "a.md"}])
+        self.assertIn("card", slim)
+        stored = json.loads(Path(slim["paths_file"]).read_text(encoding="utf-8"))
+        self.assertEqual(len(stored["files.update"]), 300)
+        self.assertLess(len(json.dumps(slim)), 2000)
+        self.assertEqual(self.uk.slim_paths(many, "plan-test", list_paths=True), many)
+        small = {"files": {"update": ["a.md"]}, "touched": ["a.md"]}
+        self.assertEqual(self.uk.slim_paths(small, "plan-test"), small)
+        applied = self.uk.slim_paths({"touched": [f"p{i}" for i in range(80)]}, "apply-test")
+        self.assertEqual(applied["touched_count"], 80)
+        self.assertNotIn("touched", applied)
+
+    def test_kit2_line_after_apply_is_now_and_was(self):
+        flags = load(FLAGS, "flags1221")
+        self.assertEqual(flags._kit2_note("2.0.0-alpha.10", "2.0.0-alpha.4", False, done=True),
+                         " Now 2.0.0-alpha.10; was 2.0.0-alpha.4.")
+        self.assertEqual(flags._kit2_note("2.0.0-alpha.10", "none", False, done=True),
+                         " Now 2.0.0-alpha.10; was not installed.")
+        self.assertIn("Will install", flags._kit2_note("2.0.0-alpha.10", "none", False))
+        source = FLAGS.read_text(encoding="utf-8")
+        self.assertIn("note = _kit2_note(target, current, warn, done=True)", source)
+
+    def test_ending_says_updated_and_has_written(self):
+        root = tmpdir()
+        args = self.uk.ending_args(0, "Kit 2.0: updated 2.0.0-alpha.10 at user level, 3 files. Now 2.0.0-alpha.10; was 2.0.0-alpha.4.")
+        self.assertEqual(args, ["--not-updated", "--kit2-updated"])
+        text = self.uk.ending_text(root, 0, updated=False, kit2_updated=True)
+        self.assertIn("Kit 2.0 updated in your user folder", text)
+        self.assertNotIn("installed", text)
+        self.assertIn("Written: `~/.crav1-2` (your user folder, only you).", text)
+        first = self.uk.ending_text(root, 0, updated=False, kit2=True)
+        self.assertIn("Kit 2.0 installed in your user folder", first)
+        committed = self.uk.ending_text(root, 0, updated=True, files=12, committed_on="develop")
+        self.assertIn("Written: a local commit on develop (not pushed, only you).", committed)
+        written_only = self.uk.ending_text(root, 12, updated=True, files=12)
+        self.assertIn("Written: 12 kit files in this repo (not committed, only you).", written_only)
+        self.assertEqual(self.uk.ending_text(root, 0, updated=False), "Run next: nothing needed now.\n")
+
+    def test_heads_up_has_no_agent_line_even_on_master(self):
+        for branch in ("master", "main", "feature/some-feature"):
+            text = self.uk.heads_up(branch, [])["text"]
+            self.assertNotIn("Say merge", text)
+            self.assertNotIn("develop", text)
+            self.assertIn("Never rebase.", text)
+            self.assertIn(f"until {branch} is merged into them", text)
+
+    def test_fetch_has_its_own_help(self):
+        proc = run(UPDATE_KIT, "fetch", "--help")
+        self.assertEqual(proc.returncode, 0)
+        self.assertIn("update_kit.py fetch --tag vX.Y.Z", proc.stdout)
+        self.assertNotIn("detect,resolve-target", proc.stdout)
+        overlay = (SK / "crav1-update-kit/references/overlay.md").read_text(encoding="utf-8")
+        self.assertIn("update_kit.py fetch --tag vX.Y.Z", overlay)
+
+
 if __name__ == "__main__":
     unittest.main()

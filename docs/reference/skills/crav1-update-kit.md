@@ -8,6 +8,8 @@
 
 Update the installed kit on the current branch to a published release.
 
+1.221.0: `plan` and `apply` print counts, the clashes, the card, the heads-up, migrations, `kit2_line` and `ending_args`; when the changed paths are more than 40 they go to the file named in `paths_file`, and `--list-paths` prints them. After apply the kit 2.0 line says `Now X; was Y`, and the ending says updated, not installed, when kit 2.0 was already there; the plan keeps its future tense. The heads-up names only the real branch and keeps `Never rebase`, with no line meant for the agent. `update_kit.py fetch --help` gives that command's own help. The card labels say outcomes and destinations, and the ending ends with a `Written:` line (the kit commit on the branch, not pushed; kit files left uncommitted; kit 2.0 in your user folder).
+
 1.220.1: the commit gives git its path lists in batches (at most 80 paths or about 6,000 characters each), so an update that touches hundreds of files commits on Windows instead of failing with WinError 206. A commit that still fails is refused with git's reason, says nothing was committed and the files are written, and unstages what it staged. The run ends with the `Uncommitted:` line.
 
 1.219.0: with the Cursor drop-in, apply also writes the always-on rule (the `crav1.mdc` text without its front matter) for the terminal app: one marked block in the project's `AGENTS.md`, or `.grok/rules/crav1.md` when the project has a `.grok/` folder. The kit owns only that block; the commit stages `AGENTS.md` only when nothing outside it changed. The `.mdc` stays for the editor.

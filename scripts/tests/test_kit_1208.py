@@ -271,7 +271,8 @@ class UpdateEnding(unittest.TestCase):
         self.assertIn("The kit files changed; reload the window so the new skills load.", both)
         self.assertIn("Kit 2.0 installed in your user folder; reload to load its skills.", both)
         self.assertEqual(uk.ending_args(0, "Kit 2.0: installed 2.0 at user level, 3 files."), ["--not-updated", "--kit2"])
-        self.assertEqual(uk.ending_args(2, None), [])
+        # 1.221.0: the file count feeds the ending's Written: line.
+        self.assertEqual(uk.ending_args(2, None), ["--files", "2"])
         proc = subprocess.run(
             [sys.executable, str(UPDATE), "ending", "--root", str(Path(tempfile.mkdtemp())), "--not-updated", "--kit2"],
             capture_output=True,

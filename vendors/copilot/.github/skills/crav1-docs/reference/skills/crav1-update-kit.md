@@ -10,6 +10,11 @@ writes: Writes kit-owned files on the current branch after a yes, including the 
 leaves alone: Leaves specs, `walk-progress.md`, `build-progress/`, plans, tasks, notes, playbooks, the build map, persist rules (except a stale commit-style rule, 1.176.0), the transfer data policy, `kit-maintainer.mdc`, the project's `.gitignore`, and the project's `AGENTS.md` alone. A skill folder that does not start with `crav1-` stays a project file. A `crav1-2-` skill or agent, `.crav1-2/`, and `sot/` stay. Copilot is not installed by this release. Does not switch branches, rebase, or push. A plugin install gets no kit commit. With no flag file, kit 2.0 is not mentioned.
 limits: a target that is not a published release tag stops in one line. A clash is not overwritten. An edited template is listed and left. The kit source checkout is refused. An agent's yes does not write, commit, or push.
 flow:
+- `plan` and `apply` print counts, the clashes, the card, the heads-up, migrations, `kit2_line` and `ending_args`; when the changed paths are more than 40 they go to the file named in `paths_file`, and `--list-paths` prints them.
+- After apply the kit 2.0 line says `Now X; was Y`, and the ending says updated, not installed, when kit 2.0 was already there; the plan keeps its future tense.
+- The heads-up names only the real branch and keeps `Never rebase`, with no line meant for the agent.
+- `update_kit.py fetch --help --vendor copilot` gives that command's own help.
+- The card labels say outcomes and destinations, and the ending ends with a `Written:` line (the kit commit on the branch, not pushed; kit files left uncommitted; kit 2.0 in your user folder).
 - the commit gives git its path lists in batches (at most 80 paths or about 6,000 characters each), so an update that touches hundreds of files commits on Windows instead of failing with WinError 206.
 - The run ends with the `Uncommitted:` line.
 - with the Cursor drop-in, apply also writes the always-on rule (the `crav1.mdc` text without its front matter) for the terminal app: one marked block in the project's `AGENTS.md`, or `.grok/rules/crav1.md` when the project has a `.grok/` folder.
