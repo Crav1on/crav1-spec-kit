@@ -701,5 +701,158 @@ class UpdateKitFindings(unittest.TestCase):
         self.assertIn("update_kit.py fetch --tag vX.Y.Z", overlay)
 
 
+# ---------- H. maintainer session-review digest and checklist ----------
+
+MAINT = ROOT / "maintainer/crav1-session-review"
+DIGEST = MAINT / "scripts/session_digest.py"
+REPORT = MAINT / "scripts/review_report.py"
+SESSION = ROOT / "scripts/tests/fixtures/session-1221.jsonl"
+DUMMY_TERMS = "# dummy contoso-style map for tests only\nFabrikam => contoso\nAvery Sample => person A\navery => person-a\n"
+
+
+class SessionDigest(unittest.TestCase):
+    def setUp(self):
+        self.dir = tmpdir()
+        self.terms = write(self.dir / "terms.txt", DUMMY_TERMS)
+
+    def digest(self, session=SESSION, *extra):
+        out = self.dir / "digest.md"
+        result = js(DIGEST, "--session", str(session), "--terms", str(self.terms), "--out", str(out), *extra)
+        return result, (out.read_text(encoding="utf-8") if out.is_file() else "")
+
+    def test_parser_pairs_results_groups_turns_and_skips_noise(self):
+        mod = load(DIGEST, "digest1221_parse")
+        events = mod.turns(mod.read_lines(SESSION))
+        calls = [e for e in events if e["kind"] == "call"]
+        plan = next(c for c in calls if c["id"] == "tu-plan-1")
+        self.assertIn("repo_writes", plan["result"])
+        denorm = next(c for c in calls if c["id"] == "tu-plan-2")
+        self.assertIn("Refused: a drop-in plan", denorm["result"])  # from toolUseResult
+        self.assertTrue(denorm["error"])
+        self.assertEqual(plan["turn"], next(c for c in calls if c["id"] == "tu-read-1")["turn"])  # one turn
+        self.assertFalse(any("Worker chatter" in (e.get("text") or "") for e in events))  # sidechain dropped
+
+    def test_digest_keeps_kit_parts_and_drops_reads_and_test_logs(self):
+        result, text = self.digest()
+        self.assertTrue(result["ok"])
+        counts = result["counts"]
+        self.assertEqual(counts["calls"], 3)
+        for key in ("errors", "overrides", "endings", "spec_edits", "push", "rebase"):
+            self.assertGreaterEqual(counts[key], 1, key)
+        self.assertNotIn("A long readme", text)
+        self.assertNotIn("Ran 8 tests", text)
+        self.assertIn("Result (error, retry):", text)
+        self.assertIn("[--full output omitted", text)
+        self.assertNotIn("FULL DUMP LINE", text)
+        self.assertIn("### S1", text)
+        self.assertIn("git pull --rebase", text)
+
+    def test_term_map_and_generic_scrubber(self):
+        _result, text = self.digest()
+        for raw in ("Fabrikam", "fabrikam", "Avery", "avery.sample@", "build01", "10.20.30.40", "ghp_abcdefghij"):
+            self.assertNotIn(raw, text)
+        for placeholder in ("contoso-orders", "person@example.com", "host.example.com", "<ip>", "<token>",
+                            "/home/<user>/"):
+            self.assertIn(placeholder, text)
+        mod = load(DIGEST, "digest1221_scrub")
+        self.assertEqual(mod.scrub("token = abc123secret", []), "token = <secret>")
+        self.assertIn("docs/specs/orders-api/spec.md", mod.scrub("docs/specs/orders-api/spec.md", []))
+
+    def test_refuses_without_the_term_list(self):
+        out = self.dir / "refused.md"
+        proc = run(DIGEST, "--session", str(SESSION), "--out", str(out))
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("Refused", proc.stdout)
+        self.assertFalse(out.exists())
+        proc = run(DIGEST, "--session", str(SESSION), "--terms", str(self.dir / "missing.txt"), "--out", str(out))
+        self.assertEqual(proc.returncode, 2)
+        self.assertFalse(out.exists())
+
+    def test_caps_and_size_target(self):
+        lines = SESSION.read_text(encoding="utf-8").splitlines()
+        big = []
+        for n in range(200):
+            big.append(json.dumps({"type": "assistant", "message": {"id": f"msg-r{n}", "role": "assistant", "content": [
+                {"type": "tool_use", "id": f"tu-r{n}", "name": "Read", "input": {"file_path": f"src/f{n}.py"}}]}}))
+            big.append(json.dumps({"type": "user", "message": {"role": "user", "content": [
+                {"type": "tool_result", "tool_use_id": f"tu-r{n}", "content": "x = 1\n" * 300}]}}))
+        big.append(json.dumps({"type": "assistant", "message": {"id": "msg-k", "role": "assistant", "content": [
+            {"type": "tool_use", "id": "tu-k", "name": "Bash", "input": {"command": "python3 x/crav1-build-walk/scripts/build_walk.py next"}}]}}))
+        big.append(json.dumps({"type": "user", "message": {"role": "user", "content": [
+            {"type": "tool_result", "tool_use_id": "tu-k", "content": "y" * 20000}]}}))
+        session = write(self.dir / "big.jsonl", "\n".join(lines + big) + "\n")
+        result, text = self.digest(session)
+        self.assertGreaterEqual(result["ratio"], 20)
+        self.assertIn("[truncated", text)
+        small, _text = self.digest(session, "--budget", "1500")
+        self.assertLessEqual(small["digest_bytes"], 1700)
+
+
+class SessionReviewReport(unittest.TestCase):
+    def test_known_findings_are_marked_and_regressions_are_new(self):
+        out_dir = tmpdir()
+        findings = write(out_dir / "findings.json", json.dumps({"session": "64cc14af06", "findings": [
+            {"question": 1, "summary": "Ending named Merge PR 71 after it merged", "evidence": ["N1"],
+             "severity": "medium", "known": "K2"},
+            {"question": 4, "summary": "Rebase advice after a rejected push", "evidence": ["R1", "P1"],
+             "severity": "high", "known": None},
+            {"question": 6, "summary": "A full dump in the chat", "evidence": ["C3"], "severity": "low",
+             "known": "K6", "regression": True},
+        ]}))
+        report = out_dir / "report.md"
+        out = js(REPORT, "--findings", str(findings), "--known", str(MAINT / "known-and-queued.md"), "--out", str(report))
+        self.assertEqual(out["known"], 1)
+        self.assertEqual(out["new"], 2)
+        text = report.read_text(encoding="utf-8")
+        self.assertIn("| Q1 | Ending named Merge PR 71 after it merged | N1 | medium | known (K2, 1.221.0, fixed) |", text)
+        self.assertIn("new (regression of K6)", text)
+        self.assertIn("Escalate: yes.", text)
+        self.assertIn("Q4", out["escalate"])
+        quiet = write(out_dir / "quiet.json", json.dumps({"findings": [
+            {"question": 2, "summary": "x", "evidence": ["N1"], "severity": "low", "known": "K1"}]}))
+        calm = js(REPORT, "--findings", str(quiet), "--known", str(MAINT / "known-and-queued.md"), "--out", str(report))
+        self.assertTrue(calm["escalate"].startswith("Escalate: no."))
+
+    def test_checklist_is_fixed_and_known_list_has_ids(self):
+        skill = (MAINT / "SKILL.md").read_text(encoding="utf-8")
+        for number, word in enumerate(("Stale waits", "Wrong next step", "Missing end writes", "Rebase advice",
+                                       "Hand-edit endings", "Wasted turns", "Script usage errors",
+                                       "Scripts that disagree", "Push and sync failures", "Skipped cards"), 1):
+            self.assertIn(f"{number}. **{word}", skill)
+        known = load(REPORT, "report1221").known_items((MAINT / "known-and-queued.md").read_text(encoding="utf-8"))
+        self.assertIn("K1", known)
+        self.assertTrue(all(item["state"] for item in known.values()))
+
+
+class MaintainerInstall(unittest.TestCase):
+    def setUp(self):
+        self.uk = load(UPDATE_KIT, "uk1221_maint")
+        self.home = tmpdir()
+
+    def test_a_plain_install_skips_the_maintainer_folder(self):
+        for path in ("maintainer/crav1-session-review/SKILL.md", "maintainer/README.md"):
+            self.assertFalse(self.uk.is_kit_path(path), path)
+            self.assertFalse(self.uk.is_managed(path), path)
+        self.assertEqual(self.uk.chosen_extras(self.home), [])
+        self.assertFalse((self.home / ".claude/skills/crav1-session-review").exists())
+
+    def test_with_maintainer_installs_user_level_and_is_saved(self):
+        out = js(UPDATE_KIT, "maintainer", "--new", str(ROOT), "--home", str(self.home), "--yes")
+        self.assertIn("~/.claude/skills/crav1-session-review", out["skills"])
+        dest = self.home / ".claude/skills/crav1-session-review"
+        self.assertTrue((dest / "SKILL.md").is_file())
+        self.assertTrue((dest / "scripts/session_digest.py").is_file())
+        self.assertEqual(self.uk.chosen_extras(self.home), ["maintainer"])
+        removed = js(UPDATE_KIT, "maintainer", "--without", "--new", str(ROOT), "--home", str(self.home), "--yes")
+        self.assertIn("~/.claude/skills/crav1-session-review", removed["removed"])
+        self.assertFalse(dest.exists())
+        self.assertEqual(self.uk.chosen_extras(self.home), [])
+
+    def test_no_term_list_or_real_session_is_in_the_repo(self):
+        tracked = subprocess.run(["git", "-C", str(ROOT), "ls-files"], capture_output=True, text=True).stdout.split()
+        self.assertFalse([p for p in tracked if p.endswith(".jsonl") and "fixtures/session-1221" not in p])
+        self.assertFalse([p for p in tracked if "term" in p.rsplit("/", 1)[-1].lower() and p.endswith((".txt", ".tsv"))])
+
+
 if __name__ == "__main__":
     unittest.main()

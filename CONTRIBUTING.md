@@ -56,6 +56,10 @@ Every skill added or changed aims for the leanest load path:
 - Keep `SKILL.md` near 1,500 words (CI fails at 2,000). Move a section out, with a one-line pointer, before it grows. A `BRANCH.md` fails CI over 2,000 words (1.107.0); move a later step into `branches/<name>/references/`.
 - Add a unit test for the routing when a skill gains paths (see `scripts/tests/test_report_routing.py`).
 
+## Review a kit session (maintainers, 1.221.0)
+
+`maintainer/` holds opt-in maintainer tools. A plain kit install or update never installs that folder and never writes it into a project repo. Install it once per machine as user-level Claude skills (`~/.claude/skills`) with `python crav1-update-kit.py maintainer --new <release folder> --yes` (or `apply --with maintainer`); the choice is saved in `~/.crav1/settings.json`, and `maintainer --without --yes` removes it. The session review is three steps, in this order: `session_digest.py` turns a raw Claude Code session `.jsonl` into a small anonymised digest on the machine that has the session (it refuses without the local term list, which never goes in this repo); `/crav1-session-review` answers its fixed checklist against `known-and-queued.md`, read-only, on the build laptop through the launcher (simple tier, fast mode off); `review_report.py` writes the findings table and the escalate line. Details: [maintainer/README.md](maintainer/README.md). Tests use only `scripts/tests/fixtures/session-1221.jsonl` and a dummy contoso term map; never check in a real session.
+
 ## Dry-run a kit pull request on a real project (maintainers, 1.199.0)
 
 `scripts/kit_dry_run.py` is a maintainer tool, not part of the kit: it is not a skill, not in `skills.yaml` or the user docs, and `update_kit.py` never installs the top-level `scripts/` folder (kit-lint fails if a skill, plugin file or user doc names it). From the project root:

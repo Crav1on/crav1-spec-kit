@@ -34,6 +34,7 @@ Parity means the same decided fields for the same slice: every task's bucket (Re
 | Result | `walk_progress.slice_result` | `ready_check.slice_result` |
 | Counts row | `walk_progress.counts_for` | `ready_check.counts_for` |
 | `walk-progress.md` line checks; resolve-open-questions recorded; kept question keys and close wordings | `walk_progress.parse_progress`, `resolve_ever_recorded`, `kept_question_keys`, `_question_alias` | `slice_read.parse_walk_progress`, `kept_keys`, `ready_check._alias_kept` |
+| Maintainer session review: an anonymised digest of a kit session and a fixed checklist (1.221.0, opt-in, 1.x first) | `maintainer/crav1-session-review` `session_digest.py`, `review_report.py` | not in 2.0 yet |
 
 ## Differences left on purpose
 

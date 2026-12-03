@@ -2680,7 +2680,85 @@ def update_available(root: Path, home: Path | None = None, timeout: int = 5) -> 
             "run": f"Update the kit first ({latest} is out):\n`/crav1-update-kit`"}
 
 
+EXTRAS = {"maintainer": "maintainer"}  # opt-in extra -> folder in the release tree (1.221.0)
+SETTINGS_REL = ".crav1/settings.json"
+
+
+def user_settings(home: Path | None) -> dict:
+    path = (Path.home() if home is None else Path(home)) / SETTINGS_REL
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def chosen_extras(home: Path | None, asked: list[str] | None = None) -> list[str]:
+    """Extras saved in the user-level kit settings, plus any asked for now."""
+    saved = user_settings(home).get("with") or []
+    names = [str(n) for n in list(saved) + list(asked or []) if str(n) in EXTRAS]
+    return sorted(dict.fromkeys(names))
+
+
+def save_extras(home: Path | None, names: list[str]) -> Path:
+    path = (Path.home() if home is None else Path(home)) / SETTINGS_REL
+    data = user_settings(home)
+    data["with"] = sorted(dict.fromkeys(names))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return path
+
+
+def install_extras(new_root: Path, home: Path | None, names: list[str], yes: bool) -> dict:
+    """Copy each opted-in extra's skills to `~/.claude/skills` (1.221.0). Never into a project repo.
+
+    The maintainer folder holds one folder per skill (a folder with a
+    SKILL.md). A plain install never calls this: with no `--with` and no
+    saved choice, nothing is copied.
+    """
+    base = Path.home() if home is None else Path(home)
+    dest_root = base / ".claude" / "skills"
+    planned = []
+    for name in names:
+        source = Path(new_root) / EXTRAS[name]
+        if not source.is_dir():
+            continue
+        for skill in sorted(p for p in source.iterdir() if (p / "SKILL.md").is_file()):
+            planned.append((skill, dest_root / skill.name))
+    if yes:
+        for source, dest in planned:
+            if dest.exists():
+                shutil.rmtree(dest)
+            shutil.copytree(source, dest, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    shown = [f"~/.claude/skills/{dest.name}" for _source, dest in planned]
+    return {"extras": names, "skills": shown, "written": bool(yes and planned),
+            "line": (f"Installed {', '.join(shown)} (your user folder, only you)." if yes and planned
+                     else f"Would install {', '.join(shown) or 'nothing'} in your user folder." if planned
+                     else "No opt-in tools in this release.")}
+
+
+def remove_extras(home: Path | None, names: list[str], new_root: Path | None, yes: bool) -> dict:
+    base = Path.home() if home is None else Path(home)
+    removed = []
+    for name in names:
+        source = Path(new_root) / EXTRAS[name] if new_root else None
+        skills = [p.name for p in source.iterdir() if (p / "SKILL.md").is_file()] if source and source.is_dir() else []
+        for skill in skills:
+            dest = base / ".claude" / "skills" / skill
+            if dest.is_dir():
+                removed.append(f"~/.claude/skills/{skill}")
+                if yes:
+                    shutil.rmtree(dest)
+    if yes:
+        save_extras(home, [n for n in chosen_extras(home) if n not in names])
+    return {"removed": removed, "written": yes, "line": ("Removed " + ", ".join(removed) + "." if removed
+                                                         else "Nothing to remove.")}
+
+
 COMMAND_HELP = {
+    "maintainer": "update_kit.py maintainer --new <release folder> [--home <dir>] [--without] --yes\n"
+                  "  Opt-in maintainer tools as user-level Claude skills in ~/.claude/skills; saved in ~/.crav1/settings.json.\n"
+                  "  Same as apply --with maintainer. --without stops the refresh and removes them.",
     "detect": "update_kit.py detect --root <project>\n  Reads the installed kit: mode, version and where it was read, the branch.",
     "resolve-target": "update_kit.py resolve-target --root <project> [--to vX.Y.Z]\n  The newest published 1.x release, or the one named.",
     "available": "update_kit.py available --root <project>\n  Whether a newer kit release is out (read-only).",
@@ -2718,13 +2796,16 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Update a consumer project's CRAV1 kit from a published release.")
     parser.add_argument(
         "command",
-        choices=["detect", "resolve-target", "plan", "apply", "migrations", "commit", "fetch", "ending", "available", "vendors", "flags-list", "flags-on", "flags-off", "uninstall-kit2"],
+        choices=["detect", "resolve-target", "plan", "apply", "migrations", "commit", "fetch", "ending", "available", "vendors", "flags-list", "flags-on", "flags-off", "uninstall-kit2", "maintainer"],
     )
     parser.add_argument("--root", default=".")
     parser.add_argument("--home")
     parser.add_argument("--to")
     parser.add_argument("--releases-file")
     parser.add_argument("--list-unchanged", action="store_true", help="Include unchanged kit paths in the plan. The default keeps the count only.")
+    parser.add_argument("--with", dest="with_extras", action="append", default=[], choices=sorted(EXTRAS),
+                        help="opt in to an extra, such as maintainer; saved in ~/.crav1/settings.json (1.221.0)")
+    parser.add_argument("--without", action="store_true", help="maintainer: stop the opt-in and remove its skills")
     parser.add_argument("--list-paths", action="store_true",
                         help="plan, apply: print every changed path. The default prints counts and writes the lists to paths_file (1.221.0).")
     parser.add_argument("--old")
@@ -2794,6 +2875,18 @@ def main(argv: list[str] | None = None) -> int:
                 )
             else:
                 _print(vendor_change(root, names, adding=adding, tree=tree))
+            return 0
+        if args.command == "maintainer":
+            # 1.221.0: opt-in maintainer tools, user level only.
+            new_root = Path(args.new) if args.new else Path(__file__).resolve().parents[4]
+            if args.without:
+                _print(remove_extras(home, ["maintainer"], new_root, args.yes))
+                return 0
+            names = chosen_extras(home, ["maintainer"])
+            result = install_extras(new_root, home, names, args.yes)
+            if args.yes:
+                result["settings"] = str(save_extras(home, names))
+            _print(result)
             return 0
         if args.command == "ending":
             sys.stdout.write(
@@ -2881,6 +2974,12 @@ def main(argv: list[str] | None = None) -> int:
             dry = os.environ.get("CRAV1_KIT2_DRY_RUN") == "1"
             merged = _attach_early(applied, root, Path(args.new), home, dry, args.releases_file, args.url)
             merged["ending_args"] = ending_args(len(merged.get("touched") or []), merged.get("kit2_line"))
+            extras = chosen_extras(home, args.with_extras)
+            if extras:
+                # 1.221.0: only on an opt-in, saved or asked now; never into the project repo.
+                merged["extras"] = install_extras(Path(args.new), home, extras, args.yes)
+                if args.yes:
+                    save_extras(home, extras)
             _print(slim_paths(merged, "apply", args.list_paths))
             return 0
         if args.command == "migrations":
