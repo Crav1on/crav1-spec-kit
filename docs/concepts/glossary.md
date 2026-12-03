@@ -264,3 +264,7 @@ Words the kit uses in its skills and docs. Abbreviations are written in full fir
 **Gap and fix path.** The one flow for a gap, bug or missing piece found mid-work (1.218.0): a read-only check says whether it is real, already covered by a task, works as designed, or not a kit or project issue; only a real gap gets the **Add as work?** card (small fix or spec change), and on yes the kit writes the task rows or the spec line itself. See [gap-path.md](../reference/gap-path.md).
 
 **Checks line.** `Checks: <test command>; in: <folder>; setup: <notes>` in `plan.md` (1.218.0). The build walk runs it after merging the base into a branch, before the push; verify runs it first.
+
+**Write at the source.** The spec gets its lines where the work happens (1.219.0): after a commit and after a merge, one card **Add these N lines to the spec?** offers the In the code, Synced at, Match and Trace lines a script collected, and the kit writes them on yes. Nothing is asked when there are none. See [write-at-source.md](../reference/write-at-source.md).
+
+**Approval gate, implied approval.** Any place the kit stops your work for someone's yes (1.219.0): the merge, verify, the ready check and the build walk. A test-only, docs-only or chore-only change is an implied approval. Any other change gets one card: **Wait for the approval** or **Skip it, with a reason**. The reason is recorded in the spec Trace and on the merge line; there is never a silent skip. See [gate-skip.md](../reference/gate-skip.md).

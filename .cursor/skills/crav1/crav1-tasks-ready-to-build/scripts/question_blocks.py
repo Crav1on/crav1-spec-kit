@@ -46,7 +46,7 @@ _utf8_stdout()
 
 TASKS = re.compile(r"^T\d+(, T\d+)*$")
 TASK_ID = re.compile(r"\bT\d+\b")
-TASK_LINE = re.compile(r"(?m)^- \[[ xX]\] (T\d+)\b")
+TASK_LINE = re.compile(r"(?m)^- \[[ xX]\][ \t]+(T\d+)\b")
 NONE = re.compile(r"^none(?: \(([^)]+)\))?$")
 WHOLE = re.compile(r"^(?:the\s+)?whole\s+slice$", re.I)
 PHRASE = "do not implement until resolved"

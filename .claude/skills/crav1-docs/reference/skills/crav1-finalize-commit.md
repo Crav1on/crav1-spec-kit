@@ -12,6 +12,9 @@ limits: Only write the message: commits only when the user also asked to commit 
 flow:
 - `scripts/destinations.py` is the one wording for where a write or post lands and who sees it (`line`, `option`, `written`), as `crav1-docs/reference/write-destinations.md` says.
 - `work_item_pick.py --remember` with `--task` saves the pick and returns the mention in one call.
+- after a commit on a work branch of one slice, one card **Add these N lines to the spec?** (Yes, write them / Change something / Not now).
+- `scripts/spec_lines.py` in `crav1-add-to-spec` collects the In the code, Synced at, Match and Trace lines from what the commit touched; the model only words them, and the kit writes them on yes.
+- Nothing is asked when N is 0.
 - installed kit copies that conflict, and both sides are pristine published releases, are settled by `scripts/kit_merge.py settle` to the newer release, including a file that release adds or deletes.
 - The tree is checked against that release, `nothing_lost.py` runs, and the paths are staged.
 - The merge commit is `scripts/kit_merge.py commit` (`git commit --no-edit --cleanup=strip`), so a `# Conflicts:` list is not kept.

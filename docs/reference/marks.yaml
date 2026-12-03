@@ -130,7 +130,7 @@ marks:
       - "Synced at: orders-api develop@00344be, 2026-10-15"
       - "Synced at: orders-api feat/orders-retry@155b5c4, 2026-10-19"
     meaning: "The code commit a one-slice read last read. Since 1.84.0 one line per repo and branch, sorted by repo, then branch; a new read replaces only its own line. Older `; `-joined lines are split by `/crav1-add-to-spec migrate-formats`."
-    written_by: [crav1-add-to-spec, crav1-bundle-to-specs, crav1-bundle-slice-agent, crav1-spark-to-spec, crav1-ideas-to-spec, crav1-refresh-system-notes]
+    written_by: [crav1-add-to-spec, crav1-bundle-to-specs, crav1-bundle-slice-agent, crav1-spark-to-spec, crav1-ideas-to-spec, crav1-refresh-system-notes, crav1-finalize-commit, crav1-merge-pr]
     read_by: [crav1-plan-from-spec, crav1-tighten-spec, crav1-help, crav1-verify-build-against-spec, crav1-tasks-ready-to-build, crav1-open-pr, crav1-merge-pr, crav1-review-pr, crav1-update-specs-from-changes-and-prs]
     mention: 'Synced at'
     since: 1.29.0
@@ -161,8 +161,8 @@ marks:
       - "- Branch: orders-api feature/orders-export (into feat/orders-retry)"
       - "- Branch: orders-api feat/orders-capacity (spec branch)"
       - "- Branch: orders-api feat/orders-capacity-t3 (into feat/orders-capacity) (PR 12)"
-    meaning: "The branches that hold the slice's code, written after a yes. Since 1.86.0 one line per branch, a new one in sorted place (repo, then branch); never `; `-joined, and the migration splits old lists. Since 1.64.0 a yes adds to the list. Since 1.67.1 an add-to-spec code-change read of a work branch adds that branch. Since 1.68.0 an entry may end in (into …) or (spec branch), written after a yes (see those marks)."
-    written_by: [crav1-tighten-spec, crav1-add-to-spec]
+    meaning: "The branches that hold the slice's code, written after a yes. Since 1.86.0 one line per branch, a new one in sorted place (repo, then branch); never `; `-joined, and the migration splits old lists. Since 1.64.0 a yes adds to the list. Since 1.67.1 an add-to-spec code-change read of a work branch adds that branch. Since 1.68.0 an entry may end in (into …) or (spec branch), written after a yes (see those marks). Since 1.219.0 /crav1-open-pr adds the head for any work branch (fix/... included), and the spec-lines card after a commit or a merge adds it on its yes."
+    written_by: [crav1-tighten-spec, crav1-add-to-spec, crav1-open-pr, crav1-finalize-commit, crav1-merge-pr]
     read_by: [crav1-tighten-spec, crav1-plan-from-spec, crav1-open-pr, crav1-help, crav1-verify-build-against-spec, crav1-tasks-ready-to-build, crav1-merge-pr, crav1-review-pr]
     mention: 'Branch:'
     since: 1.32.0
@@ -303,11 +303,26 @@ marks:
     pattern: '^(- )?Trace: .+ [—-] .+$'
     examples:
       - "- Trace: docs/sources/2026-10-07-retry-call/ — This pass marked new: the 3-attempt limit. Already there: the backoff. Inferred: none written."
-    meaning: "One line per pass on what it added."
-    written_by: [crav1-add-to-spec, crav1-bundle-to-specs, crav1-existing-to-specs]
+    meaning: "One line per pass on what it added. Since 1.219.0 the spec-lines card after a commit or a merge adds one on its yes, and an approval gate records an implied approval or a skip with its reason (see Approval gate note)."
+    written_by: [crav1-add-to-spec, crav1-bundle-to-specs, crav1-existing-to-specs, crav1-finalize-commit, crav1-merge-pr]
     read_by: []
     mention: 'Trace'
     since: 1.30.0
+
+  - id: approval-gate-note
+    name: "Approval gate note"
+    group: spec
+    files: ["docs/specs/<slug>/spec.md (under ## Trace)"]
+    format: "- Trace: approval gate, <merge | verify | ready | walk> — Approval <implied | skipped>: <reason> (T<n>[, PR <n>])[, by <who>], <YYYY-MM-DD>."
+    pattern: '^- Trace: approval gate, (merge|verify|ready|walk) — Approval (implied|skipped): [^()|]+ \((T\d+|PR \d+)(, (T\d+|PR \d+))*\)(, by [^,]+)?, \d{4}-\d{2}-\d{2}\.$'
+    examples:
+      - "- Trace: approval gate, merge — Approval implied: test-only change (T69), 2026-12-03."
+      - "- Trace: approval gate, ready — Approval skipped: partner A signed off in the call (T12), by person A, 2026-12-03."
+    meaning: "An approval gate that did not wait: an implied approval for a test-only, docs-only or chore-only change, or a skip with the user's typed reason. Never a silent skip. It releases the hold on the tasks it names; the Approval needed item stays. /crav1-merge-pr carries the note to the `Ready: merged` line. Written by `scripts/gate_skip.py record` in crav1-record-approval, as crav1-docs/reference/gate-skip.md says."
+    written_by: [crav1-merge-pr, crav1-tasks-ready-to-build, crav1-build-walk, crav1-verify-build-against-spec]
+    read_by: [crav1-record-approval, crav1-merge-pr, crav1-tasks-ready-to-build]
+    mention: 'gate-skip\.md|gate_skip\.py'
+    since: 1.219.0
 
   - id: seen-in
     name: "Seen in"
@@ -1056,7 +1071,7 @@ marks:
       - "- Point: general | waiting on Sam Lee | Sam Lee | asked; from review-pr 2026-10-19 | Is the cut-off local time?"
       - "- Point: general | done host | Sam Lee | thread 101; required build on develop read back 2026-11-05 | Add a required build"
     meaning: "One point of the pull request with its status: done <sha>, done host (a host setting read back live, 1.115.0), agreed, declined, open, waiting on <name>, needs <name>, follow-up or migrated. Never deleted; a change replaces the line where it is."
-    written_by: [crav1-pr-status, crav1-review-pr, crav1-add-to-spec]
+    written_by: [crav1-pr-status, crav1-review-pr, crav1-add-to-spec, crav1-merge-pr]
     read_by: [crav1-pr-status, crav1-review-pr, crav1-add-to-spec, crav1-merge-pr, crav1-help, crav1-ado-sync]
     mention: '\bPoints?\b'
     since: 1.97.0
@@ -1098,7 +1113,7 @@ marks:
     pattern: '^- Ready: (yes|no|merged) \| .+ \| \d{4}-\d{2}-\d{2} by [a-z-]+$'
     examples:
       - "- Ready: no | 1 needs Robin K.; after PR 40 (not merged) | 2026-10-27 by pr-status"
-    meaning: "Whether the pull request is ready to merge as far as its points go. merge-pr stops on no unless the turn says anyway."
+    meaning: "Whether the pull request is ready to merge as far as its points go. merge-pr stops on no unless the turn says anyway. Since 1.219.0 a merged line carries the approval gate notes after the merge short sha, for example `88c478c; Approval implied: test-only change (T69)`."
     written_by: [crav1-pr-status, crav1-merge-pr]
     read_by: [crav1-merge-pr, crav1-pr-status]
     mention: 'Ready:'

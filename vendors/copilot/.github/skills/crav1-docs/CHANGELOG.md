@@ -4,7 +4,7 @@ Notable changes to **CRAV1 Spec Kit** (`crav1`). Version matches `plugins/crav1/
 
 ## 1.220.0 (2026-12-03)
 
-Part 2 of 2 after 1.219.0: clear write destinations, no skipped one-choice cards, questions aimed at you, and pull request follow-ups that reach the spec and plan. Plus fixes from a real build walk and its ready check. Built on main, because the 1.219.0 branch was not on origin when this release started.
+Part 2 of 2 after 1.219.0: clear write destinations, no skipped one-choice cards, questions aimed at you, and pull request follow-ups that reach the spec and plan. Plus fixes from a real build walk and its ready check. Built on main, because the 1.219.0 branch was not on origin when this release started. 1.219.0 was merged into this branch afterwards.
 
 - **Where every write lands.** Every write or post line says what changes, where it lands and who sees it, for example `Writes to docs/specs/orders-api/plan.md (specs repo, only you until you push)` or `Posts a comment on pull request 71 (the team sees it)`. Text shown only in chat says `Shown here only, nothing is written`. A local commit says `not pushed`, apart from a push to origin. One page holds the wording (`crav1-docs/reference/write-destinations.md`) and one helper prints it (`scripts/destinations.py` in `crav1-finalize-commit`), including the ending's `Written:` line that lists every place a run wrote. Card options name the destination, such as **Yes, write to tasks.md**.
 - **Exact text before a post.** Every command that posts shows the exact text first, as `/crav1-open-pr` already did: pull request status replies, work item comments in `/crav1-ado-sync`, and the pull request the build walk opens inside a run.
@@ -18,6 +18,22 @@ Part 2 of 2 after 1.219.0: clear write destinations, no skipped one-choice cards
 - **Small things.** `tick_only.py` answers `not-tick-only` with exit 0, as documented. `work_item_pick.py --remember` with `--task` saves your pick and uses it in the same call, so the next task is not asked again.
 
 Tests: `scripts/tests/test_kit_1220.py`.
+
+## 1.219.0 (2026-12-03)
+
+The kit writes to the spec where the work happens, not later in a sweep. Every stop for an approval can be implied or skipped, always with a recorded reason. A bug's cause is confirmed before any fix is offered. Plus small script fixes. This is part 1 of 2; part 2 (1.220.0) covers where writes land, single-choice cards, questions aimed at the user, and the pull request follow-up path.
+
+- **Spec lines where the work happens.** After a work commit (`/crav1-finalize-commit`) and after a merge (`/crav1-merge-pr`), one card asks **Add these N lines to the spec?** (**Yes, write them**, **Change something**, **Not now**). `scripts/spec_lines.py` in `crav1-add-to-spec` collects the lines from what the work touched: In the code paths the spec does not name yet, the `Synced at` stamp, the Match `Branch:` line and one Trace line. The kit only words them and writes them on yes. When there are none, nothing is asked. The build walk's commit and merge steps get the same card. See `crav1-docs/reference/write-at-source.md`.
+- **Match line for any work branch.** `/crav1-open-pr` adds `- Branch: <head> (PR <n>)` for any work branch of the slice, `fix/...` included, not only `feat/` and `spec/` (`scripts/pr_common.py match-line`).
+- **Review threads as Points, in the same run.** `/crav1-merge-pr` and `/crav1-pr-status` offer a review thread that has no Point yet on one card, **Add these N review threads to the PR record?**, so the sweep is not the first place it appears.
+- **To spec points get a card.** `/crav1-pr-status` offers the points marked `to spec` with **Add these N points to the spec?** instead of only naming `/crav1-add-to-spec`. On yes the kit writes them and tags each Point `in spec <slug> <date>`.
+- **Approval gates: implied, wait, or skip with a reason.** One helper (`scripts/gate_skip.py` in `crav1-record-approval`) and one page (`crav1-docs/reference/gate-skip.md`) for every stop for an approval: the merge (including a spec Constraint that names an approver), verify, the ready check and the build walk. A test-only, docs-only or chore-only change is an implied approval, said as `Approval implied: test-only change (T69)`. Any other change gets one card: **Wait for the approval** or **Skip it, with a reason**. The typed reason is recorded in the spec Trace and on the merge line (`Ready: merged | 88c478c; Approval skipped: …`). There is never a silent skip, and a recorded skip releases the hold on its tasks. An empty reviewer list is not a pass when a spec Constraint names an approver, and the run says so plainly.
+- **Root cause first.** When `/crav1-fix-bug` only infers a cause, it runs a read-only investigation first: host and command-line reads, file checks, run history, and the pipeline trigger against the changed paths. `scripts/root_cause.py` reports what the evidence confirms and rules out. Only a confirmed cause gets fix options and a recommendation. An unconfirmed cause names the missing evidence, proposes no fix, and never hands off to a fix skill.
+- **Run history is never the first row.** `scripts/pipeline_run.py history` in `crav1-merge-pr` filters a run list by the commit and/or the queue time around the event, sorts it by queue time and lists every match, for Azure Pipelines and GitHub Actions. Verify, fix-bug and the Promotion `pipeline-runs` check use it; the `--top 1` read is gone.
+- **Small script fixes.** Tighten-plan refreshes the walk's tasks fingerprint when it finishes (`walk_progress.py tasks-stamp --vendor copilot`): ticks and live-yes notes leave it, a real task change moves it. The pull request body lists only the risks that name a task on its branch, plus the walk's before-merge notes; the other risks are said in the chat. `pr_common.py fit` never treats a Risks line as a task line. `pr_common.py checks` reads Azure DevOps text safely when it comes as cp1252 (an ellipsis crashed it). A task line with two spaces after the checkbox is a task line. A hold on a task that does not exist is refused with a plain message.
+- **Always-on rule for the terminal app.** `/crav1-update-kit` also writes the kit's always-on rule into one marked block of the project's `AGENTS.md` (or `.grok/rules/crav1.md` when the project has a `.grok/` folder), so the terminal app and the editor both load it. `crav1.mdc` stays for the editor. Text outside the block is never changed.
+
+Tests: `scripts/tests/test_kit_1219.py`.
 
 ## 1.218.0 (2026-12-03)
 
@@ -194,16 +210,5 @@ Kit 1.x leaves a side-by-side kit 2.0 alone, and a 1.x update is never offered a
 - **Dry run.** The maintainer dry run prints a progress line on the console as each step starts, and a dot every few seconds when a step runs long. The copy block is unchanged.
 
 Docs and tests: update-kit walkthrough, glossary, data layout, and `scripts/tests/test_kit_1205.py`.
-
-## 1.204.0 (2026-11-25)
-
-Codex installs into a consumer project. Copilot stays generated and is not installed.
-
-- **Codex.** `/crav1-update-kit add codex` copies `vendors/codex/` into `.agents/skills/`, including `agents/openai.yaml` on each command-only skill. Commands in that copy are `$crav1-`. Each skill's first line reads `../crav1-docs/reference/kit-rules.md`. The project's `AGENTS.md` is not written.
-- **Vendor list.** `.crav1/kit.json` holds `schema` 1 and the vendor names. The installer writes it. `add` and `remove` change it. A missing file is inferred from the marker files, and the same yes writes it. `detect` reports `vendors_from` as `kit.json` or `inferred`. An unknown name is refused.
-- **Remove.** `/crav1-update-kit remove codex` deletes kit-owned files that still match the installed release. A local edit is a clash, with the same `keep` or `take` as any other tree. A file the release does not contain stays. Other vendors' folders stay.
-- **Plan.** Counts come first, then at most 10 sample paths, and every clash. A second apply that finds the same files changes nothing. A normal update of Cursor and Claude Code does not write Codex when Codex is not listed.
-
-Docs and tests: install, update-kit walkthrough, glossary, data layout, and `scripts/tests/test_kit_1204.py`.
 
 The newest 15 releases are above. The full changelog is https://github.com/Crav1on/crav1-spec-kit/blob/main/CHANGELOG.md.

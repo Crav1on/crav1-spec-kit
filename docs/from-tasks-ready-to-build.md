@@ -237,3 +237,7 @@ Behind origin with commits that touch only other slices, the check pulls them an
 - Waiting lines name the task's own pull request, or its branch with `(no pull request yet)`, never one recorded as merged.
 - A claim that is verified and only waits for its merge gets one short line instead of the over-3-days warning. Held entries show the task id and a short title (the first clause, about 80 characters); the full text stays in `tasks.md`. Lists of several tasks take plural verbs.
 - `readiness --branch <branch>` lists what can start on that branch in `can_start` (everything: `can_start_all`) and gives a `lead` sentence about that branch only.
+
+## 1.219.0 changes
+
+A task held by an approval, when it is the one you asked to build, goes through the [approval gate](reference/gate-skip.md): implied for a test-only, docs-only or chore-only change, otherwise **Wait for the approval** or **Skip it, with a reason**. A recorded skip releases the hold, and the check no longer lists that task as waiting.

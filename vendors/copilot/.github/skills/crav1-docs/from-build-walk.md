@@ -136,4 +136,9 @@ The merge card names a deploy or pipeline side effect only when `pipeline_trigge
 - Waiting lines name the task's own pull request, or its branch with `(no pull request yet)`, never one already recorded as merged. A claim that is verified and only waits for its merge gets one short line, not the over-3-days warning. Held entries show the task id and a short title, and lists of several tasks take plural verbs.
 - `code-behind --branch` compares the named work branch, and `--get <field>` works on `branch_run.py`, `repo_sync.py --vendor copilot` and `pr_common.py`.
 
+## 1.219.0 changes
+
+- The commit step and the merge step hand off to add-to-spec in the same run: one card, **Add these N lines to the spec?**, and the kit writes the lines on yes. Nothing is asked when there are none. See [Write at the source](reference/write-at-source.md).
+- A stop for an approval is an [approval gate](reference/gate-skip.md): implied for a test-only, docs-only or chore-only change, otherwise **Wait for the approval** or **Skip it, with a reason**, recorded in the spec Trace and on the merge line.
+
 human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.220.0/docs/from-build-walk.md

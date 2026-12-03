@@ -67,11 +67,11 @@ Read `references/output.md` every run and print in its **Order**: the heading, t
 
 ## Since last
 
-Read `references/since-last.md` only on `since-last`, or when your `Read` line exists and the user asked what changed. Without your `Read` line, `since-last` prints the full view and says `No earlier run of yours; showing everything.`
+Read `references/since-last.md` only on `since-last`, or when your `Read` line exists and the user asked what changed.
 
 ## Write the record
 
-Every run writes the PR note's `## PR record` as `references/pr-record.md` says, merge-safe, each line in sorted place: one Point per point, `Order` lines, your `Read` line, the `Ready` line and the `State` line. A Point keeps its line; a changed status replaces that line where it is. Never delete a Point. The drafted replies go in a `## Replies as drafted, <date> (not posted)` history section, after the personal-data and secrets check. Then run the notes index generator (`scripts/notes_index.py` in `crav1-add-to-spec`), with the interpreter `crav1-docs/reference/running-scripts.md` names. Do not commit. The run ending's Uncommitted line covers the note.
+Every run writes the PR note's `## PR record` as `references/pr-record.md` says, merge-safe, each line in sorted place: one Point per point (new threads on a yes), `Order` lines, your `Read` line, the `Ready` line and the `State` line. A Point keeps its line; a changed status replaces that line where it is. Never delete a Point. The drafted replies go in a `## Replies as drafted, <date> (not posted)` history section, after the personal-data and secrets check. Then run the notes index generator (`scripts/notes_index.py` in `crav1-add-to-spec`), with the interpreter `crav1-docs/reference/running-scripts.md` names. Do not commit. The run ending's Uncommitted line covers the note.
 
 Writing the record needs no yes: it is a note in the specs repo, as `/crav1-review-pr` writes its notes. When no specs repo is found, print the record with the path it would have.
 
@@ -79,13 +79,13 @@ Writing the record needs no yes: it is a note in the specs repo, as `/crav1-revi
 
 Read `references/offers.md` only when there is something to offer.
 
-Its **Hand-offs** section holds the three kinds: spec or decision candidates (name `/crav1-add-to-spec pr<n> candidates`; never run it or ask about it, 1.100.0), follow-up work items (drafts for `/crav1-ado-sync`, marked `follow-up` only on a yes; never create a work item), and thread status changes (one question and one yes per thread; never several threads on one yes).
+Its **Hand-offs** section holds the kinds: new threads and `to spec` points (a yes card each), decision candidates (name `/crav1-add-to-spec pr<n> candidates`; never run it, 1.100.0), follow-up work items (drafts for `/crav1-ado-sync`, marked `follow-up` only on a yes; never create a work item), and thread status changes (one question and one yes per thread; never several threads on one yes).
 
 ## Hard rules
 
 - Never post, reply, vote, approve or resolve on the host, except, on that one thread's yes, its status and your drafted reply inside it (1.199.0).
 - Replies are drafts until their thread's yes; messages to other people are never sent.
-- No edits to code, `spec.md`, `plan.md`, `tasks.md` or `verify.md`. The only writes are the PR note with its record, and the generated notes indexes.
+- No edits to code, `plan.md`, `tasks.md` or `verify.md`. The only writes are the PR note with its record, the generated notes indexes, and `to spec` points on a yes.
 - Read-only toward the code repo; the only git write is a fetch of the pull request's two branches, as `/crav1-review-pr` asks first.
 - Never log in. Never print, echo or store a token. Redact secrets and personal data the way `/crav1-review-pr` does ([pr-common.md](../crav1-docs/reference/pr-common.md), "Signing in and secrets").
 - Do not run `/crav1-review-pr`, `/crav1-merge-pr`, `/crav1-add-to-spec` or `/crav1-ado-sync`. Name them when they fit.

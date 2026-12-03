@@ -66,7 +66,7 @@ DEFAULT_FAIR_TRY = 3
 RUN_HEADING = "## Run"
 TASK_ARG = re.compile(r"^T?\d+,?$", re.I)
 MANUAL_MARK = re.compile(r"\((?:[^)]*\b(?:manual|secret)\b[^)]*|host setup|Runs live)\)", re.I)
-TASK_LINE = re.compile(r"^\s*- \[( |x|X)\] T(\d+)\b[:.]?\s*(.*)$")
+TASK_LINE = re.compile(r"^\s*- \[( |x|X)\][ \t]+T(\d+)\b[:.]?\s*(.*)$")
 BUILT_LINE = re.compile(r"^- Built: (T\d+), commit ([0-9a-f]{7,40}), tests (green|red|none)$")
 STOPS = ("question", "approval", "manual", "tests", "scope", "claimed", "changed", "sync", "merge")
 

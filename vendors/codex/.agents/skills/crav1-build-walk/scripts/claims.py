@@ -53,7 +53,7 @@ CLAIM_LINE = re.compile(
 AGE_LINE = re.compile(r"^Claim max age:\s*(\d+)\s*days?\s*$", re.I)
 IN_PROGRESS_LINE = re.compile(r"^\s*In progress:\s+", re.I)
 AGE_OR_TITLE = re.compile(r"^\s*(?:#\s*Claims\s*|Claim max age:\s*)", re.I)
-TASK_LINE = re.compile(r"^(\s*- \[(?: |x|X)\] T)(\d+)(\b[:.]?\s*.*)$", re.I)
+TASK_LINE = re.compile(r"^(\s*- \[(?: |x|X)\][ \t]+T)(\d+)(\b[:.]?\s*.*)$", re.I)
 TASK_ID = re.compile(r"T?(\d+)$", re.I)
 
 

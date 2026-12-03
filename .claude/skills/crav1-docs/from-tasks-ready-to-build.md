@@ -228,4 +228,6 @@ a pushed task is never offered, and a dependency pushed and verified on the same
 - A claim that is verified and only waits for its merge gets one short line instead of the over-3-days warning. Held entries show the task id and a short title (the first clause, about 80 characters); the full text stays in `tasks.md`. Lists of several tasks take plural verbs.
 - `readiness --branch <branch>` lists what can start on that branch in `can_start` (everything: `can_start_all`) and gives a `lead` sentence about that branch only.
 
+## 1.219.0 changes
+
 human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.220.0/docs/from-tasks-ready-to-build.md

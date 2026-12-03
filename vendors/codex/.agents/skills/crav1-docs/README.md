@@ -113,6 +113,8 @@ Install:
 - [Write destinations](reference/write-destinations.md). Every write or post says what changes, where it lands and who sees it; external posts show the exact text first; the ending's `Written:` line lists every place.
 - [Question cards](reference/question-cards.md). Every confirm card has at least two options, the closing yes included. The recommended choice, plus the card's free-text answer for typed changes. No option whose only job is to send the user to type somewhere else. A batch of several items prints a findings table in that reply immediately before the card, and the card names each item.
 - [Gap and fix path](reference/gap-path.md). A gap, bug or missing piece found mid-work: is it real, add it as work, and the kit writes the rows.
+- [Approval gates](reference/gate-skip.md). Every stop for an approval: implied for a test-only, docs-only or chore-only change, otherwise wait, or skip with a typed reason recorded in the spec Trace and on the merge line.
+- [Write at the source](reference/write-at-source.md). After a commit or a merge, one card adds the spec lines that work earned; new review threads and `to spec` points get a card too, and the kit writes them on yes.
 - [Opening another kit skill](reference/open-skill-file.md). Open the sibling `SKILL.md` with the file-read tool. A command-only refusal is not a reason to stop.
 - [Guild routing](guild-routing.md). Which lane each command belongs to.
 - [Environment marks](environments-marks.md). The line format of `docs/environments/marks.md`.

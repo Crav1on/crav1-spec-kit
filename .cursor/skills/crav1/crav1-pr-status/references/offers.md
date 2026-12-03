@@ -36,7 +36,9 @@ Order of questions:
 
    - GitHub uses the same card. **Post and set resolved** posts the drafted reply and resolves the thread.
    Recommend **Leave it** for any change that undoes someone else's resolve.
-2. **Follow-ups**, one question. Background: `These 2 points are follow-ups; marking them creates no work item.`
+2. **New review threads (1.219.0)**, one question, only when a thread has no Point yet. Read `crav1-docs/reference/write-at-source.md` (**New review threads as Points**) and ask its card, **Add these N review threads to the PR record?**, with `--by pr-status`. On yes the kit writes the Points in this run, so the sweep is not the first place they appear.
+3. **To spec points (1.219.0)**, one question, only when the record has `to spec` Points not in a spec yet. Follow **Points marked to spec** on the same page: **Add these N points to the spec?** On yes the kit writes them and tags each Point `in spec <slug> <date>`.
+4. **Follow-ups**, one question. Background: `These 2 points are follow-ups; marking them creates no work item.`
 
    Card: Mark these 2 points as follow-ups for /crav1-ado-sync?
    - **Mark them (Recommended)**: tag them as follow-up drafts in the PR note `docs/notes/<month>/<date>-pr-<repo>-<n>.md` (specs repo, only you until you push), and no work item is created. Why: /crav1-ado-sync can pick them up later.
@@ -55,12 +57,12 @@ Signed out, headless, or a bot run: list the same questions as text under `Offer
 
 A no changes nothing and is not asked again in the same run.
 
-Spec and decision candidates are never asked (1.100.0): the output names `/crav1-add-to-spec pr<n> candidates`, which only runs when you type it. Pick some by retagging a Point in the record, or with `pr<n> candidates 1,3`.
+`to spec` points get the card in question 3 (1.219.0). Decision candidates are never asked (1.100.0): the output names `/crav1-add-to-spec pr<n> candidates`, which only runs when you type it, with `pr<n> candidates 1,3` to pick some.
 
 ## Hand-offs
 
 Moved word for word from `SKILL.md` in 1.158.0; the rules are unchanged.
 
-- **Spec or decision candidates.** A point that settles how the system works, accepts a limit for now, or drops a goal is a candidate. The record tags it `to spec` or `to decision`. Name the command to type, `/crav1-add-to-spec pr<n> candidates`; never run it or ask about it (1.100.0).
+- **Spec or decision candidates.** A point that settles how the system works, accepts a limit for now, or drops a goal is a candidate. The record tags it `to spec` or `to decision`. A `to spec` point gets the **Add these N points to the spec?** card (1.219.0). For a `to decision` point, name the command to type, `/crav1-add-to-spec pr<n> candidates`; never run it (1.100.0).
 - **Follow-up work items.** A point accepted for later becomes a drafted item for `/crav1-ado-sync` (title and description, in the format of that skill's push branch). The record marks its Point `follow-up` only on a yes. Never create a work item.
 - **Thread status changes.** One question per thread, each its own yes. Only a yes sets that one thread's status on the host, as `references/pr-threads.md` says. Never several threads on one yes.

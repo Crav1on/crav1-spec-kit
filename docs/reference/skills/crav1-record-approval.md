@@ -8,6 +8,8 @@
 
 Record a named person's yes on an Approval needed item, after accept in this run.
 
+1.219.0: `scripts/gate_skip.py` is the one approval gate for the merge, verify, the ready check and the build walk (`crav1-docs/reference/gate-skip.md`). A test-only, docs-only or chore-only change is an implied approval; any other change gets **Wait for the approval** or **Skip it, with a reason**. The skip and its reason are one spec Trace line, which releases the hold on the tasks it names and goes on the merge line. An empty reviewer list is not a pass when a spec Constraint names an approver.
+
 **[`/crav1-record-approval`](crav1-record-approval.md)** (1.141.0) shows the `Approved:` line, the constraint that still asks for the yes, and the tasks that line unblocks. It writes the line only after `accept` in that run. An earlier quote does not count. The source date and the accepted date both stay. It does not send, apply, tick a task, or commit.
 
 The line is `Approved: <person>, <source date>, <source>, "<quote>" (accepted by <recorder> <date>)` under `## Approval needed`. No skill removes it. A live `apply` still needs the user's own yes in the build run.

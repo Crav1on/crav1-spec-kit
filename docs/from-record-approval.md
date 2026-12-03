@@ -47,3 +47,9 @@ The item, the constraint, and any `Asked:` or `Pending:` line stay. Nothing is s
 Run next, with the reason "that approval is on record and the task can start" and the command `/crav1-build-tasks T4` alone in its code span (1.200.0). When a mark was written: `Uncommitted: 1 file; commit with /crav1-finalize-commit when ready.`
 
 Reference page: [record-approval](reference/skills/crav1-record-approval.md)
+
+## 1.219.0 changes
+
+Every place the kit stops your work for an approval uses one gate: the merge (including a spec Constraint that names an approver), verify, the ready check and the build walk. `scripts/gate_skip.py` in this skill classifies the change from its changed paths. A test-only, docs-only or chore-only change is an implied approval, said as `Approval implied: test-only change (T69)`. Any other change gets one card: **Wait for the approval** or **Skip it, with a reason**. A skip takes a short typed reason and is recorded in the spec Trace and on the merge line, never silently. An empty reviewer list is not a pass when a spec Constraint names an approver, and the run says so. A recorded skip releases the hold on its tasks; it is not an `Approved:` line, so a later real yes is still recorded here. See [Approval gates](reference/gate-skip.md).
+
+A hold must name a real task (1.219.0). Adding an Approval needed item refuses a hold on T9 when `tasks.md` has no T9, with `T9 is not a task in tasks.md. A hold must name a real task: T4, T5.`, and writes nothing. A `Holds:` line already in the spec that names a missing task holds nothing, and the report lists it under `problems`.

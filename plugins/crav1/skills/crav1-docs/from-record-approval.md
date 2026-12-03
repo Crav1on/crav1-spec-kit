@@ -46,4 +46,10 @@ Run next, with the reason "that approval is on record and the task can start" an
 
 Reference page: [record-approval](reference/skills/crav1-record-approval.md)
 
+## 1.219.0 changes
+
+`scripts/gate_skip.py` in this skill classifies the change from its changed paths. A test-only, docs-only or chore-only change is an implied approval, said as `Approval implied: test-only change (T69)`. A skip takes a short typed reason and is recorded in the spec Trace and on the merge line, never silently. A recorded skip releases the hold on its tasks; it is not an `Approved:` line, so a later real yes is still recorded here.
+
+A hold must name a real task. Adding an Approval needed item refuses a hold on T9 when `tasks.md` has no T9, with `T9 is not a task in tasks.md. A hold must name a real task: T4, T5.`, and writes nothing. A `Holds:` line already in the spec that names a missing task holds nothing, and the report lists it under `problems`.
+
 human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.220.0/docs/from-record-approval.md

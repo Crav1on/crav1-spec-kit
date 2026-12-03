@@ -84,7 +84,7 @@ A point that asked for a host setting, such as a required build on `develop`, be
 
 ## What does not get written
 
-No code, spec, plan or task edit. No reply posted, no vote, no merge. Replies are drafts. A thread status changes only on that thread's yes. Follow-ups are drafts; no work item is created. The only file it writes is the PR note in the specs repo, not committed.
+No code, plan or task edit. The spec changes only on the **Add these N points to the spec?** yes (1.219.0). No reply posted, no vote, no merge. Replies are drafts. A thread status changes only on that thread's yes. Follow-ups are drafts; no work item is created. The only file it writes is the PR note in the specs repo, not committed.
 
 ## After
 
@@ -105,3 +105,8 @@ When your drafted reply and a status change are for the same thread, `/crav1-pr-
 ## 1.220.0 changes
 
 When a point becomes a follow-up and its fix changes code, `/crav1-pr-status` also tags it `to spec` on the same yes and says so. The ending then names `/crav1-add-to-spec pr<n> candidates` first, so the spec and plan take the change, and `/crav1-ado-sync` second for the work item. A reply card shows the exact text first and says where it lands (`Posts a reply in thread 195 on pull request 71 (the team sees it).`). `/crav1-tighten-spec` warns when the spec's pull request notes hold follow-ups not yet in the spec, and names the add-to-spec command.
+
+## 1.219.0 changes
+
+- A review thread with no Point yet gets one card in the closing prompt, **Add these N review threads to the PR record?** On yes the kit writes them as `open` Points in this run, so the sweep is not the first place they appear. With no new thread, nothing is asked.
+- Points marked `to spec` get a card too, **Add these N points to the spec?** (**Yes, write them**, **Change something**, **Not now**). On yes the kit writes each one as a `**New:**` quote under the heading it belongs to and tags the Point `in spec <slug> <date>`. `to decision` points still go through `/crav1-add-to-spec pr<n> candidates`. The steps are in [Write at the source](reference/write-at-source.md).

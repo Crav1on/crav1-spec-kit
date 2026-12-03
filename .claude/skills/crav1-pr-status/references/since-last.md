@@ -2,6 +2,8 @@
 
 Read only on `since-last`, from **Since last** in `SKILL.md`.
 
+Without your `Read` line, `since-last` prints the full view and says `No earlier run of yours; showing everything.` (moved word for word from `SKILL.md` in 1.219.0)
+
 ## Your Read line
 
 Every run writes `- Read: <your name> | <head short sha>, push <n>, newest comment <YYYY-MM-DDTHH:MMZ> | <date>` in the record, replacing your own earlier line. `<n>` is the Azure DevOps iteration id, or the GitHub commit count on the source branch. The newest comment is the latest `publishedDate` or `lastUpdatedDate` (GitHub `created_at` or `updated_at`) of a non-system comment.

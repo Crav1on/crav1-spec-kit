@@ -25,7 +25,7 @@ sys.dont_write_bytecode = True
 
 from pathlib import Path
 
-TASK = re.compile(r"^(\s*- \[)( |x|X)(\] T(\d+)\b.*)$")
+TASK = re.compile(r"^(\s*- \[)( |x|X)(\][ \t]+T(\d+)\b.*)$")
 WALK = (
     Path(__file__).resolve().parents[2]
     / "crav1-tighten-and-plan-ready-to-build"

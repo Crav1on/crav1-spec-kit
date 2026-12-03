@@ -1025,7 +1025,7 @@ def _status_labels():
     return sorted(pairs, key=lambda pair: -len(pair[1]))
 
 
-TASK_LINE = re.compile(r"^\s*- \[(?: |x|X)\] (T\d+)\b")
+TASK_LINE = re.compile(r"^\s*- \[(?: |x|X)\][ \t]+(T\d+)\b")
 FINALIZE_COMMAND = "/crav1-finalize-commit"
 
 
