@@ -169,7 +169,7 @@ AFFECTS = {
 CONTENT_STAMP = "normalized"
 # Full product of progress variants. Above this, undo one slot at a time.
 _UNDO_CAP = 1 << 14
-_TASK_LINE = re.compile(r"^(\s*- \[)([ xX])(\] T\d+\b)(.*)$")
+_TASK_LINE = re.compile(r"^(\s*- \[)([ xX])(\][ \t]+T\d+\b)(.*)$")
 _BRANCH_LINE = re.compile(r"^(?:- )?Branch:\s+\S", re.I)
 _PR_PAREN = re.compile(r"\s*\(PR\s+\d+(?:,\s*merged)?\)", re.I)
 _TRAILING_MERGED = re.compile(r"(?i)\s+merged$")
@@ -9183,6 +9183,52 @@ def _settle_stamp_hunks(lines: list[str], hunks: list[dict], data: dict) -> list
     return out
 
 
+TIGHTEN_STEP = "review-and-tighten-plan"
+
+
+def refresh_tasks_stamp(root: Path, data: dict) -> dict:
+    """Tighten-plan's finish (1.219.0): its step's Tasks version follows tasks.md.
+
+    The stamp is stamp_file(tasks.md, "tasks"), so the one owner of what a
+    task stamp ignores (task_progress_stripped: a tick, a PR note, `(done)`,
+    a `(live yes: …)` note) decides here too. Ticks and live-yes notes leave
+    it unchanged; a real task content change moves it. Done and Result stay.
+    """
+    body = (data.get("steps") or {}).get(TIGHTEN_STEP)
+    now = stamp_file(root / "tasks.md", "tasks")
+    if not body:
+        return {"status": "no-step", "tasks": now,
+                "line": "No review-and-tighten-plan step in walk-progress.md; nothing to refresh."}
+    old = body.get("tasks")
+    if old == now:
+        return {"status": "current", "tasks": now, "line": "The walk's tasks fingerprint is current."}
+    body["tasks"] = now
+    body["content_stamp"] = CONTENT_STAMP
+    return {"status": "refreshed", "tasks": now, "old": old,
+            "line": f"Refreshed the walk's tasks fingerprint ({old} to {now})."}
+
+
+def tasks_stamp(args: argparse.Namespace) -> None:
+    root = Path(args.root)
+    if not root.is_dir():
+        fail("root", f"not a folder: {root}")
+    if not progress_path(root).is_file():
+        emit({"ok": True, "status": "no-progress", "written": False,
+              "line": "No walk-progress.md; nothing to refresh."})
+        return
+    data = load(root)
+    out = refresh_tasks_stamp(root, data)
+    if out["status"] != "refreshed":
+        emit({"ok": True, "written": False, **out})
+        return
+    if not args.yes:
+        emit({"ok": False, "code": "needs-yes", "needs_yes": True, "written": False, **out,
+              "message": "tasks-stamp writes walk-progress.md only with --yes"})
+        raise SystemExit(0)
+    write_progress(root, data)
+    emit({"ok": True, "written": True, **out})
+
+
 def restamp_covered(args: argparse.Namespace) -> None:
     """Refresh spec stamps when the edit reopens no step (1.148.0).
 
@@ -9389,6 +9435,11 @@ def main(argv: list[str] | None = None) -> None:
     rs.add_argument("--ours-root")
     rs.add_argument("--theirs-root")
     rs.set_defaults(func=resolve_stamps)
+
+    ts = sub.add_parser("tasks-stamp", help="tighten-plan's finish: refresh its step's tasks fingerprint (1.219.0)")
+    ts.add_argument("--root", required=True)
+    ts.add_argument("--yes", action="store_true")
+    ts.set_defaults(func=tasks_stamp)
 
     rc = sub.add_parser("restamp-covered")
     rc.add_argument("--root", required=True)

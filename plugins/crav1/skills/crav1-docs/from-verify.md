@@ -93,4 +93,8 @@ When a test dependency is down, `/crav1-verify-build-against-spec` runs `scripts
 
 `verify_rows.py rerun --file docs/specs/orders-api/verify.md --plan <file> --yes` writes several rows in one write, and `rerun-unchanged` re-dates only rows whose inputs did not change. The plan's `Checks:` line is the first test command.
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.218.0/docs/from-verify.md
+## 1.219.0 changes
+
+A run list verify reads is never read from its first row: `scripts/pipeline_run.py history` filters runs by the commit and by queue time around the event, sorts them by queue time and lists every match. The Promotion check's `pipeline-runs` read lists the runs the same way instead of `--top 1`.
+
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.219.0/docs/from-verify.md

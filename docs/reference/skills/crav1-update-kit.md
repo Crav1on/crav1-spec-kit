@@ -8,6 +8,8 @@
 
 Update the installed kit on the current branch to a published release.
 
+1.219.0: with the Cursor drop-in, apply also writes the always-on rule (the `crav1.mdc` text without its front matter) for the terminal app: one marked block in the project's `AGENTS.md`, or `.grok/rules/crav1.md` when the project has a `.grok/` folder. The kit owns only that block; the commit stages `AGENTS.md` only when nothing outside it changed. The `.mdc` stays for the editor.
+
 1.210.0: when `kit2` is on, plan and apply install kit 2.0 from the newest published `v2.0.0-*` pre-release. The fetch uses the same short temp folder, `core.longpaths=true`, `core.autocrlf=false`, and clean check as `fetch`. A failed lookup or fetch uses the bundled tree and `kit2_line` says a newer 2.0 may exist. `kit2_line` names the version that will be installed and the version installed now. When that engine already matches and `repo_writes` is 0, `card` is null and the ending says the repo kit is current and kit 2.0 is current, with nothing to do and no reload line. The plan `files` object carries counts and the changed lists. The unchanged list is omitted unless `--list-unchanged`. Never pipe or redirect plan or apply output.
 
 1.208.0: the ending names what changed. Pass apply `ending_args` to `update_kit.py ending`. A user-level kit 2.0 install with no repo files changed says `Kit 2.0 installed in your user folder; reload to load its skills.` The plan `card` omits commit options when `repo_writes` is 0. That card is `install-kit2` or `stop`. A null card means the repo has nothing to commit.

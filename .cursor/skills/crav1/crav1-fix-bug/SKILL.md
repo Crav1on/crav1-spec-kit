@@ -54,6 +54,8 @@ Use the place they already named. If they named the bug and not the place, ask w
 
 Read only what they pointed at, plus the spec or the shipped behavior they said it breaks, when that file is already in front of you. Do not search the repo for a matching bug. Do not write files.
 
+**Cause only inferred (1.219.0).** Read `references/root-cause.md` only when nobody has shown the cause yet. Its read-only investigation comes first, and only a confirmed cause gets fix options, a recommendation and a lane's Run next.
+
 ```text
 Bug: <the name they gave, or one line from what they named>
 Seen: <verify | a report | production>
@@ -99,6 +101,7 @@ This skill does not run another kit skill. Do not open those skill files. A refu
 - No bug named in this turn: stop. Do not hunt.
 - Not a real bug: say where it stays and stop. Do not name a lane.
 - Name the lane for a real bug. Do not start that lane.
+- An unconfirmed cause gets no fix and no hand-off to a fix skill (`references/root-cause.md`).
 - No code edits. No spec edits. No pull request. No Azure Boards work item.
 - Not a stretch of verify. It is not a skill that runs because a repo is new. It is not started automatically.
 - When the bug changes how the parts connect, ask the picture question once. Do not run `/crav1-refresh-system-notes`.

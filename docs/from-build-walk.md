@@ -136,3 +136,8 @@ Two branches that share one plan step no longer print the same description; each
 - Behind origin with commits that touch only other slices: the walk pulls them (`git pull --no-rebase`) and says one line of what came in. It stops only for changes to this slice.
 - A gap found mid-walk goes through the [gap and fix path](reference/gap-path.md): is it real, then **Add as work?**; on yes the kit writes the task rows.
 - A `(live yes: …)` note no longer reopens the plan, and commits mention the work item from the task's Feature, asking at most once a run.
+
+## 1.219.0 changes
+
+- The commit step and the merge step hand off to add-to-spec in the same run: one card, **Add these N lines to the spec?**, and the kit writes the lines on yes. Nothing is asked when there are none. See [Write at the source](reference/write-at-source.md).
+- A stop for an approval is an [approval gate](reference/gate-skip.md): implied for a test-only, docs-only or chore-only change, otherwise **Wait for the approval** or **Skip it, with a reason**, recorded in the spec Trace and on the merge line.

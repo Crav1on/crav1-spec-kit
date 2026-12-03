@@ -155,4 +155,8 @@ At the walk start, each signed-off screen with a material change since its yes g
 
 `claims.py preserve --approved <T#>` keeps an approved edit, and a plan step not in English is not copied into Run next.
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.218.0/docs/from-tighten-and-plan.md
+## 1.219.0 changes
+
+When `/crav1-tighten-plan` finishes and it changed `tasks.md`, it refreshes the walk's tasks fingerprint (`walk_progress.py tasks-stamp --root <spec-folder> --yes`), so the walk does not reopen the review step for its own edit. Ticks and `(live yes: …)` notes never move the fingerprint; a real task change does. Task lines with two spaces after the checkbox (`- [ ] T4`) are read as task lines everywhere.
+
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.219.0/docs/from-tighten-and-plan.md

@@ -39,3 +39,7 @@ An item that already has the same line is left as it is.
 ## A cleared UI screen (1.211.0)
 
 A UI screen item from `$crav1-design-ui` may carry `Cleared: <date>, material change: <why>`. An `Approved:` line above the last `Cleared:` line no longer counts. It stays in the file. The new line is appended below the `Cleared:` line, even when its words match the old one. Pass `--item "UI screen <name> (S<n>)"` when the person signs off more than one screen.
+
+## Implied or skipped at a gate (1.219.0)
+
+A gate that did not wait leaves one spec Trace line, written by the record step of `scripts/gate_skip.py` as `crav1-docs/reference/gate-skip.md` says: `Approval implied:` for a test-only, docs-only or chore-only change, or `Approval skipped:` with the user's typed reason. `scripts/approval_needed.py` reads it: the tasks it names are no longer held. It is not an `Approved:` line, so a later real yes is still recorded here as usual.

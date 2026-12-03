@@ -387,11 +387,10 @@ class PrBodyKeepsRisks(unittest.TestCase):
             code, out = run_json(PRC, "risks", "--root", str(root), "--branch", "feat/orders-store",
                                  "--note", "Merge after the orders-db pull request.")
             self.assertEqual(code, 0, out)
-            # 1.218.0: the risks that are not this branch's tasks are one counted line.
+            # 1.219.0: the risks that are not this branch's tasks are said in the chat, not in the body.
             self.assertEqual(out["lines"], ["Do not deploy to PROD before the queue migration is done (T5).",
-                                            "Merge after the orders-db pull request.",
-                                            "1 other risk in plan.md covers the rest of the slice, "
-                                            "not this pull request's tasks."])
+                                            "Merge after the orders-db pull request."])
+            self.assertEqual(len(out["chat"]), 1)
             self.assertTrue(out["section"].startswith("### Risks / before merge\n- Do not deploy to PROD"))
             # The other branch's risk is its own.
             code, other = run_json(PRC, "risks", "--root", str(root), "--branch", "feat/orders-cicd")

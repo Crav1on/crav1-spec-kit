@@ -9,7 +9,7 @@ license: MIT
 disable-model-invocation: true
 metadata:
   crav1-vendor: copilot
-  crav1-version: 1.218.0
+  crav1-version: 1.219.0
 ---
 
 Read `../crav1-docs/reference/kit-rules.md` first.
@@ -118,7 +118,7 @@ After a confirmed merge (1.196.0), clear finished claims with no card, as [after
 - No `--admin`, no `--bypass-policy`, no `bypassPolicy`.
 - No second strategy attempt after a refusal or a failed `az repos pr update`.
 - No `git commit`, no stash, no new branch, no force-push.
-- The only files this skill writes are the PR note with its PR record (and the generated notes indexes) and the claims prune in the specs repo, after a confirmed merge. Never committed.
+- After a confirmed merge it writes only the PR note with its PR record (and the notes indexes), the claims prune in the specs repo, and the after-merge cards' lines on a yes. Never committed.
 - Delete only the source branch, only as **Source branch** says.
 - No dialog-box or browser Microsoft sign-in (`az login`, `az devops login`, device code, or a web login). No token printed, echoed, or created; an `AZURE_DEVOPS_EXT_PAT` the user already set is the PAT route in **Auth notes**.
 - Do not run `az rest` to complete, update, or bypass a pull request. The parent-count fallback in **Merge** may GET one commit when git cannot see it.

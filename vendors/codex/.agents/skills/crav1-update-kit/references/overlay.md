@@ -14,6 +14,7 @@ Kit-owned paths only, for each vendor in `.crav1/kit.json`. When that file is mi
 - agent files whose names start with `crav1-`
 - `crav1-*` agent-asset folders and `README.md` beside them
 - the kit project instruction (`crav1.mdc`, or `CLAUDE.md` in the Claude Code drop-in)
+- the always-on rule for a terminal agent (1.219.0), with the Cursor drop-in: the same text as `crav1.mdc`, without its front matter, in one marked block of the project's `AGENTS.md` (`<!-- crav1 always-on rule: start. ... -->` to `<!-- crav1 always-on rule: end -->`), so the terminal app and the editor both load it. The `.mdc` stays for the editor. When the project already has a `.grok/` folder, the rule goes to `.grok/rules/crav1.md` instead, a file the kit owns. The kit owns only its block: text outside it is the project's and is never changed. The block is added at the end the first time and replaced in place after. The commit stages `AGENTS.md` only when nothing outside the block changed since the last commit; otherwise it is left for you to commit.
 
 A file the new release removed is deleted when the local copy still matches the old release. A file the project added inside a kit folder, and that neither release contains, is left in place and listed.
 

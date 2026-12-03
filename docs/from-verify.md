@@ -93,3 +93,8 @@ When a test dependency is down, `/crav1-verify-build-against-spec` runs `scripts
 ## 1.218.0 changes
 
 The Result line counts tick pending once. `verify_rows.py rerun --file docs/specs/orders-api/verify.md --plan <file> --yes` writes several rows in one write, and `rerun-unchanged` re-dates only rows whose inputs did not change. The plan's `Checks:` line is the first test command. An acceptance line with no task offers the [gap and fix path](reference/gap-path.md) card.
+
+## 1.219.0 changes
+
+Verifying a UI screen that has no yes is an [approval gate](reference/gate-skip.md): implied, or skipped with a typed reason recorded in the spec Trace, runs the check; waiting keeps the row missing.
+A run list verify reads is never read from its first row: `scripts/pipeline_run.py history` filters runs by the commit and by queue time around the event, sorts them by queue time and lists every match. The Promotion check's `pipeline-runs` read lists the runs the same way instead of `--top 1`.

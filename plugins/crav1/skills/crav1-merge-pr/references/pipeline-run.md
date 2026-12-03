@@ -10,6 +10,7 @@ pipeline_run.py started --root <specs repo> --commit <merge commit> --pipeline "
 
 - Organization and project come from `docs/system/repos.md` (`--repo <name>` when it has more than one Azure DevOps row). Never `--detect`, never `az devops configure`.
 - The script matches runs by their source commit and sorts them by queue time itself. Never read the top row of a list as "the latest run".
+- A run list read any other way (`az pipelines runs list`, `gh run list --json`) goes through `pipeline_run.py history --runs <file> --commit <sha> --around <ISO time>` (1.219.0): it filters by the commit and/or the queue time around the event, sorts by queue time explicitly, oldest first, and lists every match. Say its `line` and each `listed` run; its `note` says when the list's first row was another run.
 - Say its `line` as it is. `state` is `running`, `queued`, `succeeded`, `partly succeeded`, `failed`, `canceled`, `not-started` or `unknown`.
 - `not-started` means not started yet, and `unknown` means the host could not be read (`az is not installed`, `az has no login`). Neither is a failed check, and neither changes the merge. Only `failed: true` (a matched run whose own result is failed) is a failed run.
 

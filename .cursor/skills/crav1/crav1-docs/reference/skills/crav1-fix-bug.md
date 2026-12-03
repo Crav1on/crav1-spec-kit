@@ -10,6 +10,9 @@ writes: Writes nothing.
 leaves alone: Leaves code, specs, plans, `verify.md`, and `work-item.md` alone.
 limits: no bug named, or not a real bug, stops with no lane. Spark, specify, plan, and verify do not run it. When the bug changes how the parts connect, it asks once whether to run `/crav1-refresh-system-notes` and does not run it.
 flow:
+- when the cause is only inferred, a read-only investigation runs first (`references/root-cause.md`): host and CLI reads, file checks, run history (`pipeline_run.py history` in `crav1-merge-pr`, never the first row of a run list), and the pipeline trigger against the changed paths.
+- `scripts/root_cause.py verdict` reports what the evidence confirms and rules out.
+- Only a confirmed cause gets fix options and a recommendation; an unconfirmed one names the missing evidence, proposes no fix, and ends with a Waiting line, never a hand-off to a fix skill.
 - When a real bug is named, **`/crav1-fix-bug`** says where it was seen, names the bug, points at the spec or the shipped behavior it breaks, and names the lane.
 - The rule is `docs/reference/open-skill-file.md`.
 called_by: Called by the user.
@@ -17,4 +20,4 @@ runs by itself: Calls no skill.
 you run next: The lane it names (Specify, Plan, or Build)
 first: `/crav1-fix-bug Bug: <what is wrong> Seen: <verify | a report | production> Name the lane. Do not edit code. Do not open a pull request.`
 walkthrough: from-fix-bug.md
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.218.0/docs/reference/skills/crav1-fix-bug.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.219.0/docs/reference/skills/crav1-fix-bug.md

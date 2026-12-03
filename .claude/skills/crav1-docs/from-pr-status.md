@@ -102,4 +102,9 @@ Reference page: [pr-status](reference/skills/crav1-pr-status.md)
 
 When your drafted reply and a status change are for the same thread, `/crav1-pr-status` asks one card, `Post your reply in thread 195 and set it to fixed?`, and on yes runs `ado_threads.py reply --pr <n> --thread <id> --file <draft file> --status fixed --yes`, which replies inside the thread, sets it fixed and marks the draft posted in the PR note. A question that was answered and accepted is `answered` in the record, said as `answered; no code change`. The card comes before the ending, which is printed once; waiting on someone ends with a label and `/crav1-pr-status <pr> since-last` alone in its code span, and you are `you`. The run reads threads with `list --brief`, runs merged-since-sync once and the ready check only when the PR closes a task. `pr_common.py checks --ref <n>` passes the Azure DevOps organization to both `az` calls.
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.218.0/docs/from-pr-status.md
+## 1.219.0 changes
+
+- A review thread with no Point yet gets one card in the closing prompt, **Add these N review threads to the PR record?** On yes the kit writes them as `open` Points in this run, so the sweep is not the first place they appear. With no new thread, nothing is asked.
+- Points marked `to spec` get a card too, **Add these N points to the spec?** (**Yes, write them**, **Change something**, **Not now**). On yes the kit writes each one as a `**New:**` quote under the heading it belongs to and tags the Point `in spec <slug> <date>`. `to decision` points still go through `/crav1-add-to-spec pr<n> candidates`. The steps are in [Write at the source](reference/write-at-source.md).
+
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.219.0/docs/from-pr-status.md

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Shared pull-request steps for open-pr, merge-pr, pr-status and review-pr (1.158.0).
 
-Read-only. It never pushes, posts, merges, completes, votes, logs in, or
+Read-only, except `match-line --yes`, which writes one Match line in a
+spec. It never pushes, posts, merges, completes, votes, logs in, or
 prints a token. It never writes claims.md. The rules it follows are
 crav1-docs/reference/pr-common.md.
 
@@ -50,6 +51,11 @@ Subcommands, each printing one JSON object:
           flag (`--delete-branch` on GitHub, `--delete-source-branch true`
           or `false` on Azure DevOps); `show` and `ending` are the plain
           lines. It deletes nothing itself.
+  match-line --spec <spec.md> --head <branch> [--repo <name>] [--pr <n>]
+          [--protect <branch>]... [--yes]
+          The head's Match `Branch:` line (1.219.0), for any work branch,
+          `fix/...` included. A base branch is never added. Without --yes
+          it only plans; it is the one subcommand that writes a file.
 
 The interpreter is crav1-docs/reference/running-scripts.md. The canonical
 copy lives in skill crav1-open-pr; the other three skills ship a thin copy
@@ -161,12 +167,32 @@ def parse_ref(ref: str, remote_url: str | None = None) -> dict:
     return out
 
 
+def decode_output(raw: bytes | None) -> str:
+    """CLI or file bytes as text, safely (1.219.0).
+
+    UTF-8 first (a BOM is dropped). Azure DevOps text on Windows can come as
+    cp1252, where an ellipsis is byte 0x85 and strict UTF-8 crashed. That is
+    decoded as cp1252, and any byte left undecodable becomes U+FFFD.
+    """
+    if isinstance(raw, str):
+        return raw
+    data = raw or b""
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        pass
+    try:
+        return data.decode("cp1252")
+    except UnicodeDecodeError:
+        return data.decode("cp1252", errors="replace")
+
+
 def _run(cmd: list[str], cwd: str | None = None) -> tuple[int, str, str]:
     exe = shutil.which(cmd[0]) or shutil.which(cmd[0] + ".cmd")
     if not exe:
         return 127, "", f"{cmd[0]} not found"
-    proc = subprocess.run([exe] + cmd[1:], cwd=cwd, capture_output=True, text=True, encoding="utf-8")
-    return proc.returncode, proc.stdout, proc.stderr
+    proc = subprocess.run([exe] + cmd[1:], cwd=cwd, capture_output=True)
+    return proc.returncode, decode_output(proc.stdout), decode_output(proc.stderr)
 
 
 def _remote_url(repo: str | None) -> str:
@@ -199,7 +225,7 @@ def summarize_find(items: list[dict], branch: str, base: str | None) -> dict:
 
 def cmd_find(args) -> int:
     if args.from_json:
-        items = json.loads(Path(args.from_json).read_text(encoding="utf-8"))
+        items = json.loads(decode_output(Path(args.from_json).read_bytes()))
         items = items.get("value", items) if isinstance(items, dict) else items
         return emit(summarize_find(items, args.branch, args.base))
     host = host_of(_remote_url(args.repo))["host"]
@@ -230,6 +256,100 @@ KEEP_FLAG = {"github": "", "azure": "--delete-source-branch false"}
 def is_base_branch(branch: str, protect: list[str] | None = None) -> bool:
     name = (branch or "").removeprefix("refs/heads/")
     return name in BASE_BRANCHES or name.startswith("release/") or name in set(protect or [])
+
+
+# ---------- the head's Match `Branch:` line (1.219.0) ----------
+
+MATCH_BRANCH = re.compile(r"^(?P<lead>- )?Branch: (?P<body>.+?)\s*$")
+PR_MARK = re.compile(r"\s*\(PR \d+(?:, [^)]*)?\)")
+
+
+def _entry_key(body: str) -> tuple[str, str]:
+    """(repo, branch) of one Branch entry; the repo is empty when the entry has none."""
+    words = body.split(" (", 1)[0].split()
+    if len(words) >= 2:
+        return words[0], words[1]
+    return "", words[0] if words else ""
+
+
+def match_branch_update(text: str, head: str, repo: str | None = None, pr: int | None = None,
+                        protect: list[str] | None = None) -> tuple[str, str]:
+    """Add or mark the head's Match `Branch:` line in a spec (1.219.0).
+
+    Any work branch counts, `fix/...` included, not only `feat/` and `spec/`.
+    A base branch is never added (`base`). The head's own line gets ` (PR <n>)`
+    (an older PR mark is replaced). A new line goes in sorted place (repo, then
+    branch), as the first line under `## Match` when there is no Branch line,
+    and `## Match` is added at the end when it is missing. Returns the new
+    text and `added`, `pr-set`, `already` or `base`.
+    """
+    head = (head or "").removeprefix("refs/heads/")
+    if not head or is_base_branch(head, protect):
+        return text, "base"
+    nl = "\r\n" if "\r\n" in text else "\n"
+    lines = text.splitlines()
+    start = next((i for i, line in enumerate(lines) if line.strip().lower() == "## match"), None)
+    entry = f"- Branch: {repo + ' ' if repo else ''}{head}{f' (PR {pr})' if pr else ''}"
+    if start is None:
+        body = text.rstrip("\r\n")
+        return f"{body}{nl}{nl}## Match{nl}{nl}{entry}{nl}", "added"
+    end = next((j for j in range(start + 1, len(lines)) if lines[j].startswith("## ")), len(lines))
+    branch_rows = []
+    for j in range(start + 1, end):
+        m = MATCH_BRANCH.match(lines[j])
+        if m:
+            branch_rows.append((j, m))
+    for j, m in branch_rows:
+        key_repo, key_branch = _entry_key(m.group("body"))
+        if key_branch == head and (not repo or not key_repo or key_repo == repo):
+            if not pr:
+                return text, "already"
+            body = PR_MARK.sub("", m.group("body")).rstrip() + f" (PR {pr})"
+            new = f"{m.group('lead') or ''}Branch: {body}"
+            if new == lines[j]:
+                return text, "already"
+            lines[j] = new
+            return nl.join(lines) + (nl if text.endswith(("\n", "\r\n")) else ""), "pr-set"
+    want = ((repo or "").lower(), head.lower())
+    if branch_rows:
+        at = branch_rows[-1][0] + 1
+        for j, m in branch_rows:
+            key = tuple(part.lower() for part in _entry_key(m.group("body")))
+            if key > want:
+                at = j
+                break
+    else:
+        at = start + 1
+        while at < end and not lines[at].strip():
+            at += 1
+        if at == start + 1:
+            lines.insert(at, "")
+            at += 1
+    lines.insert(at, entry)
+    return nl.join(lines) + (nl if text.endswith(("\n", "\r\n")) or not text else ""), "added"
+
+
+def cmd_match_line(args) -> int:
+    spec = Path(args.spec)
+    if not spec.is_file():
+        return emit({"ok": False, "error": "spec", "detail": f"no spec file {args.spec}"}, 2)
+    before = spec.read_bytes().decode("utf-8")
+    after, status = match_branch_update(before, args.head, args.repo, args.pr, args.protect)
+    out = {"ok": True, "status": status, "head": args.head, "written": False}
+    if status == "base":
+        out["line"] = f"{args.head} is a base branch; no Match line is written for it."
+        return emit(out)
+    if status == "already":
+        out["line"] = f"Match: {args.head} is already listed."
+        return emit(out)
+    if not args.yes:
+        out["line"] = "Planned only. Run again with --yes to write the Match line."
+        return emit(out)
+    spec.write_bytes(after.encode("utf-8"))
+    out["written"] = True
+    out["line"] = (f"Match: added {args.head}{f' (PR {args.pr})' if args.pr else ''}." if status == "added"
+                   else f"Match: {args.head} now names PR {args.pr}.")
+    return emit(out)
 
 
 def stacked_on(items: list[dict], source: str, merging: int | None = None) -> list[dict]:
@@ -310,7 +430,7 @@ def cmd_source_branch(args) -> int:
         return emit(out)
     items, why = None, ""
     if args.from_json:
-        raw = json.loads(Path(args.from_json).read_text(encoding="utf-8"))
+        raw = json.loads(decode_output(Path(args.from_json).read_bytes()))
         items = raw.get("value", raw) if isinstance(raw, dict) else raw
     elif not args.keep and not is_base_branch(args.source, args.protect):
         if host == "github":
@@ -401,7 +521,7 @@ def azure_org(ref: dict, repo: str | None = None) -> str | None:
 
 def cmd_checks(args) -> int:
     if args.from_json:
-        return emit(summarize_checks(json.loads(Path(args.from_json).read_text(encoding="utf-8"))))
+        return emit(summarize_checks(json.loads(decode_output(Path(args.from_json).read_bytes()))))
     ref = parse_ref(args.ref, _remote_url(args.repo))
     if ref.get("status") not in ("ok",):
         return emit(ref, 1)
@@ -458,9 +578,26 @@ SHORTENED = "Task lines were shortened to fit."
 _TASK_LINE = re.compile(r"^\s*[-*]\s+T\d+\b")
 
 
+def _in_risks(lines: list[str]) -> set[int]:
+    """Indexes of the lines under a Risks heading (`### Risks / before merge`). They are never task lines (1.219.0)."""
+    inside = False
+    out: set[int] = set()
+    for i, line in enumerate(lines):
+        if line.startswith("#"):
+            inside = "risk" in line.lstrip("#").strip().lower()
+            continue
+        if inside:
+            out.add(i)
+    return out
+
+
 def _task_lines(lines: list[str]) -> list[int]:
-    """Indexes of the task lines: `- T#` bullets, else the bullets under `### Tasks`."""
-    found = [i for i, line in enumerate(lines) if _TASK_LINE.match(line)]
+    """Indexes of the task lines: `- T#` bullets, else the bullets under `### Tasks`.
+
+    A `- T5 ...` bullet under the Risks part is a risk, not a task line; it is never shortened.
+    """
+    risks = _in_risks(lines)
+    found = [i for i, line in enumerate(lines) if _TASK_LINE.match(line) and i not in risks]
     if found:
         return found
     inside = False
@@ -572,14 +709,27 @@ def plan_risks(plan_text: str) -> list[str]:
     return lines
 
 
-def risk_lines(root: Path, branch: str, notes: list[str] | None = None) -> list[str]:
-    """Risks and before-merge notes for one branch's pull request (1.212.0).
+def split_risks(root: Path, branch: str) -> tuple[list[str], list[str]]:
+    """plan.md `## Risks` bullets: (the ones that name a task on this branch, the rest)."""
+    root = Path(root)
+    ids, _rests = _branch_tasks(root, branch)
+    plan = root / "plan.md"
+    mine: list[str] = []
+    other: list[str] = []
+    for risk in plan_risks(plan.read_text(encoding="utf-8") if plan.is_file() else ""):
+        named = {int(n) for n in _T_ID.findall(risk)}
+        (mine if ids and named & ids else other).append(" ".join(risk.split()))
+    return mine, other
 
-    1.218.0: only plan.md `## Risks` bullets that name a task on this branch
-    are listed. The rest (slice-wide, or other branches' tasks) are one line
-    with their count, so the body is not flooded. Then a release gate
-    `(after-release: <branch>)` on a task on this branch, then the walk's own
-    before-merge notes (`notes`). Read-only.
+
+def risk_lines(root: Path, branch: str, notes: list[str] | None = None) -> list[str]:
+    """Risks and before-merge notes for one branch's pull request body (1.212.0).
+
+    1.219.0: only plan.md `## Risks` bullets that name a task on this branch,
+    a release gate `(after-release: <branch>)` on a task on this branch, and
+    the walk's own before-merge notes (`notes`). The other risks (slice-wide,
+    or other branches' tasks) are not in the body at all, not even as a
+    count: `other_risks` gives them for the chat. Read-only.
     """
     root = Path(root)
     ids, rests = _branch_tasks(root, branch)
@@ -592,24 +742,21 @@ def risk_lines(root: Path, branch: str, notes: list[str] | None = None) -> list[
             seen.add(text.casefold())
             out.append(text)
 
-    plan = root / "plan.md"
-    other = 0
-    for risk in plan_risks(plan.read_text(encoding="utf-8") if plan.is_file() else ""):
-        named = {int(n) for n in _T_ID.findall(risk)}
-        if ids and named & ids:
-            add(risk)
-        else:
-            other += 1
+    mine, _other = split_risks(root, branch)
+    for risk in mine:
+        add(risk)
     for number in sorted(ids):
         gate = _AFTER_RELEASE.search(rests.get(number, ""))
         if gate:
             add(f"T{number} waits for the first release to {gate.group(1)} and a prod yes.")
     for note in notes or []:
         add(note)
-    if other:
-        add(f"{other} other risk{'s' if other != 1 else ''} in plan.md {'cover' if other != 1 else 'covers'} "
-            "the rest of the slice, not this pull request's tasks.")
     return out
+
+
+def other_risks(root: Path, branch: str) -> list[str]:
+    """The plan risks that are not this pull request's: shown in the chat, never in the body (1.219.0)."""
+    return split_risks(root, branch)[1]
 
 
 def risks_section(lines: list[str]) -> str | None:
@@ -623,7 +770,14 @@ def cmd_risks(args) -> int:
     if not root.is_dir():
         return emit({"ok": False, "error": "root", "detail": f"no spec folder {root}"}, 2)
     lines = risk_lines(root, args.branch, args.note)
-    return emit({"ok": True, "branch": args.branch, "lines": lines, "section": risks_section(lines)})
+    chat = other_risks(root, args.branch)
+    chat_line = None
+    if chat:
+        noun = "risk" if len(chat) == 1 else "risks"
+        chat_line = (f"Not in the pull request body: {len(chat)} other {noun} in plan.md "
+                     f"{'covers' if len(chat) == 1 else 'cover'} the rest of the slice: " + " ".join(chat))
+    return emit({"ok": True, "branch": args.branch, "lines": lines, "section": risks_section(lines),
+                 "chat": chat, "chat_line": chat_line})
 
 
 def limit_of(out: dict) -> int:
@@ -1327,6 +1481,13 @@ def main(argv: list[str] | None = None) -> int:
     cd = sub.add_parser("candidates", help="spec and decision candidates in a PR note's record (1.193.0)")
     cd.add_argument("--note", required=True)
     cd.add_argument("--pick", help="numbers in record order, e.g. 1,3")
+    ml = sub.add_parser("match-line", help="add the head's Match Branch line, any work branch (1.219.0)")
+    ml.add_argument("--spec", required=True, help="the slice's spec.md")
+    ml.add_argument("--head", required=True, help="the pull request's head branch")
+    ml.add_argument("--repo", help="the repo name, when the list uses repo prefixes")
+    ml.add_argument("--pr", type=int, help="the pull request number")
+    ml.add_argument("--protect", action="append", default=[], help="a base branch, such as Merges into; repeatable")
+    ml.add_argument("--yes", action="store_true", help="write; without it the script only plans")
     args = parser.parse_args(argv)
     if args.cmd == "parse":
         out = parse_ref(args.ref, args.remote_url)
@@ -1334,7 +1495,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "host":
         return emit(host_of(args.remote_url))
     return {"find": cmd_find, "checks": cmd_checks, "claim": cmd_claim, "behind": cmd_behind, "fit": cmd_fit, "resolve": cmd_resolve,
-            "candidates": cmd_candidates, "risks": cmd_risks, "branch-check": cmd_source_branch}[args.cmd](args)
+            "candidates": cmd_candidates, "risks": cmd_risks, "branch-check": cmd_source_branch,
+            "match-line": cmd_match_line}[args.cmd](args)
 
 
 if __name__ == "__main__":

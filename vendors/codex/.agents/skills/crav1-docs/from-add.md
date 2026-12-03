@@ -78,4 +78,4 @@ the stale-state check (`--question`) matches a question by its words, not its pl
 
 After a spec line is added, the ending says plainly whether it creates work: `No new work: T3 already covers the new spec line.`, or that no task covers it yet, with the [gap and fix path](reference/gap-path.md) card **Add as work?**.
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.218.0/docs/from-add.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.219.0/docs/from-add.md
