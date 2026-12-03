@@ -106,8 +106,9 @@ class WalkEnding(unittest.TestCase):
 
     def test_ready_check_snapshot_shows_the_short_name(self):
         reply = (SNAP / "expected/reply.txt").read_text(encoding="utf-8")
-        self.assertIn("- PR 7 takes in develop after PR 6 merges, with the conflicts in app.py and "
-                      "tests/test_store.py resolved (T4) — waits for PR 6 to merge\n", reply)
+        # 1.220.0: a held entry is the id and a short title (about 80 characters).
+        self.assertIn("- PR 7 takes in develop after PR 6 merges, with the conflicts in app.py (T4) — waits for PR 6 to merge\n",
+                      reply)
         self.assertNotIn("integration —", reply)
         self.assertNotIn("regression", reply)
 
