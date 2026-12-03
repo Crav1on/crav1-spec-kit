@@ -137,4 +137,4 @@ the pull request body has a `### Risks / before merge` part, from plan.md's Risk
 - After a merge, `/crav1-merge-pr` checks that the pipeline started a run for the merge commit. A run that has not started yet is not a failed check. Before an approval card it says plainly when you are not on the stage's approver list.
 - The pull request body lists only risks that touch its tasks, and the rest as one counted line.
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.218.0/docs/from-commit.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.220.0/docs/from-commit.md

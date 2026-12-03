@@ -43,4 +43,8 @@ When you asked for the review, Run next names `/crav1-what-do-we-know-about-this
 
 Reference page: [model data](reference/skills/crav1-model-data.md)
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.218.0/docs/from-model-data.md
+## 1.220.0 changes
+
+In the manual flow of `/crav1-model-data`, the closing yes for the spec link line has two options, **Yes, write the link to spec.md** and **Not now**.
+
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.220.0/docs/from-model-data.md

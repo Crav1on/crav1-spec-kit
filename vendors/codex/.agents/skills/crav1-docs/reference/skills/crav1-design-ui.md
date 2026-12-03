@@ -11,6 +11,7 @@ writes: After one closing yes: `ui/design.md`, `ui/experience.md`, the mock unde
 leaves alone: Leaves requirements, `plan.md`, `tasks.md`, `verify.md`, `docs/system/`, code, and `Approved:` lines alone. Writes no binary file. Does not commit.
 limits: Refuses application code. A new requirement goes to `$crav1-add-to-spec`. Not a starter option. Runs before `$crav1-design-architecture` when both apply.
 flow:
+- the closing yes card has at least two options and names the files it writes.
 - Skips a slice that clearly has no UI; when unclear it asks once (design, or `UI: none (<reason>)`).
 - `ui/design.md` holds the look, layout per screen and the tokens (one `yaml` block: colours, typography, spacing, radius).
 - `ui/experience.md` holds each `### <name> (S<n>)` with at least the empty, loading, error and full-of-data states, its interactions, and yes/no checks `(S1-C1)`.
@@ -29,4 +30,4 @@ runs by itself: Calls no skill. It names `$crav1-record-approval` and `$crav1-pl
 you run next: $crav1-record-approval; $crav1-plan-from-spec; $crav1-finalize-commit
 first: `$crav1-design-ui orders-dashboard The orders dashboard screen is in the spec. Design its screens before the plan. Do not write code.`
 walkthrough: from-design-ui.md
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.218.0/docs/reference/skills/crav1-design-ui.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.220.0/docs/reference/skills/crav1-design-ui.md

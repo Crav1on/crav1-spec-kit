@@ -88,3 +88,7 @@ Since 1.212.0 the stale-state check (`--question`) matches a question by its wor
 ## 1.218.0 changes
 
 After a spec line is added, the ending says plainly whether it creates work: `No new work: T3 already covers the new spec line.`, or that no task covers it yet, with the [gap and fix path](reference/gap-path.md) card **Add as work?**.
+
+## 1.220.0 changes
+
+`/crav1-add-to-spec` lists the questions in the source that are addressed to you under `Asked of you:` in its ending. Each gets a card with two options: **Draft a reply from the specs** answers from the specs and notes, with their sources, in the source's language, shown here only and never sent; **Skip it** drafts nothing. When the specs cannot answer, it says what is missing and offers an ask draft instead. The ending's `Written:` line lists every place the run wrote ([write destinations](reference/write-destinations.md)).

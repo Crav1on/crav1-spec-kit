@@ -121,4 +121,8 @@ The run ends as [How a run ends](reference/run-ending.md) says: Run next, never 
 
 `/crav1-tighten-plan` leaves a task listed in `docs/specs/<slug>/claims.md` as `In progress:` unchanged: no renumber, reorder, rewrite, or removal. After writing `tasks.md` it preserves those lines and says once which claimed tasks were kept. an approved edit stays (`--approved <T#>`), and the walk asks `tick_only.tick_check` before it offers a tick.
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.218.0/docs/from-plan-to-build.md
+## 1.220.0 changes
+
+The ready check treats a wait as met once its pull request or branch is merged, and offers on a yes card to clear the stale wait from `tasks.md` (`walk_progress.py clear-wait --root <spec folder> --task T<n> --pr <n>`). Only an `(after: …)` mark or `after PR <n> merges` is a wait; a pull request named in a task's description is not. `readiness --branch <branch>` lists what can start on that branch, and its lead line is about that branch only. `/crav1-build-tasks` hears `not-tick-only` as a clean answer (exit 0), and the work item answer is saved the first time you pick it.
+
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.220.0/docs/from-plan-to-build.md

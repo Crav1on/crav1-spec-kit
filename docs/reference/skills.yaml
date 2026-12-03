@@ -533,6 +533,7 @@ skills:
   walkthrough: docs/from-draft-spec.md
   purpose: Walk an existing spec issue-by-issue.
   in_depth:
+  - '1.220.0: when the spec names a pull request, or a PR note''s `used_by` names the slug, `crav1-add-to-spec` `scripts/pr_points.py pending` lists follow-up points not yet in the spec; the run prints one warning and names `/crav1-add-to-spec pr<n> candidates`. Read-only; no card.'
   - '1.207.0: the batch hint names the item, for example `Login page (I1) keep`.'
   - One issue at a time, with explained resolutions (plus get a suggestion) and impact; patch only that
     issue after the user chooses. When the slice is partial or `## In the code` names paths, reads the
@@ -751,6 +752,7 @@ skills:
   purpose: 'Bring new information into existing specs; asks what you have: a fact, a dump, a code change,
     or a meeting.'
   in_depth:
+  - '1.220.0: `scripts/asked_of_you.py detect` finds questions in the source addressed to you; the ending lists them under `Asked of you:` and each gets a two-option card to draft a reply from the specs and notes, with sources, in the source''s language, shown only and never sent. When the specs cannot answer, it says what is missing and offers an ask draft. `scripts/ending.py --written` adds the `Written:` line.'
   - '1.211.0: when a target slice has `ui/experience.md`, it runs skill `crav1-design-ui` `scripts/ui_screens.py touches --root <spec-folder> --text "<the kept text>"` before the write card and says each line once: the change touches a signed-off screen. It does not edit `ui/` and does not clear a yes; `/crav1-design-ui` decides whether the change is material.'
   - '1.207.0: after an `Answered:` line, and when a stale research point is settled, `scripts/stale_state_lines.py` lists leftover open-state notes and old values. A quote is excluded. On yes each note gains `Superseded <date> by <decision>.`'
   - '1.200.0: `scripts/ending.py` prints the ending from the shared run-ending helper, Run next first. Before a write, the same helper''s stay card applies when a `design/<topic>` branch is checked out or owns the change: the recommended option stays on that branch, and the card never offers a switch to the default branch.'
@@ -955,6 +957,7 @@ skills:
   walkthrough: docs/from-design-ui.md
   purpose: Design a slice's user-facing screens after the spec is accepted and before the plan, with one sign-off item per screen.
   in_depth:
+  - '1.220.0: the closing yes card has at least two options and names the files it writes.'
   - 'Skips a slice that clearly has no UI; when unclear it asks once (design, or `UI: none (<reason>)`). `ui/design.md` holds the look, layout per screen and the tokens (one `yaml` block: colours, typography, spacing, radius). `ui/experience.md` holds each `### <name> (S<n>)` with at least the empty, loading, error and full-of-data states, its interactions, and yes/no checks `(S1-C1)`. The Markdown wins over any picture.'
   - 'One visual, always: an HTML mock under `ui/mock/` (zoom, docking, motion, a clickable flow; never shipped, not a plan input), PlantUML Salt (static layout), or Mermaid (flows and states); text art only when none renders.'
   - '`scripts/ui_screens.py sync --yes` adds one Approval needed item per screen through `approval_needed.py` `add_item`, with a `Screen:` mark. A material change to a signed-off screen appends `Cleared:`; a typo keeps the yes, and the script says why. A new screen gets its own item. It never writes `Approved:` and never stores a screenshot.'
@@ -1128,6 +1131,7 @@ skills:
   purpose: Build tasks from tasks.md, always in an isolated worker per task; asks which tasks (one, a
     range, or all).
   in_depth:
+  - '1.220.0: `tick_only.py` answers `not-tick-only` with exit 0 (a clean answer: the worker path).'
   - '1.176.0: the one-task ending is a Run next entry, label above command, no `Next:` line. Verified on an unmerged branch is not a tick.'
   - '1.172.0: when the build walk or the range or all branch passes `approvals: already-done`, the one-task branch does not open `tool-approvals.md`.'
   - '1.160.0: the held check never refuses a task claimed by you. `walk_progress.py readiness` reads you from `--user` or `git config user.name`; your claimed task''s gate has `refused` false and `reason` `in progress by you`. Someone else''s claim still refuses it.'
@@ -1262,6 +1266,7 @@ skills:
   walkthrough: docs/from-build-walk.md
   purpose: Walk one work branch from build through merge, with one Next while it runs.
   in_depth:
+  - '1.220.0: `next` offers the merge only when every branch task is built and a pull request exists. `branch_run.py record --push` merges other-slice commits in (never a rebase) and pushes again (`repo_sync.py` `push_other_slices`). The in-run pull request shows the exact text first. `code-behind --branch` compares the named branch; `--get` works on `branch_run.py` and `repo_sync.py`. Claims that only wait for a merge get one short line, not the over-3-days warning.'
   - '1.217.0: the merge card says the merge also deletes the work branch, for example `merge PR 71 now with a merge commit and delete its branch`. When another open pull request uses the branch as its base, the card and the ending say it is kept and why. The ending repeats the merge step''s `Branch:` line.'
   - '1.180.0: `claims.py preserve --write` keeps claimed rows in their tasks.md order, not the claims.md order, and keeps the file''s line endings.'
   - '1.176.0: `branch_run.py plan` labels a task with its short title from `verify.md` (else the map name, never cut with dots); the full name stays in `full` for the ending.'
@@ -1459,6 +1464,7 @@ skills:
   walkthrough: docs/from-commit.md
   purpose: Draft the commit message, then commit, copy, change, or stop.
   in_depth:
+  - '1.220.0: `scripts/destinations.py` is the one wording for where a write or post lands and who sees it (`line`, `option`, `written`), as `crav1-docs/reference/write-destinations.md` says. `work_item_pick.py --remember` with `--task` saves the pick and returns the mention in one call.'
   - '1.208.0: installed kit copies that conflict, and both sides are pristine published releases, are settled by `scripts/kit_merge.py settle` to the newer release, including a file that release adds or deletes. The tree is checked against that release, `nothing_lost.py` runs, and the paths are staged. One line reports it. A hand-edited kit file is named and left. The merge commit is `scripts/kit_merge.py commit` (`git commit --no-edit --cleanup=strip`), so a `# Conflicts:` list is not kept. The same commands apply when open-pr or merge-pr says to merge the base in.'
   - '1.207.0: `--walk` reads `walk-progress.md`. A reopened or unfinished spec walk prints `Resume the spec walk:` and `/crav1-tighten-and-plan-ready-to-build <slug>`. Otherwise the build walk uses the working branch, never main or master unless that branch is checked out.'
   - '1.200.0: `scripts/ending.py` prints the ending from the shared run-ending helper, Run next first. A failed commit has no Run next. Before a write, the same helper''s stay card applies when a `design/<topic>` branch is checked out or owns the change, and the card never offers a switch to the default branch.'
@@ -1529,6 +1535,7 @@ skills:
   walkthrough: docs/from-commit.md
   purpose: Open a pull request for the current change branch, or push to an existing one and update its description or comment (push with explicit yes).
   in_depth:
+  - '1.220.0: `pr_common.py` takes `--get <field>` on every subcommand. The existing-pull-request comment card names pull request 71 and has a second option, **Not now**.'
   - '1.208.0: a kit-copy conflict while merging the base in is `kit_merge.py settle` from `/crav1-finalize-commit`, and that merge commit is `kit_merge.py commit` (`git commit --no-edit --cleanup=strip`).'
   - '1.177.0: an existing pull request named by bare number is resolved from the kit''s records first (`pr_common.py resolve`), and only the resolved host''s CLI is named. The ending stays Run next, never a `Next:` line.'
   - '1.176.0: the body is format B, on GitHub and Azure DevOps: a 2-3 sentence summary, one line per task with its full name and what it does, 1-2 lines on how it was verified, and the work-item mention. No links at all and no per-file detail; detail goes in the commit messages. On Azure DevOps `pr_common.py fit --body <file> --text` is a guard for 4,000 characters: it shortens the task lines and adds `Task lines were shortened to fit.`, with no link.'
@@ -1741,6 +1748,7 @@ skills:
   walkthrough: docs/from-pr-status.md
   purpose: Show where one pull request stands, point by point, and who owes the next step.
   in_depth:
+  - '1.220.0: when a point becomes a follow-up and its fix changes code, the same yes also tags it `to spec` (`crav1-add-to-spec` `scripts/pr_points.py follow-up --changes-code`) and the run says so. Run next then names `/crav1-add-to-spec pr<n> candidates` first and `/crav1-ado-sync` second. A reply shows its exact text first and says where it lands; the `Written:` line lists every place the run changed.'
   - '1.216.0: when threads wait on the author, or the reviewer promised code in a thread, the first Run next names `/crav1-review-pr fix` and does not run it. `crav1-review-pr` `scripts/fix_review.py suggest` prints the line. This skill stays the thread-only check and does not commit the fixes.'
   - '1.177.0: a bare number is resolved from the kit''s records before this checkout''s remote (`pr_common.py resolve`), and only the resolved host''s CLI is named. The ending is Run next, the label above the command; nothing needed is `Run next: nothing needed now.`, never a `Next:` line.'
   - '1.176.0: reads format B task lines as the tasks the pull request carries. `Order` lines come from the ready check''s merge list and `build-progress/`, questions from the spec''s open questions; with neither it says so plainly. Older Merge order, Questions for reviewers and Not in this PR sections are still read for existing pull requests, and the kit''s state wins when they differ.'
@@ -1960,6 +1968,7 @@ skills:
   walkthrough: docs/from-tasks-ready-to-build.md
   purpose: 'List the tasks ready to build, for one spec or all, and why the others are blocked. Rewrites each slice build map.'
   in_depth:
+  - '1.220.0: Waiting lines name the task''s own pull request, or its branch with `(no pull request yet)`, never one recorded merged. Only `(PR n)` notes and `(after: …)` marks are read as waits, never a number in task prose. A merged wait is met, and `stale_waits` offers a yes card to clear it (`walk_progress.py clear-wait`). Held entries show the id and a short title. `readiness --branch` gives can_start and a lead line for that branch.'
   - '1.209.0: a held task quotes the question''s own `Q` or `question` line, not a statement or a reply. A waits-on list is T numbers only, for example `waits on T3, T5`. Who is the `Ask` or `owner` line, and the runner only when none is recorded.'
   - '1.202.0: Held lists every held task, including one whose only wait is an `(after:)` on a task that is not built yet. The reason is on that line.'
   - '1.176.0: the readiness ending leaves out `/crav1-build-tasks builds one task without the walk.`; `/crav1-help status` names it.'
@@ -2351,6 +2360,7 @@ skills:
   walkthrough: docs/from-model-data.md
   purpose: Build or revise one data model from the project's specs, with a manual flow or an auto flow.
   in_depth:
+  - '1.220.0: the manual flow''s closing yes for the spec link line has two options, **Yes, write the link to spec.md** and **Not now**.'
   - '`/crav1-model-data` (1.118.0) is one skill with `manual-flow` and `auto-flow`. The same rules apply. A scope value is optional. Discovery explains which specs are in and out. Scope is not confirmed until the user says yes. Area and platform views both stay available and neither is the default. Selection comes from the docs. The existing model is judged against the business need first. A genuine tie is the user''s choice. Manual flow confirms the business model before physical design. Auto flow, after a shown budget of 20 minutes and 5 shared correction passes, keeps every unconfirmed result a proposal, including conditional physical detail. The saved model is `docs/data-model/<model>/`. `Approved:` names the exact stage and revision. Review comments become proposed revisions. Spec edits, schema, and migration code are offered, not written.'
   - Both flows call `scripts/model_run.py` in this skill. That script is the state machine for discovery gates, worked examples, approval, drift, the auto budget, and the PDF review. It does not score candidates.
   - '1.121.0: `revise` records a new version of a decision, worked example, question, or diagram, keeps the previous text in `history.md`, and sets the item back to proposed (a question stays open). A hand edit is refused until it is redone with `revise`. On Windows run `py -3`, elsewhere `python3`, and try the other if the first is missing. Content goes through `--input` or `--text-file`. The fields are in `references/inputs.md`. The script reads its own clock. The first auto proposal is a baseline and does not use a correction pass. A revise during an open auto run stays inside the current pass.'
@@ -2801,6 +2811,7 @@ skills:
   purpose: Keep specs and Azure Boards in step; asks suggest Features, push Features, push tasks, pull
     tasks, or pull spec changes.
   in_depth:
+  - '1.220.0: a comment on a work item shows its exact text first and says `Posts a comment on Azure Boards work item <id> (the team sees it).`'
   - '**`/crav1-ado-sync`** opens with one question: suggest Features (read only), push Features, push
     tasks, pull task changes, or pull spec changes from Features. It skips the question when the message
     says which. Every write to Azure Boards still needs a yes. It replaces feature-candidates, specs-to-ado,

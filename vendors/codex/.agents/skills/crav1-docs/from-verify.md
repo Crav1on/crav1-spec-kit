@@ -93,4 +93,4 @@ When a test dependency is down, `$crav1-verify-build-against-spec` runs `scripts
 
 `verify_rows.py rerun --file docs/specs/orders-api/verify.md --plan <file> --yes` writes several rows in one write, and `rerun-unchanged` re-dates only rows whose inputs did not change. The plan's `Checks:` line is the first test command.
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.218.0/docs/from-verify.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.220.0/docs/from-verify.md

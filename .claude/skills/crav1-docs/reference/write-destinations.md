@@ -46,4 +46,4 @@ Each `--entry` is `<kind>:<target>`; the kinds are `chat`, `file`, `code-file`, 
 
 `scripts/kit-lint.py` fails a `Card:` block whose question or first option label writes or posts and whose first option does not name where it lands, and a confirm card with one option.
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.218.0/docs/reference/write-destinations.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.220.0/docs/reference/write-destinations.md

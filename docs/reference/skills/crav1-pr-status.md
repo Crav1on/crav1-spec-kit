@@ -8,6 +8,8 @@
 
 Show where one pull request stands, point by point, and who owes the next step.
 
+1.220.0: when a point becomes a follow-up and its fix changes code, the same yes also tags it `to spec` (`crav1-add-to-spec` `scripts/pr_points.py follow-up --changes-code`) and the run says so. Run next then names [`/crav1-add-to-spec`](crav1-add-to-spec.md) pr<n> candidates` first and [`/crav1-ado-sync`](crav1-ado-sync.md) second. A reply shows its exact text first and says where it lands; the `Written:` line lists every place the run changed.
+
 1.216.0: when threads wait on the author, or the reviewer promised code in a thread, the first Run next names [`/crav1-review-pr`](crav1-review-pr.md) fix` and does not run it. `crav1-review-pr` `scripts/fix_review.py suggest` prints the line. This skill stays the thread-only check and does not commit the fixes.
 
 1.177.0: a bare number is resolved from the kit's records before this checkout's remote (`pr_common.py resolve`), and only the resolved host's CLI is named. The ending is Run next, the label above the command; nothing needed is `Run next: nothing needed now.`, never a `Next:` line.

@@ -2,6 +2,23 @@
 
 Notable changes to **CRAV1 Spec Kit** (`crav1`). Version matches `plugins/crav1/.cursor-plugin/plugin.json`.
 
+## 1.220.0 (2026-12-03)
+
+Part 2 of 2 after 1.219.0: clear write destinations, no skipped one-choice cards, questions aimed at you, and pull request follow-ups that reach the spec and plan. Plus fixes from a real build walk and its ready check. Built on main, because the 1.219.0 branch was not on origin when this release started.
+
+- **Where every write lands.** Every write or post line says what changes, where it lands and who sees it, for example `Writes to docs/specs/orders-api/plan.md (specs repo, only you until you push)` or `Posts a comment on pull request 71 (the team sees it)`. Text shown only in chat says `Shown here only, nothing is written`. A local commit says `not pushed`, apart from a push to origin. One page holds the wording (`crav1-docs/reference/write-destinations.md`) and one helper prints it (`scripts/destinations.py` in `crav1-finalize-commit`), including the ending's `Written:` line that lists every place a run wrote. Card options name the destination, such as **Yes, write to tasks.md**.
+- **Exact text before a post.** Every command that posts shows the exact text first, as `/crav1-open-pr` already did: pull request status replies, work item comments in `/crav1-ado-sync`, and the pull request the build walk opens inside a run.
+- **Two options on every confirm card.** A confirm card, the closing yes included, always has a second option such as **Change something** or **Not now**. It is never skipped because the card tool cannot show one option. `kit-lint` fails a card with one option, and a write or post card that does not say where it lands. The cards it found now name their destination.
+- **Asked of you.** `/crav1-add-to-spec` finds questions in the source addressed to you and lists them under `Asked of you:` in its ending. Each gets a card: draft a reply from the specs and notes, with their sources, in the source's language, shown only and never sent; or skip it. When the specs cannot answer, it says what is missing and offers an ask draft.
+- **Pull request follow-ups reach the spec.** When `/crav1-pr-status` marks a follow-up whose fix changes code, the same yes also tags it `to spec`, and the ending names `/crav1-add-to-spec pr<n> candidates` first and `/crav1-ado-sync` second. `/crav1-tighten-spec` warns when the spec's pull request notes hold follow-ups not yet in the spec, and names the add-to-spec command.
+- **Waiting lines name the real thing.** A waiting line names the task's own pull request, or its branch with `(no pull request yet)`, and never a pull request already recorded as merged. Only an `(after: …)` mark or `after PR <n> merges` is a wait; a pull request named in a task's description is not.
+- **Merged waits are met.** A wait whose pull request or branch already merged does not hold the task, and the ready check offers, on a yes card, to clear the stale wait from `tasks.md` (`walk_progress.py clear-wait`).
+- **Quieter claims, shorter lists, plural verbs.** A claim that is verified and only waits for its merge gets one short line instead of the over-3-days warning. Held entries show the task id and a short title; the full text stays in `tasks.md`. `T23, T24 and T25 have been in progress`, never `has`.
+- **Build walk fixes.** `next` offers the merge only when every task on the branch is built and a pull request exists. A rejected push from other slices' commits merges origin in (never a rebase) and pushes again. `code-behind --branch` compares the named branch. `--get <field>` works on `branch_run.py`, `repo_sync.py` and `pr_common.py`. The lead line puts the verb with the task list (`PR 5 is open for T21 and T19`). `readiness --branch` gives what can start on that branch and a lead line about it alone.
+- **Small things.** `tick_only.py` answers `not-tick-only` with exit 0, as documented. `work_item_pick.py --remember` with `--task` saves your pick and uses it in the same call, so the next task is not asked again.
+
+Tests: `scripts/tests/test_kit_1220.py`.
+
 ## 1.218.0 (2026-12-03)
 
 Fixes from a review of a real session on 1.217.0, and one clear path for a gap or bug found in the middle of other work.

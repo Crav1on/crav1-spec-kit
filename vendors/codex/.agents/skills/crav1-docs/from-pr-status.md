@@ -102,4 +102,8 @@ Reference page: [pr-status](reference/skills/crav1-pr-status.md)
 
 When your drafted reply and a status change are for the same thread, `$crav1-pr-status` asks one card, `Post your reply in thread 195 and set it to fixed?`, and on yes runs `ado_threads.py reply --pr <n> --thread <id> --file <draft file> --status fixed --yes`, which replies inside the thread, sets it fixed and marks the draft posted in the PR note. A question that was answered and accepted is `answered` in the record, said as `answered; no code change`. The card comes before the ending, which is printed once; waiting on someone ends with a label and `$crav1-pr-status <pr> since-last` alone in its code span, and you are `you`. The run reads threads with `list --brief`, runs merged-since-sync once and the ready check only when the PR closes a task. `pr_common.py checks --ref <n>` passes the Azure DevOps organization to both `az` calls.
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.218.0/docs/from-pr-status.md
+## 1.220.0 changes
+
+When a point becomes a follow-up and its fix changes code, `$crav1-pr-status` also tags it `to spec` on the same yes and says so. The ending then names `$crav1-add-to-spec pr<n> candidates` first, so the spec and plan take the change, and `$crav1-ado-sync` second for the work item. A reply card shows the exact text first and says where it lands (`Posts a reply in thread 195 on pull request 71 (the team sees it).`). `$crav1-tighten-spec` warns when the spec's pull request notes hold follow-ups not yet in the spec, and names the add-to-spec command.
+
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.220.0/docs/from-pr-status.md

@@ -11,6 +11,7 @@ writes: Writes `docs/data-model/<model>/` through `scripts/model_run.py`: confir
 leaves alone: Leaves spec requirements, schema, migration code, and the confirmed model alone until an explicit approval of that stage and revision. Refuses a hand edit of a model file.
 limits: No flow word asks, and a headless run with no word stops. An open auto run cannot approve. A tie is not given a winner. Unknown feasibility is not an exclusion. A hand edit is not a revision.
 flow:
+- the manual flow's closing yes for the spec link line has two options, **Yes, write the link to spec.md** and **Not now**.
 - `/crav1-model-data` is one skill with `manual-flow` and `auto-flow`.
 - Auto flow, after a shown budget of 20 minutes and 5 shared correction passes, keeps every unconfirmed result a proposal, including conditional physical detail.
 - The saved model is `docs/data-model/<model>/`.
@@ -32,4 +33,4 @@ runs by itself: Calls no skill. It may name `/crav1-add-to-spec`, `/crav1-what-d
 you run next: /crav1-finalize-commit; /crav1-what-do-we-know-about-this report-data-model-full <model>; /crav1-add-to-spec
 first: `/crav1-model-data manual-flow <optional scope, or leave it out>`
 walkthrough: from-model-data.md
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.218.0/docs/reference/skills/crav1-model-data.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.220.0/docs/reference/skills/crav1-model-data.md

@@ -44,4 +44,4 @@ The run ends as [How a run ends](reference/run-ending.md) says: Run next, never 
 
 With a spec folder, a plan or code miss gets one read-only look at `tasks.md` first. A row that covers the fix: Run next is `$crav1-build-tasks orders-api T3`. It never sends a missing row to `$crav1-plan-from-spec`.
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.218.0/docs/from-fix-bug.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.220.0/docs/from-fix-bug.md

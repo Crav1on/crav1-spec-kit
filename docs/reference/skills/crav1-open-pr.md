@@ -8,6 +8,8 @@
 
 Open a pull request for the current change branch, or push to an existing one and update its description or comment (push with explicit yes).
 
+1.220.0: `pr_common.py` takes `--get <field>` on every subcommand. The existing-pull-request comment card names pull request 71 and has a second option, **Not now**.
+
 1.208.0: a kit-copy conflict while merging the base in is `kit_merge.py settle` from [`/crav1-finalize-commit`](crav1-finalize-commit.md), and that merge commit is `kit_merge.py commit` (`git commit --no-edit --cleanup=strip`).
 
 1.177.0: an existing pull request named by bare number is resolved from the kit's records first (`pr_common.py resolve`), and only the resolved host's CLI is named. The ending stays Run next, never a `Next:` line.

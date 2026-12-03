@@ -10,6 +10,10 @@ writes: Writes a list in the chat with summary counts, Ready and Held grouped by
 leaves alone: Leaves every file other than `build-map.md` alone, including `verify.md` and `claims.md`, except the `(map:)` or `(after:)` marks a confirmed `fix-loop` writes in `tasks.md`, and never reads Azure Boards. It fetches the specs repo first. It does not commit the map.
 limits: does not guess a dependency or a blocking link from task text. Where nothing is recorded it uses a fallback and marks the reason inferred. It writes no readiness marks except a confirmed `fix-loop`; review-plan, tighten-plan, plan-from-spec, and resolve-open-questions write them. The map is written only by `scripts/build_map.py --vendor copilot`.
 flow:
+- Waiting lines name the task's own pull request, or its branch with `(no pull request yet)`, never one recorded merged.
+- Only `(PR n)` notes and `(after: …)` marks are read as waits, never a number in task prose.
+- A merged wait is met, and `stale_waits` offers a yes card to clear it (`walk_progress.py clear-wait --vendor copilot`).
+- `readiness --branch` gives can_start and a lead line for that branch.
 - a held task quotes the question's own `Q` or `question` line, not a statement or a reply.
 - A waits-on list is T numbers only, for example `waits on T3, T5`.
 - Who is the `Ask` or `owner` line, and the runner only when none is recorded.
@@ -244,4 +248,4 @@ runs by itself: Calls no skill.
 you run next: /crav1-build-walk; /crav1-build-tasks
 first: `/crav1-tasks-ready-to-build @docs/specs/<slug>/`
 walkthrough: from-tasks-ready-to-build.md
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.218.0/docs/reference/skills/crav1-tasks-ready-to-build.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.220.0/docs/reference/skills/crav1-tasks-ready-to-build.md

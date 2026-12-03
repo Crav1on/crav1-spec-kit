@@ -40,4 +40,4 @@ Every other class prints its `ending` and stops. No card.
 
 The kit writes the rows or the line itself; never ask the user to edit a file. A second `--title` adds a second row after the first. Print its `line`, then its `ending`: one ready-to-copy Run next with one command, never a chain of skills. The written file is committed later with `$crav1-finalize-commit`, as usual.
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.218.0/docs/reference/gap-path.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.220.0/docs/reference/gap-path.md

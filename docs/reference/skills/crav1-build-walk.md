@@ -8,6 +8,8 @@
 
 Walk one work branch from build through merge, with one Next while it runs.
 
+1.220.0: `next` offers the merge only when every branch task is built and a pull request exists. `branch_run.py record --push` merges other-slice commits in (never a rebase) and pushes again (`repo_sync.py` `push_other_slices`). The in-run pull request shows the exact text first. `code-behind --branch` compares the named branch; `--get` works on `branch_run.py` and `repo_sync.py`. Claims that only wait for a merge get one short line, not the over-3-days warning.
+
 1.217.0: the merge card says the merge also deletes the work branch, for example `merge PR 71 now with a merge commit and delete its branch`. When another open pull request uses the branch as its base, the card and the ending say it is kept and why. The ending repeats the merge step's `Branch:` line.
 
 1.180.0: `claims.py preserve --write` keeps claimed rows in their tasks.md order, not the claims.md order, and keeps the file's line endings.
