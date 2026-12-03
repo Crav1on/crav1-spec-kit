@@ -140,6 +140,61 @@ def git(root: Path, *args: str, check: bool = True) -> subprocess.CompletedProce
     )
 
 
+# Windows CreateProcess takes at most 32,767 characters of command line. A
+# path list goes to git in batches far under that (1.220.1).
+GIT_BATCH_CHARS = 6000
+GIT_BATCH_PATHS = 80
+
+
+def path_batches(
+    paths: list[str], max_chars: int = GIT_BATCH_CHARS, max_paths: int = GIT_BATCH_PATHS
+) -> list[list[str]]:
+    """Split a path list into batches of at most max_paths paths and about max_chars characters.
+
+    Each path counts its length plus three (a space and two quotes). A path
+    longer than max_chars on its own is a batch of one.
+    """
+    batches: list[list[str]] = []
+    batch: list[str] = []
+    size = 0
+    for path in paths:
+        cost = len(path) + 3
+        if batch and (len(batch) >= max_paths or size + cost > max_chars):
+            batches.append(batch)
+            batch, size = [], 0
+        batch.append(path)
+        size += cost
+    if batch:
+        batches.append(batch)
+    return batches
+
+
+def git_paths(
+    root: Path, args: list[str], paths: list[str], *, ok: tuple[int, ...] = (0,)
+) -> subprocess.CompletedProcess[str]:
+    """Run ``git <args> -- <paths>`` once per batch from path_batches (1.220.1).
+
+    It stops at the first batch whose exit code is not in ok and returns that
+    code. Otherwise the code is the lowest one seen. stdout and stderr hold
+    the output of every batch that ran. An OSError from starting git is raised.
+    """
+    out: list[str] = []
+    err: list[str] = []
+    codes: list[int] = []
+    cmd = ["git", *args, "--"]
+    for batch in path_batches(paths):
+        result = git(root, *args, "--", *batch, check=False)
+        out.append(result.stdout or "")
+        err.append(result.stderr or "")
+        codes.append(result.returncode)
+        if result.returncode not in ok:
+            break
+    code = 0
+    if codes:
+        code = codes[-1] if codes[-1] not in ok else min(codes)
+    return subprocess.CompletedProcess(cmd, code, "".join(out), "".join(err))
+
+
 def _tag_lines(text: str) -> list[str]:
     found: list[str] = []
     for raw in text.splitlines():
@@ -2044,7 +2099,8 @@ def _cached_paths(root: Path) -> list[str]:
 def _ignored(root: Path, paths: list[str]) -> set[str]:
     if not paths:
         return set()
-    result = git(root, "check-ignore", "--", *paths, check=False)
+    # check-ignore exits 1 when no path in a batch is ignored.
+    result = git_paths(root, ["check-ignore"], paths, ok=(0, 1))
     return {line.strip().replace("\\", "/") for line in result.stdout.splitlines() if line.strip()}
 
 
@@ -2102,37 +2158,78 @@ def commit_kit(
         if path not in dirty:
             dirty.append(path)
     listed = release_file_list(trees, hosts)
-    already = [path for path in _cached_paths(root) if is_v2_path(path)]
+    before = _cached_paths(root)
+    already = [path for path in before if is_v2_path(path)]
     if already:
         refuse("Refused: " + ", ".join(already) + " belongs to kit 2.0.")
     stage = [path for path in dirty if _stageable(root, path, listed)]
     left = [path for path in dirty if path not in stage]
     if not stage:
         refuse("Refused: nothing kit-owned to commit.")
-    ignored = _ignored(root, stage)
-    normal = [path for path in stage if path not in ignored]
-    forced = [path for path in stage if path in ignored]
-    if normal:
-        git(root, "add", "--", *normal)
-    if forced:
-        git(root, "add", "-f", "--", *forced)
-    cached = _cached_paths(root)
-    v2_cached = [path for path in cached if is_v2_path(path)]
-    if v2_cached:
-        refuse("Refused: " + ", ".join(v2_cached) + " belongs to kit 2.0.")
-    safe = [path for path in cached if _stageable(root, path, listed)]
-    unsafe = [path for path in cached if path not in safe]
-    if unsafe:
-        subprocess.run(["git", "restore", "--staged", "--", *unsafe], cwd=root, check=False)
-        refuse("Refused: the commit would include a project file: " + ", ".join(unsafe))
+    # Paths this run stages. A failed commit unstages these and only these.
+    staged_before = set(before)
+    ours = [path for path in stage if path not in staged_before]
     if vendors:
         verb = "Remove" if removing else "Add"
         shown = " and ".join(vendors)
         message = f"{verb} CRAV1 kit vendor {shown} {tagify(new)}"
     else:
         message = commit_message(old, new)
-    git(root, "commit", "-m", message)
+    try:
+        ignored = _ignored(root, stage)
+        normal = [path for path in stage if path not in ignored]
+        forced = [path for path in stage if path in ignored]
+        for args, paths in ((["add"], normal), (["add", "-f"], forced)):
+            if paths:
+                added = git_paths(root, args, paths)
+                if added.returncode != 0:
+                    _commit_failed(root, ours, _git_detail(added))
+        cached = _cached_paths(root)
+        v2_cached = [path for path in cached if is_v2_path(path)]
+        if v2_cached:
+            refuse("Refused: " + ", ".join(v2_cached) + " belongs to kit 2.0.")
+        safe = [path for path in cached if _stageable(root, path, listed)]
+        unsafe = [path for path in cached if path not in safe]
+        if unsafe:
+            git_paths(root, ["restore", "--staged"], unsafe)
+            refuse("Refused: the commit would include a project file: " + ", ".join(unsafe))
+        done = git(root, "commit", "-m", message, check=False)
+        if done.returncode != 0:
+            _commit_failed(root, ours, _git_detail(done))
+    except OSError as exc:
+        # On Windows a command line that is too long is WinError 206, a FileNotFoundError.
+        _commit_failed(root, ours, str(exc) or type(exc).__name__)
     return {"message": message, "committed": cached, "left_uncommitted": left}
+
+
+def _git_detail(result: subprocess.CompletedProcess[str]) -> str:
+    """The last line git printed, or its exit code."""
+    lines = [line.strip() for line in (result.stderr or result.stdout or "").splitlines() if line.strip()]
+    if lines:
+        return lines[-1]
+    verb = result.args[1] if isinstance(result.args, list) and len(result.args) > 1 else "git"
+    return f"git {verb} exited {result.returncode}"
+
+
+def _commit_failed(root: Path, ours: list[str], detail: str) -> None:
+    """Refuse a failed kit commit plainly (1.220.1).
+
+    The files stay written. What this run staged is unstaged again, so the
+    index is as it was. The reason never offers a manual stage of kit folders.
+    """
+    try:
+        # Only paths in the index now: restore stops a whole batch on a path it does not know.
+        listed = git(root, "diff", "--cached", "--name-only", "-z", check=False).stdout.split("\0")
+        now = set(listed)
+        staged = [path for path in ours if path in now]
+        if staged:
+            git_paths(root, ["restore", "--staged"], staged)
+    except OSError:
+        pass
+    refuse(
+        f"Refused: the kit commit failed: {detail.rstrip('.')}. Nothing was committed. "
+        "The updated kit files are written and left uncommitted."
+    )
 
 
 def default_dest(tag: str) -> Path:

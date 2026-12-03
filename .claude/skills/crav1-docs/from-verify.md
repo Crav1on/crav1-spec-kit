@@ -97,4 +97,4 @@ When a test dependency is down, `/crav1-verify-build-against-spec` runs `scripts
 
 A run list verify reads is never read from its first row: `scripts/pipeline_run.py history` filters runs by the commit and by queue time around the event, sorts them by queue time and lists every match. The Promotion check's `pipeline-runs` read lists the runs the same way instead of `--top 1`.
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.220.0/docs/from-verify.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.220.1/docs/from-verify.md

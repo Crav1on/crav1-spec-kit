@@ -230,4 +230,4 @@ a pushed task is never offered, and a dependency pushed and verified on the same
 
 ## 1.219.0 changes
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.220.0/docs/from-tasks-ready-to-build.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.220.1/docs/from-tasks-ready-to-build.md

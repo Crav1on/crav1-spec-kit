@@ -10,6 +10,8 @@ writes: Writes kit-owned files on the current branch after a yes, including the 
 leaves alone: Leaves specs, `walk-progress.md`, `build-progress/`, plans, tasks, notes, playbooks, the build map, persist rules (except a stale commit-style rule, 1.176.0), the transfer data policy, `kit-maintainer.mdc`, the project's `.gitignore`, and the project's `AGENTS.md` alone. A skill folder that does not start with `crav1-` stays a project file. A `crav1-2-` skill or agent, `.crav1-2/`, and `sot/` stay. Copilot is not installed by this release. Does not switch branches, rebase, or push. A plugin install gets no kit commit. With no flag file, kit 2.0 is not mentioned.
 limits: a target that is not a published release tag stops in one line. A clash is not overwritten. An edited template is listed and left. The kit source checkout is refused. An agent's yes does not write, commit, or push.
 flow:
+- the commit gives git its path lists in batches (at most 80 paths or about 6,000 characters each), so an update that touches hundreds of files commits on Windows instead of failing with WinError 206.
+- The run ends with the `Uncommitted:` line.
 - with the Cursor drop-in, apply also writes the always-on rule (the `crav1.mdc` text without its front matter) for the terminal app: one marked block in the project's `AGENTS.md`, or `.grok/rules/crav1.md` when the project has a `.grok/` folder.
 - The kit owns only that block; the commit stages `AGENTS.md` only when nothing outside it changed.
 - The `.mdc` stays for the editor.
@@ -71,4 +73,4 @@ runs by itself: Calls no skill. Runs `scripts/update_kit.py --vendor copilot`.
 you run next: nothing needed now
 first: `/crav1-update-kit Update the kit in this consumer project.`
 walkthrough: from-update-kit.md
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.220.0/docs/reference/skills/crav1-update-kit.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.220.1/docs/reference/skills/crav1-update-kit.md

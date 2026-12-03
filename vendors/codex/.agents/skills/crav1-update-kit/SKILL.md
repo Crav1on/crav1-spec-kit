@@ -8,7 +8,7 @@ description: >-
 license: MIT
 metadata:
   crav1-vendor: codex
-  crav1-version: 1.220.0
+  crav1-version: 1.220.1
 ---
 
 Read `../crav1-docs/reference/kit-rules.md` first.
