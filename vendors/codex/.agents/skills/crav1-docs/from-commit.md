@@ -145,4 +145,4 @@ the pull request body has a `### Risks / before merge` part, from plan.md's Risk
 - Before the merge, `$crav1-merge-pr` runs the [approval gate](reference/gate-skip.md) for a spec Constraint that names an approver or an Approval needed item on the pull request's tasks. An empty reviewer list is not a pass. A test-only, docs-only or chore-only change is an implied approval; any other change waits or is skipped with a typed reason, and the note goes on the `Ready: merged` line, for example `88c478c; Approval implied: test-only change (T69)`.
 - The pull request body's Risks part holds only plan risks that name a task on this branch and the walk's before-merge notes. The other risks are said in the chat (`chat_line`), not in the body, not even as a count. `pr_common.py fit` never shortens a `- T5 …` line under the Risks part as if it were a task line, and `pr_common.py checks` reads Azure DevOps text safely when it comes as cp1252 (an ellipsis no longer crashes it).
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.220.0/docs/from-commit.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.220.1/docs/from-commit.md

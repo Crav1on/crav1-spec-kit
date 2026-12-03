@@ -233,4 +233,4 @@ The run ends as [How a run ends](reference/run-ending.md) says: Run next, never 
 
 ## 1.218.0 changes
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.220.0/docs/from-review-pr.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.220.1/docs/from-review-pr.md

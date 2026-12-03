@@ -2,6 +2,15 @@
 
 Notable changes to **CRAV1 Spec Kit** (`crav1`). Version matches `plugins/crav1/.cursor-plugin/plugin.json`.
 
+## 1.220.1 (2026-12-03)
+
+A fix for Windows. A kit update that touched several hundred files could not commit: `/crav1-update-kit` failed with `FileNotFoundError` (WinError 206) because every path went to git in one command line, over the Windows limit of 32,767 characters.
+
+- **Path lists go to git in batches.** `update_kit.py` gives git at most 80 paths, or about 6,000 characters, per call. This covers the ignore check, the normal and forced stage, and the unstage of a project file in the kit commit. `kit_merge.py` in `crav1-finalize-commit` stages and removes settled kit copies in the same batches. The other kit scripts give git only a few fixed folder names.
+- **A failed commit says so plainly.** When the kit commit still fails, the run refuses with git's reason and says `Nothing was committed. The updated kit files are written and left uncommitted.` It unstages what it staged, so the index is as it was, and ends with the `Uncommitted:` line that names `/crav1-finalize-commit`. It does not tell you to stage the kit folders by hand.
+
+Tests: `scripts/tests/test_kit_12201.py`.
+
 ## 1.220.0 (2026-12-03)
 
 Part 2 of 2 after 1.219.0: clear write destinations, no skipped one-choice cards, questions aimed at you, and pull request follow-ups that reach the spec and plan. Plus fixes from a real build walk and its ready check. Built on main, because the 1.219.0 branch was not on origin when this release started. 1.219.0 was merged into this branch afterwards.
