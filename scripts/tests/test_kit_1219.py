@@ -491,5 +491,114 @@ class BGateDocs(unittest.TestCase):
             self.assertNotIn("gate-skip.md", read(f"{skill}/SKILL.md"), skill)
 
 
+# ---------- C. root cause first, and run history ----------
+
+ROOT_CAUSE = SK / "crav1-fix-bug/scripts/root_cause.py"
+PIPELINE_RUN = SK / "crav1-merge-pr/scripts/pipeline_run.py"
+
+
+class CRootCause(unittest.TestCase):
+    def test_unconfirmed_cause_proposes_no_fix_and_names_missing_evidence(self):
+        out = js(ROOT_CAUSE, "verdict", "--cause", "the deploy job reads the old variable group",
+                 "--evidence", "neutral|file|azure-pipelines.yml names the group orders-dev",
+                 "--missing", "the log of the failing deploy run")
+        self.assertEqual(out["state"], "unconfirmed")
+        self.assertFalse(out["may_offer_fix"])
+        self.assertIn("Missing evidence: the log of the failing deploy run.", out["text"])
+        self.assertTrue(out["ending"].startswith("Waiting: the cause is not confirmed"))
+        for skill in ("/crav1-build-tasks", "/crav1-fix-build-gaps", "/crav1-plan-from-spec"):
+            self.assertNotIn(skill, out["ending"])
+
+    def test_confirmed_cause_may_offer_a_fix(self):
+        out = js(ROOT_CAUSE, "verdict", "--cause", "the trigger leaves out src/orders/",
+                 "--evidence", "confirms|trigger|pipeline_trigger.py: the trigger paths leave out src/orders/",
+                 "--evidence", "confirms|run-history|no run for commit abc1234 within an hour of the merge")
+        self.assertEqual(out["state"], "confirmed")
+        self.assertTrue(out["may_offer_fix"])
+        self.assertNotIn("ending", out)
+
+    def test_contradicting_evidence_rules_the_cause_out(self):
+        out = js(ROOT_CAUSE, "verdict", "--cause", "the cache is stale",
+                 "--evidence", "confirms|log|a cache miss at 10:02",
+                 "--evidence", "rules-out|host|the cache was flushed at 09:55 and the failure is at 10:20")
+        self.assertEqual(out["state"], "ruled-out")
+        self.assertFalse(out["may_offer_fix"])
+        self.assertIn("Rules out (host)", out["text"])
+
+    def test_no_evidence_is_unconfirmed(self):
+        out = js(ROOT_CAUSE, "verdict", "--cause", "a race in the queue reader")
+        self.assertEqual(out["state"], "unconfirmed")
+        self.assertIn("Nothing was read yet.", out["text"])
+
+    def test_bad_evidence_is_refused(self):
+        proc = run(ROOT_CAUSE, "verdict", "--cause", "x", "--evidence", "maybe|file|y")
+        self.assertEqual(proc.returncode, 2)
+
+    def test_reference_loads_only_when_the_cause_is_inferred(self):
+        skill = read("crav1-fix-bug/SKILL.md")
+        self.assertIn("Read `references/root-cause.md` only when nobody has shown the cause yet", skill)
+        ref = read("crav1-fix-bug/references/root-cause.md")
+        self.assertIn("pipeline_run.py history", ref)
+        self.assertIn("pipeline_trigger.py check", ref)
+        self.assertIn("never hands off to a fix skill", ref)
+
+
+RUNS = [
+    # The host's order: the top row is another commit's newer run.
+    {"id": 905, "buildNumber": "20261203.9", "definition": {"name": "orders-ci"}, "sourceVersion": "fff0000aaaa",
+     "queueTime": "2026-12-03T12:40:00Z", "status": "completed", "result": "succeeded"},
+    {"id": 902, "buildNumber": "20261203.6", "definition": {"name": "orders-ci"}, "sourceVersion": "abc1234def",
+     "queueTime": "2026-12-03T10:20:00Z", "status": "completed", "result": "failed"},
+    {"id": 901, "buildNumber": "20261203.5", "definition": {"name": "orders-ci"}, "sourceVersion": "abc1234def",
+     "queueTime": "2026-12-03T10:05:00Z", "status": "completed", "result": "succeeded"},
+    {"id": 899, "buildNumber": "20261202.2", "definition": {"name": "orders-ci"}, "sourceVersion": "abc1234def",
+     "queueTime": "2026-12-02T08:00:00Z", "status": "completed", "result": "succeeded"},
+]
+
+
+class CRunHistory(unittest.TestCase):
+    def setUp(self):
+        self.pr = load(PIPELINE_RUN, "pr1219")
+
+    def test_filters_by_commit_sorts_and_lists_all(self):
+        out = self.pr.history(RUNS, commit="abc1234")
+        self.assertEqual([row["id"] for row in out["matches"]], [899, 901, 902])
+        self.assertFalse(out["first_row_matches"])
+        self.assertIn("first row is not one of these runs", out["note"])
+        self.assertEqual(out["count"], 3)
+
+    def test_queue_time_window_around_the_event(self):
+        out = self.pr.history(RUNS, commit="abc1234", around="2026-12-03T10:10:00Z", window=30)
+        self.assertEqual([row["id"] for row in out["matches"]], [901, 902])
+        out = self.pr.history(RUNS, around="2026-12-03T12:30:00Z", window=15)
+        self.assertEqual([row["id"] for row in out["matches"]], [905])
+
+    def test_needs_a_filter(self):
+        out = self.pr.history(RUNS)
+        self.assertFalse(out["ok"])
+        self.assertIn("never read from its first row", out["line"])
+
+    def test_github_runs_shape(self):
+        runs = [{"databaseId": 7, "headSha": "abc1234def", "createdAt": "2026-12-03T10:00:00Z", "status": "completed",
+                 "conclusion": "failure", "workflowName": "ci", "headBranch": "main"},
+                {"databaseId": 6, "headSha": "abc1234def", "createdAt": "2026-12-03T09:00:00Z", "status": "completed",
+                 "conclusion": "success", "workflowName": "ci", "headBranch": "main"}]
+        out = self.pr.history(runs, commit="abc1234def")
+        self.assertEqual([(row["id"], row["state"]) for row in out["matches"]], [(6, "succeeded"), (7, "failed")])
+
+    def test_cli_reads_a_saved_list(self):
+        path = tmpdir() / "runs.json"
+        path.write_text(json.dumps({"value": RUNS}), encoding="utf-8")
+        out = js(PIPELINE_RUN, "history", "--runs", str(path), "--commit", "abc1234")
+        self.assertEqual(out["count"], 3)
+        self.assertTrue(out["line"].startswith("3 of 4 runs match commit abc1234"))
+
+    def test_no_top_one_run_list_left(self):
+        for rel in ("crav1-add-to-spec/references/branches.md", "crav1-merge-pr/references/pipeline-run.md",
+                    "crav1-verify-build-against-spec/references/promotion.md"):
+            self.assertNotIn("--top 1 ", read(rel), rel)
+            self.assertIn("history", read(rel), rel)
+
+
 if __name__ == "__main__":
     unittest.main()

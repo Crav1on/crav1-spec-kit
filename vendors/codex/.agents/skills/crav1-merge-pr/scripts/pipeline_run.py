@@ -8,6 +8,14 @@
         [--polls N --interval S] [--repo <name>] [--org <url> --project <name>] [--from-json <file>]
     pipeline_run.py approvals --root <specs repo> --run <id> [--stage "<stage display name>"]
         [--environment <id>] [--repo <name>] [--org <url> --project <name>] [--from-json <file>]
+    pipeline_run.py history --runs <run list JSON> [--commit <sha>] [--around <ISO time>]
+        [--window <minutes>] [--pipeline <name>] [--branch <name>]
+
+`history` (1.219.0, verify, fix-bug, and any skill reading pipeline or
+workflow runs): a run list is never read from its first row. It filters by
+the commit and/or by queue time around the event, sorts by queue time
+explicitly, oldest first, and lists every match. It reads a list the caller
+already fetched read-only, from Azure Pipelines or GitHub Actions.
 
 `started` (after a merge, /crav1-merge-pr and verify): did a pipeline start a
 run for the merge commit? Runs are matched by their source commit and sorted
@@ -275,6 +283,95 @@ def started(az: Az, target: dict, commit: str, pipeline: str | None, branch: str
             "other_runs": len(found) - 1}
 
 
+# ---------- history: never the first row (1.219.0) ----------
+
+def _first(run: dict, *keys: str):
+    for key in keys:
+        value = run
+        for part in key.split("."):
+            value = value.get(part) if isinstance(value, dict) else None
+        if value not in (None, ""):
+            return value
+    return None
+
+
+def normalize_run(run: dict) -> dict:
+    """One run from Azure Pipelines (builds or runs list) or GitHub Actions, in one shape."""
+    status = str(_first(run, "status", "state") or "").lower()
+    result = str(_first(run, "result", "conclusion") or "").lower()
+    if status == "completed":
+        state = {"succeeded": "succeeded", "success": "succeeded", "partiallysucceeded": "partly succeeded",
+                 "failed": "failed", "failure": "failed", "canceled": "canceled", "cancelled": "canceled",
+                 "skipped": "skipped", "timed_out": "failed"}.get(result, result or "completed")
+    elif status in ("notstarted", "postponed", "queued", "waiting", "pending", "requested"):
+        state = "queued"
+    elif status:
+        state = "running"
+    else:
+        state = result or "unknown"
+    branch = str(_first(run, "sourceBranch", "headBranch", "head_branch", "resources.repositories.self.refName") or "")
+    return {
+        "id": _first(run, "id", "databaseId", "runId", "run_id"),
+        "number": _first(run, "buildNumber", "number", "run_number", "name"),
+        "pipeline": _first(run, "definition.name", "pipeline.name", "workflowName", "workflow_name", "name"),
+        "commit": _first(run, "sourceVersion", "headSha", "head_sha", "resources.repositories.self.version"),
+        "branch": branch.removeprefix("refs/heads/"),
+        "queued": _first(run, "queueTime", "createdDate", "createdAt", "created_at", "run_started_at", "startTime"),
+        "event": _first(run, "reason", "event"),
+        "state": state,
+    }
+
+
+def history(runs: list[dict], commit: str | None = None, around: str | None = None, window: float = 60.0,
+            pipeline: str | None = None, branch: str | None = None) -> dict:
+    """Every run that matches the event, sorted by queue time, oldest first.
+
+    A run list is never read from its first row: the host's order is not
+    the event's order, and the top row is often another commit's run. Runs
+    are filtered by the commit and/or by queue time within `window` minutes
+    of `around`, sorted explicitly, and all matches are listed.
+    """
+    if not commit and not around:
+        return {"ok": False, "error": "filter",
+                "line": "Name the commit (--commit) or the time of the event (--around). A run list is never read from its first row."}
+    centre = _when(around) if around else None
+    if around and not centre:
+        return {"ok": False, "error": "around", "line": "--around is an ISO time, for example 2026-12-03T10:15:00Z."}
+    rows = [normalize_run(run) for run in runs or [] if isinstance(run, dict)]
+    found = []
+    for row in rows:
+        if commit and not _same_commit(str(row["commit"] or ""), commit):
+            continue
+        if centre is not None:
+            at = _when(row["queued"])
+            if not at or abs(at - centre) > window * 60:
+                continue
+        if pipeline and str(row["pipeline"] or "").casefold() != pipeline.casefold():
+            continue
+        if branch and row["branch"] != branch.removeprefix("refs/heads/"):
+            continue
+        found.append(row)
+    found.sort(key=lambda row: (_when(row["queued"]), str(row["id"])))
+    what = []
+    if commit:
+        what.append(f"commit {short(commit)}")
+    if around:
+        what.append(f"queued within {int(window)} minutes of {around}")
+    if pipeline:
+        what.append(f"pipeline {pipeline}")
+    if branch:
+        what.append(f"branch {branch}")
+    first = rows[0] if rows else None
+    first_matches = bool(first) and any(first is row for row in found)
+    listed = [f"{row['pipeline'] or 'run'} {row['number'] or row['id']} ({short(str(row['commit'] or ''))}, "
+              f"queued {row['queued'] or 'unknown'}): {row['state']}" for row in found]
+    line = (f"{len(found)} of {len(rows)} runs match {' and '.join(what)}, sorted by queue time, oldest first."
+            if found else f"No run of {len(rows)} matches {' and '.join(what)}. Not a failed run: none was found.")
+    return {"ok": True, "matches": found, "count": len(found), "read": len(rows), "listed": listed, "line": line,
+            "first_row_matches": first_matches,
+            "note": None if first_matches or not rows else "The list's first row is not one of these runs; it was not used."}
+
+
 # ---------- watch: stages by display name ----------
 
 def stages_of(timeline: dict) -> list[dict]:
@@ -461,7 +558,25 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--stage", help="stage display name")
     a.add_argument("--environment", help="environment id, to say whether you were added later")
     common(a)
+    h = sub.add_parser("history", help="every run that matches a commit or a time, sorted; never the first row (1.219.0)")
+    h.add_argument("--runs", required=True,
+                   help="the run list as JSON, read-only (az pipelines runs list, the builds API, or gh run list --json)")
+    h.add_argument("--commit", help="the commit the event was about")
+    h.add_argument("--around", help="the event's time, ISO, for example 2026-12-03T10:15:00Z")
+    h.add_argument("--window", type=float, default=60.0, help="minutes either side of --around; default 60")
+    h.add_argument("--pipeline", help="pipeline or workflow display name")
+    h.add_argument("--branch", help="the run's branch")
     args = parser.parse_args(argv)
+
+    if args.cmd == "history":
+        try:
+            data = json.loads(Path(args.runs).read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError) as exc:
+            return emit({"ok": False, "error": "runs", "line": f"Could not read the run list: {exc}"}, 2)
+        if isinstance(data, dict):
+            data = data.get("value") or data.get("workflow_runs") or data.get("runs") or []
+        out = history(data, args.commit, args.around, args.window, args.pipeline, args.branch)
+        return emit(out, 0 if out.get("ok") else 2)
 
     target = azure_target(Path(args.root), args.repo, args.org, args.project)
     if not target.get("ok"):
