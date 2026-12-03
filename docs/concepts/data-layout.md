@@ -401,6 +401,7 @@ Every mark and line format the kit writes inside product files, generated from [
 | Runs live | `(Runs live)` | `docs/specs/<slug>/tasks.md` (on a task line) | `/crav1-build-walk` | `/crav1-build-walk` | 1.142.0 |
 | Live yes | `(live yes: <name>, <YYYY-MM-DD>)` | `docs/specs/<slug>/tasks.md` (on a Runs live task line) | `/crav1-build-walk` | `/crav1-build-walk` | 1.142.0 |
 | Checks | `Checks: <test command>; in: <folder>; setup: <notes>` | `docs/specs/<slug>/plan.md` (under ## Checks) | `/crav1-plan-from-spec` | `/crav1-build-walk`, `/crav1-verify-build-against-spec` | 1.218.0 |
+| Manual step | `- Step <kind>: <what>` | `docs/specs/<slug>/tasks.md` (indented under a manual, secret, host setup or live task) | `/crav1-plan-from-spec`, `/crav1-build-walk` | `/crav1-build-walk` | 1.221.0 |
 
 ### `ui/` (UI design, 1.211.0)
 
@@ -459,6 +460,7 @@ Every mark and line format the kit writes inside product files, generated from [
 | In progress claim | `In progress: <branch>, <T#>, <user>, since <ISO time>` | `docs/specs/<slug>/claims.md` | `/crav1-build-walk` | `/crav1-build-walk`, `/crav1-tasks-ready-to-build`, `/crav1-tighten-and-plan-ready-to-build`, `/crav1-plan-from-spec`, `/crav1-tighten-plan` | 1.151.0 |
 | Claim max age | `Claim max age: <N> days` | `docs/specs/<slug>/claims.md` | `/crav1-build-walk` | `/crav1-build-walk`, `/crav1-tasks-ready-to-build`, `/crav1-tighten-and-plan-ready-to-build` | 1.151.0 |
 | Work item answer | `Work item answer: <id or none>` | `docs/specs/<slug>/build-progress/<branch>.md` (header) | `/crav1-finalize-commit` | `/crav1-finalize-commit`, `/crav1-build-walk` | 1.218.0 |
+| Manual task state | `- Parked: <T#>, waiting on you: <why> (<YYYY-MM-DD>)` | `docs/specs/<slug>/build-progress/<branch>.md` (under ## Manual) | `/crav1-build-walk` | `/crav1-build-walk` | 1.221.0 |
 
 ### `docs/playbooks/`
 

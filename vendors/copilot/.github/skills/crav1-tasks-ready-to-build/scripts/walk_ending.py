@@ -386,6 +386,42 @@ def _task_item(name):
     return _drop_dangling(name)
 
 
+def dedupe_items(items):
+    """Task phrases for one description, each said once (1.221.0).
+
+    An item repeated (any case) is dropped, and so is an item that is only
+    the opening words of a longer one, so two summaries that share words
+    never garble into `X, and X`. When every item opens with the same three
+    or more words, that phrase is said once: `Deploy the orders API to TEST
+    and to PROD`.
+    """
+    out = []
+    for item in items:
+        key = " ".join(item.lower().split())
+        if not key:
+            continue
+        if any(" ".join(o.lower().split()) == key for o in out):
+            continue
+        out.append(item)
+    keep = []
+    for item in out:
+        words = item.lower().split()
+        longer = [o for o in out if o is not item and len(o.split()) > len(words)
+                  and o.lower().split()[:len(words)] == words]
+        if not longer:
+            keep.append(item)
+    if len(keep) < 2:
+        return keep, ""
+    split = [k.split() for k in keep]
+    shared = 0
+    while all(len(s) > shared + 1 for s in split) and len({s[shared].lower() for s in split}) == 1:
+        shared += 1
+    if shared >= 3:
+        head = " ".join(split[0][:shared])
+        return [" ".join(s[shared:]) for s in split], head + " "
+    return keep, ""
+
+
 def _join(items):
     if len(items) == 1:
         return items[0]
@@ -434,8 +470,14 @@ def tasks_sentence(names, limit=TASK_SUMMARY_LIMIT):
         ]
     items = [_task_item(item) for item in items]
     items = [item for item in items if item]
+    items, shared = dedupe_items(items)
+    if shared:
+        prefix = (prefix + shared) if prefix else _cap(shared)
     if not items:
         return ""
+    if len(items) == 1 and not shared:
+        one = _drop_dangling(items[0])
+        return _cap(one) + "." if len(one.split()) >= 2 and len(one) + 1 <= limit else ""
     # Only the line's first word is capitalised: `Add the pipeline and add
     # the test stage.` An acronym (`CI`, `README`) keeps its case.
     items = [items[0]] + [

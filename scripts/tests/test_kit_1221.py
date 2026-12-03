@@ -1,0 +1,298 @@
+"""1.221.0: guided manual steps and walk endings, plain-words pull request
+replies, the no-comment re-review approve, the verify stamp, outcome-worded
+cards, Written: on every ending that writes, update-kit fixes, and the
+maintainer session-review digest.
+
+Synthetic fixtures only (contoso, feature/some-feature, partner A, person A).
+No host is called: CRAV1_NO_HOST_LOOKUP is set, and git repos are temporary.
+"""
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+os.environ["CRAV1_NO_HOST_LOOKUP"] = "1"
+
+ROOT = Path(__file__).resolve().parents[2]
+SK = ROOT / ".cursor/skills/crav1"
+MANUAL = SK / "crav1-build-walk/scripts/manual_step.py"
+BRANCH_RUN = SK / "crav1-build-walk/scripts/branch_run.py"
+BUILD_WALK = SK / "crav1-build-walk/scripts/build_walk.py"
+WALK_ENDING = SK / "crav1-tasks-ready-to-build/scripts/walk_ending.py"
+GIT = ["git", "-c", "user.name=person A", "-c", "user.email=a@example.com", "-c", "init.defaultBranch=main"]
+
+
+def load(path: Path, name: str):
+    spec = importlib.util.spec_from_file_location(name, path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def run(script: Path, *args: str, cwd: Path | None = None) -> subprocess.CompletedProcess:
+    env = dict(os.environ, CRAV1_NO_HOST_LOOKUP="1")
+    return subprocess.run([sys.executable, "-X", "utf8", str(script), *args], capture_output=True, text=True,
+                          encoding="utf-8", check=False, cwd=cwd, env=env)
+
+
+def js(script: Path, *args: str, cwd: Path | None = None) -> dict:
+    proc = run(script, *args, cwd=cwd)
+    try:
+        return json.loads(proc.stdout)
+    except json.JSONDecodeError as exc:
+        raise AssertionError(f"exit {proc.returncode}\n{proc.stderr}\n{proc.stdout}") from exc
+
+
+def g(repo: Path, *args: str) -> str:
+    return subprocess.run(GIT + ["-C", str(repo), *args], capture_output=True, text=True, check=True).stdout.strip()
+
+
+def tmpdir() -> Path:
+    return Path(tempfile.mkdtemp(prefix="kit1221-"))
+
+
+def write(path: Path, text: str) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+TASKS = """# Tasks
+- [ ] T1 Add the retry policy (branch: feature/some-feature)
+- [ ] T2 Store the orders key in the vault (manual) (branch: feature/some-feature)
+- [ ] T3 Write the README (branch: feature/some-feature)
+"""
+
+STEPS = [
+    {"kind": "setup", "what": "Sign in to the contoso subscription.", "why": "the later commands run as you",
+     "where": "Azure portal, contoso-test (plan.md)", "run": "az login",
+     "check": "az account show --query name -o tsv", "expect": "contoso-test",
+     "mistake": "signing in to the wrong tenant", "docs": "https://learn.microsoft.com/cli/azure/"},
+    {"kind": "action", "what": "Store the key.", "why": "the app reads it at start",
+     "where": "key vault kv-contoso-test",
+     "run": "az keyvault secret set --vault-name kv-contoso-test --name ORDERS-KEY --file key.txt"},
+    {"kind": "verify", "what": "Check the secret is there.", "why": "it proves the step worked",
+     "check": "az keyvault secret show --vault-name kv-contoso-test --name ORDERS-KEY --query id -o tsv"},
+    {"kind": "resume", "what": "Tell the walk it is done.", "why": "the walk runs the checks",
+     "run": "/crav1-build-walk orders-api feature/some-feature"},
+]
+
+
+def slice_repo(tasks: str = TASKS) -> tuple[Path, Path]:
+    repo = tmpdir()
+    g(repo, "init", "-q")
+    spec = repo / "docs/specs/orders-api"
+    write(spec / "spec.md", "# Orders API\n\nSynced at: contoso-orders main abc1234 (2026-12-01)\n\n## Acceptance\n- Orders retry.\n")
+    write(spec / "plan.md", "# Plan\nConnect to the contoso-test subscription in the Azure portal.\n")
+    write(spec / "tasks.md", tasks)
+    g(repo, "add", "-A")
+    g(repo, "commit", "-qm", "init")
+    return repo, spec
+
+
+def with_steps(spec: Path) -> None:
+    path = spec.parent.parent.parent / "steps.json"
+    path.write_text(json.dumps(STEPS), encoding="utf-8")
+    out = js(MANUAL, "draft", "--root", str(spec), "--task", "T2", "--steps", str(path), "--yes")
+    assert out["wrote"], out
+
+
+# ---------- A. guided manual steps ----------
+
+class GuidedManualSteps(unittest.TestCase):
+    def test_draft_lists_what_is_missing_and_never_writes_a_bare_step(self):
+        _repo, spec = slice_repo()
+        out = js(MANUAL, "draft", "--root", str(spec), "--task", "T2")
+        self.assertFalse(out["wrote"])
+        self.assertTrue(out["missing"])
+        self.assertIn("setup: why", out["missing"])
+        self.assertNotIn("Step setup", (spec / "tasks.md").read_text(encoding="utf-8"))
+
+    def test_draft_writes_the_step_block_under_the_task(self):
+        _repo, spec = slice_repo()
+        with_steps(spec)
+        text = (spec / "tasks.md").read_text(encoding="utf-8")
+        self.assertIn("  - Step setup: Sign in to the contoso subscription.\n    - Why:", text)
+        self.assertIn("    - Check: `az account show --query name -o tsv`", text)
+        self.assertLess(text.index("Step resume"), text.index("T3 Write the README"))
+
+    def test_checklist_is_sectioned_one_block_per_step_with_a_card(self):
+        _repo, spec = slice_repo()
+        with_steps(spec)
+        out = js(MANUAL, "checklist", "--root", str(spec), "--task", "T2", "--shell", "powershell")
+        self.assertTrue(out["ready"])
+        self.assertEqual(out["count"], 4)
+        first = out["sections"][0]
+        self.assertIn("What and why: Sign in to the contoso subscription, because the later commands run as you.", first)
+        self.assertEqual(first.count("```powershell"), 2)  # the step, then its own check block
+        self.assertIn("How do I do this? Say `how 1`.", first)
+        self.assertIn("confirm by eye", out["sections"][1].lower())
+        labels = [o["label"] for o in out["card"]["options"]]
+        self.assertTrue(labels[0].endswith("(Recommended)"))
+        self.assertIn("park it", labels[2])
+        self.assertNotIn("yourself", out["text"])
+        whole = js(MANUAL, "checklist", "--root", str(spec), "--task", "T2", "--mode", "whole")
+        self.assertIn("When the whole task is done, say done", whole["text"])
+        self.assertEqual(whole["text"].count("**Step "), 4)
+
+    def test_how_gives_where_why_mistake_and_docs(self):
+        _repo, spec = slice_repo()
+        with_steps(spec)
+        out = js(MANUAL, "how", "--root", str(spec), "--task", "T2", "--step", "1")
+        for part in ("Where: Azure portal", "A common mistake: signing in", "Docs: https://"):
+            self.assertIn(part, out["text"])
+
+    def test_step_result_moves_on_only_on_pass(self):
+        _repo, spec = slice_repo()
+        with_steps(spec)
+        bad = js(MANUAL, "step-result", "--root", str(spec), "--task", "T2", "--step", "1", "--outcome", "fail",
+                 "--seen", "contoso-prod")
+        self.assertFalse(bad["move_on"])
+        self.assertIn("Seen: contoso-prod", bad["line"])
+        self.assertIn("signing in to the wrong tenant", bad["line"])
+        good = js(MANUAL, "step-result", "--root", str(spec), "--task", "T2", "--step", "setup", "--outcome", "pass")
+        self.assertTrue(good["move_on"])
+        self.assertEqual(good["next_step"], 2)
+
+    def test_script_asks_before_every_step(self):
+        _repo, spec = slice_repo()
+        with_steps(spec)
+        for shell, ask in (("powershell", "Confirm-Step"), ("bash", "confirm_step")):
+            out = js(MANUAL, "script", "--root", str(spec), "--task", "T2", "--shell", shell)
+            text = out["text"]
+            self.assertIn("Nothing runs in bulk", text)
+            # login, its check, the action, the verify check: four asks, one per command.
+            self.assertEqual(text.count(f"{ask} \""), 4, text)
+            self.assertIn("type this in the chat: /crav1-build-walk", text)
+
+    def test_park_goes_on_with_other_tasks_and_resume_asks_done_first(self):
+        _repo, spec = slice_repo()
+        with_steps(spec)
+        js(BRANCH_RUN, "start", "--root", str(spec), "--branch", "feature/some-feature", "--user", "person A", "--yes")
+        js(BRANCH_RUN, "record", "--root", str(spec), "--branch", "feature/some-feature", "--task", "T1",
+           "--commit", "abcdef1234", "--tests", "green")
+        after = load(BRANCH_RUN, "br1221_after").after(
+            {"task": "T1", "next": "T2", "next_stop": {"kind": "manual", "line": "x"}, "tests": "green"})
+        self.assertFalse(after["stop"])
+        self.assertEqual(after["action"], "manual")
+        parked = js(MANUAL, "park", "--root", str(spec), "--branch", "feature/some-feature", "--task", "T2",
+                    "--reason", "the vault needs partner A's access first", "--yes")
+        self.assertEqual(parked["continue_with"], ["T3"])
+        start = js(BRANCH_RUN, "start", "--root", str(spec), "--branch", "feature/some-feature", "--user", "person A")
+        self.assertEqual(start["ask_done"], ["T2"])
+        self.assertEqual(start["next_task"], "T3")
+        resume = js(MANUAL, "resume", "--root", str(spec), "--branch", "feature/some-feature")
+        labels = [o["label"] for o in resume["asks"][0]["card"]["options"]]
+        self.assertEqual(labels[0], "Yes, it is done: run its checks and go on (Recommended)")
+        self.assertEqual(len(labels), 3)
+
+    def test_done_pass_ticks_and_later_records_waiting_on_check(self):
+        _repo, spec = slice_repo()
+        with_steps(spec)
+        later = js(MANUAL, "done", "--root", str(spec), "--branch", "feature/some-feature", "--task", "T2",
+                   "--checks", "later", "--check", "the app reads the key after the next deploy", "--yes")
+        self.assertTrue(later["move_on"])
+        progress = (spec / "build-progress/feature--some-feature.md").read_text(encoding="utf-8")
+        self.assertIn("- Done waiting on check: T2: the app reads the key after the next deploy", progress)
+        self.assertIn("- [ ] T2", (spec / "tasks.md").read_text(encoding="utf-8"))
+        js(MANUAL, "done", "--root", str(spec), "--branch", "feature/some-feature", "--task", "T2", "--checks", "pass", "--yes")
+        self.assertIn("- [x] T2", (spec / "tasks.md").read_text(encoding="utf-8"))
+        progress = (spec / "build-progress/feature--some-feature.md").read_text(encoding="utf-8")
+        self.assertIn("- Manual done: T2, checks passed", progress)
+        self.assertNotIn("Done waiting on check: T2", progress)
+        fail = js(MANUAL, "done", "--root", str(spec), "--branch", "feature/some-feature", "--task", "T3",
+                  "--checks", "fail", "--seen", "no secret id")
+        self.assertFalse(fail["move_on"])
+        self.assertFalse(fail["wrote"])
+
+
+class WalkEndingsFromLiveState(unittest.TestCase):
+    def _ending(self, **state):
+        mod = load(BRANCH_RUN, "br1221_end")
+        base = {"slug": "orders-api", "branch": "feature/some-feature", "base": "develop"}
+        base.update(state)
+        return mod.ending(base)["ending"]
+
+    def test_stop_comes_from_the_run_not_the_first_unticked_task(self):
+        _repo, spec = slice_repo()
+        with_steps(spec)
+        js(BRANCH_RUN, "start", "--root", str(spec), "--branch", "feature/some-feature", "--user", "person A", "--yes")
+        js(BRANCH_RUN, "record", "--root", str(spec), "--branch", "feature/some-feature", "--task", "T1",
+           "--commit", "abcdef1234", "--tests", "green")
+        js(MANUAL, "done", "--root", str(spec), "--branch", "feature/some-feature", "--task", "T2",
+           "--checks", "later", "--check", "after the deploy", "--yes")
+        out = js(BRANCH_RUN, "ending", "--root", str(spec), "--branch", "feature/some-feature")
+        text = out["ending"]
+        self.assertIn("with T3", text)
+        self.assertNotIn("Stopped: T2", text)
+        self.assertIn("Done, waiting on its check", text)
+
+    def test_merged_pull_request_is_not_merged_again(self):
+        text = self._ending(pr=71, pr_state="merged", built=[{"task": "T1", "title": "Add the retry policy"}])
+        self.assertNotIn("Merge PR 71", text)
+        self.assertIn("now that pull request 71 is merged", text)
+        self.assertIn("pull request 71 is merged):", text)
+        open_text = self._ending(pr=71, built=[{"task": "T1", "title": "Add it"}])
+        self.assertIn("Merge PR 71 into develop", open_text)
+
+    def test_long_task_text_is_cut_and_each_task_listed_once(self):
+        long = "Add the retry policy " + "with a very long explanation of the backoff " * 6
+        text = self._ending(built=[{"task": "T1", "title": long, "commit": "abcdef1"},
+                                   {"task": "T1", "title": long, "commit": "abcdef1"}])
+        line = next(row for row in text.splitlines() if row.startswith("- ") and "(T1)" in row)
+        self.assertLessEqual(len(line.split(" (T1)")[0]) - 2, 121)
+        self.assertIn("…", line)
+        self.assertEqual(text.count("(T1)"), 1)
+        stop = "T5 has an open question: " + "which contoso region should hold the backups, " * 6
+        stopped = self._ending(stop={"kind": "question", "line": stop})
+        self.assertTrue(all(len(row) < 200 for row in stopped.splitlines()))
+
+    def test_walk_task_lists_are_unique(self):
+        bw = load(BUILD_WALK, "bw1221_norm")
+        tasks = bw.normalize_tasks(["T3", {"id": 3, "title": "Again"}, "T4 Store it"])
+        self.assertEqual([bw._task_token(t["id"]) for t in tasks], ["T3", "T4"])
+
+    def test_branch_descriptions_say_shared_words_once(self):
+        we = load(WALK_ENDING, "we1221")
+        self.assertEqual(we.tasks_sentence(["T1 Add the retry policy", "T2 Add the retry policy"]), "Add the retry policy.")
+        line = we.tasks_sentence(["T1 Deploy the orders API to TEST", "T2 Deploy the orders API to PROD"])
+        self.assertEqual(line.count("Deploy the orders API"), 1)
+        self.assertNotRegex(line, r"(\b\w+ \w+ \w+\b).*, and \1")
+
+    def test_ending_offers_to_commit_its_own_files(self):
+        repo, spec = slice_repo()
+        spec_md = spec / "spec.md"
+        spec_md.write_text(spec_md.read_text(encoding="utf-8").replace("abc1234 (2026-12-01)", "def5678 (2026-12-03)"),
+                           encoding="utf-8")
+        write(repo / "docs/notes/2026-12/2026-12-03-pr-contoso-orders-71.md", "# PR 71\n")
+        write(spec / "build-progress/feature--some-feature.md", "# Build progress\n")
+        bw = load(BUILD_WALK, "bw1221_own")
+        files = bw.own_files(spec, 71)
+        self.assertIn("docs/specs/orders-api/spec.md", files)
+        self.assertIn("docs/notes/2026-12/2026-12-03-pr-contoso-orders-71.md", files)
+        offer = bw.commit_own_offer(files, "feature/some-feature")
+        self.assertEqual(len(offer["card"]["options"]), 2)
+        self.assertTrue(offer["card"]["options"][0]["label"].endswith("(Recommended)"))
+        done = js(BUILD_WALK, "commit-own", "--root", str(spec), "--branch", "feature/some-feature", "--pr", "71", "--yes")
+        self.assertTrue(done["committed"])
+        self.assertIn("Written:", done["written"])
+        self.assertIn("not pushed", done["written"])
+        self.assertEqual(g(repo, "status", "--porcelain"), "")
+
+    def test_spec_change_beyond_synced_at_is_not_the_walk_own(self):
+        _repo, spec = slice_repo()
+        spec_md = spec / "spec.md"
+        spec_md.write_text(spec_md.read_text(encoding="utf-8") + "- Orders time out after 30 seconds.\n", encoding="utf-8")
+        bw = load(BUILD_WALK, "bw1221_own2")
+        self.assertNotIn("docs/specs/orders-api/spec.md", bw.own_files(spec))
+
+
+if __name__ == "__main__":
+    unittest.main()

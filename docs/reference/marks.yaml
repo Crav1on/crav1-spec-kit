@@ -2100,3 +2100,34 @@ marks:
     read_by: [crav1-build-walk, crav1-verify-build-against-spec]
     mention: 'Checks:'
     since: 1.218.0
+
+  - id: manual-step
+    name: "Manual step"
+    group: plan
+    files: ["docs/specs/<slug>/tasks.md (indented under a manual, secret, host setup or live task)"]
+    format: "- Step <kind>: <what>"
+    pattern: '^\s*- Step (?:setup|pre-check|action|wait|verify|resume): .+$'
+    examples:
+      - "  - Step setup: Sign in to the contoso subscription."
+      - "  - Step verify: Check that the orders key is in the vault."
+    meaning: "One guided step of a manual task, in the order setup, pre-check, action, wait, verify, resume. Indented Why:, Where:, Run:, Check:, Expect:, Mistake: and Docs: lines under it carry the explanation, the exact command and its read-only check. The kit writes the block when it creates the task; the build walk shows it one step at a time."
+    written_by: [crav1-plan-from-spec, crav1-build-walk]
+    read_by: [crav1-build-walk]
+    mention: 'step block'
+    since: 1.221.0
+
+  - id: manual-progress
+    name: "Manual task state"
+    group: walk
+    files: ["docs/specs/<slug>/build-progress/<branch>.md (under ## Manual)"]
+    format: "- Parked: <T#>, waiting on you: <why> (<YYYY-MM-DD>)"
+    pattern: '^- (?:Parked: T\d+, waiting on you: .+|Done waiting on check: T\d+: .+|Manual done: T\d+, checks passed) \(\d{4}-\d{2}-\d{2}\)$'
+    examples:
+      - "- Parked: T7, waiting on you: the vault needs partner A's access first (2026-12-03)"
+      - "- Done waiting on check: T7: the app reads the key after the next deploy (2026-12-03)"
+      - "- Manual done: T7, checks passed (2026-12-03)"
+    meaning: "Where a manual task stands in a build walk: parked as waiting on you, done and waiting on a check that can only pass later, or done with its checks passed. A parked or waiting task is never the walk's stop; the walk goes on with the tasks that can start."
+    written_by: [crav1-build-walk]
+    read_by: [crav1-build-walk]
+    mention: '- Parked:'
+    since: 1.221.0

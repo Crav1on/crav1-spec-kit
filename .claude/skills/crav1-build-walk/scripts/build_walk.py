@@ -389,7 +389,15 @@ def normalize_tasks(tasks) -> list:
         return []
     if isinstance(tasks, str) or not isinstance(tasks, list):
         raise InputError("tasks", "tasks must be a list of T# strings or {id, title} objects")
-    return [normalize_task(item) for item in tasks]
+    out, seen = [], set()
+    for item in tasks:
+        task = normalize_task(item)
+        key = _task_token(task["id"])
+        if key in seen:
+            continue  # 1.221.0: each task id once in every list
+        seen.add(key)
+        out.append(task)
+    return out
 
 
 def normalize_branches(branches, code: str) -> list:
@@ -1539,6 +1547,103 @@ def uncommitted_line(root: Path) -> str | None:
     return f"Uncommitted: {files} ({', '.join(names[:5])}{', …' if count > 5 else ''})."
 
 
+OWN_NAMES = {"claims.md", "walk-progress.md", "verify.md"}
+SYNCED_AT = re.compile(r"^\s*(?:[-*]\s+)?(?:\*\*)?Synced at(?:\*\*)?:", re.I)
+
+
+def _only_synced_at(top: Path, rel: str) -> bool:
+    """True when the uncommitted change to spec.md is its `Synced at:` line alone."""
+    diff = _git(top, "diff", "HEAD", "--unified=0", "--", rel)
+    if diff is None:
+        return False
+    changed = [row[1:] for row in diff.splitlines()
+               if row[:1] in "+-" and not row.startswith(("+++", "---"))]
+    return bool(changed) and all(SYNCED_AT.match(row) for row in changed)
+
+
+def own_files(root: Path, pr=None) -> list[str]:
+    """Uncommitted files the walk itself wrote (1.221.0), from the specs repo top.
+
+    build-progress/, claims.md, walk-progress.md and verify.md in the spec
+    folder; spec.md only when its change is the Synced at line alone; and
+    the note of pull request `pr` under docs/notes/ (`*-pr-*-<n>.md`).
+    """
+    top_text = _git(Path(root), "rev-parse", "--show-toplevel")
+    if not top_text:
+        return []
+    top = Path(top_text.strip())
+    out = _git(top, "status", "--porcelain", "-uall")
+    if not out:
+        return []
+    try:
+        folder = Path(root).resolve().relative_to(top.resolve()).as_posix()
+    except ValueError:
+        return []
+    found = []
+    for row in out.splitlines():
+        name = row[3:].strip().strip('"')
+        if " -> " in name:
+            name = name.split(" -> ", 1)[1]
+        rel = name.replace("\\", "/")
+        inside = rel.startswith(folder + "/")
+        base = rel.rsplit("/", 1)[-1]
+        if inside and (rel.startswith(folder + "/build-progress/") or base in OWN_NAMES):
+            found.append(rel)
+        elif inside and base == "spec.md" and _only_synced_at(top, rel):
+            found.append(rel)
+        elif pr and re.search(rf"(?:^|/)docs/notes/.+-pr-.+-{int(pr)}\.md$", rel):
+            found.append(rel)
+    return sorted(dict.fromkeys(found))
+
+
+def commit_own_offer(files: list[str], branch: str) -> dict:
+    """One yes commits the walk's own files (1.221.0); never a bare pointer to finalize-commit."""
+    count = len(files)
+    what = "1 file" if count == 1 else f"{count} files"
+    shown = ", ".join(f"`{name}`" for name in files[:6]) + (", …" if count > 6 else "")
+    command = f"build_walk.py commit-own --root <spec folder> --branch {branch} --yes"
+    return {
+        "files": files,
+        "command": command,
+        "card": {
+            "question": f"Commit the {what} this walk wrote ({shown})?",
+            "options": [
+                {"word": "yes", "label": "Commit them on this branch (Recommended)",
+                 "result": "a local commit in the specs repo (not pushed, only you)"},
+                {"word": "not-now", "label": "Leave them uncommitted for now",
+                 "result": "nothing is committed; the ending keeps its Uncommitted line"},
+            ],
+        },
+    }
+
+
+def commit_own(root: Path, branch: str, yes: bool, pr=None, message: str | None = None) -> dict:
+    """Commit only the walk's own files (1.221.0). Nothing is pushed."""
+    files = own_files(root, pr)
+    if not files:
+        return {"ok": True, "committed": False, "files": [], "line": "Nothing of the walk's own is left to commit."}
+    top = Path((_git(Path(root), "rev-parse", "--show-toplevel") or "").strip())
+    if not yes:
+        return {"ok": True, "committed": False, "files": files, "offer": commit_own_offer(files, branch),
+                "line": f"Preview: commits {len(files)} file(s). Add --yes after the user's yes."}
+    for name in files:
+        _git(top, "add", "--", name)
+    subject = message or f"Record the build walk's own files for {branch}"
+    done = _git(top, "commit", "-m", subject, "--", *files)
+    head = (_git(top, "rev-parse", "--short", "HEAD") or "").strip()
+    current = (_git(top, "rev-parse", "--abbrev-ref", "HEAD") or "").strip() or branch
+    if done is None:
+        return {"ok": False, "committed": False, "files": files,
+                "line": "The commit failed. Nothing was committed; the files stay as they are."}
+    written = ending_mod_run().written_line([f"commit:{current}"] + [f"file:{name}" for name in files])
+    return {"ok": True, "committed": True, "files": files, "sha": head,
+            "line": f"Committed the walk's own files ({head}).", "written": written}
+
+
+def ending_mod_run():
+    return _load("crav1-tasks-ready-to-build", "run_ending.py")
+
+
 def behind_count(code_repo, branch: str, base: str) -> int | None:
     """Commits on origin/<base> that <branch> lacks, in the code repo (1.198.0). None when unknown."""
     if not code_repo or not branch:
@@ -2100,6 +2205,11 @@ def cmd_next(args: argparse.Namespace) -> int:
                 lead += "; " + (", ".join(ids[:-1]) + " and " + ids[-1] if len(ids) > 1 else ids[0])
                 lead += f" wait for {'PR ' + str(pr) if pr else 'the pull request'}'s merge"
             result["lead"] = lead + "."
+        if args.root and not args.json and state.get("branch"):
+            # 1.221.0: the ending offers to commit its own files on one yes.
+            files = own_files(Path(args.root), state.get("pr"))
+            if files:
+                result["commit_own"] = commit_own_offer(files, state["branch"])
     except InputError as exc:
         return _bad(exc.code, exc.line)
     except (AttributeError, TypeError, ValueError, KeyError) as exc:
@@ -2176,6 +2286,11 @@ def cmd_resolve(args: argparse.Namespace) -> int:
         path.write_text(settled, encoding="utf-8")
         wrote = True
     return _emit({"ok": True, "kind": kind, "wrote": wrote, "line": "Settled stamp-only lines in the build progress file." if wrote else "Nothing to settle."})
+
+
+def cmd_commit_own(args: argparse.Namespace) -> int:
+    out = commit_own(Path(args.root), args.branch, args.yes, args.pr, args.message)
+    return _emit(out, 0 if out.get("ok") else 2)
 
 
 def _bind_vendor(argv):
@@ -2258,6 +2373,14 @@ def main(argv: list[str] | None = None) -> int:
     resolve.add_argument("--file", required=True)
     resolve.add_argument("--yes", action="store_true")
     resolve.set_defaults(func=cmd_resolve)
+
+    own_commit = sub.add_parser("commit-own", help="commit only the files this walk wrote, after one yes (1.221.0)")
+    own_commit.add_argument("--root", required=True)
+    own_commit.add_argument("--branch", required=True)
+    own_commit.add_argument("--pr")
+    own_commit.add_argument("--message")
+    own_commit.add_argument("--yes", action="store_true")
+    own_commit.set_defaults(func=cmd_commit_own)
 
     args = parser.parse_args(argv)
     _GET[0] = getattr(args, "get", None)

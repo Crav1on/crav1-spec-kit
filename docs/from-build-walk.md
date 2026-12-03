@@ -27,11 +27,22 @@ It stops only for:
 
 - an open question on the next task
 - a stakeholder yes that is not recorded
-- a `(manual, secret)`, `(host setup)`, or `(Runs live)` step
 - tests or lint still red after a fair try
 - a change it wants outside the task's scope
 - someone else claiming or changing one of the run's tasks
 - the pull request merge, always
+
+A `(manual, secret)`, `(host setup)`, or `(Runs live)` step pauses the walk instead (1.221.0). The walk shows a checklist, one step at a time: setup, a pre-check, the action, what to wait for, how to verify, and how to resume. Each step has a short what-and-why line and its own copy-ready block, for example:
+
+```text
+**Step 1 of 4: Setup**
+What and why: Sign in to the contoso subscription, because the later commands run as you.
+Where: Azure portal, contoso-test (plan.md)
+```
+
+After each step the kit runs the read-only check and moves on only when it passes; a step with no check is confirmed by eye. Say `how 1` for where to find it, a common mistake and a docs link. You can ask for a step-by-step script that asks before each step, or say you will do the whole thing and then say done. When the step cannot be done now, the walk parks the task as waiting on you and goes on with the tasks that can start. The next run asks **Done?** first, runs the checks, records verify and ticks the task, or records it as done and waiting on a check that can only pass later. The plan writes these steps when it creates the manual task; you never edit `tasks.md` by hand.
+
+The ending names where the run stands now, not an earlier task. After the pull request merged it names the tick, not the merge. When the walk wrote files it did not commit, such as its progress files or the `Synced at` line, one card offers to commit them.
 
 When every task is built, it opens or updates the pull request and stops. The reply is Run next first, each command alone on its own line, for example `` `/crav1-build-walk orders-capacity feat/orders-cicd` `` to merge after your yes and `` `/crav1-build-walk orders-capacity feat/orders-dev-switch` `` for the next ready branch. Then each built task with its commit and test result, then anything left: skipped tasks, open questions, and verify rows that are behind. It never merges by itself.
 

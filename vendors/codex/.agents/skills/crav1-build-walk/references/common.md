@@ -14,6 +14,14 @@ Each Run next label follows the step the branch is on (1.198.0): `Merge PR 71 fo
 
 **Kit update (1.198.0).** When a newer kit release is out, `next` adds `kit_update` (`Kit update available: <installed> -> <latest>`) and one Run next entry, `$crav1-update-kit`. Say that line once at the walk's start. The check is read-only (one `git ls-remote`, 5 second timeout, cached 12 hours) and says nothing when offline, when the installed version is unknown, or in the kit repo itself.
 
+**Own files (1.221.0).** When `next` (or `branch_run.py ending`) returns `commit_own`, the files this walk wrote are not committed: the progress files, `claims.md`, `verify.md`, a `spec.md` whose only change is its `Synced at:` line, and the pull request's note. Show its card:
+
+Card: Commit the 3 files this walk wrote?
+- **Commit them on this branch (Recommended)** (`yes`): a local commit in the specs repo (not pushed, only you), then the ending says what was written.
+- **Leave them uncommitted for now** (`not-now`): nothing is committed and the ending keeps its Uncommitted line.
+
+On yes run `build_walk.py commit-own --root <spec folder> --branch <branch> --yes --vendor codex` and print its `written` line. Never only point at `$crav1-finalize-commit` for these files.
+
 The step skill's own suggestion is not printed. That includes `$crav1-open-pr` after a build or a commit, and `$crav1-review-pr` after a pull request opens.
 
 A new session has no earlier reply. The command is `$crav1-build-walk` plus each `T#` on that branch. When `docs/specs` has more than one slice, the slug is on that same line. One slice needs no slug.

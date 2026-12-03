@@ -23,11 +23,22 @@ The walk lists the open tasks on that branch in task order, shows the first thin
 
 - an open question on the next task
 - a stakeholder yes that is not recorded
-- a `(manual, secret)`, `(host setup)`, or `(Runs live)` step
 - tests or lint still red after a fair try
 - a change it wants outside the task's scope
 - someone else claiming or changing one of the run's tasks
 - the pull request merge, always
+
+A `(manual, secret)`, `(host setup)`, or `(Runs live)` step pauses the walk instead.
+
+```text
+**Step 1 of 4: Setup**
+What and why: Sign in to the contoso subscription, because the later commands run as you.
+Where: Azure portal, contoso-test (plan.md)
+```
+
+Say `how 1` for where to find it, a common mistake and a docs link. The plan writes these steps when it creates the manual task; you never edit `tasks.md` by hand.
+
+When the walk wrote files it did not commit, such as its progress files or the `Synced at` line, one card offers to commit them.
 
 The reply is Run next first, each command alone on its own line, for example `` `/crav1-build-walk orders-capacity feat/orders-cicd` `` to merge after your yes and `` `/crav1-build-walk orders-capacity feat/orders-dev-switch` `` for the next ready branch. It never merges by itself.
 
