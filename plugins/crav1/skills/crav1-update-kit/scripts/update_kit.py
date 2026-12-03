@@ -140,6 +140,61 @@ def git(root: Path, *args: str, check: bool = True) -> subprocess.CompletedProce
     )
 
 
+# Windows CreateProcess takes at most 32,767 characters of command line. A
+# path list goes to git in batches far under that (1.220.1).
+GIT_BATCH_CHARS = 6000
+GIT_BATCH_PATHS = 80
+
+
+def path_batches(
+    paths: list[str], max_chars: int = GIT_BATCH_CHARS, max_paths: int = GIT_BATCH_PATHS
+) -> list[list[str]]:
+    """Split a path list into batches of at most max_paths paths and about max_chars characters.
+
+    Each path counts its length plus three (a space and two quotes). A path
+    longer than max_chars on its own is a batch of one.
+    """
+    batches: list[list[str]] = []
+    batch: list[str] = []
+    size = 0
+    for path in paths:
+        cost = len(path) + 3
+        if batch and (len(batch) >= max_paths or size + cost > max_chars):
+            batches.append(batch)
+            batch, size = [], 0
+        batch.append(path)
+        size += cost
+    if batch:
+        batches.append(batch)
+    return batches
+
+
+def git_paths(
+    root: Path, args: list[str], paths: list[str], *, ok: tuple[int, ...] = (0,)
+) -> subprocess.CompletedProcess[str]:
+    """Run ``git <args> -- <paths>`` once per batch from path_batches (1.220.1).
+
+    It stops at the first batch whose exit code is not in ok and returns that
+    code. Otherwise the code is the lowest one seen. stdout and stderr hold
+    the output of every batch that ran. An OSError from starting git is raised.
+    """
+    out: list[str] = []
+    err: list[str] = []
+    codes: list[int] = []
+    cmd = ["git", *args, "--"]
+    for batch in path_batches(paths):
+        result = git(root, *args, "--", *batch, check=False)
+        out.append(result.stdout or "")
+        err.append(result.stderr or "")
+        codes.append(result.returncode)
+        if result.returncode not in ok:
+            break
+    code = 0
+    if codes:
+        code = codes[-1] if codes[-1] not in ok else min(codes)
+    return subprocess.CompletedProcess(cmd, code, "".join(out), "".join(err))
+
+
 def _tag_lines(text: str) -> list[str]:
     found: list[str] = []
     for raw in text.splitlines():
@@ -2044,7 +2099,8 @@ def _cached_paths(root: Path) -> list[str]:
 def _ignored(root: Path, paths: list[str]) -> set[str]:
     if not paths:
         return set()
-    result = git(root, "check-ignore", "--", *paths, check=False)
+    # check-ignore exits 1 when no path in a batch is ignored.
+    result = git_paths(root, ["check-ignore"], paths, ok=(0, 1))
     return {line.strip().replace("\\", "/") for line in result.stdout.splitlines() if line.strip()}
 
 
@@ -2113,9 +2169,13 @@ def commit_kit(
     normal = [path for path in stage if path not in ignored]
     forced = [path for path in stage if path in ignored]
     if normal:
-        git(root, "add", "--", *normal)
+        added = git_paths(root, ["add"], normal)
+        if added.returncode != 0:
+            raise subprocess.CalledProcessError(added.returncode, added.args, added.stdout, added.stderr)
     if forced:
-        git(root, "add", "-f", "--", *forced)
+        added = git_paths(root, ["add", "-f"], forced)
+        if added.returncode != 0:
+            raise subprocess.CalledProcessError(added.returncode, added.args, added.stdout, added.stderr)
     cached = _cached_paths(root)
     v2_cached = [path for path in cached if is_v2_path(path)]
     if v2_cached:
@@ -2123,7 +2183,7 @@ def commit_kit(
     safe = [path for path in cached if _stageable(root, path, listed)]
     unsafe = [path for path in cached if path not in safe]
     if unsafe:
-        subprocess.run(["git", "restore", "--staged", "--", *unsafe], cwd=root, check=False)
+        git_paths(root, ["restore", "--staged"], unsafe)
         refuse("Refused: the commit would include a project file: " + ", ".join(unsafe))
     if vendors:
         verb = "Remove" if removing else "Add"
