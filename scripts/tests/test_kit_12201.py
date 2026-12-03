@@ -205,5 +205,76 @@ class CommitManyFiles(unittest.TestCase):
         self.assertEqual(self.repo.head_count(), 1)
 
 
+class KitMergeBatches(unittest.TestCase):
+    """Item B: finalize-commit's kit_merge.py stages and removes in the same batches."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name) / "repo"
+        self.root.mkdir()
+        git(self.root, "init", "-q", "-b", "main")
+        for key, value in (("user.email", "person-a@example.com"), ("user.name", "person A"),
+                           ("commit.gpgsign", "false")):
+            git(self.root, "config", key, value)
+        self.gone = [f"{SKILL_DIR}/old/{note_name(i)}" for i in range(250)]
+        self.added = [f"{SKILL_DIR}/{note_name(i)}" for i in range(350)]
+        for rel in self.gone:
+            path = self.root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("old\n", encoding="utf-8")
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-q", "-m", "start")
+        for rel in self.added:
+            path = self.root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("new\n", encoding="utf-8")
+        self.km = load(SK / "crav1-finalize-commit/scripts/kit_merge.py", "crav1_kit_merge_12201")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_add_and_rm_stay_under_the_windows_limit(self):
+        self.assertGreater(sum(len(p) + 1 for p in self.added), WINDOWS_LIMIT)
+        fake = WindowsLimit()
+        with mock.patch.object(self.km.subprocess, "run", fake):
+            added = self.km.git_paths(self.root, ["add"], self.added, UK)
+            removed = self.km.git_paths(self.root, ["rm", "-f", "--ignore-unmatch"], self.gone, UK)
+        self.assertEqual((added.returncode, removed.returncode), (0, 0))
+        self.assertLess(max(fake.lengths), WINDOWS_LIMIT)
+        self.assertGreaterEqual(len(fake.git_calls), 5 + 4)
+        cached = git(self.root, "diff", "--cached", "--name-status").stdout.splitlines()
+        self.assertEqual(sum(line.startswith("A\t") for line in cached), 350)
+        self.assertEqual(sum(line.startswith("D\t") for line in cached), 250)
+
+    def test_a_failed_batch_is_returned(self):
+        result = self.km.git_paths(self.root, ["add"], [*self.added[:100], "../outside-the-repo.md"], UK)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertTrue(result.stderr.strip())
+
+
+class NoUnboundedPathList(unittest.TestCase):
+    """Item B: no kit script hands git a whole path list in one call."""
+
+    # Fixed, short lists: a handful of folder names, never a file list.
+    BOUNDED = {
+        ("update_kit.py", "*specs"),
+        ("sweep_progress.py", "*KIT_WRITE_DIRS"),
+        ("walk_progress.py", "*paths"),  # _porcelain: "." or docs/notes and docs/sources
+        # The batch helpers: one batch from path_batches per call.
+        ("update_kit.py", "*batch"),
+        ("kit_merge.py", "*batch"),
+    }
+
+    def test_star_lists_after_double_dash(self):
+        import re
+
+        pattern = re.compile(r"""["']--["']\s*,\s*(\*[A-Za-z_]+)""")
+        found = set()
+        for script in sorted(SK.glob("*/scripts/*.py")):
+            for star in pattern.findall(script.read_text(encoding="utf-8")):
+                found.add((script.name, star))
+        self.assertEqual(found - self.BOUNDED, set(), "batch these with update_kit.path_batches")
+
+
 if __name__ == "__main__":
     unittest.main()
