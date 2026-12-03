@@ -342,5 +342,154 @@ class AWriteAtSourceDocs(unittest.TestCase):
         self.assertIn("write-at-source.md", read("crav1-merge-pr/references/after-merge.md"))
 
 
+# ---------- B. approval gates: implied, wait, or skip with a reason ----------
+
+GATE = SK / "crav1-record-approval/scripts/gate_skip.py"
+APPROVAL = SK / "crav1-record-approval/scripts/approval_needed.py"
+GATE_SPEC = """# Orders
+
+## Constraints
+
+- Sam Lee gives a yes before the merge to main.
+
+## Approval needed
+
+- Robin Kay approves the contoso migration.
+  - Person: Robin Kay
+  - Holds: T4
+
+## Trace
+
+- Trace: docs/sources/2026-11-01-call/ — This pass marked new: the cap. Already there: none. Inferred: none written.
+"""
+GATE_TASKS = "- [ ] T4 Run the contoso migration\n- [ ] T5 Add the note tests\n"
+
+
+def gate_folder(text: str = GATE_SPEC) -> Path:
+    folder = spec_folder(text)
+    (folder / "tasks.md").write_text(GATE_TASKS, encoding="utf-8")
+    return folder
+
+
+class BClassify(unittest.TestCase):
+    def setUp(self):
+        self.gs = load(GATE, "gs1219")
+
+    def test_kinds(self):
+        self.assertEqual(self.gs.classify(["tests/test_orders.py", "src/orders/test_notes.py"])["kind"], "test-only")
+        self.assertEqual(self.gs.classify(["README.md", "docs/guide/setup.md"])["kind"], "docs-only")
+        self.assertEqual(self.gs.classify([".gitignore", ".editorconfig"])["kind"], "chore-only")
+        mixed = self.gs.classify(["tests/test_x.py", "docs/x.md"])
+        self.assertTrue(mixed["implied"])
+        self.assertEqual(mixed["kind"], "test and docs only")
+        for code in (["src/orders/api.py"], ["tests/test_x.py", "src/x.py"], [".github/workflows/ci.yml"],
+                     ["azure-pipelines.yml"], ["docs/build.sh"]):
+            self.assertFalse(self.gs.classify(code)["implied"], code)
+        self.assertFalse(self.gs.classify([])["implied"])
+
+
+class BGateCheck(unittest.TestCase):
+    def test_merge_test_only_change_is_implied(self):
+        folder = gate_folder()
+        out = js(GATE, "check", "--root", str(folder), "--gate", "merge", "--task", "T69", "--pr", "12",
+                 "--path", "tests/test_orders.py")
+        self.assertEqual(out["result"], "implied")
+        self.assertEqual(out["line"], "Approval implied: test-only change (T69, PR 12)")
+        self.assertNotIn("card", out)
+
+    def test_code_change_gets_wait_or_skip_card(self):
+        folder = gate_folder()
+        out = js(GATE, "check", "--root", str(folder), "--gate", "merge", "--task", "T5", "--path", "src/orders/api.py")
+        self.assertEqual(out["result"], "ask")
+        card = out["card"]
+        self.assertIn("**Wait for the approval (Recommended)**", card)
+        self.assertIn("**Skip it, with a reason**", card)
+        self.assertLess(card.index("Wait for the approval"), card.index("Skip it"))
+
+    def test_empty_reviewers_with_a_constraint_is_said_plainly(self):
+        folder = gate_folder()
+        out = js(GATE, "check", "--root", str(folder), "--gate", "merge", "--task", "T5", "--reviewers", "-",
+                 "--path", "src/orders/api.py")
+        self.assertIn("no reviewers, and that is not a pass", out["empty_reviewers"])
+        self.assertIn("Sam Lee", out["empty_reviewers"])
+        self.assertEqual(out["result"], "ask")
+
+    def test_host_approval_by_the_named_person_passes(self):
+        folder = gate_folder()
+        out = js(GATE, "check", "--root", str(folder), "--gate", "merge", "--task", "T5", "--approved-by", "Sam Lee",
+                 "--path", "src/orders/api.py")
+        self.assertEqual(out["result"], "none")
+
+    def test_ready_gate_only_for_held_tasks(self):
+        folder = gate_folder()
+        self.assertEqual(js(GATE, "check", "--root", str(folder), "--gate", "ready", "--task", "T5",
+                            "--path", "src/x.py")["result"], "none")
+        self.assertEqual(js(GATE, "check", "--root", str(folder), "--gate", "ready", "--task", "T4",
+                            "--path", "src/x.py")["result"], "ask")
+
+
+class BGateRecord(unittest.TestCase):
+    def test_skip_needs_a_reason_and_a_name(self):
+        folder = gate_folder()
+        base = ["record", "--root", str(folder), "--gate", "ready", "--kind", "skipped", "--task", "T4", "--date", "2026-12-03"]
+        self.assertEqual(js(GATE, *base, "--reason", "", "--who", "person A", "--yes")["error"], "reason")
+        self.assertEqual(js(GATE, *base, "--reason", "<the typed reason>", "--who", "person A", "--yes")["error"], "reason")
+        self.assertEqual(js(GATE, *base, "--reason", "partner A ran it on staging", "--yes")["error"], "who")
+        self.assertEqual((folder / "spec.md").read_text(encoding="utf-8"), GATE_SPEC)
+
+    def test_skip_writes_trace_and_releases_the_hold(self):
+        folder = gate_folder()
+        an = load(APPROVAL, "an1219")
+        self.assertIn("T4", an.holds(GATE_SPEC, ["T4", "T5"]))
+        out = js(GATE, "record", "--root", str(folder), "--gate", "ready", "--kind", "skipped",
+                 "--reason", "partner A ran it on staging", "--task", "T4", "--who", "person A", "--date", "2026-12-03")
+        self.assertFalse(out["written"])
+        out = js(GATE, "record", "--root", str(folder), "--gate", "ready", "--kind", "skipped",
+                 "--reason", "partner A ran it on staging", "--task", "T4", "--who", "person A", "--date", "2026-12-03", "--yes")
+        self.assertTrue(out["written"])
+        self.assertEqual(out["merge_note"], "Approval skipped: partner A ran it on staging (T4)")
+        text = (folder / "spec.md").read_text(encoding="utf-8")
+        line = "- Trace: approval gate, ready — Approval skipped: partner A ran it on staging (T4), by person A, 2026-12-03."
+        self.assertIn(line, text)
+        self.assertNotIn("T4", an.holds(text, ["T4", "T5"]))
+        item = an.items(text, ["T4", "T5"])[0]
+        self.assertFalse(item["approved"])  # a skip is not an Approved line
+        self.assertIn("T4", item["released"])
+        self.assertIn("Holds: T4", text)  # the item stays
+
+    def test_merge_line_carries_every_gate_note(self):
+        folder = gate_folder()
+        js(GATE, "record", "--root", str(folder), "--gate", "ready", "--kind", "skipped", "--reason", "signed off in the call",
+           "--task", "T4", "--who", "person A", "--date", "2026-12-03", "--yes")
+        js(GATE, "record", "--root", str(folder), "--gate", "merge", "--kind", "implied", "--reason", "test-only change",
+           "--task", "T5", "--pr", "12", "--date", "2026-12-03", "--yes")
+        out = js(GATE, "merge-line", "--root", str(folder), "--task", "T4", "--task", "T5", "--pr", "12")
+        self.assertEqual(out["notes"], ["Approval skipped: signed off in the call (T4)",
+                                        "Approval implied: test-only change (T5, PR 12)"])
+
+    def test_trace_lines_match_the_marks(self):
+        import re
+        import yaml  # noqa: F401  (the marks file is YAML; skip cleanly without it)
+        marks = yaml.safe_load((DOCS / "reference/marks.yaml").read_text(encoding="utf-8"))
+        mark = next(m for m in marks["marks"] if m["id"] == "approval-gate-note")
+        gs = load(GATE, "gs1219b")
+        for line in (gs.trace_line("merge", "implied", "test-only change", "T69", None, "2026-12-03"),
+                     gs.trace_line("ready", "skipped", "partner A ran it", "T4, PR 12", "person A", "2026-12-03")):
+            self.assertRegex(line, mark["pattern"])
+            self.assertTrue(re.match(next(m for m in marks["marks"] if m["id"] == "trace")["pattern"], line))
+
+
+class BGateDocs(unittest.TestCase):
+    def test_one_reference_loaded_only_when_a_gate_triggers(self):
+        page = (DOCS / "reference/gate-skip.md").read_text(encoding="utf-8")
+        self.assertIn("Never skip silently", page)
+        self.assertIn("An empty reviewer list is never a pass", page)
+        for rel in ("crav1-merge-pr/references/pr-record-gate.md", "crav1-tasks-ready-to-build/references/approval-holds.md",
+                    "crav1-build-walk/references/live.md", "crav1-verify-build-against-spec/references/ui-checks.md"):
+            self.assertIn("gate-skip.md", read(rel), rel)
+        for skill in ("crav1-merge-pr", "crav1-tasks-ready-to-build", "crav1-build-walk", "crav1-verify-build-against-spec"):
+            self.assertNotIn("gate-skip.md", read(f"{skill}/SKILL.md"), skill)
+
+
 if __name__ == "__main__":
     unittest.main()

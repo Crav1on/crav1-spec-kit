@@ -169,7 +169,9 @@ def code_areas(paths: list[str]) -> list[dict]:
     """One area per folder the work touched; a top-level file is its own area."""
     areas: dict[str, list[str]] = {}
     for raw in paths:
-        path = raw.replace("\\", "/").strip().lstrip("./")
+        path = raw.replace("\\", "/").strip()
+        while path.startswith("./"):
+            path = path[2:]
         if not path or path.startswith(NOT_CODE) or path.endswith(".md") and path.startswith("docs/"):
             continue
         folder = path.rsplit("/", 1)[0] + "/" if "/" in path else path

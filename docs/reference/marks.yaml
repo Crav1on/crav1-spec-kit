@@ -303,11 +303,26 @@ marks:
     pattern: '^(- )?Trace: .+ [—-] .+$'
     examples:
       - "- Trace: docs/sources/2026-10-07-retry-call/ — This pass marked new: the 3-attempt limit. Already there: the backoff. Inferred: none written."
-    meaning: "One line per pass on what it added. Since 1.219.0 the spec-lines card after a commit or a merge adds one on its yes, and an approval gate records an implied approval or a skip with its reason (see Approval gate)."
+    meaning: "One line per pass on what it added. Since 1.219.0 the spec-lines card after a commit or a merge adds one on its yes, and an approval gate records an implied approval or a skip with its reason (see Approval gate note)."
     written_by: [crav1-add-to-spec, crav1-bundle-to-specs, crav1-existing-to-specs, crav1-finalize-commit, crav1-merge-pr]
     read_by: []
     mention: 'Trace'
     since: 1.30.0
+
+  - id: approval-gate-note
+    name: "Approval gate note"
+    group: spec
+    files: ["docs/specs/<slug>/spec.md (under ## Trace)"]
+    format: "- Trace: approval gate, <merge | verify | ready | walk> — Approval <implied | skipped>: <reason> (T<n>[, PR <n>])[, by <who>], <YYYY-MM-DD>."
+    pattern: '^- Trace: approval gate, (merge|verify|ready|walk) — Approval (implied|skipped): [^()|]+ \((T\d+|PR \d+)(, (T\d+|PR \d+))*\)(, by [^,]+)?, \d{4}-\d{2}-\d{2}\.$'
+    examples:
+      - "- Trace: approval gate, merge — Approval implied: test-only change (T69), 2026-12-03."
+      - "- Trace: approval gate, ready — Approval skipped: partner A signed off in the call (T12), by person A, 2026-12-03."
+    meaning: "An approval gate that did not wait: an implied approval for a test-only, docs-only or chore-only change, or a skip with the user's typed reason. Never a silent skip. It releases the hold on the tasks it names; the Approval needed item stays. /crav1-merge-pr carries the note to the `Ready: merged` line. Written by `scripts/gate_skip.py record` in crav1-record-approval, as crav1-docs/reference/gate-skip.md says."
+    written_by: [crav1-merge-pr, crav1-tasks-ready-to-build, crav1-build-walk, crav1-verify-build-against-spec]
+    read_by: [crav1-record-approval, crav1-merge-pr, crav1-tasks-ready-to-build]
+    mention: 'gate-skip\.md|gate_skip\.py'
+    since: 1.219.0
 
   - id: seen-in
     name: "Seen in"
@@ -1098,7 +1113,7 @@ marks:
     pattern: '^- Ready: (yes|no|merged) \| .+ \| \d{4}-\d{2}-\d{2} by [a-z-]+$'
     examples:
       - "- Ready: no | 1 needs Robin K.; after PR 40 (not merged) | 2026-10-27 by pr-status"
-    meaning: "Whether the pull request is ready to merge as far as its points go. merge-pr stops on no unless the turn says anyway."
+    meaning: "Whether the pull request is ready to merge as far as its points go. merge-pr stops on no unless the turn says anyway. Since 1.219.0 a merged line carries the approval gate notes after the merge short sha, for example `88c478c; Approval implied: test-only change (T69)`."
     written_by: [crav1-pr-status, crav1-merge-pr]
     read_by: [crav1-merge-pr, crav1-pr-status]
     mention: 'Ready:'

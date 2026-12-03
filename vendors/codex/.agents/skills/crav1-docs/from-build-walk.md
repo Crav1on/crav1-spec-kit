@@ -131,5 +131,6 @@ The merge card names a deploy or pipeline side effect only when `pipeline_trigge
 ## 1.219.0 changes
 
 - The commit step and the merge step hand off to add-to-spec in the same run: one card, **Add these N lines to the spec?**, and the kit writes the lines on yes. Nothing is asked when there are none. See [Write at the source](reference/write-at-source.md).
+- A stop for an approval is an [approval gate](reference/gate-skip.md): implied for a test-only, docs-only or chore-only change, otherwise **Wait for the approval** or **Skip it, with a reason**, recorded in the spec Trace and on the merge line.
 
 human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.218.0/docs/from-build-walk.md

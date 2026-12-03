@@ -12,6 +12,7 @@ limits: a required red host check stops it, and so does a PR record whose `Ready
 flow:
 - after the merge, one card **Add these N lines to the spec?** (`scripts/spec_lines.py` in `crav1-add-to-spec` collects In the code, Synced at, Match and Trace lines; the kit writes them on yes) and one card for review threads with no Point yet.
 - Nothing is asked when a count is 0.
+- Before the merge, the approval gate (`crav1-docs/reference/gate-skip.md`): a spec Constraint that names an approver is implied for a test-only, docs-only or chore-only change, or waits, or is skipped with a typed reason; an empty reviewer list is not a pass; the note goes on the `Ready: merged` line and in the spec Trace.
 - the merge deletes the source branch: `gh pr merge --merge --delete-branch`, or `--delete-source-branch true` on the Azure DevOps complete call.
 - `scripts/pr_common.py branch-check` keeps it when another open pull request uses it as its base, a base branch, `keep-branch`, or an unread list.
 - The ending has one `Branch:` line: deleted, or kept and why.

@@ -208,6 +208,44 @@ def _text_tasks(text: str, known: list[str] | None) -> list[str]:
     return found
 
 
+# 1.219.0: a gate the user skipped with a reason, or an implied approval for a
+# test-only, docs-only or chore-only change, is one Trace line. gate_skip.py
+# writes it; it releases the hold on the tasks it names. Never a silent skip.
+GATE_NOTE = re.compile(
+    r"^-?\s*Trace: approval gate, (?P<gate>[a-z-]+) [—-] Approval (?P<kind>implied|skipped): "
+    r"(?P<reason>.+?) \((?P<refs>(?:T\d+|PR \d+)(?:, (?:T\d+|PR \d+))*)\)(?P<tail>.*)$"
+)
+
+
+def gate_notes(spec_text: str) -> list[dict]:
+    """Implied approvals and skips recorded under `## Trace`, in file order."""
+    out = []
+    for line in _section(spec_text, "## Trace"):
+        m = GATE_NOTE.match(line.strip())
+        if not m:
+            continue
+        refs = [part.strip() for part in m.group("refs").split(",")]
+        out.append({
+            "gate": m.group("gate"),
+            "kind": m.group("kind"),
+            "reason": m.group("reason").strip(),
+            "tasks": [ref for ref in refs if ref.startswith("T")],
+            "prs": [ref for ref in refs if ref.startswith("PR ")],
+            "note": f"Approval {m.group('kind')}: {m.group('reason').strip()} ({m.group('refs')})",
+            "line": line.strip(),
+        })
+    return out
+
+
+def released_tasks(spec_text: str) -> dict:
+    """T# -> the gate note that released it."""
+    found = {}
+    for note in gate_notes(spec_text):
+        for tid in note["tasks"]:
+            found.setdefault(tid, note)
+    return found
+
+
 def items(spec_text: str, task_ids: list[str] | None = None) -> list[dict]:
     """Approval needed items, in document order.
 
@@ -227,6 +265,7 @@ def items(spec_text: str, task_ids: list[str] | None = None) -> list[dict]:
             continue
         if current is not None and line.startswith("  - "):
             current["marks"].append(line[4:].strip())
+    released = released_tasks(spec_text)
     out = []
     for row in rows:
         person = None
@@ -269,6 +308,7 @@ def items(spec_text: str, task_ids: list[str] | None = None) -> list[dict]:
         if match is None and not who and len(approved) == 1:
             match = approved[0]
             who = match["who"]
+        open_tasks = [tid for tid in tasks if tid not in released]
         out.append({
             "text": row["text"],
             "who": who,
@@ -279,7 +319,9 @@ def items(spec_text: str, task_ids: list[str] | None = None) -> list[dict]:
             "approved_line": match["line"] if match else None,
             "asked": asked,
             "pending": pending,
-            "holding": match is None and bool(tasks),
+            "holding": match is None and bool(open_tasks),
+            "open_tasks": open_tasks,
+            "released": {tid: released[tid]["note"] for tid in tasks if tid in released},
             "cleared": cleared,
             "marks_all": list(row["marks"]),
         })
@@ -292,7 +334,7 @@ def holds(spec_text: str, task_ids: list[str] | None = None) -> dict:
     for item in items(spec_text, task_ids):
         if not item["holding"]:
             continue
-        for tid in item["tasks"]:
+        for tid in item["open_tasks"]:
             found.setdefault(tid, item)
     return found
 

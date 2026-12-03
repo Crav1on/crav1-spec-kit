@@ -230,3 +230,7 @@ Since 1.212.0 a pushed task is never offered, and a dependency pushed and verifi
 ## 1.218.0 changes
 
 Behind origin with commits that touch only other slices, the check pulls them and says one line of what came in. When it does stop for a pull, it prints no counts row of zeros; it says why nothing was counted. A build-map rewrite that changed only generated text is put back, so there is nothing to commit. A gap the check turns up goes through the [gap and fix path](reference/gap-path.md).
+
+## 1.219.0 changes
+
+A task held by an approval, when it is the one you asked to build, goes through the [approval gate](reference/gate-skip.md): implied for a test-only, docs-only or chore-only change, otherwise **Wait for the approval** or **Skip it, with a reason**. A recorded skip releases the hold, and the check no longer lists that task as waiting.

@@ -266,4 +266,8 @@ Where a word is a folder or a file, [Data layout](data-layout.md) has the detail
 
 **Checks line.** `Checks: <test command>; in: <folder>; setup: <notes>` in `plan.md`. The build walk runs it after merging the base into a branch, before the push; verify runs it first.
 
+**Write at the source.** The spec gets its lines where the work happens: after a commit and after a merge, one card **Add these N lines to the spec?** offers the In the code, Synced at, Match and Trace lines a script collected, and the kit writes them on yes. Nothing is asked when there are none. See [write-at-source.md](../reference/write-at-source.md).
+
+**Approval gate, implied approval.** Any place the kit stops your work for someone's yes: the merge, verify, the ready check and the build walk. A test-only, docs-only or chore-only change is an implied approval. Any other change gets one card: **Wait for the approval** or **Skip it, with a reason**. The reason is recorded in the spec Trace and on the merge line; there is never a silent skip. See [gate-skip.md](../reference/gate-skip.md).
+
 human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.218.0/docs/concepts/glossary.md
