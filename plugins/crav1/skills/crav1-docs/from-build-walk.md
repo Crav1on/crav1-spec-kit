@@ -128,4 +128,8 @@ The merge card names a deploy or pipeline side effect only when `pipeline_trigge
 - A gap found mid-walk goes through the [gap and fix path](reference/gap-path.md): is it real, then **Add as work?**; on yes the kit writes the task rows.
 - A `(live yes: …)` note no longer reopens the plan, and commits mention the work item from the task's Feature, asking at most once a run.
 
+## 1.219.0 changes
+
+- The commit step and the merge step hand off to add-to-spec in the same run: one card, **Add these N lines to the spec?**, and the kit writes the lines on yes. Nothing is asked when there are none. See [Write at the source](reference/write-at-source.md).
+
 human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.218.0/docs/from-build-walk.md

@@ -8,6 +8,8 @@
 
 Merge one named pull request with a merge commit.
 
+1.219.0: after the merge, one card **Add these N lines to the spec?** (`scripts/spec_lines.py` in `crav1-add-to-spec` collects In the code, Synced at, Match and Trace lines; the kit writes them on yes) and one card for review threads with no Point yet. Nothing is asked when a count is 0.
+
 1.217.0: the merge deletes the source branch: `gh pr merge --merge --delete-branch`, or `--delete-source-branch true` on the Azure DevOps complete call. `scripts/pr_common.py branch-check` keeps it when another open pull request uses it as its base, a base branch, `keep-branch`, or an unread list. The ending has one `Branch:` line: deleted, or kept and why.
 
 1.208.0: advice to merge the base in settles pristine kit copies with `kit_merge.py settle` and commits that merge with `kit_merge.py commit` (`git commit --no-edit --cleanup=strip`), as [`/crav1-finalize-commit`](crav1-finalize-commit.md) `references/pull.md` says.
@@ -62,7 +64,7 @@ Reads one named pull request, the open pull requests whose base is its source br
 
 In short: A merge commit on the host, the deletion of its source branch unless another open pull request uses it as its base, a fast-forward of the local default branch when the tree is clean, and the PR note with its PR record in the specs repo.
 
-Writes a merge commit on the host and deletes the source branch with it, unless another open pull request uses that branch as its base, and fast-forwards local default when the tree is clean after a confirmed two-parent merge. Then writes or reuses the PR note in the specs repo's `docs/notes/YYYY-MM/`, with its PR record's `State` and `Ready` lines set to merged (not committed).
+Writes a merge commit on the host and deletes the source branch with it, unless another open pull request uses that branch as its base, and fast-forwards local default when the tree is clean after a confirmed two-parent merge. Then writes or reuses the PR note in the specs repo's `docs/notes/YYYY-MM/`, with its PR record's `State` and `Ready` lines set to merged (not committed). On a card's yes, the spec lines the merge earned and an open Point per new review thread (not committed).
 
 ## Does not
 

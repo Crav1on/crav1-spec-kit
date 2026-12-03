@@ -10,6 +10,7 @@ writes: Writes one pull request after an explicit yes to push, or on an existing
 leaves alone: Leaves new commits and the merge alone.
 limits: names `$crav1-review-pr` and `$crav1-merge-pr` and does not run them.
 flow:
+- after the pull request opens, the head's Match `Branch: <head> (PR <n>)` line is added for any work branch of the slice, `fix/...` included, not only `feat/` and `spec/` (`scripts/pr_common.py match-line`).
 - a kit-copy conflict while merging the base in is `kit_merge.py settle` from `$crav1-finalize-commit`, and that merge commit is `kit_merge.py commit` (`git commit --no-edit --cleanup=strip`).
 - an existing pull request named by bare number is resolved from the kit's records first (`pr_common.py resolve`), and only the resolved host's CLI is named.
 - The ending stays Run next, never a `Next:` line.

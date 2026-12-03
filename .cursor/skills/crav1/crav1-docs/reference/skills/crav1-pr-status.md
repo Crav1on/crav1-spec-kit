@@ -10,6 +10,8 @@ writes: Writes the PR note's `## PR record` (a Point per point, Order, your Read
 leaves alone: Leaves code, specs, plans, tasks and work items alone. Never posts a reply, votes, approves, merges, or changes a thread without its own yes. Leaves a `Read: sweep` line alone.
 limits: Signed out, the one prompt is the signed-out question and the offers are listed as text for the next run. Headless and bot runs ask nothing and list the offers as text.
 flow:
+- a review thread with no Point yet gets one card in the closing prompt, **Add these N review threads to the PR record?**, and `to spec` Points get **Add these N points to the spec?** On yes the kit writes them in the same run (`scripts/spec_lines.py` in `crav1-add-to-spec`), and each Point taken into the spec is tagged `in spec <slug> <date>`.
+- `to decision` Points still go through `/crav1-add-to-spec pr<n> candidates`.
 - when threads wait on the author, or the reviewer promised code in a thread, the first Run next names `/crav1-review-pr fix` and does not run it.
 - `crav1-review-pr` `scripts/fix_review.py suggest` prints the line.
 - a bare number is resolved from the kit's records before this checkout's remote (`pr_common.py resolve`), and only the resolved host's CLI is named.

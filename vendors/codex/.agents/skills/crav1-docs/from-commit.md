@@ -137,4 +137,10 @@ the pull request body has a `### Risks / before merge` part, from plan.md's Risk
 - After a merge, `$crav1-merge-pr` checks that the pipeline started a run for the merge commit. A run that has not started yet is not a failed check. Before an approval card it says plainly when you are not on the stage's approver list.
 - The pull request body lists only risks that touch its tasks, and the rest as one counted line.
 
+## 1.219.0 changes
+
+- After a commit on a work branch of one slice, one card: **Add these N lines to the spec?** (**Yes, write them**, **Change something**, **Not now**). `scripts/spec_lines.py` in `crav1-add-to-spec` collects the lines from what the commit touched: In the code paths the spec does not name yet, the `Synced at` stamp, the Match `Branch:` line and one Trace line. The kit only words them, and writes them on yes. With nothing new, nothing is asked. See [Write at the source](reference/write-at-source.md).
+- `$crav1-open-pr` adds the Match `Branch: <head> (PR <n>)` line for any work branch, `fix/...` included, not only `feat/` and `spec/`, with `scripts/pr_common.py match-line`.
+- After a merge, `$crav1-merge-pr` offers the same spec-lines card, and one card for review threads that have no Point in the PR record yet.
+
 human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.218.0/docs/from-commit.md
