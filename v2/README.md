@@ -1,10 +1,10 @@
 # CRAV1 kit 2.0 (alpha)
 
-This folder is the kit 2.0 skeleton on `main`, next to 1.x. 2.0.0-alpha.6 is released. 2.0.0-alpha.7 is not. The 1.x doc check skips this folder so a 2.0 file is not treated as a 1.x workflow copy. A repo turns it on with `flags-on kit2`.
+This folder is the kit 2.0 skeleton on `main`, next to 1.x. 2.0.0-alpha.6 is released. 2.0.0-alpha.7 and 2.0.0-alpha.8 are not. The 1.x doc check skips this folder so a 2.0 file is not treated as a 1.x workflow copy. A repo turns it on with `flags-on kit2`.
 
 The engine is Python 3.10 or newer, standard library only. It appends `.crav1-2/events.jsonl`, folds that log into state, and rebuilds `sot/index.md`, `sot/facts.md`, `sot/decisions.md`, and `sot/assumptions.md`. A note page (`sot/<YYYY-MM-DD-slug>/note.md`) is rendered with passage anchors when the log carries the passage text. The engine does not commit.
 
-Phase 1 is complete in this alpha: add-to-sot, show-sot, and link-to-spec. Phase 2, released as 2.0.0-alpha.6, adds readable references, scenarios, and todos. Phase 3 adds a read-only ready check that owns a slice's state. This 2.0.0-alpha.7 build is not released.
+Phase 1 is complete in this alpha: add-to-sot, show-sot, and link-to-spec. Phase 2, released as 2.0.0-alpha.6, adds readable references, scenarios, and todos. Phase 3 adds a read-only ready check that owns a slice's state. Phase 4, part 1, adds granular parts and the read-only tighten-and-plan flow. This 2.0.0-alpha.8 build is not released.
 
 ## Readable references
 
@@ -82,6 +82,12 @@ The engine reads `docs/specs/<slug>/` as 1.x writes it (`spec.md`, `plan.md`, `t
 
 A broken `walk-progress.md` is refused, as 1.x refuses it. A broken event log is listed as a problem, and the result still comes from the 1.x files. Scenarios without a test come from the phase-2 parser: each scenario in `spec.md` whose test is empty. This build does not look for a covering test, so every parsed scenario is listed. What 2.0 does not check, and why, is in `docs/ready-check-parity.md`.
 
+## Parts and flows
+
+A step is split into small parts. Each part declares what it reads and writes, in a flow file. The first flow, `tighten-and-plan`, has six parts, from tightening the goals to cutting the tasks. The rerun plan comes from those declarations and from content fingerprints, not from file times: after one section changes, only the parts that read it rerun, plus the parts that read what those parts write. A finding names one part, and only that part and its dependents rerun. Part events (`part.started`, `part.finished`, `part.reopened`) record the walk by part. This alpha is read-only: it does not write `spec.md`, `plan.md`, or `tasks.md`.
+
+`/crav1-2-flow-plan <slug>` prints the rerun plan. Engine words: `flow show <name>`, `flow check <name|path>`, `flow plan <name> <slug>` with `finding <part> <what>` or `changed <input> ...`, and `parts <slug>`. They print text and write nothing. `part-finish` and `part-reopen` each append one event, for the later phase 4 parts. The format, the planner rules, and the event kinds are in [docs/flows.md](docs/flows.md).
+
 ## Merges
 
 Kit 2.0 merges never use squash. `/crav1-finalize-commit`, the build walk, and `/crav1-merge-pr` use a merge commit.
@@ -125,7 +131,7 @@ python v2/install.py --home /tmp/crav1-2-home uninstall
 
 `dry-run` prints the card and the proposed item and writes nothing. Drop `dry-run` to open the card, then send the card word (`add-pointer`, `skip`, and the rest) with `{}` on stdin. `add-to-sot this-session` records answers without closing questions. `link-to-spec` then offers `close-all`, `pick-some`, or `skip`.
 
-`append` reads one JSON object, or one object per line, from stdin. `rebuild-views` rewrites the generated pages. `lint` checks ids, pointers, a single origin kind, MUST on an assumption item, and every spec's scenarios. `check-lines before after` reports whether a shared spec's 1.x lines changed. `ready-check <slug>` is the read-only phase 3 check. `spec-template` prints the 2.0 spec template. `scenarios <slug>` and `todo <word>` back the two phase 2 skills.
+`append` reads one JSON object, or one object per line, from stdin. `rebuild-views` rewrites the generated pages. `lint` checks ids, pointers, a single origin kind, MUST on an assumption item, and every spec's scenarios. `check-lines before after` reports whether a shared spec's 1.x lines changed. `ready-check <slug>` is the read-only phase 3 check. `spec-template` prints the 2.0 spec template. `scenarios <slug>` and `todo <word>` back the two phase 2 skills. `flow` and `parts` back `/crav1-2-flow-plan`.
 
 User-level files:
 

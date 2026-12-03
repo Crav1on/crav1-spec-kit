@@ -29,6 +29,7 @@ def empty_state() -> dict:
         "runs": {},
         "answers": [],
         "reads": {},
+        "parts": {},
         "dropped_duplicate_ids": [],
         "disambiguated": [],
     }
@@ -251,6 +252,52 @@ def _apply(state: dict, event: dict) -> None:
         return
     if kind == "run.ended":
         _set_run(state, event, "ended")
+        return
+    if kind in {"part.started", "part.finished", "part.reopened"}:
+        _apply_part(state, event)
+
+
+def part_key(flow: str, spec: str, part: str) -> str:
+    return f"{flow}|{spec}|{part}"
+
+
+def _apply_part(state: dict, event: dict) -> None:
+    """A part's state comes from its events, in (time, id) order. The newest event wins.
+
+    ``finished`` keeps the fingerprints of that finish. ``reopened`` keeps the
+    last finish's fingerprints, so a plan can still say what changed since.
+    """
+    data = event["data"]
+    key = part_key(data["flow"], data["spec"], data["part"])
+    rec = state["parts"].setdefault(key, {
+        "flow": data["flow"],
+        "spec": data["spec"],
+        "part": data["part"],
+        "state": "",
+        "at": event["at"],
+        "finished_at": None,
+        "inputs": {},
+        "outputs": {},
+        "reopened": None,
+        "events": 0,
+    })
+    rec["events"] += 1
+    rec["at"] = event["at"]
+    if event["type"] == "part.started":
+        rec["state"] = "started"
+        return
+    if event["type"] == "part.finished":
+        rec["state"] = "finished"
+        rec["finished_at"] = event["at"]
+        rec["inputs"] = dict(data["inputs"])
+        rec["outputs"] = dict(data["outputs"])
+        rec["reopened"] = None
+        return
+    rec["state"] = "reopened"
+    reopened = {"reason": data["reason"], "at": event["at"]}
+    if data.get("finding"):
+        reopened["finding"] = dict(data["finding"])
+    rec["reopened"] = reopened
 
 
 def _set_run(state: dict, event: dict, status: str) -> None:

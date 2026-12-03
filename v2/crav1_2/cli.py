@@ -6,7 +6,9 @@ import json
 import sys
 from pathlib import Path
 
+from crav1_2 import flows, parts
 from crav1_2.add_to_sot import add_to_sot, parse_invocation
+from crav1_2.ending import _check as check_ending
 from crav1_2.link_to_spec import link_to_spec
 from crav1_2.ready_check import evaluate
 from crav1_2.ready_compare import compare
@@ -38,8 +40,14 @@ WORDS = (
     "spec-template",
     "todo",
     "ready-check",
+    "flow",
+    "parts",
+    "part-finish",
+    "part-reopen",
 )
 READY_WORDS = ("compare-1x", "user")
+FLOW_WORDS = ("show", "check", "plan")
+TEXT_COMMANDS = ("flow", "parts", "part-finish", "part-reopen")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -124,7 +132,9 @@ def _main(argv: list[str]) -> int:
         return 0
     if command == "ready-check":
         return _ready_check(args, repo, plain)
-    status = {"session-open": "open", "session-park": "parked", "session-end": "ended"}[command]
+    if command in TEXT_COMMANDS:
+        return _flow_commands(command, args, repo)
+    status ={"session-open": "open", "session-park": "parked", "session-end": "ended"}[command]
     if len(args) != 1:
         raise EngineError(f"Refused: {command} takes a session id.")
     _emit(record_session(repo, args[0], status), plain=plain)
@@ -150,6 +160,85 @@ def _ready_check(args: list[str], repo: Path, plain: bool) -> int:
     else:
         _emit(evaluate(repo, words[0], user), plain=plain)
     return 0
+
+
+def _flow_commands(command: str, args: list[str], repo: Path) -> int:
+    """flow show|check|plan, parts, part-finish, part-reopen. They print text; `plain` changes nothing."""
+    if command == "parts":
+        if len(args) != 1:
+            raise EngineError("Refused: parts takes one slug, as in `parts <slug>`.")
+        sys.stdout.write(parts.parts_view(repo, args[0])["text"])
+        return 0
+    if command == "part-finish":
+        if len(args) != 3:
+            raise EngineError("Refused: part-finish takes the flow, the slug, and the part, as in "
+                              "`part-finish tighten-and-plan <slug> tighten-constraints`.")
+        sys.stdout.write(parts.part_finish(repo, args[0], args[1], args[2])["text"])
+        return 0
+    if command == "part-reopen":
+        if len(args) < 3:
+            raise EngineError("Refused: part-reopen takes the flow, the slug, the part, and what the finding "
+                              "touched or `because <reason>`.")
+        sys.stdout.write(parts.part_reopen(repo, args[0], args[1], args[2:])["text"])
+        return 0
+    if not args or args[0] not in FLOW_WORDS:
+        raise EngineError("Refused: flow takes show, check, or plan. Words: " + ", ".join(FLOW_WORDS) + ".")
+    word, rest = args[0], args[1:]
+    if word == "show":
+        if len(rest) != 1:
+            raise EngineError("Refused: flow show takes one flow name. Flows: " + ", ".join(flows.flow_names()) + ".")
+        flow = flows.load_clean(rest[0], repo)
+        text = flows.show_text(flow) + "\n" + _flow_show_ending()
+        sys.stdout.write(text)
+        return 0
+    if word == "check":
+        if len(rest) != 1:
+            raise EngineError("Refused: flow check takes one flow name or one flow file path.")
+        flow, problems = flows.load(rest[0], repo)
+        text = flows.check_report(rest[0], flow, problems) + "\n" + _flow_check_ending(rest[0], problems)
+        sys.stdout.write(text)
+        return 1 if problems else 0
+    if len(rest) < 2:
+        raise EngineError("Refused: flow plan takes the flow and the slug, then optional "
+                          "`finding <part> <what>` or `changed <input> ...`.")
+    finding, changed = _plan_words(rest[2:])
+    sys.stdout.write(parts.plan(repo, rest[0], rest[1], finding, changed)["text"])
+    return 0
+
+
+def _plan_words(words: list[str]) -> tuple[list[str] | None, list[str] | None]:
+    finding = None
+    changed = None
+    current = None
+    for word in words:
+        if word in ("finding", "changed"):
+            if (word == "finding" and finding is not None) or (word == "changed" and changed is not None):
+                raise EngineError(f"Refused: say {word} once.")
+            current = word
+            if word == "finding":
+                finding = []
+            else:
+                changed = []
+            continue
+        if current is None:
+            raise EngineError("Refused: after the slug, say `finding <part> <what>` or `changed <input> ...`.")
+        (finding if current == "finding" else changed).append(word)
+    return finding, changed
+
+
+def _flow_show_ending() -> str:
+    text = "Run next:\nSee what would rerun on one slice:\n`/crav1-2-flow-plan <slug>`\n"
+    check_ending(text)
+    return text
+
+
+def _flow_check_ending(name: str, problems: list[str]) -> str:
+    if problems:
+        text = f"Run next:\nFix the flow file, then check it again:\n`/crav1-2-flow-plan check {name}`\n"
+    else:
+        text = "Run next: nothing needed; the flow has no problems.\n"
+    check_ending(text)
+    return text
 
 
 def _check_lines(args: list[str], plain: bool = False) -> int:
@@ -306,6 +395,10 @@ def _usage() -> None:
         "add-to-sot and link-to-spec read one JSON object from stdin. show-sot writes nothing.\n"
         "scenarios and todo read an optional JSON object from stdin. spec-template prints the 2.0 spec template.\n"
         "ready-check <slug> is read-only. compare-1x and user <name> are its optional words.\n"
+        "flow show <name>, flow check <name|path>, flow plan <name> <slug> [finding <part> <what>] "
+        "[changed <input> ...], and parts <slug> are read-only and print text.\n"
+        "part-finish <flow> <slug> <part> and part-reopen <flow> <slug> <part> <what> [because <reason>] "
+        "append one event.\n"
         "plain prints text. verbose on add-to-sot keeps the note and the events. Do not pipe the output.",
         file=sys.stderr,
     )

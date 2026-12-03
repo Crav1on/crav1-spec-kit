@@ -1,5 +1,48 @@
 # Changelog
 
+## 2.0.0-alpha.8 (unreleased)
+
+Phase 4, part 1: granular parts and the tighten-and-plan flow. Not released. No tag.
+
+**Granular steps**
+
+- A step is split into small parts. Each part has an id, a plain name, what it reads, and what it writes. Reads and writes are declared data in the flow file.
+- An input is a spec section by heading (`spec:Constraints`), a spec line or scenario by id (`spec-id:AC1`), a plan section, all task rows or one row, the open questions, the SoT notes, or the decisions.
+- The first parts are the ones that caused loops, not finer: tighten the goals and scope, tighten the acceptance checks, tighten the constraints, settle the open questions, plan the approach and risks, and cut the tasks.
+- A finding names the part and what it touched. The user does not pick the part by hand. A rerun of one part uses the same planner as a full run.
+
+**Reopen only what a change touches**
+
+- The rerun plan comes from the declared reads and writes. A part reruns when the finding names it, when it has not finished, when it was reopened, when something it reads changed since it last finished, or when an earlier rerun part writes something it reads. Every other part is skipped, with its reason.
+- Inputs are fingerprinted by content, never by file time. Touching a file, changing a section no part reads, and switching CRLF and LF rerun nothing.
+- One changed section reruns only its readers and what follows from their writes. Changing the constraints reruns three parts, not six.
+
+**Walk record by part**
+
+- New event kinds `part.started`, `part.finished` (with the fingerprints of what the part read and wrote), and `part.reopened` (with the reason and the finding). They are added to events schema 1. Old logs load as before, and the generated `sot/` pages do not change.
+- A part's state comes from its events only. Two logs merged in any order fold to the same states.
+- Every printed line names a part or an input plain name first, code in parentheses: `Tighten the constraints (tighten-constraints)`, `Constraints (spec:constraints)`.
+
+**Flows as executable YAML (D7)**
+
+- The flow file format, a loader, and a checker. The checker lists bad YAML with its line, an empty flow, an unknown input kind, a write no file owns, an unknown part in `after`, two writers with no order, and a cycle.
+- `crav1_2/flows/tighten-and-plan.yaml` is the first flow. The installer copies it with the engine.
+- The flow file is parsed by `crav1_2/flow_yaml.py`, a small YAML subset reader in the standard library. The engine had no YAML reader and adds no dependency. Anchors, tags, block text, and flow mappings are refused.
+- Engine words: `flow show <name>`, `flow check <name|path>`, `flow plan <name> <slug>` with `finding <part> <what>` or `changed <input> ...`, and `parts <slug>`. They print text and end with one `Run next:` block.
+- New skill `/crav1-2-flow-plan`, read-only, installed for Cursor and Claude Code. Codex stays skipped. The skill body picks a branch from the first word and loads only that branch's reference.
+- `docs/flows.md` is an index with one page each for the format, the planner, and the events.
+
+**Read-only**
+
+- Everything above is read-only, except `part-finish` and `part-reopen`. Each appends one event and refuses an unknown flow, slice, or part. They exist for the later parts. No skill runs them yet, and nothing writes `part.started` yet.
+- The engine does not write `spec.md`, `plan.md`, or `tasks.md`.
+
+**Left for parts 2 to 4**
+
+- The smoother question walks and less ceremony (part 2).
+- The what-have-I-missed gates (part 3).
+- Partial ready, in a later part. Nothing in this part stubs it.
+
 ## 2.0.0-alpha.7 (unreleased)
 
 Phase 3: the engine owns slice state with a read-only ready check. Not released. No tag. This version follows the released 2.0.0-alpha.6 and keeps the alpha.7 number on purpose.

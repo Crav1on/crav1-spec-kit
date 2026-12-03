@@ -43,7 +43,7 @@ class Install(unittest.TestCase):
         plugin = self.home / ".cursor" / "plugins" / "local" / "crav1-2" / ".cursor-plugin" / "plugin.json"
         manifest = json.loads(plugin.read_text(encoding="utf-8"))
         self.assertEqual(manifest["name"], "crav1-2")
-        self.assertEqual(manifest["version"], "2.0.0-alpha.7")
+        self.assertEqual(manifest["version"], "2.0.0-alpha.8")
         skill = self.home / ".claude" / "skills" / "crav1-2-help" / "SKILL.md"
         self.assertIn("alpha", skill.read_text(encoding="utf-8").lower())
         self.assertFalse((self.home / ".claude" / "CLAUDE.md").exists())
@@ -62,6 +62,7 @@ class Install(unittest.TestCase):
             "crav1-2-scenarios",
             "crav1-2-todo",
             "crav1-2-ready-check",
+            "crav1-2-flow-plan",
         ):
             claude_skill = self.home / ".claude" / "skills" / name / "SKILL.md"
             cursor_skill = self.home / ".cursor" / "plugins" / "local" / "crav1-2" / "skills" / name / "SKILL.md"
@@ -73,7 +74,7 @@ class Install(unittest.TestCase):
             capture_output=True,
             env={**__import__("os").environ, "PYTHONPATH": str(engine)},
         )
-        self.assertEqual(probe.stdout.strip(), "2.0.0-alpha.7", probe.stderr)
+        self.assertEqual(probe.stdout.strip(), "2.0.0-alpha.8", probe.stderr)
         report = json.loads(run(self.home, "status").stdout)
         self.assertTrue(report["installed"])
         self.assertEqual(report["changed"], [])
@@ -133,6 +134,38 @@ class Install(unittest.TestCase):
         self.assertEqual((self.home / ".crav1-2" / "events.jsonl").read_text(encoding="utf-8"), "home events\n")
         self.assertEqual((project / "sot" / "index.md").read_bytes(), before["sot/index.md"])
         self.assertEqual((project / ".crav1-2" / "events.jsonl").read_bytes(), before[".crav1-2/events.jsonl"])
+
+    def test_the_flow_file_and_the_flow_plan_skill_are_listed_and_removed_safely(self):
+        dry = json.loads(run(self.home, "install", "dry-run").stdout)
+        flow = ".crav1-2/engine/crav1_2/flows/tighten-and-plan.yaml"
+        skill_files = ["SKILL.md", "references/plan.md", "references/show.md", "references/check.md",
+                       "references/parts.md"]
+        self.assertIn(flow, dry["files"])
+        for rel in skill_files:
+            self.assertIn(f".claude/skills/crav1-2-flow-plan/{rel}", dry["files"])
+            self.assertIn(f".cursor/plugins/local/crav1-2/skills/crav1-2-flow-plan/{rel}", dry["files"])
+        self.assertFalse(any("__pycache__" in rel for rel in dry["files"]))
+        self.assertEqual(run(self.home, "install").returncode, 0)
+        installed = self.home / flow
+        self.assertEqual(installed.read_bytes(), (V2 / "crav1_2" / "flows" / "tighten-and-plan.yaml").read_bytes())
+        engine = self.home / ".crav1-2" / "engine"
+        checked = subprocess.run(
+            [sys.executable, "-X", "utf8", "-m", "crav1_2", "flow", "check", "tighten-and-plan"],
+            text=True, capture_output=True, cwd=self.home,
+            env={**__import__("os").environ, "PYTHONPATH": str(engine)},
+        )
+        self.assertEqual(checked.returncode, 0, checked.stderr)
+        self.assertIn("no problems", checked.stdout)
+        installed.write_text(installed.read_text(encoding="utf-8") + "# local edit\n", encoding="utf-8")
+        stray = self.home / ".claude" / "skills" / "crav1-2-flow-plan" / "notes.md"
+        stray.write_text("not listed\n", encoding="utf-8")
+        removed = json.loads(run(self.home, "uninstall").stdout)
+        self.assertIn({"path": flow, "reason": "hash differs"}, removed["kept"])
+        self.assertIn(".claude/skills/crav1-2-flow-plan/SKILL.md", removed["deleted"])
+        self.assertTrue(installed.is_file())
+        self.assertTrue(stray.is_file())
+        self.assertFalse((self.home / ".claude" / "skills" / "crav1-2-flow-plan" / "SKILL.md").exists())
+        self.assertFalse((self.home / ".claude" / "skills" / "crav1-2-flow-plan" / "references").exists())
 
     def test_dry_run_uninstall_deletes_nothing(self):
         self.assertEqual(run(self.home, "install").returncode, 0)
