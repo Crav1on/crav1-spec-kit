@@ -198,11 +198,88 @@ class CommitManyFiles(unittest.TestCase):
         fake = WindowsLimit()
         with mock.patch.object(UK.subprocess, "run", fake), \
                 mock.patch.object(UK, "path_batches", lambda paths, *a, **k: [list(paths)] if paths else []):
-            with self.assertRaises(FileNotFoundError):
+            with self.assertRaises(UK.Refuse) as caught:
                 UK.commit_kit(self.repo.root, "1.220.0", "1.220.1", True,
                               old_root=self.repo.old, new_root=self.repo.new)
         self.assertGreater(max(fake.lengths), WINDOWS_LIMIT)
         self.assertEqual(self.repo.head_count(), 1)
+        self.assertIn("The filename or extension is too long", caught.exception.message)
+
+
+class FailedCommitRefusesPlainly(unittest.TestCase):
+    """Item C: a failed commit says nothing was committed and the files are written."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.repo = KitRepo(Path(self.tmp.name), normal=120, ignored=30)
+        # person A staged a kit file before the run; a failure leaves it staged.
+        git(self.repo.root, "add", "--", self.repo.normal[0])
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def staged(self) -> set[str]:
+        return set(git(self.repo.root, "diff", "--cached", "--name-only").stdout.split())
+
+    def check_refusal(self, message: str):
+        self.assertTrue(message.startswith("Refused: the kit commit failed: "), message)
+        self.assertIn("Nothing was committed.", message)
+        self.assertIn("The updated kit files are written and left uncommitted.", message)
+        self.assertNotIn("git add", message)
+        self.assertNotIn("--force", message)
+        self.assertEqual(self.repo.head_count(), 1)
+        self.assertEqual(self.staged(), {self.repo.normal[0]})
+        for rel in (self.repo.normal[-1], self.repo.ignored[-1], UK.KIT_JSON):
+            self.assertTrue((self.repo.root / rel).is_file(), rel)
+
+    def commit(self):
+        with self.assertRaises(UK.Refuse) as caught:
+            UK.commit_kit(self.repo.root, "1.220.0", "1.220.1", True,
+                          old_root=self.repo.old, new_root=self.repo.new)
+        return caught.exception.message
+
+    def test_windows_error_206_on_the_commit(self):
+        def fail_on_commit(cmd, *args, **kwargs):
+            if list(cmd[:2]) == ["git", "commit"]:
+                err = FileNotFoundError(2, "The filename or extension is too long")
+                err.winerror = 206
+                raise err
+            return REAL_RUN(cmd, *args, **kwargs)
+
+        with mock.patch.object(UK.subprocess, "run", fail_on_commit):
+            message = self.commit()
+        self.check_refusal(message)
+        self.assertIn("The filename or extension is too long", message)
+
+    def test_a_hook_that_rejects_the_commit(self):
+        hook = self.repo.root / ".git/hooks/pre-commit"
+        hook.write_text("#!/bin/sh\necho 'contoso hook: commit blocked' >&2\nexit 1\n", encoding="utf-8")
+        hook.chmod(0o755)
+        message = self.commit()
+        self.check_refusal(message)
+        self.assertIn("contoso hook: commit blocked", message)
+
+    def test_a_failed_add_batch(self):
+        real = UK.git_paths
+
+        def fail_forced(root, args, paths, **kwargs):
+            if args == ["add", "-f"]:
+                return subprocess.CompletedProcess(["git", *args, "--"], 128, "", "fatal: partner A lock\n")
+            return real(root, args, paths, **kwargs)
+
+        with mock.patch.object(UK, "git_paths", fail_forced):
+            message = self.commit()
+        self.check_refusal(message)
+        self.assertIn("fatal: partner A lock", message)
+
+    def test_overlay_states_the_same_refusal(self):
+        overlay = (SK / "crav1-update-kit/references/overlay.md").read_text(encoding="utf-8")
+        self.assertIn("Refused: the kit commit failed: <reason>. Nothing was committed. "
+                      "The updated kit files are written and left uncommitted.", overlay)
+        self.assertIn("Do not stage the kit folders yourself with `git add`", overlay)
+        self.assertNotRegex(overlay, r"(?i)\brun `?git add\b")
+        skill = (SK / "crav1-update-kit/SKILL.md").read_text(encoding="utf-8")
+        self.assertNotIn("1.220.1", skill, "the new text lives in the branch reference")
 
 
 class KitMergeBatches(unittest.TestCase):

@@ -8,6 +8,8 @@
 
 Update the installed kit on the current branch to a published release.
 
+1.220.1: the commit gives git its path lists in batches (at most 80 paths or about 6,000 characters each), so an update that touches hundreds of files commits on Windows instead of failing with WinError 206. A commit that still fails is refused with git's reason, says nothing was committed and the files are written, and unstages what it staged. The run ends with the `Uncommitted:` line.
+
 1.219.0: with the Cursor drop-in, apply also writes the always-on rule (the `crav1.mdc` text without its front matter) for the terminal app: one marked block in the project's `AGENTS.md`, or `.grok/rules/crav1.md` when the project has a `.grok/` folder. The kit owns only that block; the commit stages `AGENTS.md` only when nothing outside it changed. The `.mdc` stays for the editor.
 
 1.210.0: when `kit2` is on, plan and apply install kit 2.0 from the newest published `v2.0.0-*` pre-release. The fetch uses the same short temp folder, `core.longpaths=true`, `core.autocrlf=false`, and clean check as `fetch`. A failed lookup or fetch uses the bundled tree and `kit2_line` says a newer 2.0 may exist. `kit2_line` names the version that will be installed and the version installed now. When that engine already matches and `repo_writes` is 0, `card` is null and the ending says the repo kit is current and kit 2.0 is current, with nothing to do and no reload line. The plan `files` object carries counts and the changed lists. The unchanged list is omitted unless `--list-unchanged`. Never pipe or redirect plan or apply output.

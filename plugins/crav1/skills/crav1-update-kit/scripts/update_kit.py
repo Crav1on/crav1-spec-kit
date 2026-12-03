@@ -2158,41 +2158,77 @@ def commit_kit(
         if path not in dirty:
             dirty.append(path)
     listed = release_file_list(trees, hosts)
-    already = [path for path in _cached_paths(root) if is_v2_path(path)]
+    before = _cached_paths(root)
+    already = [path for path in before if is_v2_path(path)]
     if already:
         refuse("Refused: " + ", ".join(already) + " belongs to kit 2.0.")
     stage = [path for path in dirty if _stageable(root, path, listed)]
     left = [path for path in dirty if path not in stage]
     if not stage:
         refuse("Refused: nothing kit-owned to commit.")
-    ignored = _ignored(root, stage)
-    normal = [path for path in stage if path not in ignored]
-    forced = [path for path in stage if path in ignored]
-    if normal:
-        added = git_paths(root, ["add"], normal)
-        if added.returncode != 0:
-            raise subprocess.CalledProcessError(added.returncode, added.args, added.stdout, added.stderr)
-    if forced:
-        added = git_paths(root, ["add", "-f"], forced)
-        if added.returncode != 0:
-            raise subprocess.CalledProcessError(added.returncode, added.args, added.stdout, added.stderr)
-    cached = _cached_paths(root)
-    v2_cached = [path for path in cached if is_v2_path(path)]
-    if v2_cached:
-        refuse("Refused: " + ", ".join(v2_cached) + " belongs to kit 2.0.")
-    safe = [path for path in cached if _stageable(root, path, listed)]
-    unsafe = [path for path in cached if path not in safe]
-    if unsafe:
-        git_paths(root, ["restore", "--staged"], unsafe)
-        refuse("Refused: the commit would include a project file: " + ", ".join(unsafe))
+    # Paths this run stages. A failed commit unstages these and only these.
+    ours = [path for path in stage if path not in set(before)]
     if vendors:
         verb = "Remove" if removing else "Add"
         shown = " and ".join(vendors)
         message = f"{verb} CRAV1 kit vendor {shown} {tagify(new)}"
     else:
         message = commit_message(old, new)
-    git(root, "commit", "-m", message)
+    try:
+        ignored = _ignored(root, stage)
+        normal = [path for path in stage if path not in ignored]
+        forced = [path for path in stage if path in ignored]
+        for args, paths in ((["add"], normal), (["add", "-f"], forced)):
+            if paths:
+                added = git_paths(root, args, paths)
+                if added.returncode != 0:
+                    _commit_failed(root, ours, _git_detail(added))
+        cached = _cached_paths(root)
+        v2_cached = [path for path in cached if is_v2_path(path)]
+        if v2_cached:
+            refuse("Refused: " + ", ".join(v2_cached) + " belongs to kit 2.0.")
+        safe = [path for path in cached if _stageable(root, path, listed)]
+        unsafe = [path for path in cached if path not in safe]
+        if unsafe:
+            git_paths(root, ["restore", "--staged"], unsafe)
+            refuse("Refused: the commit would include a project file: " + ", ".join(unsafe))
+        done = git(root, "commit", "-m", message, check=False)
+        if done.returncode != 0:
+            _commit_failed(root, ours, _git_detail(done))
+    except OSError as exc:
+        # On Windows a command line that is too long is WinError 206, a FileNotFoundError.
+        _commit_failed(root, ours, str(exc) or type(exc).__name__)
     return {"message": message, "committed": cached, "left_uncommitted": left}
+
+
+def _git_detail(result: subprocess.CompletedProcess[str]) -> str:
+    """The last line git printed, or its exit code."""
+    lines = [line.strip() for line in (result.stderr or result.stdout or "").splitlines() if line.strip()]
+    if lines:
+        return lines[-1]
+    verb = result.args[1] if isinstance(result.args, list) and len(result.args) > 1 else "git"
+    return f"git {verb} exited {result.returncode}"
+
+
+def _commit_failed(root: Path, ours: list[str], detail: str) -> None:
+    """Refuse a failed kit commit plainly (1.220.1).
+
+    The files stay written. What this run staged is unstaged again, so the
+    index is as it was. The reason never offers a manual stage of kit folders.
+    """
+    try:
+        # Only paths in the index now: restore stops a whole batch on a path it does not know.
+        listed = git(root, "diff", "--cached", "--name-only", "-z", check=False).stdout.split("\0")
+        now = set(listed)
+        staged = [path for path in ours if path in now]
+        if staged:
+            git_paths(root, ["restore", "--staged"], staged)
+    except OSError:
+        pass
+    refuse(
+        f"Refused: the kit commit failed: {detail.rstrip('.')}. Nothing was committed. "
+        "The updated kit files are written and left uncommitted."
+    )
 
 
 def default_dest(tag: str) -> Path:
