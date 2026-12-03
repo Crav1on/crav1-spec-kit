@@ -99,4 +99,8 @@ The words are `flags-list`, `flags-on <flag>`, and `flags-off <flag>`. `kit2` in
 
 A `crav1-` name pattern is not the list. A skill or agent named `crav1-2-`, a `.crav1-2/` folder, and `sot/` are left alone: the update does not write, stage, or delete them. With no version, the target is the newest published 1.x tag. A `v2` tag, including `v2.0.0-alpha.1`, is not offered.
 
+## 1.219.0 changes
+
+The update also writes the kit's always-on rule for the terminal app. The editor loads `.cursor/rules/crav1.mdc`; the terminal app loads the project's `AGENTS.md`. So the same text, without the `.mdc` front matter, goes into one marked block of `AGENTS.md`, from `<!-- crav1 always-on rule: start. -->` to `<!-- crav1 always-on rule: end -->`. When the project has a `.grok/` folder, it goes to `.grok/rules/crav1.md` instead. The kit owns only that block; your own text in `AGENTS.md` is never changed, and the commit stages `AGENTS.md` only when nothing outside the block changed. The `.mdc` stays for the editor.
+
 human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.218.0/docs/from-update-kit.md

@@ -41,6 +41,8 @@ If **no plan issues** remain, say so and print one Run next entry, its label on 
 - None remain, and the plan names a linter or they chose to go on without one: Run next, "Check what can be built, since the plan issues are done:" above `` `/crav1-tasks-ready-to-build <slug>` `` (1.180.0: never `/crav1-build-tasks`; the ready check knows about reopened steps and held tasks). With uncommitted files, "Commit the <n> changed spec files:" above `` `/crav1-finalize-commit` `` comes first, inside Run next.
 - No linter, and they have not chosen to go on: "Nothing needed now." Do not name build.
 
+**Tasks fingerprint (1.219.0).** When no plan `P#` remains and this run patched `tasks.md`, refresh the walk's tasks fingerprint before the Run next: `<interpreter> -X utf8 <skill crav1-tighten-and-plan-ready-to-build>/scripts/walk_progress.py tasks-stamp --root <spec-folder> --yes`. Say its `line`. It changes only the review-and-tighten-plan step's `Tasks version` in `walk-progress.md`, through the one function that decides what a task stamp ignores: ticks and `(live yes: …)` notes leave it unchanged, and a real task change moves it. No `walk-progress.md`: it writes nothing.
+
 When `## Linter` says this repo has no linter or checker for the code the tasks will touch, do not name those Build commands. Stop before Build. The user decides to add the linter or to go on without one. Do not install one. When they already chose to go on without one in this turn, the Build next step applies, and the plan still says none. A plan that already says none is not a `P#` by itself.
 
 ## Reviewed line

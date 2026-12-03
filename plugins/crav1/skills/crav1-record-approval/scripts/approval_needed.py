@@ -44,7 +44,7 @@ def _utf8_stdout() -> None:
 
 _utf8_stdout()
 
-TASK_LINE = re.compile(r"(?m)^- \[[ xX]\] (T\d+)\b[:.]?\s*(.*)$")
+TASK_LINE = re.compile(r"(?m)^- \[[ xX]\][ \t]+(T\d+)\b[:.]?[ \t]*(.*)$")
 TASK_ID = re.compile(r"\bT\d+\b")
 HOLDS_TASKS = re.compile(r"^T\d+(?:,\s*T\d+)*$")
 HOLDS_NONE = re.compile(r"^none(?:\s*\([^)]*\))?$", re.I)
@@ -308,7 +308,9 @@ def items(spec_text: str, task_ids: list[str] | None = None) -> list[dict]:
         if match is None and not who and len(approved) == 1:
             match = approved[0]
             who = match["who"]
-        open_tasks = [tid for tid in tasks if tid not in released]
+        # 1.219.0: a hold names a real task. One that is not in tasks.md holds nothing and is reported.
+        unknown = [tid for tid in tasks if task_ids is not None and tid not in task_ids]
+        open_tasks = [tid for tid in tasks if tid not in released and tid not in unknown]
         out.append({
             "text": row["text"],
             "who": who,
@@ -321,6 +323,7 @@ def items(spec_text: str, task_ids: list[str] | None = None) -> list[dict]:
             "pending": pending,
             "holding": match is None and bool(open_tasks),
             "open_tasks": open_tasks,
+            "unknown_tasks": unknown,
             "released": {tid: released[tid]["note"] for tid in tasks if tid in released},
             "cleared": cleared,
             "marks_all": list(row["marks"]),
@@ -418,9 +421,22 @@ def gates(spec_text: str, tasks_text: str = "") -> list[dict]:
     return out
 
 
+def unknown_hold_message(missing: list[str], known: list[str] | None) -> str:
+    """The one plain message for a hold on a task that does not exist (1.219.0)."""
+    names = ", ".join(missing)
+    verb = "is" if len(missing) == 1 else "are"
+    if not known:
+        return (f"{names} {verb} not a task: there is no tasks.md task yet. A hold must name a real task; "
+                "plan first, or write `Holds: none (<reason>)`.")
+    return f"{names} {verb} not a task in tasks.md. A hold must name a real task: {', '.join(known)}."
+
+
 def analyse(spec_text: str, tasks_text: str = "") -> dict:
     ids = _task_ids(tasks_text) if tasks_text else None
-    return {"items": items(spec_text, ids), "gates": gates(spec_text, tasks_text)}
+    rows = items(spec_text, ids)
+    problems = [f"Holds on \"{row['text']}\": " + unknown_hold_message(row["unknown_tasks"], ids)
+                for row in rows if row.get("unknown_tasks")]
+    return {"items": rows, "gates": gates(spec_text, tasks_text), "problems": problems}
 
 
 def _find_item(spec_text: str, person: str | None, item_prefix: str | None, task_ids: list[str] | None):
@@ -721,9 +737,18 @@ def cmd_add(argv: list[str]) -> int:
     holds_ids = args.get("holds") or []
     if not holds_ids:
         return _fail("holds", "add-item needs --holds T#")
+    bad = [tid for tid in holds_ids if not re.fullmatch(r"T\d+", tid)]
+    if bad:
+        return _fail("holds", f"A hold is a task id such as T4, not {', '.join(bad)}.")
+    root = Path(args["root"])
+    tasks_path = (root if root.is_dir() else root.parent) / "tasks.md"
+    known = _task_ids(tasks_path.read_text(encoding="utf-8")) if tasks_path.is_file() else []
+    missing = [tid for tid in holds_ids if tid not in known]
+    if missing:
+        # 1.219.0: a hold on a task that does not exist is refused, never written.
+        return _fail("unknown-task", unknown_hold_message(missing, known))
     if not args["yes"]:
         return _fail("needs-yes", "add-item changes spec.md only with --yes")
-    root = Path(args["root"])
     path, text = _load_spec(root)
     if text is None:
         return _fail("spec", f"no spec.md in {root}")

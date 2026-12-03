@@ -247,6 +247,12 @@ class Overlay(unittest.TestCase):
         self.assertEqual((self.root / clean).read_text(encoding="utf-8"), "rule new\n")
         self.assertEqual((self.root / clash).read_text(encoding="utf-8"), "alpha local\nbeta local\ngamma new\n")
         for path in PROJECT_PATHS:
+            if path == "AGENTS.md":
+                # 1.219.0: the kit adds its always-on block; the project's own text is unchanged.
+                now = (self.root / path).read_text(encoding="utf-8")
+                self.assertTrue(now.startswith(self.before[path].decode("utf-8")), now)
+                self.assertIn("<!-- crav1 always-on rule: start.", now)
+                continue
             self.assertEqual((self.root / path).read_bytes(), self.before[path], path)
         taken = run_cli(
             [
@@ -266,6 +272,12 @@ class Overlay(unittest.TestCase):
         self.assertIn("beta kit", (self.root / clash).read_text(encoding="utf-8"))
         self.assertIn("alpha local", (self.root / clash).read_text(encoding="utf-8"))
         for path in PROJECT_PATHS:
+            if path == "AGENTS.md":
+                # 1.219.0: a second apply keeps one kit block and the project's own text.
+                now = (self.root / path).read_text(encoding="utf-8")
+                self.assertTrue(now.startswith(self.before[path].decode("utf-8")), now)
+                self.assertEqual(now.count("<!-- crav1 always-on rule: start."), 1)
+                continue
             self.assertEqual((self.root / path).read_bytes(), self.before[path], path)
 
     def test_line_endings_alone_are_an_update_and_the_write_keeps_local_lf(self):

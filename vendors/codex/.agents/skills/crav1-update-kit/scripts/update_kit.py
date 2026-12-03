@@ -1864,6 +1864,98 @@ def style_rule_kit_owned(root: Path, rel: str) -> bool:
     return asset is not None and local == _normalize_newlines(asset)
 
 
+# ---------- the always-on rule for a terminal agent (1.219.0) ----------
+# The editor loads .cursor/rules/crav1.mdc. A terminal agent loads AGENTS.md
+# (or .grok/rules/*.md). The kit writes the same rule there too, so both load
+# it. In AGENTS.md the kit owns only the marked block; text outside it is the
+# project's and is never changed. .grok/rules/crav1.md is the kit's own file.
+ALWAYS_ON_SOURCE = ".cursor/rules/crav1.mdc"
+AGENTS_MD = "AGENTS.md"
+GROK_RULE = ".grok/rules/crav1.md"
+ALWAYS_ON_START = "<!-- crav1 always-on rule: start. Written by /crav1-update-kit; an edit inside is replaced on the next update. -->"
+ALWAYS_ON_END = "<!-- crav1 always-on rule: end -->"
+_BLOCK = re.compile(re.escape(ALWAYS_ON_START) + r".*?" + re.escape(ALWAYS_ON_END) + r"\r?\n?", re.S)
+
+
+def always_on_text(mdc: bytes) -> str:
+    """The rule's body: the .mdc without its front matter, LF, one trailing newline."""
+    text = _normalize_newlines(mdc).decode("utf-8")
+    if text.startswith("---\n"):
+        end = text.find("\n---\n", 4)
+        if end >= 0:
+            text = text[end + 5:]
+    return text.strip("\n") + "\n"
+
+
+def always_on_target(root: Path) -> str:
+    """`.grok/rules/crav1.md` when the project already has a `.grok/` folder, else AGENTS.md."""
+    return GROK_RULE if (root / ".grok").is_dir() else AGENTS_MD
+
+
+def agents_md_with_block(current: str | None, body: str) -> str:
+    """AGENTS.md with the kit's block replaced in place, or added at the end. Nothing else changes."""
+    nl = "\r\n" if current and "\r\n" in current else "\n"
+    block = nl.join([ALWAYS_ON_START, *body.rstrip("\n").split("\n"), ALWAYS_ON_END]) + nl
+    if not current:
+        return block
+    if _BLOCK.search(current):
+        return _BLOCK.sub(lambda _m: block, current, count=1)
+    sep = "" if current.endswith(("\n", "\r\n")) else nl
+    return current + sep + nl + block
+
+
+def agents_md_outside(text: str | None) -> str:
+    """AGENTS.md text outside the kit's block, newlines normalized."""
+    return _BLOCK.sub("", (text or "").replace("\r\n", "\n")).strip("\n")
+
+
+def write_always_on(root: Path, new_root: Path, hosts: set[str]) -> str | None:
+    """Write the always-on rule for the terminal agent. Returns the path written, or None."""
+    if "cursor" not in hosts:
+        return None
+    source = new_root / ALWAYS_ON_SOURCE
+    if not source.is_file():
+        return None
+    body = always_on_text(source.read_bytes())
+    target = always_on_target(root)
+    path = _safe(root, target)
+    if target == GROK_RULE:
+        data = body.encode("utf-8")
+        if path.is_file() and _normalize_newlines(path.read_bytes()) == data:
+            return None
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        return target
+    current = path.read_bytes().decode("utf-8") if path.is_file() else None
+    updated = agents_md_with_block(current, body)
+    if updated == current:
+        return None
+    path.write_bytes(updated.encode("utf-8"))
+    return target
+
+
+def always_on_kit_owned(root: Path, rel: str) -> bool:
+    """May this always-on file go in the kit commit? Only the kit's own change.
+
+    `.grok/rules/crav1.md` is the kit's file. AGENTS.md is staged only when
+    everything outside the kit's block matches the last commit, so a hand
+    edit of the project's own text is never committed by the kit.
+    """
+    if rel == GROK_RULE:
+        return True
+    if rel != AGENTS_MD:
+        return False
+    path = root / AGENTS_MD
+    if not path.is_file():
+        return False
+    now = path.read_bytes().decode("utf-8", errors="replace")
+    if ALWAYS_ON_START not in now:
+        return False
+    head = git(root, "show", f"HEAD:{AGENTS_MD}", check=False)
+    before = head.stdout if head.returncode == 0 else ""
+    return agents_md_outside(now) == agents_md_outside(before)
+
+
 def _write(root: Path, rel: str, data: bytes | None) -> None:
     if is_v2_path(rel):
         refuse(f"Refused: {rel} belongs to kit 2.0.")
@@ -1925,14 +2017,21 @@ def apply_overlay(
     for path, data in actions["template_payloads"].items():
         _write(root, path, data)
         touched.append(path)
+    always_on = write_always_on(root, new_root, hosts)
+    if always_on:
+        touched.append(always_on)
     touched_sorted = sorted(touched)
-    return {
+    out = {
         "touched": touched_sorted,
         "kept": sorted(keep & clash_paths),
         "project_untouched": True,
         "repo_touched": len(touched_sorted),
         "ending_args": ending_args(len(touched_sorted), None),
     }
+    if always_on:
+        # 1.219.0: only the kit's block in AGENTS.md (or its own .grok rule) changed.
+        out["always_on"] = always_on
+    return out
 
 
 def _cached_paths(root: Path) -> list[str]:
@@ -1973,7 +2072,7 @@ def _stageable(root: Path, path: str, listed: set[str]) -> bool:
         return False
     if path in listed:
         return True
-    return style_rule_kit_owned(root, path)
+    return style_rule_kit_owned(root, path) or always_on_kit_owned(root, path)
 
 
 def commit_kit(

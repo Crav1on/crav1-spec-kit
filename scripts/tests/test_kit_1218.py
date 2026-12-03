@@ -701,11 +701,12 @@ class F10PrBodyRisks(unittest.TestCase):
                  "T2 needs a backup.", "Cache may go stale.", "Logs may hold personal data."]
         (root / "plan.md").write_text("# Plan\n\n## Risks\n\n" + "".join(f"- {r}\n" for r in risks), encoding="utf-8")
         out = js(PR_COMMON, "risks", "--root", str(root), "--branch", "feature/some-feature")
-        self.assertEqual(out["lines"], ["T1 needs a feature flag.",
-                                        "5 other risks in plan.md cover the rest of the slice, "
-                                        "not this pull request's tasks."])
+        # 1.219.0: the other risks are not in the body, not even as a count; they go to the chat.
+        self.assertEqual(out["lines"], ["T1 needs a feature flag."])
         for slice_wide in ("Contoso data may be large.", "Cache may go stale."):
             self.assertNotIn(slice_wide, out["section"])
+            self.assertIn(slice_wide, out["chat"])
+        self.assertTrue(out["chat_line"].startswith("Not in the pull request body: 5 other risks"))
 
 
 COMMIT_ENDING = SK / "crav1-finalize-commit/scripts/ending.py"

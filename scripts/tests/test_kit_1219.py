@@ -600,5 +600,229 @@ class CRunHistory(unittest.TestCase):
             self.assertIn("history", read(rel), rel)
 
 
+# ---------- D. small script fixes ----------
+
+WALK_PROGRESS = SK / "crav1-tighten-and-plan-ready-to-build/scripts/walk_progress.py"
+TASKS_MD = """# Tasks
+
+- [ ] T1 Add the orders note field (AC1)
+- [ ] T2 Run the contoso migration (Runs live)
+- [ ] T3 Show the note on the order page (AC2)
+"""
+
+
+class D1TasksFingerprint(unittest.TestCase):
+    def setUp(self):
+        self.root = spec_folder()
+        (self.root / "plan.md").write_text("# Plan\n\n## Risks\n\n- none\n", encoding="utf-8")
+        (self.root / "tasks.md").write_text(TASKS_MD, encoding="utf-8")
+        out = js(WALK_PROGRESS, "record", "--root", str(self.root), "--step", "review-and-tighten-plan",
+                 "--result", "done", "--when", "2026-12-03T10:00:00+00:00", "--yes")
+        self.assertTrue(out.get("ok", True), out)
+
+    def stamp(self) -> str:
+        return js(WALK_PROGRESS, "version", "--root", str(self.root))["versions"]["tasks"]
+
+    def test_ticks_and_live_yes_leave_the_fingerprint(self):
+        before = (self.root / "walk-progress.md").read_text(encoding="utf-8")
+        marked = TASKS_MD.replace("- [ ] T1", "- [x] T1").replace(
+            "(Runs live)", "(Runs live) (live yes: person A, 2026-12-03)")
+        (self.root / "tasks.md").write_text(marked, encoding="utf-8")
+        out = js(WALK_PROGRESS, "tasks-stamp", "--root", str(self.root), "--yes")
+        self.assertEqual(out["status"], "current")
+        self.assertFalse(out["written"])
+        self.assertEqual((self.root / "walk-progress.md").read_text(encoding="utf-8"), before)
+
+    def test_real_change_moves_it_and_needs_yes(self):
+        old = self.stamp()
+        (self.root / "tasks.md").write_text(TASKS_MD.replace("Show the note", "Show the note and its author"),
+                                            encoding="utf-8")
+        new = self.stamp()
+        self.assertNotEqual(old, new)
+        out = js(WALK_PROGRESS, "tasks-stamp", "--root", str(self.root))
+        self.assertTrue(out["needs_yes"])
+        self.assertFalse(out["written"])
+        out = js(WALK_PROGRESS, "tasks-stamp", "--root", str(self.root), "--yes")
+        self.assertEqual(out["status"], "refreshed")
+        self.assertTrue(out["written"])
+        self.assertIn(f"Tasks version: {new}", (self.root / "walk-progress.md").read_text(encoding="utf-8"))
+
+    def test_one_owner_function(self):
+        wp = load(WALK_PROGRESS, "wp1219")
+        self.assertIn("stamp_file(root / \"tasks.md\", \"tasks\")", WALK_PROGRESS.read_text(encoding="utf-8"))
+        line = "- [x]  T2 Run the contoso migration (Runs live) (live yes: person A, 2026-12-03)"
+        self.assertEqual(wp.normalize_text("tasks", line), "- [ ]  T2 Run the contoso migration (Runs live)")
+
+    def test_tighten_plan_runs_it_when_it_finishes(self):
+        self.assertIn("walk_progress.py tasks-stamp --root <spec-folder> --yes", read("crav1-tighten-plan/references/issues.md"))
+        self.assertNotIn("tasks-stamp", read("crav1-tighten-plan/SKILL.md"))
+
+    def test_no_progress_file_writes_nothing(self):
+        folder = spec_folder()
+        out = js(WALK_PROGRESS, "tasks-stamp", "--root", str(folder), "--yes")
+        self.assertEqual(out["status"], "no-progress")
+        self.assertFalse((folder / "walk-progress.md").exists())
+
+
+class D2D3PrBody(unittest.TestCase):
+    def setUp(self):
+        self.pc = load(PR_COMMON, "pc1219d")
+        self.root = tmpdir()
+        (self.root / "tasks.md").write_text(
+            "# Tasks\n\n- [ ] T1 Add the note (branch: feature/some-feature)\n- [ ] T2 Migrate (branch: feature/other)\n",
+            encoding="utf-8")
+        (self.root / "plan.md").write_text(
+            "# Plan\n\n## Risks\n\n- T1 needs a feature flag.\n- T2 needs a backup.\n- Partner A API is slow.\n",
+            encoding="utf-8")
+
+    def test_body_has_only_this_branchs_risks_and_notes(self):
+        out = js(PR_COMMON, "risks", "--root", str(self.root), "--branch", "feature/some-feature",
+                 "--note", "Do not deploy to PROD before the contoso window.")
+        self.assertEqual(out["lines"], ["T1 needs a feature flag.", "Do not deploy to PROD before the contoso window."])
+        self.assertNotIn("other risk", out["section"])
+        self.assertEqual(out["chat"], ["T2 needs a backup.", "Partner A API is slow."])
+        self.assertIn("Not in the pull request body: 2 other risks", out["chat_line"])
+
+    def test_fit_never_cuts_a_risk_line(self):
+        long = "x" * 300
+        body = ("Summary.\n\n### Tasks\n" + "".join(f"- T{n} Task {n}. {long}\n" for n in range(1, 15))
+                + "\n### Risks / before merge\n- T5 must wait for partner A. " + long + "\n")
+        out = self.pc.fit_body(body, 3000)
+        risk = [line for line in out["body"].split("\n") if line.startswith("- T5 must wait")]
+        self.assertEqual(len(risk), 1)
+        self.assertTrue(risk[0].endswith(long))
+        self.assertIn("task-names", out["trimmed"])
+
+    def test_risk_bullets_are_not_task_lines(self):
+        lines = ["### Tasks", "- T1 one", "### Risks / before merge", "- T1 needs a flag"]
+        self.assertEqual(self.pc._task_lines(lines), [1])
+
+
+class D4SafeDecode(unittest.TestCase):
+    def setUp(self):
+        self.pc = load(PR_COMMON, "pc1219e")
+
+    def test_cp1252_ellipsis_and_bom(self):
+        self.assertEqual(self.pc.decode_output("Waiting for review…".encode("cp1252")), "Waiting for review…")
+        self.assertEqual(self.pc.decode_output("﻿{\"a\": 1}".encode("utf-8")), "{\"a\": 1}")
+        self.assertEqual(self.pc.decode_output(b"\x81bad"), "�bad")
+        self.assertEqual(self.pc.decode_output("already text"), "already text")
+
+    def test_checks_from_a_cp1252_file(self):
+        path = tmpdir() / "pr.json"
+        view = {"status": "active", "isDraft": False, "title": "Orders notes … part 2", "reviewers": [], "policies": []}
+        path.write_bytes(json.dumps(view, ensure_ascii=False).encode("cp1252"))
+        proc = run(PR_COMMON, "checks", "--ref", "12", "--from-json", str(path))
+        self.assertNotIn("Traceback", proc.stderr)
+        json.loads(proc.stdout)
+
+
+class D5TwoSpaces(unittest.TestCase):
+    def test_parse_tasks_reads_two_spaces_after_the_checkbox(self):
+        bm = load(SK / "crav1-tasks-ready-to-build/scripts/build_map.py", "bm1219")
+        tasks = bm.parse_tasks("# Tasks\n\n- [ ]  T1 Add the note (branch: feature/some-feature)\n- [x]  T2 Show it\n- [ ] T3 One\n")
+        self.assertEqual([(t["id"], t["done"]) for t in tasks], [(1, False), (2, True), (3, False)])
+        self.assertEqual(tasks[0]["branch"], "feature/some-feature")
+
+    def test_sibling_parsers_agree(self):
+        line = "- [ ]  T7 Add the contoso export"
+        an = load(APPROVAL, "an1219d")
+        self.assertEqual(an._task_ids(line + "\n"), ["T7"])
+        br = load(SK / "crav1-build-walk/scripts/branch_run.py", "br1219")
+        self.assertTrue(br.TASK_LINE.match(line))
+        tick = load(SK / "crav1-build-tasks/scripts/tick_only.py", "tick1219")
+        self.assertTrue(tick.TASK.match(line))
+
+
+class D6HoldsNameRealTasks(unittest.TestCase):
+    def test_add_item_refuses_an_unknown_task(self):
+        folder = gate_folder()
+        before = (folder / "spec.md").read_text(encoding="utf-8")
+        out = js(APPROVAL, "add-item", "--root", str(folder), "--person", "person A", "--what", "the export",
+                 "--holds", "T4,T9", "--yes")
+        self.assertEqual(out["code"], "unknown-task")
+        self.assertEqual(out["message"], "T9 is not a task in tasks.md. A hold must name a real task: T4, T5.")
+        self.assertEqual((folder / "spec.md").read_text(encoding="utf-8"), before)
+        out = js(APPROVAL, "add-item", "--root", str(folder), "--person", "person A", "--what", "the export",
+                 "--holds", "T5", "--yes")
+        self.assertTrue(out["ok"])
+
+    def test_no_tasks_yet(self):
+        folder = spec_folder(GATE_SPEC)
+        out = js(APPROVAL, "add-item", "--root", str(folder), "--person", "person A", "--what", "the export",
+                 "--holds", "T1", "--yes")
+        self.assertEqual(out["code"], "unknown-task")
+        self.assertIn("plan first", out["message"])
+
+    def test_existing_hold_on_a_missing_task_holds_nothing_and_is_reported(self):
+        folder = gate_folder(GATE_SPEC.replace("Holds: T4", "Holds: T4, T9"))
+        out = js(APPROVAL, str(folder))
+        item = out["items"][0]
+        self.assertEqual(item["unknown_tasks"], ["T9"])
+        self.assertEqual(item["open_tasks"], ["T4"])
+        self.assertEqual(len(out["problems"]), 1)
+        self.assertIn("T9 is not a task in tasks.md", out["problems"][0])
+
+
+UPDATE_KIT = SK / "crav1-update-kit/scripts/update_kit.py"
+
+
+class D7AlwaysOnRule(unittest.TestCase):
+    def setUp(self):
+        self.uk = load(UPDATE_KIT, "uk1219")
+        self.new = tmpdir()
+        (self.new / ".cursor/rules").mkdir(parents=True)
+        (self.new / ".cursor/rules/crav1.mdc").write_text(
+            "---\ndescription: crav1 kit\nalwaysApply: true\n---\n\n# crav1 kit\n\nSpecs are the source of truth.\n",
+            encoding="utf-8")
+
+    def test_block_in_agents_md_keeps_the_projects_text(self):
+        proj = tmpdir()
+        (proj / "AGENTS.md").write_text("# contoso orders\n\nRun the tests first.\n", encoding="utf-8")
+        self.assertEqual(self.uk.write_always_on(proj, self.new, {"cursor"}), "AGENTS.md")
+        text = (proj / "AGENTS.md").read_text(encoding="utf-8")
+        self.assertTrue(text.startswith("# contoso orders\n\nRun the tests first.\n\n<!-- crav1 always-on rule: start."))
+        self.assertIn("# crav1 kit\n\nSpecs are the source of truth.\n<!-- crav1 always-on rule: end -->\n", text)
+        self.assertNotIn("alwaysApply", text)
+        # A new release replaces only the block.
+        (self.new / ".cursor/rules/crav1.mdc").write_text("---\na: b\n---\n# crav1 kit\n\nNew rule.\n", encoding="utf-8")
+        (proj / "AGENTS.md").write_text(text + "\nA later project line.\n", encoding="utf-8")
+        self.uk.write_always_on(proj, self.new, {"cursor"})
+        text = (proj / "AGENTS.md").read_text(encoding="utf-8")
+        self.assertEqual(text.count("always-on rule: start"), 1)
+        self.assertIn("New rule.", text)
+        self.assertNotIn("Specs are the source of truth.", text)
+        self.assertTrue(text.endswith("\nA later project line.\n"))
+        self.assertIsNone(self.uk.write_always_on(proj, self.new, {"cursor"}))
+
+    def test_grok_folder_gets_its_own_rule_file(self):
+        proj = tmpdir()
+        (proj / ".grok").mkdir()
+        self.assertEqual(self.uk.write_always_on(proj, self.new, {"cursor"}), ".grok/rules/crav1.md")
+        self.assertEqual((proj / ".grok/rules/crav1.md").read_text(encoding="utf-8"),
+                         "# crav1 kit\n\nSpecs are the source of truth.\n")
+        self.assertFalse((proj / "AGENTS.md").exists())
+
+    def test_claude_only_install_writes_nothing(self):
+        proj = tmpdir()
+        self.assertIsNone(self.uk.write_always_on(proj, self.new, {"claude"}))
+        self.assertFalse((proj / "AGENTS.md").exists())
+
+    def test_commit_stages_agents_md_only_for_the_kits_own_change(self):
+        proj = tmpdir()
+        g(proj, "init")
+        (proj / "AGENTS.md").write_text("# contoso orders\n", encoding="utf-8")
+        g(proj, "add", ".")
+        g(proj, "commit", "-m", "start")
+        self.uk.write_always_on(proj, self.new, {"cursor"})
+        self.assertTrue(self.uk.always_on_kit_owned(proj, "AGENTS.md"))
+        (proj / "AGENTS.md").write_text((proj / "AGENTS.md").read_text(encoding="utf-8") + "hand edit\n", encoding="utf-8")
+        self.assertFalse(self.uk.always_on_kit_owned(proj, "AGENTS.md"))
+
+    def test_docs_name_it(self):
+        self.assertIn("AGENTS.md", read("crav1-update-kit/references/overlay.md"))
+        self.assertIn(".grok/rules/crav1.md", (DOCS / "install.md").read_text(encoding="utf-8"))
+
+
 if __name__ == "__main__":
     unittest.main()

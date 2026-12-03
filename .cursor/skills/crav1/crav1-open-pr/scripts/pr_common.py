@@ -167,12 +167,32 @@ def parse_ref(ref: str, remote_url: str | None = None) -> dict:
     return out
 
 
+def decode_output(raw: bytes | None) -> str:
+    """CLI or file bytes as text, safely (1.219.0).
+
+    UTF-8 first (a BOM is dropped). Azure DevOps text on Windows can come as
+    cp1252, where an ellipsis is byte 0x85 and strict UTF-8 crashed. That is
+    decoded as cp1252, and any byte left undecodable becomes U+FFFD.
+    """
+    if isinstance(raw, str):
+        return raw
+    data = raw or b""
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        pass
+    try:
+        return data.decode("cp1252")
+    except UnicodeDecodeError:
+        return data.decode("cp1252", errors="replace")
+
+
 def _run(cmd: list[str], cwd: str | None = None) -> tuple[int, str, str]:
     exe = shutil.which(cmd[0]) or shutil.which(cmd[0] + ".cmd")
     if not exe:
         return 127, "", f"{cmd[0]} not found"
-    proc = subprocess.run([exe] + cmd[1:], cwd=cwd, capture_output=True, text=True, encoding="utf-8")
-    return proc.returncode, proc.stdout, proc.stderr
+    proc = subprocess.run([exe] + cmd[1:], cwd=cwd, capture_output=True)
+    return proc.returncode, decode_output(proc.stdout), decode_output(proc.stderr)
 
 
 def _remote_url(repo: str | None) -> str:
@@ -205,7 +225,7 @@ def summarize_find(items: list[dict], branch: str, base: str | None) -> dict:
 
 def cmd_find(args) -> int:
     if args.from_json:
-        items = json.loads(Path(args.from_json).read_text(encoding="utf-8"))
+        items = json.loads(decode_output(Path(args.from_json).read_bytes()))
         items = items.get("value", items) if isinstance(items, dict) else items
         return emit(summarize_find(items, args.branch, args.base))
     host = host_of(_remote_url(args.repo))["host"]
@@ -410,7 +430,7 @@ def cmd_source_branch(args) -> int:
         return emit(out)
     items, why = None, ""
     if args.from_json:
-        raw = json.loads(Path(args.from_json).read_text(encoding="utf-8"))
+        raw = json.loads(decode_output(Path(args.from_json).read_bytes()))
         items = raw.get("value", raw) if isinstance(raw, dict) else raw
     elif not args.keep and not is_base_branch(args.source, args.protect):
         if host == "github":
@@ -501,7 +521,7 @@ def azure_org(ref: dict, repo: str | None = None) -> str | None:
 
 def cmd_checks(args) -> int:
     if args.from_json:
-        return emit(summarize_checks(json.loads(Path(args.from_json).read_text(encoding="utf-8"))))
+        return emit(summarize_checks(json.loads(decode_output(Path(args.from_json).read_bytes()))))
     ref = parse_ref(args.ref, _remote_url(args.repo))
     if ref.get("status") not in ("ok",):
         return emit(ref, 1)
@@ -558,9 +578,26 @@ SHORTENED = "Task lines were shortened to fit."
 _TASK_LINE = re.compile(r"^\s*[-*]\s+T\d+\b")
 
 
+def _in_risks(lines: list[str]) -> set[int]:
+    """Indexes of the lines under a Risks heading (`### Risks / before merge`). They are never task lines (1.219.0)."""
+    inside = False
+    out: set[int] = set()
+    for i, line in enumerate(lines):
+        if line.startswith("#"):
+            inside = "risk" in line.lstrip("#").strip().lower()
+            continue
+        if inside:
+            out.add(i)
+    return out
+
+
 def _task_lines(lines: list[str]) -> list[int]:
-    """Indexes of the task lines: `- T#` bullets, else the bullets under `### Tasks`."""
-    found = [i for i, line in enumerate(lines) if _TASK_LINE.match(line)]
+    """Indexes of the task lines: `- T#` bullets, else the bullets under `### Tasks`.
+
+    A `- T5 ...` bullet under the Risks part is a risk, not a task line; it is never shortened.
+    """
+    risks = _in_risks(lines)
+    found = [i for i, line in enumerate(lines) if _TASK_LINE.match(line) and i not in risks]
     if found:
         return found
     inside = False
@@ -672,14 +709,27 @@ def plan_risks(plan_text: str) -> list[str]:
     return lines
 
 
-def risk_lines(root: Path, branch: str, notes: list[str] | None = None) -> list[str]:
-    """Risks and before-merge notes for one branch's pull request (1.212.0).
+def split_risks(root: Path, branch: str) -> tuple[list[str], list[str]]:
+    """plan.md `## Risks` bullets: (the ones that name a task on this branch, the rest)."""
+    root = Path(root)
+    ids, _rests = _branch_tasks(root, branch)
+    plan = root / "plan.md"
+    mine: list[str] = []
+    other: list[str] = []
+    for risk in plan_risks(plan.read_text(encoding="utf-8") if plan.is_file() else ""):
+        named = {int(n) for n in _T_ID.findall(risk)}
+        (mine if ids and named & ids else other).append(" ".join(risk.split()))
+    return mine, other
 
-    1.218.0: only plan.md `## Risks` bullets that name a task on this branch
-    are listed. The rest (slice-wide, or other branches' tasks) are one line
-    with their count, so the body is not flooded. Then a release gate
-    `(after-release: <branch>)` on a task on this branch, then the walk's own
-    before-merge notes (`notes`). Read-only.
+
+def risk_lines(root: Path, branch: str, notes: list[str] | None = None) -> list[str]:
+    """Risks and before-merge notes for one branch's pull request body (1.212.0).
+
+    1.219.0: only plan.md `## Risks` bullets that name a task on this branch,
+    a release gate `(after-release: <branch>)` on a task on this branch, and
+    the walk's own before-merge notes (`notes`). The other risks (slice-wide,
+    or other branches' tasks) are not in the body at all, not even as a
+    count: `other_risks` gives them for the chat. Read-only.
     """
     root = Path(root)
     ids, rests = _branch_tasks(root, branch)
@@ -692,24 +742,21 @@ def risk_lines(root: Path, branch: str, notes: list[str] | None = None) -> list[
             seen.add(text.casefold())
             out.append(text)
 
-    plan = root / "plan.md"
-    other = 0
-    for risk in plan_risks(plan.read_text(encoding="utf-8") if plan.is_file() else ""):
-        named = {int(n) for n in _T_ID.findall(risk)}
-        if ids and named & ids:
-            add(risk)
-        else:
-            other += 1
+    mine, _other = split_risks(root, branch)
+    for risk in mine:
+        add(risk)
     for number in sorted(ids):
         gate = _AFTER_RELEASE.search(rests.get(number, ""))
         if gate:
             add(f"T{number} waits for the first release to {gate.group(1)} and a prod yes.")
     for note in notes or []:
         add(note)
-    if other:
-        add(f"{other} other risk{'s' if other != 1 else ''} in plan.md {'cover' if other != 1 else 'covers'} "
-            "the rest of the slice, not this pull request's tasks.")
     return out
+
+
+def other_risks(root: Path, branch: str) -> list[str]:
+    """The plan risks that are not this pull request's: shown in the chat, never in the body (1.219.0)."""
+    return split_risks(root, branch)[1]
 
 
 def risks_section(lines: list[str]) -> str | None:
@@ -723,7 +770,14 @@ def cmd_risks(args) -> int:
     if not root.is_dir():
         return emit({"ok": False, "error": "root", "detail": f"no spec folder {root}"}, 2)
     lines = risk_lines(root, args.branch, args.note)
-    return emit({"ok": True, "branch": args.branch, "lines": lines, "section": risks_section(lines)})
+    chat = other_risks(root, args.branch)
+    chat_line = None
+    if chat:
+        noun = "risk" if len(chat) == 1 else "risks"
+        chat_line = (f"Not in the pull request body: {len(chat)} other {noun} in plan.md "
+                     f"{'covers' if len(chat) == 1 else 'cover'} the rest of the slice: " + " ".join(chat))
+    return emit({"ok": True, "branch": args.branch, "lines": lines, "section": risks_section(lines),
+                 "chat": chat, "chat_line": chat_line})
 
 
 def limit_of(out: dict) -> int:
