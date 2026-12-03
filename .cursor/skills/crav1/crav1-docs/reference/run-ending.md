@@ -246,6 +246,10 @@ After the skill's own recap, print Run next (or, in a skill not moved yet, its o
 
 The tighten-and-plan ready check is the exception (1.150.0). Print `Run next:` first, then each held line, then any `Loop` and `Waiting` lines, then at most the one-line `/crav1-build-tasks` alternative, then `Uncommitted` when it applies. No `Next:` line follows the Waiting lines (1.153.0). `Run next:` is not a second step. It is the same build-walk command, short enough to start in a new session.
 
+## Commits in text (1.218.0)
+
+Describe a commit by what it did, its subject line or its pull request link, with the short hash in parentheses at the end: `Merged base into the branch (88c478c).` Never lead with a hash. A full hash only where a command needs it. `commit_phrase()` in `scripts/run_ending.py` (skill `crav1-tasks-ready-to-build`) builds that text.
+
 ## Zoom the map (1.164.0)
 
 The ready-check reply has the `Build map: <path>` line, then a label on its own line, `Zoom the map in your browser:`, then the command alone in its code span, `` `/crav1-tasks-ready-to-build <slug> open-map` ``. Only `open-map` is offered there. `export-map` stays inside `build-map.md`.

@@ -69,7 +69,7 @@ A build walk's claim is an `In progress:` line in `docs/specs/<slug>/claims.md` 
 
 ## Risks and before-merge notes
 
-`scripts/pr_common.py risks --root <spec-folder> --branch <head> [--note "<text>"]` prints the read-only `### Risks / before merge` part (1.212.0); `section` is null when empty.
+`scripts/pr_common.py risks --root <spec-folder> --branch <head> [--note "<text>"]` prints the read-only `### Risks / before merge` part (1.212.0); `section` is null when empty. Only risks that name this pull request's tasks are listed; the rest are one line with their count (1.218.0).
 
 ## Signing in and secrets
 

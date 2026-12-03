@@ -40,7 +40,8 @@ Commands (JSON on stdout):
   budget --root <specs-repo> [--now <timestamp>]
   read-line --head <sha> --push <n> --comment-time <token> --date <YYYY-MM-DD>
 
-A write without --yes prints needs-yes and exits 2. A budget stop exits 3.
+A write without --yes prints needs-yes (`needs_yes: true`) and exits 0 (1.218.0; it
+exited 2 before). A budget stop exits 3.
 Standard library only.
 """
 
@@ -110,7 +111,9 @@ def fail(error: str, message: str, code: int = 1) -> None:
 
 def need_yes(args: argparse.Namespace) -> None:
     if not args.yes:
-        fail("needs-yes", "Pass --yes to write docs/system/sweep-progress.md.", 2)
+        # 1.218.0: needing the user's yes exits 0, with needs_yes in the JSON.
+        emit({"ok": False, "error": "needs-yes", "needs_yes": True,
+              "message": "Pass --yes to write docs/system/sweep-progress.md."}, 0)
 
 
 def parse_when(text: str) -> datetime:

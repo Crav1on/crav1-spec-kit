@@ -157,7 +157,7 @@ def cmd_sha(args) -> dict:
     if sha:
         return {"ok": True, "earlier_review": True, "reviewed_sha": sha,
                 "mode": "re-review", "reason": None,
-                "line": f"The PR note records reviewed commit {sha}."}
+                "line": f"The PR note records the last reviewed commit ({sha[:7]})."}
     reason = "the PR note has an earlier review and no reviewed sha" if earlier else None
     return {"ok": True, "earlier_review": earlier, "reviewed_sha": None,
             "mode": "full" if earlier else "first", "reason": reason,

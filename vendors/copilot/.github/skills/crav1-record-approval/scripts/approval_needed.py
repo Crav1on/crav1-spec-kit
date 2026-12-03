@@ -86,6 +86,10 @@ def _emit(payload) -> None:
 
 
 def _fail(code: str, message: str, status: int = 2) -> int:
+    if code == "needs-yes":
+        # 1.218.0: needing the user's yes is an answer, not an error. Exit 0.
+        _emit({"ok": False, "code": code, "message": message, "needs_yes": True})
+        return 0
     _emit({"ok": False, "code": code, "message": message})
     return status
 

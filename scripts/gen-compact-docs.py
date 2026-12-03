@@ -69,7 +69,11 @@ DROP_FILES = ("reference/skills.yaml", "reference/marks.yaml")
 # sweep fixes measures 252,216, so the gate moves to 253k.
 # 1.216.0: 254k. The 1.215.0 sweep and the fix word together measure
 # 253,534, past the 253k gate, so the gate moves to 254k.
-TOKEN_BUDGET = 254_000
+# 1.218.0: 258k. The gap-and-fix path page, the merge-base and pipeline-run
+# rules, the --get and Git Bash lines in running-scripts.md, and one short
+# 1.218.0 section per changed walkthrough measure 257,172, so the gate moves
+# to 258k.
+TOKEN_BUDGET = 258_000
 TOKEN_RATIO = 0.60
 
 TOKEN = re.compile(r"\w+|[^\w\s]", re.UNICODE)

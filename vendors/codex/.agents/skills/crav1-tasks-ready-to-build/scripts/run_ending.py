@@ -37,6 +37,23 @@ class EndingError(Exception):
         super().__init__("; ".join(problems))
 
 
+def commit_phrase(what: str, sha: str | None = None) -> str:
+    """A commit in text (1.218.0): what it did, short hash in parentheses at the end.
+
+    `what` is the subject line, a sentence, or a pull request link. A leading
+    hash in `what` is moved to the end. Never a full hash here.
+    """
+    text = " ".join(str(what or "").split()).rstrip(".")
+    lead = re.match(r"^([0-9a-f]{7,40})\b[\s:,-]*(.*)$", text)
+    if lead and not sha:
+        sha, text = lead.group(1), lead.group(2)
+    short = (sha or "")[:7]
+    if not text:
+        return f"A commit ({short})." if short else ""
+    text = text[:1].upper() + text[1:]
+    return f"{text} ({short})." if short else f"{text}."
+
+
 def uncommitted_line(count, push: bool = False) -> str:
     """The one Uncommitted line: the command sits in a code span (1.199.0, 1.200.0)."""
     n = int(count)

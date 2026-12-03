@@ -174,6 +174,11 @@ _BRANCH_LINE = re.compile(r"^(?:- )?Branch:\s+\S", re.I)
 _PR_PAREN = re.compile(r"\s*\(PR\s+\d+(?:,\s*merged)?\)", re.I)
 _TRAILING_MERGED = re.compile(r"(?i)\s+merged$")
 _TRAILING_DONE = re.compile(r"(?i)\s+\(done\)$")
+# Task-line notes a stamp ignores (1.218.0). One owner: task_progress_stripped.
+# build_walk.py and branch_run.py call it instead of keeping their own list.
+_TASK_PR_NOTE = re.compile(r"\s*\(PR\s+\d+[^)]*\)", re.I)
+_TASK_DONE_NOTE = re.compile(r"(?i)\s*\(done\)")
+_TASK_LIVE_YES = re.compile(r"(?i)\s*\(live yes:[^)]*\)")
 
 # An edit confined to ## Open questions does not reopen these steps (1.137.0).
 # They compare Spec body. resolve-open-questions also compares Questions version.
@@ -296,13 +301,23 @@ def _ending_hashes(lf_text: str) -> set[str]:
     return {_hash12(lf), _hash12(crlf)}
 
 
-def _task_rest_stripped(rest: str) -> str:
-    """Drop a PR or done note the kit writes on a task line. Keep the title."""
-    rest = _PR_PAREN.sub("", rest)
-    rest = _TRAILING_DONE.sub("", rest)
+def task_progress_stripped(rest: str) -> str:
+    """The one owner of what a task-line stamp ignores. Keep the title.
+
+    Dropped: a `(PR n…)` note, a `(done)` note, a `(live yes: …)` note
+    (1.218.0, as references/live.md says), and a trailing `merged`.
+    """
+    rest = _TASK_PR_NOTE.sub("", rest or "")
+    rest = _TASK_LIVE_YES.sub("", rest)
+    rest = _TASK_DONE_NOTE.sub("", rest)
     rest = _TRAILING_MERGED.sub("", rest)
     rest = re.sub(r"[ \t]{2,}", " ", rest)
     return rest.rstrip()
+
+
+def _task_rest_stripped(rest: str) -> str:
+    """Drop a PR, done or live-yes note the kit writes on a task line."""
+    return task_progress_stripped(rest)
 
 
 def _strip_branch_progress(line: str) -> str:
@@ -338,8 +353,8 @@ def normalize_text(kind: str, text: str) -> str:
     """Content used for a stamp. LF, and progress marks removed.
 
     spec: a Match Branch line loses `(PR n)` and a trailing `merged`.
-    tasks: a checkbox is `[ ]`, and a PR or `(done)` note on that line is
-    dropped. plan, verify, playbook, and questions: line endings only.
+    tasks: a checkbox is `[ ]`, and a PR, `(done)` or `(live yes: …)` note
+    on that line is dropped (task_progress_stripped). plan, verify, playbook, and questions: line endings only.
     A branch name, `(into …)`, `(spec branch)`, `(branch:)`, and `(map:)` stay.
     In progress: and Claim max age: lines are ignored (1.151.0).
     """
@@ -1132,7 +1147,12 @@ def versions(root: Path, playbook: Path | None = None) -> dict:
 
 
 def fail(code: str, message: str, status: int = 1) -> None:
-    json.dump({"ok": False, "code": code, "message": message}, sys.stdout)
+    payload = {"ok": False, "code": code, "message": message}
+    if code == "needs-yes":
+        # 1.218.0: needing the user's yes is an answer, not an error. Exit 0.
+        payload["needs_yes"] = True
+        status = 0
+    json.dump(payload, sys.stdout)
     sys.stdout.write("\n")
     raise SystemExit(status)
 
@@ -2337,6 +2357,8 @@ def start(args: argparse.Namespace) -> None:
         "resume": resume_payload(folder, no_playbook=not playbook_arg),
         "playbook_status": None,
     }
+    if sync.get("pulled_line"):
+        payload["pulled_line"] = sync["pulled_line"]  # 1.218.0: say it once, then go on
     kit = _kit_update(folder)
     if kit:
         payload["kit_update"] = kit["line"]
@@ -5610,11 +5632,67 @@ def own_claim_line(rows: list[dict]) -> str | None:
     return " ".join(parts) or None
 
 
+_MERMAID_BLOCK = re.compile(r"```mermaid\n.*?\n```", re.S)
+_GENERATED_TOKEN = re.compile(r"\b[0-9a-f]{7,40}\b|\d{4}-\d{2}-\d{2}(?:[T ][0-9:.+-]+Z?)?")
+
+
+def map_content(text: str) -> str:
+    """What a build map says, without its generated text (1.218.0).
+
+    The diagram block, HTML comments, commit hashes and dates are generated:
+    a kit update or a re-run rewrites them. Branches, tasks and states stay.
+    """
+    text = _lf_text(text or "")
+    text = _MERMAID_BLOCK.sub("", text)
+    text = re.sub(r"<!--.*?-->", "", text, flags=re.S)
+    text = _GENERATED_TOKEN.sub("", text)
+    return "\n".join(" ".join(line.split()) for line in text.split("\n") if line.strip())
+
+
+def keep_committed_map(root: Path, map_path: Path, new_text: str | None) -> bool:
+    """Put the committed build-map.md back when only generated text changed (1.218.0).
+
+    Then the ready check leaves nothing to commit for the map. Returns True
+    when it restored the committed file.
+    """
+    if new_text is None:
+        return False
+    try:
+        proc = subprocess.run(["git", "-C", str(root), "show", "HEAD:./build-map.md"], capture_output=True,
+                              timeout=20, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    if proc.returncode != 0:
+        return False
+    committed = proc.stdout.decode("utf-8", errors="replace")
+    if committed == new_text or map_content(committed) != map_content(new_text):
+        return False
+    map_path.write_bytes(proc.stdout)
+    return True
+
+
+def _uncounted_reason(sync: dict) -> str:
+    """Why the ready check counted nothing (1.218.0)."""
+    state = (sync or {}).get("state")
+    if sync.get("touches_slice"):
+        return "origin has changes to this slice that this copy does not have yet."
+    if state == "diverged":
+        return "this copy and origin have both moved on; merge origin in first."
+    if sync.get("pull_error"):
+        return f"the automatic pull did not finish ({sync['pull_error']})."
+    return "this copy is behind origin, so the counts would be out of date."
+
+
 def preflight_sync(root: Path | None, skip: bool = False) -> dict:
-    """Fetch the specs repo. Behind or diverged stops before a read or write."""
+    """Fetch the specs repo. Behind or diverged stops before a read or write.
+
+    1.218.0: behind with commits that touch only other slices is pulled
+    (`git pull --no-rebase`) and the run goes on with one line of what came
+    in (`pulled_line`). Only commits that touch this slice stop it.
+    """
     if skip or root is None:
         return {"ok": True, "state": "skipped", "continue": True, "stop": False}
-    return sync_mod().inspect(root, do_fetch=True)
+    return sync_mod().inspect(root, do_fetch=True, pull_other_slices=True)
 
 
 def ready_branches(root: Path) -> list[dict]:
@@ -6415,6 +6493,10 @@ def brief_payload(out: dict) -> dict:
         brief["build_map_wrote"] = out["build_map_wrote"]
     if out.get("line") and out.get("stop"):
         brief["line"] = out["line"]
+    if out.get("counts_note"):
+        brief["counts_note"] = out["counts_note"]
+    if out.get("pulled_line"):
+        brief["pulled_line"] = out["pulled_line"]
     if out.get("reopen_cards"):
         brief["reopen_cards"] = out["reopen_cards"]
     if out.get("auto_clear"):
@@ -6439,7 +6521,21 @@ READ_FILES = ("spec.md", "plan.md", "tasks.md", "verify.md", "claims.md")
 
 
 def _emit_readiness(args: argparse.Namespace, out: dict) -> None:
-    """Brief by default (1.156.0). --full prints the complete JSON, --text the reply."""
+    """Brief by default (1.156.0). --full prints the complete JSON, --text the reply.
+
+    --get <field> (1.218.0) prints one field of the complete JSON (a dotted
+    path such as `counts.ready`): text as is, anything else as JSON.
+    """
+    if getattr(args, "get", None):
+        _utf8_stdout()
+        value = out
+        for part in str(args.get).split("."):
+            value = value.get(part) if isinstance(value, dict) else None
+        if isinstance(value, str):
+            print(value)
+        elif value is not None:
+            print(json.dumps(value, ensure_ascii=False, indent=2))
+        return
     if getattr(args, "text", False):
         _utf8_stdout()
         print(out.get("reply") or out.get("ending") or "")
@@ -6451,7 +6547,10 @@ def reply_for(root: Path | None, out: dict) -> str:
     """The finished ready-check reply, from the shared ending (1.156.0)."""
     slug = _slug(root) if root is not None else ""
     if out.get("stop"):
-        return ending_mod().ready_reply(slug, "not-ready", None, out.get("ending") or "", stop=True)
+        reply = ending_mod().ready_reply(slug, "not-ready", None, out.get("ending") or "", stop=True)
+        # 1.218.0: say the real state (behind, and why it stops), never a zero counts row.
+        said = " ".join(part for part in (out.get("line"), out.get("counts_note")) if part)
+        return f"{said}\n\n{reply}".strip() if said else reply
     sources = [name for name in READ_FILES if root is not None and (root / name).is_file()]
     build_map = None
     if out.get("build_map_wrote"):
@@ -6555,7 +6654,10 @@ def _readiness(args: argparse.Namespace) -> None:
             "next_lines": [],
             "held_lines": [],
             "claim_warnings": [],
-            "counts": counts_for([], _slug(root) if root is not None else ""),
+            # 1.218.0: no all-zero counts row that reads as "nothing left".
+            # Nothing was counted; the note says why.
+            "counts": None,
+            "counts_note": "Not counted: " + _uncounted_reason(sync),
         }
         stopped["reply"] = reply_for(root, stopped)
         _emit_readiness(args, stopped)
@@ -6705,6 +6807,8 @@ def _readiness(args: argparse.Namespace) -> None:
         if map_code:
             fail("build-map", map_text or "could not write build-map.md")
         map_after = map_path.read_text(encoding="utf-8") if map_path.is_file() else None
+        if keep_committed_map(root, map_path, map_after):
+            map_after = map_path.read_text(encoding="utf-8")
         map_write = (map_path, map_text, map_before, map_after)
     catch_up = catch_up_for(slug, gap, sync, root, host_unread)
     waiting_bits = list(loop_lines)
@@ -6952,6 +7056,10 @@ def _readiness(args: argparse.Namespace) -> None:
         out["changed_questions"] = effect["changed_questions"]
         out["restamp_only"] = effect["restamp_only"]
     out["reply"] = reply_for(root, out)
+    if sync.get("pulled_line"):
+        # 1.218.0: what the automatic pull brought in, one line before the reply.
+        out["pulled_line"] = sync["pulled_line"]
+        out["reply"] = sync["pulled_line"] + "\n\n" + out["reply"]
     recorded = recorded_line(pr_state)
     if recorded:
         out["recorded"] = recorded
@@ -6989,8 +7097,9 @@ def ack_stamps(args: argparse.Namespace) -> None:
                 "after the line was shown and confirmed"
             ),
             "lines": lines,
+            "needs_yes": True,
         })
-        raise SystemExit(2)
+        raise SystemExit(0)  # 1.218.0: needing a yes is an answer
     acks = list(data.get("acks") or [])
     for when, names in pending:
         acks.append({"when": when, "steps": list(names)})
@@ -7966,6 +8075,8 @@ _SPEC_REF = re.compile(r"\(spec:\s*([^)]+)\)", re.I)
 QUICK_MAX_TASKS = 3
 QUICK_MAX_LINES = 40
 SECTION_MAX_LINES = 60
+# 1.218.0: the packet stays well under the 256 KB a reviewer can take in one read.
+PACKET_MAX_BYTES = 64 * 1024
 
 
 def _git_out(root: Path, *args: str) -> str | None:
@@ -7997,20 +8108,44 @@ def _packet_section(text: str, heading: str) -> str:
 
 
 def _spec_range(spec_lines: list[str], ref: str) -> tuple[int, int] | None:
-    """Line range (1-based, inclusive) of the spec section that holds the ref words."""
+    """Line range (1-based, inclusive) of the spec section that holds the ref words.
+
+    1.218.0: capped to the section around the match. It climbs to the heading
+    above at most SECTION_MAX_LINES // 2 lines, and the whole range is at most
+    SECTION_MAX_LINES lines, so a match deep in a long section never pulls in
+    everything from its heading down.
+    """
     want = _tick_words(ref)
     if not want:
         return None
     for idx, line in enumerate(spec_lines):
         if want in _tick_words(line):
             start = idx
-            while start > 0 and not spec_lines[start].startswith("#"):
+            while start > 0 and not spec_lines[start].startswith("#") and idx - start < SECTION_MAX_LINES // 2:
                 start -= 1
             end = idx + 1
             while end < len(spec_lines) and not spec_lines[end].startswith("#") and end - start < SECTION_MAX_LINES:
                 end += 1
             return start + 1, end
     return None
+
+
+def _heading_above(spec_lines: list[str], line_no: int) -> str:
+    """The nearest `#` heading at or above a 1-based line, or ""."""
+    for idx in range(min(line_no, len(spec_lines)) - 1, -1, -1):
+        if spec_lines[idx].startswith("#"):
+            return spec_lines[idx].strip()
+    return ""
+
+
+def _merged_ranges(ranges: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    out: list[tuple[int, int]] = []
+    for start, end in sorted(ranges):
+        if out and start <= out[-1][1] + 1:
+            out[-1] = (out[-1][0], max(out[-1][1], end))
+        else:
+            out.append((start, end))
+    return out
 
 
 def review_packet(root: Path, since: str | None = None, tasks_arg: str | None = None) -> dict:
@@ -8043,20 +8178,37 @@ def review_packet(root: Path, since: str | None = None, tasks_arg: str | None = 
                 rng = _spec_range(spec_lines, part)
                 if rng and rng not in ranges:
                     ranges.append(rng)
-    ranges.sort()
+    ranges = _merged_ranges(ranges)
     parts = ["# Plan review packet", "", f"Tasks ({how}): " + (", ".join(wanted) or "none"), ""]
     parts += ["## Tasks", ""] + [task_lines[t][1] for t in wanted] + [""]
     for heading in ("Risks", "Linter"):
         sec = _packet_section(plan, heading)
         if sec:
             parts += [f"## plan.md {heading}", "", sec.split("\n", 1)[1].strip() if "\n" in sec else "", ""]
+    head = list(parts)
     parts += ["## spec.md sections (line ranges)", ""]
     for start, end in ranges:
-        parts += [f"### spec.md lines {start}-{end}", ""] + spec_lines[start - 1:end] + [""]
+        under = _heading_above(spec_lines, start)
+        title = f"### spec.md lines {start}-{end}" + (f" (under {under})" if under and under != spec_lines[start - 1].strip() else "")
+        parts += [title, ""] + spec_lines[start - 1:end] + [""]
+    text = "\n".join(parts).rstrip() + "\n"
+    index = False
+    if len(text.encode("utf-8")) > PACKET_MAX_BYTES:
+        # 1.218.0: over budget, a section index instead of the section text.
+        index = True
+        parts = head + ["## spec.md section index (read only the lines you need)", ""]
+        for start, end in ranges:
+            under = _heading_above(spec_lines, start) or "(no heading)"
+            parts.append(f"- lines {start}-{end}: {under}")
+        parts.append("")
+        text = "\n".join(parts).rstrip() + "\n"
+        if len(text.encode("utf-8")) > PACKET_MAX_BYTES:
+            cut = text.encode("utf-8")[:PACKET_MAX_BYTES - 200].decode("utf-8", "ignore")
+            text = cut.rsplit("\n", 1)[0] + "\n\n(packet cut at the size budget; read tasks.md for the rest)\n"
     quick = bool(wanted) and len(wanted) <= QUICK_MAX_TASKS and 0 <= changed_n <= QUICK_MAX_LINES
     return {"tasks": wanted, "how": how, "spec_ranges": [f"{a}-{b}" for a, b in ranges],
             "spec_bytes": len(spec.encode("utf-8")), "changed_lines": changed_n, "quick": quick,
-            "text": "\n".join(parts).rstrip() + "\n"}
+            "index": index, "packet_bytes": len(text.encode("utf-8")), "text": text}
 
 
 def review_packet_cmd(args: argparse.Namespace) -> None:
@@ -8071,6 +8223,8 @@ def review_packet_cmd(args: argparse.Namespace) -> None:
     mode = "quick" if packet["quick"] else "full"
     line = (f"Review packet: {len(packet['tasks'])} task{'s' if len(packet['tasks']) != 1 else ''}, "
             f"{len(packet['spec_ranges'])} spec section{'s' if len(packet['spec_ranges']) != 1 else ''}, {mode} review.")
+    if packet.get("index"):
+        line = line[:-1] + "; the spec sections are an index, since their text is over the size budget."
     emit({"ok": True, **packet, "mode": mode, "path": str(out), "line": line})
 
 
@@ -8925,7 +9079,8 @@ def resolve_stamps(args: argparse.Namespace) -> None:
             "line": line,
             "actions": actions,
             "message": "resolve-stamps writes the progress file only with --yes",
-        }, 2)
+            "needs_yes": True,
+        }, 0)
     label = theirs_data.get("slice") or f"docs/specs/{root.name}/"
     merged_runs = merge_branch_runs(ours_data.get("branch_runs"), theirs_data.get("branch_runs"))
     theirs_data["branch_runs"] = merged_runs
@@ -9050,8 +9205,9 @@ def restamp_covered(args: argparse.Namespace) -> None:
             "code": "needs-yes",
             "reopen_line": effect["reopen_line"],
             "message": "restamp-covered writes the progress file only with --yes",
+            "needs_yes": True,
         })
-        raise SystemExit(2)
+        raise SystemExit(0)  # 1.218.0: needing a yes is an answer
     now = versions(root)
     stamped = []
     for step, body in data["steps"].items():
@@ -9153,6 +9309,7 @@ def main(argv: list[str] | None = None) -> None:
     d.add_argument("--brief", action="store_true", help="The default (1.156.0): result, the counts row, the ending, the reply, and claim warnings.")
     d.add_argument("--full", action="store_true", help="Print the complete JSON. Only on an explicit ask.")
     d.add_argument("--text", action="store_true", help="Print only the finished reply text, to show as-is.")
+    d.add_argument("--get", help="Print only this field of the full JSON (dotted path, 1.218.0). Never pipe into head or grep.")
     d.add_argument("--new-question", action="append", default=[], help="Exact question key to treat as new, not as a recorded question.")
     d.add_argument("--skip-sync", action="store_true", help="Skip the fetch. Tests and an already-fetched copy.")
     d.add_argument("--user", default=None, help="Claim owner that is you. Default: git config user.name in the specs repo (1.160.0).")

@@ -121,4 +121,11 @@ The merge card names a deploy or pipeline side effect only when `pipeline_trigge
 - A PR merged outside the walk gets one card to record the merge.
 - The walk's before-merge notes go to the PR body's Risks / before merge part.
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.217.0/docs/from-build-walk.md
+## 1.218.0 changes
+
+- `/crav1-build-walk merge-base feature/some-feature` shows the commits the base brings in, then one yes merges the base into the branch with a merge commit, runs the plan's `Checks:` line, pushes only when the checks pass, and offers to switch the checkout back. `skip-checks` leaves the checks out.
+- Behind origin with commits that touch only other slices: the walk pulls them (`git pull --no-rebase`) and says one line of what came in. It stops only for changes to this slice.
+- A gap found mid-walk goes through the [gap and fix path](reference/gap-path.md): is it real, then **Add as work?**; on yes the kit writes the task rows.
+- A `(live yes: …)` note no longer reopens the plan, and commits mention the work item from the task's Feature, asking at most once a run.
+
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.218.0/docs/from-build-walk.md

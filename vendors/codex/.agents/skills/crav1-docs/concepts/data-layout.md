@@ -460,6 +460,8 @@ marks:
 - claim-max-age | `Claim max age: <N> days` | docs/specs/<slug>/claims.md | How old a claim may be before the ready check warns. The default is 3 days when this line is absent. The claim is never cleared on its own. | write: build-walk | read: build-walk, tasks-ready-to-build, tighten-and-plan-ready-to-build | 1.151.0
 - runs-live | `(Runs live)` | docs/specs/<slug>/tasks.md (on a task line) | This task's build runs a live change, such as a CI policy or a host setting. The walk writes the script, runs check, then asks for the user's yes. | write: build-walk | read: build-walk | 1.142.0
 - live-yes | `(live yes: <name>, <YYYY-MM-DD>)` | docs/specs/<slug>/tasks.md (on a Runs live task line) | The user's own yes to run the live change, with name and date. An Approved line does not replace it. The checkbox stays open until the later tick. | write: build-walk | read: build-walk | 1.142.0
+- work-item-answer | `Work item answer: <id or none>` | docs/specs/<slug>/build-progress/<branch>.md (header) | The user's answer to this run's one work-item question, asked only when the Task to Feature to Spec chain is ambiguous. Later commits in the run read it and do not ask again. | write: finalize-commit | read: finalize-commit, build-walk | 1.218.0
+- plan-checks | `Checks: <test command>; in: <folder>; setup: <notes>` | docs/specs/<slug>/plan.md (under ## Checks) | The command that proves the slice still works, where it runs, and what must run first. The build walk runs it after it merges the base into the branch, before the push; verify runs it first. | write: plan-from-spec | read: build-walk, verify-build-against-spec | 1.218.0
 
 ## Spec sections the kit looks for
 
@@ -486,4 +488,4 @@ marks:
 
 The old names were removed in 1.58.0; the [renamed skills](../README.md#renamed-skills-1560) table maps each old name to the new one. A merged skill keeps each old skill's rules in `.cursor/skills/crav1/<skill>/branches/<id>/BRANCH.md`.
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.217.0/docs/concepts/data-layout.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.218.0/docs/concepts/data-layout.md

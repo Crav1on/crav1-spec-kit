@@ -198,11 +198,12 @@ def main(argv):
         return emit({
             "ok": False,
             "code": "needs-yes",
+            "needs_yes": True,
             "task": f"T{number}",
             "result": result,
             "worker": False,
             "ticked": False,
-        }, 2)
+        }, 0)  # 1.218.0: needing a yes is an answer, not an error
     updated, changed = tick_text(tasks_text, number)
     if not changed:
         return emit({

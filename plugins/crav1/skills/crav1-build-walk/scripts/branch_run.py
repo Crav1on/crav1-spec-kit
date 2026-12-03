@@ -67,7 +67,6 @@ RUN_HEADING = "## Run"
 TASK_ARG = re.compile(r"^T?\d+,?$", re.I)
 MANUAL_MARK = re.compile(r"\((?:[^)]*\b(?:manual|secret)\b[^)]*|host setup|Runs live)\)", re.I)
 TASK_LINE = re.compile(r"^\s*- \[( |x|X)\] T(\d+)\b[:.]?\s*(.*)$")
-PROGRESS_NOTE = re.compile(r"\s*\((?:PR\s+\d+[^)]*|done|live yes:[^)]*)\)", re.I)
 BUILT_LINE = re.compile(r"^- Built: (T\d+), commit ([0-9a-f]{7,40}), tests (green|red|none)$")
 STOPS = ("question", "approval", "manual", "tests", "scope", "claimed", "changed", "sync", "merge")
 
@@ -109,6 +108,16 @@ def approval_mod():
 
 def walk_mod():
     return _load("crav1-tighten-and-plan-ready-to-build", "walk_progress.py")
+
+
+_STAMP_STRIP = []
+
+
+def _stamp_strip():
+    """walk_progress.task_progress_stripped: the one owner of what a task stamp ignores (1.218.0)."""
+    if not _STAMP_STRIP:
+        _STAMP_STRIP.append(walk_mod().task_progress_stripped)
+    return _STAMP_STRIP[0]
 
 
 def set_status(root: Path, branch: str, state: str, when: str | None = None) -> str | None:
@@ -203,7 +212,7 @@ def task_stamp(line: str) -> str:
     """Hash of a task line, ignoring the checkbox and progress notes."""
     match = TASK_LINE.match(line or "")
     body = match.group(3) if match else (line or "")
-    body = PROGRESS_NOTE.sub("", body)
+    body = _stamp_strip()(body)
     body = re.sub(r"\s+", " ", body).strip()
     return hashlib.sha256(body.encode("utf-8")).hexdigest()[:12]
 

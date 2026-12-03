@@ -8,7 +8,7 @@ license: MIT
 disable-model-invocation: true
 metadata:
   crav1-vendor: codex
-  crav1-version: 1.217.0
+  crav1-version: 1.218.0
 ---
 
 Read `../crav1-docs/reference/kit-rules.md` first.
@@ -94,7 +94,7 @@ Options are yes and no. Do not run `$crav1-refresh-system-notes`. Do not start t
 
 ## Stop
 
-Do not edit code. Do not edit `spec.md`, `plan.md`, `tasks.md`, or `verify.md`. Do not open a pull request. Do not create an Azure Boards work item. Do not write `work-item.md`. Do not call Azure DevOps. Do not pass `--work-items`. Do not commit. Do not push.
+Do not edit code. Do not edit `spec.md`, `plan.md`, `tasks.md`, or `verify.md`, except the task rows the gap path writes after the user's yes (below). Do not open a pull request. Do not create an Azure Boards work item. Do not write `work-item.md`. Do not call Azure DevOps. Do not pass `--work-items`. Do not commit. Do not push.
 
 Do not run `$crav1-spark-to-spec`, `$crav1-ideas-to-spec`, `$crav1-bundle-to-specs`, `$crav1-tighten-spec`, `$crav1-plan-from-spec`, `$crav1-build-tasks`, `$crav1-fix-build-gaps`, `$crav1-verify-build-against-spec`, `$crav1-open-pr`, `$crav1-refresh-system-notes`, or `$crav1-finalize-commit`.
 
@@ -112,8 +112,9 @@ This skill does not run another kit skill. Do not open those skill files. A refu
 One Run next for the lane this run picked. Do not list the other lanes. Do not run it.
 
 - Spec miss: the Run next reason "the bug is a spec miss" and the command alone in its code span `$crav1-tighten-spec`
-- Plan miss: the Run next reason "the bug is a plan miss" and the command alone in its code span `$crav1-plan-from-spec`
-- Code miss: the Run next reason "the bug is a code miss" and the command alone in its code span `$crav1-build-tasks`
+- Plan miss or code miss, with a spec folder (1.218.0): first one read-only look at `tasks.md` for a row that covers the fix, with the check step of [gap-path.md](../crav1-docs/reference/gap-path.md). Covered by an open `T<n>`: Run next `$crav1-build-tasks <slug> T<n>`. Not covered: that page's **Add as work?** card, small fix recommended; on yes the kit writes the rows and the Run next builds them. Never send a missing row to `$crav1-plan-from-spec`.
+- Plan miss with no spec folder: the Run next reason "the bug is a plan miss" and the command alone in its code span `$crav1-plan-from-spec`
+- Code miss with no spec folder: the Run next reason "the bug is a code miss" and the command alone in its code span `$crav1-build-tasks`
 - Host setting: the Run next reason "the bug is a host setting" and the command alone in its code span `$crav1-host-setup`
 - Not a real bug: `Run next: nothing needed now.`
 

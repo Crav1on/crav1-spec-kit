@@ -4,6 +4,8 @@ Read this once, from `SKILL.md`. A step file does not repeat it.
 
 The walk opens a step skill by its sibling path, for example `../crav1-build-tasks/SKILL.md`, and follows that file. It does not start a slash command. A command-only refusal is not a reason to stop. The rule is `crav1-docs/reference/open-skill-file.md`.
 
+A gap, bug or missing piece found mid-walk, in a single step or a branch run (1.218.0): read `crav1-docs/reference/gap-path.md` then, not before. Is it real, then **Add as work?**; on yes the kit writes the task rows and the walk goes on.
+
 ## The ending
 
 Print `ending` from `scripts/build_walk.py next --root <spec folder> --branch <branch>` (1.172.0; `--json <file>` since 1.150.0). `Run next:` is first. Each command is alone in a code span. The next line names the branch and the short task name. Then `Waiting:` when a step is blocked or waits on a yes, then `Uncommitted:` when files are uncommitted. The ending has no `Next:` line (1.157.0). The JSON `next` list keeps one sentence per Run next entry, as data; do not print it. Your own prose has no `Next:` line either (1.198.0): what comes next is only the Run next block.
@@ -29,7 +31,7 @@ Another branch whose tasks can start is its own Run next block, laid out as `cra
 | `phase` | The step the walk is on: `build`, `verify`, `commit`, `open-pr`, `merge-base`, `merge-pr`, `tick`, `next-task`, `comment`, `wait-merge`, `approval`, `live-dry`, `live-yes`, `permission-refused`, `confirm-owner`. Omitted: the script derives it |
 | `owner` | `self` or `other` |
 | `branch` | The work branch, for example `feat/orders-api-record` |
-| `tasks` | The tasks on this branch. Strings or `{id, title}` objects |
+| `tasks` | The tasks on this branch. Strings or `{id, title}` objects: `"T3"` or `{"id": "T3", "title": "Apply the CI build policy"}`. `T3` and `3` are the same id |
 | `base` | The branch this one merges back into. Default `develop` |
 | `pr` | The pull request number, when one is open |
 | `slug` | The slice, for example `orders-api`. On the command when the repo has more than one slice |

@@ -40,4 +40,8 @@ Reference page: [fix-bug](reference/skills/crav1-fix-bug.md)
 
 The run ends as [How a run ends](reference/run-ending.md) says: Run next, never a `Next:` line, `Waiting:` only when a step is blocked, and `Uncommitted:` when files changed and are not committed.
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.217.0/docs/from-fix-bug.md
+## 1.218.0 changes
+
+With a spec folder, a plan or code miss gets one read-only look at `tasks.md` first. A row that covers the fix: Run next is `$crav1-build-tasks orders-api T3`. It never sends a missing row to `$crav1-plan-from-spec`.
+
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.218.0/docs/from-fix-bug.md

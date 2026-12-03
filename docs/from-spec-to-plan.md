@@ -78,3 +78,7 @@ The run ends as [How a run ends](reference/run-ending.md) says: Run next, never 
 A task listed in `docs/specs/<slug>/claims.md` as `In progress:` is left unchanged: no renumber, reorder, rewrite, or removal. Other tasks may change. After writing `tasks.md`, the plan step preserves those lines and says once which claimed tasks were kept.
 
 Since 1.212.0 an edit approved on a card stays (`--approved <T#>`).
+
+## 1.218.0 changes
+
+The plan gets a `Checks:` line: the test command, the folder it runs in, and what must run first, for example `Checks: npm test; in: services/orders; setup: docker compose up -d db`. The build walk runs it after merging the base into a branch, and verify runs it first.
