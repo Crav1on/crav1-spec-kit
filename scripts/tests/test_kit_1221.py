@@ -36,8 +36,17 @@ def load(path: Path, name: str):
     return mod
 
 
+# Neutral identity so scripts that commit pass on a machine with no global git config.
+GIT_IDENTITY = {
+    "GIT_AUTHOR_NAME": "person A",
+    "GIT_AUTHOR_EMAIL": "a@example.com",
+    "GIT_COMMITTER_NAME": "person A",
+    "GIT_COMMITTER_EMAIL": "a@example.com",
+}
+
+
 def run(script: Path, *args: str, cwd: Path | None = None) -> subprocess.CompletedProcess:
-    env = dict(os.environ, CRAV1_NO_HOST_LOOKUP="1")
+    env = dict(os.environ, CRAV1_NO_HOST_LOOKUP="1", **GIT_IDENTITY)
     return subprocess.run([sys.executable, "-X", "utf8", str(script), *args], capture_output=True, text=True,
                           encoding="utf-8", check=False, cwd=cwd, env=env)
 
