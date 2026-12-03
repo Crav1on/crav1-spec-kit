@@ -88,7 +88,8 @@ DROP_FILES = ("reference/skills.yaml", "reference/marks.yaml")
 # 1.221.0 follow-up: walk branches merge through the walk, the merge-pr walk
 # record, done means ticked, pipelines named first, the work-item mention
 # style and the base merge before the pull request add rule lines and
-# walkthrough bullets, so the gate moves to 274k.
+# walkthrough bullets; with their changelog lines they measure 272,912, so
+# the gate moves to 274k.
 TOKEN_BUDGET = 274_000
 TOKEN_RATIO = 0.60
 
