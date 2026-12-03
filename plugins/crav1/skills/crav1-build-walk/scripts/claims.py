@@ -303,21 +303,45 @@ def finished_by_tick(claim: dict, ticked: set[str]) -> bool:
     return bool(claim.get("tasks")) and all(t in ticked for t in claim["tasks"])
 
 
-def age_warnings(claims: list[dict], max_age: int = DEFAULT_AGE_DAYS, ticked: set[str] | None = None) -> list[str]:
-    """Warnings for stale unfinished claims. A finished claim (all tasks ticked) never warns (1.196.0)."""
+def join_ids(ids) -> str:
+    """`T23, T24 and T25` (1.220.0): commas, then `and` before the last."""
+    ids = [str(i) for i in ids if str(i)]
+    if len(ids) <= 1:
+        return ids[0] if ids else ""
+    return ", ".join(ids[:-1]) + " and " + ids[-1]
+
+
+def age_warnings(claims: list[dict], max_age: int = DEFAULT_AGE_DAYS, ticked: set[str] | None = None,
+                 waiting_merge: set[str] | None = None) -> list[str]:
+    """Warnings for stale unfinished claims. A finished claim (all tasks ticked) never warns (1.196.0).
+
+    1.220.0: a claim whose tasks are all verified and only wait for their
+    branch or pull request to merge is not stuck. It gets no warning; all such
+    claims share one short line instead. The verb agrees with the task count.
+    """
     warnings = []
+    merge_waits: list[str] = []
     for claim in claims:
         if not claim.get("stale"):
             continue
         if ticked and finished_by_tick(claim, ticked):
             continue
+        if waiting_merge and claim.get("tasks") and all(t in waiting_merge for t in claim["tasks"]):
+            merge_waits.extend(t for t in claim["tasks"] if t not in merge_waits)
+            continue
         days = int(claim["age_days"]) if "age_days" in claim else max_age
-        tasks = ", ".join(claim["tasks"])
+        tasks = join_ids(claim["tasks"])
+        have = "have" if len(claim["tasks"]) > 1 else "has"
+        pronoun = "They are" if len(claim["tasks"]) > 1 else "It is"
         warnings.append(
-            f"Warning: {tasks} has been in progress by {claim['user']} since "
+            f"Warning: {tasks} {have} been in progress by {claim['user']} since "
             f"{claim['since_date']} ({days} days, over the {max_age}-day mark). "
-            "It is not cleared. To release it, say release-claim."
+            f"{pronoun} not cleared. To release {'them' if len(claim['tasks']) > 1 else 'it'}, say release-claim."
         )
+    if merge_waits:
+        verb = "are" if len(merge_waits) > 1 else "is"
+        wait = "wait" if len(merge_waits) > 1 else "waits"
+        warnings.append(f"{join_ids(merge_waits)} {verb} verified and only {wait} on a merge.")
     return warnings
 
 
@@ -548,7 +572,20 @@ def is_own(claim: dict, user: str | None, branch: str | None = None) -> bool:
     """The claim belongs to `user`, on `branch` when one is given (1.160.0)."""
     if not user or not same_person(claim.get("user"), user):
         return False
-    return not branch or (claim.get("branch") or "").strip() == branch.strip()
+    return not branch or same_branch(claim.get("branch"), branch)
+
+
+def branch_key(name: str | None) -> str:
+    """`origin/feature/x`, `refs/heads/feature/x` and `` `feature/x` `` are one branch (1.220.0)."""
+    text = str(name or "").strip().strip("`").strip()
+    for prefix in ("refs/heads/", "refs/remotes/origin/", "origin/"):
+        if text.lower().startswith(prefix):
+            text = text[len(prefix):]
+    return text.lower()
+
+
+def same_branch(a: str | None, b: str | None) -> bool:
+    return bool(branch_key(a)) and branch_key(a) == branch_key(b)
 
 
 def apply_to_rows(rows: list[dict], claims: list[dict], user: str | None = None, branch: str | None = None) -> list[dict]:

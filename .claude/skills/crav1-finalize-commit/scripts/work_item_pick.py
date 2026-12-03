@@ -13,7 +13,9 @@ The Feature is mentioned on every commit; the task's own work item (`Work item: 
 is added after it when the task has one. It asks only when the chain is ambiguous (several
 Feature lines, none matched), and a `--progress <build-progress file>` keeps the run's answer:
 `--remember <id or none> --progress <file> --yes` writes `Work item answer: <id>` once, and the
-next pick in that run reads it instead of asking again. `--host azure|github` adds the `text`.
+next pick in that run reads it instead of asking again. 1.220.0: with `--task` (or `--slice`) in
+the same call it saves the answer and returns the pick that uses it; an `ask` result carries
+`remember_command`, the one command to run with the user's answer. `--host azure|github` adds the `text`.
 
   work_item_pick.py --file docs/specs/<slug>/work-item.md [--slice <name>]... [--task T3]...
       [--tasks docs/specs/<slug>/tasks.md] [--progress <file>] [--host azure|github]
@@ -212,15 +214,32 @@ def main(argv: list[str] | None = None) -> int:
             out = {"status": "needs-yes", "line": f"Would write `Work item answer: {a.remember}`. Add --yes."}
         else:
             out = remember(Path(a.progress), a.remember)
-        json.dump(out, sys.stdout, ensure_ascii=False, indent=2)
-        sys.stdout.write("\n")
-        return 0
+        if not (a.yes and a.progress and (a.task or a.slice)):
+            json.dump(out, sys.stdout, ensure_ascii=False, indent=2)
+            sys.stdout.write("\n")
+            return 0
+        # 1.220.0 (F6): the answer is saved and the pick runs in the same
+        # call, so the mention uses it now and the next task is not asked.
+        saved = out
+    else:
+        saved = None
     text = path.read_text(encoding="utf-8") if path.is_file() else ""
     tasks_path = Path(a.tasks) if a.tasks else path.parent / "tasks.md"
     tasks_md = tasks_path.read_text(encoding="utf-8") if tasks_path.is_file() else ""
     progress = Path(a.progress) if a.progress else None
     answer = remembered(progress.read_text(encoding="utf-8")) if progress and progress.is_file() else None
     out = pick(text, a.slice, a.task, tasks_md, answer, a.host) if text else {"status": "none", "lines": 0, "missing": True}
+    if saved:
+        out["remembered"] = saved
+    if out.get("status") == "ask":
+        # 1.220.0 (F6): one command saves the answer and picks again.
+        tasks = " ".join(f"--task {t}" for t in a.task)
+        where = a.progress or "<build-progress file>"
+        out["remember_command"] = (f"work_item_pick.py --file {a.file} {tasks} --progress {where} "
+                                   "--remember <id or none> --yes").replace("  ", " ")
+        if not a.progress:
+            out["remember"] = ("Pass --progress <build-progress file> with the answer so this run asks once; "
+                               "without it the next commit asks again.")
     json.dump(out, sys.stdout, ensure_ascii=False, indent=2)
     sys.stdout.write("\n")
     return 0

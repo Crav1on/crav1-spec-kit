@@ -71,7 +71,12 @@ BUILT_LINE = re.compile(r"^- Built: (T\d+), commit ([0-9a-f]{7,40}), tests (gree
 STOPS = ("question", "approval", "manual", "tests", "scope", "claimed", "changed", "sync", "merge")
 
 
+_GET: str | None = None  # --get <field> on every subcommand (1.220.0, F4)
+
+
 def _emit(payload: dict, status: int = 0) -> int:
+    if _GET:
+        return sync_mod().emit_field(json.loads(json.dumps(payload, default=list)), _GET, status)
     json.dump(payload, sys.stdout, indent=2, default=list)
     sys.stdout.write("\n")
     return status
@@ -87,6 +92,10 @@ def _load(folder: str, filename: str):
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
+
+
+def sync_mod():
+    return _load("crav1-build-walk", "repo_sync.py")
 
 
 def map_mod():
@@ -646,10 +655,18 @@ def record(root: Path, branch: str, task: str, commit: str, tests: str,
                 out.update(code_push)
                 return out
         current = _git(specs, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip() or branch
-        specs_push = push_branch(specs, current)
+        # 1.220.0 (F2): other-slice commits on origin are merged in (never a
+        # rebase) and the push is retried, as at the start of the walk.
+        try:
+            specs_push = sync_mod().push_other_slices(specs, root, current)
+        except Exception:  # noqa: BLE001 - the plain push still runs
+            specs_push = push_branch(specs, current)
         out["specs_pushed"] = bool(specs_push.get("pushed"))
+        if specs_push.get("merged"):
+            out["merged_origin"] = True
+            out["merge_line"] = specs_push.get("line")
         if not specs_push.get("pushed"):
-            out.update({k: v for k, v in specs_push.items() if k != "pushed"})
+            out.update({k: v for k, v in specs_push.items() if k not in ("pushed", "ok")})
         out["pushed"] = bool(out.get("code_pushed", True)) and out["specs_pushed"]
     return out
 
@@ -823,6 +840,8 @@ def _json(path: str) -> dict:
 
 
 def main(argv: list[str] | None = None) -> int:
+    global _GET
+    argv, _GET = sync_mod().pop_get(argv)
     parser = argparse.ArgumentParser(description="Whole-branch build walk")
     sub = parser.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("parse")

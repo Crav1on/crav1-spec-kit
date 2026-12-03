@@ -1056,18 +1056,23 @@ def lead_for(phase: str, state: dict, uncommitted=None) -> str:
     pr = state.get("pr")
     named = f"PR {pr}" if pr else "the pull request"
     owner = state.get("owner") or "self"
+    # 1.220.0: the verb follows the task list only. `PR 5 is open for T21
+    # and T19` keeps its `is`; `T43 and T47 are pushed ...` takes `are`.
+    plural = len(tokens) > 1
+    be = "are" if plural else "is"
+    wait = "wait" if plural else "waits"
     if phase == "wait-merge":
-        text = f"{tasks} is pushed to {named} and waits for its merge"
+        text = f"{tasks} {be} pushed to {named} and {wait} for its merge"
     elif phase == "comment":
-        text = f"{tasks} is pushed to {named}, and one comment on it is next"
+        text = f"{tasks} {be} pushed to {named}, and one comment on it is next"
     elif phase == "build":
-        text = f"{tasks} is next to build on {branch}"
+        text = f"{tasks} {be} next to build on {branch}"
     elif phase == "verify":
-        text = f"{tasks} is built on {branch}, and verify is next"
+        text = f"{tasks} {be} built on {branch}, and verify is next"
     elif phase == "commit":
-        text = f"{tasks} is built and verified on {branch}, and the commit is next"
+        text = f"{tasks} {be} built and verified on {branch}, and the commit is next"
     elif phase == "open-pr":
-        text = f"{tasks} is committed on {branch}, and the pull request is next"
+        text = f"{tasks} {be} committed on {branch}, and the pull request is next"
     elif phase == "merge-base":
         base_name = state.get("base") or DEFAULT_BASE
         if state.get("behind_count"):
@@ -1078,19 +1083,15 @@ def lead_for(phase: str, state: dict, uncommitted=None) -> str:
     elif phase == "merge-pr":
         text = f"{named} is open for {tasks}, and its merge is next"
     elif phase == "tick":
-        text = f"{tasks} is merged, and the tick is next"
+        text = f"{tasks} {be} merged, and the tick is next"
     elif phase == "wait-verify":
-        text = f"{tasks} is merged in {named}, and the tick waits for open verify checks"
+        text = f"{tasks} {be} merged in {named}, and the tick waits for open verify checks"
     elif phase == "next-task":
-        text = f"{tasks} is done on {branch}"
+        text = f"{tasks} {be} done on {branch}"
     elif phase in ("approval", "confirm-owner", "live-yes", "live-dry", "permission-refused"):
-        text = f"{tasks} on {branch} waits before it can go on"
+        text = f"{tasks} on {branch} {wait} before it can go on"
     else:
         text = f"The walk is on {branch}" + (" in other-owner mode" if owner == "other" else "")
-    if len(tokens) > 1:
-        text = text.replace(" is ", " are ", 1)
-        # 1.184.0: `T43 and T47 are pushed to PR 73 and wait for its merge`.
-        text = text.replace(" and waits for its merge", " and wait for its merge", 1)
     if uncommitted:
         text += "; some files are not committed yet"
     if branch and text.startswith(branch):
@@ -1576,6 +1577,17 @@ def state_from_files(root: Path, branch: str, waiting: str | None = None, who: s
         state["base"] = info["cut_from"]
     if pr or info.get("pr"):
         state["pr"] = int(pr or info["pr"])
+    if state["phase"] in ("merge-base", "merge-pr") and state["owner"] != "other":
+        # 1.220.0 (F1): a recorded merge-base step is not a reason to merge.
+        # The merge is next only when every branch task is built and a pull
+        # request exists; else the next unbuilt task, or the pull request.
+        unbuilt = unbuilt_branch_tasks(root, branch, path.read_text(encoding="utf-8") if path.is_file() else "")
+        if unbuilt:
+            state["phase"] = "build"
+            state["tasks"] = [{"id": unbuilt[0], "title": (titles.get(unbuilt[0]) or {}).get("title") or ""}]
+            state["unbuilt"] = unbuilt
+        elif not state.get("pr"):
+            state["phase"] = "open-pr"
     if state["phase"] == "merge-base":
         behind = behind_count(code_repo or info.get("code_repo"), branch, state.get("base") or DEFAULT_BASE)
         if behind == 0:
@@ -1609,6 +1621,32 @@ def state_from_files(root: Path, branch: str, waiting: str | None = None, who: s
     if line:
         state["uncommitted"] = line
     return state
+
+
+def unbuilt_branch_tasks(root: Path, branch: str, text: str) -> list[str]:
+    """Open tasks on this branch with no done build step yet (1.220.0, F1).
+
+    A task is on the branch when tasks.md names the branch on its line or the
+    progress file lists it. Ticked tasks and tasks with a done `build T#`
+    step (or a `- Built: T#` row) are built.
+    """
+    titles = task_titles(root)
+    shared = map_mod().task_state.progress_tasks(text or "")
+    built = set(shared.get("built") or [])
+    if re.search(r"^- Step:\s*build\s*\n(?:[ \t]+.*\n)*?[ \t]+Result:\s*(?:done|merged)\b", text or "", re.M | re.I):
+        # An older plain `build` step that is done built the header's tasks.
+        built.update(shared.get("listed") or [])
+    on_branch = list(shared.get("all") or [])
+    for tid, task in titles.items():
+        if task.get("branch") == branch and tid not in on_branch:
+            on_branch.append(tid)
+    out = []
+    for tid in on_branch:
+        task = titles.get(tid) or {}
+        if task.get("done") or tid in built:
+            continue
+        out.append(tid)
+    return sorted(out, key=lambda t: int(t[1:]))
 
 
 def _started_task(info: dict) -> str | None:

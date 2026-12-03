@@ -24,7 +24,7 @@ Run these in order. When a playbook was named, the playbook question is answered
 The fallback save card says in plain words what will be recorded. The card does not quote the progress line, `walk-progress.md`, `Done`, `Result`, or step ids:
 
 Card: Save the architecture review as done?
-- **Save it (Recommended)** (`yes`): the walk notes the architecture review as done, so a later run does not ask again. Why: the review just ran with nothing to change.
+- **Save it (Recommended)** (`yes`): the walk notes the architecture review as done in walk-progress.md in the specs repo (only you until you push), so a later run does not ask again. Why: the review just ran with nothing to change.
 - **Not now** (`stop`): save nothing, and the walk asks again next time.
 
  The answers inside the step do not cover that line. Skip this confirm only when the step's own confirm already included this record. An extra's yes is that case. When that confirm shares one card with the step's batch, `yes (Recommended)` covers the recommendations and the progress line. Typed changes are that card's free-text answer. Do not add an `Edits` option. The rule is `crav1-docs/reference/question-cards.md`.

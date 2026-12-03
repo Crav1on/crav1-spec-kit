@@ -105,7 +105,31 @@ PASS = {"SUCCESS", "NEUTRAL", "SKIPPED", "PASS", "APPROVED", "SUCCEEDED"}
 FAIL = {"FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE", "FAIL", "REJECTED", "BROKEN"}
 
 
+_GET: str | None = None  # --get <field> on every subcommand (1.220.0, F4)
+
+
+def _sync_helpers():
+    """The shared --get helpers in crav1-build-walk `repo_sync.py`, or None."""
+    import importlib.util
+    path = Path(__file__).resolve().parents[2] / "crav1-build-walk" / "scripts" / "repo_sync.py"
+    if not path.is_file():
+        return None
+    spec = importlib.util.spec_from_file_location("repo_sync_get_pr", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def emit(payload: dict, status: int = 0) -> int:
+    if _GET:
+        helpers = _sync_helpers()
+        if helpers is not None:
+            return helpers.emit_field(payload, _GET, status)
+        value = payload
+        for part in _GET.split("."):
+            value = value.get(part) if isinstance(value, dict) else None
+        print(value if isinstance(value, str) else json.dumps(value, indent=2, ensure_ascii=False))
+        return status
     print(json.dumps(payload, indent=2, ensure_ascii=False))
     return status
 
@@ -1258,6 +1282,33 @@ def mark_in_spec(line: str, slug: str, date: str) -> str:
     return point_line(p)
 
 
+def mark_follow_up(line: str, changes_code: bool = False) -> str:
+    """A Point accepted for later (1.220.0): status `follow-up`; when its fix changes code it is
+    also tagged `to spec`, so `/crav1-add-to-spec pr<n> candidates` takes it into the spec and plan."""
+    p = parse_point(line)
+    if not p:
+        raise ValueError("not a Point line")
+    p["status"] = "follow-up"
+    if changes_code and "to spec" not in p["tags"]:
+        p["tags"] = p["tags"] + ["to spec"]
+    return point_line(p)
+
+
+def pending_follow_ups(text: str, slug: str | None = None) -> list[dict]:
+    """Follow-up Points not yet `in spec` (for `slug` when given), in record order (1.220.0)."""
+    out = []
+    for p in record_candidates_of(text):
+        if p["status"].strip() != "follow-up":
+            continue
+        ins = [IN_SPEC_RE.match(t) for t in p["tags"] if t.startswith("in spec ")]
+        ins = [m for m in ins if m and not m.group("q") and (slug is None or m.group("slug") == slug)]
+        if ins:
+            continue
+        out.append({"number": p["number"], "anchor": p["anchor"].strip(), "text": p["text"].strip(),
+                    "to_spec": "to spec" in p["tags"]})
+    return out
+
+
 def _pick(spec: str | None) -> set[int] | None:
     return {int(x) for x in spec.split(",") if x.strip()} if spec else None
 
@@ -1273,6 +1324,10 @@ def cmd_candidates(args) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    global _GET
+    helpers = _sync_helpers()
+    if helpers is not None:
+        argv, _GET = helpers.pop_get(argv)
     parser = argparse.ArgumentParser(prog="pr_common.py", description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("parse")

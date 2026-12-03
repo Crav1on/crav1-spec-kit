@@ -73,7 +73,10 @@ DROP_FILES = ("reference/skills.yaml", "reference/marks.yaml")
 # rules, the --get and Git Bash lines in running-scripts.md, and one short
 # 1.218.0 section per changed walkthrough measure 257,172, so the gate moves
 # to 258k.
-TOKEN_BUDGET = 258_000
+# 1.220.0: 262k. The write-destinations page, the one-option and destination
+# card rules, the asked-of-you and pull-request follow-up lines, and one short
+# 1.220.0 section per changed walkthrough measure past 258k, so the gate moves.
+TOKEN_BUDGET = 262_000
 TOKEN_RATIO = 0.60
 
 TOKEN = re.compile(r"\w+|[^\w\s]", re.UNICODE)
