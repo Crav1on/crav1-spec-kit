@@ -1438,6 +1438,16 @@ def _bind_vendor(argv):
     return mod.install_from_argv(argv)
 
 
+def written_line(entries) -> str:
+    """The shared Written: line (1.220.0), from run_ending.py and destinations.py (1.221.0)."""
+    import importlib.util
+    path = Path(__file__).resolve().parent / "run_ending.py"
+    spec = importlib.util.spec_from_file_location("run_ending_written", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.written_line(entries)
+
+
 def main(argv=None) -> int:
     _utf8_stdout()
     argv = _bind_vendor(argv)
@@ -1445,14 +1455,21 @@ def main(argv=None) -> int:
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--json", help="state file with compose() keys")
     group.add_argument("--verify", help="state file for the verify reply (1.168.0): root, steps, ...")
+    parser.add_argument("--written", action="append", default=None,
+                        help="<kind>:<target> for each place this run wrote; repeatable (1.221.0)")
     args = parser.parse_args(argv)
     if args.verify:
         state = json.loads(Path(args.verify).read_text(encoding="utf-8-sig"))
-        print(verify_reply(**verify_state(state)))
+        text = verify_reply(**verify_state(state))
+        written = args.written if args.written is not None else state.get("written")
+        print(text.rstrip("\n") + ("\n\n" + written_line(written) if written else ""))
         return 0
     state = json.loads(Path(args.json).read_text(encoding="utf-8"))
     keys = compose.__code__.co_varnames[: compose.__code__.co_argcount]
     text = compose(**{key: state[key] for key in keys if key in state})
+    written = args.written if args.written is not None else state.get("written")
+    if written:
+        text = text.rstrip("\n") + "\n\n" + written_line(written)
     try:
         import importlib.util
         path = Path(__file__).resolve().parent / "run_ending.py"

@@ -241,3 +241,7 @@ Behind origin with commits that touch only other slices, the check pulls them an
 ## 1.219.0 changes
 
 A task held by an approval, when it is the one you asked to build, goes through the [approval gate](reference/gate-skip.md): implied for a test-only, docs-only or chore-only change, otherwise **Wait for the approval** or **Skip it, with a reason**. A recorded skip releases the hold, and the check no longer lists that task as waiting.
+
+## 1.221.0 changes
+
+A task that waits with `(after: feature/some-feature)` is met once that branch is merged into the base, without passing `--code-repo`: the check finds the repo from the task's own marks, the spec's Match line, a `Repo:` line, or the repo you run it from, and asks which repo only when none of them has the branch. A branch description says words that two task names share only once, so it never reads `Add the retry policy and add the retry policy`.

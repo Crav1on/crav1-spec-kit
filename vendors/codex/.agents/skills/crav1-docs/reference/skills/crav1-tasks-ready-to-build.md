@@ -10,6 +10,8 @@ writes: Writes a list in the chat with summary counts, Ready and Held grouped by
 leaves alone: Leaves every file other than `build-map.md` alone, including `verify.md` and `claims.md`, except the `(map:)` or `(after:)` marks a confirmed `fix-loop` writes in `tasks.md`, and never reads Azure Boards. It fetches the specs repo first. It does not commit the map.
 limits: does not guess a dependency or a blocking link from task text. Where nothing is recorded it uses a fallback and marks the reason inferred. It writes no readiness marks except a confirmed `fix-loop`; review-plan, tighten-plan, plan-from-spec, and resolve-open-questions write them. The map is written only by `scripts/build_map.py --vendor codex`.
 flow:
+- an `(after: <branch>)` wait counts as merged without `--code-repo`.
+- `walk_progress.py --vendor codex` finds the branch's repo itself, from the task's repo marks, the spec's Match line, a `Repo:` line, or the current repo, and asks only for a wait no repo holds (`wait_repo_unknown`).
 - Waiting lines name the task's own pull request, or its branch with `(no pull request yet)`, never one recorded merged.
 - Only `(PR n)` notes and `(after: …)` marks are read as waits, never a number in task prose.
 - A merged wait is met, and `stale_waits` offers a yes card to clear it (`walk_progress.py clear-wait --vendor codex`).

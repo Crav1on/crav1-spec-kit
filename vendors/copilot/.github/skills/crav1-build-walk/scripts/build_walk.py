@@ -2215,6 +2215,11 @@ def cmd_next(args: argparse.Namespace) -> int:
             files = own_files(Path(args.root), state.get("pr"))
             if files:
                 result["commit_own"] = commit_own_offer(files, state["branch"])
+        written = getattr(args, "written", None)
+        if written:
+            # 1.221.0: the ending says what this run wrote and where.
+            result["written_line"] = ending_mod_run().written_line(written)
+            result["ending"] = result["ending"].rstrip("\n") + "\n\n" + result["written_line"]
     except InputError as exc:
         return _bad(exc.code, exc.line)
     except (AttributeError, TypeError, ValueError, KeyError) as exc:
@@ -2330,6 +2335,8 @@ def main(argv: list[str] | None = None) -> int:
     nxt.add_argument("--code-repo", help="The code checkout, for a real behind check before merge-base (1.198.0).")
     nxt.add_argument("--user", help="The current user; default git config user.name.")
     nxt.add_argument("--get", help="Print only this field (dotted path), never the whole JSON (1.218.0).")
+    nxt.add_argument("--written", action="append", default=None,
+                     help="<kind>:<target> for each place this run wrote; the ending gets the Written: line (1.221.0)")
     nxt.set_defaults(func=cmd_next)
 
     prog = sub.add_parser("progress")

@@ -956,7 +956,7 @@ def ending(state: dict) -> dict:
         # only pointing at /crav1-finalize-commit.
         out["commit_own"] = build_walk_mod().commit_own_offer(files, branch)
     if state.get("written"):
-        out["ending"] = text + "\n" + written_line(state["written"])
+        out["ending"] = text.rstrip("\n") + "\n\n" + written_line(state["written"])
     return out
 
 
@@ -1015,6 +1015,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--root", default=None)
     p.add_argument("--branch", default=None)
     p.add_argument("--note", action="append", default=[])
+    p.add_argument("--written", action="append", default=None,
+                   help="<kind>:<target> for each place this run wrote (1.221.0)")
     p = sub.add_parser("status")
     p.add_argument("--root", required=True)
     p.add_argument("--branch", required=True)
@@ -1054,6 +1056,8 @@ def main(argv: list[str] | None = None) -> int:
                     state["notes"] = list(state.get("notes") or []) + args.note
             else:
                 return _emit({"ok": False, "code": "input", "line": "pass --root and --branch"}, 2)
+            if args.written:
+                state["written"] = args.written
             return _emit({"ok": True, **ending(state)})
     except (ValueError, KeyError, OSError, json.JSONDecodeError, AttributeError, TypeError) as exc:
         return _emit({"ok": False, "code": "input", "line": f"input is not usable: {exc}"}, 2)

@@ -195,6 +195,8 @@ Written: `docs/specs/orders-api/tasks.md` (specs repo, only you until you push);
 
 A run that wrote nothing says `Written: nothing; shown here only.` A local commit says `not pushed`; a push says `origin`.
 
+Since 1.221.0 every ending script that writes takes `--written <kind>:<target>` (repeatable) and prints the line: `walk_ending.py` (the ready check, the verify reply), `build_walk.py next` and `branch_run.py ending` in the build walk, and `ending.py` in `/crav1-finalize-commit`, which names its own commit when no `--written` is given. `/crav1-update-kit` builds its own line from what it did, for example ``Written: a local commit on develop (not pushed, only you); `~/.crav1/kit2` (your user folder, only you).``
+
 ## Which step stays Next
 
 Rules that already pick a first step keep that choice, and use this shape.

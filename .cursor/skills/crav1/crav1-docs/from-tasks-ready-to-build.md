@@ -230,4 +230,8 @@ a pushed task is never offered, and a dependency pushed and verified on the same
 
 ## 1.219.0 changes
 
+## 1.221.0 changes
+
+A task that waits with `(after: feature/some-feature)` is met once that branch is merged into the base, without passing `--code-repo`: the check finds the repo from the task's own marks, the spec's Match line, a `Repo:` line, or the repo you run it from, and asks which repo only when none of them has the branch. A branch description says words that two task names share only once, so it never reads `Add the retry policy and add the retry policy`.
+
 human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.220.1/docs/from-tasks-ready-to-build.md

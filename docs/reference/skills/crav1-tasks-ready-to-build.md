@@ -8,6 +8,8 @@
 
 List the tasks ready to build, for one spec or all, and why the others are blocked. Rewrites each slice build map.
 
+1.221.0: an `(after: <branch>)` wait counts as merged without `--code-repo`. `walk_progress.py` finds the branch's repo itself, from the task's repo marks, the spec's Match line, a `Repo:` line, or the current repo, and asks only for a wait no repo holds (`wait_repo_unknown`). Branch descriptions say words two task names share only once.
+
 1.220.0: Waiting lines name the task's own pull request, or its branch with `(no pull request yet)`, never one recorded merged. Only `(PR n)` notes and `(after: …)` marks are read as waits, never a number in task prose. A merged wait is met, and `stale_waits` offers a yes card to clear it (`walk_progress.py clear-wait`). Held entries show the id and a short title. `readiness --branch` gives can_start and a lead line for that branch.
 
 1.209.0: a held task quotes the question's own `Q` or `question` line, not a statement or a reply. A waits-on list is T numbers only, for example `waits on T3, T5`. Who is the `Ask` or `owner` line, and the runner only when none is recorded.

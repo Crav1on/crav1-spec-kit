@@ -14,6 +14,8 @@ Each Run next label follows the step the branch is on (1.198.0): `Merge PR 71 fo
 
 **Kit update (1.198.0).** When a newer kit release is out, `next` adds `kit_update` (`Kit update available: <installed> -> <latest>`) and one Run next entry, `/crav1-update-kit`. Say that line once at the walk's start. The check is read-only (one `git ls-remote`, 5 second timeout, cached 12 hours) and says nothing when offline, when the installed version is unknown, or in the kit repo itself.
 
+**Written (1.221.0).** When this run wrote or posted anything, pass each place to `next` or `branch_run.py ending` as `--written <kind>:<target>`, for example `--written file:docs/specs/orders-api/tasks.md --written commit:feat/orders-api`, so the ending ends with the shared `Written:` line.
+
 **Own files (1.221.0).** When `next` (or `branch_run.py ending`) returns `commit_own`, the files this walk wrote are not committed: the progress files, `claims.md`, `verify.md`, a `spec.md` whose only change is its `Synced at:` line, and the pull request's note. Show its card:
 
 Card: Commit the 3 files this walk wrote?

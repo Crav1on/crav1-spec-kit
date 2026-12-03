@@ -573,5 +573,62 @@ class OutcomeCards(unittest.TestCase):
         self.assertTrue(any("script word" in item for item in found), found)
 
 
+# ---------- F. Written: on every ending that writes, and waits without --code-repo ----------
+
+COMMIT_ENDING = SK / "crav1-finalize-commit/scripts/ending.py"
+WALK_PROGRESS = SK / "crav1-tighten-and-plan-ready-to-build/scripts/walk_progress.py"
+
+
+class WrittenEverywhere(unittest.TestCase):
+    def test_finalize_commit_names_its_commit(self):
+        proc = run(COMMIT_ENDING, "--branch", "feature/some-feature")
+        self.assertIn("Written: a local commit on feature/some-feature (not pushed, only you).", proc.stdout)
+        pushed = run(COMMIT_ENDING, "--branch", "feature/some-feature", "--pushed")
+        self.assertIn("Written: origin/feature/some-feature (pushed, the team sees it).", pushed.stdout)
+        failed = run(COMMIT_ENDING, "--branch", "feature/some-feature", "--failed")
+        self.assertNotIn("Written:", failed.stdout)
+
+    def test_walk_ending_and_verify_reply_take_written(self):
+        state = write(tmpdir() / "state.json", json.dumps({"run": ["Go on:\n`/crav1-build-walk orders-api T3`"]}))
+        proc = run(WALK_ENDING, "--json", str(state), "--written", "file:docs/specs/orders-api/verify.md")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertTrue(proc.stdout.rstrip().endswith(
+            "Written: `docs/specs/orders-api/verify.md` (specs repo, only you until you push)."), proc.stdout)
+
+    def test_build_walk_endings_take_written(self):
+        _repo, spec = slice_repo()
+        out = js(BUILD_WALK, "next", "--root", str(spec), "--branch", "feature/some-feature",
+                 "--written", "file:docs/specs/orders-api/tasks.md")
+        self.assertIn("Written: `docs/specs/orders-api/tasks.md`", out["ending"])
+        end = js(BRANCH_RUN, "ending", "--root", str(spec), "--branch", "feature/some-feature",
+                 "--written", "commit:feature/some-feature")
+        self.assertIn("Written: a local commit on feature/some-feature (not pushed, only you).", end["ending"])
+
+
+class WaitsWithoutCodeRepo(unittest.TestCase):
+    def test_after_branch_wait_is_met_from_the_current_repo(self):
+        repo, spec = slice_repo("# Tasks\n- [ ] T1 Add retry (branch: feature/some-feature)\n"
+                                "- [ ] T2 Write the README (after: feature/some-feature) (branch: feature/docs)\n")
+        g(repo, "checkout", "-q", "-b", "develop")
+        g(repo, "checkout", "-q", "-b", "feature/some-feature")
+        write(repo / "src/retry.py", "RETRY = 3\n")
+        g(repo, "add", "-A")
+        g(repo, "commit", "-qm", "retry")
+        g(repo, "checkout", "-q", "develop")
+        g(repo, "merge", "-q", "--no-ff", "--no-edit", "feature/some-feature")
+        wp = load(WALK_PROGRESS, "wp1221_wait")
+        self.assertEqual(wp.wait_code_repo(spec, "feature/some-feature").resolve(), repo.resolve())
+        stale = wp.stale_waits(spec, {}, None, "develop")
+        self.assertEqual([(item["task"], item.get("branch")) for item in stale], [("T2", "feature/some-feature")])
+        self.assertEqual(wp.unknown_wait_repos(spec), [])
+
+    def test_a_branch_no_repo_holds_is_asked(self):
+        _repo, spec = slice_repo("# Tasks\n- [ ] T1 Add retry (branch: feature/some-feature)\n"
+                                 "- [ ] T2 Write the README (after: feature/elsewhere)\n")
+        wp = load(WALK_PROGRESS, "wp1221_unknown")
+        self.assertEqual(wp.unknown_wait_repos(spec), [{"task": "T2", "branch": "feature/elsewhere"}])
+        self.assertEqual(wp.stale_waits(spec, {}, None, "develop"), [])
+
+
 if __name__ == "__main__":
     unittest.main()

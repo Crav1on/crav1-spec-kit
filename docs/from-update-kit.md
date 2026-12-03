@@ -108,3 +108,7 @@ The kit commit stages the files the release ships. A `crav1-` name pattern is no
 ## 1.219.0 changes
 
 The update also writes the kit's always-on rule for the terminal app. The editor loads `.cursor/rules/crav1.mdc`; the terminal app loads the project's `AGENTS.md`. So the same text, without the `.mdc` front matter, goes into one marked block of `AGENTS.md`, from `<!-- crav1 always-on rule: start. ... -->` to `<!-- crav1 always-on rule: end -->`. When the project has a `.grok/` folder, it goes to `.grok/rules/crav1.md` instead. The kit owns only that block; your own text in `AGENTS.md` is never changed, and the commit stages `AGENTS.md` only when nothing outside the block changed. The `.mdc` stays for the editor.
+
+## 1.221.0 changes
+
+The update card says what each answer does and where it lands: **Update the kit on develop and commit it, not pushed (Recommended)**, **Update the kit files and leave them uncommitted**, or **Stop, nothing changes**. When kit 2.0 is the only change: **Install kit 2.0 in your user folder; this repo does not change (Recommended)** or **Stop, nothing changes**. You can still answer with the same words as before.

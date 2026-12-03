@@ -5780,10 +5780,81 @@ def stale_waits(root: Path | None, pr_state: dict | None, code_repo=None, base: 
             if int(number) in merged:
                 out.append({"task": token, "pr": int(number), "card": clear_wait_card(token, f"pull request {number}")})
         mark = order.AFTER.search(rest)
-        if mark and code_repo:
+        if mark:
             for name in _WAIT_BRANCH.findall(mark.group(1)):
-                if branch_merged(code_repo, name, base):
+                # 1.221.0: without --code-repo the repo is found on its own.
+                repo = code_repo or wait_code_repo(Path(root), name)
+                if repo and branch_merged(repo, name, base):
                     out.append({"task": token, "branch": name, "card": clear_wait_card(token, name)})
+    return out
+
+
+def _toplevel(path: Path) -> Path | None:
+    try:
+        proc = subprocess.run(["git", "-C", str(path), "rev-parse", "--show-toplevel"],
+                              capture_output=True, text=True, check=False, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return Path(proc.stdout.strip()) if proc.returncode == 0 and proc.stdout.strip() else None
+
+
+def _has_branch(repo: Path, name: str) -> bool:
+    for cand in (f"origin/{name}", name):
+        proc = subprocess.run(["git", "-C", str(repo), "rev-parse", "--verify", "-q", cand],
+                              capture_output=True, text=True, check=False)
+        if proc.returncode == 0:
+            return True
+    return False
+
+
+def wait_code_repo(root: Path, branch: str) -> Path | None:
+    """The code repo that holds an `(after: <branch>)` wait's branch (1.221.0).
+
+    In order: the repo a task on that branch names (its `(branch:)` or
+    `(map:)` mark, a Match `Branch:` line, a `Repo:` line in tasks.md),
+    resolved next to the specs repo; then the current repo when it has the
+    branch. None only when neither holds the branch: then the run asks.
+    """
+    specs = _toplevel(Path(root))
+    if specs is None:
+        return None
+    bm = map_mod()
+    spec_text = (Path(root) / "spec.md").read_text(encoding="utf-8") if (Path(root) / "spec.md").is_file() else ""
+    tasks_text = (Path(root) / "tasks.md").read_text(encoding="utf-8") if (Path(root) / "tasks.md").is_file() else ""
+    names = []
+    for task in bm.parse_tasks(tasks_text):
+        try:
+            name = bm.task_repo_name(task, spec_text, tasks_text, branch)
+        except Exception:  # noqa: BLE001 - an older map has no repo names
+            name = None
+        if name and name not in names:
+            names.append(name)
+    for name in names:
+        found = bm.resolve_code_repo(specs, name)
+        if found and found != bm.NOT_FOUND and _has_branch(Path(found), branch):
+            return Path(found)
+    cwd = _toplevel(Path.cwd())
+    for repo in (specs, cwd):
+        if repo is not None and _has_branch(repo, branch):
+            return repo
+    return None
+
+
+def unknown_wait_repos(root: Path | None, code_repo=None) -> list[dict]:
+    """`(after: <branch>)` waits whose code repo cannot be found at all (1.221.0): ask only for these."""
+    if root is None or code_repo or not (Path(root) / "tasks.md").is_file():
+        return []
+    order = order_mod()
+    out = []
+    for task in map_mod().parse_tasks((Path(root) / "tasks.md").read_text(encoding="utf-8")):
+        if task.get("done"):
+            continue
+        mark = order.AFTER.search(task.get("rest") or "")
+        if not mark:
+            continue
+        for name in _WAIT_BRANCH.findall(mark.group(1)):
+            if wait_code_repo(Path(root), name) is None:
+                out.append({"task": f"T{int(task['id'])}", "branch": name})
     return out
 
 
@@ -7287,6 +7358,10 @@ def _readiness(args: argparse.Namespace) -> None:
         "code_repo_unknown": [
             {"pr": pr, "branch": (pr_state.get("branches") or {}).get(pr)} for pr in pr_state.get("unhosted") or []
         ],
+        # 1.221.0: an (after: <branch>) wait whose repo is found on its own is
+        # not asked; only a wait no repo holds is listed here.
+        "wait_repo_unknown": unknown_wait_repos(root if root is not None and root.is_dir() else None,
+                                                getattr(args, "code_repo", None)),
         # 1.178.0: the repo question comes first; who opened a PR is asked
         # only when its repo is known and the host lookup still named no one.
         "owner_unknown": [
