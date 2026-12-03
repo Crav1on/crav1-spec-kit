@@ -118,7 +118,7 @@ After a confirmed merge (1.196.0), clear finished claims with no card, as [after
 - No `--admin`, no `--bypass-policy`, no `bypassPolicy`.
 - No second strategy attempt after a refusal or a failed `az repos pr update`.
 - No `git commit`, no stash, no new branch, no force-push.
-- After a confirmed merge it writes only the PR note with its PR record (and the notes indexes), the claims prune in the specs repo, and the after-merge cards' lines on a yes. Never committed.
+- After a confirmed merge it writes only the PR note with its PR record (and the notes indexes), the claims prune in the specs repo, the walk's merge record (1.221.0), and the after-merge cards' lines on a yes. Never committed.
 - Delete only the source branch, only as **Source branch** says.
 - No dialog-box or browser Microsoft sign-in (`az login`, `az devops login`, device code, or a web login). No token printed, echoed, or created; an `AZURE_DEVOPS_EXT_PAT` the user already set is the PAT route in **Auth notes**.
 - Do not run `az rest` to complete, update, or bypass a pull request. The parent-count fallback in **Merge** may GET one commit when git cannot see it.

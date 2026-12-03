@@ -885,6 +885,56 @@ class WalkBranchMergesThroughTheWalk(unittest.TestCase):
         self.assertIn("never `/crav1-merge-pr`", (SK / "crav1-build-walk/references/common.md").read_text(encoding="utf-8"))
 
 
+# ---------- follow-up 2: merge-pr records the walk merge ----------
+
+class MergePrRecordsTheWalk(unittest.TestCase):
+    def _walk(self):
+        repo, spec = slice_repo()
+        js(BUILD_WALK, "progress", "init", "--root", str(spec), "--branch", "feature/some-feature",
+           "--tasks", "T1", "--yes")
+        js(BUILD_WALK, "progress", "record", "--root", str(spec), "--branch", "feature/some-feature",
+           "--step", "open-pr", "--result", "opened", "--pr", "71", "--yes")
+        wp = load(WALK_PROGRESS, "wp1221_rec")
+        wp.set_branch_run(spec, "feature/some-feature", "stopped before merge")
+        return repo, spec
+
+    def test_merge_is_recorded_in_the_walk_after_the_yes(self):
+        repo, spec = self._walk()
+        args = ("merge-pr-record", "--specs-repo", str(repo), "--branch", "feature/some-feature", "--pr", "71",
+                "--sha", "abc1234def", "--date", "2026-12-03")
+        preview = js(BUILD_WALK, *args)
+        self.assertFalse(preview["wrote"])
+        self.assertIn("Preview only", preview["line"])
+        done = js(BUILD_WALK, *args, "--yes")
+        self.assertTrue(done["wrote"])
+        self.assertEqual(done["recorded"], ["docs/specs/orders-api/build-progress/feature--some-feature.md"])
+        self.assertIn("recorded the merge of pull request 71", done["line"])
+        self.assertEqual(done["run_next"],
+                         ["Tick the verified tasks on feature/some-feature:\n`/crav1-build-walk feature/some-feature`"])
+        log = (spec / "build-progress/feature--some-feature.md").read_text(encoding="utf-8")
+        self.assertRegex(log, r"- Step: merge-pr\n  Done: \S+\n  Result: merged \(PR 71, merge commit abc1234def")
+        self.assertRegex((spec / "walk-progress.md").read_text(encoding="utf-8"),
+                         r"- Branch run: feature/some-feature: merged \(")
+        again = js(BUILD_WALK, *args, "--yes")
+        self.assertFalse(again["wrote"])
+        self.assertIn("already recorded", again["line"])
+
+    def test_a_branch_with_no_walk_writes_nothing(self):
+        repo, _spec = slice_repo()
+        out = js(BUILD_WALK, "merge-pr-record", "--specs-repo", str(repo), "--branch", "feature/other-feature",
+                 "--pr", "72", "--yes")
+        self.assertEqual((out["recorded"], out["line"]), ([], None))
+
+    def test_merge_pr_loads_the_rule_only_after_a_walk_merge(self):
+        skill = (SK / "crav1-merge-pr/SKILL.md").read_text(encoding="utf-8")
+        after = (SK / "crav1-merge-pr/references/after-merge.md").read_text(encoding="utf-8")
+        rule = (SK / "crav1-merge-pr/references/walk-merge.md").read_text(encoding="utf-8")
+        self.assertNotIn("merge-pr-record", skill)
+        self.assertIn("references/walk-merge.md", after)
+        self.assertIn("merge-pr-record --specs-repo", rule)
+        self.assertIn("no second card", rule)
+
+
 class Release(unittest.TestCase):
     def test_version_stamped(self):
         plugin = json.loads((ROOT / "plugins/crav1/.cursor-plugin/plugin.json").read_text(encoding="utf-8"))

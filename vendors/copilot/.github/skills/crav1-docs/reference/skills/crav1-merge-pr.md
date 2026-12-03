@@ -10,6 +10,7 @@ writes: Writes a merge commit on the host and deletes the source branch with it,
 leaves alone: Leaves squash, rebase, every other branch, and work-item links alone.
 limits: a required red host check stops it, and so does a PR record whose `Ready` line says no, unless the turn says `anyway`. It does not run `/crav1-review-pr` or `/crav1-pr-status`.
 flow:
+- after a confirmed merge of a branch that has a walk, the merge is recorded in the walk itself (`build_walk.py merge-pr-record --vendor copilot` in `crav1-build-walk`, `references/walk-merge.md`), with no second card: the `merge-pr` step in the branch's progress file and `merged` on its branch run line.
 - after the merge, one card **Add these N lines to the spec?** (`scripts/spec_lines.py` in `crav1-add-to-spec` collects In the code, Synced at, Match and Trace lines; the kit writes them on yes) and one card for review threads with no Point yet.
 - Nothing is asked when a count is 0.
 - Before the merge, the approval gate (`crav1-docs/reference/gate-skip.md`): a spec Constraint that names an approver is implied for a test-only, docs-only or chore-only change, or waits, or is skipped with a typed reason; an empty reviewer list is not a pass; the note goes on the `Ready: merged` line and in the spec Trace.

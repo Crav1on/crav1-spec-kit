@@ -24,6 +24,7 @@ Usage (JSON on stdout):
   build_walk.py record --root <spec-folder> --branch <name> --step <id> --yes
   build_walk.py progress record-merge --root <spec-folder> --branch <name> --pr <n> [--sha <sha>] [--date <d>] --yes
   build_walk.py resolve-stamps --file <build-progress.md> [--yes]
+  build_walk.py merge-pr-record --specs-repo <specs repo> --branch <source> --pr <n> [--sha <sha>] [--date <d>] --yes
 
 Standard library only.
 """
@@ -1984,6 +1985,71 @@ def progress_record_merge(root: Path, branch: str, pr, sha: str | None, date: st
                   "line": f"Recorded PR {number}'s merge in {Path(wrote).name}."})
 
 
+def walk_specs_for(specs_repo: Path, branch: str) -> list[Path]:
+    """Spec folders whose walk has a progress file for this branch (1.221.0)."""
+    folder = Path(specs_repo) / "docs" / "specs"
+    if not folder.is_dir():
+        return []
+    out = []
+    for spec in sorted(p for p in folder.iterdir() if p.is_dir() and not p.name.startswith("_")):
+        try:
+            if progress_path(spec, branch).is_file():
+                out.append(spec)
+        except ValueError:
+            continue
+    return out
+
+
+def merge_pr_record(specs_repo: Path, branch: str, pr, sha: str | None = None, date: str | None = None,
+                    yes: bool = False) -> dict:
+    """Record a /crav1-merge-pr merge in the walk itself (1.221.0).
+
+    The safety net for a merge made outside the walk: after a confirmed
+    merge, merge-pr runs this, so the walk needs no separate record step.
+    The same merge-pr result as `progress record-merge`, in every spec whose
+    walk has a progress file for the merged branch. The merge's yes covers
+    it; without --yes nothing is written. A walk that already recorded the
+    merge is left as it is.
+    """
+    number = str(pr or "").lstrip("#")
+    if not number.isdigit():
+        return {"ok": False, "code": "pr", "line": "merge-pr-record needs --pr <n>"}
+    specs = walk_specs_for(Path(specs_repo), branch)
+    out: dict = {"ok": True, "wrote": False, "recorded": [], "already": [], "run_next": []}
+    if not specs:
+        out["line"] = None
+        return out
+    if not yes:
+        names = ", ".join(spec.name for spec in specs)
+        out["line"] = f"Preview only. Add --yes after the merge's yes to record pull request {number}'s merge in the walk ({names})."
+        return out
+    for spec in specs:
+        wrote = walk_mod().record_pr_merged(spec, int(number), sha, date, branch)
+        rel = f"docs/specs/{spec.name}/build-progress/{progress_path(spec, branch).name}"
+        if wrote is None:
+            out["already"].append(rel)
+            continue
+        out["recorded"].append(rel)
+        try:
+            slug = walk_mod().command_slug(spec)
+        except Exception:  # noqa: BLE001 - the slug is words only
+            slug = spec.name
+        command = f"/crav1-build-walk {slug} {branch}" if slug else f"/crav1-build-walk {branch}"
+        out["run_next"].append(f"Tick the verified tasks on {branch}:\n`{command}`")
+    out["wrote"] = bool(out["recorded"])
+    if out["recorded"]:
+        out["line"] = (f"Walk: recorded the merge of pull request {number} in "
+                       + ", ".join(f"`{rel}`" for rel in out["recorded"]) + ".")
+    else:
+        out["line"] = f"Walk: the merge of pull request {number} was already recorded."
+    return out
+
+
+def cmd_merge_pr_record(args: argparse.Namespace) -> int:
+    out = merge_pr_record(Path(args.specs_repo), args.branch, args.pr, args.sha, args.date, args.yes)
+    return _emit(out, 0 if out.get("ok") else 2)
+
+
 def cmd_progress(args: argparse.Namespace) -> int:
     root = Path(args.root)
     if not root.is_dir():
@@ -2410,6 +2476,16 @@ def main(argv: list[str] | None = None) -> int:
     own_commit.add_argument("--message")
     own_commit.add_argument("--yes", action="store_true")
     own_commit.set_defaults(func=cmd_commit_own)
+
+    merged = sub.add_parser("merge-pr-record",
+                            help="record a /crav1-merge-pr merge in the walk of the merged branch (1.221.0)")
+    merged.add_argument("--specs-repo", required=True)
+    merged.add_argument("--branch", required=True)
+    merged.add_argument("--pr", required=True)
+    merged.add_argument("--sha")
+    merged.add_argument("--date")
+    merged.add_argument("--yes", action="store_true")
+    merged.set_defaults(func=cmd_merge_pr_record)
 
     args = parser.parse_args(argv)
     _GET[0] = getattr(args, "get", None)

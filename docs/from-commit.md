@@ -160,3 +160,5 @@ Since 1.212.0 the pull request body has a `### Risks / before merge` part, from 
 ## 1.221.0 changes
 
 The ending says what the commit wrote and where, as the last line: `Written: a local commit on feature/some-feature (not pushed, only you).`, or `origin/feature/some-feature (pushed, the team sees it)` after `commit-push`. The verify reply, the ready check and the build walk end with the same `Written:` line when they wrote something.
+
+When the merged branch has a build walk, `/crav1-merge-pr` records the merge in the walk itself, with no second card, and Run next leads with the walk on that branch to tick the verified tasks. A merge made outside the walk needs no separate record step.

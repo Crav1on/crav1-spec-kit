@@ -1898,8 +1898,8 @@ marks:
     pattern: '^- Step: (build|verify|commit|open-pr|merge-base|merge-pr|tick|comment)$'
     examples:
       - "- Step: build"
-    meaning: "A finished step on this work branch. One record per step."
-    written_by: [crav1-build-walk]
+    meaning: "A finished step on this work branch. One record per step. Since 1.221.0 `/crav1-merge-pr` writes the `merge-pr` step for a walk branch it merged."
+    written_by: [crav1-build-walk, crav1-merge-pr]
     read_by: [crav1-build-walk]
     since: 1.142.0
 
@@ -2007,7 +2007,7 @@ marks:
       - "- Branch run: feat/orders-cicd: stopped before merge (2026-11-14T11:00:00+01:00). Log: build-progress/feat--orders-cicd.md"
       - "- Branch run: feat/orders-cicd: merged (2026-11-14T12:00:00+01:00). Log: build-progress/feat--orders-cicd.md"
     meaning: "One status line per whole-branch run, so walk-progress.md stays the one file every skill reads. The detailed log is the linked build-progress file. A conflict that is only these lines keeps each branch's newest line."
-    written_by: [crav1-build-walk]
+    written_by: [crav1-build-walk, crav1-merge-pr]
     read_by: [crav1-build-walk, crav1-tasks-ready-to-build, crav1-tighten-and-plan-ready-to-build]
     mention: 'Branch run'
     since: 1.155.0
