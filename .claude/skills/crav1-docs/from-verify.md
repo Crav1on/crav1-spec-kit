@@ -97,4 +97,8 @@ When a test dependency is down, `/crav1-verify-build-against-spec` runs `scripts
 
 A run list verify reads is never read from its first row: `scripts/pipeline_run.py history` filters runs by the commit and by queue time around the event, sorts them by queue time and lists every match. The Promotion check's `pipeline-runs` read lists the runs the same way instead of `--top 1`.
 
+## 1.221.0 changes
+
+Ticking a task, the kit's `(PR 71)` or `merged` note on a task line, and a new `Synced at:` line in `spec.md` no longer make the next verify check every row again. When a real change does, the reply names it, for example `Since the last verify, plan.md changed (`- Orders time out after 30 seconds.`), so every row is verified again.`, and one card lets you verify all rows again or only the rows whose code moved.
+
 human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.220.1/docs/from-verify.md

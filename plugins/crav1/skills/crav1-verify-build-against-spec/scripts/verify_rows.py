@@ -13,7 +13,10 @@ when nothing is left, only for rows whose inputs did not change.
 
 `scope` says which rows to verify again: a row whose branch or tip moved
 since the last verify, a row with no recorded tip, or every row when the
-spec stamp (a hash of spec.md, plan.md and tasks.md, checkboxes ignored) changed. The
+spec stamp (a hash of spec.md, plan.md and tasks.md; checkboxes, the kit's
+progress notes on a task line and the Synced at line ignored, 1.221.0)
+changed. A full rerun names the line that moved the stamp (`moved_by`) and
+offers a scoped rerun on its `card`. The
 rest are kept, and `kept_line` says which. `set` writes one overview row,
 recounts the TL;DR table, and records the row's branch and tip under
 `## Row tips`, so rows are not edited by hand. One row never moves the
@@ -136,18 +139,96 @@ def set_row(text: str, task: str, status: str, evidence: str) -> str:
     return recount("\n".join(out) + ("\n" if text.endswith("\n") else ""))
 
 
+STAMP_FILES = ("spec.md", "plan.md", "tasks.md")
+SYNCED_AT = re.compile(r"^\s*(?:[-*]\s+)?(?:\*\*)?Synced at(?:\*\*)?:", re.I)
+CHECKBOX = re.compile(r"^(\s*(?:[-*+]|\d+[.)])\s+)\[[ xX]\]", re.M)
+PROGRESS_NOTE = re.compile(r"(?i)\s*\((?:PR\s*#?\d+[^)]*|done|live yes:[^)]*)\)|\s+merged\s*$")
+CLAIM = re.compile(r"(?i)^\s*(?:In progress:|Claim max age:)")
+
+
+def stamp_line(line: str) -> str | None:
+    """One line as the verify stamp sees it (1.221.0), or None when the stamp ignores it.
+
+    Ignored: the `Synced at:` line, a claim line, and on a task line the
+    checkbox and the progress notes the kit writes, `(PR n)`, `(done)`,
+    `(live yes: …)` and a trailing `merged`. A real wording change still counts.
+    """
+    if SYNCED_AT.match(line) or CLAIM.match(line):
+        return None
+    line = CHECKBOX.sub(r"\1[ ]", line)
+    if CHECKBOX.match(line):
+        line = PROGRESS_NOTE.sub("", line)
+    return re.sub(r"[ \t]+$", "", line)
+
+
+def stamp_text(text: str) -> str:
+    lines = (text or "").replace("\r\n", "\n").split("\n")
+    kept = [one for one in (stamp_line(line) for line in lines) if one is not None]
+    return "\n".join(kept).strip()
+
+
 def spec_stamp(folder: Path) -> str:
-    """Hash of spec.md, plan.md and tasks.md, line endings and checkboxes ignored."""
+    """Hash of spec.md, plan.md and tasks.md as stamp_text sees them (1.221.0).
+
+    Line endings, checkboxes, the kit's progress notes on a task line and the
+    spec's `Synced at:` line never move it.
+    """
     import hashlib
 
     parts = []
-    for name in ("spec.md", "plan.md", "tasks.md"):
+    for name in STAMP_FILES:
         path = Path(folder) / name
         text = path.read_text(encoding="utf-8") if path.is_file() else ""
-        text = text.replace("\r\n", "\n")
-        text = re.sub(r"^(\s*- )\[[ xX]\]", r"\1[ ]", text, flags=re.M)
-        parts.append(text.strip())
+        parts.append(stamp_text(text))
     return hashlib.sha256("\n\0".join(parts).encode("utf-8")).hexdigest()[:12]
+
+
+def _git_out(folder: Path, *args: str) -> str | None:
+    try:
+        done = subprocess.run(["git", *args], cwd=str(folder), capture_output=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if done.returncode != 0:
+        return None
+    return done.stdout.decode("utf-8", errors="replace")
+
+
+def stamp_commit(folder: Path, stamp: str) -> str | None:
+    """The commit that wrote `Spec stamp: <stamp>` into verify.md, or None."""
+    out = _git_out(folder, "log", "-1", "--format=%H", f"-SSpec stamp: {stamp}", "--", "verify.md")
+    sha = (out or "").strip()
+    return sha or None
+
+
+def moved_lines(folder: Path, stamp: str | None) -> list[dict] | None:
+    """What moved the stamp since the last verify (1.221.0).
+
+    Each `{"file", "line"}` is a real change in spec.md, plan.md or tasks.md
+    since the commit that wrote the stored stamp, with ticks, progress notes
+    and the Synced at line left out. [] means only ignored lines changed.
+    None when git cannot tell (no repo, or the stamp was never committed).
+    """
+    if not stamp:
+        return None
+    folder = Path(folder)
+    sha = stamp_commit(folder, stamp)
+    if not sha:
+        return None
+    found = []
+    for name in STAMP_FILES:
+        old = _git_out(folder, "show", f"{sha}:./{name}")
+        path = folder / name
+        new = path.read_text(encoding="utf-8") if path.is_file() else ""
+        old_lines = [x for x in (stamp_line(line) for line in (old or "").replace("\r\n", "\n").split("\n")) if x]
+        new_lines = [x for x in (stamp_line(line) for line in new.replace("\r\n", "\n").split("\n")) if x]
+        before, after = set(old_lines), set(new_lines)
+        for line in new_lines:
+            if line not in before and line.strip():
+                found.append({"file": name, "line": line.strip(), "change": "added or changed"})
+        for line in old_lines:
+            if line not in after and line.strip():
+                found.append({"file": name, "line": line.strip(), "change": "removed"})
+    return found
 
 
 def git_tip(repo: str, branch: str) -> str | None:
@@ -161,26 +242,64 @@ def git_tip(repo: str, branch: str) -> str | None:
     return None
 
 
-def scope(text: str, current: dict, stamp: str | None = None) -> dict:
-    """current: T# -> tip sha now (None when unknown)."""
+def _short(text: str, limit: int = 100) -> str:
+    one = " ".join(str(text or "").split())
+    return one if len(one) <= limit else one[:limit].rsplit(" ", 1)[0] + "…"
+
+
+def scope(text: str, current: dict, stamp: str | None = None, moved: list[dict] | None = None) -> dict:
+    """current: T# -> tip sha now (None when unknown).
+
+    1.221.0: `moved` is moved_lines(). When it is [] only ignored lines
+    changed (ticks, progress notes, Synced at), so the stamp did not really
+    move. A full rerun names the line that moved it and offers a scoped one.
+    """
     rows = overview_rows(text)
     tips = read_tips(text)
     stamp_moved = bool(stamp and tips.get("stamp") and stamp != tips["stamp"])
-    rerun, kept = [], []
+    if stamp_moved and moved == []:
+        stamp_moved = False
+    rerun, kept, scoped = [], [], []
     for task in sorted(rows, key=lambda t: int(t[1:])):
         old = tips["rows"].get(task)
         now = current.get(task)
-        if stamp_moved or not old or not now or not now.startswith(old["tip"]) and not old["tip"].startswith(now):
+        tip_moved = not old or not now or not now.startswith(old["tip"]) and not old["tip"].startswith(now)
+        if tip_moved:
+            scoped.append(task)
+        if stamp_moved or tip_moved:
             rerun.append(task)
         else:
             kept.append(task)
+    out = {"rerun": rerun, "kept": kept, "stamp_moved": stamp_moved}
     if stamp_moved:
-        why = "The spec, plan or tasks changed since the last verify, so every row is verified again."
+        first = (moved or [None])[0]
+        if first:
+            what = f"{first['file']} changed (`{_short(first['line'])}`)"
+            more = len(moved) - 1
+            if more > 0:
+                what += f" and {more} other line{'s' if more != 1 else ''}"
+        else:
+            what = "spec.md, plan.md or tasks.md changed"
+        why = f"Since the last verify, {what}, so every row is verified again."
+        out["moved_by"] = moved or []
+        out["scoped_rerun"] = scoped
+        out["card"] = {
+            "question": f"Since the last verify, {what}. Verify every row again?",
+            "options": [
+                {"word": "all", "label": f"Verify all {len(rerun)} rows again (Recommended)",
+                 "result": "every row is checked again and verify.md gets a new spec stamp"},
+                {"word": "scoped",
+                 "label": (f"Verify only the {len(scoped)} rows whose code moved" if scoped
+                           else "Keep every row; that line does not touch the built code"),
+                 "result": "the other rows keep their last result; the spec stamp stays, so the next verify asks again"},
+            ],
+        }
     elif kept:
         why = f"Kept from the last verify: {', '.join(kept)} (branch and tip unchanged)."
     else:
         why = "Every row is verified again."
-    return {"rerun": rerun, "kept": kept, "stamp_moved": stamp_moved, "kept_line": why}
+    out["kept_line"] = why
+    return out
 
 
 PLAN_TASK = re.compile(r"^[Tt]?\d+$")
@@ -238,13 +357,14 @@ def apply_plan(text: str, rows: list[dict], folder: Path, all_rows: bool = False
     return text, done, missing
 
 
-def rerun_unchanged(text: str, current: dict, stamp: str | None, date: str) -> tuple[str, dict]:
+def rerun_unchanged(text: str, current: dict, stamp: str | None, date: str,
+                    moved: list[dict] | None = None) -> tuple[str, dict]:
     """Bump the tip of each row whose inputs did not change; leave the rest (1.218.0).
 
     The `Date:` line moves only when no row is left to verify again, so a
     partly checked file never looks current.
     """
-    plan = scope(text, current, stamp)
+    plan = scope(text, current, stamp, moved)
     tips = read_tips(text)
     bumped = []
     for task in plan["kept"]:
@@ -345,7 +465,10 @@ def main(argv: list[str] | None = None) -> int:
             current = {t: git_tip(args.repo, row["branch"]) for t, row in read_tips(text)["rows"].items()}
         import datetime as _dt
         date = args.date or _dt.date.today().isoformat()
-        new, info = rerun_unchanged(text, current, args.stamp or spec_stamp(path.parent), date)
+        stamp = args.stamp or spec_stamp(path.parent)
+        stored = read_tips(text).get("stamp")
+        moved = moved_lines(path.parent, stored) if stored and stored != stamp else None
+        new, info = rerun_unchanged(text, current, stamp, date, moved)
         wrote = bool(args.yes and new != text)
         if wrote:
             _write_keep_endings(path, new)
@@ -360,7 +483,10 @@ def main(argv: list[str] | None = None) -> int:
             current = json.loads(Path(args.tips_json).read_text(encoding="utf-8"))
         else:
             current = {t: git_tip(args.repo, row["branch"]) for t, row in read_tips(text)["rows"].items()}
-        result = scope(text, current, args.stamp or spec_stamp(path.parent))
+        stamp = args.stamp or spec_stamp(path.parent)
+        stored = read_tips(text).get("stamp")
+        moved = moved_lines(path.parent, stored) if stored and stored != stamp else None
+        result = scope(text, current, stamp, moved)
         result["ok"] = True
         return _out(result)
     # 1.182.0: one wording for verified and waiting for the tick. The old

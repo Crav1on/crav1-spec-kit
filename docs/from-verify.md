@@ -98,3 +98,7 @@ The Result line counts tick pending once. `verify_rows.py rerun --file docs/spec
 
 Verifying a UI screen that has no yes is an [approval gate](reference/gate-skip.md): implied, or skipped with a typed reason recorded in the spec Trace, runs the check; waiting keeps the row missing.
 A run list verify reads is never read from its first row: `scripts/pipeline_run.py history` filters runs by the commit and by queue time around the event, sorts them by queue time and lists every match. The Promotion check's `pipeline-runs` read lists the runs the same way instead of `--top 1`.
+
+## 1.221.0 changes
+
+Ticking a task, the kit's `(PR 71)` or `merged` note on a task line, and a new `Synced at:` line in `spec.md` no longer make the next verify check every row again. When a real change does, the reply names it, for example `Since the last verify, plan.md changed (`- Orders time out after 30 seconds.`), so every row is verified again.`, and one card lets you verify all rows again or only the rows whose code moved.

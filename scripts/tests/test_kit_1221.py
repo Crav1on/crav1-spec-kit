@@ -414,5 +414,86 @@ class QuietReReview(unittest.TestCase):
         self.assertTrue(like["set"])
 
 
+# ---------- D. the verify stamp ignores ticks and Synced at ----------
+
+VERIFY_ROWS = SK / "crav1-verify-build-against-spec/scripts/verify_rows.py"
+VERIFY_MD = """# Verify
+
+| T# | Title | Status | Verify |
+| --- | --- | --- | --- |
+| T1 | Add retry | Implemented, verified, tick pending | tests green |
+| T2 | Store the key | Implemented, verified, tick pending | checked by eye |
+"""
+
+
+class VerifyStamp(unittest.TestCase):
+    def _repo(self):
+        repo, spec = slice_repo("# Tasks\n- [ ] T1 Add retry (branch: feature/some-feature)\n"
+                                "- [ ] T2 Store the key (branch: feature/other)\n")
+        write(spec / "verify.md", VERIFY_MD)
+        for task, branch, tip in (("T1", "feature/some-feature", "abcdef123456"), ("T2", "feature/other", "123456abcdef")):
+            js(VERIFY_ROWS, "set", "--file", str(spec / "verify.md"), "--task", task, "--status",
+               "Implemented, verified, tick pending", "--evidence", "tests green", "--branch", branch, "--tip", tip, "--yes")
+        g(repo, "add", "-A")
+        g(repo, "commit", "-qm", "verify")
+        tips = write(repo / "tips.json", json.dumps({"T1": "abcdef123456", "T2": "999999999999"}))
+        return repo, spec, tips
+
+    def test_ticks_notes_and_synced_at_do_not_move_the_stamp(self):
+        vr = load(VERIFY_ROWS, "vr1221_stamp")
+        _repo, spec = slice_repo()
+        before = vr.spec_stamp(spec)
+        tasks = spec / "tasks.md"
+        tasks.write_text(tasks.read_text(encoding="utf-8").replace("- [ ] T1 Add the retry policy (branch: feature/some-feature)",
+                                                                   "- [x] T1 Add the retry policy (branch: feature/some-feature) (PR 71) merged"),
+                         encoding="utf-8")
+        spec_md = spec / "spec.md"
+        spec_md.write_text(spec_md.read_text(encoding="utf-8").replace("abc1234 (2026-12-01)", "def5678 (2026-12-03)"),
+                           encoding="utf-8")
+        self.assertEqual(vr.spec_stamp(spec), before)
+        spec_md.write_text(spec_md.read_text(encoding="utf-8") + "- Orders time out after 30 seconds.\n", encoding="utf-8")
+        self.assertNotEqual(vr.spec_stamp(spec), before)
+
+    def test_tick_and_synced_at_alone_keep_rows(self):
+        _repo, spec, tips = self._repo()
+        tasks = spec / "tasks.md"
+        tasks.write_text(tasks.read_text(encoding="utf-8").replace("- [ ] T1", "- [x] T1"), encoding="utf-8")
+        spec_md = spec / "spec.md"
+        spec_md.write_text(spec_md.read_text(encoding="utf-8").replace("abc1234 (2026-12-01)", "def5678 (2026-12-03)"),
+                           encoding="utf-8")
+        out = js(VERIFY_ROWS, "scope", "--file", str(spec / "verify.md"), "--tips-json", str(tips))
+        self.assertFalse(out["stamp_moved"])
+        self.assertEqual(out["kept"], ["T1"])
+        self.assertEqual(out["rerun"], ["T2"])  # only the row whose tip moved
+
+    def test_an_old_stamp_with_only_ignored_changes_is_not_a_full_rerun(self):
+        repo, spec, tips = self._repo()
+        verify = spec / "verify.md"
+        # A stamp written by an older kit, before Synced at was ignored, then committed.
+        verify.write_text(verify.read_text(encoding="utf-8").replace(
+            load(VERIFY_ROWS, "vr1221_old").read_tips(verify.read_text(encoding="utf-8"))["stamp"], "0123456789ab"),
+            encoding="utf-8")
+        g(repo, "commit", "-qam", "old stamp")
+        spec_md = spec / "spec.md"
+        spec_md.write_text(spec_md.read_text(encoding="utf-8").replace("abc1234 (2026-12-01)", "def5678 (2026-12-03)"),
+                           encoding="utf-8")
+        out = js(VERIFY_ROWS, "scope", "--file", str(verify), "--tips-json", str(tips))
+        self.assertFalse(out["stamp_moved"])
+
+    def test_full_rerun_names_the_line_and_offers_scoped(self):
+        _repo, spec, tips = self._repo()
+        plan = spec / "plan.md"
+        plan.write_text(plan.read_text(encoding="utf-8") + "- Orders time out after 30 seconds.\n", encoding="utf-8")
+        out = js(VERIFY_ROWS, "scope", "--file", str(spec / "verify.md"), "--tips-json", str(tips))
+        self.assertTrue(out["stamp_moved"])
+        self.assertEqual(out["rerun"], ["T1", "T2"])
+        self.assertIn("plan.md changed (`- Orders time out after 30 seconds.`)", out["kept_line"])
+        self.assertEqual(out["moved_by"][0]["file"], "plan.md")
+        self.assertEqual(out["scoped_rerun"], ["T2"])
+        labels = [o["label"] for o in out["card"]["options"]]
+        self.assertEqual(labels[0], "Verify all 2 rows again (Recommended)")
+        self.assertIn("only the 1 rows whose code moved", labels[1])
+
+
 if __name__ == "__main__":
     unittest.main()
