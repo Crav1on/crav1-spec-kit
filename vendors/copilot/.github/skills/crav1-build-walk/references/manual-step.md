@@ -6,7 +6,7 @@ A manual step pauses the walk. It never ends the run with a one-line "do this yo
 
 ## The step list comes first
 
-The task carries its own step block in `tasks.md`: `- Step <kind>:` lines under the task, in the order setup, pre-check, action, wait, verify, resume, each with `Why:`, `Where:`, `Run:`, `Check:`, `Expect:`, `Mistake:` and `Docs:` lines as they apply. The format is the `manual step` mark in `crav1-docs/reference/marks.yaml`.
+The task carries its own step block in `tasks.md`: `- Step <kind>:` lines under the task, in the order setup, pre-check, action, wait, verify, resume, each with `Why:`, `Where:`, `Run:`, `Check:`, `Expect:`, `Mistake:` and `Docs:` lines as they apply. The format is the `manual-step` mark in `crav1-docs/concepts/data-layout.md`.
 
 `manual_step.py checklist --root <spec folder> --task T#` answers `ready: false` with `missing` when the block is not there or not complete. Then write it yourself, before anything is shown: fill each step from the spec, plan and task text (where to connect, the exact commands or queries for pre-check, action and verify, what to wait for, how to verify, the exact resume command), run `manual_step.py draft --root <spec folder> --task T# --steps <steps.json>` to see what is still missing, and write it with `--yes` after this card:
 
