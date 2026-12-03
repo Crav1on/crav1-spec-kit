@@ -222,7 +222,7 @@ class F3PipelineStarted(unittest.TestCase):
         self.assertEqual(out["run"], 7)
 
     def test_docs_point_merge_and_verify_at_it(self):
-        self.assertIn("references/pipeline-run.md", read("crav1-merge-pr/SKILL.md"))
+        self.assertIn("references/pipeline-run.md", read("crav1-merge-pr/references/after-merge.md"))
         self.assertIn("pipeline_run.py started", read("crav1-merge-pr/references/after-merge.md"))
         self.assertIn("pipeline_run.py started", read("crav1-verify-build-against-spec/references/promotion.md"))
 
