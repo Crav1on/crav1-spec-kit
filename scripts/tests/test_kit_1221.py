@@ -854,5 +854,20 @@ class MaintainerInstall(unittest.TestCase):
         self.assertFalse([p for p in tracked if "term" in p.rsplit("/", 1)[-1].lower() and p.endswith((".txt", ".tsv"))])
 
 
+class Release(unittest.TestCase):
+    def test_version_stamped(self):
+        plugin = json.loads((ROOT / "plugins/crav1/.cursor-plugin/plugin.json").read_text(encoding="utf-8"))
+        self.assertGreaterEqual(tuple(int(n) for n in plugin["version"].split(".")), (1, 221, 0))
+        self.assertIn("\n## 1.221.0 (2026-12-03)\n", (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"))
+
+    def test_no_rebase_advice_in_the_new_text(self):
+        for path in (SK / "crav1-build-walk/references/manual-step.md", ROOT / "maintainer/README.md",
+                     SK / "crav1-update-kit/references/heads-up.md"):
+            text = path.read_text(encoding="utf-8").lower()
+            for line in text.splitlines():
+                if "rebase" in line:
+                    self.assertRegex(line, r"never rebase|never a rebase|rebase mentions|rebase advice", line)
+
+
 if __name__ == "__main__":
     unittest.main()

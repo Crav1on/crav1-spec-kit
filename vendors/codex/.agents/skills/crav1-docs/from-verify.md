@@ -101,4 +101,4 @@ A run list verify reads is never read from its first row: `scripts/pipeline_run.
 
 Ticking a task, the kit's `(PR 71)` or `merged` note on a task line, and a new `Synced at:` line in `spec.md` no longer make the next verify check every row again. When a real change does, the reply names it, for example `Since the last verify, plan.md changed (`- Orders time out after 30 seconds.`), so every row is verified again.`, and one card lets you verify all rows again or only the rows whose code moved.
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.220.1/docs/from-verify.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.221.0/docs/from-verify.md

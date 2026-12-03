@@ -83,9 +83,9 @@ DROP_FILES = ("reference/skills.yaml", "reference/marks.yaml")
 # walkthrough together measure 268,087, so the gate moves to 269k.
 # 1.221.0: the guided manual steps, plain-words replies, the quiet re-review,
 # the verify stamp, outcome-worded cards, the Written: lines, the update-kit
-# fixes, and one short 1.221.0 section per changed walkthrough move the gate
-# (the measured size is noted at the release).
-TOKEN_BUDGET = 276_000
+# fixes, and one short 1.221.0 section per changed walkthrough measure
+# 271,126, so the gate moves to 272k.
+TOKEN_BUDGET = 272_000
 TOKEN_RATIO = 0.60
 
 TOKEN = re.compile(r"\w+|[^\w\s]", re.UNICODE)

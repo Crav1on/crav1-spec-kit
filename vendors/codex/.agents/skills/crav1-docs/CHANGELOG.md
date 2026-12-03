@@ -2,6 +2,22 @@
 
 Notable changes to **CRAV1 Spec Kit** (`crav1`). Version matches `plugins/crav1/.cursor-plugin/plugin.json`.
 
+## 1.221.0 (2026-12-03)
+
+Fixes from real build walks and kit updates: a manual step is guided instead of left to you, endings follow what really happened, replies to people leave out the kit's own bookkeeping, a re-review with nothing new just votes, and verify no longer reruns everything after a tick. Plus a first maintainer tool for reviewing kit sessions.
+
+- **Guided manual steps.** When a build walk reaches a manual, secret, host-setup or live task, it pauses with a checklist instead of saying "do this yourself". Each step (setup, pre-check, action, wait, verify, resume) has a short what-and-why line and its own copy-ready block, and the kit runs a read-only check after each step and moves on only when it passes; a step with no check is confirmed by eye. Say `how 1` for where to find it, a common mistake and a docs link. The walk can write a step-by-step script that asks before every step, show the whole thing at once, or park the task as waiting on you and go on with the tasks that can start. The plan writes these steps when it creates a manual task. On the next run the walk asks **Done?** first, runs the checks, records verify and ticks the task, or records it as done and waiting on a check that can only pass later.
+- **Walk endings follow the live run.** The ending names where the run stands now, never an earlier task or old stop text, and after a pull request merged it names the tick, not the merge. Long task text is cut at 120 characters, each task is listed once, and branch descriptions say words two task names share only once. When the walk wrote files it did not commit (its progress files, the `Synced at` line, the pull request note), one card offers to commit them.
+- **Replies in plain words.** A reply or message the kit drafts for other people drops task ids, verify rows, ticks, specs commits and other kit bookkeeping, and keeps what was checked, run results, what changed and links. The check runs before the card shows the draft, and `kit-lint` checks the kit's own reply drafts.
+- **A re-review with nothing new.** When `$crav1-review-pr` finds no new problem and has no question, it posts no comment and only sets your vote: Approve, or Approve with suggestions when only small nits remain. Liking the author's reply is optional where the host allows it. A still-open earlier finding leaves the vote as it is.
+- **Verify after a tick.** Ticking a task, the kit's `(PR 71)` or `merged` note, and a new `Synced at` line no longer make verify check every row again. When a real change does, the reply names the line that moved it, and one card offers to verify all rows or only the rows whose code moved.
+- **Cards say outcomes.** The review-pr fix card, the fix-bug **Add as work?** card and the update-kit card say what each answer does and where it lands, for example **Make the 2 changes and draft the replies**, never a script word. When a reply you posted promised a change that a closed thread would skip, the card leads with keeping the promise. `kit-lint` checks those cards.
+- **Every ending says what it wrote.** The commit, verify, ready-check, build-walk and update-kit endings end with the `Written:` line, for example `Written: a local commit on develop (not pushed, only you).` An `(after: <branch>)` wait counts as merged without `--code-repo`; the repo is found on its own, and you are asked only when no repo has that branch.
+- **Kit update fixes.** The plan and apply answers give counts, and more than 40 changed paths go to a file, so the answer is never hidden as too large. After the update the kit 2.0 line says `Now X; was Y`, and the ending says updated, not installed, when kit 2.0 was already there. The heads-up no longer shows a line meant for the assistant. `update_kit.py fetch --help --vendor codex` shows that command's own help.
+- **Maintainer session review (opt-in).** For the people who maintain the kit: a script turns a Claude Code session into a small anonymised digest of its kit-relevant parts, and a checklist skill reviews the digest against a list of known issues and writes a short report. A plain install never installs it.
+
+Tests: `scripts/tests/test_kit_1221.py`.
+
 ## 1.220.1 (2026-12-03)
 
 A fix for Windows. A kit update that touched several hundred files could not commit: `$crav1-update-kit` failed with `FileNotFoundError` (WinError 206) because every path went to git in one command line, over the Windows limit of 32,767 characters.
@@ -195,17 +211,5 @@ Decisions are written back through the spec, leftover wording is a patch, and ca
 - **The right next step after a commit.** When the spec walk still has a reopened or unfinished step, the ending resumes that walk. Otherwise it resumes the build walk on the working branch, and it does not name main or master unless that branch is the one checked out.
 
 Docs and tests: question cards, the tighten-and-plan walkthrough, glossary, and `scripts/tests/test_kit_1207.py`.
-
-## 1.206.0 (2026-11-27)
-
-Early-access flags for one repo, kept out of git. With no flag file, an update matches 1.205.0.
-
-- **Flag file.** `.crav1/flags.local.json`, for example `{"kit2": true}`. `.crav1/.gitignore` lists `flags.local.json`. The project's `.gitignore` is not changed. An unknown flag in the file is kept and reported. A file that cannot be read is one plain line, and the update continues with no flags.
-- **Words.** `flags-list`, `flags-on <flag> [<flag> ...]`, and `flags-off <flag> [<flag> ...]`. `flags-on kit2` turns kit 2.0 on for this repo. A name that is not known is refused in one line that names the known flags. Known names in the same command are still applied.
-- **kit2.** When the flag is on, the update also installs kit 2.0, or updates it, at user level from the release it is applying, through `v2/install.py`. When the flag is off and `~/.crav1-2/installed.json` exists, the update offers `uninstall-kit2`, which removes only the listed files, or `keep-kit2`. The result is one line. The update, add, and unchanged counts stay the same. With no flag file, nothing about kit 2.0 is printed.
-- **Registry.** Known flags live in the update-kit flags module. Each entry has a one-line description and a status of `experimental` or `beta`. `kit2` is the first entry (`experimental`).
-- **Dry run.** The maintainer dry run prints `Flags: none` or `Flags:` plus the flags that are on, and dry-runs the kit 2.0 step. With no flag file, the copy block is unchanged.
-
-Docs and tests: update-kit walkthrough, glossary, data layout, and `scripts/tests/test_kit_1206.py`.
 
 The newest 15 releases are above. The full changelog is https://github.com/Crav1on/crav1-spec-kit/blob/main/CHANGELOG.md.
