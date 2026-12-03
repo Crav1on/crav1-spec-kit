@@ -271,7 +271,7 @@ Since 1.182.0 `ado_threads.py` takes the Azure DevOps organization, project and 
 
 ## 1.221.0 changes
 
-A re-review that finds no new problem and has no question posts no comment. One card sets your vote: **Approve, no comment**, or **Approve with suggestions, no comment** when only small nits remain. When an earlier finding is still open the vote stays as it is. You can also like the author's reply where the host allows it. A comment goes up only for a new finding or a question. Fix replies are in plain words, without task ids or other kit bookkeeping.
+A re-review that finds no new problem and has no question posts no comment. One card sets your vote: **Approve, no comment**, or **Approve with suggestions, no comment** when only small nits remain. When an earlier finding is still open the vote stays as it is. You can also like the author's reply where the host allows it. A comment goes up only for a new finding or a question. Fix replies are in plain words, without task ids or other kit bookkeeping. The fix card names what the reviewers asked, for example **Make the 2 changes and draft the replies**, **Leave it, the threads stay open**, **Stop, nothing changes**. When a reply you already posted promised a change on a thread that now looks done, the card leads with keeping that promise and has no option to skip it.
 
 ## 1.218.0 changes
 

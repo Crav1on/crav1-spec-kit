@@ -495,5 +495,83 @@ class VerifyStamp(unittest.TestCase):
         self.assertIn("only the 1 rows whose code moved", labels[1])
 
 
+# ---------- E. outcome-worded decision cards ----------
+
+GAP = SK / "crav1-fix-bug/scripts/gap_path.py"
+UPDATE_KIT = SK / "crav1-update-kit/scripts/update_kit.py"
+SCRIPT_WORDS = ("plan", "as read", "script")
+
+
+def _no_script_words(test, labels):
+    for label in labels:
+        for word in SCRIPT_WORDS:
+            test.assertNotRegex(label.lower(), rf"\b{word}\b", label)
+
+
+class OutcomeCards(unittest.TestCase):
+    def _threads(self, status: str, waiting: str = "you") -> Path:
+        data = {"pr": "71", "you": "person A", "role": "author", "threads": [
+            {"id": 104, "status": status, "path": "src/retry.py", "line": 4, "waiting_on": waiting,
+             "comments": [{"by": "person B", "body": "Please add a backoff here."},
+                          {"by": "person A", "body": "Good point, I'll fix that in this PR."}]},
+            {"id": 105, "status": "active", "path": "src/store.py", "line": 2, "waiting_on": "you",
+             "comments": [{"by": "person B", "body": "Please fix this: the function drops the last order."}]},
+        ]}
+        return write(tmpdir() / "threads.json", json.dumps(data))
+
+    def test_fix_card_names_the_ask_and_says_outcomes(self):
+        out = js(FIX_REVIEW, "plan", "--threads", str(self._threads("active")), "--you", "person A",
+                 "--role", "author", "--pr", "71")
+        card = out["card"]
+        self.assertIn("asked for 2 changes", card["question"])
+        labels = [o["label"] for o in card["options"]]
+        self.assertEqual(labels, ["Make the 2 changes and draft the replies (Recommended)",
+                                  "Leave it, the threads stay open", "Stop, nothing changes"])
+        _no_script_words(self, labels)
+
+    def test_promise_on_a_closed_thread_is_a_fix_to_lead_with(self):
+        out = js(FIX_REVIEW, "plan", "--threads", str(self._threads("fixed", "")), "--you", "person A",
+                 "--role", "author", "--pr", "71")
+        row = next(r for r in out["rows"] if r["thread"] == "104")
+        self.assertEqual(row["action"], "fix")
+        self.assertTrue(row["contradiction"])
+        self.assertEqual(out["contradictions"], ["104"])
+        card = out["card"]
+        self.assertIn("promised a change", card["question"])
+        labels = [o["label"] for o in card["options"]]
+        self.assertTrue(labels[0].startswith("Make "))
+        self.assertIn("Leave it, the thread stays open with an unkept promise", labels)
+        self.assertFalse(any("skip" in label.lower() or "follow" in label.lower() for label in labels))
+
+    def test_reply_gap_and_update_cards_have_no_script_words(self):
+        fix = load(FIX_REVIEW, "fix1221_card")
+        _no_script_words(self, [o["label"] for o in fix.card_for("104", "71")["options"]])
+        gap = load(GAP, "gap1221")
+        source = GAP.read_text(encoding="utf-8")
+        self.assertNotIn("Plan the new spec line", source)
+        self.assertIn("then its tasks", source)
+        uk = load(UPDATE_KIT, "uk1221_card")
+        commit = uk.update_card(4, False, "develop")
+        labels = [o["label"] for o in commit["options"]]
+        self.assertEqual(labels[0], "Update the kit on develop and commit it, not pushed (Recommended)")
+        self.assertEqual([o["word"] for o in commit["options"]], commit["words"])
+        _no_script_words(self, labels)
+        kit2 = uk.update_card(0, True)
+        self.assertIn("user folder", kit2["options"][0]["label"])
+        del gap
+
+    def test_kit_lint_flags_a_script_word_label(self):
+        lint = load(KIT_LINT, "lint1221_outcome")
+        self.assertEqual(lint.outcome_card_problems(str(ROOT)), [])
+        kit = tmpdir()
+        import shutil
+        shutil.copytree(SK, kit / ".cursor/skills/crav1", ignore=shutil.ignore_patterns("crav1-docs", "__pycache__"))
+        ref = kit / ".cursor/skills/crav1/crav1-review-pr/references/fix.md"
+        ref.write_text(ref.read_text(encoding="utf-8") + "\nCard: Go on?\n- **Follow the plan as read (Recommended)**: "
+                       "does what the script says.\n- **Stop**: change nothing at all.\n", encoding="utf-8")
+        found = lint.outcome_card_problems(str(kit))
+        self.assertTrue(any("script word" in item for item in found), found)
+
+
 if __name__ == "__main__":
     unittest.main()

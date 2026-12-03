@@ -13,6 +13,9 @@ flow:
 - `re_review.py post-plan --new-findings 0 --questions 0 --nits <n> --still-open <n>` answers `quiet`, and one card sets the vote only: Approve, or Approve with suggestions when only nits remain (`ado_threads.py vote`, `gh_threads.py approve`).
 - Liking the author's reply is optional, where the host allows it (`like`).
 - Fix replies drop kit bookkeeping (`plain_reply.py`).
+- the fix card is worded by outcome: its question names what the reviewers asked or what you promised, and each label says what happens, such as **Make the 2 changes and draft the replies**, **Leave it, the threads stay open**, **Stop, nothing changes**.
+- When a reply you posted promised a change that a closed or quiet thread would skip, `fix_review.py` makes it a `fix` row with `contradiction: true` and the card leads with keeping the promise; there is no option to follow the skip.
+- `kit-lint` fails a fix-bug, review-pr or update-kit card label with a script word (plan, as read, script).
 - `$crav1-review-pr fix` (or `fix <pr>`) is the author's side, and the case where the reviewer owes code they promised in a thread.
 - `scripts/fix_review.py plan` reads the PR note and the open threads and prints one row per thread: fix, skip, pushback or decision, plus a one-line why.
 - A decision goes to `$crav1-add-to-spec` or is named as an open question and the code is left as it is.

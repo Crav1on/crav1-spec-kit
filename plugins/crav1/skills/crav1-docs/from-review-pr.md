@@ -233,6 +233,8 @@ The run ends as [How a run ends](reference/run-ending.md) says: Run next, never 
 
 ## 1.221.0 changes
 
+The fix card names what the reviewers asked, for example **Make the 2 changes and draft the replies**, **Leave it, the threads stay open**, **Stop, nothing changes**.
+
 ## 1.218.0 changes
 
 human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.220.1/docs/from-review-pr.md

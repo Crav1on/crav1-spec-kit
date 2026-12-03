@@ -37,8 +37,8 @@ The script is `scripts/update_kit.py --vendor copilot` in this skill's folder. T
 
 The heads-up card is not skipped. A word in the opening message is not the yes. The yes is the user's answer after the branch is shown.
 
-- When the plan's `repo_writes` is greater than zero, use its `card`: `yes, write and commit (Recommended)`, `write only`, or `stop`.
-- When `repo_writes` is zero and the plan's `card` is the kit 2.0 install: `install-kit2 (Recommended)` or `stop`. That card does not commit.
+- When the plan's `repo_writes` is greater than zero, use its `card` and show each option's `label` (1.221.0), such as **Update the kit on develop and commit it, not pushed (Recommended)**, **Update the kit files and leave them uncommitted**, **Stop, nothing changes**. The words stay `yes, write and commit`, `write only`, `stop`.
+- When `repo_writes` is zero and the plan's `card` is the kit 2.0 install: **Install kit 2.0 in your user folder; this repo does not change (Recommended)** or **Stop, nothing changes** (`install-kit2`, `stop`). That card does not commit.
 - When `card` is null, the repo has nothing to commit. Say so and stop. There is no card. When the installed kit 2.0 engine already matches the version that would be installed, do not show an install card. Print `ending` with the plan's `ending_args`.
 - A clash, on that same card's free-text answer: `keep` or `take`. An item with no answer keeps the local edit.
 - A migration, only when the jump has one: `apply (Recommended)`, `leave`, or `stop`.

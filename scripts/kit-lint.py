@@ -957,6 +957,82 @@ def reply_draft_problems(kit):
     return out
 
 
+SCRIPT_WORDS = re.compile(r"(?i)\b(?:plan|as read|script|follow the)\b")
+OUTCOME_SKILLS = ("crav1-fix-bug", "crav1-review-pr", "crav1-update-kit")
+
+
+def _label_hits(where, question, labels):
+    out = []
+    if len(labels) < 2:
+        out.append(f"{where}: card `{question}` has fewer than two options (1.220.0)")
+    elif not str(labels[0]).endswith("(Recommended)"):
+        out.append(f"{where}: card `{question}` does not lead with its recommended option")
+    for label in labels:
+        word = SCRIPT_WORDS.search(str(label))
+        if word:
+            out.append(f"{where}: option `{label}` uses the script word `{word.group(0)}`; say the outcome (1.221.0)")
+    return out
+
+
+def outcome_card_problems(kit):
+    """1.221.0: fix-bug, pr-review and update-kit cards are worded by outcome.
+
+    No script word (plan, as read, script) in an option label, in the skill
+    files' Card blocks or in the cards their scripts build; a card that a
+    posted promise contradicts leads with the fix and has no skip option.
+    """
+    out = []
+    root = os.path.join(kit, ".cursor", "skills", "crav1")
+    for skill in OUTCOME_SKILLS:
+        folder = os.path.join(root, skill)
+        paths = [os.path.join(folder, "SKILL.md")]
+        paths += glob.glob(os.path.join(folder, "references", "**", "*.md"), recursive=True)
+        paths += glob.glob(os.path.join(folder, "branches", "**", "*.md"), recursive=True)
+        for path in sorted(p for p in paths if os.path.isfile(p)):
+            with open(path, encoding="utf-8") as handle:
+                text = handle.read()
+            for lineno, question, options in card_blocks(text):
+                for label, _desc in options:
+                    word = SCRIPT_WORDS.search(label)
+                    if word:
+                        out.append(f"{os.path.relpath(path, kit)}:{lineno}: option `{label}` uses the script word "
+                                   f"`{word.group(0)}`; say the outcome (1.221.0)")
+    fix = _kit_module(kit, "crav1-review-pr", "fix_review.py")
+    if fix is not None and hasattr(fix, "plan_card"):
+        normal = [{"thread": "104", "action": "fix"}, {"thread": "105", "action": "skip"}]
+        promised = [{"thread": "104", "action": "fix", "contradiction": True}]
+        for rows in (normal, promised):
+            card = fix.plan_card(rows, "71")
+            labels = [o["label"] for o in card["options"]]
+            out += _label_hits("crav1-review-pr/scripts/fix_review.py plan card", card["question"], labels)
+            if rows is promised and any(re.search(r"(?i)\bskip\b|\bfollow\b", label) for label in labels):
+                out.append("crav1-review-pr/scripts/fix_review.py: a promise card offers to follow the skip (1.221.0)")
+        reply = fix.card_for("104", "71")
+        out += _label_hits("crav1-review-pr/scripts/fix_review.py reply card", reply["question"],
+                           [o["label"] for o in reply["options"]])
+    gap = _kit_module(kit, "crav1-fix-bug", "gap_path.py")
+    if gap is not None:
+        with open(os.path.join(root, "crav1-fix-bug", "scripts", "gap_path.py"), encoding="utf-8") as handle:
+            source = handle.read()
+        for line in source.splitlines():
+            if re.match(r'\s*(?:small|spec) = .*"', line) or line.strip().startswith('else "'):
+                for literal in re.findall(r'"([^"]+)"', line):
+                    word = SCRIPT_WORDS.search(literal)
+                    if word and "/crav1-" not in literal:
+                        out.append(f"crav1-fix-bug/scripts/gap_path.py: option `{literal}` uses the script word "
+                                   f"`{word.group(0)}` (1.221.0)")
+    update = _kit_module(kit, "crav1-update-kit", "update_kit.py")
+    if update is not None:
+        for args in ((3, False, "develop"), (0, True, None)):
+            card = update.update_card(*args) or {}
+            labels = [o.get("label", "") for o in card.get("options") or []]
+            if not labels:
+                out.append("crav1-update-kit/scripts/update_kit.py: the update card has no outcome labels (1.221.0)")
+                continue
+            out += _label_hits("crav1-update-kit/scripts/update_kit.py update card", card.get("question"), labels)
+    return out
+
+
 def main(argv):
     kit = os.path.abspath(argv[1] if len(argv) > 1 else os.environ.get("KIT_DIR", "."))
     errs = []
@@ -1016,6 +1092,7 @@ def main(argv):
     errs.extend(maintainer_tool_problems(kit))
     errs.extend(vendor_problems(kit))
     errs.extend(reply_draft_problems(kit))
+    errs.extend(outcome_card_problems(kit))
     for e in errs: print("FAIL  " + e)
     print(f"kit lint: {len(skills)} skills, {len(errs)} problem(s)")
     return 1 if errs else 0

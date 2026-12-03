@@ -196,8 +196,9 @@ def decide(root: Path, gap: str, klass: str, why: str, task: str | None, size: s
     picked, because = (size, "you chose it") if size in ("small", "spec") else recommend_size(gap)
     on = f" on {branch}" if branch else ""
     small = f"Add it as a small fix: 1 task row in tasks.md{on}"
-    spec = ("Plan the new spec line: tasks come from /crav1-plan-from-spec" if spec_added
-            else "Add it as a spec change: one spec line, then plan it")
+    # 1.221.0: labels say the outcome, never a script word such as "plan".
+    spec = ("Turn the new spec line into tasks next" if spec_added
+            else "Add it as a spec change: one spec line, then its tasks")
     options = [small + " (Recommended)", spec] if picked == "small" else [spec + " (Recommended)", small]
     options.append("Not now, add nothing")
     words_ = ["small-fix", "spec-change"] if picked == "small" else ["spec-change", "small-fix"]
@@ -206,7 +207,8 @@ def decide(root: Path, gap: str, klass: str, why: str, task: str | None, size: s
         "line": (f"Real gap: {why}. " if why else "Real gap. ")
         + ("No task covers it, so it creates work." if spec_added else ""),
         "card": {"question": "Add as work?", "options": options, "words": words_ + ["not-now"],
-                 "why": f"{'Small fix' if picked == 'small' else 'Spec change'} recommended: {because}."},
+                 "why": f"{'Small fix' if picked == 'small' else 'Spec change'} recommended: {because}."
+                        + (" The tasks for a spec line come from /crav1-plan-from-spec." if spec_added else "")},
     }
 
 

@@ -1050,7 +1050,9 @@ class AGapPath(unittest.TestCase):
         out = js(ADD_ENDING, "--slug", "orders-note", "--covered-by", "T3")
         self.assertTrue(out["ending"].startswith("No new work: T3 already covers the new spec line."))
         card = self.decide("AC3 Deleting an order deletes its notes", "real-gap", "--spec-added")["card"]
-        self.assertTrue(any("plan-from-spec" in option for option in card["options"]))
+        # 1.221.0: the label says the outcome; the command is named in the card's why.
+        self.assertIn("plan-from-spec", card["why"])
+        self.assertTrue(any("Turn the new spec line into tasks next" in option for option in card["options"]))
 
     def test_fix_bug_f8_rule(self):
         text = read("crav1-fix-bug/SKILL.md")

@@ -263,7 +263,8 @@ class Replies(unittest.TestCase):
         self.assertEqual(payload["where"], "reply")
         self.assertTrue(payload["never_edit_other"])
         self.assertEqual(payload["card"]["question"], "Post this reply in thread 104?")
-        self.assertEqual(payload["card"]["options"][0]["label"], "Post it (Recommended)")
+        # 1.221.0: the label says the outcome.
+        self.assertEqual(payload["card"]["options"][0]["label"], "Post the reply in thread 104 (Recommended)")
         self.assertIn("drop the second line", payload["card"]["hint"])
         self.assertIn("reviewers on the pull request see it", payload["lands"])
         self.assertIn("not edited", payload["lands"])

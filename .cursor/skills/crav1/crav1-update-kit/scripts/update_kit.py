@@ -1735,6 +1735,8 @@ def repo_write_count(actions: dict) -> int:
 
 def update_card(repo_writes: int, kit2_install: bool = False, branch: str | None = None) -> dict | None:
     """The yes card. No commit option when the repo has nothing to commit (1.208.0)."""
+    # 1.221.0: each option is worded by its outcome and names where it lands;
+    # the choice words stay the same.
     if repo_writes > 0:
         shown = branch or "this branch"
         return {
@@ -1742,6 +1744,14 @@ def update_card(repo_writes: int, kit2_install: bool = False, branch: str | None
             "question": f"Update the kit on {shown}?",
             "recommended": "yes, write and commit",
             "words": ["yes, write and commit", "write only", "stop"],
+            "options": [
+                {"word": "yes, write and commit",
+                 "label": f"Update the kit on {shown} and commit it, not pushed (Recommended)",
+                 "result": f"writes the kit files and makes one local commit on {shown} (only you until you push)"},
+                {"word": "write only", "label": "Update the kit files and leave them uncommitted",
+                 "result": "writes the kit files; nothing is committed"},
+                {"word": "stop", "label": "Stop, nothing changes", "result": "writes nothing"},
+            ],
         }
     if kit2_install:
         return {
@@ -1749,6 +1759,12 @@ def update_card(repo_writes: int, kit2_install: bool = False, branch: str | None
             "question": "Install kit 2.0 for this repo?",
             "recommended": "install-kit2",
             "words": ["install-kit2", "stop"],
+            "options": [
+                {"word": "install-kit2",
+                 "label": "Install kit 2.0 in your user folder; this repo does not change (Recommended)",
+                 "result": "installs kit 2.0 in your user folder (only you); nothing is committed"},
+                {"word": "stop", "label": "Stop, nothing changes", "result": "installs nothing"},
+            ],
         }
     return None
 
