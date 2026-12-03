@@ -92,7 +92,7 @@ Run next:
 
 Reference page: [build-walk](reference/skills/crav1-build-walk.md)
 
-a whole-branch run keeps the specs repo and the code repo apart: the record step takes `--code-repo` (the specs repo is the top level of the spec folder), checks both before it writes, and commits `verify.md` with the progress file in one specs commit that ends with the work-item mention. The ending reads `build-progress/<branch>.md` itself (`branch_run.py ending --root <spec-folder> --branch <branch>`), and notes for the user go under `Before the merge:` after what was built. The ready check lists open pull requests as `Merge these PRs, in this order:`, one numbered PR per line with its owner and what merging it ticks and lets start, and Branch runs reads `built, PR 82 open` instead of `stopped before merge`. when one of those pull requests is yours, Run next leads with merging it, for example `Merge your PRs 71 and 73 first (PR 82 is person B's):` above `/crav1-merge-pr 71`, above the entry that resumes the walk, and a blank line keeps the Waiting line under the list out of its last item. When none of the listed pull requests is yours, Run next leads with `Ask the PR owners to merge, in this order:` and one line per owner, above the entry that resumes the walk.
+a whole-branch run keeps the specs repo and the code repo apart: the record step takes `--code-repo` (the specs repo is the top level of the spec folder), checks both before it writes, and commits `verify.md` with the progress file in one specs commit that ends with the work-item mention. The ending reads `build-progress/<branch>.md` itself (`branch_run.py ending --root <spec-folder> --branch <branch>`), and notes for the user go under `Before the merge:` after what was built. The ready check lists open pull requests as `Merge these PRs, in this order:`, one numbered PR per line with its owner and what merging it ticks and lets start, and Branch runs reads `built, PR 82 open` instead of `stopped before merge`. when one of those pull requests is yours, Run next leads with merging it, for example `Merge your PRs 71 and 73 first (PR 82 is person B's):` above the walk on that pull request's branch (since 1.221.0 `/crav1-build-walk <slug> <branch>`, never `/crav1-merge-pr`, so the walk records the merge and ticks the verified tasks in one step), above the entry that resumes the walk, and a blank line keeps the Waiting line under the list out of its last item. When none of the listed pull requests is yours, Run next leads with `Ask the PR owners to merge, in this order:` and one line per owner, above the entry that resumes the walk.
 
 the yes card of a whole-branch run names each task by its short title from `verify.md`, for example `T10 Orders CI/CD: deploy pipeline`, not the first 80 characters of the task line.
 
@@ -138,6 +138,10 @@ The merge card names a deploy or pipeline side effect only when `pipeline_trigge
 - Behind origin with commits that touch only other slices: the walk pulls them (`git pull --no-rebase`) and says one line of what came in. It stops only for changes to this slice.
 - A gap found mid-walk goes through the [gap and fix path](reference/gap-path.md): is it real, then **Add as work?**; on yes the kit writes the task rows.
 - A `(live yes: …)` note no longer reopens the plan, and commits mention the work item from the task's Feature, asking at most once a run.
+
+## 1.221.0 changes
+
+- On a branch with a walk, the merge step is always the walk: the ending, the ready check and `/crav1-help status` name `/crav1-build-walk <slug> <branch>`, never `/crav1-merge-pr`, so the walk records the merge and ticks the verified tasks in one step.
 
 ## 1.220.0 changes
 

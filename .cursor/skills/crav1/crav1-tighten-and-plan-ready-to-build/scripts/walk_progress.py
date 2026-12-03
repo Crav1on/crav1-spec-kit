@@ -5470,25 +5470,37 @@ def merge_order_block(rows: list[dict], prs: dict) -> str:
     return "\n".join(lines)
 
 
-def own_merge_entry(order: list[dict]) -> str | None:
+def walk_merge_command(branch: str, slug: str | None = None) -> str:
+    """`/crav1-build-walk <slug> <branch>`: the merge step on a walk branch (1.221.0)."""
+    return f"/crav1-build-walk {slug} {branch}" if slug else f"/crav1-build-walk {branch}"
+
+
+def own_merge_entry(order: list[dict], slug: str | None = None) -> str | None:
     """The Run next entry that merges your own pull requests first (1.177.0).
 
     When the merge list holds at least one PR that is yours, the ready check
-    leads with `Merge your PRs 71 and 73 first:` above `/crav1-merge-pr 71`,
-    the first of yours in list order. Only PRs you opened count; others'
-    PRs stay in the merge list only (1.177.1). None when no listed PR is
-    yours.
+    leads with `Merge your PRs 71 and 73 first:`, for the first of yours in
+    list order. Only PRs you opened count; others' PRs stay in the merge
+    list only (1.177.1). None when no listed PR is yours.
+
+    1.221.0: every PR in the merge list comes from a walk's build-progress
+    file, so the command is `/crav1-build-walk <slug> <branch>`, never
+    `/crav1-merge-pr`: the walk records the merge and ticks the verified
+    tasks in one step. Only an entry with no branch keeps `/crav1-merge-pr`.
     """
-    mine = [str(item["pr"]) for item in order if item.get("owner") == "yours"]
+    mine = [item for item in order if item.get("owner") == "yours"]
     if not mine:
         return None
-    others = [item for item in order if item.get("owner") != "yours"]
+    numbers = [str(item["pr"]) for item in mine]
 
     def _and(items: list[str]) -> str:
         return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
 
-    head = f"Merge your PR {mine[0]} first" if len(mine) == 1 else f"Merge your PRs {_and(mine)} first"
-    return _run_entry(f"/crav1-merge-pr {mine[0]}", "", head + ":")
+    head = f"Merge your PR {numbers[0]} first" if len(numbers) == 1 else f"Merge your PRs {_and(numbers)} first"
+    branch = str(mine[0].get("branch") or "").strip()
+    if branch:
+        return _run_entry(walk_merge_command(branch, slug), "", head + ":")
+    return _run_entry(f"/crav1-merge-pr {numbers[0]}", "", head + ":")
 
 
 def ask_owners_entry(order: list[dict]) -> str | None:
@@ -7207,7 +7219,10 @@ def _readiness(args: argparse.Namespace) -> None:
             nxt = shown_run[0]
     # 1.177.0: your own PRs in the merge list lead Run next, above the
     # resume entry; with none of yours the order stays as it was.
-    own_merge = own_merge_entry(merge_order(rows, merge_prs)) if merge_block else None
+    own_merge = own_merge_entry(
+        merge_order(rows, merge_prs),
+        command_slug(root) if root is not None and root.is_dir() else slug,
+    ) if merge_block else None
     # 1.177.1: none of the listed PRs is yours: ask their owners to merge,
     # above the resume entry.
     nudge = ask_owners_entry(merge_order(rows, merge_prs)) if merge_block and not own_merge else None

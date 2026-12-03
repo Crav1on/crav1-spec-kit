@@ -10,6 +10,8 @@ writes: Writes `docs/specs/<slug>/build-progress/<branch>.md` after yes, with no
 leaves alone: Leaves `spec.md` alone except that live-yes note. Does not tick a row itself. Does not push, open, or merge before `yes`. Does not overwrite another user's `In progress:` claim. Does not edit another owner's pull request description unless this run said `edit-description`. Never rebases.
 limits: A headless run stops before any step. An unnamed current user is not a switch. A merged or deleted branch is not offered. An unapproved Approval needed item is not built. An `Approved:` line does not run the live change. Other-owner mode does not open, merge the base, or merge the pull request. It is not a starter option.
 flow:
+- on a branch with a walk, every ending names `/crav1-build-walk <slug> <branch>` for the merge step, never `/crav1-merge-pr`, so the walk records the merge and ticks the verified tasks in one step.
+- `next` drops a step skill's `/crav1-merge-pr` line from the open-pr, merge-base, merge-pr and tick steps.
 - a manual, secret, host-setup or live task pauses the walk with a guided checklist instead of ending it with "do this yourself" (`scripts/manual_step.py`, `references/manual-step.md`).
 - The task carries its own step block in `tasks.md` (setup, pre-check, action, wait, verify, resume), each step a short what-and-why line and its own copy-ready block, a read-only check after it, and an optional **How do I do this?**.
 - The ending takes the stop from the live run state, never says `Merge PR <n>` after that pull request merged, cuts task text at 120 characters, lists each task once, and offers to commit its own files on one yes (`build_walk.py commit-own --vendor copilot`).

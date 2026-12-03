@@ -78,10 +78,13 @@ SUPPRESSED = {
     "build": ["/crav1-open-pr"],
     "verify": ["/crav1-open-pr", "/crav1-fix-build-gaps"],
     "commit": ["/crav1-open-pr"],
-    "open-pr": ["/crav1-review-pr"],
-    "merge-base": ["/crav1-open-pr", "/crav1-review-pr"],
-    "merge-pr": ["/crav1-finalize-commit", "/crav1-review-pr"],
-    "tick": ["/crav1-open-pr"],
+    # 1.221.0: on a walk branch the merge step is the walk itself, never a
+    # step skill's /crav1-merge-pr line, so the walk records the merge and
+    # ticks the verified tasks in one step.
+    "open-pr": ["/crav1-review-pr", "/crav1-merge-pr"],
+    "merge-base": ["/crav1-open-pr", "/crav1-review-pr", "/crav1-merge-pr"],
+    "merge-pr": ["/crav1-finalize-commit", "/crav1-review-pr", "/crav1-merge-pr"],
+    "tick": ["/crav1-open-pr", "/crav1-merge-pr"],
     "comment": ["/crav1-open-pr", "/crav1-merge-pr"],
     "wait-merge": ["/crav1-open-pr", "/crav1-merge-pr"],
     "wait-verify": ["/crav1-open-pr", "/crav1-merge-pr"],

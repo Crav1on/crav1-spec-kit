@@ -80,6 +80,8 @@ The card names a deploy or pipeline side effect only when `pipeline_trigger.py c
 
 That `yes` is the explicit ask `$crav1-merge-pr` requires. The walk opens `../crav1-merge-pr/SKILL.md` only after it.
 
+On a walk branch, every ending names `$crav1-build-walk <slug> <branch>` for the merge, never `$crav1-merge-pr` (1.221.0), so the walk records the merge and ticks the verified tasks in one step. `build_walk.py next --vendor codex` lists a step skill's `$crav1-merge-pr` line in `suppressed` for the open-pr, merge-base, merge-pr and tick steps; do not print it.
+
 The branch part of the card follows that skill's branch check (1.217.0). When it says `keep`, the option says so instead, for example `merge PR 71 now with a merge commit and keep feature/some-feature, because PR 72 (feature/next-step) is still open and uses it as its base`. The walk's ending repeats the merge step's `Branch:` line: which branch was deleted, or why it was kept.
 
 Never rebase. A branch that is behind is fixed by merging the base into it, after `yes`.

@@ -854,6 +854,37 @@ class MaintainerInstall(unittest.TestCase):
         self.assertFalse([p for p in tracked if "term" in p.rsplit("/", 1)[-1].lower() and p.endswith((".txt", ".tsv"))])
 
 
+# ---------- follow-up 1: a walk branch merges through the walk ----------
+
+WALK_PROGRESS = SK / "crav1-tighten-and-plan-ready-to-build/scripts/walk_progress.py"
+
+
+class WalkBranchMergesThroughTheWalk(unittest.TestCase):
+    def test_own_merge_entry_names_the_walk_not_merge_pr(self):
+        wp = load(WALK_PROGRESS, "wp1221_merge")
+        order = [{"pr": 71, "owner": "yours", "branch": "feature/some-feature"},
+                 {"pr": 82, "owner": "person B", "branch": "feature/other-feature"}]
+        entry = wp.own_merge_entry(order, "orders-api")
+        self.assertEqual(entry, "Merge your PR 71 first:\n`/crav1-build-walk orders-api feature/some-feature`")
+        self.assertNotIn("/crav1-merge-pr", entry)
+        single = wp.own_merge_entry([{"pr": 71, "owner": "yours", "branch": "feature/some-feature"}])
+        self.assertEqual(single, "Merge your PR 71 first:\n`/crav1-build-walk feature/some-feature`")
+
+    def test_walk_merge_steps_never_print_merge_pr(self):
+        bw = load(BUILD_WALK, "bw1221_merge")
+        for phase in ("open-pr", "merge-base", "merge-pr", "tick"):
+            with self.subTest(phase=phase):
+                out = bw.next_for(bw.prepare_state({"phase": phase, "branch": "feature/some-feature",
+                                                    "tasks": ["T1"], "pr": 71, "slug": "orders-api"}))
+                self.assertIn("/crav1-merge-pr", out["suppressed"])
+                self.assertNotIn("/crav1-merge-pr", out["ending"])
+                self.assertIn("/crav1-build-walk orders-api", out["ending"])
+
+    def test_help_and_walk_rules_say_it(self):
+        self.assertIn("never `/crav1-merge-pr`", (SK / "crav1-help/references/status.md").read_text(encoding="utf-8"))
+        self.assertIn("never `/crav1-merge-pr`", (SK / "crav1-build-walk/references/common.md").read_text(encoding="utf-8"))
+
+
 class Release(unittest.TestCase):
     def test_version_stamped(self):
         plugin = json.loads((ROOT / "plugins/crav1/.cursor-plugin/plugin.json").read_text(encoding="utf-8"))
