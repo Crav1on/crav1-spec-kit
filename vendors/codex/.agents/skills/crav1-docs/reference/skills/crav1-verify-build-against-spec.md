@@ -10,6 +10,8 @@ writes: Writes `verify.md`. After a yes on a tick-pending line, ticks that one `
 leaves alone: Leaves `spec.md` and product code alone. Does not tick a row without a yes, and does not re-implement.
 limits: does not run `$crav1-fix-bug` or `$crav1-review-pr`.
 flow:
+- the spec stamp that decides a scoped verify ignores ticks, the kit's progress notes on a task line and the spec's `Synced at:` line, so those alone never rerun every row.
+- When the stamp did move, `verify_rows.py scope` names the line that moved it (`moved_by`, read from git since the commit that wrote the stamp) and its card offers the full rerun or a scoped rerun of only the rows whose code moved.
 - a task with `(verify: ui — …)` is checked against its written line in `ui/experience.md`, the id in `(spec: ui/experience.md S1-C1)`, by looking at the running screen.
 - No screenshot or pixel comparison against the mock or a Salt block; the mock under `ui/mock/` is not evidence.
 - the tick offer for a task recorded merged sits inside Run next, label above `verify_rows.py tick --file <spec-folder>/verify.md --task <T#> --merged yes`, never after the ending; the tick is written only after a yes.
@@ -53,4 +55,4 @@ runs by itself: Calls no skill.
 you run next: $crav1-fix-build-gaps; $crav1-finalize-commit
 first: `$crav1-verify-build-against-spec @docs/specs/<slug>/`
 walkthrough: from-verify.md
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.220.1/docs/reference/skills/crav1-verify-build-against-spec.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.221.0/docs/reference/skills/crav1-verify-build-against-spec.md

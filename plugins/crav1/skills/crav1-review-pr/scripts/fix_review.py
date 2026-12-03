@@ -271,6 +271,15 @@ def classify(thread: dict, points: list[dict], you: str, role: str, pr: str | No
     if not re.fullmatch(r"\d+", tid):
         base["why"] = "This thread has no numeric id."
         return base
+    if owe and (status in CLOSED or not mine):
+        # 1.221.0: the plan would skip a thread where a posted reply of yours
+        # promised a change. That is a contradiction to fix, not a skip.
+        name = Path(str(thread.get("path") or "the change")).name
+        subject = f"fix thread {tid}: add a test for {name}" if needs_test else f"fix thread {tid}: update {name}"
+        base.update(action="fix", needs_test=needs_test, commit=True, commit_subject=subject, on_you=True,
+                    contradiction=True,
+                    why="Your posted reply promised this change, but the thread looks done; keep the promise.")
+        return base
     if status in CLOSED:
         base["why"] = "The thread is already closed."
         base["on_you"] = False
@@ -334,7 +343,26 @@ def table(rows: list[dict]) -> str:
     return "\n".join(lines)
 
 
+def plain_mod():
+    """skill crav1-pr-status scripts/plain_reply.py: replies in plain words (1.221.0)."""
+    import importlib.util
+    path = Path(__file__).resolve().parents[2] / "crav1-pr-status" / "scripts" / "plain_reply.py"
+    spec = importlib.util.spec_from_file_location("plain_reply_fr", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def reply_body(row: dict, sha: str | None, summary: str | None) -> str | None:
+    text = _reply_body(row, sha, summary)
+    if text is None:
+        return None
+    # 1.221.0: no task ids, verify rows, ticks or specs commits in a reply.
+    clean = plain_mod().plain(text)
+    return clean or text
+
+
+def _reply_body(row: dict, sha: str | None, summary: str | None) -> str | None:
     if row["action"] == "fix":
         short = short_sha(sha)
         if not short:
@@ -373,6 +401,44 @@ def apply_edit(text: str, edit: str | None) -> tuple[str, bool]:
     return text if text.endswith("\n") else text + "\n", False
 
 
+def plan_card(rows: list[dict], pr: str | None) -> dict:
+    """The yes card for the fix rows, worded by outcome (1.221.0).
+
+    It names what was asked and what was promised. When a posted reply
+    promised a change the threads would otherwise skip, it leads with that
+    fix and offers no way to follow the skip.
+    """
+    fixes = [row for row in rows if row["action"] == "fix"]
+    promised_rows = [row for row in fixes if row.get("contradiction")]
+    replies = [row for row in rows if row["action"] in ("fix", "pushback")]
+    place = f"pull request {pr}" if pr else "the pull request"
+    count = len(fixes)
+    changes = "1 change" if count == 1 else f"{count} changes"
+    if promised_rows:
+        threads = ", ".join(row["thread"] for row in promised_rows)
+        noun = "thread" if len(promised_rows) == 1 else "threads"
+        question = f"Your reply in {noun} {threads} on {place} promised a change that is not made yet. Make it now?"
+    elif count:
+        question = f"The reviewers on {place} asked for {changes}. Make {'it' if count == 1 else 'them'} and draft the replies?"
+    else:
+        question = f"No code change is asked on {place}. Draft the replies?"
+    options = []
+    if count:
+        options.append({"word": "yes", "label": f"Make {'the change' if count == 1 else f'the {count} changes'} and draft the "
+                        f"{'reply' if len(replies) == 1 else 'replies'} (Recommended)",
+                        "result": "one local commit per change on the pull request's branch (not pushed, only you); "
+                                  "the replies are shown before anything is posted"})
+        options.append({"word": "leave",
+                        "label": ("Leave it, the thread stays open with an unkept promise" if promised_rows
+                                  else "Leave it, the threads stay open"),
+                        "result": "nothing is committed or posted"})
+    else:
+        options.append({"word": "yes", "label": "Draft the replies (Recommended)",
+                        "result": "the replies are shown before anything is posted; no code changes"})
+    options.append({"word": "stop", "label": "Stop, nothing changes", "result": "nothing is committed, written or posted"})
+    return {"question": question, "options": options}
+
+
 def card_for(thread: str, pr: str | None) -> dict:
     place = f" on PR {pr}" if pr else ""
     lands = (
@@ -382,9 +448,9 @@ def card_for(thread: str, pr: str | None) -> dict:
     return {
         "question": f"Post this reply in thread {thread}?",
         "options": [
-            {"word": "yes", "label": "Post it (Recommended)",
+            {"word": "yes", "label": f"Post the reply in thread {thread} (Recommended)",
              "why": "It is the text you just read. Nothing is posted until that yes."},
-            {"word": "stop", "label": "Leave it"},
+            {"word": "stop", "label": "Leave it unposted, keep the draft"},
         ],
         "hint": "Type your changes, e.g. drop the second line",
         "lands": lands,
@@ -479,6 +545,8 @@ def cmd_plan(args) -> dict:
         "awaiting_yes": True,
         "rows": rows,
         "table": table(rows),
+        "card": plan_card(rows, pr),
+        "contradictions": [row["thread"] for row in rows if row.get("contradiction")],
         "push": {
             "now": False,
             "line": "Nothing is pushed until a yes. Say merge develop into the branch when the branch needs the target.",
@@ -513,6 +581,10 @@ def cmd_reply(args) -> dict:
     if body is None:
         return {"ok": False, "error": "sha", "line": "A fix reply names a 7 to 40 character sha."}
     body, applied = apply_edit(body, args.edit)
+    dropped = plain_mod().hits(body)
+    if dropped:
+        # 1.221.0: checked before the card shows the text.
+        body = plain_mod().plain(body) or body
     if REBASE_WORD.search(body) or BANNED.search(body):
         return {"ok": False, "error": "wording", "line": "The reply is not kit-neutral."}
     posted = card_for(row["thread"], pr)
@@ -521,6 +593,7 @@ def cmd_reply(args) -> dict:
         "thread": row["thread"],
         "action": row["action"],
         "text": body,
+        "kit_words_dropped": [hit["word"] for hit in dropped],
         "applied": applied if args.edit else None,
         "where": "reply",
         "never_edit_other": True,

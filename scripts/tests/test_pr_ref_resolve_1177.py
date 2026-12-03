@@ -232,7 +232,8 @@ class OwnMergeFirst(unittest.TestCase):
     def test_ready_check_leads_with_your_merge(self):
         with tempfile.TemporaryDirectory() as tmp:
             text = rb.ending(rb.two_pr_slice(tmp))
-            entry = "Merge your PR 71 first:\n`/crav1-merge-pr 71`"
+            # 1.221.0: a walk branch merges through the walk, never /crav1-merge-pr.
+            entry = "Merge your PR 71 first:\n`/crav1-build-walk orders feat/orders-readme`"
             self.assertIn(entry, text)
             self.assertLess(text.index(entry), text.index("Held:"))
             self.assertLess(text.index("Run next:"), text.index(entry))

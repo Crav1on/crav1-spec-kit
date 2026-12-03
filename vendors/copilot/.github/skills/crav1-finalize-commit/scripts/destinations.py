@@ -57,6 +57,11 @@ KINDS = {
                   "Azure Boards work item {t} (the team sees it)", "Yes, write to work item {t}"),
     "git-config": ("Sets {t} in this repo's local git config (only you).",
                    "local git config {t} (only you)", "Yes, set {t} locally"),
+    # 1.221.0: /crav1-update-kit writes kit files in the repo and kit 2.0 in your user folder.
+    "kit-files": ("Writes {t} kit files in this repo (only you until you commit and push).",
+                  "{t} kit files in this repo (not committed, only you)", "Yes, write the {t} kit files"),
+    "user-folder": ("Writes to `{t}` (your user folder, only you).",
+                    "`{t}` (your user folder, only you)", "Yes, write to {base}"),
 }
 
 TEAM_KINDS = {"push", "pr", "comment", "description", "thread", "work-item"}

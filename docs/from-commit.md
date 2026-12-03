@@ -156,3 +156,13 @@ Since 1.212.0 the pull request body has a `### Risks / before merge` part, from 
 - After a merge, `/crav1-merge-pr` offers the same spec-lines card, and one card for review threads that have no Point in the PR record yet.
 - Before the merge, `/crav1-merge-pr` runs the [approval gate](reference/gate-skip.md) for a spec Constraint that names an approver or an Approval needed item on the pull request's tasks. An empty reviewer list is not a pass. A test-only, docs-only or chore-only change is an implied approval; any other change waits or is skipped with a typed reason, and the note goes on the `Ready: merged` line, for example `88c478c; Approval implied: test-only change (T69)`.
 - The pull request body's Risks part holds only plan risks that name a task on this branch and the walk's before-merge notes. The other risks are said in the chat (`chat_line`), not in the body, not even as a count. `pr_common.py fit` never shortens a `- T5 …` line under the Risks part as if it were a task line, and `pr_common.py checks` reads Azure DevOps text safely when it comes as cp1252 (an ellipsis no longer crashes it).
+
+## 1.221.0 changes
+
+The ending says what the commit wrote and where, as the last line: `Written: a local commit on feature/some-feature (not pushed, only you).`, or `origin/feature/some-feature (pushed, the team sees it)` after `commit-push`. The verify reply, the ready check and the build walk end with the same `Written:` line when they wrote something.
+
+When the merged branch has a build walk, `/crav1-merge-pr` records the merge in the walk itself, with no second card, and Run next leads with the walk on that branch to tick the verified tasks. A merge made outside the walk needs no separate record step.
+
+A pipeline is named by its name first, with its numbers in parentheses, for example `contoso-api-cd (pipeline 7, run 359)`, never a bare run number. When only the id is known, the kit reads the name from the host.
+
+A commit in the specs repo takes its work-item mention style from `work-item.md` and from the specs repo: `AB#52` as written, a bare id with the prefix the specs repo's own remotes give, and otherwise no mention. It never guesses a bare `#52`.

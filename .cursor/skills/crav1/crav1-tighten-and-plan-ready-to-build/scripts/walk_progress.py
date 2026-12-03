@@ -5470,25 +5470,37 @@ def merge_order_block(rows: list[dict], prs: dict) -> str:
     return "\n".join(lines)
 
 
-def own_merge_entry(order: list[dict]) -> str | None:
+def walk_merge_command(branch: str, slug: str | None = None) -> str:
+    """`/crav1-build-walk <slug> <branch>`: the merge step on a walk branch (1.221.0)."""
+    return f"/crav1-build-walk {slug} {branch}" if slug else f"/crav1-build-walk {branch}"
+
+
+def own_merge_entry(order: list[dict], slug: str | None = None) -> str | None:
     """The Run next entry that merges your own pull requests first (1.177.0).
 
     When the merge list holds at least one PR that is yours, the ready check
-    leads with `Merge your PRs 71 and 73 first:` above `/crav1-merge-pr 71`,
-    the first of yours in list order. Only PRs you opened count; others'
-    PRs stay in the merge list only (1.177.1). None when no listed PR is
-    yours.
+    leads with `Merge your PRs 71 and 73 first:`, for the first of yours in
+    list order. Only PRs you opened count; others' PRs stay in the merge
+    list only (1.177.1). None when no listed PR is yours.
+
+    1.221.0: every PR in the merge list comes from a walk's build-progress
+    file, so the command is `/crav1-build-walk <slug> <branch>`, never
+    `/crav1-merge-pr`: the walk records the merge and ticks the verified
+    tasks in one step. Only an entry with no branch keeps `/crav1-merge-pr`.
     """
-    mine = [str(item["pr"]) for item in order if item.get("owner") == "yours"]
+    mine = [item for item in order if item.get("owner") == "yours"]
     if not mine:
         return None
-    others = [item for item in order if item.get("owner") != "yours"]
+    numbers = [str(item["pr"]) for item in mine]
 
     def _and(items: list[str]) -> str:
         return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
 
-    head = f"Merge your PR {mine[0]} first" if len(mine) == 1 else f"Merge your PRs {_and(mine)} first"
-    return _run_entry(f"/crav1-merge-pr {mine[0]}", "", head + ":")
+    head = f"Merge your PR {numbers[0]} first" if len(numbers) == 1 else f"Merge your PRs {_and(numbers)} first"
+    branch = str(mine[0].get("branch") or "").strip()
+    if branch:
+        return _run_entry(walk_merge_command(branch, slug), "", head + ":")
+    return _run_entry(f"/crav1-merge-pr {numbers[0]}", "", head + ":")
 
 
 def ask_owners_entry(order: list[dict]) -> str | None:
@@ -5780,10 +5792,81 @@ def stale_waits(root: Path | None, pr_state: dict | None, code_repo=None, base: 
             if int(number) in merged:
                 out.append({"task": token, "pr": int(number), "card": clear_wait_card(token, f"pull request {number}")})
         mark = order.AFTER.search(rest)
-        if mark and code_repo:
+        if mark:
             for name in _WAIT_BRANCH.findall(mark.group(1)):
-                if branch_merged(code_repo, name, base):
+                # 1.221.0: without --code-repo the repo is found on its own.
+                repo = code_repo or wait_code_repo(Path(root), name)
+                if repo and branch_merged(repo, name, base):
                     out.append({"task": token, "branch": name, "card": clear_wait_card(token, name)})
+    return out
+
+
+def _toplevel(path: Path) -> Path | None:
+    try:
+        proc = subprocess.run(["git", "-C", str(path), "rev-parse", "--show-toplevel"],
+                              capture_output=True, text=True, check=False, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return Path(proc.stdout.strip()) if proc.returncode == 0 and proc.stdout.strip() else None
+
+
+def _has_branch(repo: Path, name: str) -> bool:
+    for cand in (f"origin/{name}", name):
+        proc = subprocess.run(["git", "-C", str(repo), "rev-parse", "--verify", "-q", cand],
+                              capture_output=True, text=True, check=False)
+        if proc.returncode == 0:
+            return True
+    return False
+
+
+def wait_code_repo(root: Path, branch: str) -> Path | None:
+    """The code repo that holds an `(after: <branch>)` wait's branch (1.221.0).
+
+    In order: the repo a task on that branch names (its `(branch:)` or
+    `(map:)` mark, a Match `Branch:` line, a `Repo:` line in tasks.md),
+    resolved next to the specs repo; then the current repo when it has the
+    branch. None only when neither holds the branch: then the run asks.
+    """
+    specs = _toplevel(Path(root))
+    if specs is None:
+        return None
+    bm = map_mod()
+    spec_text = (Path(root) / "spec.md").read_text(encoding="utf-8") if (Path(root) / "spec.md").is_file() else ""
+    tasks_text = (Path(root) / "tasks.md").read_text(encoding="utf-8") if (Path(root) / "tasks.md").is_file() else ""
+    names = []
+    for task in bm.parse_tasks(tasks_text):
+        try:
+            name = bm.task_repo_name(task, spec_text, tasks_text, branch)
+        except Exception:  # noqa: BLE001 - an older map has no repo names
+            name = None
+        if name and name not in names:
+            names.append(name)
+    for name in names:
+        found = bm.resolve_code_repo(specs, name)
+        if found and found != bm.NOT_FOUND and _has_branch(Path(found), branch):
+            return Path(found)
+    cwd = _toplevel(Path.cwd())
+    for repo in (specs, cwd):
+        if repo is not None and _has_branch(repo, branch):
+            return repo
+    return None
+
+
+def unknown_wait_repos(root: Path | None, code_repo=None) -> list[dict]:
+    """`(after: <branch>)` waits whose code repo cannot be found at all (1.221.0): ask only for these."""
+    if root is None or code_repo or not (Path(root) / "tasks.md").is_file():
+        return []
+    order = order_mod()
+    out = []
+    for task in map_mod().parse_tasks((Path(root) / "tasks.md").read_text(encoding="utf-8")):
+        if task.get("done"):
+            continue
+        mark = order.AFTER.search(task.get("rest") or "")
+        if not mark:
+            continue
+        for name in _WAIT_BRANCH.findall(mark.group(1)):
+            if wait_code_repo(Path(root), name) is None:
+                out.append({"task": f"T{int(task['id'])}", "branch": name})
     return out
 
 
@@ -7136,7 +7219,10 @@ def _readiness(args: argparse.Namespace) -> None:
             nxt = shown_run[0]
     # 1.177.0: your own PRs in the merge list lead Run next, above the
     # resume entry; with none of yours the order stays as it was.
-    own_merge = own_merge_entry(merge_order(rows, merge_prs)) if merge_block else None
+    own_merge = own_merge_entry(
+        merge_order(rows, merge_prs),
+        command_slug(root) if root is not None and root.is_dir() else slug,
+    ) if merge_block else None
     # 1.177.1: none of the listed PRs is yours: ask their owners to merge,
     # above the resume entry.
     nudge = ask_owners_entry(merge_order(rows, merge_prs)) if merge_block and not own_merge else None
@@ -7287,6 +7373,10 @@ def _readiness(args: argparse.Namespace) -> None:
         "code_repo_unknown": [
             {"pr": pr, "branch": (pr_state.get("branches") or {}).get(pr)} for pr in pr_state.get("unhosted") or []
         ],
+        # 1.221.0: an (after: <branch>) wait whose repo is found on its own is
+        # not asked; only a wait no repo holds is listed here.
+        "wait_repo_unknown": unknown_wait_repos(root if root is not None and root.is_dir() else None,
+                                                getattr(args, "code_repo", None)),
         # 1.178.0: the repo question comes first; who opened a PR is asked
         # only when its repo is known and the host lookup still named no one.
         "owner_unknown": [

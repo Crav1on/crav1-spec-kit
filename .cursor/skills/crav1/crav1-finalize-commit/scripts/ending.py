@@ -221,6 +221,26 @@ def _bind_vendor(argv):
     return mod.install_from_argv(argv)
 
 
+def with_written(result: dict, written, branch: str, failed: bool, pushed: bool) -> dict:
+    """1.221.0: the ending says what it wrote and where, with the shared Written: line.
+
+    With no `--written`, a commit on `--branch` is the one place: a local
+    commit (not pushed), or origin when the branch is already pushed. A
+    failed commit wrote nothing and keeps its ending as it is.
+    """
+    if failed or not result.get("ending"):
+        return result
+    entries = list(written or [])
+    if not entries and branch:
+        entries = [f"push:{branch}"] if pushed else [f"commit:{branch}"]
+    if not entries:
+        return result
+    line = _helper().written_line(entries)
+    result["ending"] = result["ending"].rstrip("\n") + "\n\n" + line + "\n"
+    result["written_line"] = line
+    return result
+
+
 def main(argv=None) -> int:
     argv = _bind_vendor(argv)
     parser = argparse.ArgumentParser(description="Print the finalize-commit ending.")
@@ -234,10 +254,13 @@ def main(argv=None) -> int:
     parser.add_argument("--uncommitted", type=int, default=0)
     parser.add_argument("--pushed", action="store_true",
                         help="the commit is already on origin: say the branch is in step, no push entry (1.218.0)")
+    parser.add_argument("--written", action="append", default=None,
+                        help="<kind>:<target> for each place written; default the commit on --branch (1.221.0)")
     args = parser.parse_args(argv)
     result = build({"root": args.root, "slug": args.slug, "branch": args.branch, "pr": args.pr,
                     "walk": args.walk, "feature": args.feature, "failed": args.failed,
                     "uncommitted": args.uncommitted or None, "pushed": args.pushed})
+    result = with_written(result, args.written, args.branch, args.failed, args.pushed)
     print(result["ending"], end="")
     if result["card"]:
         print(json.dumps({"card": result["card"], "switch_to_default": False}, ensure_ascii=False, indent=2))

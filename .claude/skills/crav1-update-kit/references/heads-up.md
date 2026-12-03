@@ -27,16 +27,16 @@ Question: Update the kit on `<branch>`?
 
 The body, in this order:
 
-1. You are on `<branch>`. Only this branch gets the new kit. Other branches stay on the old kit until you merge this branch into them. Say merge develop into the branch. Never rebase.
-2. If this branch should not get the new kit, merge first or switch branch, then run the command again. This command does not switch branches.
+1. You are on `<branch>`. Only this branch gets the new kit. Other branches stay on the old kit until `<branch>` is merged into them. Never rebase. Show the script's `heads_up.text` as it is (1.221.0): it names only the real branch, never a placeholder such as develop, and never an instruction meant for the agent.
+2. If this branch should not get the new kit, switch branch, then run the command again. This command does not switch branches.
 3. Uncommitted changes: list `uncommitted_kit` and `uncommitted_project`, or say there are none. Kit files with local edits go through the three-way merge. Specs, walk-progress, build-progress, plans, notes, the build map, and other project files stay as they are and are not part of the kit commit.
 4. Installed version, the file it was read from, and the target tag.
 5. The plan counts: files to update, merge, add, or delete, and the unchanged count. Templates left alone. Each clash, with both sides. Unchanged paths are not listed unless the plan was run with `--list-unchanged`.
 
-Options come from the plan's `card`, in that order. At most these:
+Options come from the plan's `card`, in that order, each shown by its `label` (1.221.0). At most these:
 
-- When `repo_writes` is greater than zero: `yes, write and commit (Recommended)`. Writes the kit files and commits `Update CRAV1 kit vA to vB` on this branch. Does not push. Then `write only` (writes the kit files and does not commit) and `stop` (writes nothing).
-- When `repo_writes` is zero and kit 2.0 is the only change: `install-kit2 (Recommended)` and `stop`. Installs kit 2.0 in the user folder. Does not commit. Do not offer `yes, write and commit` or `write only`.
+- When `repo_writes` is greater than zero: **Update the kit on `<branch>` and commit it, not pushed (Recommended)** (`yes, write and commit`). Writes the kit files and commits `Update CRAV1 kit vA to vB` on this branch. Does not push. Then **Update the kit files and leave them uncommitted** (`write only`) and **Stop, nothing changes** (`stop`).
+- When `repo_writes` is zero and kit 2.0 is the only change: **Install kit 2.0 in your user folder; this repo does not change (Recommended)** (`install-kit2`) and **Stop, nothing changes** (`stop`). Installs kit 2.0 in the user folder. Does not commit. Do not offer `yes, write and commit` or `write only`.
 - When `card` is null: no options. The repo has nothing to commit. When kit 2.0 is already current, say that and do not offer `install-kit2`.
 
 The card's free-text answer. Hint: `Type a path and keep or take, e.g. crav1.mdc: keep`. An item the answer does not mention keeps the recommendation, which is to keep the local edit for that clash. The same answer may name a different published tag, for example `to v1.129.0`. There is no separate option whose only job is to point somewhere else to type.

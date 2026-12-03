@@ -10,6 +10,9 @@ writes: Writes the PR note's `## PR record` (a Point per point, Order, your Read
 leaves alone: Leaves code, specs, plans, tasks and work items alone. Never posts a reply, votes, approves, merges, or changes a thread without its own yes. Leaves a `Read: sweep` line alone.
 limits: Signed out, the one prompt is the signed-out question and the offers are listed as text for the next run. Headless and bot runs ask nothing and list the offers as text.
 flow:
+- Task ids such as T12, verify table rows, ticks, specs commits, walk or record state and kit commands are dropped; what was checked, pipeline or run results, what changed and links stay.
+- `scripts/plain_reply.py check` runs before the card shows a draft, and `clean` gives the plain text.
+- The review-pr fix replies and the build walk's push comment use the same check, and `kit-lint` checks the reply drafts in the kit.
 - when a point becomes a follow-up and its fix changes code, the same yes also tags it `to spec` (`crav1-add-to-spec` `scripts/pr_points.py follow-up --changes-code`) and the run says so.
 - Run next then names `/crav1-add-to-spec pr<n> candidates` first and `/crav1-ado-sync` second.
 - A reply shows its exact text first and says where it lands; the `Written:` line lists every place the run changed.
@@ -52,4 +55,4 @@ runs by itself: Calls no other skill. Names `/crav1-add-to-spec pr<n> candidates
 you run next: /crav1-merge-pr; /crav1-add-to-spec; /crav1-ado-sync; /crav1-review-pr
 first: `/crav1-pr-status pr<n> Where does this pull request stand, and what do I owe?`
 walkthrough: from-pr-status.md
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.220.1/docs/reference/skills/crav1-pr-status.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.221.0/docs/reference/skills/crav1-pr-status.md

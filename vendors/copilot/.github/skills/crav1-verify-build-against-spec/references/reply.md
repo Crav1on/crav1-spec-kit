@@ -6,6 +6,8 @@ The verify chat reply is brief (1.168.0). One script builds it, the shared endin
 <interpreter> -X utf8 scripts/walk_ending.py --verify <state file> --vendor copilot
 ```
 
+Add `--written file:docs/specs/<slug>/verify.md` (and one more `--written` for each other file the run wrote, such as `tasks.md` after a tick) so the reply ends with the shared `Written:` line (1.221.0).
+
 Print its output once, as-is. Do not add a lead recap longer than one sentence, a `Next:` line, the TL;DR, a table, per-task bullets, branch or promotion detail. Those stay in `verify.md`.
 
 ## The state

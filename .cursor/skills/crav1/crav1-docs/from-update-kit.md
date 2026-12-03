@@ -103,4 +103,10 @@ A `crav1-` name pattern is not the list. A skill or agent named `crav1-2-`, a `.
 
 The update also writes the kit's always-on rule for the terminal app. The editor loads `.cursor/rules/crav1.mdc`; the terminal app loads the project's `AGENTS.md`. So the same text, without the `.mdc` front matter, goes into one marked block of `AGENTS.md`, from `<!-- crav1 always-on rule: start. -->` to `<!-- crav1 always-on rule: end -->`. When the project has a `.grok/` folder, it goes to `.grok/rules/crav1.md` instead. The kit owns only that block; your own text in `AGENTS.md` is never changed, and the commit stages `AGENTS.md` only when nothing outside the block changed. The `.mdc` stays for the editor.
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.220.1/docs/from-update-kit.md
+## 1.221.0 changes
+
+When kit 2.0 is the only change: **Install kit 2.0 in your user folder; this repo does not change (Recommended)** or **Stop, nothing changes**.
+
+The plan and apply answers stay short: counts, clashes, the card and the kit 2.0 line. When more than 40 paths changed, the full lists are saved to a file named in `paths_file`, so the assistant never hides the answer as too large. After the update the kit 2.0 line reads `Now 2.0.0-alpha.10; was 2.0.0-alpha.4`, and the ending says kit 2.0 was updated, not installed, when it was already there. The ending's last line says what was written, for example `Written: a local commit on develop (not pushed, only you); `~/.crav1-2` (your user folder, only you).` The heads-up no longer shows a line meant for the assistant; it names only the branch you are on and still says never rebase. `update_kit.py fetch --help` shows how to fetch one release, such as `update_kit.py fetch --tag v1.221.0`.
+
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.221.0/docs/from-update-kit.md

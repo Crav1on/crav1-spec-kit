@@ -722,7 +722,74 @@ def _finish_plan(args, path, head, mode, reason, coverage, touched, points, when
     return out
 
 
-def post_plan(pr: str, sha: str, thread: str | None, status: str | None, link: str | None, findings: list[str]) -> dict:
+def quiet_outcome(pr: str, new_findings: int, questions: int, nits: int, still_open: int,
+                  author_reply: str | None = None, host: str = "ado") -> dict | None:
+    """1.221.0: a re-review that finds nothing new posts no comment; it only sets the vote.
+
+    None when there is a new finding or a question: then a comment is posted
+    as before. Nits alone approve with suggestions. A still-open earlier
+    finding keeps the vote as it is, since the old review already says it.
+    """
+    if new_findings or questions:
+        return None
+    if still_open:
+        vote = None
+        line = (f"Nothing new on pull request {pr}: no comment is posted, and the vote stays as it is "
+                f"because {still_open} earlier finding{'s are' if still_open != 1 else ' is'} still open.")
+    else:
+        vote = "approve-with-suggestions" if nits else "approve"
+        shown = "Approve with suggestions" if nits else "Approve"
+        if host == "github":
+            shown = "Approve"
+        line = f"Nothing new on pull request {pr}: no comment is posted. Sets the vote {shown} (the team sees the vote)."
+    out = {"comment": None, "vote": vote, "line": line}
+    if vote:
+        if host == "github":
+            out["command"] = f"scripts/gh_threads.py approve --repo <owner>/<repo> --pr {pr} --vote {vote} --yes"
+        else:
+            out["command"] = f"scripts/ado_threads.py vote --pr {pr} --vote {vote} --yes"
+        out["card"] = {
+            "question": f"Nothing new on pull request {pr}. Set your vote without a comment?",
+            "options": [
+                {"word": "vote", "label": ("Approve with suggestions, no comment (Recommended)" if nits and host != "github"
+                                           else "Approve, no comment (Recommended)"),
+                 "result": f"sets your vote on pull request {pr} (the team sees it); nothing is posted"},
+                {"word": "leave-it", "label": "Leave the vote as it is",
+                 "result": "nothing changes on the pull request"},
+            ],
+        }
+    if author_reply:
+        thread, _, comment = str(author_reply).partition(":")
+        out["like"] = {
+            "optional": True,
+            "command": (f"scripts/gh_threads.py like --repo <owner>/<repo> --comment {comment or thread} --yes" if host == "github"
+                        else f"scripts/ado_threads.py like --pr {pr} --thread {thread} --comment {comment or 1} --yes"),
+            "line": "Optionally like the author's reply; skip it when the host does not allow it.",
+        }
+    return out
+
+
+def post_plan(pr: str, sha: str, thread: str | None, status: str | None, link: str | None, findings: list[str],
+              new_findings: int | None = None, questions: int = 0, nits: int = 0, still_open: int = 0,
+              author_reply: str | None = None, host: str = "ado") -> dict:
+    """Where a re-review comment goes. Nothing is posted.
+
+    1.221.0: given the counts (`--new-findings`), no new finding and no
+    question is `quiet`: no comment, only the vote (see quiet_outcome).
+    """
+    quiet = None
+    if new_findings is not None:
+        quiet = quiet_outcome(str(pr), int(new_findings), int(questions or 0), int(nits or 0), int(still_open or 0),
+                              author_reply, host)
+    if quiet is not None:
+        return {"ok": True, "quiet": True, "opens_with": None, "never_edit_old_comment": True,
+                "reply": None, "inline": [], **quiet}
+    result = _post_plan(pr, sha, thread, status, link, findings)
+    result["quiet"] = False
+    return result
+
+
+def _post_plan(pr: str, sha: str, thread: str | None, status: str | None, link: str | None, findings: list[str]) -> dict:
     """Where a re-review comment goes. Nothing is posted."""
     state = (status or "").strip()
     closed = not thread or state.lower() in CLOSED_THREAD
@@ -801,6 +868,12 @@ def main(argv: list[str] | None = None) -> int:
     post.add_argument("--thread-status")
     post.add_argument("--link")
     post.add_argument("--finding", action="append", default=[])
+    post.add_argument("--new-findings", type=int, help="new findings this re-review found; 0 with no question is a quiet re-review (1.221.0)")
+    post.add_argument("--questions", type=int, default=0, help="questions for the author (1.221.0)")
+    post.add_argument("--nits", type=int, default=0, help="only nits left: approve with suggestions (1.221.0)")
+    post.add_argument("--still-open", type=int, default=0, help="earlier findings still open (1.221.0)")
+    post.add_argument("--author-reply", help="<thread>:<comment> of the author's reply, to like it (1.221.0)")
+    post.add_argument("--host", choices=("ado", "github"), default="ado")
     args = parser.parse_args(argv)
 
     if args.cmd == "sha":
@@ -808,7 +881,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "record":
         return emit(cmd_record(args))
     if args.cmd == "post-plan":
-        return emit(post_plan(args.pr, args.sha, args.thread, args.thread_status, args.link, args.finding))
+        return emit(post_plan(args.pr, args.sha, args.thread, args.thread_status, args.link, args.finding,
+                              args.new_findings, args.questions, args.nits, args.still_open, args.author_reply, args.host))
     if args.cmd == "plan":
         return emit(cmd_plan(args))
 

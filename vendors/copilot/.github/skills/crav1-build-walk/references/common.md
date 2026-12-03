@@ -14,6 +14,16 @@ Each Run next label follows the step the branch is on (1.198.0): `Merge PR 71 fo
 
 **Kit update (1.198.0).** When a newer kit release is out, `next` adds `kit_update` (`Kit update available: <installed> -> <latest>`) and one Run next entry, `/crav1-update-kit`. Say that line once at the walk's start. The check is read-only (one `git ls-remote`, 5 second timeout, cached 12 hours) and says nothing when offline, when the installed version is unknown, or in the kit repo itself.
 
+**Written (1.221.0).** When this run wrote or posted anything, pass each place to `next` or `branch_run.py ending` as `--written <kind>:<target>`, for example `--written file:docs/specs/orders-api/tasks.md --written commit:feat/orders-api`, so the ending ends with the shared `Written:` line.
+
+**Own files (1.221.0).** When `next` (or `branch_run.py ending`) returns `commit_own`, the files this walk wrote are not committed: the progress files, `claims.md`, `verify.md`, a `spec.md` whose only change is its `Synced at:` line, and the pull request's note. Show its card:
+
+Card: Commit the 3 files this walk wrote?
+- **Commit them on this branch (Recommended)** (`yes`): a local commit in the specs repo (not pushed, only you), then the ending says what was written.
+- **Leave them uncommitted for now** (`not-now`): nothing is committed and the ending keeps its Uncommitted line.
+
+On yes run `build_walk.py commit-own --root <spec folder> --branch <branch> --yes --vendor copilot` and print its `written` line. Never only point at `/crav1-finalize-commit` for these files.
+
 The step skill's own suggestion is not printed. That includes `/crav1-open-pr` after a build or a commit, and `/crav1-review-pr` after a pull request opens.
 
 A new session has no earlier reply. The command is `/crav1-build-walk` plus each `T#` on that branch. When `docs/specs` has more than one slice, the slug is on that same line. One slice needs no slug.
@@ -69,6 +79,8 @@ Card: Merge PR 71 into develop?
 The card names a deploy or pipeline side effect only when `pipeline_trigger.py check --repo <code checkout> --branch <base> --path <changed file>` in `crav1-merge-pr` finds a pipeline file whose trigger covers the base (and the changed paths, when the file lists paths), and then only as `develop has a trigger in azure-pipelines.yml`, never that a deploy starts (1.199.0). No trigger found: say nothing about a deploy.
 
 That `yes` is the explicit ask `/crav1-merge-pr` requires. The walk opens `../crav1-merge-pr/SKILL.md` only after it.
+
+On a walk branch, every ending names `/crav1-build-walk <slug> <branch>` for the merge, never `/crav1-merge-pr` (1.221.0), so the walk records the merge and ticks the verified tasks in one step. `build_walk.py next --vendor copilot` lists a step skill's `/crav1-merge-pr` line in `suppressed` for the open-pr, merge-base, merge-pr and tick steps; do not print it.
 
 The branch part of the card follows that skill's branch check (1.217.0). When it says `keep`, the option says so instead, for example `merge PR 71 now with a merge commit and keep feature/some-feature, because PR 72 (feature/next-step) is still open and uses it as its base`. The walk's ending repeats the merge step's `Branch:` line: which branch was deleted, or why it was kept.
 

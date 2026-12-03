@@ -10,6 +10,12 @@ writes: Writes the PR note in `docs/notes/YYYY-MM/` with its `## PR record` (a P
 leaves alone: A review leaves code, the spec, the plan, and the merge alone. The word fix commits on the pull request branch after a yes and does not push without a yes. It never resolves a thread without a yes, and it never edits someone else's comment.
 limits: spark, specify, verify, `$crav1-open-pr`, and `$crav1-merge-pr` do not run it. An outside pull request names `$crav1-refresh-system-notes` after merge and does not run it.
 flow:
+- `re_review.py post-plan --new-findings 0 --questions 0 --nits <n> --still-open <n>` answers `quiet`, and one card sets the vote only: Approve, or Approve with suggestions when only nits remain (`ado_threads.py vote`, `gh_threads.py approve`).
+- Liking the author's reply is optional, where the host allows it (`like`).
+- Fix replies drop kit bookkeeping (`plain_reply.py`).
+- the fix card is worded by outcome: its question names what the reviewers asked or what you promised, and each label says what happens, such as **Make the 2 changes and draft the replies**, **Leave it, the threads stay open**, **Stop, nothing changes**.
+- When a reply you posted promised a change that a closed or quiet thread would skip, `fix_review.py` makes it a `fix` row with `contradiction: true` and the card leads with keeping the promise; there is no option to follow the skip.
+- `kit-lint` fails a fix-bug, review-pr or update-kit card label with a script word (plan, as read, script).
 - `$crav1-review-pr fix` (or `fix <pr>`) is the author's side, and the case where the reviewer owes code they promised in a thread.
 - `scripts/fix_review.py plan` reads the PR note and the open threads and prints one row per thread: fix, skip, pushback or decision, plus a one-line why.
 - A decision goes to `$crav1-add-to-spec` or is named as an open question and the code is left as it is.
@@ -74,4 +80,4 @@ runs by itself: Calls no skill.
 you run next: $crav1-merge-pr; $crav1-tighten-spec; $crav1-plan-from-spec; $crav1-build-tasks; $crav1-finalize-commit; $crav1-pr-status; $crav1-refresh-system-notes after an outside pull request merges
 first: `$crav1-review-pr https://github.com/<owner>/<repo>/pull/<n> Read the diff. Do not edit. Do not run the tests. Do not merge.`
 walkthrough: from-review-pr.md
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.220.1/docs/reference/skills/crav1-review-pr.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.221.0/docs/reference/skills/crav1-review-pr.md

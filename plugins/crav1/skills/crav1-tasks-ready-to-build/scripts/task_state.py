@@ -594,8 +594,12 @@ def _walk_start(root: Path, task: dict, states: dict, claims: list[dict], user: 
         "header_needed": False,
     }
     state = (states.get(token) or {}).get("state", OPEN)
-    if state in (DONE, TICK_PENDING):
+    if state == DONE:
         return {**out, "startable": False, "phase": "done", "reason": f"{token} is done."}
+    if state == TICK_PENDING:
+        # 1.221.0: merged but not ticked is never called done; it waits on the tick.
+        return {**out, "startable": False, "phase": "done",
+                "reason": f"{token} is merged and waits on its tick; it is not ticked in tasks.md yet."}
     if state == MERGE_WAIT:
         named = f"PR {header['pr']}" if header["pr"] else "its pull request"
         return {**out, "startable": False, "phase": "wait-merge",

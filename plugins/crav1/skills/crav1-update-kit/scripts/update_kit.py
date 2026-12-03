@@ -979,11 +979,14 @@ def heads_up(branch: str | None, dirty: list[str], hosts: set[str] | None = None
     shown = branch or "(detached or not a git checkout)"
     return {
         "branch": branch,
+        # 1.221.0: no agent-facing wording for the user; the only branch named
+        # is the real one this run is on. Never rebase stays.
         "text": (
             f"You are on {shown}. Only this branch gets the new kit. "
-            "Other branches stay on the old kit until you merge this branch into them. "
-            "Say merge develop into the branch. Never rebase. "
-            "If this branch should not get the new kit, merge first or switch branch, then run the command again."
+            + (f"Other branches stay on the old kit until {branch} is merged into them. " if branch
+               else "Other branches stay on the old kit. ")
+            + "Never rebase. "
+            "If this branch should not get the new kit, switch branch, then run the command again."
         ),
         "uncommitted_kit": kit,
         "uncommitted_project": project,
@@ -1735,6 +1738,8 @@ def repo_write_count(actions: dict) -> int:
 
 def update_card(repo_writes: int, kit2_install: bool = False, branch: str | None = None) -> dict | None:
     """The yes card. No commit option when the repo has nothing to commit (1.208.0)."""
+    # 1.221.0: each option is worded by its outcome and names where it lands;
+    # the choice words stay the same.
     if repo_writes > 0:
         shown = branch or "this branch"
         return {
@@ -1742,6 +1747,14 @@ def update_card(repo_writes: int, kit2_install: bool = False, branch: str | None
             "question": f"Update the kit on {shown}?",
             "recommended": "yes, write and commit",
             "words": ["yes, write and commit", "write only", "stop"],
+            "options": [
+                {"word": "yes, write and commit",
+                 "label": f"Update the kit on {shown} and commit it, not pushed (Recommended)",
+                 "result": f"writes the kit files and makes one local commit on {shown} (only you until you push)"},
+                {"word": "write only", "label": "Update the kit files and leave them uncommitted",
+                 "result": "writes the kit files; nothing is committed"},
+                {"word": "stop", "label": "Stop, nothing changes", "result": "writes nothing"},
+            ],
         }
     if kit2_install:
         return {
@@ -1749,6 +1762,12 @@ def update_card(repo_writes: int, kit2_install: bool = False, branch: str | None
             "question": "Install kit 2.0 for this repo?",
             "recommended": "install-kit2",
             "words": ["install-kit2", "stop"],
+            "options": [
+                {"word": "install-kit2",
+                 "label": "Install kit 2.0 in your user folder; this repo does not change (Recommended)",
+                 "result": "installs kit 2.0 in your user folder (only you); nothing is committed"},
+                {"word": "stop", "label": "Stop, nothing changes", "result": "installs nothing"},
+            ],
         }
     return None
 
@@ -1769,15 +1788,57 @@ def kit2_current_line(line: str | None) -> bool:
 
 
 def ending_args(repo_touched: int, kit2_line: str | None = None) -> list[str]:
-    """Flags for ``ending``. ``--not-updated`` when this run wrote no repo files."""
+    """Flags for ``ending``. ``--not-updated`` when this run wrote no repo files.
+
+    1.221.0: ``--kit2-updated`` when kit 2.0 was already there, so the
+    ending says updated, not installed; ``--files <n>`` for the Written: line.
+    """
     args: list[str] = []
     if repo_touched <= 0:
         args.append("--not-updated")
+    else:
+        args += ["--files", str(repo_touched)]
     if kit2_installed(kit2_line):
-        args.append("--kit2")
+        args.append("--kit2-updated" if str(kit2_line or "").startswith("Kit 2.0: updated ") else "--kit2")
     elif repo_touched <= 0 and kit2_current_line(kit2_line):
         args.append("--kit2-current")
     return args
+
+
+KIT2_FOLDER = "~/.crav1-2"
+
+
+def ending_written(files: int = 0, committed_on: str | None = None, kit2: bool = False) -> list[str]:
+    """`<kind>:<target>` entries for the update-kit Written: line (1.221.0)."""
+    entries = []
+    if committed_on:
+        entries.append(f"commit:{committed_on}")
+    elif files:
+        entries.append(f"kit-files:{files}")
+    if kit2:
+        entries.append(f"user-folder:{KIT2_FOLDER}")
+    return entries
+
+
+def written_line(entries: list[str]) -> str:
+    """The shared Written: line; the standalone bootstrap copy words it itself."""
+    import importlib.util
+
+    if not entries:
+        return "Written: nothing; shown here only."
+    path = Path(__file__).resolve().parents[2] / "crav1-finalize-commit" / "scripts" / "destinations.py"
+    if not path.is_file():
+        places = []
+        for item in entries:
+            kind, _, target = item.partition(":")
+            places.append({"commit": f"a local commit on {target} (not pushed, only you)",
+                           "kit-files": f"{target} kit files in this repo (not committed, only you)",
+                           "user-folder": f"`{target}` (your user folder, only you)"}.get(kind, target))
+        return "Written: " + "; ".join(places) + "."
+    spec = importlib.util.spec_from_file_location("destinations_update_kit", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.written([mod.parse_entry(item) for item in entries])
 
 
 def plan_view(info: dict, actions: dict, target: str | None, *, list_unchanged: bool = False) -> dict:
@@ -2360,6 +2421,26 @@ def ending_text(
     updated: bool = True,
     kit2: bool = False,
     kit2_current: bool = False,
+    kit2_updated: bool = False,
+    files: int = 0,
+    committed_on: str | None = None,
+) -> str:
+    """The ending, with the Written: line of what this run wrote (1.221.0)."""
+    text = _ending_text(root, uncommitted, updated, kit2 or kit2_updated, kit2_current, kit2_updated)
+    entries = ending_written(files if updated else 0, committed_on if updated else None, kit2 or kit2_updated)
+    if not entries:
+        # Nothing was written: the ending stays as it was.
+        return text
+    return text.rstrip("\n") + "\n\n" + written_line(entries) + "\n"
+
+
+def _ending_text(
+    root: Path,
+    uncommitted: int = 0,
+    updated: bool = True,
+    kit2: bool = False,
+    kit2_current: bool = False,
+    kit2_updated: bool = False,
 ) -> str:
     """Name what this run changed. Do not say the kit files changed when none did (1.208.0)."""
     lines = ["Run next:"]
@@ -2375,7 +2456,9 @@ def ending_text(
     if updated:
         reasons.append("The kit files changed; reload the window so the new skills load.")
     if kit2:
-        reasons.append("Kit 2.0 installed in your user folder; reload to load its skills.")
+        # 1.221.0: updated, not installed, when kit 2.0 was already there.
+        verb = "updated" if kit2_updated else "installed"
+        reasons.append(f"Kit 2.0 {verb} in your user folder; reload to load its skills.")
     if reasons:
         lines.append(reasons[0])
         for extra in reasons[1:]:
@@ -2393,6 +2476,64 @@ def ending_text(
 def _print(payload: dict) -> None:
     json.dump(payload, sys.stdout, indent=2, sort_keys=True)
     sys.stdout.write("\n")
+
+
+PATH_LIST_KEYS = ("update", "add", "merge", "delete", "left")
+INLINE_PATHS_MAX = 40
+
+
+def _listed_paths(payload: dict) -> int:
+    total = 0
+    for group in ("files", "templates"):
+        part = payload.get(group)
+        if isinstance(part, dict):
+            total += sum(len(part.get(key) or []) for key in PATH_LIST_KEYS if isinstance(part.get(key), list))
+    for key in ("touched", "written", "deleted", "merged_paths", "left_alone"):
+        if isinstance(payload.get(key), list):
+            total += len(payload[key])
+    return total
+
+
+def slim_paths(payload: dict, command: str, list_paths: bool = False) -> dict:
+    """Counts, not path lists, in plan and apply output (1.221.0).
+
+    A host hides a JSON answer that lists every changed path of several
+    vendors as too large. Without `--list-paths`, when the lists hold more
+    than INLINE_PATHS_MAX paths, each path list under `files`, `templates`
+    and the apply lists becomes its count, and the full lists go to one file
+    in the system temp folder, named in `paths_file`. Clashes stay inline,
+    since the card shows both sides. `--list-unchanged` keeps its list.
+    """
+    if list_paths or _listed_paths(payload) <= INLINE_PATHS_MAX:
+        return payload
+    out = dict(payload)
+    moved: dict = {}
+    for group in ("files", "templates"):
+        part = out.get(group)
+        if not isinstance(part, dict):
+            continue
+        part = dict(part)
+        for key in PATH_LIST_KEYS:
+            if isinstance(part.get(key), list):
+                moved[f"{group}.{key}"] = part.pop(key)
+        if group == "templates":
+            part["counts"] = {key: len(value) for key, value in
+                              ((k.split(".", 1)[1], v) for k, v in moved.items() if k.startswith("templates."))}
+        out[group] = part
+    for key in ("touched", "written", "deleted", "merged_paths", "left_alone"):
+        if isinstance(out.get(key), list) and len(out[key]) > 0:
+            moved[key] = out.pop(key)
+            out[key + "_count"] = len(moved[key])
+    if any(moved.values()):
+        folder = Path(tempfile.gettempdir())
+        target = folder / f"crav1-update-kit-{command}-paths.json"
+        try:
+            target.write_text(json.dumps(moved, indent=2, sort_keys=True), encoding="utf-8")
+            out["paths_file"] = str(target)
+        except OSError:
+            out["paths_file"] = None
+        out["paths_note"] = "Path lists are in paths_file; rerun with --list-paths to print them here."
+    return out
 
 
 def _releases_text(path: str | None) -> str:
@@ -2539,10 +2680,114 @@ def update_available(root: Path, home: Path | None = None, timeout: int = 5) -> 
             "run": f"Update the kit first ({latest} is out):\n`/crav1-update-kit`"}
 
 
+EXTRAS = {"maintainer": "maintainer"}  # opt-in extra -> folder in the release tree (1.221.0)
+SETTINGS_REL = ".crav1/settings.json"
+
+
+def user_settings(home: Path | None) -> dict:
+    path = (Path.home() if home is None else Path(home)) / SETTINGS_REL
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def chosen_extras(home: Path | None, asked: list[str] | None = None) -> list[str]:
+    """Extras saved in the user-level kit settings, plus any asked for now."""
+    saved = user_settings(home).get("with") or []
+    names = [str(n) for n in list(saved) + list(asked or []) if str(n) in EXTRAS]
+    return sorted(dict.fromkeys(names))
+
+
+def save_extras(home: Path | None, names: list[str]) -> Path:
+    path = (Path.home() if home is None else Path(home)) / SETTINGS_REL
+    data = user_settings(home)
+    data["with"] = sorted(dict.fromkeys(names))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return path
+
+
+def install_extras(new_root: Path, home: Path | None, names: list[str], yes: bool) -> dict:
+    """Copy each opted-in extra's skills to `~/.claude/skills` (1.221.0). Never into a project repo.
+
+    The maintainer folder holds one folder per skill (a folder with a
+    SKILL.md). A plain install never calls this: with no `--with` and no
+    saved choice, nothing is copied.
+    """
+    base = Path.home() if home is None else Path(home)
+    dest_root = base / ".claude" / "skills"
+    planned = []
+    for name in names:
+        source = Path(new_root) / EXTRAS[name]
+        if not source.is_dir():
+            continue
+        for skill in sorted(p for p in source.iterdir() if (p / "SKILL.md").is_file()):
+            planned.append((skill, dest_root / skill.name))
+    if yes:
+        for source, dest in planned:
+            if dest.exists():
+                shutil.rmtree(dest)
+            shutil.copytree(source, dest, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    shown = [f"~/.claude/skills/{dest.name}" for _source, dest in planned]
+    return {"extras": names, "skills": shown, "written": bool(yes and planned),
+            "line": (f"Installed {', '.join(shown)} (your user folder, only you)." if yes and planned
+                     else f"Would install {', '.join(shown) or 'nothing'} in your user folder." if planned
+                     else "No opt-in tools in this release.")}
+
+
+def remove_extras(home: Path | None, names: list[str], new_root: Path | None, yes: bool) -> dict:
+    base = Path.home() if home is None else Path(home)
+    removed = []
+    for name in names:
+        source = Path(new_root) / EXTRAS[name] if new_root else None
+        skills = [p.name for p in source.iterdir() if (p / "SKILL.md").is_file()] if source and source.is_dir() else []
+        for skill in skills:
+            dest = base / ".claude" / "skills" / skill
+            if dest.is_dir():
+                removed.append(f"~/.claude/skills/{skill}")
+                if yes:
+                    shutil.rmtree(dest)
+    if yes:
+        save_extras(home, [n for n in chosen_extras(home) if n not in names])
+    return {"removed": removed, "written": yes, "line": ("Removed " + ", ".join(removed) + "." if removed
+                                                         else "Nothing to remove.")}
+
+
+COMMAND_HELP = {
+    "maintainer": "update_kit.py maintainer --new <release folder> [--home <dir>] [--without] --yes\n"
+                  "  Opt-in maintainer tools as user-level Claude skills in ~/.claude/skills; saved in ~/.crav1/settings.json.\n"
+                  "  Same as apply --with maintainer. --without stops the refresh and removes them.",
+    "detect": "update_kit.py detect --root <project>\n  Reads the installed kit: mode, version and where it was read, the branch.",
+    "resolve-target": "update_kit.py resolve-target --root <project> [--to vX.Y.Z]\n  The newest published 1.x release, or the one named.",
+    "available": "update_kit.py available --root <project>\n  Whether a newer kit release is out (read-only).",
+    "fetch": "update_kit.py fetch --tag vX.Y.Z [--dest <folder>] [--url <kit repo>]\n"
+             "  Downloads that published release into a temp folder (or --dest) and prints its path.\n"
+             "  Example: update_kit.py fetch --tag v1.221.0",
+    "plan": "update_kit.py plan --root <project> --old <installed release> --new <target release> --to vX.Y.Z\n"
+            "  [--list-paths] [--list-unchanged]\n"
+            "  Counts, the card, the heads-up, migrations, kit2_line and ending_args. Path lists go to paths_file\n"
+            "  unless --list-paths.",
+    "apply": "update_kit.py apply --root <project> --old <installed release> --new <target release> [--keep <path>]\n"
+             "  [--take <path>] [--list-paths] --yes\n  Writes the kit files. Path lists go to paths_file unless --list-paths.",
+    "commit": "update_kit.py commit --root <project> --from-version X.Y.Z --to-version X.Y.Z --yes\n"
+              "  One local commit of the kit files. Never pushes.",
+    "ending": "update_kit.py ending --root <project> [ending_args] [--committed-on <branch>] [--uncommitted N]\n"
+              "  The run ending, with the Written: line.",
+    "migrations": "update_kit.py migrations --root <project> --from-version X.Y.Z --to-version X.Y.Z [--apply --yes]",
+    "vendors": "update_kit.py vendors --root <project>\n  Which vendors are installed.",
+}
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv and argv[0] in {"push", "--push"}:
         refuse("Refused: this script does not push.")
+    if len(argv) >= 2 and argv[0] in COMMAND_HELP and argv[1] in {"-h", "--help"}:
+        # 1.221.0: help for one command, not the top-level help.
+        sys.stdout.write(COMMAND_HELP[argv[0]] + "\n")
+        return 0
     if argv and argv[0] in {"flags-list", "flags-on", "flags-off", "uninstall-kit2"}:
         module = _flags()
         if module is None:
@@ -2551,13 +2796,18 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Update a consumer project's CRAV1 kit from a published release.")
     parser.add_argument(
         "command",
-        choices=["detect", "resolve-target", "plan", "apply", "migrations", "commit", "fetch", "ending", "available", "vendors", "flags-list", "flags-on", "flags-off", "uninstall-kit2"],
+        choices=["detect", "resolve-target", "plan", "apply", "migrations", "commit", "fetch", "ending", "available", "vendors", "flags-list", "flags-on", "flags-off", "uninstall-kit2", "maintainer"],
     )
     parser.add_argument("--root", default=".")
     parser.add_argument("--home")
     parser.add_argument("--to")
     parser.add_argument("--releases-file")
     parser.add_argument("--list-unchanged", action="store_true", help="Include unchanged kit paths in the plan. The default keeps the count only.")
+    parser.add_argument("--with", dest="with_extras", action="append", default=[], choices=sorted(EXTRAS),
+                        help="opt in to an extra, such as maintainer; saved in ~/.crav1/settings.json (1.221.0)")
+    parser.add_argument("--without", action="store_true", help="maintainer: stop the opt-in and remove its skills")
+    parser.add_argument("--list-paths", action="store_true",
+                        help="plan, apply: print every changed path. The default prints counts and writes the lists to paths_file (1.221.0).")
     parser.add_argument("--old")
     parser.add_argument("--new")
     parser.add_argument("--from-version", dest="from_version")
@@ -2574,6 +2824,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--not-updated", action="store_true")
     parser.add_argument("--kit2", action="store_true", help="User-level kit 2.0 was installed or updated. Repo files may be unchanged.")
     parser.add_argument("--kit2-current", action="store_true", help="The repo kit and kit 2.0 are already current. No reload line.")
+    parser.add_argument("--kit2-updated", action="store_true", help="Kit 2.0 was already installed and is now updated (1.221.0).")
+    parser.add_argument("--files", type=int, default=0, help="Kit files this run wrote in the repo, for the Written: line (1.221.0).")
+    parser.add_argument("--committed-on", help="The branch the kit commit is on, for the Written: line (1.221.0).")
     parser.add_argument("--vendor", default=None, help="cursor, claude, codex, or copilot. The default prefix stays /.")
     parser.add_argument("--add", action="append", default=[], help="vendor to install, such as codex. Uses the release tree and does not upgrade other vendors.")
     parser.add_argument("--remove", action="append", default=[], help="vendor to remove. Deletes only kit-owned files that match the release.")
@@ -2623,10 +2876,23 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 _print(vendor_change(root, names, adding=adding, tree=tree))
             return 0
+        if args.command == "maintainer":
+            # 1.221.0: opt-in maintainer tools, user level only.
+            new_root = Path(args.new) if args.new else Path(__file__).resolve().parents[4]
+            if args.without:
+                _print(remove_extras(home, ["maintainer"], new_root, args.yes))
+                return 0
+            names = chosen_extras(home, ["maintainer"])
+            result = install_extras(new_root, home, names, args.yes)
+            if args.yes:
+                result["settings"] = str(save_extras(home, names))
+            _print(result)
+            return 0
         if args.command == "ending":
             sys.stdout.write(
                 with_vendor(
-                    ending_text(root, args.uncommitted, not args.not_updated, args.kit2, args.kit2_current),
+                    ending_text(root, args.uncommitted, not args.not_updated, args.kit2, args.kit2_current,
+                                args.kit2_updated, args.files, args.committed_on),
                     args.vendor,
                 )
             )
@@ -2684,7 +2950,7 @@ def main(argv: list[str] | None = None) -> int:
             view["card"] = update_card(int(view.get("repo_writes") or 0), kit2_install_planned(view), view.get("branch"))
             if view.get("card") is None:
                 view["ending_args"] = ending_args(int(view.get("repo_writes") or 0), view.get("kit2_line"))
-            _print(view)
+            _print(slim_paths(view, "plan", args.list_paths))
             return 0
         if args.command == "apply":
             if info["mode"] != "drop-in":
@@ -2708,7 +2974,13 @@ def main(argv: list[str] | None = None) -> int:
             dry = os.environ.get("CRAV1_KIT2_DRY_RUN") == "1"
             merged = _attach_early(applied, root, Path(args.new), home, dry, args.releases_file, args.url)
             merged["ending_args"] = ending_args(len(merged.get("touched") or []), merged.get("kit2_line"))
-            _print(merged)
+            extras = chosen_extras(home, args.with_extras)
+            if extras:
+                # 1.221.0: only on an opt-in, saved or asked now; never into the project repo.
+                merged["extras"] = install_extras(Path(args.new), home, extras, args.yes)
+                if args.yes:
+                    save_extras(home, extras)
+            _print(slim_paths(merged, "apply", args.list_paths))
             return 0
         if args.command == "migrations":
             registry = migration_registry(root, Path(args.migrations) if args.migrations else None)

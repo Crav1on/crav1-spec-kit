@@ -81,7 +81,16 @@ DROP_FILES = ("reference/skills.yaml", "reference/marks.yaml")
 # page, the one-option and destination card rules, the asked-of-you and
 # pull-request follow-up lines, and one short 1.220.0 section per changed
 # walkthrough together measure 268,087, so the gate moves to 269k.
-TOKEN_BUDGET = 269_000
+# 1.221.0: the guided manual steps, plain-words replies, the quiet re-review,
+# the verify stamp, outcome-worded cards, the Written: lines, the update-kit
+# fixes, and one short 1.221.0 section per changed walkthrough measure
+# 271,126, so the gate moves to 272k.
+# 1.221.0 follow-up: walk branches merge through the walk, the merge-pr walk
+# record, done means ticked, pipelines named first, the work-item mention
+# style and the base merge before the pull request add rule lines and
+# walkthrough bullets; with their changelog lines they measure 272,912, so
+# the gate moves to 274k.
+TOKEN_BUDGET = 274_000
 TOKEN_RATIO = 0.60
 
 TOKEN = re.compile(r"\w+|[^\w\s]", re.UNICODE)

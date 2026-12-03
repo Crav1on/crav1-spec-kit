@@ -1,6 +1,6 @@
 # Merge the base into the branch (1.218.0)
 
-Read this for `/crav1-build-walk merge-base <branch>`, and for step 5 in [steps.md](steps.md). Say "merge the base into the branch", never "rebase".
+Read this for `/crav1-build-walk merge-base <branch>`, and for step 5 in [steps.md](steps.md). Say "merge the base into the branch", never "rebase". Since 1.221.0 a branch that is behind merges the base in before its pull request opens, so the diff does not move after it opens; the same step runs again before the merge when the base moved since.
 
 1. `<interpreter> -X utf8 scripts/merge_base.py plan --root <spec folder> --branch <branch> --code-repo <code checkout> --base <base>`, as `crav1-docs/reference/running-scripts.md` says. `<base>` is the repo's `Merges into` branch from `docs/system/repos.md`, else `develop`. Say its `line`: the incoming commits, each by its subject with the short hash at the end. `state: not-behind` records `nothing-to-do` and moves on.
 2. Show its one `card`. The yes covers the merge, the checks and the push.

@@ -26,9 +26,14 @@ Do not classify the threads yourself. The script's rows are the plan. `pr_common
 
 Show one row per thread from `table`: the thread, the action (`fix`, `skip`, `pushback` or `decision`), and the one-line why. Then stop. Nothing is committed, posted, or written until a yes.
 
-Card: Apply this fix plan?
-- **Apply the plan (Recommended)**: Commit each code change, leave the rest, and draft the replies.
-- **Stop**: Change nothing and leave the branch as it is.
+Show the script's `card` (1.221.0). Its question names what the reviewers asked or what you promised, and each label says the outcome:
+
+Card: The reviewers on pull request 71 asked for 2 changes. Make them and draft the replies?
+- **Make the 2 changes and draft the replies (Recommended)**: one local commit per change on the pull request's branch (not pushed, only you); the replies are shown before anything is posted.
+- **Leave it, the threads stay open**: nothing is committed or posted.
+- **Stop, nothing changes**: nothing is committed, written or posted.
+
+When a reply you already posted promised a change that a closed or quiet thread would skip, the row is a `fix` with `contradiction: true`, and the card leads with it: **Make the change and draft the reply (Recommended)**, **Leave it, the thread stays open with an unkept promise**, **Stop, nothing changes**. There is no option to follow the skip.
 
 A `decision` row is not a code change. When `handoff` is set, name that command (`$crav1-add-to-spec pr<n> candidates`) and do not run it. When `open_question` is true, say to record it as an open question and do not change the code. Do not edit `spec.md`. Do not write the question in this run.
 
@@ -52,13 +57,13 @@ After the commits, draft one reply for each `fix` and `pushback` row:
 <interpreter> -X utf8 scripts/fix_review.py reply --threads <file> --note <PR note> --thread <id> --sha <sha> --pr <n>
 ```
 
-Show the exact `text` in a fenced block. A `fix` reply names the fixing commit. A `pushback` reply is the disagreement, and it names no commit. The text is kit-neutral: no skill, spec, plan, task, note, or tool name. It never says rebase.
+Show the exact `text` in a fenced block. A `fix` reply names the fixing commit. A `pushback` reply is the disagreement, and it names no commit. The text is kit-neutral: no skill, spec, plan, task, note, or tool name. It never says rebase. Since 1.221.0 the script also drops kit bookkeeping (task ids, verify rows, ticks, specs commits, walk state) with skill `crav1-pr-status` `scripts/plain_reply.py` before the card shows the text, and lists what it dropped in `kit_words_dropped`; the facts about the work stay.
 
 Then one card per thread, the same confirm pattern as `$crav1-open-pr` comments (`crav1-open-pr` `references/existing-pr.md`, "Edit before posting"). The script's `card` is that card.
 
 Card: Post this reply in thread 104?
-- **Post it (Recommended)**: Post the text exactly as shown in thread 104 on the pull request (the team sees it). Nothing is posted until that yes.
-- **Leave it**: Post nothing and keep the draft.
+- **Post the reply in thread 104 (Recommended)**: Post the text exactly as shown in thread 104 on the pull request (the team sees it). Nothing is posted until that yes.
+- **Leave it unposted, keep the draft**: Post nothing and keep the draft.
 
 Hint: `Type your changes, e.g. drop the second line`.
 

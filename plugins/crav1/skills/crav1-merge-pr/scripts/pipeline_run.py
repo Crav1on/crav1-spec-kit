@@ -189,6 +189,8 @@ class Az:
                 item = seq[min(self.polls, len(seq) - 1)]
                 return item
             return fx.get("timeline", {"records": []})
+        if "/_apis/build/definitions/" in url:
+            return fx.get("definition", {})
         if "/_apis/build/builds/" in url:
             seq = fx.get("run_polls")
             if seq:
@@ -214,6 +216,50 @@ def _unread(result) -> str | None:
         return {"az-missing": "az is not installed", "no-login": "az has no login"}.get(
             result["_error"], "the host could not be read")
     return None
+
+
+# ---------- naming: the pipeline's name first, numbers in parentheses (1.221.0) ----------
+
+def pipeline_label(name=None, pipeline_id=None, run=None) -> str:
+    """`contoso-api-cd (pipeline 7, run 359)`, never a bare number (1.221.0).
+
+    The name leads; the pipeline id and the run id follow in parentheses.
+    When the host gave no name, the label says so instead of leading with a
+    number: `pipeline name not read (pipeline 7, run 359)`.
+    """
+    numbers = []
+    if pipeline_id not in (None, ""):
+        numbers.append(f"pipeline {pipeline_id}")
+    if run not in (None, ""):
+        numbers.append(f"run {run}")
+    inside = f" ({', '.join(numbers)})" if numbers else ""
+    name = str(name or "").strip()
+    if name:
+        return name + inside
+    return ("pipeline name not read" + inside) if numbers else "the pipeline"
+
+
+def run_label(run: dict | None, run_id=None, name: str | None = None) -> str:
+    """The label for one run from its own JSON: definition name and id, then the run id."""
+    run = run or {}
+    definition = run.get("definition") or run.get("pipeline") or {}
+    if not isinstance(definition, dict):
+        definition = {}
+    return pipeline_label(definition.get("name") or name, definition.get("id"), run.get("id") or run_id)
+
+
+def named_run(az: "Az", target: dict, run_id, run: dict | None = None) -> str:
+    """Read the run (and its pipeline's name) from the host when only the id is known."""
+    if run is None or not (run.get("definition") or {}).get("name"):
+        got = _rest(az, target, f"build/builds/{run_id}")
+        if not _unread(got) and isinstance(got, dict) and got:
+            run = got
+    definition = (run or {}).get("definition") or {}
+    if definition.get("id") not in (None, "") and not definition.get("name"):
+        found = _rest(az, target, f"build/definitions/{definition['id']}")
+        if not _unread(found) and isinstance(found, dict) and found.get("name"):
+            run = {**(run or {}), "definition": {**definition, "name": found["name"]}}
+    return run_label(run, run_id)
 
 
 # ---------- started: a run for the merge commit ----------
@@ -275,9 +321,9 @@ def started(az: Az, target: dict, commit: str, pipeline: str | None, branch: str
     run = found[0]
     state = run_state(run)
     name = (run.get("definition") or {}).get("name") or pipeline or "pipeline"
-    number = run.get("buildNumber") or run.get("id")
     link = ((run.get("_links") or {}).get("web") or {}).get("href")
-    line = f"Pipeline {name} run {number} for {where}: {state}."
+    # 1.221.0: the name first, numbers in parentheses.
+    line = f"{run_label(run, name=pipeline)} for {where}: {state}."
     return {"ok": True, "state": state, "failed": state == "failed", "run": run.get("id"),
             "pipeline": name, "queued": run.get("queueTime"), "url": link, "line": line,
             "other_runs": len(found) - 1}
@@ -314,6 +360,7 @@ def normalize_run(run: dict) -> dict:
         "id": _first(run, "id", "databaseId", "runId", "run_id"),
         "number": _first(run, "buildNumber", "number", "run_number", "name"),
         "pipeline": _first(run, "definition.name", "pipeline.name", "workflowName", "workflow_name", "name"),
+        "pipeline_id": _first(run, "definition.id", "pipeline.id", "workflowDatabaseId", "workflow_id"),
         "commit": _first(run, "sourceVersion", "headSha", "head_sha", "resources.repositories.self.version"),
         "branch": branch.removeprefix("refs/heads/"),
         "queued": _first(run, "queueTime", "createdDate", "createdAt", "created_at", "run_started_at", "startTime"),
@@ -363,8 +410,10 @@ def history(runs: list[dict], commit: str | None = None, around: str | None = No
         what.append(f"branch {branch}")
     first = rows[0] if rows else None
     first_matches = bool(first) and any(first is row for row in found)
-    listed = [f"{row['pipeline'] or 'run'} {row['number'] or row['id']} ({short(str(row['commit'] or ''))}, "
-              f"queued {row['queued'] or 'unknown'}): {row['state']}" for row in found]
+    # 1.221.0: the pipeline's name first, its numbers in parentheses.
+    listed = [f"{pipeline_label(row['pipeline'], row.get('pipeline_id'), row['id'] or row['number'])}, "
+              f"commit {short(str(row['commit'] or '')) or 'unknown'}, queued {row['queued'] or 'unknown'}: {row['state']}"
+              for row in found]
     line = (f"{len(found)} of {len(rows)} runs match {' and '.join(what)}, sorted by queue time, oldest first."
             if found else f"No run of {len(rows)} matches {' and '.join(what)}. Not a failed run: none was found.")
     return {"ok": True, "matches": found, "count": len(found), "read": len(rows), "listed": listed, "line": line,
@@ -404,7 +453,8 @@ def watch_once(az: Az, target: dict, run_id: str, stop_on: str | None) -> dict:
     run = _rest(az, target, f"build/builds/{run_id}")
     problem = _unread(run)
     if problem:
-        return {"ok": True, "state": "unknown", "stop": "unread", "line": f"Run {run_id}: unknown, {problem}."}
+        return {"ok": True, "state": "unknown", "stop": "unread",
+                "line": f"{pipeline_label(None, None, run_id)}: unknown, {problem}."}
     timeline = _rest(az, target, f"build/builds/{run_id}/timeline")
     stages = stages_of(timeline if not _unread(timeline) else {})
     state = run_state(run or {})
@@ -421,7 +471,7 @@ def watch_once(az: Az, target: dict, run_id: str, stop_on: str | None) -> dict:
         stop = f"run {state}"
     names = [stage["name"] for stage in stages]
     unmatched = bool(stop_on) and named is None and bool(stages)
-    line = f"Run {run.get('buildNumber') or run_id}: {state}"
+    line = f"{named_run(az, target, run_id, run)}: {state}"
     if stages:
         line += "; " + ", ".join(f"{s['name']} {s['state']}" for s in stages)
     line += "."
@@ -464,12 +514,21 @@ def approvals(az: Az, target: dict, run_id: str, stage: str | None, environment:
     account = az.run(["account", "show"])
     problem = _unread(account)
     if problem:
-        return {"ok": True, "state": "unknown", "card": None, "line": f"Approvals for run {run_id}: unknown, {problem}."}
+        return {"ok": True, "state": "unknown", "card": None,
+                "line": f"Approvals for {pipeline_label(None, None, run_id)}: unknown, {problem}."}
     me = ((account or {}).get("user") or {}).get("name") or ""
     result = _rest(az, target, "pipelines/approvals?state=pending&$expand=steps")
     problem = _unread(result)
     if problem:
-        return {"ok": True, "state": "unknown", "card": None, "line": f"Approvals for run {run_id}: unknown, {problem}."}
+        return {"ok": True, "state": "unknown", "card": None,
+                "line": f"Approvals for {pipeline_label(None, None, run_id)}: unknown, {problem}."}
+    # 1.221.0: the pipeline's name first; an approval names its pipeline,
+    # else the run is read from the host.
+    named = next((item.get("pipeline") for item in (result or {}).get("value") or []
+                  if str(((item.get("pipeline") or {}).get("owner") or {}).get("id")) == str(run_id)
+                  and (item.get("pipeline") or {}).get("name")), None)
+    label = (pipeline_label(named.get("name"), named.get("id"), run_id) if named
+             else named_run(az, target, run_id))
     mine = []
     for item in (result or {}).get("value") or []:
         owner = ((item.get("pipeline") or {}).get("owner") or {})
@@ -481,7 +540,7 @@ def approvals(az: Az, target: dict, run_id: str, stage: str | None, environment:
         mine.append(item)
     if not mine:
         return {"ok": True, "state": "none", "card": None,
-                "line": f"Run {run_id} has no approval waiting" + (f" on {stage}" if stage else "") + "."}
+                "line": f"{label} has no approval waiting" + (f" on {stage}" if stage else "") + "."}
     rows = []
     for item in mine:
         steps = item.get("steps") or []
@@ -521,7 +580,7 @@ def approvals(az: Az, target: dict, run_id: str, stage: str | None, environment:
                          "group members. Open the approval page to see whether you can approve.")
     if any(row["you"] in ("yes", "maybe, through a group") for row in rows):
         first = next(row for row in rows if row["you"] in ("yes", "maybe, through a group"))
-        card = {"question": f"Approve {first['stage'] or 'the stage'} for run {run_id}?",
+        card = {"question": f"Approve {first['stage'] or 'the stage'} for {label}?",
                 "options": ["Open the approval page and approve it yourself (Recommended)",
                             "Not now, leave it waiting"],
                 "url": first["url"],

@@ -401,6 +401,7 @@ Every mark and line format the kit writes inside product files, generated from [
 | Runs live | `(Runs live)` | `docs/specs/<slug>/tasks.md` (on a task line) | `/crav1-build-walk` | `/crav1-build-walk` | 1.142.0 |
 | Live yes | `(live yes: <name>, <YYYY-MM-DD>)` | `docs/specs/<slug>/tasks.md` (on a Runs live task line) | `/crav1-build-walk` | `/crav1-build-walk` | 1.142.0 |
 | Checks | `Checks: <test command>; in: <folder>; setup: <notes>` | `docs/specs/<slug>/plan.md` (under ## Checks) | `/crav1-plan-from-spec` | `/crav1-build-walk`, `/crav1-verify-build-against-spec` | 1.218.0 |
+| Manual step | `- Step <kind>: <what>` | `docs/specs/<slug>/tasks.md` (indented under a manual, secret, host setup or live task) | `/crav1-plan-from-spec`, `/crav1-build-walk` | `/crav1-build-walk` | 1.221.0 |
 
 ### `ui/` (UI design, 1.211.0)
 
@@ -447,7 +448,7 @@ Every mark and line format the kit writes inside product files, generated from [
 | Cut from | `Cut from: <branch>` | `docs/specs/<slug>/build-progress/<branch>.md` (near the title) | `/crav1-build-walk` | `/crav1-build-walk` | 1.142.0 |
 | Merge list none | `Merge list: none` | `docs/specs/<slug>/build-progress/<branch>.md` (near the title) | `/crav1-build-walk` | `/crav1-build-walk` | 1.142.0 |
 | Merge order | `Merge: <branch> into <branch>` | `docs/specs/<slug>/build-progress/<branch>.md` (under Merge list) | `/crav1-build-walk` | `/crav1-build-walk` | 1.142.0 |
-| Build step | `- Step: <build \| verify \| commit \| open-pr \| merge-base \| merge-pr \| tick \| comment>` | `docs/specs/<slug>/build-progress/<branch>.md` | `/crav1-build-walk` | `/crav1-build-walk` | 1.142.0 |
+| Build step | `- Step: <build \| verify \| commit \| open-pr \| merge-base \| merge-pr \| tick \| comment>` | `docs/specs/<slug>/build-progress/<branch>.md` | `/crav1-build-walk`, `/crav1-merge-pr` | `/crav1-build-walk` | 1.142.0 |
 | Build content stamp | `  Content stamp: normalized` | `docs/specs/<slug>/build-progress/<branch>.md` (under a step) | `/crav1-build-walk` | `/crav1-build-walk` | 1.142.0 |
 | Whole-branch run | `Run: whole branch` | `docs/specs/<slug>/build-progress/<branch>.md` (under ## Run) | `/crav1-build-walk` | `/crav1-build-walk` | 1.155.0 |
 | Run yes | `Run yes: <user>, <ISO time>` | `docs/specs/<slug>/build-progress/<branch>.md` (under ## Run) | `/crav1-build-walk` | `/crav1-build-walk` | 1.155.0 |
@@ -455,10 +456,11 @@ Every mark and line format the kit writes inside product files, generated from [
 | Next task | `Next task: <T# \| none>` | `docs/specs/<slug>/build-progress/<branch>.md` (under ## Run) | `/crav1-build-walk` | `/crav1-build-walk` | 1.155.0 |
 | Built | `- Built: <T#>, commit <sha>, tests <green \| red \| none>` | `docs/specs/<slug>/build-progress/<branch>.md` (under ## Run) | `/crav1-build-walk` | `/crav1-build-walk` | 1.155.0 |
 | Fresh session hint | `Fresh session hint: every <N> tasks` | `docs/specs/<slug>/build-progress/<branch>.md` (under ## Run) | `/crav1-build-walk` | `/crav1-build-walk` | 1.155.0 |
-| Branch run status | `- Branch run: <branch>: <state> (<ISO time>). Log: build-progress/<file>.md` | `docs/specs/<slug>/walk-progress.md` (under ## Branch runs) | `/crav1-build-walk` | `/crav1-build-walk`, `/crav1-tasks-ready-to-build`, `/crav1-tighten-and-plan-ready-to-build` | 1.155.0 |
+| Branch run status | `- Branch run: <branch>: <state> (<ISO time>). Log: build-progress/<file>.md` | `docs/specs/<slug>/walk-progress.md` (under ## Branch runs) | `/crav1-build-walk`, `/crav1-merge-pr` | `/crav1-build-walk`, `/crav1-tasks-ready-to-build`, `/crav1-tighten-and-plan-ready-to-build` | 1.155.0 |
 | In progress claim | `In progress: <branch>, <T#>, <user>, since <ISO time>` | `docs/specs/<slug>/claims.md` | `/crav1-build-walk` | `/crav1-build-walk`, `/crav1-tasks-ready-to-build`, `/crav1-tighten-and-plan-ready-to-build`, `/crav1-plan-from-spec`, `/crav1-tighten-plan` | 1.151.0 |
 | Claim max age | `Claim max age: <N> days` | `docs/specs/<slug>/claims.md` | `/crav1-build-walk` | `/crav1-build-walk`, `/crav1-tasks-ready-to-build`, `/crav1-tighten-and-plan-ready-to-build` | 1.151.0 |
 | Work item answer | `Work item answer: <id or none>` | `docs/specs/<slug>/build-progress/<branch>.md` (header) | `/crav1-finalize-commit` | `/crav1-finalize-commit`, `/crav1-build-walk` | 1.218.0 |
+| Manual task state | `- Parked: <T#>, waiting on you: <why> (<YYYY-MM-DD>)` | `docs/specs/<slug>/build-progress/<branch>.md` (under ## Manual) | `/crav1-build-walk` | `/crav1-build-walk` | 1.221.0 |
 
 ### `docs/playbooks/`
 

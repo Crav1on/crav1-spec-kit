@@ -35,6 +35,7 @@ Otherwise read [references/common.md](references/common.md) once. Then open only
 - No branch is chosen, or the user started from a ready-to-build report: read [references/grouping.md](references/grouping.md). That start prints one Run next entry per ready branch.
 - A `build-progress` file for this branch already exists: read [references/progress.md](references/progress.md). Resume reports the step. It does not start it.
 - The pull request author or a commit author is someone else: read [references/other-owner.md](references/other-owner.md) before any switch.
+- A manual step, or `ask_done`: read [references/manual-step.md](references/manual-step.md).
 - The task line has `(Runs live)`, or an Approval needed item holds it: read [references/live.md](references/live.md). A recorded yes that the assistant's permission check refused is not a missing yes (1.143.0).
 - A task needs code that is still only on an unmerged branch: read [references/stack.md](references/stack.md).
 - Starting on a branch, or `release-claim`: read [references/claims.md](references/claims.md).

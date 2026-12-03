@@ -119,6 +119,23 @@ def walk_mod():
     return _load("crav1-tighten-and-plan-ready-to-build", "walk_progress.py")
 
 
+def manual_mod():
+    """Guided manual steps: the `## Manual` section of the progress file (1.221.0)."""
+    return _load("crav1-build-walk", "manual_step.py")
+
+
+def build_walk_mod():
+    return _load("crav1-build-walk", "build_walk.py")
+
+
+TEXT_MAX = 120
+
+
+def cut(text: str, limit: int = TEXT_MAX) -> str:
+    """The walk's 120-character cut for task text in an ending (1.221.0)."""
+    return manual_mod().cut(text, limit)
+
+
 _STAMP_STRIP = []
 
 
@@ -295,6 +312,7 @@ def branch_plan(root: Path, branch: str, user: str | None = None) -> dict:
     holds = approval_mod().holds(spec_text, ids) if spec_text else {}
     claims = claims_mod().parse_claims(_read(root / "claims.md"))["claims"]
     titles = verify_titles(root)
+    manual = manual_mod().manual_state(_read(progress_path(root, branch)))
     rows = []
     for task in sorted(found["tasks"], key=lambda t: (order.get(t["id"], 10**6), t["id"])):
         task_id = f"T{task['id']}"
@@ -314,8 +332,15 @@ def branch_plan(root: Path, branch: str, user: str | None = None) -> dict:
             if claim and user and not same_person(claim["user"], user):
                 row["stop"] = {"kind": "claimed", "task": task_id,
                                "line": f"{task_id} is {claim['phrase']}"}
+            # 1.221.0: a parked manual task waits on you and is not the stop;
+            # a manual task done and waiting on a later check is not either.
+            if task_id in manual["parked"]:
+                row["parked"] = manual["parked"][task_id]
+            if task_id in manual["waiting_check"]:
+                row["waiting_check"] = manual["waiting_check"][task_id]
         rows.append(row)
     open_rows = [row for row in rows if not row["done"]]
+    live = [row for row in open_rows if not row.get("parked") and not row.get("waiting_check")]
     return {
         "ok": True,
         "branch": branch,
@@ -323,7 +348,9 @@ def branch_plan(root: Path, branch: str, user: str | None = None) -> dict:
         "tasks": rows,
         "open": [row["id"] for row in open_rows],
         "done": [row["id"] for row in rows if row["done"]],
-        "first_stop": next((row["stop"] for row in open_rows if row["stop"]), None),
+        "parked": {row["id"]: row["parked"] for row in open_rows if row.get("parked")},
+        "waiting_check": {row["id"]: row["waiting_check"] for row in open_rows if row.get("waiting_check")},
+        "first_stop": next((row["stop"] for row in live if row["stop"]), None),
     }
 
 
@@ -420,11 +447,17 @@ def start(root: Path, branch: str, user: str, yes: bool, hint_every: int | None 
     if others:
         return {"ok": False, "code": "claimed", "stop": others[0], "line": others[0]["line"]}
     built = {row["task"] for row in (existing or {}).get("built", [])}
-    remaining = [t for t in plan["open"] if t not in built]
+    waits = set(plan.get("parked") or {}) | set(plan.get("waiting_check") or {})
+    remaining = [t for t in plan["open"] if t not in built and t not in waits]
     next_task = remaining[0] if remaining else None
     held = set(claims_mod().claimed_ids(mine))
     resume = existing is not None and existing.get("yes") is not None
     claim_action = "reuse" if remaining and set(remaining) <= held else ("none" if not remaining else "add")
+    # 1.221.0: on resume at a manual stop, ask Done? first, never the same stop again.
+    ask_done = sorted(plan.get("parked") or {}, key=lambda t: int(t[1:]))
+    stop = plan["first_stop"]
+    if resume and stop and stop.get("kind") == "manual" and stop.get("task") == next_task and next_task not in ask_done:
+        ask_done.append(next_task)
     payload = {
         "ok": True,
         "branch": branch,
@@ -434,6 +467,7 @@ def start(root: Path, branch: str, user: str, yes: bool, hint_every: int | None 
         "built": sorted(built, key=lambda t: int(t[1:])),
         "claim": claim_action,
         "first_stop": plan["first_stop"],
+        "ask_done": ask_done,
         "card": None if resume else {"words": ["yes", "stop"], "recommended": "yes",
                                       "action": f"claim {', '.join(remaining)} on {branch}, then build, commit, and push each task without another card"},
     }
@@ -531,6 +565,12 @@ def after(state: dict) -> dict:
     if state.get("next_stop"):
         stop = dict(state["next_stop"])
         stop.setdefault("kind", "question")
+        if stop["kind"] == "manual":
+            # 1.221.0: a manual, secret or live step pauses the walk with a
+            # guided checklist; it does not end the run.
+            return {"stop": False, "action": "manual", "task": nxt,
+                    "line": f"{task} done, {word}. {nxt} is a manual step: its guided checklist is next",
+                    "checklist": f"manual_step.py checklist --root <spec-folder> --task {nxt}"}
         return {"stop": True, "kind": stop["kind"], "task": nxt,
                 "line": f"{task} done, {word}. Stopped before {nxt}: {stop.get('line') or stop['kind']}"}
     line = f"{task} done, {word}, starting {nxt}"
@@ -559,11 +599,20 @@ def _inside(path: Path, repo: Path) -> bool:
         return False
 
 
-def work_item_mention(root: Path) -> str | None:
-    """`AB#2` from work-item.md, when the slice has one (1.176.0)."""
-    text = _read(Path(root) / "work-item.md")
-    match = re.search(r"\bAB#\d+\b", text)
-    return match.group(0) if match else None
+def work_item_mention(root: Path, specs_repo: Path | None = None, tasks: list[str] | None = None) -> str | None:
+    """The work-item mention for a specs-repo commit (1.176.0, 1.221.0).
+
+    1.221.0: the style comes from work-item.md and the specs repo
+    (`work_item_pick.mention_for` in crav1-finalize-commit): a full token such
+    as `AB#2` is used as written, a bare id takes the specs repo's remote
+    prefix, and anything else is no mention, never a guessed bare `#N`.
+    """
+    try:
+        return _load("crav1-finalize-commit", "work_item_pick.py").mention_for(
+            Path(root), specs_repo, tasks or [])["text"]
+    except Exception:  # noqa: BLE001 - no picker: only a full AB# token is safe
+        match = re.search(r"\bAB#\d+\b", _read(Path(root) / "work-item.md"))
+        return match.group(0) if match else None
 
 
 def repos_for(root: Path, repo: Path | None = None, specs_repo: Path | None = None,
@@ -623,7 +672,8 @@ def record(root: Path, branch: str, task: str, commit: str, tests: str,
     built = {row["task"] for row in run["built"]}
     plan = branch_plan(root, branch)
     order = plan.get("tasks") or []
-    remaining = [row["id"] for row in order if not row["done"] and row["id"] not in built]
+    remaining = [row["id"] for row in order if not row["done"] and row["id"] not in built
+                 and not row.get("parked") and not row.get("waiting_check")]
     run["next"] = remaining[0] if remaining else None
     path = progress_path(root, branch)
     write_run(path, run, branch)
@@ -640,7 +690,7 @@ def record(root: Path, branch: str, task: str, commit: str, tests: str,
     for item in paths:
         _git(specs, "add", "--", item)
     subject = f"Record {task} on {branch} with its verify evidence"
-    mention = work_item_mention(root)
+    mention = work_item_mention(root, specs, [task])
     message = subject + (f"\n\n{mention}" if mention else "")
     proc = _git(specs, "commit", "-m", message)
     out["committed"] = proc.returncode == 0
@@ -731,7 +781,12 @@ def state_from_progress(root: Path, branch: str, notes: list | None = None) -> d
     plan = branch_plan(root, branch)
     labels = {row["id"]: row.get("full") or row["label"] for row in plan.get("tasks") or []}
     built = []
+    seen = set()
     for row in run.get("built") or []:
+        # 1.221.0: each task once in the done list, even when the log has it twice.
+        if row["task"] in seen:
+            continue
+        seen.add(row["task"])
         label = labels.get(row["task"]) or row["task"]
         title = ""
         if label.startswith(row["task"]):
@@ -740,11 +795,8 @@ def state_from_progress(root: Path, branch: str, notes: list | None = None) -> d
             title = label[: -len(f"({row['task']})")].strip()
         built.append({**row, "title": title})
     built_ids = {row["task"] for row in built}
-    left_open = [tid_ for tid_ in plan.get("open") or [] if tid_ not in built_ids]
-    stop = {"kind": "merge"}
-    first = plan.get("first_stop")
-    if left_open and first:
-        stop = {"kind": first.get("kind") or "question", "line": first.get("line")}
+    pr = int(prs[-1]) if prs else None
+    stop = live_stop(plan, run, built_ids)
     try:
         slug = walk_mod().command_slug(root)
     except Exception:  # noqa: BLE001 - the slug is words only
@@ -753,16 +805,69 @@ def state_from_progress(root: Path, branch: str, notes: list | None = None) -> d
         ready = walk_mod().ready_branches(root)
     except Exception:  # noqa: BLE001 - a bad ready check must not hide the ending
         ready = []
+    short = {row["id"]: row.get("label") or row["id"] for row in plan.get("tasks") or []}
     return {
         "slug": slug,
         "branch": branch,
-        "pr": int(prs[-1]) if prs else None,
+        "pr": pr,
+        "pr_state": live_pr_state(root, branch, pr) if stop.get("kind") == "merge" else None,
         "base": base.group(1) if base else "develop",
         "stop": stop,
         "built": built,
+        "parked": [{"task": t, "label": short.get(t, t), "why": why} for t, why in (plan.get("parked") or {}).items()],
+        "waiting_check": [{"task": t, "label": short.get(t, t), "check": c}
+                          for t, c in (plan.get("waiting_check") or {}).items()],
         "ready_branches": ready,
         "notes": list(notes or []),
+        "own_files": own_files(root, pr),
     }
+
+
+def live_stop(plan: dict, run: dict, built_ids: set) -> dict:
+    """The stop from the live run state (1.221.0), never from the first unticked task.
+
+    The run's `Next task:` is where the walk stands. A task built, parked as
+    waiting on you, or done and waiting on a later check is never the stop,
+    so a later check that moved on is not named again.
+    """
+    rows = {row["id"]: row for row in plan.get("tasks") or []}
+    waiting = set(plan.get("parked") or {}) | set(plan.get("waiting_check") or {})
+    left = [t for t in plan.get("open") or [] if t not in built_ids and t not in waiting]
+    if not left:
+        return {"kind": "merge"}
+    current = run.get("next") if run.get("next") in left else left[0]
+    found = (rows.get(current) or {}).get("stop")
+    if found:
+        return {"kind": found.get("kind") or "question", "line": found.get("line"), "task": current}
+    return {"kind": "next", "task": current, "line": f"{current} is next to build"}
+
+
+def live_pr_state(root: Path, branch: str, pr) -> str | None:
+    """`merged` when the branch's status line or the host (read-only) says so (1.221.0)."""
+    text = _read(Path(root) / "walk-progress.md")
+    if re.search(rf"(?m)^- Branch run: {re.escape(branch)}: merged\b", text):
+        return "merged"
+    if not pr:
+        return None
+    try:
+        found = build_walk_mod().host_pr_state(root, pr)
+    except Exception:  # noqa: BLE001 - an unread host leaves the ending as it was
+        return None
+    state = found.get("state") if isinstance(found, dict) else found
+    return str(state) if state else None
+
+
+def own_files(root: Path, pr=None) -> list[str]:
+    """Files the walk wrote and did not commit, which it may commit itself (1.221.0).
+
+    The progress files, claims.md and verify.md; spec.md only when its change is
+    the `Synced at:` line alone; and the pull request's own note. Paths are from
+    the specs repo's top level.
+    """
+    try:
+        return build_walk_mod().own_files(Path(root), pr)
+    except Exception:  # noqa: BLE001 - no git, nothing to offer
+        return []
 
 
 def ending(state: dict) -> dict:
@@ -776,14 +881,22 @@ def ending(state: dict) -> dict:
         stop = {"kind": stop.strip() or "merge"}
     kind = stop.get("kind") or "merge"
     pr = state.get("pr")
+    merged = str(state.get("pr_state") or "").lower() == "merged"
     runs = []
     if kind == "merge":
-        if not pr or state.get("pr_failed"):
+        if merged and pr:
+            # 1.221.0: the live state says merged; never "Merge PR N" again.
+            runs.append(f"Tick the tasks on {branch}, now that pull request {pr} is merged:\n`{prefix} {branch}`")
+        elif not pr or state.get("pr_failed"):
             runs.append(f"Open the pull request for {branch}:\n`/crav1-open-pr`")
         else:
             runs.append(f"Merge PR {pr} into {state.get('base') or 'develop'}, after your yes:\n`{prefix} {branch}`")
+    elif kind == "next":
+        runs.append(f"Continue {branch} with {stop.get('task') or 'the next task'}:\n`{prefix} {branch}`")
+    elif kind == "manual":
+        runs.append(f"Do the manual step for {stop.get('task') or 'the task'}, guided one step at a time:\n`{prefix} {branch}`")
     else:
-        settled = str(stop.get('line') or kind).rstrip('.')
+        settled = cut(str(stop.get('line') or kind).rstrip('.'))
         runs.append(f"Continue {branch} once this is settled ({settled}):\n`{prefix} {branch}`")
     em = ending_mod()
     for other in state.get("ready_branches") or []:
@@ -802,23 +915,39 @@ def ending(state: dict) -> dict:
     header = None
     rows = []
     if built:
-        header = f"Built on {branch}" + (f" (PR {pr} is open and up to date):" if pr and not state.get("pr_failed") else ":")
+        if pr and merged:
+            header = f"Built on {branch} (pull request {pr} is merged):"
+        elif pr and not state.get("pr_failed"):
+            header = f"Built on {branch} (PR {pr} is open and up to date):"
+        else:
+            header = f"Built on {branch}:"
         rows = []
+        listed = set()
         for row in built:
             if not isinstance(row, dict):
                 row = {"task": str(row)}
+            if str(row.get("task")) in listed:
+                continue  # 1.221.0: each task id once
+            listed.add(str(row.get("task")))
             bits = []
             if row.get("commit"):
                 bits.append(f"commit {str(row['commit'])[:7]}")
             if row.get("tests"):
                 bits.append(f"tests {row['tests']}")
             tail = (": " + ", ".join(bits)) if bits else ""
-            shown = row.get("title") or ""
+            shown = cut(row.get("title") or "")
             name = f"{shown} ({row.get('task')})" if shown else str(row.get("task"))
             rows.append(f"- {name}{tail}")
     left = []
-    if kind != "merge" and stop.get("line"):
-        left.append(f"- Stopped: {stop['line']}")
+    if kind not in ("merge", "next") and stop.get("line"):
+        left.append(f"- Stopped: {cut(stop['line'])}")
+    for row in state.get("parked") or []:
+        left.append(f"- Waiting on you: {cut(row.get('label') or row.get('task'))} ({cut(row.get('why') or '', 80)}); "
+                    "say done when it is done")
+    for row in state.get("waiting_check") or []:
+        # 1.221.0: a task that is not ticked is never called done; it waits.
+        left.append(f"- Waiting on its check, not ticked yet: {cut(row.get('label') or row.get('task'))} "
+                    f"({cut(row.get('check') or '', 80)})")
     for row in state.get("skipped") or []:
         left.append(f"- Skipped {row.get('task')}: {row.get('why')}")
     for text in state.get("questions") or []:
@@ -830,7 +959,24 @@ def ending(state: dict) -> dict:
     if notes:
         # A sanctioned place for the agent's notes, after what was built (1.176.0).
         text += "\n\nBefore the merge:\n" + "\n".join(f"- {note}" for note in notes)
-    return {"ending": text, "kind": kind, "merges": False}
+    out = {"ending": text, "kind": kind, "merges": False}
+    files = [str(f) for f in state.get("own_files") or [] if str(f).strip()]
+    if files:
+        # 1.221.0: the ending commits its own files on one yes, instead of
+        # only pointing at /crav1-finalize-commit.
+        out["commit_own"] = build_walk_mod().commit_own_offer(files, branch)
+    if state.get("written"):
+        out["ending"] = text.rstrip("\n") + "\n\n" + written_line(state["written"])
+    return out
+
+
+def written_line(items) -> str:
+    """The shared Written: line (1.220.0), worded by destinations.py."""
+    return ending_mod_run().written_line(items)
+
+
+def ending_mod_run():
+    return _load("crav1-tasks-ready-to-build", "run_ending.py")
 
 
 # ---------- CLI ----------
@@ -879,6 +1025,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--root", default=None)
     p.add_argument("--branch", default=None)
     p.add_argument("--note", action="append", default=[])
+    p.add_argument("--written", action="append", default=None,
+                   help="<kind>:<target> for each place this run wrote (1.221.0)")
     p = sub.add_parser("status")
     p.add_argument("--root", required=True)
     p.add_argument("--branch", required=True)
@@ -918,6 +1066,8 @@ def main(argv: list[str] | None = None) -> int:
                     state["notes"] = list(state.get("notes") or []) + args.note
             else:
                 return _emit({"ok": False, "code": "input", "line": "pass --root and --branch"}, 2)
+            if args.written:
+                state["written"] = args.written
             return _emit({"ok": True, **ending(state)})
     except (ValueError, KeyError, OSError, json.JSONDecodeError, AttributeError, TypeError) as exc:
         return _emit({"ok": False, "code": "input", "line": f"input is not usable: {exc}"}, 2)

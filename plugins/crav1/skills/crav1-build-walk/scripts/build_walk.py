@@ -24,6 +24,7 @@ Usage (JSON on stdout):
   build_walk.py record --root <spec-folder> --branch <name> --step <id> --yes
   build_walk.py progress record-merge --root <spec-folder> --branch <name> --pr <n> [--sha <sha>] [--date <d>] --yes
   build_walk.py resolve-stamps --file <build-progress.md> [--yes]
+  build_walk.py merge-pr-record --specs-repo <specs repo> --branch <source> --pr <n> [--sha <sha>] [--date <d>] --yes
 
 Standard library only.
 """
@@ -78,10 +79,13 @@ SUPPRESSED = {
     "build": ["/crav1-open-pr"],
     "verify": ["/crav1-open-pr", "/crav1-fix-build-gaps"],
     "commit": ["/crav1-open-pr"],
-    "open-pr": ["/crav1-review-pr"],
-    "merge-base": ["/crav1-open-pr", "/crav1-review-pr"],
-    "merge-pr": ["/crav1-finalize-commit", "/crav1-review-pr"],
-    "tick": ["/crav1-open-pr"],
+    # 1.221.0: on a walk branch the merge step is the walk itself, never a
+    # step skill's /crav1-merge-pr line, so the walk records the merge and
+    # ticks the verified tasks in one step.
+    "open-pr": ["/crav1-review-pr", "/crav1-merge-pr"],
+    "merge-base": ["/crav1-open-pr", "/crav1-review-pr", "/crav1-merge-pr"],
+    "merge-pr": ["/crav1-finalize-commit", "/crav1-review-pr", "/crav1-merge-pr"],
+    "tick": ["/crav1-open-pr", "/crav1-merge-pr"],
     "comment": ["/crav1-open-pr", "/crav1-merge-pr"],
     "wait-merge": ["/crav1-open-pr", "/crav1-merge-pr"],
     "wait-verify": ["/crav1-open-pr", "/crav1-merge-pr"],
@@ -264,8 +268,13 @@ def may_tick(owner: str | None, pr_merged: bool) -> bool:
 
 
 def push_comment(branch: str, pr: int | str, summary: str) -> dict:
-    """One comment for one push. It does not edit the pull request description."""
-    body = f"Pushed `{branch}`.\n\n{(summary or '').strip()}\n"
+    """One comment for one push. It does not edit the pull request description.
+
+    1.221.0: the summary is in plain words: task ids, verify rows, ticks and
+    specs commits are dropped; what changed and what was checked stay.
+    """
+    plain = _load("crav1-pr-status", "plain_reply.py").plain((summary or "").strip())
+    body = f"Pushed `{branch}`.\n\n{plain.strip()}\n"
     return {
         "kind": "comment",
         "pr": pr,
@@ -389,7 +398,15 @@ def normalize_tasks(tasks) -> list:
         return []
     if isinstance(tasks, str) or not isinstance(tasks, list):
         raise InputError("tasks", "tasks must be a list of T# strings or {id, title} objects")
-    return [normalize_task(item) for item in tasks]
+    out, seen = [], set()
+    for item in tasks:
+        task = normalize_task(item)
+        key = _task_token(task["id"])
+        if key in seen:
+            continue  # 1.221.0: each task id once in every list
+        seen.add(key)
+        out.append(task)
+    return out
 
 
 def normalize_branches(branches, code: str) -> list:
@@ -927,6 +944,8 @@ def _because(phase: str, state: dict) -> tuple[str, str]:
         return ("/crav1-build-walk", f"the next step on {branch} is to open the pull request")
     if phase == "merge-base":
         base = state.get("base") or DEFAULT_BASE
+        if state.get("before_pr"):
+            return ("/crav1-build-walk", f"the next step is to merge {base} into {branch}, before the pull request opens")
         return ("/crav1-build-walk", f"the next step is to merge {base} into {branch}")
     if phase == "merge-pr":
         named = f"pull request {pr}" if pr else "the pull request"
@@ -1077,6 +1096,9 @@ def lead_for(phase: str, state: dict, uncommitted=None) -> str:
         base_name = state.get("base") or DEFAULT_BASE
         if state.get("behind_count"):
             text = f"{branch} is {state['behind_count']} commit{'s' if state['behind_count'] != 1 else ''} behind {base_name}, and that merge is next"
+            if state.get("before_pr"):
+                # 1.221.0: merged in first, so the pull request's diff does not move.
+                text += ", before the pull request opens"
         else:
             # 1.198.0: only checked facts. Unknown behind state is not stated as behind.
             text = f"{named} is open for {tasks}; the walk checks whether {branch} needs {base_name} merged in first"
@@ -1087,7 +1109,18 @@ def lead_for(phase: str, state: dict, uncommitted=None) -> str:
     elif phase == "wait-verify":
         text = f"{tasks} {be} merged in {named}, and the tick waits for open verify checks"
     elif phase == "next-task":
-        text = f"{tasks} {be} done on {branch}"
+        # 1.221.0: done lists ticked tasks only; tick-pending ones wait.
+        held = [str(item.get("task")) for item in state.get("verify_waits") or [] if item.get("task")]
+        if held:
+            names = _join_names(held)
+            if tokens:
+                text = (f"{tasks} {be} done on {branch}; {names} {'wait' if len(held) > 1 else 'waits'} "
+                        "on open verify checks before the tick")
+            else:
+                text = (f"{names} {'are' if len(held) > 1 else 'is'} merged on {branch} and "
+                        f"{'wait' if len(held) > 1 else 'waits'} on open verify checks before the tick")
+        else:
+            text = f"{tasks} {be} done on {branch}"
     elif phase in ("approval", "confirm-owner", "live-yes", "live-dry", "permission-refused"):
         text = f"{tasks} on {branch} {wait} before it can go on"
     else:
@@ -1138,7 +1171,7 @@ def next_for(state: dict) -> dict:
         # No Next line carries the reason any more (1.157.0): say it as Waiting,
         # in plain words that name who or what and why (1.164.0).
         waiting = _waiting_line(phase, state, because)
-    if phase == "tick" and state.get("verify_waits"):
+    if phase in ("tick", "next-task") and state.get("verify_waits"):
         # 1.212.0: the tasks that can tick are Run next; a merged task whose
         # verify checks are open is only in Waiting, naming what it waits on.
         extra = f"Waiting: {verify_wait_sentence(state)}."
@@ -1225,7 +1258,9 @@ def current_phase(facts: dict) -> str:
             return "tick"
         return "next-task"
     if not facts.get("pr_open"):
-        return "open-pr"
+        # 1.221.0: a branch behind its base merges the base in (never a
+        # rebase) before the pull request opens, so its diff does not move.
+        return "merge-base" if facts.get("behind") else "open-pr"
     if facts.get("behind"):
         return "merge-base"
     if not facts.get("pr_merged"):
@@ -1539,6 +1574,131 @@ def uncommitted_line(root: Path) -> str | None:
     return f"Uncommitted: {files} ({', '.join(names[:5])}{', …' if count > 5 else ''})."
 
 
+OWN_NAMES = {"claims.md", "walk-progress.md", "verify.md"}
+SYNCED_AT = re.compile(r"^\s*(?:[-*]\s+)?(?:\*\*)?Synced at(?:\*\*)?:", re.I)
+
+
+def _only_synced_at(top: Path, rel: str) -> bool:
+    """True when the uncommitted change to spec.md is its `Synced at:` line alone."""
+    diff = _git(top, "diff", "HEAD", "--unified=0", "--", rel)
+    if diff is None:
+        return False
+    changed = [row[1:] for row in diff.splitlines()
+               if row[:1] in "+-" and not row.startswith(("+++", "---"))]
+    return bool(changed) and all(SYNCED_AT.match(row) for row in changed)
+
+
+def own_files(root: Path, pr=None) -> list[str]:
+    """Uncommitted files the walk itself wrote (1.221.0), from the specs repo top.
+
+    build-progress/, claims.md, walk-progress.md and verify.md in the spec
+    folder; spec.md only when its change is the Synced at line alone; and
+    the note of pull request `pr` under docs/notes/ (`*-pr-*-<n>.md`).
+    """
+    top_text = _git(Path(root), "rev-parse", "--show-toplevel")
+    if not top_text:
+        return []
+    top = Path(top_text.strip())
+    out = _git(top, "status", "--porcelain", "-uall")
+    if not out:
+        return []
+    try:
+        folder = Path(root).resolve().relative_to(top.resolve()).as_posix()
+    except ValueError:
+        return []
+    found = []
+    for row in out.splitlines():
+        name = row[3:].strip().strip('"')
+        if " -> " in name:
+            name = name.split(" -> ", 1)[1]
+        rel = name.replace("\\", "/")
+        inside = rel.startswith(folder + "/")
+        base = rel.rsplit("/", 1)[-1]
+        if inside and (rel.startswith(folder + "/build-progress/") or base in OWN_NAMES):
+            found.append(rel)
+        elif inside and base == "spec.md" and _only_synced_at(top, rel):
+            found.append(rel)
+        elif pr and re.search(rf"(?:^|/)docs/notes/.+-pr-.+-{int(pr)}\.md$", rel):
+            found.append(rel)
+    return sorted(dict.fromkeys(found))
+
+
+def commit_own_offer(files: list[str], branch: str) -> dict:
+    """One yes commits the walk's own files (1.221.0); never a bare pointer to finalize-commit."""
+    count = len(files)
+    what = "1 file" if count == 1 else f"{count} files"
+    shown = ", ".join(f"`{name}`" for name in files[:6]) + (", …" if count > 6 else "")
+    command = f"build_walk.py commit-own --root <spec folder> --branch {branch} --yes"
+    return {
+        "files": files,
+        "command": command,
+        "card": {
+            "question": f"Commit the {what} this walk wrote ({shown})?",
+            "options": [
+                {"word": "yes", "label": "Commit them on this branch (Recommended)",
+                 "result": "a local commit in the specs repo (not pushed, only you)"},
+                {"word": "not-now", "label": "Leave them uncommitted for now",
+                 "result": "nothing is committed; the ending keeps its Uncommitted line"},
+            ],
+        },
+    }
+
+
+def specs_mention(root: Path, repo: Path | None = None) -> str | None:
+    """The work-item mention for a specs-repo commit, in work-item.md's and the repo's style (1.221.0).
+
+    `AB#52` as written, a bare id with the specs repo's remote prefix, or
+    nothing; never a guessed bare `#N`.
+    """
+    try:
+        return _load("crav1-finalize-commit", "work_item_pick.py").mention_for(Path(root), repo)["text"]
+    except Exception:  # noqa: BLE001 - no picker, no mention
+        return None
+
+
+def commit_own(root: Path, branch: str, yes: bool, pr=None, message: str | None = None) -> dict:
+    """Commit only the walk's own files (1.221.0). Nothing is pushed."""
+    files = own_files(root, pr)
+    if not files:
+        return {"ok": True, "committed": False, "files": [], "line": "Nothing of the walk's own is left to commit."}
+    top = Path((_git(Path(root), "rev-parse", "--show-toplevel") or "").strip())
+    if not yes:
+        return {"ok": True, "committed": False, "files": files, "offer": commit_own_offer(files, branch),
+                "line": f"Preview: commits {len(files)} file(s). Add --yes after the user's yes."}
+    import os
+    import tempfile
+
+    for name in files:
+        _git(top, "add", "--", name)
+    subject = message or f"Record the build walk's own files for {branch}"
+    mention = specs_mention(Path(root), top)
+    # Only these files go in the commit; the list goes to git in a file, so
+    # it never meets the Windows command line limit (1.220.1).
+    fd, listed = tempfile.mkstemp(suffix=".txt")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write("\n".join(files) + "\n")
+        body = ["-m", mention] if mention and mention not in subject else []
+        done = _git(top, "commit", "-m", subject, *body, f"--pathspec-from-file={listed}")
+    finally:
+        try:
+            os.unlink(listed)
+        except OSError:
+            pass
+    head = (_git(top, "rev-parse", "--short", "HEAD") or "").strip()
+    current = (_git(top, "rev-parse", "--abbrev-ref", "HEAD") or "").strip() or branch
+    if done is None:
+        return {"ok": False, "committed": False, "files": files,
+                "line": "The commit failed. Nothing was committed; the files stay as they are."}
+    written = ending_mod_run().written_line([f"commit:{current}"] + [f"file:{name}" for name in files])
+    return {"ok": True, "committed": True, "files": files, "sha": head,
+            "line": f"Committed the walk's own files ({head}).", "written": written}
+
+
+def ending_mod_run():
+    return _load("crav1-tasks-ready-to-build", "run_ending.py")
+
+
 def behind_count(code_repo, branch: str, base: str) -> int | None:
     """Commits on origin/<base> that <branch> lacks, in the code repo (1.198.0). None when unknown."""
     if not code_repo or not branch:
@@ -1595,6 +1755,15 @@ def state_from_files(root: Path, branch: str, waiting: str | None = None, who: s
             state["phase"] = "merge-pr"
         elif behind:
             state["behind_count"] = behind
+    if state["phase"] == "open-pr" and state["owner"] != "other":
+        # 1.221.0: a branch behind its base merges the base in before the pull
+        # request opens, so the pull request's diff does not move after it
+        # opens. Only a real behind check moves the step; unknown stays.
+        behind = behind_count(code_repo or info.get("code_repo"), branch, state.get("base") or DEFAULT_BASE)
+        if behind:
+            state["phase"] = "merge-base"
+            state["behind_count"] = behind
+            state["before_pr"] = True
     if state["phase"] == "tick":
         # 1.212.0: never offer a tick tick_only.py refuses. A merged task whose
         # verify checks are still open waits for them, in Waiting only.
@@ -1606,6 +1775,25 @@ def state_from_files(root: Path, branch: str, waiting: str | None = None, who: s
                 state["tasks"] = left
             else:
                 state["phase"] = "wait-verify"
+    if state["phase"] == "next-task" and state["tasks"]:
+        # 1.221.0: the lead calls a task done only when tasks.md ticks it. A
+        # merged task still tick-pending (a deploy-time check not run yet)
+        # is named as waiting; one the tick would take sends the walk back
+        # to the tick.
+        def _ticked(task) -> bool:
+            return bool((titles.get(_task_token(normalize_task(task)["id"])) or {}).get("done"))
+
+        pending = [task for task in state["tasks"] if not _ticked(task)]
+        if pending:
+            holds = tick_holds(root, pending)
+            tickable = [task for task in pending if _task_token(normalize_task(task)["id"]) not in holds]
+            if tickable:
+                state["phase"] = "tick"
+                state["tasks"] = tickable
+            else:
+                state["tasks"] = [task for task in state["tasks"] if _ticked(task)]
+            if holds:
+                state["verify_waits"] = [dict(found, task=token) for token, found in holds.items()]
     if waiting:
         state["waiting"] = waiting
     if not who and state["owner"] == "other" and info.get("author"):
@@ -1857,6 +2045,71 @@ def progress_record_merge(root: Path, branch: str, pr, sha: str | None, date: st
                   "line": f"Recorded PR {number}'s merge in {Path(wrote).name}."})
 
 
+def walk_specs_for(specs_repo: Path, branch: str) -> list[Path]:
+    """Spec folders whose walk has a progress file for this branch (1.221.0)."""
+    folder = Path(specs_repo) / "docs" / "specs"
+    if not folder.is_dir():
+        return []
+    out = []
+    for spec in sorted(p for p in folder.iterdir() if p.is_dir() and not p.name.startswith("_")):
+        try:
+            if progress_path(spec, branch).is_file():
+                out.append(spec)
+        except ValueError:
+            continue
+    return out
+
+
+def merge_pr_record(specs_repo: Path, branch: str, pr, sha: str | None = None, date: str | None = None,
+                    yes: bool = False) -> dict:
+    """Record a /crav1-merge-pr merge in the walk itself (1.221.0).
+
+    The safety net for a merge made outside the walk: after a confirmed
+    merge, merge-pr runs this, so the walk needs no separate record step.
+    The same merge-pr result as `progress record-merge`, in every spec whose
+    walk has a progress file for the merged branch. The merge's yes covers
+    it; without --yes nothing is written. A walk that already recorded the
+    merge is left as it is.
+    """
+    number = str(pr or "").lstrip("#")
+    if not number.isdigit():
+        return {"ok": False, "code": "pr", "line": "merge-pr-record needs --pr <n>"}
+    specs = walk_specs_for(Path(specs_repo), branch)
+    out: dict = {"ok": True, "wrote": False, "recorded": [], "already": [], "run_next": []}
+    if not specs:
+        out["line"] = None
+        return out
+    if not yes:
+        names = ", ".join(spec.name for spec in specs)
+        out["line"] = f"Preview only. Add --yes after the merge's yes to record pull request {number}'s merge in the walk ({names})."
+        return out
+    for spec in specs:
+        wrote = walk_mod().record_pr_merged(spec, int(number), sha, date, branch)
+        rel = f"docs/specs/{spec.name}/build-progress/{progress_path(spec, branch).name}"
+        if wrote is None:
+            out["already"].append(rel)
+            continue
+        out["recorded"].append(rel)
+        try:
+            slug = walk_mod().command_slug(spec)
+        except Exception:  # noqa: BLE001 - the slug is words only
+            slug = spec.name
+        command = f"/crav1-build-walk {slug} {branch}" if slug else f"/crav1-build-walk {branch}"
+        out["run_next"].append(f"Tick the verified tasks on {branch}:\n`{command}`")
+    out["wrote"] = bool(out["recorded"])
+    if out["recorded"]:
+        out["line"] = (f"Walk: recorded the merge of pull request {number} in "
+                       + ", ".join(f"`{rel}`" for rel in out["recorded"]) + ".")
+    else:
+        out["line"] = f"Walk: the merge of pull request {number} was already recorded."
+    return out
+
+
+def cmd_merge_pr_record(args: argparse.Namespace) -> int:
+    out = merge_pr_record(Path(args.specs_repo), args.branch, args.pr, args.sha, args.date, args.yes)
+    return _emit(out, 0 if out.get("ok") else 2)
+
+
 def cmd_progress(args: argparse.Namespace) -> int:
     root = Path(args.root)
     if not root.is_dir():
@@ -2100,6 +2353,16 @@ def cmd_next(args: argparse.Namespace) -> int:
                 lead += "; " + (", ".join(ids[:-1]) + " and " + ids[-1] if len(ids) > 1 else ids[0])
                 lead += f" wait for {'PR ' + str(pr) if pr else 'the pull request'}'s merge"
             result["lead"] = lead + "."
+        if args.root and not args.json and state.get("branch"):
+            # 1.221.0: the ending offers to commit its own files on one yes.
+            files = own_files(Path(args.root), state.get("pr"))
+            if files:
+                result["commit_own"] = commit_own_offer(files, state["branch"])
+        written = getattr(args, "written", None)
+        if written:
+            # 1.221.0: the ending says what this run wrote and where.
+            result["written_line"] = ending_mod_run().written_line(written)
+            result["ending"] = result["ending"].rstrip("\n") + "\n\n" + result["written_line"]
     except InputError as exc:
         return _bad(exc.code, exc.line)
     except (AttributeError, TypeError, ValueError, KeyError) as exc:
@@ -2178,6 +2441,11 @@ def cmd_resolve(args: argparse.Namespace) -> int:
     return _emit({"ok": True, "kind": kind, "wrote": wrote, "line": "Settled stamp-only lines in the build progress file." if wrote else "Nothing to settle."})
 
 
+def cmd_commit_own(args: argparse.Namespace) -> int:
+    out = commit_own(Path(args.root), args.branch, args.yes, args.pr, args.message)
+    return _emit(out, 0 if out.get("ok") else 2)
+
+
 def _bind_vendor(argv):
     """1.201.0: --vendor codex prints $crav1- commands. The default stays /."""
     source = sys.argv[1:] if argv is None else argv
@@ -2210,6 +2478,8 @@ def main(argv: list[str] | None = None) -> int:
     nxt.add_argument("--code-repo", help="The code checkout, for a real behind check before merge-base (1.198.0).")
     nxt.add_argument("--user", help="The current user; default git config user.name.")
     nxt.add_argument("--get", help="Print only this field (dotted path), never the whole JSON (1.218.0).")
+    nxt.add_argument("--written", action="append", default=None,
+                     help="<kind>:<target> for each place this run wrote; the ending gets the Written: line (1.221.0)")
     nxt.set_defaults(func=cmd_next)
 
     prog = sub.add_parser("progress")
@@ -2258,6 +2528,24 @@ def main(argv: list[str] | None = None) -> int:
     resolve.add_argument("--file", required=True)
     resolve.add_argument("--yes", action="store_true")
     resolve.set_defaults(func=cmd_resolve)
+
+    own_commit = sub.add_parser("commit-own", help="commit only the files this walk wrote, after one yes (1.221.0)")
+    own_commit.add_argument("--root", required=True)
+    own_commit.add_argument("--branch", required=True)
+    own_commit.add_argument("--pr")
+    own_commit.add_argument("--message")
+    own_commit.add_argument("--yes", action="store_true")
+    own_commit.set_defaults(func=cmd_commit_own)
+
+    merged = sub.add_parser("merge-pr-record",
+                            help="record a /crav1-merge-pr merge in the walk of the merged branch (1.221.0)")
+    merged.add_argument("--specs-repo", required=True)
+    merged.add_argument("--branch", required=True)
+    merged.add_argument("--pr", required=True)
+    merged.add_argument("--sha")
+    merged.add_argument("--date")
+    merged.add_argument("--yes", action="store_true")
+    merged.set_defaults(func=cmd_merge_pr_record)
 
     args = parser.parse_args(argv)
     _GET[0] = getattr(args, "get", None)

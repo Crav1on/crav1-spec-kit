@@ -23,11 +23,22 @@ The walk lists the open tasks on that branch in task order, shows the first thin
 
 - an open question on the next task
 - a stakeholder yes that is not recorded
-- a `(manual, secret)`, `(host setup)`, or `(Runs live)` step
 - tests or lint still red after a fair try
 - a change it wants outside the task's scope
 - someone else claiming or changing one of the run's tasks
 - the pull request merge, always
+
+A `(manual, secret)`, `(host setup)`, or `(Runs live)` step pauses the walk instead.
+
+```text
+**Step 1 of 4: Setup**
+What and why: Sign in to the contoso subscription, because the later commands run as you.
+Where: Azure portal, contoso-test (plan.md)
+```
+
+Say `how 1` for where to find it, a common mistake and a docs link. The plan writes these steps when it creates the manual task; you never edit `tasks.md` by hand.
+
+When the walk wrote files it did not commit, such as its progress files or the `Synced at` line, one card offers to commit them.
 
 The reply is Run next first, each command alone on its own line, for example `` `$crav1-build-walk orders-capacity feat/orders-cicd` `` to merge after your yes and `` `$crav1-build-walk orders-capacity feat/orders-dev-switch` `` for the next ready branch. It never merges by itself.
 
@@ -81,7 +92,7 @@ Run next:
 
 Reference page: [build-walk](reference/skills/crav1-build-walk.md)
 
-a whole-branch run keeps the specs repo and the code repo apart: the record step takes `--code-repo` (the specs repo is the top level of the spec folder), checks both before it writes, and commits `verify.md` with the progress file in one specs commit that ends with the work-item mention. The ending reads `build-progress/<branch>.md` itself (`branch_run.py ending --root <spec-folder> --branch <branch>`), and notes for the user go under `Before the merge:` after what was built. The ready check lists open pull requests as `Merge these PRs, in this order:`, one numbered PR per line with its owner and what merging it ticks and lets start, and Branch runs reads `built, PR 82 open` instead of `stopped before merge`. when one of those pull requests is yours, Run next leads with merging it, for example `Merge your PRs 71 and 73 first (PR 82 is person B's):` above `$crav1-merge-pr 71`, above the entry that resumes the walk, and a blank line keeps the Waiting line under the list out of its last item. When none of the listed pull requests is yours, Run next leads with `Ask the PR owners to merge, in this order:` and one line per owner, above the entry that resumes the walk.
+a whole-branch run keeps the specs repo and the code repo apart: the record step takes `--code-repo` (the specs repo is the top level of the spec folder), checks both before it writes, and commits `verify.md` with the progress file in one specs commit that ends with the work-item mention. The ending reads `build-progress/<branch>.md` itself (`branch_run.py ending --root <spec-folder> --branch <branch>`), and notes for the user go under `Before the merge:` after what was built. The ready check lists open pull requests as `Merge these PRs, in this order:`, one numbered PR per line with its owner and what merging it ticks and lets start, and Branch runs reads `built, PR 82 open` instead of `stopped before merge`. when one of those pull requests is yours, Run next leads with merging it, for example `Merge your PRs 71 and 73 first (PR 82 is person B's):` above the walk on that pull request's branch (since 1.221.0 `$crav1-build-walk <slug> <branch>`, never `$crav1-merge-pr`, so the walk records the merge and ticks the verified tasks in one step), above the entry that resumes the walk, and a blank line keeps the Waiting line under the list out of its last item. When none of the listed pull requests is yours, Run next leads with `Ask the PR owners to merge, in this order:` and one line per owner, above the entry that resumes the walk.
 
 the yes card of a whole-branch run names each task by its short title from `verify.md`, for example `T10 Orders CI/CD: deploy pipeline`, not the first 80 characters of the task line.
 
@@ -128,6 +139,14 @@ The merge card names a deploy or pipeline side effect only when `pipeline_trigge
 - A gap found mid-walk goes through the [gap and fix path](reference/gap-path.md): is it real, then **Add as work?**; on yes the kit writes the task rows.
 - A `(live yes: …)` note no longer reopens the plan, and commits mention the work item from the task's Feature, asking at most once a run.
 
+## 1.221.0 changes
+
+- On a branch with a walk, the merge step is always the walk: the ending, the ready check and `$crav1-help status` name `$crav1-build-walk <slug> <branch>`, never `$crav1-merge-pr`, so the walk records the merge and ticks the verified tasks in one step.
+- When someone merges a walk branch with `$crav1-merge-pr` anyway, that skill records the merge in the walk itself, so the next walk run goes straight to the tick, with no separate record step.
+- A branch that is behind its base merges the base in, never a rebase, before the walk opens its pull request, so the pull request's diff does not move after it opens.
+- The walk's own commits in the specs repo mention the work item in the style `work-item.md` and the specs repo use, for example `AB#52`, never a guessed `#52`.
+- The ending calls a task done only when it is ticked. A task that is built and merged but still waits on its tick, for example on a deploy-time check that has not run yet, is named as waiting, not done.
+
 ## 1.220.0 changes
 
 - `next` offers the merge only when every task on the branch is built and a pull request exists; otherwise it builds the next task or opens the pull request.
@@ -141,4 +160,4 @@ The merge card names a deploy or pipeline side effect only when `pipeline_trigge
 - The commit step and the merge step hand off to add-to-spec in the same run: one card, **Add these N lines to the spec?**, and the kit writes the lines on yes. Nothing is asked when there are none. See [Write at the source](reference/write-at-source.md).
 - A stop for an approval is an [approval gate](reference/gate-skip.md): implied for a test-only, docs-only or chore-only change, otherwise **Wait for the approval** or **Skip it, with a reason**, recorded in the spec Trace and on the merge line.
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.220.1/docs/from-build-walk.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.221.0/docs/from-build-walk.md

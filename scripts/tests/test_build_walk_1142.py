@@ -166,7 +166,9 @@ class OtherOwner(unittest.TestCase):
         second = bw.push_comment(BRANCH, 51, "T5 Note the policy.")
         self.assertNotEqual(first["body"], second["body"])
         self.assertIn("Pushed `feat/orders-host-setup-scripts`.", first["body"])
-        self.assertIn("T3 Apply the CI build policy.", first["body"])
+        # 1.221.0: the push comment is in plain words; the task id is dropped.
+        self.assertIn("Apply the CI build policy.", first["body"])
+        self.assertNotIn("T3", first["body"])
         self.assertFalse(first["edits_description"])
         self.assertFalse(second["edits_description"])
         self.assertEqual(first["kind"], "comment")

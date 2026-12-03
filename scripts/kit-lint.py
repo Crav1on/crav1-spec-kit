@@ -891,6 +891,148 @@ def maintainer_tool_problems(kit):
     return out
 
 
+def _kit_module(kit, skill, name):
+    import importlib.util
+    path = os.path.join(kit, ".cursor", "skills", "crav1", skill, "scripts", name)
+    if not os.path.isfile(path):
+        return None
+    spec = importlib.util.spec_from_file_location(f"lint_{name[:-3]}", path)
+    mod = importlib.util.module_from_spec(spec)
+    sys.dont_write_bytecode = True
+    spec.loader.exec_module(mod)
+    return mod
+
+
+DRAFT_LEAD = re.compile(r"^(?:Reply|Comment|Message) draft:\s*$")
+
+
+def reply_draft_problems(kit):
+    """1.221.0: drafts for a pull request thread or other people have no kit-only words.
+
+    Checks every fenced block a skill file leads with `Reply draft:`,
+    `Comment draft:` or `Message draft:`, and the replies the kit's scripts
+    draft (review-pr fix replies, the build walk's push comment), with skill
+    crav1-pr-status scripts/plain_reply.py.
+    """
+    plain = _kit_module(kit, "crav1-pr-status", "plain_reply.py")
+    if plain is None:
+        return ["crav1-pr-status/scripts/plain_reply.py is missing (1.221.0)"]
+    out = []
+    root = os.path.join(kit, ".cursor", "skills", "crav1")
+    for path in sorted(glob.glob(os.path.join(root, "*", "**", "*.md"), recursive=True)):
+        if os.sep + "crav1-docs" + os.sep in path:
+            continue
+        with open(path, encoding="utf-8") as handle:
+            lines = handle.read().splitlines()
+        for i, line in enumerate(lines):
+            if not DRAFT_LEAD.match(line.strip()):
+                continue
+            j = i + 1
+            while j < len(lines) and not lines[j].strip():
+                j += 1
+            if j >= len(lines) or not lines[j].lstrip().startswith("```"):
+                continue
+            k = j + 1
+            body = []
+            while k < len(lines) and not lines[k].lstrip().startswith("```"):
+                body.append(lines[k])
+                k += 1
+            for hit in plain.hits("\n".join(body)):
+                out.append(f"{os.path.relpath(path, kit)}:{j + 1 + hit['line']}: reply draft has kit-only words "
+                           f"(`{hit['word']}`, {hit['what']}); write it in plain words (1.221.0)")
+    fix = _kit_module(kit, "crav1-review-pr", "fix_review.py")
+    if fix is not None:
+        samples = [({"action": "fix", "needs_test": True}, "a1b2c3d", "T12 ticked; verify row updated in the specs repo")]
+        samples += [({"action": "pushback", "pushback_kind": kind}, None, None)
+                    for kind in ("history", "outside", "mismatch", "scope")]
+        for row, sha, summary in samples:
+            text = fix.reply_body(row, sha, summary) or ""
+            for hit in plain.hits(text):
+                out.append(f"crav1-review-pr/scripts/fix_review.py: {row['action']} reply has kit-only words (`{hit['word']}`) (1.221.0)")
+    walk = _kit_module(kit, "crav1-build-walk", "build_walk.py")
+    if walk is not None:
+        body = walk.push_comment("feature/some-feature", 71, "T12 built and ticked, verify row added. Tests pass.")["body"]
+        for hit in plain.hits(body):
+            out.append(f"crav1-build-walk/scripts/build_walk.py: push comment has kit-only words (`{hit['word']}`) (1.221.0)")
+    return out
+
+
+SCRIPT_WORDS = re.compile(r"(?i)\b(?:plan|as read|script|follow the)\b")
+OUTCOME_SKILLS = ("crav1-fix-bug", "crav1-review-pr", "crav1-update-kit")
+
+
+def _label_hits(where, question, labels):
+    out = []
+    if len(labels) < 2:
+        out.append(f"{where}: card `{question}` has fewer than two options (1.220.0)")
+    elif not str(labels[0]).endswith("(Recommended)"):
+        out.append(f"{where}: card `{question}` does not lead with its recommended option")
+    for label in labels:
+        word = SCRIPT_WORDS.search(str(label))
+        if word:
+            out.append(f"{where}: option `{label}` uses the script word `{word.group(0)}`; say the outcome (1.221.0)")
+    return out
+
+
+def outcome_card_problems(kit):
+    """1.221.0: fix-bug, pr-review and update-kit cards are worded by outcome.
+
+    No script word (plan, as read, script) in an option label, in the skill
+    files' Card blocks or in the cards their scripts build; a card that a
+    posted promise contradicts leads with the fix and has no skip option.
+    """
+    out = []
+    root = os.path.join(kit, ".cursor", "skills", "crav1")
+    for skill in OUTCOME_SKILLS:
+        folder = os.path.join(root, skill)
+        paths = [os.path.join(folder, "SKILL.md")]
+        paths += glob.glob(os.path.join(folder, "references", "**", "*.md"), recursive=True)
+        paths += glob.glob(os.path.join(folder, "branches", "**", "*.md"), recursive=True)
+        for path in sorted(p for p in paths if os.path.isfile(p)):
+            with open(path, encoding="utf-8") as handle:
+                text = handle.read()
+            for lineno, question, options in card_blocks(text):
+                for label, _desc in options:
+                    word = SCRIPT_WORDS.search(label)
+                    if word:
+                        out.append(f"{os.path.relpath(path, kit)}:{lineno}: option `{label}` uses the script word "
+                                   f"`{word.group(0)}`; say the outcome (1.221.0)")
+    fix = _kit_module(kit, "crav1-review-pr", "fix_review.py")
+    if fix is not None and hasattr(fix, "plan_card"):
+        normal = [{"thread": "104", "action": "fix"}, {"thread": "105", "action": "skip"}]
+        promised = [{"thread": "104", "action": "fix", "contradiction": True}]
+        for rows in (normal, promised):
+            card = fix.plan_card(rows, "71")
+            labels = [o["label"] for o in card["options"]]
+            out += _label_hits("crav1-review-pr/scripts/fix_review.py plan card", card["question"], labels)
+            if rows is promised and any(re.search(r"(?i)\bskip\b|\bfollow\b", label) for label in labels):
+                out.append("crav1-review-pr/scripts/fix_review.py: a promise card offers to follow the skip (1.221.0)")
+        reply = fix.card_for("104", "71")
+        out += _label_hits("crav1-review-pr/scripts/fix_review.py reply card", reply["question"],
+                           [o["label"] for o in reply["options"]])
+    gap = _kit_module(kit, "crav1-fix-bug", "gap_path.py")
+    if gap is not None:
+        with open(os.path.join(root, "crav1-fix-bug", "scripts", "gap_path.py"), encoding="utf-8") as handle:
+            source = handle.read()
+        for line in source.splitlines():
+            if re.match(r'\s*(?:small|spec) = .*"', line) or line.strip().startswith('else "'):
+                for literal in re.findall(r'"([^"]+)"', line):
+                    word = SCRIPT_WORDS.search(literal)
+                    if word and "/crav1-" not in literal:
+                        out.append(f"crav1-fix-bug/scripts/gap_path.py: option `{literal}` uses the script word "
+                                   f"`{word.group(0)}` (1.221.0)")
+    update = _kit_module(kit, "crav1-update-kit", "update_kit.py")
+    if update is not None:
+        for args in ((3, False, "develop"), (0, True, None)):
+            card = update.update_card(*args) or {}
+            labels = [o.get("label", "") for o in card.get("options") or []]
+            if not labels:
+                out.append("crav1-update-kit/scripts/update_kit.py: the update card has no outcome labels (1.221.0)")
+                continue
+            out += _label_hits("crav1-update-kit/scripts/update_kit.py update card", card.get("question"), labels)
+    return out
+
+
 def main(argv):
     kit = os.path.abspath(argv[1] if len(argv) > 1 else os.environ.get("KIT_DIR", "."))
     errs = []
@@ -949,6 +1091,8 @@ def main(argv):
     errs.extend(invocation_problems(kit))
     errs.extend(maintainer_tool_problems(kit))
     errs.extend(vendor_problems(kit))
+    errs.extend(reply_draft_problems(kit))
+    errs.extend(outcome_card_problems(kit))
     for e in errs: print("FAIL  " + e)
     print(f"kit lint: {len(skills)} skills, {len(errs)} problem(s)")
     return 1 if errs else 0
