@@ -73,7 +73,7 @@ def asked(question: str, user: str | None, lang: str) -> bool:
     mentions = [m.group(1) for m in MENTION.finditer(question)]
     if mentions:
         # The whole name must match: `@person B` is not `person A`.
-        full = " ".join(names).lower()
+        full = " ".join((user or "").split()).lower()
         return bool(full) and any(full in m.lower() or m.lower() in full for m in mentions)
     if names and any(re.search(rf"\b{re.escape(n)}\b", question, re.I) for n in names):
         return True
