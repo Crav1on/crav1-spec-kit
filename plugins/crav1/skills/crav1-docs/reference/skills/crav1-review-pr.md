@@ -10,6 +10,9 @@ writes: Writes the PR note in `docs/notes/YYYY-MM/` with its `## PR record` (a P
 leaves alone: A review leaves code, the spec, the plan, and the merge alone. The word fix commits on the pull request branch after a yes and does not push without a yes. It never resolves a thread without a yes, and it never edits someone else's comment.
 limits: spark, specify, verify, `/crav1-open-pr`, and `/crav1-merge-pr` do not run it. An outside pull request names `/crav1-refresh-system-notes` after merge and does not run it.
 flow:
+- `re_review.py post-plan --new-findings 0 --questions 0 --nits <n> --still-open <n>` answers `quiet`, and one card sets the vote only: Approve, or Approve with suggestions when only nits remain (`ado_threads.py vote`, `gh_threads.py approve`).
+- Liking the author's reply is optional, where the host allows it (`like`).
+- Fix replies drop kit bookkeeping (`plain_reply.py`).
 - `/crav1-review-pr fix` (or `fix <pr>`) is the author's side, and the case where the reviewer owes code they promised in a thread.
 - `scripts/fix_review.py plan` reads the PR note and the open threads and prints one row per thread: fix, skip, pushback or decision, plus a one-line why.
 - A decision goes to `/crav1-add-to-spec` or is named as an open question and the code is left as it is.

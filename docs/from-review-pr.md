@@ -269,6 +269,10 @@ The run ends as [How a run ends](reference/run-ending.md) says: Run next, never 
 
 Since 1.182.0 `ado_threads.py` takes the Azure DevOps organization, project and repository from the code repo's git remote, so posting the review thread no longer fails with 404 when they are not passed. `--org`, `--project` and `--repo` still override.
 
+## 1.221.0 changes
+
+A re-review that finds no new problem and has no question posts no comment. One card sets your vote: **Approve, no comment**, or **Approve with suggestions, no comment** when only small nits remain. When an earlier finding is still open the vote stays as it is. You can also like the author's reply where the host allows it. A comment goes up only for a new finding or a question. Fix replies are in plain words, without task ids or other kit bookkeeping.
+
 ## 1.218.0 changes
 
 A Plan or Build **fix** that no task holds is handed to the [gap and fix path](reference/gap-path.md) after the verdict. Its task rows, after a yes, are the only write; nothing on the pull request changes.

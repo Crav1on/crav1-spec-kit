@@ -355,5 +355,64 @@ class PlainWordReplies(unittest.TestCase):
         self.assertTrue(any("kit-only words" in item and "T12" in item for item in found), found)
 
 
+# ---------- C. a re-review with nothing new approves, no comment ----------
+
+RE_REVIEW = SK / "crav1-review-pr/scripts/re_review.py"
+ADO = SK / "crav1-review-pr/scripts/ado_threads.py"
+GH = SK / "crav1-review-pr/scripts/gh_threads.py"
+
+
+class QuietReReview(unittest.TestCase):
+    def test_nothing_new_posts_no_comment_and_approves(self):
+        out = js(RE_REVIEW, "post-plan", "--pr", "42", "--sha", "e" * 40, "--thread", "15",
+                 "--thread-status", "active", "--new-findings", "0", "--questions", "0")
+        self.assertTrue(out["quiet"])
+        self.assertIsNone(out["comment"])
+        self.assertIsNone(out["reply"])
+        self.assertEqual(out["inline"], [])
+        self.assertEqual(out["vote"], "approve")
+        self.assertIn("ado_threads.py vote --pr 42 --vote approve", out["command"])
+        labels = [o["label"] for o in out["card"]["options"]]
+        self.assertEqual(labels[0], "Approve, no comment (Recommended)")
+        self.assertEqual(len(labels), 2)
+
+    def test_only_nits_approve_with_suggestions_and_like_is_optional(self):
+        out = js(RE_REVIEW, "post-plan", "--pr", "42", "--sha", "e" * 40, "--new-findings", "0",
+                 "--nits", "2", "--author-reply", "15:3")
+        self.assertEqual(out["vote"], "approve-with-suggestions")
+        self.assertTrue(out["like"]["optional"])
+        self.assertIn("ado_threads.py like --pr 42 --thread 15 --comment 3", out["like"]["command"])
+        gh = js(RE_REVIEW, "post-plan", "--pr", "42", "--sha", "e" * 40, "--new-findings", "0", "--nits", "1",
+                "--host", "github")
+        self.assertIn("gh_threads.py approve", gh["command"])
+
+    def test_a_new_finding_or_question_still_posts(self):
+        out = js(RE_REVIEW, "post-plan", "--pr", "42", "--sha", "e" * 40, "--thread", "15",
+                 "--thread-status", "active", "--new-findings", "1", "--finding", "src/store.py:2")
+        self.assertFalse(out["quiet"])
+        self.assertEqual(out["reply"]["where"], "reply")
+        asked = js(RE_REVIEW, "post-plan", "--pr", "42", "--sha", "e" * 40, "--new-findings", "0", "--questions", "1")
+        self.assertFalse(asked["quiet"])
+
+    def test_still_open_keeps_the_vote(self):
+        out = js(RE_REVIEW, "post-plan", "--pr", "42", "--sha", "e" * 40, "--new-findings", "0", "--still-open", "1")
+        self.assertTrue(out["quiet"])
+        self.assertIsNone(out["vote"])
+        self.assertIn("vote stays as it is", out["line"])
+
+    def test_vote_and_like_preview_without_yes(self):
+        vote = js(ADO, "vote", "--pr", "42", "--vote", "approve-with-suggestions", "--org", "https://dev.azure.com/contoso",
+                  "--project", "orders", "--repo", "contoso-orders")
+        self.assertFalse(vote["set"])
+        self.assertIn("set-vote", vote["command"])
+        self.assertIsNone(vote["comment"])
+        gh = js(GH, "approve", "--repo", "contoso/orders", "--pr", "42")
+        self.assertFalse(gh["set"])
+        self.assertIn("--approve", gh["route"])
+        like = load(GH, "gh1221").cmd_like(type("A", (), {"repo": "contoso/orders", "comment": "9", "yes": True})(),
+                                           run=lambda route: "{}")
+        self.assertTrue(like["set"])
+
+
 if __name__ == "__main__":
     unittest.main()
