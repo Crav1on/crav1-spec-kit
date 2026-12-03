@@ -2167,7 +2167,8 @@ def commit_kit(
     if not stage:
         refuse("Refused: nothing kit-owned to commit.")
     # Paths this run stages. A failed commit unstages these and only these.
-    ours = [path for path in stage if path not in set(before)]
+    staged_before = set(before)
+    ours = [path for path in stage if path not in staged_before]
     if vendors:
         verb = "Remove" if removing else "Add"
         shown = " and ".join(vendors)
