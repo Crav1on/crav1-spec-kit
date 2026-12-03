@@ -191,7 +191,8 @@ class F3PipelineStarted(unittest.TestCase):
         self.assertEqual(out["run"], 3)
         self.assertEqual(out["state"], "running")
         self.assertFalse(out["failed"])
-        self.assertEqual(out["line"], "Pipeline orders-ci run 20261203.3 for the merge (88c478c): running.")
+        # 1.221.0: the pipeline's name first, numbers in parentheses.
+        self.assertEqual(out["line"], "orders-ci (run 3) for the merge (88c478c): running.")
         self.assertEqual(out["target"]["org"], "https://dev.azure.com/contoso")
         self.assertEqual(out["target"]["project"], "Orders")
 

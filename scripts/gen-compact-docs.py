@@ -85,7 +85,11 @@ DROP_FILES = ("reference/skills.yaml", "reference/marks.yaml")
 # the verify stamp, outcome-worded cards, the Written: lines, the update-kit
 # fixes, and one short 1.221.0 section per changed walkthrough measure
 # 271,126, so the gate moves to 272k.
-TOKEN_BUDGET = 272_000
+# 1.221.0 follow-up: walk branches merge through the walk, the merge-pr walk
+# record, done means ticked, pipelines named first, the work-item mention
+# style and the base merge before the pull request add rule lines and
+# walkthrough bullets, so the gate moves to 274k.
+TOKEN_BUDGET = 274_000
 TOKEN_RATIO = 0.60
 
 TOKEN = re.compile(r"\w+|[^\w\s]", re.UNICODE)

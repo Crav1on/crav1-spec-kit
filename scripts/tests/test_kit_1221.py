@@ -990,6 +990,84 @@ class OnlyTickedIsDone(unittest.TestCase):
         self.assertIn("is merged and waits on its tick", ts)
 
 
+# ---------- follow-up 4: pipelines by name first, numbers in parentheses ----------
+
+PIPELINE_RUN = SK / "crav1-merge-pr/scripts/pipeline_run.py"
+CONTOSO_REPOS = """# Repos
+
+| Repo | Purpose | Status | URL | Merges into | Work items go to |
+| --- | --- | --- | --- | --- | --- |
+| contoso-api | API | active | https://dev.azure.com/contoso/Orders/_git/contoso-api | develop | |
+"""
+MERGE_SHA = "88c478c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6"
+
+
+class PipelinesByName(unittest.TestCase):
+    def _specs(self) -> Path:
+        root = tmpdir()
+        write(root / "docs/system/repos.md", CONTOSO_REPOS)
+        return root
+
+    def _fixture(self, data: dict) -> str:
+        return str(write(tmpdir() / "az.json", json.dumps(data)))
+
+    def test_label_leads_with_the_name(self):
+        pr = load(PIPELINE_RUN, "pr1221_label")
+        self.assertEqual(pr.pipeline_label("contoso-api-cd", 7, 359), "contoso-api-cd (pipeline 7, run 359)")
+        self.assertEqual(pr.pipeline_label("contoso-api-cd", None, 359), "contoso-api-cd (run 359)")
+        self.assertEqual(pr.pipeline_label(None, 7, 359), "pipeline name not read (pipeline 7, run 359)")
+        self.assertEqual(pr.pipeline_label(), "the pipeline")
+
+    def test_started_line_names_the_pipeline_first(self):
+        run = {"id": 359, "buildNumber": "20261203.4", "sourceVersion": MERGE_SHA, "status": "completed",
+               "result": "succeeded", "queueTime": "2026-12-03T10:04:00Z",
+               "definition": {"id": 7, "name": "contoso-api-cd"}}
+        out = js(PIPELINE_RUN, "started", "--root", str(self._specs()), "--commit", MERGE_SHA[:7],
+                 "--from-json", self._fixture({"runs": [run]}))
+        self.assertEqual(out["line"], "contoso-api-cd (pipeline 7, run 359) for the merge (88c478c): succeeded.")
+
+    def test_watch_reads_the_name_when_only_the_id_is_known(self):
+        data = {"run": {"id": 359, "status": "inProgress", "definition": {"id": 7}},
+                "definition": {"id": 7, "name": "contoso-api-cd"},
+                "timeline": {"records": [{"type": "Stage", "name": "Deploy TEST", "state": "inProgress", "order": 1}]}}
+        out = js(PIPELINE_RUN, "watch", "--root", str(self._specs()), "--run", "359",
+                 "--from-json", self._fixture(data))
+        self.assertTrue(out["line"].startswith("contoso-api-cd (pipeline 7, run 359): running"), out["line"])
+        self.assertNotRegex(out["line"], r"^Run \d")
+
+    def test_approvals_card_and_lines_name_the_pipeline(self):
+        approval = {"id": "a1", "stageName": "Deploy PROD",
+                    "pipeline": {"id": 7, "name": "contoso-api-cd", "owner": {"id": 359}},
+                    "steps": [{"assignedApprover": {"displayName": "person A", "uniqueName": "a@example.com"}}]}
+        data = {"account": {"user": {"name": "a@example.com"}}, "approvals": [approval]}
+        out = js(PIPELINE_RUN, "approvals", "--root", str(self._specs()), "--run", "359",
+                 "--from-json", self._fixture(data))
+        self.assertEqual(out["card"]["question"], "Approve Deploy PROD for contoso-api-cd (pipeline 7, run 359)?")
+        none = js(PIPELINE_RUN, "approvals", "--root", str(self._specs()), "--run", "360",
+                  "--from-json", self._fixture({"account": {"user": {"name": "a@example.com"}}, "approvals": [],
+                                                "run": {"id": 360, "definition": {"id": 7, "name": "contoso-api-cd"}}}))
+        self.assertEqual(none["line"], "contoso-api-cd (pipeline 7, run 360) has no approval waiting.")
+
+    def test_history_lists_names_first(self):
+        pr = load(PIPELINE_RUN, "pr1221_history")
+        runs = [{"id": 359, "buildNumber": "20261203.4", "sourceVersion": MERGE_SHA, "status": "completed",
+                 "result": "failed", "queueTime": "2026-12-03T10:04:00Z", "definition": {"id": 7, "name": "contoso-api-cd"}}]
+        out = pr.history(runs, commit=MERGE_SHA[:7])
+        self.assertEqual(out["listed"], ["contoso-api-cd (pipeline 7, run 359), commit 88c478c, queued 2026-12-03T10:04:00Z: failed"])
+
+    def test_rules_and_examples_say_it(self):
+        ending = (ROOT / "docs/reference/run-ending.md").read_text(encoding="utf-8")
+        self.assertIn("## Pipelines in text (1.221.0)", ending)
+        for path in (SK / "crav1-merge-pr/references/pipeline-run.md", SK / "crav1-pr-status/references/output.md",
+                     SK / "crav1-tasks-ready-to-build/references/verify-behind.md"):
+            text = path.read_text(encoding="utf-8")
+            self.assertNotRegex(text, r"Pipeline run \d|pipeline \d+ run \d|Pipeline \S+ run \d", path.name)
+        we = load(WALK_ENDING, "we1221_reason")
+        reason = we.failed_reason("Tests fail at PR 7's tip abc1234: orders-ci (pipeline 6, run 251), 110 failed, "
+                                  "173 passed. The retry test fails because the clock moved.")
+        self.assertIn("because the clock moved", reason)
+
+
 class Release(unittest.TestCase):
     def test_version_stamped(self):
         plugin = json.loads((ROOT / "plugins/crav1/.cursor-plugin/plugin.json").read_text(encoding="utf-8"))

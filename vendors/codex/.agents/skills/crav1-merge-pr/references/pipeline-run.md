@@ -38,4 +38,5 @@ Run this preflight before you show an approval card. It reads the approvers the 
 
 - Read-only, enforced in the script: it runs only `az account show` and `az rest --method get`. Never queue, re-run, cancel, approve or reject a run, and never read logs.
 - It uses the existing `az` login. Never print, pass or ask for a token. Not signed in: say `az has no login` and keep the git answer.
-- Describe a commit by what it did and keep the short hash in parentheses at the end, as the script's lines do: `Pipeline orders-ci run 20261203.4 for the merge (88c478c): running.`
+- Describe a commit by what it did and keep the short hash in parentheses at the end, as the script's lines do: `orders-ci (pipeline 6, run 4512) for the merge (88c478c): running.`
+- Name a pipeline by its name first, with its numbers in parentheses, in every line, card and Waiting line (1.221.0): `contoso-api-cd (pipeline 7, run 359)`, never `run 359` or `pipeline 7` alone. When only an id is known, the script reads the name from the host (the run, then its pipeline definition); a name it could not read says `pipeline name not read (pipeline 7, run 359)`.

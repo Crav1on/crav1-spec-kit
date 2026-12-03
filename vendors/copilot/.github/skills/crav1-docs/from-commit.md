@@ -151,4 +151,6 @@ The ending says what the commit wrote and where, as the last line: `Written: a l
 
 When the merged branch has a build walk, `/crav1-merge-pr` records the merge in the walk itself, with no second card, and Run next leads with the walk on that branch to tick the verified tasks.
 
+A pipeline is named by its name first, with its numbers in parentheses, for example `contoso-api-cd (pipeline 7, run 359)`, never a bare run number.
+
 human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.221.0/docs/from-commit.md

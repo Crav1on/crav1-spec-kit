@@ -262,6 +262,10 @@ The tighten-and-plan ready check is the exception (1.150.0). Print `Run next:` f
 
 Describe a commit by what it did, its subject line or its pull request link, with the short hash in parentheses at the end: `Merged base into the branch (88c478c).` Never lead with a hash. A full hash only where a command needs it. `commit_phrase()` in `scripts/run_ending.py` (skill `crav1-tasks-ready-to-build`) builds that text.
 
+## Pipelines in text (1.221.0)
+
+Name a CI pipeline by its name first, with its numbers in parentheses, in endings, cards and Waiting lines: `contoso-api-cd (pipeline 7, run 359)`, never a bare `run 359` or `pipeline 7`. When only an id is known, read the name from the host, read-only; `pipeline_label()` in `scripts/pipeline_run.py` (skill `crav1-merge-pr`) builds that text. A name the host did not give is `pipeline name not read (pipeline 7, run 359)`, never a guess.
+
 ## Zoom the map (1.164.0)
 
 The ready-check reply has the `Build map: <path>` line, then a label on its own line, `Zoom the map in your browser:`, then the command alone in its code span, `` `$crav1-tasks-ready-to-build <slug> open-map` ``. Only `open-map` is offered there. `export-map` stays inside `build-map.md`.

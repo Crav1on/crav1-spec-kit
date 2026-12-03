@@ -183,8 +183,8 @@ def failed_reason(text, limit=FAILED_REASON_LIMIT):
     The cell's opening sentence, plus the sentence that names the cause
     (`3971963 made the asserts stale.`, `... because ...`) when there is
     one and it fits, about `limit` characters, cut only at a sentence end.
-    Leading run detail (`fail at PR 7's tip abc1234: pipeline 6 run 251
-    (Run tests, log 19), 110 failed, 173 passed.`) gives way to the next
+    Leading run detail (`fail at PR 7's tip abc1234: orders-ci (pipeline 6,
+    run 251), 110 failed, 173 passed.`) gives way to the next
     sentence, which keeps `at PR 7's tip abc1234` when it ends on `fail`.
     One sentence that is too long is cut at a clause end, else shortened
     at a word with `…`. The full cell stays in verify.md.

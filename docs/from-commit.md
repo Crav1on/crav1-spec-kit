@@ -162,3 +162,5 @@ Since 1.212.0 the pull request body has a `### Risks / before merge` part, from 
 The ending says what the commit wrote and where, as the last line: `Written: a local commit on feature/some-feature (not pushed, only you).`, or `origin/feature/some-feature (pushed, the team sees it)` after `commit-push`. The verify reply, the ready check and the build walk end with the same `Written:` line when they wrote something.
 
 When the merged branch has a build walk, `/crav1-merge-pr` records the merge in the walk itself, with no second card, and Run next leads with the walk on that branch to tick the verified tasks. A merge made outside the walk needs no separate record step.
+
+A pipeline is named by its name first, with its numbers in parentheses, for example `contoso-api-cd (pipeline 7, run 359)`, never a bare run number. When only the id is known, the kit reads the name from the host.

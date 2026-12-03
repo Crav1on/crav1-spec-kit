@@ -120,7 +120,7 @@ First person, friendly, short, in the style of `$crav1-review-pr` **Comment styl
 Reply draft:
 
 ```text
-Thanks, the retry now backs off between attempts, in a1b2c3d. Pipeline run 4512 passed on feature/some-feature.
+Thanks, the retry now backs off between attempts, in a1b2c3d. contoso-api-ci (pipeline 6, run 4512) passed on feature/some-feature.
 ```
 
 ## Errors

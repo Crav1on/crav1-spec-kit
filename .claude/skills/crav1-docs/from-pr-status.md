@@ -104,7 +104,7 @@ When your drafted reply and a status change are for the same thread, `/crav1-pr-
 
 ## 1.221.0 changes
 
-The kit's own bookkeeping never reaches the thread: no task ids such as T12, verify table rows, ticks, specs commits, walk state or kit commands. What was checked, pipeline results, what changed and links stay, for example `Thanks, the retry now backs off between attempts, in a1b2c3d. Pipeline run 4512 passed on feature/some-feature.` The check runs before the card shows the draft.
+The kit's own bookkeeping never reaches the thread: no task ids such as T12, verify table rows, ticks, specs commits, walk state or kit commands. What was checked, pipeline results, what changed and links stay, for example `Thanks, the retry now backs off between attempts, in a1b2c3d. contoso-api-ci (pipeline 6, run 4512) passed on feature/some-feature.` The check runs before the card shows the draft.
 
 ## 1.220.0 changes
 

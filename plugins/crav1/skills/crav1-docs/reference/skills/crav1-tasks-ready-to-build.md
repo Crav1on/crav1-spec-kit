@@ -59,7 +59,7 @@ flow:
 - the Catch up first line `T# failed verify: <reason>.` is short.
 - The reason is the Verify cell's opening sentence, plus the sentence that names the cause (`...
 - made the asserts stale.`, `...
-- because ...`) when it fits, about 200 characters, cut only at a sentence end; leading run detail (`fail at PR 7's tip abc1234: pipeline 6 run 251, 110 failed, 173 passed.`) gives way to the next sentence.
+- because ...`) when it fits, about 200 characters, cut only at a sentence end; leading run detail (`fail at PR 7's tip abc1234: orders-ci (pipeline 6, run 251), 110 failed, 173 passed.`) gives way to the next sentence.
 - The full cell stays in `verify.md`.
 - A held question or approval with nobody named says `Nobody is named to answer it yet.` or `Nobody is named to give it yet.`, and the Waiting line says `nobody named for 1`, never `Waiting for not named yet`.
 - a fresh verify is never behind.
