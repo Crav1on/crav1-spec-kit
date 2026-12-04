@@ -11,7 +11,8 @@ tasks.md, written by the kit when it creates the task:
         - Where: Azure portal, subscription contoso-test (plan.md, Environments).
         - Run: `az login`
         - Check: `az account show --query name -o tsv`
-        - Expect: contoso-test
+        - Expected: one line, contoso-test. Any other name is fine to fix, not to go on with.
+        - Otherwise: another name means another subscription; run `az account set --subscription contoso-test`, then check again.
         - Mistake: signing in to the wrong tenant.
         - Docs: https://learn.microsoft.com/cli/azure/authenticate-azure-cli
       - Step action: ...
@@ -19,7 +20,11 @@ tasks.md, written by the kit when it creates the task:
       - Step resume: ...
 
 Steps run in this order: setup, pre-check, action, wait, verify, resume. A
-step with no `Check:` is confirmed by eye.
+step with no `Check:` is confirmed by eye. Every step but resume says its exact
+`Expected:` result (for a query: which rows and which values pass; for an
+action: what success looks like, or "no output expected, success is no
+error"), and a step with a check says what a different result means and what
+to do instead (`Otherwise:`). draft refuses a step without them (1.222.0).
 
 Usage (JSON on stdout; nothing is written without --yes):
   manual_step.py draft     --root <spec> --task T7 [--steps <json>] [--yes]
@@ -49,10 +54,12 @@ KINDS = ("setup", "pre-check", "action", "wait", "verify", "resume")
 KIND_TITLE = {"setup": "Setup", "pre-check": "Pre-check", "action": "Action",
               "wait": "Wait", "verify": "Verify", "resume": "Resume"}
 REQUIRED_KINDS = ("action", "verify", "resume")
-FIELDS = ("Why", "Where", "Run", "Check", "Expect", "Mistake", "Docs")
+FIELDS = ("Why", "Where", "Run", "Check", "Expected", "Otherwise", "Mistake", "Docs")
 TASK_LINE = re.compile(r"^(\s*)- \[( |x|X)\][ \t]+T(\d+)\b(.*)$")
 STEP_LINE = re.compile(r"^\s+- Step ([a-z-]+):\s*(.*)$", re.I)
-FIELD_LINE = re.compile(r"^\s+- (Why|Where|Run|Check|Expect|Mistake|Docs):\s*(.*)$", re.I)
+FIELD_LINE = re.compile(r"^\s+- (Why|Where|Run|Check|Expected|Expect|Otherwise|Mistake|Docs):\s*(.*)$", re.I)
+# A guided step's exact result (1.222.0). "Expect:" is the 1.221.0 spelling, read the same way.
+NO_OUTPUT = "no output expected, success is no error"
 MANUAL_MARK = re.compile(r"\((?:[^)]*\b(?:manual|secret)\b[^)]*|host setup|Runs live)\)", re.I)
 SECTION = "## Manual"
 PARKED = re.compile(r"^- Parked: (T\d+), waiting on you: (.*?)(?: \((\d{4}-\d{2}-\d{2})\))?$")
@@ -160,6 +167,8 @@ def parse_steps(tasks_text: str, task: str) -> list[dict]:
                 steps[-1]["run"].append(_code(value))
             elif name == "Check":
                 steps[-1]["check"] = _code(value)
+            elif name in ("Expect", "Expected"):
+                steps[-1]["expect"] = value
             else:
                 steps[-1][name.lower()] = value
     order = {kind: i for i, kind in enumerate(KINDS)}
@@ -186,6 +195,11 @@ def missing_fields(steps: list[dict]) -> list[str]:
             out.append(f"{kind}: run or check")
         if kind == "resume" and not step.get("run"):
             out.append("resume: run (the exact resume command)")
+        if kind != "resume" and not step.get("expect"):
+            out.append(f"{kind}: expected (the exact result that passes; for a query, which rows and values, "
+                       f"for example \"0 or 1 is fine\"; or \"{NO_OUTPUT}\")")
+        if (step.get("check") or kind in ("pre-check", "verify")) and not step.get("otherwise"):
+            out.append(f"{kind}: otherwise (what a different result means and what to do instead)")
     return out
 
 
@@ -202,9 +216,10 @@ def render_block(steps: list[dict], indent: str = "  ") -> list[str]:
             lines.append(f"{sub}- Run: `{command}`")
         if step.get("check"):
             lines.append(f"{sub}- Check: `{step['check']}`")
-        for name in ("expect", "mistake", "docs"):
+        for name, label in (("expect", "Expected"), ("otherwise", "Otherwise"), ("mistake", "Mistake"),
+                            ("docs", "Docs")):
             if step.get(name):
-                lines.append(f"{sub}- {name.capitalize()}: {step[name]}")
+                lines.append(f"{sub}- {label}: {step[name]}")
     return lines
 
 
@@ -231,7 +246,8 @@ def skeleton(root: Path, task: str, line: str, slug: str | None, branch: str | N
         {"kind": "action", "what": task_title(line), "why": "", "where": where, "run": commands[:1]},
         {"kind": "verify", "what": "Check that the change is in place.", "why": "", "run": []},
         {"kind": "resume", "what": "Tell the walk the task is done.",
-         "why": "the walk asks Done? and runs the checks, then goes on", "run": [resume]},
+         "why": "the walk asks Done? and runs the checks, then goes on", "run": [resume],
+         "expect": "the walk asks Done? for this task"},
     ]
 
 
@@ -252,8 +268,10 @@ def cmd_draft(args) -> dict:
             if kind not in KINDS:
                 return {"ok": False, "code": "kind", "line": f"A step kind is one of {', '.join(KINDS)}, not {kind or 'empty'}."}
             run = item.get("run") or []
-            steps.append({**{k: str(v) for k, v in item.items() if k not in ("run", "kind") and v},
-                          "kind": kind, "run": [run] if isinstance(run, str) else list(run)})
+            fields = {k: str(v) for k, v in item.items() if k not in ("run", "kind") and v}
+            if "expected" in fields:
+                fields["expect"] = fields.pop("expected")
+            steps.append({**fields, "kind": kind, "run": [run] if isinstance(run, str) else list(run)})
         order = {kind: i for i, kind in enumerate(KINDS)}
         steps.sort(key=lambda s: order[s["kind"]])
         steps = [s for s in steps if s.get("what") or s.get("run") or s.get("check")]
@@ -263,8 +281,12 @@ def cmd_draft(args) -> dict:
     indent = (len(line) - len(line.lstrip())) * " " + "  "
     block = render_block(steps, indent)
     if missing:
+        no_expected = [m.split(":")[0] for m in missing if ": expected" in m]
+        why = (f" A step with no Expected: line is refused ({', '.join(no_expected)}): say the exact result "
+               f"that passes, or \"{NO_OUTPUT}\"." if no_expected else "")
         return {"ok": True, "wrote": False, "task": task, "steps": steps, "missing": missing,
-                "line": f"{task} needs these before the kit writes its steps: {', '.join(missing)}. "
+                "code": "expected" if no_expected else "missing",
+                "line": f"{task} needs these before the kit writes its steps: {', '.join(missing)}.{why} "
                         "Fill them from the spec, plan and task text, then run draft with --steps."}
     lines = text.splitlines()
     keep = [row for row in lines[start + 1:end] if not (STEP_LINE.match(row) or FIELD_LINE.match(row))]
@@ -309,17 +331,23 @@ def section(step: dict, number: int, total: int, fence: str) -> str:
     if step.get("where"):
         lines.append(f"Where: {step['where']}")
     if kind == "wait" and not step.get("run"):
-        lines.append("Wait for: " + (step.get("expect") or step.get("what") or "the change to settle") + ".")
+        lines.append("Wait for: " + (step.get("what") or step.get("expect") or "the change to settle").rstrip(".") + ".")
     for command in step.get("run") or []:
         lines += ["", f"```{fence}", command, "```"]
+    expect = (step.get("expect") or "").rstrip(".")
+    otherwise = (step.get("otherwise") or "").rstrip(".")
     if step.get("check"):
-        expect = f" It should show {step['expect']}." if step.get("expect") else ""
         lines += ["", "Check after this step (read-only, the kit runs it and moves on only when it passes):",
                   f"```{fence}", step["check"], "```"]
         if expect:
-            lines.append(expect.strip())
+            lines.append(f"Expected: {expect}.")
+        if otherwise:
+            lines.append(f"Anything else: {otherwise}.")
     elif kind != "resume":
-        lines.append("Check: confirm by eye, then say done.")
+        lines.append(f"Check: confirm by eye that you see this: {expect or NO_OUTPUT}.")
+        if otherwise:
+            lines.append(f"Anything else: {otherwise}.")
+        lines.append("Then say done.")
     lines.append(f"How do I do this? Say `how {number}`.")
     return "\n".join(lines)
 
@@ -383,10 +411,13 @@ def cmd_step_result(args) -> dict:
     nxt = steps[number] if number < len(steps) else None
     if outcome == "fail":
         seen = cut(args.seen or "the check did not show the expected result", 200)
-        fix = step.get("mistake") or "do the step again exactly as shown"
+        fix = step.get("otherwise") or step.get("mistake") or "do the step again exactly as shown"
+        expect = f" Expected: {step['expect'].rstrip('.')}." if step.get("expect") else ""
+        mistake = (f" A common mistake: {step['mistake'].rstrip('.')}."
+                   if step.get("otherwise") and step.get("mistake") else "")
         return {"ok": True, "move_on": False, "step": number,
-                "line": f"Step {number} ({KIND_TITLE[step['kind']]}) did not pass. Seen: {seen}. "
-                        f"How to fix it: {fix}. Then do the step again; the kit runs the check again."}
+                "line": f"Step {number} ({KIND_TITLE[step['kind']]}) did not pass. Seen: {seen}.{expect} "
+                        f"What to do: {fix.rstrip('.')}.{mistake} Then do the step again; the kit runs the check again."}
     word = "passed its check" if outcome == "pass" else "is confirmed by eye"
     line = f"Step {number} ({KIND_TITLE[step['kind']]}) {word}."
     if nxt:
@@ -426,10 +457,11 @@ def script_text(task: str, title: str, steps: list[dict], shell: str) -> str:
                 out.append(f"if (Confirm-Step \"Check (read-only): {say(step['check'])}\") {{")
                 out.append(f"    {step['check']}")
                 out.append("}")
-                expect = f" It should show {say(step['expect'])}." if step.get("expect") else ""
+                expect = f" Expected: {say(step['expect'])}." if step.get("expect") else ""
                 out.append(f"Read-Host \"Did the check pass?{expect} Press Enter to go on, or Ctrl+C to stop\"")
             elif step["kind"] != "resume":
-                out.append("Read-Host \"Confirm by eye that this step is done. Press Enter to go on, or Ctrl+C to stop\"")
+                out.append(f"Read-Host \"Confirm by eye. Expected: {say(step.get('expect') or NO_OUTPUT)}. "
+                           "Press Enter to go on, or Ctrl+C to stop\"")
             out.append("")
         return "\n".join(out)
     out = ["#!/usr/bin/env bash", f"# {task} {title}: step by step. Written by the kit. Nothing runs in bulk.",
@@ -456,10 +488,11 @@ def script_text(task: str, title: str, steps: list[dict], shell: str) -> str:
             out.append(f"if confirm_step \"Check (read-only): {say(step['check'])}\"; then")
             out.append(f"  {step['check']}")
             out.append("fi")
-            expect = f" It should show {say(step['expect'])}." if step.get("expect") else ""
+            expect = f" Expected: {say(step['expect'])}." if step.get("expect") else ""
             out.append(f"read -r -p \"Did the check pass?{expect} Press Enter to go on, or Ctrl+C to stop \" _")
         elif step["kind"] != "resume":
-            out.append("read -r -p \"Confirm by eye that this step is done. Press Enter to go on, or Ctrl+C to stop \" _")
+            out.append(f"read -r -p \"Confirm by eye. Expected: {say(step.get('expect') or NO_OUTPUT)}. "
+                       "Press Enter to go on, or Ctrl+C to stop \" _")
         out.append("")
     return "\n".join(out)
 
@@ -758,7 +791,7 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("draft", help="write a manual task's guided step block in tasks.md")
     p.add_argument("--root", required=True)
     p.add_argument("--task", required=True)
-    p.add_argument("--steps", help="JSON list of steps {kind, what, why, where, run, check, expect, mistake, docs}")
+    p.add_argument("--steps", help="JSON list of steps {kind, what, why, where, run, check, expected, otherwise, mistake, docs}")
     p.add_argument("--slug")
     p.add_argument("--branch")
     p.add_argument("--yes", action="store_true")

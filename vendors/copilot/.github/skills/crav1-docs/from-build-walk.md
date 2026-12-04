@@ -36,7 +36,7 @@ What and why: Sign in to the contoso subscription, because the later commands ru
 Where: Azure portal, contoso-test (plan.md)
 ```
 
-Say `how 1` for where to find it, a common mistake and a docs link. The plan writes these steps when it creates the manual task; you never edit `tasks.md` by hand.
+every step says exactly what a pass looks like, for example `Expected: one row with the value 1 (0 or 1 is fine before the wait)` for a query or `Commands completed successfully, no errors` for an action, and what a different result means and what to do instead, for example `table missing: the write hasn't happened yet, wait and rerun`. Say `how 1` for where to find it, a common mistake and a docs link. The plan writes these steps when it creates the manual task; you never edit `tasks.md` by hand.
 
 When the walk wrote files it did not commit, such as its progress files or the `Synced at` line, one card offers to commit them.
 

@@ -12,6 +12,8 @@ limits: A headless run stops before any step. An unnamed current user is not a s
 flow:
 - `next` and `branch_run.py ending` work out the `Written:` line from git: pushed when the commits since the walk's start commit (`Specs start:` in the record) are on the upstream, a local commit when HEAD is ahead, and each uncommitted file in the spec folder.
 - `--written` is kept only for what git cannot see, such as a comment or a work item.
+- `manual_step.py draft` refuses a step with no `Expected:` line (for a query, which rows and values pass, such as `0 or 1 is fine`; for an action, what success looks like, or `no output expected, success is no error`), and a pre-check, verify or any step with a check also needs `Otherwise:` (what a different result means and what to do instead).
+- The rules for writing the block moved to `references/manual-step-write.md`, read only when `checklist` says the block is not ready.
 - yes (`manual_step.py done --checks pass --yes`) also records the walk steps it never ran (build, verify, commit, open-pr, merge-base, merge-pr as nothing-to-do) and its `tick T#` step, and commits them with the tick in one commit, so `next` never offers that task again.
 - `build_walk.tick_steps` is the one writer of a tick step, for the walk and for verify's tick.
 - on a branch with a walk, every ending names `/crav1-build-walk <slug> <branch>` for the merge step, never `/crav1-merge-pr`, so the walk records the merge and ticks the verified tasks in one step.

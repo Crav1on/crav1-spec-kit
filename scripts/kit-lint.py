@@ -1117,6 +1117,56 @@ def outcome_card_problems(kit):
     return out
 
 
+GUIDED_STEP = re.compile(r"^(\s*)- Step (setup|pre-check|action|wait|verify|resume):\s*\S")
+GUIDED_EXPECTED = re.compile(r"^\s+- (?:Expected|Expect):\s*\S", re.I)
+
+
+def guided_step_hits(text):
+    """1.222.0: (line, kind) of each guided step, other than resume, with no Expected: line."""
+    lines = text.splitlines()
+    out = []
+    for i, line in enumerate(lines):
+        match = GUIDED_STEP.match(line)
+        if not match or match.group(2) == "resume":
+            continue
+        indent = len(match.group(1))
+        has = False
+        for nxt in lines[i + 1:]:
+            if not nxt.strip() or len(nxt) - len(nxt.lstrip()) <= indent:
+                break
+            has = has or bool(GUIDED_EXPECTED.match(nxt))
+        if not has:
+            out.append((i + 1, match.group(2)))
+    return out
+
+
+def guided_step_problems(kit):
+    """1.222.0: every guided manual step states its exact expected result.
+
+    A step block in a skill file or a doc page needs an Expected: line on every
+    step but resume, and manual_step.py must refuse a step without one.
+    """
+    out = []
+    paths = glob.glob(os.path.join(kit, ".cursor", "skills", "crav1", "*", "**", "*.md"), recursive=True)
+    paths += glob.glob(os.path.join(kit, "docs", "**", "*.md"), recursive=True)
+    for path in sorted(paths):
+        if os.sep + "crav1-docs" + os.sep in path:
+            continue
+        with open(path, encoding="utf-8") as handle:
+            text = handle.read()
+        for lineno, kind in guided_step_hits(text):
+            out.append(f"{os.path.relpath(path, kit)}:{lineno}: guided step `{kind}` has no Expected: result; "
+                       "say exactly what passes (1.222.0)")
+    manual = _kit_module(kit, "crav1-build-walk", "manual_step.py")
+    if manual is not None and hasattr(manual, "missing_fields"):
+        step = {"kind": "verify", "what": "Check it is there.", "why": "it proves the step", "run": [],
+                "check": "az group show -n rg-contoso", "otherwise": "missing: run the action again"}
+        if not any(m.startswith("verify: expected") for m in manual.missing_fields([step])):
+            out.append("crav1-build-walk/scripts/manual_step.py: a step whose check has no Expected: line "
+                       "is not refused (1.222.0)")
+    return out
+
+
 def main(argv):
     kit = os.path.abspath(argv[1] if len(argv) > 1 else os.environ.get("KIT_DIR", "."))
     errs = []
@@ -1179,6 +1229,7 @@ def main(argv):
     errs.extend(outcome_card_problems(kit))
     errs.extend(pr_regex_problems(kit))
     errs.extend(ending_rule_problems(kit))
+    errs.extend(guided_step_problems(kit))
     for e in errs: print("FAIL  " + e)
     print(f"kit lint: {len(skills)} skills, {len(errs)} problem(s)")
     return 1 if errs else 0

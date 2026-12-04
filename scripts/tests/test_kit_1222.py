@@ -342,9 +342,11 @@ REVIEW_STEPS = ("tighten-spec", "resolve-open-questions", "plan-from-spec", "rev
 
 GUIDED = [
     {"kind": "action", "what": "Store the key.", "why": "the app reads it at start", "where": "key vault kv-contoso-test",
-     "run": "az keyvault secret set --vault-name kv-contoso-test --name ORDERS-KEY --file key.txt"},
+     "run": "az keyvault secret set --vault-name kv-contoso-test --name ORDERS-KEY --file key.txt",
+     "expected": "a JSON block with the secret id, no errors"},
     {"kind": "verify", "what": "Check the secret is there.", "why": "it proves the step worked",
-     "check": "az keyvault secret show --vault-name kv-contoso-test --name ORDERS-KEY --query id -o tsv"},
+     "check": "az keyvault secret show --vault-name kv-contoso-test --name ORDERS-KEY --query id -o tsv",
+     "expected": "one line, the secret id", "otherwise": "SecretNotFound: do the action again"},
     {"kind": "resume", "what": "Tell the walk it is done.", "why": "the walk runs the checks",
      "run": "/crav1-build-walk orders-api feature/some-feature"},
 ]
@@ -763,6 +765,112 @@ class PrRegexLint(unittest.TestCase):
         self.assertEqual(lint.whole_text_pr_hits(hit), [1])
         self.assertEqual(lint.whole_text_pr_hits('pr = task_state.pr_of(text)\n'), [])
         self.assertEqual(lint.pr_regex_problems(str(ROOT)), [])
+
+
+# ---------- G. guided steps state the exact expected result ----------
+
+MANUAL = SK / "crav1-build-walk/scripts/manual_step.py"
+
+QUERY_STEPS = [
+    {"kind": "setup", "what": "Open a query window on the contoso-test database.", "why": "the checks run there",
+     "where": "server sql-contoso-test, database orders (plan.md)", "run": "sqlcmd -S sql-contoso-test -d orders",
+     "expected": "a 1> prompt, no login error"},
+    {"kind": "pre-check", "what": "Count the rows the migration touches.", "why": "it shows the starting state",
+     "check": "SELECT 'orders' t, COUNT(*) n FROM orders UNION ALL SELECT 'order_lines', COUNT(*) FROM order_lines",
+     "expected": "two rows: orders and order_lines; any count is fine",
+     "otherwise": "table missing: the write hasn't happened yet, wait and rerun"},
+    {"kind": "action", "what": "Add the retry column.", "why": "the retry policy stores its count there",
+     "where": "the same query window", "run": "ALTER TABLE orders ADD retry_count int NULL",
+     "expected": "Commands completed successfully, no errors"},
+    {"kind": "wait", "what": "Wait for the replica to catch up.", "why": "the app reads the replica",
+     "expected": "the replica lag in the portal shows 0 seconds"},
+    {"kind": "verify", "what": "Check the column is there.", "why": "it proves the step worked",
+     "check": "SELECT COUNT(*) FROM sys.columns WHERE name = 'retry_count'",
+     "expected": "one row with the value 1 (0 or 1 is fine before the wait, only 1 after it)",
+     "otherwise": "0: the action did not run, do step 3 again; column already there before step 3: "
+                  "the step was already done, skip to verify"},
+    {"kind": "resume", "what": "Tell the walk it is done.", "why": "the walk runs the checks",
+     "run": "/crav1-build-walk orders-api feature/some-feature"},
+]
+
+
+def manual_fixture(steps):
+    tasks = ("# Tasks\n- [ ] T2 Add the retry column on contoso-test (manual) (branch: feature/some-feature)\n")
+    _repo, root = slice_repo(tasks)
+    path = write(root.parent.parent.parent / "steps.json", json.dumps(steps))
+    return root, path
+
+
+class GuidedStepsSayTheExactResult(unittest.TestCase):
+    def test_a_step_with_a_check_and_no_expected_line_is_refused(self):
+        steps = [dict(s) for s in QUERY_STEPS]
+        del steps[1]["expected"]
+        root, path = manual_fixture(steps)
+        out = js(MANUAL, "draft", "--root", str(root), "--task", "T2", "--steps", str(path), "--yes")
+        self.assertFalse(out["wrote"], out)
+        self.assertEqual(out["code"], "expected")
+        self.assertTrue(any(m.startswith("pre-check: expected") for m in out["missing"]), out["missing"])
+        self.assertIn("no output expected, success is no error", out["line"])
+        self.assertNotIn("Step pre-check", (root / "tasks.md").read_text(encoding="utf-8"))
+
+    def test_a_check_with_no_otherwise_is_refused(self):
+        steps = [dict(s) for s in QUERY_STEPS]
+        del steps[4]["otherwise"]
+        root, path = manual_fixture(steps)
+        out = js(MANUAL, "draft", "--root", str(root), "--task", "T2", "--steps", str(path))
+        self.assertIn("verify: otherwise (what a different result means and what to do instead)", out["missing"])
+
+    def test_every_section_says_what_passes_and_what_else_means(self):
+        root, path = manual_fixture(QUERY_STEPS)
+        self.assertTrue(js(MANUAL, "draft", "--root", str(root), "--task", "T2", "--steps", str(path), "--yes")["wrote"])
+        text = (root / "tasks.md").read_text(encoding="utf-8")
+        self.assertIn("    - Expected: one row with the value 1 (0 or 1 is fine", text)
+        self.assertIn("    - Otherwise: 0: the action did not run", text)
+        out = js(MANUAL, "checklist", "--root", str(root), "--task", "T2", "--mode", "whole")
+        self.assertEqual(out["count"], 6)
+        self.assertNotIn("confirm by eye, then say done", out["text"].lower())
+        sections = out["sections"]
+        self.assertIn("Expected: two rows: orders and order_lines; any count is fine.", sections[1])
+        self.assertIn("Anything else: table missing: the write hasn't happened yet, wait and rerun.", sections[1])
+        self.assertIn("confirm by eye that you see this: Commands completed successfully, no errors.", sections[2])
+        self.assertIn("0 or 1 is fine", sections[4])
+        self.assertIn("skip to verify", sections[4])
+        for section in sections[:-1]:
+            self.assertRegex(section, r"Expected: |you see this: ", section)
+
+    def test_a_failed_check_says_what_was_expected_and_what_to_do(self):
+        root, path = manual_fixture(QUERY_STEPS)
+        js(MANUAL, "draft", "--root", str(root), "--task", "T2", "--steps", str(path), "--yes")
+        out = js(MANUAL, "step-result", "--root", str(root), "--task", "T2", "--step", "verify", "--outcome", "fail",
+                 "--seen", "0")
+        self.assertFalse(out["move_on"])
+        self.assertIn("Expected: one row with the value 1", out["line"])
+        self.assertIn("What to do: 0: the action did not run, do step 3 again", out["line"])
+
+    def test_the_step_by_step_script_says_the_expected_result(self):
+        root, path = manual_fixture(QUERY_STEPS)
+        js(MANUAL, "draft", "--root", str(root), "--task", "T2", "--steps", str(path), "--yes")
+        out = js(MANUAL, "script", "--root", str(root), "--task", "T2", "--shell", "bash")
+        self.assertIn("Confirm by eye. Expected: Commands completed successfully, no errors.", out["text"])
+        self.assertNotIn("Confirm by eye that this step is done", out["text"])
+
+    def test_the_1221_expect_spelling_still_reads(self):
+        tasks = ("# Tasks\n- [ ] T2 Add the retry column (manual) (branch: feature/some-feature)\n"
+                 "  - Step action: Add the column.\n    - Why: the policy needs it\n    - Where: contoso-test\n"
+                 "    - Run: `ALTER TABLE orders ADD retry_count int NULL`\n    - Expect: no errors\n")
+        _repo, root = slice_repo(tasks)
+        steps = load(MANUAL, "ms_1222_g").parse_steps(tasks, "T2")
+        self.assertEqual(steps[0]["expect"], "no errors")
+        self.assertNotIn("action: expected", load(MANUAL, "ms_1222_g2").missing_fields(steps))
+
+    def test_lint_flags_a_guided_step_with_no_expected_result(self):
+        lint = load(KIT_LINT, "lint_1222_g")
+        bad = ("- [ ] T7 Store the key (manual)\n  - Step verify: Check it.\n    - Check: `az group show`\n"
+               "  - Step resume: Say done.\n    - Run: `/crav1-build-walk`\n")
+        self.assertEqual(lint.guided_step_hits(bad), [(2, "verify")])
+        good = bad.replace("    - Check: `az group show`\n", "    - Check: `az group show`\n    - Expected: one row\n")
+        self.assertEqual(lint.guided_step_hits(good), [])
+        self.assertEqual(lint.guided_step_problems(str(ROOT)), [])
 
 
 if __name__ == "__main__":
