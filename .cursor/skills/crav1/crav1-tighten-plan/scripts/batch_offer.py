@@ -167,8 +167,38 @@ def card_text(title: str, table: str) -> str:
         raise BatchOfferError("card text needs the findings table rows")
     parts = [f"{shown_item(row['id'], row['issue'])}: {row['recommendation']}" for row in rows]
     n = len(rows)
-    what = "the recommendation" if n == 1 else f"all {n} recommendations"
+    # 1.223.0: the question names the finding, never only an option: the
+    # name and code for one finding, the codes for several.
+    if n == 1:
+        what = f"the recommendation for {shown_item(rows[0]['id'], rows[0]['issue'])}"
+    else:
+        what = f"{_all(n)} recommendations ({_codes([row['id'] for row in rows])})"
     return f"{name}: apply {what}?\nOn yes: " + "; ".join(parts) + "."
+
+
+def _all(n: int) -> str:
+    """`both` for two, `all 3` for more."""
+    return "both" if n == 2 else f"all {n}"
+
+
+def _codes(codes: list[str]) -> str:
+    """`P1, P3 and P5`."""
+    if len(codes) <= 1:
+        return "".join(codes)
+    return ", ".join(codes[:-1]) + " and " + codes[-1]
+
+
+def option_lines(n: int) -> str:
+    """The card's two options, labels capitalised, recommended first (1.223.0).
+
+    The reply words stay `yes` and `not now`; only the labels start with a capital.
+    """
+    what = "it" if n == 1 else _all(n)
+    return (
+        "Options:\n"
+        f"- Yes, apply {what} (Recommended): applies every recommendation on the On yes line.\n"
+        "- Not now: nothing is written; the findings stay open.\n"
+    )
 
 
 def bullets(items: list) -> str:
@@ -189,7 +219,7 @@ def offer(title: str, items: list) -> str:
     """Table, the bullets, then the short card and its result-on-yes line. No card without rows."""
     table = render_table(items)
     card = card_text(title, table)
-    return table + "\n\n" + bullets(items) + "\n\nCard: " + card + "\n"
+    return table + "\n\n" + bullets(items) + "\n\nCard: " + card + "\n" + option_lines(len(items))
 
 
 def _load_items(path: str) -> list:

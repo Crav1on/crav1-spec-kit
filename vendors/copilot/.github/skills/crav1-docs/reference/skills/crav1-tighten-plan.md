@@ -10,6 +10,8 @@ writes: Writes only the picked plan issue in `plan.md` or `tasks.md`.
 leaves alone: Leaves `spec.md` and application code alone. Leaves a claimed `In progress:` task line in `tasks.md` unchanged.
 limits: a spec-tagged finding is not patched here.
 flow:
+- the batch card's question names the findings: their codes (`apply all 3 recommendations (P1, P3 and P5)?`), or the name and code for one.
+- `batch` prints the options with capitalised labels, **Yes, apply all 3 (Recommended)** first and **Not now**; the reply words stay `yes` and `not now`.
 - when no plan `P#` remains and the run changed `tasks.md`, it refreshes the walk's tasks fingerprint with `walk_progress.py tasks-stamp --root <spec-folder> --yes --vendor copilot` (skill `crav1-tighten-and-plan-ready-to-build`).
 - One function decides what a task stamp ignores: ticks and `(live yes: …)` notes leave it unchanged, and a real task change moves it.
 - the batch hint names the item, for example `Retry path (P1) keep`.

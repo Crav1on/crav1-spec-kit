@@ -215,6 +215,54 @@ class AfterPrMarkRebuildsTheMap(unittest.TestCase):
         self.assertEqual((self.root / "build-map.md").read_text(encoding="utf-8"), before)
 
 
+BATCH_ROWS = [
+    {"id": "P4", "issue": "tasks miss the 400 path", "options": "add-regression; keep",
+     "recommendation": "add-regression", "why": "the spec names a 400 reply"},
+    {"id": "P7", "issue": "the retry check has no corner cases", "options": "add-cases; keep",
+     "recommendation": "add-cases"},
+    {"id": "P9", "issue": "the empty list is already covered", "options": "add-cases; keep",
+     "recommendation": "keep"},
+]
+
+
+class BatchCardNamesTheFinding(unittest.TestCase):
+    """Item 7: the batch card question names the finding; option labels start with a capital."""
+
+    def setUp(self):
+        self.bo = load(SK / "crav1-tighten-plan/scripts/batch_offer.py", "batch_offer_1223")
+
+    def card(self, rows):
+        text = self.bo.offer("Tighten-plan batch", rows)
+        return text[text.index("Card: "):]
+
+    def test_one_finding_is_named_in_the_question(self):
+        card = self.card(BATCH_ROWS[:1])
+        question = card.splitlines()[0]
+        self.assertEqual(question, "Card: Tighten-plan batch: apply the recommendation for Tasks miss the 400 path (P4)?")
+
+    def test_several_findings_are_named_by_code(self):
+        self.assertEqual(self.card(BATCH_ROWS[:2]).splitlines()[0],
+                         "Card: Tighten-plan batch: apply both recommendations (P4 and P7)?")
+        self.assertEqual(self.card(BATCH_ROWS).splitlines()[0],
+                         "Card: Tighten-plan batch: apply all 3 recommendations (P4, P7 and P9)?")
+
+    def test_option_labels_are_capitalised_recommended_first(self):
+        card = self.card(BATCH_ROWS)
+        options = card[card.index("Options:\n") + len("Options:\n"):].splitlines()
+        self.assertEqual(options[0], "- Yes, apply all 3 (Recommended): applies every recommendation on the On yes line.")
+        self.assertEqual(options[1], "- Not now: nothing is written; the findings stay open.")
+        for line in options:
+            label = line[2:]
+            self.assertTrue(label[0].isupper(), line)
+        self.assertTrue(self.card(BATCH_ROWS[:1]).rstrip().splitlines()[-2].startswith("- Yes, apply it (Recommended)"))
+
+    def test_plan_check_batch_prints_the_same_card(self):
+        items = [dict(row, tag="plan", status="open") for row in BATCH_ROWS[:2]]
+        text = pc.batch(items, "Tighten-plan batch")
+        self.assertIn("Card: Tighten-plan batch: apply both recommendations (P4 and P7)?", text)
+        self.assertIn("- Yes, apply both (Recommended):", text)
+
+
 class PlanReviewerHasNoNextLine(unittest.TestCase):
     """Item 4: the plan reviewer's reply ends with its issues list, not its own next step."""
 
