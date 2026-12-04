@@ -478,9 +478,12 @@ class EndingFactsFromGit(unittest.TestCase):
         self.assertIn("(T1)", text)
         self.assertIn("Store the orders key in the vault (T2): ticked", text)
         self.assertIn("not pushed", text)
+        # E: the ending reminds you to push a commit that exists only here.
+        self.assertIn("Not pushed: the commit on main exists only on this machine until you run `git push`.", text)
         g(repo, "push", "-q")
         text = js(BRANCH_RUN, "ending", "--root", str(root), "--branch", "feature/some-feature")["ending"]
         self.assertNotIn("not pushed", text)
+        self.assertNotIn("Not pushed:", text)
         self.assertIn("pushed", text)
 
 
@@ -499,6 +502,155 @@ class TickOnlyResult(unittest.TestCase):
         self.assertEqual(seen["needs-yes"]["result"], "needs-yes")
         self.assertEqual(seen["ticked"]["result"], "ticked")
         self.assertEqual(seen["already-ticked"]["result"], "already-ticked")
+
+
+# ---------- E. one ordered Run next ----------
+
+RUN_ENDING = SK / "crav1-tasks-ready-to-build/scripts/run_ending.py"
+WALK_ENDING = SK / "crav1-tasks-ready-to-build/scripts/walk_ending.py"
+
+
+def reviewed(repo: Path, root: Path) -> None:
+    write(root / "plan.md", "# Plan\n\nReviewed: 2026-12-01, P# open: 0\n\n## Risks\n")
+    for index, step in enumerate(REVIEW_STEPS):
+        js(WALK, "record", "--root", str(root), "--slice", "docs/specs/orders-api", "--step", step,
+           "--result", "ready" if step == "tasks-ready-to-build" else "done",
+           "--when", f"2026-12-01T09:{index:02d}:00+00:00", "--yes")
+    g(repo, "add", "-A")
+    g(repo, "commit", "-qm", "plan reviewed")
+
+
+class OneOrderedRunNext(unittest.TestCase):
+    def setUp(self):
+        self.we = load(WALK_ENDING, "we_1222_e")
+        self.re = load(RUN_ENDING, "re_1222_e")
+
+    def test_tick_step_comes_before_tighten_plan_in_one_numbered_list(self):
+        tick = {"reason": "T1 passed; recording its tick frees T2.", "label": "Record the tick in the walk:",
+                "command": "/crav1-build-walk orders-api feature/some-feature"}
+        out = self.we.verify_reply("orders-api", counts={}, steps=[tick],
+                                   catch_up={"plan_notes": ["Tasks.md changed (T3) after the plan review"],
+                                             "uncommitted": ["verify.md"]})
+        self.assertEqual(out.count("Run next:"), 1)
+        self.assertNotIn("---", out)
+        self.assertNotIn("Catch up first", out)
+        order = [out.index(text) for text in ("1. T1 passed", "2. Tasks.md changed (T3)", "3. verify.md is not committed",
+                                              "4. Until you push")]
+        self.assertEqual(order, sorted(order))
+        self.assertEqual(self.re.check_ending(out.split("Report:")[0]), [])
+
+    def test_catch_up_first_only_for_a_blocking_step(self):
+        steps = [{"reason": "T6 failed verify.", "label": "Fix T6:", "command": "/crav1-fix-build-gaps orders-api T6"},
+                 {"reason": "verify.md has a row for T44.", "label": "Remove the T44 row:", "blocks": True,
+                  "command": "/crav1-tasks-ready-to-build orders-api"}]
+        text = self.we.ordered_run_next(steps)
+        self.assertTrue(text.startswith("Run next:\n\n1. Catch up first: verify.md has a row for T44."), text)
+        self.assertEqual(text.count("Catch up first"), 1)
+
+    def test_verify_is_never_offered_by_its_own_ending(self):
+        again = {"reason": "Check the rest.", "label": "Verify:", "command": "/crav1-verify-build-against-spec orders-api"}
+        self.assertNotIn("verify-build-against-spec", self.we.ordered_run_next([again]))
+        changed = dict(again, changed=True)
+        self.assertIn("verify-build-against-spec", self.we.ordered_run_next([changed]))
+
+    def test_two_run_next_blocks_fail_the_guard_and_the_lint(self):
+        two = ("Run next:\n\n**Catch up first**\n\nSettle the plan:\n`/crav1-tighten-plan orders-api`\n\n"
+               "Run next:\n\nRecord the tick:\n`/crav1-build-walk orders-api feature/some-feature`\n")
+        self.assertTrue(any("second Run next" in p for p in self.re.check_ending(two)))
+        lint = load(KIT_LINT, "lint_1222_e")
+        self.assertEqual(lint.two_run_next_blocks("# Example\n\n```text\n" + two + "```\n"), [3])
+        self.assertEqual(lint.ending_rule_problems(str(ROOT)), [])
+
+    def test_ways_around_and_a_merged_write_are_flagged(self):
+        lint = load(KIT_LINT, "lint_1222_e2")
+        menu = ("There are three ways around it:\n1. Start T2 directly.\n"
+                "2. Record PR 87 as merged in the spec.\n3. Report a bug.\n")
+        hits = lint.ending_workaround_hits(menu, kit=str(ROOT))
+        self.assertTrue(any("ways around" in hit for hit in hits), hits)
+        self.assertTrue(any("as merged outside the merge steps" in hit for hit in hits), hits)
+        self.assertTrue(lint.ending_workaround_hits(
+            "Mark the Match line:\n`pr_common.py match-line --pr 87 --merged --yes`\n", kit=str(ROOT)))
+        self.assertEqual(lint.ending_workaround_hits("Run next:\n\nRun T2:\n`/crav1-build-walk T2`\n", kit=str(ROOT)), [])
+
+
+class RunNextAfterATick(unittest.TestCase):
+    def test_the_task_that_became_ready_is_named_not_verify(self):
+        repo, root = tick_fixture()
+        reviewed(repo, root)
+        js(VERIFY_ROWS, "tick", "--file", str(root / "verify.md"), "--task", "T1", "--merged", "yes", "--yes")
+        out = js(BUILD_WALK, "next", "--root", str(root), "--branch", "feature/some-feature", "--user", "person A")
+        self.assertIn("T2", out["ending"])
+        self.assertNotIn("verify-build-against-spec", out["ending"])
+
+    def test_nothing_ready_and_verify_current_names_the_ready_check(self):
+        _repo, root = tick_fixture()  # no plan review: nothing can start yet
+        js(VERIFY_ROWS, "tick", "--file", str(root / "verify.md"), "--task", "T1", "--merged", "yes", "--yes")
+        out = js(BUILD_WALK, "next", "--root", str(root), "--branch", "feature/some-feature", "--user", "person A")
+        self.assertNotIn("verify-build-against-spec", out["ending"])
+        self.assertIn("/crav1-tasks-ready-to-build", out["ending"])
+
+
+BUILT_RECORD = """# Build progress
+
+Branch: feature/some-feature
+Owner: self
+
+## Run
+
+Run: whole branch
+Run yes: person A, 2026-12-01T09:00:00+00:00
+Next task: none
+- Built: T1, commit abc1234, tests green
+- Built: T2, commit def5678, tests green
+
+- Step: build T1
+  Done: 2026-12-01
+  Result: done
+
+- Step: build T2
+  Done: 2026-12-01
+  Result: done
+"""
+
+
+class NoRunNextForWorkThatDoesNotExist(unittest.TestCase):
+    def fixture(self, tasks: str, record: str):
+        repo, root = slice_repo(tasks, {"feature--some-feature.md": record})
+        g(repo, "config", "user.name", "person A")
+        reviewed(repo, root)
+        wp = load(WALK, "wp_1222_e")
+        wp.set_branch_run(root, "feature/some-feature", "stopped before merge", "2026-12-01T10:00:00+00:00")
+        g(repo, "add", "-A")
+        g(repo, "commit", "-qm", "walk stopped")
+        return wp, root
+
+    def test_stopped_before_merge_is_waiting_with_its_number(self):
+        tasks = ("# Tasks\n- [ ] T1 Add the retry policy (branch: feature/some-feature)\n"
+                 "- [ ] T2 Write the README (branch: feature/some-feature)\n")
+        record = BUILT_RECORD + "\n- Step: open-pr\n  Done: 2026-12-01\n  Result: done (PR 87)\n"
+        wp, root = self.fixture(tasks, record)
+        self.assertEqual(wp.resume_walk_entries(root, "orders-api", user="person A"), [])
+        self.assertEqual(wp.own_walk_merge_waits(root, user="person A"),
+                         ["Waiting: feature/some-feature is built and waits for PR 87 to merge."])
+        ending = readiness(root).get("ending") or ""
+        self.assertNotIn("Continue the build walk", ending)
+        # One Waiting line with the number; the ready check's own merge wait already says it.
+        self.assertTrue([line for line in ending.splitlines() if line.startswith("Waiting:") and "PR 87" in line], ending)
+
+    def test_all_ticked_branch_is_not_listed(self):
+        tasks = ("# Tasks\n- [x] T1 Add the retry policy (branch: feature/some-feature)\n"
+                 "- [x] T2 Write the README (branch: feature/some-feature)\n")
+        wp, root = self.fixture(tasks, BUILT_RECORD)
+        self.assertEqual(wp.resume_walk_entries(root, "orders-api", user="person A"), [])
+        self.assertEqual(wp.own_walk_merge_waits(root, user="person A"), [])
+        self.assertNotIn("Continue the build walk", readiness(root).get("ending") or "")
+
+    def test_a_branch_with_an_open_task_is_still_offered(self):
+        tasks = ("# Tasks\n- [ ] T1 Add the retry policy (branch: feature/some-feature)\n"
+                 "- [ ] T2 Write the README (branch: feature/some-feature)\n"
+                 "- [ ] T3 Add the export (branch: feature/some-feature)\n")
+        wp, root = self.fixture(tasks, BUILT_RECORD)
+        self.assertEqual(len(wp.resume_walk_entries(root, "orders-api", user="person A")), 1)
 
 
 class PrRegexLint(unittest.TestCase):

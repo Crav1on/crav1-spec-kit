@@ -1031,6 +1031,10 @@ def ending(state: dict) -> dict:
         out["commit_own"] = build_walk_mod().commit_own_offer(files, branch)
     if state.get("written"):
         out["ending"] = text.rstrip("\n") + "\n\n" + written_line(state["written"])
+        # 1.222.0: a commit only on this machine gets one push reminder.
+        reminder = ending_mod_run().push_reminder(state["written"])
+        if reminder:
+            out["ending"] += "\n" + reminder
     return out
 
 

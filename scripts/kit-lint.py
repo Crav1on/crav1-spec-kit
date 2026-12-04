@@ -921,6 +921,60 @@ def pr_regex_problems(kit):
     return out
 
 
+# 1.222.0: an ending gives one ordered Run next and one recommended step. The
+# merge steps (merge-pr, open-pr's Match line) may write a pull request as
+# merged; nothing else offers it, and no ending offers ways around a hold.
+MERGE_STEP_SKILLS = ("crav1-merge-pr", "crav1-open-pr")
+_NEGATED = re.compile(r"(?i)\b(never|not|no)\b")
+_FENCE = re.compile(r"^```[^\n]*\n(.*?)^```", re.M | re.S)
+
+
+def ending_workaround_hits(text, kit=None):
+    """Problems in one ending: ways around a hold, or a pull request written as merged (1.222.0)."""
+    mod = _kit_module(kit or os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                      "crav1-tasks-ready-to-build", "run_ending.py")
+    if mod is None:
+        return []
+    return mod.workaround_hits(text)
+
+
+def two_run_next_blocks(text):
+    """Fenced examples that hold more than one `Run next:` line (1.222.0)."""
+    out = []
+    for match in _FENCE.finditer(text or ""):
+        body = match.group(1)
+        if sum(1 for line in body.splitlines() if line.strip().startswith("Run next:")) > 1:
+            out.append(text[: match.start()].count("\n") + 1)
+    return out
+
+
+def ending_rule_problems(kit):
+    out = []
+    root = os.path.join(kit, ".cursor", "skills", "crav1")
+    mod = _kit_module(kit, "crav1-tasks-ready-to-build", "run_ending.py")
+    if mod is None:
+        return out
+    paths = sorted(glob.glob(os.path.join(root, "crav1-*", "**", "*.md"), recursive=True))
+    for path in paths:
+        rel = os.path.relpath(path, root)
+        skill = rel.split(os.sep)[0]
+        if not is_v1_skill_name(skill):
+            continue
+        try:
+            with open(path, encoding="utf-8") as handle:
+                text = handle.read()
+        except (OSError, UnicodeDecodeError):
+            continue
+        for number, line in enumerate(text.splitlines(), 1):
+            if mod.WAYS_AROUND.search(line) and not _NEGATED.search(line):
+                out.append(f"{os.path.relpath(path, kit)}:{number}: offers ways around; the kit decides and gives one command")
+            if skill not in MERGE_STEP_SKILLS and mod.MERGED_WRITE.search(line) and not _NEGATED.search(line):
+                out.append(f"{os.path.relpath(path, kit)}:{number}: writes a pull request as merged outside the merge steps")
+        for number in two_run_next_blocks(text):
+            out.append(f"{os.path.relpath(path, kit)}:{number}: an example ending with more than one Run next block")
+    return out
+
+
 def _kit_module(kit, skill, name):
     import importlib.util
     path = os.path.join(kit, ".cursor", "skills", "crav1", skill, "scripts", name)
@@ -1124,6 +1178,7 @@ def main(argv):
     errs.extend(reply_draft_problems(kit))
     errs.extend(outcome_card_problems(kit))
     errs.extend(pr_regex_problems(kit))
+    errs.extend(ending_rule_problems(kit))
     for e in errs: print("FAIL  " + e)
     print(f"kit lint: {len(skills)} skills, {len(errs)} problem(s)")
     return 1 if errs else 0

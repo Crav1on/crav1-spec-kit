@@ -102,3 +102,7 @@ A run list verify reads is never read from its first row: `scripts/pipeline_run.
 ## 1.221.0 changes
 
 Ticking a task, the kit's `(PR 71)` or `merged` note on a task line, and a new `Synced at:` line in `spec.md` no longer make the next verify check every row again. When a real change does, the reply names it, for example `Since the last verify, plan.md changed (`- Orders time out after 30 seconds.`), so every row is verified again.`, and one card lets you verify all rows again or only the rows whose code moved.
+
+## 1.222.0 changes
+
+The reply's Run next is one numbered list in the order to run it, each step with its one-line reason: the work, then a plan note (`/crav1-tighten-plan`), then commit and push. The push step says the commit exists only on this machine until you push. `Catch up first:` marks only a step that blocks the others, and the reply never offers verify again.

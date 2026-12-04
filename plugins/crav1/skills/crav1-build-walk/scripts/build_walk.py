@@ -755,6 +755,9 @@ def _entry(command: str, because: str, tasks: list, branch: str, slug: str | Non
             run = f"{label}\n`{invoked}`"
     elif labels:
         run = f"`{invoked}`"
+    elif command == READY_COMMAND:
+        # 1.222.0: the ready check's list, not a second verify.
+        run = f"See what holds the next task:\n`{invoked}`"
     else:
         run = f"`{invoked}`"
     return {"command": invoked, "run": run, "next": _one(invoked, because)}
@@ -910,6 +913,27 @@ def grouping_lines(branches: list, slug: str | None = None) -> list[dict]:
     return entries
 
 
+READY_COMMAND = "/crav1-tasks-ready-to-build"
+
+
+def verify_is_current(root) -> bool:
+    """verify.md exists and is not behind tasks.md, with no failed row (1.222.0).
+
+    After a tick, a merge or a verify, the walk's ending does not send the
+    user back to verify unless something changed since it ran.
+    """
+    if not root:
+        return False
+    path = Path(str(root))
+    if not (path / "verify.md").is_file():
+        return False
+    try:
+        gap = walk_mod().verify_gap(path)
+    except Exception:  # noqa: BLE001 - an unreadable gap keeps the old verify entry
+        return False
+    return not gap.get("behind") and not gap.get("failed") and not gap.get("orphan_tasks")
+
+
 def _because(phase: str, state: dict) -> tuple[str, str]:
     """Return (command, because) for one in-walk phase. One command only."""
     branch = state.get("branch") or "this branch"
@@ -971,6 +995,10 @@ def _because(phase: str, state: dict) -> tuple[str, str]:
         nxt_tasks = _task_list(state.get("next_tasks") or [])
         if nxt:
             return ("/crav1-build-walk", f"{nxt_tasks or 'the next task'} can start on {nxt}")
+        if verify_is_current(state.get("root")):
+            # 1.222.0: verify just ran and nothing changed since, so it is not
+            # offered again; the ready check names what holds the next task.
+            return (READY_COMMAND, "verify.md is current and no task can start yet")
         return ("/crav1-verify-build-against-spec", "no work branch remains")
     if owner == "other":
         return ("/crav1-build-walk", f"the walk is on {branch} in other-owner mode")
@@ -2443,6 +2471,11 @@ def cmd_next(args: argparse.Namespace) -> int:
             # 1.221.0: the ending says what this run wrote and where.
             result["written_line"] = ending_mod_run().written_line(written)
             result["ending"] = result["ending"].rstrip("\n") + "\n\n" + result["written_line"]
+            # 1.222.0: a commit only on this machine gets one push reminder.
+            reminder = ending_mod_run().push_reminder(written)
+            if reminder:
+                result["push_reminder"] = reminder
+                result["ending"] += "\n" + reminder
     except InputError as exc:
         return _bad(exc.code, exc.line)
     except (AttributeError, TypeError, ValueError, KeyError) as exc:

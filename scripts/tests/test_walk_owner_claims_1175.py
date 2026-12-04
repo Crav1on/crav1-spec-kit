@@ -190,17 +190,18 @@ class WalkOwner(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = make_slice(tmp, user="person B")
             stopped_walk(root)
-            self.assertEqual(
-                wp.resume_walk_entries(root, "orders"),
-                ["Continue the build walk on feat/orders-cicd:\n`/crav1-build-walk orders feat/orders-cicd`"],
-            )
+            # 1.222.0: every task on the branch is built and PR 82 is open, so
+            # your own walk is a Waiting line with its number, not a Run next entry.
+            self.assertEqual(wp.resume_walk_entries(root, "orders"), [])
+            self.assertEqual(wp.own_walk_merge_waits(root),
+                             ["Waiting: feat/orders-cicd is built and waits for PR 82 to merge."])
             self.assertEqual(wp.walk_owner_waits(root), [])
 
     def test_user_flag_wins_and_case_is_ignored(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = make_slice(tmp, user="person A")
             stopped_walk(root)
-            self.assertEqual(len(wp.resume_walk_entries(root, "orders", user="Person B")), 1)
+            self.assertEqual(len(wp.own_walk_merge_waits(root, user="Person B")), 1)
 
     def test_owner_self_alone_is_not_trusted(self):
         with tempfile.TemporaryDirectory() as tmp:

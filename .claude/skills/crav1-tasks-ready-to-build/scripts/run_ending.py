@@ -154,6 +154,23 @@ def later_work(text: str) -> bool:
 _LABEL = re.compile(r"^[A-Z].{2,160}:\s*$")
 _CMD = re.compile(r"^`[^`\n]+`$")
 _NEXT = re.compile(r"^Next:\s")
+# 1.222.0: the kit decides. An ending never offers a menu of workarounds, and
+# only the merge steps write a pull request as merged.
+WAYS_AROUND = re.compile(r"(?i)\bways?\s+around\b")
+MERGED_WRITE = re.compile(
+    r"(?i)(?:\b(?:record|mark|write|set)\w*\b[^\n`]{0,60}\b(?:pull request|PR)\b[^\n`]{0,30}\bas merged\b"
+    r"|\bmatch-line\b[^\n`]*--merged)")
+
+
+def workaround_hits(text: str) -> list[str]:
+    """Problems for an ending that offers ways around a hold or writes a pull request as merged (1.222.0)."""
+    out = []
+    for i, line in enumerate(str(text or "").splitlines()):
+        if WAYS_AROUND.search(line):
+            out.append(f"line {i + 1} offers ways around; say which check is believed and give one command")
+        if MERGED_WRITE.search(line):
+            out.append(f"line {i + 1} writes a pull request as merged outside the merge steps")
+    return out
 
 
 def check_ending(text: str) -> list[str]:
@@ -165,6 +182,11 @@ def check_ending(text: str) -> list[str]:
     """
     problems = []
     lines = str(text or "").splitlines()
+    heads = [i for i, line in enumerate(lines) if line.strip().startswith("Run next:")]
+    if len(heads) > 1:
+        # 1.222.0: one ordered Run next, never a second block after a divider.
+        problems.append(f"line {heads[1] + 1} starts a second Run next block; list every step once, in run order")
+    problems.extend(workaround_hits(text))
     for i, line in enumerate(lines):
         stripped = line.strip()
         if _NEXT.match(stripped):
@@ -208,6 +230,16 @@ def written_line(entries) -> str:
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod.written([mod.parse_entry(item) for item in entries or []])
+
+
+def push_reminder(entries) -> str:
+    """`Not pushed: ...` when a commit this run made exists only on this machine (1.222.0), else ""."""
+    items = [str(item) for item in entries or []]
+    pushed = {item.split(":", 1)[1] for item in items if item.startswith("push:")}
+    local = [item.split(":", 1)[1] for item in items if item.startswith("commit:") and item.split(":", 1)[1] not in pushed]
+    if not local:
+        return ""
+    return f"Not pushed: the commit on {local[0]} exists only on this machine until you run `git push`."
 
 
 # 1.222.0: git sees commits, pushes and files; only these come from flags.

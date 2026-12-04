@@ -1237,6 +1237,120 @@ def step_block(step):
     return "\n".join(lines)
 
 
+def verify_catch_up_steps(slug=None, uncommitted=None, ahead=0, plan_notes=None):
+    """The verify catch-up commands as ranked steps (1.222.0).
+
+    A plan note is housekeeping (`kind` plan), the commit and the push come
+    last; the push step is the reminder that the files exist only on this
+    machine. Same labels as verify_catch_up_block().
+    """
+    notes = [_plain(note).rstrip(".") + "." for note in plan_notes or [] if _plain(note)]
+    files = [str(f).strip() for f in uncommitted or [] if str(f).strip()]
+    try:
+        ahead = int(ahead or 0)
+    except (TypeError, ValueError):
+        ahead = 0
+    tail = f" {slug}" if slug else ""
+    steps = []
+    if notes:
+        steps.append({"kind": "plan", "reason": " ".join(notes),
+                      "label": "Settle the plan note in the plan:" if len(notes) == 1 else "Settle the plan notes in the plan:",
+                      "command": f"/crav1-tighten-plan{tail}"})
+    if files:
+        be = "is" if len(files) == 1 else "are"
+        steps.append({"kind": "commit", "reason": f"{_join(files)} {be} not committed.",
+                      "label": f"Commit {_join(files)}:", "command": FINALIZE_COMMAND})
+        steps.append({"kind": "push", "reason": "Until you push, the commit exists only on this machine.",
+                      "label": "Then push the specs repo:", "command": PUSH_COMMAND})
+    elif ahead > 0:
+        unit = "commit" if ahead == 1 else "commits"
+        steps.append({"kind": "push", "reason": f"The specs repo has {ahead} {unit} that exist only on this machine.",
+                      "label": f"Push the specs repo, which is {ahead} {unit} ahead of origin:",
+                      "command": PUSH_COMMAND})
+    return steps
+
+
+# 1.222.0: the order to run next steps in. A blocking step leads; recording a
+# pending tick (a step that frees held tasks) comes before the work and
+# before plan housekeeping such as a reopened tighten-plan; commit and push last.
+STEP_RANKS = {"blocks": 0, "frees": 1, "work": 2, "plan": 3, "commit": 4, "push": 5}
+_FREES = re.compile(r"\b(tick|ticks|ticked|frees|unblocks)\b", re.I)
+_PLAN_COMMANDS = ("/crav1-tighten-plan", "/crav1-review-plan", "/crav1-review-and-tighten-plan")
+
+
+def step_kind(step) -> str:
+    """blocks, frees, work, plan, commit or push for one Run next step (1.222.0)."""
+    if isinstance(step, str):
+        return "frees" if _FREES.search(step) else "work"
+    step = step or {}
+    kind = str(step.get("kind") or "").strip().lower()
+    if kind in STEP_RANKS:
+        return kind
+    if step.get("blocks"):
+        return "blocks"
+    command = str(step.get("command") or "").strip().strip("`")
+    if command.startswith(FINALIZE_COMMAND):
+        return "commit"
+    if command.startswith(PUSH_COMMAND):
+        return "push"
+    if command.startswith(_PLAN_COMMANDS):
+        return "plan"
+    words = " ".join(str(step.get(key) or "") for key in ("label", "reason", "heading"))
+    if _FREES.search(words):
+        return "frees"
+    return "work"
+
+
+def ordered_steps(steps, producer=None):
+    """Steps in the order to run them (stable within a rank) (1.222.0).
+
+    A step whose command is `producer` (the command that made this ending)
+    is dropped unless it says `changed`: the ending never sends the user
+    back to the step that just ran.
+    """
+    keep = []
+    for step in steps or []:
+        if producer and isinstance(step, dict) and not step.get("changed"):
+            command = str(step.get("command") or "").strip().strip("`")
+            if command == producer or command.startswith(producer + " "):
+                continue
+        keep.append(step)
+    return sorted(keep, key=lambda step: STEP_RANKS[step_kind(step)])
+
+
+def _numbered(number, block):
+    lines = [line for line in str(block).strip("\n").splitlines() if line.strip()]
+    if not lines:
+        return ""
+    return "\n".join([f"{number}. {lines[0].strip()}"] + [f"   {line.strip()}" for line in lines[1:]])
+
+
+def ordered_run_next(steps, prebuilt="", producer=VERIFY_COMMAND) -> str:
+    """One `Run next:` with every step in one numbered list, in run order (1.222.0).
+
+    Each step keeps its one-line reason, its label and its command. One step
+    prints as before, without a number. `Catch up first` names only a step
+    that blocks the others. `prebuilt` is a ready-made block (an older
+    caller's catch-up text); it leads.
+    """
+    ordered = ordered_steps(steps, producer=producer)
+    blocks = []
+    for step in ordered:
+        text = step_block(step)
+        if not text.strip():
+            continue
+        if step_kind(step) == "blocks":
+            text = "Catch up first: " + text.strip()
+        blocks.append(text)
+    if (prebuilt or "").strip():
+        blocks.insert(0, str(prebuilt).strip("\n"))
+    if not blocks:
+        return "Run next:\n\nNothing needed now."
+    if len(blocks) == 1:
+        return "Run next:\n\n" + blocks[0]
+    return "Run next:\n\n" + "\n\n".join(_numbered(i, block) for i, block in enumerate(blocks, 1))
+
+
 def verify_reply(
     slug,
     counts=None,
@@ -1263,17 +1377,20 @@ def verify_reply(
     if lines:
         parts.append("Changed since the last verify:\n" + "\n".join(f"- {line}" for line in lines))
     if not walk:
+        # 1.222.0: one ordered Run next. The catch-up commands are steps like
+        # any other, ranked: a blocking step, a step that frees held tasks
+        # (a pending tick), the work, plan housekeeping, commit, push.
+        prebuilt = ""
+        all_steps = list(steps or [])
         if isinstance(catch_up, dict):
-            catch_up = verify_catch_up_block(slug=slug, **{
+            all_steps += verify_catch_up_steps(slug=slug, **{
                 key: catch_up.get(key)
                 for key in ("uncommitted", "ahead", "plan_notes")
                 if key in catch_up
             })
-        entries = [step_block(step) for step in steps or []]
-        entries = [entry for entry in entries if entry.strip()]
-        if not entries and not (catch_up or "").strip():
-            entries = ["Nothing needed now."]
-        parts.append(run_block(entries, catch_up))
+        elif (catch_up or "").strip():
+            prebuilt = str(catch_up)
+        parts.append(ordered_run_next(all_steps, prebuilt=prebuilt))
     if waiting:
         if isinstance(waiting, str):
             waiting = [waiting]

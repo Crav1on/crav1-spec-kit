@@ -4124,11 +4124,61 @@ def resume_walk_entries(root: Path | None, slug: str, user: str | None = None) -
     line from walk_owner_waits().
     """
     out = []
+    built = walk_built(root)
     for branch, info in _unfinished_walks(root, user).items():
         if info["own"] is False:
             continue
+        # 1.222.0: only a branch with an open task that is not built yet.
+        # A branch stopped before its merge is a Waiting line instead
+        # (own_walk_merge_waits); a branch whose tasks are all ticked is gone.
+        if not walk_open_tasks(root, branch, info, built):
+            continue
         command = f"/crav1-build-walk {slug} {branch}" if slug else f"/crav1-build-walk {branch}"
         out.append(_run_entry(command, "", f"Continue the build walk on {branch}:"))
+    return out
+
+
+_TASK_BRANCH = re.compile(r"^\s*[-*]\s*\[( |x|X)\]\s*\**\s*(T\d+)\b[^\n]*?\(branch:\s*([^)\n]+?)\s*\)", re.M)
+_TASK_BOX = re.compile(r"^\s*[-*]\s*\[( |x|X)\]\s*\**\s*(T\d+)\b", re.M)
+
+
+def _branch_tasks(root: Path | None, branch: str, info: dict) -> list[tuple[str, bool]]:
+    """[(T#, ticked)] for the tasks on `branch`: tasks.md `(branch:)` marks, else the record's Tasks: list."""
+    text = ""
+    if root is not None and (Path(root) / "tasks.md").is_file():
+        try:
+            text = (Path(root) / "tasks.md").read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            text = ""
+    marked = [(tid, box != " ") for box, tid, named in _TASK_BRANCH.findall(text) if named.strip() == branch]
+    if marked:
+        return marked
+    ticked = {tid for box, tid in _TASK_BOX.findall(text) if box != " "}
+    tasks = (info.get("owner") or {}).get("tasks") or []
+    return [(str(tid), str(tid) in ticked) for tid in tasks]
+
+
+def walk_open_tasks(root: Path | None, branch: str, info: dict, built: dict | None = None) -> list[str]:
+    """Tasks on a walk branch that are not ticked and not built yet: work the walk can start (1.222.0)."""
+    built = walk_built(root) if built is None else built
+    return [tid for tid, ticked in _branch_tasks(root, branch, info) if not ticked and tid not in built]
+
+
+def own_walk_merge_waits(root: Path | None, user: str | None = None) -> list[str]:
+    """`Waiting: feature/x is built and waits for PR 87 to merge.` for your own walk (1.222.0).
+
+    A branch with nothing left to build whose pull request is open is a
+    Waiting line, never a `Continue the build walk` entry.
+    """
+    out = []
+    built = walk_built(root)
+    for branch, info in _unfinished_walks(root, user).items():
+        if info["own"] is False or not info.get("pr"):
+            continue
+        tasks = _branch_tasks(root, branch, info)
+        if walk_open_tasks(root, branch, info, built) or not any(not ticked for _tid, ticked in tasks):
+            continue
+        out.append(f"Waiting: {branch} is built and {merge_wait_phrase(info)}.")
     return out
 
 
@@ -7409,6 +7459,13 @@ def _readiness(args: argparse.Namespace) -> None:
     resume_entries = resume_walk_entries(root, command_slug(root) if root is not None and root.is_dir() else slug, user=local_user)
     for line in walk_owner_waits(root, local_user):
         if merge_block and ", built, and wait" in line or merge_block and ", built, and waits" in line:
+            continue
+        if line not in waiting_bits:
+            waiting_bits.append(line)
+    for line in own_walk_merge_waits(root, local_user):
+        # 1.222.0: your own branch stopped before its merge waits, with its number.
+        pr_bit = re.search(r"PR \d+", line)
+        if pr_bit and any(pr_bit.group(0) in str(bit) for bit in waiting_bits):
             continue
         if line not in waiting_bits:
             waiting_bits.append(line)
