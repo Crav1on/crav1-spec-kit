@@ -105,6 +105,8 @@ Ticking a task, the kit's `(PR 71)` or `merged` note on a task line, and a new `
 
 ## 1.222.0 changes
 
+A full rerun needs no plan script: verify puts its results (status and evidence per task) in a small file and `verify_rows.py plan --file docs/specs/orders-api/verify.md --from-state results.json` turns them into the rows `rerun` writes in one write. Every `verify_rows.py` subcommand takes `--get line`.
+
 The reply's Run next is one numbered list in the order to run it, each step with its one-line reason: the work, then a plan note (`$crav1-tighten-plan`), then commit and push. `Catch up first:` marks only a step that blocks the others, and the reply never offers verify again.
 
 human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.221.0/docs/from-verify.md

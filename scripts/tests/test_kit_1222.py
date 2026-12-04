@@ -1150,5 +1150,84 @@ class J1ObservationCardHasNoRecommended(unittest.TestCase):
         self.assertEqual([p for p in lint.card_wording_problems(str(ROOT)) if "saw" in p], [])
 
 
+def verify_args(root: Path, cmd: str, scratch: Path) -> list[str]:
+    """The arguments of one verify_rows.py subcommand on the tick fixture."""
+    vf = str(root / "verify.md")
+    plan = write(scratch / "plan.json", json.dumps([{"task": "T2", "status": "Not implemented",
+                                                      "evidence": "no retry code in src/"}]))
+    state = write(scratch / "state.json", json.dumps({"T1": {"status": "tick pending", "evidence": "tests pass"},
+                                                       "T2": {"status": "not implemented", "evidence": "no code"}}))
+    tips = write(scratch / "tips.json", json.dumps({"T1": "abc1234"}))
+    return {
+        "refs": ["--root", str(root)],
+        "scope": ["--file", vf, "--tips-json", str(tips)],
+        "set": ["--file", vf, "--task", "T2", "--status", "Not implemented", "--evidence", "no code", "--yes"],
+        "plan": ["--file", vf, "--from-state", str(state), "--out", str(scratch / "out.json")],
+        "rerun": ["--file", vf, "--plan", str(plan), "--yes"],
+        "rerun-unchanged": ["--file", vf, "--tips-json", str(tips), "--date", "2026-12-04", "--yes"],
+        "tick": ["--file", vf, "--task", "T1", "--merged", "yes"],
+    }[cmd]
+
+
+class J2GetOnEverySubcommand(unittest.TestCase):
+    def test_each_subcommand_with_get_line_exits_0(self):
+        for cmd in ("refs", "scope", "set", "plan", "rerun", "rerun-unchanged", "tick"):
+            with self.subTest(cmd=cmd):
+                _repo, root = tick_fixture()
+                proc = run(VERIFY_ROWS, cmd, *verify_args(root, cmd, tmpdir()), "--get", "line")
+                self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+                self.assertNotIn("usage:", proc.stderr)
+                self.assertFalse(proc.stdout.lstrip().startswith("{"), proc.stdout)
+                self.assertTrue(proc.stdout.strip(), cmd)
+
+    def test_a_failed_run_still_prints_why(self):
+        _repo, root = tick_fixture()
+        proc = run(VERIFY_ROWS, "set", "--file", str(root / "verify.md"), "--task", "T9",
+                   "--status", "Not implemented", "--evidence", "x", "--get", "line")
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("T9 has no row", json.loads(proc.stdout)["line"])
+
+
+class J3PlanFromState(unittest.TestCase):
+    def test_a_full_rerun_needs_no_plan_script(self):
+        _repo, root = tick_fixture()
+        scratch = tmpdir()
+        state = write(scratch / "state.json", json.dumps({
+            "T1": {"status": "verified", "evidence": "pytest tests/test_retry.py passes", "tip": "def5678"},
+            "T2": ["Not implemented", "no README in the repo"]}))
+        out = js(VERIFY_ROWS, "plan", "--file", str(root / "verify.md"), "--from-state", str(state),
+                 "--out", str(scratch / "plan.json"))
+        self.assertTrue(out["ok"], out)
+        self.assertTrue(out["all_rows"])
+        self.assertEqual(out["line"], "Plan for 2 rows (every row).")
+        self.assertIn("--all-rows --yes", out["rerun"])
+        plan = json.loads((scratch / "plan.json").read_text(encoding="utf-8"))["rows"]
+        self.assertEqual([(r["task"], r["status"]) for r in plan],
+                         [("T1", "Implemented, verified"), ("T2", "Not implemented")])
+        self.assertEqual(plan[0]["tip"], "def5678")
+        done = js(VERIFY_ROWS, "rerun", "--file", str(root / "verify.md"), "--plan", str(scratch / "plan.json"),
+                  "--all-rows", "--yes")
+        self.assertEqual(done["rows"], ["T1", "T2"])
+        text = (root / "verify.md").read_text(encoding="utf-8")
+        self.assertIn("| T1 | Add the retry policy | Implemented, verified | pytest tests/test_retry.py passes |", text)
+
+    def test_rows_without_a_result_or_evidence_are_left_out_and_named(self):
+        _repo, root = tick_fixture()
+        scratch = tmpdir()
+        state = write(scratch / "state.json", json.dumps([{"task": "T1", "status": "looks fine", "evidence": "x"},
+                                                          {"task": "T2", "status": "not implemented"}]))
+        out = js(VERIFY_ROWS, "plan", "--file", str(root / "verify.md"), "--from-state", str(state),
+                 "--out", str(scratch / "plan.json"))
+        self.assertFalse(out["ok"])
+        self.assertEqual(out["unknown"], ["T1 (looks fine)"])
+        self.assertEqual(out["no_evidence"], ["T2"])
+        partial = write(scratch / "partial.json", json.dumps({"T2": {"status": "not implemented", "evidence": "no code"}}))
+        out = js(VERIFY_ROWS, "plan", "--file", str(root / "verify.md"), "--from-state", str(partial),
+                 "--out", str(scratch / "plan.json"))
+        self.assertFalse(out["all_rows"])
+        self.assertNotIn("--all-rows", out["rerun"])
+        self.assertEqual(out["line"], "Plan for 1 row. Left out, no result given: T1.")
+
+
 if __name__ == "__main__":
     unittest.main()

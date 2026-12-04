@@ -8,6 +8,8 @@
 
 Map every v0 acceptance line to tests or UI checks and report pass, fail, or missing.
 
+1.222.0: every `verify_rows.py` subcommand takes `--get <field>`, and every one has a `line`. For a full rerun, `verify_rows.py plan --file <verify.md> --from-state <results.json>` builds the rerun plan from the run's own results (status and evidence per task; short words such as `verified` or `not implemented`), names any row it left out, and prints the `rerun` command, so the run never writes its own plan script.
+
 1.222.0: verify starts with `verify_rows.py refs --root <spec folder>`, which reads only the spec folder and lists the references this spec needs now (`now`, each with why), the test-dependency preflight before the first test command (`before_tests`), the reply and one next file at the end (`at_end`), and the files it never opens on this run (`skip`). `scope` repeats the list as `references`.
 
 1.222.0: `verify_rows.py tick --yes` does the whole tick on one yes: the box in `tasks.md`, the task's row (Implemented, verified), the TL;DR counts, the tick-pending prose and the gap line (written again from the rows by the script) and the `tick` step in the branch's walk record. Its card names every file it writes. The verify reply drops any step that only records a tick already done; when the walk record cannot be found it says so in one line with the one command.

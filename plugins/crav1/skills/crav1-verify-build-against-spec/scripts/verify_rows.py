@@ -5,8 +5,14 @@
     verify_rows.py scope --file verify.md --repo <code repo> [--stamp <hash>]
     verify_rows.py set   --file verify.md --task T6 --status "Implemented, verified"
                          --evidence "..." [--branch <b> --tip <sha>] [--yes] [--get <field>]
+    verify_rows.py plan  --file verify.md --from-state <results.json> [--repo <code repo>] [--out <plan.json>]
     verify_rows.py rerun --file verify.md --plan <rows.json> [--all-rows] [--yes]
     verify_rows.py rerun-unchanged --file verify.md --repo <code repo> [--date <YYYY-MM-DD>] [--yes]
+
+Every subcommand takes `--get <field>` and prints only that field (1.222.0).
+`plan --from-state` builds the rerun plan from the run's own results (status
+and evidence per task, short words such as `verified` or `not implemented`
+accepted), so a full rerun needs no plan script; it prints the `rerun` command.
 
 1.218.0: `rerun` writes every row of a plan in one write (a header row in
 the plan is skipped). `rerun-unchanged` bumps the tip, and the Date line
@@ -427,6 +433,123 @@ def rerun_unchanged(text: str, current: dict, stamp: str | None, date: str,
     return new, {"bumped": bumped, "left": plan["rerun"], "dated": dated, "stamp_moved": plan["stamp_moved"]}
 
 
+# ---------- a rerun plan from the run's own results (1.222.0) ----------
+
+STATUS_WORDS = {
+    "verified": "Implemented, verified",
+    "pass": "Implemented, verified",
+    "passed": "Implemented, verified",
+    "tick pending": "Implemented, verified, tick pending",
+    "verified, tick pending": "Implemented, verified, tick pending",
+    "waiting for tick": "Implemented, verified, tick pending",
+    "failed": "Implemented, verify failed",
+    "fail": "Implemented, verify failed",
+    "verify failed": "Implemented, verify failed",
+    "not implemented": "Not implemented",
+    "missing": "Not implemented",
+    "unverified": "Claimed done, unverified",
+    "claimed": "Claimed done, unverified",
+}
+
+
+def state_status(word: str) -> str | None:
+    """A full status, or a short word for one; None when it is neither."""
+    text = " ".join(str(word or "").split())
+    for full in STATUSES:
+        if text.lower() == full.lower():
+            return task_state_mod().new_status(full)
+    return STATUS_WORDS.get(text.lower())
+
+
+def read_state(data) -> dict:
+    """T# -> {status, evidence, branch, tip} from the run's classification.
+
+    Takes {"T6": {"status": ..., "evidence": ...}}, {"T6": ["status", "evidence"]},
+    {"T6": "status"}, or a list (or {"rows": [...]}) of objects with `task`.
+    """
+    if isinstance(data, dict) and isinstance(data.get("rows"), list):
+        data = data["rows"]
+    items = []
+    if isinstance(data, dict):
+        items = [(k, v) for k, v in data.items()]
+    elif isinstance(data, list):
+        items = [(str(v.get("task") or ""), v) for v in data if isinstance(v, dict)]
+    out = {}
+    for key, value in items:
+        if not PLAN_TASK.match(str(key).strip()):
+            continue
+        task = "T" + str(int(str(key).strip().lstrip("Tt")))
+        if isinstance(value, str):
+            value = {"status": value}
+        elif isinstance(value, (list, tuple)):
+            value = {"status": (list(value) + [""])[0], "evidence": (list(value) + ["", ""])[1]}
+        if isinstance(value, dict):
+            out[task] = value
+    return out
+
+
+def plan_from_state(text: str, state: dict, current: dict) -> dict:
+    """The rerun plan for every overview row the state classifies.
+
+    current: T# -> tip now (None when unknown); the stored tip is the fallback.
+    """
+    rows_now = overview_rows(text)
+    tips = read_tips(text)["rows"]
+    rows, unknown, no_evidence = [], [], []
+    for task in sorted(rows_now, key=lambda t: int(t[1:])):
+        entry = state.get(task)
+        if entry is None:
+            continue
+        status = state_status(entry.get("status"))
+        if not status:
+            unknown.append(f"{task} ({entry.get('status') or 'no status'})")
+            continue
+        evidence = " ".join(str(entry.get("evidence") or "").split())
+        if not evidence:
+            # Evidence is something a stranger could rerun; a row without it is not written.
+            no_evidence.append(task)
+            continue
+        old = tips.get(task) or {}
+        branch = entry.get("branch") or old.get("branch")
+        tip = entry.get("tip") or current.get(task) or old.get("tip")
+        rows.append({"task": task, "status": status, "evidence": evidence, "branch": branch, "tip": tip})
+    missing = [t for t in sorted(rows_now, key=lambda t: int(t[1:])) if t not in state]
+    extra = sorted((t for t in state if t not in rows_now), key=lambda t: int(t[1:]))
+    return {"rows": rows, "missing": missing, "unknown": unknown, "extra": extra, "no_evidence": no_evidence,
+            "all_rows": bool(rows) and len(rows) == len(rows_now)}
+
+
+def plan_command(path: Path, text: str, args) -> dict:
+    """`plan --from-state`: write the plan JSON (a scratch file outside the repos) and name the rerun."""
+    try:
+        state = read_state(json.loads(Path(args.from_state).read_text(encoding="utf-8")))
+    except (OSError, json.JSONDecodeError) as exc:
+        return {"ok": False, "error": "state", "line": f"cannot read the results: {exc}"}
+    if args.tips_json:
+        current = json.loads(Path(args.tips_json).read_text(encoding="utf-8"))
+    elif args.repo:
+        current = {t: git_tip(args.repo, row["branch"]) for t, row in read_tips(text)["rows"].items()}
+    else:
+        current = {}
+    info = plan_from_state(text, state, current)
+    if not info["rows"]:
+        return {"ok": False, "error": "empty", **info,
+                "line": "No row to write: the results name no task in the overview table with a status and evidence."}
+    import tempfile
+    out = Path(args.out) if args.out else Path(tempfile.gettempdir()) / f"verify-plan-{path.parent.name}.json"
+    out.write_text(json.dumps({"rows": info["rows"]}, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    flag = " --all-rows" if info["all_rows"] else ""
+    rerun = f"verify_rows.py rerun --file {path.as_posix()} --plan {out.as_posix()}{flag} --yes"
+    line = f"Plan for {len(info['rows'])} row{'s' if len(info['rows']) != 1 else ''}"
+    line += " (every row)." if info["all_rows"] else "."
+    gaps = [(info["missing"], "no result given"), (info["unknown"], "status not understood"),
+            (info["no_evidence"], "no evidence")]
+    for names, why in gaps:
+        if names:
+            line += f" Left out, {why}: {', '.join(names)}."
+    return {"ok": True, "plan": out.as_posix(), "rerun": rerun, **info, "line": line}
+
+
 def _write_keep_endings(path: Path, new: str) -> None:
     # Keep the file's own line endings (1.176.0): a CRLF checkout stays CRLF.
     ending = "\r\n" if b"\r\n" in path.read_bytes() else "\n"
@@ -463,12 +586,18 @@ def main(argv: list[str] | None = None) -> int:
     st.add_argument("--all-rows", action="store_true",
                     help="the last row of a full verify (every row rerun): moves the whole-file spec stamp (1.182.0)")
     st.add_argument("--yes", action="store_true")
-    st.add_argument("--get", help="print only this field of the result (1.218.0)")
     rr = sub.add_parser("rerun", help="write every row of a rerun plan in one write (1.218.0)")
     rr.add_argument("--file", required=True)
     rr.add_argument("--plan", required=True, help="JSON: a list of {task, status, evidence, branch, tip}, or of cells")
     rr.add_argument("--all-rows", action="store_true", help="the plan is a full verify: moves the spec stamp")
     rr.add_argument("--yes", action="store_true")
+    pl = sub.add_parser("plan", help="build the rerun plan from the run's own results, no plan script (1.222.0)")
+    pl.add_argument("--file", required=True)
+    pl.add_argument("--from-state", required=True,
+                    help='JSON: {"T6": {"status": "verified", "evidence": "..."}} or a list of {task, status, evidence}')
+    pl.add_argument("--out", help="where the plan JSON goes; defaults to the temp folder")
+    pl.add_argument("--repo", help="the code repo, to read each row's branch tip now")
+    pl.add_argument("--tips-json", help="T# -> sha, instead of reading git")
     ru = sub.add_parser("rerun-unchanged", help="bump date and tips only for rows whose inputs did not change (1.218.0)")
     ru.add_argument("--file", required=True)
     ru.add_argument("--repo", default=".")
@@ -481,7 +610,12 @@ def main(argv: list[str] | None = None) -> int:
     tk.add_argument("--task", required=True)
     tk.add_argument("--merged", choices=("yes", "no"), default="no")
     tk.add_argument("--yes", action="store_true")
+    # 1.222.0: every subcommand takes the same --get, not only `set` (1.218.0).
+    for one in sub.choices.values():
+        one.add_argument("--get", help="print only this field of the result, e.g. line")
     args = parser.parse_args(argv)
+    global _GET
+    _GET = args.get
     if args.cmd == "refs":
         root = Path(args.root)
         if not (root / "spec.md").is_file():
@@ -495,6 +629,8 @@ def main(argv: list[str] | None = None) -> int:
     except OSError as exc:
         return _out({"ok": False, "error": "file", "line": str(exc)})
     task = "T" + str(int(re.sub(r"^[Tt]", "", args.task))) if args.cmd == "set" else None
+    if args.cmd == "plan":
+        return _out(plan_command(path, text, args))
     if args.cmd == "rerun":
         try:
             data = json.loads(Path(args.plan).read_text(encoding="utf-8"))
@@ -543,6 +679,8 @@ def main(argv: list[str] | None = None) -> int:
         result = scope(text, current, stamp, moved)
         result["references"] = references_for(path.parent)
         result["ok"] = True
+        # 1.222.0: `line` on every subcommand, so `--get line` reads the same everywhere.
+        result.setdefault("line", result["kept_line"])
         return _out(result)
     # 1.182.0: one wording for verified and waiting for the tick. The old
     # on-branch wording is written as tick pending, and any old row in the
@@ -567,10 +705,6 @@ def main(argv: list[str] | None = None) -> int:
         wrote = True
     payload = {"ok": True, "wrote": wrote, "task": task, "status": status,
                "line": f"Wrote the {task} row." if wrote else "Preview only. Add --yes to write the row."}
-    if args.get:
-        value = get_field(payload, args.get)
-        sys.stdout.write(("" if value is None else value if isinstance(value, str) else json.dumps(value)) + "\n")
-        return 0
     return _out(payload)
 
 
@@ -746,7 +880,18 @@ def tick(verify_path: Path, task: str, merged: bool, yes: bool, when: str | None
             "written": written, "walk_recorded": bool(branch) and walk_note is None, "walk_note": walk_note}
 
 
+_GET: str | None = None
+
+
 def _out(payload: dict) -> int:
+    """One JSON object, or with --get one field of it (every subcommand, 1.222.0).
+
+    A failed run prints its whole object even with --get, so the reason shows.
+    """
+    if _GET and payload.get("ok"):
+        value = get_field(payload, _GET)
+        sys.stdout.write(("" if value is None else value if isinstance(value, str) else json.dumps(value)) + "\n")
+        return 0
     json.dump(payload, sys.stdout, indent=2, ensure_ascii=False)
     sys.stdout.write("\n")
     return 0 if payload.get("ok") else 2
