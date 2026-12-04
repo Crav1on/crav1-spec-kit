@@ -2,6 +2,19 @@
 
 Notable changes to **CRAV1 Spec Kit** (`crav1`). Version matches `plugins/crav1/.cursor-plugin/plugin.json`.
 
+## 1.224.0 (2026-12-04)
+
+Build walk fixes from a real run: recording a task keeps the walk's steps and commits only what it wrote, a run stopped before the merge stays stopped, and the ending's Written and Uncommitted lines say what git says, once and per repo.
+
+- **Recording a task keeps the walk steps.** `$crav1-build-walk` `record` refreshes the `## Run` section in place. Every `- Step:` block after it, and the header, stays; before, the next record dropped every step.
+- **Recording a task commits only what it wrote.** The record commit holds the progress file, this branch's status line in `walk-progress.md`, and this task's verify row. Other uncommitted edits in `walk-progress.md`, `claims.md` or `verify.md`, and anything already staged, stay out of the commit and are not staged.
+- **A stopped run stays stopped.** A late record no longer turns a branch line that says `stopped before merge, PR open` (or a pull request in the record), or `merged`, back into `running, T# done, next T#`. The branch's line goes in the same commit as the progress update, never left uncommitted.
+- **Written and Uncommitted come from git.** The walk ending reads each repo when it runs: the run's commits, pushed or local by comparing HEAD with its upstream, and `git status` for an `Uncommitted:` block. A new `--code-repo` adds the code repo. A `--written` flag counts only for what git cannot see, such as a pull request comment. After a later write, run the ending again; the body never needs a correction line.
+- **The pull request's state is said once.** A walk stopped before the merge says `Merge pull request 87 into develop, after your yes:` and no longer repeats that the pull request is open on the `Built on` line.
+- **One group per repo.** `Written:` and `Uncommitted:` list one short group per repo, the repo named first, for example `- contoso-specs: ... on origin/feature/some-feature (pushed, the team sees it).` Files from two repos are never one list, and a run in one repo still names it first.
+
+Tests: `scripts/tests/test_branch_run_1224.py`.
+
 ## 1.223.0 (2026-12-04)
 
 Loose fixes from a live session and a dry run: the after-PR mark check leaves done tasks alone, the build map follows changed waits, the plan review and batch cards read more plainly, and the ready check says each wait once.
@@ -222,17 +235,5 @@ Kit 2.0 follows the newest published pre-release, and an update plan stays small
 - **Script output.** Next to plan and apply, the update skill repeats the rule: never pipe or redirect the script output (`| python -c`, `| head`, `>`). Read it directly.
 
 Docs and tests: update-kit walkthrough, glossary, data layout, and `scripts/tests/test_kit_1210.py`.
-
-## 1.209.0 (2026-11-27)
-
-Findings keep a topic, a held task quotes the question, and a dry run of a branch behind main does not pretend main-only files were deleted.
-
-- **Finding topics.** On the next walk start, a finding recorded with no topic gets one, derived the same way a new finding does, and that topic is written back. The start says it in one line, `Filled finding topics: Static-IP notes (P9).` A later start says nothing.
-- **The question itself.** A held task quotes the question's own `Q` or `question` line. A statement or a reply on the same item is not the question.
-- **Waits-on lists.** A waits-on list is T numbers only, for example `waits on T3, T5`. The task itself stays `Name (T#)`. A pull-request wait is unchanged.
-- **Who owns the answer.** The ready check uses the question's `Ask` or `owner` line. The runner is the fallback only when none is recorded. With neither, the line still says nobody is named.
-- **Dry run onto main.** The maintainer dry run tries the pull request as if `origin/main` were merged in, in a scratch worktree. A conflict keeps the branch and says `branch is behind main by N commits; these files come only from main: ...`, and those files are never reported as deletes. A `--spec` placeholder, or a name that matches no spec, stops and lists the spec slugs. See CONTRIBUTING.md.
-
-Docs and tests: the tighten-and-plan and tasks-ready walkthroughs, glossary, data layout, and `scripts/tests/test_kit_1209.py`.
 
 The newest 15 releases are above. The full changelog is https://github.com/Crav1on/crav1-spec-kit/blob/main/CHANGELOG.md.
