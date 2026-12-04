@@ -326,5 +326,83 @@ class PullRequestFactOnce(unittest.TestCase):
         self.assertIn("Built on feature/some-feature:\n", text)
 
 
+class WrittenAndUncommittedPerRepo(unittest.TestCase):
+    """Item 5: one short group per repo, the repo named first."""
+
+    def setUp(self):
+        self.base = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.base, True)
+        self.specs = clone(self.base, "contoso-specs")
+        self.root = brt.write_slice(self.specs)
+        progress = br.progress_path(self.root, BRANCH)
+        progress.parent.mkdir(parents=True, exist_ok=True)
+        progress.write_text("# Build progress\n\nWalk: build-walk\nBranch: feat/orders-cicd\nOwner: self\n"
+                            "Cut from: main\n\n## Run\n\nRun: whole branch\nRun yes: person A, 2026-12-04\n"
+                            "Next task: T3\n", encoding="utf-8")
+        brt.git(self.specs, "checkout", "-b", BRANCH)
+        brt.git(self.specs, "add", "-A")
+        brt.git(self.specs, "commit", "-m", "Start")
+        brt.git(self.specs, "push", "-u", "origin", BRANCH)
+        self.start = git(self.specs, "rev-parse", "HEAD").strip()
+        for name in ("spec.md", "plan.md"):
+            path = self.root / name
+            path.write_text(path.read_text(encoding="utf-8") + "\nRetry three times.\n", encoding="utf-8")
+        brt.git(self.specs, "commit", "-am", "Write the retry count in the spec and plan")
+        brt.git(self.specs, "push")
+        self.code = clone(self.base, "contoso-app")
+        (self.code / "README.md").write_text("# App\n", encoding="utf-8")
+        brt.git(self.code, "add", "-A")
+        brt.git(self.code, "commit", "-m", "Start")
+        brt.git(self.code, "push", "-u", "origin", "main")
+        brt.git(self.code, "checkout", "-b", BRANCH)
+        notes = self.code / "docs/notes/2026-12/retry.md"
+        notes.parent.mkdir(parents=True)
+        notes.write_text("# Retry notes\n", encoding="utf-8")
+        brt.git(self.code, "add", "-A")
+        brt.git(self.code, "commit", "-m", "Note the retry choice")
+        self.state = self.base / "state.json"
+        self.state.write_text('{"specs_start": "%s"}' % self.start, encoding="utf-8")
+
+    def ending(self) -> str:
+        code, out = brt.cli("ending", "--root", str(self.root), "--branch", BRANCH,
+                            "--code-repo", str(self.code), "--json", str(self.state))
+        self.assertEqual(code, 0, out)
+        return out["ending"]
+
+    def assert_groups_apart(self, block: str) -> None:
+        for line in block.splitlines()[1:]:
+            self.assertFalse("contoso-app" in line and "contoso-specs" in line, line)
+            self.assertFalse("docs/specs/" in line and "docs/notes/" in line, line)
+
+    def test_golden_written_two_repos(self):
+        text = self.ending()
+        tail = text[text.index("Written:"):]
+        self.assertEqual(tail, (
+            "Written:\n"
+            f"- contoso-specs: `{SPEC_DIR}/plan.md`, `{SPEC_DIR}/spec.md` on origin/{BRANCH} (pushed, the team sees it).\n"
+            f"- contoso-app: `docs/notes/2026-12/retry.md` in a local commit on {BRANCH} (not pushed, only you).\n"
+            f"Not pushed: the commit on {BRANCH} in contoso-app exists only on this machine until you run `git push`."))
+        self.assert_groups_apart(tail.split("\nNot pushed:")[0])
+
+    def test_golden_uncommitted_two_repos(self):
+        (self.root / "verify.md").write_text("# Verify\n", encoding="utf-8")
+        (self.code / "docs/notes/2026-12/todo.md").write_text("# To do\n", encoding="utf-8")
+        text = self.ending()
+        block = text[text.index("Uncommitted:"):]
+        self.assertEqual(block, (
+            "Uncommitted:\n"
+            f"- contoso-specs: `{SPEC_DIR}/verify.md` (not committed, only you).\n"
+            "- contoso-app: `docs/notes/2026-12/todo.md` (not committed, only you)."))
+        self.assert_groups_apart(block)
+        self.assertEqual(br.ending_mod_run().check_ending(text), [])
+
+    def test_one_repo_is_still_named_first(self):
+        code, out = brt.cli("ending", "--root", str(self.root), "--branch", BRANCH, "--json", str(self.state))
+        tail = out["ending"][out["ending"].index("Written:"):]
+        self.assertTrue(tail.startswith("Written:\n- contoso-specs: "), tail)
+        self.assertNotIn("(specs repo", tail)
+        self.assertNotIn("Not pushed:", tail)
+
+
 if __name__ == "__main__":
     unittest.main()

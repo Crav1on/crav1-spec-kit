@@ -44,6 +44,19 @@ A run that wrote nothing says `Written: nothing; shown here only.` Build the lin
 
 Each `--entry` is `<kind>:<target>`; the kinds are `chat`, `file`, `code-file`, `commit`, `push`, `pr`, `comment`, `description`, `thread`, `work-item`, `git-config`. `line --kind <kind> --target <target>` prints one phrase from the table.
 
+**Per repo.** The build walk's ending (`branch_run.py ending`) reads `Written:` and `Uncommitted:` from git when it runs and groups them per repo, one short group each, the repo named first, even when the run wrote in one repo only:
+
+```text
+Written:
+- contoso-specs: `docs/specs/orders-api/plan.md`, `docs/specs/orders-api/spec.md` on origin/feature/some-feature (pushed, the team sees it).
+- contoso-app: `docs/notes/2026-12/retry.md` in a local commit on feature/some-feature (not pushed, only you).
+
+Uncommitted:
+- contoso-specs: `docs/specs/orders-api/verify.md` (not committed, only you).
+```
+
+Places git cannot see (`--written comment:71`) follow as one `- Elsewhere:` group.
+
 `scripts/kit-lint.py` fails a `Card:` block whose question or first option label writes or posts and whose first option does not name where it lands, and a confirm card with one option.
 
 human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.223.0/docs/reference/write-destinations.md

@@ -402,11 +402,13 @@ def uncommitted_by_repo(facts: list[dict]) -> str:
 
 def push_reminder_by_repo(facts: list[dict]) -> str:
     """One `Not pushed:` line when a repo has commits only on this machine (1.224.0), else ""."""
-    local = [f for f in facts or [] if f and f.get("local")]
+    facts = [f for f in facts or [] if f]
+    local = [f for f in facts if f.get("local")]
     if not local:
         return ""
     if len(local) == 1:
-        return f"Not pushed: the commit on {local[0]['branch']} exists only on this machine until you run `git push`."
+        where = f" in {local[0]['repo']}" if len(facts) > 1 else ""
+        return f"Not pushed: the commit on {local[0]['branch']}{where} exists only on this machine until you run `git push`."
     names = " and ".join(f["repo"] for f in local)
     return f"Not pushed: the commits in {names} exist only on this machine until you run `git push` in each."
 
