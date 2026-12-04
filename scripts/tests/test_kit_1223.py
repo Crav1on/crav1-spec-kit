@@ -215,5 +215,30 @@ class AfterPrMarkRebuildsTheMap(unittest.TestCase):
         self.assertEqual((self.root / "build-map.md").read_text(encoding="utf-8"), before)
 
 
+class PlanReviewerHasNoNextLine(unittest.TestCase):
+    """Item 4: the plan reviewer's reply ends with its issues list, not its own next step."""
+
+    COPIES = [
+        ".cursor/agents/crav1-plan-reviewer-agent.md",
+        ".claude/agents/crav1-plan-reviewer-agent.md",
+        "plugins/crav1/agents/crav1-plan-reviewer-agent.md",
+        "vendors/codex/.agents/skills/crav1-docs/agents/crav1-plan-reviewer-agent.md",
+        "vendors/copilot/.github/skills/crav1-docs/agents/crav1-plan-reviewer-agent.md",
+    ]
+
+    def test_every_copy_drops_the_closing_next_step(self):
+        for rel in self.COPIES:
+            text = (ROOT / rel).read_text(encoding="utf-8")
+            with self.subTest(rel):
+                self.assertNotIn("End with: run `/crav1-tighten-plan`", text)
+                self.assertIn("no `Next:` line, no Run next and no closing next-step sentence", text)
+                self.assertFalse([line for line in text.splitlines() if line.lstrip().startswith("Next:")])
+
+    def test_the_issues_list_is_still_required(self):
+        text = (ROOT / self.COPIES[0]).read_text(encoding="utf-8")
+        self.assertIn("**Issues for `/crav1-tighten-plan`** — required.", text)
+        self.assertIn("Tag **plan**", text)
+
+
 if __name__ == "__main__":
     unittest.main()

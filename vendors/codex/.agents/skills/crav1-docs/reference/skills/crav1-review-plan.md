@@ -12,6 +12,8 @@ limits: the parent delegates the critique and does not review in its own voice. 
 flow:
 - when the slice has `ui/`, the parent runs skill `crav1-design-ui` `scripts/ui_screens.py trace` and passes its lines and the UI file paths.
 - A plan that ignores the approved UI files is a plan finding: a check of a signed-off screen with no task, a task for a screen with no yes, a UI check with no `ui` or `browser` kind, or the mock used as a plan input.
+- the `crav1-plan-reviewer-agent` reply ends with its issues list: no `Next:` line and no next-step sentence.
+- The plan or spec tag on each `P#` says where it goes, and the parent prints the one Run next.
 - `P# open` is the `open` value from `plan_check.py open-count --review <file> --vendor codex`.
 - The parent uses that number and does not count the `P#` lines.
 - the review ends with Run next, `Walk the plan findings, which aren't walked yet:` above `$crav1-tighten-plan <slug>`, no `Next:` line.
