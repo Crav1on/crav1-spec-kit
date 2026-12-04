@@ -253,7 +253,7 @@ class MergeSkillText(unittest.TestCase):
         self.assertNotIn("git rebase", after)
 
     def test_walk_card_says_delete(self):
-        common = read("crav1-build-walk/references/common.md")
+        common = read("crav1-build-walk/references/yes-cards.md")  # 1.222.0: moved from common.md
         self.assertIn("merge PR 71 now with a merge commit and delete its branch", common)
         self.assertIn("is still open and uses it as its base", common)
         self.assertIn("deletes the work branch, except a branch another open pull request uses as its base",

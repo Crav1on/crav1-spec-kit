@@ -227,7 +227,8 @@ class BuildQueue(unittest.TestCase):
             wf.mkdir(parents=True)
             (wf / "deploy.yml").write_text("on:\n  push:\n    branches: [develop]\njobs: {}\n", encoding="utf-8")
             self.assertIn("deploy.yml", mod.check(repo, "develop")["line"])
-        self.assertIn("never that a deploy starts", read(SK / "crav1-build-walk/references/common.md"))
+        # 1.222.0: the merge card moved from common.md to yes-cards.md.
+        self.assertIn("never that a deploy starts", read(SK / "crav1-build-walk/references/yes-cards.md"))
 
     def test_c_unlisted_branch_drift(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -4,6 +4,8 @@
 
 the ending comes from `build_walk.py next --json <file>`, and the branch offer is `build_map.py docs/specs/<slug> --recommend T#`.
 
+the walk's first action is `build_walk.py route --root <spec folder>` with the branch or task you named. It reads only the spec folder and lists the few rule files this run needs now (for a whole-branch run, the short shared rules and the branch-run start, about 6 KB instead of about 28 KB), with the one line from each that decides the first step, and the rest under `later` with when each one is read.
+
 ## First prompt
 
 ```text

@@ -1186,7 +1186,9 @@ class BaseBeforePullRequest(unittest.TestCase):
 
     def test_rules_say_merge_before_opening(self):
         steps = (SK / "crav1-build-walk/references/steps.md").read_text(encoding="utf-8")
-        branch_run = (SK / "crav1-build-walk/references/branch-run.md").read_text(encoding="utf-8")
+        # 1.222.0: the branch run is split by step into branch-run*.md.
+        branch_run = "\n".join(p.read_text(encoding="utf-8")
+                               for p in sorted((SK / "crav1-build-walk/references").glob("branch-run*.md")))
         self.assertIn("merges the base in first (1.221.0)", steps)
         self.assertIn("before the pull request opens", branch_run)
         for text in (steps, branch_run):

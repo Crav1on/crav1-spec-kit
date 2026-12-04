@@ -2,6 +2,8 @@
 
 Read this when `$crav1-build-walk` starts on a branch, when a claim is already in `docs/specs/<slug>/claims.md`, or when the user says `release-claim`.
 
+First step: a claim by someone else on this branch's tasks stops the start; say who and since when.
+
 The file is `claims.md` in the spec folder. It is not a section of `build-map.md`, which the ready check rewrites. It is not `walk-progress.md` or `build-progress/`, which record position, not a shared lock. A claim can be committed and pushed on its own after yes.
 
 ## Start

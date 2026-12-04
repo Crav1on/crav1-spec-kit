@@ -7124,7 +7124,34 @@ def _emit_readiness(args: argparse.Namespace, out: dict) -> None:
         _utf8_stdout()
         print(out.get("reply") or out.get("ending") or "")
         return
-    emit(out if getattr(args, "full", False) else brief_payload(out))
+    emit(out if getattr(args, "full", False) else cap_brief(brief_payload(out)))
+
+
+BRIEF_CAP = 6000  # bytes of JSON meant for the model (1.222.0)
+
+
+def cap_brief(brief: dict, limit: int = BRIEF_CAP) -> dict:
+    """Keep the brief ready-check JSON under `limit`; `more` says what was cut and how to see it (1.222.0).
+
+    `reply` and `ending` are never cut: they are printed as is.
+    """
+    if len(json.dumps(brief, ensure_ascii=False)) <= limit:
+        return brief
+    out = dict(brief)
+    cut = []
+    for key, value in list(out.items()):
+        if key in ("reply", "ending"):
+            continue
+        if isinstance(value, list) and len(value) > 10:
+            out[key] = value[:10]
+            cut.append(key)
+        elif isinstance(value, str) and len(value) > 1500:
+            out[key] = value[:1500].rsplit(" ", 1)[0] + "…"
+            cut.append(key)
+    if cut:
+        out["more"] = (f"Cut: {', '.join(cut)}. See one field in full with --get <field>, "
+                       "or everything with --full (only on an explicit ask).")
+    return out
 
 
 def reply_for(root: Path | None, out: dict) -> str:

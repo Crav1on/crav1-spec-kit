@@ -4,6 +4,8 @@ Kit not in this project yet? [Install first](install.md) (Cursor and Claude Code
 
 Use this when a slice is ready, or ready with some tasks held, and you want one path from the tasks on a work branch through the pull request and the merge. Since 1.144.0 the ending comes from `build_walk.py next --json <file>`, and the branch offer is `build_map.py docs/specs/<slug> --recommend T#`. The interpreter is [Running a kit script](reference/running-scripts.md). The walk opens the skills that already build, verify, commit, open, and merge. It does not replace them. The ending is the Run next block first, then what was built, what is left, and Waiting. It has no Next line (1.157.0).
 
+Since 1.222.0 the walk's first action is `build_walk.py route --root <spec folder>` with the branch or task you named. It reads only the spec folder and lists the few rule files this run needs now (for a whole-branch run, the short shared rules and the branch-run start, about 6 KB instead of about 28 KB), with the one line from each that decides the first step, and the rest under `later` with when each one is read.
+
 ## First prompt
 
 ```text

@@ -1167,6 +1167,78 @@ def guided_step_problems(kit):
     return out
 
 
+REF_MAX = 6 * 1024
+READ_FIRST_MAX = 15 * 1024
+LOAD_BASELINE = os.path.join("scripts", "load-size-baseline.tsv")
+_READ_FIRST = re.compile(r"(?i)\bread\b.*?(?:\bfirst\b|\bevery run\b|\bup front\b|\bat the start\b|\bbefore anything\b"
+                         r"|\bonce\b\s*(?:[.,;:)]|$|\bfrom\b|\bbefore\b|\bat\b))")
+_READ_COND = re.compile(r"(?i)\bonly\b|\bwhen\b|\bif\b|\bunless\b|\bwhere\b|\bon `|\bnever\b|\bdo not\b")
+_REF_PATH = re.compile(r"((?:references|branches)/[\w./-]+\.md)")
+
+
+def read_first_files(skill_dir):
+    """1.222.0: the files a SKILL.md says to read at every start (no condition), SKILL.md first."""
+    path = os.path.join(skill_dir, "SKILL.md")
+    with open(path, encoding="utf-8") as handle:
+        text = handle.read()
+    files = ["SKILL.md"]
+    for para in text.split("\n"):
+        for sentence in re.split(r"(?<=[.!?])\s+", para):
+            if _READ_FIRST.search(sentence) and not _READ_COND.search(sentence):
+                for rel in _REF_PATH.findall(sentence):
+                    if os.path.isfile(os.path.join(skill_dir, rel)) and rel not in files:
+                        files.append(rel)
+    return files
+
+
+def load_baseline(kit):
+    """path -> bytes allowed, for files that were already over a limit when 1.222.0 added it."""
+    out = {}
+    path = os.path.join(kit, LOAD_BASELINE)
+    if os.path.isfile(path):
+        with open(path, encoding="utf-8") as handle:
+            for line in handle:
+                parts = line.rstrip("\n").split("\t")
+                if len(parts) == 2 and parts[1].isdigit() and not line.startswith("#"):
+                    out[parts[0]] = int(parts[1])
+    return out
+
+
+def load_size_problems(kit, baseline=None):
+    """1.222.0: a reference file over 6 KB, or a skill whose read-first list is over 15 KB.
+
+    A file already over the limit in 1.222.0 is in scripts/load-size-baseline.tsv
+    and is flagged only when it grows; split it by step to take it off the list.
+    """
+    baseline = load_baseline(kit) if baseline is None else baseline
+    out = []
+    root = os.path.join(kit, ".cursor", "skills", "crav1")
+    for skill in sorted(os.listdir(root)):
+        folder = os.path.join(root, skill)
+        if skill == "crav1-docs" or not os.path.isfile(os.path.join(folder, "SKILL.md")):
+            continue
+        refs = glob.glob(os.path.join(folder, "references", "**", "*.md"), recursive=True)
+        refs += glob.glob(os.path.join(folder, "branches", "**", "*.md"), recursive=True)
+        for path in sorted(refs):
+            rel = os.path.relpath(path, root).replace(os.sep, "/")
+            size = os.path.getsize(path)
+            if size <= REF_MAX:
+                continue
+            allowed = baseline.get(rel)
+            if allowed is None:
+                out.append(f"{rel}: {size} bytes, over the 6 KB reference limit; move the rest into the step "
+                           "file that uses it (1.222.0)")
+            elif size > allowed:
+                out.append(f"{rel}: {size} bytes, grew past its baseline of {allowed}; split it by step (1.222.0)")
+        files = read_first_files(folder)
+        total = sum(os.path.getsize(os.path.join(folder, f)) for f in files)
+        key = f"{skill}/read-first"
+        if total > READ_FIRST_MAX and total > baseline.get(key, 0):
+            out.append(f"{skill}: the read-first list ({', '.join(files)}) is {total} bytes, over 15 KB; "
+                       "load the rest only on the branch that needs it (1.222.0)")
+    return out
+
+
 def main(argv):
     kit = os.path.abspath(argv[1] if len(argv) > 1 else os.environ.get("KIT_DIR", "."))
     errs = []
@@ -1230,6 +1302,7 @@ def main(argv):
     errs.extend(pr_regex_problems(kit))
     errs.extend(ending_rule_problems(kit))
     errs.extend(guided_step_problems(kit))
+    errs.extend(load_size_problems(kit))
     for e in errs: print("FAIL  " + e)
     print(f"kit lint: {len(skills)} skills, {len(errs)} problem(s)")
     return 1 if errs else 0

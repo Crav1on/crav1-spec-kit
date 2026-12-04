@@ -2,6 +2,8 @@
 
 Read this only when `manual_step.py checklist --root <spec folder> --task T#` answers `ready: false`. Pick the interpreter as `crav1-docs/reference/running-scripts.md` says. The script is `scripts/manual_step.py` in this skill.
 
+First step: `manual_step.py draft --root <spec folder> --task T# --steps <steps.json>` until `missing` is empty.
+
 The task carries its own step block in `tasks.md`: `- Step <kind>:` lines under the task, in the order setup, pre-check, action, wait, verify, resume, each with `Why:`, `Where:`, `Run:`, `Check:`, `Expected:`, `Otherwise:`, `Mistake:` and `Docs:` lines as they apply. The format is the `manual-step` mark in `crav1-docs/concepts/data-layout.md`.
 
 Write it yourself, before anything is shown: fill each step from the spec, plan and task text (where to connect, the exact commands or queries for pre-check, action and verify, what to wait for, how to verify, the exact resume command), run `manual_step.py draft --root <spec folder> --task T# --steps <steps.json>` to see what is still missing, and write it with `--yes` after this card:

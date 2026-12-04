@@ -8,6 +8,8 @@
 
 Map every v0 acceptance line to tests or UI checks and report pass, fail, or missing.
 
+1.222.0: verify starts with `verify_rows.py refs --root <spec folder>`, which reads only the spec folder and lists the references this spec needs now (`now`, each with why), the test-dependency preflight before the first test command (`before_tests`), the reply and one next file at the end (`at_end`), and the files it never opens on this run (`skip`). `scope` repeats the list as `references`.
+
 1.222.0: `verify_rows.py tick --yes` does the whole tick on one yes: the box in `tasks.md`, the task's row (Implemented, verified), the TL;DR counts, the tick-pending prose and the gap line (written again from the rows by the script) and the `tick` step in the branch's walk record. Its card names every file it writes. The verify reply drops any step that only records a tick already done; when the walk record cannot be found it says so in one line with the one command.
 
 1.221.0: the spec stamp that decides a scoped verify ignores ticks, the kit's progress notes on a task line and the spec's `Synced at:` line, so those alone never rerun every row. When the stamp did move, `verify_rows.py scope` names the line that moved it (`moved_by`, read from git since the commit that wrote the stamp) and its card offers the full rerun or a scoped rerun of only the rows whose code moved.

@@ -27,6 +27,8 @@ A verify rerun checks again only the tasks whose branch or tip moved since the l
 
 On a base branch (`main`, `develop`, the `Merges into` branch, `release/*`) `$crav1-fix-build-gaps` edits no code: it first offers **Create fix/<slug> from <into> (Recommended)**, an existing branch, or stop. A typed branch name is that card's free-text answer, hint `Type a branch name`. A headless run stops unless it has `new-branch`.
 
+verify starts with `verify_rows.py refs --root <spec folder>`, which reads only the spec folder and lists the reference files this spec needs (for example the work-branch rules only when tasks name a work branch, the UI checks only for a `verify: ui` task) and the ones it skips, so the run does not load rules it will not use. With a previous `verify.md`, `scope` repeats the same list.
+
 When `$crav1-build-walk` opened `$crav1-verify-build-against-spec`, the case line is not the Next line.
 
 ## Local test dependencies

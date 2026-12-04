@@ -334,7 +334,9 @@ class SmallDocs(unittest.TestCase):
         self.assertIn("`Verify this turn's tasks:` above `/crav1-verify-build-against-spec`", text)
 
     def test_branch_run_commit_needs_no_extra_reads(self):
-        text = (SK / "crav1-build-walk/references/branch-run.md").read_text(encoding="utf-8")
+        # 1.222.0: the branch run is split by step into branch-run*.md.
+        text = "\n".join(p.read_text(encoding="utf-8")
+                         for p in sorted((SK / "crav1-build-walk/references").glob("branch-run*.md")))
         self.assertIn("Do not open finalize-commit for that commit", text)
         self.assertIn("ending --root <spec-folder> --branch <branch>", text)
         self.assertIn("--code-repo <code repo>", text)

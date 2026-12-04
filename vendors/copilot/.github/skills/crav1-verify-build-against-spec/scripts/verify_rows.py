@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Scoped verify and row updates for verify.md (1.172.0).
 
+    verify_rows.py refs  --root <spec folder> [--invocation "<words>"]
     verify_rows.py scope --file verify.md --repo <code repo> [--stamp <hash>]
     verify_rows.py set   --file verify.md --task T6 --status "Implemented, verified"
                          --evidence "..." [--branch <b> --tip <sha>] [--yes] [--get <field>]
@@ -302,6 +303,51 @@ def scope(text: str, current: dict, stamp: str | None = None, moved: list[dict] 
     return out
 
 
+# ---------- which references this verify needs (1.222.0) ----------
+
+LIVE_WORDS = re.compile(r"(?i)\(Runs live\)|\blocalhost\b|https?://|\baspire\b|\bcompose\b|\bpublished url\b|\bbrowser\b")
+BASE_BRANCHES = {"main", "master", "develop", "dev", "trunk"}
+
+
+def _text(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8")
+    except OSError:
+        return ""
+
+
+def references_for(root: Path, invocation: str = "") -> dict:
+    """The reference files this spec's verify needs now, and the ones it can skip.
+
+    Read-only, from the spec folder: `now` is read before checking, `at_end`
+    once verify.md is written, and `skip` is never opened on this run.
+    """
+    spec, plan, tasks = _text(root / "spec.md"), _text(root / "plan.md"), _text(root / "tasks.md")
+    verify = _text(root / "verify.md")
+    branches = {b for b in re.findall(r"\(branch:\s*([^)\s]+)\)", tasks) if b not in BASE_BRANCHES}
+    branches |= {b for b in re.findall(r"(?m)^\s*-?\s*Branch:\s*`?([^`\s,]+)", spec) if b not in BASE_BRANCHES}
+    checks = [
+        ("scoped-verify.md", bool(verify.strip()), "a previous verify.md exists"),
+        ("tick-pending.md", bool(re.search(r"(?i)tick pending|verified on branch", verify))
+         or bool(re.search(r"(?m)^\s*- \[ \].*\(PR \d+\).*\bmerged\b", tasks)), "a row is tick pending"),
+        ("host-setup-task.md", "(host setup)" in tasks, "a task is marked (host setup)"),
+        ("work-branches.md", bool(branches), "the spec has work branches"),
+        ("sub-branches.md", "(into " in spec or "(into " in tasks, "a branch entry has (into <spec branch>)"),
+        ("promotion.md", (root.parent.parent / "environments" / "promotion.md").is_file()
+         or "pipeline-runs" in invocation, "promotion.md exists or pipeline-runs was asked"),
+        ("live-host.md", bool(LIVE_WORDS.search(spec + "\n" + tasks)), "a check runs against a live host"),
+        ("ui-checks.md", bool(re.search(r"(?i)verify:\s*ui", tasks)), "a task has verify: ui"),
+    ]
+    now = [{"file": f"references/{name}", "why": why} for name, need, why in checks if need]
+    skip = [f"references/{name}" for name, need, _why in checks if not need]
+    before_tests = "references/test-dependencies.md"
+    at_end = ["references/reply.md", "references/next-<case>.md (only the one case the result names)"]
+    line = (f"Read now: {', '.join(item['file'] for item in now) or 'no reference'}. "
+            f"Before the first test command: test-dependencies.md. Skip on this run: {len(skip)} files. "
+            "Once verify.md is written: reply.md and one next file.")
+    return {"now": now, "before_tests": before_tests, "skip": skip, "at_end": at_end, "line": line}
+
+
 PLAN_TASK = re.compile(r"^[Tt]?\d+$")
 
 
@@ -399,6 +445,9 @@ def main(argv: list[str] | None = None) -> int:
     _utf8_stdout()
     parser = argparse.ArgumentParser(description="Scoped verify rows")
     sub = parser.add_subparsers(dest="cmd", required=True)
+    rf = sub.add_parser("refs", help="the reference files this spec's verify needs, and the ones to skip (1.222.0)")
+    rf.add_argument("--root", required=True, help="the spec folder, docs/specs/<slug>")
+    rf.add_argument("--invocation", help="the words after the command, for pipeline-runs")
     sc = sub.add_parser("scope")
     sc.add_argument("--file", required=True)
     sc.add_argument("--repo", default=".")
@@ -433,6 +482,11 @@ def main(argv: list[str] | None = None) -> int:
     tk.add_argument("--merged", choices=("yes", "no"), default="no")
     tk.add_argument("--yes", action="store_true")
     args = parser.parse_args(argv)
+    if args.cmd == "refs":
+        root = Path(args.root)
+        if not (root / "spec.md").is_file():
+            return _out({"ok": False, "error": "root", "line": f"No spec.md in {root.as_posix()}."})
+        return _out({"ok": True, **references_for(root, args.invocation or "")})
     if args.cmd == "tick":
         return _out(tick(Path(args.file), args.task, args.merged == "yes", args.yes))
     path = Path(args.file)
@@ -487,6 +541,7 @@ def main(argv: list[str] | None = None) -> int:
         stored = read_tips(text).get("stamp")
         moved = moved_lines(path.parent, stored) if stored and stored != stamp else None
         result = scope(text, current, stamp, moved)
+        result["references"] = references_for(path.parent)
         result["ok"] = True
         return _out(result)
     # 1.182.0: one wording for verified and waiting for the tick. The old

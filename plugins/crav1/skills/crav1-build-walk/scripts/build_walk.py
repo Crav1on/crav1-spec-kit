@@ -13,6 +13,7 @@ do not count, and a checkbox, a (PR n) or (done) note, and a (live yes) note
 do not count. The line is `Content stamp: normalized`.
 
 Usage (JSON on stdout):
+  build_walk.py route --root <spec-folder> [--branch <name> | --task <T#>] [--user <name>]
   build_walk.py next --json <file>
   build_walk.py grouping --json <file>
   build_walk.py owner --user <name> [--pr-author <name>] [--commit-author <name>]...
@@ -96,6 +97,8 @@ SUPPRESSED = {
 
 # `next --get <field>` (1.218.0): print one field, so nobody pipes the JSON into head or grep.
 _GET: list = [None]
+# 1.222.0: `next` and `route` print a capped object unless --full (see cap_payload).
+_CAP: list = [False]
 
 
 def get_field(payload, path: str):
@@ -120,6 +123,8 @@ def _emit(payload: dict, status: int = 0) -> int:
             json.dump(value, sys.stdout, indent=2)
             sys.stdout.write("\n")
         return status
+    if _CAP[0] and isinstance(payload, dict):
+        payload = cap_payload(payload)
     json.dump(payload, sys.stdout, indent=2)
     sys.stdout.write("\n")
     return status
@@ -2646,6 +2651,180 @@ def _bind_vendor(argv):
     return mod.install_from_argv(argv)
 
 
+# ---------- route (1.222.0): which reference files this run needs ----------
+
+REFERENCES = Path(__file__).resolve().parent.parent / "references"
+FIRST_STEP = re.compile(r"^First step:\s*(.+)$", re.M)
+ROUTE_MANUAL = re.compile(r"\((?:[^)]*\b(?:manual|secret)\b[^)]*|host setup)\)", re.I)
+ROUTE_TASK = re.compile(r"^\s*- \[( |x|X)\][ \t]+T(\d+)\b(.*)$")
+ROUTE_BRANCH = re.compile(r"\(branch:\s*([^)\s]+)\s*\)", re.I)
+ROUTE_CLAIM = re.compile(r"^In progress:\s*([^,]+),(.*),\s*([^,]+?),\s*since\b", re.M)
+ROUTE_FIELD_MAX = 240
+
+
+def first_step_of(name: str) -> str:
+    """The one line of a reference that decides its first step."""
+    try:
+        text = (REFERENCES / name).read_text(encoding="utf-8")
+    except OSError:
+        return ""
+    match = FIRST_STEP.search(text)
+    return match.group(1).strip() if match else ""
+
+
+def _ref_bytes(name: str) -> int:
+    try:
+        return (REFERENCES / name).stat().st_size
+    except OSError:
+        return 0
+
+
+def _route_tasks(root: Path) -> list[dict]:
+    out = []
+    try:
+        text = (root / "tasks.md").read_text(encoding="utf-8")
+    except OSError:
+        return out
+    for line in text.splitlines():
+        match = ROUTE_TASK.match(line)
+        if match:
+            branch = ROUTE_BRANCH.search(line)
+            out.append({"id": f"T{int(match.group(2))}", "done": match.group(1) != " ", "line": line,
+                        "branch": branch.group(1) if branch else None})
+    return out
+
+
+def route_for(root: Path, branch: str | None = None, task: str | None = None, user: str | None = None) -> dict:
+    """Which reference files this run reads now, which later and when, with each file's first step.
+
+    Read-only: the files under the spec folder decide; no host is asked and nothing is written.
+    """
+    tasks = _route_tasks(root)
+    task_id = _task_token(task) if task else None
+    row = next((t for t in tasks if t["id"] == task_id), None) if task_id else None
+    walk_branch = branch or (row or {}).get("branch")
+    now: list[tuple[str, str]] = [("common.md", "the ending rule, Written and own files; every run")]
+    later: list[tuple[str, str]] = []
+    if branch and not task_id:
+        kind = "branch-run"
+        now.append(("branch-run.md", f"the invocation names the branch {branch}"))
+        later += [("branch-run-tasks.md", "after the start yes, before the first task"),
+                  ("branch-run-merge.md", "when every task is built, or the run stops")]
+        open_rows = [t for t in tasks if t["branch"] == branch and not t["done"]]
+    elif task_id:
+        kind = "task"
+        now.append(("start-task.md", f"the invocation names {task_id}"))
+        later += [("steps.md", "when next names the step to run"),
+                  ("yes-cards.md", "before the first card that writes"),
+                  ("state.md", "when a step is recorded")]
+        open_rows = [row] if row and not row["done"] else []
+    else:
+        kind = "grouping"
+        now.append(("grouping.md", "no branch or task is named"))
+        open_rows = []
+    progress_text = ""
+    if walk_branch:
+        try:
+            progress_text = progress_path(root, walk_branch).read_text(encoding="utf-8")
+        except (OSError, ValueError):
+            progress_text = ""
+    if progress_text and kind == "task":
+        now.append(("progress.md", f"build-progress for {walk_branch} exists: resume reports its step"))
+    info = read_progress(progress_text) if progress_text else {}
+    me = user or git_user(root)
+    other = None
+    if info.get("owner") == "other":
+        other = info.get("author") or "another person"
+    else:
+        try:
+            claims = (root / "claims.md").read_text(encoding="utf-8")
+        except OSError:
+            claims = ""
+        for match in ROUTE_CLAIM.finditer(claims):
+            if walk_branch and match.group(1).strip() == walk_branch and me and not same_person(match.group(3), me):
+                other = match.group(3).strip()
+    if other:
+        now.append(("other-owner.md", f"{walk_branch} is {other}'s: confirm before any switch"))
+    else:
+        later.append(("other-owner.md", "when the pull request or a commit author is someone else"))
+    parked = "\n## Manual" in progress_text and re.search(r"^- Parked: ", progress_text, re.M)
+    first_open = open_rows[0] if open_rows else None
+    if parked or (first_open and ROUTE_MANUAL.search(first_open["line"])):
+        why = "a parked manual task asks Done? first" if parked else f"{first_open['id']} is a manual step"
+        now.append(("manual-step.md", why))
+    elif any(ROUTE_MANUAL.search(t["line"]) for t in open_rows):
+        later.append(("manual-step.md", "when the walk reaches a manual task"))
+    if first_open and RUNS_LIVE.search(first_open["line"]):
+        now.append(("live.md", f"{first_open['id']} runs live"))
+    elif any(RUNS_LIVE.search(t["line"]) for t in open_rows):
+        later.append(("live.md", "when the walk reaches a (Runs live) task"))
+    later += [("sync.md", "when the fetch is not in step, a walk pull request merged, or the walk ends"),
+              ("claims.md", "on release-claim, or a claim question"),
+              ("merge-base.md", "at the merge-base step"),
+              ("stack.md", "when a task needs code only on an unmerged branch"),
+              ("ending.md", "only when an ending needs explaining")]
+    seen = {name for name, _ in now}
+    later = [(n, w) for n, w in later if n not in seen]
+    read_now = [{"file": f"references/{name}", "bytes": _ref_bytes(name), "why": why,
+                 "first_step": cut_field(first_step_of(name))} for name, why in now]
+    total = sum(item["bytes"] for item in read_now)
+    fetch = first_step_of("sync.md").replace("docs/specs/<slug>", root.as_posix())
+    return {
+        "ok": True, "route": kind, "branch": walk_branch, "task": task_id,
+        "first": cut_field(fetch),
+        "read_now": read_now, "read_now_bytes": total,
+        "later": [{"file": f"references/{name}", "when": when} for name, when in later],
+        "line": (f"Read only these {len(read_now)} files now ({round(total / 1024, 1)} KB): "
+                 + ", ".join(item["file"] for item in read_now)
+                 + ". Every other reference waits for its point in `later`."),
+    }
+
+
+def cut_field(text: str, limit: int = ROUTE_FIELD_MAX) -> str:
+    one = " ".join(str(text or "").split())
+    return one if len(one) <= limit else one[:limit].rsplit(" ", 1)[0] + "…"
+
+
+def cmd_route(args: argparse.Namespace) -> int:
+    root = Path(args.root)
+    if not (root / "tasks.md").is_file():
+        return _emit({"ok": False, "code": "root", "line": f"No tasks.md in {root.as_posix()}."}, 2)
+    try:
+        return _emit(route_for(root, args.branch, args.task, args.user))
+    except ValueError as exc:
+        return _emit({"ok": False, "code": "input", "line": str(exc)}, 2)
+
+
+# Output meant for the model is capped (1.222.0). These fields are printed as is, never cut.
+UNCUT = {"ending", "lead", "line", "text", "reply", "card", "command", "start", "commit_own", "written"}
+CAP_STRING = 1200
+CAP_LIST = 25
+
+
+def cap_payload(payload: dict) -> dict:
+    """Cut long strings and lists below the top level of a payload; `more` names what was cut."""
+    cut: list[str] = []
+
+    def walk(value, path):
+        if isinstance(value, str) and len(value) > CAP_STRING:
+            cut.append(path)
+            return value[:CAP_STRING].rsplit(" ", 1)[0] + "…"
+        if isinstance(value, list):
+            items = value[:CAP_LIST]
+            if len(value) > CAP_LIST:
+                cut.append(path)
+            return [walk(item, f"{path}.{i}") for i, item in enumerate(items)]
+        if isinstance(value, dict):
+            return {k: (v if k in UNCUT else walk(v, f"{path}.{k}" if path else k)) for k, v in value.items()}
+        return value
+
+    out = walk(payload, "")
+    if cut:
+        out["more"] = (f"Cut: {', '.join(cut[:8])}{' and more' if len(cut) > 8 else ''}. "
+                       "See one field in full with --get <field>, or everything with --full.")
+    return out
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = _bind_vendor(argv)
     parser = argparse.ArgumentParser(description="Build walk progress and next step")
@@ -2666,7 +2845,16 @@ def main(argv: list[str] | None = None) -> int:
     nxt.add_argument("--get", help="Print only this field (dotted path), never the whole JSON (1.218.0).")
     nxt.add_argument("--written", action="append", default=None,
                      help="<kind>:<target> for each place this run wrote; the ending gets the Written: line (1.221.0)")
+    nxt.add_argument("--full", action="store_true", help="Print the whole JSON, uncut (1.222.0).")
     nxt.set_defaults(func=cmd_next)
+
+    rte = sub.add_parser("route", help="which reference files this run reads now, and which later (1.222.0)")
+    rte.add_argument("--root", required=True, help="The spec folder, docs/specs/<slug>.")
+    rte.add_argument("--branch", help="The branch the invocation names.")
+    rte.add_argument("--task", help="The T# the invocation names.")
+    rte.add_argument("--user", help="The current user; default git config user.name.")
+    rte.add_argument("--get", help="Print only this field (dotted path).")
+    rte.set_defaults(func=cmd_route)
 
     prog = sub.add_parser("progress")
     prog.add_argument("action", choices=["init", "record", "start-task", "record-merge"])
@@ -2735,6 +2923,7 @@ def main(argv: list[str] | None = None) -> int:
 
     args = parser.parse_args(argv)
     _GET[0] = getattr(args, "get", None)
+    _CAP[0] = args.cmd in ("next", "route") and not getattr(args, "full", False)
     return args.func(args)
 
 

@@ -486,8 +486,11 @@ class Routing(unittest.TestCase):
         skill = (ROOT / ".cursor/skills/crav1/crav1-build-walk/SKILL.md").read_text(encoding="utf-8")
         self.assertLessEqual(len(skill.split()), 1600)
         self.assertIn("Route first", skill)
+        # 1.222.0: SKILL.md reads only what `build_walk.py route` lists; the script names every path file.
+        self.assertIn("build_walk.py route --root <spec folder>", skill)
+        script = (ROOT / ".cursor/skills/crav1/crav1-build-walk/scripts/build_walk.py").read_text(encoding="utf-8")
         for name in ("common.md", "grouping.md", "progress.md", "other-owner.md", "live.md", "stack.md", "steps.md"):
-            self.assertIn(f"references/{name}", skill)
+            self.assertIn(f'"{name}"', script)
             self.assertTrue((ROOT / ".cursor/skills/crav1/crav1-build-walk/references" / name).is_file())
         for word in ("yes", "switch", "own", "edit-description", "stop"):
             self.assertIn(f"`{word}`", skill)

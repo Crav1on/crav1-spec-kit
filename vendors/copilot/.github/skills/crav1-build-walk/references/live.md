@@ -2,6 +2,8 @@
 
 Read this when the task line contains `(Runs live)`, or an `## Approval needed` item holds the task. A `(host setup)` task without `(Runs live)` is an ordinary build task.
 
+First step: an unapproved Approval needed item holds the task; do not write the script yet.
+
 `(Runs live)` means the build runs something live, such as a CI policy or a host setting. The order is fixed.
 
 1. An unapproved Approval needed item holds the task. Do not write the script yet. When the item has no `Asked:` line, Run next is the draft request, and the Waiting line says why (1.157.0).

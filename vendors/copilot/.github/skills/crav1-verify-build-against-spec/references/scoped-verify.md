@@ -4,7 +4,7 @@ Read when a previous `verify.md` exists, before re-verifying. Pick the interpret
 
 ## Re-verify only what moved (1.172.0)
 
-With a previous `verify.md`, run `scripts/verify_rows.py scope --file docs/specs/<slug>/verify.md --repo <code repo>` first. Verify again only the `rerun` rows: a row whose branch or tip moved, a row with no recorded tip, or every row when spec.md, plan.md or tasks.md changed (a ticked checkbox does not count). Keep the `kept` rows as they are, and print its `kept_line` in the reply. Do not rerun live checks for a kept row.
+With a previous `verify.md`, run `scripts/verify_rows.py scope --file docs/specs/<slug>/verify.md --repo <code repo>` first. Verify again only the `rerun` rows: a row whose branch or tip moved, a row with no recorded tip, or every row when spec.md, plan.md or tasks.md changed (a ticked checkbox does not count). Keep the `kept` rows as they are, and print its `kept_line` in the reply. Its `references` is the same list as `refs` (1.222.0): read only what it names. Do not rerun live checks for a kept row.
 
 Since 1.221.0 the stamp ignores ticks, the kit's progress notes on a task line (`(PR n)`, `(done)`, `(live yes: …)`, `merged`) and the spec's `Synced at:` line, so those alone never rerun every row. When `stamp_moved` is true, `kept_line` names the line that moved it (`moved_by`), and the script's `card` asks before the full rerun: **Verify all N rows again (Recommended)**, or the scoped rerun of only the `scoped_rerun` rows. On the scoped answer, verify only those rows and leave out `--all-rows`, so the stamp stays and the next verify asks again.
 

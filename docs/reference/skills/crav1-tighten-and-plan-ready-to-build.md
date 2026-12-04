@@ -8,6 +8,8 @@
 
 Walk a draft spec through architecture, tighten, questions, and the plan until the ready check is clear.
 
+1.222.0: the brief ready-check JSON (`walk_progress.py readiness`, the default) is capped at about 6 KB: `reply` is never cut, an `ending` the reply already holds is not printed twice, long lists and fields are cut, and `more` says which ones and how to see them (`--get <field>`, or `--full` only on an explicit ask).
+
 1.211.0: before the plan step, when skill `crav1-design-ui` `scripts/ui_screens.py status` says the slice has a UI (or it is unclear), the walk opens [`/crav1-design-ui`](crav1-design-ui.md) on its own, not as an offer, and records `- Extra: design-ui`. At the walk start it says one line for each signed-off screen with a material change since its yes. When the plan's UI gate finds no signed-off screen, the walk pauses at plan-from-spec and prints that Run next, naming [`/crav1-design-ui`](crav1-design-ui.md) and [`/crav1-record-approval`](crav1-record-approval.md).
 
 1.209.0: a finding with no topic gets one on the next walk start, derived the same way as a new finding, and `start` returns `topics_line` for that one line. A later start does not say it again.

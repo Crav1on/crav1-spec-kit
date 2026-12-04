@@ -933,5 +933,197 @@ class HowToIsBeginnerProof(unittest.TestCase):
         self.assertIn("It worked when you see: a JSON block, no errors.", text)
 
 
+# ---------- I. a walk or verify start loads only the rules the run needs ----------
+
+WALK_SKILL = SK / "crav1-build-walk"
+VERIFY_SKILL = SK / "crav1-verify-build-against-spec"
+ROUTE_TASKS = ("# Tasks\n- [ ] T1 Add the retry policy (branch: feature/some-feature)\n"
+               "- [ ] T2 Store the orders key in the vault (manual) (after: T1) (branch: feature/some-feature)\n"
+               "- [ ] T3 Write the README (branch: feature/other-feature)\n")
+# Bytes the model reads before the first write of a whole-branch walk: SKILL.md, the route output,
+# the fetch, the files route lists, and the start preview. 1.221.0 read about 34 KB of rules alone.
+START_BUDGET = 18_000  # 1.222.0 measured about 15.4 KB on this fixture
+RULES_BUDGET = 13_000  # SKILL.md plus the files route lists: about 11.4 KB
+
+
+def route(root, *args):
+    return js(BUILD_WALK, "route", "--root", str(root), *args)
+
+
+class RouteListsOnlyWhatTheRunNeeds(unittest.TestCase):
+    def test_a_branch_run_reads_common_and_branch_run_only(self):
+        _repo, root = slice_repo(ROUTE_TASKS)
+        out = route(root, "--branch", "feature/some-feature", "--user", "person A")
+        self.assertEqual(out["route"], "branch-run")
+        files = [item["file"] for item in out["read_now"]]
+        self.assertEqual(files, ["references/common.md", "references/branch-run.md"])
+        for item in out["read_now"]:
+            self.assertTrue(item["first_step"], item)
+        later = [item["file"] for item in out["later"]]
+        for name in ("branch-run-tasks.md", "branch-run-merge.md", "manual-step.md", "sync.md", "ending.md"):
+            self.assertIn(f"references/{name}", later)
+        self.assertIn("repo_sync.py status", out["first"])
+        self.assertLess(out["read_now_bytes"], 8_000)
+        self.assertIn("Read only these 2 files now", out["line"])
+
+    def test_a_manual_task_and_another_owner_are_read_now(self):
+        _repo, root = slice_repo(ROUTE_TASKS)
+        write(root / "claims.md", "# Claims\n\nIn progress: feature/some-feature, T1, person B, "
+                                  "since 2026-12-01T09:00:00+01:00\n")
+        out = route(root, "--task", "T2", "--user", "person A")
+        files = [item["file"] for item in out["read_now"]]
+        self.assertEqual(out["route"], "task")
+        self.assertIn("references/start-task.md", files)
+        self.assertIn("references/manual-step.md", files)
+        self.assertIn("references/other-owner.md", files)
+        self.assertNotIn("references/branch-run.md", files)
+
+    def test_no_branch_or_task_is_the_grouping_start(self):
+        _repo, root = slice_repo(ROUTE_TASKS)
+        out = route(root)
+        self.assertEqual([i["file"] for i in out["read_now"]], ["references/common.md", "references/grouping.md"])
+
+    def test_every_file_route_can_name_exists_and_has_a_first_step(self):
+        bw = load(BUILD_WALK, "bw_1222_i")
+        _repo, root = slice_repo(ROUTE_TASKS)
+        write(root / "build-progress/feature--some-feature.md", "Walk: build-walk\nBranch: feature/some-feature\n"
+                                                                "Owner: other\n\n## Manual\n- Parked: T2, waiting on you: x (2026-12-01)\n")
+        names = set()
+        for args in ((None, None), ("feature/some-feature", None), (None, "T2"), (None, "T1")):
+            out = bw.route_for(root, args[0], args[1], "person A")
+            names |= {i["file"] for i in out["read_now"]} | {i["file"] for i in out["later"]}
+        for rel in sorted(names):
+            path = WALK_SKILL / rel
+            self.assertTrue(path.is_file(), rel)
+            self.assertIn("\nFirst step: ", path.read_text(encoding="utf-8"), rel)
+
+    def test_common_is_short_and_every_walk_and_verify_reference_is_under_6_kb(self):
+        self.assertLess((WALK_SKILL / "references/common.md").stat().st_size, 2_600)
+        for folder in (WALK_SKILL, VERIFY_SKILL):
+            for path in (folder / "references").glob("*.md"):
+                self.assertLessEqual(path.stat().st_size, 6 * 1024, path.name)
+        skill = (WALK_SKILL / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("read only the files in `read_now`", skill)
+        self.assertNotIn("Otherwise read [references/common.md]", skill)
+
+
+class GoldenWalkStart(unittest.TestCase):
+    def test_bytes_read_before_the_first_write_stay_under_budget(self):
+        repo, root = slice_repo(ROUTE_TASKS)
+        steps: list[tuple[str, int]] = []
+
+        def read_file(path: Path):
+            steps.append((path.name, len(path.read_bytes())))
+
+        def call(script: Path, *args: str):
+            proc = run(script, *args, cwd=repo)
+            steps.append((script.name + " " + args[0], len(proc.stdout.encode("utf-8"))))
+            return proc
+
+        read_file(WALK_SKILL / "SKILL.md")                                            # 1
+        out = json.loads(call(BUILD_WALK, "route", "--root", str(root), "--branch", "feature/some-feature",
+                              "--user", "person A").stdout)                           # 2
+        call(WALK_SKILL / "scripts/repo_sync.py", "status", "--repo", str(root), "--pull-other-slices")  # 3
+        for item in out["read_now"]:                                                  # 4-5
+            read_file(WALK_SKILL / item["file"])
+        call(WALK_SKILL / "scripts/branch_run.py", "plan", "--root", str(root), "--branch",
+             "feature/some-feature", "--user", "person A")                            # 6
+        before = (root / "claims.md").exists(), g(repo, "status", "--porcelain")
+        call(WALK_SKILL / "scripts/branch_run.py", "start", "--root", str(root), "--branch",
+             "feature/some-feature", "--user", "person A")                            # 7: the preview, no write
+        self.assertEqual(before, ((root / "claims.md").exists(), g(repo, "status", "--porcelain")))
+        self.assertLessEqual(len(steps), 10)
+        total = sum(size for _name, size in steps)
+        self.assertLessEqual(total, START_BUDGET, steps)
+        rules = sum(size for name, size in steps if name.endswith(".md"))
+        self.assertLessEqual(rules, RULES_BUDGET, steps)
+
+
+class VerifyListsItsReferences(unittest.TestCase):
+    def test_refs_names_only_what_the_spec_needs(self):
+        _repo, root = slice_repo(ROUTE_TASKS)
+        out = js(VERIFY_ROWS, "refs", "--root", str(root))
+        now = [item["file"] for item in out["now"]]
+        self.assertEqual(now, ["references/work-branches.md"])
+        for name in ("host-setup-task.md", "promotion.md", "ui-checks.md", "live-host.md", "scoped-verify.md"):
+            self.assertIn(f"references/{name}", out["skip"])
+        self.assertEqual(out["before_tests"], "references/test-dependencies.md")
+        self.assertIn("Skip on this run", out["line"])
+
+    def test_marks_in_the_spec_add_their_files(self):
+        tasks = ROUTE_TASKS + "- [ ] T4 Set the branch policy (host setup) verify: ui (branch: feature/some-feature)\n"
+        _repo, root = slice_repo(tasks)
+        write(root / "verify.md", "# Verify\n\n| T# | Status |\n| --- | --- |\n| T1 | Implemented, verified, tick pending |\n")
+        now = [item["file"] for item in js(VERIFY_ROWS, "refs", "--root", str(root))["now"]]
+        for name in ("host-setup-task.md", "ui-checks.md", "scoped-verify.md", "tick-pending.md"):
+            self.assertIn(f"references/{name}", now)
+
+    def test_skill_says_to_read_only_what_refs_lists(self):
+        text = (VERIFY_SKILL / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("verify_rows.py refs --root <spec folder>", text)
+        self.assertIn("never open a file in `skip`", text)
+
+
+class OutputIsCapped(unittest.TestCase):
+    def test_next_payload_cuts_long_fields_and_says_how_to_see_more(self):
+        bw = load(BUILD_WALK, "bw_1222_cap")
+        payload = {"ok": True, "ending": "x " * 2000, "because": "y " * 2000, "rows": list(range(40))}
+        out = bw.cap_payload(payload)
+        self.assertEqual(out["ending"], payload["ending"])  # printed as is, never cut
+        self.assertLess(len(out["because"]), 1300)
+        self.assertEqual(len(out["rows"]), 25)
+        self.assertIn("--get <field>", out["more"])
+        self.assertIn("--full", out["more"])
+        self.assertNotIn("more", bw.cap_payload({"ok": True, "line": "short"}))
+
+    def test_ready_check_brief_stays_under_its_cap(self):
+        wp = load(WALK, "wp_1222_cap")
+        ending = "Run next:\n\n`/crav1-build-walk orders-api T3`\n" + "branch line\n" * 400
+        brief = {"ok": True, "ending": ending, "reply": "Ready.\n\n" + ending,
+                 "reopen_cards": [{"step": f"s{i}", "text": "z" * 80} for i in range(30)]}
+        out = wp.cap_brief(brief)
+        self.assertEqual(out["reply"], brief["reply"])
+        self.assertEqual(out["ending"], brief["ending"])  # printed as is, never cut
+        self.assertEqual(len(out["reopen_cards"]), 10)
+        self.assertIn("--get <field>", out["more"])
+        small = {"ok": True, "ending": "Run next:", "reply": "Run next:"}
+        self.assertEqual(wp.cap_brief(small), small)
+
+
+class LoadSizeLint(unittest.TestCase):
+    def kit(self, ref_bytes: int, read_first: bool = False) -> Path:
+        kit = tmpdir()
+        folder = kit / ".cursor/skills/crav1/crav1-some-skill"
+        line = ("Read [references/big.md](references/big.md) once.\n" if read_first else
+                "Read `references/big.md` only when a task needs it.\n")
+        write(folder / "SKILL.md", "---\nname: crav1-some-skill\n---\n\n" + line + "x" * 3000 + "\n")
+        write(folder / "references/big.md", "# Big\n\n" + "y" * ref_bytes + "\n")
+        return kit
+
+    def test_a_reference_over_6_kb_is_flagged_unless_in_the_baseline(self):
+        lint = load(KIT_LINT, "lint_1222_i")
+        kit = self.kit(7_000)
+        hits = lint.load_size_problems(str(kit), baseline={})
+        self.assertTrue(any("crav1-some-skill/references/big.md" in h and "6 KB" in h for h in hits), hits)
+        size = (kit / ".cursor/skills/crav1/crav1-some-skill/references/big.md").stat().st_size
+        self.assertEqual(lint.load_size_problems(str(kit), {"crav1-some-skill/references/big.md": size}), [])
+        grew = lint.load_size_problems(str(kit), {"crav1-some-skill/references/big.md": size - 10})
+        self.assertTrue(any("grew past" in h for h in grew), grew)
+
+    def test_a_read_first_list_over_15_kb_is_flagged(self):
+        lint = load(KIT_LINT, "lint_1222_i2")
+        kit = self.kit(14_000, read_first=True)
+        base = {"crav1-some-skill/references/big.md": 20_000}
+        hits = lint.load_size_problems(str(kit), baseline=base)
+        self.assertTrue(any("read-first list" in h for h in hits), hits)
+        quiet = self.kit(14_000, read_first=False)
+        self.assertEqual(lint.load_size_problems(str(quiet), baseline=base), [])
+
+    def test_the_kit_itself_is_clean(self):
+        lint = load(KIT_LINT, "lint_1222_i3")
+        self.assertEqual(lint.load_size_problems(str(ROOT)), [])
+        self.assertEqual(lint.read_first_files(str(WALK_SKILL)), ["SKILL.md"])
+
+
 if __name__ == "__main__":
     unittest.main()

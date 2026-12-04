@@ -2,6 +2,8 @@
 
 Read this only when the walk reaches a task marked `(manual …)`, `(… secret)`, `(host setup)` with a hands-on step, or `(Runs live)` after its live gate, or when `start` or `resume` reports `ask_done`. Pick the interpreter as `crav1-docs/reference/running-scripts.md` says. The script is `scripts/manual_step.py` in this skill.
 
+First step: `manual_step.py checklist --root <spec folder> --task T#`, or on `ask_done` the `resume` card.
+
 A manual step pauses the walk. It never ends the run with a one-line "do this yourself".
 
 ## The step list comes first

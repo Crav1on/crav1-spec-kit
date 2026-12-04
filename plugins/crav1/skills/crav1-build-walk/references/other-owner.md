@@ -2,6 +2,8 @@
 
 Read this when the pull request author, or a commit author on the branch, is not the current user. `scripts/build_walk.py owner` reports that. An unnamed current user is not a switch. Ask who, and do not guess.
 
+First step: one sentence that names the owner, then the switch card below; nothing switches before `switch`.
+
 Confirm before switching. First one sentence that names the owner, for example `PR 71 on feat/orders-cicd is person A's.` Then this card:
 
 Card: Should I add my work to their pull request?
