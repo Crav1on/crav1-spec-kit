@@ -88,6 +88,15 @@ The engine reads `docs/specs/<slug>/` as 1.x writes it (`spec.md`, `plan.md`, `t
 
 A broken `walk-progress.md` is refused, as 1.x refuses it. A broken event log is listed as a problem, and the result still comes from the 1.x files. Scenarios without a test come from the phase-2 parser: each scenario in `spec.md` whose test is empty. This build does not look for a covering test, so every parsed scenario is listed. The same parser's findings (a missing Then, a duplicate id, an unknown reference, a malformed keyword, each with its line) are listed under `scenarios.problems`; they do not change the result. What 2.0 does not check, and why, is in `docs/ready-check-parity.md`.
 
+## CI status and review threads
+
+Two read-only engine words read the host, so the model never opens a CI log or a pull-request page:
+
+- `ci-status <pr-number or pr-url>` and `ci-status branch <name>` list the checks: name, state (`pass`, `fail`, `pending`, `cancelled`, `skipped`), required or not, and link. On GitHub a pull request's checks come from `gh pr checks` (required ones from `--required`) and a branch's from the latest `gh run list` run per workflow. On Azure DevOps a pull request's checks are its policies (`az repos pr policy list`; required means blocking) and a branch's are the latest pipeline runs (`az pipelines runs list`). A branch has no required flag (`null`).
+- `pr-threads <pr-number or pr-url>` lists the review threads: id, author, file and line, the first line of the body, and resolved or not, open ones first. GitHub uses a GraphQL query through `gh api graphql` (a read, no mutation); Azure DevOps uses `az devops invoke` with `--http-method GET` on `pullRequestThreads`. System comments are skipped.
+
+The host comes from a pull-request URL, or else from the git remote (the only remote, or `origin`), on GitHub or Azure DevOps. Only the read-only subcommands above run, as argument lists, never through a shell, with a timeout (`CRAV1_HOST_TIMEOUT`, else 8 s for `gh` and 10 s for `az`, as 1.x). `CRAV1_NO_HOST_LOOKUP=1` turns host reads off. When the host cannot be read (no known host, the CLI missing, not signed in, no answer in time, output that is not JSON), `read` is `host-unreadable` with the reason in plain words and no check listed. That is never a failed check: the word exits 0. `from-file <json>` reads a recorded result instead of the host (the `host`, the remote, and the raw CLI output under the call's name, or an `error`); the tests use it, and so can an offline run. Both words print short JSON, `text`, and one `Run next:` block, and write nothing. They are not wired into the ready check, which still reads local files only.
+
 ## Parts and flows
 
 A step is split into small parts. Each part declares what it reads and writes, in a flow file. The first flow, `tighten-and-plan`, has six parts, from tightening the goals to cutting the tasks. The rerun plan comes from those declarations and from content fingerprints, not from file times: after one section changes, only the parts that read it rerun, plus the parts that read what those parts write. A finding names one part, and only that part and its dependents rerun. Part events (`part.started`, `part.finished`, `part.reopened`) record the walk by part. This alpha is read-only: it does not write `spec.md`, `plan.md`, or `tasks.md`.
@@ -137,7 +146,7 @@ python v2/install.py --home /tmp/crav1-2-home uninstall
 
 `dry-run` prints the card and the proposed item and writes nothing. Drop `dry-run` to open the card, then send the card word (`add-pointer`, `skip`, and the rest) with `{}` on stdin. `add-to-sot this-session` records answers without closing questions. `link-to-spec` then offers `close-all`, `pick-some`, or `skip`.
 
-`append` reads one JSON object, or one object per line, from stdin. `rebuild-views` rewrites the generated pages. `lint` checks ids, pointers, a single origin kind, MUST on an assumption item, and every spec's scenarios. `check-lines before after` reports whether a shared spec's 1.x lines changed. `ready-check <slug>` is the read-only phase 3 check. `mail-messages <file>` is the read-only mail split for the extractor. `spec-template` prints the 2.0 spec template. `scenarios <slug>` and `todo <word>` back the two phase 2 skills. `flow` and `parts` back `/crav1-2-flow-plan`.
+`append` reads one JSON object, or one object per line, from stdin. `rebuild-views` rewrites the generated pages. `lint` checks ids, pointers, a single origin kind, MUST on an assumption item, and every spec's scenarios. `check-lines before after` reports whether a shared spec's 1.x lines changed. `ready-check <slug>` is the read-only phase 3 check. `mail-messages <file>` is the read-only mail split for the extractor. `ci-status` and `pr-threads` are read-only host reads. `spec-template` prints the 2.0 spec template. `scenarios <slug>` and `todo <word>` back the two phase 2 skills. `flow` and `parts` back `/crav1-2-flow-plan`.
 
 User-level files:
 

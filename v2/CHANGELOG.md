@@ -34,6 +34,14 @@ Scripts before the LLM, part 1 of 2. Not released. No tag.
 - Every finding carries its own line (before, a keyword problem pointed at the heading), and findings are sorted by line. Each step keeps its line in the parsed data. `scenario_report` returns the scenarios and findings as plain data plus a short `text`. `lint` adds a `text` field. CRLF and LF specs give the same report.
 - The ready check lists the slice spec's scenario findings under `scenarios.problems` and in its text, next to the scenarios without a test. It still writes nothing, and the findings do not change its result.
 
+**CI status and review threads are script reads**
+
+- New read-only word `ci-status <pr>` (or `ci-status branch <name>`): each check's name, state, whether it is required, and its link. GitHub through `gh pr checks` and `gh run list`; Azure DevOps through `az repos pr policy list` and `az pipelines runs list`.
+- New read-only word `pr-threads <pr>`: each review thread's id, author, file and line, the first line of its body, and whether it is resolved. GitHub through a GraphQL query in `gh api graphql`; Azure DevOps through `az devops invoke` with `GET`.
+- The host comes from the pull-request URL or the git remote. Only those read subcommands run, as argument lists with no shell, under a timeout. When the host cannot be read, the reply says why in plain words (`read: host-unreadable`) and exits 0: that is never a failed check.
+- `from-file <json>` reads a recorded result instead of the host, so tests and offline runs need no network. Options stay words: it is `from-file`, not `--from-file`.
+- Both words write nothing and end with one `Run next:` block. They are not wired into the ready check, which still reads local files only.
+
 ## 2.0.0-alpha.8 (unreleased)
 
 Phase 4, part 1: granular parts and the tighten-and-plan flow. Not released. No tag.

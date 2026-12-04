@@ -15,6 +15,7 @@ from crav1_2.ready_check import evaluate
 from crav1_2.ready_compare import compare
 from crav1_2.errors import EngineError
 from crav1_2.events import load_jsonl
+from crav1_2.host_read import host_word
 from crav1_2.intake import resolve_source_file
 from crav1_2.lines import one_x_lines_unchanged, owned_mark_lines
 from crav1_2.mail_parse import mail_view
@@ -44,6 +45,8 @@ WORDS = (
     "spec-template",
     "todo",
     "ready-check",
+    "ci-status",
+    "pr-threads",
     "flow",
     "parts",
     "part-finish",
@@ -145,6 +148,10 @@ def _main(argv: list[str]) -> int:
         return 0
     if command == "ready-check":
         return _ready_check(args, repo, plain)
+    if command in ("ci-status", "pr-threads"):
+        # Read-only. A host that cannot be read is a result, not a failure: exit 0.
+        _emit(host_word(repo, command, args), plain=plain)
+        return 0
     if command in TEXT_COMMANDS:
         return _flow_commands(command, args, repo)
     status ={"session-open": "open", "session-park": "parked", "session-end": "ended"}[command]
@@ -428,6 +435,8 @@ def _usage() -> None:
         "mail-messages <file> is read-only: one object per message (who, when, own paragraphs) for the extractor.\n"
         "scenarios and todo read an optional JSON object from stdin. spec-template prints the 2.0 spec template.\n"
         "ready-check <slug> is read-only. compare-1x and user <name> are its optional words.\n"
+        "ci-status <pr> or ci-status branch <name>, and pr-threads <pr>, read the host through gh or az, "
+        "read-only. from-file <json> reads a recorded result instead.\n"
         "flow show <name>, flow check <name|path>, flow plan <name> <slug> [finding <part> <what>] "
         "[changed <input> ...], and parts <slug> are read-only and print text.\n"
         "part-finish <flow> <slug> <part> and part-reopen <flow> <slug> <part> <what> [because <reason>] "

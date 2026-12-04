@@ -1,0 +1,13 @@
+{
+  "host": "azure",
+  "remote": "https://dev.azure.com/contoso/Feed/_git/feed",
+  "threads": {"count": 4, "value": [
+    {"id": 7, "status": "active", "threadContext": {"filePath": "/src/feed/import.py", "rightFileStart": {"line": 42, "offset": 1}},
+     "comments": [{"id": 1, "author": {"displayName": "Person A"}, "content": "The retry count should come from settings.", "commentType": "text"}]},
+    {"id": 8, "status": "fixed", "threadContext": null,
+     "comments": [{"id": 1, "author": {"displayName": "Partner B"}, "content": "Typo in the window time.\nSecond line.", "commentType": "text"}]},
+    {"id": 9, "status": 1, "threadContext": {"filePath": "/README.md", "leftFileStart": {"line": 7, "offset": 1}},
+     "comments": [{"id": 1, "author": {"displayName": "Person A"}, "content": "Please add a test for the late file.", "commentType": "text"}]},
+    {"id": 10, "status": "active", "comments": [{"id": 1, "author": {"displayName": "Project Collection Build Service"}, "content": "Policy evaluated.", "commentType": "system"}]}
+  ]}
+}

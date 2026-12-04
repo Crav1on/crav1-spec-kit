@@ -1,0 +1,12 @@
+{
+  "host": "github",
+  "remote": "https://github.com/contoso/feed.git",
+  "threads": {"data": {"repository": {"pullRequest": {"reviewThreads": {"nodes": [
+    {"id": "PRRT_contoso1", "isResolved": false, "path": "src/feed/import.py", "line": 42, "originalLine": 40,
+     "comments": {"nodes": [{"author": {"login": "person-a"}, "body": "The retry count should come from settings.\nSee the constraint C1.", "url": "https://github.com/contoso/feed/pull/41#discussion_r1"}]}},
+    {"id": "PRRT_contoso2", "isResolved": true, "path": "README.md", "line": null, "originalLine": 7,
+     "comments": {"nodes": [{"author": {"login": "partner-b"}, "body": "Typo in the window time.", "url": "https://github.com/contoso/feed/pull/41#discussion_r2"}]}},
+    {"id": "PRRT_contoso3", "isResolved": false, "path": null, "line": null, "originalLine": null,
+     "comments": {"nodes": [{"author": {"login": "person-a"}, "body": "Please add a test for the late file.", "url": ""}]}}
+  ]}}}}}
+}
