@@ -22,7 +22,7 @@ Print `head`, then the card from `checklist`:
 
 ## After each step
 
-When the step has a `Check:`, run that read-only command yourself, then `manual_step.py step-result --root <spec folder> --task T# --step <n> --outcome pass|fail [--seen "<what the check showed>"]`, and print its `line`. Move on only when `move_on` is true. On a fail, the line says what was seen, what was expected and what to do instead, and the step is shown again. A step with no `Check:` is confirmed by eye against its `Expected:` line: `--outcome by-eye` after the user says it matches. Never run a step's action for the user.
+When the step has a `Check:`, run that read-only command yourself, then `manual_step.py step-result --root <spec folder> --task T# --step <n> --outcome pass|fail [--seen "<what the check showed>"]`, and print its `line`. Move on only when `move_on` is true. On a fail, the line says what was seen, what was expected and what to do instead, and the step is shown again. A step with no `Check:` is confirmed by eye against its `Expected:` line: `--outcome by-eye` after the user says it matches. Never run a step's action for the user. When only the user can see the result, ask what it showed with no option marked Recommended (1.222.0, `crav1-docs/reference/question-cards.md`).
 
 ## A step-by-step script
 

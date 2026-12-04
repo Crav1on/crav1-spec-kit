@@ -1125,5 +1125,30 @@ class LoadSizeLint(unittest.TestCase):
         self.assertEqual(lint.read_first_files(str(WALK_SKILL)), ["SKILL.md"])
 
 
+# ---------- J. small session nits ----------
+
+class J1ObservationCardHasNoRecommended(unittest.TestCase):
+    CARD = ("Card: What did step 5's verify query show just now?\n"
+            "- **No rows yet{rec}** (`none`): the step is shown again with what to do instead.\n"
+            "- **One row for contoso** (`one`): the check passes and the walk goes on.\n")
+
+    def test_kit_lint_flags_recommended_on_a_what_did_card(self):
+        lint = load(KIT_LINT, "lint_1222_j1")
+        hits = lint.card_text_hits(self.CARD.format(rec=" (Recommended)"))
+        self.assertTrue(any("what the user saw" in why for _line, why in hits), hits)
+        self.assertEqual([h for h in lint.card_text_hits(self.CARD.format(rec="")) if "saw" in h[1]], [])
+
+    def test_a_normal_card_may_still_recommend(self):
+        lint = load(KIT_LINT, "lint_1222_j1b")
+        text = ("Card: Merge PR 71 into develop?\n"
+                "- **Merge it (Recommended)** (`yes`): merges pull request 71 into develop on origin.\n"
+                "- **Not now** (`no`): nothing is merged and the walk stops here.\n")
+        self.assertEqual([h for h in lint.card_text_hits(text) if "saw" in h[1]], [])
+
+    def test_the_kit_itself_is_clean(self):
+        lint = load(KIT_LINT, "lint_1222_j1c")
+        self.assertEqual([p for p in lint.card_wording_problems(str(ROOT)) if "saw" in p], [])
+
+
 if __name__ == "__main__":
     unittest.main()

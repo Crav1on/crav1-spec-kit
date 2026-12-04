@@ -694,9 +694,24 @@ def destination_hits(question, options):
     return [f"option `{label}` writes or posts but does not say where it lands and who sees it (1.220.0)"]
 
 
+# A card that asks what the user saw (1.222.0): only the user knows the answer,
+# so no option is Recommended.
+OBSERVATION_QUESTION = re.compile(r"(?i)^\s*(?:what did\b|what does .* show\b|what do you see\b)")
+
+
+def observation_hits(question, options):
+    """1.222.0: an observation card (What did ... show?) has no Recommended option."""
+    if not OBSERVATION_QUESTION.match(str(question or "")):
+        return []
+    return [f"option `{label}` is Recommended on a question about what the user saw; "
+            "only the user knows the answer, so no option is Recommended (1.222.0)"
+            for label, _text in options if "(Recommended)" in str(label)]
+
+
 def card_hits(question, options):
     """Problems with one card: its question and its (label, description) options."""
     hits = []
+    hits.extend(observation_hits(question, options))
     if bare_code(question):
         hits.append("the question is only a code; name the item and keep the code in parentheses")
     shown = re.sub(r"\s*\([TCPQSI]\d+\)", "", question, flags=re.I)
