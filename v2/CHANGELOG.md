@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.0-alpha.9 (unreleased)
+
+Scripts before the LLM, part 1 of 2. Not released. No tag.
+
 ## 2.0.0-alpha.8 (unreleased)
 
 Phase 4, part 1: granular parts and the tighten-and-plan flow. Not released. No tag.
