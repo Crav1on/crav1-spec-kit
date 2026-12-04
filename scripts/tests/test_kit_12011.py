@@ -214,14 +214,20 @@ class ClaimsWrite(unittest.TestCase):
         ])
         self.assertEqual(code, 0)
         before = (root / "claims.md").read_text(encoding="utf-8")
-        self.assertIn("since 2026-11-22T09:00:00+00:00", before)
+        # A UTC --since is written in the machine's local time (1.160.0), so the
+        # expected text depends on the zone: compute it the way claims.py does.
+        given = claims.parse_when("2026-11-22T09:00:00+00:00")
+        expected = claims.format_when(given)
+        self.assertEqual(claims.parse_when(expected), given)
+        self.assertIn(f"since {expected}", before)
         code, payload, _ = _run_claims([
             "add", "--yes", "--root", str(root), "--branch", "feat/orders-api",
             "--tasks", "T1", "--user", "person A",
         ])
         self.assertEqual(code, 0)
         self.assertEqual((root / "claims.md").read_text(encoding="utf-8"), before)
-        self.assertEqual(payload["claims"][0]["since"], "2026-11-22T09:00:00+00:00")
+        self.assertEqual(payload["claims"][0]["since"], expected)
+        self.assertEqual(claims.parse_when(payload["claims"][0]["since"]), given)
 
 
 def _run_claims(args):
