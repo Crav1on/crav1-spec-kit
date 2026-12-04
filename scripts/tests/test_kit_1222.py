@@ -458,6 +458,31 @@ class EndingFactsFromGit(unittest.TestCase):
         record = ("- Step: tick T5\n  Result: done\n\n## Manual\n\n- Manual done: T7, checks passed (2026-12-04)\n")
         self.assertEqual(br.ticked_in_record(record), ["T5", "T7"])
 
+    def test_fixture_run_ticks_built_and_manual_task_and_git_says_written(self):
+        """A real record: T1 built in the run, T2 (manual) ticked by its checks. No --written flag."""
+        repo, root = self.walk_repo()
+        tasks = (root / "tasks.md").read_text(encoding="utf-8").replace(
+            "T2 Write the README", "T2 Store the orders key in the vault (manual)")
+        write(root / "tasks.md", tasks.replace("- [ ] T1", "- [x] T1"))
+        path = root / "build-progress/feature--some-feature.md"
+        write(path, path.read_text(encoding="utf-8").rstrip("\n")
+              + "\n\n## Run\n\nRun: whole branch\nRun yes: yes\nNext task: none\n"
+              "- Built: T1, commit abc1234, tests green\n")
+        g(repo, "add", "-A")
+        g(repo, "commit", "-qm", "T1 built")
+        done = js(SK / "crav1-build-walk/scripts/manual_step.py", "done", "--root", str(root), "--branch",
+                  "feature/some-feature", "--task", "T2", "--checks", "pass", "--yes")
+        self.assertTrue(done.get("committed"), done)
+        out = js(BRANCH_RUN, "ending", "--root", str(root), "--branch", "feature/some-feature")
+        text = out["ending"]
+        self.assertIn("(T1)", text)
+        self.assertIn("Store the orders key in the vault (T2): ticked", text)
+        self.assertIn("not pushed", text)
+        g(repo, "push", "-q")
+        text = js(BRANCH_RUN, "ending", "--root", str(root), "--branch", "feature/some-feature")["ending"]
+        self.assertNotIn("not pushed", text)
+        self.assertIn("pushed", text)
+
 
 class TickOnlyResult(unittest.TestCase):
     def test_result_and_ticked_agree_for_every_code(self):
