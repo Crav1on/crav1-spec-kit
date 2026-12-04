@@ -15,7 +15,9 @@ from crav1_2.ready_check import evaluate
 from crav1_2.ready_compare import compare
 from crav1_2.errors import EngineError
 from crav1_2.events import load_jsonl
+from crav1_2.intake import resolve_source_file
 from crav1_2.lines import one_x_lines_unchanged, owned_mark_lines
+from crav1_2.mail_parse import mail_view
 from crav1_2.lint import lint_repo
 from crav1_2.repo import append_events, init_repo, rebuild_views, record_session, show_state
 from crav1_2.scenarios import scenarios_command, spec_template
@@ -35,6 +37,7 @@ WORDS = (
     "session-park",
     "session-end",
     "add-to-sot",
+    "mail-messages",
     "show-sot",
     "link-to-spec",
     "scenarios",
@@ -111,6 +114,9 @@ def _main(argv: list[str]) -> int:
             payload = _compact_add(payload)
         _emit(_with_todos(repo, payload), plain=plain)
         return 0
+    if command == "mail-messages":
+        _emit(_mail_messages(args, repo), plain=plain)
+        return 0
     if command == "show-sot":
         _emit(show_sot(repo, args), plain=plain)
         return 0
@@ -162,6 +168,22 @@ def _ready_check(args: list[str], repo: Path, plain: bool) -> int:
     else:
         _emit(evaluate(repo, words[0], user), plain=plain)
     return 0
+
+
+def _mail_messages(args: list[str], repo: Path) -> dict:
+    """`mail-messages <file>`. Read-only: the mail split for the source extractor."""
+    if len(args) != 1:
+        raise EngineError("Refused: mail-messages takes one mail file, as in `mail-messages inbox/thread.eml`.")
+    path = resolve_source_file(repo, args[0])
+    result = mail_view(path.read_bytes(), args[0])
+    ending = (
+        "Run next:\n"
+        "Give `messages` to the source extractor, then capture the mail with its passages:\n"
+        f"`/crav1-2-add-to-sot mail {args[0]}`\n"
+    )
+    check_ending(ending)
+    result["ending"] = ending
+    return result
 
 
 def _flow_commands(command: str, args: list[str], repo: Path) -> int:
@@ -364,6 +386,9 @@ def _plain_text(payload: dict) -> str:
     ending = payload.get("ending")
     if isinstance(ending, str) and ending.strip():
         parts.append(ending.rstrip())
+    mail = payload.get("mail_text")
+    if isinstance(mail, str) and mail.strip():
+        parts.append(mail.rstrip())
     card = payload.get("card_text")
     if isinstance(card, str) and card.strip():
         parts.append(card.rstrip())
@@ -395,6 +420,7 @@ def _usage() -> None:
         "The project is the working directory. Add `repo <path>` at the end to point elsewhere.\n"
         "append reads one JSON object, or one object per line, from stdin.\n"
         "add-to-sot and link-to-spec read one JSON object from stdin. show-sot writes nothing.\n"
+        "mail-messages <file> is read-only: one object per message (who, when, own paragraphs) for the extractor.\n"
         "scenarios and todo read an optional JSON object from stdin. spec-template prints the 2.0 spec template.\n"
         "ready-check <slug> is read-only. compare-1x and user <name> are its optional words.\n"
         "flow show <name>, flow check <name|path>, flow plan <name> <slug> [finding <part> <what>] "

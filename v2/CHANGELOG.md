@@ -19,6 +19,14 @@ Scripts before the LLM, part 1 of 2. Not released. No tag.
 - The agent gets `finder_input` and no file. Its output contract is unchanged (a test freezes it), and so is the engine's check of its JSON. One check is added: `holds` must name a task that `tasks.md` has.
 - Each link-to-spec reply carries `model_use` next to `wrote`: `script_result` (the reply JSON), `raw_files` (files the reply hands the model to read; now 0), `echo` (text the skill prints as it is), and `judgment` (the finder JSON and card words that came back). A coarse estimate: characters / 4, rounded up (`crav1_2/measure.py`). The CLI counts again after reminders and the todo card are attached.
 
+**Mail capture uses the engine's one mail parser**
+
+- `crav1_2/mail_parse.py` is the one place that splits a mail file into messages, reads each message's date, and finds signature, sign-off, boilerplate, and quoted-history lines. CRLF and LF mails give the same result. add-to-sot's stamping and the new word use it; `intake.py` no longer parses mail itself.
+- New read-only word `mail-messages <file>`: one short object per message (`n`, `who`, `when`, `paragraphs`), with headers, signatures, boilerplate, quoted history, and secret values already left out. The add-to-sot skill gives the extractor this list instead of the raw mail, and no longer asks the model to set a mail `when` or to drop signatures.
+- A mail passage's `when` is always the date of the message that holds the quote; a value the extractor sent no longer survives. A quote found only in a signature or boilerplate block is dropped (a know-about cite on it goes with it).
+- Nothing is guessed. A quote in a message with no readable date gets no time. A quote the parser cannot find keeps the time it was given, marked not checked. Both are listed in the reply's `mail` report and in `mail_text`, which the skill prints after the ending. Before, a quote the parser missed kept the model's date silently.
+- A sign-off followed by a lowercase sentence (`Thanks, this works.`) is no longer dropped as a signature. A message that opens with `Thanks!` keeps the rest of its words. An Outlook `Sent:` date line is read.
+
 ## 2.0.0-alpha.8 (unreleased)
 
 Phase 4, part 1: granular parts and the tighten-and-plan flow. Not released. No tag.
