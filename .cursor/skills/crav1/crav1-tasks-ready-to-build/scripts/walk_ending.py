@@ -1046,9 +1046,11 @@ def not_ready_next(slug: str, counts: dict | None, question_first: bool) -> str 
 # ---------- The verify reply (1.168.0) ----------
 
 # One row per status key (1.218.0): a key listed twice printed its count twice.
+# 1.222.0: verified first, then the rows that wait for their tick, in words:
+# `45 verified, 7 verified and waiting for their tick, 16 not implemented`.
 VERIFY_STATUSES = (
-    ("tick_pending", "Implemented, verified, tick pending", "verified, tick pending"),
     ("verified", "Implemented, verified", "verified"),
+    ("tick_pending", "Implemented, verified, tick pending", "verified and waiting for its tick"),
     ("failed", "Implemented, verify failed", "failed"),
     ("not_implemented", "Not implemented", "not implemented"),
     ("unverified", "Claimed done, unverified", "unverified"),
@@ -1145,7 +1147,7 @@ def result_line(counts):
     for key, _label, word in VERIFY_STATUSES:
         n = int(counts.get(key, 0) or 0)
         if n:
-            parts.append(f"{n} {word}")
+            parts.append(f"{n} {word.replace(' its tick', ' their tick') if n != 1 else word}")
     return "Result: " + (", ".join(parts) if parts else "no tasks checked") + "."
 
 

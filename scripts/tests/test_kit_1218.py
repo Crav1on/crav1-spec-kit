@@ -132,8 +132,9 @@ class F2VerifyResultLine(unittest.TestCase):
 
     def test_result_line_once(self):
         line = self.we.result_line(self.we.verify_counts(VERIFY_TLDR))
-        self.assertEqual(line.count("tick pending"), 1)
-        self.assertEqual(line, "Result: 2 verified, tick pending, 1 verified, 1 not implemented.")
+        # 1.222.0: verified first, and the tick-pending rows in words.
+        self.assertEqual(line.count("waiting for their tick"), 1)
+        self.assertEqual(line, "Result: 1 verified, 2 verified and waiting for their tick, 1 not implemented.")
         self.assertEqual(self.we.verify_total(self.we.verify_counts(VERIFY_TLDR)), 4)
 
     def test_old_label_still_reads_and_adds(self):

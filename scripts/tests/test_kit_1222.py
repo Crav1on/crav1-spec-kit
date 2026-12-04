@@ -1367,5 +1367,22 @@ class J5ClaimThatWaitsOnAMergeIsNotStale(unittest.TestCase):
         self.assertEqual(wp.apply_claims(root, [])["warnings"], ["T3 and T4 wait for PR 101."])
 
 
+WALK_ENDING = SK / "crav1-tasks-ready-to-build/scripts/walk_ending.py"
+
+
+class J6ResultLineReadsPlainly(unittest.TestCase):
+    def test_golden_result_line(self):
+        we = load(WALK_ENDING, "we_1222_j6")
+        counts = {"tick_pending": 7, "verified": 45, "not_implemented": 16}
+        self.assertEqual(we.result_line(counts),
+                         "Result: 45 verified, 7 verified and waiting for their tick, 16 not implemented.")
+        self.assertEqual(we.result_line({"tick_pending": 1}), "Result: 1 verified and waiting for its tick.")
+
+    def test_a_changed_row_reads_the_same_way(self):
+        we = load(WALK_ENDING, "we_1222_j6b")
+        lines = we.verify_changes({"T6": ("not_implemented", "")}, {"T6": ("tick_pending", "tests pass")})
+        self.assertEqual(lines, ["T6 verified and waiting for its tick: tests pass"])
+
+
 if __name__ == "__main__":
     unittest.main()

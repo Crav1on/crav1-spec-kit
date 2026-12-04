@@ -10,6 +10,8 @@ Map every v0 acceptance line to tests or UI checks and report pass, fail, or mis
 
 1.222.0: when the spec stamp moved, `verify_rows.py scope` groups the changed lines (`changes`: Branch lines, task lines, acceptance, other text), each with a count and the rows it touches, and prints them as the card's `background`. A change only to Branch lines or task lines recommends the scoped rerun of those rows (plus any row whose code moved), and `scoped_moves_stamp` lets that rerun move the stamp; any other change recommends verifying every row.
 
+1.222.0: the reply's `Result:` line puts verified first and words a tick-pending row as `verified and waiting for their tick` (`its tick` for one), for example `Result: 45 verified, 7 verified and waiting for their tick, 16 not implemented.`
+
 1.222.0: every `verify_rows.py` subcommand takes `--get <field>`, and every one has a `line`. For a full rerun, `verify_rows.py plan --file <verify.md> --from-state <results.json>` builds the rerun plan from the run's own results (status and evidence per task; short words such as `verified` or `not implemented`), names any row it left out, and prints the `rerun` command, so the run never writes its own plan script.
 
 1.222.0: verify starts with `verify_rows.py refs --root <spec folder>`, which reads only the spec folder and lists the references this spec needs now (`now`, each with why), the test-dependency preflight before the first test command (`before_tests`), the reply and one next file at the end (`at_end`), and the files it never opens on this run (`skip`). `scope` repeats the list as `references`.
