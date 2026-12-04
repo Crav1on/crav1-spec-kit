@@ -1031,6 +1031,10 @@ def render(out: dict) -> str:
                 title = (item.get("title") or "").strip()
                 ident = item.get("id") or ""
                 lines.append(f"- {title} ({ident})" if title else f"- {ident}")
+        flagged = scenarios.get("problems") or []
+        if flagged:
+            lines += ["", "Scenario problems in spec.md"]
+            lines += [f"- line {row['line']}: {row['message']}" for row in flagged]
     else:
         lines.append(f"- {scenarios['reason']}")
     lines += ["", "Source: " + ", ".join(out["read"]), "Wrote nothing."]

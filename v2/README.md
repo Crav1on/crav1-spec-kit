@@ -59,7 +59,7 @@ MUST rules and non-functional limits stay plain bullets in the same acceptance s
 
 `/crav1-2-scenarios <slug>` lists the spec's scenarios and plain statements, and runs the scenario lint. When old 1.x acceptance checks describe behaviour, the agent drafts one scenario for each, and the engine shows one card: `convert-all`, `pick-some`, or `skip`, with no recommendation (only the spec owner knows whether a scenario says what the check meant). On yes the engine replaces those lines and keeps every other line. An id the old check had stays. A MUST rule or a limit is never converted. `dry-run` writes nothing. The write is refused when the spec changed since the card.
 
-`lint` checks every spec's scenarios: duplicate and missing ids, steps out of order, a keyword in another language, a MUST inside a scenario, and an example table that does not match its steps. The ready check lists each scenario `ready_check_rows` parsed whose test is empty. This build does not look for a covering test.
+`lint` checks every spec's scenarios: duplicate and missing ids, a missing Then, steps out of order, a malformed keyword (`given`, `Then:`, a keyword with no text) or one in another language, a step that names an id (`AC`, `C`, `Q`, `S`) the spec does not have, a MUST inside a scenario, and an example table that does not match its steps. Each finding carries its own line, sorted by line, and `lint` prints them as JSON and as `text`. `scenario_report` in `crav1_2/scenarios.py` returns the parsed scenarios (each step with its keyword, text, and line) and the findings as plain data. CRLF and LF specs give the same report. The ready check lists each scenario `ready_check_rows` parsed whose test is empty, and the scenario findings for that spec. This build does not look for a covering test.
 
 ## /crav1-2-todo
 
@@ -86,7 +86,7 @@ The engine reads `docs/specs/<slug>/` as 1.x writes it (`spec.md`, `plan.md`, `t
 
 `compare-1x` also runs the installed 1.x `walk_progress.py readiness` as its own process, on a temporary copy of the slice, with host lookups off. It prints both results and every difference in plain words. It looks in the project's `.cursor`, `.claude`, `.agents`, and `.github` skill folders, then `~/.claude/skills`, then the kit checkout the engine runs from. When the two differ, the 1.x result stands.
 
-A broken `walk-progress.md` is refused, as 1.x refuses it. A broken event log is listed as a problem, and the result still comes from the 1.x files. Scenarios without a test come from the phase-2 parser: each scenario in `spec.md` whose test is empty. This build does not look for a covering test, so every parsed scenario is listed. What 2.0 does not check, and why, is in `docs/ready-check-parity.md`.
+A broken `walk-progress.md` is refused, as 1.x refuses it. A broken event log is listed as a problem, and the result still comes from the 1.x files. Scenarios without a test come from the phase-2 parser: each scenario in `spec.md` whose test is empty. This build does not look for a covering test, so every parsed scenario is listed. The same parser's findings (a missing Then, a duplicate id, an unknown reference, a malformed keyword, each with its line) are listed under `scenarios.problems`; they do not change the result. What 2.0 does not check, and why, is in `docs/ready-check-parity.md`.
 
 ## Parts and flows
 

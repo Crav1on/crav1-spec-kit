@@ -105,7 +105,12 @@ def _main(argv: list[str]) -> int:
         if args:
             raise EngineError("Refused: lint takes no other words.")
         findings = lint_repo(repo)
-        _emit({"ok": not findings, "findings": findings}, plain=plain)
+        text = "".join(
+            f"- {row.get('spec') + ' ' if row.get('spec') else ''}"
+            f"{'line ' + str(row['line']) + ': ' if row.get('line') else ''}{row.get('message', '')} ({row.get('code', '')})\n"
+            for row in findings
+        ) or "No findings.\n"
+        _emit({"ok": not findings, "findings": findings, "text": text}, plain=plain)
         return 1 if findings else 0
     if command == "add-to-sot":
         parse_invocation(args)

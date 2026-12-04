@@ -48,7 +48,7 @@ Since 2.0.0-alpha.9 the 2.0 side reads task rows, sections, open questions, and 
 - **2.0 adds what the SoT knows.** A blocking question that an `answer.matched` event already answered shows that note and passage, and the ending names `/crav1-2-link-to-spec`. The question stays open and still blocks, as in 1.x. A broken event log is listed as a problem, and the result still comes from the 1.x files, which 1.x never reads.
 - **A build-progress file that is not UTF-8.** 1.x stops with a decode error on it. 2.0 skips that one file, lists it under Problem, and decides the rest. A `spec.md`, `plan.md`, `tasks.md`, `verify.md`, `claims.md`, or `walk-progress.md` that is not UTF-8 stops both checks.
 - **Words, not flags.** The comparison word is `compare-1x`, not `--compare-1x`, as every 2.0 command takes words.
-- **Scenarios without a test.** 2.0 reads the slice `spec.md` with the phase-2 parser (`ready_check_rows`) and lists each scenario whose `test` is empty. This build does not look for a covering test, so every parsed scenario is listed. 1.x has no such list. It is not one of the compared fields.
+- **Scenarios without a test.** 2.0 reads the slice `spec.md` with the phase-2 parser (`ready_check_rows`) and lists each scenario whose `test` is empty. This build does not look for a covering test, so every parsed scenario is listed. Since 2.0.0-alpha.9 the scenario lint findings for that spec are listed next to it (`scenarios.problems`, each with its line); they do not change the result or the buckets. 1.x has no such list. It is not one of the compared fields.
 
 ## How parity is tested
 

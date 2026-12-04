@@ -27,6 +27,13 @@ Scripts before the LLM, part 1 of 2. Not released. No tag.
 - Nothing is guessed. A quote in a message with no readable date gets no time. A quote the parser cannot find keeps the time it was given, marked not checked. Both are listed in the reply's `mail` report and in `mail_text`, which the skill prints after the ending. Before, a quote the parser missed kept the model's date silently.
 - A sign-off followed by a lowercase sentence (`Thanks, this works.`) is no longer dropped as a signature. A message that opens with `Thanks!` keeps the rest of its words. An Outlook `Sent:` date line is read.
 
+**Given/When/Then checks with their line**
+
+- The audit's "not checked" scenario stub was already gone: since 2.0.0-alpha.8 `crav1_2/scenarios.py` parses scenarios and the ready check lists those without a test. This build finishes that parser instead of adding a second one.
+- New findings: a scenario with no Then (`scenario-then-missing`), a step that names an id the spec does not have (`scenario-ref-unknown`; scenario, constraint, question, and screen ids), and a malformed keyword (`given`, `Then:`, a keyword with no text). The existing checks stay: missing and duplicate ids, Given, When, and Then in that order, a keyword in another language, a MUST inside a scenario, and the example table.
+- Every finding carries its own line (before, a keyword problem pointed at the heading), and findings are sorted by line. Each step keeps its line in the parsed data. `scenario_report` returns the scenarios and findings as plain data plus a short `text`. `lint` adds a `text` field. CRLF and LF specs give the same report.
+- The ready check lists the slice spec's scenario findings under `scenarios.problems` and in its text, next to the scenarios without a test. It still writes nothing, and the findings do not change its result.
+
 ## 2.0.0-alpha.8 (unreleased)
 
 Phase 4, part 1: granular parts and the tighten-and-plan flow. Not released. No tag.
