@@ -263,7 +263,13 @@ def order_lines(root: Path) -> list[str]:
     inferred = [t["id"] for t in tasks if not t["recorded"] and t["deps"]]
     if inferred:
         lines.append("- Inferred from file order (no after: mark): " + ", ".join(f"T{i}" for i in inferred))
-    lines.extend(after_pr_lines(text, _read(root / "spec.md")))
+    spec_text = _read(root / "spec.md")
+    flagged = after_pr_lines(text, spec_text)
+    lines.extend(flagged)
+    skipped = after_pr_skipped(text, spec_text) if flagged else ""
+    if skipped:
+        # 1.223.0: the card that offers the mark says which pull requests already merged.
+        lines.append(skipped)
     return lines
 
 
@@ -337,10 +343,37 @@ def after_pr_lines(text: str, spec_text: str = "") -> list[str]:
     return found
 
 
+def after_pr_skipped(text: str, spec_text: str = "") -> str:
+    """One line naming the done tasks the check skipped and their merged pull requests (1.223.0).
+
+    Only tasks whose line still says `after PR N merges` without the mark,
+    so the line explains why they are not listed. Empty when there is none.
+    """
+    to = _task_order()
+    ticked, merged = _after_pr_done(text, spec_text)
+    parts: list[str] = []
+    for line in text.splitlines():
+        match = TASK_LINE.match(line)
+        if not match:
+            continue
+        number = int(match.group(2))
+        if not to.missing_after_pr_marks(match.group(3)):
+            continue
+        if number in merged:
+            pr = merged[number]
+            parts.append(f"T{number} (PR {pr} is merged)" if pr else f"T{number} (its pull request is merged)")
+        elif number in ticked:
+            parts.append(f"T{number} (ticked)")
+    if not parts:
+        return ""
+    return "Done, so not checked: " + ", ".join(parts) + "."
+
+
 def apply_after_pr(root: Path, yes: bool) -> str:
     """Recommend `(after: PR N)` for prose waits. Write the mark only with yes (1.201.1).
 
-    Done tasks are skipped (1.223.0).
+    Done tasks are skipped, and one line names them with their merged pull
+    requests (1.223.0).
     """
     path = root / "tasks.md"
     text = _read(path)
@@ -348,7 +381,8 @@ def apply_after_pr(root: Path, yes: bool) -> str:
         raise PlanCheckError(f"tasks.md not found: {path}")
     spec_text = _read(root / "spec.md")
     report = after_pr_lines(text, spec_text)
-    tail = ""
+    skipped = after_pr_skipped(text, spec_text)
+    tail = (skipped + "\n") if skipped else ""
     if not report:
         return "No task line says after PR N merges without the mark.\n" + tail
     if not yes:

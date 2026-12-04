@@ -56,7 +56,7 @@ Before any file, `$crav1-plan-from-spec` runs the UI gate. A slice with screens 
 
 ## A wait on another pull request (1.201.1)
 
-A task that should start only after another pull request merges, and that pull request has no task of its own, carries `(after: PR 87)`. When the task text says `after PR 87 merges` and the mark is missing, `plan_check.py order --vendor codex` names the line. On yes, `plan_check.py after-pr --root <spec-folder> --yes --vendor codex` writes the mark. a done task is never named: a ticked task, or a task whose own pull request is recorded merged (`(PR n, merged)` on the task line or on its branch's Match line), waits for nothing.
+A task that should start only after another pull request merges, and that pull request has no task of its own, carries `(after: PR 87)`. When the task text says `after PR 87 merges` and the mark is missing, `plan_check.py order --vendor codex` names the line. On yes, `plan_check.py after-pr --root <spec-folder> --yes --vendor codex` writes the mark. a done task is never named: a ticked task, or a task whose own pull request is recorded merged (`(PR n, merged)` on the task line or on its branch's Match line), waits for nothing. Under a named line, one line says which done tasks were skipped and which pull requests already merged, for example `Done, so not checked: T1 (ticked), T2 (PR 91 is merged).`, so the card that offers the mark says it too.
 
 ## Host setup tasks (1.115.0)
 
