@@ -6,6 +6,8 @@ The engine is Python 3.10 or newer, standard library only. It appends `.crav1-2/
 
 Phase 1 is complete in this alpha: add-to-sot, show-sot, and link-to-spec. Phase 2, released as 2.0.0-alpha.6, adds readable references, scenarios, and todos. Phase 3 adds a read-only ready check that owns a slice's state. Phase 4, part 1, adds granular parts and the read-only tighten-and-plan flow. This 2.0.0-alpha.8 build is not released.
 
+Every 1.x function and where it lives in 2.0, grouped into capabilities: [docs/parity-ledger.md](docs/parity-ledger.md).
+
 ## Readable references
 
 Every card and text the engine prints names a coded item by its plain name first and its code after it, in parentheses: `Add login page (T3) waits on Approval from person A (C2)`. A tight line uses a short name and the code, never a code on its own. Task names come from `tasks.md`, labelled lines (`- C2: ...`, `### AC1: ...`) from `spec.md`, and facts, decisions, assumptions, items, cards, passages, and notes from the event log. An item with no known name shows its kind, such as `Unnamed task (T9)`. Codes stay searchable and typeable: input takes `T3` or `Add login page (T3)`. The formatting is one helper, `crav1_2/refs.py`.

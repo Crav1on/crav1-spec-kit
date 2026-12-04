@@ -57,6 +57,7 @@ Phase 3: the engine owns slice state with a read-only ready check. Not released.
 - `docs/ready-check-parity.md` maps each 1.x rule to its 2.0 home and lists the differences left on purpose: no host lookup, no git, no step-stamp drift, nothing written.
 - A file that is not UTF-8 stops the check, as in 1.x. A build-progress file that is not UTF-8 is skipped and listed as a problem; 1.x stops on it.
 - Seventeen synthetic contoso slices and a seeded random sweep check that 2.0 and 1.x give the same result.
+- `docs/parity-ledger.md` lists every 1.x function and where each lives in 2.0, grouped into capabilities. The owner reviews the Capabilities table and the Needs your call list; builds and tests work from the function rows, each under one capability. The owner's 26 decisions of 2026-12-02 are applied: 33 rows dropped with a reason, 24 new rows added as `not yet`, homes planned for the rest, and two 1.x reference page fixes queued. A row is `ported` only when a named 2.0 test proves it. Each 1.x release adds its new functions the same day, under an existing capability or a new one flagged in Needs your call. A function is dropped only by an owner decision. Docs only; no engine change.
 
 ## 2.0.0-alpha.6 (unreleased)
 
