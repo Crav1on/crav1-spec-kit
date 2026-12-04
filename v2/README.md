@@ -6,6 +6,10 @@ The engine is Python 3.10 or newer, standard library only. It appends `.crav1-2/
 
 Phase 1 is complete in this alpha: add-to-sot, show-sot, and link-to-spec. Phase 2, released as 2.0.0-alpha.6, adds readable references, scenarios, and todos. Phase 3 adds a read-only ready check that owns a slice's state. Phase 4, part 1, adds granular parts and the read-only tighten-and-plan flow. 2.0.0-alpha.9 starts "scripts before the LLM": one shared parser for slice files, and a script result for the gap finder. This 2.0.0-alpha.9 build is not released.
 
+## One parser for slice files
+
+Task rows, plan and spec sections, open questions with their `Blocks:` line, and pull-request numbers are read by one module, `crav1_2/slice_parse.py`. Every engine reader uses it. A pull-request number counts only from the record's own field: a task row's `(PR n)` note, or a walk record's `PR:` line and step results. The rules are the shared contract, in [docs/slice-parse.md](docs/slice-parse.md).
+
 ## Readable references
 
 Every card and text the engine prints names a coded item by its plain name first and its code after it, in parentheses: `Add login page (T3) waits on Approval from person A (C2)`. A tight line uses a short name and the code, never a code on its own. Task names come from `tasks.md`, labelled lines (`- C2: ...`, `### AC1: ...`) from `spec.md`, and facts, decisions, assumptions, items, cards, passages, and notes from the event log. An item with no known name shows its kind, such as `Unnamed task (T9)`. Codes stay searchable and typeable: input takes `T3` or `Add login page (T3)`. The formatting is one helper, `crav1_2/refs.py`.

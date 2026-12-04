@@ -4,6 +4,15 @@
 
 Scripts before the LLM, part 1 of 2. Not released. No tag.
 
+**One shared parser**
+
+- `crav1_2/slice_parse.py` reads task rows (checkbox, id, text, `(after: ...)`, `(PR n)` notes and the merge mark, `(verify: ...)`, `(branch: ...)`, `(map: ...)`), `## ` sections, the plan `Reviewed:` line, open questions with their `Blocks:` line, and pull-request numbers. Its output is plain data that prints as short JSON. The rules are the shared contract in `docs/slice-parse.md`.
+- Every engine reader now uses it: the ready check's readers, the release gate, the hold reader, add-to-sot's question list, task names, the flow part fingerprints, the section a link-to-spec write goes into, the `Waits on` insert, todos, and the branch map. Before, nine task-row patterns, six section cuts, three open-question readers, and six pull-request-number patterns did this work.
+- A pull-request number counts only from the record's own field: a task row's `(PR n)` note, or a walk record's `PR:` line and step results. A number in a title, a `Tasks:` line, or free text never counts.
+- Corrected readings, each with a test that names the old reading: two spaces after the box is a task; `Blocks: the whole slice` holds every open task; `(after: T1)` on an open row does not reopen a ticked T1; an answered question takes no answer and holds nothing; the engine's own `Blocks: T2 <!-- crav1-2:item ... -->` line holds T2, not the whole slice; an indented `Blocks:` line without a dash is read; `## Risks (from review)` is the risk section; a star bullet or a row in a code fence is not a task.
+- The parser reports a wait or a hold that names a task `tasks.md` does not have, and an open question with no `Blocks:` line.
+- Parity tests compare each replaced reader with a frozen copy of the old one on every existing fixture and 200 seeded sweep slices.
+
 ## 2.0.0-alpha.8 (unreleased)
 
 Phase 4, part 1: granular parts and the tighten-and-plan flow. Not released. No tag.

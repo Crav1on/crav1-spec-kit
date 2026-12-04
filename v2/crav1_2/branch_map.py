@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import re
 
+from crav1_2 import slice_parse as sp
 from crav1_2 import slice_read as sr
 
 STEP_LINE = re.compile(r"^(\d+)[.)]\s*(.*)$")
@@ -97,13 +98,13 @@ def branches_named(rest: str | None) -> list[str]:
         if token and token not in found:
             found.append(token)
 
-    for match in sr.BRANCH_MARK.finditer(rest or ""):
+    for match in sp.BRANCH_MARK.finditer(rest or ""):
         add(match.group(1))
     for match in COMMITTED_LATER.finditer(rest or ""):
         add(match.group(1))
     for match in sr.BRANCH_NAME.finditer(rest or ""):
         add(match.group(1).rstrip(".,;:"))
-    for match in sr.MAP_MARK.finditer(rest or ""):
+    for match in sp.MAP_MARK.finditer(rest or ""):
         add(match.group(1))
     return found
 
@@ -111,13 +112,16 @@ def branches_named(rest: str | None) -> list[str]:
 def paragraph_branches(text: str | None) -> dict[int, str]:
     """The branch a leading `Branches` paragraph in tasks.md names for each task."""
     mapping: dict[int, str] = {}
-    match = re.search(r"^Branches\b", text or "", re.I | re.M)
+    body = sp.normalize(text)
+    match = re.search(r"^Branches\b", body, re.I | re.M)
     if not match:
         return mapping
-    rest = text[match.start():]
-    stop = re.search(r"^\s*-\s*\[[ xX]\]\s*T\d+", rest, re.M)
-    if stop:
-        rest = rest[:stop.start()]
+    start_line = body.count("\n", 0, match.start()) + 1
+    rows = [row for row in sp.task_rows(body) if row.line > start_line]
+    rest = body[match.start():]
+    if rows:
+        stop = sum(len(line) + 1 for line in body.split("\n")[: rows[0].line - 1]) - match.start()
+        rest = rest[:stop]
     heading = re.search(r"^##?\s+", rest[1:], re.M)
     if heading:
         rest = rest[: heading.start() + 1]

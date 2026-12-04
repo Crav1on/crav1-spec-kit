@@ -4,6 +4,8 @@ Kit 2.0.0-alpha.7. The 2.0 ready check (`python -m crav1_2 ready-check <slug>`) 
 
 Parity means the same decided fields for the same slice: every task's bucket (Ready, Waiting, Waits in order, Blocked, Needs verify, Done), its reason text, and who it waits for; the counts row; the result (`ready`, `ready-partial`, `not-ready`); and which open questions hold which tasks. A refusal must be a refusal on both sides, with the 1.x message inside the 2.0 one.
 
+Since 2.0.0-alpha.9 the 2.0 side reads task rows, sections, open questions, and pull-request numbers through the shared parser (`crav1_2/slice_parse.py`, rules in [slice-parse.md](slice-parse.md)). On the fixtures and the seeded sweep the result is the same as before. On a few lines the 2.0 reading is now the correct one where the 1.x readers still differ: a task row inside a code fence, the 2.0 owned comment on a `Blocks:` line, an indented `Blocks:` line without a dash, `T1,T2` without a space, a `## Risks (from review)` heading, `### Risks` inside another section, and a level one heading inside a section. Those are listed for a later 1.x release; the parity tests do not use them.
+
 ## Rules, in the order 1.x applies them
 
 | 1.x rule | 1.x home | 2.0 home |

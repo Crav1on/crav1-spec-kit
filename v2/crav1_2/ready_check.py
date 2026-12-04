@@ -18,6 +18,7 @@ import subprocess
 from pathlib import Path
 
 from crav1_2 import branch_map
+from crav1_2 import slice_parse as sp
 from crav1_2 import slice_read as sr
 from crav1_2.ending import _check as _check_ending
 from crav1_2.errors import EngineError, SchemaError
@@ -470,23 +471,18 @@ def _branch_pr_numbers(facts: Slice) -> dict:
             stripped = stripped[2:].strip()
         if not stripped.lower().startswith("branch:"):
             continue
-        match = sr.PR_NOTE.search(stripped)
+        notes = sp.pr_notes(stripped)
         token = sr.branch_token(re.sub(r"\([^)]*\)", " ", stripped.split(":", 1)[1]))
-        if match and token:
-            out["branches"].setdefault(token, int(match.group(1)))
-    for line in (facts.tasks_text or "").splitlines():
-        task = sr.TASK.match(line)
-        if not task:
+        if notes and token:
+            out["branches"].setdefault(token, notes[0])
+    for row in sp.task_rows(facts.tasks_text):
+        if not row.pr_notes:
             continue
-        rest = task.group(3)
-        match = sr.PR_NOTE.search(rest or "")
-        if not match:
-            continue
-        out["tasks"][f"T{int(task.group(2))}"] = int(match.group(1))
-        for mark in sr.ANY_BRANCH_MARK.finditer(rest):
+        out["tasks"][row.id] = row.pr_notes[0]
+        for mark in sp.ANY_BRANCH_MARK.finditer(row.text):
             token = sr.branch_token(mark.group(1))
             if token:
-                out["branches"].setdefault(token, int(match.group(1)))
+                out["branches"].setdefault(token, row.pr_notes[0])
     for branch, walk in facts.walks.items():
         if walk["pr"] and not walk["merged"]:
             out["branches"].setdefault(branch, int(walk["pr"]))
@@ -586,7 +582,8 @@ def apply_open_pr_holds(facts: Slice, rows: list[dict]) -> None:
     for task in tasks:
         if sr.pr_merged(task["rest"]) or not task["ticked"]:
             continue
-        numbers = sr.task_pr_numbers(task["rest"])
+        # The row's own `(PR n)` note only, never a number in prose (1.x 1.220.0).
+        numbers = task["pr_notes"]
         pr = numbers[-1] if numbers else None
         for walk in facts.walks.values():
             if task["id"] not in (set(walk["tasks"]) | set(walk["built"])) or not walk["pr"]:
@@ -688,20 +685,15 @@ def apply_walk_starts(facts: Slice, rows: list[dict]) -> None:
 
 _AFTER_RELEASE = re.compile(r"\(after-release:\s*([^)\s]+)\s*\)", re.I)
 _MANUAL_PROD = re.compile(r"\(manual,\s*(?:prod|production|prd)\b", re.I)
-_GATE_TASK = re.compile(r"^\s*-\s*\[ \]\s*(T\d+)\b(.*)$")
-
-
 def apply_release_gates(facts: Slice, rows: list[dict]) -> None:
     if facts.tasks_text is None:
         return
-    risks = facts.plan_text.split("## Risks", 1)[1] if "## Risks" in facts.plan_text else ""
-    risks = re.split(r"\n## ", risks, maxsplit=1)[0]
+    risks = "\n".join(sp.section_lines(facts.plan_text, "Risks"))
     gates: dict[str, str] = {}
-    for line in facts.tasks_text.splitlines():
-        match = _GATE_TASK.match(line)
-        if not match:
+    for task in sp.task_rows(facts.tasks_text):
+        if task.ticked:
             continue
-        tid, rest = match.group(1), match.group(2)
+        tid, rest = task.id, task.text
         mark = _AFTER_RELEASE.search(rest)
         if mark:
             gates[tid] = f"waits for the first release to {mark.group(1)} and a prod yes"

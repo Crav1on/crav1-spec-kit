@@ -38,6 +38,7 @@ import subprocess
 from datetime import date
 from pathlib import Path
 
+from crav1_2 import slice_parse as sp
 from crav1_2.errors import EngineError
 from crav1_2.intake import is_placeholder_name
 from crav1_2.paths import TODO_FILES, TODO_MARK, guarded_todo_append
@@ -73,7 +74,6 @@ _WORK = re.compile(
 )
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
 _HANDLE = re.compile(r"(?<![\w.])@[A-Za-z][\w.-]*")
-_PR = re.compile(r"\b(?:PR|pull request)\s*#?(\d+)\b", re.IGNORECASE)
 # First names that are also ordinary words. A team todo such as "Mark the
 # release" is not refused because an author is called Mark.
 _COMMON_FIRST = frozenset({
@@ -223,7 +223,7 @@ def done_reason(repo: Path, todo: dict) -> str | None:
     task = todo.get("task")
     if task and spec:
         tasks = _read(repo / "docs" / "specs" / spec / "tasks.md")
-        if tasks and re.search(rf"(?m)^\s*-\s*\[[xX]\]\s*{re.escape(task)}\b", tasks):
+        if tasks and any(row.id == task and row.ticked for row in sp.task_rows(tasks)):
             return f"task {short(task_names(tasks).get(task), task)} is ticked"
     if todo.get("pr"):
         if _pr_merged(repo, int(todo["pr"])):
@@ -495,8 +495,9 @@ def _fields(repo: Path, raw: dict, scope: str) -> dict:
                 out["spec"] = only
     pr = raw.get("pr")
     if pr in (None, ""):
-        match = _PR.search(text)
-        pr = int(match.group(1)) if match else None
+        # The todo's own text is its record; one field value (shared parser).
+        named = sp.named_prs(text)
+        pr = named[0] if named else None
     elif isinstance(pr, bool) or not re.fullmatch(r"#?\d+", str(pr)):
         raise EngineError("Refused: pr is a pull request number.")
     if pr is not None:

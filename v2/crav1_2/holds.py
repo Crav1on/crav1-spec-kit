@@ -1,58 +1,33 @@
-"""Open questions that hold a task, matched against note passages."""
+"""Open questions that hold a task, matched against note passages.
+
+The questions and the task rows come from the shared parser
+(``crav1_2.slice_parse``); this module only matches them to passages.
+"""
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 
+from crav1_2 import slice_parse as sp
 from crav1_2.questions import match_answer
 from crav1_2.refs import task_names
 from crav1_2.schema import SPEC_SLUG
 
-_BLOCKS = re.compile(r"^(?:-\s*)?Blocks:\s*(.*)$", re.IGNORECASE)
-_TASK = re.compile(r"\bT\d+\b")
-
 
 def questions_holding_tasks(spec_text: str, tasks_text: str | None) -> list[dict]:
-    """Questions under Open questions that hold at least one task.
+    """Open questions under Open questions that hold at least one task.
 
-    ``Blocks: T1`` is a hold. ``Blocks: none`` is not. With no Blocks line, a
-    task id in the question counts only when that task is still open in tasks.md.
+    ``Blocks: T1`` is a hold. ``Blocks: none`` is not. ``Blocks: the whole
+    slice`` holds every open task. With no Blocks line, a task id in the
+    question counts only when that task is still open in tasks.md. An
+    answered question holds nothing. The rules are ``slice_parse.held_tasks``.
     """
-    open_ids = _open_tasks(tasks_text or "")
+    rows = sp.task_rows(tasks_text) if tasks_text is not None else None
     found: list[dict] = []
-    inside = False
-    question = None
-    blocks = None
-    answered = False
-
-    def flush() -> None:
-        nonlocal question, blocks, answered
-        if question and not answered:
-            tasks = _tasks(question, blocks, open_ids, tasks_text is not None)
-            if tasks:
-                found.append({"question": question, "tasks": tasks})
-        question, blocks, answered = None, None, False
-
-    for line in spec_text.splitlines():
-        if line.startswith("## "):
-            flush()
-            inside = line.strip() == "## Open questions"
-            continue
-        if not inside:
-            continue
-        if line.startswith("- ") and not line.startswith(" "):
-            flush()
-            question = line[2:].strip()
-            continue
-        stripped = line.strip()
-        matched = _BLOCKS.match(stripped)
-        if question and matched:
-            blocks = matched.group(1).strip()
-            continue
-        if question and stripped.lower().startswith("answered:"):
-            answered = True
-    flush()
+    for item in sp.questions(spec_text, answered=False):
+        tasks = sp.held_tasks(item, rows)
+        if tasks:
+            found.append({"question": item.text, "tasks": tasks})
     return found
 
 
@@ -93,30 +68,3 @@ def held_matches(repo: Path, passages: list[dict]) -> list[dict]:
                     "task_names": {task: titles.get(task, "") for task in row["tasks"]},
                 })
     return matches
-
-
-def _tasks(question: str, blocks: str | None, open_ids: set[str], have_tasks: bool) -> list[str]:
-    if blocks is not None:
-        if re.match(r"none\b", blocks, re.IGNORECASE):
-            return []
-        return _unique(_TASK.findall(blocks))
-    if not have_tasks:
-        return []
-    return _unique(task for task in _TASK.findall(question) if task in open_ids)
-
-
-def _unique(items) -> list[str]:
-    found = []
-    for item in items:
-        if item not in found:
-            found.append(item)
-    return found
-
-
-def _open_tasks(text: str) -> set[str]:
-    found = set()
-    for line in text.splitlines():
-        if re.search(r"\[[xX]\]", line):
-            continue
-        found.update(_TASK.findall(line))
-    return found
