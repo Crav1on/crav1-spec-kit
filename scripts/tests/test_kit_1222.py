@@ -212,6 +212,129 @@ class RecordPullRequest(unittest.TestCase):
         self.assertEqual(wp.git_merged_prs(root), [])
 
 
+# ---------- B. one yes ticks everything ----------
+
+VERIFY_MD = """# Verify
+
+Date: 2026-12-03
+
+## TL;DR
+
+| | Count | Ids |
+| --- | --- | --- |
+| Implemented, verified | 0 | |
+| Implemented, verified, tick pending | 1 | T1 |
+| Implemented, verify failed | 0 | |
+| Not implemented | 1 | T2 |
+| Claimed done, unverified | 0 | |
+| Acceptance with no task | 0 | |
+
+T1 passed; only the tick is left before T2 can start.
+
+## Tasks — overview (dependency order)
+
+| T# | Title | Status | Verify |
+| --- | --- | --- | --- |
+| T1 | Add the retry policy | Implemented, verified, tick pending | pass at abc1234 on feature/some-feature, PR 87 merged; tick pending |
+| T2 | Write the README | Not implemented | |
+
+## Gaps
+
+- G1: T1 is not ticked in tasks.md (tick pending).
+"""
+
+MERGED_RECORD = """# Build progress
+
+Branch: feature/some-feature
+Owner: self
+Tasks: T1 Add the retry policy
+
+- Step: build T1
+  Done: 2026-12-01
+  Result: done
+
+- Step: open-pr
+  Done: 2026-12-01
+  Result: done (PR 87)
+
+- Step: merge-pr
+  Done: 2026-12-02
+  Result: merged (PR 87)
+"""
+
+TICK_TASKS = """# Tasks
+- [ ] T1 Add the retry policy (branch: feature/some-feature)
+- [ ] T2 Write the README (after: T1) (branch: feature/other-feature)
+"""
+
+
+def tick_fixture() -> tuple[Path, Path]:
+    repo, root = slice_repo(TICK_TASKS, {"feature--some-feature.md": MERGED_RECORD})
+    write(root / "verify.md", VERIFY_MD)
+    g(repo, "add", "-A")
+    g(repo, "commit", "-qm", "verify")
+    return repo, root
+
+
+class OneYesTick(unittest.TestCase):
+    def test_tick_writes_row_counts_prose_gap_and_walk_record(self):
+        _repo, root = tick_fixture()
+        preview = js(VERIFY_ROWS, "tick", "--file", str(root / "verify.md"), "--task", "T1", "--merged", "yes")
+        self.assertTrue(preview["offer"])
+        option = preview["card"]["options"][0]
+        for name in ("tasks.md", "verify.md", "build-progress/feature--some-feature.md"):
+            self.assertIn(name, option)
+        self.assertEqual(len(preview["card"]["options"]), 2)
+        done = js(VERIFY_ROWS, "tick", "--file", str(root / "verify.md"), "--task", "T1", "--merged", "yes", "--yes")
+        self.assertTrue(done["walk_recorded"], done)
+        verify = (root / "verify.md").read_text(encoding="utf-8")
+        self.assertIn("| T1 | Add the retry policy | Implemented, verified |", verify)
+        self.assertRegex(verify, r"\| Implemented, verified, tick pending \| 0 \|")
+        self.assertRegex(verify, r"\| Implemented, verified \| 1 \| T1 \|")
+        for line in verify.splitlines():
+            if "T1" in line:
+                self.assertNotIn("only the tick is left", line)
+        self.assertIn("closed: T1 ticked", verify)
+        self.assertIn("- [x] T1", (root / "tasks.md").read_text(encoding="utf-8"))
+        record = (root / "build-progress/feature--some-feature.md").read_text(encoding="utf-8")
+        self.assertIn("- Step: tick T1", record)
+        before = {name: (root / name).read_text(encoding="utf-8")
+                  for name in ("tasks.md", "verify.md", "build-progress/feature--some-feature.md")}
+        again = js(VERIFY_ROWS, "tick", "--file", str(root / "verify.md"), "--task", "T1", "--merged", "yes", "--yes")
+        self.assertFalse(again.get("wrote"))
+        for name, text in before.items():
+            self.assertEqual((root / name).read_text(encoding="utf-8"), text, name)
+
+    def test_verify_ending_has_no_tick_entry(self):
+        _repo, root = tick_fixture()
+        js(VERIFY_ROWS, "tick", "--file", str(root / "verify.md"), "--task", "T1", "--merged", "yes", "--yes")
+        state = write(root.parent.parent.parent / "state.json", json.dumps({
+            "root": str(root),
+            "steps": [{"reason": "T1's tick is not recorded in the walk yet.", "label": "Record the tick:",
+                       "command": "/crav1-build-walk orders-api feature/some-feature"}],
+        }))
+        text = run(SK / "crav1-tasks-ready-to-build/scripts/walk_ending.py", "--verify", str(state)).stdout
+        self.assertNotIn("Record the tick", text)
+        self.assertNotIn("build-walk orders-api feature/some-feature", text)
+
+    def test_guided_tick_then_next_never_offers_it_again(self):
+        tasks = ("# Tasks\n- [ ] T1 Store the orders key in the vault (manual) (branch: feature/some-feature)\n"
+                 "- [ ] T2 Add the retry policy (after: T1) (branch: feature/some-feature)\n")
+        repo, root = slice_repo(tasks)
+        out = js(SK / "crav1-build-walk/scripts/manual_step.py", "done", "--root", str(root), "--branch",
+                 "feature/some-feature", "--task", "T1", "--checks", "pass", "--yes")
+        self.assertTrue(out["committed"], out)
+        record = (root / "build-progress/feature--some-feature.md").read_text(encoding="utf-8")
+        for step in ("build T1", "verify T1", "commit T1", "open-pr T1", "merge-base T1", "merge-pr T1", "tick T1"):
+            self.assertIn(f"- Step: {step}\n", record)
+        self.assertEqual(g(repo, "status", "--porcelain"), "")
+        nxt = js(BUILD_WALK, "next", "--root", str(root), "--branch", "feature/some-feature", "--user", "person A")
+        self.assertNotIn("T1", " ".join(str(task.get("id") if isinstance(task, dict) else task)
+                                        for task in (nxt.get("tasks") or [])))
+        self.assertNotIn("build Store the orders key", json.dumps(nxt))
+        self.assertEqual(g(repo, "status", "--porcelain"), "")
+
+
 class PrRegexLint(unittest.TestCase):
     def test_lint_flags_a_whole_text_pr_regex(self):
         lint = load(KIT_LINT, "lint_1222_a")

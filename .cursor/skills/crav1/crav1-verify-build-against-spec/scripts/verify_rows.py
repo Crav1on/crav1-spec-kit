@@ -529,8 +529,98 @@ def task_state_mod():
     return mod
 
 
-def tick(verify_path: Path, task: str, merged: bool, yes: bool) -> dict:
-    """The tick offer as a Run next entry, or the tick itself after a yes (1.180.0, M3)."""
+# 1.222.0: what the tick rewrites in verify.md, so the model edits no line by hand.
+TICK_PROSE = re.compile(r"only the tick is left|tick[- ]pending|waits? (?:only )?(?:for|on) (?:the|its) tick"
+                        r"|not ticked|left to tick|the tick is left", re.I)
+GAP_LINE = re.compile(r"^(\s*[-*]\s*G\d+:\s*)(.*)$")
+VERIFIED = "Implemented, verified"
+
+
+def _named(line: str) -> list[str]:
+    seen = []
+    for number in re.findall(r"\bT(\d+)\b", line):
+        token = f"T{int(number)}"
+        if token not in seen:
+            seen.append(token)
+    return seen
+
+
+def close_tick(text: str, task: str, when: str) -> str:
+    """verify.md after `task` is ticked (1.222.0), generated from the rows.
+
+    The task's row reads Implemented, verified (its evidence kept, `tick
+    pending` words dropped, `ticked <date>` added), the TL;DR counts are
+    recounted so it leaves the tick-pending ids, its open gap line is closed,
+    and every prose line that names its tick state is written again from the
+    rows. Tables and the Row tips section are left alone. Running it twice
+    changes nothing.
+    """
+    rows = overview_rows(text)
+    cells = rows.get(task)
+    if cells and cells[1] != VERIFIED:
+        evidence = re.sub(r"[;,]?\s*(?:tick pending|only the tick is left)\.?", "", cells[2], flags=re.I).strip()
+        evidence = (evidence.rstrip(".; ") + f"; ticked {when}") if evidence else f"ticked {when}"
+        text = set_row(text, task, VERIFIED, evidence)
+    rows = overview_rows(text)
+    out = []
+    in_tips = False
+    for line in text.splitlines():
+        if line.startswith("## "):
+            in_tips = line.strip() == TIPS_HEAD
+        if in_tips or line.lstrip().startswith("|") or task not in _named(line):
+            out.append(line)
+            continue
+        gap = GAP_LINE.match(line)
+        if gap and "closed:" not in line.lower() and (TICK_PROSE.search(line) or "tick" in line.lower()):
+            out.append(f"{gap.group(1)}~~{gap.group(2).strip()}~~ closed: {task} ticked {when}.")
+            continue
+        if gap or not TICK_PROSE.search(line):
+            out.append(line)
+            continue
+        lead = re.match(r"^(\s*(?:[-*]\s+|\d+[.)]\s+)?)", line).group(1)
+        ids = _named(line)
+        done = [t for t in ids if (rows.get(t) or ["", ""])[1] == VERIFIED]
+        waiting = [t for t in ids if task_state_mod().is_waiting_status((rows.get(t) or ["", ""])[1])]
+        parts = []
+        if done:
+            parts.append(f"Ticked: {', '.join(done)} (verified, ticked in tasks.md).")
+        if waiting:
+            parts.append(f"Still waiting for the tick: {', '.join(waiting)}.")
+        out.append(lead + " ".join(parts) if parts else line)
+    return "\n".join(out) + ("\n" if text.endswith("\n") else "")
+
+
+def _task_branch(root: Path, task: str, line: str) -> str | None:
+    mark = re.search(r"\((?:branch|map):\s*`?([^)`\s]+)`?\s*\)", line or "", re.I)
+    if mark:
+        return mark.group(1)
+    try:
+        return task_state_mod().progress_branches(root).get(task)
+    except Exception:  # noqa: BLE001 - no branch means no walk record to write
+        return None
+
+
+def walk_mod():
+    """skill crav1-build-walk scripts/build_walk.py, the owner of the walk record (1.222.0)."""
+    import importlib.util
+    path = Path(__file__).resolve().parents[2] / "crav1-build-walk" / "scripts" / "build_walk.py"
+    spec = importlib.util.spec_from_file_location("build_walk_vr", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+NO_CODE_MARK = re.compile(r"\((?:[^)]*\b(?:manual|secret|no code|docs only)\b[^)]*|host setup|Runs live)\)", re.I)
+
+
+def tick(verify_path: Path, task: str, merged: bool, yes: bool, when: str | None = None) -> dict:
+    """The tick offer as a Run next entry, or the tick itself after a yes (1.180.0, M3).
+
+    1.222.0: one yes writes everything the tick changes: the box in
+    tasks.md, the task's verify.md row, the TL;DR counts, the tick prose and
+    gap line (close_tick), and the `tick` step in the branch's walk record
+    (with nothing-to-do steps for a no-code task). The card names each file.
+    """
     task = "T" + str(int(re.sub(r"^[Tt]", "", task)))
     tasks_path = verify_path.parent / "tasks.md"
     try:
@@ -550,13 +640,55 @@ def tick(verify_path: Path, task: str, merged: bool, yes: bool) -> dict:
         entry = f"Verify {task}, recorded merged on the host, before it is ticked:\n`/crav1-verify-build-against-spec {slug}`"
         return {"ok": True, "offer": False, "state": state["state"], "task": task, "run_next": entry, "line": entry}
     command = f"verify_rows.py tick --file docs/specs/{slug}/verify.md --task {task} --merged yes --yes"
+    import datetime as _dt
+    when = when or _dt.date.today().isoformat()
+    root = verify_path.parent
+    line_end = raw.find("\n", match.start())
+    task_line = raw[match.start(): line_end if line_end >= 0 else len(raw)]
+    branch = _task_branch(root, task, task_line)
+    no_code = bool(NO_CODE_MARK.search(task_line))
+    files = [f"docs/specs/{slug}/tasks.md", f"docs/specs/{slug}/verify.md"]
+    if branch:
+        files.append(f"docs/specs/{slug}/build-progress/{branch.replace('/', '--')}.md")
     entry = f"Tick {task} in tasks.md, recorded merged and verified:\n`{command}`"
+    card = {
+        "question": f"{task} is merged and verified. Tick it and record it everywhere in one write?",
+        "options": [
+            f"Yes, tick {task} (Recommended) - writes {', '.join(files)} in the specs repo, only you see it until you push",
+            "Not now - nothing is written; the tick stays the first Run next step",
+        ],
+    }
     if not yes:
-        return {"ok": True, "offer": True, "state": state["state"], "task": task, "run_next": entry, "line": entry}
+        return {"ok": True, "offer": True, "state": state["state"], "task": task, "run_next": entry,
+                "line": entry, "files": files, "card": card}
     new = raw[:match.start(2)] + "x" + raw[match.end(2):]
     with open(tasks_path, "w", encoding="utf-8", newline="") as handle:
         handle.write(new)
-    return {"ok": True, "offer": False, "wrote": True, "state": "done", "task": task, "line": f"Ticked {task} in tasks.md."}
+    written = [files[0]]
+    verify_text = verify_path.read_text(encoding="utf-8")
+    new_verify = close_tick(task_state_mod().rewrite_old_status(verify_text), task, when)
+    if new_verify != verify_text:
+        _write_keep_endings(verify_path, new_verify)
+        written.append(files[1])
+    walk_note = None
+    if branch:
+        try:
+            path, text = walk_mod().tick_steps(root, branch, task, no_code=no_code)
+        except Exception as exc:  # noqa: BLE001 - the tick itself is written; say what is left
+            path, text = None, None
+            walk_note = f"The walk record was not updated ({exc}); run `/crav1-build-walk {slug} {branch}` once."
+        if text is not None:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8", newline="\n")
+            written.append(files[2])
+    else:
+        walk_note = (f"No walk record names {task}'s branch; record it with "
+                     f"`/crav1-build-walk {slug} {task}`.")
+    line = f"Ticked {task}: " + ", ".join(written) + "."
+    if walk_note:
+        line += " " + walk_note
+    return {"ok": True, "offer": False, "wrote": True, "state": "done", "task": task, "line": line,
+            "written": written, "walk_recorded": bool(branch) and walk_note is None, "walk_note": walk_note}
 
 
 def _out(payload: dict) -> int:

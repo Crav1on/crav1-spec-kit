@@ -10,6 +10,8 @@ writes: Writes `docs/specs/<slug>/build-progress/<branch>.md` after yes, with no
 leaves alone: Leaves `spec.md` alone except that live-yes note. Does not tick a row itself. Does not push, open, or merge before `yes`. Does not overwrite another user's `In progress:` claim. Does not edit another owner's pull request description unless this run said `edit-description`. Never rebases.
 limits: A headless run stops before any step. An unnamed current user is not a switch. A merged or deleted branch is not offered. An unapproved Approval needed item is not built. An `Approved:` line does not run the live change. Other-owner mode does not open, merge the base, or merge the pull request. It is not a starter option.
 flow:
+- yes (`manual_step.py done --checks pass --yes`) also records the walk steps it never ran (build, verify, commit, open-pr, merge-base, merge-pr as nothing-to-do) and its `tick T#` step, and commits them with the tick in one commit, so `next` never offers that task again.
+- `build_walk.tick_steps` is the one writer of a tick step, for the walk and for verify's tick.
 - on a branch with a walk, every ending names `/crav1-build-walk <slug> <branch>` for the merge step, never `/crav1-merge-pr`, so the walk records the merge and ticks the verified tasks in one step.
 - `next` drops a step skill's `/crav1-merge-pr` line from the open-pr, merge-base, merge-pr and tick steps.
 - a walk branch that is behind its base merges the base in (never a rebase) before it opens the pull request, so the pull request's diff does not move after it opens: `next` gives phase `merge-base` before `open-pr` when its real behind check finds commits, and a whole-branch run checks with `merge_base.py plan` before it opens the pull request.

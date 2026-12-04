@@ -1364,6 +1364,23 @@ def ready_branch_blocks(root, slug=None):
     return blocks
 
 
+def _tick_done_step(root, step) -> bool:
+    """A Run next step about a tick every task it names already has (1.222.0)."""
+    text = json.dumps(step) if isinstance(step, dict) else str(step or "")
+    if not re.search(r"\btick", text, re.I):
+        return False
+    ids = sorted(set(re.findall(r"\bT(\d+)\b", text)))
+    tasks_file = Path(root) / "tasks.md"
+    if not ids or not tasks_file.is_file():
+        return False
+    ticked = set()
+    for line in tasks_file.read_text(encoding="utf-8").splitlines():
+        match = re.match(r"^\s*[-*]\s*\[[xX]\]\s*\**\s*T(\d+)\b", line)
+        if match:
+            ticked.add(match.group(1))
+    return all(number in ticked for number in ids)
+
+
 def verify_state(state):
     """The verify_reply() keywords from a state dict (1.168.0).
 
@@ -1400,7 +1417,12 @@ def verify_state(state):
     if ahead is None:
         out = _git(root, "rev-list", "--count", "@{u}..HEAD")
         ahead = int(out.strip()) if out and out.strip().isdigit() else 0
-    steps = state.get("steps") or []
+    # 1.222.0: the tick writes tasks.md, verify.md and the walk record in one
+    # yes, so a step that only records or offers a tick already done is gone.
+    steps = [step for step in state.get("steps") or [] if not _tick_done_step(root, step)]
+    if state.get("tick_note"):
+        steps.insert(0, {"reason": state["tick_note"], "label": "Record the tick in the walk:",
+                         "command": state.get("tick_command") or ""})
     if not steps and not state.get("walk") and root.is_dir():
         # Build what is left: the branch blocks come from the ready check,
         # not from hand-written steps (1.171.0).

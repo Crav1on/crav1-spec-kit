@@ -582,7 +582,8 @@ def done_card(task: str, title: str) -> dict:
         "question": f"Is {task} {title} done?",
         "options": [
             {"label": "Yes, it is done: run its checks and go on (Recommended)", "word": "yes",
-             "result": "runs the task checks, records verify and the tick when they pass, then goes on"},
+             "result": ("runs the task checks; when they pass, records verify, the tick and the walk steps "
+                        "in tasks.md, verify.md and build-progress in one commit, then goes on")},
             {"label": "Not yet: keep it waiting on me and go on with other tasks", "word": "not-yet",
              "result": "nothing changes for this task; the walk goes on with tasks that can start"},
             {"label": "Stop here, nothing changes", "word": "stop", "result": "writes nothing and pauses the walk"},
@@ -664,16 +665,28 @@ def cmd_done(args) -> dict:
         new_tasks = re.sub(rf"(?m)^(\s*- )\[ \](\s+{task}\b)", r"\1[x]\2", tasks_text, count=1)
         if new_tasks == tasks_text:
             new_tasks = None
+    committed = None
     if args.yes:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(new_progress, encoding="utf-8")
-        written.append(path.as_posix())
-        if new_verify is not None:
-            verify_path.write_text(new_verify, encoding="utf-8")
-            written.append(verify_path.as_posix())
         if new_tasks is not None:
             tasks_path.write_text(new_tasks, encoding="utf-8")
             written.append(tasks_path.as_posix())
+        if new_verify is not None:
+            verify_path.write_text(new_verify, encoding="utf-8")
+            written.append(verify_path.as_posix())
+        if args.checks == "pass":
+            # 1.222.0: the tick records every walk step the task never ran
+            # (nothing-to-do) and its tick, in the same write, so `next`
+            # does not offer it again.
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(new_progress, encoding="utf-8")
+            _path, stepped = _walk().tick_steps(root, args.branch, task, no_code=True, when=None)
+            if stepped is not None:
+                new_progress = stepped
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(new_progress, encoding="utf-8", newline="\n")
+        written.append(path.as_posix())
+        if args.checks == "pass":
+            committed = commit_files(root, written, f"Tick {task} and record its walk steps")
     if args.checks == "pass":
         line = f"{task} is done: checks passed" + (", ticked." if verify_note else ", verify recorded and ticked.")
     else:
@@ -685,8 +698,57 @@ def cmd_done(args) -> dict:
     go_on = startable_after(root, args.branch, set(state["parked"]) | set(state["waiting_check"]) | {task})
     if not args.yes:
         line = "Preview: " + line + " Add --yes to write it."
+    elif committed:
+        line += f" Committed with its walk steps ({committed}); push when you are ready."
     return {"ok": True, "wrote": bool(args.yes), "task": task, "move_on": True, "status": status,
-            "written": written, "continue_with": go_on, "line": line}
+            "written": written, "committed": committed, "continue_with": go_on, "line": line}
+
+
+def _walk():
+    import importlib.util
+
+    path = Path(__file__).resolve().parent / "build_walk.py"
+    spec = importlib.util.spec_from_file_location("build_walk_ms", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def commit_files(root: Path, files: list[str], subject: str) -> str | None:
+    """Commit exactly these files in the specs repo (1.222.0); the short hash, or None.
+
+    The tick and its walk steps go in one commit. Nothing is pushed.
+    """
+    import subprocess
+
+    def git(*argv):
+        try:
+            done = subprocess.run(["git", "-C", str(root), *argv], capture_output=True, text=True, timeout=30)
+        except (OSError, subprocess.SubprocessError):
+            return None
+        return done.stdout if done.returncode == 0 else None
+
+    if not files or git("rev-parse", "--show-toplevel") is None:
+        return None
+    import os
+    import tempfile
+
+    # The list goes to git in a file, never on the command line (1.220.1).
+    fd, listed = tempfile.mkstemp(suffix=".txt")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write("\n".join(str(Path(name).resolve()) for name in files) + "\n")
+        if git("add", f"--pathspec-from-file={listed}") is None:
+            return None
+        if git("commit", "-q", "-m", subject, f"--pathspec-from-file={listed}") is None:
+            return None
+    finally:
+        try:
+            os.unlink(listed)
+        except OSError:
+            pass
+    head = git("rev-parse", "--short", "HEAD")
+    return head.strip() if head else None
 
 
 def main(argv: list[str] | None = None) -> int:

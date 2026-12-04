@@ -1412,9 +1412,14 @@ def build_step_tasks(step: str | None) -> list[str] | None:
     return [f"T{int(n)}" for n in re.findall(r"T(\d+)", match.group(1), re.I)]
 
 
+_STEP_TASKS = re.compile(r"\s+T\d+(?:\s*(?:,|and)\s*T\d+)*$", re.I)
+
+
 def step_base(step: str | None) -> str:
-    """`build T47` is the build step for T47 (1.182.0)."""
-    return "build" if build_step_tasks(step) is not None else str(step or "").strip().lower()
+    """`build T47` is the build step for T47 (1.182.0); `tick T5` is the tick step (1.222.0)."""
+    if build_step_tasks(step) is not None:
+        return "build"
+    return _STEP_TASKS.sub("", " ".join(str(step or "").split())).lower()
 
 
 def _readable_task(part: str) -> str:
@@ -1974,14 +1979,61 @@ def progress_init(root: Path, branch: str, owner: str = "self", tasks: list | No
     return render_progress(slice_label, branch, owner, rows, cut_from or DEFAULT_BASE, merges or [], [])
 
 
-def progress_record(text: str, root: Path, step: str, result: str, when: str | None = None) -> str:
+def progress_record(text: str, root: Path, step: str, result: str, when: str | None = None,
+                    stamps: dict | None = None) -> str:
     entry = {"step": step, "when": when or _now_stamp(), "result": result, "content_stamp": True}
-    entry.update(file_stamps(root))
+    entry.update(stamps or file_stamps(root))
     lines = [f"- Step: {entry['step']}", f"  Done: {entry['when']}", f"  Result: {entry['result']}"]
     for label in ("Spec version", "Plan version", "Tasks version", "Verify version"):
         lines.append(f"  {label}: {entry[label]}")
     lines.append("  Content stamp: normalized")
     return (text or "").rstrip() + "\n\n" + "\n".join(lines) + "\n"
+
+
+# 1.222.0: the steps a no-code (guided or manual) task never runs, recorded
+# as nothing-to-do with its tick so `next` does not offer it again.
+NO_CODE_STEPS = ("build", "verify", "commit", "open-pr", "merge-base", "merge-pr")
+
+
+def _step_done(text: str, name: str, task: str) -> bool:
+    for match in _STEP_BLOCK.finditer(text or ""):
+        step = match.group("step").strip().lower()
+        if step_base(step) != name:
+            continue
+        named = {f"T{int(n)}" for n in re.findall(r"\bt(\d+)\b", step)}
+        if named and task not in named:
+            continue
+        result = re.search(r"^  Result:\s*(.*)$", match.group("body") or "", re.M)
+        if result and result.group(1).strip().lower().startswith(DONE_RESULTS):
+            return True
+    return False
+
+
+def tick_steps(root: Path, branch: str, task: str, no_code: bool = False, when: str | None = None) -> tuple[Path, str | None]:
+    """The branch's walk record with `task`'s tick step added (1.222.0).
+
+    Returns (path, new text), or (path, None) when the tick step is already
+    there. A no-code task also gets each step it never ran (build, verify,
+    commit, open-pr, merge-base, merge-pr) as nothing-to-do, in the same
+    write. A missing record is started from its header. The caller writes
+    it in the same write as the tick.
+    """
+    task = _task_token(normalize_task(task)["id"])
+    path = progress_path(Path(root), branch)
+    text = path.read_text(encoding="utf-8") if path.is_file() else progress_init(Path(root), branch, tasks=[task])
+    if _step_done(text, "tick", task):
+        return path, None
+    text = add_header_tasks(text, Path(root), [task])
+    when = when or _now_stamp()
+    stamps = file_stamps(Path(root))
+    if no_code:
+        for name in NO_CODE_STEPS:
+            if _step_done(text, name, task):
+                continue
+            result = "done (checks passed)" if name == "verify" else "nothing-to-do (no code for this task)"
+            text = progress_record(text, Path(root), f"{name} {task}", result, when, stamps)
+    text = progress_record(text, Path(root), f"tick {task}", "done", when, stamps)
+    return path, text
 
 
 def progress_start_task(root: Path, branch: str, task: str | None, user: str | None, yes: bool) -> int:
