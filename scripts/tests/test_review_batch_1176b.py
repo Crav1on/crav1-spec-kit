@@ -213,9 +213,10 @@ class EndingFromProgress(unittest.TestCase):
             self.assertTrue(out["ok"], out)
             text = out["ending"]
             self.assertTrue(text.startswith("Run next:"))
-            self.assertIn("Merge PR 82 into develop, after your yes:\n`/crav1-build-walk", text)
+            self.assertIn("Merge pull request 82 into develop, after your yes:\n`/crav1-build-walk", text)
             self.assertIn("- Orders CI/CD: infra Bicep for dev, test and prod (T9): commit 1f2e3d4, tests green", text)
-            self.assertTrue(text.rstrip().endswith("Before the merge:\n- PR 82 needs one approver."))
+            # 1.224.0: git's Uncommitted block, per repo, follows the notes.
+            self.assertIn("Before the merge:\n- PR 82 needs one approver.\n\nUncommitted:\n- ", text)
             self.assertNotIn("Next:", text.replace("Run next:", ""))
 
     def test_plain_stop_and_partial_rows_do_not_crash(self):

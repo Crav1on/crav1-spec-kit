@@ -1106,7 +1106,8 @@ def ending(state: dict) -> dict:
         elif not pr or state.get("pr_failed"):
             runs.append(f"Open the pull request for {branch}:\n`/crav1-open-pr`")
         else:
-            runs.append(f"Merge PR {pr} into {state.get('base') or 'develop'}, after your yes:\n`{prefix} {branch}`")
+            # 1.224.0: the one place the ending says the pull request is open and merges next.
+            runs.append(f"Merge pull request {pr} into {state.get('base') or 'develop'}, after your yes:\n`{prefix} {branch}`")
     elif kind == "next":
         runs.append(f"Continue {branch} with {stop.get('task') or 'the next task'}:\n`{prefix} {branch}`")
     elif kind == "manual":
@@ -1131,12 +1132,8 @@ def ending(state: dict) -> dict:
     header = None
     rows = []
     if built:
-        if pr and merged:
-            header = f"Built on {branch} (pull request {pr} is merged):"
-        elif pr and not state.get("pr_failed"):
-            header = f"Built on {branch} (PR {pr} is open and up to date):"
-        else:
-            header = f"Built on {branch}:"
+        # 1.224.0: the Run next label already says the pull request's state; not again here.
+        header = f"Built on {branch}:"
         rows = []
         listed = set()
         for row in built:
@@ -1194,14 +1191,17 @@ def ending(state: dict) -> dict:
         # 1.224.0: Written and Uncommitted come from git after the run's last
         # write, one group per repo; rerun the ending after any later write.
         em_run = ending_mod_run()
-        tail = em_run.written_by_repo(state["repos"], state.get("written_extra"))
-        reminder = em_run.push_reminder_by_repo(state["repos"])
-        if reminder:
-            tail += "\n" + reminder
+        blocks = []
+        if state.get("written_extra") or any(f.get("pushed") or f.get("local") for f in state["repos"]):
+            blocks.append(em_run.written_by_repo(state["repos"], state.get("written_extra")))
+            reminder = em_run.push_reminder_by_repo(state["repos"])
+            if reminder:
+                blocks[-1] += "\n" + reminder
         left_open = em_run.uncommitted_by_repo(state["repos"])
         if left_open:
-            tail += "\n\n" + left_open
-        out["ending"] = text.rstrip("\n") + "\n\n" + tail
+            blocks.append(left_open)
+        if blocks:
+            out["ending"] = text.rstrip("\n") + "\n\n" + "\n\n".join(blocks)
     elif state.get("written"):
         out["ending"] = text.rstrip("\n") + "\n\n" + written_line(state["written"])
         # 1.222.0: a commit only on this machine gets one push reminder.

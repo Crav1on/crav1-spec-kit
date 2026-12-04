@@ -253,9 +253,10 @@ class WalkEndingsFromLiveState(unittest.TestCase):
         text = self._ending(pr=71, pr_state="merged", built=[{"task": "T1", "title": "Add the retry policy"}])
         self.assertNotIn("Merge PR 71", text)
         self.assertIn("now that pull request 71 is merged", text)
-        self.assertIn("pull request 71 is merged):", text)
+        # 1.224.0: said once, in the Run next label, not again on the Built line.
+        self.assertEqual(text.count("pull request 71 is merged"), 1)
         open_text = self._ending(pr=71, built=[{"task": "T1", "title": "Add it"}])
-        self.assertIn("Merge PR 71 into develop", open_text)
+        self.assertIn("Merge pull request 71 into develop", open_text)
 
     def test_long_task_text_is_cut_and_each_task_listed_once(self):
         long = "Add the retry policy " + "with a very long explanation of the backoff " * 6

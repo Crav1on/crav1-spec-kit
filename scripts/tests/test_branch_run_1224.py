@@ -280,5 +280,51 @@ class EndingFromGitAfterLastWrite(unittest.TestCase):
         self.assertIn("- Elsewhere: a comment on pull request 87 (the team sees it).", text)
 
 
+GOLDEN_STOPPED_BEFORE_MERGE = """Run next:
+
+Merge pull request 87 into develop, after your yes:
+`/crav1-build-walk orders-api feature/some-feature`
+
+---
+
+**feature/other-feature**
+Add the export.
+1 open task:
+- Add the export (T20)
+
+Run T20:
+`/crav1-build-walk orders-api T20`
+
+Built on feature/some-feature:
+- Add the retry policy (T18): commit abc1234, tests green
+- Write the README (T19): commit bcd2345, tests none
+
+Before the merge:
+- person A approves the merge first"""
+
+
+class PullRequestFactOnce(unittest.TestCase):
+    """Item 4: the ending says the pull request is open and merges next once."""
+
+    STATE = {"slug": "orders-api", "branch": "feature/some-feature", "pr": 87, "base": "develop",
+             "stop": {"kind": "merge"},
+             "built": [{"task": "T18", "title": "Add the retry policy", "commit": "abc1234def", "tests": "green"},
+                       {"task": "T19", "title": "Write the README", "commit": "bcd2345efa", "tests": "none"}],
+             "ready_branches": [{"branch": "feature/other-feature", "tasks": ["T20 Add the export"]}],
+             "notes": ["person A approves the merge first"]}
+
+    def test_golden_stopped_before_merge(self):
+        text = br.ending(dict(self.STATE))["ending"]
+        self.assertEqual(text, GOLDEN_STOPPED_BEFORE_MERGE)
+        self.assertEqual(text.count("87"), 1)
+        self.assertNotIn("PR ", text)
+        self.assertNotIn("is open", text)
+
+    def test_merged_says_it_once(self):
+        text = br.ending({**self.STATE, "pr_state": "merged"})["ending"]
+        self.assertEqual(text.count("pull request 87 is merged"), 1)
+        self.assertIn("Built on feature/some-feature:\n", text)
+
+
 if __name__ == "__main__":
     unittest.main()
