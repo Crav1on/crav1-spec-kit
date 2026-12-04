@@ -873,5 +873,65 @@ class GuidedStepsSayTheExactResult(unittest.TestCase):
         self.assertEqual(lint.guided_step_problems(str(ROOT)), [])
 
 
+# ---------- H. guided-step how-to text is beginner-proof ----------
+
+HOW_STEPS = [
+    {"kind": "setup", "what": "Get the latest code.", "why": "the seed script is in the repo",
+     "where": "Git Bash on your laptop", "run": "git pull",
+     "expected": "Already up to date, or a list of changed files",
+     "otherwise": "a merge conflict: stop and ask person A"},
+    {"kind": "action", "what": "Run the seed.", "why": "the tests need rows", "where": "Git Bash",
+     "run": "./seed.sh contoso-test", "expected": "Seeded 3 tables, no errors"},
+    {"kind": "verify", "what": "Check the rows.", "why": "it proves the seed ran",
+     "where": "server sql-contoso-test, database orders",
+     "check": "SELECT COUNT(*) FROM orders", "expected": "one row, any count above 0",
+     "otherwise": "0: the seed did not run, do step 2 again"},
+    {"kind": "resume", "what": "Tell the walk it is done.", "why": "the walk runs the checks",
+     "run": "/crav1-build-walk orders-api feature/some-feature"},
+]
+
+
+class HowToIsBeginnerProof(unittest.TestCase):
+    def how(self, step):
+        root, path = manual_fixture(HOW_STEPS)
+        write(root / "spec.md", "# Orders API\n\nSynced at: contoso-orders main abc1234 (2026-12-01)\n")
+        self.assertTrue(js(MANUAL, "draft", "--root", str(root), "--task", "T2", "--steps", str(path), "--yes")["wrote"])
+        return js(MANUAL, "how", "--root", str(root), "--task", "T2", "--step", step)["text"]
+
+    def test_golden_how_to_for_a_step_that_names_a_tool(self):
+        text = self.how("1")
+        golden = (ROOT / "scripts/tests/goldens/how-to-1222.txt").read_text(encoding="utf-8")
+        self.assertEqual(text + "\n", golden)
+        self.assertIn("Open Git Bash: press the Windows key, type Git Bash, press Enter.", text)
+        self.assertIn("`cd <the folder where you cloned contoso-orders>`", text)
+        self.assertIn("It worked when you see: Already up to date", text)
+        self.assertIn("If you see something else: a merge conflict: stop and ask person A.", text)
+        # Not the what and why again.
+        self.assertNotIn("the seed script is in the repo", text)
+        self.assertNotIn("Get the latest code", text)
+
+    def test_commands_come_in_order_after_open_and_cd(self):
+        text = self.how("action")
+        open_at, cd_at, run_at = text.index("Open Git Bash"), text.index("cd <"), text.index("./seed.sh")
+        self.assertLess(open_at, cd_at)
+        self.assertLess(cd_at, run_at)
+        self.assertIn("If you see an error or anything else: copy the exact message into the chat", text)
+
+    def test_a_query_step_says_how_to_open_a_query_window(self):
+        text = self.how("verify")
+        self.assertIn("Open a query window on server sql-contoso-test, database orders", text)
+        self.assertIn("press F5 (Execute): `SELECT COUNT(*) FROM orders`", text)
+        self.assertNotIn("cd <", text)
+        self.assertIn("It worked when you see: one row, any count above 0.", text)
+
+    def test_a_step_with_commands_and_no_named_tool_opens_a_terminal(self):
+        step = {"kind": "action", "what": "Store the key.", "why": "x", "where": "key vault kv-contoso-test",
+                "run": ["az keyvault secret set --vault-name kv-contoso-test --name K --file k.txt"],
+                "expect": "a JSON block, no errors"}
+        text = load(MANUAL, "ms_1222_h").how_text(step, 2, 4)
+        self.assertIn("Open a terminal: on Windows press the Windows key, type PowerShell, press Enter", text)
+        self.assertIn("It worked when you see: a JSON block, no errors.", text)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -159,7 +159,8 @@ class GuidedManualSteps(unittest.TestCase):
         _repo, spec = slice_repo()
         with_steps(spec)
         out = js(MANUAL, "how", "--root", str(spec), "--task", "T2", "--step", "1")
-        for part in ("Where: Azure portal", "A common mistake: signing in", "Docs: https://"):
+        # 1.222.0: the how-to says where as "Where this happens:", after how to open the tool.
+        for part in ("Where this happens: Azure portal", "A common mistake: signing in", "Docs: https://"):
             self.assertIn(part, out["text"])
 
     def test_step_result_moves_on_only_on_pass(self):

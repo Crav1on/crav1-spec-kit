@@ -14,6 +14,8 @@ flow:
 - `--written` is kept only for what git cannot see, such as a comment or a work item.
 - `manual_step.py draft` refuses a step with no `Expected:` line (for a query, which rows and values pass, such as `0 or 1 is fine`; for an action, what success looks like, or `no output expected, success is no error`), and a pre-check, verify or any step with a check also needs `Otherwise:` (what a different result means and what to do instead).
 - The rules for writing the block moved to `references/manual-step-write.md`, read only when `checklist` says the block is not ready.
+- the `how <n>` text for a guided step is hands-on and does not repeat the what and why: how to open each tool it names (for example Windows key, type Git Bash, Enter; a terminal when commands need one; a query window for a query), the `cd` into the checkout (the repo from the spec's `Synced at:` line, or the step's `Dir:`), the commands in order, then what success looks like and what anything else means, with the next action for each.
+- A step block may carry `Open:` and `Dir:` lines for that.
 - yes (`manual_step.py done --checks pass --yes`) also records the walk steps it never ran (build, verify, commit, open-pr, merge-base, merge-pr as nothing-to-do) and its `tick T#` step, and commits them with the tick in one commit, so `next` never offers that task again.
 - `build_walk.tick_steps` is the one writer of a tick step, for the walk and for verify's tick.
 - on a branch with a walk, every ending names `/crav1-build-walk <slug> <branch>` for the merge step, never `/crav1-merge-pr`, so the walk records the merge and ticks the verified tasks in one step.

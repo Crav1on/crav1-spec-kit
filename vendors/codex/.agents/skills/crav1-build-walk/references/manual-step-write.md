@@ -17,4 +17,6 @@ Card: Write these guided steps for T7 to tasks.md?
 - `expected` is what a pass looks like, exactly. For a query: which rows appear and which values pass, including values where either result is fine (`one row per table: orders 0 or 1 is fine, order_lines 0`). For an action: what success looks like (`Commands completed successfully, no errors`), or `no output expected, success is no error`.
 - `otherwise` (needed on pre-check, verify and any step with a `Check:`) says what a different result means and what to do instead, one case each: `table missing: the write hasn't happened yet, wait and rerun; column already there: the step was already done, skip to verify`.
 
+The how-to (`how <n>`) is built from these fields. Name the tool in `Where:` (for example `Git Bash`, `SQL Server Management Studio`, `Azure portal`), or give `open` when the tool is not a common one; give `dir` when a command runs in a folder other than the checkout root.
+
 A place the spec and plan do not name is said plainly as where to find it (for example `Not in the spec or plan yet: ask the owner of this environment`), never guessed. Never ask the user to edit `tasks.md`.

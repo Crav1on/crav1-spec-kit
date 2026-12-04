@@ -184,7 +184,7 @@ _TASK_LIVE_YES = re.compile(r"(?i)\s*\(live yes:[^)]*\)")
 # task (manual_step.py: `- Step <kind>:` lines and their field lines).
 _TASK_CLAIMED = re.compile(r"(?i)\s*\(claimed\b[^)]*\)")
 _GUIDED_STEP = re.compile(r"^\s+- Step [a-z-]+:", re.I)
-_GUIDED_FIELD = re.compile(r"^\s+- (?:Why|Where|Run|Check|Expected|Expect|Otherwise|Mistake|Docs):", re.I)
+_GUIDED_FIELD = re.compile(r"^\s+- (?:Why|Where|Open|Dir|Run|Check|Expected|Expect|Otherwise|Mistake|Docs):", re.I)
 
 # An edit confined to ## Open questions does not reopen these steps (1.137.0).
 # They compare Spec body. resolve-open-questions also compares Questions version.

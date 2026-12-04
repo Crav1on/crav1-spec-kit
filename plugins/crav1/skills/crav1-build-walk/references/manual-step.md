@@ -16,7 +16,7 @@ Print `head`, then the card from `checklist`:
 - **I'll do the whole thing, then say done** (`whole`): rerun with `--mode whole` and print `text`: every section, then one line asking the user to say done when the whole task is done. Wait for that one answer, then run every check, as below.
 - **I can't do it now: park it and go on with the other tasks** (`park`): see Park.
 
-`How do I do this?` is optional: on `how <n>`, print `manual_step.py how --root <spec folder> --task T# --step <n>` (where to find it, what and why, a common mistake, a docs link).
+`How do I do this?` is optional: on `how <n>`, print the `text` of `manual_step.py how --root <spec folder> --task T# --step <n>` as is (1.222.0): how to open each tool, the `cd` into the checkout, the commands in order, what success and anything else look like with the next action for each. It does not repeat the what and why.
 
 ## After each step
 
