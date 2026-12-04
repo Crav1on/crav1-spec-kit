@@ -1825,7 +1825,8 @@ def progress_state(directory):
     failed or reopened (a failed check, a reopened step), so the map's box
     turns red.
     A task counts as built from a done `Step: build T#` or a `- Built: T#`
-    run row. The pull request is the last `PR <n>` the file names.
+    run row. The pull request is the record's own PR field
+    (task_state.pr_of, 1.222.0), never a number in a task title.
     """
     found = {}
     folder = pathlib.Path(directory) / "build-progress"
@@ -1866,7 +1867,8 @@ def progress_state(directory):
         named = task_state.progress_tasks(text)
         built.update(int(task[1:]) for task in named["built"])
         listed.update(int(task[1:]) for task in named["all"])
-        prs = re.findall(r"\b(?:PR|pull request)\s+#?(\d+)", text, re.I)
+        # 1.222.0: only the record's own PR field, never a task title.
+        own_pr = task_state.pr_of(text)
         key = branch or path.stem.replace("--", "/")
         failed = any(value == "failed" for value in last_result.values())
         # 1.180.0: the walk's last step is comment or wait-merge, the same
@@ -1877,7 +1879,7 @@ def progress_state(directory):
         shown = task_state.progress_pushed(text)
         pushed = {int(task[1:]) for task in shown["pushed"]}
         verified = {int(task[1:]) for task in shown["verified"]}
-        found[key] = {"built": built, "pr": int(prs[-1]) if prs else None, "merged": merged, "tasks": listed,
+        found[key] = {"built": built, "pr": own_pr, "merged": merged, "tasks": listed,
                       "failed": failed and not merged, "wait_merge": waits,
                       "pushed": pushed, "verified": verified}
     return found

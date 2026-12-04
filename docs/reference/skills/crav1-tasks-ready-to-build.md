@@ -8,6 +8,8 @@
 
 List the tasks ready to build, for one spec or all, and why the others are blocked. Rewrites each slice build map.
 
+1.222.0: a walk record's pull request is read only from its own fields (`task_state.pr_of`: a `PR:` line, an `open-pr`, `merge-pr`, `comment` or `wait-merge` result), never from the `Tasks:` line or a task title such as `carries PR 87's merge`; a record with no such field holds nothing. Merged state comes from git (a merge commit for that pull request on develop, main or master, or the branch already in the base) or the host, and the spec's `merged` word is a hint: when git shows a merge the Match line does not say, a `Merged:` line and a yes card in the same run mark it `(PR n, merged)` (`pr_common.py match-line --merged`). `next --task` applies the same pull-request holds as the ready check, and if the two ever disagree one line names the record behind the hold.
+
 1.221.0: when your own pull request leads Run next, the command is the walk on its branch, for example `Merge your PR 71 first:` above [`/crav1-build-walk`](crav1-build-walk.md) orders-api feature/some-feature`, never [`/crav1-merge-pr`](crav1-merge-pr.md), so the walk records the merge and ticks the verified tasks in one step.
 
 1.221.0: an `(after: <branch>)` wait counts as merged without `--code-repo`. `walk_progress.py` finds the branch's repo itself, from the task's repo marks, the spec's Match line, a `Repo:` line, or the current repo, and asks only for a wait no repo holds (`wait_repo_unknown`). Branch descriptions say words two task names share only once.

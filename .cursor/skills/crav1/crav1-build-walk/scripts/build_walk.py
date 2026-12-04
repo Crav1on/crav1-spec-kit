@@ -160,9 +160,15 @@ def kit_update_for(root) -> dict | None:
         return None
 
 
+_STATE_MOD = None
+
+
 def state_mod():
-    """The shared task state, with walk_start (1.186.0)."""
-    return _load("crav1-tasks-ready-to-build", "task_state.py")
+    """The shared task state, with walk_start (1.186.0). Loaded once (1.222.0)."""
+    global _STATE_MOD
+    if _STATE_MOD is None:
+        _STATE_MOD = _load("crav1-tasks-ready-to-build", "task_state.py")
+    return _STATE_MOD
 
 
 def claims_mod():
@@ -1448,7 +1454,6 @@ def add_header_tasks(text: str, root: Path, tasks: list[str]) -> str:
 
 
 _STEP_BLOCK = re.compile(r"^- Step:\s*(?P<step>\S+(?:\s+T\d+(?:\s*(?:,|and)\s*T\d+)*)?)\s*$(?P<body>(?:\n  .*)*)", re.M | re.I)
-_PR_IN = re.compile(r"\b(?:PR|pull request)\s+#?(\d+)", re.I)
 
 
 def _all_task_ids(text: str, tasks_field: str) -> list[str]:
@@ -1491,7 +1496,6 @@ def read_progress(text: str) -> dict:
             "result": result.group(1).strip() if result else "",
             "when": done.group(1).strip() if done else "",
         })
-    prs = _PR_IN.findall(text or "")
     tasks_field = field("Tasks") or ""
     return {
         "branch": field("Branch"),
@@ -1502,7 +1506,8 @@ def read_progress(text: str) -> dict:
         "code_repo": field("Code repo"),
         "task_ids": _all_task_ids(text, tasks_field),
         "steps": steps,
-        "pr": int(prs[-1]) if prs else None,
+        # 1.222.0: the record's own PR field only, never a task title.
+        "pr": state_mod().pr_of(text),
     }
 
 

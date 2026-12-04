@@ -891,6 +891,36 @@ def maintainer_tool_problems(kit):
     return out
 
 
+# 1.222.0: a walk record's pull request is read only by task_state.pr_of. A
+# whole-text `PR <n>` regex copied into another script read task titles as
+# the record's pull request.
+PR_HELPER = os.path.join("crav1-tasks-ready-to-build", "scripts", "task_state.py")
+WHOLE_TEXT_PR = re.compile(r"\(\?:PR\|pull request\)")
+
+
+def whole_text_pr_hits(text):
+    """Lines of a script that copy the whole-text PR regex."""
+    return [number for number, line in enumerate((text or "").splitlines(), 1) if WHOLE_TEXT_PR.search(line)]
+
+
+def pr_regex_problems(kit):
+    out = []
+    root = os.path.join(kit, ".cursor", "skills", "crav1")
+    for path in sorted(glob.glob(os.path.join(root, "crav1-*", "scripts", "*.py"))):
+        rel = os.path.relpath(path, root)
+        if rel == PR_HELPER or not is_v1_skill_name(rel.split(os.sep)[0]):
+            continue
+        try:
+            with open(path, encoding="utf-8") as handle:
+                text = handle.read()
+        except (OSError, UnicodeDecodeError):
+            continue
+        for number in whole_text_pr_hits(text):
+            out.append(f"{os.path.relpath(path, kit)}:{number}: a whole-text PR regex; read a walk record's pull "
+                       "request with task_state.pr_of, a single line with task_state.named_prs")
+    return out
+
+
 def _kit_module(kit, skill, name):
     import importlib.util
     path = os.path.join(kit, ".cursor", "skills", "crav1", skill, "scripts", name)
@@ -1093,6 +1123,7 @@ def main(argv):
     errs.extend(vendor_problems(kit))
     errs.extend(reply_draft_problems(kit))
     errs.extend(outcome_card_problems(kit))
+    errs.extend(pr_regex_problems(kit))
     for e in errs: print("FAIL  " + e)
     print(f"kit lint: {len(skills)} skills, {len(errs)} problem(s)")
     return 1 if errs else 0

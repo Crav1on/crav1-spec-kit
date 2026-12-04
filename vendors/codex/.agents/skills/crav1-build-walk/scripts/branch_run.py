@@ -761,7 +761,15 @@ def _label(task) -> str:
     return f"{title} ({ident})" if title else ident
 
 
-_PR_IN_TEXT = re.compile(r"\b(?:PR|pull request)\s+#?(\d+)", re.I)
+_STATE_MOD = None
+
+
+def state_mod():
+    """The shared task state, with pr_of (1.222.0). Loaded once."""
+    global _STATE_MOD
+    if _STATE_MOD is None:
+        _STATE_MOD = _load("crav1-tasks-ready-to-build", "task_state.py")
+    return _STATE_MOD
 
 
 def state_from_progress(root: Path, branch: str, notes: list | None = None) -> dict:
@@ -777,7 +785,6 @@ def state_from_progress(root: Path, branch: str, notes: list | None = None) -> d
     run = parse_run(text) or {"built": [], "next": None}
     head = text.split("\n- Step:", 1)[0]
     base = re.search(r"^Cut from:\s*(\S+)", head, re.M)
-    prs = _PR_IN_TEXT.findall(text)
     plan = branch_plan(root, branch)
     labels = {row["id"]: row.get("full") or row["label"] for row in plan.get("tasks") or []}
     built = []
@@ -795,7 +802,8 @@ def state_from_progress(root: Path, branch: str, notes: list | None = None) -> d
             title = label[: -len(f"({row['task']})")].strip()
         built.append({**row, "title": title})
     built_ids = {row["task"] for row in built}
-    pr = int(prs[-1]) if prs else None
+    # 1.222.0: the record's own PR field only, never a task title.
+    pr = state_mod().pr_of(text)
     stop = live_stop(plan, run, built_ids)
     try:
         slug = walk_mod().command_slug(root)

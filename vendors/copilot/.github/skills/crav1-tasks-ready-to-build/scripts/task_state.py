@@ -261,6 +261,126 @@ def progress_pushed(text: str | None) -> dict:
     return {"pushed": pushed, "verified": verified}
 
 
+# 1.222.0: the one reader of a walk record's pull request. Every script asks
+# pr_of(); none reads `PR <n>` from a record's whole text. The header's
+# Tasks: line holds task titles ("carries PR 87's merge"), and a title is not
+# the record's pull request.
+_PR_NUMBER = re.compile(r"\b(?:PR|pull request)\s*#?(\d+)\b|/(?:pull|pullrequest)/(\d+)\b", re.I)
+_PR_LINE = re.compile(r"^[ \t]*PR:\s*#?(\d+)\s*$", re.M | re.I)
+PR_FIELD_STEPS = ("open-pr", "merge-pr", "comment", "wait-merge")
+
+
+def named_prs(field: str | None) -> list[int]:
+    """The pull request numbers one field value names, in order (1.222.0).
+
+    For one `Result:` value, one Match line or one merge-list line. Never for
+    a whole walk record: that is pr_of().
+    """
+    return [int(a or b) for a, b in _PR_NUMBER.findall(field or "")]
+
+
+def pr_of(text: str | None) -> int | None:
+    """A walk record's own pull request, or None (1.222.0).
+
+    Read only from the record's fields: a `PR: <n>` line, else the first
+    number in the last `open-pr` step's `Result:`, else the last number in
+    the last `merge-pr`, `comment` or `wait-merge` step's `Result:`. The
+    header's Tasks: line, task titles and free text never count, so a record
+    with no such field has no pull request and holds nothing.
+    """
+    text = text or ""
+    head = text.split("\n- Step:", 1)[0]
+    line = _PR_LINE.search(head)
+    if line:
+        return int(line.group(1))
+    steps = []
+    for match in _STEP_ROW.finditer(text):
+        name = (match.group("step").split() or [""])[0].lower()
+        body = match.group("body") or ""
+        own = _PR_LINE.search(body)
+        results = [named_prs(value) for value in re.findall(r"^[ \t]+Result:\s*(.*)$", body, re.M)]
+        numbers = [n for found in results for n in found]
+        if own:
+            numbers = [int(own.group(1))] + numbers
+        steps.append((name, numbers))
+    for name, numbers in reversed(steps):
+        if name == "open-pr" and numbers:
+            return numbers[0]
+    for name, numbers in reversed(steps):
+        if name in PR_FIELD_STEPS and numbers:
+            return numbers[-1]
+    return None
+
+
+# 1.222.0: a pull request's merged state comes from git, not from a word in
+# the spec. GitHub `Merge pull request #87 from`, Azure DevOps `Merged PR 87:`,
+# and a squash subject ending `(#87)`, on a base branch.
+MERGE_SUBJECT = re.compile(r"Merge pull request #?(\d+)\b|Merged PR (\d+):|\(#(\d+)\)\s*$")
+MERGE_BASES = ("develop", "main", "master")
+GIT_TIMEOUT = 10
+_GIT_MERGED: dict = {}
+
+
+def _git_out(repo, *args: str) -> str | None:
+    import subprocess
+    try:
+        proc = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True,
+                              check=False, timeout=GIT_TIMEOUT)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return proc.stdout if proc.returncode == 0 else None
+
+
+def git_merged_prs(repos, bases=MERGE_BASES) -> set:
+    """Pull request numbers whose merge commit is on a base branch (1.222.0).
+
+    Reads `git log` subjects of origin/<base> (else <base>) in each repo.
+    Local and read-only: no fetch, no host. Cached per repo for the run.
+    """
+    found: set = set()
+    for repo in repos or ():
+        if not repo:
+            continue
+        top = _git_out(repo, "rev-parse", "--show-toplevel")
+        if not top:
+            continue
+        key = top.strip()
+        if key not in _GIT_MERGED:
+            numbers: set = set()
+            for base in bases:
+                ref = next((cand for cand in (f"origin/{base}", base)
+                            if _git_out(key, "rev-parse", "--verify", "-q", cand)), None)
+                if not ref:
+                    continue
+                log = _git_out(key, "log", "--format=%s", "-n", "5000", ref) or ""
+                for line in log.splitlines():
+                    match = MERGE_SUBJECT.search(line)
+                    if match:
+                        numbers.add(int(next(group for group in match.groups() if group)))
+            _GIT_MERGED[key] = numbers
+        found |= _GIT_MERGED[key]
+    return found
+
+
+def merged_prs(root, code_repo=None) -> set:
+    """git_merged_prs for the specs repo and the code checkout, when given (1.222.0)."""
+    return git_merged_prs([root, code_repo])
+
+
+def pr_record(root, pr) -> str | None:
+    """The build-progress file whose own pull request is `pr` (1.222.0)."""
+    folder = Path(root) / "build-progress"
+    if not pr or not folder.is_dir():
+        return None
+    for path in sorted(folder.glob("*.md")):
+        try:
+            if pr_of(path.read_text(encoding="utf-8", errors="replace")) == int(pr):
+                return f"build-progress/{path.name}"
+        except (OSError, ValueError):
+            continue
+    return None
+
+
 def deadlock_text(task: str, dep: str, pr, branch: str | None = None) -> str:
     """The one wording for a merge deadlock (M4), map and ready check alike."""
     where = f" is on {branch} and" if branch else ""
@@ -376,7 +496,6 @@ _CLAIM = re.compile(
     r"^\s*In progress:\s*(?P<branch>\S+),\s*(?P<tasks>T?\d+(?:\s*,\s*T?\d+)*),\s*(?P<user>.+?),\s*since\s+(?P<since>\S+)\s*$",
     re.I | re.M,
 )
-_PR_IN = re.compile(r"\b(?:PR|pull request)\s+#?(\d+)", re.I)
 
 
 def take_in_base(text: str | None, owner: str | None = None) -> str | None:
@@ -416,11 +535,10 @@ def _progress_header(root: Path, branch: str | None) -> dict:
         match = re.search(rf"^{label}:\s*(.*)$", head, re.M)
         return match.group(1).strip() if match else None
 
-    prs = _PR_IN.findall(text)
     return {
         "exists": True,
         "owner": (field("Owner") or "self").lower(),
-        "pr": int(prs[-1]) if prs else None,
+        "pr": pr_of(text),
         "author": clean_name(field("PR author")) or None,
         "listed": progress_tasks(text)["listed"],
     }
@@ -444,12 +562,41 @@ def walk_starts(root, user: str | None = None) -> dict:
     root = Path(root)
     tasks_md = root / "tasks.md"
     text = tasks_md.read_text(encoding="utf-8") if tasks_md.is_file() else ""
-    parsed = _build_map().parse_tasks(text)
+    bm = _build_map()
+    parsed = bm.parse_tasks(text)
     states = slice_states(root)
     claims = read_claims(root)
     listed = progress_branches(root)
     settled = settled_on_branch(root)
-    return {f"T{int(task['id'])}": _walk_start(root, task, states, claims, user, listed, settled) for task in parsed}
+    pr_holds = dependency_pr_holds(root, parsed, bm)
+    return {f"T{int(task['id'])}": _walk_start(root, task, states, claims, user, listed, settled, pr_holds)
+            for task in parsed}
+
+
+def dependency_pr_holds(root, parsed, bm=None) -> dict:
+    """{task id: pr} for tasks whose done dependency's pull request is still open (1.222.0).
+
+    The same build_map.dependency_open_prs the ready check applies, with the
+    same merged list: the kit merge mark, git (a merge commit on a base
+    branch), and the host when it answers. So `next --task` and the ready
+    check give one answer.
+    """
+    bm = bm or _build_map()
+    root = Path(root)
+    walks = bm.progress_state(root) if (root / "build-progress").is_dir() else {}
+    merged: set = set()
+    try:
+        wp = _walk_progress()
+        merged |= {int(n) for n in wp.recorded_merged_prs(root)}
+        merged |= {int(n) for n in wp.git_merged_prs(root)}
+    except Exception:  # noqa: BLE001 - the local records still decide
+        wp = None
+    holds = bm.dependency_open_prs(parsed, walks, merged)
+    if wp is not None:
+        for task_id, pr in list(holds.items()):
+            if wp._host_merged(root, pr):
+                holds.pop(task_id)
+    return holds
 
 
 def progress_branches(root) -> dict:
@@ -576,7 +723,7 @@ def walk_start(root, task: str, user: str | None = None) -> dict:
 
 
 def _walk_start(root: Path, task: dict, states: dict, claims: list[dict], user: str | None,
-                listed: dict | None = None, settled: dict | None = None) -> dict:
+                listed: dict | None = None, settled: dict | None = None, pr_holds: dict | None = None) -> dict:
     token = f"T{int(task['id'])}"
     branch = task.get("branch") or task.get("map") or (listed or {}).get(token)
     header = _progress_header(root, branch)
@@ -626,7 +773,14 @@ def _walk_start(root: Path, task: dict, states: dict, claims: list[dict], user: 
     held_pr = _open_after_pr(root, task)
     if held_pr:
         return {**out, "startable": False, "phase": "held", "pr": held_pr,
-                "reason": f"waits for PR {held_pr} to merge."}
+                "reason": f"waits for PR {held_pr} to merge.", "record": "tasks.md"}
+    # 1.222.0: a done dependency whose pull request is still open, as the
+    # ready check holds it.
+    dep_pr = (pr_holds or {}).get(int(task["id"]))
+    if dep_pr:
+        return {**out, "startable": False, "phase": "held", "pr": dep_pr,
+                "reason": f"waits for PR {dep_pr} to merge.",
+                "record": pr_record(root, dep_pr) or "tasks.md"}
     return {**out, "startable": True, "phase": "build", "reason": f"{token} can start on {branch or 'its branch'}.",
             "claim_needed": claim is None,
             "header_needed": bool(header["exists"]) and token not in header["listed"]}

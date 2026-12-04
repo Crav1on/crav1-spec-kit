@@ -234,4 +234,10 @@ a pushed task is never offered, and a dependency pushed and verified on the same
 
 A task that waits with `(after: feature/some-feature)` is met once that branch is merged into the base, without passing `--code-repo`: the check finds the repo from the task's own marks, the spec's Match line, a `Repo:` line, or the repo you run it from, and asks which repo only when none of them has the branch. A branch description says words that two task names share only once, so it never reads `Add the retry policy and add the retry policy`.
 
+## 1.222.0 changes
+
+- A walk record's pull request comes only from its own fields: a `PR:` line, or the result of its `open-pr`, `merge-pr`, `comment` or `wait-merge` step. A task title such as `carries PR 87's merge` on the `Tasks:` line is never the record's pull request, so a record with no pull request holds nothing.
+- Merged state comes from git (a merge commit for that pull request on develop, main or master, or the branch already in the base) or the host. The word `merged` in `spec.md` is only a hint. When git shows a merge the spec's Match line does not say, the reply has a `Merged:` line and, in the same run, a yes card that marks that line `(PR 87, merged)`; **Not now** writes nothing.
+- `/crav1-build-walk <slug> T5` (`next --task`) holds a task on an open pull request exactly as the ready check does. If the two ever disagree, the reply has one line that names the record behind the hold and the issue text to copy; it never suggests writing a pull request as merged to clear a hold.
+
 human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.221.0/docs/from-tasks-ready-to-build.md
