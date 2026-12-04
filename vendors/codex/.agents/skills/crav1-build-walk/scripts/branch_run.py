@@ -1190,13 +1190,41 @@ def ending(state: dict) -> dict:
         # 1.221.0: the ending commits its own files on one yes, instead of
         # only pointing at /crav1-finalize-commit.
         out["commit_own"] = build_walk_mod().commit_own_offer(files, branch)
-    if state.get("written"):
+    if state.get("repos"):
+        # 1.224.0: Written and Uncommitted come from git after the run's last
+        # write, one group per repo; rerun the ending after any later write.
+        em_run = ending_mod_run()
+        tail = em_run.written_by_repo(state["repos"], state.get("written_extra"))
+        reminder = em_run.push_reminder_by_repo(state["repos"])
+        if reminder:
+            tail += "\n" + reminder
+        left_open = em_run.uncommitted_by_repo(state["repos"])
+        if left_open:
+            tail += "\n\n" + left_open
+        out["ending"] = text.rstrip("\n") + "\n\n" + tail
+    elif state.get("written"):
         out["ending"] = text.rstrip("\n") + "\n\n" + written_line(state["written"])
         # 1.222.0: a commit only on this machine gets one push reminder.
         reminder = ending_mod_run().push_reminder(state["written"])
         if reminder:
             out["ending"] += "\n" + reminder
     return out
+
+
+def repo_facts_for(root: Path, state: dict, code_repo=None) -> list[dict]:
+    """Git facts for the specs repo and, when it is another repo, the code repo (1.224.0).
+
+    The specs repo counts commits since the walk's start commit; the code
+    repo counts the work branch against its base plus the Built commits.
+    """
+    em_run = ending_mod_run()
+    out = [em_run.repo_facts(root, since=state.get("specs_start"))]
+    if code_repo:
+        built = [row.get("commit") for row in state.get("built") or [] if isinstance(row, dict) and row.get("commit")]
+        code = em_run.repo_facts(Path(code_repo), base=state.get("base"), commits=built, ref=state.get("branch"))
+        if code and (not out[0] or code["path"] != out[0]["path"]):
+            out.append(code)
+    return [facts for facts in out if facts]
 
 
 def written_line(items) -> str:
@@ -1255,7 +1283,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--branch", default=None)
     p.add_argument("--note", action="append", default=[])
     p.add_argument("--written", action="append", default=None,
-                   help="<kind>:<target> for each place this run wrote (1.221.0)")
+                   help="<kind>:<target> for a place git cannot see, such as comment:71 (1.221.0)")
+    p.add_argument("--code-repo", default=None, help="the code checkout, when it is not the specs repo (1.224.0)")
     p = sub.add_parser("status")
     p.add_argument("--root", required=True)
     p.add_argument("--branch", required=True)
@@ -1296,10 +1325,11 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 return _emit({"ok": False, "code": "input", "line": "pass --root and --branch"}, 2)
             if args.root and args.branch:
-                # 1.222.0: commits, pushes and files come from git; --written
-                # keeps only what git cannot see (a comment, a work item).
-                state["written"] = ending_mod_run().git_written(
-                    Path(args.root), since=state.get("specs_start"), extra=args.written) or None
+                # 1.222.0, 1.224.0: commits, pushes and files come from git,
+                # per repo, read now; --written keeps only what git cannot see.
+                state["repos"] = repo_facts_for(Path(args.root), state, args.code_repo)
+                state["written_extra"] = [w for w in args.written or []
+                                          if str(w).split(":", 1)[0] not in ending_mod_run().GIT_KINDS]
             elif args.written:
                 state["written"] = args.written
             return _emit({"ok": True, **ending(state)})

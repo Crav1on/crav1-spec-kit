@@ -209,5 +209,76 @@ class RecordKeepsStoppedBeforeMerge(RecordBase):
         self.assertEqual(br.run_state(None, "T2"), "stopped before merge")
 
 
+SPEC_DIR = "docs/specs/orders-api"
+OWN = [f"{SPEC_DIR}/build-progress/feat--orders-cicd.md", f"{SPEC_DIR}/claims.md", f"{SPEC_DIR}/walk-progress.md"]
+
+
+def spans(paths: list[str]) -> str:
+    return ", ".join(f"`{p}`" for p in paths)
+
+
+class EndingFromGitAfterLastWrite(unittest.TestCase):
+    """Item 3: Written and Uncommitted are read from git when the ending is composed."""
+
+    def setUp(self):
+        self.base = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.base, True)
+        self.repo = clone(self.base, "contoso-specs")
+        self.root = brt.write_slice(self.repo)
+        brt.git(self.repo, "checkout", "-b", BRANCH)
+        brt.git(self.repo, "add", "-A")
+        brt.git(self.repo, "commit", "-m", "Start")
+        brt.git(self.repo, "push", "-u", "origin", BRANCH)
+        br.start(self.root, BRANCH, "person A", yes=True)
+        brt.git(self.repo, "add", "-A")
+        brt.git(self.repo, "commit", "-m", "Claim the branch")
+
+    def ending(self) -> str:
+        code, out = brt.cli("ending", "--root", str(self.root), "--branch", BRANCH)
+        self.assertEqual(code, 0, out)
+        return out["ending"]
+
+    def tail(self, text: str) -> str:
+        return text[text.index("Written:"):]
+
+    def test_not_pushed_then_pushed(self):
+        self.assertEqual(self.tail(self.ending()),
+                         f"Written:\n- contoso-specs: {spans(OWN)} in a local commit on {BRANCH} (not pushed, only you).\n"
+                         f"Not pushed: the commit on {BRANCH} exists only on this machine until you run `git push`.")
+        brt.git(self.repo, "push")
+        self.assertEqual(self.tail(self.ending()),
+                         f"Written:\n- contoso-specs: {spans(OWN)} on origin/{BRANCH} (pushed, the team sees it).")
+
+    def test_a_write_after_the_first_draft_is_in_the_recomputed_lines(self):
+        brt.git(self.repo, "push")
+        (self.root / "verify.md").write_text("# Verify\n", encoding="utf-8")
+        draft = self.ending()
+        self.assertIn(f"Uncommitted:\n- contoso-specs: `{SPEC_DIR}/verify.md` (not committed, only you).", draft)
+        self.assertNotIn("not pushed", draft)
+        # The own-files commit and a push happen after that draft.
+        brt.git(self.repo, "add", "-A")
+        brt.git(self.repo, "commit", "-m", "Commit the walk's own files")
+        local = self.ending()
+        self.assertNotIn("Uncommitted:", local)
+        self.assertIn(f"- contoso-specs: {spans(OWN)} on origin/{BRANCH} (pushed, the team sees it); "
+                      f"`{SPEC_DIR}/verify.md` in a local commit on {BRANCH} (not pushed, only you).", local)
+        brt.git(self.repo, "push")
+        final = self.ending()
+        self.assertEqual(self.tail(final),
+                         f"Written:\n- contoso-specs: {spans(OWN + [SPEC_DIR + '/verify.md'])} on origin/{BRANCH} "
+                         "(pushed, the team sees it).")
+        for text in (draft, local, final):
+            self.assertNotIn("Correction", text)
+            self.assertEqual(br.ending_mod_run().check_ending(text), [])
+
+    def test_a_flag_git_can_see_is_ignored_and_one_it_cannot_is_kept(self):
+        code, out = brt.cli("ending", "--root", str(self.root), "--branch", BRANCH,
+                            "--written", "push:feat/orders-cicd", "--written", "comment:87")
+        text = out["ending"]
+        self.assertIn("in a local commit on feat/orders-cicd (not pushed, only you)", text)
+        self.assertNotIn("(pushed, the team sees it)", text)
+        self.assertIn("- Elsewhere: a comment on pull request 87 (the team sees it).", text)
+
+
 if __name__ == "__main__":
     unittest.main()
