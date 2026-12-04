@@ -196,7 +196,8 @@ class ClosedAndUnreadable(unittest.TestCase):
             # 1.179.0: nothing is recorded, and Catch up first says why the
             # host was not read instead of staying silent.
             self.assertNotIn("Azure DevOps was not reached", baseline)
-            self.assertIn("Azure DevOps was not reached for PR 71 and PR 82: it did not answer within 20 s.", text)
+            # 1.222.0: az stops at 10 s (it was 20).
+            self.assertIn("Azure DevOps was not reached for PR 71 and PR 82: it did not answer within 10 s.", text)
             self.assertEqual(readme_log(root), before)
             self.assertIn("1. PR 71 (yours, feat/orders-readme)", text)
 

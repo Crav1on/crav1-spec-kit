@@ -2389,7 +2389,73 @@ def apply_merged_outside(result: dict, offer: dict, state: dict, slug: str | Non
     return result
 
 
+def _pr_common():
+    return _load("crav1-open-pr", "pr_common.py")
+
+
 def cmd_next(args: argparse.Namespace) -> int:
+    """`next`, inside one host scope: one host wait at most, then the recorded state (1.222.0)."""
+    try:
+        _pr_common().host_run_begin()
+    except Exception:  # noqa: BLE001 - the walk goes on without the scope
+        pass
+    try:
+        if getattr(args, "tasks", None) or getattr(args, "all", False):
+            return cmd_next_many(args)
+        return _cmd_next(args)
+    finally:
+        try:
+            _pr_common().host_run_end()
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def host_fallback_line() -> str:
+    try:
+        return _pr_common().host_fallback_line()
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def cmd_next_many(args: argparse.Namespace) -> int:
+    """`next --tasks T18,T33` or `--all`: one answer per task from one readiness pass (1.222.0)."""
+    if not args.root or not Path(args.root).is_dir():
+        return _bad("root", f"no spec folder {args.root}")
+    root = Path(args.root)
+    user = getattr(args, "user", None) or git_user(root)
+    starts = state_mod().walk_starts(root, user)
+    if getattr(args, "all", False):
+        wanted = [tid for tid, item in starts.items() if item.get("phase") != "done"]
+    else:
+        wanted = []
+        for raw in re.split(r"[,\s]+", str(args.tasks or "")):
+            digits = re.sub(r"[^0-9]", "", raw)
+            if digits and f"T{int(digits)}" not in wanted:
+                wanted.append(f"T{int(digits)}")
+    slug = root.name
+    answers = []
+    for tid in wanted:
+        item = starts.get(tid)
+        if item is None:
+            answers.append({"task": tid, "phase": "unknown", "startable": False, "reason": f"{tid} is not in tasks.md."})
+            continue
+        row = {"task": tid, "phase": item.get("phase"), "startable": bool(item.get("startable")),
+               "branch": item.get("branch"), "reason": item.get("reason")}
+        if item.get("startable"):
+            row["command"] = f"/crav1-build-walk {slug} {tid}"
+        answers.append(row)
+    lines = [f"{row['task']}: {row['phase']}" + (f" on {row['branch']}" if row.get("startable") and row.get("branch") else "")
+             + (f", {row['reason']}" if not row.get("startable") and row.get("reason") else "") for row in answers]
+    out = {"ok": True, "tasks": answers, "lines": lines,
+           "readiness_passes": state_mod().STARTS_PASSES[0]}
+    fallback = host_fallback_line()
+    if fallback:
+        out["host_fallback"] = fallback
+        out["lines"].append(fallback)
+    return _emit(out)
+
+
+def _cmd_next(args: argparse.Namespace) -> int:
     try:
         if args.json:
             raw = _read_json(args.json)
@@ -2476,6 +2542,11 @@ def cmd_next(args: argparse.Namespace) -> int:
             if reminder:
                 result["push_reminder"] = reminder
                 result["ending"] += "\n" + reminder
+        fallback = host_fallback_line()
+        if fallback and isinstance(result.get("ending"), str):
+            # 1.222.0: a host that did not answer is one line, never a long wait.
+            result["host_fallback"] = fallback
+            result["ending"] = result["ending"].rstrip("\n") + "\n\n" + fallback
     except InputError as exc:
         return _bad(exc.code, exc.line)
     except (AttributeError, TypeError, ValueError, KeyError) as exc:
@@ -2588,6 +2659,8 @@ def main(argv: list[str] | None = None) -> int:
     nxt.add_argument("--who")
     nxt.add_argument("--pr")
     nxt.add_argument("--task", help="A T# to start (1.186.0): an open task starts as new work.")
+    nxt.add_argument("--tasks", help="T#s, comma-separated: one answer each from one readiness pass (1.222.0).")
+    nxt.add_argument("--all", action="store_true", help="Answer for every open task in one pass (1.222.0).")
     nxt.add_argument("--code-repo", help="The code checkout, for a real behind check before merge-base (1.198.0).")
     nxt.add_argument("--user", help="The current user; default git config user.name.")
     nxt.add_argument("--get", help="Print only this field (dotted path), never the whole JSON (1.218.0).")

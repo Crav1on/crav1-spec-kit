@@ -785,16 +785,10 @@ def _ls_remote(repo, remote):
     env["GIT_TERMINAL_PROMPT"] = "0"
     env["GCM_INTERACTIVE"] = "never"
     env.setdefault("GIT_SSH_COMMAND", "ssh -o BatchMode=yes")
-    try:
-        proc = subprocess.run(
-            ["git", "-C", str(repo), "ls-remote", "--heads", remote],
-            capture_output=True,
-            stdin=subprocess.DEVNULL,
-            text=True,
-            timeout=15,
-            env=env,
-        )
-    except (OSError, subprocess.TimeoutExpired):
+    # 1.222.0: a network call with the ready check's 10 s stop and host scope.
+    proc = host_run(["git", "-C", str(repo), "ls-remote", "--heads", remote], 10,
+                    capture_output=True, stdin=subprocess.DEVNULL, text=True, env=env)
+    if proc is None:
         return None
     if proc.returncode != 0:
         return None
@@ -828,6 +822,48 @@ def _remote_heads(repo):
     return found
 
 
+_HOST_MOD = [None]
+
+
+def _host_mod():
+    """skill crav1-open-pr scripts/pr_common.py, for the shared host scope (1.222.0); None when missing."""
+    if _HOST_MOD[0] is None:
+        import importlib.util
+        path = pathlib.Path(__file__).resolve().parents[2] / "crav1-open-pr" / "scripts" / "pr_common.py"
+        try:
+            spec = importlib.util.spec_from_file_location("pr_common_build_map", path)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+        except Exception:  # noqa: BLE001 - the plain call still has its timeout
+            mod = False
+        _HOST_MOD[0] = mod
+    return _HOST_MOD[0] or None
+
+
+def host_run(cmd, limit, **kwargs):
+    """A host or network call with a hard stop; None when it got no answer (1.222.0).
+
+    After one call in a ready check or `next` gets no answer, the rest of the
+    run uses the recorded state and does not wait again.
+    """
+    mod = _host_mod()
+    if mod is None:
+        try:
+            return subprocess.run(cmd, timeout=limit, **kwargs)
+        except (OSError, subprocess.SubprocessError):
+            return None
+    reach = mod._reach()
+    if getattr(reach, "scoped", False) and getattr(reach, "down", False):
+        return None
+    try:
+        return mod._bounded_run(cmd, limit, **kwargs)
+    except subprocess.TimeoutExpired:
+        reach.down = True
+        return None
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
 def _gh_command():
     value = os.environ.get("CRAV1_GH")
     if value is not None:
@@ -844,15 +880,16 @@ def _open_prs(repo):
     gh = None if _remote_check_off() else _gh_command()
     if gh:
         try:
-            proc = subprocess.run(
+            mod = _host_mod()
+            proc = host_run(
                 [gh, "pr", "list", "--state", "open", "--limit", "200", "--json", "number,headRefName"],
+                mod.host_timeout("github") if mod else 10,
                 cwd=str(repo),
                 capture_output=True,
                 stdin=subprocess.DEVNULL,
                 text=True,
-                timeout=20,
             )
-            if proc.returncode == 0:
+            if proc is not None and proc.returncode == 0:
                 for row in json.loads(proc.stdout or "[]"):
                     head = str(row.get("headRefName") or "").strip()
                     if head and row.get("number") is not None:

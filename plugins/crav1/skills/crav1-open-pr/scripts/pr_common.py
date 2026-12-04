@@ -1132,10 +1132,69 @@ def resolve_ref(ref: str, remote_url: str | None = None, roots: list[Path] | Non
             "line": f"No kit record names PR {number} and this checkout has no single GitHub or Azure DevOps remote. Ask for the pull request URL."}
 
 
-# 1.179.0: how long a host CLI may take. The first `az` call on Windows loads
-# Python, the azure-devops extension and a token, so it gets 20 s; `gh` 8 s.
+# 1.179.0: how long a host CLI may take; `gh` 8 s. 1.222.0: `az` 10 s (it was
+# 20), so the ready check and `next` never wait minutes on a host.
 # CRAV1_HOST_TIMEOUT overrides both.
-HOST_TIMEOUT = {"github": 8, "azure": 20}
+HOST_TIMEOUT = {"github": 8, "azure": 10}
+
+# 1.222.0: after one host call gets no answer, the rest of this run (this
+# process) uses the recorded state instead of waiting again. Kept in
+# sys.modules so every copy of this module that a script loads shares it.
+HOST_FALLBACK_LINE = "Host not reached, used the recorded state."
+
+
+def _reach():
+    import types
+    state = sys.modules.get("crav1_host_reach")
+    if state is None:
+        state = types.ModuleType("crav1_host_reach")
+        state.down = False
+        state.scoped = False
+        sys.modules["crav1_host_reach"] = state
+    return state
+
+
+def host_run_begin() -> None:
+    """The ready check or `next` starts a run: ask the host again, once (1.222.0)."""
+    state = _reach()
+    state.down = False
+    state.scoped = True
+
+
+def host_run_end() -> None:
+    _reach().scoped = False
+
+
+def host_fallback_line() -> str:
+    """`Host not reached, used the recorded state.` when a host call got no answer this run, else "" (1.222.0)."""
+    return HOST_FALLBACK_LINE if getattr(_reach(), "down", False) else ""
+
+
+def _bounded_run(cmd: list[str], limit: int, **kwargs):
+    """subprocess.run with a hard stop at `limit` plus one second (1.222.0).
+
+    subprocess.run kills only the CLI it started. On Windows `az.cmd` starts
+    Python, which keeps the output pipe open, so run() can wait long past
+    its timeout. The call runs in a worker thread and is given up on after
+    `limit + 1` seconds; that raises TimeoutExpired like run() does.
+    """
+    import threading
+    box: dict = {}
+
+    def work():
+        try:
+            box["proc"] = subprocess.run(cmd, timeout=limit, **kwargs)
+        except BaseException as exc:  # noqa: BLE001 - handed to the caller
+            box["exc"] = exc
+
+    worker = threading.Thread(target=work, daemon=True)
+    worker.start()
+    worker.join(limit + 1)
+    if worker.is_alive():
+        raise subprocess.TimeoutExpired(cmd, limit)
+    if "exc" in box:
+        raise box["exc"]
+    return box["proc"]
 
 # 1.179.0: why a host lookup gave no answer. Each code is one reason the
 # ready check can name, with its fix, instead of a silent "no answer".
@@ -1151,7 +1210,7 @@ _NOT_FOUND = re.compile(r"TF401180|does not exist|could not resolve to a pullreq
 
 
 def host_timeout(host: str | None) -> int:
-    """Seconds a host lookup may take: CRAV1_HOST_TIMEOUT, else 20 for az, 8 for gh (1.179.0)."""
+    """Seconds a host lookup may take: CRAV1_HOST_TIMEOUT, else 10 for az (1.222.0), 8 for gh (1.179.0)."""
     raw = os.environ.get("CRAV1_HOST_TIMEOUT", "").strip()
     if raw.isdigit() and int(raw) > 0:
         return int(raw)
@@ -1215,11 +1274,14 @@ def _host_call(host: str, args: list[str], repo: str | None, timeout: int | None
     if not exe:
         return None, "cli-missing", f"{TOOL.get(host, host)} not found"
     limit = timeout or host_timeout(host)
+    if getattr(_reach(), "scoped", False) and getattr(_reach(), "down", False):
+        # 1.222.0: one wait per run; the recorded state decides the rest.
+        return None, "timeout", "host not reached earlier in this run"
     try:
-        proc = subprocess.run([exe, *args], cwd=repo, capture_output=True, stdin=subprocess.DEVNULL,
-                              encoding="utf-8", errors="replace", timeout=limit, check=False,
-                              env=_host_env(host))
+        proc = _bounded_run([exe, *args], limit, cwd=repo, capture_output=True, stdin=subprocess.DEVNULL,
+                            encoding="utf-8", errors="replace", check=False, env=_host_env(host))
     except subprocess.TimeoutExpired:
+        _reach().down = True
         return None, "timeout", f"no answer within {limit} s"
     except (OSError, subprocess.SubprocessError) as exc:
         return None, "cli-not-runnable", _first_line(str(exc)) or type(exc).__name__

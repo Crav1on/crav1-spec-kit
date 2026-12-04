@@ -7078,6 +7078,8 @@ def brief_payload(out: dict) -> dict:
         brief["auto_clear"] = out["auto_clear"]
         brief["auto_clear_cards"] = out.get("auto_clear_cards") or []
         brief["auto_clear_line"] = auto_clear_line(out["auto_clear"])
+    if out.get("host_fallback"):
+        brief["host_fallback"] = out["host_fallback"]
     return brief
 
 
@@ -7101,6 +7103,13 @@ def _emit_readiness(args: argparse.Namespace, out: dict) -> None:
     --get <field> (1.218.0) prints one field of the complete JSON (a dotted
     path such as `counts.ready`): text as is, anything else as JSON.
     """
+    fallback = host_fallback()
+    if fallback:
+        # 1.222.0: a host that did not answer is one line, never a long wait.
+        out["host_fallback"] = fallback
+        for key in ("ending", "reply"):
+            if out.get(key) and fallback not in out[key]:
+                out[key] = str(out[key]).rstrip("\n") + "\n\n" + fallback
     if getattr(args, "get", None):
         _utf8_stdout()
         value = out
@@ -7203,10 +7212,26 @@ def readiness(args: argparse.Namespace) -> None:
     _HOST_LOOKUPS.clear()
     _HOST_SCOPE["on"] = True
     try:
+        pr_common_mod().host_run_begin()
+    except Exception:  # noqa: BLE001 - the run goes on without the host scope
+        pass
+    try:
         _readiness(args)
     finally:
         _HOST_SCOPE["on"] = False
         _HOST_LOOKUPS.clear()
+        try:
+            pr_common_mod().host_run_end()
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def host_fallback() -> str:
+    """`Host not reached, used the recorded state.` when a host call timed out in this run (1.222.0)."""
+    try:
+        return pr_common_mod().host_fallback_line()
+    except Exception:  # noqa: BLE001 - no host module, no line
+        return ""
 
 
 def _readiness(args: argparse.Namespace) -> None:

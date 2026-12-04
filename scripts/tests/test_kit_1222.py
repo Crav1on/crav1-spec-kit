@@ -653,6 +653,109 @@ class NoRunNextForWorkThatDoesNotExist(unittest.TestCase):
         self.assertEqual(len(wp.resume_walk_entries(root, "orders-api", user="person A")), 1)
 
 
+# ---------- F. the ready check and next never hang on the host ----------
+
+FALLBACK = "Host not reached, used the recorded state."
+
+
+def host_env(bin_dir: Path | None, timeout: int | None = None) -> dict:
+    env = {k: v for k, v in os.environ.items() if k not in ("CRAV1_NO_HOST_LOOKUP", "CRAV1_HOST_TIMEOUT")}
+    env.update(IDENTITY)
+    if bin_dir is not None:
+        env["PATH"] = f"{bin_dir}{os.pathsep}{env.get('PATH', '')}"
+    if timeout:
+        env["CRAV1_HOST_TIMEOUT"] = str(timeout)
+    else:
+        env["CRAV1_NO_HOST_LOOKUP"] = "1"
+    return env
+
+
+def timed(script: Path, *args: str, env: dict) -> tuple[float, dict]:
+    import time
+    began = time.monotonic()
+    proc = subprocess.run([sys.executable, "-X", "utf8", str(script), *args], capture_output=True, text=True,
+                          encoding="utf-8", check=False, env=env, timeout=120)
+    took = time.monotonic() - began
+    try:
+        return took, json.loads(proc.stdout)
+    except json.JSONDecodeError as exc:
+        raise AssertionError(f"exit {proc.returncode}\n{proc.stderr}\n{proc.stdout}") from exc
+
+
+@unittest.skipIf(os.name == "nt", "the silent host is a POSIX shell script")
+class HostNeverAnswers(unittest.TestCase):
+    TIMEOUT = 2
+
+    def fixture(self):
+        record = TITLE_RECORD + "\n- Step: open-pr\n  Done: 2026-12-01\n  Result: done (PR 87)\n"
+        repo, root = slice_repo(TITLE_TASKS, {"feature--some-feature.md": record})
+        g(repo, "remote", "add", "origin", "https://github.com/contoso/orders-api.git")
+        bin_dir = tmpdir()
+        # A CLI whose child keeps the output pipe open and never answers.
+        for name in ("gh", "az"):
+            write(bin_dir / name, "#!/bin/sh\nsleep 60 &\nwait\n").chmod(0o755)
+        return root, bin_dir
+
+    def test_ready_check_falls_back_within_the_timeout(self):
+        root, bin_dir = self.fixture()
+        args = ("readiness", "--root", str(root), "--skip-sync", "--user", "person A")
+        base, _ = timed(WALK, *args, env=host_env(None))
+        took, out = timed(WALK, *args, env=host_env(bin_dir, self.TIMEOUT))
+        self.assertLessEqual(took - base, self.TIMEOUT + 1.5, (base, took))
+        self.assertIn(FALLBACK, out.get("ending") or "")
+        self.assertEqual(out.get("host_fallback"), FALLBACK)
+        self.assertEqual(out["counts"]["ready"], 0, out["counts"])  # the recorded open PR 87 still holds
+
+    def test_next_task_falls_back_within_the_timeout(self):
+        root, bin_dir = self.fixture()
+        args = ("next", "--root", str(root), "--task", "T2", "--user", "person A")
+        base, _ = timed(BUILD_WALK, *args, env=host_env(None))
+        took, out = timed(BUILD_WALK, *args, env=host_env(bin_dir, self.TIMEOUT))
+        self.assertLessEqual(took - base, self.TIMEOUT + 1.5, (base, took))
+        self.assertEqual(out["phase"], "cannot-start", out.get("lead"))
+        many_took, many = timed(BUILD_WALK, "next", "--root", str(root), "--tasks", "T2,T3", "--user", "person A",
+                                env=host_env(bin_dir, self.TIMEOUT))
+        self.assertLessEqual(many_took - base, self.TIMEOUT + 1.5, (base, many_took))
+        self.assertEqual([row["phase"] for row in many["tasks"]], ["held", "held"])
+        # The branch's own next asks the host about PR 87: one wait, then the line.
+        args = ("next", "--root", str(root), "--branch", "feature/some-feature", "--user", "person A")
+        base, _ = timed(BUILD_WALK, *args, env=host_env(None))
+        took, out = timed(BUILD_WALK, *args, env=host_env(bin_dir, self.TIMEOUT))
+        self.assertLessEqual(took - base, self.TIMEOUT + 1.5, (base, took))
+        self.assertEqual(out.get("host_fallback"), FALLBACK)
+        self.assertTrue(out["ending"].rstrip().endswith(FALLBACK), out["ending"])
+
+
+class NextForManyTasks(unittest.TestCase):
+    TASKS = ("# Tasks\n- [ ] T18 Add the retry policy (branch: feature/some-feature)\n"
+             "- [ ] T33 Write the README (after: T18) (branch: feature/some-feature)\n"
+             "- [ ] T34 Add the export (after: ) (branch: feature/other-feature)\n"
+             "- [ ] T62 Add the audit log (after: T34) (branch: feature/other-feature)\n")
+
+    def test_four_tasks_one_readiness_pass(self):
+        _repo, root = slice_repo(self.TASKS)
+        out = js(BUILD_WALK, "next", "--root", str(root), "--tasks", "T18,T33,T34,T62", "--user", "person A")
+        self.assertEqual(out["readiness_passes"], 1, out)
+        phases = {row["task"]: row["phase"] for row in out["tasks"]}
+        self.assertEqual(phases, {"T18": "build", "T33": "held", "T34": "build", "T62": "held"})
+        self.assertEqual([row["task"] for row in out["tasks"]], ["T18", "T33", "T34", "T62"])
+        self.assertEqual(out["tasks"][0]["command"], "/crav1-build-walk orders-api T18")
+        every = js(BUILD_WALK, "next", "--root", str(root), "--all", "--user", "person A")
+        self.assertEqual(every["readiness_passes"], 1)
+        self.assertEqual(len(every["tasks"]), 4)
+
+    def test_the_pass_is_reused_until_a_spec_file_changes(self):
+        ts = load(TASK_STATE, "ts_1222_f")
+        _repo, root = slice_repo(self.TASKS)
+        before = ts.STARTS_PASSES[0]
+        for task in ("T18", "T33", "T34", "T62"):
+            ts.walk_start(root, task, "person A")
+        self.assertEqual(ts.STARTS_PASSES[0] - before, 1)
+        write(root / "tasks.md", self.TASKS.replace("- [ ] T18", "- [x] T18"))
+        self.assertEqual(ts.walk_start(root, "T33", "person A")["phase"], "build")
+        self.assertEqual(ts.STARTS_PASSES[0] - before, 2)
+
+
 class PrRegexLint(unittest.TestCase):
     def test_lint_flags_a_whole_text_pr_regex(self):
         lint = load(KIT_LINT, "lint_1222_a")

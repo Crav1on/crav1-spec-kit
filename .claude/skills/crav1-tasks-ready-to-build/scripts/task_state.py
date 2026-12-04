@@ -557,8 +557,54 @@ def read_claims(root) -> list[dict]:
     return out
 
 
+# 1.222.0: walk_starts is the one readiness pass behind `next --task`. One run
+# reuses it while the spec files and the git refs are unchanged, so asking
+# about several tasks never repeats the git and host lookups.
+_STARTS_MEMO: dict = {}
+STARTS_PASSES = [0]
+_STAMP_FILES = ("tasks.md", "spec.md", "plan.md", "verify.md", "claims.md", "walk-progress.md")
+
+
+def spec_stamp(root) -> str:
+    """A stamp of the spec folder's files and the specs repo's refs (1.222.0)."""
+    import hashlib
+    import subprocess
+    root = Path(root)
+    digest = hashlib.sha1()
+    names = [root / name for name in _STAMP_FILES]
+    if (root / "build-progress").is_dir():
+        names += sorted((root / "build-progress").glob("*.md"))
+    for path in names:
+        digest.update(path.name.encode("utf-8"))
+        try:
+            digest.update(path.read_bytes())
+        except OSError:
+            digest.update(b"-")
+    try:
+        refs = subprocess.run(["git", "-C", str(root), "for-each-ref", "--format=%(objectname) %(refname)"],
+                              capture_output=True, text=True, timeout=GIT_TIMEOUT, check=False).stdout
+    except (OSError, subprocess.SubprocessError):
+        refs = ""
+    digest.update(refs.encode("utf-8"))
+    return digest.hexdigest()
+
+
 def walk_starts(root, user: str | None = None) -> dict:
-    """{"T8": walk_start(...)} for every task in a spec folder, read once (1.186.0)."""
+    """{"T8": walk_start(...)} for every task in a spec folder, read once (1.186.0).
+
+    1.222.0: memoised for this run by spec_stamp(); STARTS_PASSES counts the
+    real passes.
+    """
+    import copy
+    key = (str(Path(root).resolve()), user or "", spec_stamp(root))
+    if key not in _STARTS_MEMO:
+        STARTS_PASSES[0] += 1
+        _STARTS_MEMO.clear()
+        _STARTS_MEMO[key] = _walk_starts_pass(root, user)
+    return copy.deepcopy(_STARTS_MEMO[key])
+
+
+def _walk_starts_pass(root, user: str | None = None) -> dict:
     root = Path(root)
     tasks_md = root / "tasks.md"
     text = tasks_md.read_text(encoding="utf-8") if tasks_md.is_file() else ""
