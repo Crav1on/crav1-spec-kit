@@ -1229,5 +1229,83 @@ class J3PlanFromState(unittest.TestCase):
         self.assertEqual(out["line"], "Plan for 1 row. Left out, no result given: T1.")
 
 
+SCOPE_SPEC = """# Orders API
+
+## Branches
+- Branch: feature/some-feature (PR 101)
+- Branch: feature/other-feature
+
+## Acceptance
+- Orders retry three times.
+"""
+
+SCOPE_VERIFY = """# Verify
+
+| T# | Title | Status | Verify |
+| --- | --- | --- | --- |
+| T1 | Add the retry policy | Implemented, verified | tests green |
+| T2 | Write the README | Implemented, verified | checked by eye |
+| T3 | Store the orders key | Implemented, verified | tests green |
+"""
+
+
+class J4ScopeSaysWhatChanged(unittest.TestCase):
+    def _repo(self):
+        repo, root = slice_repo("# Tasks\n- [ ] T1 Add the retry policy (branch: feature/some-feature)\n"
+                                "- [ ] T2 Write the README (branch: feature/other-feature)\n"
+                                "- [ ] T3 Store the orders key (branch: feature/other-feature)\n", spec=SCOPE_SPEC)
+        write(root / "verify.md", SCOPE_VERIFY)
+        for task, branch in (("T1", "feature/some-feature"), ("T2", "feature/other-feature"),
+                             ("T3", "feature/other-feature")):
+            js(VERIFY_ROWS, "set", "--file", str(root / "verify.md"), "--task", task, "--status",
+               "Implemented, verified", "--evidence", "tests green", "--branch", branch, "--tip", "abcdef123456", "--yes")
+        g(repo, "add", "-A")
+        g(repo, "commit", "-qm", "verify")
+        tips = write(tmpdir() / "tips.json", json.dumps({"T1": "abcdef123456", "T2": "abcdef123456",
+                                                          "T3": "abcdef123456"}))
+        return root, tips
+
+    def edit(self, root: Path, name: str, old: str, new: str) -> None:
+        path = root / name
+        path.write_text(path.read_text(encoding="utf-8").replace(old, new), encoding="utf-8")
+
+    def test_a_branch_line_alone_recommends_the_scoped_rerun(self):
+        root, tips = self._repo()
+        self.edit(root, "spec.md", "- Branch: feature/some-feature (PR 101)",
+                  "- Branch: feature/some-feature (PR 101, waits for review)")
+        out = js(VERIFY_ROWS, "scope", "--file", str(root / "verify.md"), "--tips-json", str(tips))
+        self.assertTrue(out["stamp_moved"])
+        self.assertEqual([(c["group"], c["count"], c["rows"]) for c in out["changes"]], [("Branch lines", 1, ["T1"])])
+        self.assertEqual(out["card"]["background"], "Since the last verify: 1 Branch line (touches T1).")
+        self.assertEqual(out["card"]["options"][0]["label"], "Verify only T1 again (Recommended)")
+        self.assertEqual(out["card"]["options"][1]["label"], "Verify all 3 rows again")
+        self.assertEqual(out["scoped_rerun"], ["T1"])
+        self.assertTrue(out["scoped_moves_stamp"])
+
+    def test_a_task_moved_to_another_branch_is_a_branch_line_for_that_row(self):
+        root, tips = self._repo()
+        self.edit(root, "tasks.md", "T3 Store the orders key (branch: feature/other-feature)",
+                  "T3 Store the orders key (branch: feature/some-feature)")
+        out = js(VERIFY_ROWS, "scope", "--file", str(root / "verify.md"), "--tips-json", str(tips))
+        self.assertEqual([(c["group"], c["rows"]) for c in out["changes"]], [("Branch lines", ["T3"])])
+        self.assertEqual(out["card"]["options"][0]["label"], "Verify only T3 again (Recommended)")
+
+    def test_mixed_changes_are_grouped_with_counts_and_rows(self):
+        root, tips = self._repo()
+        self.edit(root, "spec.md", "- Branch: feature/some-feature (PR 101)", "- Branch: feature/some-feature (PR 102)")
+        self.edit(root, "spec.md", "- Orders retry three times.", "- Orders retry five times.")
+        self.edit(root, "tasks.md", "T2 Write the README", "T2 Write the README and the runbook")
+        self.edit(root, "plan.md", "# Plan\n", "# Plan\n\n- Orders time out after 30 seconds.\n")
+        out = js(VERIFY_ROWS, "scope", "--file", str(root / "verify.md"), "--tips-json", str(tips))
+        self.assertEqual(out["card"]["background"],
+                         "Since the last verify: 1 Branch line (touches T1); 1 task line (touches T2); "
+                         "1 acceptance line (may touch every row); 1 other line in plan.md (may touch every row), "
+                         "such as `- Orders time out after 30 seconds.`.")
+        self.assertEqual(out["card"]["question"], "Which rows should verify check again?")
+        self.assertEqual(out["card"]["options"][0]["label"], "Verify all 3 rows again (Recommended)")
+        self.assertFalse(out["scoped_moves_stamp"])
+        self.assertTrue(out["kept_line"].endswith("So every row is verified again."))
+
+
 if __name__ == "__main__":
     unittest.main()

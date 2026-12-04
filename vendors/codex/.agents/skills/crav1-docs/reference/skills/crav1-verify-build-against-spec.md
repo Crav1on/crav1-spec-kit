@@ -10,6 +10,8 @@ writes: Writes `verify.md`. After a yes on a tick-pending line, ticks that one `
 leaves alone: Leaves `spec.md` and product code alone. Does not tick a row without a yes, and does not re-implement.
 limits: does not run `$crav1-fix-bug` or `$crav1-review-pr`.
 flow:
+- when the spec stamp moved, `verify_rows.py scope` groups the changed lines (`changes`: Branch lines, task lines, acceptance, other text), each with a count and the rows it touches, and prints them as the card's `background`.
+- A change only to Branch lines or task lines recommends the scoped rerun of those rows (plus any row whose code moved), and `scoped_moves_stamp` lets that rerun move the stamp; any other change recommends verifying every row.
 - every `verify_rows.py` subcommand takes `--get <field>`, and every one has a `line`.
 - For a full rerun, `verify_rows.py plan --file <verify.md> --from-state <results.json>` builds the rerun plan from the run's own results (status and evidence per task; short words such as `verified` or `not implemented`), names any row it left out, and prints the `rerun` command, so the run never writes its own plan script.
 - verify starts with `verify_rows.py refs --root <spec folder>`, which reads only the spec folder and lists the references this spec needs now (`now`, each with why), the test-dependency preflight before the first test command (`before_tests`), the reply and one next file at the end (`at_end`), and the files it never opens on this run (`skip`).

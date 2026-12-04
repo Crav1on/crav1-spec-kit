@@ -226,16 +226,119 @@ def moved_lines(folder: Path, stamp: str | None) -> list[dict] | None:
         old = _git_out(folder, "show", f"{sha}:./{name}")
         path = folder / name
         new = path.read_text(encoding="utf-8") if path.is_file() else ""
-        old_lines = [x for x in (stamp_line(line) for line in (old or "").replace("\r\n", "\n").split("\n")) if x]
-        new_lines = [x for x in (stamp_line(line) for line in new.replace("\r\n", "\n").split("\n")) if x]
-        before, after = set(old_lines), set(new_lines)
-        for line in new_lines:
+        old_lines = _with_sections(old or "")
+        new_lines = _with_sections(new)
+        before, after = {x for x, _ in old_lines}, {x for x, _ in new_lines}
+        for line, section in new_lines:
             if line not in before and line.strip():
-                found.append({"file": name, "line": line.strip(), "change": "added or changed"})
-        for line in old_lines:
+                found.append({"file": name, "line": line.strip(), "change": "added or changed", "section": section})
+        for line, section in old_lines:
             if line not in after and line.strip():
-                found.append({"file": name, "line": line.strip(), "change": "removed"})
+                found.append({"file": name, "line": line.strip(), "change": "removed", "section": section})
     return found
+
+
+def _with_sections(text: str) -> list[tuple[str, str]]:
+    """(line as the stamp sees it, the heading it sits under) for each kept line (1.222.0)."""
+    out, section = [], ""
+    for raw in text.replace("\r\n", "\n").split("\n"):
+        line = stamp_line(raw)
+        if not line:
+            continue
+        heading = re.match(r"^#{1,6}\s+(.*)$", line)
+        if heading:
+            section = heading.group(1).strip()
+        out.append((line, section))
+    return out
+
+
+# ---------- what changed, grouped (1.222.0) ----------
+
+BRANCH_LINE = re.compile(r"(?i)^\s*(?:[-*]\s+)?(?:\*\*)?(?:work )?branch(?:es)?(?:\*\*)?\s*:")
+BRANCH_NOTE = re.compile(r"(?i)\s*\(branch:\s*[^)]*\)")
+TASK_ID = re.compile(r"\bT(\d+)\b")
+GROUP_ORDER = ("Branch lines", "task lines", "acceptance", "text")
+
+
+def task_branches(text: str, tasks_text: str = "") -> dict:
+    """T# -> work branch, from verify.md's Row tips and tasks.md's `(branch: …)` notes."""
+    out = {t: row["branch"] for t, row in read_tips(text)["rows"].items()}
+    for line in tasks_text.splitlines():
+        task, branch = TASK_ID.search(line), re.search(r"\(branch:\s*([^)\s]+)\)", line)
+        if task and branch and CHECKBOX.match(line):
+            out.setdefault(f"T{task.group(1)}", branch.group(1))
+    return out
+
+
+def change_groups(moved: list[dict], all_rows: list[str], branches: dict) -> list[dict]:
+    """The changed lines by kind, each with a count and the rows it touches (1.222.0).
+
+    Branch lines (a `Branch:` line, or a task line whose only change is its
+    `(branch: …)` note) touch the rows built on that branch; a task line
+    touches its own row; an acceptance line touches the rows it names, else
+    every row; any other text may touch every row (`rows` is None).
+    """
+    stripped = {}
+    for item in moved:
+        if CHECKBOX.match(item["line"]):
+            stripped.setdefault(item["change"], set()).add(BRANCH_NOTE.sub("", item["line"]))
+    groups: dict[str, dict] = {}
+
+    def put(kind: str, item: dict, rows) -> None:
+        group = groups.setdefault(kind, {"group": kind, "count": 0, "files": [], "rows": set(),
+                                         "example": {"file": item["file"], "line": item["line"]},
+                                         "added": 0, "removed": 0})
+        # A changed line is one removed and one added line; count it once.
+        group["removed" if item["change"] == "removed" else "added"] += 1
+        group["count"] = max(group["added"], group["removed"])
+        if item["file"] not in group["files"]:
+            group["files"].append(item["file"])
+        if rows is None or group["rows"] is None:
+            group["rows"] = None
+        else:
+            group["rows"].update(rows)
+
+    for item in moved:
+        line, section = item["line"], item.get("section") or ""
+        other = "removed" if item["change"] != "removed" else "added or changed"
+        ids = [f"T{n}" for n in TASK_ID.findall(line)]
+        is_task = bool(CHECKBOX.match(line)) and bool(ids)
+        if BRANCH_LINE.match(line) or "branch" in section.lower() and not is_task:
+            name = (re.search(r"(?i)branch(?:es)?(?:\*\*)?\s*:\s*`?([^`\s,()]+)", line)
+                    or re.search(r"`?([\w.-]+/[\w./-]+)`?", line))
+            put("Branch lines", item, [t for t, b in branches.items() if name and b == name.group(1)] + ids)
+        elif is_task and BRANCH_NOTE.sub("", line) in stripped.get(other, set()):
+            put("Branch lines", item, ids[:1])
+        elif is_task:
+            put("task lines", item, ids[:1])
+        elif "acceptance" in section.lower():
+            put("acceptance", item, ids or None)
+        else:
+            put("text", item, None)
+    out = []
+    order = {t: i for i, t in enumerate(all_rows)}
+    for kind in GROUP_ORDER:
+        if kind in groups:
+            group = groups[kind]
+            if group["rows"] is not None:
+                group["rows"] = sorted((t for t in group["rows"] if t in order), key=order.get)
+            out.append(group)
+    return out
+
+
+def _group_text(group: dict) -> str:
+    count, kind = group["count"], group["group"]
+    noun = {"Branch lines": "Branch line", "task lines": "task line", "acceptance": "acceptance line",
+            "text": "other line"}[kind]
+    head = f"{count} {noun}{'s' if count != 1 else ''}"
+    if kind == "text":
+        head += f" in {', '.join(group['files'])}"
+    if group["rows"] is None:
+        return f"{head} (may touch every row)"
+    if not group["rows"]:
+        return f"{head} (touch no row)" if count != 1 else f"{head} (touches no row)"
+    verb = "touches" if count == 1 else "touch"
+    return f"{head} ({verb} {', '.join(group['rows'])})"
 
 
 def git_tip(repo: str, branch: str) -> str | None:
@@ -254,7 +357,60 @@ def _short(text: str, limit: int = 100) -> str:
     return one if len(one) <= limit else one[:limit].rsplit(" ", 1)[0] + "…"
 
 
-def scope(text: str, current: dict, stamp: str | None = None, moved: list[dict] | None = None) -> dict:
+def _rows_word(n: int) -> str:
+    return f"{n} row{'s' if n != 1 else ''}"
+
+
+def stamp_card(rerun: list[str], scoped: list[str], moved: list[dict] | None, branches: dict) -> dict:
+    """What changed since the last verify, grouped, and the full-or-scoped card (1.221.0, groups 1.222.0).
+
+    A change confined to Branch lines and task lines touches known rows, so
+    the scoped rerun (those rows plus the rows whose code moved) is the
+    recommended option, and it may move the stamp: no other row is touched.
+    """
+    groups = change_groups(moved or [], rerun, branches) if moved else []
+    if groups:
+        parts = [_group_text(g) for g in groups]
+        text_group = next((g for g in groups if g["group"] == "text"), None)
+        line = f"Since the last verify: {'; '.join(parts)}."
+        if text_group:
+            first = text_group["example"]
+            line = line[:-1] + f", such as `{_short(first['line'])}`."
+    else:
+        line = "Since the last verify, spec.md, plan.md or tasks.md changed."
+    bounded = bool(groups) and all(g["rows"] is not None for g in groups)
+    order = {t: i for i, t in enumerate(rerun)}
+    touched = sorted({t for g in groups if g["rows"] for t in g["rows"]} | set(scoped), key=lambda t: order.get(t, 0))
+    if bounded and len(touched) < len(rerun):
+        scope_rows = touched
+        scoped_label = (f"Verify only {', '.join(scope_rows)} again (Recommended)" if scope_rows
+                        else "Keep every row; the change touches no row (Recommended)")
+        options = [
+            {"word": "scoped", "label": scoped_label,
+             "result": "the other rows keep their last result; verify.md gets a new spec stamp, since the change "
+                       "touches no other row"},
+            {"word": "all", "label": f"Verify all {_rows_word(len(rerun))} again",
+             "result": "every row is checked again and verify.md gets a new spec stamp"},
+        ]
+        why = line + f" Recommended: verify only {', '.join(scope_rows) or 'no row'} again."
+    else:
+        scope_rows = scoped
+        options = [
+            {"word": "all", "label": f"Verify all {_rows_word(len(rerun))} again (Recommended)",
+             "result": "every row is checked again and verify.md gets a new spec stamp"},
+            {"word": "scoped",
+             "label": (f"Verify only the {_rows_word(len(scoped))} whose code moved" if scoped
+                       else "Keep every row; that change does not touch the built code"),
+             "result": "the other rows keep their last result; the spec stamp stays, so the next verify asks again"},
+        ]
+        why = line + " So every row is verified again."
+    return {"moved_by": moved or [], "changes": groups, "changed_line": why, "scoped_rerun": scope_rows,
+            "scoped_moves_stamp": bounded and len(touched) < len(rerun),
+            "card": {"background": line, "question": "Which rows should verify check again?", "options": options}}
+
+
+def scope(text: str, current: dict, stamp: str | None = None, moved: list[dict] | None = None,
+          tasks_text: str = "") -> dict:
     """current: T# -> tip sha now (None when unknown).
 
     1.221.0: `moved` is moved_lines(). When it is [] only ignored lines
@@ -279,28 +435,8 @@ def scope(text: str, current: dict, stamp: str | None = None, moved: list[dict] 
             kept.append(task)
     out = {"rerun": rerun, "kept": kept, "stamp_moved": stamp_moved}
     if stamp_moved:
-        first = (moved or [None])[0]
-        if first:
-            what = f"{first['file']} changed (`{_short(first['line'])}`)"
-            more = len(moved) - 1
-            if more > 0:
-                what += f" and {more} other line{'s' if more != 1 else ''}"
-        else:
-            what = "spec.md, plan.md or tasks.md changed"
-        why = f"Since the last verify, {what}, so every row is verified again."
-        out["moved_by"] = moved or []
-        out["scoped_rerun"] = scoped
-        out["card"] = {
-            "question": f"Since the last verify, {what}. Verify every row again?",
-            "options": [
-                {"word": "all", "label": f"Verify all {len(rerun)} rows again (Recommended)",
-                 "result": "every row is checked again and verify.md gets a new spec stamp"},
-                {"word": "scoped",
-                 "label": (f"Verify only the {len(scoped)} rows whose code moved" if scoped
-                           else "Keep every row; that line does not touch the built code"),
-                 "result": "the other rows keep their last result; the spec stamp stays, so the next verify asks again"},
-            ],
-        }
+        out.update(stamp_card(rerun, scoped, moved, task_branches(text, tasks_text)))
+        why = out["changed_line"]
     elif kept:
         why = f"Kept from the last verify: {', '.join(kept)} (branch and tip unchanged)."
     else:
@@ -676,7 +812,7 @@ def main(argv: list[str] | None = None) -> int:
         stamp = args.stamp or spec_stamp(path.parent)
         stored = read_tips(text).get("stamp")
         moved = moved_lines(path.parent, stored) if stored and stored != stamp else None
-        result = scope(text, current, stamp, moved)
+        result = scope(text, current, stamp, moved, _text(path.parent / "tasks.md"))
         result["references"] = references_for(path.parent)
         result["ok"] = True
         # 1.222.0: `line` on every subcommand, so `--get line` reads the same everywhere.

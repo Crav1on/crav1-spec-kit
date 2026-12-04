@@ -502,12 +502,14 @@ class VerifyStamp(unittest.TestCase):
         out = js(VERIFY_ROWS, "scope", "--file", str(spec / "verify.md"), "--tips-json", str(tips))
         self.assertTrue(out["stamp_moved"])
         self.assertEqual(out["rerun"], ["T1", "T2"])
-        self.assertIn("plan.md changed (`- Orders time out after 30 seconds.`)", out["kept_line"])
+        # 1.222.0: the changed lines come grouped, with the rows each group touches.
+        self.assertIn("1 other line in plan.md (may touch every row), such as `- Orders time out after 30 seconds.`",
+                      out["kept_line"])
         self.assertEqual(out["moved_by"][0]["file"], "plan.md")
         self.assertEqual(out["scoped_rerun"], ["T2"])
         labels = [o["label"] for o in out["card"]["options"]]
         self.assertEqual(labels[0], "Verify all 2 rows again (Recommended)")
-        self.assertIn("only the 1 rows whose code moved", labels[1])
+        self.assertIn("only the 1 row whose code moved", labels[1])
 
 
 # ---------- E. outcome-worded decision cards ----------
