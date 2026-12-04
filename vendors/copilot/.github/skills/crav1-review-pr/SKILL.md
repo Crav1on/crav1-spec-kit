@@ -1,15 +1,15 @@
 ---
 name: crav1-review-pr
 description: >-
-  Use when the user asks whether one named open pull request can ship, or to
-  re-review it. Checks it against the spec, plan, verify and linter, drafts a
-  paste-ready comment, and posts or votes only after a yes. Works across
-  repos. Does not edit, test, or merge.
+  Use when the user asks whether one named open pull request can ship, to
+  re-check one already reviewed, or to work review threads with the word fix.
+  The word full reviews the whole pull request. fix plans and replies only
+  after a yes. Does not merge.
 license: MIT
 disable-model-invocation: true
 metadata:
   crav1-vendor: copilot
-  crav1-version: 1.212.0
+  crav1-version: 1.222.0
 ---
 
 Read `../crav1-docs/reference/kit-rules.md` first.
@@ -32,10 +32,11 @@ You read the diff. You do not edit code, the spec, or the plan, run or ask to ru
 
 ## Output (1.113.0)
 
-Read `references/output.md` ("Output") every run, before you show anything. The chat shows only the postable review, its verdict, one line naming the PR note, and the post offer; everything else is the kit record in the PR note, and outside context gets its own read-only section. After the post offer, end with Run next (1.171.0), no Next line: `Commit the PR note:` with `/crav1-finalize-commit`, then `Then push the specs repo:` with `git push`, each alone in its code span. Uncommitted shows in chat.
+Read `references/output.md` ("Output") every run, before you show anything. The chat shows only the postable review, its verdict, one line naming the PR note, and the post offer; everything else is the kit record in the PR note, and outside context gets its own read-only section. After the post offer, end with Run next (1.171.0), no Next line: `Commit the PR note:` with `/crav1-finalize-commit`, then `Then push the specs repo:` with `git push`, each alone in its code span.
 
 ## Which file, when
 
+- `fix`: `references/fix.md`. Read it and stop.
 - Posted by the user, or posted before: `references/posted-comments.md` ("Comment as posted first").
 - Resolving the pull request (a number, a URL, `<repo> <n>`, or a branch), or none named: `references/which-pr.md` ("Which pull request").
 - Gathering spec, plan, verify, body and linter state: `references/reading.md` ("What to read besides the diff").
@@ -55,7 +56,7 @@ Shared steps (host order, Windows, state, claims, catching up, signing in): [pr-
 
 ## Choice words
 
-Exact words for bots and scripted runs (`branch`, `fetch-pr-branches`, `use-disk`, `stop-pr-review`, `comment-posted`, `newest-comment`, `skip-comment-record`). There are no `--flags`. Read `references/choice-words.md` ("Choice words") when a word is given or a question would offer them.
+Exact words for bots and scripted runs (`branch`, `fetch-pr-branches`, `use-disk`, `stop-pr-review`, `comment-posted`, `newest-comment`, `skip-comment-record`, `full`, `fix`). There are no `--flags`. Read `references/choice-words.md` ("Choice words") when a word is given or a question would offer them.
 
 ## First section
 
@@ -97,7 +98,7 @@ Read `references/posting.md` ("Post it") only when the user answers the post que
 - Read-only toward the code repo and its host. The only git write there is the fetch of the pull request's two branches after **Fetch only the PR's two branches** or `fetch-pr-branches`.
 - No test run, and no ask to run tests. When the slug has `plan.md`, quote `verify.md` or say it is missing. When the pull request is outside the kit, do not say `verify.md` is missing. Read the pipeline's recorded test results.
 - No linter install, branch-protection change, or required-check edit.
-- No comment, no vote, and no thread resolve without the user's yes in [Post it](#post-it). One comment, no inline threads, never Reject. No label, no reviewer assignment.
+- No comment, no vote, and no thread resolve without the user's yes in [Post it](#post-it). Posts as `references/posting.md` says. Never Reject. No label, no reviewer assignment.
 - Suggest merging `<base>` into the branch, never a rebase, `pull --rebase`, or a force-push.
 - Do not run `/crav1-refresh-system-notes`; the kit record names it once, for after the merge.
 - Posting takes only the review block. Never the kit record or the context file.

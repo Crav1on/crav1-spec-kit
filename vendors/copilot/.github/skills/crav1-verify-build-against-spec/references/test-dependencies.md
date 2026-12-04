@@ -2,6 +2,8 @@
 
 Run this before any test command in implement, verify, or fix. A test that skips because a local dependency is down is not a pass.
 
+**The plan's Checks line (1.218.0).** When `plan.md` has `Checks: <test command>; in: <folder>; setup: <notes>`, that is the test command to run first, in that folder, and its `setup:` note is the first dependency to check below. `Checks: none` or no line: use `AGENTS.md` or the README, as before.
+
 ## Detect
 
 Read what the tests need from the repo, not from memory:

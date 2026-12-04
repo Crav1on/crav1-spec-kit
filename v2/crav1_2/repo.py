@@ -9,6 +9,7 @@ from crav1_2.errors import EngineError, SchemaError
 from crav1_2.events import dump_event, load_jsonl
 from crav1_2.fold import fold_events
 from crav1_2.paths import GITATTRIBUTES, guarded_append, guarded_write, locate
+from crav1_2.refs import names_for
 from crav1_2.schema import validate_event
 from crav1_2.sessions import write_session
 from crav1_2.version import ENGINE, SCHEMA
@@ -81,7 +82,8 @@ def record_session(repo: Path, session_id: str, status: str) -> dict:
 
 def rebuild_views(repo: Path) -> dict:
     require_init(repo)
-    files = view_files(show_state(repo))
+    state = show_state(repo)
+    files = view_files(state, names_for(repo, state=state))
     for rel, text in files.items():
         guarded_write(repo, rel, text.encode("utf-8"))
     guarded_write(repo, ENGINE_JSON, engine_payload())

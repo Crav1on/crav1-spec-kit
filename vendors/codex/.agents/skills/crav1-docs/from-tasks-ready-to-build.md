@@ -137,7 +137,7 @@ The check reads `verify.md` and does not write it. A task stays done for later t
 
 a built task whose verify failed is in the Catch up first block as `T6 failed verify: <reason>.`, with `Fix T6:` and `$crav1-fix-build-gaps <slug> T6`, not sent back to verify. Ready branches keep their blocks after the catch-up block and the `---` line, and the result is ready-partial. Questions that are not asked yet stay a `$crav1-show-or-ask-open-questions <slug>` entry after the branch blocks.
 
-the reason is short: the Verify cell's opening sentence, plus the sentence that names the cause (`... made the asserts stale.`, `... because ...`) when it fits, about 200 characters, cut only at a sentence end. Leading run detail such as `fail at PR 7's tip abc1234: pipeline 6 run 251, 110 failed, 173 passed.` gives way to the next sentence. The full cell stays in `verify.md`, and `$crav1-fix-build-gaps` reads it there. a hold with nobody named says so plainly: `Nobody is named to answer it yet.` for a question, `Nobody is named to give it yet.` for an approval, and `nobody named for 1` on the Waiting line, never `Waiting for not named yet`.
+the reason is short: the Verify cell's opening sentence, plus the sentence that names the cause (`... made the asserts stale.`, `... because ...`) when it fits, about 200 characters, cut only at a sentence end. Leading run detail such as `fail at PR 7's tip abc1234: orders-ci (pipeline 6, run 251), 110 failed, 173 passed.` gives way to the next sentence. The full cell stays in `verify.md`, and `$crav1-fix-build-gaps` reads it there. a hold with nobody named says so plainly: `Nobody is named to answer it yet.` for a question, `Nobody is named to give it yet.` for an approval, and `nobody named for 1` on the Waiting line, never `Waiting for not named yet`.
 
 It leads Run next as a `**Catch up first**` block, before the branch blocks and in the same layout: verify.md behind tasks.md, a verify.md row for a T# that is not in tasks.md, and a specs repo ahead of origin. `$crav1-verify-build-against-spec` checks the behind tasks and drops a row for a T# that tasks.md does not have, so the two share one command.
 
@@ -219,4 +219,29 @@ a held task quotes the question's own `Q:` or `question:` line. A waits-on list 
 
 a pushed task is never offered, and a dependency pushed and verified on the same branch counts as done.
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.212.0/docs/from-tasks-ready-to-build.md
+## 1.218.0 changes
+
+## 1.220.0 changes
+
+- A wait is only the task's `(after: …)` mark or `after PR <n> merges`. A pull request named in a task's description is never a wait. When that pull request is recorded as merged (`(PR 73, merged)` in `tasks.md` or `spec.md`, or the host says so), or the branch is already in the base, the wait is met: the task can start, and the reply says so on one `Met:` line. A yes card offers to clear the stale wait from `tasks.md` (`walk_progress.py clear-wait --root <spec folder> --task T<n> --pr <n> --vendor codex`); **Not now** writes nothing.
+- Waiting lines name the task's own pull request, or its branch with `(no pull request yet)`, never one recorded as merged.
+- A claim that is verified and only waits for its merge gets one short line instead of the over-3-days warning. Held entries show the task id and a short title (the first clause, about 80 characters); the full text stays in `tasks.md`. Lists of several tasks take plural verbs.
+- `readiness --branch <branch>` lists what can start on that branch in `can_start` (everything: `can_start_all`) and gives a `lead` sentence about that branch only.
+
+## 1.219.0 changes
+
+## 1.221.0 changes
+
+A task that waits with `(after: feature/some-feature)` is met once that branch is merged into the base, without passing `--code-repo`: the check finds the repo from the task's own marks, the spec's Match line, a `Repo:` line, or the repo you run it from, and asks which repo only when none of them has the branch. A branch description says words that two task names share only once, so it never reads `Add the retry policy and add the retry policy`.
+
+## 1.222.0 changes
+
+- A walk record's pull request comes only from its own fields: a `PR:` line, or the result of its `open-pr`, `merge-pr`, `comment` or `wait-merge` step. A task title such as `carries PR 87's merge` on the `Tasks:` line is never the record's pull request, so a record with no pull request holds nothing.
+- Merged state comes from git (a merge commit for that pull request on develop, main or master, or the branch already in the base) or the host. The word `merged` in `spec.md` is only a hint. When git shows a merge the spec's Match line does not say, the reply has a `Merged:` line and, in the same run, a yes card that marks that line `(PR 87, merged)`; **Not now** writes nothing.
+- `$crav1-build-walk <slug> T5` (`next --task`) holds a task on an open pull request exactly as the ready check does. If the two ever disagree, the reply has one line that names the record behind the hold and the issue text to copy; it never suggests writing a pull request as merged to clear a hold.
+- The kit's own writes to `tasks.md` (a manual task's guided-steps block, tick boxes, `(claimed ...)` markers) no longer reopen the plan review. A real edit to a task's text, its `after:` list or its size still does, and the reason names the tasks: `Tasks.md changed (T3) after $crav1-review-plan was last recorded in walk-progress.md.`
+- Run next lists a branch only when it has an open task that can start. Your own branch whose tasks are all built and whose pull request is open is `Waiting: feature/some-feature is built and waits for PR 87 to merge.`; a branch whose tasks are all ticked is gone.
+- A claim older than three days is not called stale when its branch only waits for a merge: when the branch walk is at `wait-merge` or was stopped before merge with its pull request open, the ready check says `T3 and T4 wait for PR 101.` instead of the release-claim warning.
+- A host that does not answer never stalls the ready check or `$crav1-build-walk`: each lookup stops at its timeout (10 s for `az`, 8 s for `gh`), the rest of the run uses the recorded state, and the reply ends with `Host not reached, used the recorded state.` To ask about several tasks, `build_walk.py next --tasks T5,T6 --vendor codex` answers them all from one pass.
+
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.222.0/docs/from-tasks-ready-to-build.md

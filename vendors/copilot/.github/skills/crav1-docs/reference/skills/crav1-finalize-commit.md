@@ -10,6 +10,14 @@ writes: Only write the message: Writes a host persist rule only when the user ch
 leaves alone: Only write the message: Leaves the git commit alone. Commit: Leaves push alone.
 limits: Only write the message: commits only when the user also asked to commit in that turn. Commit: the worker commits immediately and skips the menu.
 flow:
+- a specs-repo commit takes the work-item mention style from `work-item.md` and the specs repo, never a guessed bare `#N`: `work_item_pick.py --repo <specs repo>` uses a full token such as `AB#52` as written, gives a bare id the prefix of the specs repo's own remotes, and otherwise adds no mention.
+- the ending ends with the shared `Written:` line for its commit, `Written: a local commit on feature/some-feature (not pushed, only you).`, or origin when the branch is already pushed; `scripts/ending.py --written <kind>:<target> --vendor copilot` adds any other place the run wrote.
+- The verify reply, the ready check and the build walk endings take the same `--written`.
+- `scripts/destinations.py` is the one wording for where a write orpost lands and who sees it (`line`, `option`, `written`), as `crav1-docs/reference/write-destinations.md` says.
+- `work_item_pick.py --remember` with `--task` saves the pick and returns the mention in one call.
+- after a commit on a work branch of one slice, one card **Add these N lines to the spec?** (Yes, write them / Change something / Not now).
+- `scripts/spec_lines.py` in `crav1-add-to-spec` collects the In the code, Synced at, Match and Trace lines from what the commit touched; the model only words them, and the kit writes them on yes.
+- Nothing is asked when N is 0.
 - installed kit copies that conflict, and both sides are pristine published releases, are settled by `scripts/kit_merge.py settle` to the newer release, including a file that release adds or deletes.
 - The tree is checked against that release, `nothing_lost.py` runs, and the paths are staged.
 - The merge commit is `scripts/kit_merge.py commit` (`git commit --no-edit --cleanup=strip`), so a `# Conflicts:` list is not kept.
@@ -75,4 +83,4 @@ runs by itself: Only write the message: Calls no skill. Commit: Calls `/crav1-fi
 you run next: /crav1-open-pr
 first: `/crav1-finalize-commit`
 walkthrough: from-commit.md
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.212.0/docs/reference/skills/crav1-finalize-commit.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.222.0/docs/reference/skills/crav1-finalize-commit.md

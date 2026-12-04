@@ -11,11 +11,13 @@ GitHub, or a remote that is not Azure DevOps:
 ```text
 gh pr ready <n>
 gh pr checks <n>
-gh pr merge <n> --merge
+gh pr merge <n> --merge --delete-branch
 gh pr view <n> --json mergeCommit --jq .mergeCommit.oid
 ```
 
-Web UI: open the pull request. If it is a draft, choose **Ready for review**. Then **Merge pull request** → **Create a merge commit**. Do not choose **Squash and merge** or **Rebase and merge**. Do not use an admin override. Do not delete the branch unless the user asked in this turn.
+When the branch check said `keep`, print `gh pr merge <n> --merge` instead and its `show` line, for example that another open pull request uses the branch as its base (1.217.0).
+
+Web UI: open the pull request. If it is a draft, choose **Ready for review**. Then **Merge pull request** → **Create a merge commit**. Do not choose **Squash and merge** or **Rebase and merge**. Do not use an admin override. After the merge, choose **Delete branch**, unless the branch check said `keep`; then leave the branch and say why.
 
 Azure DevOps. Fill org, project, and repository from the URL or the remote when you have them. Name any you could not parse. Do not invent them. Repository id from `repository.id` on a show payload when you have it; otherwise the repository name from the URL.
 
@@ -39,13 +41,13 @@ Content-Type: application/json
 {
   "status": "completed",
   "lastMergeSourceCommit": { "commitId": "<lastMergeSourceCommit.commitId>" },
-  "completionOptions": { "mergeStrategy": "noFastForward" }
+  "completionOptions": { "mergeStrategy": "noFastForward", "deleteSourceBranch": true }
 }
 ```
 
-Use `https://<org>.visualstudio.com/...` when that is the host. Do not set `bypassPolicy`, `deleteSourceBranch`, `squashMerge`, or `transitionWorkItems`.
+`deleteSourceBranch` is `true` when the branch check said `delete`, and `false` when it said `keep` (1.217.0). Use `https://<org>.visualstudio.com/...` when that is the host. Do not set `bypassPolicy`, `squashMerge`, or `transitionWorkItems`.
 
-Web UI: open `https://dev.azure.com/<org>/<project>/_git/<repo>/pullrequest/<id>` (or the `*.visualstudio.com` form). If it is a draft, **Publish**. Then **Complete**, then **Merge (no fast-forward)**. Do not choose **Squash commit**, **Rebase and fast-forward**, or **Semi-linear merge**. Leave bypass policies off. Do not delete the source branch unless the user asked in this turn. Do not change work-item links.
+Web UI: open `https://dev.azure.com/<org>/<project>/_git/<repo>/pullrequest/<id>` (or the `*.visualstudio.com` form). If it is a draft, **Publish**. Then **Complete**, then **Merge (no fast-forward)**. Do not choose **Squash commit**, **Rebase and fast-forward**, or **Semi-linear merge**. Leave bypass policies off. Tick **Delete `<source>` after merging**, unless the branch check said `keep`; then leave it unticked and say why. Do not change work-item links.
 
 GitKraken stays **GUI paste only** when the user already uses it for this repo: complete the named pull request with a merge commit (no fast-forward). Do not squash. Do not rebase.
 

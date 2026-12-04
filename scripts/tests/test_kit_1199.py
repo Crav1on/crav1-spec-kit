@@ -227,7 +227,8 @@ class BuildQueue(unittest.TestCase):
             wf.mkdir(parents=True)
             (wf / "deploy.yml").write_text("on:\n  push:\n    branches: [develop]\njobs: {}\n", encoding="utf-8")
             self.assertIn("deploy.yml", mod.check(repo, "develop")["line"])
-        self.assertIn("never that a deploy starts", read(SK / "crav1-build-walk/references/common.md"))
+        # 1.222.0: the merge card moved from common.md to yes-cards.md.
+        self.assertIn("never that a deploy starts", read(SK / "crav1-build-walk/references/yes-cards.md"))
 
     def test_c_unlisted_branch_drift(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -374,4 +375,4 @@ class OtherBranchPrNumber(unittest.TestCase):
 
     def test_unknown_keeps_wording(self):
         text = self.ending(self.folder())
-        self.assertIn("Waiting: the pull request to merge, then T28, T37 and T39 are ticked.", text)
+        self.assertIn("Waiting: feat/orders-keys (no pull request yet) to merge, then T28, T37 and T39 are ticked.", text)

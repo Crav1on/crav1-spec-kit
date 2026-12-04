@@ -18,6 +18,10 @@ Stack, compatibility, performance, security.
 
 - 
 
+## Checks
+
+Checks: <test command>; in: <folder it runs in>; setup: <what must run first, or none>
+
 ## Risks
 
 - 

@@ -88,6 +88,7 @@ subagents: none
 - /crav1-build-tasks | Which tasks | `one-task` `range` `all-tasks`
 - /crav1-build-tasks | Branch | `new-branch`
 - /crav1-build-walk | Do this step | `yes` `stop` `release-claim`
+- /crav1-build-walk | Merge the base into the branch | `skip-checks`
 - /crav1-build-walk | Whose branch | `switch` `own`
 - /crav1-build-walk | Pull request description | `edit-description`
 - /crav1-verify-build-against-spec | Also check the latest pipeline runs? | `pipeline-runs`
@@ -102,11 +103,14 @@ subagents: none
 - /crav1-review-pr | Review a branch (optional, 1.80.0) | `branch`
 - /crav1-review-pr | PR branches on disk older than the pull request | `fetch-pr-branches` `use-disk` `stop-pr-review`
 - /crav1-review-pr | The comment as posted | `comment-posted` `newest-comment` `skip-comment-record`
+- /crav1-review-pr | A pull request already reviewed | `full`
+- /crav1-review-pr | Threads waiting on you | `fix`
 - /crav1-pr-status | Which pull request | `pr<n>`
 - /crav1-pr-status | Your side (optional; picked from the PR author otherwise) | `as-reviewer` `as-author`
 - /crav1-pr-status | How much | `since-last` `no-code`
 - /crav1-merge-pr | Also check the latest pipeline runs? | `pipeline-runs`
 - /crav1-merge-pr | The PR record says not ready | `anyway`
+- /crav1-merge-pr | Delete the source branch after the merge? | `keep-branch`
 - /crav1-help | Also check the latest pipeline runs? | `pipeline-runs`
 - /crav1-help | What to do next (optional, never asked) | `todo` `todo-next` `todo-top N`
 - /crav1-tasks-ready-to-build | Show the build map? | `build-map`
@@ -198,4 +202,4 @@ cross_cutting:
   subagents: []
 ```
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.212.0/docs/guild-routing.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.222.0/docs/guild-routing.md

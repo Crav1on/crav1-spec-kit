@@ -34,6 +34,7 @@ Parity means the same decided fields for the same slice: every task's bucket (Re
 | Result | `walk_progress.slice_result` | `ready_check.slice_result` |
 | Counts row | `walk_progress.counts_for` | `ready_check.counts_for` |
 | `walk-progress.md` line checks; resolve-open-questions recorded; kept question keys and close wordings | `walk_progress.parse_progress`, `resolve_ever_recorded`, `kept_question_keys`, `_question_alias` | `slice_read.parse_walk_progress`, `kept_keys`, `ready_check._alias_kept` |
+| Maintainer session review: an anonymised digest of a kit session and a fixed checklist (1.221.0, opt-in, 1.x first) | `maintainer/crav1-session-review` `session_digest.py`, `review_report.py` | not in 2.0 yet |
 
 ## Differences left on purpose
 
@@ -45,7 +46,7 @@ Parity means the same decided fields for the same slice: every task's bucket (Re
 - **2.0 adds what the SoT knows.** A blocking question that an `answer.matched` event already answered shows that note and passage, and the ending names `/crav1-2-link-to-spec`. The question stays open and still blocks, as in 1.x. A broken event log is listed as a problem, and the result still comes from the 1.x files, which 1.x never reads.
 - **A build-progress file that is not UTF-8.** 1.x stops with a decode error on it. 2.0 skips that one file, lists it under Problem, and decides the rest. A `spec.md`, `plan.md`, `tasks.md`, `verify.md`, `claims.md`, or `walk-progress.md` that is not UTF-8 stops both checks.
 - **Words, not flags.** The comparison word is `compare-1x`, not `--compare-1x`, as every 2.0 command takes words.
-- **Scenarios without a test.** The phase-2 Given/When/Then parser is not on `main`, so `crav1_2.scenarios` is only a hook: it reports "not checked" until a `crav1_2.gwt` module with `scenarios_without_tests(root)` exists.
+- **Scenarios without a test.** 2.0 reads the slice `spec.md` with the phase-2 parser (`ready_check_rows`) and lists each scenario whose `test` is empty. This build does not look for a covering test, so every parsed scenario is listed. 1.x has no such list. It is not one of the compared fields.
 
 ## How parity is tested
 

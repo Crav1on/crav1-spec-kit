@@ -64,6 +64,8 @@ A task that should start only after another pull request merges, and that pull r
 
 A requirement that is a host setting with no file in the repo (a branch policy, required build, reviewers, an approval, a variable group) becomes its own task marked `(host setup)`, verified by reading the live setting back. Pipeline YAML and infrastructure as code stay ordinary tasks. See [Set up a host setting](from-host-setup.md).
 
+Since 1.221.0 a manual or secret task, or a host setup task with a hands-on step, gets its guided steps written under the task line in the same yes: setup (where to connect), a pre-check, the action, what to wait for, how to verify, and the command that resumes the walk, each with a short why and a read-only check where one exists. The [build walk](from-build-walk.md) shows them one step at a time.
+
 ## After
 
 See which tasks are ready, any time: `/crav1-tasks-ready-to-build`. Then build one task, or several: [Build tasks](from-plan-to-build.md).
@@ -78,3 +80,7 @@ The run ends as [How a run ends](reference/run-ending.md) says: Run next, never 
 A task listed in `docs/specs/<slug>/claims.md` as `In progress:` is left unchanged: no renumber, reorder, rewrite, or removal. Other tasks may change. After writing `tasks.md`, the plan step preserves those lines and says once which claimed tasks were kept.
 
 Since 1.212.0 an edit approved on a card stays (`--approved <T#>`).
+
+## 1.218.0 changes
+
+The plan gets a `Checks:` line: the test command, the folder it runs in, and what must run first, for example `Checks: npm test; in: services/orders; setup: docker compose up -d db`. The build walk runs it after merging the base into a branch, and verify runs it first.

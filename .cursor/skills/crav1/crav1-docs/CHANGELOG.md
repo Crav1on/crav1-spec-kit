@@ -2,6 +2,168 @@
 
 Notable changes to **CRAV1 Spec Kit** (`crav1`). Version matches `plugins/crav1/.cursor-plugin/plugin.json`.
 
+## 1.222.0 (2026-12-04)
+
+Fixes from real build walks, ready checks and verify runs: the ready check and the walk agree on what holds a task, one yes ticks a task everywhere, endings state what really happened and give one ordered list of next steps, nothing waits minutes on the host, guided manual steps say exactly what passes, and a run loads only the rules it needs. Plus a set of small fixes to cards, verify and open questions.
+
+- **A walk record's pull request is its own.** A walk record's pull request comes only from its own fields: a `PR:` line, or the result of its open, merge, comment or wait-for-merge step. A task title such as "carries PR 87's merge" is never read as the record's pull request, so a record with no pull request holds nothing. Asking the walk about one task holds it on an open pull request exactly as the ready check does, and when the two ever disagree the reply names the record behind the hold.
+- **Merged means merged in git.** Merged state comes from git (a merge commit on the base branch, or the branch already in the base) or the host, never from the word "merged" in the spec. When git shows a merge the spec's Match line does not say, the same run offers a yes card that marks that line merged.
+- **One yes ticks a verified task everywhere.** The tick writes the box in `tasks.md`, the task's verify row, the counts, the tick-pending text and the gap line, and the tick step in the branch's walk record, and its card names every file. A guided manual task's **Done?** yes records the steps it never ran together with its tick, in one commit, so the walk does not offer it again.
+- **The kit's own writes do not reopen the plan review.** A guided-steps block, tick boxes and claim markers in `tasks.md` no longer reopen tighten-plan. A real edit to a task's text, its order or its size still does, and the reason names the tasks that changed.
+- **Ending facts come from git and the walk record.** The walk's `Written:` line says from git whether the run's commits are pushed or local and which files are still uncommitted. The ending lists every task the run ticked, manual tasks too.
+- **One ordered Run next.** The verify reply and the walk endings give one numbered Run next in the order to run it, each step with its one-line reason: a blocking step first, then a step that frees held tasks, the work, plan housekeeping, and commit and push. "Catch up first" marks only a step that blocks the others. A reply never offers verify again; the walk offers verify only when `verify.md` is behind. The ready check lists a branch only when it has a task that can start; your own built branch with an open pull request is a Waiting line with its number.
+- **Nothing waits minutes on the host.** Every host lookup stops at its timeout, 10 seconds for Azure CLI and 8 for GitHub CLI, even when the host keeps its output open. After one lookup gets no answer, the rest of the run uses the recorded state and the ending says `Host not reached, used the recorded state.` Asking about several tasks at once answers them all from one pass.
+- **Guided steps say exactly what passes.** Every guided manual step but the last states its expected result: for a query, which rows and values pass; for an action, what success looks like. A check also says what a different result means and what to do instead. A step without them is refused, and `kit-lint` flags one in the kit's own text.
+- **How-to text for beginners.** `how` for a guided step says how to open each tool it names, the folder to change into, the commands in order, and what success and anything else look like, with the next action for each. It no longer repeats the what and why.
+- **A run loads only the rules it needs.** A build walk starts with one command that reads only the spec folder and lists the reference files this run needs now, each with its first step, and the rest with when they are read. Verify does the same for its references. Long script output is capped and says how to see more. `kit-lint` flags a reference over 6 KB and a skill whose first reads are over 15 KB; files already over the limit may not grow.
+- **No recommendation on what only you saw.** A card that asks what you saw, such as what a guided step's check showed, has no recommended option. `kit-lint` fails a "What did" card with one.
+- **Verify reruns without a helper script.** Every `verify_rows.py` command takes `--get line`. For a full rerun, verify puts its results in a small file and `verify_rows.py plan --from-state` builds the rows, so the run never writes its own plan script.
+- **Verify says what changed.** When the spec, plan or tasks changed since the last verify, the reply groups the changed lines (branch lines, task lines, acceptance, other text) with counts and the rows each group touches. A change only to branch or task lines recommends checking just those rows again.
+- **No stale warning for a branch waiting on its merge.** A claim older than three days whose branch walk waits for its merge, or was stopped before merge with its pull request open, is not called stale; the ready check says it waits for that pull request instead.
+- **Plain verify results.** The result line puts verified first and words the rest plainly, for example `45 verified, 7 verified and waiting for their tick, 16 not implemented`.
+- **Plain tables in chat.** A table in chat never has HTML line breaks in a cell; a cell with several parts joins them with `; `, and a long row moves to a list under the table. `kit-lint` fails one in the kit's text and printed endings.
+- **Open questions added by add-to-spec say what they hold.** When `/crav1-add-to-spec` adds an open question, it settles in the same run which tasks wait for the answer, with `none` as a valid answer. When the same input says the work goes ahead without waiting, the question gets `Blocks: none`, so a branch run no longer stops on it.
+
+Tests: `scripts/tests/test_kit_1222.py`.
+
+## 1.221.0 (2026-12-03)
+
+Fixes from real build walks and kit updates: a manual step is guided instead of left to you, endings follow what really happened, replies to people leave out the kit's own bookkeeping, a re-review with nothing new just votes, and verify no longer reruns everything after a tick. Walk branches merge through the walk, catch up with their base before the pull request opens, and call a task done only once it is ticked. Plus a first maintainer tool for reviewing kit sessions.
+
+- **Guided manual steps.** When a build walk reaches a manual, secret, host-setup or live task, it pauses with a checklist instead of saying "do this yourself". Each step (setup, pre-check, action, wait, verify, resume) has a short what-and-why line and its own copy-ready block, and the kit runs a read-only check after each step and moves on only when it passes; a step with no check is confirmed by eye. Say `how 1` for where to find it, a common mistake and a docs link. The walk can write a step-by-step script that asks before every step, show the whole thing at once, or park the task as waiting on you and go on with the tasks that can start. The plan writes these steps when it creates a manual task. On the next run the walk asks **Done?** first, runs the checks, records verify and ticks the task, or records it as done and waiting on a check that can only pass later.
+- **Walk endings follow the live run.** The ending names where the run stands now, never an earlier task or old stop text, and after a pull request merged it names the tick, not the merge. Long task text is cut at 120 characters, each task is listed once, and branch descriptions say words two task names share only once. When the walk wrote files it did not commit (its progress files, the `Synced at` line, the pull request note), one card offers to commit them.
+- **Replies in plain words.** A reply or message the kit drafts for other people drops task ids, verify rows, ticks, specs commits and other kit bookkeeping, and keeps what was checked, run results, what changed and links. The check runs before the card shows the draft, and `kit-lint` checks the kit's own reply drafts.
+- **A re-review with nothing new.** When `/crav1-review-pr` finds no new problem and has no question, it posts no comment and only sets your vote: Approve, or Approve with suggestions when only small nits remain. Liking the author's reply is optional where the host allows it. A still-open earlier finding leaves the vote as it is.
+- **Verify after a tick.** Ticking a task, the kit's `(PR 71)` or `merged` note, and a new `Synced at` line no longer make verify check every row again. When a real change does, the reply names the line that moved it, and one card offers to verify all rows or only the rows whose code moved.
+- **Cards say outcomes.** The review-pr fix card, the fix-bug **Add as work?** card and the update-kit card say what each answer does and where it lands, for example **Make the 2 changes and draft the replies**, never a script word. When a reply you posted promised a change that a closed thread would skip, the card leads with keeping the promise. `kit-lint` checks those cards.
+- **Every ending says what it wrote.** The commit, verify, ready-check, build-walk and update-kit endings end with the `Written:` line, for example `Written: a local commit on develop (not pushed, only you).` An `(after: <branch>)` wait counts as merged without `--code-repo`; the repo is found on its own, and you are asked only when no repo has that branch.
+- **Kit update fixes.** The plan and apply answers give counts, and more than 40 changed paths go to a file, so the answer is never hidden as too large. After the update the kit 2.0 line says `Now X; was Y`, and the ending says updated, not installed, when kit 2.0 was already there. The heads-up no longer shows a line meant for the assistant. `update_kit.py fetch --help` shows that command's own help.
+- **Maintainer session review (opt-in).** For the people who maintain the kit: a script turns a Claude Code session into a small anonymised digest of its kit-relevant parts, and a checklist skill reviews the digest against a list of known issues and writes a short report. A plain install never installs it.
+- **Walk branches merge through the walk.** On a branch with a build walk, every ending names `/crav1-build-walk` for the merge step, never `/crav1-merge-pr`, so the walk records the merge and ticks the verified tasks in one step. The ready check's **Merge your PR 71 first** entry now runs the walk on that branch.
+- **A merge outside the walk is still recorded.** When someone merges a walk branch with `/crav1-merge-pr`, that skill records the merge in the walk itself, with no second question, and points at the walk to tick the verified tasks. No separate record step is needed.
+- **Done means ticked.** An ending calls a task done only when it is ticked. A task that is built and merged but still waits on its tick, for example on a deploy-time check that has not run yet, is named as waiting, with the check it waits on.
+- **Pipelines by name.** Endings, cards and Waiting lines name a build pipeline by its name first, with its numbers in parentheses, for example `contoso-api-cd (pipeline 7, run 359)`, never a bare run number. When only the number is known, the kit reads the name from Azure DevOps first, read-only.
+- **Work-item mentions in the specs repo.** Commits in the specs repo mention the work item in the style `work-item.md` and the specs repo use, for example `AB#52`, never a guessed `#52`. With a bare id and no clear host, the commit gets no mention.
+- **The base is merged in before the pull request opens.** A walk branch that is behind its base merges the base in, never a rebase, before the walk opens its pull request, so the pull request's changes do not shift after it opens. The walk checks again before the merge when the base moved since.
+
+Tests: `scripts/tests/test_kit_1221.py`.
+
+## 1.220.1 (2026-12-03)
+
+A fix for Windows. A kit update that touched several hundred files could not commit: `/crav1-update-kit` failed with `FileNotFoundError` (WinError 206) because every path went to git in one command line, over the Windows limit of 32,767 characters.
+
+- **Path lists go to git in batches.** `update_kit.py` gives git at most 80 paths, or about 6,000 characters, per call. This covers the ignore check, the normal and forced stage, and the unstage of a project file in the kit commit. `kit_merge.py` in `crav1-finalize-commit` stages and removes settled kit copies in the same batches. The other kit scripts give git only a few fixed folder names.
+- **A failed commit says so plainly.** When the kit commit still fails, the run refuses with git's reason and says `Nothing was committed. The updated kit files are written and left uncommitted.` It unstages what it staged, so the index is as it was, and ends with the `Uncommitted:` line that names `/crav1-finalize-commit`. It does not tell you to stage the kit folders by hand.
+
+Tests: `scripts/tests/test_kit_12201.py`.
+
+## 1.220.0 (2026-12-03)
+
+Part 2 of 2 after 1.219.0: clear write destinations, no skipped one-choice cards, questions aimed at you, and pull request follow-ups that reach the spec and plan. Plus fixes from a real build walk and its ready check. Built on main, because the 1.219.0 branch was not on origin when this release started. 1.219.0 was merged into this branch afterwards.
+
+- **Where every write lands.** Every write or post line says what changes, where it lands and who sees it, for example `Writes to docs/specs/orders-api/plan.md (specs repo, only you until you push)` or `Posts a comment on pull request 71 (the team sees it)`. Text shown only in chat says `Shown here only, nothing is written`. A local commit says `not pushed`, apart from a push to origin. One page holds the wording (`crav1-docs/reference/write-destinations.md`) and one helper prints it (`scripts/destinations.py` in `crav1-finalize-commit`), including the ending's `Written:` line that lists every place a run wrote. Card options name the destination, such as **Yes, write to tasks.md**.
+- **Exact text before a post.** Every command that posts shows the exact text first, as `/crav1-open-pr` already did: pull request status replies, work item comments in `/crav1-ado-sync`, and the pull request the build walk opens inside a run.
+- **Two options on every confirm card.** A confirm card, the closing yes included, always has a second option such as **Change something** or **Not now**. It is never skipped because the card tool cannot show one option. `kit-lint` fails a card with one option, and a write or post card that does not say where it lands. The cards it found now name their destination.
+- **Asked of you.** `/crav1-add-to-spec` finds questions in the source addressed to you and lists them under `Asked of you:` in its ending. Each gets a card: draft a reply from the specs and notes, with their sources, in the source's language, shown only and never sent; or skip it. When the specs cannot answer, it says what is missing and offers an ask draft.
+- **Pull request follow-ups reach the spec.** When `/crav1-pr-status` marks a follow-up whose fix changes code, the same yes also tags it `to spec`, and the ending names `/crav1-add-to-spec pr<n> candidates` first and `/crav1-ado-sync` second. `/crav1-tighten-spec` warns when the spec's pull request notes hold follow-ups not yet in the spec, and names the add-to-spec command.
+- **Waiting lines name the real thing.** A waiting line names the task's own pull request, or its branch with `(no pull request yet)`, and never a pull request already recorded as merged. Only an `(after: …)` mark or `after PR <n> merges` is a wait; a pull request named in a task's description is not.
+- **Merged waits are met.** A wait whose pull request or branch already merged does not hold the task, and the ready check offers, on a yes card, to clear the stale wait from `tasks.md` (`walk_progress.py clear-wait`).
+- **Quieter claims, shorter lists, plural verbs.** A claim that is verified and only waits for its merge gets one short line instead of the over-3-days warning. Held entries show the task id and a short title; the full text stays in `tasks.md`. `T23, T24 and T25 have been in progress`, never `has`.
+- **Build walk fixes.** `next` offers the merge only when every task on the branch is built and a pull request exists. A rejected push from other slices' commits merges origin in (never a rebase) and pushes again. `code-behind --branch` compares the named branch. `--get <field>` works on `branch_run.py`, `repo_sync.py` and `pr_common.py`. The lead line puts the verb with the task list (`PR 5 is open for T21 and T19`). `readiness --branch` gives what can start on that branch and a lead line about it alone.
+- **Small things.** `tick_only.py` answers `not-tick-only` with exit 0, as documented. `work_item_pick.py --remember` with `--task` saves your pick and uses it in the same call, so the next task is not asked again.
+
+Tests: `scripts/tests/test_kit_1220.py`.
+
+## 1.219.0 (2026-12-03)
+
+The kit writes to the spec where the work happens, not later in a sweep. Every stop for an approval can be implied or skipped, always with a recorded reason. A bug's cause is confirmed before any fix is offered. Plus small script fixes. This is part 1 of 2; part 2 (1.220.0) covers where writes land, single-choice cards, questions aimed at the user, and the pull request follow-up path.
+
+- **Spec lines where the work happens.** After a work commit (`/crav1-finalize-commit`) and after a merge (`/crav1-merge-pr`), one card asks **Add these N lines to the spec?** (**Yes, write them**, **Change something**, **Not now**). `scripts/spec_lines.py` in `crav1-add-to-spec` collects the lines from what the work touched: In the code paths the spec does not name yet, the `Synced at` stamp, the Match `Branch:` line and one Trace line. The kit only words them and writes them on yes. When there are none, nothing is asked. The build walk's commit and merge steps get the same card. See `crav1-docs/reference/write-at-source.md`.
+- **Match line for any work branch.** `/crav1-open-pr` adds `- Branch: <head> (PR <n>)` for any work branch of the slice, `fix/...` included, not only `feat/` and `spec/` (`scripts/pr_common.py match-line`).
+- **Review threads as Points, in the same run.** `/crav1-merge-pr` and `/crav1-pr-status` offer a review thread that has no Point yet on one card, **Add these N review threads to the PR record?**, so the sweep is not the first place it appears.
+- **To spec points get a card.** `/crav1-pr-status` offers the points marked `to spec` with **Add these N points to the spec?** instead of only naming `/crav1-add-to-spec`. On yes the kit writes them and tags each Point `in spec <slug> <date>`.
+- **Approval gates: implied, wait, or skip with a reason.** One helper (`scripts/gate_skip.py` in `crav1-record-approval`) and one page (`crav1-docs/reference/gate-skip.md`) for every stop for an approval: the merge (including a spec Constraint that names an approver), verify, the ready check and the build walk. A test-only, docs-only or chore-only change is an implied approval, said as `Approval implied: test-only change (T69)`. Any other change gets one card: **Wait for the approval** or **Skip it, with a reason**. The typed reason is recorded in the spec Trace and on the merge line (`Ready: merged | 88c478c; Approval skipped: …`). There is never a silent skip, and a recorded skip releases the hold on its tasks. An empty reviewer list is not a pass when a spec Constraint names an approver, and the run says so plainly.
+- **Root cause first.** When `/crav1-fix-bug` only infers a cause, it runs a read-only investigation first: host and command-line reads, file checks, run history, and the pipeline trigger against the changed paths. `scripts/root_cause.py` reports what the evidence confirms and rules out. Only a confirmed cause gets fix options and a recommendation. An unconfirmed cause names the missing evidence, proposes no fix, and never hands off to a fix skill.
+- **Run history is never the first row.** `scripts/pipeline_run.py history` in `crav1-merge-pr` filters a run list by the commit and/or the queue time around the event, sorts it by queue time and lists every match, for Azure Pipelines and GitHub Actions. Verify, fix-bug and the Promotion `pipeline-runs` check use it; the `--top 1` read is gone.
+- **Small script fixes.** Tighten-plan refreshes the walk's tasks fingerprint when it finishes (`walk_progress.py tasks-stamp`): ticks and live-yes notes leave it, a real task change moves it. The pull request body lists only the risks that name a task on its branch, plus the walk's before-merge notes; the other risks are said in the chat. `pr_common.py fit` never treats a Risks line as a task line. `pr_common.py checks` reads Azure DevOps text safely when it comes as cp1252 (an ellipsis crashed it). A task line with two spaces after the checkbox is a task line. A hold on a task that does not exist is refused with a plain message.
+- **Always-on rule for the terminal app.** `/crav1-update-kit` also writes the kit's always-on rule into one marked block of the project's `AGENTS.md` (or `.grok/rules/crav1.md` when the project has a `.grok/` folder), so the terminal app and the editor both load it. `crav1.mdc` stays for the editor. Text outside the block is never changed.
+
+Tests: `scripts/tests/test_kit_1219.py`.
+
+## 1.218.0 (2026-12-03)
+
+Fixes from a review of a real session on 1.217.0, and one clear path for a gap or bug found in the middle of other work.
+
+- **Gap and fix path.** One shared flow (`crav1-docs/reference/gap-path.md`, `scripts/gap_path.py` in `crav1-fix-bug`) for the build walk and its branch runs, add-to-spec, verify, fix-bug, review-pr and the ready check. First a read-only check: is it a real gap, already covered by a task, working as designed, or not a kit or project issue? Only a real gap gets the **Add as work?** card, with a recommended size: a small fix (one or two task rows) or a spec change (one acceptance line, then plan). On yes the kit writes the rows or the line itself and gives one ready-to-copy Run next. Skills read the page only when a gap turns up.
+- **Fix a bug looks at the tasks first.** `/crav1-fix-bug` looks once at `tasks.md`: a row that covers the fix goes to `/crav1-build-tasks <slug> T<n>`, and a missing row gets small-fix rows, never "go run plan-from-spec". After add-to-spec adds a spec line, its ending says plainly whether that creates work.
+- **A live yes does not reopen the plan.** The tasks stamp ignores a `(live yes: …)` note, as it already ignored a checkbox and `(PR n)`. One function owns what the stamp ignores.
+- **Verify counts tick pending once.** The Result line no longer prints it twice, and the total counts each task once.
+- **Pipeline run after a merge.** `scripts/pipeline_run.py` in `crav1-merge-pr` checks that the pipeline started a run for the merge commit, matching by commit and queue time. A run that has not started yet, or a host that cannot be read, is never a failed check. `watch` stops on a stage's display name, and `approvals` says plainly, before any approval card, when you are not on the stage's approver list, which is fixed when the stage is created. It is read-only by design, uses your existing `az` login, and never approves.
+- **Pull other slices' commits.** When the specs repo is behind only with commits to other slices, the walk and the ready check pull them (`git pull --no-rebase`) and say one line of what came in. They stop only for changes to this slice, and a stopped ready check no longer prints a counts row of zeros.
+- **Plan review packet.** Each spec section is capped to the lines around the match, and the packet stays under 64 KB, with a section index instead of the text when it would be larger.
+- **Work item on commits.** The mention follows Task, then Feature, then Spec: the Feature on every commit, plus the task's own work item when it has one. It asks only when that is ambiguous, and the run remembers the answer (`Work item answer:` in the progress file).
+- **Verify rows in one write.** `verify_rows.py rerun --plan <file> --yes` writes a batch of rows at once and skips a header row; `rerun-unchanged` re-dates only rows whose inputs did not change.
+- **One field, no pipes.** `--get <field>` on `build_walk.py next`, `repo_sync.py status`, `verify_rows.py set` and `walk_progress.py readiness`.
+- **Pull request risks.** The body lists only the risks that touch its own tasks, and the rest as one line with a count.
+- **Pushed ending.** `finalize-commit` `scripts/ending.py --pushed` says the branch is in step with origin and has no push entry.
+- **Merge the base into the branch.** `/crav1-build-walk merge-base <branch>` shows the incoming commits, and one yes merges the base in with a merge commit, runs the plan's new `Checks:` line (on by default, `skip-checks` to leave it out), stops before the push when a check fails and says what broke, pushes, records the step, and offers to switch the checkout back. Never a rebase.
+- **Small things.** A script that only needs your yes exits 0 and says so in its JSON. `running-scripts.md` says to set `MSYS_NO_PATHCONV=1` for a `rev:path` argument on Git Bash. `/crav1-help` quotes the readiness script's counts, never its own. A build-map rewrite that changed only generated text is put back, so there is nothing to commit.
+- **Commits in text.** Endings describe a commit by what it did, with the short hash in parentheses at the end, for example `Merged base into the branch (88c478c).`
+
+Tests: `scripts/tests/test_kit_1218.py`.
+
+## 1.217.0 (2026-12-01)
+
+`/crav1-merge-pr` deletes the source branch after it merges a pull request, unless another open pull request uses that branch as its base.
+
+- **Still a merge commit.** The merge is a regular merge commit, never squash and never rebase. A branch that is behind still gets the same advice: merge develop into the branch (or the base into the branch), never a rebase.
+- **Then the branch goes.** On GitHub the merge is `gh pr merge --merge --delete-branch`. On Azure DevOps the complete call is `az repos pr update ... --status completed --squash false --delete-source-branch true`. The old rule, no branch delete unless you asked, is gone.
+- **A stacked base stays.** Before the merge, `scripts/pr_common.py branch-check` reads the open pull requests whose base is the source branch. When one exists, for example `feature/some-feature` is the base of another open pull request in the contoso repo, the branch is kept: no `--delete-branch` on GitHub, `--delete-source-branch false` on Azure DevOps. A base branch (main, master, develop, `release/*`, the `Merges into` branch) is kept too, and so is a branch when you say `keep-branch` or when the open pull requests could not be read.
+- **The ending says what happened.** The run ends with one `Branch:` line: which branch was deleted, or why it was kept, for example `Branch: kept feature/some-feature, because PR 12 (feature/next-step) is still open and uses it as its base.` When the host did not delete a branch it should have, the line says so and gives the command to delete it by hand.
+- **The build walk.** Its merge card says the merge also deletes the branch, and its ending repeats the `Branch:` line. `/crav1-open-pr` and `/crav1-review-pr` still never merge.
+- **A deleted branch still counts as merged.** The claims prune and the merged-since-sync check after the merge take `--merged <branch>=<merge commit>`, so a claim on the deleted branch still clears and the take-in card still shows.
+
+Tests: `scripts/tests/test_kit_1217.py`.
+
+## 1.216.0 (2026-12-01)
+
+`/crav1-review-pr fix` works the review threads that are waiting on the author, and a thread where the reviewer promised code.
+
+- **The plan.** `/crav1-review-pr fix` or `fix <pr>` reads the PR note and the open threads waiting on you. `scripts/fix_review.py plan` prints one row per thread: `fix`, `skip`, `pushback` or `decision`, plus a one-line why. It stops for a yes. Nothing is committed, posted, or written before that yes.
+- **On yes.** Each `fix` is its own commit on the pull request branch. When the comment asks for a test, the commit adds one, and the project's tests are run. Nothing is pushed without a yes. A `skip` changes nothing.
+- **Replies.** One reply per `fix` or `pushback` thread names the fixing commit. The exact text is shown. A typed edit such as "drop the second line" redrafts it, and the same card is shown again. It is posted only on a yes to the latest text, inside the existing thread, the same confirm pattern as an `/crav1-open-pr` comment. Someone else's comment is not edited. The text is kit-neutral.
+- **Decisions.** A decision is not a silent code change. It goes to `/crav1-add-to-spec` when the point is already a spec or decision candidate, or it is named as an open question.
+- **Pushback.** A comment that is wrong or out of scope gets a reasoned disagreement instead of a code change, shown for a yes like the other replies. Catching the branch up says merge develop into the branch.
+- **The note.** `## Fix record, <date>` on the PR note records what was fixed and replied. Every write or post line names what changes, where it lands, and who sees it.
+- **Endings.** `/crav1-help`, `/crav1-pr-status`, and a review name `fix` when threads wait on the author. `scripts/fix_review.py suggest` prints that line. They do not run it.
+
+Tests: `scripts/tests/test_kit_1216.py`.
+
+## 1.215.0 (2026-11-30)
+
+Six fixes to `/crav1-update-specs-from-changes-and-prs` (the sweep) and its walk check, from a manual-flow sweep. Behaviour fixes only; no new skill.
+
+- **Lines before the write card.** The write card could say `Write P1, P3 and P4 as shown` when no lines were shown. `sweep_progress.py write-card` now prints the exact planned spec lines (the In the code quote, the Match `Branch:` line, `Synced at`, the Trace line), each under its heading, and then the card, which says `the lines above`. With no lines it refuses, so the card is never asked without them.
+- **Trace no longer reopens the walk.** A pure code sync reopened tighten-spec, plan-from-spec, review-and-tighten-plan and tasks-ready-to-build, because the Trace line it writes counted as a requirement. `## Trace` and a `## Synced at` section now join Match and In the code: the walk check says `restamp_only` and no step reopens.
+- **The ending sees the walk.** The sweep said `Run next: nothing needed now.` right after the walk check reopened steps. The ending now runs the walk check on every slice the sweep wrote. A reopened walk is Run next, naming the steps, with `/crav1-tighten-and-plan-ready-to-build <slug>`; stamps that are only behind get the Restamp card first. It counts the uncommitted `docs/` files with `git status`, so `Uncommitted` names `/crav1-finalize-commit` even when no count was passed.
+- **No open pull requests.** `note-fetch --open -` was refused. `-`, or an empty value, now records no open pull requests, and the sweep's rules say so.
+- **Ending order.** A long summary came before the script's Run next block. `run-ending.md` now says it plainly under **A script's ending comes first**: the script's lines first, as-is, then at most a short summary. The sweep's skill, rules and walkthrough say the same.
+- **No `--help` calls.** The sweep's `common.md` lists every `sweep_progress.py` subcommand with its arguments, so nothing needs `--help` first.
+
+Tests: `scripts/tests/test_kit_1215.py`.
+
+## 1.214.0 (2026-12-01)
+
+`/crav1-review-pr` re-checks a pull request that was already reviewed, from the commit that review recorded.
+
+- **One command.** Plain `/crav1-review-pr <pr>` is a re-review when the PR note already holds an earlier review. No extra word. The word `full` forces a fresh full review of the whole pull request. `/crav1-pr-status` stays the thread-only check.
+- **Where it starts.** The PR note records the exact commit as `- Reviewed: <full sha> | <date> | <what was covered>`. The next run starts there. A note with no full SHA falls back to a full review.
+- **What it reads.** The new commits since that SHA, in full, plus the old files they touch. `scripts/re_review.py` searches the checkout for the changed names (callers, tests, config). It then takes a short look over the whole pull request for clashes: duplicated logic, contradicting settings, tests that no longer cover. A merge of the target branch, or of `develop`, into the pull request branch is left out.
+- **When it widens.** The run falls back to a full review, and says why, when the old SHA is no longer reachable or the touched area is about half the pull request or more. The note says what was covered: `re-reviewed from <old sha> to <new sha>, plus N touched old files`.
+- **The comment.** The old review comment is never edited. The reply starts with `Re-review at <sha>`, in the old review's thread: earlier points done or still open, then the new findings. A closed, resolved, or missing thread gets a new comment that links the old one. A new finding on a line gets its own thread on that line. The exact text is shown first and posted only on a yes, on Azure DevOps and on GitHub. Only the PR note on disk is updated before that yes. Every write or post line names where it lands and who sees it.
+
+Tests: `scripts/tests/test_kit_1214.py`.
+
 ## 1.212.0 (2026-11-29)
 
 Nine build-walk and related fixes from project-repo sessions. Behaviour fixes only; no new skill.
@@ -67,126 +229,5 @@ Parallel kit updates settle on their own, a merge message stays clean, and an up
 - **Update ending.** The ending names what changed. A user-level kit 2.0 install with no repo files changed says kit 2.0 was installed in the user folder. The yes card does not offer a commit when the repo has nothing to commit.
 
 Docs and tests: commit and update-kit walkthroughs, glossary, data layout, and `scripts/tests/test_kit_1208.py`.
-
-## 1.207.0 (2026-11-27)
-
-Decisions are written back through the spec, leftover wording is a patch, and cards name the item.
-
-- **Decisions written back.** After an answer or a settled conflict, a check lists notes that still say the choice is open (`Possible answer`, `Waiting for`, `stands until`, `not a settlement`, a conflict line) and other lines that still carry the old date or the old option. A verbatim quote is left as it is. One card asks to mark the notes superseded and update the other lines, and shows the diff first.
-- **Stale wording is a patch.** A plan-review finding that only restates old wording offers to update that wording, or to keep it as an open point. Yes patches those lines and confirms the diff. It does not rerun the whole spec skill. When only notes or question context changed and the reviewer reported no scope drift, the plan is not reviewed again. A finding about an open question's wording goes to the open-questions step.
-- **Readable names.** A task, constraint, question, finding, or batch row is the plain name first and the code in parentheses, for example `Static-IP notes (P9)` or `Add login page (T3)`. A tight header uses a short name plus the code. The code stays searchable and typeable. A card does not repeat an On yes line that only restates the option. The background sentence is chat text before the card.
-- **No silent clear.** Clearing a reopened step needs the token from that step's own reopen card. The clear is not folded into another step's card. A stale-research mark written since the last walk record counts as stale seen.
-- **The right next step after a commit.** When the spec walk still has a reopened or unfinished step, the ending resumes that walk. Otherwise it resumes the build walk on the working branch, and it does not name main or master unless that branch is the one checked out.
-
-Docs and tests: question cards, the tighten-and-plan walkthrough, glossary, and `scripts/tests/test_kit_1207.py`.
-
-## 1.206.0 (2026-11-27)
-
-Early-access flags for one repo, kept out of git. With no flag file, an update matches 1.205.0.
-
-- **Flag file.** `.crav1/flags.local.json`, for example `{"kit2": true}`. `.crav1/.gitignore` lists `flags.local.json`. The project's `.gitignore` is not changed. An unknown flag in the file is kept and reported. A file that cannot be read is one plain line, and the update continues with no flags.
-- **Words.** `flags-list`, `flags-on <flag> [<flag> ...]`, and `flags-off <flag> [<flag> ...]`. `flags-on kit2` turns kit 2.0 on for this repo. A name that is not known is refused in one line that names the known flags. Known names in the same command are still applied.
-- **kit2.** When the flag is on, the update also installs kit 2.0, or updates it, at user level from the release it is applying, through `v2/install.py`. When the flag is off and `~/.crav1-2/installed.json` exists, the update offers `uninstall-kit2`, which removes only the listed files, or `keep-kit2`. The result is one line. The update, add, and unchanged counts stay the same. With no flag file, nothing about kit 2.0 is printed.
-- **Registry.** Known flags live in the update-kit flags module. Each entry has a one-line description and a status of `experimental` or `beta`. `kit2` is the first entry (`experimental`).
-- **Dry run.** The maintainer dry run prints `Flags: none` or `Flags:` plus the flags that are on, and dry-runs the kit 2.0 step. With no flag file, the copy block is unchanged.
-
-Docs and tests: update-kit walkthrough, glossary, data layout, and `scripts/tests/test_kit_1206.py`.
-
-## 1.205.0 (2026-11-25)
-
-Kit 1.x leaves a side-by-side kit 2.0 alone, and a 1.x update is never offered a 2.0 tag.
-
-- **Update commit.** The kit commit stages the files the release ships. A `crav1-` name pattern is not the list, so a `crav1-2-` skill is not swept into `Update CRAV1 kit`. The command takes the release trees (`--old` and `--new`, or `--new` on add and `--old` on remove).
-- **Left alone.** A skill or agent named `crav1-2-`, a `.crav1-2/` folder, and `sot/` are not written, staged, or deleted. `remove` already deletes only files in the release list. That list still leaves those paths in place for Cursor, Claude Code, Codex, and Copilot.
-- **Lint and sync.** Kit-lint and the generators that used to match `crav1-*` now match `crav1-[a-z]`, so a `crav1-2-` name is not treated as a 1.x skill or agent.
-- **Tags.** The latest tag is the newest published 1.x release. `v2.0.0` and `v2.0.0-alpha.1` are ignored.
-- **Dry run.** The maintainer dry run prints a progress line on the console as each step starts, and a dot every few seconds when a step runs long. The copy block is unchanged.
-
-Docs and tests: update-kit walkthrough, glossary, data layout, and `scripts/tests/test_kit_1205.py`.
-
-## 1.204.0 (2026-11-25)
-
-Codex installs into a consumer project. Copilot stays generated and is not installed.
-
-- **Codex.** `/crav1-update-kit add codex` copies `vendors/codex/` into `.agents/skills/`, including `agents/openai.yaml` on each command-only skill. Commands in that copy are `$crav1-`. Each skill's first line reads `../crav1-docs/reference/kit-rules.md`. The project's `AGENTS.md` is not written.
-- **Vendor list.** `.crav1/kit.json` holds `schema` 1 and the vendor names. The installer writes it. `add` and `remove` change it. A missing file is inferred from the marker files, and the same yes writes it. `detect` reports `vendors_from` as `kit.json` or `inferred`. An unknown name is refused.
-- **Remove.** `/crav1-update-kit remove codex` deletes kit-owned files that still match the installed release. A local edit is a clash, with the same `keep` or `take` as any other tree. A file the release does not contain stays. Other vendors' folders stay.
-- **Plan.** Counts come first, then at most 10 sample paths, and every clash. A second apply that finds the same files changes nothing. A normal update of Cursor and Claude Code does not write Codex when Codex is not listed.
-
-Docs and tests: install, update-kit walkthrough, glossary, data layout, and `scripts/tests/test_kit_1204.py`.
-
-## 1.203.0 (2026-11-24)
-
-The installed docs bundle is a compact edition for the kit's skills. The human pages stay in `docs/`.
-
-- **Compact `crav1-docs`.** `scripts/gen-compact-docs.py` writes the bundle from the same sources as the human pages: `skills.yaml` for each skill page, the skills list, and guild routing; `marks.yaml` for the mark lines; the human Markdown for walkthroughs and concepts. Version-led history stamps (`1.123.0:`) are dropped. Commands, choices, writes, thresholds, and card steps stay. Each compact page ends with a `human:` link to the matching page at the installed tag.
-- **Unchanged rule files.** These nine are copied byte for byte: `running-scripts.md`, `run-ending.md`, `question-cards.md`, `open-skill-file.md`, `pr-common.md`, `workflow.md`, `standing-rules.md`, `workflow.yaml`, and `index.yaml`.
-- **Left out of the bundle.** `skills.yaml` and `marks.yaml` (generator sources), and `proposals/`, `specs/`, `system/`, and `notes/` (no skill reads them from the bundle). Paths a skill cites stay.
-- **`llms.txt`.** A repo-root index of the human `docs/` pages for tools outside the kit, generated with the bundle. It is not inside `crav1-docs`.
-- **Plan shift.** The Codex install step in `docs/proposals/multi-vendor.md` moves from 1.203.0 to 1.204.0. Copilot moves to 1.205.0 and the bootstrap install to 1.206.0.
-
-Docs and tests: install, help walkthrough, glossary, data layout, and `scripts/tests/test_compact_docs_1203.py`.
-
-## 1.202.0 (2026-11-24)
-
-Generated Codex and Copilot trees, plus three ready-check and plan-count fixes. Nothing here is installed.
-
-- **Vendor trees.** `scripts/sync-crav1-vendors.py` writes `vendors/codex/` (`.agents/skills/`) and `vendors/copilot/` (`.github/skills/` plus `.github/instructions/crav1.instructions.md`). Each generated skill opens with the kit-rules line. Codex commands are `$crav1-` and its Run next script calls pass `--vendor codex`. Copilot keeps `/crav1-` and passes `--vendor copilot`. Command-only Codex skills get `agents/openai.yaml`. The project's `AGENTS.md` is not written. CI fails when a committed tree drifts, and kit-lint checks the per-vendor rules. Update still installs only Cursor and Claude Code.
-- **Held list.** A task whose only wait is an `(after:)` on a task that is not built yet is listed under Held, with the reason on that line. An own pull-request wait is on the held line too. The same sentence is not printed again underneath.
-- **Open count.** `plan_check.py open-count --review <file>` prints `open: <n>` from the reviewer's `P#` lines. The walk uses that value. `reviewed --items` recomputes the Reviewed line from the items file.
-
-Docs and tests: tighten-and-plan and spec-to-plan walkthroughs, glossary, data layout, and `scripts/tests/test_kit_1202.py`.
-
-## 1.201.1 (2026-11-24)
-
-Fixes for the design screen and the ready check. The rules were already the ones below; the scripts now follow them.
-
-- **Design screen.** Run next comes first, with one reason line. A topic that exists only on `design/<topic>` offers the switch card. `resume --json` leaves the files unchanged, including a parked Status. Dated proposal pages under `docs/architecture/proposals/` count. Waiting lines name each person once, with the date recorded on the question, and stay near 120 characters. When every open decision is waiting on named people, Run next names the open-questions command and the proposal. A parked screen has no Park command. An ended screen's one command is `reopen`. Run `scripts/design_run.py` from the repo root.
-- **Script output.** Do not pipe a script's output, in bash or in PowerShell. A pipe such as `| head` can cut an ending off at a lone `{`.
-- **Task names.** A `from <base>` clause and parenthesised marks such as `(manual, secret, …)` are not the task name. The name is the outcome after that clause.
-- **Claims.** `claims.py add` leaves `claims.md` unchanged until `--yes`. A second start on the same claim keeps the original since time.
-- **Ready check.** A `--text` read that does not pass `--write-map` does not add a `PR author` line. A merged pull request is still recorded, as in 1.177.2. A free-text mention such as `(PR 12)` or `(PR 7 merged into develop)` does not mark a task done; only a tick or the kit mark `(PR n, merged)` or `(PR n) merged` does. A task with `(after: T#)` stays held while T#'s pull request is open, and the held line says `waits for PR <n> to merge`. A task that says `(after: PR 87)`, or whose text says `after PR 87 merges`, stays held the same way until the host says PR 87 is merged. The ready check, the build map and the walk ending all say `waits for PR 87 to merge`. When the code repo is not recorded, the check uses the same one-time repo question as 1.177.2. `/crav1-plan-from-spec` and `/crav1-tighten-plan` write `(after: PR N)` for that prose: `plan_check.py order` names the line, and `plan_check.py after-pr --yes` writes the mark. A pull request the host says is merged is cleared with `/crav1-build-walk <slug> T#`. A blocked line names only the tasks that wait on that block. Claude Code sends one question per question-tool call.
-
-Docs and tests: design, build-walk and ready-check walkthroughs, data layout, question cards, install, running scripts, and `scripts/tests/test_kit_12011.py`.
-
-## 1.201.0 (2026-11-22)
-
-A vendor table, with no change to a Cursor and Claude Code update.
-
-- **Vendor table.** `vendors.json` in the update-kit skill lists, for each host, the folders the kit owns, the frontmatter a skill needs, the command prefix, and extra files. The Cursor and Claude Code rows reproduce the 1.200 allow-list. Codex and Copilot are listed and are not installed or generated.
-- **Same plan.** `collect_kit` and the kit-path checks read that table. A plan and an apply on an existing Cursor and Claude Code repo match 1.200 byte for byte.
-- **Report.** `update_kit.py detect` adds `vendors`. `update_kit.py vendors --root .` lists each vendor's folder and skill count and writes nothing.
-- **Prefix.** A script that prints Run next takes `--vendor`. The default stays `/`. `--vendor codex` prints `$crav1-`.
-- **Dry run.** The maintainer dry run takes `--add <vendor>` (repeatable). It plans and applies that vendor inside the temp worktree after the normal update, then lists each vendor's folder and skill count. The update plan step prints counts by kind and at most 10 sample paths.
-
-Docs and tests: update-kit walkthrough, glossary, data layout, run-ending, and `scripts/tests/test_kit_1201.py`.
-
-## 1.200.0 (2026-11-22)
-
-One design-session start, shared ending checks, and a shorter dry run.
-
-- **Design session.** `/crav1-design-architecture` with or without a topic, and with or without `resume`, opens the same status screen from the topic files. `resume` changes nothing. Park and end print `Session parked` or `Session ended` and `/crav1-design-architecture <topic>`. The session stays open across decisions, endings and commits. `next` is the guided card. A proposal and a briefing share one decisions section. Stage numbers start at 1. A routed requirement names the slice and the text, and that ending starts with Run next and a full `/crav1-add-to-spec` command. `settle-preview` recommends one by one and settles nothing. `stop and commit` commits only because this skill says that phrase is a yes.
-- **Endings.** A shared check refuses a `Next:` line, a Waiting line that carries a command, and an Uncommitted line that names the commit command outside a code span. `/crav1-add-to-spec` and `/crav1-finalize-commit` print their endings from that helper. A design branch that is checked out or owns the change gets a stay card, and the card never offers the default branch. Question waits name the question and who it waits on when that text is known. A held line that waits on a pull request names the PR number. When local files have no number, a read-only host lookup may supply the one open pull request for that branch. The leftover `Next:` examples are gone, so the baseline is empty. Card wording is checked on every skill.
-- **GitHub replies.** `gh_threads.py reply` previews a reply in a review thread and, after a yes, posts it and can resolve the thread. open-pr offers the same one-thread card.
-- **Dry run.** The maintainer dry run summarises update detect and plan to a count and the changed files, and hides the spurious no-upstream line.
-
-Docs and tests: design walkthrough, glossary, data layout, and `scripts/tests/test_kit_1200.py`.
-
-## 1.199.0 (2026-11-20)
-
-Thread replies from the kit, one re-check shape, an answered status, lighter PR runs, commit and push in one yes, and three build fixes.
-
-- **Organization on checks.** `pr_common.py checks` passes the Azure DevOps organization to both `az` calls, from the PR URL or remote, else `docs/system/repos.md`.
-- **Thread replies.** New `ado_threads.py reply` posts inside an existing thread, can set its status, and marks the drafted reply posted in the PR note. pr-status asks one card, `Post your reply in thread 195 and set it to fixed?`, and the draft's words match what the card does. Drafted replies carry their thread link.
-- **One re-check shape.** Waiting on someone ends with a label and `/crav1-pr-status <pr> since-last` alone in its code span; Waiting lines carry no command. The card comes before the ending, which is printed once. The signed-in user is `you`.
-- **Answered status.** A question that was answered and accepted is `answered` in the PR record, said as `answered; no code change`, never `done host`. New `ado_threads.py set-point` writes a Point by its thread.
-- **Lighter runs.** pr-status runs merged-since-sync once, the ready check only when the PR closes a task, and reads threads with `ado_threads.py list --brief`. open-pr stops after one host read on someone else's up-to-date PR.
-- **Commit and push.** `/crav1-finalize-commit commit-push` commits and pushes on one yes. `Uncommitted:` lines name the command in a code span.
-- **Build fixes.** Branches that share a plan step no longer repeat its description. New `pipeline_trigger.py check` in merge-pr: a merge card names a deploy side effect only when a pipeline trigger covers the base. `code-drift` reports base commits from branches the spec does not list that touch the slice's files.
-
-- **Ready-check waits.** Your own task that is pushed and waits for its pull request is `waiting`, never an unrecognized blocker: the result stays ready-partial, the other tasks go to Run next, and only waits changed means a quiet record. A real `Not ready: T12 is blocked (…)` line comes right after Run next, before Held, and a merge wait names its PR, `Waiting: PR 85 to merge, then …`.
-- **PR number on someone else's branch.** A task verified on another person's branch names the branch's PR in the Waiting and held lines, from the Match `Branch:` line `(PR n)`, a task's `(PR n)` note, or any author's build-progress log; with none the wording stays.
-
-Docs and tests: pr-status, commit, build walk and tighten-and-plan walkthroughs, readiness, run-ending, pr-record and data layout; `scripts/tests/test_kit_1199.py`. Maintainers get a dry-run tester for a kit pull request on a real project (CONTRIBUTING.md); it is not part of the kit, update never installs it, kit-lint keeps it out of skills and user docs, and it reports whether your repo is unchanged.
 
 The newest 15 releases are above. The full changelog is https://github.com/Crav1on/crav1-spec-kit/blob/main/CHANGELOG.md.

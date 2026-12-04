@@ -14,11 +14,12 @@ Every review has two parts:
 When this turn adds no outside context, the chat shows only:
 
 1. `Verdict: <Approve | Approve with comments | Changes needed>`
-2. The review as one fenced block, ready to paste.
+2. The review as one fenced block, ready to paste. A re-review block starts with `Re-review at <sha>`.
 3. One line: `Kit record: <PR note path>` (or `Kit record: not saved, no specs repo` when none is found).
-4. The post offer (`references/posting.md`).
+4. The lands line for that write: the file path, and who sees it. The script's `lands.line` is that line. Reviewers on the pull request do not see the note.
+5. The post offer (`references/posting.md`).
 
-Nothing else. Write the kit record into the PR note silently. A question the run must ask (which pull request, fetching branches, posting) still goes to the chat as its own turn.
+Nothing else. Write the kit record into the PR note silently. A question the run must ask (which pull request, fetching branches, posting) still goes to the chat as its own turn. Every write or post line names where it lands and who sees it.
 
 ## With outside context
 
@@ -34,6 +35,10 @@ The chat shows:
 4. The post offer.
 
 Also save that read-only section as its own file next to the PR note, named after it with `-context` at the end (`<date>-pr-<repo>-<n>-context` in the same `docs/notes/YYYY-MM/` folder). Run the personal-data and secrets check of skill `crav1-add-to-spec`, `references/sources.md`, on it first. Front matter `kind: review context`, `pr_note:` the PR note path, and `source:` naming each added source. Link it from the PR note's record as `Context: <path>`. A re-review adds a dated section; it never rewrites an old one. No specs repo: write nothing and keep the section in the chat.
+
+## Threads waiting on the author (1.216.0)
+
+When this run is a review, not the word `fix`, and open threads wait on the author (or you promised code in a thread), run `scripts/fix_review.py suggest`. Pick the interpreter as `crav1-docs/reference/running-scripts.md` says. When `suggest` is true, its label and command are the first Run next, before the commit lines. The command is `/crav1-review-pr fix` with the pull request number when `suggest` printed one. Do not run it. When `suggest` is false, do not name `fix`.
 
 ## Posting
 

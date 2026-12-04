@@ -10,6 +10,7 @@ writes: After `accept` in this run, appends one `Approved:` line under that item
 leaves alone: Leaves the item, `Person:`, `Holds:`, `Asked:`, `Pending:`, the constraint, plan, tasks, code, and every other spec line alone. Sends nothing. Does not apply. Does not commit.
 limits: No item, or two items, stops and lists them. It does not invent an item. A headless run without `accept` stops and does not write. It names `$crav1-build-tasks` for the tasks it unblocks and does not run it. It is not a starter option.
 flow:
+- `scripts/gate_skip.py` is the one approval gate for the merge, verify, the ready check and the build walk (`crav1-docs/reference/gate-skip.md`).
 - **`$crav1-record-approval`** shows the `Approved:` line, the constraint that still asks for the yes, and the tasks that line unblocks.
 - It writes the line only after `accept` in that run.
 - The line is `Approved: <person>, <source date>, <source>, "<quote>" (accepted by <recorder> <date>)` under `## Approval needed`.
@@ -31,4 +32,4 @@ runs by itself: Calls no skill.
 you run next: $crav1-build-tasks; $crav1-plan-from-spec; $crav1-finalize-commit
 first: `$crav1-record-approval Person: <who> Source: <link, or mail, or meeting> <date> Quote: "<their words>"`
 walkthrough: from-record-approval.md
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.212.0/docs/reference/skills/crav1-record-approval.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.222.0/docs/reference/skills/crav1-record-approval.md

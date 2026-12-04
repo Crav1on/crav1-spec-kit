@@ -11,6 +11,9 @@ import argparse
 import re
 import subprocess
 import sys
+
+sys.dont_write_bytecode = True
+
 from pathlib import Path
 
 
@@ -35,6 +38,23 @@ class EndingError(Exception):
     def __init__(self, problems: list[str]):
         self.problems = problems
         super().__init__("; ".join(problems))
+
+
+def commit_phrase(what: str, sha: str | None = None) -> str:
+    """A commit in text (1.218.0): what it did, short hash in parentheses at the end.
+
+    `what` is the subject line, a sentence, or a pull request link. A leading
+    hash in `what` is moved to the end. Never a full hash here.
+    """
+    text = " ".join(str(what or "").split()).rstrip(".")
+    lead = re.match(r"^([0-9a-f]{7,40})\b[\s:,-]*(.*)$", text)
+    if lead and not sha:
+        sha, text = lead.group(1), lead.group(2)
+    short = (sha or "")[:7]
+    if not text:
+        return f"A commit ({short})." if short else ""
+    text = text[:1].upper() + text[1:]
+    return f"{text} ({short})." if short else f"{text}."
 
 
 def uncommitted_line(count, push: bool = False) -> str:
@@ -134,6 +154,23 @@ def later_work(text: str) -> bool:
 _LABEL = re.compile(r"^[A-Z].{2,160}:\s*$")
 _CMD = re.compile(r"^`[^`\n]+`$")
 _NEXT = re.compile(r"^Next:\s")
+# 1.222.0: the kit decides. An ending never offers a menu of workarounds, and
+# only the merge steps write a pull request as merged.
+WAYS_AROUND = re.compile(r"(?i)\bways?\s+around\b")
+MERGED_WRITE = re.compile(
+    r"(?i)(?:\b(?:record|mark|write|set)\w*\b[^\n`]{0,60}\b(?:pull request|PR)\b[^\n`]{0,30}\bas merged\b"
+    r"|\bmatch-line\b[^\n`]*--merged)")
+
+
+def workaround_hits(text: str) -> list[str]:
+    """Problems for an ending that offers ways around a hold or writes a pull request as merged (1.222.0)."""
+    out = []
+    for i, line in enumerate(str(text or "").splitlines()):
+        if WAYS_AROUND.search(line):
+            out.append(f"line {i + 1} offers ways around; say which check is believed and give one command")
+        if MERGED_WRITE.search(line):
+            out.append(f"line {i + 1} writes a pull request as merged outside the merge steps")
+    return out
 
 
 def check_ending(text: str) -> list[str]:
@@ -145,6 +182,11 @@ def check_ending(text: str) -> list[str]:
     """
     problems = []
     lines = str(text or "").splitlines()
+    heads = [i for i, line in enumerate(lines) if line.strip().startswith("Run next:")]
+    if len(heads) > 1:
+        # 1.222.0: one ordered Run next, never a second block after a divider.
+        problems.append(f"line {heads[1] + 1} starts a second Run next block; list every step once, in run order")
+    problems.extend(workaround_hits(text))
     for i, line in enumerate(lines):
         stripped = line.strip()
         if _NEXT.match(stripped):
@@ -176,9 +218,101 @@ def check_ending(text: str) -> list[str]:
     return problems
 
 
+def written_line(entries) -> str:
+    """`Written: <place>; <place>.` from `<kind>:<target>` entries (1.220.0).
+
+    The wording is `crav1-finalize-commit` `scripts/destinations.py`, the one
+    helper for where a write lands and who sees it.
+    """
+    import importlib.util
+    path = Path(__file__).resolve().parents[2] / "crav1-finalize-commit" / "scripts" / "destinations.py"
+    spec = importlib.util.spec_from_file_location("destinations_ending", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.written([mod.parse_entry(item) for item in entries or []])
+
+
+def push_reminder(entries) -> str:
+    """`Not pushed: ...` when a commit this run made exists only on this machine (1.222.0), else ""."""
+    items = [str(item) for item in entries or []]
+    pushed = {item.split(":", 1)[1] for item in items if item.startswith("push:")}
+    local = [item.split(":", 1)[1] for item in items if item.startswith("commit:") and item.split(":", 1)[1] not in pushed]
+    if not local:
+        return ""
+    return f"Not pushed: the commit on {local[0]} exists only on this machine until you run `git push`."
+
+
+# 1.222.0: git sees commits, pushes and files; only these come from flags.
+GIT_KINDS = ("commit", "push", "file")
+SPECS_START = re.compile(r"(?m)^\s*Specs start:\s*([0-9a-f]{7,40})\s*$")
+
+
+def specs_start(text: str | None) -> str | None:
+    """The specs repo commit a walk or run started from (`Specs start:`), the last one named."""
+    found = SPECS_START.findall(text or "")
+    return found[-1] if found else None
+
+
+def git_written(root, since: str | None = None, extra=None) -> list[str]:
+    """`<kind>:<target>` entries for the Written: line, from git (1.222.0).
+
+    `push:<branch>` when commits made since `since` (the walk's start commit)
+    are on the upstream; `commit:<branch>` when HEAD is ahead of its upstream
+    (or has no upstream and has commits since `since`); `file:<path>` for each
+    uncommitted file in the spec folder. `extra` keeps only what git cannot
+    see, such as `comment:71` or `work-item:52`. Empty when nothing was written.
+    """
+    keep = [str(item) for item in extra or [] if str(item).split(":", 1)[0] not in GIT_KINDS]
+    legacy = [str(item) for item in extra or [] if str(item).split(":", 1)[0] in GIT_KINDS]
+    top = _git(Path(root), "rev-parse", "--show-toplevel")
+    if not top or not _git(Path(top), "rev-parse", "--verify", "-q", "HEAD"):
+        return [str(item) for item in extra or []]
+    branch = _git(Path(top), "rev-parse", "--abbrev-ref", "HEAD") or "HEAD"
+    upstream = _git(Path(top), "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}")
+    ahead = None
+    if upstream:
+        count = _git(Path(top), "rev-list", "--count", "@{u}..HEAD")
+        ahead = int(count) if count and count.isdigit() else None
+    made = 0
+    known = bool(since) and _git(Path(top), "cat-file", "-e", f"{since}^{{commit}}") is not None
+    if known:
+        count = _git(Path(top), "rev-list", "--count", f"{since}..HEAD")
+        made = int(count) if count and count.isdigit() else 0
+    # Without a start commit (an older record), a passed commit entry still
+    # says a commit was made; git says whether it is pushed.
+    said_commit = any(item.split(":", 1)[0] in ("commit", "push") for item in legacy)
+    entries: list[str] = []
+    if ahead:
+        entries.append(f"commit:{branch}")
+    elif not upstream and (made or (not known and said_commit)):
+        entries.append(f"commit:{branch}")
+    if upstream and ((made and made > (ahead or 0)) or (not known and said_commit and not ahead)):
+        entries.append(f"push:{branch}")
+    if not known:
+        return entries + [item for item in legacy if item.startswith("file:")] + keep
+    try:
+        folder = Path(root).resolve().relative_to(Path(top).resolve()).as_posix()
+    except ValueError:
+        folder = "."
+    status = _git(Path(top), "status", "--porcelain", "-uall", "--", folder) or ""
+    for row in status.splitlines():
+        match = re.match(r"^\s*[MADRCUT?!]{1,2}\s+(.+)$", row)
+        name = match.group(1).strip().strip('"') if match else ""
+        if " -> " in name:
+            name = name.split(" -> ", 1)[1]
+        if name:
+            entries.append(f"file:{name}")
+    return entries + keep
+
+
 def compose(reason: str, entries: list[tuple[str, str]] | None = None, *,
-            waiting: list[str] | None = None, uncommitted: int | None = None, push: bool = False) -> str:
-    """Run next first, then Waiting, then Uncommitted. Raises EndingError when the text breaks the rules (1.200.0)."""
+            waiting: list[str] | None = None, uncommitted: int | None = None, push: bool = False,
+            written: list[str] | None = None) -> str:
+    """Run next first, then Waiting, then Uncommitted, then Written. Raises EndingError when the text breaks the rules (1.200.0).
+
+    `written` (1.220.0) is a list of `<kind>:<target>` entries; an empty list
+    prints `Written: nothing; shown here only.`, None prints no line.
+    """
     entries = entries or []
     lines: list[str] = []
     if not entries and reason.strip() in ("", "nothing needed now."):
@@ -196,6 +330,8 @@ def compose(reason: str, entries: list[tuple[str, str]] | None = None, *,
             lines.append(text if text.startswith("Waiting:") else f"Waiting: {text}")
     if uncommitted:
         lines += ["", uncommitted_line(int(uncommitted), push=push)]
+    if written is not None:
+        lines += ["", written_line(written)]
     while lines and lines[-1] == "":
         lines.pop()
     return guard("\n".join(lines) + "\n")

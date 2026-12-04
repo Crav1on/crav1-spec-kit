@@ -5,11 +5,19 @@
 lane: cross-cutting | group: Commit and pull request | starter: no | stage: stable | since: 1.0.0 | prompts: 0
 purpose: Merge one named pull request with a merge commit.
 use_when: This turn asks to merge a named pull request
-reads: Reads one named pull request, and the merge-readiness line of its PR record in the specs repo.
-writes: Writes a merge commit on the host, and fast-forwards local default when the tree is clean after a confirmed two-parent merge. Then writes or reuses the PR note in the specs repo's `docs/notes/YYYY-MM/`, with its PR record's `State` and `Ready` lines set to merged (not committed).
-leaves alone: Leaves squash, rebase, branch deletion, and work-item links alone.
+reads: Reads one named pull request, the open pull requests whose base is its source branch, and the merge-readiness line of its PR record in the specs repo.
+writes: Writes a merge commit on the host and deletes the source branch with it, unless another open pull request uses that branch as its base, and fast-forwards local default when the tree is clean after a confirmed two-parent merge. Then writes or reuses the PR note in the specs repo's `docs/notes/YYYY-MM/`, with its PR record's `State` and `Ready` lines set to merged (not committed). On a card's yes, the spec lines the merge earned and an open Point per new review thread (not committed).
+leaves alone: Leaves squash, rebase, every other branch, and work-item links alone.
 limits: a required red host check stops it, and so does a PR record whose `Ready` line says no, unless the turn says `anyway`. It does not run `/crav1-review-pr` or `/crav1-pr-status`.
 flow:
+- after a confirmed merge of a branch that has a walk, the merge is recorded in the walk itself (`build_walk.py merge-pr-record --vendor copilot` in `crav1-build-walk`, `references/walk-merge.md`), with no second card: the `merge-pr` step in the branch's progress file and `merged` on its branch run line.
+- a pipeline is named by its name first, with its numbers in parentheses, in every line, card and Waiting line, for example `contoso-api-cd (pipeline 7, run 359) for the merge (88c478c): running.` When only an id is known, `pipeline_run.py` reads the name from the host, read-only; a name it could not read says `pipeline name not read (pipeline 7, run 359)`.
+- after the merge, one card **Add these N lines to the spec?** (`scripts/spec_lines.py` in `crav1-add-to-spec` collects In the code, Synced at, Match and Trace lines; the kit writes them on yes) and one card for review threads with no Point yet.
+- Nothing is asked when a count is 0.
+- Before the merge, the approval gate (`crav1-docs/reference/gate-skip.md`): a spec Constraint that names an approver is implied for a test-only, docs-only or chore-only change, or waits, or is skipped with a typed reason; an empty reviewer list is not a pass; the note goes on the `Ready: merged` line and in the spec Trace.
+- the merge deletes the source branch: `gh pr merge --merge --delete-branch`, or `--delete-source-branch true` on the Azure DevOps complete call.
+- `scripts/pr_common.py branch-check` keeps it when another open pull request uses it as its base, a base branch, `keep-branch`, or an unread list.
+- The ending has one `Branch:` line: deleted, or kept and why.
 - advice to merge the base in settles pristine kit copies with `kit_merge.py settle` and commits that merge with `kit_merge.py commit` (`git commit --no-edit --cleanup=strip`), as `/crav1-finalize-commit` `references/pull.md` says.
 - a bare number is resolved from the kit's records before this checkout's remote (`pr_common.py resolve`); several candidates are asked, never picked.
 - Only the resolved host's CLI is named, and the ending is Run next, never a `Next:` line.
@@ -38,9 +46,11 @@ flow:
   - `pipeline-runs`: check the latest successful Azure DevOps runs behind the Promotion line (read-only)
 - question: The PR record says not ready
   - `anyway`: merge although the record's `Ready:` line says no; host checks, policies and reviews still apply
+- question: Delete the source branch after the merge?
+  - `keep-branch`: merge, but keep the source branch
 called_by: Called by the user.
 runs by itself: Calls no skill.
 you run next: /crav1-refresh-system-notes after an outside pull request merges; /crav1-finalize-commit
 first: `/crav1-merge-pr <pull request number or URL> Merge this pull request.`
 walkthrough: from-commit.md
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.212.0/docs/reference/skills/crav1-merge-pr.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.222.0/docs/reference/skills/crav1-merge-pr.md

@@ -4,7 +4,7 @@
 One shared check for the tighten-and-plan walk start, /crav1-pr-status, the
 specs sweep and the kit merge paths (/crav1-build-walk, /crav1-merge-pr).
 
-    merged_since_sync.py check --spec <spec.md> --code-repo <checkout> [--base <ref>] [--repos <repos.md>] [--pr N] [--headless]
+    merged_since_sync.py check --spec <spec.md> --code-repo <checkout> [--base <ref>] [--repos <repos.md>] [--pr N] [--headless] [--merged <branch>=<sha>]...
     merged_since_sync.py stamp --spec <spec.md> --repo <repo> --branch <branch> --base <name> --merge <sha> --date <YYYY-MM-DD> [--yes]
 
 `check` fetches origin once (1.196.0, `--no-fetch` to skip; only remote-tracking
@@ -95,10 +95,6 @@ def short(name: str) -> str:
     return name.split("/", 1)[1] if name.startswith("origin/") else name
 
 
-def branch_ref(repo: str, branch: str) -> str | None:
-    return start_check.prefer_ref(repo, branch) or None
-
-
 BASE_NAMES = ("develop", "main", "master")
 
 
@@ -149,7 +145,7 @@ def base_for(repo: str, row: dict, rows: list[dict], base: str | None, into: dic
 
 
 def check(spec_text: str, repo: str, base: str | None = None, pr: str | None = None, headless: bool = False,
-          repos_text: str = "") -> dict:
+          repos_text: str = "", merged: dict | None = None) -> dict:
     rows = [m.groupdict() for m in SYNCED.finditer(spec_text)]
     into = merges_into(repos_text)
     found = []
@@ -168,7 +164,8 @@ def check(spec_text: str, repo: str, base: str | None = None, pr: str | None = N
         base_name = short(base_ref)
         if row["branch"] == base_name or row["branch"] in BASE_NAMES:
             continue
-        tip = branch_ref(repo, row["branch"])
+        # 1.217.0: a branch the merge deleted is found through its merge commit.
+        tip = start_check.merged_tip(repo, row["branch"], merged) or None
         hit = start_check.tip_merged(repo, tip, base_ref) if tip else None
         if not hit and tip and is_ancestor(repo, tip, base_ref):
             hit = {"merge": git(repo, "rev-parse", tip) or "", "pr": None}
@@ -247,6 +244,8 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--pr")
     c.add_argument("--headless", action="store_true", help="report only, no card")
     c.add_argument("--no-fetch", action="store_true", help="skip the one quiet fetch of origin (1.196.0)")
+    c.add_argument("--merged", action="append", default=[],
+                   help="<branch>=<merge sha> for a branch the merge deleted (1.217.0); repeatable")
     s = sub.add_parser("stamp")
     s.add_argument("--spec", required=True)
     s.add_argument("--repo", required=True)
@@ -264,7 +263,7 @@ def main(argv: list[str] | None = None) -> int:
         repos = Path(a.repos) if a.repos else spec.resolve().parent.parent.parent / "system" / "repos.md"
         repos_text = repos.read_text(encoding="utf-8") if repos.is_file() else ""
         fetched = start_check.fetch(a.code_repo, a.no_fetch)
-        out = check(text, a.code_repo, a.base, a.pr, a.headless, repos_text)
+        out = check(text, a.code_repo, a.base, a.pr, a.headless, repos_text, start_check.parse_merged(a.merged))
         out["fetch"] = fetched
         return emit(out)
     if not SHA_RE.fullmatch(a.merge) or not DATE_RE.fullmatch(a.date):

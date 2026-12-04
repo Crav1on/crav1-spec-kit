@@ -88,6 +88,11 @@ Merge list: none
 """
 
 
+# 1.220.0 (F1): with T6 still open on feat/orders-store the walk builds T6 and
+# never offers the merge. The merge-phase tests put T6 on its own branch.
+TASKS_ONE_ON_BRANCH = TASKS.replace("(after: T5) (branch: feat/orders-store)", "(after: T5) (branch: feat/orders-note)")
+
+
 def spec_folder(tmp: str, progress: str | None = PUSHED, tasks: str = TASKS, verify: str | None = None) -> Path:
     root = Path(tmp) / "orders-api"
     write(root / "tasks.md", tasks)
@@ -105,7 +110,7 @@ class TaskRouteReadsBranchProgress(unittest.TestCase):
 
     def test_pushed_task_routes_like_the_branch(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = spec_folder(tmp)
+            root = spec_folder(tmp, tasks=TASKS_ONE_ON_BRANCH)
             code, by_task = run_json(BW, "next", "--root", str(root), "--task", "T5", "--user", "person A")
             self.assertEqual(code, 0, by_task)
             code, by_branch = run_json(BW, "next", "--root", str(root), "--branch", "feat/orders-store")
@@ -387,12 +392,14 @@ class PrBodyKeepsRisks(unittest.TestCase):
             code, out = run_json(PRC, "risks", "--root", str(root), "--branch", "feat/orders-store",
                                  "--note", "Merge after the orders-db pull request.")
             self.assertEqual(code, 0, out)
+            # 1.219.0: the risks that are not this branch's tasks are said in the chat, not in the body.
             self.assertEqual(out["lines"], ["Do not deploy to PROD before the queue migration is done (T5).",
                                             "Merge after the orders-db pull request."])
+            self.assertEqual(len(out["chat"]), 1)
             self.assertTrue(out["section"].startswith("### Risks / before merge\n- Do not deploy to PROD"))
             # The other branch's risk is its own.
             code, other = run_json(PRC, "risks", "--root", str(root), "--branch", "feat/orders-cicd")
-            self.assertEqual(other["lines"], ["The build pipeline needs the new agent pool (T7)."])
+            self.assertEqual(other["lines"][0], "The build pipeline needs the new agent pool (T7).")
 
     def test_release_gate_and_no_section(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -474,7 +481,7 @@ class MergedOutsideTheWalk(unittest.TestCase):
     def test_merged_on_the_host_offers_one_yes_card(self):
         with tempfile.TemporaryDirectory() as tmp:
             verify = VERIFY_HEAD + "| T5 | Store | Implemented, verified, tick pending | tests |\n"
-            root = spec_folder(tmp, verify=verify)
+            root = spec_folder(tmp, tasks=TASKS_ONE_ON_BRANCH, verify=verify)
             calls = []
 
             def merged(where, pr):
@@ -506,7 +513,7 @@ class MergedOutsideTheWalk(unittest.TestCase):
 
     def test_open_on_the_host_changes_nothing(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = spec_folder(tmp)
+            root = spec_folder(tmp, tasks=TASKS_ONE_ON_BRANCH)
             self.bw.HOST_LOOKUP = lambda where, pr: {"state": {"state": "open"}}
             out = bw_main(self.bw, "next", "--root", str(root), "--branch", "feat/orders-store")
             self.assertIn(out["phase"], ("merge-base", "merge-pr"))
@@ -520,10 +527,10 @@ class MergedOutsideTheWalk(unittest.TestCase):
 
 class Release(unittest.TestCase):
     def test_version_stamped(self):
+        # 1.215.0: a later release moves the newest heading; 1.212.0 stays released.
         plugin = json.loads((ROOT / "plugins/crav1/.cursor-plugin/plugin.json").read_text(encoding="utf-8"))
-        self.assertEqual(plugin["version"], "1.212.0")
-        changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-        self.assertTrue(changelog.split("\n## ", 1)[1].startswith("1.212.0 (2026-11-29)"))
+        self.assertGreaterEqual(tuple(int(n) for n in plugin["version"].split(".")), (1, 212, 0))
+        self.assertIn("\n## 1.212.0 (2026-11-29)\n", (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

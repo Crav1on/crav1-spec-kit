@@ -7,6 +7,7 @@ from pathlib import Path
 
 from crav1_2.errors import EngineError
 from crav1_2.fold import fold_events
+from crav1_2.refs import Names, names_for, ref, short
 from crav1_2.repo import read_events, require_init
 from crav1_2.views import view_files
 
@@ -19,7 +20,8 @@ def show_sot(repo: Path, words: list[str]) -> dict:
     mode, topic = _words(words)
     require_init(repo)
     state = fold_events(read_events(repo))
-    files = view_files(state)
+    names = names_for(repo, state=state)
+    files = view_files(state, names)
     if mode == "index":
         text = files["sot/index.md"]
     elif mode == "facts":
@@ -29,8 +31,8 @@ def show_sot(repo: Path, words: list[str]) -> dict:
     elif mode == "assumptions":
         text = files["sot/assumptions.md"]
     else:
-        text = _about(state, topic or "")
-    broken = _broken(repo, state)
+        text = _about(state, topic or "", names)
+    broken = _broken(repo, state, names)
     if broken:
         text = text.rstrip("\n") + "\n\n## Broken pointers\n" + "\n".join(broken) + "\n"
     return {"wrote": False, "word": "none" if mode == "index" else words[0], "text": text}
@@ -68,27 +70,30 @@ def _mentions(text: str, topic: str) -> bool:
     return needle in hay or (spaced != needle and spaced in hay)
 
 
-def _about(state: dict, topic: str) -> str:
+def _about(state: dict, topic: str, names: Names | None = None) -> str:
+    names = names or names_for(state=state)
     hits = []
     for note in sorted(state["notes"].values(), key=lambda item: item["note"]):
+        shown = names.short(note["note"])
         if _mentions(note.get("title") or "", topic):
-            hits.append(f"- {note['note']} · {note.get('title') or note['note']}")
+            hits.append(f"- {names.ref(note['note'])}")
         for passage in note.get("passage_list") or []:
             blob = passage.get("quote", "") + " " + (passage.get("answers") or "")
             if _mentions(blob, topic):
-                hits.append(f"- {note['note']} {passage['id']} · \"{passage['quote']}\"")
+                hits.append(f"- \"{passage['quote']}\" ({passage['id']}) · in {shown}")
         for block in note.get("know") or []:
             blob = (block.get("heading") or "") + " " + (block.get("body") or "")
             if _mentions(blob, topic):
-                hits.append(f"- {note['note']} know · {block.get('heading', '')}")
+                hits.append(f"- Know about this: {block.get('heading', '')} · in {shown}")
     for decision in sorted(state["decisions"].values(), key=lambda item: item["decision"]):
         blob = " ".join(str(decision.get(key) or "") for key in ("chosen", "accepting", "check"))
         if _mentions(blob, topic):
-            mark = f" · superseded by {decision['superseded_by']}" if decision.get("superseded_by") else ""
-            hits.append(f"- {decision['decision']}{mark}")
+            later = decision.get("superseded_by")
+            mark = f" · superseded by {names.short(later)}" if later else ""
+            hits.append(f"- {names.ref(decision['decision'])}{mark}")
     for row in sorted(state["assumptions"].values(), key=lambda item: item["assumption"]):
         if _mentions(row.get("text") or "", topic):
-            hits.append(f"- {row['assumption']}")
+            hits.append(f"- {names.ref(row['assumption'])}")
     body = "\n".join(hits) if hits else "(none)"
     return f"# About {_header_topic(topic, state)}\n\n{body}\n"
 
@@ -123,30 +128,32 @@ def _header_topic(topic: str, state: dict) -> str:
     return " ".join(parts)
 
 
-def _broken(repo: Path, state: dict) -> list[str]:
+def _broken(repo: Path, state: dict, names: Names | None = None) -> list[str]:
     """Source files that no longer hold the quote, and note pointers that do not resolve."""
+    names = names or names_for(state=state)
     lines = []
     notes = state["notes"]
     for note in sorted(notes.values(), key=lambda item: item["note"]):
         ids = {item["id"] for item in note.get("passage_list") or []}
+        shown = names.short(note["note"])
         page = repo / "sot" / note["note"] / "note.md"
         if not page.is_file():
-            lines.append(f"- {note['note']}: note file is missing")
+            lines.append(f"- {shown}: note file is missing")
         else:
             try:
                 page_text = page.read_text(encoding="utf-8")
             except (OSError, UnicodeError):
                 page_text = ""
-                lines.append(f"- {note['note']}: note file is not UTF-8 text")
+                lines.append(f"- {shown}: note file is not UTF-8 text")
             else:
                 for passage in note.get("passage_list") or []:
                     anchor = f'id="{passage["id"]}"'
                     if anchor not in page_text:
-                        lines.append(f"- {note['note']} {passage['id']}: note has no anchor")
+                        lines.append(f"- {short(passage.get('quote'), passage['id'])} in {shown}: note has no anchor")
         for block in note.get("know") or []:
             for cite in block.get("cites") or []:
                 if cite not in ids:
-                    lines.append(f"- {note['note']}: cite {cite} is not a passage")
+                    lines.append(f"- {shown}: cite {short('', cite)} is not a passage")
         for passage in note.get("passage_list") or []:
             path = passage.get("path")
             if not path:
@@ -163,13 +170,16 @@ def _broken(repo: Path, state: dict) -> list[str]:
                 else:
                     problem = "" if quote in body else "quote is gone"
             if problem:
-                lines.append(f"- {note['note']} {passage['id']}: {problem}")
+                lines.append(f"- {short(quote, passage['id'])} in {shown}: {problem}")
     for fact in sorted(state["facts"].values(), key=lambda item: item["fact"]):
         note = notes.get(fact["note"])
+        fact_shown = short(fact.get("quote"), fact["fact"])
         if note is None:
-            lines.append(f"- {fact['fact']}: note {fact['note']} is missing")
+            lines.append(f"- {fact_shown}: note {short('', fact['note'])} is missing")
             continue
         ids = {item["id"] for item in note.get("passage_list") or []}
         if fact.get("passage") not in ids:
-            lines.append(f"- {fact['fact']}: {fact['passage']} is not in {fact['note']}")
+            lines.append(
+                f"- {fact_shown}: {short('', fact['passage'])} is not in {names.short(fact['note'])}"
+            )
     return lines

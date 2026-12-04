@@ -28,7 +28,7 @@ Order of questions:
    Background: `Your drafted reply answers thread 195 (settings.json:4).`
 
    Card: Post your reply in thread 195 and set it to fixed?
-   - **Post and set fixed (Recommended)**: post your drafted reply inside thread 195, then set it to fixed. Why: the reply answers it.
+   - **Post and set fixed (Recommended)**: post your drafted reply inside thread 195 on the pull request (the team sees it), then set it to fixed. Why: the reply answers it.
    - **Post only**: post the reply and leave the status as it is.
    - **Leave it**: post nothing; the draft stays in the PR note with its thread link.
 
@@ -36,28 +36,33 @@ Order of questions:
 
    - GitHub uses the same card. **Post and set resolved** posts the drafted reply and resolves the thread.
    Recommend **Leave it** for any change that undoes someone else's resolve.
-2. **Follow-ups**, one question. Background: `These 2 points are follow-ups; marking them creates no work item.`
+2. **New review threads (1.219.0)**, one question, only when a thread has no Point yet. Read `crav1-docs/reference/write-at-source.md` (**New review threads as Points**) and ask its card, **Add these N review threads to the PR record?**, with `--by pr-status`. On yes the kit writes the Points in this run, so the sweep is not the first place they appear.
+3. **To spec points (1.219.0)**, one question, only when the record has `to spec` Points not in a spec yet. Follow **Points marked to spec** on the same page: **Add these N points to the spec?** On yes the kit writes them and tags each Point `in spec <slug> <date>`.
+4. **Follow-ups**, one question. Background: `These 2 points are follow-ups; marking them creates no work item.`
 
    Card: Mark these 2 points as follow-ups for /crav1-ado-sync?
-   - **Mark them (Recommended)**: tag them as follow-up drafts in the PR record, and no work item is created. Why: /crav1-ado-sync can pick them up later.
-   - **Not now**: leave the points as they are.
+   - **Mark them (Recommended)**: tag them as follow-up drafts in the PR note `docs/notes/<month>/<date>-pr-<repo>-<n>.md` (specs repo, only you until you push), and no work item is created. Why: /crav1-ado-sync can pick them up later.
+   - **Not now**: leave the points as they are; nothing is written.
+
+   When a follow-up's fix changes code (1.220.0), the background sentence says so and that the same yes also tags it `to spec`: `Point 3's fix changes src/orders/audit.py, so it is also tagged to spec for the spec and plan.` This is the same card, not a second one.
 
 Signed out, headless, or a bot run: list the same questions as text under `Offers (not asked):`, say `Run /crav1-pr-status pr<n> again to answer them.`, and change nothing on the host.
 
 ## On a yes
 
 - **Thread status:** set only that thread's status, as `crav1-add-to-spec` `references/pr-threads.md` **Change a thread's status** (Azure DevOps) or **Resolve a thread** (GitHub) says, then read the thread again and show its new status. A failure is shown and not retried. Update the Point's `host <status>` tag.
+- **Exact text first (1.220.0):** before any reply card, show the reply text exactly as it will post, in a fenced block, with `Posts a reply in thread <id> on pull request <n> (the team sees it).` (`crav1-docs/reference/write-destinations.md`).
 - **Reply (1.199.0, GitHub 1.200.0):** `ado_threads.py reply --pr <n> --thread <id> --file <draft file> --status fixed --note <PR note> --yes` from skill `crav1-review-pr` (leave `--status fixed` out on **Post only**). It replies inside the thread, sets the status, reads it back and marks the draft's heading in the PR note `thread <id> posted <date>`. GitHub: `gh_threads.py reply --repo <owner>/<name> --pr <n> --thread <id> --file <draft file> --note <PR note> --resolve --yes` (leave `--resolve` out on **Post only**). Preview first; `--yes` only after the card's yes.
-- **Follow-ups:** set each chosen Point to `follow-up`, keep its text, and print the draft item (title, description with the pull request link and the anchor) for `/crav1-ado-sync`. Do not run `/crav1-ado-sync`; name it. It reads `follow-up` Points as open items.
+- **Follow-ups:** set each chosen Point to `follow-up` with `crav1-add-to-spec` `scripts/pr_points.py follow-up --note <PR note> --number <n> --yes`, adding `--changes-code` when the fix changes code so the Point is also tagged `to spec` (1.220.0). Keep its text, say `Tagged Point <n> to spec as well, because its fix changes code.` for each such Point, and print the draft item (title, description with the pull request link and the anchor) for `/crav1-ado-sync`. Do not run either command; name them. The run ending's `Run next:` names `/crav1-add-to-spec pr<n> candidates` first, so the spec and plan get the change, then `/crav1-ado-sync` second for the work item. `/crav1-ado-sync` reads `follow-up` Points as open items.
 
 A no changes nothing and is not asked again in the same run.
 
-Spec and decision candidates are never asked (1.100.0): the output names `/crav1-add-to-spec pr<n> candidates`, which only runs when you type it. Pick some by retagging a Point in the record, or with `pr<n> candidates 1,3`.
+`to spec` points get the card in question 3 (1.219.0). Decision candidates are never asked (1.100.0): the output names `/crav1-add-to-spec pr<n> candidates`, which only runs when you type it, with `pr<n> candidates 1,3` to pick some.
 
 ## Hand-offs
 
 Moved word for word from `SKILL.md` in 1.158.0; the rules are unchanged.
 
-- **Spec or decision candidates.** A point that settles how the system works, accepts a limit for now, or drops a goal is a candidate. The record tags it `to spec` or `to decision`. Name the command to type, `/crav1-add-to-spec pr<n> candidates`; never run it or ask about it (1.100.0).
+- **Spec or decision candidates.** A point that settles how the system works, accepts a limit for now, or drops a goal is a candidate. The record tags it `to spec` or `to decision`. A `to spec` point gets the **Add these N points to the spec?** card (1.219.0). For a `to decision` point, name the command to type, `/crav1-add-to-spec pr<n> candidates`; never run it (1.100.0).
 - **Follow-up work items.** A point accepted for later becomes a drafted item for `/crav1-ado-sync` (title and description, in the format of that skill's push branch). The record marks its Point `follow-up` only on a yes. Never create a work item.
 - **Thread status changes.** One question per thread, each its own yes. Only a yes sets that one thread's status on the host, as `references/pr-threads.md` says. Never several threads on one yes.

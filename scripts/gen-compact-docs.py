@@ -66,7 +66,39 @@ DROP_FILES = ("reference/skills.yaml", "reference/marks.yaml")
 # stay. This gate is the measured compact size plus a little room.
 # 1.212.0: 252k. 1.211.0 left 135 tokens of room; the nine 1.212.0 fixes
 # add about 0.9k of walkthrough, glossary and reference lines after trimming.
-TOKEN_BUDGET = 252_000
+# 1.215.0: 253k. 1.214.0 still fit in 252k. Keeping that re-review and the
+# sweep fixes measures 252,216, so the gate moves to 253k.
+# 1.216.0: 254k. The 1.215.0 sweep and the fix word together measure
+# 253,534, past the 253k gate, so the gate moves to 254k.
+# 1.218.0: 258k. The gap-and-fix path page, the merge-base and pipeline-run
+# rules, the --get and Git Bash lines in running-scripts.md, and one short
+# 1.218.0 section per changed walkthrough measure 257,172, so the gate moves
+# to 258k.
+# 1.219.0: 264k. The write-at-source and gate-skip pages, the root-cause
+# step and run-history rule for fix-bug, the always-on rule in install.md,
+# and one short 1.219.0 section per changed walkthrough measure 263,728, so
+# the gate moves to 264k.
+# 1.220.0 after merging 1.219.0: the 1.219.0 pages and the write-destinations
+# page, the one-option and destination card rules, the asked-of-you and
+# pull-request follow-up lines, and one short 1.220.0 section per changed
+# walkthrough together measure 268,087, so the gate moves to 269k.
+# 1.221.0: the guided manual steps, plain-words replies, the quiet re-review,
+# the verify stamp, outcome-worded cards, the Written: lines, the update-kit
+# fixes, and one short 1.221.0 section per changed walkthrough measure
+# 271,126, so the gate moves to 272k.
+# 1.221.0 follow-up: walk branches merge through the walk, the merge-pr walk
+# record, done means ticked, pipelines named first, the work-item mention
+# style and the base merge before the pull request add rule lines and
+# walkthrough bullets; with their changelog lines they measure 272,912, so
+# the gate moves to 274k.
+# 1.222.0 (run 1): a walk record's own pull request, merged state from git,
+# the one-yes tick, the plan-review stamp, ending facts from git, one ordered
+# Run next and the host timeouts add rule lines and one short 1.222.0
+# section per changed walkthrough; the gate moves to 276k.
+# 1.222.0 (run 3): the small session nits (observation cards, the verify
+# scope groups, Blocks: on added questions, plain chat tables) and the
+# 1.222.0 changelog section measure 278,159; the gate moves to 280k.
+TOKEN_BUDGET = 280_000
 TOKEN_RATIO = 0.60
 
 TOKEN = re.compile(r"\w+|[^\w\s]", re.UNICODE)

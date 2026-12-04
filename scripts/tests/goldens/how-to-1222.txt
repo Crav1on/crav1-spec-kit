@@ -1,0 +1,7 @@
+How to do step 1 of 4 (Setup), one line at a time:
+1. Open Git Bash: press the Windows key, type Git Bash, press Enter.
+2. Where this happens: Git Bash on your laptop.
+3. Go to your checkout of contoso-orders: `cd <the folder where you cloned contoso-orders>`. Inside it, `git rev-parse --show-toplevel` prints that folder.
+4. Type or paste it, then press Enter: `git pull`
+- It worked when you see: Already up to date, or a list of changed files. Then say done; the kit goes to the next step.
+- If you see something else: a merge conflict: stop and ask person A.

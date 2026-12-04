@@ -8,6 +8,14 @@
 
 Show where one pull request stands, point by point, and who owes the next step.
 
+1.221.0: a drafted reply or message to other people is in plain words. Task ids such as T12, verify table rows, ticks, specs commits, walk or record state and kit commands are dropped; what was checked, pipeline or run results, what changed and links stay. `scripts/plain_reply.py check` runs before the card shows a draft, and `clean` gives the plain text. The review-pr fix replies and the build walk's push comment use the same check, and `kit-lint` checks the reply drafts in the kit.
+
+1.220.0: when a point becomes a follow-up and its fix changes code, the same yes also tags it `to spec` (`crav1-add-to-spec` `scripts/pr_points.py follow-up --changes-code`) and the run says so. Run next then names [`/crav1-add-to-spec`](crav1-add-to-spec.md) pr<n> candidates` first and [`/crav1-ado-sync`](crav1-ado-sync.md) second. A reply shows its exact text first and says where it lands; the `Written:` line lists every place the run changed.
+
+1.219.0: a review thread with no Point yet gets one card in the closing prompt, **Add these N review threads to the PR record?**, and `to spec` Points get **Add these N points to the spec?** On yes the kit writes them in the same run (`scripts/spec_lines.py` in `crav1-add-to-spec`), and each Point taken into the spec is tagged `in spec <slug> <date>`. `to decision` Points still go through [`/crav1-add-to-spec`](crav1-add-to-spec.md) pr<n> candidates`.
+
+1.216.0: when threads wait on the author, or the reviewer promised code in a thread, the first Run next names [`/crav1-review-pr`](crav1-review-pr.md) fix` and does not run it. `crav1-review-pr` `scripts/fix_review.py suggest` prints the line. This skill stays the thread-only check and does not commit the fixes.
+
 1.177.0: a bare number is resolved from the kit's records before this checkout's remote (`pr_common.py resolve`), and only the resolved host's CLI is named. The ending is Run next, the label above the command; nothing needed is `Run next: nothing needed now.`, never a `Next:` line.
 
 1.176.0: reads format B task lines as the tasks the pull request carries. `Order` lines come from the ready check's merge list and `build-progress/`, questions from the spec's open questions; with neither it says so plainly. Older Merge order, Questions for reviewers and Not in this PR sections are still read for existing pull requests, and the kit's state wins when they differ.
@@ -25,6 +33,8 @@ It writes all of it to the PR note's shared `## PR record`, the same record [`/c
 1.98.0: also reads the pull request description: a `### Merge order` section becomes `Order` lines, `### Questions for reviewers` becomes Points tagged `asked; from description <date>`, and `### Not in this PR` is offered as follow-ups (a `follow-up` Point only on a yes). [`/crav1-open-pr`](crav1-open-pr.md) writes those sections.
 
 1.100.0: the output ends with `Next for you` before the `Ready` line: **Now** (steps nothing blocks, commands in route order), **After <name> answers <point>** (one group per person, with each path when the thread names the options), and **Later** (steps behind a merge, `Ready: yes` or a push). Commands are named, never run. The closing prompt no longer asks about spec candidates; it names [`/crav1-add-to-spec`](crav1-add-to-spec.md) pr<n> candidates` instead.
+
+1.214.0: re-checking the code of a pull request that was already reviewed is [`/crav1-review-pr`](crav1-review-pr.md) <pr>`. This skill stays the thread-only check.
 
 ## Choice words
 

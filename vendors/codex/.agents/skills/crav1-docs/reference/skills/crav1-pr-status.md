@@ -10,6 +10,16 @@ writes: Writes the PR note's `## PR record` (a Point per point, Order, your Read
 leaves alone: Leaves code, specs, plans, tasks and work items alone. Never posts a reply, votes, approves, merges, or changes a thread without its own yes. Leaves a `Read: sweep` line alone.
 limits: Signed out, the one prompt is the signed-out question and the offers are listed as text for the next run. Headless and bot runs ask nothing and list the offers as text.
 flow:
+- Task ids such as T12, verify table rows, ticks, specs commits, walk or record state and kit commands are dropped; what was checked, pipeline or run results, what changed and links stay.
+- `scripts/plain_reply.py check` runs before the card shows a draft, and `clean` gives the plain text.
+- The review-pr fix replies and the build walk's push comment use the same check, and `kit-lint` checks the reply drafts in the kit.
+- when a point becomes a follow-up and its fix changes code, the same yes also tags it `to spec` (`crav1-add-to-spec` `scripts/pr_points.py follow-up --changes-code`) and the run says so.
+- Run next then names `$crav1-add-to-spec pr<n> candidates` first and `$crav1-ado-sync` second.
+- A reply shows its exact text first and says where it lands; the `Written:` line lists every place the run changed.
+- a review thread with no Point yet gets one card in the closing prompt, **Add these N review threads to the PR record?**, and `to spec` Points get **Add these N points to the spec?** On yes the kit writes them in the same run (`scripts/spec_lines.py` in `crav1-add-to-spec`), and each Point taken into the spec is tagged `in spec <slug> <date>`.
+- `to decision` Points still go through `$crav1-add-to-spec pr<n> candidates`.
+- when threads wait on the author, or the reviewer promised code in a thread, the first Run next names `$crav1-review-pr fix` and does not run it.
+- `crav1-review-pr` `scripts/fix_review.py suggest` prints the line.
 - a bare number is resolved from the kit's records before this checkout's remote (`pr_common.py resolve`), and only the resolved host's CLI is named.
 - The ending is Run next, the label above the command; nothing needed is `Run next: nothing needed now.`, never a `Next:` line.
 - `Order` lines come from the ready check's merge list and `build-progress/`, questions from the spec's open questions; with neither it says so plainly.
@@ -29,6 +39,7 @@ flow:
 - the output ends with `Next for you` before the `Ready` line: **Now** (steps nothing blocks, commands in route order), **After <name> answers <point>** (one group per person, with each path when the thread names the options), and **Later** (steps behind a merge, `Ready: yes` or a push).
 - Commands are named, never run.
 - The closing prompt no longer asks about spec candidates; it names `$crav1-add-to-spec pr<n> candidates` instead.
+- re-checking the code of a pull request that was already reviewed is `$crav1-review-pr <pr>`.
 
 ## Choice words
 - question: Which pull request
@@ -44,4 +55,4 @@ runs by itself: Calls no other skill. Names `$crav1-add-to-spec pr<n> candidates
 you run next: $crav1-merge-pr; $crav1-add-to-spec; $crav1-ado-sync; $crav1-review-pr
 first: `$crav1-pr-status pr<n> Where does this pull request stand, and what do I owe?`
 walkthrough: from-pr-status.md
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.212.0/docs/reference/skills/crav1-pr-status.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.222.0/docs/reference/skills/crav1-pr-status.md

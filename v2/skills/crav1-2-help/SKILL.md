@@ -2,8 +2,8 @@
 name: crav1-2-help
 description: >-
   Alpha help for kit 2.0. Use when someone asks what this crav1-2 install
-  can do. Names add-to-sot, show-sot, link-to-spec, and ready-check.
-  Writes nothing.
+  can do. Names add-to-sot, show-sot, link-to-spec, scenarios, todo,
+  ready-check, and flow-plan. Writes nothing.
 ---
 
 # crav1-2 help (alpha)
@@ -13,9 +13,16 @@ This install is an alpha. It is not a release. It writes nothing from this skill
 - `/crav1-2-add-to-sot` captures one source as one note under `sot/`. `this-session` captures the current chat.
 - `/crav1-2-show-sot` reads that folder and writes nothing.
 - `/crav1-2-link-to-spec <slug>` reads notes that have not been read against that 1.x spec, shows cards, and writes `crav1-2:item` lines. `dry-run` writes nothing. `park` and `resume` use the session file.
+- `/crav1-2-scenarios <slug>` lists a spec's Given/When/Then scenarios, runs the scenario lint, and offers one card that turns old acceptance checks into scenarios.
+- `/crav1-2-todo` keeps team todos (`.crav1/todos.md`, committed) and personal todos (`.crav1/todos.local.md`, gitignored), with reminders.
 - `/crav1-2-ready-check <slug>` says which tasks of that 1.x slice are ready, which wait and on what, and which open questions block. It writes nothing. `compare-1x` also runs the 1.x ready check and lists every difference.
+- `/crav1-2-flow-plan <slug>` says which parts of the tighten-and-plan flow must rerun on that slice, and which are skipped, each with a reason. `show`, `check`, and `parts <slug>` show the flow, check it, and list each part's state. It writes nothing.
+
+Every card and ending names a coded item by its plain name first and its code after it, for example `Add login page (T3) waits on Approval from person A (C2)`. Type the code, or the whole readable form, as input.
 
 The engine is `python -m crav1_2` with `~/.crav1-2/engine` on `PYTHONPATH`. A project records the engine version in `.crav1-2/engine.json` after `init`. This install does not commit.
+
+At the start of a session, run `todo reminders` and print its `text` when it is not empty. It writes nothing.
 
 Do not pipe or redirect the engine output (`| head`, `| python -c`, `>`). Read it directly. `plain` prints text. `verbose` on add-to-sot keeps the full JSON.
 

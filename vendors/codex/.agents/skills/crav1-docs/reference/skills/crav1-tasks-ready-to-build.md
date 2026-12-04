@@ -10,6 +10,18 @@ writes: Writes a list in the chat with summary counts, Ready and Held grouped by
 leaves alone: Leaves every file other than `build-map.md` alone, including `verify.md` and `claims.md`, except the `(map:)` or `(after:)` marks a confirmed `fix-loop` writes in `tasks.md`, and never reads Azure Boards. It fetches the specs repo first. It does not commit the map.
 limits: does not guess a dependency or a blocking link from task text. Where nothing is recorded it uses a fallback and marks the reason inferred. It writes no readiness marks except a confirmed `fix-loop`; review-plan, tighten-plan, plan-from-spec, and resolve-open-questions write them. The map is written only by `scripts/build_map.py --vendor codex`.
 flow:
+- the kit's own writes to `tasks.md` (a manual task's guided-steps block, tick boxes, `(claimed ...)` markers) are left out of the stamp, so they never reopen `$crav1-tighten-plan`.
+- A real edit to a task's text, `after:` list or size still does, and the reason names the tasks, for example `Tasks.md changed (T3) after $crav1-review-plan was last recorded`.
+- a walk record's pull request is read only from its own fields (`task_state.pr_of`: a `PR:` line, an `open-pr`, `merge-pr`, `comment` or `wait-merge` result), never from the `Tasks:` line or a task title such as `carries PR 87's merge`; a record with no such field holds nothing.
+- Merged state comes from git (a merge commit for that pull request on develop, main or master, or the branch already in the base) or the host, and the spec's `merged` word is a hint: when git shows a merge the Match line does not say, a `Merged:` line and a yes card in the same run mark it `(PR n, merged)` (`pr_common.py match-line --merged`).
+- `next --task` applies the same pull-request holds as the ready check, and if the two ever disagree one line names the record behind the hold.
+- when your own pull request leads Run next, the command is the walk on its branch, for example `Merge your PR 71 first:` above `$crav1-build-walk orders-api feature/some-feature`, never `$crav1-merge-pr`, so the walk records the merge and ticks the verified tasks in one step.
+- an `(after: <branch>)` wait counts as merged without `--code-repo`.
+- `walk_progress.py --vendor codex` finds the branch's repo itself, from the task's repo marks, the spec's Match line, a `Repo:` line, or the current repo, and asks only for a wait no repo holds (`wait_repo_unknown`).
+- Waiting lines name the task's own pull request, or its branch with `(no pull request yet)`, never one recorded merged.
+- Only `(PR n)` notes and `(after: …)` marks are read as waits, never a number in task prose.
+- A merged wait is met, and `stale_waits` offers a yes card to clear it (`walk_progress.py clear-wait --vendor codex`).
+- `readiness --branch` gives can_start and a lead line for that branch.
 - a held task quotes the question's own `Q` or `question` line, not a statement or a reply.
 - A waits-on list is T numbers only, for example `waits on T3, T5`.
 - Who is the `Ask` or `owner` line, and the runner only when none is recorded.
@@ -52,7 +64,7 @@ flow:
 - the Catch up first line `T# failed verify: <reason>.` is short.
 - The reason is the Verify cell's opening sentence, plus the sentence that names the cause (`...
 - made the asserts stale.`, `...
-- because ...`) when it fits, about 200 characters, cut only at a sentence end; leading run detail (`fail at PR 7's tip abc1234: pipeline 6 run 251, 110 failed, 173 passed.`) gives way to the next sentence.
+- because ...`) when it fits, about 200 characters, cut only at a sentence end; leading run detail (`fail at PR 7's tip abc1234: orders-ci (pipeline 6, run 251), 110 failed, 173 passed.`) gives way to the next sentence.
 - The full cell stays in `verify.md`.
 - A held question or approval with nobody named says `Nobody is named to answer it yet.` or `Nobody is named to give it yet.`, and the Waiting line says `nobody named for 1`, never `Waiting for not named yet`.
 - a fresh verify is never behind.
@@ -244,4 +256,4 @@ runs by itself: Calls no skill.
 you run next: $crav1-build-walk; $crav1-build-tasks
 first: `$crav1-tasks-ready-to-build @docs/specs/<slug>/`
 walkthrough: from-tasks-ready-to-build.md
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.212.0/docs/reference/skills/crav1-tasks-ready-to-build.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.222.0/docs/reference/skills/crav1-tasks-ready-to-build.md

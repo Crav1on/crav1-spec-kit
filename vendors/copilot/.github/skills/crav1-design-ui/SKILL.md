@@ -9,7 +9,7 @@ license: MIT
 disable-model-invocation: true
 metadata:
   crav1-vendor: copilot
-  crav1-version: 1.212.0
+  crav1-version: 1.222.0
 ---
 
 Read `../crav1-docs/reference/kit-rules.md` first.
@@ -60,7 +60,7 @@ A `binaries` list that is not empty: name each file and stop before any write. S
 3. **One visual, always.** Read [references/visuals.md](references/visuals.md). Suggest one visual type with a one-line reason: the HTML mock when zoom, docking, motion or a clickable flow matter; PlantUML Salt for a static layout; Mermaid for flows and states. The user confirms it, changes it, or adds another type. Text art only when none of those can be rendered. A choice word already given answers this card.
 4. **Feedback.** The user may answer with text or attach screenshots. Read [references/feedback.md](references/feedback.md) when a screenshot is attached. You look at it only to understand the feedback. What it shows is written as text in `ui/experience.md` or `ui/design.md`, and that text is what gets approved.
 5. **Sign-off items.** Read [references/sign-off.md](references/sign-off.md). Run `<interpreter> -X utf8 scripts/ui_screens.py sync --root <spec-folder> --person "<who>"` without `--yes` and show its `actions` lines: a new screen gets its own item, a material change clears that screen's yes and says why, a typo or non-UI edit keeps it and says why. The person is the one the spec names as signing off the UI; when none is named, ask for that value in the same batch as the visual card.
-6. **One closing yes.** Show the files you will write, the visual, and the `sync` lines, then one yes card for all of them. On yes write the Markdown, the mock when chosen, then run the same `sync` command with `--yes`. That is the only write to `spec.md`.
+6. **One closing yes.** Show the files you will write, the visual, and the `sync` lines, then one yes card for all of them, with at least two options (`crav1-docs/reference/question-cards.md`, **The closing yes**). On yes write the Markdown, the mock when chosen, then run the same `sync` command with `--yes`. That is the only write to `spec.md`.
 
 ## Hard rules
 

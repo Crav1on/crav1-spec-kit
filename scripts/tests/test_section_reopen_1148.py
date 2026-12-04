@@ -43,11 +43,13 @@ EXPECT = {
     "background": REQUIREMENT,
     "context": REQUIREMENT,
     "what-the-dump-says": REQUIREMENT,
-    "trace": REQUIREMENT,
     "research-findings": REQUIREMENT,
     "open-questions": ("resolve-open-questions",),
     "match": (),
     "in-the-code": (),
+    # 1.215.0: Trace and a Synced at section are a sync record, restamp only.
+    "trace": (),
+    "synced-at": (),
 }
 HEADINGS = {
     "problem": "Problem",
@@ -66,6 +68,7 @@ HEADINGS = {
     "research-findings": "Research findings",
     "match": "Match",
     "in-the-code": "In the code",
+    "synced-at": "Synced at",
 }
 
 
@@ -411,7 +414,7 @@ class NoReopen(unittest.TestCase):
         self.assertIn("Constraints", payload["message"])
         (self.root / "spec.md").write_text(text.replace("MARK-match", "MARK-match edited"), encoding="utf-8")
         code, payload = run(["restamp-covered", "--root", str(self.root)])
-        self.assertEqual(code, 2)
+        self.assertEqual(code, 0)  # 1.218.0: needs-yes exits 0
         self.assertEqual(payload["code"], "needs-yes")
         self.assertIn("Reopen: none", payload["reopen_line"])
         stamped = must(["restamp-covered", "--root", str(self.root), "--yes"])

@@ -250,7 +250,8 @@ class FewerCards(unittest.TestCase):
         self.assertIn("with no second card", read(SK / "crav1-build-walk/references/steps.md"))
 
     def test_not_yet_covers_specs_push(self):
-        self.assertIn("commit and push the walk's specs files", read(SK / "crav1-build-walk/references/common.md"))
+        # 1.222.0: the merge card moved from common.md to yes-cards.md.
+        self.assertIn("commit and push the walk's specs files", read(SK / "crav1-build-walk/references/yes-cards.md"))
         self.assertIn("`Not yet`, that answer already covers this commit and push", read(SK / "crav1-build-walk/references/sync.md"))
 
 
@@ -361,7 +362,7 @@ class PlainCardLabels(unittest.TestCase):
     """Item 7: plain labels on build-walk cards."""
 
     def test_rule(self):
-        text = read(SK / "crav1-build-walk/references/common.md")
+        text = read(SK / "crav1-build-walk/references/yes-cards.md")  # 1.222.0: moved from common.md
         self.assertIn("never a `yes:` or `stop:` prefix on the label", text)
         self.assertIn("On yes:", text)
 

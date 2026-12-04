@@ -183,8 +183,8 @@ def failed_reason(text, limit=FAILED_REASON_LIMIT):
     The cell's opening sentence, plus the sentence that names the cause
     (`3971963 made the asserts stale.`, `... because ...`) when there is
     one and it fits, about `limit` characters, cut only at a sentence end.
-    Leading run detail (`fail at PR 7's tip abc1234: pipeline 6 run 251
-    (Run tests, log 19), 110 failed, 173 passed.`) gives way to the next
+    Leading run detail (`fail at PR 7's tip abc1234: orders-ci (pipeline 6,
+    run 251), 110 failed, 173 passed.`) gives way to the next
     sentence, which keeps `at PR 7's tip abc1234` when it ends on `fail`.
     One sentence that is too long is cut at a clause end, else shortened
     at a word with `…`. The full cell stays in verify.md.
@@ -386,6 +386,42 @@ def _task_item(name):
     return _drop_dangling(name)
 
 
+def dedupe_items(items):
+    """Task phrases for one description, each said once (1.221.0).
+
+    An item repeated (any case) is dropped, and so is an item that is only
+    the opening words of a longer one, so two summaries that share words
+    never garble into `X, and X`. When every item opens with the same three
+    or more words, that phrase is said once: `Deploy the orders API to TEST
+    and to PROD`.
+    """
+    out = []
+    for item in items:
+        key = " ".join(item.lower().split())
+        if not key:
+            continue
+        if any(" ".join(o.lower().split()) == key for o in out):
+            continue
+        out.append(item)
+    keep = []
+    for item in out:
+        words = item.lower().split()
+        longer = [o for o in out if o is not item and len(o.split()) > len(words)
+                  and o.lower().split()[:len(words)] == words]
+        if not longer:
+            keep.append(item)
+    if len(keep) < 2:
+        return keep, ""
+    split = [k.split() for k in keep]
+    shared = 0
+    while all(len(s) > shared + 1 for s in split) and len({s[shared].lower() for s in split}) == 1:
+        shared += 1
+    if shared >= 3:
+        head = " ".join(split[0][:shared])
+        return [" ".join(s[shared:]) for s in split], head + " "
+    return keep, ""
+
+
 def _join(items):
     if len(items) == 1:
         return items[0]
@@ -434,8 +470,14 @@ def tasks_sentence(names, limit=TASK_SUMMARY_LIMIT):
         ]
     items = [_task_item(item) for item in items]
     items = [item for item in items if item]
+    items, shared = dedupe_items(items)
+    if shared:
+        prefix = (prefix + shared) if prefix else _cap(shared)
     if not items:
         return ""
+    if len(items) == 1 and not shared:
+        one = _drop_dangling(items[0])
+        return _cap(one) + "." if len(one.split()) >= 2 and len(one) + 1 <= limit else ""
     # Only the line's first word is capitalised: `Add the pipeline and add
     # the test stage.` An acronym (`CI`, `README`) keeps its case.
     items = [items[0]] + [
@@ -1003,17 +1045,31 @@ def not_ready_next(slug: str, counts: dict | None, question_first: bool) -> str 
 
 # ---------- The verify reply (1.168.0) ----------
 
+# One row per status key (1.218.0): a key listed twice printed its count twice.
+# 1.222.0: verified first, then the rows that wait for their tick, in words:
+# `45 verified, 7 verified and waiting for their tick, 16 not implemented`.
 VERIFY_STATUSES = (
-    ("tick_pending", "Implemented, verified, tick pending", "verified, tick pending"),
-    # 1.182.0: the old on-branch wording is the same state as tick pending.
-    ("tick_pending", "Implemented, verified on branch", "verified, tick pending"),
     ("verified", "Implemented, verified", "verified"),
+    ("tick_pending", "Implemented, verified, tick pending", "verified and waiting for its tick"),
     ("failed", "Implemented, verify failed", "failed"),
     ("not_implemented", "Not implemented", "not implemented"),
     ("unverified", "Claimed done, unverified", "unverified"),
     ("no_task", "Acceptance with no task", "acceptance with no task"),
 )
-TASK_LINE = re.compile(r"^\s*- \[(?: |x|X)\] (T\d+)\b")
+# Older labels that read as one of the keys above. They are matched, never printed.
+# 1.182.0: the old on-branch wording is the same state as tick pending.
+VERIFY_LABEL_ALIASES = (
+    ("tick_pending", "Implemented, verified on branch"),
+)
+
+
+def _status_labels():
+    """(key, label) pairs to match, the longer labels first so a prefix never wins."""
+    pairs = [(key, label) for key, label, _word in VERIFY_STATUSES] + list(VERIFY_LABEL_ALIASES)
+    return sorted(pairs, key=lambda pair: -len(pair[1]))
+
+
+TASK_LINE = re.compile(r"^\s*- \[(?: |x|X)\][ \t]+(T\d+)\b")
 FINALIZE_COMMAND = "/crav1-finalize-commit"
 
 
@@ -1038,7 +1094,7 @@ def _section(text, prefix):
 def status_key(status):
     """The verify status key for a Status cell, or "" (1.168.0)."""
     plain = _plain(status).lower()
-    for key, label, _word in VERIFY_STATUSES:
+    for key, label in _status_labels():
         if plain.startswith(label.lower()):
             return key
     return ""
@@ -1054,12 +1110,20 @@ def verify_counts(text):
         if len(cells) < 2:
             continue
         key = ""
-        for k, label, _word in VERIFY_STATUSES:
+        for k, label in _status_labels():
             if _plain(cells[0]).lower() == label.lower():
                 key = k
+                break
         if key and cells[1].strip().isdigit():
-            counts[key] = int(cells[1])
+            # An old and a new label for one state add up (1.218.0), never twice in the total.
+            counts[key] = counts.get(key, 0) + int(cells[1])
     return counts
+
+
+def verify_total(counts):
+    """Tasks counted once per status key (1.218.0). A `total` entry is ignored."""
+    keys = {key for key, _label, _word in VERIFY_STATUSES}
+    return sum(int((counts or {}).get(key, 0) or 0) for key in keys)
 
 
 def verify_tasks(text):
@@ -1083,7 +1147,7 @@ def result_line(counts):
     for key, _label, word in VERIFY_STATUSES:
         n = int(counts.get(key, 0) or 0)
         if n:
-            parts.append(f"{n} {word}")
+            parts.append(f"{n} {word.replace(' its tick', ' their tick') if n != 1 else word}")
     return "Result: " + (", ".join(parts) if parts else "no tasks checked") + "."
 
 
@@ -1175,6 +1239,120 @@ def step_block(step):
     return "\n".join(lines)
 
 
+def verify_catch_up_steps(slug=None, uncommitted=None, ahead=0, plan_notes=None):
+    """The verify catch-up commands as ranked steps (1.222.0).
+
+    A plan note is housekeeping (`kind` plan), the commit and the push come
+    last; the push step is the reminder that the files exist only on this
+    machine. Same labels as verify_catch_up_block().
+    """
+    notes = [_plain(note).rstrip(".") + "." for note in plan_notes or [] if _plain(note)]
+    files = [str(f).strip() for f in uncommitted or [] if str(f).strip()]
+    try:
+        ahead = int(ahead or 0)
+    except (TypeError, ValueError):
+        ahead = 0
+    tail = f" {slug}" if slug else ""
+    steps = []
+    if notes:
+        steps.append({"kind": "plan", "reason": " ".join(notes),
+                      "label": "Settle the plan note in the plan:" if len(notes) == 1 else "Settle the plan notes in the plan:",
+                      "command": f"/crav1-tighten-plan{tail}"})
+    if files:
+        be = "is" if len(files) == 1 else "are"
+        steps.append({"kind": "commit", "reason": f"{_join(files)} {be} not committed.",
+                      "label": f"Commit {_join(files)}:", "command": FINALIZE_COMMAND})
+        steps.append({"kind": "push", "reason": "Until you push, the commit exists only on this machine.",
+                      "label": "Then push the specs repo:", "command": PUSH_COMMAND})
+    elif ahead > 0:
+        unit = "commit" if ahead == 1 else "commits"
+        steps.append({"kind": "push", "reason": f"The specs repo has {ahead} {unit} that exist only on this machine.",
+                      "label": f"Push the specs repo, which is {ahead} {unit} ahead of origin:",
+                      "command": PUSH_COMMAND})
+    return steps
+
+
+# 1.222.0: the order to run next steps in. A blocking step leads; recording a
+# pending tick (a step that frees held tasks) comes before the work and
+# before plan housekeeping such as a reopened tighten-plan; commit and push last.
+STEP_RANKS = {"blocks": 0, "frees": 1, "work": 2, "plan": 3, "commit": 4, "push": 5}
+_FREES = re.compile(r"\b(tick|ticks|ticked|frees|unblocks)\b", re.I)
+_PLAN_COMMANDS = ("/crav1-tighten-plan", "/crav1-review-plan", "/crav1-review-and-tighten-plan")
+
+
+def step_kind(step) -> str:
+    """blocks, frees, work, plan, commit or push for one Run next step (1.222.0)."""
+    if isinstance(step, str):
+        return "frees" if _FREES.search(step) else "work"
+    step = step or {}
+    kind = str(step.get("kind") or "").strip().lower()
+    if kind in STEP_RANKS:
+        return kind
+    if step.get("blocks"):
+        return "blocks"
+    command = str(step.get("command") or "").strip().strip("`")
+    if command.startswith(FINALIZE_COMMAND):
+        return "commit"
+    if command.startswith(PUSH_COMMAND):
+        return "push"
+    if command.startswith(_PLAN_COMMANDS):
+        return "plan"
+    words = " ".join(str(step.get(key) or "") for key in ("label", "reason", "heading"))
+    if _FREES.search(words):
+        return "frees"
+    return "work"
+
+
+def ordered_steps(steps, producer=None):
+    """Steps in the order to run them (stable within a rank) (1.222.0).
+
+    A step whose command is `producer` (the command that made this ending)
+    is dropped unless it says `changed`: the ending never sends the user
+    back to the step that just ran.
+    """
+    keep = []
+    for step in steps or []:
+        if producer and isinstance(step, dict) and not step.get("changed"):
+            command = str(step.get("command") or "").strip().strip("`")
+            if command == producer or command.startswith(producer + " "):
+                continue
+        keep.append(step)
+    return sorted(keep, key=lambda step: STEP_RANKS[step_kind(step)])
+
+
+def _numbered(number, block):
+    lines = [line for line in str(block).strip("\n").splitlines() if line.strip()]
+    if not lines:
+        return ""
+    return "\n".join([f"{number}. {lines[0].strip()}"] + [f"   {line.strip()}" for line in lines[1:]])
+
+
+def ordered_run_next(steps, prebuilt="", producer=VERIFY_COMMAND) -> str:
+    """One `Run next:` with every step in one numbered list, in run order (1.222.0).
+
+    Each step keeps its one-line reason, its label and its command. One step
+    prints as before, without a number. `Catch up first` names only a step
+    that blocks the others. `prebuilt` is a ready-made block (an older
+    caller's catch-up text); it leads.
+    """
+    ordered = ordered_steps(steps, producer=producer)
+    blocks = []
+    for step in ordered:
+        text = step_block(step)
+        if not text.strip():
+            continue
+        if step_kind(step) == "blocks":
+            text = "Catch up first: " + text.strip()
+        blocks.append(text)
+    if (prebuilt or "").strip():
+        blocks.insert(0, str(prebuilt).strip("\n"))
+    if not blocks:
+        return "Run next:\n\nNothing needed now."
+    if len(blocks) == 1:
+        return "Run next:\n\n" + blocks[0]
+    return "Run next:\n\n" + "\n\n".join(_numbered(i, block) for i, block in enumerate(blocks, 1))
+
+
 def verify_reply(
     slug,
     counts=None,
@@ -1201,17 +1379,20 @@ def verify_reply(
     if lines:
         parts.append("Changed since the last verify:\n" + "\n".join(f"- {line}" for line in lines))
     if not walk:
+        # 1.222.0: one ordered Run next. The catch-up commands are steps like
+        # any other, ranked: a blocking step, a step that frees held tasks
+        # (a pending tick), the work, plan housekeeping, commit, push.
+        prebuilt = ""
+        all_steps = list(steps or [])
         if isinstance(catch_up, dict):
-            catch_up = verify_catch_up_block(slug=slug, **{
+            all_steps += verify_catch_up_steps(slug=slug, **{
                 key: catch_up.get(key)
                 for key in ("uncommitted", "ahead", "plan_notes")
                 if key in catch_up
             })
-        entries = [step_block(step) for step in steps or []]
-        entries = [entry for entry in entries if entry.strip()]
-        if not entries and not (catch_up or "").strip():
-            entries = ["Nothing needed now."]
-        parts.append(run_block(entries, catch_up))
+        elif (catch_up or "").strip():
+            prebuilt = str(catch_up)
+        parts.append(ordered_run_next(all_steps, prebuilt=prebuilt))
     if waiting:
         if isinstance(waiting, str):
             waiting = [waiting]
@@ -1302,6 +1483,23 @@ def ready_branch_blocks(root, slug=None):
     return blocks
 
 
+def _tick_done_step(root, step) -> bool:
+    """A Run next step about a tick every task it names already has (1.222.0)."""
+    text = json.dumps(step) if isinstance(step, dict) else str(step or "")
+    if not re.search(r"\btick", text, re.I):
+        return False
+    ids = sorted(set(re.findall(r"\bT(\d+)\b", text)))
+    tasks_file = Path(root) / "tasks.md"
+    if not ids or not tasks_file.is_file():
+        return False
+    ticked = set()
+    for line in tasks_file.read_text(encoding="utf-8").splitlines():
+        match = re.match(r"^\s*[-*]\s*\[[xX]\]\s*\**\s*T(\d+)\b", line)
+        if match:
+            ticked.add(match.group(1))
+    return all(number in ticked for number in ids)
+
+
 def verify_state(state):
     """The verify_reply() keywords from a state dict (1.168.0).
 
@@ -1338,7 +1536,12 @@ def verify_state(state):
     if ahead is None:
         out = _git(root, "rev-list", "--count", "@{u}..HEAD")
         ahead = int(out.strip()) if out and out.strip().isdigit() else 0
-    steps = state.get("steps") or []
+    # 1.222.0: the tick writes tasks.md, verify.md and the walk record in one
+    # yes, so a step that only records or offers a tick already done is gone.
+    steps = [step for step in state.get("steps") or [] if not _tick_done_step(root, step)]
+    if state.get("tick_note"):
+        steps.insert(0, {"reason": state["tick_note"], "label": "Record the tick in the walk:",
+                         "command": state.get("tick_command") or ""})
     if not steps and not state.get("walk") and root.is_dir():
         # Build what is left: the branch blocks come from the ready check,
         # not from hand-written steps (1.171.0).
@@ -1376,6 +1579,16 @@ def _bind_vendor(argv):
     return mod.install_from_argv(argv)
 
 
+def written_line(entries) -> str:
+    """The shared Written: line (1.220.0), from run_ending.py and destinations.py (1.221.0)."""
+    import importlib.util
+    path = Path(__file__).resolve().parent / "run_ending.py"
+    spec = importlib.util.spec_from_file_location("run_ending_written", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.written_line(entries)
+
+
 def main(argv=None) -> int:
     _utf8_stdout()
     argv = _bind_vendor(argv)
@@ -1383,14 +1596,21 @@ def main(argv=None) -> int:
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--json", help="state file with compose() keys")
     group.add_argument("--verify", help="state file for the verify reply (1.168.0): root, steps, ...")
+    parser.add_argument("--written", action="append", default=None,
+                        help="<kind>:<target> for each place this run wrote; repeatable (1.221.0)")
     args = parser.parse_args(argv)
     if args.verify:
         state = json.loads(Path(args.verify).read_text(encoding="utf-8-sig"))
-        print(verify_reply(**verify_state(state)))
+        text = verify_reply(**verify_state(state))
+        written = args.written if args.written is not None else state.get("written")
+        print(text.rstrip("\n") + ("\n\n" + written_line(written) if written else ""))
         return 0
     state = json.loads(Path(args.json).read_text(encoding="utf-8"))
     keys = compose.__code__.co_varnames[: compose.__code__.co_argcount]
     text = compose(**{key: state[key] for key in keys if key in state})
+    written = args.written if args.written is not None else state.get("written")
+    if written:
+        text = text.rstrip("\n") + "\n\n" + written_line(written)
     try:
         import importlib.util
         path = Path(__file__).resolve().parent / "run_ending.py"

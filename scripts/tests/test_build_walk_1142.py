@@ -166,7 +166,9 @@ class OtherOwner(unittest.TestCase):
         second = bw.push_comment(BRANCH, 51, "T5 Note the policy.")
         self.assertNotEqual(first["body"], second["body"])
         self.assertIn("Pushed `feat/orders-host-setup-scripts`.", first["body"])
-        self.assertIn("T3 Apply the CI build policy.", first["body"])
+        # 1.221.0: the push comment is in plain words; the task id is dropped.
+        self.assertIn("Apply the CI build policy.", first["body"])
+        self.assertNotIn("T3", first["body"])
         self.assertFalse(first["edits_description"])
         self.assertFalse(second["edits_description"])
         self.assertEqual(first["kind"], "comment")
@@ -484,8 +486,11 @@ class Routing(unittest.TestCase):
         skill = (ROOT / ".cursor/skills/crav1/crav1-build-walk/SKILL.md").read_text(encoding="utf-8")
         self.assertLessEqual(len(skill.split()), 1600)
         self.assertIn("Route first", skill)
+        # 1.222.0: SKILL.md reads only what `build_walk.py route` lists; the script names every path file.
+        self.assertIn("build_walk.py route --root <spec folder>", skill)
+        script = (ROOT / ".cursor/skills/crav1/crav1-build-walk/scripts/build_walk.py").read_text(encoding="utf-8")
         for name in ("common.md", "grouping.md", "progress.md", "other-owner.md", "live.md", "stack.md", "steps.md"):
-            self.assertIn(f"references/{name}", skill)
+            self.assertIn(f'"{name}"', script)
             self.assertTrue((ROOT / ".cursor/skills/crav1/crav1-build-walk/references" / name).is_file())
         for word in ("yes", "switch", "own", "edit-description", "stop"):
             self.assertIn(f"`{word}`", skill)

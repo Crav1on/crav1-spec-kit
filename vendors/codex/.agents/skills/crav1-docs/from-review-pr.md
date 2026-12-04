@@ -15,7 +15,7 @@ https://github.com/<owner>/<repo>/pull/<n>
 Read the diff. Do not edit. Do not run the tests. Do not merge.
 ```
 
-On Azure DevOps, the review lists, checks and posts threads with `scripts/ado_threads.py`. It reads the az output safely on Windows, so a Swedish or other non-ASCII character in a comment no longer breaks the listing, and a re-review is always posted as a new thread.
+On Azure DevOps, the review lists, checks and posts threads with `scripts/ado_threads.py`.
 
 ## Steps
 
@@ -139,11 +139,19 @@ Secrets are removed and named by kind, and the source line says `Verbatim except
 
 For bots: `comment-posted` records only, `newest-comment` takes the newest match, and `skip-comment-record` skips the step.
 
-## Re-review
+## Re-review (1.214.0)
+
+`$crav1-review-pr <pr>` is the one command for re-checking a pull request that was already reviewed, after more work has landed. `$crav1-pr-status` stays the thread-only check: it says where each thread stands and does not re-review the code.
+
+Changes that arrived by merging the target branch, or `develop`, into the pull request branch are left out.
+
+The note records the commit with `- Reviewed: <full sha> | <date> | <what was covered>`. The covered line on a re-review is `re-reviewed from <old sha> to <new sha>, plus N touched old files`. The word `full` forces that full review.
 
 A resolved thread whose problem is still there is flagged `resolved but still open`.
 
 Lines are never copied from the earlier review.
+
+The reply starts with `Re-review at <sha>`.
 
 ## Specs in another repo (1.65.0)
 
@@ -190,9 +198,19 @@ Before 1.97.0 the follow-ups lived in a separate `docs/notes/YYYY-MM/review-pr-[
 
 No `spec.md` edit. No `plan.md` edit.
 
+## Fix the threads waiting on you (1.216.0)
+
+`$crav1-review-pr fix` or `$crav1-review-pr fix <pr>` is the author's side, and the case where you promised code in a thread. The word `full` still forces a full review.
+
+It reads the PR note and the open threads waiting on you, then shows one row per thread: `fix`, `skip`, `pushback` or `decision`, with a one-line why.
+
+On yes, each `fix` is its own commit on the pull request branch. A `pushback` is a reasoned disagreement, shown for a yes, and the code stays as it is. A `decision` goes to `$crav1-add-to-spec` when the point is already a candidate, or it is named as an open question.
+
+The PR note gains a `## Fix record` section.
+
 ## After
 
-On an outside pull request, the last line names `$crav1-refresh-system-notes` and the review does not run it.
+When threads wait on the author, the ending names `$crav1-review-pr fix` and does not run it. On an outside pull request, the last line names `$crav1-refresh-system-notes` and the review does not run it.
 
 ```text
 $crav1-merge-pr
@@ -213,4 +231,10 @@ The run ends as [How a run ends](reference/run-ending.md) says: Run next, never 
 
 `ado_threads.py` takes the Azure DevOps organization, project and repository from the code repo's git remote, so posting the review thread no longer fails with 404 when they are not passed. `--org`, `--project` and `--repo` still override.
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.212.0/docs/from-review-pr.md
+## 1.221.0 changes
+
+The fix card names what the reviewers asked, for example **Make the 2 changes and draft the replies**, **Leave it, the threads stay open**, **Stop, nothing changes**.
+
+## 1.218.0 changes
+
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.222.0/docs/from-review-pr.md

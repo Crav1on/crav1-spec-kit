@@ -119,7 +119,8 @@ class Reply(unittest.TestCase):
             waiting=["T5 merges after a review."],
         )
         heads = [out.index(h) for h in ("Verify — orders-api", "Result:", "Changed since the last verify:",
-                                        "Run next:", "**Catch up first**", "Fix T6:", "Waiting:", "Report:")]
+                                        "Run next:", "Fix T6:", "Settle the plan note in the plan:", "Commit verify.md:",
+                                        "Then push the specs repo:", "Waiting:", "Report:")]
         self.assertEqual(heads, sorted(heads))
         self.assertTrue(out.endswith("Report: docs/specs/orders-api/verify.md"))
         self.assertNotRegex(out, r"(?m)^Next:")
@@ -162,10 +163,15 @@ class Reply(unittest.TestCase):
         self.assertIn("Push the specs repo, which is 2 commits ahead of origin:\n`git push`", we.verify_catch_up_block(ahead=2))
         self.assertEqual(we.verify_catch_up_block(), "")
 
-    def test_catch_up_leads_with_rule_before_step(self):
+    def test_one_ordered_list_work_before_commit_and_push(self):
+        # 1.222.0: one numbered Run next in run order; no Catch up first for
+        # housekeeping and no second block after a rule.
         out = self.reply(catch_up={"uncommitted": ["verify.md"]})
-        self.assertIn("Run next:\n\n**Catch up first**\n", out)
-        self.assertIn("`git push`\n\n---\n\nT6's four tests", out)
+        self.assertIn("Run next:\n\n1. T6's four tests", out)
+        self.assertIn("\n\n2. verify.md is not committed.\n   Commit verify.md:\n   `/crav1-finalize-commit`", out)
+        self.assertIn("\n\n3. Until you push, the commit exists only on this machine.\n   Then push the specs repo:\n   `git push`", out)
+        self.assertNotIn("Catch up first", out)
+        self.assertNotIn("---", out)
 
     def test_nothing_needed_and_walk(self):
         done = self.reply(steps=[], changes=[])
@@ -180,7 +186,7 @@ class Reply(unittest.TestCase):
             {"heading": "feat/orders-fixes", "reason": "T43 is the first task that can start.", "label": "Run T43:",
              "command": "/crav1-build-walk orders-api T43"},
         ])
-        self.assertIn("**feat/orders-cicd**\nT9 is the first task that can start.\n\nRun T9:\n`/crav1-build-walk orders-api T9`\n\n---\n\n**feat/orders-fixes**", out)
+        self.assertIn("1. **feat/orders-cicd**\n   T9 is the first task that can start.\n   Run T9:\n   `/crav1-build-walk orders-api T9`\n\n2. **feat/orders-fixes**", out)
 
 
 class Cli(unittest.TestCase):
@@ -206,7 +212,7 @@ class Cli(unittest.TestCase):
             self.assertIn("Result: 1 verified, 1 failed, 1 not implemented, 1 acceptance with no task.", out)
             self.assertIn("- T44 row dropped: not in tasks.md", out)
             self.assertIn("verify.md is not committed.", out)
-            self.assertIn("Commit verify.md:\n`/crav1-finalize-commit`", out)
+            self.assertIn("   Commit verify.md:\n   `/crav1-finalize-commit`", out)
             self.assertNotRegex(out, r"(?m)^Next:")
             full = json.loads(state.read_text())
             full["full"] = True

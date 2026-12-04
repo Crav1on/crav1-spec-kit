@@ -10,7 +10,7 @@ license: MIT
 disable-model-invocation: true
 metadata:
   crav1-vendor: codex
-  crav1-version: 1.212.0
+  crav1-version: 1.222.0
 ---
 
 Read `../crav1-docs/reference/kit-rules.md` first.
@@ -25,27 +25,19 @@ Command: `$crav1-build-walk`. A slug, then a `T#` or a branch, may follow. `orde
 
 It does not replace the skills it opens. It does not push, open a pull request, merge, or run a live change until this run's `yes`. It never rebases. Kit 2.0 merges never use squash. Both merges use a merge commit.
 
-Before it reads the spec folder, it fetches the specs repo (1.151.0). The rule is [references/sync.md](references/sync.md). When it starts on a branch, it writes an `In progress:` line in `docs/specs/<slug>/claims.md` and, after yes, commits and pushes only that file. The rule is [references/claims.md](references/claims.md). When the walk ends, or the user stops, it commits the files it wrote and pushes the specs repo after one yes.
+Before it reads the spec folder, it fetches the specs repo (1.151.0): `route`'s `first` command; [references/sync.md](references/sync.md) only when that is not in step. When it starts on a branch, it writes an `In progress:` line in `docs/specs/<slug>/claims.md` and, after yes, commits and pushes only that file. The rule is [references/claims.md](references/claims.md). When the walk ends, or the user stops, it commits the files it wrote and pushes the specs repo after one yes.
 
 The in-walk reply prints `ending` from `scripts/build_walk.py next --root <spec folder> --branch <branch> --vendor codex` (1.172.0), as-is. That text is the shared walk ending (1.156.0): `Run next:` first, then Built and Left, then Waiting and Uncommitted, and no Next line (1.157.0). Each command is alone in a code span, such as `` `$crav1-build-walk orders-api T3` ``, and another ready branch gets its own entries. The shape is in [run-ending.md](../crav1-docs/reference/run-ending.md); never add a line of your own. Before it, print only the JSON `lead` (1.171.0; [references/common.md](references/common.md)).
 
-The JSON object is documented in [references/common.md](references/common.md). Fields include `phase`, `owner`, `branch`, `tasks`, `base`, `pr`, `slug`, `root`, `spec_count`, `ready_branches`, `waiting`, and `uncommitted`. `tasks` may be `"T3"` or `{"id": "T3", "title": "Apply the CI build policy"}`. `T3` and `3` are the same id. Bad input returns `{"ok": false, "code", "line"}` and does not traceback.
+Bad input returns `{"ok": false, "code", "line"}` and does not traceback.
 
-## Route first (1.142.0)
+## Route first (1.142.0, 1.222.0)
 
-`next --task <T#>` decides (1.186.0): `start` starts the task; `cannot-start` asks `card`, prints `ending`. At `wait-merge`: print `lead` and `ending`, stop. Read no reference (1.172.0).
+The first action of a run is `scripts/build_walk.py route --root <spec folder> --vendor codex` with `--branch <branch>` or `--task <T#>` as the invocation names them (neither: no branch is chosen). It reads only the spec folder and writes nothing. Run its `first` command (the fetch), then read only the files in `read_now`, each once, and follow each one's `first_step`. A file in `later` is read only when its `when` comes. Never read every reference up front, and never `cat` several at once.
 
-Otherwise read [references/common.md](references/common.md) once. Then open only the file for the point you are at. Do not open the others yet.
+`next --task <T#>` decides (1.186.0): `start` starts the task; `cannot-start` asks `card`, prints `ending`. At `wait-merge`: print `lead` and `ending`, stop. Read no reference (1.172.0) beyond what `route` listed. The invocation `merge-base <branch>` reads only [references/merge-base.md](references/merge-base.md) after `common.md`. A recorded yes that the assistant's permission check refused is not a missing yes (1.143.0).
 
-- The invocation names a branch, not a `T#`: read [references/branch-run.md](references/branch-run.md). It replaces the per-step cards with one start yes, until a stop.
-- No branch is chosen, or the user started from a ready-to-build report: read [references/grouping.md](references/grouping.md). That start prints one Run next entry per ready branch.
-- A `build-progress` file for this branch already exists: read [references/progress.md](references/progress.md). Resume reports the step. It does not start it.
-- The pull request author or a commit author is someone else: read [references/other-owner.md](references/other-owner.md) before any switch.
-- The task line has `(Runs live)`, or an Approval needed item holds it: read [references/live.md](references/live.md). A recorded yes that the assistant's permission check refused is not a missing yes (1.143.0).
-- A task needs code that is still only on an unmerged branch: read [references/stack.md](references/stack.md).
-- Starting on a branch, or `release-claim`: read [references/claims.md](references/claims.md).
-- The first action of a run, or the walk is ending or the user stopped: read [references/sync.md](references/sync.md).
-- The step itself: read [references/steps.md](references/steps.md).
+`next` prints a capped object (1.222.0): `more` names what was cut; `--get <field>` prints one field, `--full` all of it.
 
 A headless or bot run stops before any step. This walk is guided only. It does not guess a mode.
 
@@ -59,6 +51,7 @@ Exact words. There are no `--flags`. A word in the invocation answers its questi
 - `edit-description` — change that pull request's description. Other-owner mode only, and only because this run asked.
 - `stop` — write nothing further. At the end of a walk, still offer the settle-and-push card unless the user already refused it.
 - `release-claim` — clear this branch's claim, then commit and push `claims.md` after yes.
+- `skip-checks` — merge-base pushes without the plan's checks.
 
 ## Locked steps
 

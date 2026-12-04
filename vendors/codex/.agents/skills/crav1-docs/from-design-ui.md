@@ -64,4 +64,8 @@ Run next, with the label `Record each screen's yes, since the screens are writte
 
 Reference page: [design-ui](reference/skills/crav1-design-ui.md)
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.212.0/docs/from-design-ui.md
+## 1.220.0 changes
+
+The closing yes card of `$crav1-design-ui` has at least two options, like every kit confirm card ([question cards](reference/question-cards.md)), and its write option names the files it writes.
+
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.222.0/docs/from-design-ui.md

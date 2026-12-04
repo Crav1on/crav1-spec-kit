@@ -8,7 +8,7 @@ license: MIT
 disable-model-invocation: true
 metadata:
   crav1-vendor: codex
-  crav1-version: 1.212.0
+  crav1-version: 1.222.0
 ---
 
 Read `../crav1-docs/reference/kit-rules.md` first.
@@ -27,7 +27,7 @@ The spec folder is the user's @-mention, or the one folder `<interpreter> -X utf
 
 Read only (1.168.0): `spec.md` acceptance (an EARS/BDD export too; spec.md wins), `plan.md`, `tasks.md`, the previous `verify.md`, the reference a step names, then the tests and files `plan.md` names. Do not open `build-map.md`, `claims.md`, `walk-progress.md` or a log unless a step names it.
 
-With a previous `verify.md`: `references/scoped-verify.md` (1.172.0).
+Then `scripts/verify_rows.py refs --root <spec folder>` (1.222.0) lists the references this spec needs: read its `now` files, `before_tests` before testing, `at_end` after `verify.md` is written; never open a file in `skip`. With a previous `verify.md`: `references/scoped-verify.md` (1.172.0).
 
 ## Classify each task (before writing)
 
@@ -49,11 +49,7 @@ Read `references/host-setup-task.md` only when a task is marked `(host setup)` (
 
 ## Branches (1.64.0)
 
-Read `references/work-branches.md` only when the spec has work branches (its `Synced at` lines, Match `Branch:` list, or task `(branch: …)` parts, minus base branches and `(dropped)` entries).
-
-Read `references/sub-branches.md` ("Sub-branches and reverts") only when a branch entry has `(into <spec branch>)`, or a merged change was later undone on the base.
-
-Read `references/promotion.md` ("Promotion") only when the spec repo has `docs/environments/promotion.md`, or the invocation has `pipeline-runs`.
+Read `references/work-branches.md` only when the spec has work branches (`Synced at` lines, Match `Branch:`, or task `(branch: …)`, minus base branches and `(dropped)`); `references/sub-branches.md` only when a branch has `(into <spec branch>)` or a merged change was undone on the base; `references/promotion.md` only when `docs/environments/promotion.md` exists or the invocation has `pipeline-runs`.
 
 Acceptance lines with **no** `T#` stay in the detail matrix as **missing** coverage — also list their ids in the TL;DR.
 
@@ -69,7 +65,7 @@ Acceptance lines with **no** `T#` stay in the detail matrix as **missing** cover
 Then:
 
 1. If any acceptance or task verify is **live** (running Aspire/compose/dev host, published URL, browser against localhost), follow this skill’s [references/live-host.md](references/live-host.md) **before** that evidence. Record refresh/health in **Commands run**.
-2. Before any test command, run the local dependency preflight in this skill's [references/test-dependencies.md](references/test-dependencies.md): detect what the tests need (Azurite, a database container, an emulator), check each is running, and ask start, skip, or stop for one that is not. Then run the documented test/lint commands from `AGENTS.md` or the repo README when they exist. Record the command and outcome. A test skipped for a missing dependency blocks **Implemented, verified** unless the user chose skip; that task is **Claimed done, unverified**, and the missing dependency goes at the top of the report as a blocker.
+2. Before any test command, run the local dependency preflight in this skill's [references/test-dependencies.md](references/test-dependencies.md) (detect, check, then start, skip or stop). Then run the documented test/lint commands from `AGENTS.md` or the repo README when they exist. Record the command and outcome. A test skipped for a missing dependency blocks **Implemented, verified** unless the user chose skip; that task is **Claimed done, unverified**, and the missing dependency goes at the top of the report as a blocker.
 3. For UI acceptance, use the browser if available; otherwise mark **untested** and say why. A `verify: ui` task: `references/ui-checks.md`.
 4. Map `tasks.md` rows: checked but failing verify → **Implemented, verify failed**; evidence passed, row still `[ ]`, pull request recorded merged → **Implemented, verified, tick pending**; passed on an unmerged branch → **Implemented, verified, tick pending** too (1.182.0); other unchecked → **Not implemented**.
 

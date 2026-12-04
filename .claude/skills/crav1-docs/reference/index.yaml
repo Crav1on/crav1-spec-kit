@@ -130,7 +130,7 @@ skills:
     lane: cross-cutting
     starter: false
     page: reference/skills/crav1-review-pr.md
-    purpose: "Read one named open pull request and report whether it can ship."
+    purpose: "Read one named open pull request and report whether it can ship. The word fix works the threads waiting on the author."
   crav1-pr-status:
     lane: cross-cutting
     starter: false

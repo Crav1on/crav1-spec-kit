@@ -63,6 +63,10 @@ Rules:
 
 A requirement that is a host setting with no file in the repo (a branch policy or required build, required reviewers, an environment approval, a variable group, a service connection) gets its own task marked `(host setup)`. Its verify is the script's `check` part reading the live setting, for example `infra/ado/develop-build-policy.sh check prints ok`. Pipeline YAML, templates and infrastructure as code stay ordinary code tasks. Read skill `crav1-host-setup`, `references/host-setup.md` for the split. A secret is a manual task: the plan names what to create and where, never a value.
 
+## Manual tasks get guided steps (1.221.0)
+
+When this plan writes a `(manual …)` or `(… secret)` task, or a `(host setup)` task with a hands-on step, the kit writes its step block under the task line in the same yes, so the walk can guide it later. Fill each step from the spec, plan and task text: setup (where to connect), pre-check, action, wait (what to wait for, only when there is one), verify and resume (the exact `$crav1-build-walk <slug> <branch>`), each with a short why, the exact command or query, a read-only `Check:` where one exists, the exact `Expected:` result of every step (for a query, which rows and values pass; for an action, what success looks like, or `no output expected, success is no error`), an `Otherwise:` that says what a different result means and what to do instead, and a common mistake and docs link where you know one. Run skill `crav1-build-walk` `scripts/manual_step.py draft --root <spec-folder> --task T# --steps <steps.json>` until `missing` is empty, then with `--yes`. A place the spec and plan do not name is said plainly as where to find it. Never a secret value.
+
 ## plan.md (moved from SKILL.md in 1.159.0)
 
 Use the template in this skill’s `assets/plan.md`. Fill:
@@ -71,6 +75,7 @@ Use the template in this skill’s `assets/plan.md`. Fill:
 - **Approach** — ordered steps for v0; reference diagrams
 - **Files likely touched** — real paths if a repo exists; otherwise proposed paths consistent with the spec, marked `(proposed)`
 - **Linter** — whether this repo has a linter or checker for the code those files will hold. See **Linter, before Build** in `references/checks.md`. Specify does not name the linter
+- **Checks** (1.218.0) — one line, `Checks: <test command>; in: <folder>; setup: <what must run first, or none>`, from the repo's `AGENTS.md`, README, package or build files. `$crav1-build-walk` runs it after it merges the base into the branch, before the push, and verify runs it first. No test command found: `Checks: none` and say so in one line
 - **Requirements trace** — table: acceptance / REQ id → task ids
 - **Risks** — one entry per kept-open question, as **Blocks lines** in `references/write.md` says, and each stale research finding. One line per mark: the stale line, and the note path when there is one. Stale research does not block the plan. Do not clear the mark.
 - **Out of scope** — spec non-goals; do not plan them

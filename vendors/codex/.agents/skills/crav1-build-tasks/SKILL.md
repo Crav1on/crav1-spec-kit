@@ -9,7 +9,7 @@ license: MIT
 disable-model-invocation: true
 metadata:
   crav1-vendor: codex
-  crav1-version: 1.212.0
+  crav1-version: 1.222.0
 ---
 
 Read `../crav1-docs/reference/kit-rules.md` first.
@@ -38,7 +38,7 @@ A picked task that is blocked by a cycle, or by an `(after:)` that names no task
 
 **Held tasks (1.132.0).** Run `walk_progress.py readiness --root <spec-folder> --full --vendor codex` (skill `crav1-tighten-and-plan-ready-to-build`). When `result` is `ready` or `ready-partial`, start each task in `can_start`. Your own claim is never refused; pass `--user` when it is not `git config user.name` (1.160.0). A gate with `refused` true is held: say its `reason` (`open question …` or `held, waits on T#`) and do not ask to build it anyway. Do not start it. Continue with the other tasks that can start. When `result` is `not-ready`, do not start a worker.
 
-**Tick only (1.137.0).** Before a worker, run `scripts/tick_only.py --root <spec-folder> T#`. Pick the interpreter as `crav1-docs/reference/running-scripts.md` says. A recorded-merged or already-verified row that is still `[ ]` is tick-only. Pass `--yes`, tick `[x]` in `tasks.md`, and start no worker, whatever the ready-check result, including `not-ready`. Do not re-implement. The task may already be done for `can_start`. That tick is not a worker and is not a way to build a held task. When the result is `not-ready`, do not start a worker for any other task. A task the script calls `not-tick-only` follows the worker path.
+**Tick only (1.137.0).** Before a worker, run `scripts/tick_only.py --root <spec-folder> T#`. Pick the interpreter as `crav1-docs/reference/running-scripts.md` says. A recorded-merged or already-verified row that is still `[ ]` is tick-only. Pass `--yes`, tick `[x]` in `tasks.md`, and start no worker, whatever the ready-check result, including `not-ready`. Do not re-implement. The task may already be done for `can_start`. That tick is not a worker and is not a way to build a held task. When `slice_result` is `not-ready`, do not start a worker for any other task. A task the script calls `not-tick-only` follows the worker path.
 
 ## Choice words
 

@@ -76,4 +76,8 @@ A task listed in `docs/specs/<slug>/claims.md` as `In progress:` is left unchang
 
 an edit approved on a card stays (`--approved <T#>`).
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.212.0/docs/from-spec-to-plan.md
+## 1.218.0 changes
+
+The plan gets a `Checks:` line: the test command, the folder it runs in, and what must run first, for example `Checks: npm test; in: services/orders; setup: docker compose up -d db`.
+
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.222.0/docs/from-spec-to-plan.md

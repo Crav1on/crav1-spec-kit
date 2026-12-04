@@ -276,7 +276,8 @@ class FewerReads(unittest.TestCase):
         self.assertIn("next --root <spec folder> --branch <branch>", walk)
         self.assertIn("Read no reference (1.172.0)", walk)
         self.assertIn("progress record --root <spec> --branch <branch> --step", read("crav1-build-walk/references/progress.md"))
-        self.assertIn("does not open `tool-approvals.md`", read("crav1-build-walk/references/common.md"))
+        # 1.222.0: the named-task start moved from common.md to start-task.md.
+        self.assertIn("does not open `tool-approvals.md`", read("crav1-build-walk/references/start-task.md"))
         self.assertLessEqual(len(walk.split()), 1600)
         self.assertIn("do not open `tool-approvals.md`", read("crav1-build-tasks/branches/one-task/BRANCH.md"))
         review = read("crav1-review-pr/SKILL.md")

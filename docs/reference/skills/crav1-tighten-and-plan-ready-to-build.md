@@ -8,6 +8,8 @@
 
 Walk a draft spec through architecture, tighten, questions, and the plan until the ready check is clear.
 
+1.222.0: the brief ready-check JSON (`walk_progress.py readiness`, the default) is capped at about 6 KB: `reply` is never cut, an `ending` the reply already holds is not printed twice, long lists and fields are cut, and `more` says which ones and how to see them (`--get <field>`, or `--full` only on an explicit ask).
+
 1.211.0: before the plan step, when skill `crav1-design-ui` `scripts/ui_screens.py status` says the slice has a UI (or it is unclear), the walk opens [`/crav1-design-ui`](crav1-design-ui.md) on its own, not as an offer, and records `- Extra: design-ui`. At the walk start it says one line for each signed-off screen with a material change since its yes. When the plan's UI gate finds no signed-off screen, the walk pauses at plan-from-spec and prints that Run next, naming [`/crav1-design-ui`](crav1-design-ui.md) and [`/crav1-record-approval`](crav1-record-approval.md).
 
 1.209.0: a finding with no topic gets one on the next walk start, derived the same way as a new finding, and `start` returns `topics_line` for that one line. A later start does not say it again.
@@ -26,7 +28,7 @@ Walk a draft spec through architecture, tighten, questions, and the plan until t
 
 1.171.0: the record card comes before the ending, so the last reply starts with Run next. When only Done or Verify version would change, `record_unchanged` is true and the record is skipped. A task waiting on a merge (from `build-progress/<branch>.md`) is waiting, not offered. Your own claim reads `T5 is yours; the walk resumes it.`
 
-1.170.0: the Catch up first line `T# failed verify: <reason>.` is short. The reason is the Verify cell's opening sentence, plus the sentence that names the cause (`... made the asserts stale.`, `... because ...`) when it fits, about 200 characters, cut only at a sentence end; leading run detail (`fail at PR 7's tip abc1234: pipeline 6 run 251, 110 failed, 173 passed.`) gives way to the next sentence. The full cell stays in `verify.md`. A held question or approval with nobody named says `Nobody is named to answer it yet.` or `Nobody is named to give it yet.`, and the Waiting line says `nobody named for 1`, never `Waiting for not named yet`.
+1.170.0: the Catch up first line `T# failed verify: <reason>.` is short. The reason is the Verify cell's opening sentence, plus the sentence that names the cause (`... made the asserts stale.`, `... because ...`) when it fits, about 200 characters, cut only at a sentence end; leading run detail (`fail at PR 7's tip abc1234: orders-ci (pipeline 6, run 251), 110 failed, 173 passed.`) gives way to the next sentence. The full cell stays in `verify.md`. A held question or approval with nobody named says `Nobody is named to answer it yet.` or `Nobody is named to give it yet.`, and the Waiting line says `nobody named for 1`, never `Waiting for not named yet`.
 
 1.169.0: a fresh verify is never behind. An older `Next:` line in `verify.md` is stale only for a ticked task whose own row says Not implemented, claimed done or unverified, or has no row; a Verified or Failed row is current. A built task whose verify failed is `T# failed verify: <reason>.` in the Catch up first block, with `Fix T#:` and [`/crav1-fix-build-gaps`](crav1-fix-build-gaps.md) <slug> T#`. Needs verify holds only its own task, so ready branches keep their blocks (the result is ready-partial), and questions not asked yet stay a [`/crav1-show-or-ask-open-questions`](crav1-show-or-ask-open-questions.md) <slug>` entry after them. The Catch up first block never replaces the branch blocks.
 
@@ -91,6 +93,8 @@ The progress file is `docs/specs/<slug>/walk-progress.md`. It records the step, 
 1.163.0: the ready-check Loop offer and Run next entry use `fix-loop` and `fix-loop <n>` only. The spaced form is no longer accepted. The `walk_progress.py fix-loop` subcommand is unchanged, except a successful preview (no `--yes`) now exits 0. Other kit choice words follow the same hyphen-only rule. A not-ready ending starts with `Run next:` for the first real next step, with a plain reason such as `The plan was reopened for review, so T5, T9 and T43 wait until [`/crav1-tighten-plan`](crav1-tighten-plan.md) finishes.`
 
 1.212.0: `claims.py preserve --approved <T#>` keeps an approved edit.
+
+1.215.0: `## Trace` and a `## Synced at` section join `## Match` and `## In the code` in the restamp-only set. A pure code sync (the In the code quote, a Match `Branch:` line, `Synced at`, a Trace line) sets `restamp_only` and reopens no step.
 
 ## Runs when
 

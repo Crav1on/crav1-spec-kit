@@ -90,28 +90,36 @@ The standalone ready check prints a brief reply by default (1.156.0): the header
 
 `/crav1-verify-build-against-spec` ends the same way, through the same script: `walk_ending.py --verify <state file> --vendor copilot` (the skill ships a wrapper). The reply is brief: `Verify — <slug>`, a `Result:` line with the counts, `Changed since the last verify:` with one line per task whose state changed (`T6 failed: ...`, `T44 row dropped: not in tasks.md`), `Run next:`, then `Waiting:` lines for what the user cannot act on now, then `Report: docs/specs/<slug>/verify.md`. It never has a `Next:` line. The TL;DR, the tables, branch and promotion detail stay in `verify.md`; the word `full` shows the TL;DR and Tasks overview in chat.
 
-Run next opens with a `**Catch up first**` block, in the 1.167.0 layout, when something can be settled now: a plan note such as `T24 to T26 may belong to another slice` (`/crav1-tighten-plan <slug>`), and the files the run wrote and did not commit (`/crav1-finalize-commit`, then `git push` under its own label, since finalize-commit never pushes). That replaces the verify reply's `Uncommitted:` line. Then the step: the reason once, the label on its own line, the command alone in its code span.
+Since 1.222.0 Run next is one numbered list in the order to run the steps, each with a one-line reason, the label on its own line and the command alone in its code span: the work, then plan housekeeping such as a plan note (`/crav1-tighten-plan <slug>`), then the files the run wrote and did not commit (`/crav1-finalize-commit`, then `git push` as its own step, since finalize-commit never pushes). That replaces the verify reply's `Uncommitted:` line. One step has no number.
 
 ```text
 Run next:
 
-**Catch up first**
-The plan says T24 to T26 may belong to another slice. verify.md is not committed.
+1. T6's four tests fail on stale asserts at the PR's tip.
+   Fix T6:
+   `/crav1-fix-build-gaps orders-api T6`
 
-Settle the plan note in the plan:
-`/crav1-tighten-plan orders-api`
-Commit verify.md:
-`/crav1-finalize-commit`
-Then push the specs repo:
-`git push`
+2. The plan says T24 to T26 may belong to another slice.
+   Settle the plan note in the plan:
+   `/crav1-tighten-plan orders-api`
 
----
+3. verify.md is not committed.
+   Commit verify.md:
+   `/crav1-finalize-commit`
 
-T6's four tests fail on stale asserts at the PR's tip.
-
-Fix T6:
-`/crav1-fix-build-gaps orders-api T6`
+4. Until you push, the commit exists only on this machine.
+   Then push the specs repo:
+   `git push`
 ```
+
+## One ordered Run next (1.222.0)
+
+- An ending has one `Run next:`, never a second block after a divider. `run_ending.py` `check_ending` refuses a second one, and `kit-lint` refuses an example with two.
+- The order: a step that blocks the others first (`Catch up first:` is only for that), then a step that frees held tasks, such as recording a pending tick in the build walk, then the work, then plan housekeeping such as a reopened `/crav1-tighten-plan`, then commit and push.
+- After a tick, a merge or a verify, the next step comes from the ready check. The ending never offers the command that produced it unless something changed since it ran: the build walk offers verify only when `verify.md` is behind, and otherwise names the ready check.
+- A branch is listed only when it has an open task that can start. A branch whose tasks are all built and whose pull request is open is a `Waiting:` line with its number; a branch whose tasks are all ticked is not listed.
+- The kit decides. When two checks disagree, the ending says which one it believes and why and gives one command. It never offers ways around a hold, never suggests editing a spec to match a script, and only the merge steps write a pull request as merged. A kit bug is one line with the issue text to copy.
+- When the run wrote files that exist only on this machine, the ending says so and gives the push.
 
 ## Run next for every other skill (1.177.0)
 
@@ -185,6 +193,18 @@ The command is in a code span (1.199.0). A PR skill whose only change is its own
 
 Do not put the commit command in `Next` or `Waiting`.
 
+## Written (1.220.0)
+
+A run that wrote or posted anything ends with one `Written:` line that lists every place, what landed there and who sees it, after `Uncommitted`. The wording is [write destinations](write-destinations.md); the shared helper prints it (`run_ending.py` `compose(..., written=[...])`, or `crav1-finalize-commit` `scripts/destinations.py written`).
+
+```text
+Written: `docs/specs/orders-api/tasks.md` (specs repo, only you until you push); a comment on pull request 71 (the team sees it).
+```
+
+A run that wrote nothing says `Written: nothing; shown here only.` A local commit says `not pushed`; a push says `origin`.
+
+Since 1.222.0 `build_walk.py next --vendor copilot` and `branch_run.py ending` read commits, pushes and changed files from git, against the walk record's `Specs start:` commit; `--written` is only for what git cannot see, such as a comment or a work item. Since 1.221.0 every ending script that writes takes `--written <kind>:<target>` (repeatable) and prints the line: `walk_ending.py --vendor copilot` (the ready check, the verify reply), `build_walk.py next --vendor copilot` and `branch_run.py ending` in the build walk, and `ending.py --vendor copilot` in `/crav1-finalize-commit`, which names its own commit when no `--written` is given. `/crav1-update-kit` builds its own line from what it did, for example ``Written: a local commit on develop (not pushed, only you); `~/.crav1/kit2` (your user folder, only you).``
+
 ## Which step stays Next
 
 Rules that already pick a first step keep that choice, and use this shape.
@@ -218,11 +238,45 @@ On a feature branch, with no unfinished walk, `Next` stays `/crav1-open-pr` when
 Left: 2 gaps to tighten, 3 open questions. Next: /crav1-tighten-spec orders-retry, because those gaps are still in the spec.
 ```
 
+## A script's ending comes first (1.215.0)
+
+When a script prints the run's ending (its `text`, `reply` or `ending` field, a `next` block, or `--text` output), the order of the reply is:
+
+1. The script's lines, printed once and as-is, in the script's order: `Run next:` first, then the lines it puts after Run next (`Held:`, `Walk on`, proposals, `Waiting:`, `Uncommitted:`). Never retype, reorder, or drop a line.
+2. Then, at most, a short summary of what the run did that those lines do not already say: three short lines or fewer. No list, no table, and never a second Run next or a `Next:` line.
+
+Nothing goes above the script's lines except a card the run asks, which comes before the ending, and the one short lead sentence the ready checks, the build walk and the verify reply allow (1.164.0). A long summary before `Run next:` is wrong. Those walk endings add no summary after: their ending is the last thing in the reply.
+
+```text
+Run next:
+1 item is still pending.
+
+Go on with the sweep:
+`/crav1-update-specs-from-changes-and-prs manual-flow`
+
+Waiting: orders-web, because fetch failed (login expired).
+Uncommitted: 3 files; commit with `/crav1-finalize-commit` when ready.
+
+Wrote the note and Synced at for orders-api feat/orders-retry.
+```
+
 ## Order
 
-After the skill's own recap, print Run next (or, in a skill not moved yet, its one `Next:` line), then any `Waiting` lines, then `Uncommitted` when it applies. Nothing else is a next-step list.
+After the skill's own recap, print Run next (or, in a skill not moved yet, its one `Next:` line), then any `Waiting` lines, then `Uncommitted` when it applies, then `Written` (1.220.0). Nothing else is a next-step list. When a script prints the ending, the section above sets the order instead: the script's lines first, then at most a short summary.
 
 The tighten-and-plan ready check is the exception (1.150.0). Print `Run next:` first, then each held line, then any `Loop` and `Waiting` lines, then at most the one-line `/crav1-build-tasks` alternative, then `Uncommitted` when it applies. No `Next:` line follows the Waiting lines (1.153.0). `Run next:` is not a second step. It is the same build-walk command, short enough to start in a new session.
+
+## Commits in text (1.218.0)
+
+Describe a commit by what it did, its subject line or its pull request link, with the short hash in parentheses at the end: `Merged base into the branch (88c478c).` Never lead with a hash. A full hash only where a command needs it. `commit_phrase()` in `scripts/run_ending.py` (skill `crav1-tasks-ready-to-build`) builds that text.
+
+## Tables in chat (1.222.0)
+
+A table in a reply, an ending or above a card is plain Markdown, never HTML: no `<br>` or other tags in a cell. A cell with several parts reads as short text joined with `; `, for example `Add the retry test; drop T7's old check`. When a row needs more than that, keep the cell short and put the detail in a list under the table. `scripts/kit-lint.py` fails a `<br>` in a skill file, a doc, a script, or an ending or card a script prints.
+
+## Pipelines in text (1.221.0)
+
+Name a CI pipeline by its name first, with its numbers in parentheses, in endings, cards and Waiting lines: `contoso-api-cd (pipeline 7, run 359)`, never a bare `run 359` or `pipeline 7`. When only an id is known, read the name from the host, read-only; `pipeline_label()` in `scripts/pipeline_run.py` (skill `crav1-merge-pr`) builds that text. A name the host did not give is `pipeline name not read (pipeline 7, run 359)`, never a guess.
 
 ## Zoom the map (1.164.0)
 

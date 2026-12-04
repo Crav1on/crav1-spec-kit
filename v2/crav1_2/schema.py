@@ -7,7 +7,11 @@ rebuilt from the log, plus ``vendor``, ``captured_from``, ``session_id``,
 was written. ``date`` stays the source date. ``note.extended`` appends
 passages to a note. ``answer.matched`` records an open-question match and does
 not close the question. ``note.read`` records that a note was read against one
-spec. Unknown fields are refused.
+spec. ``part.started``, ``part.finished``, and ``part.reopened`` (2.0.0-alpha.8)
+record the walk of one flow part on one spec; ``part.finished`` carries the
+content fingerprints of what the part read and wrote. They are added to
+schema 1: an older log still loads, and an older engine refuses a log that
+holds them with ``unknown event type``. Unknown fields are refused.
 """
 
 from __future__ import annotations
@@ -78,7 +82,23 @@ DATA_KEYS = {
     "item.unlinked": ("item", "reason"),
     "run.parked": ("step", "left"),
     "run.ended": ("step", "left"),
+    "part.started": ("flow", "spec", "part"),
+    "part.finished": ("flow", "spec", "part", "inputs", "outputs"),
+    "part.reopened": ("flow", "spec", "part", "reason", "finding"),
 }
+PART_KINDS = ("part.started", "part.finished", "part.reopened")
+FINDING_KEYS = ("part", "what")
+# An input code from a flow: spec:constraints, spec-id:AC1, tasks:T3, sot:all, ...
+INPUT_CODE = re.compile(
+    r"^(?:spec|plan):[a-z0-9]+(?:-[a-z0-9]+)*$"
+    r"|^spec-id:[A-Z]{1,3}\d+$"
+    r"|^tasks:(?:all|T\d+)$"
+    r"|^sot:(?:all|\d{4}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*)$"
+    r"|^decisions:(?:all|D-\d{4,})$"
+)
+# A content fingerprint: 16 hex characters of SHA-256, or absent.
+FINGERPRINT = re.compile(r"^(?:[0-9a-f]{16}|absent)$")
+MAX_INPUTS = 200
 
 
 def parse_at(value: str) -> datetime:
@@ -251,8 +271,55 @@ def _validate_data(kind: str, data: dict, fail) -> dict:
         )
     if kind in {"run.parked", "run.ended"}:
         return _run(data, fail)
+    if kind in PART_KINDS:
+        return _part(kind, data, fail)
     fail(f"unknown event type {kind}.")
     return {}
+
+
+def _part(kind: str, data: dict, fail) -> dict:
+    """part.started, part.finished, and part.reopened. A part is named by flow, spec, and part id."""
+    cleaned: dict = {
+        "flow": _ident(data, "flow", HYPHEN_WORD, fail),
+        "spec": _ident(data, "spec", SPEC_SLUG, fail),
+        "part": _ident(data, "part", HYPHEN_WORD, fail),
+    }
+    if kind == "part.finished":
+        cleaned["inputs"] = _fingerprints(data, "inputs", fail)
+        cleaned["outputs"] = _fingerprints(data, "outputs", fail)
+        if not cleaned["outputs"]:
+            fail("outputs is empty. A part writes at least one input.")
+    if kind == "part.reopened":
+        cleaned["reason"] = _text(data, "reason", fail)
+        if "finding" in data:
+            finding = data["finding"]
+            if not isinstance(finding, dict) or set(finding) != set(FINDING_KEYS):
+                fail("finding needs a part and what it touched.")
+            part = finding["part"]
+            what = finding["what"]
+            if not isinstance(part, str) or not HYPHEN_WORD.fullmatch(part):
+                fail("finding part has the wrong id shape.")
+            if not isinstance(what, str) or not INPUT_CODE.fullmatch(what):
+                fail("finding what must be an input code such as spec:constraints.")
+            cleaned["finding"] = {"part": part, "what": what}
+    return _order(cleaned, DATA_KEYS[kind])
+
+
+def _fingerprints(data: dict, key: str, fail) -> dict:
+    value = _require(data, key, fail)
+    if not isinstance(value, dict):
+        fail(f"{key} must map input codes to fingerprints.")
+    if len(value) > MAX_INPUTS:
+        fail(f"{key} has too many inputs.")
+    out = {}
+    for code in sorted(value):
+        if not isinstance(code, str) or not INPUT_CODE.fullmatch(code):
+            fail(f"{key} has an input code with the wrong shape.")
+        print_ = value[code]
+        if not isinstance(print_, str) or not FINGERPRINT.fullmatch(print_):
+            fail(f"{key} has a fingerprint with the wrong shape.")
+        out[code] = print_
+    return out
 
 
 def _require(data: dict, key: str, fail) -> object:

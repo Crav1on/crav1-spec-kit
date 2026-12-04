@@ -227,7 +227,9 @@ class TickPending(unittest.TestCase):
         self.assertEqual(ready["result"], "not-ready")
         ticked = must_json(TICK, ["--root", str(root), "T2", "--yes"])
         self.assertEqual(ticked["task"], "T2")
-        self.assertEqual(ticked["result"], "not-ready")
+        # 1.222.0: `result` is the tick's own outcome; the slice's is `slice_result`.
+        self.assertEqual(ticked["result"], "ticked")
+        self.assertEqual(ticked["slice_result"], "not-ready")
         self.assertTrue(ticked["ticked"])
         self.assertFalse(ticked["worker"])
         text = (root / "tasks.md").read_text(encoding="utf-8")
@@ -235,7 +237,8 @@ class TickPending(unittest.TestCase):
         self.assertIn("- [ ] T3:", text)
         self.assertIn("- [ ] T4:", text)
         code, out, err = run(TICK, ["--root", str(root), "T3", "--yes"])
-        self.assertEqual(code, 2, err + out)
+        # 1.220.0 (F8): not-tick-only is a clean answer (the worker path), exit 0.
+        self.assertEqual(code, 0, err + out)
         refused = json.loads(out)
         self.assertEqual(refused["code"], "not-tick-only")
         self.assertFalse(refused["worker"])

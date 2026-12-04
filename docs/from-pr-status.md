@@ -4,7 +4,7 @@ Kit not in this project yet? [Install first](install.md) (Cursor and Claude Code
 
 Use this when a pull request has comments and replies, and you want to know what is done, what is left and why, and what you owe. New in 1.97.0. A kit script this command runs uses the interpreter in [Running a kit script](reference/running-scripts.md).
 
-This is cross-cutting. It is not a lane and not a bot. It is the same command family as [`/crav1-review-pr`](from-review-pr.md) and `/crav1-merge-pr`. A review judges the code; `/crav1-pr-status` tracks the conversation about it. It never posts, votes or merges.
+This is cross-cutting. It is not a lane and not a bot. It is the same command family as [`/crav1-review-pr`](from-review-pr.md) and `/crav1-merge-pr`. A review judges the code; `/crav1-pr-status` tracks the conversation about it. It never posts, votes or merges. Re-checking a pull request that was already reviewed, after more work, is `/crav1-review-pr <pr>`. This command is the thread-only check.
 
 ## First prompt
 
@@ -84,13 +84,13 @@ A point that asked for a host setting, such as a required build on `develop`, be
 
 ## What does not get written
 
-No code, spec, plan or task edit. No reply posted, no vote, no merge. Replies are drafts. A thread status changes only on that thread's yes. Follow-ups are drafts; no work item is created. The only file it writes is the PR note in the specs repo, not committed.
+No code, plan or task edit. The spec changes only on the **Add these N points to the spec?** yes (1.219.0). No reply posted, no vote, no merge. Replies are drafts. A thread status changes only on that thread's yes. Follow-ups are drafts; no work item is created. The only file it writes is the PR note in the specs repo, not committed.
 
 ## After
 
 Since 1.177.1 a bare number is resolved with `--root` set to the specs repo root, and a record that names the number without its host is asked about instead of read on this checkout's remote.
 
-The run ends as [How a run ends](reference/run-ending.md) says. Since 1.177.0 that is Run next, never a `Next:` line: a plain label, then the command alone in its code span, for the first thing nothing blocks. A bare number such as `82` is looked up in the kit's records before this checkout's remote, as [Shared pull-request steps](reference/pr-common.md) says. A step that waits on a person or another pull request is a `Waiting:` line. Candidates stay in the report; `/crav1-pr-status` names `/crav1-add-to-spec` when you take them. Follow-ups stay drafts for `/crav1-ado-sync`. Merge is `/crav1-merge-pr` only after `Ready: yes`.
+The run ends as [How a run ends](reference/run-ending.md) says. Since 1.216.0, when threads wait on the author, or you promised code in a thread, the first Run next is `/crav1-review-pr fix` and this command does not run it. Since 1.177.0 that is Run next, never a `Next:` line: a plain label, then the command alone in its code span, for the first thing nothing blocks. A bare number such as `82` is looked up in the kit's records before this checkout's remote, as [Shared pull-request steps](reference/pr-common.md) says. A step that waits on a person or another pull request is a `Waiting:` line. Candidates stay in the report; `/crav1-pr-status` names `/crav1-add-to-spec` when you take them. Follow-ups stay drafts for `/crav1-ado-sync`. Merge is `/crav1-merge-pr` only after `Ready: yes`.
 
 Reference page: [pr-status](reference/skills/crav1-pr-status.md)
 
@@ -101,3 +101,16 @@ Reference page: [pr-status](reference/skills/crav1-pr-status.md)
 ## 1.199.0 changes
 
 When your drafted reply and a status change are for the same thread, `/crav1-pr-status` asks one card, `Post your reply in thread 195 and set it to fixed?`, and on yes runs `ado_threads.py reply --pr <n> --thread <id> --file <draft file> --status fixed --yes`, which replies inside the thread, sets it fixed and marks the draft posted in the PR note. Drafted replies carry their thread link, and their words match what the card does. A question that was answered and accepted is `answered` in the record, said as `answered; no code change`. The card comes before the ending, which is printed once; waiting on someone ends with a label and `/crav1-pr-status <pr> since-last` alone in its code span, and you are `you`. The run reads threads with `list --brief`, runs merged-since-sync once and the ready check only when the PR closes a task. `pr_common.py checks --ref <n>` passes the Azure DevOps organization to both `az` calls.
+
+## 1.221.0 changes
+
+A drafted reply is in plain words. The kit's own bookkeeping never reaches the thread: no task ids such as T12, verify table rows, ticks, specs commits, walk state or kit commands. What was checked, pipeline results, what changed and links stay, for example `Thanks, the retry now backs off between attempts, in a1b2c3d. contoso-api-ci (pipeline 6, run 4512) passed on feature/some-feature.` The check runs before the card shows the draft. A re-review that finds nothing new posts no comment and only sets the vote (see [review a pull request](from-review-pr.md)).
+
+## 1.220.0 changes
+
+When a point becomes a follow-up and its fix changes code, `/crav1-pr-status` also tags it `to spec` on the same yes and says so. The ending then names `/crav1-add-to-spec pr<n> candidates` first, so the spec and plan take the change, and `/crav1-ado-sync` second for the work item. A reply card shows the exact text first and says where it lands (`Posts a reply in thread 195 on pull request 71 (the team sees it).`). `/crav1-tighten-spec` warns when the spec's pull request notes hold follow-ups not yet in the spec, and names the add-to-spec command.
+
+## 1.219.0 changes
+
+- A review thread with no Point yet gets one card in the closing prompt, **Add these N review threads to the PR record?** On yes the kit writes them as `open` Points in this run, so the sweep is not the first place they appear. With no new thread, nothing is asked.
+- Points marked `to spec` get a card too, **Add these N points to the spec?** (**Yes, write them**, **Change something**, **Not now**). On yes the kit writes each one as a `**New:**` quote under the heading it belongs to and tags the Point `in spec <slug> <date>`. `to decision` points still go through `/crav1-add-to-spec pr<n> candidates`. The steps are in [Write at the source](reference/write-at-source.md).

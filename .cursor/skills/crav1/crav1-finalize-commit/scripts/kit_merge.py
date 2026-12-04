@@ -63,6 +63,20 @@ def git(root: Path, *args: str, input_text: str | None = None) -> subprocess.Com
     )
 
 
+def git_paths(root: Path, args: list[str], paths: list[str], uk) -> subprocess.CompletedProcess[str]:
+    """``git <args> -- <paths>`` in update-kit's path batches (1.220.1).
+
+    One call per batch keeps the command line under the Windows limit of
+    32,767 characters. It stops at the first batch that fails and returns it.
+    """
+    result = subprocess.CompletedProcess(["git", *args], 0, "", "")
+    for batch in uk.path_batches(paths):
+        result = git(root, *args, "--", *batch)
+        if result.returncode != 0:
+            return result
+    return result
+
+
 def git_bytes(root: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
     return subprocess.run(
         ["git", "-C", str(root), *args],
@@ -349,7 +363,7 @@ def settle(root: Path, releases: dict[str, Path], fetch: bool) -> dict:
         }
     stage = sorted(desired)
     if stage:
-        added_proc = git(root, "add", "--", *stage)
+        added_proc = git_paths(root, ["add"], stage, uk)
         if added_proc.returncode != 0:
             return {
                 "ok": False,
@@ -360,7 +374,7 @@ def settle(root: Path, releases: dict[str, Path], fetch: bool) -> dict:
                 "other_conflicts": other,
             }
     if deleted:
-        removed_proc = git(root, "rm", "-f", "--ignore-unmatch", "--", *deleted)
+        removed_proc = git_paths(root, ["rm", "-f", "--ignore-unmatch"], deleted, uk)
         if removed_proc.returncode != 0:
             return {
                 "ok": False,

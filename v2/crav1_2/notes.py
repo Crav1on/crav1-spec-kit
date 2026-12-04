@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import re
 
+from crav1_2.refs import short
+
 
 def _num(value: str) -> int:
     match = re.search(r"(\d+)$", value)
@@ -56,7 +58,8 @@ def render_note(note: dict) -> str:
             lines.append(block["body"])
             cites = block.get("cites") or []
             if cites:
-                lines.append("Cites: " + ", ".join(f"[{cite}]" for cite in cites))
+                quotes = {item["id"]: item.get("quote") for item in passages}
+                lines.append("Cites: " + ", ".join(short(quotes.get(cite), cite) for cite in cites))
     lines.append("")
     return "\n".join(lines)
 
@@ -72,7 +75,8 @@ def _and(kinds: list[str]) -> str:
 def _passage(passage: dict) -> str:
     quote = passage["quote"].replace("\n", " ")
     pid = passage["id"]
-    head = f'<a id="{pid}"></a>**{pid}**'
+    # The quote is the passage's plain name, so it comes first and the code follows.
+    head = f'<a id="{pid}"></a>"{quote}" ({pid})'
     bits = [head]
     if passage.get("path"):
         loc = f"`{passage['path']}`"
@@ -94,4 +98,4 @@ def _passage(passage: dict) -> str:
         bits.append(passage["weak"])
     if passage.get("answers"):
         bits.append(f"answers: {passage['answers']}")
-    return " · ".join(bits) + f' · "{quote}"'
+    return " · ".join(bits)

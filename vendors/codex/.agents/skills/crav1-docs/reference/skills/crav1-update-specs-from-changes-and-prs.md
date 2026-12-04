@@ -22,10 +22,14 @@ flow:
 - A pull request whose threads were read gets one `Read: sweep` line on its PR note.
 - The budget is 20 minutes unless a number is given, and the script will not go past 45.
 - The run does not commit, push, post, vote, resolve a thread, or run `$crav1-review-pr`, `$crav1-pr-status`, `$crav1-resolve-open-questions`, or `$crav1-finalize-commit`.
-- Next is this command when items or proposals remain, or `$crav1-resolve-open-questions` when a conflict or open question was written onto a spec.
+- Run next is this command when items or proposals remain, or `$crav1-resolve-open-questions` when a conflict or open question was written onto a spec.
 - each item opens `../crav1-add-to-spec/SKILL.md` and follows that item's choice words.
 - It does not start `$crav1-add-to-spec` as a command.
 - The rule is `docs/reference/open-skill-file.md`.
+- in manual flow, `sweep_progress.py write-card --vendor codex` prints the exact planned spec lines (the In the code quote, the Match `Branch:` line, `Synced at`, Trace) before the write card, and the card says `the lines above`; with no lines it refuses.
+- The ending counts the uncommitted `docs/` files with git and runs the walk check on each slice it wrote: a reopened walk is Run next with the steps named, and stamps that are only behind get the Restamp card.
+- `note-fetch --open -` records no open pull requests.
+- `references/common.md` lists every subcommand with its arguments, so no `--help` is needed.
 
 ## Choice words
 - question: Which flow
@@ -37,4 +41,4 @@ runs by itself: Opens `$crav1-add-to-spec` for each inventory item and follows t
 you run next: $crav1-resolve-open-questions; $crav1-update-specs-from-changes-and-prs; $crav1-finalize-commit
 first: `$crav1-update-specs-from-changes-and-prs manual-flow <optional repo, or leave it out>`
 walkthrough: from-update-specs-from-changes-and-prs.md
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.212.0/docs/reference/skills/crav1-update-specs-from-changes-and-prs.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.222.0/docs/reference/skills/crav1-update-specs-from-changes-and-prs.md

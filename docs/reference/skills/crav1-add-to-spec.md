@@ -8,6 +8,10 @@
 
 Bring new information into existing specs; asks what you have: a fact, a dump, a code change, or a meeting.
 
+1.222.0: an open question the run adds gets its `Blocks:` line in the same run. `scripts/added_questions.py check --root <spec folder> --input <file>` lists the added questions with no `Blocks:` line and one card each (none, the tasks it names, the whole slice); when the input says the work goes ahead without waiting, the default is `Blocks: none`. `added_questions.py write ... --blocks <none|T#|whole slice> --yes` writes the line.
+
+1.220.0: `scripts/asked_of_you.py detect` finds questions in the source addressed to you; the ending lists them under `Asked of you:` and each gets a two-option card to draft a reply from the specs and notes, with sources, in the source's language, shown only and never sent. When the specs cannot answer, it says what is missing and offers an ask draft. `scripts/ending.py --written` adds the `Written:` line.
+
 1.211.0: when a target slice has `ui/experience.md`, it runs skill `crav1-design-ui` `scripts/ui_screens.py touches --root <spec-folder> --text "<the kept text>"` before the write card and says each line once: the change touches a signed-off screen. It does not edit `ui/` and does not clear a yes; [`/crav1-design-ui`](crav1-design-ui.md) decides whether the change is material.
 
 1.207.0: after an `Answered:` line, and when a stale research point is settled, `scripts/stale_state_lines.py` lists leftover open-state notes and old values. A quote is excluded. On yes each note gains `Superseded <date> by <decision>.`
@@ -22,7 +26,7 @@ Bring new information into existing specs; asks what you have: a fact, a dump, a
 
 1.145.0: a dump sort, a code-change sort, flagged lines, and images in a mail print a findings table in that same reply before the card. The card names each item and its recommendation. It does not say `table above`. A meeting item stays its own question. Collapsing those questions onto one card prints the same table. The card is not asked without the table.
 
-1.148.0: when the spec just written has `walk-progress.md` and `resume` says `restamp_only`, the change is only `## Match`, `## In the code`, a `Synced at` line, or an already-answered question. One card offers Restamp (Recommended) or Leave the stamps. Restamp runs `walk_progress.py restamp-covered --root <spec-folder> --yes`. No step reopens. The command does not start the walk. The rule is `references/walk-restamp.md`.
+1.148.0: when the spec just written has `walk-progress.md` and `resume` says `restamp_only`, the change is only `## Match`, `## In the code`, `## Trace` (1.215.0), a `Synced at` line, or an already-answered question. One card offers Restamp (Recommended) or Leave the stamps. Restamp runs `walk_progress.py restamp-covered --root <spec-folder> --yes`. No step reopens. The command does not start the walk. The rule is `references/walk-restamp.md`.
 
 A fact (was [`/crav1-add-to-spec`](crav1-add-to-spec.md)): New information aimed at one spec that already exists is **[`/crav1-add-to-spec`](crav1-add-to-spec.md)**. [`/crav1-tighten-spec`](crav1-tighten-spec.md) stays for mushy wording. Match, intake, spark, and ideas create the folders. This command does not plan.
 

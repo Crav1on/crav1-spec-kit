@@ -1,8 +1,51 @@
 # Changelog
 
+## 2.0.0-alpha.8 (unreleased)
+
+Phase 4, part 1: granular parts and the tighten-and-plan flow. Not released. No tag.
+
+**Granular steps**
+
+- A step is split into small parts. Each part has an id, a plain name, what it reads, and what it writes. Reads and writes are declared data in the flow file.
+- An input is a spec section by heading (`spec:Constraints`), a spec line or scenario by id (`spec-id:AC1`), a plan section, all task rows or one row, the open questions, the SoT notes, or the decisions.
+- The first parts are the ones that caused loops, not finer: tighten the goals and scope, tighten the acceptance checks, tighten the constraints, settle the open questions, plan the approach and risks, and cut the tasks.
+- A finding names the part and what it touched. The user does not pick the part by hand. A rerun of one part uses the same planner as a full run.
+
+**Reopen only what a change touches**
+
+- The rerun plan comes from the declared reads and writes. A part reruns when the finding names it, when it has not finished, when it was reopened, when something it reads changed since it last finished, or when an earlier rerun part writes something it reads. Every other part is skipped, with its reason.
+- Inputs are fingerprinted by content, never by file time. Touching a file, changing a section no part reads, and switching CRLF and LF rerun nothing.
+- One changed section reruns only its readers and what follows from their writes. Changing the constraints reruns three parts, not six.
+
+**Walk record by part**
+
+- New event kinds `part.started`, `part.finished` (with the fingerprints of what the part read and wrote), and `part.reopened` (with the reason and the finding). They are added to events schema 1. Old logs load as before, and the generated `sot/` pages do not change.
+- A part's state comes from its events only. Two logs merged in any order fold to the same states.
+- Every printed line names a part or an input plain name first, code in parentheses: `Tighten the constraints (tighten-constraints)`, `Constraints (spec:constraints)`.
+
+**Flows as executable YAML (D7)**
+
+- The flow file format, a loader, and a checker. The checker lists bad YAML with its line, an empty flow, an unknown input kind, a write no file owns, an unknown part in `after`, two writers with no order, and a cycle.
+- `crav1_2/flows/tighten-and-plan.yaml` is the first flow. The installer copies it with the engine.
+- The flow file is parsed by `crav1_2/flow_yaml.py`, a small YAML subset reader in the standard library. The engine had no YAML reader and adds no dependency. Anchors, tags, block text, and flow mappings are refused.
+- Engine words: `flow show <name>`, `flow check <name|path>`, `flow plan <name> <slug>` with `finding <part> <what>` or `changed <input> ...`, and `parts <slug>`. They print text and end with one `Run next:` block.
+- New skill `/crav1-2-flow-plan`, read-only, installed for Cursor and Claude Code. Codex stays skipped. The skill body picks a branch from the first word and loads only that branch's reference.
+- `docs/flows.md` is an index with one page each for the format, the planner, and the events.
+
+**Read-only**
+
+- Everything above is read-only, except `part-finish` and `part-reopen`. Each appends one event and refuses an unknown flow, slice, or part. They exist for the later parts. No skill runs them yet, and nothing writes `part.started` yet.
+- The engine does not write `spec.md`, `plan.md`, or `tasks.md`.
+
+**Left for parts 2 to 4**
+
+- The smoother question walks and less ceremony (part 2).
+- The what-have-I-missed gates (part 3).
+- Partial ready, in a later part. Nothing in this part stubs it.
+
 ## 2.0.0-alpha.7 (unreleased)
 
-Phase 3: the engine owns slice state with a read-only ready check. Not released. No tag. `main` has no 2.0.0-alpha.6; this version follows alpha.5 on `main` and keeps the alpha.7 number on purpose.
+Phase 3: the engine owns slice state with a read-only ready check. Not released. No tag. This version follows the released 2.0.0-alpha.6 and keeps the alpha.7 number on purpose.
 
 - `python -m crav1_2 ready-check <slug>` reads a 1.x slice (`spec.md`, `plan.md`, `tasks.md`, `verify.md`, `claims.md`, `build-progress/`, `walk-progress.md`) and `.crav1-2/events.jsonl`. It says which tasks are ready, which wait and on what, and which open questions block. It writes nothing.
 - The rules are the 1.x ready check's, reimplemented in the engine and applied in the 1.x order: done and needs verify, no plan, question, risk, and approval holds, dependency order and cycles, claims, merge waits, same-branch pushed and verified work, branch loops, merge deadlocks, open pull request holds, walk starts, release gates, held dependents, the counts, and the result. No 1.x script is imported.
@@ -10,10 +53,45 @@ Phase 3: the engine owns slice state with a read-only ready check. Not released.
 - A blocking question that the SoT already answered (`answer.matched`) shows that note and passage, and the ending names `/crav1-2-link-to-spec`. The question stays open and still blocks.
 - A broken `walk-progress.md` is refused, as in 1.x. A broken event log is listed as a problem, and the result still comes from the 1.x files.
 - New skill `/crav1-2-ready-check`, read-only, installed for Cursor and Claude Code. Codex stays skipped.
-- Scenarios without a test (phase-2 Given/When/Then ids) are a hook in `crav1_2.scenarios`. The check is not built, because the phase-2 parser is not on `main`.
+- Scenarios without a test use the phase-2 parser. `scenarios_without_tests` reads the slice `spec.md` through `ready_check_rows` and lists each scenario whose test is empty. This build does not look for a covering test, so every parsed scenario is listed.
 - `docs/ready-check-parity.md` maps each 1.x rule to its 2.0 home and lists the differences left on purpose: no host lookup, no git, no step-stamp drift, nothing written.
 - A file that is not UTF-8 stops the check, as in 1.x. A build-progress file that is not UTF-8 is skipped and listed as a problem; 1.x stops on it.
 - Seventeen synthetic contoso slices and a seeded random sweep check that 2.0 and 1.x give the same result.
+
+## 2.0.0-alpha.6 (unreleased)
+
+Phase 2, first build. Not released. No tag.
+
+**Readable references**
+
+- Every card and text the engine prints names a coded item by its plain name first and its code after it, in parentheses: `Add login page (T3) waits on Approval from person A (C2)`. That covers tasks, constraints, scenarios, facts, decisions, assumptions, items, cards, gaps, passages, notes, and todos.
+- A tight line (a card's Why, an Also recorded line, a list) uses a short name and the code. It never shows a code on its own. An item with no known name shows its kind, for example `Unnamed task (T9)`.
+- One helper, `crav1_2/refs.py`, does the formatting. It reads task names from `tasks.md`, labelled lines such as `- C2: ...` and `### AC1: ...` from `spec.md`, and the rest from the event log.
+- Codes stay searchable and typeable. A finder hold may be `T1` or `Keep the feed (T1)`. A todo may be named `td-ab12cd` or by its readable form.
+- The note page shows a passage as its quote, then its code: `"The window opens on Monday." (p-001) · chat · person A`. Facts, decisions, and assumptions pages lead with the name. A Waits on line names the open question: `Waits on: Can partner B's static address be… (D-0001)`.
+- Lint and show-sot broken-pointer messages name the item too. A finding's `id` field keeps the bare code.
+
+**Acceptance checks as scenarios**
+
+- The 2.0 spec template (`crav1_2/templates/spec.md`, printed by `spec-template`) writes behaviour checks as Given/When/Then scenarios with stable ids: `### AC1: name`. MUST rules and non-functional limits stay plain bullets.
+- A data variation is one scenario. A step names a `<column>`, and an `Examples:` table follows (Scenario Outline style).
+- The keywords Given, When, Then, And, But, and Examples stay English, also in a Swedish spec. The kit assumes no test framework: a scenario is plain spec text.
+- The engine parses scenarios and their ids. `lint` now also checks every spec's scenarios: a duplicate id, a missing id, steps that are not Given, When, Then in order, a keyword in another language, a MUST inside a scenario, and an example table that does not match its steps.
+- `/crav1-2-scenarios <slug>` lists the scenarios and the plain statements and offers one card that turns old 1.x acceptance checks into scenarios: `convert-all`, `pick-some`, or `skip`. The card shows each old check and the scenario it becomes. The engine writes on yes. It never tells the user to edit the file. An id the old check had stays, so task marks such as `(spec: AC1)` still point at it. A MUST rule or a limit is never converted. The write is refused when the spec changed since the card.
+- The ready check that flags a scenario without a test is phase 3. `ready_check_rows` is its hook. Every row has `test` set to none in this build.
+
+**Team and personal todos**
+
+- `/crav1-2-todo` keeps team todos in `.crav1/todos.md` (committed) and personal todos in `.crav1/todos.local.md` (listed in `.crav1/.gitignore`). Personal is the default, also for every auto-captured todo.
+- Both files are append-only. Each line is one change, and the newest line for a todo wins. A line is one append, so parallel sessions do not overwrite each other. `.crav1/.gitattributes` gets `todos.md merge=union`. When `.crav1/.gitignore` is `*`, the kit adds `!todos.md` so the team file is still committed.
+- The team file never holds a customer's or a person's name. An e-mail address, an @handle, and a name the project already knows (SoT speakers, git authors, the git user) are refused there. Placeholders such as person A are fine.
+- The kit cannot fire on its own. Reminders show at session start (`todo reminders`, which writes nothing) and under the endings of add-to-sot, link-to-spec, and scenarios.
+- Auto-pickup: a passage labelled `todo` or `open`, and an open question a link-to-spec run wrote, are proposed in one card at the ending (`add-all`, `add-team`, `pick-some`, `skip`). Nothing is added until the answer.
+- A todo is done when its task is ticked, its pull request is merged (a merge commit `Merge pull request #N`), or its approval item has an `Approved:` line. A task such as `(T3)` or `PR #12` in the text is picked up. Lists show it as done without writing. `sweep`, and every todo write, records the close line.
+- A todo is not a task. A todo that names a spec and reads like work gets a `move` offer. The move card (`to-spec`, `to-plan`, `keep-todo`) closes it as moved and names the 1.x command. It does not edit the spec.
+- `todo reminders` and `todo list` never read stdin, so a session-start check cannot hang.
+- A todo line with a field of the wrong type is skipped, so one bad line in the team file does not break a run. A close stamped before its add (clock skew) still counts. A todo path or a converted spec that goes through a symlink is refused.
+- The conversion keeps CRLF and every other line byte for byte. It removes a check's indented continuation lines with it, skips fenced text, and never reuses an id that a 2.0 line already holds. A todo auto-closes on approval only for a full 1.x `Approved:` line from the item's person.
 
 ## 2.0.0-alpha.5 (unreleased)
 

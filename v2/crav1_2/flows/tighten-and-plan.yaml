@@ -1,0 +1,67 @@
+# Kit 2.0 flow: tighten the spec and plan it.
+# Read-only in 2.0.0-alpha.8: the engine shows it, checks it, and prints the
+# rerun plan. It does not write plan.md or tasks.md.
+# Format: docs/flows/format.md in the kit's v2/ folder.
+
+flow: tighten-and-plan
+name: Tighten the spec and plan it
+schema: 1
+
+files:
+  - kind: spec
+    path: spec.md
+    sections:
+      - Problem
+      - Goals
+      - Non-goals
+      - Users and journeys
+      - Acceptance checks
+      - Constraints
+      - Open questions
+    aliases:
+      Acceptance criteria: Acceptance checks
+  - kind: plan
+    path: plan.md
+    sections:
+      - Approach
+      - Files likely touched
+      - Risks
+  - kind: tasks
+    path: tasks.md
+
+parts:
+  - id: tighten-scope
+    name: Tighten the goals and scope
+    step: crav1-tighten-spec
+    reads: [spec:Problem, spec:Goals, spec:Non-goals, sot]
+    writes: [spec:Goals, spec:Non-goals]
+
+  - id: tighten-checks
+    name: Tighten the acceptance checks
+    step: crav1-tighten-spec
+    reads: [spec:Goals, spec:Users and journeys, spec:Acceptance checks]
+    writes: [spec:Acceptance checks]
+
+  - id: tighten-constraints
+    name: Tighten the constraints
+    step: crav1-tighten-spec
+    reads: [spec:Goals, spec:Constraints, decisions, sot]
+    writes: [spec:Constraints]
+
+  - id: settle-questions
+    name: Settle the open questions
+    step: crav1-resolve-open-questions
+    reads: [questions, decisions, sot]
+    writes: [questions]
+
+  - id: plan-approach
+    name: Plan the approach and risks
+    step: crav1-plan-from-spec
+    reads: [spec:Goals, spec:Constraints, spec:Acceptance checks, plan:Approach, plan:Risks]
+    writes: [plan:Approach, plan:Files likely touched, plan:Risks]
+
+  - id: cut-tasks
+    name: Cut the tasks
+    step: crav1-plan-from-spec
+    reads: [spec:Acceptance checks, questions, plan:Approach, plan:Risks, tasks]
+    writes: [tasks]

@@ -2,6 +2,8 @@
 
 Read this when `docs/specs/<slug>/build-progress/<branch>.md` exists, and again when you record a step. `<branch>` is the branch name with each `/` written as `--`. The file stores the real name on `Branch:`.
 
+First step: `scripts/build_walk.py next --root <spec> --branch <branch> --vendor copilot` reads the step back; resume reports the step and does not start it.
+
 One file per work branch. It is not `walk-progress.md`. The two walks do not reopen each other.
 
 ```text
@@ -20,7 +22,7 @@ Merge list: none
   Content stamp: normalized
 ```
 
-`Owner: other` is other-owner mode, only after `switch`. `Cut from:` is the branch this one was cut from. `Merge:` lines are the ordered merge list. `Merge list: none` means this branch was cut from the base.
+`Work item answer: <id or none>` (1.218.0) is the user's answer to the one work-item question of this run, written by `work_item_pick.py --file docs/specs/<slug>/work-item.md --remember <id or none> --progress <this file> --yes` in `crav1-finalize-commit`, so later commits in the run do not ask again. `Owner: other` is other-owner mode, only after `switch`. `Cut from:` is the branch this one was cut from. `Merge:` lines are the ordered merge list. `Merge list: none` means this branch was cut from the base.
 
 ## Run section (1.155.0)
 
@@ -37,6 +39,10 @@ Next task: T3
 ```
 
 `Run yes:` is the start yes that covers each push. `Task stamps:` are the task lines at the start, ignoring the checkbox and progress notes, so a change by someone else is a stop. `Next task:` is where a resume picks up. A `- Built:` task is never built again. The run also keeps one `- Branch run:` status line for this branch in `walk-progress.md`, which links here, so that file stays the one place every skill reads (see [branch-run.md](branch-run.md)).
+
+## Manual section (1.221.0)
+
+`scripts/manual_step.py` keeps a `## Manual` section in the same file, one line per manual task that is not simply built: `- Parked: T7, waiting on you: <why> (<date>)`, `- Done waiting on check: T7: <check> (<date>)`, or `- Manual done: T7, checks passed (<date>)`. Do not edit it by hand. A parked or done-waiting task is never the run's stop; the walk goes on with the tasks that can start, as [manual-step.md](manual-step.md) says.
 
 ## Stamp
 

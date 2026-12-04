@@ -2,6 +2,8 @@
 
 Read this when the pull request author, or a commit author on the branch, is not the current user. `scripts/build_walk.py owner --vendor copilot` reports that. An unnamed current user is not a switch. Ask who, and do not guess.
 
+First step: one sentence that names the owner, then the switch card below; nothing switches before `switch`.
+
 Confirm before switching. First one sentence that names the owner, for example `PR 71 on feat/orders-cicd is person A's.` Then this card:
 
 Card: Should I add my work to their pull request?
@@ -27,7 +29,7 @@ After `take-in` (Recommended) on that card, the steps are the build steps:
 
 A check in the task that only the merge can pass, such as `the pull request is merged into develop`, waits with the tick. The ending names who merges: `Waiting: person A to merge pull request 7, then T2, T3 and T4 on feat/orders-fixes are ticked.`
 
-After a push, write one pull request comment that says what was pushed. One push, one comment. Post it only after `yes`. The comment does not change the description.
+After a push, write one pull request comment that says what was pushed. One push, one comment. Post it only after `yes`. The comment does not change the description. It is in plain words (1.221.0): `build_walk.py comment --branch <branch> --pr <n> --summary "<what changed>" --vendor copilot` drops task ids, verify rows, ticks and specs commits from the summary, and keeps what changed and what was checked.
 
 `edit-description` is the only way to change the description, and only because this run asked. Without that word, leave the description as it is.
 

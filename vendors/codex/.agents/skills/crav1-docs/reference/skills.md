@@ -79,7 +79,7 @@ Starters: $crav1-spark-to-spec, $crav1-ideas-to-spec, $crav1-bundle-to-specs, $c
 - $crav1-finalize-commit | You want the commit message, or the commit itself
 - $crav1-open-pr | Commits exist; want a pull request
 - $crav1-host-setup | You need a branch policy, required build, reviewers, an approval or a variable group set on the host
-- $crav1-review-pr | This turn names an open pull request
+- $crav1-review-pr | This turn names an open pull request, or asks to fix its review threads
 - $crav1-pr-status | You want to know what is done and what is left on a pull request, and what you owe
 - $crav1-merge-pr | This turn asks to merge a named pull request
 
@@ -93,4 +93,4 @@ Starters: $crav1-spark-to-spec, $crav1-ideas-to-spec, $crav1-bundle-to-specs, $c
 - crav1-build-task-agent | build | One `T#` from implement to commit, in isolation. | reads: One `T#` (`spec.md`, `plan.md`, `tasks.md`). | writes: That task's code, `tasks.md`, `verify.md`, `fix-log.md` when a fix runs, and the commits | leaves alone: `spec.md`, other `T#`s, push, and the pull request.
 - crav1-bundle-slice-agent | specify | One v0 feature slug after the intake map. | reads: `docs/system/` and what the parent passes for that slug. | writes: `docs/specs/<slug>/` only | leaves alone: `docs/system/`, `work-item.md`, code, and every other slug.
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.212.0/docs/reference/skills.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.222.0/docs/reference/skills.md

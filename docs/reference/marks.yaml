@@ -130,7 +130,7 @@ marks:
       - "Synced at: orders-api develop@00344be, 2026-10-15"
       - "Synced at: orders-api feat/orders-retry@155b5c4, 2026-10-19"
     meaning: "The code commit a one-slice read last read. Since 1.84.0 one line per repo and branch, sorted by repo, then branch; a new read replaces only its own line. Older `; `-joined lines are split by `/crav1-add-to-spec migrate-formats`."
-    written_by: [crav1-add-to-spec, crav1-bundle-to-specs, crav1-bundle-slice-agent, crav1-spark-to-spec, crav1-ideas-to-spec, crav1-refresh-system-notes]
+    written_by: [crav1-add-to-spec, crav1-bundle-to-specs, crav1-bundle-slice-agent, crav1-spark-to-spec, crav1-ideas-to-spec, crav1-refresh-system-notes, crav1-finalize-commit, crav1-merge-pr]
     read_by: [crav1-plan-from-spec, crav1-tighten-spec, crav1-help, crav1-verify-build-against-spec, crav1-tasks-ready-to-build, crav1-open-pr, crav1-merge-pr, crav1-review-pr, crav1-update-specs-from-changes-and-prs]
     mention: 'Synced at'
     since: 1.29.0
@@ -161,8 +161,8 @@ marks:
       - "- Branch: orders-api feature/orders-export (into feat/orders-retry)"
       - "- Branch: orders-api feat/orders-capacity (spec branch)"
       - "- Branch: orders-api feat/orders-capacity-t3 (into feat/orders-capacity) (PR 12)"
-    meaning: "The branches that hold the slice's code, written after a yes. Since 1.86.0 one line per branch, a new one in sorted place (repo, then branch); never `; `-joined, and the migration splits old lists. Since 1.64.0 a yes adds to the list. Since 1.67.1 an add-to-spec code-change read of a work branch adds that branch. Since 1.68.0 an entry may end in (into …) or (spec branch), written after a yes (see those marks)."
-    written_by: [crav1-tighten-spec, crav1-add-to-spec]
+    meaning: "The branches that hold the slice's code, written after a yes. Since 1.86.0 one line per branch, a new one in sorted place (repo, then branch); never `; `-joined, and the migration splits old lists. Since 1.64.0 a yes adds to the list. Since 1.67.1 an add-to-spec code-change read of a work branch adds that branch. Since 1.68.0 an entry may end in (into …) or (spec branch), written after a yes (see those marks). Since 1.219.0 /crav1-open-pr adds the head for any work branch (fix/... included), and the spec-lines card after a commit or a merge adds it on its yes."
+    written_by: [crav1-tighten-spec, crav1-add-to-spec, crav1-open-pr, crav1-finalize-commit, crav1-merge-pr]
     read_by: [crav1-tighten-spec, crav1-plan-from-spec, crav1-open-pr, crav1-help, crav1-verify-build-against-spec, crav1-tasks-ready-to-build, crav1-merge-pr, crav1-review-pr]
     mention: 'Branch:'
     since: 1.32.0
@@ -303,11 +303,26 @@ marks:
     pattern: '^(- )?Trace: .+ [—-] .+$'
     examples:
       - "- Trace: docs/sources/2026-10-07-retry-call/ — This pass marked new: the 3-attempt limit. Already there: the backoff. Inferred: none written."
-    meaning: "One line per pass on what it added."
-    written_by: [crav1-add-to-spec, crav1-bundle-to-specs, crav1-existing-to-specs]
+    meaning: "One line per pass on what it added. Since 1.219.0 the spec-lines card after a commit or a merge adds one on its yes, and an approval gate records an implied approval or a skip with its reason (see Approval gate note)."
+    written_by: [crav1-add-to-spec, crav1-bundle-to-specs, crav1-existing-to-specs, crav1-finalize-commit, crav1-merge-pr]
     read_by: []
     mention: 'Trace'
     since: 1.30.0
+
+  - id: approval-gate-note
+    name: "Approval gate note"
+    group: spec
+    files: ["docs/specs/<slug>/spec.md (under ## Trace)"]
+    format: "- Trace: approval gate, <merge | verify | ready | walk> — Approval <implied | skipped>: <reason> (T<n>[, PR <n>])[, by <who>], <YYYY-MM-DD>."
+    pattern: '^- Trace: approval gate, (merge|verify|ready|walk) — Approval (implied|skipped): [^()|]+ \((T\d+|PR \d+)(, (T\d+|PR \d+))*\)(, by [^,]+)?, \d{4}-\d{2}-\d{2}\.$'
+    examples:
+      - "- Trace: approval gate, merge — Approval implied: test-only change (T69), 2026-12-03."
+      - "- Trace: approval gate, ready — Approval skipped: partner A signed off in the call (T12), by person A, 2026-12-03."
+    meaning: "An approval gate that did not wait: an implied approval for a test-only, docs-only or chore-only change, or a skip with the user's typed reason. Never a silent skip. It releases the hold on the tasks it names; the Approval needed item stays. /crav1-merge-pr carries the note to the `Ready: merged` line. Written by `scripts/gate_skip.py record` in crav1-record-approval, as crav1-docs/reference/gate-skip.md says."
+    written_by: [crav1-merge-pr, crav1-tasks-ready-to-build, crav1-build-walk, crav1-verify-build-against-spec]
+    read_by: [crav1-record-approval, crav1-merge-pr, crav1-tasks-ready-to-build]
+    mention: 'gate-skip\.md|gate_skip\.py'
+    since: 1.219.0
 
   - id: seen-in
     name: "Seen in"
@@ -1056,7 +1071,7 @@ marks:
       - "- Point: general | waiting on Sam Lee | Sam Lee | asked; from review-pr 2026-10-19 | Is the cut-off local time?"
       - "- Point: general | done host | Sam Lee | thread 101; required build on develop read back 2026-11-05 | Add a required build"
     meaning: "One point of the pull request with its status: done <sha>, done host (a host setting read back live, 1.115.0), agreed, declined, open, waiting on <name>, needs <name>, follow-up or migrated. Never deleted; a change replaces the line where it is."
-    written_by: [crav1-pr-status, crav1-review-pr, crav1-add-to-spec]
+    written_by: [crav1-pr-status, crav1-review-pr, crav1-add-to-spec, crav1-merge-pr]
     read_by: [crav1-pr-status, crav1-review-pr, crav1-add-to-spec, crav1-merge-pr, crav1-help, crav1-ado-sync]
     mention: '\bPoints?\b'
     since: 1.97.0
@@ -1098,11 +1113,57 @@ marks:
     pattern: '^- Ready: (yes|no|merged) \| .+ \| \d{4}-\d{2}-\d{2} by [a-z-]+$'
     examples:
       - "- Ready: no | 1 needs Robin K.; after PR 40 (not merged) | 2026-10-27 by pr-status"
-    meaning: "Whether the pull request is ready to merge as far as its points go. merge-pr stops on no unless the turn says anyway."
+    meaning: "Whether the pull request is ready to merge as far as its points go. merge-pr stops on no unless the turn says anyway. Since 1.219.0 a merged line carries the approval gate notes after the merge short sha, for example `88c478c; Approval implied: test-only change (T69)`."
     written_by: [crav1-pr-status, crav1-merge-pr]
     read_by: [crav1-merge-pr, crav1-pr-status]
     mention: 'Ready:'
     since: 1.97.0
+
+  - id: pr-record-reviewed
+    name: "Reviewed (PR record)"
+    group: notes
+    files: ["docs/notes/YYYY-MM/YYYY-MM-DD-pr-<repo>-<n>.md (PR record)"]
+    format: "- Reviewed: <full sha> | <YYYY-MM-DD> | <what this run covered>"
+    pattern: '^- Reviewed: [0-9a-f]{40} \| \d{4}-\d{2}-\d{2} \| .+$'
+    examples:
+      - "- Reviewed: 0123456789abcdef0123456789abcdef01234567 | 2026-12-01 | re-reviewed from aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa to 0123456789abcdef0123456789abcdef01234567, plus 2 touched old files"
+      - "- Reviewed: 0123456789abcdef0123456789abcdef01234567 | 2026-12-01 | full review"
+    meaning: "The full commit SHA a /crav1-review-pr run reviewed, and what that run covered. The next re-review starts at this SHA. A note with no full SHA gets a full review. One line; a later review replaces it in place."
+    written_by: [crav1-review-pr]
+    read_by: [crav1-review-pr]
+    mention: '- Reviewed:'
+    since: 1.214.0
+
+  - id: fix-record
+    name: "Fix record"
+    group: notes
+    files: ["docs/notes/YYYY-MM/YYYY-MM-DD-pr-<repo>-<n>.md (history, after the PR record)"]
+    format: "## Fix record, <YYYY-MM-DD>"
+    pattern: '^## Fix record, \d{4}-\d{2}-\d{2}$'
+    examples:
+      - "## Fix record, 2026-12-01"
+    meaning: "What /crav1-review-pr fix did with each thread waiting on the author. One dated section. A later run on the same date replaces that section's lines. Earlier dates stay."
+    written_by: [crav1-review-pr]
+    read_by: [crav1-review-pr]
+    mention: '## Fix record'
+    since: 1.216.0
+
+  - id: fix-line
+    name: "Fix line"
+    group: notes
+    files: ["docs/notes/YYYY-MM/YYYY-MM-DD-pr-<repo>-<n>.md (under Fix record)"]
+    format: "- Fix: thread <id> | <fix|skip|pushback|decision> | <short sha or -> | <replied|drafted|handed off|left> | <why>"
+    pattern: '^- Fix: thread \d+ \| (fix|skip|pushback|decision) \| ([0-9a-f]{7}|-) \| (replied|drafted|handed off|left) \| .+$'
+    examples:
+      - "- Fix: thread 104 | fix | abc1234 | replied | The thread asks for a code change, and it is waiting on you."
+      - "- Fix: thread 106 | pushback | - | drafted | Say merge develop into the branch. Do not rebuild the branch history."
+      - "- Fix: thread 109 | decision | - | handed off | This asks for a decision, not a code change."
+      - "- Fix: thread 105 | skip | - | left | This thread is not waiting on you."
+    meaning: "One thread from a fix plan. The short SHA is set only for a fix that was committed. A decision or a pushback does not change the Point. Reviewers on the pull request do not see this line."
+    written_by: [crav1-review-pr]
+    read_by: [crav1-review-pr]
+    mention: '- Fix:'
+    since: 1.216.0
 
   - id: pr-record-state
     name: "State (PR record)"
@@ -1837,8 +1898,8 @@ marks:
     pattern: '^- Step: (build|verify|commit|open-pr|merge-base|merge-pr|tick|comment)$'
     examples:
       - "- Step: build"
-    meaning: "A finished step on this work branch. One record per step."
-    written_by: [crav1-build-walk]
+    meaning: "A finished step on this work branch. One record per step. Since 1.221.0 `/crav1-merge-pr` writes the `merge-pr` step for a walk branch it merged."
+    written_by: [crav1-build-walk, crav1-merge-pr]
     read_by: [crav1-build-walk]
     since: 1.142.0
 
@@ -1946,7 +2007,7 @@ marks:
       - "- Branch run: feat/orders-cicd: stopped before merge (2026-11-14T11:00:00+01:00). Log: build-progress/feat--orders-cicd.md"
       - "- Branch run: feat/orders-cicd: merged (2026-11-14T12:00:00+01:00). Log: build-progress/feat--orders-cicd.md"
     meaning: "One status line per whole-branch run, so walk-progress.md stays the one file every skill reads. The detailed log is the linked build-progress file. A conflict that is only these lines keeps each branch's newest line."
-    written_by: [crav1-build-walk]
+    written_by: [crav1-build-walk, crav1-merge-pr]
     read_by: [crav1-build-walk, crav1-tasks-ready-to-build, crav1-tighten-and-plan-ready-to-build]
     mention: 'Branch run'
     since: 1.155.0
@@ -2008,3 +2069,65 @@ marks:
     read_by: [crav1-build-walk]
     since: 1.142.0
 
+
+  - id: work-item-answer
+    name: "Work item answer"
+    group: walk
+    files: ["docs/specs/<slug>/build-progress/<branch>.md (header)"]
+    format: "Work item answer: <id or none>"
+    pattern: '^Work item answer: (?:AB#\d+|#\d+|\d+|none)$'
+    examples:
+      - "Work item answer: 52"
+      - "Work item answer: none"
+    meaning: "The user's answer to this run's one work-item question, asked only when the Task to Feature to Spec chain is ambiguous. Later commits in the run read it and do not ask again."
+    written_by: [crav1-finalize-commit]
+    read_by: [crav1-finalize-commit, crav1-build-walk]
+    mention: 'Work item answer:'
+    since: 1.218.0
+
+  - id: plan-checks
+    name: "Checks"
+    group: plan
+    files: ["docs/specs/<slug>/plan.md (under ## Checks)"]
+    format: "Checks: <test command>; in: <folder>; setup: <notes>"
+    pattern: '^Checks: (?:none|[^;]+(?:; in: [^;]+)?(?:; setup: .+)?)$'
+    examples:
+      - "Checks: npm test; in: services/orders; setup: docker compose up -d db"
+      - "Checks: dotnet test"
+      - "Checks: none"
+    meaning: "The command that proves the slice still works, where it runs, and what must run first. The build walk runs it after it merges the base into the branch, before the push; verify runs it first."
+    written_by: [crav1-plan-from-spec]
+    read_by: [crav1-build-walk, crav1-verify-build-against-spec]
+    mention: 'Checks:'
+    since: 1.218.0
+
+  - id: manual-step
+    name: "Manual step"
+    group: plan
+    files: ["docs/specs/<slug>/tasks.md (indented under a manual, secret, host setup or live task)"]
+    format: "- Step <kind>: <what>"
+    pattern: '^\s*- Step (?:setup|pre-check|action|wait|verify|resume): .+$'
+    examples:
+      - "  - Step setup: Sign in to the contoso subscription."
+      - "  - Step verify: Check that the orders key is in the vault."
+    meaning: "One guided step of a manual task, in the order setup, pre-check, action, wait, verify, resume. Indented Why:, Where:, Run:, Check:, Expected:, Otherwise:, Mistake: and Docs: lines under it carry the explanation, the exact command and its read-only check. Since 1.222.0 every step but resume has an Expected: line with the exact result that passes (for a query, which rows and values), and a step with a check has an Otherwise: line saying what a different result means and what to do instead; Expect: (1.221.0) is read the same as Expected:. Optional Open: (how to open a tool the kit does not know) and Dir: (the folder a command runs in) feed the step's how-to. The kit writes the block when it creates the task; the build walk shows it one step at a time."
+    written_by: [crav1-plan-from-spec, crav1-build-walk]
+    read_by: [crav1-build-walk]
+    mention: 'step block'
+    since: 1.221.0
+
+  - id: manual-progress
+    name: "Manual task state"
+    group: walk
+    files: ["docs/specs/<slug>/build-progress/<branch>.md (under ## Manual)"]
+    format: "- Parked: <T#>, waiting on you: <why> (<YYYY-MM-DD>)"
+    pattern: '^- (?:Parked: T\d+, waiting on you: .+|Done waiting on check: T\d+: .+|Manual done: T\d+, checks passed) \(\d{4}-\d{2}-\d{2}\)$'
+    examples:
+      - "- Parked: T7, waiting on you: the vault needs partner A's access first (2026-12-03)"
+      - "- Done waiting on check: T7: the app reads the key after the next deploy (2026-12-03)"
+      - "- Manual done: T7, checks passed (2026-12-03)"
+    meaning: "Where a manual task stands in a build walk: parked as waiting on you, done and waiting on a check that can only pass later, or done with its checks passed. A parked or waiting task is never the walk's stop; the walk goes on with the tasks that can start."
+    written_by: [crav1-build-walk]
+    read_by: [crav1-build-walk]
+    mention: '- Parked:'
+    since: 1.221.0

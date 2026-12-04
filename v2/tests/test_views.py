@@ -95,20 +95,20 @@ class Render(unittest.TestCase):
     def test_anchors_index_order_and_superseded(self):
         files = view_files(fold_events(_events()))
         note = files["sot/2026-11-25-outbound-channel/note.md"]
-        self.assertIn('<a id="p-001"></a>**p-001** · chat · person A, 09:12 · "Agreed long term, likely before go-live, not in this slice."', note)
+        self.assertIn('<a id="p-001"></a>"Agreed long term, likely before go-live, not in this slice." (p-001) · chat · person A, 09:12', note)
         self.assertIn("Date: 2026-11-25 · Added: 2026-11-25 by person A", note)
-        self.assertIn('<a id="p-017"></a>**p-017** · session · person A · "Not in this slice."', note)
+        self.assertIn('<a id="p-017"></a>"Not in this slice." (p-017) · session · person A', note)
         self.assertIn("## Know about this", note)
         self.assertIn("### Which options are realistic before go-live?", note)
         self.assertLess(
             files["sot/index.md"].index("2026-11-26-gateway"),
             files["sot/index.md"].index("2026-11-25-outbound-channel"),
         )
-        self.assertIn('**F-0031** → [sot/2026-11-25-outbound-channel/note.md#p-001]', files["sot/facts.md"])
+        self.assertIn('**café — partner B says yes (F-0031)** → [sot/2026-11-25-outbound-channel/note.md#p-001]', files["sot/facts.md"])
         self.assertIn("café — partner B says yes", files["sot/facts.md"])
-        self.assertIn("Superseded by D-0005", files["sot/decisions.md"])
+        self.assertRegex(files["sot/decisions.md"], r"Superseded by \S.* \(D-0005\)")
         self.assertIn("## Closed", files["sot/assumptions.md"])
-        self.assertIn("closed by D-0005", files["sot/assumptions.md"])
+        self.assertRegex(files["sot/assumptions.md"], r"closed by \S.* \(D-0005\)")
         self.assertNotIn("\r\n", note)
 
     def test_thin_note_anchor(self):
@@ -128,7 +128,7 @@ class Render(unittest.TestCase):
             }],
         })
         self.assertIn(
-            '<a id="p-017"></a>**p-017** · `docs/sources/2026-11-25-outbound-channel/README.md` L40-L42 · "The feed stays on the current channel."',
+            '<a id="p-017"></a>"The feed stays on the current channel." (p-017) · `docs/sources/2026-11-25-outbound-channel/README.md` L40-L42',
             text,
         )
 

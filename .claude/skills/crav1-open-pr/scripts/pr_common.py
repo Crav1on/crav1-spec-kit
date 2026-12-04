@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Shared pull-request steps for open-pr, merge-pr, pr-status and review-pr (1.158.0).
 
-Read-only. It never pushes, posts, merges, completes, votes, logs in, or
+Read-only, except `match-line --yes`, which writes one Match line in a
+spec. It never pushes, posts, merges, completes, votes, logs in, or
 prints a token. It never writes claims.md. The rules it follows are
 crav1-docs/reference/pr-common.md.
 
@@ -39,6 +40,22 @@ Subcommands, each printing one JSON object:
           that names `PR <n>` without a URL takes its host from a
           `Code repo:` line or the only docs/system/repos.md row; with no
           host it is `ask`, never the remote.
+  branch-check --source <head> [--pr <n>] [--host github|azure]
+          [--protect <branch>]... [--keep] [--remote <name>] [--repo <dir>]
+          [--from-json <file>]
+          Delete or keep the source branch after a merge (1.217.0). It reads
+          the open pull requests whose base is that branch. Any one: keep
+          it (stacked base). A base branch (main, master, develop,
+          release/*, a --protect branch), keep-branch, or a list that could
+          not be read: keep it. Otherwise delete it. `flag` is the merge
+          flag (`--delete-branch` on GitHub, `--delete-source-branch true`
+          or `false` on Azure DevOps); `show` and `ending` are the plain
+          lines. It deletes nothing itself.
+  match-line --spec <spec.md> --head <branch> [--repo <name>] [--pr <n>]
+          [--protect <branch>]... [--merged] [--yes]
+          The head's Match `Branch:` line (1.219.0), for any work branch,
+          `fix/...` included. A base branch is never added. Without --yes
+          it only plans; it is the one subcommand that writes a file.
 
 The interpreter is crav1-docs/reference/running-scripts.md. The canonical
 copy lives in skill crav1-open-pr; the other three skills ship a thin copy
@@ -94,7 +111,31 @@ PASS = {"SUCCESS", "NEUTRAL", "SKIPPED", "PASS", "APPROVED", "SUCCEEDED"}
 FAIL = {"FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE", "FAIL", "REJECTED", "BROKEN"}
 
 
+_GET: str | None = None  # --get <field> on every subcommand (1.220.0, F4)
+
+
+def _sync_helpers():
+    """The shared --get helpers in crav1-build-walk `repo_sync.py`, or None."""
+    import importlib.util
+    path = Path(__file__).resolve().parents[2] / "crav1-build-walk" / "scripts" / "repo_sync.py"
+    if not path.is_file():
+        return None
+    spec = importlib.util.spec_from_file_location("repo_sync_get_pr", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def emit(payload: dict, status: int = 0) -> int:
+    if _GET:
+        helpers = _sync_helpers()
+        if helpers is not None:
+            return helpers.emit_field(payload, _GET, status)
+        value = payload
+        for part in _GET.split("."):
+            value = value.get(part) if isinstance(value, dict) else None
+        print(value if isinstance(value, str) else json.dumps(value, indent=2, ensure_ascii=False))
+        return status
     print(json.dumps(payload, indent=2, ensure_ascii=False))
     return status
 
@@ -150,12 +191,32 @@ def parse_ref(ref: str, remote_url: str | None = None) -> dict:
     return out
 
 
+def decode_output(raw: bytes | None) -> str:
+    """CLI or file bytes as text, safely (1.219.0).
+
+    UTF-8 first (a BOM is dropped). Azure DevOps text on Windows can come as
+    cp1252, where an ellipsis is byte 0x85 and strict UTF-8 crashed. That is
+    decoded as cp1252, and any byte left undecodable becomes U+FFFD.
+    """
+    if isinstance(raw, str):
+        return raw
+    data = raw or b""
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        pass
+    try:
+        return data.decode("cp1252")
+    except UnicodeDecodeError:
+        return data.decode("cp1252", errors="replace")
+
+
 def _run(cmd: list[str], cwd: str | None = None) -> tuple[int, str, str]:
     exe = shutil.which(cmd[0]) or shutil.which(cmd[0] + ".cmd")
     if not exe:
         return 127, "", f"{cmd[0]} not found"
-    proc = subprocess.run([exe] + cmd[1:], cwd=cwd, capture_output=True, text=True, encoding="utf-8")
-    return proc.returncode, proc.stdout, proc.stderr
+    proc = subprocess.run([exe] + cmd[1:], cwd=cwd, capture_output=True)
+    return proc.returncode, decode_output(proc.stdout), decode_output(proc.stderr)
 
 
 def _remote_url(repo: str | None) -> str:
@@ -188,7 +249,7 @@ def summarize_find(items: list[dict], branch: str, base: str | None) -> dict:
 
 def cmd_find(args) -> int:
     if args.from_json:
-        items = json.loads(Path(args.from_json).read_text(encoding="utf-8"))
+        items = json.loads(decode_output(Path(args.from_json).read_bytes()))
         items = items.get("value", items) if isinstance(items, dict) else items
         return emit(summarize_find(items, args.branch, args.base))
     host = host_of(_remote_url(args.repo))["host"]
@@ -207,6 +268,211 @@ def cmd_find(args) -> int:
     if code != 0:
         return emit({"status": "cli-failed", "host": host, "line": (err or out).strip()[:300]}, 1)
     return emit(summarize_find(json.loads(out or "[]"), args.branch, args.base))
+
+
+# 1.217.0: the source branch after a merge. Deleted, except a branch another
+# open pull request uses as its base, a base branch, or one the user keeps.
+BASE_BRANCHES = ("main", "master", "develop")
+DELETE_FLAG = {"github": "--delete-branch", "azure": "--delete-source-branch true"}
+KEEP_FLAG = {"github": "", "azure": "--delete-source-branch false"}
+
+
+def is_base_branch(branch: str, protect: list[str] | None = None) -> bool:
+    name = (branch or "").removeprefix("refs/heads/")
+    return name in BASE_BRANCHES or name.startswith("release/") or name in set(protect or [])
+
+
+# ---------- the head's Match `Branch:` line (1.219.0) ----------
+
+MATCH_BRANCH = re.compile(r"^(?P<lead>- )?Branch: (?P<body>.+?)\s*$")
+PR_MARK = re.compile(r"\s*\(PR \d+(?:, [^)]*)?\)")
+
+
+def _entry_key(body: str) -> tuple[str, str]:
+    """(repo, branch) of one Branch entry; the repo is empty when the entry has none."""
+    words = body.split(" (", 1)[0].split()
+    if len(words) >= 2:
+        return words[0], words[1]
+    return "", words[0] if words else ""
+
+
+def match_branch_update(text: str, head: str, repo: str | None = None, pr: int | None = None,
+                        protect: list[str] | None = None, merged: bool = False) -> tuple[str, str]:
+    """Add or mark the head's Match `Branch:` line in a spec (1.219.0).
+
+    Any work branch counts, `fix/...` included, not only `feat/` and `spec/`.
+    A base branch is never added (`base`). The head's own line gets ` (PR <n>)`
+    (an older PR mark is replaced), or ` (PR <n>, merged)` with `merged`
+    (1.222.0: git or the host shows the merge). A new line goes in sorted place (repo, then
+    branch), as the first line under `## Match` when there is no Branch line,
+    and `## Match` is added at the end when it is missing. Returns the new
+    text and `added`, `pr-set`, `already` or `base`.
+    """
+    head = (head or "").removeprefix("refs/heads/")
+    if not head or is_base_branch(head, protect):
+        return text, "base"
+    nl = "\r\n" if "\r\n" in text else "\n"
+    lines = text.splitlines()
+    start = next((i for i, line in enumerate(lines) if line.strip().lower() == "## match"), None)
+    mark = f" (PR {pr}, merged)" if pr and merged else (f" (PR {pr})" if pr else "")
+    entry = f"- Branch: {repo + ' ' if repo else ''}{head}{mark}"
+    if start is None:
+        body = text.rstrip("\r\n")
+        return f"{body}{nl}{nl}## Match{nl}{nl}{entry}{nl}", "added"
+    end = next((j for j in range(start + 1, len(lines)) if lines[j].startswith("## ")), len(lines))
+    branch_rows = []
+    for j in range(start + 1, end):
+        m = MATCH_BRANCH.match(lines[j])
+        if m:
+            branch_rows.append((j, m))
+    for j, m in branch_rows:
+        key_repo, key_branch = _entry_key(m.group("body"))
+        if key_branch == head and (not repo or not key_repo or key_repo == repo):
+            if not pr:
+                return text, "already"
+            body = re.sub(r"^\s*merged\b", "", PR_MARK.sub("", m.group("body")).rstrip()).rstrip() + mark
+            new = f"{m.group('lead') or ''}Branch: {body}"
+            if new == lines[j]:
+                return text, "already"
+            lines[j] = new
+            return nl.join(lines) + (nl if text.endswith(("\n", "\r\n")) else ""), "pr-set"
+    want = ((repo or "").lower(), head.lower())
+    if branch_rows:
+        at = branch_rows[-1][0] + 1
+        for j, m in branch_rows:
+            key = tuple(part.lower() for part in _entry_key(m.group("body")))
+            if key > want:
+                at = j
+                break
+    else:
+        at = start + 1
+        while at < end and not lines[at].strip():
+            at += 1
+        if at == start + 1:
+            lines.insert(at, "")
+            at += 1
+    lines.insert(at, entry)
+    return nl.join(lines) + (nl if text.endswith(("\n", "\r\n")) or not text else ""), "added"
+
+
+def cmd_match_line(args) -> int:
+    spec = Path(args.spec)
+    if not spec.is_file():
+        return emit({"ok": False, "error": "spec", "detail": f"no spec file {args.spec}"}, 2)
+    before = spec.read_bytes().decode("utf-8")
+    merged = bool(getattr(args, "merged", False))
+    after, status = match_branch_update(before, args.head, args.repo, args.pr, args.protect, merged=merged)
+    out = {"ok": True, "status": status, "head": args.head, "written": False}
+    if status == "base":
+        out["line"] = f"{args.head} is a base branch; no Match line is written for it."
+        return emit(out)
+    if status == "already":
+        out["line"] = f"Match: {args.head} is already listed."
+        return emit(out)
+    if not args.yes:
+        out["line"] = "Planned only. Run again with --yes to write the Match line."
+        return emit(out)
+    spec.write_bytes(after.encode("utf-8"))
+    out["written"] = True
+    said = f"PR {args.pr}, merged" if merged and args.pr else f"PR {args.pr}"
+    out["line"] = (f"Match: added {args.head}{f' ({said})' if args.pr else ''}." if status == "added"
+                   else f"Match: {args.head} now names {said}.")
+    return emit(out)
+
+
+def stacked_on(items: list[dict], source: str, merging: int | None = None) -> list[dict]:
+    """Open pull requests whose base (target) branch is the source branch."""
+    rows = []
+    for it in items:
+        status = (it.get("state") or it.get("status") or "open").lower()
+        if status not in ("open", "active"):
+            continue
+        target = it.get("baseRefName") or (it.get("targetRefName") or "").removeprefix("refs/heads/")
+        number = it.get("number") or it.get("pullRequestId")
+        if target != source or (merging is not None and number == merging):
+            continue
+        head = it.get("headRefName") or (it.get("sourceRefName") or "").removeprefix("refs/heads/")
+        rows.append({"number": number, "url": it.get("url") or "", "head": head})
+    return rows
+
+
+def plan_source_branch(source: str, host: str, items: list[dict] | None, merging: int | None = None,
+                       protect: list[str] | None = None, keep: bool = False, why: str = "",
+                       remote: str = "origin") -> dict:
+    """Delete or keep the source branch after the merge, with the plain lines to say.
+
+    `items` is the list of open pull requests read from the host; None means
+    it could not be read, and then the branch is kept.
+    """
+    source = (source or "").removeprefix("refs/heads/")
+    stacked: list[dict] = []
+    if keep:
+        reason = "asked"
+        because = "you asked to keep it"
+    elif is_base_branch(source, protect):
+        reason = "base-branch"
+        because = "it is a base branch, not a work branch"
+    elif items is None:
+        reason = "not-checked"
+        because = ("the open pull requests could not be read, so it is not known whether one uses it as its base"
+                   + (f" ({why})" if why else ""))
+    else:
+        stacked = stacked_on(items, source, merging)
+        if stacked:
+            reason = "stacked-base"
+            names = [f"PR {s['number']}" + (f" ({s['head']})" if s["head"] else "") for s in stacked]
+            if len(names) == 1:
+                because = f"{names[0]} is still open and uses it as its base"
+            else:
+                listed = ", ".join(names[:-1]) + " and " + names[-1]
+                because = f"{listed} are still open and use it as their base"
+        else:
+            reason = "none"
+            because = ""
+    action = "keep" if reason != "none" else "delete"
+    flags = DELETE_FLAG if action == "delete" else KEEP_FLAG
+    out = {"status": "ok", "host": host, "source": source, "action": action, "reason": reason,
+           "stacked": stacked, "flag": flags.get(host, "")}
+    if action == "delete":
+        out["show"] = f"Branch: delete {source} after the merge."
+        out["ending"] = f"Branch: deleted {source} after the merge."
+        out["ending_if_still_there"] = (f"Branch: {source} is still on {remote}; the host did not delete it. "
+                                        f"Delete it by hand: git push {remote} --delete {source}")
+    else:
+        out["show"] = f"Branch: keep {source}, because {because}."
+        out["ending"] = f"Branch: kept {source}, because {because}."
+        if reason == "stacked-base":
+            which = ("that pull request merges or moves" if len(stacked) == 1
+                     else "those pull requests merge or move")
+            out["ending"] += f" Delete it after {which} to another base."
+    return out
+
+
+def cmd_source_branch(args) -> int:
+    host = args.host
+    if not host:
+        host = host_of(_remote_url(args.repo))["host"]
+    if host not in ("github", "azure") and not args.from_json:
+        out = plan_source_branch(args.source, host, None, args.pr, args.protect, args.keep,
+                                 "the remote is neither GitHub nor Azure DevOps", args.remote)
+        return emit(out)
+    items, why = None, ""
+    if args.from_json:
+        raw = json.loads(decode_output(Path(args.from_json).read_bytes()))
+        items = raw.get("value", raw) if isinstance(raw, dict) else raw
+    elif not args.keep and not is_base_branch(args.source, args.protect):
+        if host == "github":
+            cmd = ["gh", "pr", "list", "--base", args.source, "--state", "open",
+                   "--json", "number,url,headRefName,baseRefName"]
+        else:
+            cmd = ["az", "repos", "pr", "list", "--target-branch", f"refs/heads/{args.source}",
+                   "--status", "active", "--output", "json"]
+        code, out, err = _run(cmd, cwd=args.repo)
+        if code == 0:
+            items = json.loads(out or "[]")
+        else:
+            why = _first_line(err or out) or f"{cmd[0]} failed"
+    return emit(plan_source_branch(args.source, host, items, args.pr, args.protect, args.keep, why, args.remote))
 
 
 def _state_of(raw: str | None) -> str:
@@ -283,7 +549,7 @@ def azure_org(ref: dict, repo: str | None = None) -> str | None:
 
 def cmd_checks(args) -> int:
     if args.from_json:
-        return emit(summarize_checks(json.loads(Path(args.from_json).read_text(encoding="utf-8"))))
+        return emit(summarize_checks(json.loads(decode_output(Path(args.from_json).read_bytes()))))
     ref = parse_ref(args.ref, _remote_url(args.repo))
     if ref.get("status") not in ("ok",):
         return emit(ref, 1)
@@ -340,9 +606,26 @@ SHORTENED = "Task lines were shortened to fit."
 _TASK_LINE = re.compile(r"^\s*[-*]\s+T\d+\b")
 
 
+def _in_risks(lines: list[str]) -> set[int]:
+    """Indexes of the lines under a Risks heading (`### Risks / before merge`). They are never task lines (1.219.0)."""
+    inside = False
+    out: set[int] = set()
+    for i, line in enumerate(lines):
+        if line.startswith("#"):
+            inside = "risk" in line.lstrip("#").strip().lower()
+            continue
+        if inside:
+            out.add(i)
+    return out
+
+
 def _task_lines(lines: list[str]) -> list[int]:
-    """Indexes of the task lines: `- T#` bullets, else the bullets under `### Tasks`."""
-    found = [i for i, line in enumerate(lines) if _TASK_LINE.match(line)]
+    """Indexes of the task lines: `- T#` bullets, else the bullets under `### Tasks`.
+
+    A `- T5 ...` bullet under the Risks part is a risk, not a task line; it is never shortened.
+    """
+    risks = _in_risks(lines)
+    found = [i for i, line in enumerate(lines) if _TASK_LINE.match(line) and i not in risks]
     if found:
         return found
     inside = False
@@ -454,12 +737,27 @@ def plan_risks(plan_text: str) -> list[str]:
     return lines
 
 
-def risk_lines(root: Path, branch: str, notes: list[str] | None = None) -> list[str]:
-    """Risks and before-merge notes for one branch's pull request (1.212.0).
+def split_risks(root: Path, branch: str) -> tuple[list[str], list[str]]:
+    """plan.md `## Risks` bullets: (the ones that name a task on this branch, the rest)."""
+    root = Path(root)
+    ids, _rests = _branch_tasks(root, branch)
+    plan = root / "plan.md"
+    mine: list[str] = []
+    other: list[str] = []
+    for risk in plan_risks(plan.read_text(encoding="utf-8") if plan.is_file() else ""):
+        named = {int(n) for n in _T_ID.findall(risk)}
+        (mine if ids and named & ids else other).append(" ".join(risk.split()))
+    return mine, other
 
-    plan.md's `## Risks` bullets that name no task, or name a task on this
-    branch; a release gate `(after-release: <branch>)` on a task on this
-    branch; then the walk's own before-merge notes (`notes`). Read-only.
+
+def risk_lines(root: Path, branch: str, notes: list[str] | None = None) -> list[str]:
+    """Risks and before-merge notes for one branch's pull request body (1.212.0).
+
+    1.219.0: only plan.md `## Risks` bullets that name a task on this branch,
+    a release gate `(after-release: <branch>)` on a task on this branch, and
+    the walk's own before-merge notes (`notes`). The other risks (slice-wide,
+    or other branches' tasks) are not in the body at all, not even as a
+    count: `other_risks` gives them for the chat. Read-only.
     """
     root = Path(root)
     ids, rests = _branch_tasks(root, branch)
@@ -472,11 +770,9 @@ def risk_lines(root: Path, branch: str, notes: list[str] | None = None) -> list[
             seen.add(text.casefold())
             out.append(text)
 
-    plan = root / "plan.md"
-    for risk in plan_risks(plan.read_text(encoding="utf-8") if plan.is_file() else ""):
-        named = {int(n) for n in _T_ID.findall(risk)}
-        if not named or not ids or named & ids:
-            add(risk)
+    mine, _other = split_risks(root, branch)
+    for risk in mine:
+        add(risk)
     for number in sorted(ids):
         gate = _AFTER_RELEASE.search(rests.get(number, ""))
         if gate:
@@ -484,6 +780,11 @@ def risk_lines(root: Path, branch: str, notes: list[str] | None = None) -> list[
     for note in notes or []:
         add(note)
     return out
+
+
+def other_risks(root: Path, branch: str) -> list[str]:
+    """The plan risks that are not this pull request's: shown in the chat, never in the body (1.219.0)."""
+    return split_risks(root, branch)[1]
 
 
 def risks_section(lines: list[str]) -> str | None:
@@ -497,7 +798,14 @@ def cmd_risks(args) -> int:
     if not root.is_dir():
         return emit({"ok": False, "error": "root", "detail": f"no spec folder {root}"}, 2)
     lines = risk_lines(root, args.branch, args.note)
-    return emit({"ok": True, "branch": args.branch, "lines": lines, "section": risks_section(lines)})
+    chat = other_risks(root, args.branch)
+    chat_line = None
+    if chat:
+        noun = "risk" if len(chat) == 1 else "risks"
+        chat_line = (f"Not in the pull request body: {len(chat)} other {noun} in plan.md "
+                     f"{'covers' if len(chat) == 1 else 'cover'} the rest of the slice: " + " ".join(chat))
+    return emit({"ok": True, "branch": args.branch, "lines": lines, "section": risks_section(lines),
+                 "chat": chat, "chat_line": chat_line})
 
 
 def limit_of(out: dict) -> int:
@@ -579,7 +887,35 @@ def record_files(root: Path) -> list[tuple[str, Path]]:
     return out
 
 
-BARE_PR = re.compile(r"\b(?:PR|pull request)\s*#?(\d+)\b", re.I)
+_TASK_STATE = None
+
+
+def task_state_mod():
+    """skill crav1-tasks-ready-to-build scripts/task_state.py: pr_of and named_prs (1.222.0)."""
+    global _TASK_STATE
+    if _TASK_STATE is None:
+        import importlib.util
+        path = Path(__file__).resolve().parents[2] / "crav1-tasks-ready-to-build" / "scripts" / "task_state.py"
+        spec = importlib.util.spec_from_file_location("task_state_pc", path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        _TASK_STATE = mod
+    return _TASK_STATE
+
+
+def record_names_pr(kind: str, text: str, number: int) -> bool:
+    """A record names PR <number> (1.222.0).
+
+    A walk record (build-progress) only through its own PR field
+    (task_state.pr_of), never a task title. A merge list or a note line by
+    line (task_state.named_prs).
+    """
+    ts = task_state_mod()
+    if kind == "build-progress":
+        return ts.pr_of(text) == int(number)
+    return any(int(number) in ts.named_prs(line) for line in (text or "").splitlines())
+
+
 REPO_FIELD = re.compile(r"^(?:Code repo|Repo):\s*`?([^`\s]+)`?\s*$", re.M | re.I)
 
 
@@ -643,7 +979,7 @@ def record_candidates(roots: list[Path], number: int, unhosted: list | None = No
                     built = _pr_url_for(repos[m.group("repo").lower()], number)
                     if built:
                         urls.append(parse_ref(built))
-            elif not urls and any(int(n) == number for n in BARE_PR.findall(text)):
+            elif not urls and record_names_pr(kind, text, number):
                 built = _pr_url_for(_record_repo_url(text, repos), number)
                 if built:
                     urls.append(parse_ref(built))
@@ -796,10 +1132,69 @@ def resolve_ref(ref: str, remote_url: str | None = None, roots: list[Path] | Non
             "line": f"No kit record names PR {number} and this checkout has no single GitHub or Azure DevOps remote. Ask for the pull request URL."}
 
 
-# 1.179.0: how long a host CLI may take. The first `az` call on Windows loads
-# Python, the azure-devops extension and a token, so it gets 20 s; `gh` 8 s.
+# 1.179.0: how long a host CLI may take; `gh` 8 s. 1.222.0: `az` 10 s (it was
+# 20), so the ready check and `next` never wait minutes on a host.
 # CRAV1_HOST_TIMEOUT overrides both.
-HOST_TIMEOUT = {"github": 8, "azure": 20}
+HOST_TIMEOUT = {"github": 8, "azure": 10}
+
+# 1.222.0: after one host call gets no answer, the rest of this run (this
+# process) uses the recorded state instead of waiting again. Kept in
+# sys.modules so every copy of this module that a script loads shares it.
+HOST_FALLBACK_LINE = "Host not reached, used the recorded state."
+
+
+def _reach():
+    import types
+    state = sys.modules.get("crav1_host_reach")
+    if state is None:
+        state = types.ModuleType("crav1_host_reach")
+        state.down = False
+        state.scoped = False
+        sys.modules["crav1_host_reach"] = state
+    return state
+
+
+def host_run_begin() -> None:
+    """The ready check or `next` starts a run: ask the host again, once (1.222.0)."""
+    state = _reach()
+    state.down = False
+    state.scoped = True
+
+
+def host_run_end() -> None:
+    _reach().scoped = False
+
+
+def host_fallback_line() -> str:
+    """`Host not reached, used the recorded state.` when a host call got no answer this run, else "" (1.222.0)."""
+    return HOST_FALLBACK_LINE if getattr(_reach(), "down", False) else ""
+
+
+def _bounded_run(cmd: list[str], limit: int, **kwargs):
+    """subprocess.run with a hard stop at `limit` plus one second (1.222.0).
+
+    subprocess.run kills only the CLI it started. On Windows `az.cmd` starts
+    Python, which keeps the output pipe open, so run() can wait long past
+    its timeout. The call runs in a worker thread and is given up on after
+    `limit + 1` seconds; that raises TimeoutExpired like run() does.
+    """
+    import threading
+    box: dict = {}
+
+    def work():
+        try:
+            box["proc"] = subprocess.run(cmd, timeout=limit, **kwargs)
+        except BaseException as exc:  # noqa: BLE001 - handed to the caller
+            box["exc"] = exc
+
+    worker = threading.Thread(target=work, daemon=True)
+    worker.start()
+    worker.join(limit + 1)
+    if worker.is_alive():
+        raise subprocess.TimeoutExpired(cmd, limit)
+    if "exc" in box:
+        raise box["exc"]
+    return box["proc"]
 
 # 1.179.0: why a host lookup gave no answer. Each code is one reason the
 # ready check can name, with its fix, instead of a silent "no answer".
@@ -815,7 +1210,7 @@ _NOT_FOUND = re.compile(r"TF401180|does not exist|could not resolve to a pullreq
 
 
 def host_timeout(host: str | None) -> int:
-    """Seconds a host lookup may take: CRAV1_HOST_TIMEOUT, else 20 for az, 8 for gh (1.179.0)."""
+    """Seconds a host lookup may take: CRAV1_HOST_TIMEOUT, else 10 for az (1.222.0), 8 for gh (1.179.0)."""
     raw = os.environ.get("CRAV1_HOST_TIMEOUT", "").strip()
     if raw.isdigit() and int(raw) > 0:
         return int(raw)
@@ -879,11 +1274,14 @@ def _host_call(host: str, args: list[str], repo: str | None, timeout: int | None
     if not exe:
         return None, "cli-missing", f"{TOOL.get(host, host)} not found"
     limit = timeout or host_timeout(host)
+    if getattr(_reach(), "scoped", False) and getattr(_reach(), "down", False):
+        # 1.222.0: one wait per run; the recorded state decides the rest.
+        return None, "timeout", "host not reached earlier in this run"
     try:
-        proc = subprocess.run([exe, *args], cwd=repo, capture_output=True, stdin=subprocess.DEVNULL,
-                              encoding="utf-8", errors="replace", timeout=limit, check=False,
-                              env=_host_env(host))
+        proc = _bounded_run([exe, *args], limit, cwd=repo, capture_output=True, stdin=subprocess.DEVNULL,
+                            encoding="utf-8", errors="replace", check=False, env=_host_env(host))
     except subprocess.TimeoutExpired:
+        _reach().down = True
         return None, "timeout", f"no answer within {limit} s"
     except (OSError, subprocess.SubprocessError) as exc:
         return None, "cli-not-runnable", _first_line(str(exc)) or type(exc).__name__
@@ -1132,6 +1530,33 @@ def mark_in_spec(line: str, slug: str, date: str) -> str:
     return point_line(p)
 
 
+def mark_follow_up(line: str, changes_code: bool = False) -> str:
+    """A Point accepted for later (1.220.0): status `follow-up`; when its fix changes code it is
+    also tagged `to spec`, so `/crav1-add-to-spec pr<n> candidates` takes it into the spec and plan."""
+    p = parse_point(line)
+    if not p:
+        raise ValueError("not a Point line")
+    p["status"] = "follow-up"
+    if changes_code and "to spec" not in p["tags"]:
+        p["tags"] = p["tags"] + ["to spec"]
+    return point_line(p)
+
+
+def pending_follow_ups(text: str, slug: str | None = None) -> list[dict]:
+    """Follow-up Points not yet `in spec` (for `slug` when given), in record order (1.220.0)."""
+    out = []
+    for p in record_candidates_of(text):
+        if p["status"].strip() != "follow-up":
+            continue
+        ins = [IN_SPEC_RE.match(t) for t in p["tags"] if t.startswith("in spec ")]
+        ins = [m for m in ins if m and not m.group("q") and (slug is None or m.group("slug") == slug)]
+        if ins:
+            continue
+        out.append({"number": p["number"], "anchor": p["anchor"].strip(), "text": p["text"].strip(),
+                    "to_spec": "to spec" in p["tags"]})
+    return out
+
+
 def _pick(spec: str | None) -> set[int] | None:
     return {int(x) for x in spec.split(",") if x.strip()} if spec else None
 
@@ -1147,6 +1572,10 @@ def cmd_candidates(args) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    global _GET
+    helpers = _sync_helpers()
+    if helpers is not None:
+        argv, _GET = helpers.pop_get(argv)
     parser = argparse.ArgumentParser(prog="pr_common.py", description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("parse")
@@ -1188,9 +1617,28 @@ def main(argv: list[str] | None = None) -> int:
                    help="this checkout's host already showed a pull request with that number")
     r.add_argument("--no-host-check", action="store_true",
                    help="do not check the code repos' hosts when this checkout holds no code (1.197.0)")
+    bc = sub.add_parser("branch-check", help="delete or keep the source branch after the merge (1.217.0)")
+    bc.add_argument("--source", required=True, help="the pull request's source (head) branch")
+    bc.add_argument("--pr", type=int, help="the pull request being merged")
+    bc.add_argument("--host", choices=["github", "azure"], help="default: from this checkout's remote")
+    bc.add_argument("--protect", action="append", default=[],
+                    help="a base branch to keep, such as the repo's Merges into branch; repeatable")
+    bc.add_argument("--keep", action="store_true", help="the user said keep-branch")
+    bc.add_argument("--remote", default="origin")
+    bc.add_argument("--repo")
+    bc.add_argument("--from-json", help="the open pull requests, as gh or az printed them")
     cd = sub.add_parser("candidates", help="spec and decision candidates in a PR note's record (1.193.0)")
     cd.add_argument("--note", required=True)
     cd.add_argument("--pick", help="numbers in record order, e.g. 1,3")
+    ml = sub.add_parser("match-line", help="add the head's Match Branch line, any work branch (1.219.0)")
+    ml.add_argument("--spec", required=True, help="the slice's spec.md")
+    ml.add_argument("--head", required=True, help="the pull request's head branch")
+    ml.add_argument("--repo", help="the repo name, when the list uses repo prefixes")
+    ml.add_argument("--pr", type=int, help="the pull request number")
+    ml.add_argument("--protect", action="append", default=[], help="a base branch, such as Merges into; repeatable")
+    ml.add_argument("--merged", action="store_true",
+                    help="mark the line `(PR n, merged)`: git or the host shows the merge (1.222.0)")
+    ml.add_argument("--yes", action="store_true", help="write; without it the script only plans")
     args = parser.parse_args(argv)
     if args.cmd == "parse":
         out = parse_ref(args.ref, args.remote_url)
@@ -1198,7 +1646,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "host":
         return emit(host_of(args.remote_url))
     return {"find": cmd_find, "checks": cmd_checks, "claim": cmd_claim, "behind": cmd_behind, "fit": cmd_fit, "resolve": cmd_resolve,
-            "candidates": cmd_candidates, "risks": cmd_risks}[args.cmd](args)
+            "candidates": cmd_candidates, "risks": cmd_risks, "branch-check": cmd_source_branch,
+            "match-line": cmd_match_line}[args.cmd](args)
 
 
 if __name__ == "__main__":

@@ -377,7 +377,7 @@ class WriteBack(Repo):
         self.assertTrue(result["wrote"])
         tasks = self.tasks_path().read_text(encoding="utf-8")
         self.assertTrue(one_x_lines_unchanged(before, tasks))
-        self.assertIn("Waits on: D-", tasks)
+        self.assertRegex(tasks, r"Waits on: \S.* \(D-\d{4}\)")
         self.assertEqual(tasks.count("- [ ]"), before.count("- [ ]"))
         spec = self.spec_path().read_text(encoding="utf-8")
         self.assertIn("- Blocks: T1 <!-- crav1-2:item", spec)
