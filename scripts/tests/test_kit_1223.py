@@ -347,6 +347,32 @@ class HeldListsOnlyBranchesWithNothingToRun(unittest.TestCase):
         self.assertEqual(wp.held_only(held, []), held)
 
 
+class WaitingLinesAreNotRepeated(unittest.TestCase):
+    """Item 10: an ending never prints the same Waiting line twice."""
+
+    def setUp(self):
+        self.we = load(SK / "crav1-tasks-ready-to-build/scripts/walk_ending.py", "walk_ending_1223")
+
+    def test_duplicate_waiting_lines_are_printed_once(self):
+        line = "Waiting: feature/some-feature is built and waits for PR 87 to merge."
+        text = self.we.compose(run=["`/crav1-build-walk T3`"], waiting=[
+            line, "Waiting: 2 tasks wait on open questions (partner A).", "  " + line.replace(" is ", "  is "), line])
+        self.assertEqual(text.count("waits for PR 87 to merge"), 1)
+        self.assertIn("Waiting: 2 tasks wait on open questions (partner A).", text)
+        self.assertLess(text.index("PR 87"), text.index("open questions"))
+
+    def test_different_lines_all_stay(self):
+        lines = ["Waiting: PR 87 to merge, then T5 is ticked.", "Waiting: PR 91 to merge, then T6 is ticked."]
+        text = self.we.compose(waiting=lines)
+        for line in lines:
+            self.assertIn(line, text)
+
+    def test_the_build_walk_ending_uses_the_same_rule(self):
+        line = "Waiting: person A approves T7 (Approval needed)."
+        text = self.we.compose(built=["- T6 built"], waiting=[line, line])
+        self.assertEqual(text.count(line), 1)
+
+
 class PlanReviewerHasNoNextLine(unittest.TestCase):
     """Item 4: the plan reviewer's reply ends with its issues list, not its own next step."""
 

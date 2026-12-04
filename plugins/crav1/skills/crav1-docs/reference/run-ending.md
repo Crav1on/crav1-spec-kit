@@ -166,7 +166,7 @@ Do not list a second step on that line, in a second `Next:` line, or as an equal
 
 ## Waiting
 
-`Waiting:` appears when a step is blocked, and when a step waits on a person's yes that is not a blocker (1.129.0). It names the step and who or what it waits on. One line per such step. Keep it short. Leave the line out when nothing is waiting.
+`Waiting:` appears when a step is blocked, and when a step waits on a person's yes that is not a blocker (1.129.0). It names the step and who or what it waits on. One line per such step. Keep it short. Leave the line out when nothing is waiting. The same Waiting line is printed once, even when two checks add it (1.223.0; `walk_ending.py` drops the repeat).
 
 A yes that is not on record is not a blocker. The task stays unticked. `Next` is to rerun that task after the yes.
 

@@ -10,6 +10,7 @@ writes: Writes a list in the chat with summary counts, Ready and Held grouped by
 leaves alone: Leaves every file other than `build-map.md` alone, including `verify.md` and `claims.md`, except the `(map:)` or `(after:)` marks a confirmed `fix-loop` writes in `tasks.md`, and never reads Azure Boards. It fetches the specs repo first. It does not commit the map.
 limits: does not guess a dependency or a blocking link from task text. Where nothing is recorded it uses a fallback and marks the reason inferred. It writes no readiness marks except a confirmed `fix-loop`; review-plan, tighten-plan, plan-from-spec, and resolve-open-questions write them. The map is written only by `scripts/build_map.py`.
 flow:
+- The ready check, the tighten-and-plan ready check and the build walk share that rule through `walk_ending.py`.
 - the kit's own writes to `tasks.md` (a manual task's guided-steps block, tick boxes, `(claimed ...)` markers) are left out of the stamp, so they never reopen `/crav1-tighten-plan`.
 - A real edit to a task's text, `after:` list or size still does, and the reason names the tasks, for example `Tasks.md changed (T3) after /crav1-review-plan was last recorded`.
 - a walk record's pull request is read only from its own fields (`task_state.pr_of`: a `PR:` line, an `open-pr`, `merge-pr`, `comment` or `wait-merge` result), never from the `Tasks:` line or a task title such as `carries PR 87's merge`; a record with no such field holds nothing.

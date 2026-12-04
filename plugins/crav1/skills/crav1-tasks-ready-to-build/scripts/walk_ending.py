@@ -957,7 +957,15 @@ def compose(
     if waiting:
         if isinstance(waiting, str):
             waiting = [_prefixed(waiting, "Waiting")]
-        lines = [str(line) for line in waiting if str(line).strip()]
+        lines = []
+        seen = set()
+        for line in waiting:
+            # 1.223.0: the same Waiting line is printed once, even when two
+            # sources add it (spacing aside).
+            key = " ".join(str(line).split())
+            if key and key not in seen:
+                seen.add(key)
+                lines.append(str(line))
         if lines:
             parts.append(_join_after_list(lines))
     if because:
