@@ -274,4 +274,4 @@ Where a word is a folder or a file, [Data layout](data-layout.md) has the detail
 
 **Approval gate, implied approval.** Any place the kit stops your work for someone's yes: the merge, verify, the ready check and the build walk. A test-only, docs-only or chore-only change is an implied approval. Any other change gets one card: **Wait for the approval** or **Skip it, with a reason**. The reason is recorded in the spec Trace and on the merge line; there is never a silent skip. See [gate-skip.md](../reference/gate-skip.md).
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.222.0/docs/concepts/glossary.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.223.0/docs/concepts/glossary.md
