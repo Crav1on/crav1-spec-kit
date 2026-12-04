@@ -6,6 +6,23 @@ Read-only look at the kit 2.0 engine on `release/kit-2.0.0-alpha.7-phase-3` (2.0
 
 Line references were refreshed on 2026-12-04 to the code after `main` was merged into this branch (2.0.0-alpha.8 and 1.x up to 1.222.0). The findings are unchanged; where the merged code now differs from what a finding describes, a short refresh note says so.
 
+**Status after 2.0.0-alpha.9 (unreleased, 2026-12-04).** The sections below still describe the code as audited. The line references point at that code, not at alpha.9. Fixed in alpha.9:
+
+- One shared parser for slice files (section 3: task checkbox line, open questions and `Blocks:`, `## Risks`, PR notes; section 4: `holds.py`, `file_pr`). Every engine reader now goes through `crav1_2/slice_parse.py` (a5c5f819).
+- The gap finder gets a script result, not the four raw files (section 2 item 1; section 4: `holds: ["T99"]` is now refused). `link-to-spec` records `model_use` with the four counts from section 5 (0bb6b6e9).
+- Mail capture uses one mail parser (section 2 item 2; section 3 "Mail dates"; section 4 `intake.py:135`). `crav1_2/mail_parse.py` splits the mail, reads dates, and finds signatures. The new read-only `mail-messages` word gives the extractor one object per message. The engine stamps and drops; the skill text no longer asks the model to. A quote whose message has no date, or that the parser cannot find, is reported instead of keeping the model's date (70f3a4f6).
+- Given/When/Then (section 2 "Phase 2 scenarios"; section 4 `scenarios.py`). The stub this audit saw was already replaced in alpha.8, so alpha.9 finishes that parser. It adds a missing Then, an unknown reference, and malformed keywords, puts a line on every finding, and lists the findings in the read-only ready check (7b374365).
+- CI and live PR threads (section 2 "CI and live PR threads"). The new read-only words `ci-status` and `pr-threads` read `gh` or `az` and print short JSON. A host that cannot be read is reported, never a failed check. They are not wired into the ready check (e8e4d63b).
+
+Still open after alpha.9:
+
+- Section 2 item 3: the model still reprints finished script text (ready check, show-sot, cards). That needs the host to show the text.
+- Section 2 item 4: `this-session` still sends the chat to a second agent.
+- Section 2 item 5: `from-sources` still has the model copy quotes the engine re-reads.
+- Section 2 item 6: the capture skill still tells the model to read `git config user.name`, and the ready-check skill still lists spec folders.
+- Section 3: "Which question an answer belongs to" (word overlap in `questions.py` against an exact match in the ready check) and the `Branches` range wider than 40 in `branch_map.py`.
+- Section 4: `quotes.py` still reads every Codex session file that names the repo, and `questions.py` ties and short overlaps are still untested.
+
 Rough shares below are for one contoso run: about 20 task lines, a spec of a few sections, one 15-message mail, and one meeting note. They are shares of that step, not a measured token log.
 
 ## 1. Every command and skill, step by step

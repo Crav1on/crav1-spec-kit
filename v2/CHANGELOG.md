@@ -2,7 +2,11 @@
 
 ## 2.0.0-alpha.9 (unreleased)
 
-Scripts before the LLM, part 1 of 2. Not released. No tag.
+Scripts before the LLM, parts 1 and 2. Not released. No tag.
+
+What changes for you: work a script can count or check is now done by the engine, and the model gets the engine's short result instead of the raw files. The link command's gap finder no longer reads `tasks.md`, the spec, or the notes; it reads one script result. Mail capture hands the extractor one short object per message instead of the raw mail, and the engine dates each passage and drops signatures itself. The scenario lint names each problem with its line, and the ready check shows those problems. Two new words read CI checks and review threads from GitHub or Azure DevOps.
+
+What stays read-only: the ready check, `mail-messages`, `ci-status`, `pr-threads`, `lint`, and the scenario listing write nothing. A host that cannot be read is reported in plain words and is never a failed check. add-to-sot and link-to-spec still write only after their usual card or yes.
 
 **One shared parser**
 
