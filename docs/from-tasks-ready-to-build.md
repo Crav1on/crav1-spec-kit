@@ -80,6 +80,8 @@ Build map: docs/specs/cancel-booking/build-map.md
 
 Since 1.202.0 Held also lists a task whose only wait is an `(after:)` on a task that is not built yet, and the reason is on that line rather than a footer.
 
+Since 1.223.0 Held lists only branches with nothing ready to run. A branch that has a block in Run next already shows each waiting task there with its reason, such as `(waits on T5)` or `(open question "Which currency for refunds?" Waiting for partner A)`, so it is not listed again under Held.
+
 Say `full` (`/crav1-tasks-ready-to-build full cancel-booking`) for the long form. It adds the per-task lists after the result line:
 
 ```text

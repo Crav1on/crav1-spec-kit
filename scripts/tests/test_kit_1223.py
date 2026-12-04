@@ -263,6 +263,90 @@ class BatchCardNamesTheFinding(unittest.TestCase):
         self.assertIn("- Yes, apply both (Recommended):", text)
 
 
+WALK = SK / "crav1-tighten-and-plan-ready-to-build/scripts/walk_progress.py"
+
+HELD_PLAN = """# Plan: orders-api
+
+Reviewed: 2026-11-11, P# open: 0
+
+## Approach
+
+1. Record the decision. (T1, T2)
+2. Export the receipt. (T3, T4)
+
+## Risks
+"""
+
+HELD_QUESTION_SPEC = """# Spec
+
+## Open questions
+
+- Which currency for refunds? Waiting for partner A.
+  - Asked: 2026-10-10, mail to partner A.
+  - Blocks: T2
+"""
+
+
+def readiness(root: Path) -> str:
+    env = dict(os.environ, CRAV1_NOW="2026-11-11T12:00:00+00:00", CRAV1_NO_HOST_LOOKUP="1")
+    proc = subprocess.run([sys.executable, "-X", "utf8", str(WALK), "readiness", "--root", str(root), "--text"],
+                          capture_output=True, text=True, encoding="utf-8", env=env, check=False)
+    return proc.stdout
+
+
+class HeldListsOnlyBranchesWithNothingToRun(unittest.TestCase):
+    """Item 8: a branch with a Run next block is not listed again under Held."""
+
+    def slice(self, tasks: str, spec: str = "# Spec\n\n## Open questions\n") -> Path:
+        root = spec_folder(tasks, spec)
+        (root / "plan.md").write_text(HELD_PLAN, encoding="utf-8")
+        return root
+
+    def test_waits_in_order_on_a_ready_branch_are_not_held_again(self):
+        root = self.slice(
+            "# Tasks\n\n"
+            "- [ ] T1: Record the decision (branch: feature/some-feature) (after: )\n"
+            "- [ ] T2: Store the card (branch: feature/some-feature) (after: T1)\n"
+            "- [ ] T3: Email the receipt (branch: feature/other-feature) (after: )\n"
+            "- [ ] T4: Choose the currency (branch: feature/other-feature) (after: T3)\n")
+        reply = readiness(root)
+        self.assertIn("**feature/some-feature**", reply)
+        self.assertIn("- Store the card (T2) (waits on T1)", reply)
+        self.assertNotIn("Held:", reply)
+
+    def test_a_branch_with_nothing_to_run_stays_held(self):
+        root = self.slice(
+            "# Tasks\n\n"
+            "- [ ] T1: Record the decision (branch: feature/some-feature) (after: )\n"
+            "- [ ] T2: Store the card (branch: feature/some-feature) (after: T1)\n"
+            "- [ ] T3: Email the receipt (branch: feature/other-feature) (after: T2)\n")
+        reply = readiness(root)
+        held = reply[reply.index("Held:"):]
+        self.assertIn("- `feature/other-feature`", held)
+        self.assertNotIn("feature/some-feature", held)
+
+    def test_a_question_wait_keeps_its_reason_on_the_run_next_line(self):
+        root = self.slice(
+            "# Tasks\n\n"
+            "- [ ] T1: Record the decision (branch: feature/some-feature) (after: )\n"
+            "- [ ] T2: Store the card (branch: feature/some-feature) (after: )\n"
+            "- [ ] T3: Email the receipt (branch: feature/other-feature) (after: )\n",
+            HELD_QUESTION_SPEC)
+        subprocess.run([sys.executable, str(WALK), "record", "--root", str(root), "--slice", "docs/specs/orders-api",
+                        "--step", "resolve-open-questions", "--result", "done",
+                        "--when", "2026-11-11T12:00:00+00:00", "--yes"], capture_output=True, check=True)
+        reply = readiness(root)
+        self.assertIn('- Store the card (T2) (open question "Which currency for refunds?" Waiting for partner A)', reply)
+        self.assertNotIn("Held:", reply)
+
+    def test_held_only_keeps_a_branch_whose_block_is_not_printed(self):
+        wp = load(WALK, "walk_progress_1223")
+        held = ["- `feature/some-feature` (wave 1):\n  - Store the card (T2) — waits on T1",
+                "- `feature/other-feature` (wave 2):\n  - Email the receipt (T3) — waits on T2"]
+        self.assertEqual(wp.held_only(held, ["**feature/some-feature**\nRecord the decision."]), held[1:])
+        self.assertEqual(wp.held_only(held, []), held)
+
+
 class PlanReviewerHasNoNextLine(unittest.TestCase):
     """Item 4: the plan reviewer's reply ends with its issues list, not its own next step."""
 

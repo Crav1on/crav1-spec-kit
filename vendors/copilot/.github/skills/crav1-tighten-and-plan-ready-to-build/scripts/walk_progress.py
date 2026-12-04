@@ -6899,6 +6899,26 @@ def _alternative_lines(next_lines: list[str], run_lines: list[str]) -> list[str]
     return out
 
 
+_HELD_BRANCH = re.compile(r"^- `([^`]+)`")
+
+
+def held_only(held_lines: list[str], run_lines: list[str]) -> list[str]:
+    """Held lists only branches with nothing ready to run (1.223.0).
+
+    A branch with its own block in Run next already names its waiting tasks
+    there, each with its reason, so its Held entry would say the same thing
+    twice. A branch whose block is not printed (a not-ready stop) keeps it.
+    """
+    shown = "\n".join(str(line) for line in run_lines or [])
+    kept = []
+    for entry in held_lines or []:
+        match = _HELD_BRANCH.match(str(entry))
+        if match and f"**{match.group(1)}**" in shown:
+            continue
+        kept.append(entry)
+    return kept
+
+
 def compose_ending(
     result: str,
     run_lines: list[str],
@@ -7574,7 +7594,7 @@ def _readiness(args: argparse.Namespace) -> None:
             because = f"PR {first['pr']} is merged. The walk clears {first['task']}."
     hard_line = hard_hit_line(result, hits, can_start, rows)
     ending = compose_ending(
-        result, shown_run, held_lines, waiting_bits, shown_next, because, replaced, run_status,
+        result, shown_run, held_only(held_lines, shown_run), waiting_bits, shown_next, because, replaced, run_status,
         catch_up=catch_up, hard_line=hard_line,
     )
     claim_info = claim_info if "claim_info" in locals() else {"claims": [], "warnings": [], "ids": []}

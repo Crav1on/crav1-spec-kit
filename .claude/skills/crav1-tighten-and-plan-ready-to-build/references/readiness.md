@@ -12,7 +12,7 @@ Run `<interpreter> -X utf8 scripts/walk_progress.py readiness --root <spec-folde
 
 When `question_aliases` is not empty, print one line per entry: `Same question: "<text>" kept as "<matched>". Say this is new to split it.` If they say this is new, run the check again with `--new-question <key>` from that entry. A `Blocks:` line still holds its tasks.
 
-Row buckets: `waits-in-order` is a task that only waits on an earlier real task. `waiting` is a task held by an open question. `blocked` is a true blocker only (a cycle, an `(after:)` that names no task, a missing plan or tasks file, a plan risk, or a question that is still a jump back). Since 1.202.0 the Held section lists every held task, including a `waits-in-order` task whose `(after:)` names a task that is not built yet. The reason is on that line.
+Row buckets: `waits-in-order` is a task that only waits on an earlier real task. `waiting` is a task held by an open question. `blocked` is a true blocker only (a cycle, an `(after:)` that names no task, a missing plan or tasks file, a plan risk, or a question that is still a jump back). Held lists every held task, with its reason, only on branches with nothing to run; a branch in Run next gives its waits there (1.202.0, 1.223.0).
 
 Ready means the first task can start, the rest wait in order, and nothing else blocks. A reason `waits on T#` for a real task is not a hit. A cycle, or an `(after:)` that names no task, is a blocker.
 
