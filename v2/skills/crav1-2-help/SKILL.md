@@ -20,7 +20,7 @@ This install is an alpha. It is not a release. It writes nothing from this skill
 
 Every card and ending names a coded item by its plain name first and its code after it, for example `Add login page (T3) waits on Approval from person A (C2)`. Type the code, or the whole readable form, as input.
 
-The engine is `python -m crav1_2` with `~/.crav1-2/engine` on `PYTHONPATH`. A project records the engine version in `.crav1-2/engine.json` after `init`. This install does not commit.
+The engine is `python -m crav1_2` with `~/.crav1-2/engine` on `PYTHONPATH`. A project records the engine version in `.crav1-2/engine.json` after `init`. When this engine is newer than that stamp, a word that writes also brings the stamp up (one line) and its ending says so; a word that writes nothing prints one `Engine stamp:` line with the command, `python -m crav1_2 stamp yes`. Plain `stamp` shows the change and writes nothing. An older engine never changes the stamp. This install does not commit.
 
 At the start of a session, run `todo reminders` and print its `text` when it is not empty. It writes nothing.
 

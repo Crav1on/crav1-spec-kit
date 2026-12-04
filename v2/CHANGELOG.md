@@ -4,6 +4,35 @@
 
 Engine stamp refresh. Not released. No tag.
 
+What changes for you: `.crav1-2/engine.json` now says which engine last used the repo. Before, a project could keep an old stamp (2.0.0-alpha.3 while 2.0.0-alpha.7 ran), and a word that did rewrite it could write an older version over a newer one and change its line endings, so git warned about LF and CRLF. Now a word that writes brings a stale stamp up in the same run and says so in one line of its ending; a word that writes nothing warns once with the exact command. An older engine never touches the stamp.
+
+**What happens**
+
+- When the running engine is newer than the stamp, every word that writes into the repo changes the stamp's version value as part of that same run: event appends, add-to-sot keep, link-to-spec, the scenarios conversion, todo, the session words, `rebuild-views`, `part-finish`, and `part-reopen`. The ending adds one line, `Engine stamp: 2.0.0-alpha.3 to 2.0.0-alpha.10 (one line in .crav1-2/engine.json).`, and a word that returns a `wrote` list lists the stamp, so the change is visible before commit. JSON replies also carry the line as `engine_stamp`.
+- A run that writes nothing (the ready check, show-sot, show-state, lint, the flow words, a dry run) prints one warning line with the command, `python -m crav1_2 stamp yes`, once per run, after the `Run next:` block. It writes nothing.
+- New word `stamp`: shows the one-line change (`-` old line, `+` new line) and writes nothing. `stamp yes` writes it and says so. Equal versions: nothing needed. An older engine: the stamp stays and the reply says to install the newer engine.
+- When the running engine is older than the stamp, nothing writes the stamp, and the ending says an older engine ran. Equal versions print nothing.
+- Versions compare in semantic-versioning order, numbers as numbers: 2.0.0-alpha.10 is newer than 2.0.0-alpha.9, a release is newer than its alphas. `version_key` in `crav1_2/version.py` is that ordering.
+
+**Safe write**
+
+- Only the version value changes. Other fields, their order, and the file's layout stay byte for byte. The write goes through a temporary file and a rename.
+- Line endings: an existing stamp keeps its own (a CRLF file stays CRLF, an LF file stays LF). A new stamp from `init` follows the repo-root `.gitattributes` `eol` for that path, else the event log's endings, else the platform's. `git add` gives no LF/CRLF warning for the stamp and `git diff --check` stays clean, under `core.autocrlf`, under `eol=crlf`, and with no conversion.
+- A stamp the engine cannot read (not UTF-8, not JSON, no version) is refused with a plain message that names `git checkout -- .crav1-2/engine.json`. It is never overwritten, and a word that would write stops before it writes anything. A word that writes nothing warns instead.
+- The allowed-path rule is unchanged: `.crav1-2/engine.json` was already an allowed write, and it is the only write this adds.
+
+**Design choices**
+
+- The minimal version: the check sits in the four write funnels of `crav1_2/paths.py` (`guarded_write`, `guarded_append`, `guarded_convert`, `guarded_todo_append`), so "writers refresh, readers warn" follows from whether a run actually wrote, not from a per-word list. A todo in a repo with no stamp writes no stamp.
+- `append`, the session words, and `rebuild-views` used to rewrite the whole stamp on every run. That rewrite is gone: it could downgrade a newer stamp, dropped other fields, and always wrote LF.
+- The confirm option is the word `yes`, not `--yes`: the engine refuses dashed options.
+- A re-run of `init` on an existing stamp follows the same rule (refresh, never downgrade) instead of rewriting the file.
+- Left out on purpose: `.crav1-2/.gitattributes` keeps its fixed LF bytes, so under `core.autocrlf=true` git still warns about that one file on the first add. The event log is still appended with LF.
+
+**Tests**
+
+- `v2/tests/test_stamp.py`: a project stamped 2.0.0-alpha.3 with the engine at 2.0.0-alpha.10. Append, rebuild-views, add-to-sot keep, a session word, `part-finish`, and `init` again refresh and say so once; eight read-only runs warn once with the exact command and write nothing; `stamp` is dry until `yes`; `--yes` is refused; an older engine never writes and warns; equal versions are silent; the version order; CRLF and LF kept, a new file following `.gitattributes`, and git's own warnings and `git diff --check` checked in real repos; five malformed stamps refused and left untouched by five writers; the same events log folds the same with and without the stamp change, and two branches (one refreshes, one does not) merge the log and the stamp cleanly.
+
 ## 2.0.0-alpha.9 (unreleased)
 
 Scripts before the LLM, parts 1 and 2. Not released. No tag.
