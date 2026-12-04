@@ -159,5 +159,55 @@ class RecordCommitsOnlyItsOwnLines(RecordBase):
         self.assertEqual(git(self.repo, "status", "--porcelain").strip(), "")
 
 
+class RecordKeepsStoppedBeforeMerge(RecordBase):
+    def stopped(self, state: str, commit: bool = True) -> None:
+        br.walk_mod().set_branch_run(self.root, BRANCH, state, "2026-12-04T10:00:00+00:00")
+        if commit:
+            brt.git(self.repo, "add", "-A")
+            brt.git(self.repo, "commit", "-m", "Stopped before merge")
+
+    def status(self) -> str:
+        return br.current_status(self.root, BRANCH)["state"]
+
+    def test_late_built_row_keeps_the_line_and_leaves_nothing_dirty(self):
+        self.stopped("stopped before merge, PR open")
+        out = br.record(self.root, BRANCH, "T2", self.code_commit("T2"), "green", self.repo)
+        self.assertTrue(out["ok"] and out["committed"], out)
+        self.assertEqual(self.status(), "stopped before merge, PR open")
+        self.assertIn("stopped before merge, PR open", out["status_line"])
+        self.assertNotIn("running", (self.root / "walk-progress.md").read_text(encoding="utf-8"))
+        self.assertIn("- Built: T2", self.progress.read_text(encoding="utf-8"))
+        self.assertEqual(git(self.repo, "status", "--porcelain").strip(), "")
+
+    def test_an_uncommitted_held_line_is_committed_with_the_progress_update(self):
+        self.stopped("stopped before merge, PR open", commit=False)
+        out = br.record(self.root, BRANCH, "T2", self.code_commit("T2"), "green", self.repo)
+        self.assertTrue(out["committed"], out)
+        rel = (self.root / "walk-progress.md").relative_to(self.repo).as_posix()
+        self.assertIn("feat/orders-cicd: stopped before merge, PR open", git(self.repo, "show", f"HEAD:{rel}"))
+        self.assertIn(rel, out["files"])
+        self.assertEqual(git(self.repo, "status", "--porcelain").strip(), "")
+
+    def test_the_records_pr_field_holds_a_plain_stopped_line(self):
+        text = self.progress.read_text(encoding="utf-8").replace("Owner: self", "Owner: self\nPR: 87", 1)
+        self.assertIn("PR: 87", text)
+        self.progress.write_text(text, encoding="utf-8")
+        self.stopped("stopped before merge")
+        br.record(self.root, BRANCH, "T2", self.code_commit("T2"), "green", self.repo)
+        self.assertEqual(self.status(), "stopped before merge")
+
+    def test_a_run_with_no_pull_request_still_moves_on(self):
+        self.stopped("running, next T2")
+        br.record(self.root, BRANCH, "T2", self.code_commit("T2"), "green", self.repo)
+        self.assertEqual(self.status(), "running, T2 done, next T3")
+
+    def test_run_state_holds_only_merged_and_stopped_with_a_pr(self):
+        self.assertEqual(br.run_state("T3", "T2", "stopped before merge, PR open"), "stopped before merge, PR open")
+        self.assertEqual(br.run_state("T3", "T2", "merged"), "merged")
+        self.assertEqual(br.run_state("T3", "T2", "stopped before merge", pr=87), "stopped before merge")
+        self.assertEqual(br.run_state("T3", "T2", "stopped before merge"), "running, T2 done, next T3")
+        self.assertEqual(br.run_state(None, "T2"), "stopped before merge")
+
+
 if __name__ == "__main__":
     unittest.main()

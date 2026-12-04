@@ -155,7 +155,35 @@ def set_status(root: Path, branch: str, state: str, when: str | None = None) -> 
     return out.get("line")
 
 
-def run_state(next_task: str | None, done: str | None = None) -> str:
+def held_state(current: str | None, pr=None) -> str | None:
+    """A status line a late record keeps as it is (1.224.0), or None.
+
+    `merged`, and `stopped before merge` with a pull request open (named in
+    the line, or the record's own PR field). A late `- Built:` row never
+    turns either back into `running, T# done, next T#`.
+    """
+    text = " ".join(str(current or "").split()).rstrip(".")
+    low = text.lower()
+    if low == "merged" or low.startswith("merged "):
+        return text
+    if low.startswith("stopped before merge") and (pr or re.search(r"\b(pr|pull request)\b", low)):
+        return text
+    return None
+
+
+def current_status(root: Path, branch: str) -> dict | None:
+    """This branch's status line in walk-progress.md, parsed, or None."""
+    try:
+        return (walk_mod().load(Path(root))["branch_runs"] or {}).get(branch)
+    except (SystemExit, Exception):  # noqa: BLE001 - an unreadable file holds nothing
+        return None
+
+
+def run_state(next_task: str | None, done: str | None = None, current: str | None = None, pr=None) -> str:
+    """The status line's state. A held line (`held_state`) stays as it is (1.224.0)."""
+    held = held_state(current, pr)
+    if held:
+        return held
     if not next_task:
         return "stopped before merge"
     if done:
@@ -718,7 +746,14 @@ def record(root: Path, branch: str, task: str, commit: str, tests: str,
     run["next"] = remaining[0] if remaining else None
     path = progress_path(root, branch)
     write_run(path, run, branch)
-    status = set_status(root, branch, run_state(run["next"], task))
+    # 1.224.0: a run stopped before the merge with its pull request open (or
+    # merged) keeps that line; a late Built row does not make it running again.
+    current = current_status(root, branch)
+    state = run_state(run["next"], task, (current or {}).get("state"), state_mod().pr_of(_read(path)))
+    if current and state == current.get("state"):
+        status = walk_mod().branch_run_line(current)
+    else:
+        status = set_status(root, branch, state)
     out = {"ok": True, "task": task, "next_task": run["next"], "progress": str(path),
            "status_line": status, "committed": False, "pushed": False}
     if not commits:
