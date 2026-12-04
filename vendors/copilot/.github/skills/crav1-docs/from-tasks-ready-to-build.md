@@ -234,4 +234,14 @@ a pushed task is never offered, and a dependency pushed and verified on the same
 
 A task that waits with `(after: feature/some-feature)` is met once that branch is merged into the base, without passing `--code-repo`: the check finds the repo from the task's own marks, the spec's Match line, a `Repo:` line, or the repo you run it from, and asks which repo only when none of them has the branch. A branch description says words that two task names share only once, so it never reads `Add the retry policy and add the retry policy`.
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.221.0/docs/from-tasks-ready-to-build.md
+## 1.222.0 changes
+
+- A walk record's pull request comes only from its own fields: a `PR:` line, or the result of its `open-pr`, `merge-pr`, `comment` or `wait-merge` step. A task title such as `carries PR 87's merge` on the `Tasks:` line is never the record's pull request, so a record with no pull request holds nothing.
+- Merged state comes from git (a merge commit for that pull request on develop, main or master, or the branch already in the base) or the host. The word `merged` in `spec.md` is only a hint. When git shows a merge the spec's Match line does not say, the reply has a `Merged:` line and, in the same run, a yes card that marks that line `(PR 87, merged)`; **Not now** writes nothing.
+- `/crav1-build-walk <slug> T5` (`next --task`) holds a task on an open pull request exactly as the ready check does. If the two ever disagree, the reply has one line that names the record behind the hold and the issue text to copy; it never suggests writing a pull request as merged to clear a hold.
+- The kit's own writes to `tasks.md` (a manual task's guided-steps block, tick boxes, `(claimed ...)` markers) no longer reopen the plan review. A real edit to a task's text, its `after:` list or its size still does, and the reason names the tasks: `Tasks.md changed (T3) after /crav1-review-plan was last recorded in walk-progress.md.`
+- Run next lists a branch only when it has an open task that can start. Your own branch whose tasks are all built and whose pull request is open is `Waiting: feature/some-feature is built and waits for PR 87 to merge.`; a branch whose tasks are all ticked is gone.
+- A claim older than three days is not called stale when its branch only waits for a merge: when the branch walk is at `wait-merge` or was stopped before merge with its pull request open, the ready check says `T3 and T4 wait for PR 101.` instead of the release-claim warning.
+- A host that does not answer never stalls the ready check or `/crav1-build-walk`: each lookup stops at its timeout (10 s for `az`, 8 s for `gh`), the rest of the run uses the recorded state, and the reply ends with `Host not reached, used the recorded state.` To ask about several tasks, `build_walk.py next --tasks T5,T6 --vendor copilot` answers them all from one pass.
+
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.222.0/docs/from-tasks-ready-to-build.md

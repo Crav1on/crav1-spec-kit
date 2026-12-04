@@ -694,9 +694,24 @@ def destination_hits(question, options):
     return [f"option `{label}` writes or posts but does not say where it lands and who sees it (1.220.0)"]
 
 
+# A card that asks what the user saw (1.222.0): only the user knows the answer,
+# so no option is Recommended.
+OBSERVATION_QUESTION = re.compile(r"(?i)^\s*(?:what did\b|what does .* show\b|what do you see\b)")
+
+
+def observation_hits(question, options):
+    """1.222.0: an observation card (What did ... show?) has no Recommended option."""
+    if not OBSERVATION_QUESTION.match(str(question or "")):
+        return []
+    return [f"option `{label}` is Recommended on a question about what the user saw; "
+            "only the user knows the answer, so no option is Recommended (1.222.0)"
+            for label, _text in options if "(Recommended)" in str(label)]
+
+
 def card_hits(question, options):
     """Problems with one card: its question and its (label, description) options."""
     hits = []
+    hits.extend(observation_hits(question, options))
     if bare_code(question):
         hits.append("the question is only a code; name the item and keep the code in parentheses")
     shown = re.sub(r"\s*\([TCPQSI]\d+\)", "", question, flags=re.I)
@@ -891,6 +906,90 @@ def maintainer_tool_problems(kit):
     return out
 
 
+# 1.222.0: a walk record's pull request is read only by task_state.pr_of. A
+# whole-text `PR <n>` regex copied into another script read task titles as
+# the record's pull request.
+PR_HELPER = os.path.join("crav1-tasks-ready-to-build", "scripts", "task_state.py")
+WHOLE_TEXT_PR = re.compile(r"\(\?:PR\|pull request\)")
+
+
+def whole_text_pr_hits(text):
+    """Lines of a script that copy the whole-text PR regex."""
+    return [number for number, line in enumerate((text or "").splitlines(), 1) if WHOLE_TEXT_PR.search(line)]
+
+
+def pr_regex_problems(kit):
+    out = []
+    root = os.path.join(kit, ".cursor", "skills", "crav1")
+    for path in sorted(glob.glob(os.path.join(root, "crav1-*", "scripts", "*.py"))):
+        rel = os.path.relpath(path, root)
+        if rel == PR_HELPER or not is_v1_skill_name(rel.split(os.sep)[0]):
+            continue
+        try:
+            with open(path, encoding="utf-8") as handle:
+                text = handle.read()
+        except (OSError, UnicodeDecodeError):
+            continue
+        for number in whole_text_pr_hits(text):
+            out.append(f"{os.path.relpath(path, kit)}:{number}: a whole-text PR regex; read a walk record's pull "
+                       "request with task_state.pr_of, a single line with task_state.named_prs")
+    return out
+
+
+# 1.222.0: an ending gives one ordered Run next and one recommended step. The
+# merge steps (merge-pr, open-pr's Match line) may write a pull request as
+# merged; nothing else offers it, and no ending offers ways around a hold.
+MERGE_STEP_SKILLS = ("crav1-merge-pr", "crav1-open-pr")
+_NEGATED = re.compile(r"(?i)\b(never|not|no)\b")
+_FENCE = re.compile(r"^```[^\n]*\n(.*?)^```", re.M | re.S)
+
+
+def ending_workaround_hits(text, kit=None):
+    """Problems in one ending: ways around a hold, or a pull request written as merged (1.222.0)."""
+    mod = _kit_module(kit or os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                      "crav1-tasks-ready-to-build", "run_ending.py")
+    if mod is None:
+        return []
+    return mod.workaround_hits(text)
+
+
+def two_run_next_blocks(text):
+    """Fenced examples that hold more than one `Run next:` line (1.222.0)."""
+    out = []
+    for match in _FENCE.finditer(text or ""):
+        body = match.group(1)
+        if sum(1 for line in body.splitlines() if line.strip().startswith("Run next:")) > 1:
+            out.append(text[: match.start()].count("\n") + 1)
+    return out
+
+
+def ending_rule_problems(kit):
+    out = []
+    root = os.path.join(kit, ".cursor", "skills", "crav1")
+    mod = _kit_module(kit, "crav1-tasks-ready-to-build", "run_ending.py")
+    if mod is None:
+        return out
+    paths = sorted(glob.glob(os.path.join(root, "crav1-*", "**", "*.md"), recursive=True))
+    for path in paths:
+        rel = os.path.relpath(path, root)
+        skill = rel.split(os.sep)[0]
+        if not is_v1_skill_name(skill):
+            continue
+        try:
+            with open(path, encoding="utf-8") as handle:
+                text = handle.read()
+        except (OSError, UnicodeDecodeError):
+            continue
+        for number, line in enumerate(text.splitlines(), 1):
+            if mod.WAYS_AROUND.search(line) and not _NEGATED.search(line):
+                out.append(f"{os.path.relpath(path, kit)}:{number}: offers ways around; the kit decides and gives one command")
+            if skill not in MERGE_STEP_SKILLS and mod.MERGED_WRITE.search(line) and not _NEGATED.search(line):
+                out.append(f"{os.path.relpath(path, kit)}:{number}: writes a pull request as merged outside the merge steps")
+        for number in two_run_next_blocks(text):
+            out.append(f"{os.path.relpath(path, kit)}:{number}: an example ending with more than one Run next block")
+    return out
+
+
 def _kit_module(kit, skill, name):
     import importlib.util
     path = os.path.join(kit, ".cursor", "skills", "crav1", skill, "scripts", name)
@@ -1033,6 +1132,169 @@ def outcome_card_problems(kit):
     return out
 
 
+GUIDED_STEP = re.compile(r"^(\s*)- Step (setup|pre-check|action|wait|verify|resume):\s*\S")
+GUIDED_EXPECTED = re.compile(r"^\s+- (?:Expected|Expect):\s*\S", re.I)
+
+
+def guided_step_hits(text):
+    """1.222.0: (line, kind) of each guided step, other than resume, with no Expected: line."""
+    lines = text.splitlines()
+    out = []
+    for i, line in enumerate(lines):
+        match = GUIDED_STEP.match(line)
+        if not match or match.group(2) == "resume":
+            continue
+        indent = len(match.group(1))
+        has = False
+        for nxt in lines[i + 1:]:
+            if not nxt.strip() or len(nxt) - len(nxt.lstrip()) <= indent:
+                break
+            has = has or bool(GUIDED_EXPECTED.match(nxt))
+        if not has:
+            out.append((i + 1, match.group(2)))
+    return out
+
+
+def guided_step_problems(kit):
+    """1.222.0: every guided manual step states its exact expected result.
+
+    A step block in a skill file or a doc page needs an Expected: line on every
+    step but resume, and manual_step.py must refuse a step without one.
+    """
+    out = []
+    paths = glob.glob(os.path.join(kit, ".cursor", "skills", "crav1", "*", "**", "*.md"), recursive=True)
+    paths += glob.glob(os.path.join(kit, "docs", "**", "*.md"), recursive=True)
+    for path in sorted(paths):
+        if os.sep + "crav1-docs" + os.sep in path:
+            continue
+        with open(path, encoding="utf-8") as handle:
+            text = handle.read()
+        for lineno, kind in guided_step_hits(text):
+            out.append(f"{os.path.relpath(path, kit)}:{lineno}: guided step `{kind}` has no Expected: result; "
+                       "say exactly what passes (1.222.0)")
+    manual = _kit_module(kit, "crav1-build-walk", "manual_step.py")
+    if manual is not None and hasattr(manual, "missing_fields"):
+        step = {"kind": "verify", "what": "Check it is there.", "why": "it proves the step", "run": [],
+                "check": "az group show -n rg-contoso", "otherwise": "missing: run the action again"}
+        if not any(m.startswith("verify: expected") for m in manual.missing_fields([step])):
+            out.append("crav1-build-walk/scripts/manual_step.py: a step whose check has no Expected: line "
+                       "is not refused (1.222.0)")
+    return out
+
+
+CHAT_HTML = re.compile(r"(?i)<br\s*/?>")
+
+
+def chat_html_hits(text):
+    """1.222.0: (line, tag) for each `<br>` outside a code span; chat tables are plain Markdown."""
+    out = []
+    for i, line in enumerate(str(text or "").splitlines(), 1):
+        bare = re.sub(r"`[^`\n]*`", "", line)
+        for match in CHAT_HTML.finditer(bare):
+            out.append((i, match.group(0)))
+    return out
+
+
+def chat_html_problems(kit):
+    """1.222.0: no `<br>` in a skill file, a doc, a skill script, or a printed ending or card.
+
+    The rule is docs/reference/run-ending.md, Tables in chat.
+    """
+    out = []
+    root = os.path.join(kit, ".cursor", "skills", "crav1")
+    paths = glob.glob(os.path.join(root, "*", "**", "*.md"), recursive=True)
+    paths += glob.glob(os.path.join(root, "*", "**", "*.py"), recursive=True)
+    paths += glob.glob(os.path.join(kit, "docs", "**", "*.md"), recursive=True)
+    for path in sorted(paths):
+        if os.sep + "crav1-docs" + os.sep in path or "__pycache__" in path:
+            continue
+        with open(path, encoding="utf-8") as handle:
+            text = handle.read()
+        for lineno, tag in chat_html_hits(text):
+            out.append(f"{os.path.relpath(path, kit)}:{lineno}: `{tag}` in chat text; a table cell joins its parts "
+                       "with `; ` or moves them to a list under the table (1.222.0, docs/reference/run-ending.md)")
+    try:
+        samples = ending_samples(kit)
+    except Exception:  # noqa: BLE001 - the ending lint reports a broken sample
+        samples = []
+    for where, text in samples:
+        for lineno, tag in chat_html_hits(text):
+            out.append(f"{where}: line {lineno} has `{tag}`; chat tables are plain Markdown (1.222.0)")
+    return out
+
+
+REF_MAX = 6 * 1024
+READ_FIRST_MAX = 15 * 1024
+LOAD_BASELINE = os.path.join("scripts", "load-size-baseline.tsv")
+_READ_FIRST = re.compile(r"(?i)\bread\b.*?(?:\bfirst\b|\bevery run\b|\bup front\b|\bat the start\b|\bbefore anything\b"
+                         r"|\bonce\b\s*(?:[.,;:)]|$|\bfrom\b|\bbefore\b|\bat\b))")
+_READ_COND = re.compile(r"(?i)\bonly\b|\bwhen\b|\bif\b|\bunless\b|\bwhere\b|\bon `|\bnever\b|\bdo not\b")
+_REF_PATH = re.compile(r"((?:references|branches)/[\w./-]+\.md)")
+
+
+def read_first_files(skill_dir):
+    """1.222.0: the files a SKILL.md says to read at every start (no condition), SKILL.md first."""
+    path = os.path.join(skill_dir, "SKILL.md")
+    with open(path, encoding="utf-8") as handle:
+        text = handle.read()
+    files = ["SKILL.md"]
+    for para in text.split("\n"):
+        for sentence in re.split(r"(?<=[.!?])\s+", para):
+            if _READ_FIRST.search(sentence) and not _READ_COND.search(sentence):
+                for rel in _REF_PATH.findall(sentence):
+                    if os.path.isfile(os.path.join(skill_dir, rel)) and rel not in files:
+                        files.append(rel)
+    return files
+
+
+def load_baseline(kit):
+    """path -> bytes allowed, for files that were already over a limit when 1.222.0 added it."""
+    out = {}
+    path = os.path.join(kit, LOAD_BASELINE)
+    if os.path.isfile(path):
+        with open(path, encoding="utf-8") as handle:
+            for line in handle:
+                parts = line.rstrip("\n").split("\t")
+                if len(parts) == 2 and parts[1].isdigit() and not line.startswith("#"):
+                    out[parts[0]] = int(parts[1])
+    return out
+
+
+def load_size_problems(kit, baseline=None):
+    """1.222.0: a reference file over 6 KB, or a skill whose read-first list is over 15 KB.
+
+    A file already over the limit in 1.222.0 is in scripts/load-size-baseline.tsv
+    and is flagged only when it grows; split it by step to take it off the list.
+    """
+    baseline = load_baseline(kit) if baseline is None else baseline
+    out = []
+    root = os.path.join(kit, ".cursor", "skills", "crav1")
+    for skill in sorted(os.listdir(root)):
+        folder = os.path.join(root, skill)
+        if skill == "crav1-docs" or not os.path.isfile(os.path.join(folder, "SKILL.md")):
+            continue
+        refs = glob.glob(os.path.join(folder, "references", "**", "*.md"), recursive=True)
+        refs += glob.glob(os.path.join(folder, "branches", "**", "*.md"), recursive=True)
+        for path in sorted(refs):
+            rel = os.path.relpath(path, root).replace(os.sep, "/")
+            size = os.path.getsize(path)
+            if size <= REF_MAX:
+                continue
+            allowed = baseline.get(rel)
+            if allowed is None:
+                out.append(f"{rel}: {size} bytes, over the 6 KB reference limit; move the rest into the step "
+                           "file that uses it (1.222.0)")
+            elif size > allowed:
+                out.append(f"{rel}: {size} bytes, grew past its baseline of {allowed}; split it by step (1.222.0)")
+        files = read_first_files(folder)
+        total = sum(os.path.getsize(os.path.join(folder, f)) for f in files)
+        key = f"{skill}/read-first"
+        if total > READ_FIRST_MAX and total > baseline.get(key, 0):
+            out.append(f"{skill}: the read-first list ({', '.join(files)}) is {total} bytes, over 15 KB; "
+                       "load the rest only on the branch that needs it (1.222.0)")
+    return out
+
+
 def main(argv):
     kit = os.path.abspath(argv[1] if len(argv) > 1 else os.environ.get("KIT_DIR", "."))
     errs = []
@@ -1093,6 +1355,11 @@ def main(argv):
     errs.extend(vendor_problems(kit))
     errs.extend(reply_draft_problems(kit))
     errs.extend(outcome_card_problems(kit))
+    errs.extend(pr_regex_problems(kit))
+    errs.extend(ending_rule_problems(kit))
+    errs.extend(guided_step_problems(kit))
+    errs.extend(chat_html_problems(kit))
+    errs.extend(load_size_problems(kit))
     for e in errs: print("FAIL  " + e)
     print(f"kit lint: {len(skills)} skills, {len(errs)} problem(s)")
     return 1 if errs else 0

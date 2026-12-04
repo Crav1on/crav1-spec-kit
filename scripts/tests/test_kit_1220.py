@@ -468,7 +468,8 @@ class F4GetEverywhere(unittest.TestCase):
 
 class F5WalkPullRequestPreview(unittest.TestCase):
     def test_branch_run_shows_the_draft_before_opening(self):
-        text = (SK / "crav1-build-walk/references/branch-run.md").read_text(encoding="utf-8")
+        # 1.222.0: the branch run is split by step; the stop before the merge is branch-run-merge.md.
+        text = (SK / "crav1-build-walk/references/branch-run-merge.md").read_text(encoding="utf-8")
         self.assertIn("show the exact title and body", text)
         self.assertIn("write-destinations.md", text)
         self.assertIn("**Change something**", text)

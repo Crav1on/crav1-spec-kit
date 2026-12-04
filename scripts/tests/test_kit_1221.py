@@ -83,12 +83,16 @@ STEPS = [
     {"kind": "setup", "what": "Sign in to the contoso subscription.", "why": "the later commands run as you",
      "where": "Azure portal, contoso-test (plan.md)", "run": "az login",
      "check": "az account show --query name -o tsv", "expect": "contoso-test",
+     "otherwise": "another name: run az account set --subscription contoso-test, then check again",
      "mistake": "signing in to the wrong tenant", "docs": "https://learn.microsoft.com/cli/azure/"},
     {"kind": "action", "what": "Store the key.", "why": "the app reads it at start",
      "where": "key vault kv-contoso-test",
-     "run": "az keyvault secret set --vault-name kv-contoso-test --name ORDERS-KEY --file key.txt"},
+     "run": "az keyvault secret set --vault-name kv-contoso-test --name ORDERS-KEY --file key.txt",
+     "expected": "a JSON block with the secret id, no errors"},
     {"kind": "verify", "what": "Check the secret is there.", "why": "it proves the step worked",
-     "check": "az keyvault secret show --vault-name kv-contoso-test --name ORDERS-KEY --query id -o tsv"},
+     "check": "az keyvault secret show --vault-name kv-contoso-test --name ORDERS-KEY --query id -o tsv",
+     "expected": "one line, the secret id ending in /ORDERS-KEY/<version>",
+     "otherwise": "SecretNotFound: the action did not run, do step 2 again"},
     {"kind": "resume", "what": "Tell the walk it is done.", "why": "the walk runs the checks",
      "run": "/crav1-build-walk orders-api feature/some-feature"},
 ]
@@ -155,7 +159,8 @@ class GuidedManualSteps(unittest.TestCase):
         _repo, spec = slice_repo()
         with_steps(spec)
         out = js(MANUAL, "how", "--root", str(spec), "--task", "T2", "--step", "1")
-        for part in ("Where: Azure portal", "A common mistake: signing in", "Docs: https://"):
+        # 1.222.0: the how-to says where as "Where this happens:", after how to open the tool.
+        for part in ("Where this happens: Azure portal", "A common mistake: signing in", "Docs: https://"):
             self.assertIn(part, out["text"])
 
     def test_step_result_moves_on_only_on_pass(self):
@@ -497,12 +502,14 @@ class VerifyStamp(unittest.TestCase):
         out = js(VERIFY_ROWS, "scope", "--file", str(spec / "verify.md"), "--tips-json", str(tips))
         self.assertTrue(out["stamp_moved"])
         self.assertEqual(out["rerun"], ["T1", "T2"])
-        self.assertIn("plan.md changed (`- Orders time out after 30 seconds.`)", out["kept_line"])
+        # 1.222.0: the changed lines come grouped, with the rows each group touches.
+        self.assertIn("1 other line in plan.md (may touch every row), such as `- Orders time out after 30 seconds.`",
+                      out["kept_line"])
         self.assertEqual(out["moved_by"][0]["file"], "plan.md")
         self.assertEqual(out["scoped_rerun"], ["T2"])
         labels = [o["label"] for o in out["card"]["options"]]
         self.assertEqual(labels[0], "Verify all 2 rows again (Recommended)")
-        self.assertIn("only the 1 rows whose code moved", labels[1])
+        self.assertIn("only the 1 row whose code moved", labels[1])
 
 
 # ---------- E. outcome-worded decision cards ----------
@@ -612,7 +619,8 @@ class WrittenEverywhere(unittest.TestCase):
         self.assertIn("Written: `docs/specs/orders-api/tasks.md`", out["ending"])
         end = js(BRANCH_RUN, "ending", "--root", str(spec), "--branch", "feature/some-feature",
                  "--written", "commit:feature/some-feature")
-        self.assertIn("Written: a local commit on feature/some-feature (not pushed, only you).", end["ending"])
+        # 1.222.0: git names the branch the specs commit is really on.
+        self.assertIn("Written: a local commit on main (not pushed, only you).", end["ending"])
 
 
 class WaitsWithoutCodeRepo(unittest.TestCase):
@@ -1180,7 +1188,9 @@ class BaseBeforePullRequest(unittest.TestCase):
 
     def test_rules_say_merge_before_opening(self):
         steps = (SK / "crav1-build-walk/references/steps.md").read_text(encoding="utf-8")
-        branch_run = (SK / "crav1-build-walk/references/branch-run.md").read_text(encoding="utf-8")
+        # 1.222.0: the branch run is split by step into branch-run*.md.
+        branch_run = "\n".join(p.read_text(encoding="utf-8")
+                               for p in sorted((SK / "crav1-build-walk/references").glob("branch-run*.md")))
         self.assertIn("merges the base in first (1.221.0)", steps)
         self.assertIn("before the pull request opens", branch_run)
         for text in (steps, branch_run):

@@ -47,8 +47,17 @@ def _utf8_stdout():
 _utf8_stdout()
 
 
+# 1.222.0: `result` is what happened to the tick, and agrees with `ticked`.
+# The slice's own ready-check result, when read, is `slice_result`.
+RESULTS = {"ticked": "ticked", "needs-yes": "needs-yes", "already-ticked": "already-ticked"}
+
+
 def emit(payload, code):
     _utf8_stdout()
+    payload = dict(payload)
+    if "result" in payload and payload.get("code") in ("ticked", "needs-yes"):
+        payload["slice_result"] = payload.pop("result")
+    payload["result"] = "ticked" if payload.get("ticked") else RESULTS.get(payload.get("code"), "not-ready")
     sys.stdout.write(json.dumps(payload, ensure_ascii=False) + "\n")
     return code
 

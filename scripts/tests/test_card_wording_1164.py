@@ -77,13 +77,15 @@ class CardLint(unittest.TestCase):
         for rel in (
             "crav1-build-walk/references/other-owner.md",
             "crav1-build-walk/references/common.md",
+            "crav1-build-walk/references/yes-cards.md",
             "crav1-build-walk/references/sync.md",
             "crav1-pr-status/references/offers.md",
             "crav1-tighten-and-plan-ready-to-build/references/playbook.md",
         ):
             text = (SKILLS / rel).read_text(encoding="utf-8")
             self.assertTrue(LINT.card_blocks(text), rel)
-        common = (SKILLS / "crav1-build-walk/references/common.md").read_text(encoding="utf-8")
+        # 1.222.0: the write cards moved from common.md to yes-cards.md, read before the first write.
+        common = (SKILLS / "crav1-build-walk/references/yes-cards.md").read_text(encoding="utf-8")
         self.assertIn("Card: Merge PR 71 into develop?", common)
         self.assertIn("There is no Edits option.", common)
         self.assertIn("A missing word is asked again.", common)

@@ -2,19 +2,13 @@
 
 Read this only when the walk reaches a task marked `(manual …)`, `(… secret)`, `(host setup)` with a hands-on step, or `(Runs live)` after its live gate, or when `start` or `resume` reports `ask_done`. Pick the interpreter as `crav1-docs/reference/running-scripts.md` says. The script is `scripts/manual_step.py` in this skill.
 
+First step: `manual_step.py checklist --root <spec folder> --task T#`, or on `ask_done` the `resume` card.
+
 A manual step pauses the walk. It never ends the run with a one-line "do this yourself".
 
 ## The step list comes first
 
-The task carries its own step block in `tasks.md`: `- Step <kind>:` lines under the task, in the order setup, pre-check, action, wait, verify, resume, each with `Why:`, `Where:`, `Run:`, `Check:`, `Expect:`, `Mistake:` and `Docs:` lines as they apply. The format is the `manual-step` mark in `crav1-docs/concepts/data-layout.md`.
-
-`manual_step.py checklist --root <spec folder> --task T#` answers `ready: false` with `missing` when the block is not there or not complete. Then write it yourself, before anything is shown: fill each step from the spec, plan and task text (where to connect, the exact commands or queries for pre-check, action and verify, what to wait for, how to verify, the exact resume command), run `manual_step.py draft --root <spec folder> --task T# --steps <steps.json>` to see what is still missing, and write it with `--yes` after this card:
-
-Card: Write these guided steps for T7 to tasks.md?
-- **Write these steps to tasks.md (Recommended)** (`yes`): writes the step block under the task in `tasks.md` (specs repo, only you until you push), then shows the first step.
-- **Change something** (`change`): applies your change and shows the steps again; nothing is written yet.
-
-A place the spec and plan do not name is said plainly as where to find it (for example `Not in the spec or plan yet: ask the owner of this environment`), never guessed. Never ask the user to edit `tasks.md`.
+The task carries its own step block in `tasks.md`. `manual_step.py checklist --root <spec folder> --task T#` answers `ready: false` with `missing` when the block is not there or not complete (1.222.0: every step needs its exact `Expected:` result). Then read [manual-step-write.md](manual-step-write.md) and write the block before anything is shown.
 
 ## Show the checklist
 
@@ -24,11 +18,11 @@ Print `head`, then the card from `checklist`:
 - **I'll do the whole thing, then say done** (`whole`): rerun with `--mode whole` and print `text`: every section, then one line asking the user to say done when the whole task is done. Wait for that one answer, then run every check, as below.
 - **I can't do it now: park it and go on with the other tasks** (`park`): see Park.
 
-`How do I do this?` is optional: on `how <n>`, print `manual_step.py how --root <spec folder> --task T# --step <n>` (where to find it, what and why, a common mistake, a docs link).
+`How do I do this?` is optional: on `how <n>`, print the `text` of `manual_step.py how --root <spec folder> --task T# --step <n>` as is (1.222.0): how to open each tool, the `cd` into the checkout, the commands in order, what success and anything else look like with the next action for each. It does not repeat the what and why.
 
 ## After each step
 
-When the step has a `Check:`, run that read-only command yourself, then `manual_step.py step-result --root <spec folder> --task T# --step <n> --outcome pass|fail [--seen "<what the check showed>"]`, and print its `line`. Move on only when `move_on` is true. On a fail, the line says what was seen and how to fix it, and the step is shown again. A step with no `Check:` is confirmed by eye: `--outcome by-eye` after the user says it is done. Never run a step's action for the user.
+When the step has a `Check:`, run that read-only command yourself, then `manual_step.py step-result --root <spec folder> --task T# --step <n> --outcome pass|fail [--seen "<what the check showed>"]`, and print its `line`. Move on only when `move_on` is true. On a fail, the line says what was seen, what was expected and what to do instead, and the step is shown again. A step with no `Check:` is confirmed by eye against its `Expected:` line: `--outcome by-eye` after the user says it matches. Never run a step's action for the user. When only the user can see the result, ask what it showed with no option marked Recommended (1.222.0, `crav1-docs/reference/question-cards.md`).
 
 ## A step-by-step script
 
@@ -48,6 +42,6 @@ When the step cannot be done now (it waits on a deploy or another person), run `
 
 On a resume where `ask_done` names a task, ask `manual_step.py resume --root <spec folder> --branch <branch>` card first, before anything else: **Yes, it is done: run its checks and go on (Recommended)**, **Not yet: keep it waiting on me and go on with other tasks**, **Stop here, nothing changes**. Never print the same stop again only because the task is still unticked.
 
-On yes, run each `Check:` of the task. All pass: `manual_step.py done --root <spec folder> --branch <branch> --task T# --checks pass --yes` records verify, ticks the task and goes on. A check that can only pass later (after a deploy): `--checks later --check "<what it waits for>"` records `Done waiting on check`, and the walk goes on. A fail: `--checks fail --seen "<what>"` writes nothing and says how to fix it.
+On yes, run each `Check:` of the task. All pass: `manual_step.py done --root <spec folder> --branch <branch> --task T# --checks pass --yes` records verify, ticks the task, records every walk step it never ran (build, verify, commit, open-pr, merge-base, merge-pr as nothing-to-do) and its tick in `build-progress/<branch>.md`, commits those files in one commit (nothing is pushed), and goes on (1.222.0). Record none of those steps by hand. A check that can only pass later (after a deploy): `--checks later --check "<what it waits for>"` records `Done waiting on check`, and the walk goes on. A fail: `--checks fail --seen "<what>"` writes nothing and says how to fix it.
 
 The ending reads this state from the progress file, so the stop it names is where the run stands now, never an earlier task or old stop text.

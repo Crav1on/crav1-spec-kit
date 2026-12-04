@@ -11,7 +11,8 @@ tasks.md, written by the kit when it creates the task:
         - Where: Azure portal, subscription contoso-test (plan.md, Environments).
         - Run: `az login`
         - Check: `az account show --query name -o tsv`
-        - Expect: contoso-test
+        - Expected: one line, contoso-test. Any other name is fine to fix, not to go on with.
+        - Otherwise: another name means another subscription; run `az account set --subscription contoso-test`, then check again.
         - Mistake: signing in to the wrong tenant.
         - Docs: https://learn.microsoft.com/cli/azure/authenticate-azure-cli
       - Step action: ...
@@ -19,7 +20,11 @@ tasks.md, written by the kit when it creates the task:
       - Step resume: ...
 
 Steps run in this order: setup, pre-check, action, wait, verify, resume. A
-step with no `Check:` is confirmed by eye.
+step with no `Check:` is confirmed by eye. Every step but resume says its exact
+`Expected:` result (for a query: which rows and which values pass; for an
+action: what success looks like, or "no output expected, success is no
+error"), and a step with a check says what a different result means and what
+to do instead (`Otherwise:`). draft refuses a step without them (1.222.0).
 
 Usage (JSON on stdout; nothing is written without --yes):
   manual_step.py draft     --root <spec> --task T7 [--steps <json>] [--yes]
@@ -49,10 +54,12 @@ KINDS = ("setup", "pre-check", "action", "wait", "verify", "resume")
 KIND_TITLE = {"setup": "Setup", "pre-check": "Pre-check", "action": "Action",
               "wait": "Wait", "verify": "Verify", "resume": "Resume"}
 REQUIRED_KINDS = ("action", "verify", "resume")
-FIELDS = ("Why", "Where", "Run", "Check", "Expect", "Mistake", "Docs")
+FIELDS = ("Why", "Where", "Open", "Dir", "Run", "Check", "Expected", "Otherwise", "Mistake", "Docs")
 TASK_LINE = re.compile(r"^(\s*)- \[( |x|X)\][ \t]+T(\d+)\b(.*)$")
 STEP_LINE = re.compile(r"^\s+- Step ([a-z-]+):\s*(.*)$", re.I)
-FIELD_LINE = re.compile(r"^\s+- (Why|Where|Run|Check|Expect|Mistake|Docs):\s*(.*)$", re.I)
+FIELD_LINE = re.compile(r"^\s+- (Why|Where|Open|Dir|Run|Check|Expected|Expect|Otherwise|Mistake|Docs):\s*(.*)$", re.I)
+# A guided step's exact result (1.222.0). "Expect:" is the 1.221.0 spelling, read the same way.
+NO_OUTPUT = "no output expected, success is no error"
 MANUAL_MARK = re.compile(r"\((?:[^)]*\b(?:manual|secret)\b[^)]*|host setup|Runs live)\)", re.I)
 SECTION = "## Manual"
 PARKED = re.compile(r"^- Parked: (T\d+), waiting on you: (.*?)(?: \((\d{4}-\d{2}-\d{2})\))?$")
@@ -158,8 +165,10 @@ def parse_steps(tasks_text: str, task: str) -> list[dict]:
             value = field.group(2).strip()
             if name == "Run":
                 steps[-1]["run"].append(_code(value))
-            elif name == "Check":
-                steps[-1]["check"] = _code(value)
+            elif name in ("Check", "Dir"):
+                steps[-1][name.lower()] = _code(value)
+            elif name in ("Expect", "Expected"):
+                steps[-1]["expect"] = value
             else:
                 steps[-1][name.lower()] = value
     order = {kind: i for i, kind in enumerate(KINDS)}
@@ -186,6 +195,11 @@ def missing_fields(steps: list[dict]) -> list[str]:
             out.append(f"{kind}: run or check")
         if kind == "resume" and not step.get("run"):
             out.append("resume: run (the exact resume command)")
+        if kind != "resume" and not step.get("expect"):
+            out.append(f"{kind}: expected (the exact result that passes; for a query, which rows and values, "
+                       f"for example \"0 or 1 is fine\"; or \"{NO_OUTPUT}\")")
+        if (step.get("check") or kind in ("pre-check", "verify")) and not step.get("otherwise"):
+            out.append(f"{kind}: otherwise (what a different result means and what to do instead)")
     return out
 
 
@@ -198,13 +212,18 @@ def render_block(steps: list[dict], indent: str = "  ") -> list[str]:
             lines.append(f"{sub}- Why: {step['why']}")
         if step.get("where"):
             lines.append(f"{sub}- Where: {step['where']}")
+        if step.get("open"):
+            lines.append(f"{sub}- Open: {step['open']}")
+        if step.get("dir"):
+            lines.append(f"{sub}- Dir: `{step['dir']}`")
         for command in step.get("run") or []:
             lines.append(f"{sub}- Run: `{command}`")
         if step.get("check"):
             lines.append(f"{sub}- Check: `{step['check']}`")
-        for name in ("expect", "mistake", "docs"):
+        for name, label in (("expect", "Expected"), ("otherwise", "Otherwise"), ("mistake", "Mistake"),
+                            ("docs", "Docs")):
             if step.get(name):
-                lines.append(f"{sub}- {name.capitalize()}: {step[name]}")
+                lines.append(f"{sub}- {label}: {step[name]}")
     return lines
 
 
@@ -231,7 +250,8 @@ def skeleton(root: Path, task: str, line: str, slug: str | None, branch: str | N
         {"kind": "action", "what": task_title(line), "why": "", "where": where, "run": commands[:1]},
         {"kind": "verify", "what": "Check that the change is in place.", "why": "", "run": []},
         {"kind": "resume", "what": "Tell the walk the task is done.",
-         "why": "the walk asks Done? and runs the checks, then goes on", "run": [resume]},
+         "why": "the walk asks Done? and runs the checks, then goes on", "run": [resume],
+         "expect": "the walk asks Done? for this task"},
     ]
 
 
@@ -252,8 +272,10 @@ def cmd_draft(args) -> dict:
             if kind not in KINDS:
                 return {"ok": False, "code": "kind", "line": f"A step kind is one of {', '.join(KINDS)}, not {kind or 'empty'}."}
             run = item.get("run") or []
-            steps.append({**{k: str(v) for k, v in item.items() if k not in ("run", "kind") and v},
-                          "kind": kind, "run": [run] if isinstance(run, str) else list(run)})
+            fields = {k: str(v) for k, v in item.items() if k not in ("run", "kind") and v}
+            if "expected" in fields:
+                fields["expect"] = fields.pop("expected")
+            steps.append({**fields, "kind": kind, "run": [run] if isinstance(run, str) else list(run)})
         order = {kind: i for i, kind in enumerate(KINDS)}
         steps.sort(key=lambda s: order[s["kind"]])
         steps = [s for s in steps if s.get("what") or s.get("run") or s.get("check")]
@@ -263,8 +285,12 @@ def cmd_draft(args) -> dict:
     indent = (len(line) - len(line.lstrip())) * " " + "  "
     block = render_block(steps, indent)
     if missing:
+        no_expected = [m.split(":")[0] for m in missing if ": expected" in m]
+        why = (f" A step with no Expected: line is refused ({', '.join(no_expected)}): say the exact result "
+               f"that passes, or \"{NO_OUTPUT}\"." if no_expected else "")
         return {"ok": True, "wrote": False, "task": task, "steps": steps, "missing": missing,
-                "line": f"{task} needs these before the kit writes its steps: {', '.join(missing)}. "
+                "code": "expected" if no_expected else "missing",
+                "line": f"{task} needs these before the kit writes its steps: {', '.join(missing)}.{why} "
                         "Fill them from the spec, plan and task text, then run draft with --steps."}
     lines = text.splitlines()
     keep = [row for row in lines[start + 1:end] if not (STEP_LINE.match(row) or FIELD_LINE.match(row))]
@@ -289,12 +315,112 @@ def _pick(steps: list[dict], step: str) -> tuple[int, dict] | None:
     return None
 
 
-def how_text(step: dict, number: int, total: int) -> str:
-    lines = [f"How do I do step {number} of {total} ({KIND_TITLE[step['kind']]})?"]
-    lines.append(f"- Where: {step.get('where') or 'the same place as the step before'}.")
-    lines.append(f"- What and why: {cut(step.get('what', ''), 200)} {('Why: ' + step['why'] + '.') if step.get('why') else ''}".rstrip())
-    if step.get("mistake"):
-        lines.append(f"- A common mistake: {step['mistake']}")
+# How to open a tool a step names (1.222.0). Longest names first, so "Git Bash" wins over "Bash".
+TOOLS = (
+    ("SQL Server Management Studio", "press the Windows key, type SQL Server Management Studio, press Enter, "
+                                     "then connect to the server named under Where"),
+    ("Azure Data Studio", "press the Windows key, type Azure Data Studio, press Enter, "
+                          "then connect to the server named under Where"),
+    ("Visual Studio Code", "press the Windows key (on a Mac, Cmd+Space), type Visual Studio Code, press Enter"),
+    ("Azure portal", "open https://portal.azure.com in your browser and sign in with your work account"),
+    ("Azure DevOps", "open your Azure DevOps project in your browser and sign in"),
+    ("Git Bash", "press the Windows key, type Git Bash, press Enter"),
+    ("PowerShell", "press the Windows key, type PowerShell, press Enter"),
+    ("Command Prompt", "press the Windows key, type cmd, press Enter"),
+    ("Terminal", "on a Mac press Cmd+Space, type Terminal, press Enter; on Linux press Ctrl+Alt+T"),
+)
+TERMINAL = ("a terminal: on Windows press the Windows key, type PowerShell, press Enter; "
+            "on a Mac press Cmd+Space, type Terminal, press Enter")
+SQL_WORDS = re.compile(r"(?i)^\s*(?:select|insert|update|delete|alter|create|drop|exec|merge|with|grant)\b")
+REPO_SYNCED = re.compile(r"^Synced at:\s*(\S+)", re.M)
+# A command that runs inside the checkout, so the how-to gives the cd first.
+REPO_COMMAND = re.compile(r"^\s*(?:git|\.{1,2}[/\\]|npm|npx|yarn|pnpm|dotnet|make|python3?|py|pip|bash|sh|pwsh|"
+                          r"terraform|mvn|gradle|go|scripts?[/\\])", re.I)
+
+
+def _tools(step: dict) -> list[tuple[str, str]]:
+    text = " ".join(str(step.get(k) or "") for k in ("where", "what", "open"))
+    found: list[tuple[str, str]] = []
+    for name, how in TOOLS:
+        if re.search(rf"(?i)\b{re.escape(name)}\b", text) and not any(name.lower() in f[0].lower() for f in found):
+            found.append((name, how))
+    return found
+
+
+def _repo(root: Path | None) -> str | None:
+    if root is None:
+        return None
+    match = REPO_SYNCED.search(_read(root / "spec.md"))
+    return match.group(1) if match else None
+
+
+def how_text(step: dict, number: int, total: int, root: Path | None = None) -> str:
+    """Beginner-proof how-to (1.222.0): open the tool, go to the folder, the commands in order,
+    what success and failure look like and what to do next. Not the what and why again."""
+    kind = step["kind"]
+    commands = [c for c in step.get("run") or [] if not c.startswith("/crav1-")]
+    chat = [c for c in step.get("run") or [] if c.startswith("/crav1-")]
+    shell = [c for c in commands if not SQL_WORDS.match(c)]
+    if step.get("check") and not SQL_WORDS.match(step["check"]):
+        shell.append(step["check"])
+    lines = [f"How to do step {number} of {total} ({KIND_TITLE[kind]}), one line at a time:"]
+    n = 0
+
+    def add(text: str) -> None:
+        nonlocal n
+        n += 1
+        lines.append(f"{n}. {text}")
+
+    tools = _tools(step)
+    if step.get("open"):
+        add(f"Open it: {step['open'].rstrip('.')}.")
+    for name, how in tools:
+        if not step.get("open") or name.lower() not in step["open"].lower():
+            add(f"Open {name}: {how}.")
+    sql = [c for c in commands + [step.get("check") or ""] if c and SQL_WORDS.match(c)]
+    if shell and not any(name in ("Git Bash", "PowerShell", "Command Prompt", "Terminal") for name, _ in tools) \
+            and not step.get("open"):
+        add(f"Open {TERMINAL}.")
+    if sql and not any(name in ("SQL Server Management Studio", "Azure Data Studio") for name, _ in tools) \
+            and not step.get("open"):
+        add("Open a query window on " + (f"{step['where'].rstrip('.')}" if step.get("where")
+                                         else "the database the plan names")
+            + ", for example in SQL Server Management Studio: press the Windows key, type SQL Server Management "
+              "Studio, press Enter, connect to that server, then File, New, Query.")
+    where = (step.get("where") or "").rstrip(".")
+    if where and where.lower() not in {name.lower() for name, _ in tools}:
+        add(f"Where this happens: {where}.")
+    if step.get("dir") or any(REPO_COMMAND.match(c) for c in shell):
+        if step.get("dir"):
+            add(f"Go to the folder: `cd \"{step['dir']}\"`.")
+        elif _repo(root):
+            repo = _repo(root)
+            add(f"Go to your checkout of {repo}: `cd <the folder where you cloned {repo}>`. "
+                "Inside it, `git rev-parse --show-toplevel` prints that folder.")
+    def how_run(command: str) -> str:
+        return ("Paste it in the query window, then press F5 (Execute)" if SQL_WORDS.match(command)
+                else "Type or paste it, then press Enter")
+
+    for command in commands:
+        add(f"{how_run(command)}: `{command}`")
+    if step.get("check"):
+        add(f"{'Then check' if commands else 'Check'} (read-only). {how_run(step['check'])}: `{step['check']}`")
+    for command in chat:
+        add(f"Type this in the chat with the kit: `{command}`")
+    if kind == "wait" and not commands:
+        add(f"Wait: {step.get('what', '').rstrip('.')}.")
+    if kind == "resume":
+        expect = (step.get("expect") or "the walk asks Done? for this task").rstrip(".")
+        lines.append(f"- It worked when you see: {expect}. Answer it; the kit runs the task checks.")
+    else:
+        expect = (step.get("expect") or NO_OUTPUT).rstrip(".")
+        lines.append(f"- It worked when you see: {expect}. Then say done; the kit "
+                     + ("runs the check and goes to the next step." if step.get("check") else "goes to the next step."))
+    otherwise = (step.get("otherwise") or step.get("mistake") or "").rstrip(".")
+    lines.append(f"- If you see something else: {otherwise}." if otherwise else
+                 "- If you see an error or anything else: copy the exact message into the chat; the kit says what to do.")
+    if step.get("mistake") and step.get("otherwise"):
+        lines.append(f"- A common mistake: {step['mistake'].rstrip('.')}.")
     if step.get("docs"):
         lines.append(f"- Docs: {step['docs']}")
     return "\n".join(lines)
@@ -309,17 +435,23 @@ def section(step: dict, number: int, total: int, fence: str) -> str:
     if step.get("where"):
         lines.append(f"Where: {step['where']}")
     if kind == "wait" and not step.get("run"):
-        lines.append("Wait for: " + (step.get("expect") or step.get("what") or "the change to settle") + ".")
+        lines.append("Wait for: " + (step.get("what") or step.get("expect") or "the change to settle").rstrip(".") + ".")
     for command in step.get("run") or []:
         lines += ["", f"```{fence}", command, "```"]
+    expect = (step.get("expect") or "").rstrip(".")
+    otherwise = (step.get("otherwise") or "").rstrip(".")
     if step.get("check"):
-        expect = f" It should show {step['expect']}." if step.get("expect") else ""
         lines += ["", "Check after this step (read-only, the kit runs it and moves on only when it passes):",
                   f"```{fence}", step["check"], "```"]
         if expect:
-            lines.append(expect.strip())
+            lines.append(f"Expected: {expect}.")
+        if otherwise:
+            lines.append(f"Anything else: {otherwise}.")
     elif kind != "resume":
-        lines.append("Check: confirm by eye, then say done.")
+        lines.append(f"Check: confirm by eye that you see this: {expect or NO_OUTPUT}.")
+        if otherwise:
+            lines.append(f"Anything else: {otherwise}.")
+        lines.append("Then say done.")
     lines.append(f"How do I do this? Say `how {number}`.")
     return "\n".join(lines)
 
@@ -369,7 +501,7 @@ def cmd_how(args) -> dict:
     if not picked:
         return {"ok": False, "code": "step", "line": f"No step {args.step} on {tid(args.task)}."}
     number, step = picked
-    return {"ok": True, "step": number, "text": how_text(step, number, len(steps))}
+    return {"ok": True, "step": number, "text": how_text(step, number, len(steps), Path(args.root))}
 
 
 def cmd_step_result(args) -> dict:
@@ -383,10 +515,13 @@ def cmd_step_result(args) -> dict:
     nxt = steps[number] if number < len(steps) else None
     if outcome == "fail":
         seen = cut(args.seen or "the check did not show the expected result", 200)
-        fix = step.get("mistake") or "do the step again exactly as shown"
+        fix = step.get("otherwise") or step.get("mistake") or "do the step again exactly as shown"
+        expect = f" Expected: {step['expect'].rstrip('.')}." if step.get("expect") else ""
+        mistake = (f" A common mistake: {step['mistake'].rstrip('.')}."
+                   if step.get("otherwise") and step.get("mistake") else "")
         return {"ok": True, "move_on": False, "step": number,
-                "line": f"Step {number} ({KIND_TITLE[step['kind']]}) did not pass. Seen: {seen}. "
-                        f"How to fix it: {fix}. Then do the step again; the kit runs the check again."}
+                "line": f"Step {number} ({KIND_TITLE[step['kind']]}) did not pass. Seen: {seen}.{expect} "
+                        f"What to do: {fix.rstrip('.')}.{mistake} Then do the step again; the kit runs the check again."}
     word = "passed its check" if outcome == "pass" else "is confirmed by eye"
     line = f"Step {number} ({KIND_TITLE[step['kind']]}) {word}."
     if nxt:
@@ -426,10 +561,11 @@ def script_text(task: str, title: str, steps: list[dict], shell: str) -> str:
                 out.append(f"if (Confirm-Step \"Check (read-only): {say(step['check'])}\") {{")
                 out.append(f"    {step['check']}")
                 out.append("}")
-                expect = f" It should show {say(step['expect'])}." if step.get("expect") else ""
+                expect = f" Expected: {say(step['expect'])}." if step.get("expect") else ""
                 out.append(f"Read-Host \"Did the check pass?{expect} Press Enter to go on, or Ctrl+C to stop\"")
             elif step["kind"] != "resume":
-                out.append("Read-Host \"Confirm by eye that this step is done. Press Enter to go on, or Ctrl+C to stop\"")
+                out.append(f"Read-Host \"Confirm by eye. Expected: {say(step.get('expect') or NO_OUTPUT)}. "
+                           "Press Enter to go on, or Ctrl+C to stop\"")
             out.append("")
         return "\n".join(out)
     out = ["#!/usr/bin/env bash", f"# {task} {title}: step by step. Written by the kit. Nothing runs in bulk.",
@@ -456,10 +592,11 @@ def script_text(task: str, title: str, steps: list[dict], shell: str) -> str:
             out.append(f"if confirm_step \"Check (read-only): {say(step['check'])}\"; then")
             out.append(f"  {step['check']}")
             out.append("fi")
-            expect = f" It should show {say(step['expect'])}." if step.get("expect") else ""
+            expect = f" Expected: {say(step['expect'])}." if step.get("expect") else ""
             out.append(f"read -r -p \"Did the check pass?{expect} Press Enter to go on, or Ctrl+C to stop \" _")
         elif step["kind"] != "resume":
-            out.append("read -r -p \"Confirm by eye that this step is done. Press Enter to go on, or Ctrl+C to stop \" _")
+            out.append(f"read -r -p \"Confirm by eye. Expected: {say(step.get('expect') or NO_OUTPUT)}. "
+                       "Press Enter to go on, or Ctrl+C to stop \" _")
         out.append("")
     return "\n".join(out)
 
@@ -582,7 +719,8 @@ def done_card(task: str, title: str) -> dict:
         "question": f"Is {task} {title} done?",
         "options": [
             {"label": "Yes, it is done: run its checks and go on (Recommended)", "word": "yes",
-             "result": "runs the task checks, records verify and the tick when they pass, then goes on"},
+             "result": ("runs the task checks; when they pass, records verify, the tick and the walk steps "
+                        "in tasks.md, verify.md and build-progress in one commit, then goes on")},
             {"label": "Not yet: keep it waiting on me and go on with other tasks", "word": "not-yet",
              "result": "nothing changes for this task; the walk goes on with tasks that can start"},
             {"label": "Stop here, nothing changes", "word": "stop", "result": "writes nothing and pauses the walk"},
@@ -664,16 +802,28 @@ def cmd_done(args) -> dict:
         new_tasks = re.sub(rf"(?m)^(\s*- )\[ \](\s+{task}\b)", r"\1[x]\2", tasks_text, count=1)
         if new_tasks == tasks_text:
             new_tasks = None
+    committed = None
     if args.yes:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(new_progress, encoding="utf-8")
-        written.append(path.as_posix())
-        if new_verify is not None:
-            verify_path.write_text(new_verify, encoding="utf-8")
-            written.append(verify_path.as_posix())
         if new_tasks is not None:
             tasks_path.write_text(new_tasks, encoding="utf-8")
             written.append(tasks_path.as_posix())
+        if new_verify is not None:
+            verify_path.write_text(new_verify, encoding="utf-8")
+            written.append(verify_path.as_posix())
+        if args.checks == "pass":
+            # 1.222.0: the tick records every walk step the task never ran
+            # (nothing-to-do) and its tick, in the same write, so `next`
+            # does not offer it again.
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(new_progress, encoding="utf-8")
+            _path, stepped = _walk().tick_steps(root, args.branch, task, no_code=True, when=None)
+            if stepped is not None:
+                new_progress = stepped
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(new_progress, encoding="utf-8", newline="\n")
+        written.append(path.as_posix())
+        if args.checks == "pass":
+            committed = commit_files(root, written, f"Tick {task} and record its walk steps")
     if args.checks == "pass":
         line = f"{task} is done: checks passed" + (", ticked." if verify_note else ", verify recorded and ticked.")
     else:
@@ -685,8 +835,57 @@ def cmd_done(args) -> dict:
     go_on = startable_after(root, args.branch, set(state["parked"]) | set(state["waiting_check"]) | {task})
     if not args.yes:
         line = "Preview: " + line + " Add --yes to write it."
+    elif committed:
+        line += f" Committed with its walk steps ({committed}); push when you are ready."
     return {"ok": True, "wrote": bool(args.yes), "task": task, "move_on": True, "status": status,
-            "written": written, "continue_with": go_on, "line": line}
+            "written": written, "committed": committed, "continue_with": go_on, "line": line}
+
+
+def _walk():
+    import importlib.util
+
+    path = Path(__file__).resolve().parent / "build_walk.py"
+    spec = importlib.util.spec_from_file_location("build_walk_ms", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def commit_files(root: Path, files: list[str], subject: str) -> str | None:
+    """Commit exactly these files in the specs repo (1.222.0); the short hash, or None.
+
+    The tick and its walk steps go in one commit. Nothing is pushed.
+    """
+    import subprocess
+
+    def git(*argv):
+        try:
+            done = subprocess.run(["git", "-C", str(root), *argv], capture_output=True, text=True, timeout=30)
+        except (OSError, subprocess.SubprocessError):
+            return None
+        return done.stdout if done.returncode == 0 else None
+
+    if not files or git("rev-parse", "--show-toplevel") is None:
+        return None
+    import os
+    import tempfile
+
+    # The list goes to git in a file, never on the command line (1.220.1).
+    fd, listed = tempfile.mkstemp(suffix=".txt")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write("\n".join(str(Path(name).resolve()) for name in files) + "\n")
+        if git("add", f"--pathspec-from-file={listed}") is None:
+            return None
+        if git("commit", "-q", "-m", subject, f"--pathspec-from-file={listed}") is None:
+            return None
+    finally:
+        try:
+            os.unlink(listed)
+        except OSError:
+            pass
+    head = git("rev-parse", "--short", "HEAD")
+    return head.strip() if head else None
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -696,7 +895,7 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("draft", help="write a manual task's guided step block in tasks.md")
     p.add_argument("--root", required=True)
     p.add_argument("--task", required=True)
-    p.add_argument("--steps", help="JSON list of steps {kind, what, why, where, run, check, expect, mistake, docs}")
+    p.add_argument("--steps", help="JSON list of steps {kind, what, why, where, run, check, expected, otherwise, mistake, docs}")
     p.add_argument("--slug")
     p.add_argument("--branch")
     p.add_argument("--yes", action="store_true")

@@ -90,7 +90,14 @@ DROP_FILES = ("reference/skills.yaml", "reference/marks.yaml")
 # style and the base merge before the pull request add rule lines and
 # walkthrough bullets; with their changelog lines they measure 272,912, so
 # the gate moves to 274k.
-TOKEN_BUDGET = 274_000
+# 1.222.0 (run 1): a walk record's own pull request, merged state from git,
+# the one-yes tick, the plan-review stamp, ending facts from git, one ordered
+# Run next and the host timeouts add rule lines and one short 1.222.0
+# section per changed walkthrough; the gate moves to 276k.
+# 1.222.0 (run 3): the small session nits (observation cards, the verify
+# scope groups, Blocks: on added questions, plain chat tables) and the
+# 1.222.0 changelog section measure 278,159; the gate moves to 280k.
+TOKEN_BUDGET = 280_000
 TOKEN_RATIO = 0.60
 
 TOKEN = re.compile(r"\w+|[^\w\s]", re.UNICODE)

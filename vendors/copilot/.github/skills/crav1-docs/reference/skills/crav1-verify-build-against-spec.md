@@ -10,6 +10,15 @@ writes: Writes `verify.md`. After a yes on a tick-pending line, ticks that one `
 leaves alone: Leaves `spec.md` and product code alone. Does not tick a row without a yes, and does not re-implement.
 limits: does not run `/crav1-fix-bug` or `/crav1-review-pr`.
 flow:
+- when the spec stamp moved, `verify_rows.py scope` groups the changed lines (`changes`: Branch lines, task lines, acceptance, other text), each with a count and the rows it touches, and prints them as the card's `background`.
+- A change only to Branch lines or task lines recommends the scoped rerun of those rows (plus any row whose code moved), and `scoped_moves_stamp` lets that rerun move the stamp; any other change recommends verifying every row.
+- the reply's `Result:` line puts verified first and words a tick-pending row as `verified and waiting for their tick` (`its tick` for one), for example `Result: 45 verified, 7 verified and waiting for their tick, 16 not implemented.`
+- every `verify_rows.py` subcommand takes `--get <field>`, and every one has a `line`.
+- For a full rerun, `verify_rows.py plan --file <verify.md> --from-state <results.json>` builds the rerun plan from the run's own results (status and evidence per task; short words such as `verified` or `not implemented`), names any row it left out, and prints the `rerun` command, so the run never writes its own plan script.
+- verify starts with `verify_rows.py refs --root <spec folder>`, which reads only the spec folder and lists the references this spec needs now (`now`, each with why), the test-dependency preflight before the first test command (`before_tests`), the reply and one next file at the end (`at_end`), and the files it never opens on this run (`skip`).
+- `scope` repeats the list as `references`.
+- `verify_rows.py tick --yes` does the whole tick on one yes: the box in `tasks.md`, the task's row (Implemented, verified), the TL;DR counts, the tick-pending prose and the gap line (written again from the rows by the script) and the `tick` step in the branch's walk record.
+- Its card names every file it writes.
 - the spec stamp that decides a scoped verify ignores ticks, the kit's progress notes on a task line and the spec's `Synced at:` line, so those alone never rerun every row.
 - When the stamp did move, `verify_rows.py scope` names the line that moved it (`moved_by`, read from git since the commit that wrote the stamp) and its card offers the full rerun or a scoped rerun of only the rows whose code moved.
 - a task with `(verify: ui — …)` is checked against its written line in `ui/experience.md`, the id in `(spec: ui/experience.md S1-C1)`, by looking at the running screen.
@@ -55,4 +64,4 @@ runs by itself: Calls no skill.
 you run next: /crav1-fix-build-gaps; /crav1-finalize-commit
 first: `/crav1-verify-build-against-spec @docs/specs/<slug>/`
 walkthrough: from-verify.md
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.221.0/docs/reference/skills/crav1-verify-build-against-spec.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.222.0/docs/reference/skills/crav1-verify-build-against-spec.md

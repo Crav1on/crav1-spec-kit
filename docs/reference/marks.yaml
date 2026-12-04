@@ -2110,7 +2110,7 @@ marks:
     examples:
       - "  - Step setup: Sign in to the contoso subscription."
       - "  - Step verify: Check that the orders key is in the vault."
-    meaning: "One guided step of a manual task, in the order setup, pre-check, action, wait, verify, resume. Indented Why:, Where:, Run:, Check:, Expect:, Mistake: and Docs: lines under it carry the explanation, the exact command and its read-only check. The kit writes the block when it creates the task; the build walk shows it one step at a time."
+    meaning: "One guided step of a manual task, in the order setup, pre-check, action, wait, verify, resume. Indented Why:, Where:, Run:, Check:, Expected:, Otherwise:, Mistake: and Docs: lines under it carry the explanation, the exact command and its read-only check. Since 1.222.0 every step but resume has an Expected: line with the exact result that passes (for a query, which rows and values), and a step with a check has an Otherwise: line saying what a different result means and what to do instead; Expect: (1.221.0) is read the same as Expected:. Optional Open: (how to open a tool the kit does not know) and Dir: (the folder a command runs in) feed the step's how-to. The kit writes the block when it creates the task; the build walk shows it one step at a time."
     written_by: [crav1-plan-from-spec, crav1-build-walk]
     read_by: [crav1-build-walk]
     mention: 'step block'

@@ -330,6 +330,56 @@ def merge_waiting_ids(root: Path) -> set[str]:
     return out
 
 
+_RUN_LINE = re.compile(r"^- Branch run: (\S+): (.+?) \(\d{4}-\d{2}-\d{2}T[^)\s]+\)\. Log: (build-progress/\S+\.md)$")
+WAIT_STATES = ("stopped before merge", "waits for merge", "wait-merge")
+
+
+def _walk_pr(text: str):
+    """The walk record's own pull request (task_state.pr_of, 1.222.0); None when it has none."""
+    import importlib.util
+    path = Path(__file__).resolve().parents[2] / "crav1-tasks-ready-to-build" / "scripts" / "task_state.py"
+    try:
+        spec = importlib.util.spec_from_file_location("task_state_claims", path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod.pr_of(text)
+    except Exception:  # noqa: BLE001 - no pull request number is still a merge wait
+        return None
+
+
+def merge_waiting_branches(root: Path) -> dict:
+    """Branch -> its pull request (or None) for walks that only wait for a merge (1.222.0).
+
+    A build-progress file whose last step is `comment` or `wait-merge`, or a
+    walk-progress.md branch run stopped before merge, that is not merged.
+    Read-only; a file that cannot be read adds nothing.
+    """
+    root = Path(root)
+    out: dict = {}
+    folder = root / "build-progress"
+    logs = {}
+    if folder.is_dir():
+        for path in sorted(folder.glob("*.md")):
+            text = path.read_text(encoding="utf-8", errors="replace")
+            branch = re.search(r"^Branch:\s*(\S+)", text, re.M)
+            name = branch.group(1) if branch else path.stem.replace("--", "/")
+            logs[f"build-progress/{path.name}"] = (name, text)
+            steps = [s.lower() for s in re.findall(r"^- Step:\s*(\S+)", text, re.M)]
+            if steps and steps[-1] in ("comment", "wait-merge"):
+                out[name] = _walk_pr(text)
+    progress = root / "walk-progress.md"
+    if progress.is_file():
+        for line in progress.read_text(encoding="utf-8", errors="replace").splitlines():
+            match = _RUN_LINE.match(line.strip())
+            if not match or match.group(2).strip().lower() not in WAIT_STATES:
+                continue
+            name, text = logs.get(match.group(3), (match.group(1), ""))
+            if re.search(r"^- Step:\s*merge-pr\b[^\n]*\n\s+Done:[^\n]*\n\s+Result:\s*merged", text, re.M | re.I):
+                continue
+            out.setdefault(match.group(1), _walk_pr(text) if text else None)
+    return out
+
+
 def join_ids(ids) -> str:
     """`T23, T24 and T25` (1.220.0): commas, then `and` before the last."""
     ids = [str(i) for i in ids if str(i)]
@@ -339,19 +389,27 @@ def join_ids(ids) -> str:
 
 
 def age_warnings(claims: list[dict], max_age: int = DEFAULT_AGE_DAYS, ticked: set[str] | None = None,
-                 waiting_merge: set[str] | None = None) -> list[str]:
+                 waiting_merge: set[str] | None = None, waiting_branches: dict | None = None) -> list[str]:
     """Warnings for stale unfinished claims. A finished claim (all tasks ticked) never warns (1.196.0).
 
     1.220.0: a claim whose tasks are all verified and only wait for their
     branch or pull request to merge is not stuck. It gets no warning; all such
     claims share one short line instead. The verb agrees with the task count.
+    1.222.0: a claim whose branch walk is at `wait-merge` or stopped before
+    merge (`waiting_branches`, branch -> pull request) gets no warning either;
+    it reads `T3 and T4 wait for PR 101.`
     """
     warnings = []
     merge_waits: list[str] = []
+    by_pr: dict = {}
     for claim in claims:
         if not claim.get("stale"):
             continue
         if ticked and finished_by_tick(claim, ticked):
+            continue
+        if waiting_branches and claim.get("branch") in waiting_branches and claim.get("tasks"):
+            ids = by_pr.setdefault(waiting_branches[claim["branch"]], [])
+            ids.extend(t for t in claim["tasks"] if t not in ids)
             continue
         if waiting_merge and claim.get("tasks") and all(t in waiting_merge for t in claim["tasks"]):
             merge_waits.extend(t for t in claim["tasks"] if t not in merge_waits)
@@ -365,6 +423,10 @@ def age_warnings(claims: list[dict], max_age: int = DEFAULT_AGE_DAYS, ticked: se
             f"{claim['since_date']} ({days} days, over the {max_age}-day mark). "
             f"{pronoun} not cleared. To release {'them' if len(claim['tasks']) > 1 else 'it'}, say release-claim."
         )
+    for pr, ids in by_pr.items():
+        wait = "wait" if len(ids) > 1 else "waits"
+        warnings.append(f"{join_ids(ids)} {wait} for PR {pr}." if pr
+                        else f"{join_ids(ids)} {wait} for {'their' if len(ids) > 1 else 'its'} pull request to merge.")
     if merge_waits:
         verb = "are" if len(merge_waits) > 1 else "is"
         wait = "wait" if len(merge_waits) > 1 else "waits"
@@ -472,7 +534,8 @@ def add_claim(
     if path.is_file() and write:
         parsed = load_claims(root, now=now, age_days=age_days)
         claims_out = parsed["claims"]
-        warnings = age_warnings(parsed["claims"], parsed["max_age_days"], None, merge_waiting_ids(root))
+        warnings = age_warnings(parsed["claims"], parsed["max_age_days"], None, merge_waiting_ids(root),
+                                merge_waiting_branches(root))
     else:
         claims_out = [{k: v for k, v in claim.items() if k != "when"} for claim in out]
         warnings = []
@@ -805,7 +868,7 @@ def cmd_list(args: argparse.Namespace) -> int:
     now = parse_when(args.now) if args.now else now_utc()
     loaded = load_claims(Path(args.root), now=now, age_days=args.age_days)
     warnings = age_warnings(loaded["claims"], loaded["max_age_days"], ticked_ids(Path(args.root)),
-                            merge_waiting_ids(Path(args.root)))
+                            merge_waiting_ids(Path(args.root)), merge_waiting_branches(Path(args.root)))
     return emit({
         "ok": True,
         "path": loaded["path"],

@@ -4,6 +4,8 @@ Kit not in this project yet? [Install first](install.md) (Cursor and Claude Code
 
 Use this when a slice is ready, or ready with some tasks held, and you want one path from the tasks on a work branch through the pull request and the merge. Since 1.144.0 the ending comes from `build_walk.py next --json <file>`, and the branch offer is `build_map.py docs/specs/<slug> --recommend T#`. The interpreter is [Running a kit script](reference/running-scripts.md). The walk opens the skills that already build, verify, commit, open, and merge. It does not replace them. The ending is the Run next block first, then what was built, what is left, and Waiting. It has no Next line (1.157.0).
 
+Since 1.222.0 the walk's first action is `build_walk.py route --root <spec folder>` with the branch or task you named. It reads only the spec folder and lists the few rule files this run needs now (for a whole-branch run, the short shared rules and the branch-run start, about 6 KB instead of about 28 KB), with the one line from each that decides the first step, and the rest under `later` with when each one is read.
+
 ## First prompt
 
 ```text
@@ -40,7 +42,7 @@ What and why: Sign in to the contoso subscription, because the later commands ru
 Where: Azure portal, contoso-test (plan.md)
 ```
 
-After each step the kit runs the read-only check and moves on only when it passes; a step with no check is confirmed by eye. Say `how 1` for where to find it, a common mistake and a docs link. You can ask for a step-by-step script that asks before each step, or say you will do the whole thing and then say done. When the step cannot be done now, the walk parks the task as waiting on you and goes on with the tasks that can start. The next run asks **Done?** first, runs the checks, records verify and ticks the task, or records it as done and waiting on a check that can only pass later. The plan writes these steps when it creates the manual task; you never edit `tasks.md` by hand.
+After each step the kit runs the read-only check and moves on only when it passes; a step with no check is confirmed by eye. Since 1.222.0 every step says exactly what a pass looks like, for example `Expected: one row with the value 1 (0 or 1 is fine before the wait)` for a query or `Commands completed successfully, no errors` for an action, and what a different result means and what to do instead, for example `table missing: the write hasn't happened yet, wait and rerun`. Say `how 1` for the hands-on version (1.222.0): how to open the tool (for example `press the Windows key, type Git Bash, press Enter`), the `cd` into your checkout, the commands in order, and what you see when it worked and when it did not, with what to do next. It does not repeat the what and why. You can ask for a step-by-step script that asks before each step, or say you will do the whole thing and then say done. When the step cannot be done now, the walk parks the task as waiting on you and goes on with the tasks that can start. The next run asks **Done?** first, runs the checks, records verify and ticks the task, or records it as done and waiting on a check that can only pass later. The plan writes these steps when it creates the manual task; you never edit `tasks.md` by hand.
 
 The ending names where the run stands now, not an earlier task. After the pull request merged it names the tick, not the merge. When the walk wrote files it did not commit, such as its progress files or the `Synced at` line, one card offers to commit them.
 

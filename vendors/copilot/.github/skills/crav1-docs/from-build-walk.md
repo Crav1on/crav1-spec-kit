@@ -4,6 +4,8 @@
 
 the ending comes from `build_walk.py next --json <file> --vendor copilot`, and the branch offer is `build_map.py docs/specs/<slug> --recommend T# --vendor copilot`.
 
+the walk's first action is `build_walk.py route --root <spec folder> --vendor copilot` with the branch or task you named. It reads only the spec folder and lists the few rule files this run needs now (for a whole-branch run, the short shared rules and the branch-run start, about 6 KB instead of about 28 KB), with the one line from each that decides the first step, and the rest under `later` with when each one is read.
+
 ## First prompt
 
 ```text
@@ -36,7 +38,7 @@ What and why: Sign in to the contoso subscription, because the later commands ru
 Where: Azure portal, contoso-test (plan.md)
 ```
 
-Say `how 1` for where to find it, a common mistake and a docs link. The plan writes these steps when it creates the manual task; you never edit `tasks.md` by hand.
+every step says exactly what a pass looks like, for example `Expected: one row with the value 1 (0 or 1 is fine before the wait)` for a query or `Commands completed successfully, no errors` for an action, and what a different result means and what to do instead, for example `table missing: the write hasn't happened yet, wait and rerun`. Say `how 1` for the hands-on version: how to open the tool (for example `press the Windows key, type Git Bash, press Enter`), the `cd` into your checkout, the commands in order, and what you see when it worked and when it did not, with what to do next. The plan writes these steps when it creates the manual task; you never edit `tasks.md` by hand.
 
 When the walk wrote files it did not commit, such as its progress files or the `Synced at` line, one card offers to commit them.
 
@@ -160,4 +162,4 @@ The merge card names a deploy or pipeline side effect only when `pipeline_trigge
 - The commit step and the merge step hand off to add-to-spec in the same run: one card, **Add these N lines to the spec?**, and the kit writes the lines on yes. Nothing is asked when there are none. See [Write at the source](reference/write-at-source.md).
 - A stop for an approval is an [approval gate](reference/gate-skip.md): implied for a test-only, docs-only or chore-only change, otherwise **Wait for the approval** or **Skip it, with a reason**, recorded in the spec Trace and on the merge line.
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.221.0/docs/from-build-walk.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.222.0/docs/from-build-walk.md

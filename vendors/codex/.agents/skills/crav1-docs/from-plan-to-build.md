@@ -125,4 +125,10 @@ The run ends as [How a run ends](reference/run-ending.md) says: Run next, never 
 
 The ready check treats a wait as met once its pull request or branch is merged, and offers on a yes card to clear the stale wait from `tasks.md` (`walk_progress.py clear-wait --root <spec folder> --task T<n> --pr <n> --vendor codex`). Only an `(after: …)` mark or `after PR <n> merges` is a wait; a pull request named in a task's description is not. `readiness --branch <branch>` lists what can start on that branch, and its lead line is about that branch only. `$crav1-build-tasks` hears `not-tick-only` as a clean answer (exit 0), and the work item answer is saved the first time you pick it.
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.221.0/docs/from-plan-to-build.md
+## 1.222.0 changes
+
+A table in chat, such as `$crav1-plan-from-spec`'s proposed changes, is plain Markdown: a cell with several parts joins them with `; `, and a long row moves to a list under the table.
+
+In `$crav1-build-tasks`, the tick-only answer's `result` is `ticked`, `needs-yes`, `already-ticked` or `not-ready`, never `not-ready` next to `ticked: true`; the slice's own result is `slice_result`. The walk's `Written:` line comes from git (pushed or not, files changed since `Specs start:`), and its ending lists every task the run ticked. After a tick, a merge or a verify, the walk's Run next comes from the ready check: a task that became ready is named, verify is offered only when `verify.md` is behind, and otherwise the walk names `$crav1-tasks-ready-to-build`.
+
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.222.0/docs/from-plan-to-build.md

@@ -27,6 +27,8 @@ A verify rerun checks again only the tasks whose branch or tip moved since the l
 
 On a base branch (`main`, `develop`, the `Merges into` branch, `release/*`) `$crav1-fix-build-gaps` edits no code: it first offers **Create fix/<slug> from <into> (Recommended)**, an existing branch, or stop. A typed branch name is that card's free-text answer, hint `Type a branch name`. A headless run stops unless it has `new-branch`.
 
+verify starts with `verify_rows.py refs --root <spec folder>`, which reads only the spec folder and lists the reference files this spec needs (for example the work-branch rules only when tasks name a work branch, the UI checks only for a `verify: ui` task) and the ones it skips, so the run does not load rules it will not use. With a previous `verify.md`, `scope` repeats the same list.
+
 When `$crav1-build-walk` opened `$crav1-verify-build-against-spec`, the case line is not the Next line.
 
 ## Local test dependencies
@@ -101,4 +103,14 @@ A run list verify reads is never read from its first row: `scripts/pipeline_run.
 
 Ticking a task, the kit's `(PR 71)` or `merged` note on a task line, and a new `Synced at:` line in `spec.md` no longer make the next verify check every row again. When a real change does, the reply names it, for example `Since the last verify, plan.md changed (`- Orders time out after 30 seconds.`), so every row is verified again.`, and one card lets you verify all rows again or only the rows whose code moved.
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.221.0/docs/from-verify.md
+## 1.222.0 changes
+
+When spec.md, plan.md or tasks.md changed, the reply now says what changed, grouped with counts and the rows each group touches, for example `Since the last verify: 1 Branch line (touches T1).` A change only to Branch lines or task lines recommends checking just those rows again; any other change recommends checking every row.
+
+The `Result:` line reads in plain words, verified first: `Result: 45 verified, 7 verified and waiting for their tick, 16 not implemented.`
+
+A full rerun needs no plan script: verify puts its results (status and evidence per task) in a small file and `verify_rows.py plan --file docs/specs/orders-api/verify.md --from-state results.json` turns them into the rows `rerun` writes in one write. Every `verify_rows.py` subcommand takes `--get line`.
+
+The reply's Run next is one numbered list in the order to run it, each step with its one-line reason: the work, then a plan note (`$crav1-tighten-plan`), then commit and push. `Catch up first:` marks only a step that blocks the others, and the reply never offers verify again.
+
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.222.0/docs/from-verify.md

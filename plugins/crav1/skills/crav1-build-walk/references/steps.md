@@ -1,6 +1,8 @@
 # Steps on one branch
 
-Read this when a branch is chosen and the other route files do not apply. Open each file from this skill's folder. Follow it. Do not start the slash command.
+Read this when a branch is chosen and the other route files do not apply. Open each file from this skill's folder. Follow it. Do not start the slash command. Before the first card that writes, read [yes-cards.md](yes-cards.md); to record a step, [state.md](state.md).
+
+First step: the step `next` names (its `phase`), from the list below.
 
 Own mode, in order. A step with nothing to do says so, records `nothing-to-do`, and moves on.
 

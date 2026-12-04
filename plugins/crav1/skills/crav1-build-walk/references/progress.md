@@ -2,6 +2,8 @@
 
 Read this when `docs/specs/<slug>/build-progress/<branch>.md` exists, and again when you record a step. `<branch>` is the branch name with each `/` written as `--`. The file stores the real name on `Branch:`.
 
+First step: `scripts/build_walk.py next --root <spec> --branch <branch>` reads the step back; resume reports the step and does not start it.
+
 One file per work branch. It is not `walk-progress.md`. The two walks do not reopen each other.
 
 ```text

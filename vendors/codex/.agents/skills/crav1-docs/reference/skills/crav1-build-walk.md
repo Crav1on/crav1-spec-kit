@@ -10,6 +10,18 @@ writes: Writes `docs/specs/<slug>/build-progress/<branch>.md` after yes, with no
 leaves alone: Leaves `spec.md` alone except that live-yes note. Does not tick a row itself. Does not push, open, or merge before `yes`. Does not overwrite another user's `In progress:` claim. Does not edit another owner's pull request description unless this run said `edit-description`. Never rebases.
 limits: A headless run stops before any step. An unnamed current user is not a switch. A merged or deleted branch is not offered. An unapproved Approval needed item is not built. An `Approved:` line does not run the live change. Other-owner mode does not open, merge the base, or merge the pull request. It is not a starter option.
 flow:
+- a claim past the max age whose branch walk is at `wait-merge` or stopped before merge (`claims.py merge_waiting_branches`, from the walk record and the branch run line in walk-progress.md) gets no release-claim warning; `claims.py list` and the ready check say `T3 and T4 wait for PR 101.` A question about what the user saw, such as what a guided step's check showed, has no Recommended option.
+- `next` and `branch_run.py ending` work out the `Written:` line from git: pushed when the commits since the walk's start commit (`Specs start:` in the record) are on the upstream, a local commit when HEAD is ahead, and each uncommitted file in the spec folder.
+- `--written` is kept only for what git cannot see, such as a comment or a work item.
+- `manual_step.py draft` refuses a step with no `Expected:` line (for a query, which rows and values pass, such as `0 or 1 is fine`; for an action, what success looks like, or `no output expected, success is no error`), and a pre-check, verify or any step with a check also needs `Otherwise:` (what a different result means and what to do instead).
+- The rules for writing the block moved to `references/manual-step-write.md`, read only when `checklist` says the block is not ready.
+- The first action is `build_walk.py route --root <spec folder> --vendor codex` with `--branch` or `--task`: it reads only the spec folder and prints `read_now` (the files this run reads now, each with the `First step:` line that decides its first step), `later` (each other file with when it is read), and the fetch command.
+- `references/common.md` keeps only the ending rule, `Written` and own files; the rest moved into the step files that use it (`yes-cards.md`, `state.md`, `next-json.md`, `start-task.md`, `ending.md`), and the whole-branch run is split into `branch-run.md`, `branch-run-tasks.md` and `branch-run-merge.md`.
+- `next` prints a capped object: `more` names what was cut, `--get <field>` prints one field, `--full` all of it.
+- the `how <n>` text for a guided step is hands-on and does not repeat the what and why: how to open each tool it names (for example Windows key, type Git Bash, Enter; a terminal when commands need one; a query window for a query), the `cd` into the checkout (the repo from the spec's `Synced at:` line, or the step's `Dir:`), the commands in order, then what success looks like and what anything else means, with the next action for each.
+- A step block may carry `Open:` and `Dir:` lines for that.
+- yes (`manual_step.py done --checks pass --yes`) also records the walk steps it never ran (build, verify, commit, open-pr, merge-base, merge-pr as nothing-to-do) and its `tick T#` step, and commits them with the tick in one commit, so `next` never offers that task again.
+- `build_walk.tick_steps` is the one writer of a tick step, for the walk and for verify's tick.
 - on a branch with a walk, every ending names `$crav1-build-walk <slug> <branch>` for the merge step, never `$crav1-merge-pr`, so the walk records the merge and ticks the verified tasks in one step.
 - `next` drops a step skill's `$crav1-merge-pr` line from the open-pr, merge-base, merge-pr and tick steps.
 - a walk branch that is behind its base merges the base in (never a rebase) before it opens the pull request, so the pull request's diff does not move after it opens: `next` gives phase `merge-base` before `open-pr` when its real behind check finds commits, and a whole-branch run checks with `merge_base.py plan` before it opens the pull request.
@@ -124,4 +136,4 @@ runs by itself: Opens `$crav1-build-tasks`, `$crav1-verify-build-against-spec`, 
 you run next: $crav1-build-walk; $crav1-verify-build-against-spec
 first: `$crav1-build-walk @docs/specs/<slug>/`
 walkthrough: from-build-walk.md
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.221.0/docs/reference/skills/crav1-build-walk.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.222.0/docs/reference/skills/crav1-build-walk.md

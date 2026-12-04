@@ -52,7 +52,7 @@ Subcommands, each printing one JSON object:
           or `false` on Azure DevOps); `show` and `ending` are the plain
           lines. It deletes nothing itself.
   match-line --spec <spec.md> --head <branch> [--repo <name>] [--pr <n>]
-          [--protect <branch>]... [--yes]
+          [--protect <branch>]... [--merged] [--yes]
           The head's Match `Branch:` line (1.219.0), for any work branch,
           `fix/...` included. A base branch is never added. Without --yes
           it only plans; it is the one subcommand that writes a file.
@@ -297,12 +297,13 @@ def _entry_key(body: str) -> tuple[str, str]:
 
 
 def match_branch_update(text: str, head: str, repo: str | None = None, pr: int | None = None,
-                        protect: list[str] | None = None) -> tuple[str, str]:
+                        protect: list[str] | None = None, merged: bool = False) -> tuple[str, str]:
     """Add or mark the head's Match `Branch:` line in a spec (1.219.0).
 
     Any work branch counts, `fix/...` included, not only `feat/` and `spec/`.
     A base branch is never added (`base`). The head's own line gets ` (PR <n>)`
-    (an older PR mark is replaced). A new line goes in sorted place (repo, then
+    (an older PR mark is replaced), or ` (PR <n>, merged)` with `merged`
+    (1.222.0: git or the host shows the merge). A new line goes in sorted place (repo, then
     branch), as the first line under `## Match` when there is no Branch line,
     and `## Match` is added at the end when it is missing. Returns the new
     text and `added`, `pr-set`, `already` or `base`.
@@ -313,7 +314,8 @@ def match_branch_update(text: str, head: str, repo: str | None = None, pr: int |
     nl = "\r\n" if "\r\n" in text else "\n"
     lines = text.splitlines()
     start = next((i for i, line in enumerate(lines) if line.strip().lower() == "## match"), None)
-    entry = f"- Branch: {repo + ' ' if repo else ''}{head}{f' (PR {pr})' if pr else ''}"
+    mark = f" (PR {pr}, merged)" if pr and merged else (f" (PR {pr})" if pr else "")
+    entry = f"- Branch: {repo + ' ' if repo else ''}{head}{mark}"
     if start is None:
         body = text.rstrip("\r\n")
         return f"{body}{nl}{nl}## Match{nl}{nl}{entry}{nl}", "added"
@@ -328,7 +330,7 @@ def match_branch_update(text: str, head: str, repo: str | None = None, pr: int |
         if key_branch == head and (not repo or not key_repo or key_repo == repo):
             if not pr:
                 return text, "already"
-            body = PR_MARK.sub("", m.group("body")).rstrip() + f" (PR {pr})"
+            body = re.sub(r"^\s*merged\b", "", PR_MARK.sub("", m.group("body")).rstrip()).rstrip() + mark
             new = f"{m.group('lead') or ''}Branch: {body}"
             if new == lines[j]:
                 return text, "already"
@@ -358,7 +360,8 @@ def cmd_match_line(args) -> int:
     if not spec.is_file():
         return emit({"ok": False, "error": "spec", "detail": f"no spec file {args.spec}"}, 2)
     before = spec.read_bytes().decode("utf-8")
-    after, status = match_branch_update(before, args.head, args.repo, args.pr, args.protect)
+    merged = bool(getattr(args, "merged", False))
+    after, status = match_branch_update(before, args.head, args.repo, args.pr, args.protect, merged=merged)
     out = {"ok": True, "status": status, "head": args.head, "written": False}
     if status == "base":
         out["line"] = f"{args.head} is a base branch; no Match line is written for it."
@@ -371,8 +374,9 @@ def cmd_match_line(args) -> int:
         return emit(out)
     spec.write_bytes(after.encode("utf-8"))
     out["written"] = True
-    out["line"] = (f"Match: added {args.head}{f' (PR {args.pr})' if args.pr else ''}." if status == "added"
-                   else f"Match: {args.head} now names PR {args.pr}.")
+    said = f"PR {args.pr}, merged" if merged and args.pr else f"PR {args.pr}"
+    out["line"] = (f"Match: added {args.head}{f' ({said})' if args.pr else ''}." if status == "added"
+                   else f"Match: {args.head} now names {said}.")
     return emit(out)
 
 
@@ -883,7 +887,35 @@ def record_files(root: Path) -> list[tuple[str, Path]]:
     return out
 
 
-BARE_PR = re.compile(r"\b(?:PR|pull request)\s*#?(\d+)\b", re.I)
+_TASK_STATE = None
+
+
+def task_state_mod():
+    """skill crav1-tasks-ready-to-build scripts/task_state.py: pr_of and named_prs (1.222.0)."""
+    global _TASK_STATE
+    if _TASK_STATE is None:
+        import importlib.util
+        path = Path(__file__).resolve().parents[2] / "crav1-tasks-ready-to-build" / "scripts" / "task_state.py"
+        spec = importlib.util.spec_from_file_location("task_state_pc", path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        _TASK_STATE = mod
+    return _TASK_STATE
+
+
+def record_names_pr(kind: str, text: str, number: int) -> bool:
+    """A record names PR <number> (1.222.0).
+
+    A walk record (build-progress) only through its own PR field
+    (task_state.pr_of), never a task title. A merge list or a note line by
+    line (task_state.named_prs).
+    """
+    ts = task_state_mod()
+    if kind == "build-progress":
+        return ts.pr_of(text) == int(number)
+    return any(int(number) in ts.named_prs(line) for line in (text or "").splitlines())
+
+
 REPO_FIELD = re.compile(r"^(?:Code repo|Repo):\s*`?([^`\s]+)`?\s*$", re.M | re.I)
 
 
@@ -947,7 +979,7 @@ def record_candidates(roots: list[Path], number: int, unhosted: list | None = No
                     built = _pr_url_for(repos[m.group("repo").lower()], number)
                     if built:
                         urls.append(parse_ref(built))
-            elif not urls and any(int(n) == number for n in BARE_PR.findall(text)):
+            elif not urls and record_names_pr(kind, text, number):
                 built = _pr_url_for(_record_repo_url(text, repos), number)
                 if built:
                     urls.append(parse_ref(built))
@@ -1100,10 +1132,69 @@ def resolve_ref(ref: str, remote_url: str | None = None, roots: list[Path] | Non
             "line": f"No kit record names PR {number} and this checkout has no single GitHub or Azure DevOps remote. Ask for the pull request URL."}
 
 
-# 1.179.0: how long a host CLI may take. The first `az` call on Windows loads
-# Python, the azure-devops extension and a token, so it gets 20 s; `gh` 8 s.
+# 1.179.0: how long a host CLI may take; `gh` 8 s. 1.222.0: `az` 10 s (it was
+# 20), so the ready check and `next` never wait minutes on a host.
 # CRAV1_HOST_TIMEOUT overrides both.
-HOST_TIMEOUT = {"github": 8, "azure": 20}
+HOST_TIMEOUT = {"github": 8, "azure": 10}
+
+# 1.222.0: after one host call gets no answer, the rest of this run (this
+# process) uses the recorded state instead of waiting again. Kept in
+# sys.modules so every copy of this module that a script loads shares it.
+HOST_FALLBACK_LINE = "Host not reached, used the recorded state."
+
+
+def _reach():
+    import types
+    state = sys.modules.get("crav1_host_reach")
+    if state is None:
+        state = types.ModuleType("crav1_host_reach")
+        state.down = False
+        state.scoped = False
+        sys.modules["crav1_host_reach"] = state
+    return state
+
+
+def host_run_begin() -> None:
+    """The ready check or `next` starts a run: ask the host again, once (1.222.0)."""
+    state = _reach()
+    state.down = False
+    state.scoped = True
+
+
+def host_run_end() -> None:
+    _reach().scoped = False
+
+
+def host_fallback_line() -> str:
+    """`Host not reached, used the recorded state.` when a host call got no answer this run, else "" (1.222.0)."""
+    return HOST_FALLBACK_LINE if getattr(_reach(), "down", False) else ""
+
+
+def _bounded_run(cmd: list[str], limit: int, **kwargs):
+    """subprocess.run with a hard stop at `limit` plus one second (1.222.0).
+
+    subprocess.run kills only the CLI it started. On Windows `az.cmd` starts
+    Python, which keeps the output pipe open, so run() can wait long past
+    its timeout. The call runs in a worker thread and is given up on after
+    `limit + 1` seconds; that raises TimeoutExpired like run() does.
+    """
+    import threading
+    box: dict = {}
+
+    def work():
+        try:
+            box["proc"] = subprocess.run(cmd, timeout=limit, **kwargs)
+        except BaseException as exc:  # noqa: BLE001 - handed to the caller
+            box["exc"] = exc
+
+    worker = threading.Thread(target=work, daemon=True)
+    worker.start()
+    worker.join(limit + 1)
+    if worker.is_alive():
+        raise subprocess.TimeoutExpired(cmd, limit)
+    if "exc" in box:
+        raise box["exc"]
+    return box["proc"]
 
 # 1.179.0: why a host lookup gave no answer. Each code is one reason the
 # ready check can name, with its fix, instead of a silent "no answer".
@@ -1119,7 +1210,7 @@ _NOT_FOUND = re.compile(r"TF401180|does not exist|could not resolve to a pullreq
 
 
 def host_timeout(host: str | None) -> int:
-    """Seconds a host lookup may take: CRAV1_HOST_TIMEOUT, else 20 for az, 8 for gh (1.179.0)."""
+    """Seconds a host lookup may take: CRAV1_HOST_TIMEOUT, else 10 for az (1.222.0), 8 for gh (1.179.0)."""
     raw = os.environ.get("CRAV1_HOST_TIMEOUT", "").strip()
     if raw.isdigit() and int(raw) > 0:
         return int(raw)
@@ -1183,11 +1274,14 @@ def _host_call(host: str, args: list[str], repo: str | None, timeout: int | None
     if not exe:
         return None, "cli-missing", f"{TOOL.get(host, host)} not found"
     limit = timeout or host_timeout(host)
+    if getattr(_reach(), "scoped", False) and getattr(_reach(), "down", False):
+        # 1.222.0: one wait per run; the recorded state decides the rest.
+        return None, "timeout", "host not reached earlier in this run"
     try:
-        proc = subprocess.run([exe, *args], cwd=repo, capture_output=True, stdin=subprocess.DEVNULL,
-                              encoding="utf-8", errors="replace", timeout=limit, check=False,
-                              env=_host_env(host))
+        proc = _bounded_run([exe, *args], limit, cwd=repo, capture_output=True, stdin=subprocess.DEVNULL,
+                            encoding="utf-8", errors="replace", check=False, env=_host_env(host))
     except subprocess.TimeoutExpired:
+        _reach().down = True
         return None, "timeout", f"no answer within {limit} s"
     except (OSError, subprocess.SubprocessError) as exc:
         return None, "cli-not-runnable", _first_line(str(exc)) or type(exc).__name__
@@ -1542,6 +1636,8 @@ def main(argv: list[str] | None = None) -> int:
     ml.add_argument("--repo", help="the repo name, when the list uses repo prefixes")
     ml.add_argument("--pr", type=int, help="the pull request number")
     ml.add_argument("--protect", action="append", default=[], help="a base branch, such as Merges into; repeatable")
+    ml.add_argument("--merged", action="store_true",
+                    help="mark the line `(PR n, merged)`: git or the host shows the merge (1.222.0)")
     ml.add_argument("--yes", action="store_true", help="write; without it the script only plans")
     args = parser.parse_args(argv)
     if args.cmd == "parse":

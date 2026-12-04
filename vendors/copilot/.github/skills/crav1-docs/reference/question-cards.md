@@ -76,6 +76,12 @@ Card: Write these 3 changes?
 - **Not now**: nothing is written.
 ```
 
+## A question about what the user saw (1.222.0)
+
+A card that asks what the user saw, such as `What did step 5's check show just now?`, has no Recommended option: only the user knows the answer. List the likely results in plain words, each with what happens next, for example **No rows yet**: `the step is shown again with what to do instead`. `scripts/kit-lint.py` fails a `Card:` block whose question starts `What did` and has an option marked ` (Recommended)`.
+
+The list or table of changes shown before a closing yes, such as plan-from-spec's proposed changes, is plain Markdown: no `<br>` or other HTML in a cell. Join the parts of a cell with `; `, or put long rows in a list under the table (1.222.0, `run-ending.md`).
+
 A write or post option names where it lands and who sees it, as `write-destinations.md` says. `scripts/kit-lint.py` fails a `Card:` block with one option, and one whose write or post option does not name a destination.
 
 ## Walk card rules (1.196.0)

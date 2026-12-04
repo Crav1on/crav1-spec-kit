@@ -55,6 +55,7 @@ Every skill added or changed aims for the leanest load path:
 - The `description` is trigger text only, at most 60 words (1.106.0, `scripts/check-kit-docs.py`). Every description loads up front for skill matching, so rules belong in the body.
 - Keep `SKILL.md` near 1,500 words (CI fails at 2,000). Move a section out, with a one-line pointer, before it grows. A `BRANCH.md` fails CI over 2,000 words (1.107.0); move a later step into `branches/<name>/references/`.
 - Add a unit test for the routing when a skill gains paths (see `scripts/tests/test_report_routing.py`).
+- Size limits (1.222.0): `scripts/kit-lint.py` flags a `references/` or `branches/` file over 6 KB and a skill whose read-first list (`SKILL.md` plus every file it says to read at every start) is over 15 KB. Files already over a limit are in `scripts/load-size-baseline.tsv` and fail only when they grow; split such a file by step and delete its row, never raise its number. A reference a script can route to opens with a `First step:` line, so the route output can quote it (for example `build_walk.py route`).
 
 ## Review a kit session (maintainers, 1.221.0)
 
