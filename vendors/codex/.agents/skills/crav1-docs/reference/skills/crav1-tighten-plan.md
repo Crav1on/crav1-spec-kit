@@ -34,6 +34,7 @@ flow:
 - `plan_check.py order --vendor codex` also lists branches that wait for each other as a `Branch loop:` line with the fixes the ready check offers, in the same plain words.
 - Each is a candidate `P#` with the new `fix-loop` option.
 - The batch yes applies it with `walk_progress.py fix-loop --root <spec-folder> --pick <n> --yes --vendor codex`, which writes the `(map:)` marks or drops the one wait in `tasks.md` and rebuilds `build-map.md`.
+- the after-PR mark check skips done tasks: a ticked task, or a task whose own pull request is recorded merged, is never a candidate `P#`, and the `--yes` write leaves its line alone.
 - a task line that says `after PR 87 merges` and has no `(after: PR 87)` is a candidate `P#`.
 - On yes, `plan_check.py after-pr --root <spec-folder> --yes --vendor codex` writes the mark.
 - `claims.py preserve --approved <T#>` keeps a claimed-line edit approved on a card.
