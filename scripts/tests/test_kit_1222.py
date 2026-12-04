@@ -1407,5 +1407,53 @@ class J7NoHtmlInChatTables(unittest.TestCase):
         self.assertEqual(lint.chat_html_problems(str(ROOT)), [])
 
 
+ADDED_QUESTIONS = SK / "crav1-add-to-spec/scripts/added_questions.py"
+QUESTION_SPEC = SPEC + "\n## Open questions\n- Which partner A queue name do we use?\n  - Blocks: none\n"
+
+
+class J8AddedQuestionGetsBlocks(unittest.TestCase):
+    def fixture(self):
+        repo, root = slice_repo("# Tasks\n- [ ] T1 Add the retry policy (branch: feature/some-feature)\n",
+                                spec=QUESTION_SPEC)
+        reviewed(repo, root)
+        # add-to-spec adds a question in this run; it names T1 and has no Blocks: line yet.
+        write(root / "spec.md", QUESTION_SPEC.replace(
+            "## Open questions\n", "## Open questions\n- Should T1 also retry on 503 answers?\n"))
+        return root
+
+    def test_decided_without_waiting_writes_blocks_none_and_leaves_the_walk_ready(self):
+        root = self.fixture()
+        held = readiness(root)
+        self.assertNotIn("T1", held["can_start"])
+        self.assertIn("Should T1 also retry", json.dumps(held["gates"]))
+        said = write(tmpdir() / "input.md", "Decided in the call: we go ahead without waiting for the answers.\n")
+        out = js(ADDED_QUESTIONS, "check", "--root", str(root), "--input", str(said))
+        self.assertEqual(out["questions"], ["Should T1 also retry on 503 answers?"])  # the committed one is not asked
+        card = out["cards"][0]
+        self.assertEqual(card["default"], "none")
+        self.assertEqual(card["options"][0]["label"], "None, the work goes ahead (Recommended)")
+        self.assertEqual([o["label"] for o in card["options"][1:]], ["Hold T1", "Hold the whole slice"])
+        done = js(ADDED_QUESTIONS, "write", "--root", str(root), "--question", "Should T1 also retry",
+                  "--blocks", card["default"], "--yes")
+        self.assertTrue(done["wrote"], done)
+        self.assertIn("- Should T1 also retry on 503 answers?\n  - Blocks: none\n",
+                      (root / "spec.md").read_text(encoding="utf-8"))
+        after = readiness(root)
+        self.assertIn("T1", after["can_start"])
+        self.assertIn(after["result"], ("ready", "ready-partial"))
+        self.assertEqual(js(ADDED_QUESTIONS, "check", "--root", str(root))["questions"], [])
+
+    def test_without_a_go_ahead_the_card_asks_and_none_is_still_an_answer(self):
+        root = self.fixture()
+        card = js(ADDED_QUESTIONS, "check", "--root", str(root))["cards"][0]
+        self.assertEqual(card["options"][0]["label"], "Hold T1 (Recommended)")
+        self.assertIn("none", [o["word"] for o in card["options"]])
+        preview = js(ADDED_QUESTIONS, "write", "--root", str(root), "--question", "Should T1", "--blocks", "none")
+        self.assertFalse(preview["wrote"])
+        self.assertNotIn("503 answers?\n  - Blocks:", (root / "spec.md").read_text(encoding="utf-8"))
+        bad = run(ADDED_QUESTIONS, "write", "--root", str(root), "--question", "Should T1", "--blocks", "later")
+        self.assertEqual(bad.returncode, 2)
+
+
 if __name__ == "__main__":
     unittest.main()

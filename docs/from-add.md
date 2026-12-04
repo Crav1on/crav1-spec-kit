@@ -92,3 +92,7 @@ After a spec line is added, the ending says plainly whether it creates work: `No
 ## 1.220.0 changes
 
 `/crav1-add-to-spec` lists the questions in the source that are addressed to you under `Asked of you:` in its ending. Each gets a card with two options: **Draft a reply from the specs** answers from the specs and notes, with their sources, in the source's language, shown here only and never sent; **Skip it** drafts nothing. When the specs cannot answer, it says what is missing and offers an ask draft instead. The ending's `Written:` line lists every place the run wrote ([write destinations](reference/write-destinations.md)).
+
+## 1.222.0 changes
+
+When `/crav1-add-to-spec` adds an open question, it settles in the same run which tasks wait for the answer, so a branch run never reads the question as a hold by surprise. Each added question gets a card: **None, the work goes ahead**, **Hold** the tasks it names, or **Hold the whole slice**. When the same input says the work goes ahead without waiting for the answers, the question gets `Blocks: none` with the run's closing yes and no extra card.

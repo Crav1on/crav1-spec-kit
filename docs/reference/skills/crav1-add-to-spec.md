@@ -8,6 +8,8 @@
 
 Bring new information into existing specs; asks what you have: a fact, a dump, a code change, or a meeting.
 
+1.222.0: an open question the run adds gets its `Blocks:` line in the same run. `scripts/added_questions.py check --root <spec folder> --input <file>` lists the added questions with no `Blocks:` line and one card each (none, the tasks it names, the whole slice); when the input says the work goes ahead without waiting, the default is `Blocks: none`. `added_questions.py write ... --blocks <none|T#|whole slice> --yes` writes the line.
+
 1.220.0: `scripts/asked_of_you.py detect` finds questions in the source addressed to you; the ending lists them under `Asked of you:` and each gets a two-option card to draft a reply from the specs and notes, with sources, in the source's language, shown only and never sent. When the specs cannot answer, it says what is missing and offers an ask draft. `scripts/ending.py --written` adds the `Written:` line.
 
 1.211.0: when a target slice has `ui/experience.md`, it runs skill `crav1-design-ui` `scripts/ui_screens.py touches --root <spec-folder> --text "<the kept text>"` before the write card and says each line once: the change touches a signed-off screen. It does not edit `ui/` and does not clear a yes; [`/crav1-design-ui`](crav1-design-ui.md) decides whether the change is material.
