@@ -13,6 +13,12 @@ Scripts before the LLM, part 1 of 2. Not released. No tag.
 - The parser reports a wait or a hold that names a task `tasks.md` does not have, and an open question with no `Blocks:` line.
 - Parity tests compare each replaced reader with a frozen copy of the old one on every existing fixture and 200 seeded sweep slices.
 
+**The gap finder gets a script result**
+
+- `link-to-spec` no longer writes the notes, a narrowed spec, the decisions view, and the whole `tasks.md` to temp files for the gap finder to read. The engine reads them with the shared parser and returns `finder_input`: counts, the note passages, the spec and plan section titles, the open questions with what they block, the open task ids and names, related decisions, and for each passage the spec lines that share its words, quoted, with the reason (or `no spec line shares its words`). No file body travels beyond those quoted lines. `finder_files` is gone.
+- The agent gets `finder_input` and no file. Its output contract is unchanged (a test freezes it), and so is the engine's check of its JSON. One check is added: `holds` must name a task that `tasks.md` has.
+- Each link-to-spec reply carries `model_use` next to `wrote`: `script_result` (the reply JSON), `raw_files` (files the reply hands the model to read; now 0), `echo` (text the skill prints as it is), and `judgment` (the finder JSON and card words that came back). A coarse estimate: characters / 4, rounded up (`crav1_2/measure.py`). The CLI counts again after reminders and the todo card are attached.
+
 ## 2.0.0-alpha.8 (unreleased)
 
 Phase 4, part 1: granular parts and the tighten-and-plan flow. Not released. No tag.

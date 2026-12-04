@@ -10,6 +10,7 @@ from crav1_2 import flows, parts
 from crav1_2.add_to_sot import add_to_sot, parse_invocation
 from crav1_2.ending import _check as check_ending
 from crav1_2.link_to_spec import link_to_spec
+from crav1_2.measure import measured
 from crav1_2.ready_check import evaluate
 from crav1_2.ready_compare import compare
 from crav1_2.errors import EngineError
@@ -114,7 +115,8 @@ def _main(argv: list[str]) -> int:
         _emit(show_sot(repo, args), plain=plain)
         return 0
     if command == "link-to-spec":
-        _emit(_with_todos(repo, link_to_spec(repo, args, _object_stdin("link-to-spec"))), plain=plain)
+        # model_use is counted again once reminders and the todo card are under the ending.
+        _emit(measured(_with_todos(repo, link_to_spec(repo, args, _object_stdin("link-to-spec")))), plain=plain)
         return 0
     if command == "todo":
         # Only these words read stdin. The others never wait on it, so a
