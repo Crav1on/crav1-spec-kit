@@ -3846,7 +3846,9 @@ def apply_claims(root: Path | None, rows: list[dict], user: str | None = None, b
     except Exception:  # noqa: BLE001 - the warning stays as before
         waiting_merge = set()
     try:
-        warnings = cm.age_warnings(claims, loaded.get("max_age_days") or 3, ticked, waiting_merge)
+        # 1.222.0: a claim whose branch walk waits for its merge says `waits for PR n`, never stale.
+        branches = cm.merge_waiting_branches(root) if hasattr(cm, "merge_waiting_branches") else {}
+        warnings = cm.age_warnings(claims, loaded.get("max_age_days") or 3, ticked, waiting_merge, branches)
     except TypeError:
         warnings = cm.age_warnings(claims, loaded.get("max_age_days") or 3, ticked)
     return {"claims": claims, "warnings": warnings, "ids": claims_mod().claimed_ids(claims)}

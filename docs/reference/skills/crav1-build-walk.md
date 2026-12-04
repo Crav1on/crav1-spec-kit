@@ -8,6 +8,8 @@
 
 Walk one work branch from build through merge, with one Next while it runs.
 
+1.222.0: a claim past the max age whose branch walk is at `wait-merge` or stopped before merge (`claims.py merge_waiting_branches`, from the walk record and the branch run line in walk-progress.md) gets no release-claim warning; `claims.py list` and the ready check say `T3 and T4 wait for PR 101.` A question about what the user saw, such as what a guided step's check showed, has no Recommended option.
+
 1.222.0: `next` and `branch_run.py ending` work out the `Written:` line from git: pushed when the commits since the walk's start commit (`Specs start:` in the record) are on the upstream, a local commit when HEAD is ahead, and each uncommitted file in the spec folder. `--written` is kept only for what git cannot see, such as a comment or a work item. The ending lists every task ticked in the run, a manual task too.
 
 1.222.0: every guided manual step states its exact result. `manual_step.py draft` refuses a step with no `Expected:` line (for a query, which rows and values pass, such as `0 or 1 is fine`; for an action, what success looks like, or `no output expected, success is no error`), and a pre-check, verify or any step with a check also needs `Otherwise:` (what a different result means and what to do instead). The checklist, the step-by-step script and a failed check all print them; no step is left at a bare confirm-by-eye. The rules for writing the block moved to `references/manual-step-write.md`, read only when `checklist` says the block is not ready. kit-lint flags a guided step with no expected result.

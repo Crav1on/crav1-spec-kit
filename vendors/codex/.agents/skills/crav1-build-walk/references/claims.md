@@ -40,7 +40,7 @@ The ready check holds a claimed task as `in progress by <user> since <date>`, or
 
 Your own claim does not hold a task (1.160.0). `walk_progress.py readiness --root <spec-folder> --vendor codex` takes `--user <name>` (default `git config user.name` in the specs repo) and `--branch <branch>` (the branch being walked). A claim by that user, on that branch when `--branch` is given, keeps the task's own state: its gate has `refused` false and `reason` `in progress by you`, and the reply says `T# is yours; the walk resumes it.` (1.171.0). When that task's `build-progress/<branch>.md` ends at `comment` or `wait-merge`, it is waiting, not offered in Run next, and the reply says `T# is yours and waits for PR <n>'s merge.` Someone else's claim, or your claim on another branch when `--branch` is given, still holds the task and refuses it. With `--branch`, `can_start` lists only that branch's startable tasks (all of them: `can_start_all`), and the one lead sentence before the reply is the JSON `lead`, about that branch alone, never someone else's in-progress branch (1.220.0).
 
-A claim older than the max age (default 3 days, or `Claim max age: N days` in the file) gets a warning. It is not cleared on its own. The warning names `release-claim`.
+A claim older than the max age (default 3 days, or `Claim max age: N days` in the file) gets a warning. It is not cleared on its own. The warning names `release-claim`. A claim whose branch walk is at `wait-merge` or stopped before merge gets no warning (1.222.0): it reads `T3 and T4 wait for PR 101.`
 
 ## Clear
 

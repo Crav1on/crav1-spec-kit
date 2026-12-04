@@ -1307,5 +1307,65 @@ class J4ScopeSaysWhatChanged(unittest.TestCase):
         self.assertTrue(out["kept_line"].endswith("So every row is verified again."))
 
 
+CLAIMS = SK / "crav1-build-walk/scripts/claims.py"
+
+STOPPED_RECORD = """# Build progress
+
+Branch: feature/some-feature
+Owner: self
+Tasks: T3, T4
+
+- Step: build T3
+  Done: 2026-11-27
+  Result: done
+
+- Step: build T4
+  Done: 2026-11-27
+  Result: done
+
+- Step: open-pr
+  Done: 2026-11-27
+  Result: done (PR 101)
+"""
+
+
+class J5ClaimThatWaitsOnAMergeIsNotStale(unittest.TestCase):
+    def root(self, state: str = "stopped before merge") -> Path:
+        root = tmpdir() / "orders-api"
+        write(root / "claims.md", "# Claims\n\nIn progress: feature/some-feature, T3, T4, person A, "
+                                  "since 2026-11-27T09:00:00+00:00\n")
+        write(root / "build-progress/feature--some-feature.md", STOPPED_RECORD)
+        write(root / "walk-progress.md", "# Walk progress\n\n## Branch runs\n\n"
+                                         f"- Branch run: feature/some-feature: {state} (2026-11-27T10:00:00+00:00). "
+                                         "Log: build-progress/feature--some-feature.md\n")
+        return root
+
+    def test_a_branch_stopped_before_merge_says_it_waits_for_its_pull_request(self):
+        cm = load(CLAIMS, "claims_1222_j5")
+        root = self.root()
+        self.assertEqual(cm.merge_waiting_branches(root), {"feature/some-feature": 101})
+        out = js(CLAIMS, "list", "--root", str(root), "--now", "2026-12-04T09:00:00+00:00")
+        self.assertEqual(out["warnings"], ["T3 and T4 wait for PR 101."])
+
+    def test_a_running_branch_keeps_its_warning(self):
+        root = self.root("running, T3 done, next T4")
+        out = js(CLAIMS, "list", "--root", str(root), "--now", "2026-12-04T09:00:00+00:00")
+        self.assertEqual(len(out["warnings"]), 1)
+        self.assertIn("over the 3-day mark", out["warnings"][0])
+
+    def test_the_ready_check_uses_the_same_line(self):
+        wp = load(WALK, "wp_1222_j5")
+        cm = load(CLAIMS, "claims_1222_j5b")
+        claim = {"tasks": ["T3", "T4"], "branch": "feature/some-feature", "user": "person A",
+                 "since_date": "2026-11-27", "stale": True, "age_days": 7}
+        out = cm.age_warnings([claim], 3, set(), set(), {"feature/some-feature": 101})
+        self.assertEqual(out, ["T3 and T4 wait for PR 101."])
+        root = self.root()
+        # Pin the claim's age so it is past the 3-day mark whatever today is.
+        write(root / "claims.md", "# Claims\n\nIn progress: feature/some-feature, T3, T4, person A, "
+                                  "since 2020-01-01T09:00:00+00:00\n")
+        self.assertEqual(wp.apply_claims(root, [])["warnings"], ["T3 and T4 wait for PR 101."])
+
+
 if __name__ == "__main__":
     unittest.main()
