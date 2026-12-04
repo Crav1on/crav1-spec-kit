@@ -179,6 +179,12 @@ _TRAILING_DONE = re.compile(r"(?i)\s+\(done\)$")
 _TASK_PR_NOTE = re.compile(r"\s*\(PR\s+\d+[^)]*\)", re.I)
 _TASK_DONE_NOTE = re.compile(r"(?i)\s*\(done\)")
 _TASK_LIVE_YES = re.compile(r"(?i)\s*\(live yes:[^)]*\)")
+# 1.222.0: the kit's own write regions in tasks.md never reopen the plan
+# review: a `(claimed ...)` marker, and the guided-steps block under a manual
+# task (manual_step.py: `- Step <kind>:` lines and their field lines).
+_TASK_CLAIMED = re.compile(r"(?i)\s*\(claimed\b[^)]*\)")
+_GUIDED_STEP = re.compile(r"^\s+- Step [a-z-]+:", re.I)
+_GUIDED_FIELD = re.compile(r"^\s+- (?:Why|Where|Run|Check|Expect|Mistake|Docs):", re.I)
 
 # An edit confined to ## Open questions does not reopen these steps (1.137.0).
 # They compare Spec body. resolve-open-questions also compares Questions version.
@@ -308,6 +314,7 @@ def task_progress_stripped(rest: str) -> str:
     (1.218.0, as references/live.md says), and a trailing `merged`.
     """
     rest = _TASK_PR_NOTE.sub("", rest or "")
+    rest = _TASK_CLAIMED.sub("", rest)
     rest = _TASK_LIVE_YES.sub("", rest)
     rest = _TASK_DONE_NOTE.sub("", rest)
     rest = _TRAILING_MERGED.sub("", rest)
@@ -363,7 +370,17 @@ def normalize_text(kind: str, text: str) -> str:
         return text
     lines = text.split("\n")
     out = []
+    in_steps = False
     for line in lines:
+        if kind == "tasks":
+            # 1.222.0: a guided-steps block the kit writes under a manual
+            # task is the walk's own write, never a plan change.
+            if _GUIDED_STEP.match(line):
+                in_steps = True
+                continue
+            if in_steps and _GUIDED_FIELD.match(line):
+                continue
+            in_steps = False
         if kind == "tasks" and _TASK_LINE.match(line):
             out.append(_task_canonical(line))
         elif kind == "spec" and _BRANCH_LINE.match(line):
@@ -2846,6 +2863,67 @@ def reopen_reason(step: str, drift: list[str], titles: list[str] | None = None) 
     return f"{what} after {command} was last recorded in walk-progress.md."
 
 
+def _task_lines(text: str) -> dict:
+    """{T#: the task line and its block as the stamp sees them} (1.222.0)."""
+    out: dict = {}
+    current = None
+    for line in normalize_text("tasks", text or "").split("\n"):
+        match = re.match(r"^\s*- \[[ xX]\][ \t]+(T\d+)\b", line)
+        if match:
+            current = f"T{int(match.group(1)[1:])}"
+            out[current] = line.strip()
+        elif current and line.startswith((" ", "\t")) and line.strip():
+            out[current] += "\n" + line.strip()
+        elif not line.strip():
+            continue
+        else:
+            current = None
+    return out
+
+
+def changed_tasks(root: Path, recorded: str | None) -> list[str]:
+    """Task ids whose text, `after:` list or size changed since the step's stamp (1.222.0).
+
+    The old tasks.md is the newest committed copy whose stamp is the
+    recorded one (else HEAD's). Empty when git cannot say.
+    """
+    if not recorded:
+        return []
+    path = Path(root) / "tasks.md"
+    if not path.is_file():
+        return []
+    try:
+        top = subprocess.run(["git", "-C", str(root), "rev-parse", "--show-toplevel"], capture_output=True,
+                             text=True, timeout=10, check=False).stdout.strip()
+        rel = path.resolve().relative_to(Path(top).resolve()).as_posix() if top else None
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return []
+    if not rel:
+        return []
+
+    def show(rev: str) -> str | None:
+        proc = subprocess.run(["git", "-C", top, "show", f"{rev}:{rel}"], capture_output=True, text=True,
+                              timeout=10, check=False)
+        return proc.stdout if proc.returncode == 0 else None
+
+    log = subprocess.run(["git", "-C", top, "log", "--format=%H", "-n", "30", "--", rel], capture_output=True,
+                         text=True, timeout=10, check=False).stdout.split()
+    old = None
+    for sha in log:
+        text = show(sha)
+        if text is not None and version_text(normalize_text("tasks", text)) == recorded:
+            old = text
+            break
+    if old is None:
+        old = show("HEAD")
+    if old is None:
+        return []
+    before, after = _task_lines(old), _task_lines(path.read_text(encoding="utf-8"))
+    ids = [task for task in after if before.get(task) != after[task]]
+    ids += [task for task in before if task not in after]
+    return sorted(set(ids), key=lambda token: int(token[1:]))
+
+
 def reopen_hit(step: str, drift: list[str]) -> dict:
     why = " ".join(IMPACT[token] for token in drift)
     why += " Jump back and rerun this step, or clear it with nothing new."
@@ -2885,6 +2963,17 @@ def reopened_hits(root: Path) -> list[dict]:
             except Exception:  # noqa: BLE001 - the reason is words only
                 titles = []
             hit["reason"] = reopen_reason(step, drift, titles)
+            if "tasks" in drift:
+                # 1.222.0: name the tasks whose text changed, in the same line.
+                try:
+                    ids = changed_tasks(root, body.get("tasks"))
+                except Exception:  # noqa: BLE001 - the reason is words only
+                    ids = []
+                if ids:
+                    hit["changed_tasks"] = ids
+                    hit["reason"] = hit["reason"].replace(
+                        "tasks.md changed", f"tasks.md changed ({_and_list(ids)})", 1).replace(
+                        "Tasks.md changed", f"Tasks.md changed ({_and_list(ids)})", 1)
             hits.append(hit)
     return hits
 

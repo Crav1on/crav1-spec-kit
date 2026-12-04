@@ -335,6 +335,67 @@ class OneYesTick(unittest.TestCase):
         self.assertEqual(g(repo, "status", "--porcelain"), "")
 
 
+# ---------- C. the kit's own writes do not reopen the plan review ----------
+
+REVIEW_STEPS = ("tighten-spec", "resolve-open-questions", "plan-from-spec", "review-and-tighten-plan",
+                "tasks-ready-to-build")
+
+GUIDED = [
+    {"kind": "action", "what": "Store the key.", "why": "the app reads it at start", "where": "key vault kv-contoso-test",
+     "run": "az keyvault secret set --vault-name kv-contoso-test --name ORDERS-KEY --file key.txt"},
+    {"kind": "verify", "what": "Check the secret is there.", "why": "it proves the step worked",
+     "check": "az keyvault secret show --vault-name kv-contoso-test --name ORDERS-KEY --query id -o tsv"},
+    {"kind": "resume", "what": "Tell the walk it is done.", "why": "the walk runs the checks",
+     "run": "/crav1-build-walk orders-api feature/some-feature"},
+]
+
+
+class KitWritesKeepPlanReview(unittest.TestCase):
+    def fixture(self):
+        tasks = ("# Tasks\n- [ ] T1 Add the retry policy (branch: feature/some-feature)\n"
+                 "- [ ] T2 Store the orders key in the vault (manual) (after: T1) (branch: feature/some-feature)\n"
+                 "- [ ] T3 Write the README (after: T1) (branch: feature/some-feature)\n")
+        repo, root = slice_repo(tasks)
+        write(root / "plan.md", "# Plan\n\nReviewed: 2026-12-01, P# open: 0\n\n## Risks\n")
+        write(root / "verify.md", VERIFY_MD.replace("T2 | Write the README", "T2 | Store the orders key"))
+        for index, step in enumerate(REVIEW_STEPS):
+            result = "ready" if step == "tasks-ready-to-build" else "done"
+            js(WALK, "record", "--root", str(root), "--slice", "docs/specs/orders-api", "--step", step,
+               "--result", result, "--when", f"2026-12-01T09:{index:02d}:00+00:00", "--yes")
+        g(repo, "add", "-A")
+        g(repo, "commit", "-qm", "plan reviewed")
+        return repo, root
+
+    def statuses(self, root):
+        return {row["id"]: row["status"] for row in js(WALK, "resume", "--root", str(root), "--no-playbook")["steps"]}
+
+    def test_guided_block_and_tick_keep_the_review_closed(self):
+        _repo, root = self.fixture()
+        steps = write(root.parent.parent.parent / "steps.json", json.dumps(GUIDED))
+        drafted = js(SK / "crav1-build-walk/scripts/manual_step.py", "draft", "--root", str(root), "--task", "T2",
+                     "--steps", str(steps), "--yes")
+        self.assertTrue(drafted["wrote"], drafted)
+        self.assertIn("- Step action:", (root / "tasks.md").read_text(encoding="utf-8"))
+        js(VERIFY_ROWS, "tick", "--file", str(root / "verify.md"), "--task", "T1", "--merged", "yes", "--yes")
+        self.assertIn("- [x] T1", (root / "tasks.md").read_text(encoding="utf-8"))
+        status = self.statuses(root)
+        self.assertEqual(status["review-and-tighten-plan"], "keep", status)
+        out = readiness(root)
+        self.assertNotIn("tighten-plan", out.get("ending") or "")
+
+    def test_a_title_edit_reopens_and_names_the_task(self):
+        _repo, root = self.fixture()
+        text = (root / "tasks.md").read_text(encoding="utf-8")
+        write(root / "tasks.md", text.replace("Write the README", "Write the README and the changelog"))
+        status = self.statuses(root)
+        self.assertEqual(status["review-and-tighten-plan"], "reopen", status)
+        wp = load(WALK, "wp_1222_c")
+        hits = [hit for hit in wp.reopened_hits(root) if hit["step"] == "review-and-tighten-plan"]
+        self.assertEqual(hits[0]["changed_tasks"], ["T3"])
+        self.assertRegex(hits[0]["reason"], r"(?i)tasks\.md changed \(T3\)")
+        self.assertIn("T3", readiness(root).get("ending") or "")
+
+
 class PrRegexLint(unittest.TestCase):
     def test_lint_flags_a_whole_text_pr_regex(self):
         lint = load(KIT_LINT, "lint_1222_a")
