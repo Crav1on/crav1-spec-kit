@@ -1976,7 +1976,24 @@ def progress_init(root: Path, branch: str, owner: str = "self", tasks: list | No
     titles = task_titles(root)
     rows = [{"id": tid, "title": (titles.get(tid) or {}).get("title") or ""} for tid in (tasks or [])]
     slice_label = f"docs/specs/{Path(root).name}/"
-    return render_progress(slice_label, branch, owner, rows, cut_from or DEFAULT_BASE, merges or [], [])
+    text = render_progress(slice_label, branch, owner, rows, cut_from or DEFAULT_BASE, merges or [], [])
+    return with_specs_start(text, Path(root))
+
+
+def with_specs_start(text: str, root: Path) -> str:
+    """The header with `Specs start: <sha>`, the specs repo commit the walk began at (1.222.0).
+
+    The ending's Written: line compares it with HEAD and the upstream, so
+    the model passes no --written flag for a commit or a push.
+    """
+    if re.search(r"(?m)^Specs start:", text or ""):
+        return text
+    sha = (_git(Path(root), "rev-parse", "--short=12", "HEAD") or "").strip()
+    if not sha:
+        return text
+    head, sep, rest = (text or "").partition("\n- Step:")
+    head = head.rstrip("\n") + f"\nSpecs start: {sha}\n"
+    return head + (sep + rest if sep else "")
 
 
 def progress_record(text: str, root: Path, step: str, result: str, when: str | None = None,
@@ -2416,6 +2433,12 @@ def cmd_next(args: argparse.Namespace) -> int:
             if files:
                 result["commit_own"] = commit_own_offer(files, state["branch"])
         written = getattr(args, "written", None)
+        if args.root and not args.json and state.get("branch"):
+            # 1.222.0: commits, pushes and files come from git against the
+            # walk's start commit; --written keeps only what git cannot see.
+            record = progress_path(Path(args.root), state["branch"])
+            since = ending_mod_run().specs_start(record.read_text(encoding="utf-8") if record.is_file() else "")
+            written = ending_mod_run().git_written(Path(args.root), since=since, extra=written) or None
         if written:
             # 1.221.0: the ending says what this run wrote and where.
             result["written_line"] = ending_mod_run().written_line(written)

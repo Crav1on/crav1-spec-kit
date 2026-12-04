@@ -8,6 +8,8 @@
 
 Build tasks from tasks.md, always in an isolated worker per task; asks which tasks (one, a range, or all).
 
+1.222.0: `tick_only.py` `result` is the tick's own outcome, one of `ticked`, `needs-yes`, `already-ticked` or `not-ready`, and is never `not-ready` when `ticked` is true. The slice's ready-check result is `slice_result`; a `not-ready` there still starts no worker for another task.
+
 1.220.0: `tick_only.py` answers `not-tick-only` with exit 0 (a clean answer: the worker path).
 
 1.176.0: the one-task ending is a Run next entry, label above command, no `Next:` line. Verified on an unmerged branch is not a tick.

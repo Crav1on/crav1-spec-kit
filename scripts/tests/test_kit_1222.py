@@ -396,6 +396,86 @@ class KitWritesKeepPlanReview(unittest.TestCase):
         self.assertIn("T3", readiness(root).get("ending") or "")
 
 
+# ---------- D. ending facts from git and the records ----------
+
+class EndingFactsFromGit(unittest.TestCase):
+    def walk_repo(self):
+        base = tmpdir()
+        g(base, "init", "-q", "--bare", "origin.git")
+        repo = base / "repo"
+        repo.mkdir()
+        g(repo, "init", "-q")
+        g(repo, "remote", "add", "origin", str(base / "origin.git"))
+        root = repo / "docs/specs/orders-api"
+        write(root / "spec.md", SPEC)
+        write(root / "plan.md", "# Plan\n")
+        write(root / "tasks.md", "# Tasks\n- [ ] T1 Add the retry policy (branch: feature/some-feature)\n"
+                                 "- [ ] T2 Write the README (branch: feature/some-feature)\n")
+        g(repo, "add", "-A")
+        g(repo, "commit", "-qm", "init")
+        g(repo, "push", "-q", "-u", "origin", "main")
+        js(BUILD_WALK, "progress", "init", "--root", str(root), "--branch", "feature/some-feature",
+           "--tasks", "T1,T2", "--yes")
+        self.assertIn("Specs start:", (root / "build-progress/feature--some-feature.md").read_text())
+        js(BUILD_WALK, "progress", "record", "--root", str(root), "--branch", "feature/some-feature",
+           "--step", "build T1", "--result", "done", "--yes")
+        g(repo, "add", "-A")
+        g(repo, "commit", "-qm", "build T1")
+        return repo, root
+
+    def written(self, root):
+        return js(BUILD_WALK, "next", "--root", str(root), "--branch", "feature/some-feature",
+                  "--user", "person A").get("written_line") or ""
+
+    def test_pushed_and_not_pushed_from_git(self):
+        repo, root = self.walk_repo()
+        line = self.written(root)
+        self.assertIn("not pushed", line)
+        g(repo, "push", "-q")
+        line = self.written(root)
+        self.assertIn("pushed", line)
+        self.assertNotIn("not pushed", line)
+
+    def test_written_keeps_only_what_git_cannot_see(self):
+        run_ending = load(SK / "crav1-tasks-ready-to-build/scripts/run_ending.py", "re_1222_d")
+        _repo, root = self.walk_repo()
+        since = run_ending.specs_start((root / "build-progress/feature--some-feature.md").read_text())
+        got = run_ending.git_written(root, since=since, extra=["commit:main", "comment:71", "file:x.md"])
+        self.assertIn("comment:71", got)
+        self.assertNotIn("file:x.md", got)
+        self.assertEqual([item for item in got if item.startswith("commit:")], ["commit:main"])
+        # Without a start commit (an older record) a passed file entry is kept.
+        self.assertIn("file:x.md", run_ending.git_written(root, extra=["file:x.md"]))
+
+    def test_lead_names_built_and_manual_ticked_tasks(self):
+        br = load(BRANCH_RUN, "br_1222_d")
+        state = {"slug": "orders-api", "branch": "feature/some-feature", "stop": {"kind": "merge"}, "pr": 87,
+                 "built": [{"task": "T1", "title": "Add the retry policy", "commit": "abc1234", "tests": "green"}],
+                 "ticked": [{"task": "T2", "title": "Store the orders key in the vault", "ticked": True}]}
+        text = br.ending(state)["ending"]
+        self.assertIn("Add the retry policy (T1)", text)
+        self.assertIn("Store the orders key in the vault (T2): ticked", text)
+        record = ("- Step: tick T5\n  Result: done\n\n## Manual\n\n- Manual done: T7, checks passed (2026-12-04)\n")
+        self.assertEqual(br.ticked_in_record(record), ["T5", "T7"])
+
+
+class TickOnlyResult(unittest.TestCase):
+    def test_result_and_ticked_agree_for_every_code(self):
+        tasks = ("# Tasks\n- [ ] T1 Add the retry policy (PR 87, merged) (branch: feature/some-feature)\n"
+                 "- [x] T2 Write the README (branch: feature/some-feature)\n"
+                 "- [ ] T3 Add the export (branch: feature/some-feature)\n")
+        _repo, root = slice_repo(tasks)
+        seen = {}
+        for args in (["T1"], ["T1", "--yes"], ["T2"], ["T3"], ["T9"]):
+            out = js(TICK_ONLY, "--root", str(root), *args)
+            seen[out["code"]] = out
+            self.assertIn(out["result"], ("ticked", "needs-yes", "already-ticked", "not-ready"), out)
+            self.assertEqual(out["result"] == "ticked", bool(out.get("ticked")), out)
+        self.assertEqual(seen["needs-yes"]["result"], "needs-yes")
+        self.assertEqual(seen["ticked"]["result"], "ticked")
+        self.assertEqual(seen["already-ticked"]["result"], "already-ticked")
+
+
 class PrRegexLint(unittest.TestCase):
     def test_lint_flags_a_whole_text_pr_regex(self):
         lint = load(KIT_LINT, "lint_1222_a")

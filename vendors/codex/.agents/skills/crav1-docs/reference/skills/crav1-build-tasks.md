@@ -10,6 +10,8 @@ writes: Inside each worker: Writes the code and the checks that row names, and m
 leaves alone: Inside each worker: Leaves `spec.md` and other tasks alone. One task: Leaves product code, `spec.md`, push, and the pull request alone in this chat. A range or all: Leaves product code, commits, `spec.md`, push, and the pull request alone in this chat.
 limits: Inside each worker: stops with no code when `## Linter` says none and the user has not chosen to go on. It does not ask to run `$crav1-refresh-system-notes`. One task: it does not ask to run `$crav1-refresh-system-notes`.
 flow:
+- `tick_only.py` `result` is the tick's own outcome, one of `ticked`, `needs-yes`, `already-ticked` or `not-ready`, and is never `not-ready` when `ticked` is true.
+- The slice's ready-check result is `slice_result`; a `not-ready` there still starts no worker for another task.
 - `tick_only.py` answers `not-tick-only` with exit 0 (a clean answer: the worker path).
 - the one-task ending is a Run next entry, label above command, no `Next:` line.
 - when the build walk or the range or all branch passes `approvals: already-done`, the one-task branch does not open `tool-approvals.md`.

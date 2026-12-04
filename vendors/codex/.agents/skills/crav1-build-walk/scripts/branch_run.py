@@ -378,6 +378,8 @@ def parse_run(text: str) -> dict | None:
         elif stripped.startswith("Next task:"):
             value = stripped.split(":", 1)[1].strip()
             run["next"] = None if value == "none" else value
+        elif stripped.startswith("Specs start:"):
+            run["specs_start"] = stripped.split(":", 1)[1].strip() or None
         elif stripped.startswith("Fresh session hint:"):
             match = re.search(r"(\d+)", stripped)
             if match:
@@ -395,6 +397,15 @@ def parse_run(text: str) -> dict | None:
     return run
 
 
+def _git_head(root: Path) -> str | None:
+    try:
+        proc = subprocess.run(["git", "-C", str(root), "rev-parse", "--short=12", "HEAD"], capture_output=True,
+                              text=True, timeout=10, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return proc.stdout.strip() or None if proc.returncode == 0 else None
+
+
 def render_run(run: dict) -> str:
     lines = [RUN_HEADING, "", "Run: whole branch", f"Run yes: {run['yes']}"]
     if run.get("hint_every", DEFAULT_HINT_EVERY) != DEFAULT_HINT_EVERY:
@@ -403,6 +414,8 @@ def render_run(run: dict) -> str:
     if stamps:
         lines.append(f"Task stamps: {stamps}")
     lines.append(f"Next task: {run.get('next') or 'none'}")
+    if run.get("specs_start"):
+        lines.append(f"Specs start: {run['specs_start']}")
     for row in run.get("built", []):
         lines.append(f"- Built: {row['task']}, commit {row['commit']}, tests {row['tests']}")
     return "\n".join(lines) + "\n"
@@ -486,6 +499,9 @@ def start(root: Path, branch: str, user: str, yes: bool, hint_every: int | None 
         run["hint_every"] = int(hint_every)
     run["stamps"] = {row["id"]: row["stamp"] for row in plan["tasks"] if row["id"] in remaining} or run.get("stamps", {})
     run["next"] = next_task
+    if not run.get("specs_start"):
+        # 1.222.0: the ending's Written: line is read from git against this commit.
+        run["specs_start"] = _git_head(root)
     write_run(progress_path(root, branch), run, branch)
     last = run["built"][-1]["task"] if run.get("built") else None
     payload["status_line"] = set_status(root, branch, run_state(next_task, last))
@@ -814,10 +830,21 @@ def state_from_progress(root: Path, branch: str, notes: list | None = None) -> d
     except Exception:  # noqa: BLE001 - a bad ready check must not hide the ending
         ready = []
     short = {row["id"]: row.get("label") or row["id"] for row in plan.get("tasks") or []}
+    # 1.222.0: every task ticked in this run, manual ones too, from the record.
+    ticked = []
+    for task in ticked_in_record(text):
+        if task in built_ids:
+            continue
+        label = labels.get(task) or task
+        title = label[len(task):].strip() if label.startswith(task) else (
+            label[: -len(f"({task})")].strip() if label.endswith(f"({task})") else "")
+        ticked.append({"task": task, "title": title, "ticked": True})
     return {
         "slug": slug,
         "branch": branch,
         "pr": pr,
+        "ticked": ticked,
+        "specs_start": run.get("specs_start") or ending_mod_run().specs_start(text),
         "pr_state": live_pr_state(root, branch, pr) if stop.get("kind") == "merge" else None,
         "base": base.group(1) if base else "develop",
         "stop": stop,
@@ -829,6 +856,26 @@ def state_from_progress(root: Path, branch: str, notes: list | None = None) -> d
         "notes": list(notes or []),
         "own_files": own_files(root, pr),
     }
+
+
+_TICK_STEP = re.compile(r"^- Step:\s*tick\s+(T\d+(?:\s*(?:,|and)\s*T\d+)*)\s*$(?P<body>(?:\n  .*)*)", re.M | re.I)
+_MANUAL_DONE = re.compile(r"^- Manual done: (T\d+), checks passed", re.M)
+
+
+def ticked_in_record(text: str) -> list[str]:
+    """Tasks the record shows ticked: a done `tick T#` step or a `Manual done:` line (1.222.0)."""
+    out: list[str] = []
+    for match in _TICK_STEP.finditer(text or ""):
+        result = re.search(r"^  Result:\s*(.*)$", match.group("body") or "", re.M)
+        if not result or not re.match(r"(done|merged)\b", result.group(1).strip(), re.I):
+            continue
+        for number in re.findall(r"T(\d+)", match.group(1)):
+            if f"T{int(number)}" not in out:
+                out.append(f"T{int(number)}")
+    for match in _MANUAL_DONE.finditer(text or ""):
+        if match.group(1) not in out:
+            out.append(match.group(1))
+    return out
 
 
 def live_stop(plan: dict, run: dict, built_ids: set) -> dict:
@@ -946,6 +993,15 @@ def ending(state: dict) -> dict:
             shown = cut(row.get("title") or "")
             name = f"{shown} ({row.get('task')})" if shown else str(row.get("task"))
             rows.append(f"- {name}{tail}")
+    ticked = [row for row in state.get("ticked") or [] if isinstance(row, dict) and row.get("task")
+              and str(row["task"]) not in {str(r.get("task")) if isinstance(r, dict) else str(r) for r in built}]
+    if ticked:
+        # 1.222.0: a task ticked in the run (a manual one too) is in the lead.
+        header = header or f"Done on {branch}:"
+        for row in ticked:
+            shown = cut(row.get("title") or "")
+            name = f"{shown} ({row['task']})" if shown else str(row["task"])
+            rows.append(f"- {name}: ticked")
     left = []
     if kind not in ("merge", "next") and stop.get("line"):
         left.append(f"- Stopped: {cut(stop['line'])}")
@@ -1074,7 +1130,12 @@ def main(argv: list[str] | None = None) -> int:
                     state["notes"] = list(state.get("notes") or []) + args.note
             else:
                 return _emit({"ok": False, "code": "input", "line": "pass --root and --branch"}, 2)
-            if args.written:
+            if args.root and args.branch:
+                # 1.222.0: commits, pushes and files come from git; --written
+                # keeps only what git cannot see (a comment, a work item).
+                state["written"] = ending_mod_run().git_written(
+                    Path(args.root), since=state.get("specs_start"), extra=args.written) or None
+            elif args.written:
                 state["written"] = args.written
             return _emit({"ok": True, **ending(state)})
     except (ValueError, KeyError, OSError, json.JSONDecodeError, AttributeError, TypeError) as exc:

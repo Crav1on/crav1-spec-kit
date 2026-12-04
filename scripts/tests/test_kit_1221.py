@@ -612,7 +612,8 @@ class WrittenEverywhere(unittest.TestCase):
         self.assertIn("Written: `docs/specs/orders-api/tasks.md`", out["ending"])
         end = js(BRANCH_RUN, "ending", "--root", str(spec), "--branch", "feature/some-feature",
                  "--written", "commit:feature/some-feature")
-        self.assertIn("Written: a local commit on feature/some-feature (not pushed, only you).", end["ending"])
+        # 1.222.0: git names the branch the specs commit is really on.
+        self.assertIn("Written: a local commit on main (not pushed, only you).", end["ending"])
 
 
 class WaitsWithoutCodeRepo(unittest.TestCase):
