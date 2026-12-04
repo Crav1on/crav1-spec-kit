@@ -1182,6 +1182,47 @@ def guided_step_problems(kit):
     return out
 
 
+CHAT_HTML = re.compile(r"(?i)<br\s*/?>")
+
+
+def chat_html_hits(text):
+    """1.222.0: (line, tag) for each `<br>` outside a code span; chat tables are plain Markdown."""
+    out = []
+    for i, line in enumerate(str(text or "").splitlines(), 1):
+        bare = re.sub(r"`[^`\n]*`", "", line)
+        for match in CHAT_HTML.finditer(bare):
+            out.append((i, match.group(0)))
+    return out
+
+
+def chat_html_problems(kit):
+    """1.222.0: no `<br>` in a skill file, a doc, a skill script, or a printed ending or card.
+
+    The rule is docs/reference/run-ending.md, Tables in chat.
+    """
+    out = []
+    root = os.path.join(kit, ".cursor", "skills", "crav1")
+    paths = glob.glob(os.path.join(root, "*", "**", "*.md"), recursive=True)
+    paths += glob.glob(os.path.join(root, "*", "**", "*.py"), recursive=True)
+    paths += glob.glob(os.path.join(kit, "docs", "**", "*.md"), recursive=True)
+    for path in sorted(paths):
+        if os.sep + "crav1-docs" + os.sep in path or "__pycache__" in path:
+            continue
+        with open(path, encoding="utf-8") as handle:
+            text = handle.read()
+        for lineno, tag in chat_html_hits(text):
+            out.append(f"{os.path.relpath(path, kit)}:{lineno}: `{tag}` in chat text; a table cell joins its parts "
+                       "with `; ` or moves them to a list under the table (1.222.0, docs/reference/run-ending.md)")
+    try:
+        samples = ending_samples(kit)
+    except Exception:  # noqa: BLE001 - the ending lint reports a broken sample
+        samples = []
+    for where, text in samples:
+        for lineno, tag in chat_html_hits(text):
+            out.append(f"{where}: line {lineno} has `{tag}`; chat tables are plain Markdown (1.222.0)")
+    return out
+
+
 REF_MAX = 6 * 1024
 READ_FIRST_MAX = 15 * 1024
 LOAD_BASELINE = os.path.join("scripts", "load-size-baseline.tsv")
@@ -1317,6 +1358,7 @@ def main(argv):
     errs.extend(pr_regex_problems(kit))
     errs.extend(ending_rule_problems(kit))
     errs.extend(guided_step_problems(kit))
+    errs.extend(chat_html_problems(kit))
     errs.extend(load_size_problems(kit))
     for e in errs: print("FAIL  " + e)
     print(f"kit lint: {len(skills)} skills, {len(errs)} problem(s)")

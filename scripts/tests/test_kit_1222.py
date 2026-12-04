@@ -1384,5 +1384,28 @@ class J6ResultLineReadsPlainly(unittest.TestCase):
         self.assertEqual(lines, ["T6 verified and waiting for its tick: tests pass"])
 
 
+class J7NoHtmlInChatTables(unittest.TestCase):
+    def test_kit_lint_flags_br_in_a_table_or_card(self):
+        lint = load(KIT_LINT, "lint_1222_j7")
+        table = ("| Change | What |\n| --- | --- |\n"
+                 "| T7 | Add the retry test<br>Drop the old check |\n")
+        self.assertEqual(lint.chat_html_hits(table), [(3, "<br>")])
+        card = ("Card: Write these 2 changes?\n"
+                "- **Yes, write tasks.md (Recommended)**: writes T7<br/>T8 to `tasks.md` (specs repo, only you).\n")
+        self.assertEqual(lint.chat_html_hits(card), [(2, "<br/>")])
+        plain = "| T7 | Add the retry test; drop the old check |\n"
+        self.assertEqual(lint.chat_html_hits(plain), [])
+        self.assertEqual(lint.chat_html_hits("Never put `<br>` in a cell."), [])  # quoted rule text
+
+    def test_a_skill_file_with_br_fails_and_the_kit_is_clean(self):
+        lint = load(KIT_LINT, "lint_1222_j7b")
+        kit = tmpdir()
+        write(kit / ".cursor/skills/crav1/crav1-some-skill/references/reply.md",
+              "# Reply\n\n| Id | Changes |\n| --- | --- |\n| P1 | one<br>two |\n")
+        hits = lint.chat_html_problems(str(kit))
+        self.assertTrue(any("crav1-some-skill/references/reply.md:5" in h for h in hits), hits)
+        self.assertEqual(lint.chat_html_problems(str(ROOT)), [])
+
+
 if __name__ == "__main__":
     unittest.main()

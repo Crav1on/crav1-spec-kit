@@ -270,6 +270,10 @@ The tighten-and-plan ready check is the exception (1.150.0). Print `Run next:` f
 
 Describe a commit by what it did, its subject line or its pull request link, with the short hash in parentheses at the end: `Merged base into the branch (88c478c).` Never lead with a hash. A full hash only where a command needs it. `commit_phrase()` in `scripts/run_ending.py` (skill `crav1-tasks-ready-to-build`) builds that text.
 
+## Tables in chat (1.222.0)
+
+A table in a reply, an ending or above a card is plain Markdown, never HTML: no `<br>` or other tags in a cell. A cell with several parts reads as short text joined with `; `, for example `Add the retry test; drop T7's old check`. When a row needs more than that, keep the cell short and put the detail in a list under the table. `scripts/kit-lint.py` fails a `<br>` in a skill file, a doc, a script, or an ending or card a script prints.
+
 ## Pipelines in text (1.221.0)
 
 Name a CI pipeline by its name first, with its numbers in parentheses, in endings, cards and Waiting lines: `contoso-api-cd (pipeline 7, run 359)`, never a bare `run 359` or `pipeline 7`. When only an id is known, read the name from the host, read-only; `pipeline_label()` in `scripts/pipeline_run.py` (skill `crav1-merge-pr`) builds that text. A name the host did not give is `pipeline name not read (pipeline 7, run 359)`, never a guess.

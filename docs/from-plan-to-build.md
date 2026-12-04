@@ -130,4 +130,6 @@ The ready check treats a wait as met once its pull request or branch is merged, 
 
 ## 1.222.0 changes
 
+A table in chat, such as `/crav1-plan-from-spec`'s proposed changes, is plain Markdown: a cell with several parts joins them with `; `, and a long row moves to a list under the table. No HTML line breaks show up in a cell.
+
 In `/crav1-build-tasks`, the tick-only answer's `result` is `ticked`, `needs-yes`, `already-ticked` or `not-ready`, never `not-ready` next to `ticked: true`; the slice's own result is `slice_result`. The walk's `Written:` line comes from git (pushed or not, files changed since `Specs start:`), and its ending lists every task the run ticked. After a tick, a merge or a verify, the walk's Run next comes from the ready check: a task that became ready is named, verify is offered only when `verify.md` is behind, and otherwise the walk names `/crav1-tasks-ready-to-build`.
