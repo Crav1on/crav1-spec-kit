@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
+from crav1_2 import stamp
 from crav1_2.errors import EngineError, SchemaError
 from crav1_2.events import dump_event, load_jsonl
 from crav1_2.fold import fold_events
@@ -20,11 +20,6 @@ ATTR = ".crav1-2/.gitattributes"
 ENGINE_JSON = ".crav1-2/engine.json"
 
 
-def engine_payload() -> bytes:
-    body = {"engine": ENGINE, "schema": SCHEMA}
-    return (json.dumps(body, indent=2) + "\n").encode("utf-8")
-
-
 def require_init(repo: Path) -> None:
     if not (repo / ".crav1-2" / "engine.json").is_file():
         raise EngineError("Refused: run init first.")
@@ -34,13 +29,19 @@ def init_repo(repo: Path) -> dict:
     locate(repo, EVENTS)
     locate(repo, ATTR)
     locate(repo, ENGINE_JSON)
+    # A stamp that cannot be read is refused before anything is written.
+    existing = stamp.read(repo)
     events = repo / ".crav1-2" / "events.jsonl"
     events.parent.mkdir(parents=True, exist_ok=True)
     if not events.exists():
         events.write_bytes(b"")
     (repo / ".crav1-2" / "sessions").mkdir(parents=True, exist_ok=True)
     guarded_write(repo, ATTR, GITATTRIBUTES)
-    guarded_write(repo, ENGINE_JSON, engine_payload())
+    if existing is None:
+        guarded_write(repo, ENGINE_JSON, stamp.new_payload(repo))
+    else:
+        # Same rule as every writer: refresh a stale stamp, never downgrade.
+        stamp.refresh(repo)
     return {"initialized": True, "engine": ENGINE, "schema": SCHEMA}
 
 
@@ -63,8 +64,8 @@ def append_events(repo: Path, raw_events: list[dict]) -> dict:
             raise SchemaError(f"Refused: duplicate id {event['id']}.")
         seen.add(event["id"])
     blob = "".join(dump_event(event) + "\n" for event in normalized).encode("utf-8")
+    # The write funnel refreshes a stale engine stamp; it never downgrades one.
     guarded_append(repo, EVENTS, blob)
-    guarded_write(repo, ENGINE_JSON, engine_payload())
     return {"appended": len(normalized)}
 
 
@@ -75,9 +76,7 @@ def show_state(repo: Path) -> dict:
 
 def record_session(repo: Path, session_id: str, status: str) -> dict:
     require_init(repo)
-    body = write_session(repo, session_id, status)
-    guarded_write(repo, ENGINE_JSON, engine_payload())
-    return body
+    return write_session(repo, session_id, status)
 
 
 def rebuild_views(repo: Path) -> dict:
@@ -86,5 +85,4 @@ def rebuild_views(repo: Path) -> dict:
     files = view_files(state, names_for(repo, state=state))
     for rel, text in files.items():
         guarded_write(repo, rel, text.encode("utf-8"))
-    guarded_write(repo, ENGINE_JSON, engine_payload())
     return {"wrote": list(files)}
