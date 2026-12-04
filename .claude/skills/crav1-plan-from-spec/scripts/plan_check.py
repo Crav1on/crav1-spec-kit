@@ -11,7 +11,11 @@ Commands:
       Waves from the (after: ...) graph, the same sort the ready check uses.
       A line that says `after PR N merges` and has no `(after: PR N)` is listed.
   after-pr --root <spec-folder> [--yes]
-      The same list. With --yes, writes `(after: PR N)` on those lines.
+      The same list. With --yes, writes `(after: PR N)` on those lines and
+      rebuilds an existing build-map.md. A ticked or merged task is skipped
+      and named on one `Done, so not checked:` line (1.223.0). recap and the
+      empty-queue queue also rebuild an existing build-map.md when the
+      (after:) marks differ from the committed tasks.md (1.223.0).
       (skill crav1-tasks-ready-to-build, scripts/task_order.py). Lists a
       loop, an after: that names no task, and a task line with no verify
       kind or no (spec: ...) mark. Branches that wait for each other are a
@@ -61,6 +65,7 @@ import argparse
 import importlib.util
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -343,6 +348,53 @@ def after_pr_lines(text: str, spec_text: str = "") -> list[str]:
     return found
 
 
+def _after_marks(text: str) -> dict[str, str]:
+    """Each task's waits: its `(after: ...)` mark and any `after PR N merges` prose (1.223.0)."""
+    to = _task_order()
+    marks: dict[str, str] = {}
+    for line in (text or "").splitlines():
+        match = TASK_LINE.match(line)
+        if not match:
+            continue
+        found = to.AFTER.search(match.group(3))
+        body = " ".join(found.group(1).split()).strip(" ,") if found else ""
+        prs = ",".join(str(n) for n in to.after_pr_numbers(match.group(3)))
+        if body or prs:
+            marks[match.group(2)] = f"{body}|{prs}"
+    return marks
+
+
+def _committed_tasks(root: Path) -> str | None:
+    """tasks.md as committed at HEAD, or None outside git or before its first commit."""
+    try:
+        proc = subprocess.run(["git", "-C", str(root), "show", "HEAD:./tasks.md"], capture_output=True,
+                              text=True, encoding="utf-8", errors="replace", check=False, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return proc.stdout if proc.returncode == 0 else None
+
+
+def refresh_map(root: Path, force: bool = False) -> str:
+    """Rebuild an existing build-map.md when the (after:) marks changed (1.223.0).
+
+    The marks are compared with the committed tasks.md, so a plan edit that
+    adds, drops or moves a wait rebuilds the map in the same run and the map
+    never shows a branch as ready with no wait. No build-map.md, nothing
+    written. Returns the one line to say, or "" when nothing changed.
+    """
+    if not (root / "build-map.md").is_file():
+        return ""
+    if not force:
+        committed = _committed_tasks(root)
+        if committed is not None and _after_marks(committed) == _after_marks(_read(root / "tasks.md")):
+            return ""
+    try:
+        _build_map().run_dir(root)
+    except Exception as exc:  # noqa: BLE001 - say the map is behind, never fail the plan step
+        return f"build-map.md was not rebuilt ({exc}); the next ready check rewrites it."
+    return "Rebuilt build-map.md: the (after:) marks in tasks.md changed."
+
+
 def after_pr_skipped(text: str, spec_text: str = "") -> str:
     """One line naming the done tasks the check skipped and their merged pull requests (1.223.0).
 
@@ -398,7 +450,14 @@ def apply_after_pr(root: Path, yes: bool) -> str:
         missing = to.missing_after_pr_marks(match.group(3))
         out.append(to.add_after_pr_mark(line, missing) if missing else line)
     path.write_text("".join(out), encoding="utf-8")
-    return "\n".join(report) + "\n" + tail + "Wrote the mark on tasks.md.\n"
+    done = "Wrote the mark on tasks.md.\n"
+    # 1.223.0: a new (after:) wait changes the map; rebuild it in the same run.
+    rebuilt = refresh_map(root, force=True)
+    if rebuilt.startswith("Rebuilt"):
+        done = "Wrote the mark on tasks.md and rebuilt build-map.md.\n"
+    elif rebuilt:
+        done += rebuilt + "\n"
+    return "\n".join(report) + "\n" + tail + done
 
 
 # ---------- recap (plan-from-spec After writing) ----------
@@ -559,7 +618,12 @@ def recap(root: Path, branch: str, facts: dict, uncommitted: int | None) -> str:
         if (root / "export/openspec" / name).is_file():
             written.append(f"{rel}/export/openspec/{name}")
     task_ids = [m.group(2) for m in map(TASK_LINE.match, tasks_text.splitlines()) if m]
+    map_line = refresh_map(root)
+    if map_line.startswith("Rebuilt"):
+        written.append(f"{rel}/build-map.md")
     out = ["Written: " + ", ".join(written)]
+    if map_line:
+        out.append(map_line)
     missing = untraced(spec, plan, tasks_text)
     out.append(f"Tasks: {len(task_ids)}. {ACCEPTANCE_HEAD}" + ("none" if not missing else "; ".join(missing) + ACCEPTANCE_NOTE))
     out += order_lines(root)
@@ -685,6 +749,10 @@ def queue(items: list[dict], root: Path | None, went_on: bool, uncommitted: int 
             named = linter_line(_read(root / "plan.md"))[1]
         if not remaining:
             out.append("No plan issues remain.")
+        # 1.223.0: the build-map refresh: a patch that moved a wait rebuilds the map now.
+        map_line = refresh_map(root) if root is not None else ""
+        if map_line:
+            out.append(map_line)
         out.append("")
         nxt = empty_queue_next(items, named, went_on, root.name if root is not None else None, uncommitted)
         out.append(nxt)

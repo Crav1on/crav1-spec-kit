@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import importlib.util
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -112,6 +113,106 @@ class AfterPrCardNamesMergedPrs(unittest.TestCase):
     def test_no_done_task_no_line(self):
         tasks = "# Tasks\n\n- [ ] T3: Email the receipt after PR 87 merges\n"
         self.assertNotIn("Done, so not checked", pc.apply_after_pr(spec_folder(tasks), yes=False))
+
+
+MAP_PLAN = """# Plan: orders-api
+
+Reviewed: 2026-12-01, P# open: 0
+
+## Approach
+
+1. Record the decision. (T1)
+2. Email the receipt. (T2)
+
+## Risks
+"""
+
+MAP_TASKS = """# Tasks
+
+- [ ] T1: Record the decision (branch: feature/some-feature) (after: )
+- [ ] T2: Email the receipt after PR 87 merges (branch: feature/other-feature) (after: )
+"""
+
+
+class AfterPrMarkRebuildsTheMap(unittest.TestCase):
+    """Item 6: writing an (after:) mark rebuilds build-map.md, so the map shows the new wait."""
+
+    def setUp(self):
+        self.root = spec_folder(MAP_TASKS, "# Spec\n\n## Open questions\n")
+        (self.root / "plan.md").write_text(MAP_PLAN, encoding="utf-8")
+
+    def branch_block(self, text: str, branch: str) -> str:
+        start = text.index(branch)
+        return text[start:start + 600]
+
+    def test_yes_rebuilds_an_existing_map(self):
+        bm = pc._build_map()
+        bm.run_dir(self.root)
+        (self.root / "build-map.md").write_text("# Build map\n\nOld map.\n", encoding="utf-8")
+        out = pc.apply_after_pr(self.root, yes=True)
+        self.assertIn("Wrote the mark on tasks.md and rebuilt build-map.md.", out)
+        after = (self.root / "build-map.md").read_text(encoding="utf-8")
+        self.assertIn("waits for PR 87 to merge", self.branch_block(after, "### feature/other-feature"))
+
+    def git(self, *args):
+        env = dict(os.environ, GIT_AUTHOR_NAME="person A", GIT_AUTHOR_EMAIL="a@example.com",
+                   GIT_COMMITTER_NAME="person A", GIT_COMMITTER_EMAIL="a@example.com")
+        subprocess.run(["git", "-c", "init.defaultBranch=main", "-C", str(self.root), *args],
+                       check=True, capture_output=True, env=env)
+
+    def committed_map(self):
+        """A git repo where tasks.md and build-map.md are committed and current."""
+        tasks = MAP_TASKS.replace(" after PR 87 merges", "")
+        (self.root / "tasks.md").write_text(tasks, encoding="utf-8")
+        pc._build_map().run_dir(self.root)
+        self.git("init", "-q")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "plan")
+        return tasks
+
+    def test_recap_rebuilds_the_map_when_an_after_mark_changed(self):
+        tasks = self.committed_map()
+        before = (self.root / "build-map.md").read_text(encoding="utf-8")
+        self.assertIn("Waits for: none", self.branch_block(before, "### feature/other-feature"))
+        # A plan edit adds a wait on T1, on another branch.
+        (self.root / "tasks.md").write_text(tasks.replace(
+            "(branch: feature/other-feature) (after: )", "(branch: feature/other-feature) (after: T1)"), encoding="utf-8")
+        out = pc.recap(self.root, "feature/some-feature", {}, None)
+        self.assertIn("Rebuilt build-map.md: the (after:) marks in tasks.md changed.", out)
+        self.assertIn("docs/specs/orders-api/build-map.md", out.splitlines()[0])
+        after = (self.root / "build-map.md").read_text(encoding="utf-8")
+        self.assertNotEqual(after, before)
+        self.assertNotIn("Waits for: none", self.branch_block(after, "### feature/other-feature"))
+
+    def test_recap_leaves_the_map_when_no_mark_changed(self):
+        tasks = self.committed_map()
+        (self.root / "tasks.md").write_text(tasks.replace("Record the decision", "Record the order decision"),
+                                            encoding="utf-8")
+        (self.root / "build-map.md").write_text("# Build map\n\nKept.\n", encoding="utf-8")
+        out = pc.recap(self.root, "feature/some-feature", {}, None)
+        self.assertNotIn("build-map", out.splitlines()[0])
+        self.assertEqual((self.root / "build-map.md").read_text(encoding="utf-8"), "# Build map\n\nKept.\n")
+
+    def test_empty_queue_rebuilds_the_map(self):
+        tasks = self.committed_map()
+        (self.root / "tasks.md").write_text(tasks.replace(
+            "(branch: feature/other-feature) (after: )", "(branch: feature/other-feature) (after: T1)"), encoding="utf-8")
+        items = [{"id": "P1", "issue": "T2 waits on T1", "tag": "plan", "status": "patched"}]
+        out = pc.queue(items, self.root, False, None)
+        self.assertIn("Rebuilt build-map.md: the (after:) marks in tasks.md changed.", out)
+        self.assertLess(out.index("Rebuilt build-map.md"), out.index("Run next") if "Run next" in out else len(out))
+
+    def test_no_map_yet_none_written(self):
+        out = pc.apply_after_pr(self.root, yes=True)
+        self.assertIn("Wrote the mark on tasks.md.", out)
+        self.assertFalse((self.root / "build-map.md").exists())
+
+    def test_without_yes_the_map_is_left_alone(self):
+        bm = pc._build_map()
+        bm.run_dir(self.root)
+        before = (self.root / "build-map.md").read_text(encoding="utf-8")
+        pc.apply_after_pr(self.root, yes=False)
+        self.assertEqual((self.root / "build-map.md").read_text(encoding="utf-8"), before)
 
 
 if __name__ == "__main__":
