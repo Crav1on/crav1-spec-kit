@@ -1,0 +1,163 @@
+"""1.224.0: build-walk `record` keeps the walk steps, commits only what it wrote,
+keeps a stopped-before-merge line, and the walk ending reads git per repo."""
+
+from __future__ import annotations
+
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import test_branch_run_1155 as brt  # noqa: E402
+
+br = brt.br
+BRANCH = "feat/orders-cicd"
+
+VERIFY = """# Verify
+
+| T# | Title | Status | Verify |
+| --- | --- | --- | --- |
+| T2 | Add the build pipeline | Not implemented | not run |
+| T3 | Add the test stage | Not implemented | not run |
+"""
+
+STEPS = """
+- Step: build T2
+  Done: 2026-12-04T09:00:00+00:00
+  Result: done
+  Content stamp: normalized
+
+- Step: verify T2
+  Done: 2026-12-04T09:10:00+00:00
+  Result: done (checks passed)
+  Content stamp: normalized
+"""
+
+
+def git(repo: Path, *args: str) -> str:
+    return brt.git(repo, *args).stdout
+
+
+def clone(base: Path, name: str) -> Path:
+    bare = base / f"{name}.git"
+    subprocess.run(["git", "init", "--bare", "-b", "main", str(bare)], check=True, capture_output=True)
+    work = base / name
+    subprocess.run(["git", "clone", str(bare), str(work)], check=True, capture_output=True)
+    for key, value in (("user.email", "person-a@example.com"), ("user.name", "person A"),
+                       ("commit.gpgsign", "false")):
+        brt.git(work, "config", key, value)
+    return work
+
+
+class RecordBase(unittest.TestCase):
+    def setUp(self):
+        self.base = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.base, True)
+        self.repo = clone(self.base, "contoso-specs")
+        self.root = brt.write_slice(self.repo)
+        (self.root / "verify.md").write_text(VERIFY, encoding="utf-8")
+        brt.git(self.repo, "checkout", "-b", BRANCH)
+        brt.git(self.repo, "add", "-A")
+        brt.git(self.repo, "commit", "-m", "Start")
+        br.start(self.root, BRANCH, "person A", yes=True)
+        self.progress = br.progress_path(self.root, BRANCH)
+        # The walk appends its steps after the `## Run` section.
+        self.progress.write_text(self.progress.read_text(encoding="utf-8").rstrip("\n") + "\n" + STEPS,
+                                 encoding="utf-8")
+        brt.git(self.repo, "add", "-A")
+        brt.git(self.repo, "commit", "-m", "Claim and steps")
+
+    def code_commit(self, name: str) -> str:
+        (self.repo / f"{name}.txt").write_text(name, encoding="utf-8")
+        brt.git(self.repo, "add", f"{name}.txt")
+        brt.git(self.repo, "commit", "-m", f"Build {name}")
+        return git(self.repo, "rev-parse", "HEAD").strip()
+
+
+class RecordKeepsWalkSteps(RecordBase):
+    def test_every_step_and_the_header_survive_two_records(self):
+        before = self.progress.read_text(encoding="utf-8")
+        header = before.split("## Run", 1)[0]
+        out = br.record(self.root, BRANCH, "T2", self.code_commit("T2"), "green", self.repo)
+        self.assertTrue(out["ok"] and out["committed"], out)
+        out = br.record(self.root, BRANCH, "T3", self.code_commit("T3"), "green", self.repo)
+        self.assertTrue(out["ok"] and out["committed"], out)
+        text = self.progress.read_text(encoding="utf-8")
+        self.assertTrue(text.startswith(header), text)
+        for block in STEPS.strip().split("\n\n"):
+            self.assertIn(block, text)
+        self.assertEqual(text.count("- Step:"), 2)
+        self.assertEqual(text.count("## Run"), 1)
+        self.assertRegex(text, r"- Built: T2, commit [0-9a-f]{12}, tests green\n- Built: T3, commit [0-9a-f]{12}, tests green")
+        self.assertIn("Next task: T5", text)
+        self.assertEqual(br.load_run(self.root, BRANCH)["next"], "T5")
+        # The committed file is the same: nothing was dropped on the way in.
+        rel = self.progress.relative_to(self.repo).as_posix()
+        self.assertEqual(git(self.repo, "show", f"HEAD:{rel}"), text)
+
+    def test_run_section_is_refreshed_in_place(self):
+        lines = ["# Build progress", "", "Branch: feat/x", "", "## Run", "", "Run: whole branch",
+                 "Run yes: person A, 2026-12-04", "Next task: T2", "", "- Step: build T1", "  Result: done",
+                 "", "## Manual", "", "- Manual done: T7, checks passed (2026-12-04)"]
+        path = self.base / "p.md"
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        run = br.parse_run(path.read_text(encoding="utf-8"))
+        run["built"].append({"task": "T2", "commit": "abc1234", "tests": "green"})
+        run["next"] = "T3"
+        br.write_run(path, run, "feat/x")
+        text = path.read_text(encoding="utf-8")
+        self.assertLess(text.index("## Run"), text.index("- Step: build T1"))
+        self.assertIn("- Built: T2, commit abc1234, tests green\n\n- Step: build T1\n  Result: done", text)
+        self.assertIn("## Manual\n\n- Manual done: T7", text)
+        self.assertNotIn("Next task: T2", text)
+
+
+class RecordCommitsOnlyItsOwnLines(RecordBase):
+    def test_unrelated_edits_stay_out_of_the_commit_and_unstaged(self):
+        wp = br.walk_mod()
+        # Another walk's status line, an unrelated claims edit, and another task's verify row.
+        wp.set_branch_run(self.root, "feat/orders-dev-switch", "running, next T7", "2026-12-04T08:00:00+00:00")
+        claims = self.root / "claims.md"
+        claims.write_text(claims.read_text(encoding="utf-8") + "\n<!-- person B note -->\n", encoding="utf-8")
+        verify = self.root / "verify.md"
+        verify.write_text(verify.read_text(encoding="utf-8")
+                          .replace("| T3 | Add the test stage | Not implemented | not run |",
+                                   "| T3 | Add the test stage | Claimed done, unverified | person B says done |")
+                          .replace("| T2 | Add the build pipeline | Not implemented | not run |",
+                                   "| T2 | Add the build pipeline | Implemented, verified, tick pending | "
+                                   "tests at a1b2c3d on feat/orders-cicd |"), encoding="utf-8")
+        sha = self.code_commit("T2")
+        brt.git(self.repo, "add", str(claims))  # something already staged stays out too
+        out = br.record(self.root, BRANCH, "T2", sha, "green", self.repo)
+        self.assertTrue(out["ok"] and out["committed"], out)
+        changed = git(self.repo, "show", "--name-only", "--format=", "HEAD").split()
+        spec = "docs/specs/orders-api"
+        self.assertEqual(sorted(changed), sorted([f"{spec}/build-progress/feat--orders-cicd.md",
+                                                  f"{spec}/walk-progress.md", f"{spec}/verify.md"]))
+        self.assertEqual(sorted(out["files"]), sorted(changed))
+        committed_wp = git(self.repo, "show", f"HEAD:{spec}/walk-progress.md")
+        self.assertIn("feat/orders-cicd: running, T2 done, next T3", committed_wp)
+        self.assertNotIn("feat/orders-dev-switch", committed_wp)
+        committed_verify = git(self.repo, "show", f"HEAD:{spec}/verify.md")
+        self.assertIn("| T2 | Add the build pipeline | Implemented, verified, tick pending |", committed_verify)
+        self.assertIn("| T3 | Add the test stage | Not implemented | not run |", committed_verify)
+        # The unrelated edits are still in the tree, not staged and not lost.
+        self.assertIn("feat/orders-dev-switch", (self.root / "walk-progress.md").read_text(encoding="utf-8"))
+        self.assertIn("Claimed done, unverified", verify.read_text(encoding="utf-8"))
+        staged = git(self.repo, "diff", "--cached", "--name-only").split()
+        self.assertEqual(staged, [f"{spec}/claims.md"])
+        unstaged = sorted(git(self.repo, "diff", "--name-only").split())
+        self.assertEqual(unstaged, [f"{spec}/verify.md", f"{spec}/walk-progress.md"])
+
+    def test_clean_tree_commits_everything_record_wrote(self):
+        out = br.record(self.root, BRANCH, "T2", self.code_commit("T2"), "green", self.repo)
+        self.assertTrue(out["committed"], out)
+        self.assertEqual(git(self.repo, "status", "--porcelain").strip(), "")
+
+
+if __name__ == "__main__":
+    unittest.main()
