@@ -96,7 +96,7 @@ DROP_FILES = ("reference/skills.yaml", "reference/marks.yaml")
 # section per changed walkthrough; the gate moves to 276k.
 # 1.222.0 (run 3): the small session nits (observation cards, the verify
 # scope groups, Blocks: on added questions, plain chat tables) and the
-# 1.222.0 changelog section; the gate moves to 280k.
+# 1.222.0 changelog section measure 278,159; the gate moves to 280k.
 TOKEN_BUDGET = 280_000
 TOKEN_RATIO = 0.60
 

@@ -2,6 +2,30 @@
 
 Notable changes to **CRAV1 Spec Kit** (`crav1`). Version matches `plugins/crav1/.cursor-plugin/plugin.json`.
 
+## 1.222.0 (2026-12-04)
+
+Fixes from real build walks, ready checks and verify runs: the ready check and the walk agree on what holds a task, one yes ticks a task everywhere, endings state what really happened and give one ordered list of next steps, nothing waits minutes on the host, guided manual steps say exactly what passes, and a run loads only the rules it needs. Plus a set of small fixes to cards, verify and open questions.
+
+- **A walk record's pull request is its own.** A walk record's pull request comes only from its own fields: a `PR:` line, or the result of its open, merge, comment or wait-for-merge step. A task title such as "carries PR 87's merge" is never read as the record's pull request, so a record with no pull request holds nothing. Asking the walk about one task holds it on an open pull request exactly as the ready check does, and when the two ever disagree the reply names the record behind the hold.
+- **Merged means merged in git.** Merged state comes from git (a merge commit on the base branch, or the branch already in the base) or the host, never from the word "merged" in the spec. When git shows a merge the spec's Match line does not say, the same run offers a yes card that marks that line merged.
+- **One yes ticks a verified task everywhere.** The tick writes the box in `tasks.md`, the task's verify row, the counts, the tick-pending text and the gap line, and the tick step in the branch's walk record, and its card names every file. A guided manual task's **Done?** yes records the steps it never ran together with its tick, in one commit, so the walk does not offer it again.
+- **The kit's own writes do not reopen the plan review.** A guided-steps block, tick boxes and claim markers in `tasks.md` no longer reopen tighten-plan. A real edit to a task's text, its order or its size still does, and the reason names the tasks that changed.
+- **Ending facts come from git and the walk record.** The walk's `Written:` line says from git whether the run's commits are pushed or local and which files are still uncommitted. The ending lists every task the run ticked, manual tasks too.
+- **One ordered Run next.** The verify reply and the walk endings give one numbered Run next in the order to run it, each step with its one-line reason: a blocking step first, then a step that frees held tasks, the work, plan housekeeping, and commit and push. "Catch up first" marks only a step that blocks the others. A reply never offers verify again; the walk offers verify only when `verify.md` is behind. The ready check lists a branch only when it has a task that can start; your own built branch with an open pull request is a Waiting line with its number.
+- **Nothing waits minutes on the host.** Every host lookup stops at its timeout, 10 seconds for Azure CLI and 8 for GitHub CLI, even when the host keeps its output open. After one lookup gets no answer, the rest of the run uses the recorded state and the ending says `Host not reached, used the recorded state.` Asking about several tasks at once answers them all from one pass.
+- **Guided steps say exactly what passes.** Every guided manual step but the last states its expected result: for a query, which rows and values pass; for an action, what success looks like. A check also says what a different result means and what to do instead. A step without them is refused, and `kit-lint` flags one in the kit's own text.
+- **How-to text for beginners.** `how` for a guided step says how to open each tool it names, the folder to change into, the commands in order, and what success and anything else look like, with the next action for each. It no longer repeats the what and why.
+- **A run loads only the rules it needs.** A build walk starts with one command that reads only the spec folder and lists the reference files this run needs now, each with its first step, and the rest with when they are read. Verify does the same for its references. Long script output is capped and says how to see more. `kit-lint` flags a reference over 6 KB and a skill whose first reads are over 15 KB; files already over the limit may not grow.
+- **No recommendation on what only you saw.** A card that asks what you saw, such as what a guided step's check showed, has no recommended option. `kit-lint` fails a "What did" card with one.
+- **Verify reruns without a helper script.** Every `verify_rows.py` command takes `--get line`. For a full rerun, verify puts its results in a small file and `verify_rows.py plan --from-state` builds the rows, so the run never writes its own plan script.
+- **Verify says what changed.** When the spec, plan or tasks changed since the last verify, the reply groups the changed lines (branch lines, task lines, acceptance, other text) with counts and the rows each group touches. A change only to branch or task lines recommends checking just those rows again.
+- **No stale warning for a branch waiting on its merge.** A claim older than three days whose branch walk waits for its merge, or was stopped before merge with its pull request open, is not called stale; the ready check says it waits for that pull request instead.
+- **Plain verify results.** The result line puts verified first and words the rest plainly, for example `45 verified, 7 verified and waiting for their tick, 16 not implemented`.
+- **Plain tables in chat.** A table in chat never has HTML line breaks in a cell; a cell with several parts joins them with `; `, and a long row moves to a list under the table. `kit-lint` fails one in the kit's text and printed endings.
+- **Open questions added by add-to-spec say what they hold.** When `$crav1-add-to-spec` adds an open question, it settles in the same run which tasks wait for the answer, with `none` as a valid answer. When the same input says the work goes ahead without waiting, the question gets `Blocks: none`, so a branch run no longer stops on it.
+
+Tests: `scripts/tests/test_kit_1222.py`.
+
 ## 1.221.0 (2026-12-03)
 
 Fixes from real build walks and kit updates: a manual step is guided instead of left to you, endings follow what really happened, replies to people leave out the kit's own bookkeeping, a re-review with nothing new just votes, and verify no longer reruns everything after a tick. Walk branches merge through the walk, catch up with their base before the pull request opens, and call a task done only once it is ticked. Plus a first maintainer tool for reviewing kit sessions.
@@ -205,17 +229,5 @@ Parallel kit updates settle on their own, a merge message stays clean, and an up
 - **Update ending.** The ending names what changed. A user-level kit 2.0 install with no repo files changed says kit 2.0 was installed in the user folder. The yes card does not offer a commit when the repo has nothing to commit.
 
 Docs and tests: commit and update-kit walkthroughs, glossary, data layout, and `scripts/tests/test_kit_1208.py`.
-
-## 1.207.0 (2026-11-27)
-
-Decisions are written back through the spec, leftover wording is a patch, and cards name the item.
-
-- **Decisions written back.** After an answer or a settled conflict, a check lists notes that still say the choice is open (`Possible answer`, `Waiting for`, `stands until`, `not a settlement`, a conflict line) and other lines that still carry the old date or the old option. A verbatim quote is left as it is. One card asks to mark the notes superseded and update the other lines, and shows the diff first.
-- **Stale wording is a patch.** A plan-review finding that only restates old wording offers to update that wording, or to keep it as an open point. Yes patches those lines and confirms the diff. It does not rerun the whole spec skill. When only notes or question context changed and the reviewer reported no scope drift, the plan is not reviewed again. A finding about an open question's wording goes to the open-questions step.
-- **Readable names.** A task, constraint, question, finding, or batch row is the plain name first and the code in parentheses, for example `Static-IP notes (P9)` or `Add login page (T3)`. A tight header uses a short name plus the code. The code stays searchable and typeable. A card does not repeat an On yes line that only restates the option. The background sentence is chat text before the card.
-- **No silent clear.** Clearing a reopened step needs the token from that step's own reopen card. The clear is not folded into another step's card. A stale-research mark written since the last walk record counts as stale seen.
-- **The right next step after a commit.** When the spec walk still has a reopened or unfinished step, the ending resumes that walk. Otherwise it resumes the build walk on the working branch, and it does not name main or master unless that branch is the one checked out.
-
-Docs and tests: question cards, the tighten-and-plan walkthrough, glossary, and `scripts/tests/test_kit_1207.py`.
 
 The newest 15 releases are above. The full changelog is https://github.com/Crav1on/crav1-spec-kit/blob/main/CHANGELOG.md.
