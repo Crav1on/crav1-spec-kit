@@ -16,6 +16,18 @@
       "kit-dry-run",
       "stack-check"
     ],
-    "on-merge": []
+    "on-merge": [
+      {
+        "step": "tag",
+        "style": "lightweight",
+        "versionFrom": "changelog",
+        "prefix": "v"
+      },
+      {
+        "step": "release",
+        "latest": true,
+        "prerelease": "auto"
+      }
+    ]
   }
 }
