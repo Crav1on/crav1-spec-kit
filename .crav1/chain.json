@@ -1,0 +1,21 @@
+{
+  "$schema": "https://example.com/crav1/chain.schema.json",
+  "schemaVersion": 1,
+  "remotes": {
+    "origin": {
+      "host": "github",
+      "account": "Crav1on"
+    }
+  },
+  "builds": {
+    "default": "opt-in"
+  },
+  "steps": {
+    "before-pr": [
+      "customer-data-scan",
+      "kit-dry-run",
+      "stack-check"
+    ],
+    "on-merge": []
+  }
+}
