@@ -98,7 +98,10 @@ DROP_FILES = ("reference/skills.yaml", "reference/marks.yaml")
 # 1.222.0 (run 3): the small session nits (observation cards, the verify
 # scope groups, Blocks: on added questions, plain chat tables) and the
 # 1.222.0 changelog section measure 278,159; the gate moves to 280k.
-TOKEN_BUDGET = 280_000
+# 1.224.0: the wait for a required build at the walk's merge step adds one
+# reference page, one walkthrough bullet and one changelog bullet; the gate
+# moves to 281k.
+TOKEN_BUDGET = 281_000
 TOKEN_RATIO = 0.60
 
 TOKEN = re.compile(r"\w+|[^\w\s]", re.UNICODE)

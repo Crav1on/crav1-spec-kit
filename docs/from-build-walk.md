@@ -150,6 +150,10 @@ Two branches that share one plan step no longer print the same description; each
 - A gap found mid-walk goes through the [gap and fix path](reference/gap-path.md): is it real, then **Add as work?**; on yes the kit writes the task rows.
 - A `(live yes: …)` note no longer reopens the plan, and commits mention the work item from the task's Feature, asking at most once a run.
 
+## 1.224.0 changes
+
+- At the merge step, a required build that is still queued or running (the Build policy run on Azure DevOps, required checks on GitHub) no longer stops the walk with "run again". A kit script waits for it, up to 20 minutes, and says one result, such as `contoso-ci (pipeline 6, run 4512) for pull request 87 passed.` Passed: the merge card. Failed: a stop with the run's link. Still running, or the host could not be read: the same command again, as before.
+
 ## 1.221.0 changes
 
 - On a branch with a walk, the merge step is always the walk: the ending, the ready check and `/crav1-help status` name `/crav1-build-walk <slug> <branch>`, never `/crav1-merge-pr`, so the walk records the merge and ticks the verified tasks in one step.

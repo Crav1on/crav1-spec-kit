@@ -47,4 +47,4 @@ Reference page: [model data](reference/skills/crav1-model-data.md)
 
 In the manual flow of `/crav1-model-data`, the closing yes for the spec link line has two options, **Yes, write the link to spec.md** and **Not now**.
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.222.0/docs/from-model-data.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.224.0/docs/from-model-data.md

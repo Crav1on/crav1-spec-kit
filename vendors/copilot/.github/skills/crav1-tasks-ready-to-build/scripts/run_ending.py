@@ -305,6 +305,114 @@ def git_written(root, since: str | None = None, extra=None) -> list[str]:
     return entries + keep
 
 
+def _status_files(top: Path) -> list[str]:
+    out = []
+    for row in (_git(top, "status", "--porcelain", "-uall") or "").splitlines():
+        match = re.match(r"^\s*[MADRCUT?!]{1,2}\s+(.+)$", row)
+        name = match.group(1).strip().strip('"') if match else ""
+        if " -> " in name:
+            name = name.split(" -> ", 1)[1]
+        if name and name not in out:
+            out.append(name)
+    return out
+
+
+def _base_ref(top: Path, base: str) -> str | None:
+    """`origin/<base>`, else `<base>`, whichever exists."""
+    for candidate in (f"origin/{base}", base):
+        if _git(top, "rev-parse", "--verify", "-q", candidate):
+            return candidate
+    return None
+
+
+def repo_facts(repo, *, since: str | None = None, base: str | None = None,
+               commits=None, ref: str | None = None) -> dict | None:
+    """What git says about one repo now, after the run's last write (1.224.0).
+
+    The run's commits are `since..<ref>` (the walk's start commit), else
+    `<base>..<ref>` (the work branch against its base), plus any `commits`
+    still on `<ref>`; first parent only, so merged-in work is not counted.
+    A file whose newest such commit is on the upstream is pushed, else it
+    is local. `uncommitted` is every file `git status` lists. None when the
+    path is not a git repo. Read-only.
+    """
+    top = _git(Path(repo), "rev-parse", "--show-toplevel")
+    if not top:
+        return None
+    top = Path(top)
+    name = top.name
+    if not _git(top, "rev-parse", "--verify", "-q", "HEAD"):
+        return {"repo": name, "path": str(top), "branch": None, "pushed": [], "local": [],
+                "uncommitted": _status_files(top)}
+    if ref and _git(top, "rev-parse", "--verify", "-q", f"refs/heads/{ref}") is None:
+        ref = None
+    ref = ref or _git(top, "rev-parse", "--abbrev-ref", "HEAD") or "HEAD"
+    upstream = _git(top, "rev-parse", "--abbrev-ref", "--symbolic-full-name", f"{ref}@{{u}}") or None
+    made: list[str] = []
+
+    def add(range_: str) -> None:
+        for sha in (_git(top, "rev-list", "--first-parent", "--no-merges", "--reverse", range_) or "").split():
+            if sha not in made:
+                made.append(sha)
+
+    if since and _git(top, "cat-file", "-e", f"{since}^{{commit}}") is not None:
+        add(f"{since}..{ref}")
+    elif base and _base_ref(top, base):
+        add(f"{_base_ref(top, base)}..{ref}")
+    elif upstream:
+        # No start commit and no base: only what is not on the upstream yet.
+        add(f"{upstream}..{ref}")
+    for sha in commits or []:
+        full = _git(top, "rev-parse", "--verify", "-q", f"{sha}^{{commit}}")
+        if full and full not in made and _git(top, "merge-base", "--is-ancestor", full, ref) is not None:
+            made.append(full)
+    local = set((_git(top, "rev-list", f"{upstream}..{ref}") or "").split()) if upstream else set(made)
+    newest: dict[str, bool] = {}
+    for sha in made:
+        for path in (_git(top, "show", "--name-only", "--format=", sha) or "").splitlines():
+            if path.strip():
+                newest.pop(path.strip(), None)
+                newest[path.strip()] = sha in local
+    return {"repo": name, "path": str(top), "branch": ref, "upstream": upstream,
+            "pushed": [p for p, is_local in newest.items() if not is_local],
+            "local": [p for p, is_local in newest.items() if is_local],
+            "uncommitted": _status_files(top)}
+
+
+def _destinations():
+    import importlib.util
+    path = Path(__file__).resolve().parents[2] / "crav1-finalize-commit" / "scripts" / "destinations.py"
+    spec = importlib.util.spec_from_file_location("destinations_ending", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def written_by_repo(facts: list[dict], extra=None) -> str:
+    """`Written:` grouped per repo, each group led by the repo's name (1.224.0)."""
+    mod = _destinations()
+    return mod.written_by_repo([f for f in facts or [] if f],
+                               [mod.parse_entry(item) for item in extra or []])
+
+
+def uncommitted_by_repo(facts: list[dict]) -> str:
+    """`Uncommitted:` grouped per repo (1.224.0), or "" when every repo is clean."""
+    return _destinations().uncommitted_by_repo([f for f in facts or [] if f])
+
+
+def push_reminder_by_repo(facts: list[dict]) -> str:
+    """One `Not pushed:` line when a repo has commits only on this machine (1.224.0), else ""."""
+    facts = [f for f in facts or [] if f]
+    local = [f for f in facts if f.get("local")]
+    if not local:
+        return ""
+    if len(local) == 1:
+        where = f" in {local[0]['repo']}" if len(facts) > 1 else ""
+        return f"Not pushed: the commit on {local[0]['branch']}{where} exists only on this machine until you run `git push`."
+    names = " and ".join(f["repo"] for f in local)
+    return f"Not pushed: the commits in {names} exist only on this machine until you run `git push` in each."
+
+
 def compose(reason: str, entries: list[tuple[str, str]] | None = None, *,
             waiting: list[str] | None = None, uncommitted: int | None = None, push: bool = False,
             written: list[str] | None = None) -> str:

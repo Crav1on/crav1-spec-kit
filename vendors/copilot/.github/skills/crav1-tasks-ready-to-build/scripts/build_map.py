@@ -2699,7 +2699,11 @@ def wait_reason(task, row=None):
         pr = info.get("pr") or row.get("pr")
         if pr:
             return f"waits for PR {pr} to merge"
-        return "held"
+        # 1.223.0: Held no longer repeats a branch that is in Run next, so
+        # the reason that was on its Held line (the question and who has it)
+        # is on this line instead of a bare `held`.
+        phrase = re.sub(r"([.!?])[.;]+", r"\1", held_phrase(row)).rstrip(".")
+        return phrase or "held"
     return "can't start yet"
 
 

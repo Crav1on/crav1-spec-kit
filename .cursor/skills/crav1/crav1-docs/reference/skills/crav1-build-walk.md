@@ -10,6 +10,9 @@ writes: Writes `docs/specs/<slug>/build-progress/<branch>.md` after yes, with no
 leaves alone: Leaves `spec.md` alone except that live-yes note. Does not tick a row itself. Does not push, open, or merge before `yes`. Does not overwrite another user's `In progress:` claim. Does not edit another owner's pull request description unless this run said `edit-description`. Never rebases.
 limits: A headless run stops before any step. An unnamed current user is not a switch. A merged or deleted branch is not offered. An unapproved Approval needed item is not built. An `Approved:` line does not run the live change. Other-owner mode does not open, merge the base, or merge the pull request. It is not a starter option.
 flow:
+- `scripts/policy_wait.py wait --pr <n> --repo <code checkout> --root <spec folder> --branch <branch>` reads the Azure DevOps Build policy runs or the GitHub required checks every 30 to 60 seconds, for up to 20 minutes (`--limit`), in calls of at most 9 minutes (`--call-seconds`; `waiting` gives the same command with `--until`), and prints one line that names the pipeline first, numbers in parentheses.
+- Passed goes on to the merge card; failed stops with the run link; still running at the limit, or a host it cannot read, ends with the same command again.
+- The model never polls the host itself.
 - a claim past the max age whose branch walk is at `wait-merge` or stopped before merge (`claims.py merge_waiting_branches`, from the walk record and the branch run line in walk-progress.md) gets no release-claim warning; `claims.py list` and the ready check say `T3 and T4 wait for PR 101.` A question about what the user saw, such as what a guided step's check showed, has no Recommended option.
 - `next` and `branch_run.py ending` work out the `Written:` line from git: pushed when the commits since the walk's start commit (`Specs start:` in the record) are on the upstream, a local commit when HEAD is ahead, and each uncommitted file in the spec folder.
 - `--written` is kept only for what git cannot see, such as a comment or a work item.
@@ -136,4 +139,4 @@ runs by itself: Opens `/crav1-build-tasks`, `/crav1-verify-build-against-spec`, 
 you run next: /crav1-build-walk; /crav1-verify-build-against-spec
 first: `/crav1-build-walk @docs/specs/<slug>/`
 walkthrough: from-build-walk.md
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.222.0/docs/reference/skills/crav1-build-walk.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.224.0/docs/reference/skills/crav1-build-walk.md

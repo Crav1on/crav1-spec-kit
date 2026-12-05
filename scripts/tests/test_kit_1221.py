@@ -253,9 +253,10 @@ class WalkEndingsFromLiveState(unittest.TestCase):
         text = self._ending(pr=71, pr_state="merged", built=[{"task": "T1", "title": "Add the retry policy"}])
         self.assertNotIn("Merge PR 71", text)
         self.assertIn("now that pull request 71 is merged", text)
-        self.assertIn("pull request 71 is merged):", text)
+        # 1.224.0: said once, in the Run next label, not again on the Built line.
+        self.assertEqual(text.count("pull request 71 is merged"), 1)
         open_text = self._ending(pr=71, built=[{"task": "T1", "title": "Add it"}])
-        self.assertIn("Merge PR 71 into develop", open_text)
+        self.assertIn("Merge pull request 71 into develop", open_text)
 
     def test_long_task_text_is_cut_and_each_task_listed_once(self):
         long = "Add the retry policy " + "with a very long explanation of the backoff " * 6
@@ -613,14 +614,23 @@ class WrittenEverywhere(unittest.TestCase):
             "Written: `docs/specs/orders-api/verify.md` (specs repo, only you until you push)."), proc.stdout)
 
     def test_build_walk_endings_take_written(self):
-        _repo, spec = slice_repo()
+        repo, spec = slice_repo()
         out = js(BUILD_WALK, "next", "--root", str(spec), "--branch", "feature/some-feature",
                  "--written", "file:docs/specs/orders-api/tasks.md")
         self.assertIn("Written: `docs/specs/orders-api/tasks.md`", out["ending"])
+        # 1.224.0: a commit:, push: or file: flag is not trusted; git says what
+        # the run committed since its start commit, per repo.
+        start = g(repo, "rev-parse", "HEAD").strip()
+        write(spec / "build-progress/feature--some-feature.md",
+              f"# Build progress\n\nBranch: feature/some-feature\n\n## Run\n\nRun: whole branch\nRun yes: yes\n"
+              f"Next task: T1\nSpecs start: {start}\n")
+        g(repo, "add", "-A")
+        g(repo, "commit", "-qm", "Record the run")
         end = js(BRANCH_RUN, "ending", "--root", str(spec), "--branch", "feature/some-feature",
                  "--written", "commit:feature/some-feature")
         # 1.222.0: git names the branch the specs commit is really on.
-        self.assertIn("Written: a local commit on main (not pushed, only you).", end["ending"])
+        self.assertIn(f"Written:\n- {repo.name}: `docs/specs/orders-api/build-progress/feature--some-feature.md` "
+                      "in a local commit on main (not pushed, only you).", end["ending"])
 
 
 class WaitsWithoutCodeRepo(unittest.TestCase):
