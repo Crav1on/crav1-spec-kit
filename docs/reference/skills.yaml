@@ -994,6 +994,7 @@ skills:
   walkthrough: docs/from-spec-to-plan.md
   purpose: Turn an accepted spec into a file-level plan.md and independently testable tasks.md.
   in_depth:
+  - '1.223.0: when `build-map.md` exists, `plan_check.py after-pr --yes` rebuilds it after writing the mark, and `plan_check.py recap` (and the tighten-plan empty `queue`) rebuild it when any `(after: …)` mark differs from the committed `tasks.md`, saying `Rebuilt build-map.md: the (after:) marks in tasks.md changed.` and listing it as written.'
   - '1.222.0: a table of proposed changes in chat is plain Markdown: no HTML tags in a cell; a cell joins its parts with `; `, or a long row moves to a list under the table. kit-lint fails an HTML line break in a skill file, a doc, a script, or a printed ending.'
   - '1.211.0: UI gate. Before any file it runs skill `crav1-design-ui` `scripts/ui_screens.py gate --root <spec-folder> --text`. A UI slice with no signed-off screen, or a binary file under `ui/`, stops before `plan.md` and `tasks.md` with Run next naming `/crav1-design-ui` and `/crav1-record-approval`. Otherwise the plan covers only the signed-off screens; it reads `ui/design.md` and `ui/experience.md` and never `ui/mock/`. Each UI check `(S<n>-C<n>)` traces into `tasks.md` as `(verify: ui — <named check>) (spec: ui/experience.md S<n>-C<n>)`; `ui_screens.py trace` lists any check left with no task. `ui` is a verify kind.'
   - '1.176.0: the recap ends with Run next, `Review the plan, which is written and not reviewed yet:` above `/crav1-review-plan <slug>`, no `Next:` line. A `## Linter` section that names a tool, or records going on without one, counts as named even beside a partial `No linter ... for <part>` line.'
@@ -1052,6 +1053,7 @@ skills:
   purpose: Start the crav1-plan-reviewer-agent subagent on plan.md and tasks.md against spec.md.
   in_depth:
   - '1.211.0: when the slice has `ui/`, the parent runs skill `crav1-design-ui` `scripts/ui_screens.py trace` and passes its lines and the UI file paths. A plan that ignores the approved UI files is a plan finding: a check of a signed-off screen with no task, a task for a screen with no yes, a UI check with no `ui` or `browser` kind, or the mock used as a plan input.'
+  - '1.223.0: the `crav1-plan-reviewer-agent` reply ends with its issues list: no `Next:` line and no next-step sentence. The plan or spec tag on each `P#` says where it goes, and the parent prints the one Run next.'
   - '1.202.0: `P# open` is the `open` value from `plan_check.py open-count --review <file>`. The parent uses that number and does not count the `P#` lines.'
   - '1.176.0: the review ends with Run next, `Walk the plan findings, which aren''t walked yet:` above `/crav1-tighten-plan <slug>`, no `Next:` line.'
   - Critique `plan.md` / `tasks.md` against the spec; numbered `P#`s.
@@ -1081,6 +1083,7 @@ skills:
   walkthrough: docs/from-spec-to-plan.md
   purpose: Walk plan.md/tasks.md issues one by one (including /crav1-review-plan P#s).
   in_depth:
+  - '1.223.0: the batch card''s question names the findings: their codes (`apply all 3 recommendations (P1, P3 and P5)?`), or the name and code for one. `batch` prints the options with capitalised labels, **Yes, apply all 3 (Recommended)** first and **Not now**; the reply words stay `yes` and `not now`.'
   - '1.219.0: when no plan `P#` remains and the run changed `tasks.md`, it refreshes the walk''s tasks fingerprint with `walk_progress.py tasks-stamp --root <spec-folder> --yes` (skill `crav1-tighten-and-plan-ready-to-build`). One function decides what a task stamp ignores: ticks and `(live yes: …)` notes leave it unchanged, and a real task change moves it.'
   - '1.207.0: the batch hint names the item, for example `Retry path (P1) keep`. The card and the bullets say `Tasks miss the 400 path (P4)`, and the table Id column stays `P4`.'
   - '1.202.0: `reviewed --items <file>` writes the open count the script computes. A hand-counted `--open` is not the path.'
@@ -1092,6 +1095,7 @@ skills:
   - '1.145.0: the batch card is asked only after a findings table in that same reply (Id, Issue, Options, Recommendation). The card names each item, for example `P4 tasks miss the 400 path: add a test`. It does not say `table above`. The command is `<interpreter> -X utf8 <skill crav1-tighten-plan>/scripts/batch_offer.py --title "Tighten-plan batch" --items <file>`. It prints no card without rows.'
   - '1.151.0: a task listed in `claims.md` as `In progress:` is left unchanged: no renumber, reorder, rewrite, or removal. After writing `tasks.md`, the step preserves those lines and says once which claimed tasks were kept.'
   - '1.161.0: `plan_check.py order` also lists branches that wait for each other as a `Branch loop:` line with the fixes the ready check offers, in the same plain words. Each is a candidate `P#` with the new `fix-loop` option. The batch yes applies it with `walk_progress.py fix-loop --root <spec-folder> --pick <n> --yes`, which writes the `(map:)` marks or drops the one wait in `tasks.md` and rebuilds `build-map.md`.'
+  - '1.223.0: the after-PR mark check skips done tasks: a ticked task, or a task whose own pull request is recorded merged, is never a candidate `P#`, and the `--yes` write leaves its line alone. A `Done, so not checked:` line under the named lines says which pull requests already merged, and the card says it too.'
   - '1.201.1: a task line that says `after PR 87 merges` and has no `(after: PR 87)` is a candidate `P#`. On yes, `plan_check.py after-pr --root <spec-folder> --yes` writes the mark.'
   - '1.212.0: `claims.py preserve --approved <T#>` keeps a claimed-line edit approved on a card.'
   use_when: Plan findings, or mushy tasks
@@ -2009,6 +2013,8 @@ skills:
   walkthrough: docs/from-tasks-ready-to-build.md
   purpose: 'List the tasks ready to build, for one spec or all, and why the others are blocked. Rewrites each slice build map.'
   in_depth:
+  - '1.223.0: the ending prints the same Waiting line once, even when two checks add it. The ready check, the tighten-and-plan ready check and the build walk share that rule through `walk_ending.py`.'
+  - '1.223.0: Held lists only branches with nothing ready to run. A branch with a Run next block shows its waiting tasks there, each with its reason, including an open question and who has it, and is not listed again under Held.'
   - '1.222.0: the kit''s own writes to `tasks.md` (a manual task''s guided-steps block, tick boxes, `(claimed ...)` markers) are left out of the stamp, so they never reopen `/crav1-tighten-plan`. A real edit to a task''s text, `after:` list or size still does, and the reason names the tasks, for example `Tasks.md changed (T3) after /crav1-review-plan was last recorded`.'
   - '1.222.0: a walk record''s pull request is read only from its own fields (`task_state.pr_of`: a `PR:` line, an `open-pr`, `merge-pr`, `comment` or `wait-merge` result), never from the `Tasks:` line or a task title such as `carries PR 87''s merge`; a record with no such field holds nothing. Merged state comes from git (a merge commit for that pull request on develop, main or master, or the branch already in the base) or the host, and the spec''s `merged` word is a hint: when git shows a merge the Match line does not say, a `Merged:` line and a yes card in the same run mark it `(PR n, merged)` (`pr_common.py match-line --merged`). `next --task` applies the same pull-request holds as the ready check, and if the two ever disagree one line names the record behind the hold.'
   - '1.221.0: when your own pull request leads Run next, the command is the walk on its branch, for example `Merge your PR 71 first:` above `/crav1-build-walk orders-api feature/some-feature`, never `/crav1-merge-pr`, so the walk records the merge and ticks the verified tasks in one step.'

@@ -11,6 +11,7 @@ writes: Writes `plan.md` and `tasks.md`, and matching OpenSpec export files when
 leaves alone: Leaves `spec.md` alone except a `Blocks:` line under a kept-open question and an `## Approval needed` item from a constraint. Leaves a claimed `In progress:` task line in `tasks.md` unchanged. Leaves `ui/` and the UI mock alone. Leaves application code and any linter install alone.
 limits: in a UI slice with no signed-off screen it stops before writing `plan.md` or `tasks.md` and names `$crav1-design-ui` and `$crav1-record-approval`. When `## Linter` says this repo has no linter for the code the tasks will touch, it stops before Build until the user chooses. A line under `## Dismissed test suggestions` is not a task. A kept test suggestion that is already an acceptance line maps to a task. A gap or a disagreement is finish, add a verify test, or leave before any task exists. A later run does not turn a left piece into work unless the user says so. Stale research does not fail the gate.
 flow:
+- when `build-map.md` exists, `plan_check.py after-pr --yes --vendor codex` rebuilds it after writing the mark, and `plan_check.py recap --vendor codex` (and the tighten-plan empty `queue`) rebuild it when any `(after: …)` mark differs from the committed `tasks.md`, saying `Rebuilt build-map.md: the (after:) marks in tasks.md changed.` and listing it as written.
 - a table of proposed changes in chat is plain Markdown: no HTML tags in a cell; a cell joins its parts with `; `, or a long row moves to a list under the table.
 - Before any file it runs skill `crav1-design-ui` `scripts/ui_screens.py gate --root <spec-folder> --text`.
 - A UI slice with no signed-off screen, or a binary file under `ui/`, stops before `plan.md` and `tasks.md` with Run next naming `$crav1-design-ui` and `$crav1-record-approval`.
@@ -50,4 +51,4 @@ runs by itself: Calls no skill.
 you run next: $crav1-review-plan; $crav1-ado-sync; $crav1-tasks-ready-to-build; $crav1-build-tasks
 first: `$crav1-plan-from-spec @docs/specs/<slug>/ The spec is accepted. Write plan.md and tasks.md. Do not write code.`
 walkthrough: from-spec-to-plan.md
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.222.0/docs/reference/skills/crav1-plan-from-spec.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.223.0/docs/reference/skills/crav1-plan-from-spec.md

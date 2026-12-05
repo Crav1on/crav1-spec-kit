@@ -2,6 +2,21 @@
 
 Notable changes to **CRAV1 Spec Kit** (`crav1`). Version matches `plugins/crav1/.cursor-plugin/plugin.json`.
 
+## 1.223.0 (2026-12-04)
+
+Loose fixes from a live session and a dry run: the after-PR mark check leaves done tasks alone, the build map follows changed waits, the plan review and batch cards read more plainly, and the ready check says each wait once.
+
+- **Done tasks are not missing a mark.** The check for a task line that says `after PR 87 merges` without `(after: PR 87)` skips a ticked task and a task whose own pull request is recorded merged, on its line or its branch's Match line. Writing the marks leaves those lines alone.
+- **The mark card names merged pull requests.** Under a line that needs the mark, one line says which done tasks were skipped and which pull requests already merged, for example `Done, so not checked: T1 (ticked), T2 (PR 91 is merged).`
+- **The build map follows the waits.** When `build-map.md` exists, writing an `(after: PR N)` mark rebuilds it, and so do the plan-from-spec recap and the end of tighten-plan when a plan edit changed any `(after: …)` mark. The map no longer shows a branch as ready with no wait on an open pull request.
+- **One next step after a plan review.** The plan reviewer's reply ends with its findings, with no `Next:` line or next step of its own; the review's Run next is the only one.
+- **Batch cards name the finding.** The tighten-plan batch card's question names the findings, `apply both recommendations (P4 and P7)?`, or the name and code for one. Its options are printed with capitalised labels, **Yes, apply both (Recommended)** first, then **Not now**. The meeting and tighten-spec batch cards, built by the same script, read the same way.
+- **Held lists only branches with nothing to run.** A branch with a block in Run next is not listed again under Held; its waiting tasks show their reason in Run next, including an open question and who has it.
+- **Each Waiting line once.** An ending never prints the same `Waiting:` line twice, in the ready checks and the build walk.
+- **Test fix.** The claims test no longer depends on the machine's time zone; it passes under UTC and Europe/Stockholm.
+
+Tests: `scripts/tests/test_kit_1223.py`.
+
 ## 1.222.0 (2026-12-04)
 
 Fixes from real build walks, ready checks and verify runs: the ready check and the walk agree on what holds a task, one yes ticks a task everywhere, endings state what really happened and give one ordered list of next steps, nothing waits minutes on the host, guided manual steps say exactly what passes, and a run loads only the rules it needs. Plus a set of small fixes to cards, verify and open questions.
@@ -219,15 +234,5 @@ Findings keep a topic, a held task quotes the question, and a dry run of a branc
 - **Dry run onto main.** The maintainer dry run tries the pull request as if `origin/main` were merged in, in a scratch worktree. A conflict keeps the branch and says `branch is behind main by N commits; these files come only from main: ...`, and those files are never reported as deletes. A `--spec` placeholder, or a name that matches no spec, stops and lists the spec slugs. See CONTRIBUTING.md.
 
 Docs and tests: the tighten-and-plan and tasks-ready walkthroughs, glossary, data layout, and `scripts/tests/test_kit_1209.py`.
-
-## 1.208.0 (2026-11-27)
-
-Parallel kit updates settle on their own, a merge message stays clean, and an update ending says what changed.
-
-- **Kit copies.** When a merge conflicts in installed kit copies and both sides are pristine published releases, `kit_merge.py settle` writes the newer release, including a file that release adds or deletes, checks the tree matches, runs the nothing-lost check, stages those paths, and says so in one line. A kit file that was edited by hand is named and left. The same command applies when `$crav1-open-pr` or `$crav1-merge-pr` says to merge the base in.
-- **Merge message.** A merge the kit finishes is `kit_merge.py commit`: `git commit --no-edit --cleanup=strip`, so git's `# Conflicts:` list does not stay in the message.
-- **Update ending.** The ending names what changed. A user-level kit 2.0 install with no repo files changed says kit 2.0 was installed in the user folder. The yes card does not offer a commit when the repo has nothing to commit.
-
-Docs and tests: commit and update-kit walkthroughs, glossary, data layout, and `scripts/tests/test_kit_1208.py`.
 
 The newest 15 releases are above. The full changelog is https://github.com/Crav1on/crav1-spec-kit/blob/main/CHANGELOG.md.

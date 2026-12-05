@@ -8,6 +8,8 @@
 
 Turn an accepted spec into a file-level plan.md and independently testable tasks.md.
 
+1.223.0: when `build-map.md` exists, `plan_check.py after-pr --yes` rebuilds it after writing the mark, and `plan_check.py recap` (and the tighten-plan empty `queue`) rebuild it when any `(after: …)` mark differs from the committed `tasks.md`, saying `Rebuilt build-map.md: the (after:) marks in tasks.md changed.` and listing it as written.
+
 1.222.0: a table of proposed changes in chat is plain Markdown: no HTML tags in a cell; a cell joins its parts with `; `, or a long row moves to a list under the table. kit-lint fails an HTML line break in a skill file, a doc, a script, or a printed ending.
 
 1.211.0: UI gate. Before any file it runs skill `crav1-design-ui` `scripts/ui_screens.py gate --root <spec-folder> --text`. A UI slice with no signed-off screen, or a binary file under `ui/`, stops before `plan.md` and `tasks.md` with Run next naming [`/crav1-design-ui`](crav1-design-ui.md) and [`/crav1-record-approval`](crav1-record-approval.md). Otherwise the plan covers only the signed-off screens; it reads `ui/design.md` and `ui/experience.md` and never `ui/mock/`. Each UI check `(S<n>-C<n>)` traces into `tasks.md` as `(verify: ui — <named check>) (spec: ui/experience.md S<n>-C<n>)`; `ui_screens.py trace` lists any check left with no task. `ui` is a verify kind.

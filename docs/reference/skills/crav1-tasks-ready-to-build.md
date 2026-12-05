@@ -8,6 +8,10 @@
 
 List the tasks ready to build, for one spec or all, and why the others are blocked. Rewrites each slice build map.
 
+1.223.0: the ending prints the same Waiting line once, even when two checks add it. The ready check, the tighten-and-plan ready check and the build walk share that rule through `walk_ending.py`.
+
+1.223.0: Held lists only branches with nothing ready to run. A branch with a Run next block shows its waiting tasks there, each with its reason, including an open question and who has it, and is not listed again under Held.
+
 1.222.0: the kit's own writes to `tasks.md` (a manual task's guided-steps block, tick boxes, `(claimed ...)` markers) are left out of the stamp, so they never reopen [`/crav1-tighten-plan`](crav1-tighten-plan.md). A real edit to a task's text, `after:` list or size still does, and the reason names the tasks, for example `Tasks.md changed (T3) after [`/crav1-review-plan`](crav1-review-plan.md) was last recorded`.
 
 1.222.0: a walk record's pull request is read only from its own fields (`task_state.pr_of`: a `PR:` line, an `open-pr`, `merge-pr`, `comment` or `wait-merge` result), never from the `Tasks:` line or a task title such as `carries PR 87's merge`; a record with no such field holds nothing. Merged state comes from git (a merge commit for that pull request on develop, main or master, or the branch already in the base) or the host, and the spec's `merged` word is a hint: when git shows a merge the Match line does not say, a `Merged:` line and a yes card in the same run mark it `(PR n, merged)` (`pr_common.py match-line --merged`). `next --task` applies the same pull-request holds as the ready check, and if the two ever disagree one line names the record behind the hold.
