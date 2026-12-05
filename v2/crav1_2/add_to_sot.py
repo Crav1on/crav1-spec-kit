@@ -20,6 +20,7 @@ from crav1_2.holds import held_matches
 from crav1_2.intake import (
     drop_low_value,
     is_placeholder_name,
+    mail_report_text,
     resolve_source_file,
     stamp_mail_passages,
 )
@@ -222,6 +223,8 @@ def _prepare(repo: Path, inv: Invocation, payload: dict) -> dict:
     except EngineError as exc:
         raise EngineError("Refused: at must be an ISO time with a numeric offset.") from exc
     passages, know = _extractor(extractor, inv)
+    # The mail parser looks quotes up before secret redaction changes them.
+    lookup = [str(passage.get("quote") or "") for passage in passages]
     redactions = list(title_kinds)
     if inv.from_sources:
         passages = _bind_sources(passages, folder or "", repo)
@@ -242,8 +245,15 @@ def _prepare(repo: Path, inv: Invocation, payload: dict) -> dict:
     redactions.extend(more)
     originals, more, source_display, mail_path = _attach_mail(repo, inv, payload, originals)
     redactions.extend(more)
+    mail = None
     if mail_path is not None:
-        passages = stamp_mail_passages(passages, mail_path.read_bytes(), str(date))
+        passages, kept, mail = stamp_mail_passages(passages, mail_path.read_bytes(), str(date), lookup)
+        if not passages:
+            raise EngineError("Refused: every passage was a signature, boilerplate, or an empty quote.")
+        know = [
+            {**block, "cites": [kept[cite] for cite in block["cites"] if cite in kept]}
+            for block in know
+        ]
     vendor = None
     captured = None
     session_id = None
@@ -313,6 +323,8 @@ def _prepare(repo: Path, inv: Invocation, payload: dict) -> dict:
         "preamble": preamble,
         "_originals": originals,
         "source_display": source_display,
+        "mail": mail,
+        "mail_text": mail_report_text(mail),
     }
 
 
@@ -710,6 +722,8 @@ def _preview(repo: Path, prepared: dict, inv: Invocation) -> dict:
         "proposal": prepared.get("preamble") or "",
         "parked": None,
         "todo_candidates": _todo_candidates(selected, specs),
+        "mail": prepared.get("mail"),
+        "mail_text": prepared.get("mail_text") or "",
     }
 
 
@@ -818,6 +832,8 @@ def _write(repo: Path, prepared: dict, inv: Invocation) -> dict:
         "parked": None,
         "paths": written,
         "todo_candidates": _todo_candidates(selected, specs),
+        "mail": prepared.get("mail"),
+        "mail_text": prepared.get("mail_text") or "",
     }
 
 

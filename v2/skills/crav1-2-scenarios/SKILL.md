@@ -39,6 +39,6 @@ When this is the first kit 2.0 command in the session, run `todo reminders` firs
 
 Print the engine's `ending` when it is present. It starts with `Run next:` and has at most one `Also recorded:` line. Do not add a `Next:` line. Do not tell the user to edit a file: the engine writes the scenarios on yes.
 
-`python -X utf8 -m crav1_2 spec-template` prints the 2.0 spec template. `python -X utf8 -m crav1_2 lint` includes the scenario lint: a duplicate id, a missing id, steps out of order, a step keyword that is not English, a MUST inside a scenario, and an example table that does not match its steps.
+`python -X utf8 -m crav1_2 spec-template` prints the 2.0 spec template. `python -X utf8 -m crav1_2 lint` includes the scenario lint: a duplicate id, a missing id, a missing Then, steps out of order, a malformed or non-English step keyword, a step that names an id the spec does not have, a MUST inside a scenario, and an example table that does not match its steps. Each finding carries its line.
 
-The ready check that flags a scenario without a test is not in this alpha.
+`/crav1-2-ready-check <slug>` lists the slice's scenarios without a test and the same scenario findings. It writes nothing.

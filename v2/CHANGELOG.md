@@ -1,5 +1,51 @@
 # Changelog
 
+## 2.0.0-alpha.9 (unreleased)
+
+Scripts before the LLM, parts 1 and 2. Not released. No tag.
+
+What changes for you: work a script can count or check is now done by the engine, and the model gets the engine's short result instead of the raw files. The link command's gap finder no longer reads `tasks.md`, the spec, or the notes; it reads one script result. Mail capture hands the extractor one short object per message instead of the raw mail, and the engine dates each passage and drops signatures itself. The scenario lint names each problem with its line, and the ready check shows those problems. Two new words read CI checks and review threads from GitHub or Azure DevOps.
+
+What stays read-only: the ready check, `mail-messages`, `ci-status`, `pr-threads`, `lint`, and the scenario listing write nothing. A host that cannot be read is reported in plain words and is never a failed check. add-to-sot and link-to-spec still write only after their usual card or yes.
+
+**One shared parser**
+
+- `crav1_2/slice_parse.py` reads task rows (checkbox, id, text, `(after: ...)`, `(PR n)` notes and the merge mark, `(verify: ...)`, `(branch: ...)`, `(map: ...)`), `## ` sections, the plan `Reviewed:` line, open questions with their `Blocks:` line, and pull-request numbers. Its output is plain data that prints as short JSON. The rules are the shared contract in `docs/slice-parse.md`.
+- Every engine reader now uses it: the ready check's readers, the release gate, the hold reader, add-to-sot's question list, task names, the flow part fingerprints, the section a link-to-spec write goes into, the `Waits on` insert, todos, and the branch map. Before, nine task-row patterns, six section cuts, three open-question readers, and six pull-request-number patterns did this work.
+- A pull-request number counts only from the record's own field: a task row's `(PR n)` note, or a walk record's `PR:` line and step results. A number in a title, a `Tasks:` line, or free text never counts.
+- Corrected readings, each with a test that names the old reading: two spaces after the box is a task; `Blocks: the whole slice` holds every open task; `(after: T1)` on an open row does not reopen a ticked T1; an answered question takes no answer and holds nothing; the engine's own `Blocks: T2 <!-- crav1-2:item ... -->` line holds T2, not the whole slice; an indented `Blocks:` line without a dash is read; `## Risks (from review)` is the risk section; a star bullet or a row in a code fence is not a task.
+- The parser reports a wait or a hold that names a task `tasks.md` does not have, and an open question with no `Blocks:` line.
+- Parity tests compare each replaced reader with a frozen copy of the old one on every existing fixture and 200 seeded sweep slices.
+
+**The gap finder gets a script result**
+
+- `link-to-spec` no longer writes the notes, a narrowed spec, the decisions view, and the whole `tasks.md` to temp files for the gap finder to read. The engine reads them with the shared parser and returns `finder_input`: counts, the note passages, the spec and plan section titles, the open questions with what they block, the open task ids and names, related decisions, and for each passage the spec lines that share its words, quoted, with the reason (or `no spec line shares its words`). No file body travels beyond those quoted lines. `finder_files` is gone.
+- The agent gets `finder_input` and no file. Its output contract is unchanged (a test freezes it), and so is the engine's check of its JSON. One check is added: `holds` must name a task that `tasks.md` has.
+- Each link-to-spec reply carries `model_use` next to `wrote`: `script_result` (the reply JSON), `raw_files` (files the reply hands the model to read; now 0), `echo` (text the skill prints as it is), and `judgment` (the finder JSON and card words that came back). A coarse estimate: characters / 4, rounded up (`crav1_2/measure.py`). The CLI counts again after reminders and the todo card are attached.
+
+**Mail capture uses the engine's one mail parser**
+
+- `crav1_2/mail_parse.py` is the one place that splits a mail file into messages, reads each message's date, and finds signature, sign-off, boilerplate, and quoted-history lines. CRLF and LF mails give the same result. add-to-sot's stamping and the new word use it; `intake.py` no longer parses mail itself.
+- New read-only word `mail-messages <file>`: one short object per message (`n`, `who`, `when`, `paragraphs`), with headers, signatures, boilerplate, quoted history, and secret values already left out. The add-to-sot skill gives the extractor this list instead of the raw mail, and no longer asks the model to set a mail `when` or to drop signatures.
+- A mail passage's `when` is always the date of the message that holds the quote; a value the extractor sent no longer survives. A quote found only in a signature or boilerplate block is dropped (a know-about cite on it goes with it).
+- Nothing is guessed. A quote in a message with no readable date gets no time. A quote the parser cannot find keeps the time it was given, marked not checked. Both are listed in the reply's `mail` report and in `mail_text`, which the skill prints after the ending. Before, a quote the parser missed kept the model's date silently.
+- A sign-off followed by a lowercase sentence (`Thanks, this works.`) is no longer dropped as a signature. A message that opens with `Thanks!` keeps the rest of its words. An Outlook `Sent:` date line is read.
+
+**Given/When/Then checks with their line**
+
+- The audit's "not checked" scenario stub was already gone: since 2.0.0-alpha.8 `crav1_2/scenarios.py` parses scenarios and the ready check lists those without a test. This build finishes that parser instead of adding a second one.
+- New findings: a scenario with no Then (`scenario-then-missing`), a step that names an id the spec does not have (`scenario-ref-unknown`; scenario, constraint, question, and screen ids), and a malformed keyword (`given`, `Then:`, a keyword with no text). The existing checks stay: missing and duplicate ids, Given, When, and Then in that order, a keyword in another language, a MUST inside a scenario, and the example table.
+- Every finding carries its own line (before, a keyword problem pointed at the heading), and findings are sorted by line. Each step keeps its line in the parsed data. `scenario_report` returns the scenarios and findings as plain data plus a short `text`. `lint` adds a `text` field. CRLF and LF specs give the same report.
+- The ready check lists the slice spec's scenario findings under `scenarios.problems` and in its text, next to the scenarios without a test. It still writes nothing, and the findings do not change its result.
+
+**CI status and review threads are script reads**
+
+- New read-only word `ci-status <pr>` (or `ci-status branch <name>`): each check's name, state, whether it is required, and its link. GitHub through `gh pr checks` and `gh run list`; Azure DevOps through `az repos pr policy list` and `az pipelines runs list`.
+- New read-only word `pr-threads <pr>`: each review thread's id, author, file and line, the first line of its body, and whether it is resolved. GitHub through a GraphQL query in `gh api graphql`; Azure DevOps through `az devops invoke` with `GET`.
+- The host comes from the pull-request URL or the git remote. Only those read subcommands run, as argument lists with no shell, under a timeout. When the host cannot be read, the reply says why in plain words (`read: host-unreadable`) and exits 0: that is never a failed check.
+- `from-file <json>` reads a recorded result instead of the host, so tests and offline runs need no network. Options stay words: it is `from-file`, not `--from-file`.
+- Both words write nothing and end with one `Run next:` block. They are not wired into the ready check, which still reads local files only.
+
 ## 2.0.0-alpha.8 (unreleased)
 
 Phase 4, part 1: granular parts and the tighten-and-plan flow. Not released. No tag.

@@ -8,11 +8,11 @@ from __future__ import annotations
 
 import re
 
+from crav1_2 import slice_parse as sp
 from crav1_2.errors import EngineError
 
 _COMMENT = re.compile(r"<!--.*?-->")
 _TAG = re.compile(r"\[(src|dec|asm):[^\]]*\]")
-_TASK = re.compile(r"^- \[[ xX]\] (T\d+)\b")
 
 
 def origin_tag(origin: str, refs: list[str], weak: str | None) -> str:
@@ -95,12 +95,14 @@ def insert_under_question(text: str, question: str, extra: list[str]) -> str:
 def insert_waits(text: str, task: str, line: str) -> str | None:
     """Put a Waits on line under an existing task. None when the task is absent."""
     lines, ended = _split(text)
-    for index, row in enumerate(lines):
-        match = _TASK.match(row)
-        if not match or match.group(1) != task:
+    rows = sp.task_rows("\n".join(lines))
+    starts = {row.line - 1 for row in rows}
+    for row in rows:
+        if row.id != task:
             continue
+        index = row.line - 1
         stop = index + 1
-        while stop < len(lines) and not _TASK.match(lines[stop]) and not lines[stop].startswith("## "):
+        while stop < len(lines) and stop not in starts and not lines[stop].startswith("## "):
             if lines[stop].startswith("- ") and not lines[stop].startswith("  "):
                 break
             stop += 1
@@ -126,20 +128,12 @@ def _join(lines: list[str], ended: bool) -> str:
 
 
 def _section_span(lines: list[str], section: str) -> tuple[int, int] | None:
-    want = f"## {section}".strip()
-    start = None
-    for index, line in enumerate(lines):
-        if line.strip() == want:
-            start = index
-            break
-    if start is None:
+    """(heading index, end index) of the section, found by the shared parser's rule."""
+    found = sp.find_section("\n".join(lines) + "\n", section)
+    if found is None:
         return None
-    end = len(lines)
-    for index in range(start + 1, len(lines)):
-        if lines[index].startswith("## "):
-            end = index
-            break
-    return start, end
+    start = found.line - 1
+    return start, start + 1 + len(found.lines)
 
 
 def _bullets(lines: list[str], start: int, end: int) -> list[tuple[int, int, str]]:

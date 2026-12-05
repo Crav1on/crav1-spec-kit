@@ -4,6 +4,8 @@ Kit 2.0.0-alpha.7. The 2.0 ready check (`python -m crav1_2 ready-check <slug>`) 
 
 Parity means the same decided fields for the same slice: every task's bucket (Ready, Waiting, Waits in order, Blocked, Needs verify, Done), its reason text, and who it waits for; the counts row; the result (`ready`, `ready-partial`, `not-ready`); and which open questions hold which tasks. A refusal must be a refusal on both sides, with the 1.x message inside the 2.0 one.
 
+Since 2.0.0-alpha.9 the 2.0 side reads task rows, sections, open questions, and pull-request numbers through the shared parser (`crav1_2/slice_parse.py`, rules in [slice-parse.md](slice-parse.md)). On the fixtures and the seeded sweep the result is the same as before. On a few lines the 2.0 reading is now the correct one where the 1.x readers still differ: a task row inside a code fence, the 2.0 owned comment on a `Blocks:` line, an indented `Blocks:` line without a dash, `T1,T2` without a space, a `## Risks (from review)` heading, `### Risks` inside another section, and a level one heading inside a section. Those are listed for a later 1.x release; the parity tests do not use them.
+
 ## Rules, in the order 1.x applies them
 
 | 1.x rule | 1.x home | 2.0 home |
@@ -46,7 +48,7 @@ Parity means the same decided fields for the same slice: every task's bucket (Re
 - **2.0 adds what the SoT knows.** A blocking question that an `answer.matched` event already answered shows that note and passage, and the ending names `/crav1-2-link-to-spec`. The question stays open and still blocks, as in 1.x. A broken event log is listed as a problem, and the result still comes from the 1.x files, which 1.x never reads.
 - **A build-progress file that is not UTF-8.** 1.x stops with a decode error on it. 2.0 skips that one file, lists it under Problem, and decides the rest. A `spec.md`, `plan.md`, `tasks.md`, `verify.md`, `claims.md`, or `walk-progress.md` that is not UTF-8 stops both checks.
 - **Words, not flags.** The comparison word is `compare-1x`, not `--compare-1x`, as every 2.0 command takes words.
-- **Scenarios without a test.** 2.0 reads the slice `spec.md` with the phase-2 parser (`ready_check_rows`) and lists each scenario whose `test` is empty. This build does not look for a covering test, so every parsed scenario is listed. 1.x has no such list. It is not one of the compared fields.
+- **Scenarios without a test.** 2.0 reads the slice `spec.md` with the phase-2 parser (`ready_check_rows`) and lists each scenario whose `test` is empty. This build does not look for a covering test, so every parsed scenario is listed. Since 2.0.0-alpha.9 the scenario lint findings for that spec are listed next to it (`scenarios.problems`, each with its line); they do not change the result or the buckets. 1.x has no such list. It is not one of the compared fields.
 
 ## How parity is tested
 

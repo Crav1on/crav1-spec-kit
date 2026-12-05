@@ -24,6 +24,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+from crav1_2 import slice_parse as sp
 from crav1_2.ending import _check as check_ending
 from crav1_2.errors import EngineError
 from crav1_2.flows import (
@@ -55,7 +56,6 @@ from crav1_2.ulid import decode, ulid
 
 ABSENT = "absent"
 _HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
-_TASK = re.compile(r"^(\s*)[-*]\s*\[[ xX]\]\s*\**\s*(T\d+)\b")
 
 
 # ---------------------------------------------------------------- fingerprints
@@ -110,21 +110,11 @@ def sections(text: str | None, aliases: dict[str, str] | None = None) -> dict[st
     The first section with a slug wins. An alias (old heading slug to section
     slug) fills a section the file does not have under its own name.
     """
-    found: dict[str, list[str]] = {}
-    current: list[str] | None = None
-    for _index, line, fenced in _lines_outside_fences(text or ""):
-        match = None if fenced else _HEADING.match(line)
-        if match and len(match.group(1)) <= 2:
-            current = None
-            if len(match.group(1)) == 2:
-                key = slugify(match.group(2))
-                if key and key not in found:
-                    found[key] = []
-                    current = found[key]
-            continue
-        if current is not None:
-            current.append(line)
-    out = {key: "\n".join(body) for key, body in found.items()}
+    out: dict[str, str] = {}
+    for item in sp.sections(text):
+        key = slugify(item.title)
+        if key and key not in out:
+            out[key] = "\n".join(item.lines)
     for old, new in (aliases or {}).items():
         if new not in out and old in out:
             out[new] = out[old]
@@ -184,12 +174,10 @@ def task_blocks(text: str | None) -> dict[str, str]:
         return {}
     rows = list(_lines_outside_fences(text))
     out: dict[str, str] = {}
-    for at, (_index, line, fenced) in enumerate(rows):
-        if fenced:
-            continue
-        match = _TASK.match(line)
-        if match and match.group(2) not in out:
-            out[match.group(2)] = _indented_block(rows, at, len(match.group(1)))
+    for task in sp.task_rows(text):
+        if task.id not in out:
+            line = rows[task.line - 1][1]
+            out[task.id] = _indented_block(rows, task.line - 1, len(line) - len(line.lstrip()))
     return out
 
 

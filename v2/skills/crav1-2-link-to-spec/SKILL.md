@@ -45,6 +45,6 @@ When the ending says the note still has an open question that holds a task, prin
 
 When `dry_run` is true, print every entry in `cards`, then `proposed_items`. Nothing was written.
 
-When `needs_finder` is true, follow `references/read.md`. The finder reads the files named in `finder_files`. Do not paste the spec into the chat.
+When `needs_finder` is true, follow `references/read.md`. The finder gets `finder_input`, the engine's short JSON result, and no file. Do not paste the spec into the chat.
 
 When `wrote` is false and `card_text` is set, print `card_text` and stop. The ending waits until the card is answered.

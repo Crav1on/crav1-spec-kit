@@ -4,6 +4,10 @@ Each reader takes the text 1.x writes and returns plain data. Nothing here
 writes a file, calls git, or asks a host. The rules mirror the 1.x ready
 check (walk_progress.py readiness and the scripts it loads); the parity
 table in docs/ready-check-parity.md names the 1.x function for each one.
+
+Task rows, sections, open questions, and pull-request numbers come from the
+shared parser, ``crav1_2.slice_parse`` (2.0.0-alpha.9). This module adds the
+ready check's meaning on top of that reading; it does not re-read the lines.
 """
 
 from __future__ import annotations
@@ -13,6 +17,7 @@ import re
 from datetime import datetime, timezone
 from pathlib import Path
 
+from crav1_2 import slice_parse as sp
 from crav1_2.errors import EngineError
 
 # ---------------------------------------------------------------- files
@@ -29,33 +34,13 @@ def read(root: Path, name: str) -> str | None:
 
 
 def section(text: str | None, heading: str) -> list[str]:
-    """Lines under one `## Heading`, up to the next `## `."""
-    lines = (text or "").splitlines()
-    want = heading.strip().lower()
-    for index, line in enumerate(lines):
-        if line.strip().lower() == want:
-            out = []
-            for rest in lines[index + 1:]:
-                if rest.startswith("## "):
-                    break
-                out.append(rest)
-            return out
-    return []
+    """Lines under one `## Heading`, up to the next `## ` (the shared parser's rule)."""
+    return sp.section_lines(text, heading)
 
 
 # ---------------------------------------------------------------- tasks.md
 
-TASK = re.compile(r"^\s*- \[( |x|X)\] T(\d+)\b[:.]?\s*(.*)$")
-AFTER = re.compile(r"\(after:\s*([^)]*)\)")
-_AFTER_PR = re.compile(r"\bPR\s*(\d+)\b", re.I)
-_AFTER_PR_PROSE = re.compile(r"\bafter\s+PR\s+(\d+)\s+merges\b", re.I)
-MAP_MARK = re.compile(r"\(map:\s*([^)]*)\)", re.I)
-BRANCH_MARK = re.compile(r"\(branch:\s*([^)]*)\)", re.I)
-ANY_BRANCH_MARK = re.compile(r"\((?:branch|map):\s*([^)]+)\)", re.I)
-TASK_BRANCH_LINE = re.compile(r"^\s*[-*]\s*\[[ xX]\]\s*\**\s*(T\d+)\b.*?\(branch:\s*([^)]*)\)", re.M)
-PR_MERGED = re.compile(r"\(PR\s+\d+\s*,\s*merged\b|\(PR\s+\d+\)\s*merged\b", re.I)
-TASK_PR = re.compile(r"(?<![\w/])PR\s*#?(\d+)\b|/(?:pull|pullrequest)/(\d+)", re.I)
-PR_NOTE = re.compile(r"\(PR\s+#?(\d+)\b", re.I)
+ANY_BRANCH_MARK = sp.ANY_BRANCH_MARK
 
 
 def branch_token(value: str | None) -> str:
@@ -66,73 +51,42 @@ def branch_token(value: str | None) -> str:
 
 def pr_merged(text: str | None) -> bool:
     """The kit merge mark only: `(PR 78, merged)` or `(PR 78) merged`."""
-    return bool(PR_MERGED.search(text or ""))
-
-
-def task_pr_numbers(rest: str | None) -> list[int]:
-    numbers: list[int] = []
-    for match in TASK_PR.finditer(rest or ""):
-        number = int(match.group(1) or match.group(2))
-        if number not in numbers:
-            numbers.append(number)
-    return numbers
-
-
-def after_pr_numbers(rest: str | None) -> list[int]:
-    text = rest or ""
-    found: list[int] = []
-    mark = AFTER.search(text)
-    if mark:
-        for raw in _AFTER_PR.findall(mark.group(1)):
-            if int(raw) not in found:
-                found.append(int(raw))
-    for raw in _AFTER_PR_PROSE.findall(text):
-        if int(raw) not in found:
-            found.append(int(raw))
-    return found
+    return sp.has_merge_mark(text)
 
 
 def parse_tasks(text: str | None) -> list[dict]:
-    """Task lines in file order.
+    """Task rows in file order, with the ready check's dependency rule.
 
     `deps` is the `(after: ...)` list, else the task just before (the first
     task waits on nothing); `recorded` says which.
     """
     tasks: list[dict] = []
     prev = None
-    for line in (text or "").splitlines():
-        match = TASK.match(line)
-        if not match:
-            continue
-        number, rest = int(match.group(2)), match.group(3)
-        after = AFTER.search(rest)
-        if after:
-            deps = [int(n) for n in re.findall(r"T(\d+)", after.group(1))]
-            recorded = True
+    for row in sp.task_rows(text):
+        if row.after_recorded:
+            deps = [int(dep[1:]) for dep in row.after]
         else:
             deps = [prev] if prev is not None else []
-            recorded = False
-        mapped = MAP_MARK.search(rest)
-        marked = BRANCH_MARK.search(rest)
         tasks.append({
-            "id": number,
-            "ticked": match.group(1) != " ",
-            "rest": rest,
-            "name": task_name(rest),
+            "id": row.number,
+            "ticked": row.ticked,
+            "rest": row.text,
+            "name": task_name(row.text),
             "deps": deps,
-            "recorded": recorded,
-            "after_prs": after_pr_numbers(rest),
-            "map": branch_token(mapped.group(1)) if mapped else None,
-            "branch": branch_token(marked.group(1)) if marked else None,
+            "recorded": row.after_recorded,
+            "after_prs": list(row.after_prs),
+            "pr_notes": list(row.pr_notes),
+            "map": branch_token(row.map_mark) if row.map_mark is not None else None,
+            "branch": branch_token(row.branch_mark) if row.branch_mark is not None else None,
         })
-        prev = number
+        prev = row.number
     return tasks
 
 
 def task_branch_marks(text: str | None) -> dict[str, str]:
-    """{"T5": branch} from each task line's `(branch: ...)`, as written."""
-    return {f"T{int(m.group(1)[1:])}": m.group(2).strip().strip("`")
-            for m in TASK_BRANCH_LINE.finditer(text or "")}
+    """{"T5": branch} from each task row's `(branch: ...)`, as written."""
+    return {row.id: row.branch_mark.strip().strip("`")
+            for row in sp.task_rows(text) if row.branch_mark is not None}
 
 
 def merged_branch_names(spec_text: str | None) -> set[str]:
@@ -347,14 +301,11 @@ def verify_for(text: str | None, tid: str) -> tuple[str, str | None]:
 
 # ---------------------------------------------------------------- plan.md
 
-REVIEWED = re.compile(r"^Reviewed:\s*.*?P# open:\s*(\d+)", re.M)
-
-
 def reviewed_warning(plan_text: str) -> str | None:
-    match = REVIEWED.search(plan_text or "") if (plan_text or "").strip() else None
-    if not match:
+    found = sp.reviewed(plan_text)
+    if not found:
         return "plan review unknown (inferred), run /crav1-review-plan"
-    count = int(match.group(1))
+    count = found["open"]
     if count > 0:
         return f"plan review has {count} open P# (recorded), see /crav1-tighten-plan"
     return None
@@ -362,10 +313,7 @@ def reviewed_warning(plan_text: str) -> str | None:
 
 # ---------------------------------------------------------------- spec.md open questions
 
-_Q_TASKS = re.compile(r"^T\d+(, T\d+)*$")
 _TASK_ID = re.compile(r"\bT\d+\b")
-_NONE = re.compile(r"^none(?: \(([^)]+)\))?$")
-_WHOLE = re.compile(r"^(?:the\s+)?whole\s+slice$", re.I)
 _RISK_PHRASE = "do not implement until resolved"
 _QUESTION_TAG = re.compile(r"\(question:\s*([^)]+)\)", re.I)
 _NAMED_BLOCKS = re.compile(r"\bblocks:?\s*((?:T\d+\s*(?:,\s*)?)+)", re.I)
@@ -417,48 +365,22 @@ def _said_asked(text: str, marks: list[str]) -> bool:
 def open_questions(spec_text: str | None, task_ids: list[str] | None, resolve_recorded: bool) -> list[dict]:
     """Kept-open questions (no `Answered:` line) under `## Open questions`, in order.
 
-    mark is tasks, none, whole, inferred, missing, or unparsed.
+    mark is tasks, none, whole, inferred, missing, or unparsed. The lines are
+    read by the shared parser; this adds the ready check's meaning.
     """
-    raw: list[dict] = []
-    current = None
-    for line in section(spec_text, "## Open questions"):
-        if line.startswith("- ") and not line.startswith("  "):
-            body = line[2:].strip()
-            current = {"text": body, "marks": []} if body else None
-            if current:
-                raw.append(current)
-            continue
-        if current is not None and line.startswith("  - "):
-            current["marks"].append(line[4:].strip())
-            continue
-        quoted = re.match(r"^\s{2,}>\s?(.*)$", line)
-        if current is not None and quoted and not current["marks"]:
-            current.setdefault("quote", []).append(quoted.group(1).strip())
     known = set(task_ids) if task_ids is not None else None
     out = []
-    for item in raw:
-        marks = item["marks"]
-        if any(mark.startswith("Answered:") for mark in marks):
-            continue
-        blocks = [mark.split(":", 1)[1].strip() for mark in marks if mark.lower().startswith("blocks:")]
-        line = blocks[-1] if blocks else None
-        reason = None
-        whole = False
-        if line is None:
+    for parsed in sp.questions(spec_text, answered=False):
+        item = {"text": parsed.text}
+        marks = parsed.marks
+        mark, tasks, reason = parsed.kind, list(parsed.tasks), parsed.reason
+        whole = mark in ("whole", "unparsed")
+        if mark == "missing":
             named = [] if known is None else list(dict.fromkeys(t for t in _TASK_ID.findall(item["text"]) if t in known))
             if named:
                 mark, tasks = "inferred", named
             else:
-                mark, tasks = "missing", []
                 whole = not resolve_recorded
-        elif _NONE.fullmatch(line):
-            mark, tasks, reason = "none", [], _NONE.fullmatch(line).group(1)
-        elif _WHOLE.fullmatch(line):
-            mark, tasks, whole = "whole", [], True
-        elif _Q_TASKS.fullmatch(line):
-            mark, tasks = "tasks", [part.strip() for part in line.split(",")]
-        else:
-            mark, tasks, whole = "unparsed", [], True
         mark_who = None
         asked = False
         for mark_line in marks:
@@ -724,8 +646,6 @@ _PUSH_STEPS = ("open-pr", "comment", "merge-base", "wait-merge")
 _PUSHED_RESULT = re.compile(r"^(done|opened|merged|pushed|commented|waits?|nothing[- ]to[- ]do|skipped|not needed)\b", re.I)
 _DONE_RESULT = re.compile(r"^(done|merged|nothing[- ]to[- ]do|skipped|not needed)\b", re.I)
 _PROGRESS_STEP = re.compile(r"^- Step:\s*(\S+)", re.M)
-_PROGRESS_PR = re.compile(r"\b(?:PR|pull request)\s+#?(\d+)", re.I)
-_PR_HEADER = re.compile(r"^PR:\s*#?(\d+)\s*$", re.M | re.I)
 MERGE_WAIT_STEPS = ("comment", "wait-merge")
 
 
@@ -798,25 +718,8 @@ def progress_pushed(text: str | None) -> dict:
 
 
 def file_pr(text: str | None) -> int | None:
-    """The pull request a build-progress file is about."""
-    head = (text or "").partition("\n- Step:")[0]
-    match = _PR_HEADER.search(head)
-    if match:
-        return int(match.group(1))
-    blocks = re.split(r"(?m)^- Step:", text or "")[1:]
-    steps = [(block.split(None, 1)[0].strip().lower() if block.split() else "", block) for block in blocks]
-    for name, block in reversed(steps):
-        if name == "open-pr":
-            prs = _PROGRESS_PR.findall(block)
-            if prs:
-                return int(prs[0])
-    for name, block in reversed(steps):
-        if name in MERGE_WAIT_STEPS:
-            prs = _PROGRESS_PR.findall(block)
-            if prs:
-                return int(prs[-1])
-    prs = _PROGRESS_PR.findall(text or "")
-    return int(prs[-1]) if prs else None
+    """The pull request a build-progress file is about: its own fields only (shared parser)."""
+    return sp.record_pr(text)
 
 
 def unreadable_progress(root: Path) -> list[str]:
@@ -874,11 +777,10 @@ def walk_state(path: Path, text: str) -> tuple[str, dict]:
     named = progress_tasks(text)
     built.update(int(task[1:]) for task in named["built"])
     listed.update(int(task[1:]) for task in named["all"])
-    prs = _PROGRESS_PR.findall(text)
     shown = progress_pushed(text)
     return branch or path.stem.replace("--", "/"), {
         "built": built,
-        "pr": int(prs[-1]) if prs else None,
+        "pr": sp.record_pr(text),
         "merged": merged,
         "tasks": listed,
         "wait_merge": step in MERGE_WAIT_STEPS and not merged,
@@ -971,11 +873,10 @@ def progress_header(root: Path, branch: str | None) -> dict:
     text = path.read_text(encoding="utf-8", errors="replace")
     head = text.split("\n- Step:", 1)[0]
     owner = re.search(r"^Owner:\s*(.*)$", head, re.M)
-    prs = _PROGRESS_PR.findall(text)
     return {
         "exists": True,
         "owner": ((owner.group(1).strip() if owner else None) or "self").lower(),
-        "pr": int(prs[-1]) if prs else None,
+        "pr": sp.record_pr(text),
         "listed": progress_tasks(text)["listed"],
     }
 

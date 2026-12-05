@@ -22,7 +22,7 @@ BUNDLES = (
 )
 CITE = re.compile(r"crav1-docs/([A-Za-z0-9_./-]+\.(?:md|yaml|yml))")
 DROPPED = re.compile(
-    r"crav1-docs/(?:proposals|specs|system|notes)/|crav1-docs/reference/(?:skills|marks)\.yaml"
+    r"crav1-docs/(?:proposals|specs|system|notes|audits)/|crav1-docs/reference/(?:skills|marks)\.yaml"
 )
 
 

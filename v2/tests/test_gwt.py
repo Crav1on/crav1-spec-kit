@@ -1,0 +1,195 @@
+"""Audit item 7: the Given/When/Then parser reports problems with their line.
+
+The phase 2 hook already parsed scenarios (2.0.0-alpha.8). These tests pin
+the checks this build adds or sharpens: a missing Then, a duplicate id, an
+unknown reference, and a malformed keyword, each with its line, in LF and
+CRLF specs, through lint, the scenarios listing, and the read-only ready check.
+Invented content and generic names only.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import unittest
+
+from support import V2, remove, snapshot, temp_dir
+
+from crav1_2.ready_check import evaluate
+from crav1_2.scenarios import parse_spec, scenario_report, scenarios_without_tests
+
+GOOD = """# Contoso feed
+
+## Constraints
+
+- C1: The nightly window opens at 01:00.
+
+## Acceptance checks
+
+- The feed MUST keep every row.
+
+### AC1: Partner B sends the nightly file
+Given the nightly window from C1 is open
+And partner B has a signed certificate
+When partner B sends the file
+Then contoso stores every row
+But no row is sent twice
+
+### AC2: A late file is accepted once
+Given a file that arrived after the window
+When person A accepts it as in AC1
+Then the file is stored
+And the late flag is set
+
+### AC3: The file carries a <state> header
+Given a file with a <state> header
+When partner B sends it
+Then contoso answers <reply>
+
+Examples:
+| state | reply |
+| --- | --- |
+| valid | accepted |
+| broken | refused |
+"""
+
+BAD = """# Contoso feed
+
+## Acceptance checks
+
+### AC1: Partner B sends the nightly file
+Given the nightly window is open
+When partner B sends the file
+
+### AC2: Person A reads the report
+Given a stored file
+When person A opens the report
+Then the rows from AC9 show
+
+### AC2: Person A exports the report
+given a stored file
+When person A exports the report
+Then: the export starts
+Then
+"""
+
+
+def lines_of(report, code):
+    return sorted(row["line"] for row in report["problems"] if row["code"] == code)
+
+
+class Parser(unittest.TestCase):
+    def test_well_formed_scenarios_parse_to_plain_data(self):
+        report = scenario_report(GOOD, "contoso-feed")
+        self.assertTrue(report["ok"], report["problems"])
+        self.assertEqual([row["id"] for row in report["scenarios"]], ["AC1", "AC2", "AC3"])
+        first = report["scenarios"][0]
+        self.assertEqual(first["name"], "Partner B sends the nightly file")
+        self.assertEqual([step["keyword"] for step in first["steps"]], ["Given", "And", "When", "Then", "But"])
+        self.assertEqual(first["steps"][0], {"keyword": "Given", "text": "the nightly window from C1 is open", "line": 12})
+        self.assertEqual(report["scenarios"][2]["examples"]["rows"], [["valid", "accepted"], ["broken", "refused"]])
+        # Plain data: the report survives a JSON round trip unchanged.
+        self.assertEqual(json.loads(json.dumps(report)), report)
+        self.assertEqual(report["text"], "3 scenarios, 0 problems.\n")
+
+    def test_each_problem_is_reported_with_its_line(self):
+        report = scenario_report(BAD, "contoso-feed")
+        self.assertFalse(report["ok"])
+        self.assertEqual(lines_of(report, "scenario-then-missing"), [5])
+        self.assertEqual(lines_of(report, "scenario-id-duplicate"), [14])
+        self.assertEqual(lines_of(report, "scenario-ref-unknown"), [12])
+        self.assertEqual(lines_of(report, "scenario-keyword"), [15, 17, 18])
+        unknown = next(row for row in report["problems"] if row["code"] == "scenario-ref-unknown")
+        self.assertIn("AC9", unknown["message"])
+        self.assertEqual(unknown["id"], "AC2")
+        keyword = {row["line"]: row["message"] for row in report["problems"] if row["code"] == "scenario-keyword"}
+        self.assertIn("starts with given", keyword[15])
+        self.assertIn("Write Given", keyword[15])
+        self.assertIn("starts with Then:", keyword[17])
+        self.assertIn("no step text", keyword[18])
+        self.assertEqual([row["line"] for row in report["problems"]], sorted(row["line"] for row in report["problems"]))
+        for row in report["problems"]:
+            self.assertIn(f"- line {row['line']}: {row['message']} ({row['code']})", report["text"])
+
+    def test_a_reference_to_a_known_id_is_fine(self):
+        report = scenario_report(GOOD)
+        self.assertEqual(lines_of(report, "scenario-ref-unknown"), [])
+        text = GOOD.replace("as in AC1", "as in AC7").replace("from C1", "from C4")
+        report = scenario_report(text)
+        self.assertEqual(lines_of(report, "scenario-ref-unknown"), [12, 20])
+
+    def test_crlf_specs_give_the_same_report(self):
+        for text in (GOOD, BAD):
+            lf = scenario_report(text, "contoso-feed")
+            crlf = scenario_report(text.replace("\n", "\r\n"), "contoso-feed")
+            self.assertEqual(lf, crlf)
+        self.assertFalse(any("\r" in step["text"] for row in scenario_report(GOOD.replace("\n", "\r\n"))["scenarios"]
+                             for step in row["steps"]))
+
+    def test_steps_keep_their_lines(self):
+        parsed = parse_spec(GOOD)
+        steps = parsed["scenarios"][1].as_dict()["steps"]
+        self.assertEqual([step["line"] for step in steps], [19, 20, 21, 22])
+
+
+class Hooks(unittest.TestCase):
+    def setUp(self):
+        self.root = temp_dir()
+        self.addCleanup(lambda: remove(self.root))
+        self.slice = self.root / "docs" / "specs" / "contoso-feed"
+        self.slice.mkdir(parents=True)
+        (self.slice / "tasks.md").write_text("- [ ] T1: Add the nightly import\n", encoding="utf-8")
+
+    def _run(self, *args):
+        return subprocess.run(
+            [sys.executable, "-X", "utf8", "-m", "crav1_2", *args],
+            cwd=self.root, text=True, capture_output=True,
+            env={**os.environ, "PYTHONPATH": str(V2)},
+        )
+
+    def test_ready_check_lists_problems_and_writes_nothing(self):
+        (self.slice / "spec.md").write_bytes(BAD.replace("\n", "\r\n").encode("utf-8"))
+        before = snapshot(self.root)
+        out = evaluate(self.root, "contoso-feed", "person A")
+        self.assertEqual(snapshot(self.root), before)
+        self.assertEqual(out["wrote"], [])
+        problems = out["scenarios"]["problems"]
+        # The second AC2's only Given is malformed, so it also lacks a Given (scenario-steps).
+        self.assertEqual(sorted({row["code"] for row in problems}), [
+            "scenario-id-duplicate", "scenario-keyword", "scenario-ref-unknown", "scenario-steps",
+            "scenario-then-missing",
+        ])
+        self.assertIn("Scenario problems in spec.md", out["text"])
+        self.assertIn("- line 5: Partner B sends the nightly file (AC1) has no Then step.", out["text"])
+        self.assertEqual(out["text"].count("Run next:"), 1)
+        self.assertNotIn("Scenario problems", evaluate_good(self))
+
+    def test_hook_on_a_clean_spec_has_no_problems(self):
+        (self.slice / "spec.md").write_text(GOOD, encoding="utf-8")
+        found = scenarios_without_tests(self.slice)
+        self.assertEqual(found["problems"], [])
+        self.assertEqual([row["id"] for row in found["scenarios"]], ["AC1", "AC2", "AC3"])
+
+    def test_lint_and_the_scenarios_listing_report_the_lines(self):
+        self.assertEqual(self._run("init").returncode, 0)
+        (self.slice / "spec.md").write_bytes(BAD.replace("\n", "\r\n").encode("utf-8"))
+        linted = self._run("lint")
+        self.assertEqual(linted.returncode, 1)
+        body = json.loads(linted.stdout)
+        self.assertIn("contoso-feed line 12:", body["text"])
+        self.assertIn("(scenario-ref-unknown)", body["text"])
+        self.assertEqual(sorted({row["spec"] for row in body["findings"]}), ["contoso-feed"])
+        listed = json.loads(self._run("scenarios", "contoso-feed").stdout)
+        self.assertIn("scenario-then-missing", {row["code"] for row in listed["findings"]})
+        self.assertFalse(listed["wrote"])
+
+
+def evaluate_good(case: Hooks) -> str:
+    (case.slice / "spec.md").write_text(GOOD, encoding="utf-8")
+    return evaluate(case.root, "contoso-feed", "person A")["text"]
+
+
+if __name__ == "__main__":
+    unittest.main()

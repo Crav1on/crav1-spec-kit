@@ -256,21 +256,22 @@ def names_for(repo: Path | None = None, *, spec: str | None = None, state: dict 
     return names
 
 
-_TASK_LINE = re.compile(r"^\s*-\s*\[[ xX]\]\s*(T\d+)\b[:.]?\s*(.*)$")
 _MARKS = re.compile(r"\s*\((?:spec|verify|plan|host setup|size|after|needs)[^)]*\)", re.IGNORECASE)
 
 
 def task_names(text: str) -> dict[str, str]:
-    """``- [ ] T1 Keep the feed (spec: AC1)`` gives ``{"T1": "Keep the feed"}``."""
+    """``- [ ] T1 Keep the feed (spec: AC1)`` gives ``{"T1": "Keep the feed"}``.
+
+    The rows are the shared parser's (``slice_parse.task_rows``).
+    """
+    from crav1_2.slice_parse import task_rows
+
     found: dict[str, str] = {}
-    for line in text.splitlines():
-        match = _TASK_LINE.match(line)
-        if not match:
-            continue
-        body = re.sub(r"<!--.*?-->", "", match.group(2))
+    for row in task_rows(text):
+        body = re.sub(r"<!--.*?-->", "", row.text)
         body = _MARKS.sub("", body)
         body = re.sub(r"\s+—\s+.*$", "", body)
-        found.setdefault(match.group(1), clean_name(body))
+        found.setdefault(row.id, clean_name(body))
     return found
 
 

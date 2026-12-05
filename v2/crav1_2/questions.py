@@ -8,6 +8,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from crav1_2 import slice_parse as sp
 from crav1_2.schema import SPEC_SLUG
 
 _STOP = {
@@ -58,17 +59,8 @@ def match_answer(text: str, questions: list[dict]) -> list[dict]:
 
 
 def _section(text: str) -> list[str]:
-    found = []
-    inside = False
-    for line in text.splitlines():
-        if line.startswith("## "):
-            inside = line.strip() == "## Open questions"
-            continue
-        if inside and line.startswith("- "):
-            question = line[2:].strip()
-            if question:
-                found.append(question)
-    return found
+    """Open questions only: an answered question takes no new answer (shared parser)."""
+    return [item.text for item in sp.questions(text, answered=False)]
 
 
 def _significant(text: str) -> list[str]:

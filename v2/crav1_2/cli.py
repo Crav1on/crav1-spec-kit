@@ -10,11 +10,15 @@ from crav1_2 import flows, parts
 from crav1_2.add_to_sot import add_to_sot, parse_invocation
 from crav1_2.ending import _check as check_ending
 from crav1_2.link_to_spec import link_to_spec
+from crav1_2.measure import measured
 from crav1_2.ready_check import evaluate
 from crav1_2.ready_compare import compare
 from crav1_2.errors import EngineError
 from crav1_2.events import load_jsonl
+from crav1_2.host_read import host_word
+from crav1_2.intake import resolve_source_file
 from crav1_2.lines import one_x_lines_unchanged, owned_mark_lines
+from crav1_2.mail_parse import mail_view
 from crav1_2.lint import lint_repo
 from crav1_2.repo import append_events, init_repo, rebuild_views, record_session, show_state
 from crav1_2.scenarios import scenarios_command, spec_template
@@ -34,12 +38,15 @@ WORDS = (
     "session-park",
     "session-end",
     "add-to-sot",
+    "mail-messages",
     "show-sot",
     "link-to-spec",
     "scenarios",
     "spec-template",
     "todo",
     "ready-check",
+    "ci-status",
+    "pr-threads",
     "flow",
     "parts",
     "part-finish",
@@ -101,7 +108,12 @@ def _main(argv: list[str]) -> int:
         if args:
             raise EngineError("Refused: lint takes no other words.")
         findings = lint_repo(repo)
-        _emit({"ok": not findings, "findings": findings}, plain=plain)
+        text = "".join(
+            f"- {row.get('spec') + ' ' if row.get('spec') else ''}"
+            f"{'line ' + str(row['line']) + ': ' if row.get('line') else ''}{row.get('message', '')} ({row.get('code', '')})\n"
+            for row in findings
+        ) or "No findings.\n"
+        _emit({"ok": not findings, "findings": findings, "text": text}, plain=plain)
         return 1 if findings else 0
     if command == "add-to-sot":
         parse_invocation(args)
@@ -110,11 +122,15 @@ def _main(argv: list[str]) -> int:
             payload = _compact_add(payload)
         _emit(_with_todos(repo, payload), plain=plain)
         return 0
+    if command == "mail-messages":
+        _emit(_mail_messages(args, repo), plain=plain)
+        return 0
     if command == "show-sot":
         _emit(show_sot(repo, args), plain=plain)
         return 0
     if command == "link-to-spec":
-        _emit(_with_todos(repo, link_to_spec(repo, args, _object_stdin("link-to-spec"))), plain=plain)
+        # model_use is counted again once reminders and the todo card are under the ending.
+        _emit(measured(_with_todos(repo, link_to_spec(repo, args, _object_stdin("link-to-spec")))), plain=plain)
         return 0
     if command == "todo":
         # Only these words read stdin. The others never wait on it, so a
@@ -132,6 +148,10 @@ def _main(argv: list[str]) -> int:
         return 0
     if command == "ready-check":
         return _ready_check(args, repo, plain)
+    if command in ("ci-status", "pr-threads"):
+        # Read-only. A host that cannot be read is a result, not a failure: exit 0.
+        _emit(host_word(repo, command, args), plain=plain)
+        return 0
     if command in TEXT_COMMANDS:
         return _flow_commands(command, args, repo)
     status ={"session-open": "open", "session-park": "parked", "session-end": "ended"}[command]
@@ -160,6 +180,22 @@ def _ready_check(args: list[str], repo: Path, plain: bool) -> int:
     else:
         _emit(evaluate(repo, words[0], user), plain=plain)
     return 0
+
+
+def _mail_messages(args: list[str], repo: Path) -> dict:
+    """`mail-messages <file>`. Read-only: the mail split for the source extractor."""
+    if len(args) != 1:
+        raise EngineError("Refused: mail-messages takes one mail file, as in `mail-messages inbox/thread.eml`.")
+    path = resolve_source_file(repo, args[0])
+    result = mail_view(path.read_bytes(), args[0])
+    ending = (
+        "Run next:\n"
+        "Give `messages` to the source extractor, then capture the mail with its passages:\n"
+        f"`/crav1-2-add-to-sot mail {args[0]}`\n"
+    )
+    check_ending(ending)
+    result["ending"] = ending
+    return result
 
 
 def _flow_commands(command: str, args: list[str], repo: Path) -> int:
@@ -362,6 +398,9 @@ def _plain_text(payload: dict) -> str:
     ending = payload.get("ending")
     if isinstance(ending, str) and ending.strip():
         parts.append(ending.rstrip())
+    mail = payload.get("mail_text")
+    if isinstance(mail, str) and mail.strip():
+        parts.append(mail.rstrip())
     card = payload.get("card_text")
     if isinstance(card, str) and card.strip():
         parts.append(card.rstrip())
@@ -393,8 +432,11 @@ def _usage() -> None:
         "The project is the working directory. Add `repo <path>` at the end to point elsewhere.\n"
         "append reads one JSON object, or one object per line, from stdin.\n"
         "add-to-sot and link-to-spec read one JSON object from stdin. show-sot writes nothing.\n"
+        "mail-messages <file> is read-only: one object per message (who, when, own paragraphs) for the extractor.\n"
         "scenarios and todo read an optional JSON object from stdin. spec-template prints the 2.0 spec template.\n"
         "ready-check <slug> is read-only. compare-1x and user <name> are its optional words.\n"
+        "ci-status <pr> or ci-status branch <name>, and pr-threads <pr>, read the host through gh or az, "
+        "read-only. from-file <json> reads a recorded result instead.\n"
         "flow show <name>, flow check <name|path>, flow plan <name> <slug> [finding <part> <what>] "
         "[changed <input> ...], and parts <slug> are read-only and print text.\n"
         "part-finish <flow> <slug> <part> and part-reopen <flow> <slug> <part> <what> [because <reason>] "
