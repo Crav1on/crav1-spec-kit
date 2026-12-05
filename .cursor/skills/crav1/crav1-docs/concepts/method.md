@@ -366,4 +366,4 @@ Stack, compatibility, performance, security.
 - [ ] T2: … (verify: <kind> — <named check>) (spec: …)
 ```
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.223.0/docs/concepts/method.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.224.0/docs/concepts/method.md

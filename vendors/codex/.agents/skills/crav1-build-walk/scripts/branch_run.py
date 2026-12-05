@@ -155,7 +155,35 @@ def set_status(root: Path, branch: str, state: str, when: str | None = None) -> 
     return out.get("line")
 
 
-def run_state(next_task: str | None, done: str | None = None) -> str:
+def held_state(current: str | None, pr=None) -> str | None:
+    """A status line a late record keeps as it is (1.224.0), or None.
+
+    `merged`, and `stopped before merge` with a pull request open (named in
+    the line, or the record's own PR field). A late `- Built:` row never
+    turns either back into `running, T# done, next T#`.
+    """
+    text = " ".join(str(current or "").split()).rstrip(".")
+    low = text.lower()
+    if low == "merged" or low.startswith("merged "):
+        return text
+    if low.startswith("stopped before merge") and (pr or re.search(r"\b(pr|pull request)\b", low)):
+        return text
+    return None
+
+
+def current_status(root: Path, branch: str) -> dict | None:
+    """This branch's status line in walk-progress.md, parsed, or None."""
+    try:
+        return (walk_mod().load(Path(root))["branch_runs"] or {}).get(branch)
+    except (SystemExit, Exception):  # noqa: BLE001 - an unreadable file holds nothing
+        return None
+
+
+def run_state(next_task: str | None, done: str | None = None, current: str | None = None, pr=None) -> str:
+    """The status line's state. A held line (`held_state`) stays as it is (1.224.0)."""
+    held = held_state(current, pr)
+    if held:
+        return held
     if not next_task:
         return "stopped before merge"
     if done:
@@ -363,15 +391,12 @@ def same_person(left, right) -> bool:
 def parse_run(text: str) -> dict | None:
     """The ## Run section of a build-progress file, or None."""
     lines = (text or "").splitlines()
-    try:
-        start = next(i for i, line in enumerate(lines) if line.strip() == RUN_HEADING)
-    except StopIteration:
+    span = run_span(lines)
+    if span is None:
         return None
     run = {"yes": None, "next": None, "hint_every": DEFAULT_HINT_EVERY,
            "built": [], "stamps": {}, "session": 0}
-    for line in lines[start + 1:]:
-        if line.startswith("## "):
-            break
+    for line in lines[span[0] + 1:span[1]]:
         stripped = line.strip()
         if stripped.startswith("Run yes:"):
             run["yes"] = stripped.split(":", 1)[1].strip()
@@ -421,21 +446,46 @@ def render_run(run: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+RUN_KEYS = ("Run:", "Run yes:", "Fresh session hint:", "Task stamps:", "Next task:", "Specs start:", "- Built:")
+
+
+def run_span(lines: list[str]) -> tuple[int, int] | None:
+    """(heading, end) of the `## Run` section, or None (1.224.0).
+
+    The section is its heading and the lines `render_run` writes. It ends at
+    the next heading, a `- Step:` block, or any other line, so the walk steps
+    `build_walk.py progress record` appends after it are never part of it.
+    """
+    try:
+        start = next(i for i, line in enumerate(lines) if line.strip() == RUN_HEADING)
+    except StopIteration:
+        return None
+    end = start + 1
+    while end < len(lines):
+        stripped = lines[end].strip()
+        if lines[end].startswith("## ") or (stripped and not stripped.startswith(RUN_KEYS)):
+            break
+        end += 1
+    while end > start + 1 and not lines[end - 1].strip():
+        end -= 1
+    return start, end
+
+
 def write_run(path: Path, run: dict, branch: str) -> None:
+    """Refresh the `## Run` section in place (1.224.0); every other line stays."""
     text = _read(path)
     if not text:
         text = f"# Build progress\n\nWalk: build-walk\nBranch: {branch}\nOwner: self\n"
     lines = text.splitlines()
-    out, skipping = [], False
-    for line in lines:
-        if line.strip() == RUN_HEADING:
-            skipping = True
-            continue
-        if skipping and line.startswith("## "):
-            skipping = False
-        if not skipping:
-            out.append(line)
-    body = "\n".join(out).rstrip() + "\n\n" + render_run(run)
+    span = run_span(lines)
+    block = render_run(run).rstrip("\n").splitlines()
+    if span is None:
+        body = "\n".join(lines).rstrip() + "\n\n" + "\n".join(block) + "\n"
+    else:
+        after = lines[span[1]:]
+        while after and not after[0].strip():
+            after.pop(0)
+        body = "\n".join(lines[:span[0]] + block + ([""] + after if after else [])).rstrip() + "\n"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(body, encoding="utf-8")
 
@@ -666,8 +716,11 @@ def record(root: Path, branch: str, task: str, commit: str, tests: str,
 
     1.176.0: the specs repo and the code repo are kept apart. Every check runs
     before anything is written, so a bad path never leaves a half-written
-    run. The specs commit holds the progress file, claims.md,
-    walk-progress.md and verify.md, and ends with the work-item mention.
+    run. The specs commit ends with the work-item mention. 1.224.0: it holds
+    only what this record wrote: the progress file (the `## Run` section is
+    refreshed in place, every `- Step:` block kept), this branch's status
+    line in walk-progress.md, and this task's verify row. Nothing else in
+    those files, and nothing in claims.md, goes in or is left staged.
     `--push` pushes the work branch in the code repo and the specs repo.
     """
     root = Path(root)
@@ -693,26 +746,37 @@ def record(root: Path, branch: str, task: str, commit: str, tests: str,
     run["next"] = remaining[0] if remaining else None
     path = progress_path(root, branch)
     write_run(path, run, branch)
-    status = set_status(root, branch, run_state(run["next"], task))
+    # 1.224.0: a run stopped before the merge with its pull request open (or
+    # merged) keeps that line; a late Built row does not make it running again.
+    current = current_status(root, branch)
+    state = run_state(run["next"], task, (current or {}).get("state"), state_mod().pr_of(_read(path)))
+    if current and state == current.get("state"):
+        status = walk_mod().branch_run_line(current)
+    else:
+        status = set_status(root, branch, state)
     out = {"ok": True, "task": task, "next_task": run["next"], "progress": str(path),
            "status_line": status, "committed": False, "pushed": False}
     if not commits:
         return out
     specs = repos["specs"]
-    paths = []
-    for item in (path, root / "claims.md", root / "walk-progress.md", root / "verify.md"):
-        if item.is_file():
-            paths.append(str(item.resolve().relative_to(specs)))
-    for item in paths:
-        _git(specs, "add", "--", item)
+    # 1.224.0: only what this record wrote goes in the commit: the progress
+    # file, this branch's status line, and this task's verify row. Other
+    # uncommitted edits in walk-progress.md, claims.md or verify.md stay
+    # uncommitted and unstaged.
+    blobs = {_rel(path, specs): _read(path)}
+    status_text = own_status_text(root, specs, branch)
+    if status_text is not None:
+        blobs[_rel(root / "walk-progress.md", specs)] = status_text
+    row_text = own_verify_text(root, specs, task)
+    if row_text is not None:
+        blobs[_rel(root / "verify.md", specs)] = row_text
     subject = f"Record {task} on {branch} with its verify evidence"
     mention = work_item_mention(root, specs, [task])
     message = subject + (f"\n\n{mention}" if mention else "")
-    proc = _git(specs, "commit", "-m", message)
-    out["committed"] = proc.returncode == 0
+    out["committed"] = commit_only(specs, blobs, message)
     out["specs_repo"] = str(specs)
     out["code_repo"] = str(repos["code"]) if repos["code"] else None
-    out["files"] = paths
+    out["files"] = list(blobs)
     if push:
         if repos["code"] is not None:
             code_push = push_branch(repos["code"], branch)
@@ -739,6 +803,103 @@ def record(root: Path, branch: str, task: str, commit: str, tests: str,
 
 def _git(repo: Path, *args: str) -> subprocess.CompletedProcess:
     return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, check=False)
+
+
+def _rel(path: Path, repo: Path) -> str:
+    return Path(path).resolve().relative_to(Path(repo).resolve()).as_posix()
+
+
+def _head_text(repo: Path, rel: str) -> str | None:
+    proc = subprocess.run(["git", "-C", str(repo), "show", f"HEAD:{rel}"], capture_output=True, check=False)
+    return proc.stdout.decode("utf-8") if proc.returncode == 0 else None
+
+
+def own_status_text(root: Path, specs: Path, branch: str) -> str | None:
+    """walk-progress.md as committed, with only this branch's status line from the tree (1.224.0).
+
+    None when the tree has no line for the branch or the commit already has it.
+    The line is set with `walk_progress.set_branch_run`, the one writer.
+    """
+    import tempfile
+    try:
+        wp = walk_mod()
+        line = (wp.load(Path(root))["branch_runs"] or {}).get(branch)
+    except (SystemExit, Exception):  # noqa: BLE001 - an unreadable file adds nothing
+        return None
+    if not line:
+        return None
+    head = _head_text(specs, _rel(Path(root) / "walk-progress.md", specs))
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp) / Path(root).name
+        folder.mkdir()
+        target = folder / "walk-progress.md"
+        if head is not None:
+            target.write_text(head, encoding="utf-8")
+            if (wp.load(folder)["branch_runs"] or {}).get(branch) == line:
+                return None
+        try:
+            wp.set_branch_run(folder, branch, line["state"], line["when"])
+        except SystemExit:
+            return None
+        return target.read_text(encoding="utf-8")
+
+
+def own_verify_text(root: Path, specs: Path, task: str) -> str | None:
+    """verify.md as committed, with only this task's row and tip from the tree (1.224.0), or None."""
+    path = Path(root) / "verify.md"
+    if not path.is_file():
+        return None
+    head = _head_text(specs, _rel(path, specs))
+    if head is None:
+        return None
+    work = _read(path)
+    mine = re.compile(rf"^(?:\|\s*{task}\s*\||- {task}: )")
+    rows = {line[:2]: line for line in work.splitlines() if mine.match(line)}
+    out = [rows.get(line[:2], line) if mine.match(line) else line for line in head.splitlines()]
+    text = "\n".join(out) + ("\n" if head.endswith("\n") else "")
+    try:
+        text = _load("crav1-verify-build-against-spec", "verify_rows.py").recount(text)
+    except (OSError, RuntimeError, AttributeError):
+        pass
+    return None if text == head else text
+
+
+def commit_only(repo: Path, blobs: dict, message: str) -> bool:
+    """Commit exactly these file texts on top of HEAD, nothing else (1.224.0).
+
+    A temporary index starts from HEAD, so what is already staged and any
+    other edit stay out of the commit. The real index then holds the
+    committed text for these paths, so nothing is left staged.
+    """
+    import os
+    import tempfile
+    head = _git(repo, "rev-parse", "--verify", "-q", "HEAD").stdout.strip()
+    with tempfile.TemporaryDirectory() as tmp:
+        env = {**os.environ, "GIT_INDEX_FILE": str(Path(tmp) / "index")}
+
+        def run(*args: str, data: bytes | None = None, temp: bool = True) -> subprocess.CompletedProcess:
+            return subprocess.run(["git", "-C", str(repo), *args], input=data, capture_output=True,
+                                  check=False, env=env if temp else None)
+
+        if head:
+            run("read-tree", "HEAD")
+        entries = []
+        for rel, text in blobs.items():
+            sha = run("hash-object", "-w", "--stdin", "--path", rel, data=text.encode("utf-8")).stdout.decode().strip()
+            listed = run("ls-tree", "HEAD", "--", rel).stdout.decode().split() if head else []
+            mode = listed[0] if listed else "100644"
+            if not sha:
+                continue
+            run("update-index", "--add", "--cacheinfo", f"{mode},{sha},{rel}")
+            entries.append(f"{mode},{sha},{rel}")
+        tree = run("write-tree").stdout.decode().strip()
+        if not tree or (head and tree == _git(repo, "rev-parse", "HEAD^{tree}").stdout.strip()):
+            return False
+        if run("commit", "-q", "-m", message).returncode != 0:
+            return False
+    for entry in entries:
+        run("update-index", "--add", "--cacheinfo", entry, temp=False)
+    return True
 
 
 def push_branch(repo: Path, branch: str) -> dict:
@@ -945,7 +1106,8 @@ def ending(state: dict) -> dict:
         elif not pr or state.get("pr_failed"):
             runs.append(f"Open the pull request for {branch}:\n`/crav1-open-pr`")
         else:
-            runs.append(f"Merge PR {pr} into {state.get('base') or 'develop'}, after your yes:\n`{prefix} {branch}`")
+            # 1.224.0: the one place the ending says the pull request is open and merges next.
+            runs.append(f"Merge pull request {pr} into {state.get('base') or 'develop'}, after your yes:\n`{prefix} {branch}`")
     elif kind == "next":
         runs.append(f"Continue {branch} with {stop.get('task') or 'the next task'}:\n`{prefix} {branch}`")
     elif kind == "manual":
@@ -970,12 +1132,8 @@ def ending(state: dict) -> dict:
     header = None
     rows = []
     if built:
-        if pr and merged:
-            header = f"Built on {branch} (pull request {pr} is merged):"
-        elif pr and not state.get("pr_failed"):
-            header = f"Built on {branch} (PR {pr} is open and up to date):"
-        else:
-            header = f"Built on {branch}:"
+        # 1.224.0: the Run next label already says the pull request's state; not again here.
+        header = f"Built on {branch}:"
         rows = []
         listed = set()
         for row in built:
@@ -1029,13 +1187,44 @@ def ending(state: dict) -> dict:
         # 1.221.0: the ending commits its own files on one yes, instead of
         # only pointing at /crav1-finalize-commit.
         out["commit_own"] = build_walk_mod().commit_own_offer(files, branch)
-    if state.get("written"):
+    if state.get("repos"):
+        # 1.224.0: Written and Uncommitted come from git after the run's last
+        # write, one group per repo; rerun the ending after any later write.
+        em_run = ending_mod_run()
+        blocks = []
+        if state.get("written_extra") or any(f.get("pushed") or f.get("local") for f in state["repos"]):
+            blocks.append(em_run.written_by_repo(state["repos"], state.get("written_extra")))
+            reminder = em_run.push_reminder_by_repo(state["repos"])
+            if reminder:
+                blocks[-1] += "\n" + reminder
+        left_open = em_run.uncommitted_by_repo(state["repos"])
+        if left_open:
+            blocks.append(left_open)
+        if blocks:
+            out["ending"] = text.rstrip("\n") + "\n\n" + "\n\n".join(blocks)
+    elif state.get("written"):
         out["ending"] = text.rstrip("\n") + "\n\n" + written_line(state["written"])
         # 1.222.0: a commit only on this machine gets one push reminder.
         reminder = ending_mod_run().push_reminder(state["written"])
         if reminder:
             out["ending"] += "\n" + reminder
     return out
+
+
+def repo_facts_for(root: Path, state: dict, code_repo=None) -> list[dict]:
+    """Git facts for the specs repo and, when it is another repo, the code repo (1.224.0).
+
+    The specs repo counts commits since the walk's start commit; the code
+    repo counts the work branch against its base plus the Built commits.
+    """
+    em_run = ending_mod_run()
+    out = [em_run.repo_facts(root, since=state.get("specs_start"))]
+    if code_repo:
+        built = [row.get("commit") for row in state.get("built") or [] if isinstance(row, dict) and row.get("commit")]
+        code = em_run.repo_facts(Path(code_repo), base=state.get("base"), commits=built, ref=state.get("branch"))
+        if code and (not out[0] or code["path"] != out[0]["path"]):
+            out.append(code)
+    return [facts for facts in out if facts]
 
 
 def written_line(items) -> str:
@@ -1094,7 +1283,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--branch", default=None)
     p.add_argument("--note", action="append", default=[])
     p.add_argument("--written", action="append", default=None,
-                   help="<kind>:<target> for each place this run wrote (1.221.0)")
+                   help="<kind>:<target> for a place git cannot see, such as comment:71 (1.221.0)")
+    p.add_argument("--code-repo", default=None, help="the code checkout, when it is not the specs repo (1.224.0)")
     p = sub.add_parser("status")
     p.add_argument("--root", required=True)
     p.add_argument("--branch", required=True)
@@ -1135,10 +1325,11 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 return _emit({"ok": False, "code": "input", "line": "pass --root and --branch"}, 2)
             if args.root and args.branch:
-                # 1.222.0: commits, pushes and files come from git; --written
-                # keeps only what git cannot see (a comment, a work item).
-                state["written"] = ending_mod_run().git_written(
-                    Path(args.root), since=state.get("specs_start"), extra=args.written) or None
+                # 1.222.0, 1.224.0: commits, pushes and files come from git,
+                # per repo, read now; --written keeps only what git cannot see.
+                state["repos"] = repo_facts_for(Path(args.root), state, args.code_repo)
+                state["written_extra"] = [w for w in args.written or []
+                                          if str(w).split(":", 1)[0] not in ending_mod_run().GIT_KINDS]
             elif args.written:
                 state["written"] = args.written
             return _emit({"ok": True, **ending(state)})

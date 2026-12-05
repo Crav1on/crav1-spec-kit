@@ -2,6 +2,20 @@
 
 Notable changes to **CRAV1 Spec Kit** (`crav1`). Version matches `plugins/crav1/.cursor-plugin/plugin.json`.
 
+## 1.224.0 (2026-12-04)
+
+Build walk fixes from a real run: recording a task keeps the walk's steps and commits only what it wrote, a run stopped before the merge stays stopped, and the ending's Written and Uncommitted lines say what git says, once and per repo. The merge step now waits for a required build that is still running.
+
+- **Recording a task keeps the walk steps.** `/crav1-build-walk` `record` refreshes the `## Run` section in place. Every `- Step:` block after it, and the header, stays; before, the next record dropped every step.
+- **Recording a task commits only what it wrote.** The record commit holds the progress file, this branch's status line in `walk-progress.md`, and this task's verify row. Other uncommitted edits in `walk-progress.md`, `claims.md` or `verify.md`, and anything already staged, stay out of the commit and are not staged.
+- **A stopped run stays stopped.** A late record no longer turns a branch line that says `stopped before merge, PR open` (or a pull request in the record), or `merged`, back into `running, T# done, next T#`. The branch's line goes in the same commit as the progress update, never left uncommitted.
+- **Written and Uncommitted come from git.** The walk ending reads each repo when it runs: the run's commits, pushed or local by comparing HEAD with its upstream, and `git status` for an `Uncommitted:` block. A new `--code-repo` adds the code repo. A `--written` flag counts only for what git cannot see, such as a pull request comment. After a later write, run the ending again; the body never needs a correction line.
+- **The pull request's state is said once.** A walk stopped before the merge says `Merge pull request 87 into develop, after your yes:` and no longer repeats that the pull request is open on the `Built on` line.
+- **One group per repo.** `Written:` and `Uncommitted:` list one short group per repo, the repo named first, for example `- contoso-specs: ... on origin/feature/some-feature (pushed, the team sees it).` Files from two repos are never one list, and a run in one repo still names it first.
+- **The merge step waits for a running build.** When the pull request's required build is still queued or running (the Build policy run on Azure DevOps, required checks on GitHub), `/crav1-build-walk` no longer stops with "run the same command again". A new script, `policy_wait.py`, checks the host every 30 to 60 seconds for up to 20 minutes (`--limit` changes that) and says one result, naming the pipeline first: `contoso-ci (pipeline 6, run 4512) for pull request 87 passed.` Passed goes on to the merge card. Failed stops before the merge, with the run's link. Still running at the limit, or a host it cannot read, ends with the same command again, as before. One call waits at most 9 minutes, so it stays under the tool's time limit; the next call waits on to the same deadline. The assistant never checks the host itself while it waits.
+
+Tests: `scripts/tests/test_branch_run_1224.py`, `scripts/tests/test_policy_wait_1224.py`.
+
 ## 1.223.0 (2026-12-04)
 
 Loose fixes from a live session and a dry run: the after-PR mark check leaves done tasks alone, the build map follows changed waits, the plan review and batch cards read more plainly, and the ready check says each wait once.

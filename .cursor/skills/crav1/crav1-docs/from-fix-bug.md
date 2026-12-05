@@ -53,4 +53,4 @@ With a spec folder, a plan or code miss gets one read-only look at `tasks.md` fi
 
 The **Add as work?** card says what each answer does: **Add it as a small fix: 1 task row in tasks.md**, **Add it as a spec change: one spec line, then its tasks**, or **Not now, add nothing**.
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.223.0/docs/from-fix-bug.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.224.0/docs/from-fix-bug.md

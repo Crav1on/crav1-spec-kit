@@ -114,6 +114,52 @@ def written(entries: list[tuple[str, str]]) -> str:
     return "Written: " + "; ".join(places) + "."
 
 
+FILES_SHOWN = 5
+
+
+def _files(paths: list[str]) -> str:
+    shown = ", ".join(f"`{p}`" for p in paths[:FILES_SHOWN])
+    more = len(paths) - FILES_SHOWN
+    return f"{shown} and {more} more" if more > 0 else shown
+
+
+def written_by_repo(groups: list[dict], extra: list[tuple[str, str]] | None = None) -> str:
+    """`Written:` with one short group per repo, the repo named first (1.224.0).
+
+    Each group is a dict from `run_ending.repo_facts`: `repo`, `branch`,
+    `pushed` and `local` file lists. Places git cannot see (`extra`, such as
+    a comment on a pull request) follow as one `Elsewhere` group.
+    """
+    rows = []
+    for group in groups or []:
+        bits = []
+        if group.get("pushed"):
+            bits.append(f"{_files(group['pushed'])} on " + _fill(KINDS["push"][1], group.get("branch") or "HEAD"))
+        if group.get("local"):
+            bits.append(f"{_files(group['local'])} in " + _fill(KINDS["commit"][1], group.get("branch") or "HEAD"))
+        if bits:
+            rows.append(f"- {group['repo']}: " + "; ".join(bits))
+    places = []
+    for kind, target in extra or []:
+        if kind == "chat":
+            continue
+        place = _fill(KINDS[kind][1], target)
+        if place not in places:
+            places.append(place)
+    if places:
+        rows.append("- Elsewhere: " + "; ".join(places))
+    if not rows:
+        return "Written: nothing; shown here only."
+    return "\n".join(["Written:"] + [row + "." for row in rows])
+
+
+def uncommitted_by_repo(groups: list[dict]) -> str:
+    """`Uncommitted:` with one short group per repo, the repo named first (1.224.0); "" when clean."""
+    rows = [f"- {g['repo']}: {_files(g['uncommitted'])} (not committed, only you)."
+            for g in groups or [] if g.get("uncommitted")]
+    return "\n".join(["Uncommitted:"] + rows) if rows else ""
+
+
 def audience(entries: list[tuple[str, str]]) -> str:
     """`the team` when any entry reaches the host, else `only you`."""
     return "the team" if any(kind in TEAM_KINDS for kind, _ in entries) else ONLY_YOU

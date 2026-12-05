@@ -110,13 +110,21 @@ def clone_pair(base_dir: Path, name: str) -> Path:
     return work
 
 
+VERIFY_START = """# Verify
+
+| T# | Title | Status | Verify |
+| --- | --- | --- | --- |
+| T2 | Build | Not implemented | not run |
+"""
+
+
 class TwoRepoRecord(unittest.TestCase):
     def setUp(self):
         self.base = Path(tempfile.mkdtemp())
         self.specs = clone_pair(self.base, "specs")
         self.code = clone_pair(self.base, "code")
         self.root = brt.write_slice(self.specs)
-        (self.root / "verify.md").write_text("# Verify\n", encoding="utf-8")
+        (self.root / "verify.md").write_text(VERIFY_START, encoding="utf-8")
         (self.root / "work-item.md").write_text("# Work item\n\nAB#2 Orders CI/CD\n", encoding="utf-8")
         brt.git(self.specs, "add", "-A")
         brt.git(self.specs, "commit", "-m", "Start")
@@ -131,7 +139,11 @@ class TwoRepoRecord(unittest.TestCase):
 
     def test_code_repo_passed_as_repo_no_longer_crashes(self):
         sha = brt.git(self.code, "rev-parse", "HEAD").stdout.strip()
-        (self.root / "verify.md").write_text("# Verify\n\n- T2 evidence\n", encoding="utf-8")
+        # 1.224.0: the record commit takes this task's verify row, nothing else.
+        (self.root / "verify.md").write_text(VERIFY_START.replace(
+            "| T2 | Build | Not implemented | not run |",
+            "| T2 | Build | Implemented, verified, tick pending | tests at a1b2c3d on feat/orders-cicd |"),
+            encoding="utf-8")
         out = br.record(self.root, "feat/orders-cicd", "T2", sha, "green", self.code, push=True)
         self.assertTrue(out["ok"], out)
         self.assertEqual(out["code_repo"], str(self.code.resolve()))
@@ -201,9 +213,10 @@ class EndingFromProgress(unittest.TestCase):
             self.assertTrue(out["ok"], out)
             text = out["ending"]
             self.assertTrue(text.startswith("Run next:"))
-            self.assertIn("Merge PR 82 into develop, after your yes:\n`/crav1-build-walk", text)
+            self.assertIn("Merge pull request 82 into develop, after your yes:\n`/crav1-build-walk", text)
             self.assertIn("- Orders CI/CD: infra Bicep for dev, test and prod (T9): commit 1f2e3d4, tests green", text)
-            self.assertTrue(text.rstrip().endswith("Before the merge:\n- PR 82 needs one approver."))
+            # 1.224.0: git's Uncommitted block, per repo, follows the notes.
+            self.assertIn("Before the merge:\n- PR 82 needs one approver.\n\nUncommitted:\n- ", text)
             self.assertNotIn("Next:", text.replace("Run next:", ""))
 
     def test_plain_stop_and_partial_rows_do_not_crash(self):
