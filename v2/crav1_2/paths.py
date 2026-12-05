@@ -15,6 +15,9 @@ gitignored), and adds its rule lines to .crav1/.gitignore and .gitattributes.
 One change to 1.x lines is allowed, through ``guarded_convert`` only: after
 the scenarios card's yes, the old acceptance check lines it listed become
 Given/When/Then scenarios in the same acceptance section.
+
+Every write here first brings a stale engine stamp up to this engine
+(``crav1_2.stamp``, 2.0.0-alpha.10). engine.json is the only path that adds.
 """
 
 from __future__ import annotations
@@ -26,6 +29,7 @@ from crav1_2.errors import PathGuardError
 from crav1_2.lines import line_has_mark, one_x_lines_unchanged, owned_mark_lines
 
 GITATTRIBUTES = b"events.jsonl merge=union\n"
+STAMP = ".crav1-2/engine.json"
 EXACT = {
     ".crav1-2/events.jsonl",
     ".crav1-2/.gitattributes",
@@ -169,6 +173,8 @@ def guarded_write(repo, rel: str, data: bytes) -> None:
             raise PathGuardError(f"Refused: {rel} would write a 1.x mark.")
     elif not original:
         _marks(text, rel)
+    if rel != STAMP:
+        _stamp_first(repo)
     atomic_write(path, data)
 
 
@@ -232,6 +238,7 @@ def guarded_convert(
             out[-1] += newline
         out.extend(added)
     text = "".join(out)
+    _stamp_first(repo)
     atomic_write(path, text.encode("utf-8"))
     return text
 
@@ -273,6 +280,7 @@ def guarded_todo_append(repo, rel: str, tail: bytes, *, header: bytes | None = N
             raise PathGuardError(f"Refused: {rel} takes only the todo rule lines.")
         if line_has_mark(line):
             raise PathGuardError(f"Refused: {rel} would write a 1.x mark.")
+    _stamp_first(repo)
     path.parent.mkdir(parents=True, exist_ok=True)
     if header is not None:
         try:
@@ -311,6 +319,18 @@ def guarded_append(repo, rel: str, tail: bytes) -> None:
     except UnicodeError as exc:
         raise PathGuardError("Refused: an event line must be UTF-8.") from exc
     _rel, path = locate(repo, rel)
+    _stamp_first(repo)
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("ab") as handle:
         handle.write(tail)
+
+
+def _stamp_first(repo) -> None:
+    """Writers refresh: a stale engine stamp is brought up to this engine before the write.
+
+    An older engine never writes the stamp. A stamp that cannot be read
+    stops the write before anything is written. See ``crav1_2.stamp``.
+    """
+    from crav1_2 import stamp
+
+    stamp.on_write(repo)

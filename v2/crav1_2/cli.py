@@ -6,7 +6,7 @@ import json
 import sys
 from pathlib import Path
 
-from crav1_2 import flows, parts
+from crav1_2 import flows, parts, stamp
 from crav1_2.add_to_sot import add_to_sot, parse_invocation
 from crav1_2.ending import _check as check_ending
 from crav1_2.link_to_spec import link_to_spec
@@ -29,6 +29,7 @@ from crav1_2.todos import TODO_STDIN, todo_command
 
 WORDS = (
     "init",
+    "stamp",
     "append",
     "show-state",
     "rebuild-views",
@@ -55,14 +56,24 @@ WORDS = (
 READY_WORDS = ("compare-1x", "user")
 FLOW_WORDS = ("show", "check", "plan")
 TEXT_COMMANDS = ("flow", "parts", "part-finish", "part-reopen")
+# Words that do not look at a project print no engine-stamp line.
+NO_STAMP_LINE = ("check-lines", "spec-template")
+# This run: the project, the `repo` word as typed, the command, and whether the stamp line was used.
+_RUN: dict = {}
 
 
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
+    _RUN.clear()
+    stamp.reset()
     try:
         return _main(argv)
     except EngineError as exc:
         print(exc.message, file=sys.stderr)
+        # A word that refreshed the stamp and then stopped still says so.
+        line, wrote = _stamp_line()
+        if line and wrote:
+            print(line, file=sys.stderr)
         return 2
     except json.JSONDecodeError as exc:
         print(f"Refused: not a JSON object ({exc.msg}).", file=sys.stderr)
@@ -84,6 +95,14 @@ def _main(argv: list[str]) -> int:
     if command == "check-lines":
         return _check_lines(argv[1:], plain=plain)
     args, repo = _take_repo(argv[1:])
+    _RUN.update(
+        repo=repo,
+        command=command,
+        repo_word=argv[-1] if len(argv) >= 3 and argv[-2] == "repo" else None,
+    )
+    if command == "stamp":
+        _emit(stamp.stamp_word(repo, args, _RUN["repo_word"]), plain=plain)
+        return 0
     if command == "init":
         if args:
             raise EngineError("Refused: init takes no other words.")
@@ -203,19 +222,19 @@ def _flow_commands(command: str, args: list[str], repo: Path) -> int:
     if command == "parts":
         if len(args) != 1:
             raise EngineError("Refused: parts takes one slug, as in `parts <slug>`.")
-        sys.stdout.write(parts.parts_view(repo, args[0])["text"])
+        _write_text(parts.parts_view(repo, args[0])["text"])
         return 0
     if command == "part-finish":
         if len(args) != 3:
             raise EngineError("Refused: part-finish takes the flow, the slug, and the part, as in "
                               "`part-finish tighten-and-plan <slug> tighten-constraints`.")
-        sys.stdout.write(parts.part_finish(repo, args[0], args[1], args[2])["text"])
+        _write_text(parts.part_finish(repo, args[0], args[1], args[2])["text"])
         return 0
     if command == "part-reopen":
         if len(args) < 3:
             raise EngineError("Refused: part-reopen takes the flow, the slug, the part, and what the finding "
                               "touched or `because <reason>`.")
-        sys.stdout.write(parts.part_reopen(repo, args[0], args[1], args[2:])["text"])
+        _write_text(parts.part_reopen(repo, args[0], args[1], args[2:])["text"])
         return 0
     if not args or args[0] not in FLOW_WORDS:
         raise EngineError("Refused: flow takes show, check, or plan. Words: " + ", ".join(FLOW_WORDS) + ".")
@@ -225,20 +244,20 @@ def _flow_commands(command: str, args: list[str], repo: Path) -> int:
             raise EngineError("Refused: flow show takes one flow name. Flows: " + ", ".join(flows.flow_names()) + ".")
         flow = flows.load_clean(rest[0], repo)
         text = flows.show_text(flow) + "\n" + _flow_show_ending()
-        sys.stdout.write(text)
+        _write_text(text)
         return 0
     if word == "check":
         if len(rest) != 1:
             raise EngineError("Refused: flow check takes one flow name or one flow file path.")
         flow, problems = flows.load(rest[0], repo)
         text = flows.check_report(rest[0], flow, problems) + "\n" + _flow_check_ending(rest[0], problems)
-        sys.stdout.write(text)
+        _write_text(text)
         return 1 if problems else 0
     if len(rest) < 2:
         raise EngineError("Refused: flow plan takes the flow and the slug, then optional "
                           "`finding <part> <what>` or `changed <input> ...`.")
     finding, changed = _plan_words(rest[2:])
-    sys.stdout.write(parts.plan(repo, rest[0], rest[1], finding, changed)["text"])
+    _write_text(parts.plan(repo, rest[0], rest[1], finding, changed)["text"])
     return 0
 
 
@@ -356,7 +375,49 @@ def _take_repo(args: list[str]) -> tuple[list[str], Path]:
     return args, Path.cwd()
 
 
+def _stamp_line() -> tuple[str | None, bool]:
+    """The one engine-stamp line for this run, and whether this run wrote the stamp.
+
+    Writers refresh (the write funnel did it; say so). A run that wrote
+    nothing warns once with the exact `stamp yes` command.
+    """
+    if _RUN.get("stamped") or _RUN.get("repo") is None or _RUN.get("command") in NO_STAMP_LINE:
+        return None, False
+    _RUN["stamped"] = True
+    repo = _RUN["repo"]
+    note = stamp.take(repo)
+    if note:
+        return stamp.note_line(note), note["kind"] == "refreshed"
+    if _RUN.get("command") == "stamp":
+        return None, False
+    return stamp.reader_line(repo, _RUN.get("repo_word")), False
+
+
+def _with_stamp(payload: dict) -> dict:
+    line, wrote = _stamp_line()
+    if not line:
+        return payload
+    out = dict(payload)
+    out["engine_stamp"] = line
+    if wrote and isinstance(out.get("wrote"), list) and stamp.STAMP not in out["wrote"]:
+        out["wrote"] = [*out["wrote"], stamp.STAMP]
+    ending = out.get("ending")
+    if isinstance(ending, str) and ending.strip():
+        out["ending"] = ending.rstrip("\n") + "\n\n" + line + "\n"
+    if "model_use" in out:
+        out = measured(out)
+    return out
+
+
+def _write_text(text: str) -> None:
+    line, _wrote = _stamp_line()
+    if line:
+        text = text.rstrip("\n") + "\n\n" + line + "\n"
+    sys.stdout.write(text)
+
+
 def _emit(payload: dict, plain: bool = False) -> None:
+    payload = _with_stamp(payload)
     if plain:
         sys.stdout.write(_plain_text(payload))
         return
@@ -413,6 +474,9 @@ def _plain_text(payload: dict) -> str:
     note = payload.get("note_markdown")
     if isinstance(note, str) and note.strip():
         parts.append(note.rstrip())
+    stamp_line = payload.get("engine_stamp")
+    if isinstance(stamp_line, str) and stamp_line and stamp_line not in (ending or ""):
+        parts.append(stamp_line)
     if payload.get("wrote") is True and payload.get("note_id"):
         parts.append(f"Wrote note {payload['note_id']}.")
     elif payload.get("wrote") is False and not parts:
@@ -441,6 +505,8 @@ def _usage() -> None:
         "[changed <input> ...], and parts <slug> are read-only and print text.\n"
         "part-finish <flow> <slug> <part> and part-reopen <flow> <slug> <part> <what> [because <reason>] "
         "append one event.\n"
+        "stamp shows the one-line engine-stamp change in .crav1-2/engine.json; stamp yes writes it. "
+        "A word that writes refreshes a stale stamp itself and says so; a word that writes nothing warns once.\n"
         "plain prints text. verbose on add-to-sot keeps the note and the events. Do not pipe the output.",
         file=sys.stderr,
     )

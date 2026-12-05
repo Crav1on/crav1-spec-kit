@@ -1,10 +1,10 @@
 # CRAV1 kit 2.0 (alpha)
 
-This folder is the kit 2.0 skeleton on `main`, next to 1.x. 2.0.0-alpha.6 is released. 2.0.0-alpha.7, 2.0.0-alpha.8, and 2.0.0-alpha.9 are not. The 1.x doc check skips this folder so a 2.0 file is not treated as a 1.x workflow copy. A repo turns it on with `flags-on kit2`.
+This folder is the kit 2.0 skeleton on `main`, next to 1.x. 2.0.0-alpha.6 is released. 2.0.0-alpha.7 to 2.0.0-alpha.10 are not. The 1.x doc check skips this folder so a 2.0 file is not treated as a 1.x workflow copy. A repo turns it on with `flags-on kit2`.
 
 The engine is Python 3.10 or newer, standard library only. It appends `.crav1-2/events.jsonl`, folds that log into state, and rebuilds `sot/index.md`, `sot/facts.md`, `sot/decisions.md`, and `sot/assumptions.md`. A note page (`sot/<YYYY-MM-DD-slug>/note.md`) is rendered with passage anchors when the log carries the passage text. The engine does not commit.
 
-Phase 1 is complete in this alpha: add-to-sot, show-sot, and link-to-spec. Phase 2, released as 2.0.0-alpha.6, adds readable references, scenarios, and todos. Phase 3 adds a read-only ready check that owns a slice's state. Phase 4, part 1, adds granular parts and the read-only tighten-and-plan flow. 2.0.0-alpha.9 starts "scripts before the LLM": one shared parser for slice files, and a script result for the gap finder. This 2.0.0-alpha.9 build is not released.
+Phase 1 is complete in this alpha: add-to-sot, show-sot, and link-to-spec. Phase 2, released as 2.0.0-alpha.6, adds readable references, scenarios, and todos. Phase 3 adds a read-only ready check that owns a slice's state. Phase 4, part 1, adds granular parts and the read-only tighten-and-plan flow. 2.0.0-alpha.9 starts "scripts before the LLM": one shared parser for slice files, and a script result for the gap finder. 2.0.0-alpha.10 keeps the engine stamp in `.crav1-2/engine.json` current. This 2.0.0-alpha.10 build is not released.
 
 ## One parser for slice files
 
@@ -103,6 +103,16 @@ A step is split into small parts. Each part declares what it reads and writes, i
 
 `/crav1-2-flow-plan <slug>` prints the rerun plan. Engine words: `flow show <name>`, `flow check <name|path>`, `flow plan <name> <slug>` with `finding <part> <what>` or `changed <input> ...`, and `parts <slug>`. They print text and write nothing. `part-finish` and `part-reopen` each append one event, for the later phase 4 parts. The format, the planner rules, and the event kinds are in [docs/flows.md](docs/flows.md).
 
+## Engine stamp
+
+`.crav1-2/engine.json` says which engine version last used the repo. `init` writes it. Versions compare in semantic-versioning order, numbers as numbers, so 2.0.0-alpha.10 is newer than 2.0.0-alpha.9.
+
+- A word that writes into the repo (append, add-to-sot, link-to-spec, scenarios, todo, the session words, `rebuild-views`, `part-finish`, `part-reopen`) brings a stale stamp up to the running engine in the same run. Only the version value changes, and the ending says so in one line: `Engine stamp: 2.0.0-alpha.3 to 2.0.0-alpha.10 (one line in .crav1-2/engine.json).` A word that lists its written files lists the stamp too, so the change shows before commit.
+- A word that writes nothing (the ready check, show-sot, the flow words, a dry run) prints one warning line with the command: `python -m crav1_2 stamp yes`.
+- `stamp` shows the one-line change and writes nothing. `stamp yes` writes it. The option is a word, not a flag.
+- An engine older than the stamp never writes it. The ending says an older engine ran.
+- The stamp keeps its line endings: a CRLF file stays CRLF and an LF file stays LF. A new stamp follows the repo-root `.gitattributes` `eol`, else the event log's endings, else the platform's. The write goes through a temporary file and a rename and keeps the other fields in their order. A stamp the engine cannot read is refused with a plain message and never overwritten; a word that would write stops before it writes anything.
+
 ## Merges
 
 Kit 2.0 merges never use squash. `/crav1-finalize-commit`, the build walk, and `/crav1-merge-pr` use a merge commit.
@@ -146,7 +156,7 @@ python v2/install.py --home /tmp/crav1-2-home uninstall
 
 `dry-run` prints the card and the proposed item and writes nothing. Drop `dry-run` to open the card, then send the card word (`add-pointer`, `skip`, and the rest) with `{}` on stdin. `add-to-sot this-session` records answers without closing questions. `link-to-spec` then offers `close-all`, `pick-some`, or `skip`.
 
-`append` reads one JSON object, or one object per line, from stdin. `rebuild-views` rewrites the generated pages. `lint` checks ids, pointers, a single origin kind, MUST on an assumption item, and every spec's scenarios. `check-lines before after` reports whether a shared spec's 1.x lines changed. `ready-check <slug>` is the read-only phase 3 check. `mail-messages <file>` is the read-only mail split for the extractor. `ci-status` and `pr-threads` are read-only host reads. `spec-template` prints the 2.0 spec template. `scenarios <slug>` and `todo <word>` back the two phase 2 skills. `flow` and `parts` back `/crav1-2-flow-plan`.
+`append` reads one JSON object, or one object per line, from stdin. `rebuild-views` rewrites the generated pages. `stamp` shows the engine-stamp change and `stamp yes` writes it. `lint` checks ids, pointers, a single origin kind, MUST on an assumption item, and every spec's scenarios. `check-lines before after` reports whether a shared spec's 1.x lines changed. `ready-check <slug>` is the read-only phase 3 check. `mail-messages <file>` is the read-only mail split for the extractor. `ci-status` and `pr-threads` are read-only host reads. `spec-template` prints the 2.0 spec template. `scenarios <slug>` and `todo <word>` back the two phase 2 skills. `flow` and `parts` back `/crav1-2-flow-plan`.
 
 User-level files:
 
