@@ -131,4 +131,4 @@ A table in chat, such as `/crav1-plan-from-spec`'s proposed changes, is plain Ma
 
 In `/crav1-build-tasks`, the tick-only answer's `result` is `ticked`, `needs-yes`, `already-ticked` or `not-ready`, never `not-ready` next to `ticked: true`; the slice's own result is `slice_result`. The walk's `Written:` line comes from git (pushed or not, files changed since `Specs start:`), and its ending lists every task the run ticked. After a tick, a merge or a verify, the walk's Run next comes from the ready check: a task that became ready is named, verify is offered only when `verify.md` is behind, and otherwise the walk names `/crav1-tasks-ready-to-build`.
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.224.0/docs/from-plan-to-build.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.225.0/docs/from-plan-to-build.md

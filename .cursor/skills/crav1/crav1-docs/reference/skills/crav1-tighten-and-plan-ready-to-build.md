@@ -11,6 +11,9 @@ writes: Writes `docs/specs/<slug>/walk-progress.md` through `scripts/walk_progre
 leaves alone: Leaves `spec.md`, `plan.md`, and `tasks.md` to the skills that own them, except that one `Blocks:` pass. Does not change `Answer:` or `Change:` lines in the playbook. Does not start `/crav1-build-tasks`, `/crav1-build-features`, or `/crav1-verify-build-against-spec`. Never writes `verify.md`. Does not git-commit.
 limits: A headless run stops. No playbook skips step 1. Architecture review always runs inside the walk even though the new-slice route marks it optional. Needs verify is named and not started. An open plan-review warning is not ready. The progress script does not decide that a playbook was already applied unless this walk recorded that apply.
 flow:
+- merge marks in the `Branches` paragraph of `tasks.md` are left out of the stamp, like those on task lines and Match `Branch:` lines; a stamp taken with a mark already there still reads.
+- A reopen card recommends Redo only when the slice is not ready for a reason other than the reopen itself, or when the walk saw something stale; otherwise it recommends keeping the step.
+- When the plan review reopens, the ready check's Run next names `/crav1-tighten-and-plan-ready-to-build <slug>`, not `/crav1-tighten-plan`, because only the walk records that step.
 - the brief ready-check JSON (`walk_progress.py readiness`, the default) is capped at about 6 KB: `reply` is never cut, an `ending` the reply already holds is not printed twice, long lists and fields are cut, and `more` says which ones and how to see them (`--get <field>`, or `--full` only on an explicit ask).
 - before the plan step, when skill `crav1-design-ui` `scripts/ui_screens.py status` says the slice has a UI (or it is unclear), the walk opens `/crav1-design-ui` on its own, not as an offer, and records `- Extra: design-ui`.
 - When the plan's UI gate finds no signed-off screen, the walk pauses at plan-from-spec and prints that Run next, naming `/crav1-design-ui` and `/crav1-record-approval`.
@@ -163,4 +166,4 @@ runs by itself: Opens each locked skill's file from this skill's folder and foll
 you run next: /crav1-build-walk; /crav1-build-tasks
 first: `/crav1-tighten-and-plan-ready-to-build @docs/specs/<slug>/ <optional playbook file, or leave it out>`
 walkthrough: from-tighten-and-plan.md
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.224.0/docs/reference/skills/crav1-tighten-and-plan-ready-to-build.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.225.0/docs/reference/skills/crav1-tighten-and-plan-ready-to-build.md

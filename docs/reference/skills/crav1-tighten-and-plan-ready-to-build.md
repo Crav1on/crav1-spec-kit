@@ -8,6 +8,8 @@
 
 Walk a draft spec through architecture, tighten, questions, and the plan until the ready check is clear.
 
+1.225.0: merge marks in the `Branches` paragraph of `tasks.md` are left out of the stamp, like those on task lines and Match `Branch:` lines; a stamp taken with a mark already there still reads. A reopen card recommends Redo only when the slice is not ready for a reason other than the reopen itself, or when the walk saw something stale; otherwise it recommends keeping the step. When the plan review reopens, the ready check's Run next names [`/crav1-tighten-and-plan-ready-to-build`](crav1-tighten-and-plan-ready-to-build.md) <slug>`, not [`/crav1-tighten-plan`](crav1-tighten-plan.md), because only the walk records that step.
+
 1.222.0: the brief ready-check JSON (`walk_progress.py readiness`, the default) is capped at about 6 KB: `reply` is never cut, an `ending` the reply already holds is not printed twice, long lists and fields are cut, and `more` says which ones and how to see them (`--get <field>`, or `--full` only on an explicit ask).
 
 1.211.0: before the plan step, when skill `crav1-design-ui` `scripts/ui_screens.py status` says the slice has a UI (or it is unclear), the walk opens [`/crav1-design-ui`](crav1-design-ui.md) on its own, not as an offer, and records `- Extra: design-ui`. At the walk start it says one line for each signed-off screen with a material change since its yes. When the plan's UI gate finds no signed-off screen, the walk pauses at plan-from-spec and prints that Run next, naming [`/crav1-design-ui`](crav1-design-ui.md) and [`/crav1-record-approval`](crav1-record-approval.md).

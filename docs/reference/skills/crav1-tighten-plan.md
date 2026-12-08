@@ -8,6 +8,8 @@
 
 Walk plan.md/tasks.md issues one by one (including [`/crav1-review-plan`](crav1-review-plan.md) P#s).
 
+1.225.0: at every exit of a run that patched `plan.md` or `tasks.md`, a part-way stop included, `walk_progress.py tasks-stamp --root <spec-folder> --yes` refreshes both the Plan version and the Tasks version of the walk's review-and-tighten-plan step, so the run's own fixes never reopen it. Before the own card of a fix that changes tasks, `plan_check.py loop-card` applies each choice to a candidate `tasks.md`, leaves out a choice that would make branches wait for each other, recommends the next best and adds one `Branch loop:` line (`references/task-cards.md`). `plan_check.py order --tasks <candidate>` reads a candidate file.
+
 1.223.0: the batch card's question names the findings: their codes (`apply all 3 recommendations (P1, P3 and P5)?`), or the name and code for one. `batch` prints the options with capitalised labels, **Yes, apply all 3 (Recommended)** first and **Not now**; the reply words stay `yes` and `not now`.
 
 1.219.0: when no plan `P#` remains and the run changed `tasks.md`, it refreshes the walk's tasks fingerprint with `walk_progress.py tasks-stamp --root <spec-folder> --yes` (skill `crav1-tighten-and-plan-ready-to-build`). One function decides what a task stamp ignores: ticks and `(live yes: …)` notes leave it unchanged, and a real task change moves it.
