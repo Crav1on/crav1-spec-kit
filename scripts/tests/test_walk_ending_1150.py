@@ -296,7 +296,8 @@ class SelfReopen(unittest.TestCase):
         self.assertIn("/crav1-tighten-plan", payload["ending"])
         for held in payload["held_lines"]:
             self.assertIn(held, payload["ending"])
-        self.assertTrue(payload["recommend_jump"])
+        # 1.225.0: the reopen alone does not recommend Redo.
+        self.assertFalse(payload["recommend_jump"])
 
     def test_nothing_new_clear_path_is_unchanged(self):
         with tempfile.TemporaryDirectory() as tmp:
