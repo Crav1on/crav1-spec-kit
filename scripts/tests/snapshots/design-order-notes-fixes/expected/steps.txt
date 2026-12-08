@@ -21,7 +21,7 @@ Exit: 0
     "docs/architecture/designs/orders-platform/notes.md",
     "docs/architecture/designs/orders-platform/inputs/README.md"
   ],
-  "status_line": "Design session open: orders-platform. Park: `/crav1-design-architecture orders-platform park`",
+  "status_line": "Design session open: orders-platform\nPark: `/crav1-design-architecture orders-platform park`",
   "session": "open"
 }
 
@@ -116,12 +116,26 @@ Exit: 0
 Waiting: person B to decide who pays for the zone
 Waiting: person A on test backups
 
-Design session open: orders-platform. Park: `/crav1-design-architecture orders-platform park`
+Design session open: orders-platform
+Step: Zone layout.
+
 Run next:
 The end state is still being designed.
 
-Open the orders platform session:
-`/crav1-design-architecture orders-platform`
+Next decision:
+`/crav1-design-architecture orders-platform next`
+
+Show open questions:
+`/crav1-design-architecture orders-platform questions`
+
+Edit the proposal:
+`/crav1-design-architecture orders-platform proposal`
+
+Write stages:
+`/crav1-design-architecture orders-platform stages`
+
+Park:
+`/crav1-design-architecture orders-platform park`
 
 Uncommitted: 2 files; commit with `/crav1-finalize-commit` when ready.
 

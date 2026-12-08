@@ -262,5 +262,61 @@ class TestRename(DesignBase):
         self.assertEqual(self.decs()["Who ships orders"]["State"], "open")
 
 
+class TestFooter(DesignBase):
+    def ending(self, state):
+        return self.ok("ending", "--topic", BASE, inp=state)
+
+    @staticmethod
+    def commands(text):
+        lines = text.split("\n")
+        start = lines.index("Run next:")
+        return [lines[i + 1].strip("`") for i in range(start, len(lines) - 1)
+                if lines[i].endswith(":") and lines[i + 1].startswith("`")]
+
+    def test_only_a_reason(self):
+        out = self.ending({"reason": "Settled where orders live."})
+        self.assertTrue(out.startswith("Checkpoint: Settled where orders live.\n\nDesign session open: orders-platform\n"))
+        self.assertIn("\nStep: Where orders live.\n\nRun next:\n", out)
+        # The reason equals the checkpoint, so it is not repeated under Run next.
+        self.assertEqual(out.count("Settled where orders live."), 1)
+        self.assertIn("\nPark:\n`/crav1-design-architecture orders-platform park`", out)
+        self.assertNotIn(". Park: `", out)
+        self.assertNotIn("Open the orders platform session", out)
+        self.assertEqual(self.commands(out), [c for _, c in dr.screen_facts(self.tmp, BASE)["commands"]])
+
+    def test_reason_kept_when_it_differs_from_the_checkpoint(self):
+        out = self.ending({"checkpoint": "Two decisions settled.", "reason": "Who releases orders is next.", "open": True})
+        self.assertIn("Run next:\nWho releases orders is next.\n", out)
+
+    def test_commands_follow_the_screen_state(self):
+        open_cmds = self.commands(self.ending({"reason": "x"}))
+        self.assertEqual(open_cmds[0], "/crav1-design-architecture orders-platform next")
+        self.assertNotIn("/crav1-design-architecture orders-platform questions", open_cmds)
+        self.ok("question", "--topic", BASE, "--text", "Is prod data allowed in test? (person A decides)")
+        with_q = self.commands(self.ending({"reason": "x"}))
+        self.assertIn("/crav1-design-architecture orders-platform questions", with_q)
+        for words in ("where orders live", "who releases"):
+            self.ok("settle", "--topic", BASE, "--decision", words, inp=dict(SQL, end_state=""))
+        settled = self.commands(self.ending({"reason": "x"}))
+        self.assertIn("/crav1-design-architecture orders-platform go-ahead", settled)
+        self.assertNotIn("/crav1-design-architecture orders-platform next", settled)
+        self.assertEqual(settled[-1], "/crav1-design-architecture orders-platform park")
+        screen = self.ok("screen", "--topic", BASE)
+        for cmd in settled:
+            self.assertIn(f"`{cmd}`", screen)
+
+    def test_status_line_sections(self):
+        text = dr.status_line("orders-platform", "open", "Where orders live")
+        self.assertEqual(text.split("\n"), ["Design session open: orders-platform", "Step: Where orders live.",
+                                            "Park: `/crav1-design-architecture orders-platform park`"])
+        self.assertNotIn("Park:", dr.status_line("orders-platform", "open", "", park=False))
+
+    def test_old_inline_park_literal_is_gone(self):
+        session = (SK / "crav1-design-architecture/references/session.md").read_text(encoding="utf-8")
+        self.assertNotIn("Design session open: <topic>. Park:", session)
+        for state in ({"reason": "x"}, {"open": True, "step": "Who releases orders"}):
+            self.assertNotRegex(self.ending(state), r"Design session open: [^\n]*Park:")
+
+
 if __name__ == "__main__":
     unittest.main()

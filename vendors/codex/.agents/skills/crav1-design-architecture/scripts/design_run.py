@@ -1228,15 +1228,21 @@ def plain_command(topic: str, word: str = "") -> str:
     return f"/crav1-design-architecture {topic}"
 
 
-def status_line(topic: str, status: str = "open", step: str = "") -> str:
-    park = f"`{plain_command(topic, 'park')}`"
+def status_line(topic: str, status: str = "open", step: str = "", park: bool = True) -> str:
+    """1.226.0: an open session is its own short section. `Design session open:
+    <topic>` on one line, the step on its own line, and `Park:` on its own line
+    (left out where Run next already lists Park, as in the ending)."""
     back = f"`{plain_command(topic)}`"
     if status == "parked":
         return f"Design session parked: {topic}. Open: {back}"
     if status == "ended":
         return f"Design session ended: {topic}. Reopen: `{plain_command(topic, 'reopen')}`"
-    extra = f" Step: {step}." if step else ""
-    return f"Design session open: {topic}.{extra} Park: {park}"
+    lines = [f"Design session open: {topic}"]
+    if step:
+        lines.append(f"Step: {step.rstrip('.')}.")
+    if park:
+        lines.append(f"Park: `{plain_command(topic, 'park')}`")
+    return "\n".join(lines)
 
 
 def _topics(root: Path) -> list[str]:
@@ -1450,46 +1456,52 @@ def screen_facts(root: Path, topic: str) -> dict:
     live = _live_decisions(root, topic)
     waiting_on_people = bool(live) and all(x.get("State") in ("to-question", "to-research") for x in live)
     facts["waiting_on_people"] = waiting_on_people
-    commands = []
     if status == "ended":
         facts["needs"] = "The session is ended."
         facts["reason"] = "The session is ended. Reopen it to work on it again."
-        commands = [("Reopen the topic", plain_command(topic, "reopen"))]
     elif waiting_on_people:
         facts["needs"] = "The open decisions are waiting on named people."
         parked = " The session is parked." if status == "parked" else ""
         facts["reason"] = "The open decisions are waiting on named people." + parked
-        commands = [
-            ("Ask the open questions", "/crav1-show-or-ask-open-questions"),
-            ("Edit the proposal", plain_command(topic, "proposal")),
-        ]
-        if status == "open":
-            commands.append(("Park", plain_command(topic, "park")))
     elif facts["next_decision"]:
         facts["needs"] = f"{facts['next_decision']} is still open."
         if status == "parked":
             facts["reason"] = f"The session is parked. The next open decision is {facts['next_decision']}."
         else:
             facts["reason"] = f"The next open decision is {facts['next_decision']}."
-        commands.append(("Next decision", plain_command(topic, "next")))
-        if facts["questions"]:
-            commands.append(("Show open questions", plain_command(topic, "questions")))
-        commands.append(("Edit the proposal", plain_command(topic, "proposal")))
-        commands.append(("Write stages", plain_command(topic, "stages")))
-        if status == "open":
-            commands.append(("Park", plain_command(topic, "park")))
     else:
         facts["needs"] = "Every decision is settled."
         facts["reason"] = "The session is parked." if status == "parked" else "Every decision is settled."
+    facts["commands"] = session_commands(topic, status, bool(facts["next_decision"]), bool(facts["questions"]),
+                                         waiting_on_people)
+    return facts
+
+
+def session_commands(topic: str, status: str = "open", next_open: bool = True, questions: bool = False,
+                     waiting_on_people: bool = False) -> list[tuple[str, str]]:
+    """The session's real next commands, as (label, command). One list for the
+    screen and the ending (1.226.0): the screen shows it, `ending` lists it."""
+    if status == "ended":
+        return [("Reopen the topic", plain_command(topic, "reopen"))]
+    commands: list[tuple[str, str]] = []
+    if waiting_on_people:
+        commands = [("Ask the open questions", "/crav1-show-or-ask-open-questions"),
+                    ("Edit the proposal", plain_command(topic, "proposal"))]
+    elif next_open:
+        commands.append(("Next decision", plain_command(topic, "next")))
+        if questions:
+            commands.append(("Show open questions", plain_command(topic, "questions")))
+        commands.append(("Edit the proposal", plain_command(topic, "proposal")))
+        commands.append(("Write stages", plain_command(topic, "stages")))
+    else:
         commands.append(("Write stages", plain_command(topic, "stages")))
         commands.append(("Edit the proposal", plain_command(topic, "proposal")))
         commands.append(("Review go-ahead", plain_command(topic, "go-ahead")))
-        if facts["questions"]:
+        if questions:
             commands.append(("Show open questions", plain_command(topic, "questions")))
-        if status == "open":
-            commands.append(("Park", plain_command(topic, "park")))
-    facts["commands"] = commands
-    return facts
+    if status == "open":
+        commands.append(("Park", plain_command(topic, "park")))
+    return commands
 
 
 def _blocks(commands: list[tuple[str, str]], reason: str = "") -> str:
@@ -2547,16 +2559,21 @@ def ending(state: dict) -> str:
     waiting = [f"Waiting: {x}" for x in _as_list(state.get("waiting"))]
     lead = state.get("checkpoint") or state.get("reason") or ""
     head: list[str] = []
+    shown_checkpoint = ""
     if lead and phase == "design" and not state.get("parked"):
         head.append(lead if lead.lower().startswith("checkpoint") else f"Checkpoint: {lead}")
+        shown_checkpoint = re.sub(r"(?i)^checkpoint:\s*", "", lead)
     if waiting and phase == "design":
         head += ([""] if head else []) + waiting
     if phase == "design" and state.get("open") and not state.get("parked") and not state.get("routed_requirement"):
         step = state.get("step") or ""
-        head += ([""] if head else []) + [status_line(topic, "open", step)]
+        # 1.226.0: its own section; Park is listed in Run next below.
+        head += ([""] if head else []) + [status_line(topic, "open", step, park=False)]
 
     def block(reason: str, entries: list[tuple[str, str]]) -> list[str]:
-        out = ["Run next:", reason, ""]
+        # 1.226.0: no reason line when it only repeats the checkpoint.
+        same = shown_checkpoint and " ".join(reason.split()).rstrip(".") == " ".join(shown_checkpoint.split()).rstrip(".")
+        out = ["Run next:"] + ([] if same or not reason else [reason]) + [""]
         for label, command in entries:
             out += [label, f"`{command}`", ""]
         return out
@@ -2604,8 +2621,10 @@ def ending(state: dict) -> str:
         elif state.get("parked"):
             body = ["Session parked.", ""] + block(state.get("reason") or "The topic is parked.", [("Open the session:", plain_command(topic))])
         elif state.get("open"):
+            # 1.226.0: the screen's real next commands (session_commands), not "Open the session".
             reason = state.get("reason") or "The end state is still being designed."
-            body = block(reason, [(f"Open the {words} session:", plain_command(topic))])
+            listed = state.get("_screen_commands") or session_commands(topic, "open")
+            body = block(reason, [(f"{label}:", command) for label, command in listed])
         else:
             body = ["Run next: nothing needed now."]
     if phase != "design":
@@ -2615,6 +2634,8 @@ def ending(state: dict) -> str:
             head = []
     unc = _uncommitted(state.get("uncommitted"), topic)
     tail = [unc] if unc else []
+    if head and head[-1] != "" and body:
+        head = head + [""]  # 1.226.0: a blank line between the status and Run next.
     parts = [ln for ln in head + body + tail if ln is not None]
     # Drop the trailing blank the block leaves, then one newline.
     while parts and parts[-1] == "":
@@ -2690,6 +2711,17 @@ def cmd_small_fix(a, root: Path) -> dict:
 
 def cmd_ending(a, root: Path) -> str:
     state = load_input(a.input) | {"topic": a.topic}
+    state.pop("_screen_commands", None)
+    special = ("parked", "routed_requirement", "research_topic", "builds_on")
+    if state.get("phase", "design") == "design" and not any(state.get(k) for k in special):
+        facts = screen_facts(root, slugify(a.topic))
+        if facts.get("where") == "open" and facts.get("commands"):
+            # 1.226.0: a design ending with only a reason on an open topic is the open
+            # session's ending, and lists the screen's own next commands.
+            state["open"] = True
+            state["_screen_commands"] = facts["commands"]
+            if not state.get("step") and facts.get("step"):
+                state["step"] = facts["step"]
     if state.get("uncommitted") is True:
         if current_branch(root) is None:
             raise Refused("uncommitted takes a count of files; there is no git status to count here")
