@@ -193,5 +193,74 @@ class TestStageMarks(DesignBase):
         self.assertEqual(sorted(res["stages_needing_work"]), ["Prod", "Test first"])
 
 
+class TestRename(DesignBase):
+    Q = "Can orders share the billing database? (person A decides)"
+
+    def rename(self, old, new):
+        self.ok("change-goal", "--topic", BASE, "--reason", "names", "--yes", inp={"renames": {old: new}})
+
+    def ask(self, decision="Who releases orders"):
+        self.ok("question", "--topic", BASE, "--text", self.Q, "--decision", decision)
+
+    def qfile(self):
+        return (dr.Topic(self.tmp, BASE).ddir("platform-first") / "questions.md").read_text(encoding="utf-8")
+
+    def decs(self):
+        return {x["title"]: x for x in dr.Topic(self.tmp, BASE).design("platform-first")["decisions"]}
+
+    def test_rename_rewrites_questions_and_answer_works(self):
+        self.ask()
+        self.rename("Who releases orders", "Who ships orders")
+        text = self.qfile()
+        self.assertIn("  - Decision: Who ships orders", text)
+        self.assertNotIn("Decision: Who releases orders", text)
+        self.ok("answer", "--topic", BASE, "--question", "billing database", "--text", "no, its own store")
+        self.assertEqual(self.decs()["Who ships orders"]["State"], "open")
+
+    def test_new_and_old_title_both_find_the_decision(self):
+        self.rename("Who releases orders", "Who ships orders")
+        for words in ("Who ships orders", "Who releases orders", "releases"):
+            d = dr.Topic(self.tmp, BASE).design("platform-first")
+            self.assertEqual(dr.find_decision(d, words)["title"], "Who ships orders")
+        self.ask("Who releases orders")
+        self.assertIn("  - Decision: Who ships orders", self.qfile())
+        self.ok("skip", "--topic", BASE, "--decision", "who releases orders")
+        self.assertEqual(self.decs()["Who ships orders"]["State"], "skipped")
+
+    def test_two_renames_keep_both_former_titles(self):
+        self.ask()
+        self.rename("Who releases orders", "Who ships orders")
+        self.rename("Who ships orders", "Who deploys orders")
+        dec = self.decs()["Who deploys orders"]
+        self.assertEqual(dr.former_titles(dec), ["Who releases orders", "Who ships orders"])
+        d = dr.Topic(self.tmp, BASE).design("platform-first")
+        for words in ("Who releases orders", "Who ships orders", "Who deploys orders"):
+            self.assertEqual(dr.find_decision(d, words)["title"], "Who deploys orders")
+        self.assertIn("  - Decision: Who deploys orders", self.qfile())
+        self.ok("answer", "--topic", BASE, "--question", "billing database", "--text", "no")
+
+    def test_rename_moves_the_diagram_heading(self):
+        self.ok("settle", "--topic", BASE, "--decision", "who releases",
+                inp={"chosen": "A pipeline", "options": [{"name": "A pipeline"}, {"name": "By hand"}],
+                     "why": "repeatable", "diagram": "flowchart LR\n  P[pipeline] --> O[orders]"})
+        self.rename("Who releases orders", "Who ships orders")
+        text = (dr.Topic(self.tmp, BASE).ddir("platform-first") / "diagrams.md").read_text(encoding="utf-8")
+        self.assertIn("## Who ships orders", text)
+        self.assertNotIn("## Who releases orders", text)
+
+    def test_file_renamed_by_the_old_behaviour_still_answers(self):
+        self.ask()
+        t = dr.Topic(self.tmp, BASE)
+        p = t.ddir("platform-first") / "design.md"
+        # The old rename: only design.md changed, one `Renamed from`, questions.md kept the old title.
+        old = p.read_text(encoding="utf-8").replace("- Who releases orders\n",
+                                                     "- Who ships orders\n  - Renamed from: Who releases orders\n")
+        p.write_text(old, encoding="utf-8")
+        self.assertIn("Decision: Who releases orders", self.qfile())
+        self.ok("answer", "--topic", BASE, "--question", "billing database", "--text", "no")
+        self.assertIn("  - Decision: Who ships orders", self.qfile())
+        self.assertEqual(self.decs()["Who ships orders"]["State"], "open")
+
+
 if __name__ == "__main__":
     unittest.main()

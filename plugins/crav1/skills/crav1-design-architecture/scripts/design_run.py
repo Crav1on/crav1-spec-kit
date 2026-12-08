@@ -402,15 +402,77 @@ class Topic:
         raise Refused("several designs in this topic; name one with --design")
 
 
+RENAMED_SEP = "; "
+
+
+def former_titles(dec: dict) -> list[str]:
+    """1.226.0: `Renamed from` is a list; a second rename appends, never overwrites."""
+    return [x.strip() for x in dec.get("Renamed from", "").split(RENAMED_SEP.strip()) if x.strip()]
+
+
+def add_former_title(dec: dict, old: str) -> None:
+    former = former_titles(dec)
+    if old.casefold() not in {x.casefold() for x in former}:
+        former.append(old)
+    dec["Renamed from"] = RENAMED_SEP.join(former)
+
+
 def find_decision(d: dict, title: str) -> dict:
+    """By current title first, then by a former title (1.226.0), so a file renamed
+    before this release, with the old title still in questions.md, still answers."""
     key = title.casefold().strip()
     for dec in d["decisions"]:
         if dec["title"].casefold() == key:
             return dec
+    former = [dec for dec in d["decisions"] if key in {x.casefold() for x in former_titles(dec)}]
+    if len(former) == 1:
+        return former[0]
     hits = [dec for dec in d["decisions"] if key in dec["title"].casefold()]
+    if not hits:
+        hits = [dec for dec in d["decisions"] if any(key in x.casefold() for x in former_titles(dec))]
     if len(hits) == 1:
         return hits[0]
     raise Refused(f"no single decision matches the words: {title}")
+
+
+def retitle_stored(t: "Topic", design: str, d: dict, w) -> None:
+    """1.226.0: after a rename, every stored place that names a decision by title
+    (questions.md `Decision:`, the diagram heading in diagrams.md, the session's
+    decision) gets the current title in the same write. Also repairs a file
+    renamed before this release, where only design.md had the new title."""
+    current = {dec["title"].casefold(): dec["title"] for dec in d["decisions"]}
+    old_to_new = {}
+    for dec in d["decisions"]:
+        for old in former_titles(dec):
+            if old.casefold() not in current:
+                old_to_new[old.casefold()] = dec["title"]
+    if not old_to_new:
+        return
+    qs = t.questions(design)
+    changed = False
+    for q in qs:
+        new = old_to_new.get(q.get("decision", "").casefold())
+        if new:
+            q["decision"], changed = new, True
+    if changed:
+        w.write(t.ddir(design) / "questions.md", render_questions(design, qs))
+    dp = t.ddir(design) / "diagrams.md"
+    if dp.is_file():
+        text = dp.read_text(encoding="utf-8")
+        lines = text.split("\n")
+        for i, line in enumerate(lines):
+            if line.startswith("## ") and line[3:].strip().casefold() in old_to_new:
+                lines[i] = "## " + old_to_new[line[3:].strip().casefold()]
+        if "\n".join(lines) != text:
+            w.write(dp, "\n".join(lines))
+    sp = session_path(t.root, t.name)
+    if sp.is_file():
+        sess = load_session(t.root, t.name)
+        new = old_to_new.get(str(sess.get("decision", "")).casefold())
+        if new:
+            saved = json.loads(sp.read_text(encoding="utf-8"))
+            saved["decision"] = new
+            w.write(sp, json.dumps(saved, indent=2) + "\n")
 
 
 def load_input(path: str | None) -> dict:
@@ -1967,6 +2029,7 @@ def cmd_answer(a, root: Path) -> dict:
     d = t.design(name)
     if hits[0].get("decision"):
         dec = find_decision(d, hits[0]["decision"])
+        hits[0]["decision"] = dec["title"]  # repairs a title left by an older rename (1.226.0)
         if dec["State"] in ("to-question", "to-research"):
             dec["State"] = "open"
     w = Writer(root, t.name)
@@ -2321,7 +2384,7 @@ def cmd_change_goal(a, root: Path) -> dict:
                 dec["State"] = "reopened"
                 dec["Reopened"] = f"goal changed {today()}: {hits[title]}"
             if title in renames:
-                dec["Renamed from"] = title
+                add_former_title(dec, title)
                 dec["title"] = renames[title]
         have = {y["title"] for y in d["decisions"]}
         for x in new["decisions"]:
@@ -2329,6 +2392,7 @@ def cmd_change_goal(a, root: Path) -> dict:
                 d["decisions"].append({"title": x, "State": "open"})
         set_order(d["decisions"], new["decisions"])
         save_design(t, dn, d, w)
+        retitle_stored(t, dn, d, w)
         # 1.226.0: a goal change reopens decisions but changes no end-state text
         # and no chosen option, so it marks no stage (stage_change); the settle
         # that follows marks them when the option or the end state really changes.
