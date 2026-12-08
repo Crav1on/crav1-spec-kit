@@ -1,8 +1,8 @@
 # Changelog
 
-## 2.0.0-alpha.10 (unreleased)
+## 2.0.0-alpha.10 (2026-12-05)
 
-Engine stamp refresh. Not released. No tag.
+Engine stamp refresh.
 
 What changes for you: `.crav1-2/engine.json` now says which engine last used the repo. Before, a project could keep an old stamp (2.0.0-alpha.3 while 2.0.0-alpha.7 ran), and a word that did rewrite it could write an older version over a newer one and change its line endings, so git warned about LF and CRLF. Now a word that writes brings a stale stamp up in the same run and says so in one line of its ending; a word that writes nothing warns once with the exact command. An older engine never touches the stamp.
 
@@ -33,9 +33,9 @@ What changes for you: `.crav1-2/engine.json` now says which engine last used the
 
 - `v2/tests/test_stamp.py`: a project stamped 2.0.0-alpha.3 with the engine at 2.0.0-alpha.10. Append, rebuild-views, add-to-sot keep, a session word, `part-finish`, and `init` again refresh and say so once; eight read-only runs warn once with the exact command and write nothing; `stamp` is dry until `yes`; `--yes` is refused; an older engine never writes and warns; equal versions are silent; the version order; CRLF and LF kept, a new file following `.gitattributes`, and git's own warnings and `git diff --check` checked in real repos; five malformed stamps refused and left untouched by five writers; the same events log folds the same with and without the stamp change, and two branches (one refreshes, one does not) merge the log and the stamp cleanly.
 
-## 2.0.0-alpha.9 (unreleased)
+## 2.0.0-alpha.9 (2026-12-05)
 
-Scripts before the LLM, parts 1 and 2. Not released. No tag.
+Scripts before the LLM, parts 1 and 2.
 
 What changes for you: work a script can count or check is now done by the engine, and the model gets the engine's short result instead of the raw files. The link command's gap finder no longer reads `tasks.md`, the spec, or the notes; it reads one script result. Mail capture hands the extractor one short object per message instead of the raw mail, and the engine dates each passage and drops signatures itself. The scenario lint names each problem with its line, and the ready check shows those problems. Two new words read CI checks and review threads from GitHub or Azure DevOps.
 
@@ -79,9 +79,9 @@ What stays read-only: the ready check, `mail-messages`, `ci-status`, `pr-threads
 - `from-file <json>` reads a recorded result instead of the host, so tests and offline runs need no network. Options stay words: it is `from-file`, not `--from-file`.
 - Both words write nothing and end with one `Run next:` block. They are not wired into the ready check, which still reads local files only.
 
-## 2.0.0-alpha.8 (unreleased)
+## 2.0.0-alpha.8 (2026-12-03)
 
-Phase 4, part 1: granular parts and the tighten-and-plan flow. Not released. No tag.
+Phase 4, part 1: granular parts and the tighten-and-plan flow.
 
 **Granular steps**
 
@@ -122,9 +122,9 @@ Phase 4, part 1: granular parts and the tighten-and-plan flow. Not released. No 
 - The what-have-I-missed gates (part 3).
 - Partial ready, in a later part. Nothing in this part stubs it.
 
-## 2.0.0-alpha.7 (unreleased)
+## 2.0.0-alpha.7 (2026-12-01)
 
-Phase 3: the engine owns slice state with a read-only ready check. Not released. No tag. This version follows the released 2.0.0-alpha.6 and keeps the alpha.7 number on purpose.
+Phase 3: the engine owns slice state with a read-only ready check. This version follows the released 2.0.0-alpha.6 and keeps the alpha.7 number on purpose.
 
 - `python -m crav1_2 ready-check <slug>` reads a 1.x slice (`spec.md`, `plan.md`, `tasks.md`, `verify.md`, `claims.md`, `build-progress/`, `walk-progress.md`) and `.crav1-2/events.jsonl`. It says which tasks are ready, which wait and on what, and which open questions block. It writes nothing.
 - The rules are the 1.x ready check's, reimplemented in the engine and applied in the 1.x order: done and needs verify, no plan, question, risk, and approval holds, dependency order and cycles, claims, merge waits, same-branch pushed and verified work, branch loops, merge deadlocks, open pull request holds, walk starts, release gates, held dependents, the counts, and the result. No 1.x script is imported.
@@ -137,9 +137,9 @@ Phase 3: the engine owns slice state with a read-only ready check. Not released.
 - A file that is not UTF-8 stops the check, as in 1.x. A build-progress file that is not UTF-8 is skipped and listed as a problem; 1.x stops on it.
 - Seventeen synthetic contoso slices and a seeded random sweep check that 2.0 and 1.x give the same result.
 
-## 2.0.0-alpha.6 (unreleased)
+## 2.0.0-alpha.6 (2026-12-01)
 
-Phase 2, first build. Not released. No tag.
+Phase 2, first build.
 
 **Readable references**
 
@@ -172,9 +172,9 @@ Phase 2, first build. Not released. No tag.
 - A todo line with a field of the wrong type is skipped, so one bad line in the team file does not break a run. A close stamped before its add (clock skew) still counts. A todo path or a converted spec that goes through a symlink is refused.
 - The conversion keeps CRLF and every other line byte for byte. It removes a check's indented continuation lines with it, skips fenced text, and never reuses an id that a 2.0 line already holds. A todo auto-closes on approval only for a full 1.x `Approved:` line from the item's person.
 
-## 2.0.0-alpha.5 (unreleased)
+## 2.0.0-alpha.5 (2026-11-28)
 
-Session fixes on the alpha.4 engine. Not released. No tag.
+Session fixes on the alpha.4 engine.
 
 - `references/capture.md` has a passage field table: kind, who, when, quote, label, answers, path, lines, and the know and note fields.
 - A mail passage takes the date of the message that contains the quote. The import date and the thread's first date are not copied onto every passage. A quote in two messages, with two dates, is refused. The reply names the candidate dates.
@@ -187,9 +187,9 @@ Session fixes on the alpha.4 engine. Not released. No tag.
 - An `about-` header keeps an acronym the notes already use, and it keeps the case in the word. `about-api` is `# About API` when the notes say API.
 - Kit 2.0 merges never use squash. `/crav1-finalize-commit`, the build walk, and `/crav1-merge-pr` use a merge commit. The skills and the walkthroughs say so.
 
-## 2.0.0-alpha.4 (unreleased)
+## 2.0.0-alpha.4 (2026-11-27)
 
-`/crav1-2-add-to-sot` mail capture. Not released. No tag.
+`/crav1-2-add-to-sot` mail capture.
 
 - A passage time may be `HH:MM` or a date and time (`2026-11-24 15:57`), with an optional zone. `HH:MM` stays valid. The note shows the full value. A mail passage carries the day.
 - The Added line uses the date the note is written and the person running the command (`git config user.name`, or the name the skill passes). The source date stays on Date. `added_by` is never a speaker label.

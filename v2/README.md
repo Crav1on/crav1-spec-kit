@@ -1,10 +1,10 @@
 # CRAV1 kit 2.0 (alpha)
 
-This folder is the kit 2.0 skeleton on `main`, next to 1.x. 2.0.0-alpha.6 is released. 2.0.0-alpha.7 to 2.0.0-alpha.10 are not. The 1.x doc check skips this folder so a 2.0 file is not treated as a 1.x workflow copy. A repo turns it on with `flags-on kit2`.
+This folder is the kit 2.0 skeleton on `main`, next to 1.x. 2.0.0-alpha.10 is the latest release. 2.0.0-alpha.4 through 2.0.0-alpha.10 are released. 2.0.0-alpha.1 through 2.0.0-alpha.3 stay unreleased. The 1.x doc check skips this folder so a 2.0 file is not treated as a 1.x workflow copy. A repo turns it on with `flags-on kit2`.
 
 The engine is Python 3.10 or newer, standard library only. It appends `.crav1-2/events.jsonl`, folds that log into state, and rebuilds `sot/index.md`, `sot/facts.md`, `sot/decisions.md`, and `sot/assumptions.md`. A note page (`sot/<YYYY-MM-DD-slug>/note.md`) is rendered with passage anchors when the log carries the passage text. The engine does not commit.
 
-Phase 1 is complete in this alpha: add-to-sot, show-sot, and link-to-spec. Phase 2, released as 2.0.0-alpha.6, adds readable references, scenarios, and todos. Phase 3 adds a read-only ready check that owns a slice's state. Phase 4, part 1, adds granular parts and the read-only tighten-and-plan flow. 2.0.0-alpha.9 starts "scripts before the LLM": one shared parser for slice files, and a script result for the gap finder. 2.0.0-alpha.10 keeps the engine stamp in `.crav1-2/engine.json` current. This 2.0.0-alpha.10 build is not released.
+Phase 1 is complete in this alpha: add-to-sot, show-sot, and link-to-spec. Phase 2, released as 2.0.0-alpha.6, adds readable references, scenarios, and todos. Phase 3 adds a read-only ready check that owns a slice's state. Phase 4, part 1, adds granular parts and the read-only tighten-and-plan flow. 2.0.0-alpha.9 starts "scripts before the LLM": one shared parser for slice files, and a script result for the gap finder. 2.0.0-alpha.10 keeps the engine stamp in `.crav1-2/engine.json` current. 2.0.0-alpha.10 is the latest release.
 
 ## One parser for slice files
 
