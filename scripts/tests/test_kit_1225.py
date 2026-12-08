@@ -314,5 +314,41 @@ class B1LoopCheckBeforeTheCard(unittest.TestCase):
         self.assertNotIn("loop-card", read("crav1-tighten-plan/SKILL.md"))
 
 
+# ---------- C. readiness Run next names the full walk ----------
+
+class C1RunNextNamesTheWalk(unittest.TestCase):
+    def test_reopened_review_names_the_walk_with_the_slug(self):
+        entry = wp.not_ready_run("not-ready", "orders-notes",
+                                 [{"bucket": "reopened", "step": "review-and-tighten-plan"}],
+                                 ["T1"], None, {}, None, None, {}, None, False)
+        text = "\n".join(entry)
+        self.assertIn("`/crav1-tighten-and-plan-ready-to-build orders-notes`", text)
+        self.assertNotIn("/crav1-tighten-plan", text)
+        because = wp.not_ready_because("not-ready", [], [{"bucket": "reopened", "step": "review-and-tighten-plan"}],
+                                       ["T1"], slug="orders-notes")
+        self.assertIn("/crav1-tighten-and-plan-ready-to-build", because)
+        self.assertNotIn("/crav1-tighten-plan ", because + " ")
+
+    def test_readiness_ending_for_a_reopened_review(self):
+        root = spec_folder()
+        record_review(root)
+        (root / "plan.md").write_text(PLAN.replace("Add the note field.", "Add the note field and its index."),
+                                      encoding="utf-8")
+        out = js(WALK_PROGRESS, "readiness", "--full", "--root", str(root))
+        self.assertEqual(out["result"], "not-ready")
+        self.assertIn("`/crav1-tighten-and-plan-ready-to-build orders-notes`", out["ending"])
+        self.assertNotIn("/crav1-tighten-plan", out["ending"])
+        self.assertNotIn("/crav1-tighten-plan", out["because"] or "")
+        card = out["reopen_cards"][0]
+        self.assertTrue(card["options"][0]["label"].startswith("Skip redoing"))
+
+    def test_the_reference_names_the_walk(self):
+        text = read("crav1-tighten-and-plan-ready-to-build/references/readiness.md")
+        self.assertIn("`Finish the reopened plan review in the walk:` above `/crav1-tighten-and-plan-ready-to-build <slug>`",
+                      text)
+        self.assertNotIn("reopened /crav1-tighten-plan step", text)
+        self.assertNotIn("wait until /crav1-tighten-plan finishes", text)
+
+
 if __name__ == "__main__":
     unittest.main()

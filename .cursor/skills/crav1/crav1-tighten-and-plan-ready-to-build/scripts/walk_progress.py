@@ -6591,15 +6591,15 @@ def _not_ready_without_reopen(rows: list[dict], hits: list[dict]) -> bool:
 
 
 # The first real next step when a locked walk step was reopened (1.163.0).
-# review-and-tighten-plan starts with tighten-plan, the command the user
-# runs to finish that review.
+# 1.225.0: review-and-tighten-plan names the full walk, never standalone
+# /crav1-tighten-plan: only the walk records that step and clears the gate.
 REOPEN_NEXT = {
     "playbook": ("/crav1-tighten-and-plan-ready-to-build", "The playbook step was reopened"),
     "review-architecture": ("/crav1-review-architecture", "The architecture review was reopened"),
     "tighten-spec": ("/crav1-tighten-spec", "The spec was reopened for tightening"),
     "resolve-open-questions": ("/crav1-resolve-open-questions", "Open questions were reopened"),
     "plan-from-spec": ("/crav1-plan-from-spec", "The plan needs to be rewritten from the spec"),
-    "review-and-tighten-plan": ("/crav1-tighten-plan", "The plan was reopened for review"),
+    "review-and-tighten-plan": ("/crav1-tighten-and-plan-ready-to-build", "The plan was reopened for review"),
     "tasks-ready-to-build": ("/crav1-tasks-ready-to-build", "The ready check was reopened"),
 }
 
@@ -6823,7 +6823,9 @@ def not_ready_run(
         command = _command_with_slug(command, slug)
         hit = next((h for h in hits if h.get("bucket") == "reopened" and h.get("step") == step), None)
         why = _reopened_why(hit, can_start)
-        return [why + "\n" + _run_entry(command, why, _reopened_label(can_start, command))]
+        label = ("Finish the reopened plan review in the walk:" if step == "review-and-tighten-plan"
+                 else _reopened_label(can_start, command))
+        return [why + "\n" + _run_entry(command, why, label)]
     if offer and offer.get("entries"):
         return [str(offer["entries"][0])]
     if waiting_next:
