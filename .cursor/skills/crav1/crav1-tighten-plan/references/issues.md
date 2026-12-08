@@ -61,7 +61,7 @@ Do **not** patch. Stay on this `P#`. Name the letter you would pick and why (2â€
 
 ## Batch size
 
-1.195.0. A batch card holds at most 8 findings; with more, the `batch` command prints the first 8 and names the rest for the next card, paced as `crav1-tighten-spec/references/pacing.md` does. A finding whose fix adds, removes or reorders tasks (a new `T#`, a dropped task, a moved dependency) sets `changes_tasks` in the items file and never goes in a yes-to-all card; it gets its own card, one at a time.
+1.195.0. A batch card holds at most 8 findings; with more, the `batch` command prints the first 8 and names the rest for the next card, paced as `crav1-tighten-spec/references/pacing.md` does. A finding whose fix adds, removes or reorders tasks (a new `T#`, a dropped task, a moved dependency) sets `changes_tasks` in the items file and never goes in a yes-to-all card; it gets its own card, one at a time, built as [task-cards.md](task-cards.md) says (1.225.0).
 
 ## Prod verify (1.196.0)
 

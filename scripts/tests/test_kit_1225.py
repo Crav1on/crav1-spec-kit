@@ -217,5 +217,102 @@ class A3NoCircularRedo(unittest.TestCase):
         self.assertNotIn('bool(jump) and result == "not-ready",\n                        _stale_seen', src)
 
 
+# ---------- B. loop check before a task-changing fix's card ----------
+
+PLAN_CHECK = SK / "crav1-plan-from-spec/scripts/plan_check.py"
+pc = load(PLAN_CHECK, "plan_check_1225")
+
+LOOP_TASKS = """# Tasks
+
+- [ ] T1: Store the record (map: feature/some-feature) (after: )
+- [ ] T2: Send the note (map: feature/other-feature) (after: T1)
+- [ ] T3: Mail the note (map: feature/some-feature) (after: )
+"""
+
+MAKES_LOOP = {"id": "a", "label": "Make T3 wait for the note", "text": "T3 waits for T2.",
+              "task_lines": ["- [ ] T3: Mail the note (map: feature/some-feature) (after: T2)"]}
+NO_LOOP = {"id": "b", "label": "Move T3 to its own branch", "text": "T3 goes on feature/third-feature after T2.",
+           "task_lines": ["- [ ] T3: Mail the note (map: feature/third-feature) (after: T2)"]}
+ADD_TASK = {"id": "c", "label": "Add a mail check task", "text": "A new T4 checks the mail.",
+            "task_lines": ["- [ ] T4: Check the mail (map: feature/third-feature) (after: T3)"]}
+
+
+class B1LoopCheckBeforeTheCard(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp()) / "docs/specs/orders-notes"
+        self.root.mkdir(parents=True)
+        (self.root / "spec.md").write_text("# Orders notes\n\n## Open questions\n\nNone.\n", encoding="utf-8")
+        (self.root / "tasks.md").write_text(LOOP_TASKS, encoding="utf-8")
+
+    def row(self, *choices, changes=True) -> dict:
+        row = {"id": "P4", "issue": "T3 mails before the note is sent", "tag": "plan", "status": "open",
+               "choices": [dict(choice) for choice in choices]}
+        if changes:
+            row["changes_tasks"] = True
+        return row
+
+    def test_a_loop_making_choice_is_dropped_and_the_next_best_shown(self):
+        out = pc.loop_card(self.root, self.row(MAKES_LOOP, NO_LOOP, ADD_TASK))
+        self.assertTrue(out["checked"])
+        labels = [option["label"] for option in out["options"]]
+        self.assertEqual(labels, ["Move T3 to its own branch (Recommended)", "Add a mail check task"])
+        self.assertEqual(out["dropped"], ["Make T3 wait for the note"])
+        self.assertTrue(out["branch_loop"].startswith("Branch loop: "))
+        self.assertEqual(out["branch_loop"].count("\n"), 0)
+        self.assertIn("feature/other-feature", out["branch_loop"])
+
+    def test_one_left_gets_a_keep_option(self):
+        out = pc.loop_card(self.root, self.row(MAKES_LOOP, NO_LOOP))
+        labels = [option["label"] for option in out["options"]]
+        self.assertEqual(labels, ["Move T3 to its own branch (Recommended)", "Keep the tasks as they are"])
+
+    def test_a_batch_with_no_loop_leaves_the_card_unchanged(self):
+        out = pc.loop_card(self.root, self.row(NO_LOOP, ADD_TASK))
+        self.assertTrue(out["checked"])
+        self.assertIsNone(out["branch_loop"])
+        self.assertEqual(out["dropped"], [])
+        self.assertEqual([option["label"] for option in out["options"]],
+                         ["Move T3 to its own branch (Recommended)", "Add a mail check task"])
+
+    def test_a_fix_that_does_not_change_tasks_is_not_checked(self):
+        calls = []
+        real = pc._loop_rows
+        pc._loop_rows = lambda *args: calls.append(args) or []
+        try:
+            out = pc.loop_card(self.root, self.row(MAKES_LOOP, NO_LOOP, changes=False))
+        finally:
+            pc._loop_rows = real
+        self.assertFalse(out["checked"])
+        self.assertEqual(calls, [])
+        self.assertIsNone(out["branch_loop"])
+
+    def test_cli_and_order_on_a_candidate(self):
+        items = Path(tempfile.mkdtemp()) / "items.json"
+        items.write_text(json.dumps([self.row(MAKES_LOOP, NO_LOOP)]), encoding="utf-8")
+        out = js(PLAN_CHECK, "loop-card", "--root", str(self.root), "--items", str(items), "--id", "P4")
+        self.assertEqual(out["dropped"], ["Make T3 wait for the note"])
+        candidate = Path(tempfile.mkdtemp()) / "tasks.md"
+        candidate.write_text(pc.candidate_tasks(LOOP_TASKS, MAKES_LOOP["task_lines"], None), encoding="utf-8")
+        proc = subprocess.run([sys.executable, "-X", "utf8", str(PLAN_CHECK), "order", "--root", str(self.root),
+                               "--tasks", str(candidate)], capture_output=True, text=True, check=False)
+        self.assertIn("Branch loop:", proc.stdout)
+        self.assertEqual((self.root / "tasks.md").read_text(encoding="utf-8"), LOOP_TASKS)
+        on_disk = subprocess.run([sys.executable, "-X", "utf8", str(PLAN_CHECK), "order", "--root", str(self.root)],
+                                 capture_output=True, text=True, check=False)
+        self.assertNotIn("Branch loop:", on_disk.stdout)
+
+    def test_candidate_edits(self):
+        text = pc.candidate_tasks(LOOP_TASKS, ADD_TASK["task_lines"], ["T1"])
+        self.assertNotIn("T1:", text)
+        self.assertTrue(text.rstrip().endswith("(after: T3)"))
+
+    def test_rule_is_in_the_branch_reference(self):
+        cards = read("crav1-tighten-plan/references/task-cards.md")
+        self.assertIn("plan_check.py loop-card --root <spec-folder> --items <file> --id <P#>", cards)
+        self.assertIn("[task-cards.md](task-cards.md)", read("crav1-tighten-plan/references/issues.md"))
+        self.assertNotIn("loop-card", read("crav1-tighten-plan/references/issues.md"))
+        self.assertNotIn("loop-card", read("crav1-tighten-plan/SKILL.md"))
+
+
 if __name__ == "__main__":
     unittest.main()
