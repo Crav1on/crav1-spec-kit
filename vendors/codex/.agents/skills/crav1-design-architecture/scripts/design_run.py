@@ -306,6 +306,32 @@ def render_stages(design: str, stages: list[dict]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _same_text(a: str, b: str) -> bool:
+    return " ".join((a or "").split()) == " ".join((b or "").split())
+
+
+def stage_change(end_before: str, end_after: str, option_before: str, option_after: str) -> bool:
+    """1.226.0: compare, then mark. Stages need another look only when the end-state
+    text or the chosen option actually differs from the saved one. A reopen alone
+    (change-goal, revisit, a changed source on resume) marks nothing; the settle that
+    follows compares and marks when the option or the end state really changed."""
+    if not _same_text(end_before, end_after):
+        return True
+    return bool(option_before) and option_before.strip().casefold() != (option_after or "").strip().casefold()
+
+
+def merge_stages(on_disk: list[dict], given: list[dict]) -> list[dict]:
+    """1.226.0: a stage move merges by stage name. A name already on disk keeps its
+    state (a `needs another look` mark stays); only a new name starts `open`. A state
+    given in the input still wins, so a mark can be cleared on purpose."""
+    saved = {s["name"].strip().casefold(): s.get("state", "open") for s in on_disk if s.get("name")}
+    out = []
+    for s in given:
+        state = s.get("state") or saved.get(str(s["name"]).strip().casefold()) or "open"
+        out.append(dict(s, state=state))
+    return out
+
+
 # ---------------------------------------------------------------- topic access
 class Topic:
     def __init__(self, root: Path, name: str):
@@ -1055,11 +1081,9 @@ def _resume_json(a, root: Path) -> dict:
             dec["Reopened"] = f"{', '.join(changed)} changed since the last save"
             reopened.append({"decision": dec["title"], "changed": changed})
     if reopened and not a.headless:
+        # 1.226.0: a changed source reopens the decision only; no end-state text
+        # or chosen option changed, so no stage is marked (stage_change).
         save_design(t, name, d, w)
-        for st in t.stages(name):
-            st["state"] = "needs another look"
-        if t.stages(name):
-            w.write(t.ddir(name) / "stages.md", render_stages(name, [dict(s, state="needs another look") for s in t.stages(name)]))
     ordered = goal_order(t.goal(), d)
     big = [x for x in ordered if not x.get("Detail")]
     detail = [x for x in ordered if x.get("Detail")]
@@ -1069,8 +1093,6 @@ def _resume_json(a, root: Path) -> dict:
         next((x["title"] for x in detail if x["State"] in ("open", "leaning")), None)
     stages = t.stages(name)
     stage_work = [s["name"] for s in stages if s.get("state") != "open" and s.get("state")]
-    if reopened:
-        stage_work = [s["name"] for s in stages]
     res = {"topic": t.name, "design": name, "reopened": reopened, "next_decision": nxt,
            "stages_needing_work": stage_work, "written": w.written}
     _with_sync(res, a, root, t.name)
@@ -1858,6 +1880,8 @@ def cmd_settle(a, root: Path) -> dict:
     if reverses and not a.revisit_yes:
         raise Refused(f"this choice reverses {reverses}; it is a revisit and needs a separate yes (--revisit-yes)")
     data["chosen"] = match_option(str(data.get("chosen") or ""), data.get("options") or [])
+    option_before = _saved_option(t, dec)
+    end_before = d["end_state"]
     w = Writer(root, t.name)
     deciders = data.get("deciders") or _git_user(root)
     slug = slugify(data.get("adr_slug") or data.get("adr_title") or dec["title"])
@@ -1874,8 +1898,8 @@ def cmd_settle(a, root: Path) -> dict:
         dec["Sources"] = ", ".join(f"{s}@{fhash(root / s)}" for s in data["sources"])
     if data.get("end_state"):
         d["end_state"] = data["end_state"]
-        if t.stages(name):
-            w.write(t.ddir(name) / "stages.md", render_stages(name, [dict(s, state="needs another look") for s in t.stages(name)]))
+    if t.stages(name) and stage_change(end_before, d["end_state"], option_before, data["chosen"]):
+        w.write(t.ddir(name) / "stages.md", render_stages(name, [dict(s, state="needs another look") for s in t.stages(name)]))
     for o in data["options"]:
         if o.get("yours"):
             idea = f"{o['name']}. (yours, on: {dec['title']})"
@@ -1972,7 +1996,7 @@ def cmd_stage(a, root: Path) -> dict:
         if not st.get("name") or not st.get("reason"):
             raise Refused("every stage needs a name and a reason")
     w = Writer(root, t.name)
-    w.write(t.ddir(name) / "stages.md", render_stages(name, [dict(s, state=s.get("state", "open")) for s in stages]))
+    w.write(t.ddir(name) / "stages.md", render_stages(name, merge_stages(t.stages(name), stages)))
     return _with_sync({"design": name, "stages": [s["name"] for s in stages], "written": w.written}, a, root, t.name)
 
 
@@ -2305,8 +2329,9 @@ def cmd_change_goal(a, root: Path) -> dict:
                 d["decisions"].append({"title": x, "State": "open"})
         set_order(d["decisions"], new["decisions"])
         save_design(t, dn, d, w)
-        if hits and t.stages(dn):
-            w.write(t.ddir(dn) / "stages.md", render_stages(dn, [dict(s, state="needs another look") for s in t.stages(dn)]))
+        # 1.226.0: a goal change reopens decisions but changes no end-state text
+        # and no chosen option, so it marks no stage (stage_change); the settle
+        # that follows marks them when the option or the end state really changes.
     if notes:
         _write_note(root, t.name, f"notes with the goal change: {a.reason.strip()}", notes, "other", w)
     refresh_compare(t, w)
@@ -2314,13 +2339,18 @@ def cmd_change_goal(a, root: Path) -> dict:
 
 
 # ---------------------------------------------------------------- linked topics (1.188.0)
-def _chosen_option(t: Topic, dec: dict) -> str:
+def _saved_option(t: Topic, dec: dict) -> str:
+    """The chosen option in the decision's saved draft ADR, or "" when none is saved."""
     p = t.dir / dec.get("Draft ADR", "")
     if dec.get("Draft ADR") and p.is_file():
         m = re.search(r'^Chosen option: "([^"]*)"', p.read_text(encoding="utf-8"), flags=re.M)
         if m:
             return m.group(1)
-    return "settled"
+    return ""
+
+
+def _chosen_option(t: Topic, dec: dict) -> str:
+    return _saved_option(t, dec) or "settled"
 
 
 def base_fixed(root: Path, base: str) -> list[str]:
@@ -2380,8 +2410,7 @@ def cmd_revisit(a, root: Path) -> dict:
         break
     if not hit:
         raise Refused(f"no single decision in the base topic {base} matches the words: {a.decision}")
-    if bt.stages(hit["design"]):
-        w.write(bt.ddir(hit["design"]) / "stages.md", render_stages(hit["design"], [dict(s, state="needs another look") for s in bt.stages(hit["design"])]))
+    # 1.226.0: a revisit only reopens; the stages are compared and marked at the next settle.
     return {"topic": t.name, "base": base, "revisit": hit, "base_branch": f"design/{base}",
             "ending": revisit_text(t.name, base, hit["decision"]), "written": w.written}
 

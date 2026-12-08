@@ -144,8 +144,7 @@ Exit: 0
     "docs/architecture/designs/orders-platform/inputs/README.md",
     "docs/architecture/designs/orders-platform/inputs/goal-change-1.json",
     "docs/architecture/designs/orders-platform/goal.md",
-    "docs/architecture/designs/orders-platform/designs/platform-first/design.md",
-    "docs/architecture/designs/orders-platform/designs/platform-first/stages.md"
+    "docs/architecture/designs/orders-platform/designs/platform-first/design.md"
   ]
 }
 
@@ -217,8 +216,6 @@ Exit: 0
   "design": "platform-first",
   "reopened": [],
   "next_decision": "Where orders live",
-  "stages_needing_work": [
-    "Orders in test"
-  ],
+  "stages_needing_work": [],
   "written": []
 }

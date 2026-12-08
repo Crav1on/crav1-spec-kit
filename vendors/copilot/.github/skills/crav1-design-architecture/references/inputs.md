@@ -17,7 +17,7 @@ Run this from the repo root, the folder that holds `docs/`. `<interpreter> scrip
 - `settle --topic --decision "<words>" --input settle.json [--revisit-yes]`: `chosen`, `options` (each `name`, `good`, `bad`, `not_chosen`, `yours`), `why`, `drivers`, `context`, `adr_title`, `deciders`, `end_state`, `diagram` (Mermaid), `sources` (paths a resume should watch), `reverses`, `scores`.
 - `question --topic --text "<question> (who)" [--decision] [--kind research --research <topic>] [--stage]`; `answer --topic --question "<words>" --text "<answer>"`; `skip --topic --decision "<words>"`.
 - `fan-out --topic --name <name> --mode copy|blank [--title]`.
-- `stage --topic --input stages.json`: `stages`, each `name`, `reason`, optional `waits_on`.
+- `stage --topic --input stages.json`: `stages`, each `name`, `reason`, optional `waits_on`. A name already saved keeps its state, so a `needs another look` mark stays; a new name starts `open` (1.226.0).
 - `compare --topic [--input]`: `scores` as `{design: {criterion: yes|partly|no}}`.
 - `compare-topics --topics <a> <b> --asked --input`: `criteria`, `scores`.
 - `go-ahead --topic [--design] [--slice <slug>] [--accept-findings] [--base-merged]`.
