@@ -4989,8 +4989,119 @@ def merged_result_line(number: int, sha: str | None, date: str | None) -> str:
     return f"merged ({', '.join(bits)})"
 
 
+_TASK_BRANCH_MARK = re.compile(r"\s*\((?:branch|map):\s*([^)]*)\)", re.I)
+_TASK_PR_MARK = re.compile(r"\(PR\s+#?(\d+)[^)]*\)(?:\s+merged\b)?", re.I)
+
+
+def _task_merge_mark(line: str, number: int) -> str:
+    """The task line with `(PR n, merged)`, the last `(PR n…)` note winning (1.225.0).
+
+    A note for the same pull request becomes `(PR n, merged)`; no second note
+    is added. Otherwise the new note goes after the last PR note, else
+    before the `(branch:)` or `(map:)` mark.
+    """
+    mark = f"(PR {number}, merged)"
+    notes = list(_TASK_PR_MARK.finditer(line))
+    same = [note for note in notes if int(note.group(1)) == number]
+    if same:
+        note = same[-1]
+        return line[:note.start()] + mark + line[note.end():]
+    if notes:
+        at = notes[-1].end()
+        return line[:at] + " " + mark + line[at:]
+    branch_mark = _TASK_BRANCH_MARK.search(line)
+    if branch_mark:
+        return line[:branch_mark.start()] + " " + mark + line[branch_mark.start():]
+    return line.rstrip() + " " + mark
+
+
+def write_merge_marks(root: Path, number: int, branch: str | None) -> dict:
+    """The merge-record step's marks (1.225.0): `(PR n, merged)` where readers look.
+
+    On the spec's Match `Branch:` line for that branch (pr_common
+    match_branch_update with merged=True), and on each task line in tasks.md
+    whose `(branch:)` or `(map:)` names that branch. Never in the Branches
+    paragraph of tasks.md. No line, no write: a Match line or a task line is
+    never added. A second run writes nothing. The stamp ignores both marks
+    (normalize_text), so writing them reopens no step. Nothing is committed.
+    """
+    root = Path(root)
+    want = map_mod().branch_token(str(branch or "").removeprefix("refs/heads/"))
+    out: dict = {"written": [], "match": "none", "tasks": [], "tasks_already": []}
+    if not want or not number:
+        return out
+    spec = root / "spec.md"
+    if spec.is_file():
+        pc = pr_common_mod()
+        text = spec.read_text(encoding="utf-8")
+        lines = text.splitlines()
+        start = next((i for i, line in enumerate(lines) if line.strip().lower() == "## match"), None)
+        has_line = False
+        if start is not None:
+            for line in lines[start + 1:]:
+                if line.startswith("## "):
+                    break
+                found = pc.MATCH_BRANCH.match(line)
+                if found and pc._entry_key(found.group("body"))[1] == want:
+                    has_line = True
+                    break
+        if has_line:
+            new, status = pc.match_branch_update(text, want, None, int(number), merged=True)
+            if status == "pr-set" and new != text:
+                spec.write_bytes(new.encode("utf-8"))
+                out["match"] = "marked"
+                out["written"].append("spec.md")
+            else:
+                out["match"] = "already"
+    tasks = root / "tasks.md"
+    if tasks.is_file():
+        text = tasks.read_text(encoding="utf-8")
+        lines = text.split("\n")
+        changed = False
+        for i, line in enumerate(lines):
+            task = _TASK_LINE.match(line)
+            mark = _TASK_BRANCH_MARK.search(line)
+            if not task or not mark or map_mod().branch_token(mark.group(1)) != want:
+                continue
+            tid = re.search(r"T\d+", task.group(3)).group(0)
+            new = _task_merge_mark(line, int(number))
+            if new == line:
+                out["tasks_already"].append(tid)
+                continue
+            lines[i] = new
+            out["tasks"].append(tid)
+            changed = True
+        if changed:
+            tasks.write_bytes("\n".join(lines).encode("utf-8"))
+            out["written"].append("tasks.md")
+    return out
+
+
+def merge_marks_line(slug: str, number: int, branch: str, marks: dict) -> str:
+    """At most two short lines for the merge-record ending (1.225.0)."""
+    where = []
+    if marks.get("match") == "marked":
+        where.append(f"`docs/specs/{slug}/spec.md` (Match line)")
+    if marks.get("tasks"):
+        where.append(f"`docs/specs/{slug}/tasks.md` ({_join(marks['tasks'])})")
+    missing = []
+    if marks.get("match") == "none":
+        missing.append("no Match line")
+    if not marks.get("tasks") and not marks.get("tasks_already"):
+        missing.append("no task line")
+    lines = []
+    if where:
+        lines.append(f"Marked pull request {number} merged in " + " and ".join(where)
+                     + "; uncommitted, for the walk's commit step.")
+    elif not missing:
+        lines.append(f"Pull request {number} is already marked merged in {slug}.")
+    if missing:
+        lines.append(f"No merge mark for {branch} in {slug}: {' and '.join(missing)} names it.")
+    return "\n".join(lines)
+
+
 def record_pr_merged(root: Path, number: int, sha: str | None = None, date: str | None = None,
-                     branch: str | None = None) -> Path | None:
+                     branch: str | None = None, marks: dict | None = None) -> Path | None:
     """Add a merge-pr result for PR <n> to its build-progress file (1.177.2).
 
     The same shape as a /crav1-merge-pr or build-walk merge result, so the
@@ -4998,8 +5109,20 @@ def record_pr_merged(root: Path, number: int, sha: str | None = None, date: str 
     file's tasks count as done. A branch run in walk-progress.md for that
     branch becomes `merged`. None when no build-progress file names the PR
     or the file already has a merge-pr result.
+    1.225.0: when the caller passes a `marks` dict (the merge-record step),
+    the same call writes `(PR n, merged)` on the Match line and that
+    branch's task lines (write_merge_marks), also when the result was
+    already recorded, and fills the dict. The ready check passes none.
     """
     from datetime import datetime as _dt
+    if marks is not None:
+        name = branch
+        if not name:
+            found = _progress_file_for(root, number, branch)
+            head = found.read_text(encoding="utf-8").split("\n- Step:", 1)[0] if found else ""
+            match = re.search(r"^Branch:\s*(\S+)", head, re.M)
+            name = match.group(1) if match else (found.stem.replace("--", "/") if found else None)
+        marks.update(write_merge_marks(Path(root), number, name))
     path = _progress_file_for(root, number, branch)
     if path is None:
         return None
