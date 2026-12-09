@@ -438,5 +438,139 @@ class TestSortAndTextCards(unittest.TestCase):
         self.assertIn("`Where:", (SK / "crav1-add-to-spec/branches/dump/references/write-new-bits.md").read_text())
 
 
+LINKED_NOTES = SK / "crav1-plan-from-spec/scripts/linked_notes.py"
+NOTE = """# Retry fix
+
+## Background
+
+Payments failed twice last month.
+
+## How it is built
+
+A worker reads the retry queue and backs off between tries.
+
+## Cost
+
+Two days of work and one small queue in each environment.
+
+## Rollout
+
+Test first, then prod behind a flag.
+
+## Rejected alternatives
+
+A cron job that polls the table.
+"""
+SPEC_E = """# Orders retry
+
+## Constraints
+
+- Retry limit: a failed payment is retried at most three times.
+  - Answered: 2026-11-20, person A, mail: "three tries, see the note" Source: docs/notes/2026-11/2026-11-20-retry-fix.md
+
+## Open questions
+
+- Who watches the dead letters? (person B knows)
+  - Asked: person B, 2026-11-18
+"""
+
+
+class TestLinkedNotes(unittest.TestCase):
+    def setUp(self):
+        self.repo = Path(tempfile.mkdtemp())
+        self.root = self.repo / "docs/specs/orders-retry"
+        self.root.mkdir(parents=True)
+        (self.repo / "docs/notes/2026-11").mkdir(parents=True)
+        self.ln = load(LINKED_NOTES, "linked_notes_1226")
+
+    def tearDown(self):
+        shutil.rmtree(self.repo, ignore_errors=True)
+
+    def write(self, spec, note=NOTE):
+        (self.root / "spec.md").write_text(spec, encoding="utf-8")
+        if note is not None:
+            (self.repo / "docs/notes/2026-11/2026-11-20-retry-fix.md").write_text(note, encoding="utf-8")
+
+    def test_answered_question_with_a_linked_note(self):
+        self.write(SPEC_E)
+        res = self.ln.find(self.root)
+        self.assertEqual(len(res["notes"]), 1)
+        row = res["notes"][0]
+        self.assertEqual(row["note"], "docs/notes/2026-11/2026-11-20-retry-fix.md")
+        self.assertEqual(row["section"], "Constraints")
+        self.assertTrue(row["exists"])
+        self.assertEqual(list(row["sections"]), ["How", "Cost", "Rollout"])
+        self.assertNotIn("cron", json.dumps(row))  # only the sections the plan needs
+        self.assertNotIn("failed twice", json.dumps(row))
+        lines = row["task_lines"]
+        self.assertEqual(lines[0], "  - From note: docs/notes/2026-11/2026-11-20-retry-fix.md (How, Cost, Rollout)")
+        self.assertIn("  - How: A worker reads the retry queue and backs off between tries.", lines)
+        self.assertIn("  - Cost: Two days of work and one small queue in each environment.", lines)
+        self.assertIn("  - Rollout: Test first, then prod behind a flag.", lines)
+
+    def test_task_carries_details_and_the_constraint_stays_one_line(self):
+        self.write(SPEC_E)
+        row = self.ln.find(self.root)["notes"][0]
+        tasks = "# Tasks\n\n- [ ] T4: Add the retry worker (verify: unit retry count)\n" + "\n".join(row["task_lines"]) + "\n"
+        (self.root / "tasks.md").write_text(tasks, encoding="utf-8")
+        self.assertEqual(self.ln.check(self.root), ["Linked notes: 0 problems."])
+        # Build detail copied under the spec line is flagged; the spec keeps one line.
+        self.write(SPEC_E.replace("Source: docs/notes/2026-11/2026-11-20-retry-fix.md\n",
+                                  "Source: docs/notes/2026-11/2026-11-20-retry-fix.md\n  - A worker backs off between tries.\n"))
+        got = self.ln.check(self.root)
+        self.assertEqual(len(got), 2)
+        self.assertIn("keep it one line", got[0])
+
+    def test_unnamed_note_is_flagged_by_check(self):
+        self.write(SPEC_E)
+        (self.root / "tasks.md").write_text("# Tasks\n\n- [ ] T4: Add the retry worker\n", encoding="utf-8")
+        got = self.ln.check(self.root)
+        self.assertIn("is not named by any task", got[0])
+
+    def test_no_linked_note_reads_nothing(self):
+        spec = SPEC_E.replace(' Source: docs/notes/2026-11/2026-11-20-retry-fix.md', ' Source: mail 2026-11-20')
+        self.write(spec, note=None)
+        res = self.ln.find(self.root)
+        self.assertEqual(res, {"notes": [], "lines": []})
+
+    def test_missing_note_is_one_plain_line(self):
+        self.write(SPEC_E, note=None)
+        res = self.ln.find(self.root)
+        self.assertEqual(res["lines"], ["Linked note docs/notes/2026-11/2026-11-20-retry-fix.md is missing; "
+                                        "the task keeps the spec line only."])
+        self.assertFalse(res["notes"][0]["exists"])
+        self.assertEqual(res["notes"][0]["task_lines"], [])
+        self.assertEqual(self.ln.check(self.root), ["Linked notes: 0 problems."])
+
+    def test_cli_find_prints_json(self):
+        self.write(SPEC_E)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = self.ln.main(["find", "--root", str(self.root)])
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out.getvalue())["notes"][0]["section"], "Constraints")
+
+    def test_load_path(self):
+        # No SKILL.md text: a branch-reference pointer in write.md, and the lint names the reference.
+        for skill in ("crav1-plan-from-spec", "crav1-tighten-plan"):
+            self.assertNotIn("linked-notes", (SK / skill / "SKILL.md").read_text(encoding="utf-8"))
+        write = (SK / "crav1-plan-from-spec/references/write.md").read_text(encoding="utf-8")
+        self.assertIn("Only when an `Answered:` line in `spec.md` names a note", write)
+        self.assertNotIn("From note:", write)  # the rule text lives in the reference
+        ref = (SK / "crav1-plan-from-spec/references/linked-notes.md").read_text(encoding="utf-8")
+        self.assertIn("linked_notes.py find", ref)
+
+    def test_plan_lint_reports_an_unnamed_linked_note(self):
+        self.write(SPEC_E)
+        (self.root / "tasks.md").write_text("# Tasks\n\n- [ ] T4: Add the retry worker\n", encoding="utf-8")
+        (self.root / "plan.md").write_text("# Plan\n\n## Risks\n\n- none\n", encoding="utf-8")
+        pc = load(PLAN_CHECK, "plan_check_1226e")
+        got = [x for x in pc.lint_lines(self.root) if x.startswith("Linked note")]
+        self.assertEqual(len(got), 1)
+        self.assertTrue(got[0].endswith("See skill `crav1-plan-from-spec` `references/linked-notes.md`."))
+        tp = load(SK / "crav1-tighten-plan/scripts/plan_check.py", "plan_check_tp_1226")
+        self.assertIsNotNone(tp)
+
+
 if __name__ == "__main__":
     unittest.main()
