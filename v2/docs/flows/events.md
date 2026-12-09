@@ -1,6 +1,6 @@
 # Part events and part states
 
-The walk record tracks parts, not only steps. Three event kinds are added to `.crav1-2/events.jsonl`. The log stays append-only and stays schema 1. An old log still loads. An older engine refuses a log that holds the new kinds with `unknown event type`.
+The walk record tracks parts, not only steps. Three event kinds are added to `.crav1-2/events.jsonl`. The log stays append-only and stays schema 1. An old log still loads. Since 2.0.0-alpha.11 an older engine skips an event type or a field it does not know, with one warning per run, and reads the rest (see [the events log](#the-events-log) below).
 
 | Kind | Data |
 | --- | --- |

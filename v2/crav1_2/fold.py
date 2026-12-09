@@ -67,7 +67,7 @@ def _dedup(events: list[dict]) -> tuple[list[dict], list[str], list[dict]]:
                 continue
             seen.add(key)
             unique.append(event)
-        unique_groups[eid] = sorted(unique, key=lambda event: (event["run"], canonical(event)))
+        unique_groups[eid] = sorted(unique, key=lambda event: (event.get("run", ""), canonical(event)))
     used = {eid for eid, group in unique_groups.items()}
     assigned = []
     disambiguated = []
@@ -79,20 +79,23 @@ def _dedup(events: list[dict]) -> tuple[list[dict], list[str], list[dict]]:
                 assigned.append(body)
                 continue
             digest = hashlib.sha256(canonical(event).encode("utf-8")).hexdigest()[:6]
-            candidate = f"{eid}-{event['run']}"
+            run = event.get("run")
+            candidate = f"{eid}-{run}" if run else f"{eid}-{digest}"
             if candidate in used:
-                candidate = f"{eid}-{event['run']}-{digest}"
+                candidate = f"{eid}-{run}-{digest}"
             if candidate in used:
                 candidate = f"{eid}-{digest}"
             used.add(candidate)
             body["id"] = candidate
-            disambiguated.append({"from": eid, "to": candidate, "run": event["run"]})
+            disambiguated.append({"from": eid, "to": candidate, "run": run})
             assigned.append(body)
     disambiguated.sort(key=lambda item: item["to"])
     return assigned, sorted(set(dropped)), disambiguated
 
 
 def _touch_run(state: dict, event: dict) -> None:
+    if not event.get("run"):
+        return
     state["runs"].setdefault(
         event["run"],
         {"run": event["run"], "status": "open", "step": "", "left": [], "at": event["at"]},

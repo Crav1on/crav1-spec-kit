@@ -6,7 +6,7 @@ import json
 import sys
 from pathlib import Path
 
-from crav1_2 import flows, parts, stamp
+from crav1_2 import flows, parts, schema, stamp
 from crav1_2.add_to_sot import add_to_sot, parse_invocation
 from crav1_2.ending import _check as check_ending
 from crav1_2.link_to_spec import link_to_spec
@@ -66,6 +66,7 @@ def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     _RUN.clear()
     stamp.reset()
+    schema.reset_skipped()
     try:
         return _main(argv)
     except EngineError as exc:
@@ -78,6 +79,11 @@ def main(argv: list[str] | None = None) -> int:
     except json.JSONDecodeError as exc:
         print(f"Refused: not a JSON object ({exc.msg}).", file=sys.stderr)
         return 2
+    finally:
+        # Unknown event types and fields in the log: one warning per run.
+        warning = schema.skipped_warning()
+        if warning:
+            print(warning, file=sys.stderr)
 
 
 def _main(argv: list[str]) -> int:
@@ -364,7 +370,7 @@ def _stdin_events() -> list[dict]:
         return [validate_event(raw)]
     if isinstance(raw, list):
         raise EngineError("Refused: append one JSON object per line, not a JSON array.")
-    return load_jsonl(text if text.endswith("\n") else text + "\n")
+    return load_jsonl(text if text.endswith("\n") else text + "\n", strict=True)
 
 
 def _take_repo(args: list[str]) -> tuple[list[str], Path]:
