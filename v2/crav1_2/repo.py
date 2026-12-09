@@ -8,6 +8,7 @@ from crav1_2 import stamp
 from crav1_2.errors import EngineError, SchemaError
 from crav1_2.events import dump_event, load_jsonl
 from crav1_2.fold import fold_events
+from crav1_2.order import tip
 from crav1_2.paths import GITATTRIBUTES, guarded_append, guarded_write, locate
 from crav1_2.refs import names_for
 from crav1_2.schema import utc_at, validate_event
@@ -61,11 +62,16 @@ def append_events(repo: Path, raw_events: list[dict]) -> dict:
     for event in normalized:
         # Every appended line says its time in UTC with Z; views show local time.
         event["at"] = utc_at(event["at"])
-    seen = {event["id"] for event in read_events(repo)}
+    existing = read_events(repo)
+    seen = {event["id"] for event in existing}
+    # Each new line names the last event this writer saw; a batch chains on itself.
+    last = tip(existing)
     for event in normalized:
         if event["id"] in seen:
             raise SchemaError(f"Refused: duplicate id {event['id']}.")
         seen.add(event["id"])
+        event["after"] = last
+        last = event["id"]
     blob = "".join(dump_event(event) + "\n" for event in normalized).encode("utf-8")
     # The write funnel refreshes a stale engine stamp; it never downgrades one.
     guarded_append(repo, EVENTS, blob)

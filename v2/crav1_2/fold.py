@@ -3,7 +3,8 @@
 Exact duplicate ids are dropped. Two different bodies that share an id keep
 one id and give the others a run suffix. The suffix is chosen by sorting, so
 the same set folds to the same state in any merge order. Application order is
-(time, id), not file order.
+the true order of ``crav1_2.order``: the ``after`` chain, then (UTC time, id)
+between events that did not see each other. Never file order.
 """
 
 from __future__ import annotations
@@ -13,7 +14,7 @@ import hashlib
 
 from crav1_2.events import canonical
 from crav1_2.ids import legacy_ids
-from crav1_2.schema import parse_at
+from crav1_2.order import true_order
 from crav1_2.version import SCHEMA
 
 
@@ -40,7 +41,8 @@ def empty_state() -> dict:
 def fold_events(events: list[dict]) -> dict:
     copied = [copy.deepcopy(event) for event in events]
     unique, dropped, disambiguated = _dedup(copied)
-    unique.sort(key=lambda event: (parse_at(event["at"]), event["id"]))
+    # The after chain decides the order; (UTC time, id) only between events that did not see each other.
+    unique = true_order(unique)
     state = empty_state()
     state["dropped_duplicate_ids"] = dropped
     state["disambiguated"] = disambiguated
