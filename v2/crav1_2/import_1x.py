@@ -95,6 +95,8 @@ def _merge_commit(repo: Path, number: int) -> tuple[str, str] | None:
         commit, _, rest = line.partition(" ")
         when, _, subject = rest.partition(" ")
         if pattern.search(subject):
+            # Git prints a UTC time with a trailing Z; Python 3.10 reads only +00:00.
+            when = when[:-1] + "+00:00" if when.endswith("Z") else when
             try:
                 return commit, _utc(datetime.fromisoformat(when))
             except ValueError:

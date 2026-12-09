@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import unittest
@@ -94,8 +95,9 @@ class Import1x(unittest.TestCase):
         self.git("commit", "-q", "--allow-empty", "-m", "Merge pull request #87 from contoso/feat/feed-intake")
         self.git("add", "-A")
 
-    def git(self, *args) -> str:
-        out = subprocess.run(["git", *args], cwd=self.root, capture_output=True, text=True, check=True)
+    def git(self, *args, env: dict | None = None) -> str:
+        full = {**os.environ, **env} if env else None
+        out = subprocess.run(["git", *args], cwd=self.root, capture_output=True, text=True, check=True, env=full)
         return out.stdout
 
     @staticmethod
@@ -174,6 +176,23 @@ class Import1x(unittest.TestCase):
         self.assertIn("Nothing to import", json.loads(again.stdout)["text"])
         self.assertEqual(len(self.events()), count)
         self.assertEqual(self.git("rev-list", "--count", f"{head}..HEAD").strip(), "1")
+
+    def test_merge_commit_time_in_utc_with_z_is_read(self):
+        # Git prints a UTC committer time with a trailing Z, whatever the local time zone.
+        # Python 3.10 cannot parse that Z, so the merge used to be missed there.
+        utc = "2026-11-27T09:00:00Z"
+        self.git("commit", "-q", "--amend", "--allow-empty", "--no-edit",
+                 env={"GIT_COMMITTER_DATE": utc, "GIT_AUTHOR_DATE": utc})
+        shown = self.git("log", "-1", "--format=%cI").strip()
+        if shown != utc:
+            self.skipTest(f"this git prints a UTC time as {shown}, not with Z")
+        out = run(self.root, "import-1x", "yes")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        merged = [event for event in self.events() if event["type"] == "pr.merged"]
+        self.assertEqual(len(merged), 1)
+        self.assertEqual(merged[0]["data"]["seen"], "git")
+        self.assertEqual(merged[0]["data"]["on"], utc)
+        self.assertEqual(merged[0]["data"]["commit"], self.git("rev-parse", "HEAD~1").strip())
 
 
 if __name__ == "__main__":

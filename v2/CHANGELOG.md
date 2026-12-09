@@ -15,6 +15,7 @@ What changes for you: the files you read about build state are now built from `.
 - Commit or not: `init` writes `sot/.gitignore` (`claims.md`, `ready.md`, `build-map.md`) and adds the personal log to `.crav1-2/.gitignore` next to the snapshot cache. The other views are committed. A view a merge left with conflict markers is rebuilt from the merged log and the reply says so.
 - Hand edits: every engine command first compares the generated files with the log they were built from. A tick, an untick, or a new label on a line whose id still matches is appended `by: hand` with one notice line and `python -m crav1_2 undo <event id>`. Deleted, new, moved or merged lines and text that maps to nothing go on one card; the file waits until `hand-edits record` or `hand-edits undo`. Undo is a reverse event, never a rewrite. New event type `todo.reopened`, the reverse of `todo.closed`, added without a `v` bump.
 - Import: `import-1x` previews; `import-1x yes` reads `build-progress/<branch>.md`, `walk-progress.md`, `claims.md`, `.crav1/todos.md` and `.crav1/todos.local.md` (and a 1.x `tasks.md`, so events can name tasks by id), appends matching events through the engine, removes the files, writes the views, and commits those paths in one commit. Personal todos go to `.crav1-2/events.local.jsonl`, which folds with the main log and is never committed. Items already in the log are reused, so a second run is a no-op.
+- Fix: `import-1x` now records a merged pull request when git shows the merge commit's time in UTC with `Z` (it failed on Python 3.10).
 
 **What stays**
 
