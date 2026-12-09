@@ -103,7 +103,10 @@ DROP_FILES = ("reference/skills.yaml", "reference/marks.yaml")
 # moves to 281k.
 # 1.226.0: the text-card fallback line in question-cards.md and the 1.226.0
 # changelog section; the gate moves to 282k.
-TOKEN_BUDGET = 282_000
+# 1.227.0: main at 1.226.0 measured 282,023 after the 2.0 alpha merges. The
+# shared session-screen page, its pointers and the 1.227.0 changelog section
+# add to that; the gate moves to 285k.
+TOKEN_BUDGET = 285_000
 TOKEN_RATIO = 0.60
 
 TOKEN = re.compile(r"\w+|[^\w\s]", re.UNICODE)
