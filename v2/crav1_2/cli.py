@@ -34,6 +34,7 @@ from crav1_2.schema import validate_event
 from crav1_2.show_sot import show_sot
 from crav1_2.todos import attach as attach_todos
 from crav1_2.todos import TODO_STDIN, todo_command
+from crav1_2.view_run import view_word
 
 WORDS = (
     "init",
@@ -61,6 +62,7 @@ WORDS = (
     "parts",
     "part-finish",
     "part-reopen",
+    "view",
 )
 READY_WORDS = ("compare-1x", "user")
 FLOW_WORDS = ("show", "check", "plan")
@@ -147,6 +149,11 @@ def _main(argv: list[str]) -> int:
         if args:
             raise EngineError("Refused: rebuild-views takes no other words.")
         _emit(rebuild_views(repo), plain=plain)
+        return 0
+    if command == "view":
+        if args:
+            raise EngineError("Refused: view takes no other words.")
+        _emit(view_word(repo), plain=plain)
         return 0
     if command == "lint":
         if args:
@@ -575,6 +582,8 @@ def _usage() -> None:
         "Writers: engine, walk, chain, fuku, hand.\n"
         "append with no type reads one JSON object, or one object per line, from stdin.\n"
         "log prints the events log in true order, repeated lines skipped. It writes nothing.\n"
+        "view writes the generated views (docs/specs/<slug>/tasks.md, verify.md, status.md and sot/ lists) "
+        "from the log; a view whose body is unchanged is not written.\n"
         "add-to-sot and link-to-spec read one JSON object from stdin. show-sot writes nothing.\n"
         "mail-messages <file> is read-only: one object per message (who, when, own paragraphs) for the extractor.\n"
         "scenarios and todo read an optional JSON object from stdin. spec-template prints the 2.0 spec template.\n"

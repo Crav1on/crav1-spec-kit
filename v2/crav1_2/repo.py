@@ -62,6 +62,23 @@ def read_events(repo: Path) -> list[dict]:
     return load_jsonl(path.read_text(encoding="utf-8"))
 
 
+LOCAL = ".crav1-2/events.local.jsonl"
+
+
+def read_local_events(repo: Path) -> list[dict]:
+    """Personal events (2.0.0-alpha.12): same line format, gitignored, folded with the main log."""
+    path = repo / LOCAL
+    if not path.is_file():
+        return []
+    locate(repo, LOCAL)
+    return load_jsonl(path.read_text(encoding="utf-8"))
+
+
+def read_all_events(repo: Path) -> list[dict]:
+    """The main log and the personal log together, as the fold reads them."""
+    return read_events(repo) + read_local_events(repo)
+
+
 def append_events(repo: Path, raw_events: list[dict]) -> dict:
     """The one write path into the events log. Every engine writer comes through here.
 

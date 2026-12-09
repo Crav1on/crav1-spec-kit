@@ -43,10 +43,5 @@ Examples:
 
 -
 
-## Open questions
-
--
-
-## Approval needed
-
--
+<!-- Open questions, approvals, branches, pull requests and claims are not written here: they live in the events log and show in the generated status.md. This file holds intent only. -->
+Status: [status.md](status.md) (generated: branches, pull requests, open questions, approvals, claims)

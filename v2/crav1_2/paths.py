@@ -37,13 +37,23 @@ EXACT = {
     # The rebuildable read cache and the rule that keeps it out of git (2.0.0-alpha.11).
     ".crav1-2/snapshot.json",
     ".crav1-2/.gitignore",
+    # Personal events: same line format, gitignored, never committed (2.0.0-alpha.12).
+    ".crav1-2/events.local.jsonl",
     "sot/index.md",
     "sot/facts.md",
     "sot/decisions.md",
     "sot/assumptions.md",
+    # Repo-wide generated views and the rule that keeps the fast-churn ones out of git (2.0.0-alpha.12).
+    "sot/build-map.md",
+    "sot/claims.md",
+    "sot/todos.md",
+    "sot/ready.md",
+    "sot/.gitignore",
 }
 NOTE_SLUG = re.compile(r"^\d{4}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*$")
 SPEC_FILE = re.compile(r"^docs/specs/([a-z0-9]+(?:-[a-z0-9]+)*)/(spec|plan|tasks)\.md$")
+# Generated per-spec views that are not 1.x files (2.0.0-alpha.12). tasks.md is both: see guarded_view_write.
+VIEW_FILE = re.compile(r"^docs/specs/([a-z0-9]+(?:-[a-z0-9]+)*)/(verify|status)\.md$")
 SESSION_FILE = re.compile(r"^\.crav1-2/sessions/(s-\d{4,})\.json$")
 
 
@@ -90,6 +100,8 @@ def classify(rel: str) -> str:
         raise PathGuardError(f"Refused: {rel} is outside the paths kit 2.0 writes.")
     if SPEC_FILE.fullmatch(rel):
         return "spec"
+    if VIEW_FILE.fullmatch(rel):
+        return "view"
     raise PathGuardError(f"Refused: {rel} is outside the paths kit 2.0 writes.")
 
 
@@ -178,6 +190,40 @@ def guarded_write(repo, rel: str, data: bytes) -> None:
         _marks(text, rel)
     if rel != STAMP:
         _stamp_first(repo)
+    atomic_write(path, data)
+
+
+def guarded_view_write(repo, rel: str, data: bytes, *, replace_1x: bool = False) -> None:
+    """Write one generated view (2.0.0-alpha.12).
+
+    The text must start with the generated header. A view never overwrites an
+    authored file: an existing file without the header is refused, except
+    when the one-time import turns a 1.x tasks.md into its view
+    (``replace_1x``) after the import's yes.
+    """
+    from crav1_2.generated import HEADER, SOT_IGNORE, SOT_IGNORE_TEXT, SPEC_VIEWS, SOT_VIEWS
+
+    rel, path = locate(repo, rel)
+    _no_symlink(repo, rel)
+    if rel == SOT_IGNORE:
+        if data != SOT_IGNORE_TEXT:
+            raise PathGuardError("Refused: sot/.gitignore must list the fast-churn views.")
+    else:
+        spec = re.fullmatch(r"docs/specs/[a-z0-9]+(?:-[a-z0-9]+)*/([a-z]+\.md)", rel)
+        if not (rel in SOT_VIEWS or (spec and spec.group(1) in SPEC_VIEWS)):
+            raise PathGuardError(f"Refused: {rel} is not a generated view.")
+        try:
+            text = data.decode("utf-8")
+        except UnicodeError as exc:
+            raise PathGuardError(f"Refused: {rel} is not UTF-8 text.") from exc
+        if not text.startswith(HEADER + "\n") or "\x00" in text:
+            raise PathGuardError(f"Refused: {rel} must start with the generated header.")
+        _marks(text, rel)
+        if path.is_file() and not replace_1x:
+            first = path.read_bytes().split(b"\n", 1)[0].rstrip(b"\r")
+            if first != HEADER.encode("utf-8"):
+                raise PathGuardError(f"Refused: {rel} is an authored file, not a generated view.")
+    _stamp_first(repo)
     atomic_write(path, data)
 
 
