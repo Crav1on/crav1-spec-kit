@@ -1,0 +1,147 @@
+"""The `view` word: write every generated view from the folded log (2.0.0-alpha.12).
+
+A view file is written only when its body changes, so running `view` twice
+changes nothing. An authored file at a view's path (a 1.x tasks.md) is never
+overwritten; the reply names it and the one-time import that turns it into
+a view. A committed view that a git merge left with conflict markers is
+rebuilt from the merged log, never resolved by hand.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from crav1_2 import generated as gen
+from crav1_2.order import tip
+from crav1_2.paths import guarded_view_write
+
+
+def views_on(repo: Path) -> bool:
+    """Views are on once `view` (or the import) has run and written sot/ready.md."""
+    return (repo / "sot" / "ready.md").is_file() and (repo / ".crav1-2" / "engine.json").is_file()
+
+
+def refresh(repo: Path, hold: set[str] | None = None, force: set[str] | None = None) -> dict:
+    """After every engine command: rebuild the views that no longer match the log. Nothing when views are off."""
+    if not views_on(repo):
+        return {"wrote": []}
+    return write_views(repo, view_state(repo), upto=log_tip(repo), hold=hold, force=force)
+
+
+def bodies(state: dict, now: str | None = None) -> dict[str, str]:
+    """Path -> body (no header) of every generated view for this state."""
+    from crav1_2.spec_views import spec_bodies
+
+    from crav1_2.sot_views import sot_bodies
+
+    out = spec_bodies(state)
+    out.update(sot_bodies(state, now))
+    return out
+
+
+def log_tip(repo: Path) -> str | None:
+    from crav1_2.repo import read_all_events
+
+    return tip(read_all_events(repo))
+
+
+def write_views(repo: Path, state: dict, *, upto: str | None, hold: set[str] | None = None,
+                force: set[str] | None = None, replace_1x: set[str] | None = None) -> dict:
+    """Write changed views. ``hold``: paths with an open hand-edit card, left as they are.
+
+    ``force``: paths rewritten even when the body is the same (a recorded
+    hand edit moves their upto line). ``replace_1x``: authored tasks.md files
+    the import turns into views.
+    """
+    hold = hold or set()
+    force = force or set()
+    replace_1x = replace_1x or set()
+    wrote: list[str] = []
+    kept: list[str] = []
+    rebuilt: list[str] = []
+    ignore = repo / gen.SOT_IGNORE
+    if not ignore.is_file() or ignore.read_bytes() != gen.SOT_IGNORE_TEXT:
+        guarded_view_write(repo, gen.SOT_IGNORE, gen.SOT_IGNORE_TEXT)
+        wrote.append(gen.SOT_IGNORE)
+    for rel, body in sorted(bodies(state).items()):
+        if rel in hold:
+            continue
+        path = repo / rel
+        old = None
+        if path.is_file():
+            try:
+                old = path.read_text(encoding="utf-8")
+            except (OSError, UnicodeError):
+                old = None
+            if old is not None and not gen.is_generated(old) and rel not in replace_1x:
+                if gen.has_conflict(old) and gen.HEADER in old:
+                    rebuilt.append(rel)
+                else:
+                    kept.append(rel)
+                    continue
+        if old is not None and gen.is_generated(old) and gen.has_conflict(old):
+            rebuilt.append(rel)
+        elif old is not None and gen.is_generated(old) and rel not in force:
+            _upto, old_body = gen.split(old)
+            if old_body == body.rstrip("\n") + "\n":
+                continue
+        guarded_view_write(repo, rel, gen.wrap(body, upto).encode("utf-8"),
+                           replace_1x=rel in replace_1x or rel in rebuilt)
+        wrote.append(rel)
+    return {"wrote": wrote, "kept_authored": kept, "rebuilt_after_merge": rebuilt}
+
+
+def view_word(repo: Path, hold: set[str] | None = None, force: set[str] | None = None) -> dict:
+    """`python -m crav1_2 view`: write every changed view. Turns views on for the next commands.
+
+    ``hold``: files with an open hand-edit card stay as they are until the card is answered.
+    """
+    from crav1_2.repo import require_init
+
+    require_init(repo)
+    state = view_state(repo)
+    result = write_views(repo, state, upto=log_tip(repo), hold=hold, force=force)
+    result["wrote"] += _sot_pages(repo, state)
+    result["text"] = view_text(result)
+    return result
+
+
+def view_state(repo: Path) -> dict:
+    """The folded state, plus which items came from the personal log (they stay out of committed views)."""
+    from crav1_2.repo import read_local_events, show_state
+
+    state = show_state(repo)
+    state["personal_items"] = sorted({
+        value for event in read_local_events(repo) for value in (event.get("data") or {}).values()
+        if isinstance(value, str) and value.startswith("todo_")
+    })
+    return state
+
+
+def _sot_pages(repo: Path, state: dict) -> list[str]:
+    """The older sot/ pages (index, facts, decisions, assumptions, notes), written when they change."""
+    from crav1_2.paths import guarded_write
+    from crav1_2.refs import names_for
+    from crav1_2.views import view_files
+
+    wrote = []
+    for rel, text in view_files(state, names_for(repo, state=state)).items():
+        path = repo / rel
+        data = text.encode("utf-8")
+        if path.is_file() and path.read_bytes() == data:
+            continue
+        guarded_write(repo, rel, data)
+        wrote.append(rel)
+    return wrote
+
+
+def view_text(result: dict) -> str:
+    lines = []
+    views = [rel for rel in result["wrote"] if rel != gen.SOT_IGNORE]
+    lines.append(f"Wrote {len(views)} generated view{'s' if len(views) != 1 else ''}." if views
+                 else "Every generated view already matches the log.")
+    for rel in result.get("rebuilt_after_merge") or []:
+        lines.append(f"Rebuilt `{rel}` from the merged log; a merge conflict in a view is never resolved by hand.")
+    for rel in result.get("kept_authored") or []:
+        lines.append(f"Kept `{rel}`: it is a 1.x file. `python -m crav1_2 import-1x` turns it into a view.")
+    return "\n".join(lines) + "\n"

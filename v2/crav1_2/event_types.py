@@ -11,7 +11,7 @@ Groups:
 3. identity: slice.created, item.renamed
 4. questions and approvals: question.opened, question.answered, approval.requested, approval.recorded
    (``answer.matched`` gains a by-id form in ``crav1_2.schema``)
-5. claims and todos: claim.taken, claim.released, todo.added, todo.closed
+5. claims and todos: claim.taken, claim.released, todo.added, todo.closed, todo.reopened (alpha.12)
 6. designs and stages: design.opened, stage.defined, stage.changed, stage.settled
 
 The table says, per type, each data key, what shape it has, and whether it is
@@ -69,6 +69,8 @@ TYPES: dict[str, tuple[tuple[str, str, bool], ...]] = {
     "claim.released": (("claim", "id:claim", R), ("why", "text", R)),
     "todo.added": (("todo", "id:todo", R), ("slice", "id:slice", O), ("text", "text", R), ("remind", "date", O)),
     "todo.closed": (("todo", "id:todo", R), ("why", "text", R)),
+    # The reverse of todo.closed, so a hand tick on a todo can be undone (2.0.0-alpha.12; added without a v bump).
+    "todo.reopened": (("todo", "id:todo", R),),
     # 6. Designs and stages.
     "design.opened": (("design", "id:design", R), ("slice", "id:slice", R), ("topic", "text", R)),
     "stage.defined": (("stage", "id:stage", R), ("design", "id:design", R), ("label", "text", R),

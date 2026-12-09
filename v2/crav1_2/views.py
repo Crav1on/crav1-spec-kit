@@ -27,7 +27,10 @@ def render_index(state: dict) -> str:
     notes = list(state["notes"].values())
     notes.sort(key=lambda note: note["note"])
     notes.sort(key=lambda note: note["date"], reverse=True)
-    lines = ["# SoT index", "", BANNER, ""]
+    from crav1_2.sot_views import index_links
+
+    # Every generated kind is linked from the index (2.0.0-alpha.12, placement 3).
+    lines = ["# SoT index", "", BANNER, "", *index_links(), "## Notes", ""]
     if not notes:
         lines.append("(none)")
         return _finish(lines)

@@ -1,0 +1,199 @@
+"""`import-1x`: the one-time import of the four kinds of 1.x record file."""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import unittest
+from pathlib import Path
+
+import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
+from test_cli import run
+
+from support import temp_dir
+
+SPEC = "# Feed intake\n\n## Problem\n\nThe feed arrives late.\n"
+TASKS = "# Tasks\n\n- [x] T1: Write the runbook\n- [ ] T2: Read the feed (after: T1)\n- [ ] T3: Alert on a late feed (after: T2)\n"
+PROGRESS = """# Build progress
+
+Walk: build-walk
+Slice: docs/specs/feed-intake/
+Branch: feat/feed-intake
+Owner: self
+Tasks: Write the runbook (T1), Read the feed (T2)
+Cut from: main
+
+- Step: build T2
+  Done: 2026-11-26T10:00:00+01:00
+  Result: done
+
+- Step: verify
+  Done: 2026-11-26T10:10:00+01:00
+  Result: done
+
+- Step: open-pr
+  Done: 2026-11-26T10:30:00+01:00
+  Result: done (PR 87)
+
+- Step: merge-pr
+  Done: 2026-11-27T09:00:00+01:00
+  Result: merged (PR 87)
+"""
+WALK = """# Walk progress
+
+Walk: tighten-and-plan-ready-to-build
+
+- Step: tighten-spec
+  Done: 2026-11-20T10:00:00+01:00
+  Result: done
+  Spec version: 0123456789ab
+
+- Step: resolve-open-questions
+  Done: 2026-11-21T10:00:00+01:00
+  Result: done
+  Spec version: 0123456789ab
+  Kept questions: 0123456789ab
+  Question: 0123456789ab 0123456789ac Which feed format comes first?
+"""
+CLAIMS = "# Claims\n\nIn progress: feat/feed-alerts, T3, person A, since 2026-11-28T09:00:00+01:00\n"
+
+
+def todo_line(scope_text: str, data: dict) -> str:
+    return f"- [ ] {scope_text} <!-- crav1-todo {json.dumps(data)} -->\n"
+
+
+@unittest.skipUnless(shutil.which("git"), "the import commits through git")
+class Import1x(unittest.TestCase):
+    def setUp(self):
+        self.root = temp_dir()
+        self.addCleanup(lambda: shutil.rmtree(self.root, ignore_errors=True))
+        self.git("init", "-q", "-b", "main")
+        self.git("config", "user.name", "person A")
+        self.git("config", "user.email", "person-a@example.invalid")
+        self.assertEqual(run(self.root, "init").returncode, 0)
+        spec = self.root / "docs" / "specs" / "feed-intake"
+        self.write(spec / "spec.md", SPEC)
+        self.write(spec / "tasks.md", TASKS)
+        self.write(spec / "build-progress" / "feat--feed-intake.md", PROGRESS)
+        self.write(spec / "walk-progress.md", WALK)
+        self.write(spec / "claims.md", CLAIMS)
+        team = todo_line("Ask about the feed header", {
+            "id": "td-abc234", "op": "add", "at": "2026-11-25T10:00:00+01:00", "text": "Ask about the feed header",
+            "spec": "feed-intake"})
+        closed = todo_line("closed", {"id": "td-abc234", "op": "close", "at": "2026-11-26T10:00:00+01:00",
+                                      "why": "asked"})
+        mine = todo_line("Read the feed notes", {
+            "id": "td-def567", "op": "add", "at": "2026-11-25T10:00:00+01:00", "text": "Read the feed notes",
+            "remind": "2026-12-12"})
+        self.write(self.root / ".crav1" / "todos.md", "# Team todos\n\n" + team + closed)
+        self.write(self.root / ".crav1" / "todos.local.md", "# Personal todos\n\n" + mine)
+        self.write(self.root / ".crav1" / ".gitignore", "todos.local.md\n")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "1.x state")
+        self.git("commit", "-q", "--allow-empty", "-m", "Merge pull request #87 from contoso/feat/feed-intake")
+        self.git("add", "-A")
+
+    def git(self, *args, env: dict | None = None) -> str:
+        full = {**os.environ, **env} if env else None
+        out = subprocess.run(["git", *args], cwd=self.root, capture_output=True, text=True, check=True, env=full)
+        return out.stdout
+
+    @staticmethod
+    def write(path: Path, text: str) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def events(self, name="events.jsonl") -> list[dict]:
+        path = self.root / ".crav1-2" / name
+        if not path.exists():
+            return []
+        return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+    def test_preview_changes_nothing(self):
+        before = support.snapshot(self.root)
+        out = run(self.root, "import-1x")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        text = json.loads(out.stdout)["text"]
+        self.assertIn("(Recommended)", text)
+        self.assertIn("python -m crav1_2 import-1x yes", text)
+        after = support.snapshot(self.root)
+        after.pop(".crav1-2/engine.json", None)
+        before.pop(".crav1-2/engine.json", None)
+        self.assertEqual(before, after)
+
+    def test_import_writes_events_removes_files_in_one_commit_and_is_idempotent(self):
+        head = self.git("rev-parse", "HEAD").strip()
+        out = run(self.root, "import-1x", "yes")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        result = json.loads(out.stdout)
+        events = self.events()
+        kinds = [event["type"] for event in events]
+        for kind in ("slice.created", "task.created", "task.ticked", "branch.created", "pr.opened", "pr.merged",
+                     "verify.recorded", "question.opened", "claim.taken", "todo.added", "todo.closed"):
+            self.assertIn(kind, kinds)
+        self.assertEqual(kinds.count("task.created"), 3)
+        merged = next(event for event in events if event["type"] == "pr.merged")
+        self.assertEqual(merged["data"]["seen"], "git")
+        question = next(event for event in events if event["type"] == "question.opened")
+        self.assertEqual(question["data"]["text"], "Which feed format comes first?")
+        claim = next(event for event in events if event["type"] == "claim.taken")
+        self.assertEqual((claim["data"]["owner"], claim["data"]["until"]), ("person A", "2026-11-29T00:00:00Z"))
+        # Personal todos go to the personal log only.
+        local = self.events("events.local.jsonl")
+        self.assertEqual([event["data"].get("text") for event in local if event["type"] == "todo.added"],
+                         ["Read the feed notes"])
+        self.assertNotIn("Read the feed notes", (self.root / ".crav1-2" / "events.jsonl").read_text(encoding="utf-8"))
+        # The files are gone, and one commit holds the removal and the events.
+        for rel in ("docs/specs/feed-intake/build-progress/feat--feed-intake.md", "docs/specs/feed-intake/walk-progress.md",
+                    "docs/specs/feed-intake/claims.md", ".crav1/todos.md", ".crav1/todos.local.md"):
+            self.assertFalse((self.root / rel).exists(), rel)
+        self.assertEqual(self.git("rev-list", "--count", f"{head}..HEAD").strip(), "1")
+        changed = self.git("show", "--name-status", "--format=", "HEAD")
+        self.assertIn("D\tdocs/specs/feed-intake/claims.md", changed)
+        self.assertIn("D\t.crav1/todos.md", changed)
+        self.assertIn(".crav1-2/events.jsonl", changed)
+        self.assertNotIn("events.local.jsonl", changed)
+        self.assertNotIn("sot/ready.md", changed)
+        self.assertTrue(result["commit"])
+        # No transition views under the old names; tasks.md is now a generated view.
+        self.assertFalse((self.root / "docs/specs/feed-intake/build-progress").exists())
+        tasks = (self.root / "docs/specs/feed-intake/tasks.md").read_text(encoding="utf-8")
+        self.assertTrue(tasks.startswith("<!-- generated from .crav1-2/events.jsonl"))
+        self.assertIn("- [x] T2 Read the feed", tasks)
+        status = (self.root / "docs/specs/feed-intake/status.md").read_text(encoding="utf-8")
+        self.assertIn("merged", status)
+        self.assertIn("Which feed format comes first?", status)
+        # The personal todo folds in, but never shows in the committed todos view.
+        self.assertNotIn("Read the feed notes", (self.root / "sot/todos.md").read_text(encoding="utf-8"))
+        state = json.loads(run(self.root, "show-state").stdout)
+        self.assertIn("Read the feed notes", [rec.get("text") for rec in state["todos"].values()])
+        # A second run finds nothing to do.
+        count = len(self.events())
+        again = run(self.root, "import-1x", "yes")
+        self.assertEqual(again.returncode, 0, again.stderr)
+        self.assertIn("Nothing to import", json.loads(again.stdout)["text"])
+        self.assertEqual(len(self.events()), count)
+        self.assertEqual(self.git("rev-list", "--count", f"{head}..HEAD").strip(), "1")
+
+    def test_merge_commit_time_in_utc_with_z_is_read(self):
+        # Git prints a UTC committer time with a trailing Z, whatever the local time zone.
+        # Python 3.10 cannot parse that Z, so the merge used to be missed there.
+        utc = "2026-11-27T09:00:00Z"
+        self.git("commit", "-q", "--amend", "--allow-empty", "--no-edit",
+                 env={"GIT_COMMITTER_DATE": utc, "GIT_AUTHOR_DATE": utc})
+        shown = self.git("log", "-1", "--format=%cI").strip()
+        if shown != utc:
+            self.skipTest(f"this git prints a UTC time as {shown}, not with Z")
+        out = run(self.root, "import-1x", "yes")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        merged = [event for event in self.events() if event["type"] == "pr.merged"]
+        self.assertEqual(len(merged), 1)
+        self.assertEqual(merged[0]["data"]["seen"], "git")
+        self.assertEqual(merged[0]["data"]["on"], utc)
+        self.assertEqual(merged[0]["data"]["commit"], self.git("rev-parse", "HEAD~1").strip())
+
+
+if __name__ == "__main__":
+    unittest.main()

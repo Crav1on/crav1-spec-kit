@@ -34,6 +34,11 @@ from crav1_2.schema import validate_event
 from crav1_2.show_sot import show_sot
 from crav1_2.todos import attach as attach_todos
 from crav1_2.todos import TODO_STDIN, todo_command
+from crav1_2 import hand_edits
+from crav1_2.hand_edits import hand_edits_word, undo_event
+from crav1_2.import_1x import import_word
+from crav1_2.view_run import refresh as view_refresh
+from crav1_2.view_run import view_word, views_on
 
 WORDS = (
     "init",
@@ -61,12 +66,20 @@ WORDS = (
     "parts",
     "part-finish",
     "part-reopen",
+    "view",
+    "hand-edits",
+    "undo",
+    "import-1x",
 )
 READY_WORDS = ("compare-1x", "user")
 FLOW_WORDS = ("show", "check", "plan")
 TEXT_COMMANDS = ("flow", "parts", "part-finish", "part-reopen")
 # Words that do not look at a project print no engine-stamp line.
 NO_STAMP_LINE = ("check-lines", "spec-template")
+# Words that never rebuild views at the end: they do not look at a project's log, or they just wrote the views.
+NO_REFRESH = ("check-lines", "spec-template", "stamp", "init", "view")
+# Words that do not read hand edits first: no project log, or they answer the hand-edit card themselves.
+NO_SCAN = ("check-lines", "spec-template", "stamp", "init", "hand-edits", "undo")
 # This run: the project, the `repo` word as typed, the command, and whether the stamp line was used.
 _RUN: dict = {}
 
@@ -77,7 +90,9 @@ def main(argv: list[str] | None = None) -> int:
     stamp.reset()
     schema.reset_skipped()
     try:
-        return _main(argv)
+        code = _main(argv)
+        _refresh_views()
+        return code
     except EngineError as exc:
         print(exc.message, file=sys.stderr)
         # A word that refreshed the stamp and then stopped still says so.
@@ -117,6 +132,7 @@ def _main(argv: list[str]) -> int:
         command=command,
         repo_word=argv[-1] if len(argv) >= 3 and argv[-2] == "repo" else None,
     )
+    _scan_hand_edits(repo)
     if command == "stamp":
         _emit(stamp.stamp_word(repo, args, _RUN["repo_word"]), plain=plain)
         return 0
@@ -147,6 +163,22 @@ def _main(argv: list[str]) -> int:
         if args:
             raise EngineError("Refused: rebuild-views takes no other words.")
         _emit(rebuild_views(repo), plain=plain)
+        return 0
+    if command == "view":
+        if args:
+            raise EngineError("Refused: view takes no other words.")
+        _emit(view_word(repo, hold=_RUN.get("hold"), force=_RUN.get("force")), plain=plain)
+        return 0
+    if command == "hand-edits":
+        _emit(hand_edits_word(repo, args), plain=plain)
+        return 0
+    if command == "import-1x":
+        _emit(import_word(repo, args), plain=plain)
+        return 0
+    if command == "undo":
+        if len(args) != 1:
+            raise EngineError("Refused: undo takes one event id, as the hand-edit notice shows.")
+        _emit(undo_event(repo, args[0]), plain=plain)
         return 0
     if command == "lint":
         if args:
@@ -203,6 +235,52 @@ def _main(argv: list[str]) -> int:
         raise EngineError(f"Refused: {command} takes a session id.")
     _emit(record_session(repo, args[0], status), plain=plain)
     return 0
+
+
+def _scan_hand_edits(repo: Path) -> None:
+    """At the start of every engine command: pick up hand edits in generated views (events file Q7).
+
+    Clear edits are recorded by hand with a one-line undo notice; unclear ones
+    put one card under the reply and keep their files as they are.
+    """
+    if _RUN.get("command") in NO_SCAN or not views_on(repo):
+        return
+    try:
+        found = hand_edits.scan(repo)
+        notices = hand_edits.record_clear(repo, found)
+    except (EngineError, OSError, ValueError) as exc:
+        message = getattr(exc, "message", None) or str(exc)
+        print(f"Hand edits not read: {message}", file=sys.stderr)
+        return
+    hold = hand_edits.files_with_unclear(found)
+    _RUN["hold"] = hold
+    _RUN["force"] = set(found["files"]) - hold
+    card = hand_edits.card(found)
+    if notices or card:
+        _RUN["hand"] = {"notices": notices, "card": card}
+
+
+def _hand_text() -> str:
+    hand = _RUN.get("hand") or {}
+    parts = list(hand.get("notices") or [])
+    if hand.get("card"):
+        parts.append(hand["card"]["text"].rstrip("\n"))
+    return "\n".join(parts)
+
+
+def _refresh_views() -> None:
+    """Every engine command ends by rebuilding the generated views that no longer match the log.
+
+    Only once views are on (``view`` has run). A view problem never fails the command it follows.
+    """
+    repo = _RUN.get("repo")
+    if repo is None or _RUN.get("command") in NO_REFRESH:
+        return
+    try:
+        view_refresh(repo, hold=_RUN.get("hold"), force=_RUN.get("force"))
+    except (EngineError, OSError, ValueError) as exc:
+        message = getattr(exc, "message", None) or str(exc)
+        print(f"Views not rebuilt: {message}", file=sys.stderr)
 
 
 def _ready_check(args: list[str], repo: Path, plain: bool) -> int:
@@ -470,6 +548,16 @@ def _stamp_line() -> tuple[str | None, bool]:
 
 
 def _with_stamp(payload: dict) -> dict:
+    hand = _hand_text()
+    if hand:
+        payload = dict(payload)
+        payload["hand_edits"] = hand
+        for key in ("ending", "text"):
+            if isinstance(payload.get(key), str) and payload[key].strip():
+                payload[key] = payload[key].rstrip("\n") + "\n\n" + hand + "\n"
+                break
+        else:
+            payload["text"] = hand + "\n"
     line, wrote = _stamp_line()
     if not line:
         return payload
@@ -486,6 +574,9 @@ def _with_stamp(payload: dict) -> dict:
 
 
 def _write_text(text: str) -> None:
+    hand = _hand_text()
+    if hand:
+        text = text.rstrip("\n") + "\n\n" + hand + "\n"
     line, _wrote = _stamp_line()
     if line:
         text = text.rstrip("\n") + "\n\n" + line + "\n"
@@ -575,6 +666,13 @@ def _usage() -> None:
         "Writers: engine, walk, chain, fuku, hand.\n"
         "append with no type reads one JSON object, or one object per line, from stdin.\n"
         "log prints the events log in true order, repeated lines skipped. It writes nothing.\n"
+        "view writes the generated views (docs/specs/<slug>/tasks.md, verify.md, status.md and sot/ lists) "
+        "from the log; a view whose body is unchanged is not written.\n"
+        "Every word first picks up hand edits in generated views: a tick or a new label is recorded by hand "
+        "with an undo line; other edits show one card. hand-edits record or hand-edits undo answers it. "
+        "undo <event id> appends the reverse event.\n"
+        "import-1x shows what the one-time import of the 1.x record files would write; import-1x yes appends "
+        "the events, removes the files and commits both in one commit.\n"
         "add-to-sot and link-to-spec read one JSON object from stdin. show-sot writes nothing.\n"
         "mail-messages <file> is read-only: one object per message (who, when, own paragraphs) for the extractor.\n"
         "scenarios and todo read an optional JSON object from stdin. spec-template prints the 2.0 spec template.\n"

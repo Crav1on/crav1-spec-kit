@@ -103,6 +103,9 @@ def apply(state: dict, event: dict, index: int, moved: dict[str, int]) -> None:
     elif kind == "todo.closed":
         rec = state["todos"].setdefault(data["todo"], {"todo": data["todo"], "missing": True})
         rec["closed"] = {"why": data["why"], "at": at}
+    elif kind == "todo.reopened":
+        rec = state["todos"].setdefault(data["todo"], {"todo": data["todo"], "missing": True})
+        rec["closed"] = None
     elif kind == "design.opened":
         state["designs"][data["design"]] = {**data, "at": at}
     elif kind == "stage.defined":

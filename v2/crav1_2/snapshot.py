@@ -34,8 +34,20 @@ from crav1_2.version import ENGINE
 
 SNAPSHOT = ".crav1-2/snapshot.json"
 IGNORE = ".crav1-2/.gitignore"
-IGNORE_TEXT = b"snapshot.json\n"
+# The snapshot cache and the personal events log (2.0.0-alpha.12) are never committed.
+IGNORE_TEXT = b"snapshot.json\nevents.local.jsonl\n"
+OLD_IGNORE_TEXTS = (b"snapshot.json\n",)
+
+
+def ensure_ignore(repo: Path) -> bool:
+    """Write .crav1-2/.gitignore when it is missing or is an older engine's text. True when written."""
+    path = repo / IGNORE
+    if path.exists() and path.read_bytes() not in OLD_IGNORE_TEXTS:
+        return False
+    guarded_write(repo, IGNORE, IGNORE_TEXT)
+    return True
 EVENTS = ".crav1-2/events.jsonl"
+LOCAL = ".crav1-2/events.local.jsonl"
 
 
 def _log_bytes(repo: Path) -> bytes:
@@ -62,10 +74,31 @@ def _sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def _local_bytes(repo: Path) -> bytes:
+    path = repo / LOCAL
+    if not path.is_file():
+        return b""
+    locate(repo, LOCAL)
+    return path.read_bytes()
+
+
 def _compute(repo: Path) -> tuple[dict, dict]:
-    """The state, and the cache payload that matches it."""
+    """The state, and the cache payload that matches it.
+
+    The personal log (2.0.0-alpha.12) folds with the main log. When it has
+    lines, the whole of both is folded; the cache records its hash so a
+    changed personal log never reuses a stale state.
+    """
     data = _log_bytes(repo)
+    local = _local_bytes(repo)
+    if local.strip():
+        events = load_jsonl(data.decode("utf-8")) if data else []
+        events += load_jsonl(local.decode("utf-8"))
+        state, moved, order = fold_marked(events)
+        return state, _payload(data, order, moved, state, local)
     cache = _read_cache(repo)
+    if cache is not None and cache.get("local_sha") not in (None, _sha(b"")):
+        cache = None
     if cache is not None and isinstance(cache["bytes"], int) and 0 <= cache["bytes"] <= len(data):
         head = data[: cache["bytes"]]
         if _sha(head) == cache["sha256"]:
@@ -93,8 +126,9 @@ def _chains_on(events: list[dict], cache: dict) -> bool:
     return True
 
 
-def _payload(data: bytes, order: list[str], moved: dict, state: dict) -> dict:
+def _payload(data: bytes, order: list[str], moved: dict, state: dict, local: bytes = b"") -> dict:
     return {
+        "local_sha": _sha(local),
         "engine": ENGINE,
         "upto": order[-1] if order else None,
         "bytes": len(data),
@@ -116,9 +150,7 @@ def refresh(repo: Path) -> None:
     """Bring the cache up to the log. Called by writers only; a cache problem never stops a write."""
     try:
         _state, payload = _compute(repo)
-        ignore = repo / IGNORE
-        if not ignore.exists():
-            guarded_write(repo, IGNORE, IGNORE_TEXT)
+        ensure_ignore(repo)
         guarded_write(repo, SNAPSHOT, json.dumps(payload, ensure_ascii=False, sort_keys=True).encode("utf-8"))
     except (EngineError, OSError, ValueError):
         return

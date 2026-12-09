@@ -14,7 +14,8 @@ from crav1_2.errors import EngineError, SchemaError
 from crav1_2.events import dump_event, load_jsonl
 from crav1_2.fold import fold_events
 from crav1_2.order import tip
-from crav1_2.paths import GITATTRIBUTES, guarded_append, guarded_write, locate
+from crav1_2.generated import SOT_IGNORE, SOT_IGNORE_TEXT
+from crav1_2.paths import GITATTRIBUTES, guarded_append, guarded_view_write, guarded_write, locate
 from crav1_2.refs import names_for
 from crav1_2.schema import utc_at, validate_event
 from crav1_2.sessions import write_session
@@ -43,9 +44,11 @@ def init_repo(repo: Path) -> dict:
         events.write_bytes(b"")
     (repo / ".crav1-2" / "sessions").mkdir(parents=True, exist_ok=True)
     guarded_write(repo, ATTR, GITATTRIBUTES)
-    if not (repo / snapshot.IGNORE).exists():
-        # The snapshot cache is rebuildable and never committed.
-        guarded_write(repo, snapshot.IGNORE, snapshot.IGNORE_TEXT)
+    # The snapshot cache is rebuildable and never committed; nor is the personal log.
+    snapshot.ensure_ignore(repo)
+    if not (repo / SOT_IGNORE).exists():
+        # The fast-churn views are rebuilt on every engine command and never committed (2.0.0-alpha.12).
+        guarded_view_write(repo, SOT_IGNORE, SOT_IGNORE_TEXT)
     if existing is None:
         guarded_write(repo, ENGINE_JSON, stamp.new_payload(repo))
     else:
@@ -62,19 +65,37 @@ def read_events(repo: Path) -> list[dict]:
     return load_jsonl(path.read_text(encoding="utf-8"))
 
 
-def append_events(repo: Path, raw_events: list[dict]) -> dict:
+LOCAL = ".crav1-2/events.local.jsonl"
+
+
+def read_local_events(repo: Path) -> list[dict]:
+    """Personal events (2.0.0-alpha.12): same line format, gitignored, folded with the main log."""
+    path = repo / LOCAL
+    if not path.is_file():
+        return []
+    locate(repo, LOCAL)
+    return load_jsonl(path.read_text(encoding="utf-8"))
+
+
+def read_all_events(repo: Path) -> list[dict]:
+    """The main log and the personal log together, as the fold reads them."""
+    return read_events(repo) + read_local_events(repo)
+
+
+def append_events(repo: Path, raw_events: list[dict], *, local: bool = False) -> dict:
     """The one write path into the events log. Every engine writer comes through here.
 
     The engine fills ``after`` (the last event this writer saw), ``for`` (git
     ``user.name``), and turns ``at`` into UTC with Z. An event whose id is
     already in the log with the same type and data is a no-op; the same id
     with other content is refused. Nothing already in the file is rewritten.
+    ``local`` appends to the personal log, which is gitignored (2.0.0-alpha.12).
     """
     require_init(repo)
     if not raw_events:
         raise SchemaError("Refused: append needs at least one event.")
     normalized = [validate_event(event) for event in raw_events]
-    existing = read_events(repo)
+    existing = read_all_events(repo)
     known = {event["id"]: event for event in existing}
     person = git_user(repo)
     # Each new line names the last event this writer saw; a batch chains on itself.
@@ -103,7 +124,7 @@ def append_events(repo: Path, raw_events: list[dict]) -> dict:
         return result
     blob = "".join(dump_event(event) + "\n" for event in fresh).encode("utf-8")
     # The write funnel refreshes a stale engine stamp; it never downgrades one.
-    guarded_append(repo, EVENTS, blob)
+    guarded_append(repo, LOCAL if local else EVENTS, blob)
     snapshot.refresh(repo)
     return result
 
@@ -122,7 +143,8 @@ def git_user(repo: Path) -> str | None:
     return name
 
 
-def append_typed(repo: Path, kind: str, data: dict, by: str, event_id: str | None = None) -> dict:
+def append_typed(repo: Path, kind: str, data: dict, by: str, event_id: str | None = None,
+                 *, local: bool = False) -> dict:
     """``append <type> --field value ... --by <writer>``: one event, filled and checked by the engine.
 
     The item a creating type makes (``task`` on task.created, ``claim`` on
@@ -139,7 +161,7 @@ def append_typed(repo: Path, kind: str, data: dict, by: str, event_id: str | Non
     if made and made[0] not in data:
         data[made[0]] = new_id(made[1])
     event = {"v": SCHEMA, "id": event_id or ulid(), "at": now_utc(), "by": by, "type": kind, "data": data}
-    result = append_events(repo, [event])
+    result = append_events(repo, [event], local=local)
     out = {"appended": result["appended"], "id": event["id"], "type": kind}
     if made:
         out["item"] = data[made[0]]
@@ -169,5 +191,7 @@ def rebuild_views(repo: Path) -> dict:
     files = view_files(state, names_for(repo, state=state))
     for rel, text in files.items():
         guarded_write(repo, rel, text.encode("utf-8"))
+    if not (repo / SOT_IGNORE).exists():
+        guarded_view_write(repo, SOT_IGNORE, SOT_IGNORE_TEXT)
     snapshot.refresh(repo)
     return {"wrote": list(files)}

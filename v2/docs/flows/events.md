@@ -91,6 +91,7 @@ The log is append-only. `.crav1-2/snapshot.json` is a cache of the folded state 
 | | `claim.released` | `claim`, `why` |
 | | `todo.added` | `todo`, `text`, optional `slice`, `remind` (a date) |
 | | `todo.closed` | `todo`, `why` |
+| | `todo.reopened` (2.0.0-alpha.12) | `todo` |
 | Designs and stages | `design.opened` | `design`, `slice`, `topic` |
 | | `stage.defined` | `stage`, `design`, `label`, `reads` (decision ids) |
 | | `stage.changed` | `stage`, `reads` |
@@ -101,4 +102,4 @@ The fold derives, and never writes:
 - a claim past its `until` is gone, with no clean-up event; taking the same claim again with a later `until` renews it;
 - a stage needs another look when a decision it reads was recorded, renamed or superseded after its last settle, and the state names those decisions.
 
-Hand-edit detection and the generated views (tasks, verify, status and the `sot/` lists) come in a later alpha.
+The generated views built from these events, hand edits in them, and the one-time import of 1.x record files are in [views.md](views.md) (2.0.0-alpha.12). Personal events go to `.crav1-2/events.local.jsonl`: the same line format, gitignored, folded with the main log, never committed.
