@@ -12,6 +12,7 @@ import copy
 import hashlib
 
 from crav1_2.events import canonical
+from crav1_2.ids import legacy_ids
 from crav1_2.schema import parse_at
 from crav1_2.version import SCHEMA
 
@@ -30,6 +31,7 @@ def empty_state() -> dict:
         "answers": [],
         "reads": {},
         "parts": {},
+        "legacy_ids": {},
         "dropped_duplicate_ids": [],
         "disambiguated": [],
     }
@@ -45,6 +47,7 @@ def fold_events(events: list[dict]) -> dict:
     for event in unique:
         _touch_run(state, event)
         _apply(state, event)
+    state["legacy_ids"] = legacy_ids(unique)
     return state
 
 

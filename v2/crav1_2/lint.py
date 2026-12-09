@@ -141,7 +141,13 @@ def lint_events(events: list[dict], repo: Path | None = None) -> list[dict]:
         elif kind in {"run.parked", "run.ended"}:
             for card in data["left"]:
                 if card not in cards:
-                    add("unresolved-id", f"{n(card)} is not a card.", event["run"])
+                    add("unresolved-id", f"{n(card)} is not a card.", event.get("run") or event["id"])
+    for clash in state["disambiguated"]:
+        add(
+            "id-clash",
+            f"Event id {clash['from']} is used by two different lines; the second one reads as {clash['to']}.",
+            clash["from"],
+        )
     for note_id, note in state["notes"].items():
         ids = [item["id"] for item in note.get("passage_list") or []]
         if len(ids) != len(set(ids)):
