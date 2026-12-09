@@ -3,6 +3,13 @@
 A. Stage marks compare, then mark: a stage is marked `needs another look` only
    when the end-state text or the chosen option really changed; a stage move
    keeps the marks of names already saved.
+B. A rename rewrites questions.md and every stored title; former titles match.
+C. The design-session footer: sections, own-line Park, the screen's commands.
+D. Plan lines reference spec lines (lint), the sort's Where column, and the
+   text-card fallback line.
+E. A linked note's build details reach the plan task.
+F. Guided manual steps: gate first, one owner per command, read-back output,
+   a verify after a silent action, and the kit-lint check.
 
 Synthetic fixtures only (contoso, orders-platform, person A).
 """
@@ -570,6 +577,150 @@ class TestLinkedNotes(unittest.TestCase):
         self.assertTrue(got[0].endswith("See skill `crav1-plan-from-spec` `references/linked-notes.md`."))
         tp = load(SK / "crav1-tighten-plan/scripts/plan_check.py", "plan_check_tp_1226")
         self.assertIsNotNone(tp)
+
+
+MANUAL = SK / "crav1-build-walk/scripts/manual_step.py"
+KIT_LINT = ROOT / "scripts/kit-lint.py"
+TASKS_F = """# Tasks
+
+- [ ] T1: Add the orders key reader (branch: feature/some-feature)
+- [ ] T7 Store the orders key in the vault (manual) (branch: feature/some-feature)
+"""
+
+
+def step(kind, **kw):
+    base = {"kind": kind, "what": f"{kind} step.", "why": "it is needed", "expected": "one line, ok"}
+    if kind in ("setup", "action"):
+        base["where"] = "Azure portal, contoso-test"
+    if kind in ("pre-check", "verify", "gate"):
+        base["otherwise"] = "anything else: stop and ask person A"
+    base.update(kw)
+    return base
+
+
+GOOD_F = [
+    step("gate", check="az keyvault show -n kv-contoso-test --query name -o tsv", check_owner="the kit"),
+    step("setup", run="az login", owner="you"),
+    step("action", run="az keyvault secret set --vault-name kv-contoso-test --name K --file k.txt", owner="you",
+         expected="no output expected, success is no error"),
+    step("verify", check="az keyvault secret list --vault-name kv-contoso-test --query \"[].name\" -o tsv",
+         check_owner="the kit"),
+    {"kind": "resume", "what": "Tell the walk.", "why": "it goes on",
+     "run": "/crav1-build-walk orders-api feature/some-feature", "owner": "you"},
+]
+
+
+class TestGuidedStepRules(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp())
+        (self.root / "tasks.md").write_text(TASKS_F, encoding="utf-8")
+        self.ms = load(MANUAL, "manual_step_1226")
+
+    def tearDown(self):
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def draft(self, steps, yes=False):
+        path = self.root / "steps.json"
+        path.write_text(json.dumps(steps), encoding="utf-8")
+        args = ["draft", "--root", str(self.root), "--task", "T7", "--steps", str(path)] + (["--yes"] if yes else [])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.ms.main(args)
+        return json.loads(out.getvalue())
+
+    def test_gate_before_the_action_passes_and_is_written_first(self):
+        res = self.draft(GOOD_F, yes=True)
+        self.assertEqual(res["missing"], [], res.get("line"))
+        self.assertTrue(res["wrote"])
+        text = (self.root / "tasks.md").read_text(encoding="utf-8")
+        self.assertLess(text.index("- Step gate:"), text.index("- Step setup:"))
+        self.assertIn("    - Run: `az login` (by you)", text)
+        self.assertIn("(by the kit)", text)
+        parsed = self.ms.parse_steps(text, "T7")
+        self.assertEqual([s["kind"] for s in parsed], ["gate", "setup", "action", "verify", "resume"])
+        self.assertEqual(parsed[1]["run_owner"], ["you"])
+        self.assertEqual(parsed[0]["check_owner"], "the kit")
+
+    def test_gate_after_an_action_is_refused(self):
+        late = [GOOD_F[1], GOOD_F[2], GOOD_F[0], GOOD_F[3], GOOD_F[4]]
+        res = self.draft(late, yes=True)
+        self.assertEqual(res["code"], "order")
+        self.assertFalse(res["wrote"])
+        self.assertIn("gate after setup", res["missing"][0])
+        self.assertNotIn("Step gate", (self.root / "tasks.md").read_text(encoding="utf-8"))
+
+    def test_command_without_an_owner_is_refused(self):
+        no_owner = [dict(s) for s in GOOD_F]
+        no_owner[1].pop("owner")
+        res = self.draft(no_owner, yes=True)
+        self.assertEqual(res["code"], "owner")
+        self.assertFalse(res["wrote"])
+        self.assertIn("setup: owner of `az login`", res["missing"][0])
+        no_check_owner = [dict(s) for s in GOOD_F]
+        no_check_owner[0].pop("check_owner")
+        self.assertEqual(self.draft(no_check_owner)["code"], "owner")
+
+    def test_read_back_strips_carriage_returns_one_item_per_line(self):
+        self.draft(GOOD_F, yes=True)
+        steps = self.ms.parse_steps((self.root / "tasks.md").read_text(encoding="utf-8"), "T7")
+        bash = self.ms.script_text("T7", "Store the key", steps, "bash")
+        self.assertIn("az keyvault secret list --vault-name kv-contoso-test --query \"[].name\" -o tsv | tr -d '\\r'",
+                      bash)
+        ps = self.ms.script_text("T7", "Store the key", steps, "powershell")
+        self.assertIn("| ForEach-Object { \"$_\".TrimEnd([char]13) }", ps)
+        self.assertEqual(self.ms.read_back("x | tr -d '\\r'", "bash"), "x | tr -d '\\r'")
+        section = self.ms.section(steps[3], 4, 5, "bash")
+        self.assertIn("| tr -d '\\r'", section)
+        self.assertIn("read-only, the kit runs it", section)
+        self.assertIn("You run this:", self.ms.section(steps[1], 2, 5, "bash"))
+
+    def test_silent_action_gets_a_read_only_verify_step(self):
+        steps = [GOOD_F[1], GOOD_F[2],
+                 step("verify", what="Look at the portal.", expected="the key is listed", run="", owner="you"),
+                 GOOD_F[4]]
+        steps[2].pop("otherwise", None)
+        res = self.draft(steps)
+        kinds = [s["kind"] for s in res["steps"]]
+        self.assertEqual(kinds.count("verify"), 2)
+        added = [s for s in res["steps"] if s.get("added")]
+        self.assertEqual(len(added), 1)
+        self.assertTrue(added[0]["what"].startswith("Read back what this changed:"))
+        self.assertTrue(any(m.startswith("verify: run or check") for m in res["missing"]))
+        self.assertLess(kinds.index("action"), res["steps"].index(added[0]))
+        # An action with a real expected result gets no extra step.
+        loud = [GOOD_F[1], dict(GOOD_F[2], expected="a JSON block with the secret id"), GOOD_F[3], GOOD_F[4]]
+        self.assertFalse(any(s.get("added") for s in self.draft(loud)["steps"]))
+
+    def test_checklist_refuses_a_hand_placed_late_gate(self):
+        self.draft(GOOD_F, yes=True)
+        text = (self.root / "tasks.md").read_text(encoding="utf-8")
+        lines = text.splitlines()
+        start = next(i for i, ln in enumerate(lines) if "- Step gate:" in ln)
+        end = next(i for i, ln in enumerate(lines) if "- Step setup:" in ln)
+        gate = lines[start:end]
+        rest = lines[:start] + lines[end:]
+        at = next(i for i, ln in enumerate(rest) if "- Step verify:" in ln)
+        (self.root / "tasks.md").write_text("\n".join(rest[:at] + gate + rest[at:]) + "\n", encoding="utf-8")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.ms.main(["checklist", "--root", str(self.root), "--task", "T7"])
+        res = json.loads(out.getvalue())
+        self.assertFalse(res["ready"])
+        self.assertTrue(any("gate after" in m for m in res["missing"]))
+
+    def test_kit_lint_flags_late_gate_and_missing_owner(self):
+        kl = load(KIT_LINT, "kit_lint_1226")
+        bad = ("- [ ] T7 Store the key (manual)\n"
+               "  - Step setup: Sign in.\n    - Run: `az login`\n    - Expected: ok\n"
+               "  - Step gate: Check the yes.\n    - Check: `az x` (by the kit)\n    - Expected: ok\n")
+        hits = [p for _, p in kl.guided_rule_hits(bad)]
+        self.assertTrue(any("gate step after the setup step" in h for h in hits))
+        self.assertTrue(any(h.startswith("Run: line names no owner") for h in hits))
+        good = ("- [ ] T7 Store the key (manual)\n"
+                "  - Step gate: Check the yes.\n    - Check: `az x` (by the kit)\n    - Expected: ok\n"
+                "  - Step setup: Sign in.\n    - Run: `az login` (by you)\n    - Expected: ok\n")
+        self.assertEqual(kl.guided_rule_hits(good), [])
+        self.assertEqual([p for p in kl.guided_step_problems(str(ROOT)) if "1.226.0" in p], [])
 
 
 if __name__ == "__main__":

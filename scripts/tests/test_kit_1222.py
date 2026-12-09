@@ -889,6 +889,10 @@ HOW_STEPS = [
     {"kind": "resume", "what": "Tell the walk it is done.", "why": "the walk runs the checks",
      "run": "/crav1-build-walk orders-api feature/some-feature"},
 ]
+for _step in GUIDED + QUERY_STEPS + HOW_STEPS:  # 1.226.0: every command names who runs it
+    _step["owner"] = "you"
+    if _step.get("check"):
+        _step["check_owner"] = "the kit"
 
 
 class HowToIsBeginnerProof(unittest.TestCase):
