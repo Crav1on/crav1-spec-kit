@@ -700,8 +700,8 @@ def _usage() -> None:
         "stamp shows the one-line engine-stamp change in .crav1-2/engine.json; stamp yes writes it. "
         "A word that writes refreshes a stale stamp itself and says so; a word that writes nothing warns once.\n"
         "design open <topic> [--text <end state>], design decide [--reword <decision>] (JSON on stdin), "
-        "design current-status <topic> (read-only), design park <topic> --where <words>: the design session; "
-        "it prints text.\n"
+        "design current-status <topic> (read-only), design park <topic> --where <words>, design commit <topic>: "
+        "the design session; it prints text.\n"
         "plain prints text. verbose on add-to-sot keeps the note and the events. Do not pipe the output.",
         file=sys.stderr,
     )

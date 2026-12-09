@@ -59,6 +59,15 @@ VIEW_FILE = re.compile(r"^docs/specs/([a-z0-9]+(?:-[a-z0-9]+)*)/(verify|status)\
 SESSION_FILE = re.compile(r"^\.crav1-2/sessions/(s-\d{4,})\.json$")
 
 
+def has_union_line(text: bytes) -> bool:
+    return GITATTRIBUTES.strip() in [line.strip() for line in text.splitlines()]
+
+
+def union_line_added(old: bytes) -> bytes:
+    """``old`` with the events.jsonl merge rule added as its last line."""
+    return old + (b"" if not old or old.endswith(b"\n") else b"\n") + GITATTRIBUTES
+
+
 def normalize_rel(rel: str) -> str:
     if not isinstance(rel, str) or rel.strip() == "":
         raise PathGuardError("Refused: empty path.")
@@ -176,9 +185,12 @@ def guarded_write(repo, rel: str, data: bytes) -> None:
         except UnicodeError as exc:
             raise PathGuardError(f"Refused: {rel} is not UTF-8 text.") from exc
     if rel == ".crav1-2/.gitattributes":
-        if data != GITATTRIBUTES:
+        old = path.read_bytes() if path.exists() else None
+        # The one change allowed to a file that lacks the rule: the rule added at its end (2.0.0-alpha.13).
+        added = old is not None and not has_union_line(old) and data == union_line_added(old)
+        if data != GITATTRIBUTES and not added:
             raise PathGuardError("Refused: .crav1-2/.gitattributes must be the events.jsonl merge rule.")
-        if path.exists() and path.read_bytes() != data:
+        if old is not None and old != data and not added:
             raise PathGuardError("Refused: .crav1-2/.gitattributes already differs.")
     elif kind == "spec":
         if not path.is_file():

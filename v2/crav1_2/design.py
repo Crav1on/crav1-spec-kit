@@ -9,6 +9,14 @@ The log is the memory: no session file, no queue, no stored state. Sub-words:
   ``decision.superseded`` when it replaces one).
 - ``design current-status <topic>``: the session picture, read-only, no Run next.
 - ``design park <topic> --where "<user's words>"`` (``end`` is the same word).
+- ``design commit <topic>``: the log and the design views in one commit of
+  their own, never code files. The user or the park step runs it; the
+  session never commits on its own.
+
+Branches (Q11): design lines are lines in the committed log, so they stay on
+the branch until it merges. The union-merge rule and the chain-then-time order
+merge two branches' lines; a clash between them is derived by the fold and
+shown as an open question, never settled silently.
 
 Notes and questions go through ``append note.captured`` and
 ``append question.opened`` with ``--by design``. Nothing here recommends a next
@@ -29,8 +37,13 @@ from crav1_2.schema import SCHEMA, now_utc, validate_event
 from crav1_2.ulid import ulid
 from crav1_2.view_model import day
 
-SUBWORDS = ("open", "decide", "current-status", "park", "end")
-FLAGS = {"open": ("text",), "decide": ("reword",), "current-status": (), "park": ("where",), "end": ("where",)}
+SUBWORDS = ("open", "decide", "current-status", "park", "end", "commit")
+FLAGS = {"open": ("text",), "decide": ("reword",), "current-status": (), "park": ("where",), "end": ("where",),
+         "commit": ()}
+EVENTS = ".crav1-2/events.jsonl"
+ATTR = ".crav1-2/.gitattributes"
+DESIGNS = "sot/designs.md"
+DECISIONS = "sot/decisions.md"
 DECIDE_KEYS = ("design", "question", "options", "chosen", "why", "who", "replaces", "answers", "no_alternative")
 REWORD_KEYS = ("design", "question", "options", "why", "chosen")
 
@@ -54,6 +67,8 @@ def design_word(repo: Path, args: list[str], payload: dict | None = None) -> str
     if word == "current-status":
         state = _state(repo)
         return dv.current_status(state, _known(state, _one(word, positional)))
+    if word == "commit":
+        return commit(repo, _one(word, positional))
     if "where" not in flags:
         raise EngineError("Refused: design park needs --where \"<where we were, in the user's words>\".")
     return park(repo, _one(word, positional), flags["where"])
@@ -123,7 +138,24 @@ def _append(repo: Path, events: list[dict]) -> None:
     append_events(repo, events)
 
 
+def _union_line(repo: Path) -> str:
+    """Add the union-merge rule for the log when .crav1-2/.gitattributes lacks it. One line when it did."""
+    from crav1_2.paths import GITATTRIBUTES, guarded_write, has_union_line, union_line_added
+
+    path = repo / ATTR
+    old = path.read_bytes() if path.is_file() else None
+    if old is not None and has_union_line(old):
+        return ""
+    guarded_write(repo, ATTR, GITATTRIBUTES if old is None else union_line_added(old))
+    return f"Added `events.jsonl merge=union` to `{ATTR}`, so two branches' design lines merge without a conflict.\n"
+
+
 def open_topic(repo: Path, topic: str, text: str | None) -> str:
+    text_out = open_known(repo, topic, text)
+    return text_out + _union_line(repo)
+
+
+def open_known(repo: Path, topic: str, text: str | None) -> str:
     state = _state(repo)
     design = resolve(state, topic)
     if design is None:
@@ -186,16 +218,28 @@ def decide(repo: Path, payload: dict, reword: str | None = None) -> str:
         raise EngineError(exc.message) from exc
     events = [made]
     old = state["decisions"].get(data.get("replaces") or "")
+    clash = _clash(state, design, old["decision"]) if old else None
     if old:
-        events.append(_event("decision.superseded", {"decision": old["decision"], "by": data["decision"]}, at))
+        # A decision that settles a clash replaces every decision in it, in the same call.
+        for did in [old["decision"], *[other for other in (clash or {}).get("decisions", []) if other != old["decision"]]]:
+            events.append(_event("decision.superseded", {"decision": did, "by": data["decision"]}, at))
     _append(repo, events)
     line = f"{data['question']}: {dv.low(data['chosen'])}."
     if reword:
         return f"Reworded {handle(old['decision'])} as {handle(data['decision'])}: {line}\n"
     text = f"Recorded {handle(data['decision'])}: {line}"
-    if old:
+    if clash:
+        text += f" The clash on \"{clash['question']}\" is settled."
+    elif old:
         text += f" It replaces {handle(old['decision'])} (was: {dv.low(old['chosen'])})."
     return text + "\n"
+
+
+def _clash(state: dict, design: str, decision: str) -> dict | None:
+    for clash in (state["designs"].get(design) or {}).get("clashes") or []:
+        if decision in clash["decisions"]:
+            return clash
+    return None
 
 
 def _fresh(state: dict, design: str, payload: dict) -> dict:
@@ -207,7 +251,9 @@ def _fresh(state: dict, design: str, payload: dict) -> dict:
             raise EngineError(f"Refused: replaces {handle(old['decision'])} is already replaced. "
                               "Name the decision that stands now.")
         data["replaces"] = old["decision"]
-        if str(data.get("chosen") or "").strip().casefold() == old["chosen"].strip().casefold():
+        same = str(data.get("chosen") or "").strip().casefold() == old["chosen"].strip().casefold()
+        # Settling a clash may keep one side's pick; anywhere else the same pick is a wording fix.
+        if same and _clash(state, design, old["decision"]) is None:
             raise EngineError("Refused: the pick is the same as the decision it replaces. A wording fix keeps the "
                               f"pick: design decide --reword {handle(old['decision'])}.")
     elif question:
@@ -228,6 +274,9 @@ def _reworded(state: dict, design: str, reword: str, payload: dict) -> dict:
     old = _decision(state, design, reword, "--reword")
     if not live(old):
         raise EngineError(f"Refused: {handle(old['decision'])} is already replaced. Reword the one that stands now.")
+    if _clash(state, design, old["decision"]):
+        raise EngineError(f"Refused: {handle(old['decision'])} is in a clash. Settle it first with a decision that "
+                          "replaces one of the clashing decisions.")
     if "chosen" in payload and str(payload["chosen"]).strip().casefold() != old["chosen"].strip().casefold():
         raise EngineError("Refused: a reword keeps the pick. A new pick is a decision with replaces "
                           f"{handle(old['decision'])}.")
@@ -237,6 +286,71 @@ def _reworded(state: dict, design: str, reword: str, payload: dict) -> dict:
         raise EngineError("Refused: nothing to reword. Give the new question, options, or why.")
     data["replaces"] = old["decision"]
     return data
+
+
+def commit(repo: Path, topic: str) -> str:
+    """Commit the log and the design views, and nothing else, in one commit of their own."""
+    from crav1_2.import_1x import _git
+    from crav1_2.paths import guarded_write
+    from crav1_2.refs import names_for
+    from crav1_2.view_run import log_tip, view_state, write_views
+    from crav1_2.views import render_decisions
+
+    state = _state(repo)
+    design = _known(state, topic)
+    name = dv.slug(dv.topics(state)[design]["topic"])
+    try:
+        inside = _git(repo, "rev-parse", "--is-inside-work-tree")
+    except OSError:
+        inside = None
+    if inside is None or inside.returncode != 0 or inside.stdout.strip() != "true":
+        return f"Not a git work tree: design commit {name} did nothing.\n"
+    # The record is written from the log first, even when the other views are off.
+    write_views(repo, view_state(repo), upto=log_tip(repo), only={DESIGNS})
+    page = render_decisions(state, names_for(repo, state=state)).encode("utf-8")
+    if not (repo / DECISIONS).is_file() or (repo / DECISIONS).read_bytes() != page:
+        guarded_write(repo, DECISIONS, page)
+    paths = [EVENTS, DESIGNS]
+    if _git(repo, "status", "--porcelain", "--", DECISIONS).stdout.strip():
+        paths.append(DECISIONS)
+    if not _git(repo, "status", "--porcelain", "--", *paths).stdout.strip():
+        return f"Nothing to commit for {name}: the log and the design views match the last commit.\n"
+    decisions, notes = _new_lines(repo, design)
+    message = f"design: {name}, {dv.plural(decisions, 'decision')}, {dv.plural(notes, 'note')}"
+    added = _git(repo, "add", "-A", "--", *paths)
+    if added.returncode != 0:
+        raise EngineError(f"Refused: git add failed: {added.stderr.strip()}")
+    # A commit with paths commits only those paths; other staged or changed files stay as they are.
+    done = _git(repo, "commit", "-q", "-m", message, "--", *paths)
+    if done.returncode != 0:
+        raise EngineError(f"Refused: git commit failed: {done.stderr.strip() or done.stdout.strip()}")
+    short = _git(repo, "rev-parse", "--short", "HEAD").stdout.strip()
+    return f"Committed {short}: {message}. Only the log and the design views are in it.\n"
+
+
+def _new_lines(repo: Path, design: str) -> tuple[int, int]:
+    """Design decisions and notes of this topic that the last commit does not hold yet."""
+    import json
+
+    from crav1_2.import_1x import _git
+
+    shown = _git(repo, "show", f"HEAD:{EVENTS}")
+    before = set()
+    if shown.returncode == 0:
+        for line in shown.stdout.splitlines():
+            try:
+                before.add(json.loads(line).get("id"))
+            except (ValueError, AttributeError):
+                continue
+    decisions = notes = 0
+    from crav1_2.repo import read_events
+
+    for event in read_events(repo):
+        if event["id"] in before or (event.get("data") or {}).get("design") != design:
+            continue
+        decisions += event["type"] == "decision.made"
+        notes += event["type"] == "note.captured"
+    return decisions, notes
 
 
 def park(repo: Path, topic: str, where: str) -> str:
