@@ -203,6 +203,41 @@ class Branches(Project):
         self.assertIn(f"- {GATEWAY}: self-hosted gateway", status)
         self.assertNotIn("clash", (one / "sot" / "designs.md").read_text(encoding="utf-8"))
 
+    def test_two_replacements_with_the_same_pick_clash_too(self):
+        # Brief part 1.4: two live replacements of one decision clash whatever their picks.
+        self.branch("a", chosen="Self-hosted gateway", why="Logs must stay in the region.", replaces=self.first)
+        self.branch("b", chosen="Self-hosted gateway", why="The managed plan has no fixed price.",
+                    replaces=self.first)
+        line = (f'Two decisions on "{GATEWAY}" clash (both picked self-hosted gateway, on different branches). '
+                "Which one stands?")
+        for n, root in enumerate(self.merged_both_ways()):
+            state = json.loads(self.ok("show-state", root=root))
+            self.assertIsNone(state["decisions"][self.first]["superseded_by"])
+            clash = state["designs"][self.design(state)]["clashes"][0]
+            self.assertEqual(len(clash["decisions"]), 2)
+            status = self.ok("design", "current-status", "sample-topic", root=root)
+            self.assertIn(f"- {line}", status)
+            self.assertIn("Open questions (1)", status)
+            self.assertNotIn("Decided", status)
+            self.assertNotIn("reworded", status)
+            recap = self.ok("design", "open", "sample-topic", root=root)
+            self.assertIn(line, recap)
+            self.assertIn("Decided since the start: 0", recap)
+            designs = (root / "sot" / "designs.md").read_text(encoding="utf-8")
+            self.assertIn("### Open\n- " + line, designs)
+            self.assertNotIn(f"**{GATEWAY}**", designs)
+            self.assertNotIn("reworded", designs)
+            # Either clashing decision settles it: the first one here, the second in the other merge order.
+            out = self.decide(root=root, chosen="Self-hosted gateway", why="Region rule and fixed price.",
+                              replaces=clash["decisions"][n])
+            self.assertIn("is settled", out)
+            superseded = [event for event in self.lines(root) if event["type"] == "decision.superseded"][-2:]
+            self.assertEqual({event["data"]["decision"] for event in superseded}, set(clash["decisions"]))
+            status = self.ok("design", "current-status", "sample-topic", root=root)
+            self.assertNotIn("clash", status)
+            self.assertIn(f"- {GATEWAY}: self-hosted gateway", status)
+            self.assertNotIn("clash", (root / "sot" / "designs.md").read_text(encoding="utf-8"))
+
     def design(self, state: dict) -> str:
         return next(iter(state["designs"]))
 

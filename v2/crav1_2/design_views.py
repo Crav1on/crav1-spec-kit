@@ -83,7 +83,11 @@ def _first(decisions: dict, rec: dict) -> int:
 def clash_line(state: dict, clash: dict) -> str:
     decisions = state.get("decisions") or {}
     picks = [low(decisions[did]["chosen"]) for did in clash["decisions"] if did in decisions]
-    if len(picks) == 2:
+    if len({pick.strip().casefold() for pick in picks}) == 1:
+        # Replacements of one decision clash also with the same pick (their why or wording differs).
+        count = "Two" if len(picks) == 2 else str(len(picks))
+        where = f"{'both' if len(picks) == 2 else 'all'} picked {picks[0]}, on different branches"
+    elif len(picks) == 2:
         where = f"{picks[0]} on one branch, {picks[1]} on another"
         count = "Two"
     else:

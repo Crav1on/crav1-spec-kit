@@ -13,6 +13,7 @@ What changes for you: you talk about a design topic and the session records only
 - `current-status` prints decisions (with what changed), open questions and notes not yet swept. It has no Run next and never appears by itself.
 - `sot/designs.md` is the readable record, rebuilt from the log. `design park` saves where you were in your words and queues `add-to-sot this-session`.
 - Design events stay on the branch until it merges. Two branches that replaced the same decision show up as one open question. Design changes go in their own commit (`design commit`).
+- Two branches that replaced the same decision clash also when they made the same pick, since their reason or wording may differ; neither is shown as decided or reworded until a new decision settles it.
 
 **What stays**
 

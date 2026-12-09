@@ -208,9 +208,10 @@ def live(rec: dict) -> bool:
 def _designs_finish(state: dict) -> None:
     """Derived, never written: which decision replaced which, and clashes between branches.
 
-    A clash is two live decisions that replace the same decision, or two live
-    decisions on one design with the same question and different picks. The
-    fold picks neither: the replaced decision keeps no ``superseded_by``.
+    A clash is two live decisions that replace the same decision, whatever
+    their picks, or two live decisions on one design with the same question
+    and different picks. The fold picks neither: the replaced decision keeps
+    no ``superseded_by``.
     """
     decisions = state["decisions"]
     for rec in state["designs"].values():
@@ -222,7 +223,8 @@ def _designs_finish(state: dict) -> None:
         rec["clash"] = None
         later = list(rec["replaced_by"])
         standing = [other for other in later if live(decisions.get(other) or {})]
-        if len({decisions[other]["chosen"].strip().casefold() for other in standing}) >= 2:
+        # Two live replacements clash even with the same pick: their why, question or options may differ.
+        if len(standing) >= 2:
             rec["clash"] = standing
             rec["superseded_by"] = None
             in_clash.update(standing)
