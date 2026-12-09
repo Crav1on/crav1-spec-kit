@@ -8,6 +8,8 @@
 
 Sweep linked repos for changed branches and open or recently closed pull requests, and feed them into the specs.
 
+1.226.0: the printed Restamp and write cards open with `Questions tool not available: reply yes, or type changes.`
+
 [`/crav1-update-specs-from-changes-and-prs`](crav1-update-specs-from-changes-and-prs.md) (1.124.0) is one skill with `manual-flow` and `auto-flow`. It runs [`/crav1-add-to-spec`](crav1-add-to-spec.md) for each changed branch and each open or recently closed pull request, including drafts and the host conversation and review threads. It is not a choice on add-to-spec. An optional repo name narrows the run to one `docs/system/repos.md` row.
 
 Default scope is every row with a URL that is not `proposed`, except the specs repo. Manual flow asks once whether to read that repo's pull request comments this time. Auto flow leaves it out unless the repo was named. Neither flow reads the specs repo's branches. Base branches (`main`, `master`, `develop`, `release/*`, and `Merges into`) are not items. Slack, mail, issues, and a new [`/crav1-review-pr`](crav1-review-pr.md) are out.

@@ -10,6 +10,8 @@ writes: Writes only the picked plan issue in `plan.md` or `tasks.md`.
 leaves alone: Leaves `spec.md` and application code alone. Leaves a claimed `In progress:` task line in `tasks.md` unchanged.
 limits: a spec-tagged finding is not patched here.
 flow:
+- `plan_check.py lint --vendor codex` also flags a plan line that copies a spec constraint and a linked note whose build details no task carries.
+- The batch table gets a `Where` column when its rows carry `where`, and the printed card opens with `Questions tool not available: reply yes, or type changes.`
 - at every exit of a run that patched `plan.md` or `tasks.md`, a part-way stop included, `walk_progress.py tasks-stamp --root <spec-folder> --yes --vendor codex` refreshes both the Plan version and the Tasks version of the walk's review-and-tighten-plan step, so the run's own fixes never reopen it.
 - Before the own card of a fix that changes tasks, `plan_check.py loop-card --vendor codex` applies each choice to a candidate `tasks.md`, leaves out a choice that would make branches wait for each other, recommends the next best and adds one `Branch loop:` line (`references/task-cards.md`).
 - `plan_check.py order --tasks <candidate> --vendor codex` reads a candidate file.
@@ -49,4 +51,4 @@ runs by itself: Calls no skill.
 you run next: $crav1-ado-sync; $crav1-tasks-ready-to-build; $crav1-build-walk; $crav1-build-tasks; $crav1-build-features
 first: `$crav1-tighten-plan @docs/specs/<slug>/`
 walkthrough: from-spec-to-plan.md
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.225.0/docs/reference/skills/crav1-tighten-plan.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.226.0/docs/reference/skills/crav1-tighten-plan.md

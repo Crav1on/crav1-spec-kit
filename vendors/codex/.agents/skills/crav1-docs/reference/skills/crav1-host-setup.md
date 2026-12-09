@@ -11,7 +11,7 @@ leaves alone: Leaves secret values, specs, plans, pull requests and threads alon
 limits: Not signed in, or a headless run, drafts and stops without applying. Something the host reads from the repo is code and is routed to its lane. A larger ask is offered as a spec.
 flow:
 - the apply confirm is one card.
-- `yes (Recommended)` runs the script as shown.
+- `yes (Recommended)` runsthe script as shown.
 - Typed changes go on that card's free-text answer and redraft the script.
 - You describe it; the kit drafts a checked-in `az` or `gh` script under `infra/ado/` or `infra/github/` with a what and why comment above each command, and generates the manual steps from those comments.
 - `yes (Recommended)` runs them.
@@ -25,4 +25,4 @@ runs by itself: Calls no skill.
 you run next: $crav1-open-pr; $crav1-pr-status
 first: `$crav1-host-setup Require a green build of <pipeline> on <branch> in <repo>.`
 walkthrough: from-host-setup.md
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.225.0/docs/reference/skills/crav1-host-setup.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.226.0/docs/reference/skills/crav1-host-setup.md

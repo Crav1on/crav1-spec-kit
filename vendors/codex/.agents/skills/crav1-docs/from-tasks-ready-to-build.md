@@ -246,4 +246,4 @@ A task that waits with `(after: feature/some-feature)` is met once that branch i
 - A claim older than three days is not called stale when its branch only waits for a merge: when the branch walk is at `wait-merge` or was stopped before merge with its pull request open, the ready check says `T3 and T4 wait for PR 101.` instead of the release-claim warning.
 - A host that does not answer never stalls the ready check or `$crav1-build-walk`: each lookup stops at its timeout (10 s for `az`, 8 s for `gh`), the rest of the run uses the recorded state, and the reply ends with `Host not reached, used the recorded state.` To ask about several tasks, `build_walk.py next --tasks T5,T6 --vendor codex` answers them all from one pass.
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.225.0/docs/from-tasks-ready-to-build.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.226.0/docs/from-tasks-ready-to-build.md
