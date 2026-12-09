@@ -72,7 +72,7 @@ def render_decisions(state: dict, names: Names | None = None) -> str:
     decisions = sorted((item for item in state["decisions"].values() if "replaced_by" not in item),
                        key=lambda item: _num(item["decision"]))
     lines = ["# Decisions", "", DECISION_BANNER, ""]
-    if not decisions:
+    if not decisions and not any(item.get("made") for item in state["decisions"].values()):
         lines.append("(none)")
         return _finish(lines)
     blocks = []
@@ -98,6 +98,12 @@ def render_decisions(state: dict, names: Names | None = None) -> str:
         if decision.get("superseded_by"):
             body.append(f"Superseded by {names.short(decision['superseded_by'])}")
         blocks.append("\n".join(body))
+    # Design decisions (2.0.0-alpha.13) follow, oldest first, one short block each.
+    from crav1_2.design_views import decision_block  # noqa: PLC0415  design_views imports the fold helpers
+
+    made = sorted((item for item in state["decisions"].values() if item.get("made")),
+                  key=lambda item: (item.get("position", 0), item["decision"]))
+    blocks += [decision_block(item) for item in made]
     lines.append("\n\n".join(blocks))
     return _finish(lines)
 

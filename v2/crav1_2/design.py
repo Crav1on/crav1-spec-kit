@@ -7,6 +7,7 @@ The log is the memory: no session file, no queue, no stored state. Sub-words:
 - ``design decide`` (JSON on stdin) or ``design decide --reword <decision>``:
   check the four fields and append ``decision.made`` (and
   ``decision.superseded`` when it replaces one).
+- ``design current-status <topic>``: the session picture, read-only, no Run next.
 - ``design park <topic> --where "<user's words>"`` (``end`` is the same word).
 
 Notes and questions go through ``append note.captured`` and
@@ -28,8 +29,8 @@ from crav1_2.schema import SCHEMA, now_utc, validate_event
 from crav1_2.ulid import ulid
 from crav1_2.view_model import day
 
-SUBWORDS = ("open", "decide", "park", "end")
-FLAGS = {"open": ("text",), "decide": ("reword",), "park": ("where",), "end": ("where",)}
+SUBWORDS = ("open", "decide", "current-status", "park", "end")
+FLAGS = {"open": ("text",), "decide": ("reword",), "current-status": (), "park": ("where",), "end": ("where",)}
 DECIDE_KEYS = ("design", "question", "options", "chosen", "why", "who", "replaces", "answers", "no_alternative")
 REWORD_KEYS = ("design", "question", "options", "why", "chosen")
 
@@ -50,6 +51,9 @@ def design_word(repo: Path, args: list[str], payload: dict | None = None) -> str
         if positional:
             raise EngineError("Refused: design decide reads the decision as JSON on stdin.")
         return decide(repo, payload or {}, flags.get("reword"))
+    if word == "current-status":
+        state = _state(repo)
+        return dv.current_status(state, _known(state, _one(word, positional)))
     if "where" not in flags:
         raise EngineError("Refused: design park needs --where \"<where we were, in the user's words>\".")
     return park(repo, _one(word, positional), flags["where"])

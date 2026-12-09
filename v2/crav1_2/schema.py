@@ -111,7 +111,7 @@ OPTION_KEYS = ("word", "impact", "undo")
 
 DATA_KEYS = {
     "note.added": NOTE_KEYS,
-    "note.extended": ("note", "passages", "passage_list", "files", "know"),
+    "note.extended": ("note", "passages", "passage_list", "files", "know", "design"),
     "answer.matched": ("note", "passage", "spec", "question"),
     "note.read": ("note", "spec"),
     "fact.cited": ("fact", "note", "passage", "quote", "weak"),
@@ -580,6 +580,10 @@ def _extended(data: dict, fail) -> dict:
         cleaned["files"] = list(files)
     if "know" in data:
         cleaned["know"] = _know(data["know"], None, fail)
+    if "design" in data:
+        if not ids.is_id(data["design"], "design"):
+            fail("design must be a design id like design_<ULID>.")
+        cleaned["design"] = data["design"]
     return _order(cleaned, DATA_KEYS["note.extended"])
 
 

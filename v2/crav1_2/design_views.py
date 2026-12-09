@@ -62,9 +62,22 @@ def decided(state: dict, design: str) -> list[dict]:
                 row["reworded"] = True
             else:
                 row["was"] = old["chosen"]
+        row["first"] = _first(decisions, rec)
         rows.append(row)
-    rows.sort(key=lambda row: (row.get("position", 0), row["decision"]))
+    # A changed decision keeps the place of the question's first decision.
+    rows.sort(key=lambda row: (row["first"], row["decision"]))
     return rows
+
+
+def _first(decisions: dict, rec: dict) -> int:
+    seen = set()
+    while rec.get("replaces") and rec["replaces"] not in seen:
+        seen.add(rec["replaces"])
+        older = decisions.get(rec["replaces"]) or {}
+        if not older.get("made"):
+            break
+        rec = older
+    return rec.get("position", 0)
 
 
 def clash_line(state: dict, clash: dict) -> str:
@@ -135,6 +148,96 @@ def recap(state: dict, design: str) -> str:
     if rows:
         lines.append("Not re-asked: the decided questions above. A change needs a replacing decision.")
     return "\n".join(lines) + "\n"
+
+
+def current_status(state: dict, design: str) -> str:
+    """The session picture on request. No Run next, no suggestion; never printed on its own."""
+    rec = topics(state)[design]
+    lines = [status_line(rec)]
+    rows = decided(state, design)
+    if rows:
+        lines += ["", f"Decided ({len(rows)})"]
+        lines += [f"- {row['question']}: {low(row['chosen'])} ({decided_text(row)})" for row in rows]
+    items = open_items(state, design)
+    if items:
+        lines += ["", f"Open questions ({len(items)})"]
+        lines += [f"- {open_text(item)}" for item in items]
+    lines.append("")
+    parked = rec.get("parked")
+    if parked:
+        lines.append(f'Parked: "{parked["where"]}" ({day(parked["at"])})')
+    lines.append(f"Notes not yet swept: {unswept(rec)}")
+    return "\n".join(lines) + "\n"
+
+
+def _sentence(text: str) -> str:
+    text = low(text.strip())
+    return text if text.endswith((".", "!", "?")) else text + "."
+
+
+def _over(row: dict, lower: bool = True) -> str:
+    over = [low(option) if lower else option for option in row.get("over") or []]
+    if not over:
+        reason = row.get("no_alternative") or "none given"
+        return f"no alternative: {_sentence(reason).rstrip('.') if lower else reason}"
+    joined = over[0] if len(over) == 1 else ", ".join(over[:-1]) + f" and {over[-1]}"
+    return f"over {joined}"
+
+
+def render_designs(state: dict) -> str:
+    """sot/designs.md: one section per topic, sorted by slug. Generated; the header is added by the writer."""
+    from crav1_2.ids import handle
+
+    lines = ["# Designs", ""]
+    found = sorted(topics(state).items(), key=lambda pair: (slug(pair[1]["topic"]), pair[0]))
+    if not found:
+        return "\n".join(lines + ["(none)"]) + "\n"
+    for design, rec in found:
+        lines += [f"## {slug(rec['topic'])}", ""]
+        parked = rec.get("parked")
+        if parked and is_parked(rec):
+            lines += [f'State: parked {day(parked["at"])}. Where we were: "{parked["where"]}"', ""]
+        elif parked:
+            lines += [f'State: open. Where we were (parked {day(parked["at"])}): "{parked["where"]}"', ""]
+        else:
+            lines += ["State: open.", ""]
+        rows = decided(state, design)
+        if rows:
+            lines += ["### Decided"]
+            for row in rows:
+                when = decided_text(row, was_word="was ").replace(f"changed {day(row['at'])}",
+                                                                   f"{day(row['at'])}, changed")
+                when = when.replace(f"reworded {day(row['at'])}", f"{day(row['at'])}, reworded")
+                lines.append(f"- **{row['question']}** ({handle(row['decision'])}, {when}): {low(row['chosen'])}, "
+                             f"{_over(row)}. Why: {_sentence(row['why'])}")
+            lines.append("")
+        items = open_items(state, design)
+        if items:
+            lines += ["### Open"]
+            for item in items:
+                prefix = f"{handle(item['question'])} " if item["question"] else ""
+                lines.append(f"- {prefix}{open_text(item, 'asked')}")
+            lines.append("")
+        notes = rec.get("notes") or []
+        if notes:
+            lines += ["### Notes"]
+            lines += [f'- {day(note["at"])} {note["kind"]}: "{note["text"]}"' for note in notes]
+            lines.append("")
+    return "\n".join(lines).rstrip("\n") + "\n"
+
+
+def decision_block(row: dict) -> str:
+    """One short block for a design decision on sot/decisions.md (question, chosen, over, why, date)."""
+    from crav1_2.ids import handle
+
+    did = row["decision"]
+    body = [f'<a id="{did}"></a>', f"**{handle(did)}** · {day(row.get('at'))} · {row['question']}",
+            f"Chosen: {row['chosen']} · {_over(row, lower=False)}", f"Why: {row['why']}"]
+    if row.get("superseded_by"):
+        body.append(f"Replaced by {handle(row['superseded_by'])}")
+    elif row.get("clash"):
+        body.append("Clash: " + ", ".join(handle(other) for other in row["clash"]))
+    return "\n".join(body)
 
 
 def _recap_open(item: dict) -> str:

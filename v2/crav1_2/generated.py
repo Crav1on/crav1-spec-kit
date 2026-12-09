@@ -20,7 +20,7 @@ _UPTO = re.compile(r"^<!-- upto (?P<upto>[0-9A-HJKMNP-TV-Z]{26}|none) -->$")
 # Per-spec views, in place in docs/specs/<slug>/ (placement 1 and 2).
 SPEC_VIEWS = ("tasks.md", "verify.md", "status.md")
 # Repo-wide views under sot/ (placement 3). Fast-churn ones are gitignored (placement 4).
-SOT_VIEWS = ("sot/build-map.md", "sot/claims.md", "sot/todos.md", "sot/ready.md")
+SOT_VIEWS = ("sot/build-map.md", "sot/claims.md", "sot/todos.md", "sot/ready.md", "sot/designs.md")
 FAST_CHURN = ("sot/claims.md", "sot/ready.md", "sot/build-map.md")
 SOT_IGNORE = "sot/.gitignore"
 SOT_IGNORE_TEXT = b"# Generated from .crav1-2/events.jsonl on every engine command; never committed.\nclaims.md\nready.md\nbuild-map.md\n"

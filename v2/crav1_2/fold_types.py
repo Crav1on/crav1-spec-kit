@@ -151,7 +151,9 @@ def decision_moved(event: dict, index: int, moved: dict[str, int]) -> None:
 def note_swept(state: dict, event: dict, index: int) -> None:
     """A this-session sweep note for one design marks that design's captured notes before it as swept."""
     data = event["data"]
-    if event["type"] == "note.added" and data.get("design") and data.get("captured_from"):
+    if event["type"] not in ("note.added", "note.extended") or not data.get("design"):
+        return
+    if (state["notes"].get(data["note"]) or {}).get("captured_from"):
         _design(state, data["design"])["swept"] = index
 
 
