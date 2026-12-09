@@ -282,18 +282,21 @@ class TestFooter(DesignBase):
 
     def test_only_a_reason(self):
         out = self.ending({"reason": "Settled where orders live."})
-        self.assertTrue(out.startswith("Checkpoint: Settled where orders live.\n\nDesign session open: orders-platform\n"))
-        self.assertIn("\nStep: Where orders live.\n\nRun next:\n", out)
-        # The reason equals the checkpoint, so it is not repeated under Run next.
+        # 1.227.0: the session status line first, then the checkpoint, then Run next.
+        self.assertTrue(out.startswith("**Design session open: orders-platform** · `design/orders-platform`\n\n"
+                                       "Checkpoint: Settled where orders live.\n\nRun next:\nNext decision:\n"))
+        self.assertNotIn("Step:", out)
         self.assertEqual(out.count("Settled where orders live."), 1)
         self.assertIn("\nPark:\n`/crav1-design-architecture orders-platform park`", out)
         self.assertNotIn(". Park: `", out)
         self.assertNotIn("Open the orders platform session", out)
         self.assertEqual(self.commands(out), [c for _, c in dr.screen_facts(self.tmp, BASE)["commands"]])
 
-    def test_reason_kept_when_it_differs_from_the_checkpoint(self):
+    def test_run_next_has_no_reason_line(self):
+        # 1.227.0: Run next is the one next action; the next decision sits in Decisions:.
         out = self.ending({"checkpoint": "Two decisions settled.", "reason": "Who releases orders is next.", "open": True})
-        self.assertIn("Run next:\nWho releases orders is next.\n", out)
+        self.assertIn("Run next:\nNext decision:\n", out)
+        self.assertNotIn("Who releases orders is next.", out)
 
     def test_commands_follow_the_screen_state(self):
         open_cmds = self.commands(self.ending({"reason": "x"}))
@@ -312,11 +315,10 @@ class TestFooter(DesignBase):
         for cmd in settled:
             self.assertIn(f"`{cmd}`", screen)
 
-    def test_status_line_sections(self):
-        text = dr.status_line("orders-platform", "open", "Where orders live")
-        self.assertEqual(text.split("\n"), ["Design session open: orders-platform", "Step: Where orders live.",
-                                            "Park: `/crav1-design-architecture orders-platform park`"])
-        self.assertNotIn("Park:", dr.status_line("orders-platform", "open", "", park=False))
+    def test_status_line_is_one_line(self):
+        # 1.227.0: one bold line; Park lives under Other commands.
+        self.assertEqual(dr.status_line("orders-platform", "open"),
+                         "**Design session open: orders-platform** · `design/orders-platform`")
 
     def test_old_inline_park_literal_is_gone(self):
         session = (SK / "crav1-design-architecture/references/session.md").read_text(encoding="utf-8")

@@ -1053,7 +1053,7 @@ def cmd_create(a, root: Path) -> dict:
         _write_note(root, topic, "notes from the goal input", data["notes"], "other", w)
     save_session(root, topic, status="open", mode="session", step="frame")
     res = {"topic": topic, "design": name, "branch": f"design/{topic}", "branch_state": branch["branch_state"], "written": w.written,
-           "status_line": status_line(topic, "open", ""), "session": "open"}
+           "status_line": status_line(topic, "open"), "session": "open"}
     ensure_inputs(root, topic, w)
     if branch["branch_state"] == "already on it":
         _with_sync(res, a, root, topic)
@@ -1228,21 +1228,14 @@ def plain_command(topic: str, word: str = "") -> str:
     return f"/crav1-design-architecture {topic}"
 
 
-def status_line(topic: str, status: str = "open", step: str = "", park: bool = True) -> str:
-    """1.226.0: an open session is its own short section. `Design session open:
-    <topic>` on one line, the step on its own line, and `Park:` on its own line
-    (left out where Run next already lists Park, as in the ending)."""
-    back = f"`{plain_command(topic)}`"
-    if status == "parked":
-        return f"Design session parked: {topic}. Open: {back}"
-    if status == "ended":
-        return f"Design session ended: {topic}. Reopen: `{plain_command(topic, 'reopen')}`"
-    lines = [f"Design session open: {topic}"]
-    if step:
-        lines.append(f"Step: {step.rstrip('.')}.")
-    if park:
-        lines.append(f"Park: `{plain_command(topic, 'park')}`")
-    return "\n".join(lines)
+def status_line(topic: str, status: str = "open") -> str:
+    """The one session status line (1.227.0, crav1-docs/reference/session-screen.md).
+
+    Bold, always the first line of a session result: state, topic and design
+    branch. Never a command and never the next decision. An empty status is a
+    topic whose state cannot be read (the switch card)."""
+    state = f" {status}" if status else ""
+    return f"**Design session{state}: {topic}** · `design/{topic}`"
 
 
 def _topics(root: Path) -> list[str]:
@@ -1285,7 +1278,6 @@ def _uncommitted_count(root: Path, topic: str) -> int:
 
 
 _OWNER_VERB = re.compile(r"^(.+?)\s+(?:decides|decide|has|knows|owns|answers|answer)\b", re.I)
-_WAIT_MAX = 120
 
 
 def design_branch_ref(root: Path, topic: str) -> str:
@@ -1308,6 +1300,18 @@ def design_branch_ref(root: Path, topic: str) -> str:
     return ""
 
 
+def _ref_session_status(root: Path, ref: str, topic: str) -> str:
+    """The saved session state on the topic's design branch, or "" when it cannot be read (1.227.0)."""
+    out = _git(root, "show", f"{ref}:{DESIGNS.as_posix()}/{topic}/session.json")
+    if out is None or out.returncode != 0:
+        return ""
+    try:
+        status = json.loads(out.stdout).get("status")
+    except (ValueError, AttributeError):
+        return ""
+    return status if status in ("open", "parked", "ended") else ""
+
+
 def _owner_name(raw: str) -> str:
     raw = re.split(r"\s*;\s*", (raw or "").strip(), maxsplit=1)[0].strip()
     found = _OWNER_VERB.match(raw)
@@ -1322,38 +1326,14 @@ def _question_view(item: dict) -> dict:
     return {"body": body.rstrip("."), "who": _owner_name(who_raw), "asked": (item.get("asked") or "").strip()}
 
 
-def _fit_line(prefix: str, bodies: list[str]) -> str:
-    bodies = [b for b in bodies if b] or ["an open question"]
-    text = f"{prefix}{'; '.join(bodies)}."
-    if len(text) <= _WAIT_MAX:
-        return text
-    room = _WAIT_MAX - len(prefix)
-    kept: list[str] = []
-    used = 0
-    for body in bodies:
-        extra = len(body) if not kept else 2 + len(body)
-        if used + extra > room:
-            break
-        kept.append(body)
-        used += extra
-    more = len(bodies) - len(kept)
-    if not kept:
-        text = f"{prefix}{bodies[0][: max(1, room - 1)].rstrip()}…"
-    else:
-        text = f"{prefix}{'; '.join(kept)}"
-        if more:
-            note = f" (+{more} more)"
-            if len(text) + len(note) <= _WAIT_MAX:
-                text += note
-    if len(text) > _WAIT_MAX:
-        text = text[: _WAIT_MAX - 1].rstrip() + "…"
-    if not text.endswith((".", "…")):
-        text += "."
-    return text
+def _wait_bullet(body: str) -> str:
+    body = body.strip() or "an open question"
+    return f"- {body}" if body.endswith((".", "?", "!")) else f"- {body}."
 
 
 def _waiting_lines(questions: list[dict]) -> list[str]:
-    """One line per person and recorded date. The name appears once (1.201.1)."""
+    """One heading per person and recorded date, the name once (1.201.1), then
+    each question as a bullet in full, never cut (1.227.0)."""
     groups: dict[tuple, list] = {}
     order: list[tuple] = []
     for item in (_question_view(q) for q in questions):
@@ -1364,8 +1344,8 @@ def _waiting_lines(questions: list[dict]) -> list[str]:
         groups[key].append(item["body"])
     lines = []
     for who, date in order:
-        prefix = f"Waiting: {who}" + (f", asked {date}" if date else "") + ": "
-        lines.append(_fit_line(prefix, groups[(who, date)]))
+        lines.append(f"Waiting: {who}" + (f", asked {date}" if date else "") + ":")
+        lines.extend(_wait_bullet(body) for body in groups[(who, date)])
     return lines
 
 
@@ -1376,6 +1356,15 @@ def _live_decisions(root: Path, topic: str) -> list[dict]:
     except Refused:
         return []
     return [x for x in d.get("decisions") or [] if x.get("State") not in ("settled", "dropped")]
+
+
+def _all_decisions(root: Path, topic: str) -> list[dict]:
+    try:
+        t = Topic(root, topic)
+        d = t.design(t.current(None))
+    except Refused:
+        return []
+    return [x for x in d.get("decisions") or [] if x.get("State") != "dropped"]
 
 
 def _proposal_pages(root: Path, topic: str) -> list[str]:
@@ -1422,6 +1411,7 @@ def screen_facts(root: Path, topic: str) -> dict:
             cur = current_branch(root) or "this branch"
             facts["where"] = "other-branch"
             facts["branch"] = f"design/{topic}"
+            facts["status"] = _ref_session_status(root, ref, topic)
             facts["needs"] = f"{topic} is on its design branch."
             facts["reason"] = f"The {topic.replace('-', ' ')} topic is on design/{topic}, not on {cur}."
             facts["commands"] = [("Switch to the design branch", plain_command(topic))]
@@ -1454,6 +1444,19 @@ def screen_facts(root: Path, topic: str) -> dict:
     facts["step"] = sess.get("decision") or facts["next_decision"]
     facts["waits"] = _waiting_lines(facts["questions"])
     live = _live_decisions(root, topic)
+    every = _all_decisions(root, topic)
+    facts["decisions_open"] = len(live)
+    facts["decisions_total"] = len(every)
+    # 1.227.0: the decision last worked on (session.json) with its own state, so a
+    # settled one reads as settled. Left out when it is the next open decision.
+    facts["last"], facts["last_state"] = "", ""
+    stored = (sess.get("decision") or "").strip()
+    if stored and stored != facts["next_decision"]:
+        for dec in every:
+            if stored == dec.get("title") or stored in former_titles(dec):
+                if dec.get("title") != facts["next_decision"]:
+                    facts["last"], facts["last_state"] = dec["title"], dec.get("State") or "open"
+                break
     waiting_on_people = bool(live) and all(x.get("State") in ("to-question", "to-research") for x in live)
     facts["waiting_on_people"] = waiting_on_people
     if status == "ended":
@@ -1511,44 +1514,92 @@ def _blocks(commands: list[tuple[str, str]], reason: str = "") -> str:
     return "\n".join(parts).rstrip() + "\n"
 
 
+def _command_lines(commands: list[tuple[str, str]]) -> list[str]:
+    out: list[str] = []
+    for label, command in commands:
+        out += [f"{label.rstrip(':')}:", f"`{command}`", ""]
+    return out
+
+
+def _decisions_line(facts: dict) -> str:
+    n = facts.get("decisions_open") or 0
+    nxt = facts.get("next_decision") or ""
+    if n:
+        return f"Decisions: {n} open, next: {nxt}" if nxt else f"Decisions: {n} open."
+    if facts.get("decisions_total"):
+        return "Decisions: every decision is settled."
+    return "Decisions: none yet."
+
+
+def session_screen(facts: dict, kind: str = "screen", checkpoint: str = "", content: list[str] | None = None,
+                   waiting: list[str] | None = None, uncommitted: str = "") -> str:
+    """The one renderer for every design-session result (1.227.0).
+
+    kind: `screen` (status screen, reopen, park and end replies), `ending` (the
+    open-session ending, a checkpoint first and only the status lines that
+    apply), or `list` (questions and stages: their content, then Back to the
+    session). Slot order and rules: crav1-docs/reference/session-screen.md.
+    Each command and each decision name is printed once.
+    """
+    topic = facts["topic"]
+    status = facts.get("status") or ""
+    lines = [status_line(topic, status), ""]
+    if kind == "list":
+        lines += list(content or []) + ["", "Run next:", "Back to the session:", f"`{plain_command(topic)}`"]
+        return "\n".join(lines) + "\n"
+    if checkpoint:
+        lines += [checkpoint, ""]
+    commands = list(facts.get("commands") or [])
+    if status == "parked":
+        first, rest = ("Open the session", plain_command(topic)), commands
+    elif commands:
+        first, rest = commands[0], commands[1:]
+    else:
+        first, rest = ("Open the session", plain_command(topic)), []
+    lines += ["Run next:"] + _command_lines([first])
+    if rest:
+        lines += ["Other commands:"] + _command_lines(rest)
+    block: list[str] = []
+    if "decisions_open" in facts and (status != "ended" or facts.get("decisions_open")):
+        block.append(_decisions_line(facts))
+    last = facts.get("last") or ""
+    if last and status != "ended" and not (checkpoint and last in checkpoint):
+        block.append(f"Last worked on: {last} ({facts.get('last_state') or 'open'})")
+    block += list(facts.get("waits") or []) or list(waiting or [])
+    if kind == "screen":
+        n = facts.get("uncommitted") or 0
+        block.append(uncommitted_count_line(n) if n else "Uncommitted: none.")
+        pages = facts.get("proposals") or []
+        block.append("Proposal: " + ", ".join(pages) + "." if pages else "Proposal: none.")
+    else:
+        if uncommitted:
+            block.append(uncommitted)
+        if facts.get("proposals"):
+            block.append("Proposal: " + ", ".join(facts["proposals"]) + ".")
+    lines += block
+    while lines and lines[-1] == "":
+        lines.pop()
+    return "\n".join(lines) + "\n"
+
+
 def screen_text(root: Path, topic: str) -> str:
-    """The one start (1.200.0). Fresh and resume both print this. Writes nothing."""
+    """The one start (1.200.0). Fresh and resume both print this. Writes nothing.
+
+    A topic's screen is a session result and starts with the status line
+    (1.227.0). No topic, or a topic that does not exist, is no session: Run
+    next stays first there."""
     facts = screen_facts(root, topic)
-    blocks = _blocks(facts["commands"], facts.get("reason") or "")
     if facts["where"] in ("none", "missing"):
+        blocks = _blocks(facts["commands"], facts.get("reason") or "")
         listed = ", ".join(facts["topics"]) if facts["topics"] else "none"
         where = "no topic yet" if facts["where"] == "none" else f"{facts['topic']} is not a topic yet"
         lines = [blocks.rstrip(), "", f"Where: {where}.", f"Topics: {listed}.", "", f"Needs doing: {facts['needs']}"]
         return "\n".join(lines) + "\n"
     if facts["where"] == "other-branch":
-        lines = [blocks.rstrip(), "", (facts.get("card") or "").rstrip(), "", f"Needs doing: {facts['needs']}"]
+        lines = [status_line(facts["topic"], facts.get("status") or ""), "", "Run next:"]
+        lines += _command_lines(facts["commands"]) + [(facts.get("card") or "").rstrip()]
         return "\n".join(lines) + "\n"
-    topic = facts["topic"]
-    step = facts["step"] if facts["where"] == "open" else ""
-    lines = [blocks.rstrip(), "", status_line(topic, facts["status"], step), ""]
-    if facts["where"] == "parked":
-        where = f"{topic} is parked."
-    elif facts["where"] == "ended":
-        where = f"{topic} is ended."
-    elif facts.get("waiting_on_people"):
-        where = "topic open. The open decisions are waiting on named people."
-    elif facts["next_decision"]:
-        where = f"topic open. Next decision: {facts['next_decision']}."
-    else:
-        where = "topic open. Every decision is settled."
-    lines.append(f"Where: {where}")
-    if facts["waits"]:
-        lines.extend(facts["waits"])
-    else:
-        lines.append("Waiting: nothing.")
-    n = facts["uncommitted"]
-    lines.append(uncommitted_count_line(n) if n else "Uncommitted: none.")
-    if facts["proposals"]:
-        lines.append("Proposal: " + ", ".join(facts["proposals"]) + ".")
-    else:
-        lines.append("Proposal: none.")
-    lines += ["", f"Needs doing: {facts['needs']}"]
-    return "\n".join(lines) + "\n"
+    return session_screen(facts, "screen")
 
 
 def uncommitted_count_line(n: int) -> str:
@@ -1569,7 +1620,7 @@ def cmd_next(a, root: Path) -> dict:
         raise Refused(f"{topic} is not a topic yet; the status screen offers how to start one")
     title = _next_open(root, topic)
     if not title:
-        return {"topic": topic, "next_decision": "", "status_line": status_line(topic, "open", ""),
+        return {"topic": topic, "next_decision": "", "status_line": status_line(topic, "open"),
                 "note": "Every decision is settled. The status screen offers stages, the proposal and go-ahead."}
     t = Topic(root, topic)
     name = t.current(None)
@@ -1580,7 +1631,7 @@ def cmd_next(a, root: Path) -> dict:
         save_design(t, name, d, w)
     save_session(root, topic, status="open", mode="guided", decision=title, step="next")
     return {"topic": topic, "design": name, "next_decision": title, "mode": "guided",
-            "status_line": status_line(topic, "open", title),
+            "status_line": status_line(topic, "open"),
             "note": "Show the decision card for this decision. Nothing is settled until a choose word."}
 
 
@@ -1588,15 +1639,8 @@ def cmd_questions(a, root: Path) -> str:
     topic = slugify(a.topic)
     qs = _open_questions(root, topic)
     save_session(root, topic, status="open", mode="session", step="questions")
-    lines = [status_line(topic, "open", ""), ""]
-    if not qs:
-        lines.append("No open questions.")
-    else:
-        lines.append("Open questions:")
-        for q in qs:
-            lines.append(f"- {q.get('text')}")
-    lines += ["", "Run next:", "These are the open questions.", "", "Back to the session:", f"`{plain_command(topic)}`"]
-    return "\n".join(lines) + "\n"
+    content = ["No open questions."] if not qs else ["Open questions:"] + [f"- {q.get('text')}" for q in qs]
+    return session_screen({"topic": topic, "status": "open"}, "list", content=content)
 
 
 def _shared_section(root: Path, topic: str) -> str:
@@ -1732,22 +1776,20 @@ def cmd_stages_list(a, root: Path) -> str:
     except Refused:
         parsed = []
     save_session(root, topic, status="open", mode="session", step="stages")
-    lines = [status_line(topic, "open", ""), ""]
     if not parsed:
-        lines.append("No stages yet. The user names and divides them.")
+        content = ["No stages yet. The user names and divides them."]
     else:
-        for i, st in enumerate(parsed, 1):
-            lines.append(f"{i}. {st.get('name')} — {st.get('reason', '')}")
-    lines += ["", "Run next:", "These are the stages.", "", "Back to the session:", f"`{plain_command(topic)}`"]
-    return "\n".join(lines) + "\n"
+        content = [f"{i}. {st.get('name')} — {st.get('reason', '')}" for i, st in enumerate(parsed, 1)]
+    return session_screen({"topic": topic, "status": "open"}, "list", content=content)
 
 
 def cmd_end(a, root: Path) -> str:
+    """End or close: the full session screen, ended (1.227.0)."""
     topic = slugify(a.topic)
     if not (root / DESIGNS / topic / "goal.md").is_file():
         raise Refused(f"{topic} is not a topic yet")
     save_session(root, topic, status="ended", mode="session", step="end")
-    return "\n".join(["Session ended", "", f"`{plain_command(topic)}`", ""]) 
+    return session_screen(screen_facts(root, topic), "screen")
 
 
 def cmd_reopen(a, root: Path) -> str:
@@ -1775,7 +1817,8 @@ def cmd_park(a, root: Path) -> dict:
     w = Writer(root, t.name)
     save_design(t, name, d, w)
     save_session(root, t.name, status="parked", mode="session", step="park")
-    text = "\n".join(["Session parked", "", f"`{plain_command(t.name)}`", ""])
+    # 1.227.0: the park reply is the full session screen, parked.
+    text = session_screen(screen_facts(root, t.name), "screen")
     return {"topic": t.name, "design": name, "status": "parked", "written": w.written, "screen": text}
 
 
@@ -2558,6 +2601,22 @@ def ending(state: dict) -> str:
     dn = state.get("default_branch") or "main"
     waiting = [f"Waiting: {x}" for x in _as_list(state.get("waiting"))]
     lead = state.get("checkpoint") or state.get("reason") or ""
+    special = any(state.get(k) for k in ("routed_requirement", "research_topic", "builds_on"))
+    if phase == "design" and not special and (state.get("parked") or state.get("open")):
+        # 1.227.0: an open or parked session's ending is a session result: the
+        # one template (session_screen), status line first, then the checkpoint.
+        facts = dict(state.get("_facts") or {})
+        facts["topic"] = topic
+        if state.get("parked"):
+            facts["status"] = "parked"
+        else:
+            facts["status"] = "open"
+            facts["commands"] = facts.get("commands") or state.get("_screen_commands") or session_commands(topic, "open")
+        checkpoint = ""
+        if lead and not state.get("parked"):
+            checkpoint = lead if lead.lower().startswith("checkpoint") else f"Checkpoint: {lead}"
+        return session_screen(facts, "ending", checkpoint=checkpoint, waiting=waiting,
+                              uncommitted=_uncommitted(state.get("uncommitted"), topic))
     head: list[str] = []
     shown_checkpoint = ""
     if lead and phase == "design" and not state.get("parked"):
@@ -2565,10 +2624,6 @@ def ending(state: dict) -> str:
         shown_checkpoint = re.sub(r"(?i)^checkpoint:\s*", "", lead)
     if waiting and phase == "design":
         head += ([""] if head else []) + waiting
-    if phase == "design" and state.get("open") and not state.get("parked") and not state.get("routed_requirement"):
-        step = state.get("step") or ""
-        # 1.226.0: its own section; Park is listed in Run next below.
-        head += ([""] if head else []) + [status_line(topic, "open", step, park=False)]
 
     def block(reason: str, entries: list[tuple[str, str]]) -> list[str]:
         # 1.226.0: no reason line when it only repeats the checkpoint.
@@ -2618,13 +2673,6 @@ def ending(state: dict) -> str:
                 raise Refused("a builds-on ending needs the idea text for the linked topic")
             reason = state.get("reason") or f"The next topic builds on {base}; commit {base} first, then start it."
             body = block(reason, [(f"Start the linked topic on top of {base}:", f"/crav1-design-architecture builds-on {base} {idea}")])
-        elif state.get("parked"):
-            body = ["Session parked.", ""] + block(state.get("reason") or "The topic is parked.", [("Open the session:", plain_command(topic))])
-        elif state.get("open"):
-            # 1.226.0: the screen's real next commands (session_commands), not "Open the session".
-            reason = state.get("reason") or "The end state is still being designed."
-            listed = state.get("_screen_commands") or session_commands(topic, "open")
-            body = block(reason, [(f"{label}:", command) for label, command in listed])
         else:
             body = ["Run next: nothing needed now."]
     if phase != "design":
@@ -2712,16 +2760,21 @@ def cmd_small_fix(a, root: Path) -> dict:
 def cmd_ending(a, root: Path) -> str:
     state = load_input(a.input) | {"topic": a.topic}
     state.pop("_screen_commands", None)
-    special = ("parked", "routed_requirement", "research_topic", "builds_on")
+    state.pop("_facts", None)
+    special = ("routed_requirement", "research_topic", "builds_on")
     if state.get("phase", "design") == "design" and not any(state.get(k) for k in special):
         facts = screen_facts(root, slugify(a.topic))
-        if facts.get("where") == "open" and facts.get("commands"):
+        if state.get("parked") and facts.get("where") in ("open", "parked"):
+            # 1.227.0: the parked ending is the parked session screen's slots.
+            facts["status"] = "parked"
+            facts["commands"] = session_commands(facts["topic"], "parked", bool(facts.get("next_decision")),
+                                                 bool(facts.get("questions")), bool(facts.get("waiting_on_people")))
+            state["_facts"] = facts
+        elif not state.get("parked") and facts.get("where") == "open" and facts.get("commands"):
             # 1.226.0: a design ending with only a reason on an open topic is the open
-            # session's ending, and lists the screen's own next commands.
+            # session's ending. 1.227.0: it prints the session template's slots.
             state["open"] = True
-            state["_screen_commands"] = facts["commands"]
-            if not state.get("step") and facts.get("step"):
-                state["step"] = facts["step"]
+            state["_facts"] = facts
     if state.get("uncommitted") is True:
         if current_branch(root) is None:
             raise Refused("uncommitted takes a count of files; there is no git status to count here")

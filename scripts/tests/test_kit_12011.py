@@ -70,10 +70,12 @@ def git(repo, *args):
 
 class DesignScreen(unittest.TestCase):
     def test_run_next_leads_with_one_reason(self):
+        # 1.227.0: the session status line comes first; Run next has no reason line.
         text = dr.screen_text(fresh(), "orders-platform")
         lines = text.splitlines()
-        self.assertEqual(lines[0], "Run next:")
-        self.assertTrue(lines[1].strip())
+        self.assertEqual(lines[0], "**Design session open: orders-platform** · `design/orders-platform`")
+        self.assertEqual(lines[2], "Run next:")
+        self.assertEqual(lines[3], "Next decision:")
         self.assertNotIn("Next:", text.replace("Run next:", ""))
 
     def test_design_branch_offers_the_switch_card(self):
@@ -96,7 +98,8 @@ class DesignScreen(unittest.TestCase):
         self.assertNotIn("not a topic yet", text)
         self.assertIn("Switch to the design branch:", text)
         self.assertIn("Switch to design/orders-platform and go on with the orders platform topic?", text)
-        self.assertTrue(text.startswith("Run next:\n"))
+        # 1.227.0: the switch card is a session result; the state is read from the design branch.
+        self.assertTrue(text.startswith("**Design session open: orders-platform** · `design/orders-platform`\n\nRun next:\n"))
 
     def test_resume_json_leaves_parked_status(self):
         root = fresh()
@@ -144,22 +147,21 @@ class DesignScreen(unittest.TestCase):
                 "--decision", title, "--text", question,
             ]), 0)
         screen = dr.screen_text(root, "orders-platform")
-        self.assertIn("The open decisions are waiting on named people.", screen)
+        self.assertIn("Run next:\nAsk the open questions:\n`/crav1-show-or-ask-open-questions`", screen)
         self.assertNotIn("Next decision:", screen)
-        self.assertIn("`/crav1-show-or-ask-open-questions`", screen)
 
     def test_parked_screen_has_no_park_command(self):
         root = fresh()
         self.assertEqual(dr.main(["--root", str(root), "park", "--topic", "orders-platform"]), 0)
         screen = dr.screen_text(root, "orders-platform")
         self.assertNotIn("orders-platform park", screen)
-        self.assertIn("The session is parked.", screen)
+        self.assertTrue(screen.startswith("**Design session parked: orders-platform**"))
 
     def test_ended_screen_leads_with_reopen(self):
         root = fresh()
         self.assertEqual(dr.main(["--root", str(root), "end", "--topic", "orders-platform"]), 0)
         screen = dr.screen_text(root, "orders-platform")
-        self.assertTrue(screen.startswith("Run next:\n"))
+        self.assertTrue(screen.startswith("**Design session ended: orders-platform** · `design/orders-platform`\n\nRun next:\n"))
         self.assertIn("Reopen the topic:", screen)
         self.assertIn("`/crav1-design-architecture orders-platform reopen`", screen)
         self.assertNotIn("Next decision:", screen)

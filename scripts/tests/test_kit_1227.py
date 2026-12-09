@@ -72,5 +72,176 @@ class SharedPage(unittest.TestCase):
         self.assertEqual(mod.check_ending(text), [])
 
 
+dr = load(DESIGN, "design_run_1227")
+
+TOPIC = "sample-topic"
+FIRST, SECOND, THIRD = "Resilience level", "Where the API gateway runs", "Who runs the network rules"
+GOAL = {"ask": "move the API gateway", "end_goal": "The API gateway runs where it is easy to operate.",
+        "drivers": ["One team runs the gateway."], "constraints": ["Test comes before production."],
+        "criteria": ["Easy to operate", "Can be tried in test first"],
+        "design": "gateway-first", "decisions": [FIRST, SECOND, THIRD]}
+SETTLE = {"chosen": "Zone redundant", "options": [{"name": "Zone redundant"}, {"name": "Single zone"}],
+          "why": "one zone may fail", "deciders": "person A", "end_state": "The gateway runs in two zones."}
+LONG_Q = ("How long must gateway access logs be kept before they are deleted, and does the retention differ "
+          "between test and production?")
+STATUS_RE = re.compile(r"^\*\*Design session (open|parked|ended): (\S+)\*\* · `design/(\S+)`$")
+
+
+def run(root, *args, inp=None):
+    argv = ["--root", str(root)] + list(args)
+    if inp is not None:
+        f = Path(root) / ".input.json"
+        f.write_text(json.dumps(inp), encoding="utf-8")
+        argv += ["--input", str(f)]
+    out = io.StringIO()
+    with redirect_stdout(out):
+        code = dr.main(argv)
+    (Path(root) / ".input.json").unlink(missing_ok=True)
+    return code, out.getvalue()
+
+
+def commands_in(text: str) -> list[str]:
+    return re.findall(r"^`([/$][^`]+)`$", text, re.M)
+
+
+def run_next_commands(text: str) -> list[str]:
+    lines = text.splitlines()
+    start = lines.index("Run next:")
+    found = []
+    for line in lines[start + 1:]:
+        if line == "Other commands:" or (line and not line.startswith("`") and not line.endswith(":")):
+            break
+        if line.startswith("`"):
+            found.append(line)
+    return found
+
+
+class SessionScreens(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        (self.root / "docs/architecture").mkdir(parents=True)
+        (self.root / "docs/architecture/spec.md").write_text("# Architecture\n\n## Confirmed\n\n- gateway runs.\n",
+                                                             encoding="utf-8")
+        self.ok("create", "--topic", TOPIC, inp=GOAL)
+        self.ok("next", "--topic", TOPIC)  # the session stores the decision opened: Resilience level
+        self.ok("settle", "--topic", TOPIC, "--decision", FIRST, inp=SETTLE)
+        self.ok("question", "--topic", TOPIC, "--decision", SECOND, "--text", f"{LONG_Q} (Platform owner)")
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def ok(self, *args, inp=None):
+        code, out = run(self.root, *args, inp=inp)
+        self.assertEqual(code, 0, out)
+        return json.loads(out) if out.strip().startswith("{") else out
+
+    def assert_session(self, text: str, state: str, park: bool):
+        first = text.splitlines()[0]
+        found = STATUS_RE.match(first)
+        self.assertTrue(found, first)
+        self.assertEqual(found.groups(), (state, TOPIC, TOPIC))
+        cmds = commands_in(text)
+        self.assertEqual(len(cmds), len(set(cmds)), text)
+        self.assertEqual(len(run_next_commands(text)), 1, text)
+        self.assertEqual(sum(c.endswith(" park") for c in cmds), 1 if park else 0, text)
+        self.assertEqual(text.count(SECOND), 1 if state != "ended" or "Decisions:" in text else 0, text)
+        for gone in ("Where:", "Needs doing:", "Step:", "Session parked", "Session ended", "Waiting: nothing"):
+            self.assertNotIn(gone, text)
+        self.assertNotIn("…", text)
+        # Each fact once: no line is repeated.
+        lines = [ln for ln in text.splitlines() if ln.strip()]
+        self.assertEqual(len(lines), len(set(lines)), text)
+
+    def test_open_screen(self):
+        text = self.ok("screen", "--topic", TOPIC)
+        self.assert_session(text, "open", park=True)
+        self.assertEqual(run_next_commands(text), [f"`/crav1-design-architecture {TOPIC} next`"])
+        self.assertIn("Other commands:", text)
+        self.assertIn(f"Decisions: 2 open, next: {SECOND}", text)
+        self.assertIn(f"Last worked on: {FIRST} (settled)", text)
+        self.assertIn("Waiting: Platform owner, asked ", text)
+        self.assertIn(f"- {LONG_Q}", text)
+        self.assertIn("Uncommitted: none.", text)
+        self.assertIn("Proposal: none.", text)
+        self.assertEqual(text, self.ok("resume", "--topic", TOPIC))
+
+    def test_last_worked_on_left_out_when_it_is_the_next_decision(self):
+        self.ok("next", "--topic", TOPIC)
+        text = self.ok("screen", "--topic", TOPIC)
+        self.assertNotIn("Last worked on", text)
+        self.assertEqual(text.count(SECOND), 1)
+
+    def test_reopened_screen(self):
+        self.ok("end", "--topic", TOPIC)
+        text = self.ok("reopen", "--topic", TOPIC)
+        self.assert_session(text, "open", park=True)
+        self.assertEqual(text, self.ok("screen", "--topic", TOPIC))
+
+    def test_park_reply_and_parked_screen(self):
+        reply = self.ok("park", "--topic", TOPIC)["screen"]
+        self.assert_session(reply, "parked", park=False)
+        self.assertEqual(run_next_commands(reply), [f"`/crav1-design-architecture {TOPIC}`"])
+        self.assertIn("Open the session:", reply)
+        self.assertIn(f"`/crav1-design-architecture {TOPIC} next`", reply.split("Other commands:")[1])
+        self.assertEqual(reply.strip(), self.ok("screen", "--topic", TOPIC).strip())
+
+    def test_end_reply_and_ended_screen(self):
+        reply = self.ok("end", "--topic", TOPIC)
+        self.assert_session(reply, "ended", park=False)
+        self.assertEqual(commands_in(reply), [f"/crav1-design-architecture {TOPIC} reopen"])
+        self.assertNotIn("Other commands:", reply)
+        self.assertNotIn("Last worked on", reply)
+        self.assertEqual(reply, self.ok("screen", "--topic", TOPIC))
+        self.assertEqual(self.ok("close", "--topic", TOPIC), reply)
+
+    def test_open_session_ending(self):
+        text = self.ok("ending", "--topic", TOPIC, inp={"phase": "design", "checkpoint": f"Settled {FIRST}."})
+        self.assert_session(text, "open", park=True)
+        lines = text.splitlines()
+        self.assertEqual(lines[2], f"Checkpoint: Settled {FIRST}.")
+        self.assertEqual(lines[4], "Run next:")
+        self.assertEqual(text.count(FIRST), 1)  # the checkpoint names it; Last worked on is left out
+        self.assertIn(f"Decisions: 2 open, next: {SECOND}", text)
+
+    def test_parked_ending(self):
+        self.ok("park", "--topic", TOPIC)
+        text = self.ok("ending", "--topic", TOPIC, inp={"phase": "design", "parked": True})
+        self.assert_session(text, "parked", park=False)
+
+    def test_questions_and_stages(self):
+        for word in ("questions", "stages-list"):
+            text = self.ok(word, "--topic", TOPIC)
+            self.assertTrue(STATUS_RE.match(text.splitlines()[0]), text)
+            self.assertEqual(run_next_commands(text), [f"`/crav1-design-architecture {TOPIC}`"])
+            self.assertIn("Back to the session:", text)
+            self.assertNotIn("These are the", text)
+
+    def test_long_waiting_question_in_full(self):
+        lines = dr._waiting_lines([{"text": f"{LONG_Q} (Platform owner)", "asked": "2026-12-09"},
+                                   {"text": "Which network carries the traffic? (Platform owner)", "asked": "2026-12-09"}])
+        self.assertEqual(lines, ["Waiting: Platform owner, asked 2026-12-09:", f"- {LONG_Q}",
+                                 "- Which network carries the traffic?"])
+        self.assertFalse(hasattr(dr, "_WAIT_MAX"))
+
+    def test_every_decision_settled(self):
+        for title in (SECOND, THIRD):
+            self.ok("settle", "--topic", TOPIC, "--decision", title, inp=SETTLE)
+        text = self.ok("screen", "--topic", TOPIC)
+        self.assertIn("Decisions: every decision is settled.", text)
+        self.assertEqual(run_next_commands(text), [f"`/crav1-design-architecture {TOPIC} stages`"])
+
+    def test_no_topic_keeps_run_next_first(self):
+        self.assertTrue(self.ok("screen").startswith("Run next:"))
+        self.assertTrue(self.ok("screen", "--topic", "other-topic").startswith("Run next:"))
+
+    def test_vendor_codex_prefix(self):
+        out = subprocess.run([sys.executable, str(DESIGN), "--vendor", "codex", "--root", str(self.root),
+                              "screen", "--topic", TOPIC], capture_output=True, text=True, check=True).stdout
+        self.assertTrue(STATUS_RE.match(out.splitlines()[0]), out)
+        self.assertIn(f"`$crav1-design-architecture {TOPIC} next`", out)
+        self.assertNotIn("`/crav1-", out)
+
+
 if __name__ == "__main__":
     unittest.main()

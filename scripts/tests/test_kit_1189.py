@@ -122,7 +122,7 @@ class TestEnding(unittest.TestCase):
         self.assertNotIn("True", out)
         self.assertNotIn("Uncommitted", out)
         self.assertIn("Run next:", out)
-        self.assertIn("Design session open: orders-platform\n", out)  # 1.226.0: its own line
+        self.assertTrue(out.startswith("**Design session open: orders-platform** · `design/orders-platform`\n"))  # 1.227.0
 
     def test_inputs_md_documents_the_types(self):
         text = (SKILL / "references/inputs.md").read_text(encoding="utf-8")

@@ -14,7 +14,7 @@ Exit: 0
     "docs/architecture/designs/orders-platform/designs/platform-first/diagrams.md",
     "docs/architecture/designs/orders-platform/inputs/README.md"
   ],
-  "status_line": "Design session open: orders-platform\nPark: `/crav1-design-architecture orders-platform park`",
+  "status_line": "**Design session open: orders-platform** \u00b7 `design/orders-platform`",
   "session": "open"
 }
 
@@ -34,7 +34,7 @@ Exit: 0
     "docs/architecture/designs/orders-target/designs/target-first/diagrams.md",
     "docs/architecture/designs/orders-target/inputs/README.md"
   ],
-  "status_line": "Design session open: orders-target\nPark: `/crav1-design-architecture orders-target park`",
+  "status_line": "**Design session open: orders-target** \u00b7 `design/orders-target`",
   "session": "open",
   "builds_on": "orders-platform",
   "branch_from": "design/orders-platform",
@@ -64,15 +64,13 @@ Exit: 0
 
 Exit: 0
 
-Design session open: orders-platform
-Step: Access model.
+**Design session open: orders-platform** · `design/orders-platform`
 
 Run next:
-The end state is still being designed.
-
 Next decision:
 `/crav1-design-architecture orders-platform next`
 
+Other commands:
 Edit the proposal:
 `/crav1-design-architecture orders-platform proposal`
 
@@ -81,6 +79,8 @@ Write stages:
 
 Park:
 `/crav1-design-architecture orders-platform park`
+
+Decisions: 1 open, next: Access model
 
 Behind design/orders-platform: design/orders-target (1 commit).
 
