@@ -4,12 +4,10 @@ Read every run, from **Output** in `SKILL.md`. Plain words, short lines, no tabl
 
 ## Order
 
-Moved word for word from `SKILL.md` in 1.158.0; the rules are unchanged.
-
 Print, in this order:
 
 1. The heading: `<repo> PR <n>: <title> (<source> -> <target>), you: <mode>, as of <date>`.
-2. **Verdict line**: counts by status, the points waiting on you first, for example `Verdict: 2 waiting on you, 1 needs Robin K., 3 agreed (code checked: 1 done), 1 declined.`
+2. **Verdict line**: counts by status, the points waiting on you first (**Verdict line** below).
 3. **Waiting on you**, oldest first, then the other points grouped by status, one line each: anchor, status, owner, the point in plain words, the evidence (who said what, when; the commit).
 4. **Flags**: resolved while the code is unchanged, and done with the thread still active.
 5. **Spec and decision candidates** (see **Hand-offs**).
@@ -31,10 +29,10 @@ Verdict: 2 waiting on you, 1 needs Robin K., 2 agreed (code checked: 1 done), 1 
 
 Waiting on you
 1. src/orders/audit.py, general: 20 s timeouts accepted for the pilot; Sam asks what you think. Sam, 2026-10-20.
-2. general: add a build policy to develop; Sam says feel free. Sam, 2026-10-20.
+2. general: add a build policy to develop. Sam, 2026-10-20.
 
 Needs someone else
-3. general: merge order with feat/orders-queue (PR 40). Needs Robin K.; Sam asked you to check. 2026-10-20.
+3. general: merge order with feat/orders-queue (PR 40). Needs Robin K. 2026-10-20.
 
 Agreed
 4. src/orders/handler.py:238-244: fix the error path. Agreed 2026-10-20; changed in 3c9d2e1, check it.
@@ -43,25 +41,25 @@ Done
 5. tests/test_retry_store.py:45: force the local emulator in the fixture. Done in 3c9d2e1.
 
 Declined
-6. src/orders/retry_store.py:401: random row key. Intended for traceability; a resend with the same id is a bug upstream. Accept or push back.
+6. src/orders/retry_store.py:401: random row key. Intended for traceability. Accept or push back.
 
 Flags
 - Thread 112 (src/orders/handler.py:238): resolved, code unchanged since the request.
 
 Spec and decision candidates
-- Decision: drop "one shared database"; long term, one database per service.
-Take them into a spec: `/crav1-add-to-spec pr42 candidates` (you type it; it only runs when you do).
+- Decision: one database per service.
+Take them into a spec: `/crav1-add-to-spec pr42 candidates`.
 
 Follow-ups (drafts for /crav1-ado-sync, not created)
-- Restructure the src/orders/audit.py write path after the pilot (SQL last, or a separate per-minute trigger).
+- Restructure the src/orders/audit.py write path after the pilot.
 
 Order
 - After PR 40 orders-api (feat/orders-queue): active. Source: thread 106, 2026-10-20.
 - Merge order: PR 40, then PR 42.
 
 Drafted replies (not posted)
-- Thread 104 (src/orders/audit.py, https://dev.azure.com/contoso/Orders/_git/orders-api/pullrequest/71?discussionId=104): "Agreed for the pilot. I'll add the restructure as a follow-up so it isn't lost."
-- To Robin K. (not sent): "Hi Robin, Sam and I need the merge order of feat/orders-queue (PR 40) and PR 42. Plan: PR 40 into develop first. OK with you?"
+- Thread 104 (src/orders/audit.py, …/pullrequest/71?discussionId=104): "Agreed for the pilot. I'll add the restructure as a follow-up so it isn't lost."
+- To Robin K. (not sent): "Hi Robin, we plan to merge PR 40 into develop before PR 42. OK with you?"
 
 Run next:
 Thread 104 is waiting on you.
@@ -84,10 +82,11 @@ Local files, the `PR record:` line included, are named as a code span with the r
 The last lines before `Ready`, as `crav1-docs/reference/run-ending.md` says. Build the old Now / After / Later groups in your head, from record lines, never from guesses, then print the shape and not the groups.
 
 - **Now** (not printed as a heading): steps nothing blocks, from `waiting on <you>` Points, drafted replies, open candidates and follow-ups. Order them by `docs/reference/workflow.md`, then oldest, then anchor. That file is the source, so no help call is needed.
-- When threads wait on the author, or you promised code in a thread, that is the first Run next (1.216.0). Run `crav1-review-pr` `scripts/fix_review.py suggest`. When `suggest` is true, print its label on its own line and its command alone in a code span. The command is `/crav1-review-pr fix` with the pull request number when the script printed one. Do not run it. When `suggest` is false, do not name `fix`.
+- When threads wait on the author, or you promised code in a thread, or in author mode a Point is `agreed` and not yet `done` (1.228.0), that is the first Run next (1.216.0). Run `crav1-review-pr` `scripts/fix_review.py suggest`. Pass `--role <author|reviewer>` from the mode this run picked. When `suggest` is true, print its label on its own line and its command (`/crav1-review-pr fix pr<n>`) alone in a code span; do not run it. When `suggest` is false, do not name `fix`.
 - `Run next:` is the first Now item: one short reason, then a label on its own line and the command alone in its code span on the next line. Now empty and the next step is to check again after someone answers (1.199.0): the label `Check PR 84 again after person A answers:` above `` `/crav1-pr-status pr84 since-last` ``, the one shape `crav1-docs/reference/run-ending.md` names. Nothing to check again either: `Run next: nothing needed now.`
-- A Now item that is not first stays in the report section that already lists it (candidates, follow-ups, drafted replies). It is not a second Run next entry and not a `Waiting` line.
-- **Follow-ups that change code (1.220.0).** When this run marked a follow-up whose fix changes code (it is also tagged `to spec`), `Run next:` names `/crav1-add-to-spec pr<n> candidates` first, with the label `Take the follow-ups into the spec and plan:`, then `/crav1-ado-sync` second, with the label `Then draft the work item:`. Both are named, never run.
+- A Now item that is not first stays in the report section that already lists it (candidates, follow-ups, drafted replies). It is not a second Run next entry (except a labelled follow-on that 1.220.0 or 1.228.0 puts in `Run next:`) and not a `Waiting` line.
+- **Follow-ups that change code (1.220.0).** When this run marked a follow-up whose fix changes code (also tagged `to spec`), `Run next:` names `/crav1-add-to-spec pr<n> candidates` first, labelled `Take the follow-ups into the spec and plan:`, then `/crav1-ado-sync` second, labelled `Then draft the work item:`. Both named, never run.
+- **Agreed point that is also a candidate (1.228.0).** When `suggest` returns `run_next`, print its two pairs in that order under `Run next:`: `/crav1-add-to-spec pr<n> candidates` with `Take the <topic> decision into the spec and plan:`, then `/crav1-review-pr fix pr<n>` with `Then make the agreed change on the PR branch:`, laid out as 1.220.0.
 - **Written (1.220.0).** One `Written:` line lists every place this run changed, from `crav1-finalize-commit` `scripts/destinations.py written`, for example `Written: docs/notes/2026-12/2026-12-03-pr-orders-api-71.md (specs repo, only you until you push); thread 98 on the pull request (the team sees it).` Nothing written: `Written: nothing; shown here only.`
 - **After `<name>` answers** and **Later** become `Waiting:` lines. One line per blocked step: the step, and who or what it waits on. When the thread names options, keep them in the Order section. One Waiting line for that person, not one line per option. Nothing made up. A Waiting line never carries a command (1.199.0). The signed-in user is `you`, never their name in the third person: `Waiting: you, to accept the settings answer in thread 195.`
 - `Uncommitted:` when the PR note changed and is not committed, with the command in a code span (1.199.0): `` Uncommitted: 1 file; commit and push with `/crav1-finalize-commit commit-push`. `` Do not put the commit command in Run next.

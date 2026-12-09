@@ -19,7 +19,13 @@ SCRIPT = ROOT / ".cursor/skills/crav1/crav1-review-pr/scripts/re_review.py"
 SKILL = ROOT / ".cursor/skills/crav1/crav1-review-pr"
 
 
+REVIEWER = "reviewer-a"
+
+
 def run_json(*args: str) -> tuple[int, dict]:
+    # 1.228.0: a re-review needs the same reviewer, so these runs name the one on the note.
+    if args and args[0] in ("plan", "sha") and "--reviewer" not in args:
+        args = (*args, "--reviewer", REVIEWER)
     proc = subprocess.run([sys.executable, "-X", "utf8", str(SCRIPT), *args], capture_output=True, text=True,
                           encoding="utf-8")
     try:
@@ -107,7 +113,7 @@ def feature(repo: Path, fillers: int) -> tuple[str, str]:
 
 
 def note_text(sha: str | None, with_review: bool = True) -> str:
-    reviewed = f"- Reviewed: {sha} | 2026-12-01 | full review\n" if sha else ""
+    reviewed = f"- Reviewed: {sha} | 2026-12-01 | full review | reviewer: {REVIEWER}\n" if sha else ""
     drafted = "\n## Comment as drafted, 2026-12-01\n\n````markdown\nA first look.\n````\n" if with_review and not sha else ""
     return (
         "---\nkind: pull request\n---\n\n# PR 42 contoso-platform\n\n## PR record\n\n"
@@ -143,7 +149,8 @@ class ShaLookup(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(payload["mode"], "full")
         self.assertIsNone(payload["reviewed_sha"])
-        self.assertIn("no reviewed sha", payload["reason"])
+        # 1.228.0: with no Reviewed line there is no recorded reviewer either.
+        self.assertIn("does not say who reviewed", payload["reason"])
 
     def test_a_short_sha_does_not_count(self):
         text = note_text(None).replace(

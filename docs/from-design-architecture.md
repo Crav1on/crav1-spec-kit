@@ -22,7 +22,7 @@ This is cross-cutting. It may run from any lane. It does not move work into Spec
 
 With no topic yet the screen offers to start one. With decisions still open, **Next decision** is first. When every decision is settled it offers stages, the proposal and go-ahead.
 
-Since 1.227.0 the screen starts with one bold session status line, for example `**Design session open: orders-payment-retry** · design/orders-payment-retry`. Then comes Run next with the one next action, then the other commands, each once, then the status: how many decisions are open and which is next, the decision you last worked on, each waiting question in full, uncommitted files and the proposal. A topic that lives only on `design/<topic>` while this checkout is another branch offers the switch card. When every open decision is waiting on named people, Run next names `/crav1-show-or-ask-open-questions` and the proposal. A parked screen has no Park command. An ended screen's one command is `reopen`. Each question records `Asked: <date>`, and a waiting line names each person once. Dated pages under `docs/architecture/proposals/<date>/` count as the proposal. A JSON resume leaves Status as it is, including parked. A source that changed still marks that one decision reopened. Run the design script from the repo root, the folder that holds `docs/`.
+Since 1.227.0 the screen starts with one bold session status line, for example `**Design session open: orders-payment-retry** · design/orders-payment-retry`. Then comes Run next with the one next action, then the other commands, each once, then the status: how many decisions are open and which is next, the decision you last worked on, each waiting question in full, uncommitted files and the proposal. A topic that lives only on `design/<topic>` while this checkout is another branch offers the switch card. When every open decision is waiting on named people, Run next names `/crav1-show-or-ask-open-questions`. Since 1.228.0 an open screen lists fewer commands: while a decision is open, Other commands has only open questions (when there are any) and Park, and once every decision is settled, Write stages comes first, then Review go-ahead. `proposal` and `stages` still work when you type them. A parked screen has no Park command. An ended screen's one command is `reopen`. Each question records `Asked: <date>`, and a waiting line names each person once. Dated pages under `docs/architecture/proposals/<date>/` count as the proposal. A JSON resume leaves Status as it is, including parked. A source that changed still marks that one decision reopened. Run the design script from the repo root, the folder that holds `docs/`.
 
 Type an idea when you start a topic:
 
@@ -35,11 +35,11 @@ After you say yes it starts a topic, for example `orders-payment-retry`, with on
 Each decision shows two or three real options, the recommended one first with its reason. Each option says what changes, how environments differ, cost, risks, how it fits the drivers, and what it would reverse. Reply with one word:
 
 - `choose-a`, `choose-b`, `choose-c`, or `choose-mine` settles the decision and writes a draft ADR in the design folder. `settle-preview` lists what is still open and recommends one by one; a yes there settles nothing, and there is no settle batch (1.200.0).
-- `discuss` keeps talking; `ask-me` asks up to three short questions first; `add-my-idea` adds your own option, scored the same way.
+- `discuss` keeps talking; with no text it asks what you want to talk through (1.228.0). `ask-me` asks up to three short questions first; `add-my-idea` adds your own option, scored the same way.
 - `to-question` or `to-research` writes an open question in the design folder, naming who has the fact or who decides.
 - `skip-for-now` moves on.
 
-Every move is saved. `park` prints the parked session screen, with `/crav1-design-architecture orders-payment-retry` under Run next. Typing that command again opens the same status screen. `next` is the guided card.
+Every move is saved. `park` prints the parked session screen, with `/crav1-design-architecture orders-payment-retry` under Run next. Typing that command again opens the same status screen. `next` is the guided card. After a decision the session does not recommend going on or stopping; it shows the screen and waits for you (1.228.0).
 
 ## 3. Fan out and stage, when you want
 

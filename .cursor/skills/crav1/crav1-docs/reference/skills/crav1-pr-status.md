@@ -10,6 +10,9 @@ writes: Writes the PR note's `## PR record` (a Point per point, Order, your Read
 leaves alone: Leaves code, specs, plans, tasks and work items alone. Never posts a reply, votes, approves, merges, or changes a thread without its own yes. Leaves a `Read: sweep` line alone.
 limits: Signed out, the one prompt is the signed-out question and the offers are listed as text for the next run. Headless and bot runs ask nothing and list the offers as text.
 flow:
+- in author mode a Point that is `agreed` and not yet `done` is waiting on you, so the first Run next names `/crav1-review-pr fix pr<n>` (`fix_review.py suggest` now counts it, with `--role` from the mode the run picked).
+- When that point is also a spec or decision candidate, Run next names `/crav1-add-to-spec pr<n> candidates` first, labelled `Take the <topic> decision into the spec and plan:`, then the fix command, labelled `Then make the agreed change on the PR branch:`.
+- Both are named, never run.
 - Task ids such as T12, verify table rows, ticks, specs commits, walk or record state and kit commands are dropped; what was checked, pipeline or run results, what changed and links stay.
 - `scripts/plain_reply.py check` runs before the card shows a draft, and `clean` gives the plain text.
 - The review-pr fix replies and the build walk's push comment use the same check, and `kit-lint` checks the reply drafts in the kit.
@@ -55,4 +58,4 @@ runs by itself: Calls no other skill. Names `/crav1-add-to-spec pr<n> candidates
 you run next: /crav1-merge-pr; /crav1-add-to-spec; /crav1-ado-sync; /crav1-review-pr
 first: `/crav1-pr-status pr<n> Where does this pull request stand, and what do I owe?`
 walkthrough: from-pr-status.md
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.227.0/docs/reference/skills/crav1-pr-status.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.228.0/docs/reference/skills/crav1-pr-status.md

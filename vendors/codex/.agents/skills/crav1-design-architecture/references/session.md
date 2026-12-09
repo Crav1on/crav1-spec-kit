@@ -14,7 +14,7 @@ Every session result (the screen, the open or parked ending, `park`, `end`, `que
 
 The session stays open until the user parks or ends it. A decision, an ending or a commit does not close it. Free-form requests (edit the proposal, explain, compare, draft) stay inside the session: one question per card, nothing settled without a `choose-*` word, files only in the topic folder. Start every turn with the session status line (`status_line` in the `next` payload).
 
-`next` is the guided card. A yes that adds or changes a decision starts that decision; do not add a stop-or-go card after it. When other decisions can still be made, recommend going on. Recommend stop only when nothing else can be decided, or the user asked to stop.
+`next` is the guided card. A yes that adds or changes a decision starts that decision; do not add a stop-or-go card after it. After a decision, do not recommend going on or stopping. Show the session screen and wait for the user to say what comes next.
 
 Stages and renames (1.226.0): `settle` marks the stages `needs another look` only when the end-state text or the chosen option really changed; a goal change, a revisit or a changed source only reopens the decision. A `stage` move keeps the state of a name already saved; a new name starts `open`. A rename in `change-goal` puts the new title in `questions.md`, the diagram heading and the session in the same write, and every move also matches the former titles.
 

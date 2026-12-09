@@ -143,9 +143,9 @@ For bots: `comment-posted` records only, `newest-comment` takes the newest match
 
 `$crav1-review-pr <pr>` is the one command for re-checking a pull request that was already reviewed, after more work has landed. `$crav1-pr-status` stays the thread-only check: it says where each thread stands and does not re-review the code.
 
-Changes that arrived by merging the target branch, or `develop`, into the pull request branch are left out.
+When another reviewer reviewed first, or the earlier review does not say who reviewed, the run is a fresh full review: the chat says `Earlier review by another reviewer on <date>` once, and the comment is a normal first-review comment with no `Re-review at` line and no **Since last time**. Changes that arrived by merging the target branch, or `develop`, into the pull request branch are left out.
 
-The note records the commit with `- Reviewed: <full sha> | <date> | <what was covered>`. The covered line on a re-review is `re-reviewed from <old sha> to <new sha>, plus N touched old files`. The word `full` forces that full review.
+The note records the commit with `- Reviewed: <full sha> | <date> | <what was covered> | reviewer: <id>`. The `reviewer:` field is your sign-in name on Azure DevOps, your GitHub login, else your git `user.email`; it stays in the PR note and is never posted. The covered line on a re-review is `re-reviewed from <old sha> to <new sha>, plus N touched old files`. The word `full` forces that full review.
 
 A resolved thread whose problem is still there is flagged `resolved but still open`.
 
@@ -237,4 +237,4 @@ The fix card names what the reviewers asked, for example **Make the 2 changes an
 
 ## 1.218.0 changes
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.227.0/docs/from-review-pr.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.228.0/docs/from-review-pr.md

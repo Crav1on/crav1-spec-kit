@@ -8,6 +8,8 @@
 
 Show where one pull request stands, point by point, and who owes the next step.
 
+1.228.0: in author mode a Point that is `agreed` and not yet `done` is waiting on you, so the first Run next names [`/crav1-review-pr`](crav1-review-pr.md) fix pr<n>` (`fix_review.py suggest` now counts it, with `--role` from the mode the run picked). When that point is also a spec or decision candidate, Run next names [`/crav1-add-to-spec`](crav1-add-to-spec.md) pr<n> candidates` first, labelled `Take the <topic> decision into the spec and plan:`, then the fix command, labelled `Then make the agreed change on the PR branch:`. Both are named, never run. Reviewer mode is unchanged.
+
 1.221.0: a drafted reply or message to other people is in plain words. Task ids such as T12, verify table rows, ticks, specs commits, walk or record state and kit commands are dropped; what was checked, pipeline or run results, what changed and links stay. `scripts/plain_reply.py check` runs before the card shows a draft, and `clean` gives the plain text. The review-pr fix replies and the build walk's push comment use the same check, and `kit-lint` checks the reply drafts in the kit.
 
 1.220.0: when a point becomes a follow-up and its fix changes code, the same yes also tags it `to spec` (`crav1-add-to-spec` `scripts/pr_points.py follow-up --changes-code`) and the run says so. Run next then names [`/crav1-add-to-spec`](crav1-add-to-spec.md) pr<n> candidates` first and [`/crav1-ado-sync`](crav1-ado-sync.md) second. A reply shows its exact text first and says where it lands; the `Written:` line lists every place the run changed.

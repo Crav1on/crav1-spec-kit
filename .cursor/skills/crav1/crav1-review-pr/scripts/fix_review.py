@@ -8,6 +8,11 @@ The author's side, and the case where the reviewer owes code they promised.
     fix_review.py note    --note <PR note> --threads <file> [--sha <id>=<sha>]... [--replied <id>]... [--date YYYY-MM-DD] [--yes]
     fix_review.py suggest --threads <file> | --note <PR note> [--you <name>] [--role author|reviewer] [--pr <n>] [--vendor codex]
 
+1.228.0: in author mode a Point that is `agreed` and not yet `done` is waiting
+on you on both suggest paths. When it is also a spec or decision candidate,
+suggest adds `run_next`: `/crav1-add-to-spec pr<n> candidates` first, then the
+fix command. Callers pass --role from the mode they picked.
+
 JSON on stdout. plan, reply and suggest write nothing. note writes the PR note
 only with --yes. A reply never contains the word rebase; catching the branch
 up is "merge develop into the branch". Posted text is kit-neutral.
@@ -242,6 +247,17 @@ def asks_code(text: str) -> bool:
     return bool(CODE_ASK.search(text) or TEST_ASK.search(text))
 
 
+def agreed_not_done(point: dict | None) -> bool:
+    """1.228.0: a Point that is `agreed` (also `agreed (code not checked)`) and not yet `done`."""
+    if not point:
+        return False
+    status = point["status"].strip().lower()
+    return status == "agreed" or status.startswith("agreed ")
+
+
+AGREED_WHY = "Agreed in the thread; the change is not in the code yet."
+
+
 def classify(thread: dict, points: list[dict], you: str, role: str, pr: str | None, vendor: str | None) -> dict:
     tid = str(thread.get("id") or "")
     status = str(thread.get("status") or "active").strip().lower()
@@ -249,7 +265,10 @@ def classify(thread: dict, points: list[dict], you: str, role: str, pr: str | No
     latest = comment_body(comments[-1]) if comments else ""
     point = matching_point(points, thread)
     owe = promised(thread, you)
-    mine = on_you(thread, you, role)
+    waiting = on_you(thread, you, role)
+    # 1.228.0: in author mode an agreed Point that is not done is on you, as in the pr-status mode table.
+    agreed = role == "author" and agreed_not_done(point)
+    mine = waiting or agreed
     needs_test = bool(TEST_ASK.search(latest) or any(
         TEST_ASK.search(comment_body(comment)) for comment in comments if is_you(comment_by(comment), you)
     ))
@@ -279,6 +298,12 @@ def classify(thread: dict, points: list[dict], you: str, role: str, pr: str | No
         base.update(action="fix", needs_test=needs_test, commit=True, commit_subject=subject, on_you=True,
                     contradiction=True,
                     why="Your posted reply promised this change, but the thread looks done; keep the promise.")
+        return base
+    if agreed and (status in CLOSED or not waiting):
+        name = Path(str(thread.get("path") or "the change")).name
+        subject = f"fix thread {tid}: add a test for {name}" if needs_test else f"fix thread {tid}: update {name}"
+        base.update(action="fix", needs_test=needs_test, commit=True, commit_subject=subject, on_you=True,
+                    agreed=True, why=AGREED_WHY)
         return base
     if status in CLOSED:
         base["why"] = "The thread is already closed."
@@ -326,6 +351,12 @@ def classify(thread: dict, points: list[dict], you: str, role: str, pr: str | No
         subject = f"fix thread {tid}: add a test for {name}" if needs_test else f"fix thread {tid}: update {name}"
         base.update(action="fix", needs_test=needs_test, commit=True, commit_subject=subject,
                     why="The thread asks for a code change, and it is waiting on you.")
+        return base
+    if agreed:
+        name = Path(str(thread.get("path") or "the change")).name
+        subject = f"fix thread {tid}: add a test for {name}" if needs_test else f"fix thread {tid}: update {name}"
+        base.update(action="fix", needs_test=needs_test, commit=True, commit_subject=subject, agreed=True,
+                    why=AGREED_WHY)
         return base
     base["why"] = "No code change was asked."
     return base
@@ -657,7 +688,31 @@ def note_waiting(note: str, you: str, role: str) -> bool:
             return True
         if you and status == f"waiting on {you.lower()}":
             return True
+        if role == "author" and agreed_not_done(point):
+            return True
     return False
+
+
+def decision_topic(text: str) -> str:
+    """A short plain name for a decision: after a leading `Decision:`, cut at `;`, `:` or a
+    sentence end, at most 6 words (1.228.0)."""
+    body = re.sub(r"^\s*decision\s*:\s*", "", text or "", flags=re.I)
+    body = re.split(r"[;:]|[.?!](?:\s|$)", body, maxsplit=1)[0]
+    words = body.replace("`", "").split()[:6]
+    if words and words[-1].lower() == "decision":
+        words = words[:-1]
+    topic = " ".join(words).strip(" ,.")
+    if len(topic) > 1 and topic[0].isupper() and topic[1].islower():
+        topic = topic[0].lower() + topic[1:]
+    return topic or "open"
+
+
+def agreed_candidates(note: str, role: str) -> list[dict]:
+    """Author-mode agreed-not-done Points that are spec or decision candidates, in record order."""
+    if role != "author":
+        return []
+    return [point for point in points_of(note)
+            if agreed_not_done(point) and PC.candidate_state(point).get("candidate")]
 
 
 def cmd_suggest(args) -> dict:
@@ -678,6 +733,9 @@ def cmd_suggest(args) -> dict:
         pr = pr_number(args.pr or data.get("pr"))
         rows = plan_rows(data, note, you, role, pr, args.vendor)
         hit = [row for row in rows if row["on_you"] and row["action"] in ("fix", "pushback", "decision")]
+        # 1.228.0: an agreed Point with no matching thread still counts, from the note.
+        if not hit and note and note_waiting(note, you, role):
+            hit = [{"action": "fix"}]
     elif args.note:
         path = Path(args.note)
         if not path.is_file():
@@ -694,7 +752,7 @@ def cmd_suggest(args) -> dict:
     if pr:
         command += f" pr{pr}"
     label = "Threads are waiting on you."
-    return {
+    out = {
         "ok": True,
         "suggest": True,
         "label": label,
@@ -702,6 +760,17 @@ def cmd_suggest(args) -> dict:
         "rows": rows,
         "line": f"{label}\n`{command}`",
     }
+    # 1.228.0: an agreed Point that is also a spec or decision candidate goes into the spec first.
+    candidates = agreed_candidates(note, role)
+    if candidates:
+        spec_cmd = slash("crav1-add-to-spec", args.vendor) + (f" pr{pr} candidates" if pr else "")
+        topic = decision_topic(candidates[0].get("text") or "")
+        out["run_next"] = [
+            {"label": f"Take the {topic} decision into the spec and plan:", "command": spec_cmd},
+            {"label": "Then make the agreed change on the PR branch:", "command": command},
+        ]
+        out["line"] = "\n\n".join(f"{step['label']}\n`{step['command']}`" for step in out["run_next"])
+    return out
 
 
 def main(argv: list[str] | None = None) -> int:

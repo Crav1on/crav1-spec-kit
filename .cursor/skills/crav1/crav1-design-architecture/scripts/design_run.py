@@ -51,7 +51,7 @@ INPUTS_DIR = "inputs"
 _ROOT: list = []
 _CMD: list = []
 # The kit version this skill's files last changed in. SKILL.md carries the same marker (1.190.0).
-SKILL_VERSION = "1.227.0"
+SKILL_VERSION = "1.228.0"
 SCRATCH_MOVES = {"ending", "lean", "settle", "stage", "compare", "compare-topics"}
 GOAL_KEYS = {"ask", "end_goal", "drivers", "constraints", "criteria", "decisions"}
 STATES = {"open", "leaning", "settled", "to-question", "to-research", "skipped", "reopened", "dropped"}
@@ -1483,22 +1483,31 @@ def screen_facts(root: Path, topic: str) -> dict:
 def session_commands(topic: str, status: str = "open", next_open: bool = True, questions: bool = False,
                      waiting_on_people: bool = False) -> list[tuple[str, str]]:
     """The session's real next commands, as (label, command). One list for the
-    screen and the ending (1.226.0): the screen shows it, `ending` lists it."""
+    screen and the ending (1.226.0): the screen shows it, `ending` lists it.
+
+    1.228.0: an open session lists fewer commands. Edit the proposal is no
+    longer printed, and Write stages only once every decision is settled; the
+    words `proposal` and `stages` still work when typed. A parked session
+    keeps its 1.227.0 list."""
     if status == "ended":
         return [("Reopen the topic", plain_command(topic, "reopen"))]
+    parked = status == "parked"
     commands: list[tuple[str, str]] = []
     if waiting_on_people:
-        commands = [("Ask the open questions", "/crav1-show-or-ask-open-questions"),
-                    ("Edit the proposal", plain_command(topic, "proposal"))]
+        commands = [("Ask the open questions", "/crav1-show-or-ask-open-questions")]
+        if parked:
+            commands.append(("Edit the proposal", plain_command(topic, "proposal")))
     elif next_open:
         commands.append(("Next decision", plain_command(topic, "next")))
         if questions:
             commands.append(("Show open questions", plain_command(topic, "questions")))
-        commands.append(("Edit the proposal", plain_command(topic, "proposal")))
-        commands.append(("Write stages", plain_command(topic, "stages")))
+        if parked:
+            commands.append(("Edit the proposal", plain_command(topic, "proposal")))
+            commands.append(("Write stages", plain_command(topic, "stages")))
     else:
         commands.append(("Write stages", plain_command(topic, "stages")))
-        commands.append(("Edit the proposal", plain_command(topic, "proposal")))
+        if parked:
+            commands.append(("Edit the proposal", plain_command(topic, "proposal")))
         commands.append(("Review go-ahead", plain_command(topic, "go-ahead")))
         if questions:
             commands.append(("Show open questions", plain_command(topic, "questions")))

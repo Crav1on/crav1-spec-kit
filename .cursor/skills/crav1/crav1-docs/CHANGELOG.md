@@ -2,6 +2,21 @@
 
 Notable changes to **CRAV1 Spec Kit** (`crav1`). Version matches `plugins/crav1/.cursor-plugin/plugin.json`.
 
+## 1.228.0 (2026-12-09)
+
+`/crav1-review-pr` re-reviews only when the earlier review on the PR note was by the same reviewer. An earlier review by another reviewer, or one that does not say who reviewed, gets a fresh full review.
+
+- **The reviewer is recorded.** The `- Reviewed:` line on the PR record can end with `| reviewer: <id>`, the stable host identity of the person who ran the review (the Azure DevOps sign-in name, the GitHub login, else git `user.email`). `re_review.py plan` and `record` take `--reviewer <id>`. Older lines without the field still read as before.
+- **Same reviewer: re-review as before.** Another reviewer, or no recorded reviewer: a fresh full review of the whole pull request.
+- **One line, no "Since last time".** That full review shows `Earlier review by another reviewer on <date>` once in the chat. Its postable block is a normal first-review block, with no `Re-review at <sha>` line and no `### Since last time` section.
+- **Names and handles.** A person is named only as the host shows them. A handle is never added after a name unless it belongs to that same person; the other reviewer's case says `another reviewer`.
+- **`full` is unchanged.** The word `full` still forces a fresh full review.
+- **Author mode offers `fix` for agreed changes.** In author mode, `fix_review.py suggest` now counts a Point that is `agreed` and not yet `done` as waiting on you, on both the `--note` and the `--threads` path, the same as the mode table in `/crav1-pr-status`. When that agreed point is also a spec or decision candidate (`to spec` or `to decision`), `Run next:` names `/crav1-add-to-spec pr<n> candidates` first with `Take the <topic> decision into the spec and plan:`, then `/crav1-review-pr fix pr<n>` with `Then make the agreed change on the PR branch:`. Both are named, never run. Reviewer mode is unchanged. Callers pass `--role` from the mode they picked.
+- **Design session steers less.** In `/crav1-design-architecture`, after a decision the session no longer recommends going on or stopping; it shows the session screen and waits. A `discuss` with no text asks "What do you want to talk through?" instead of showing a card of talking points.
+- **Shorter session screen.** While a decision is open, `Other commands` lists only open questions (when there are any) and Park. Edit the proposal and Write stages are no longer printed there, but both words still work when typed. When every decision is settled, Write stages and Review go-ahead stay.
+
+Tests: `scripts/tests/test_kit_1228.py`.
+
 ## 1.227.0 (2026-12-09)
 
 Design-session screen rebuilt from one shared session-screen template: every session result starts with one bold session status line, Run next names the one next action, and each command and each decision is said once.
@@ -219,17 +234,5 @@ Six fixes to `/crav1-update-specs-from-changes-and-prs` (the sweep) and its walk
 - **No `--help` calls.** The sweep's `common.md` lists every `sweep_progress.py` subcommand with its arguments, so nothing needs `--help` first.
 
 Tests: `scripts/tests/test_kit_1215.py`.
-
-## 1.214.0 (2026-12-01)
-
-`/crav1-review-pr` re-checks a pull request that was already reviewed, from the commit that review recorded.
-
-- **One command.** Plain `/crav1-review-pr <pr>` is a re-review when the PR note already holds an earlier review. No extra word. The word `full` forces a fresh full review of the whole pull request. `/crav1-pr-status` stays the thread-only check.
-- **Where it starts.** The PR note records the exact commit as `- Reviewed: <full sha> | <date> | <what was covered>`. The next run starts there. A note with no full SHA falls back to a full review.
-- **What it reads.** The new commits since that SHA, in full, plus the old files they touch. `scripts/re_review.py` searches the checkout for the changed names (callers, tests, config). It then takes a short look over the whole pull request for clashes: duplicated logic, contradicting settings, tests that no longer cover. A merge of the target branch, or of `develop`, into the pull request branch is left out.
-- **When it widens.** The run falls back to a full review, and says why, when the old SHA is no longer reachable or the touched area is about half the pull request or more. The note says what was covered: `re-reviewed from <old sha> to <new sha>, plus N touched old files`.
-- **The comment.** The old review comment is never edited. The reply starts with `Re-review at <sha>`, in the old review's thread: earlier points done or still open, then the new findings. A closed, resolved, or missing thread gets a new comment that links the old one. A new finding on a line gets its own thread on that line. The exact text is shown first and posted only on a yes, on Azure DevOps and on GitHub. Only the PR note on disk is updated before that yes. Every write or post line names where it lands and who sees it.
-
-Tests: `scripts/tests/test_kit_1214.py`.
 
 The newest 15 releases are above. The full changelog is https://github.com/Crav1on/crav1-spec-kit/blob/main/CHANGELOG.md.

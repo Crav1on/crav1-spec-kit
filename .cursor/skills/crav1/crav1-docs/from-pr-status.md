@@ -108,11 +108,11 @@ The kit's own bookkeeping never reaches the thread: no task ids such as T12, ver
 
 ## 1.220.0 changes
 
-When a point becomes a follow-up and its fix changes code, `/crav1-pr-status` also tags it `to spec` on the same yes and says so. The ending then names `/crav1-add-to-spec pr<n> candidates` first, so the spec and plan take the change, and `/crav1-ado-sync` second for the work item. A reply card shows the exact text first and says where it lands (`Posts a reply in thread 195 on pull request 71 (the team sees it).`). `/crav1-tighten-spec` warns when the spec's pull request notes hold follow-ups not yet in the spec, and names the add-to-spec command.
+When a point becomes a follow-up and its fix changes code, `/crav1-pr-status` also tags it `to spec` on the same yes and says so. The ending then names `/crav1-add-to-spec pr<n> candidates` first, so the spec and plan take the change, and `/crav1-ado-sync` second for the work item. the same order holds for an agreed point in author mode that is also a spec or decision candidate: `/crav1-add-to-spec pr<n> candidates` first, then `/crav1-review-pr fix pr<n>` to make the agreed change; an agreed point that is not yet done always names the fix command. A reply card shows the exact text first and says where it lands (`Posts a reply in thread 195 on pull request 71 (the team sees it).`). `/crav1-tighten-spec` warns when the spec's pull request notes hold follow-ups not yet in the spec, and names the add-to-spec command.
 
 ## 1.219.0 changes
 
 - A review thread with no Point yet gets one card in the closing prompt, **Add these N review threads to the PR record?** On yes the kit writes them as `open` Points in this run, so the sweep is not the first place they appear. With no new thread, nothing is asked.
 - Points marked `to spec` get a card too, **Add these N points to the spec?** (**Yes, write them**, **Change something**, **Not now**). On yes the kit writes each one as a `**New:**` quote under the heading it belongs to and tags the Point `in spec <slug> <date>`. `to decision` points still go through `/crav1-add-to-spec pr<n> candidates`. The steps are in [Write at the source](reference/write-at-source.md).
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.227.0/docs/from-pr-status.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.228.0/docs/from-pr-status.md

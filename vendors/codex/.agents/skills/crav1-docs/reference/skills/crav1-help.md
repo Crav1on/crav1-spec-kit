@@ -10,6 +10,9 @@ writes: Writes an answer in the chat that ends with its source file and anchor, 
 leaves alone: Leaves every file alone.
 limits: does not answer from memory, from general knowledge, or from GitHub. When the docs do not cover a question it says "the kit doesn't say". On pushback it re-reads the cited file and changes the answer only when the file says otherwise. When `crav1-docs/` is missing (only skill folders were copied), it answers from the skill files only and says so.
 flow:
+- in author mode a Point that is `agreed` and not yet `done` also makes the ending name `$crav1-review-pr fix pr<n>` (`fix_review.py suggest` with `--role` from the mode).
+- When that point is also a spec or decision candidate, `$crav1-add-to-spec pr<n> candidates` is named first, then the fix command.
+- Both are named, never run.
 - when review threads wait on the author, or the reviewer promised code in a thread, the ending names `$crav1-review-pr fix` and does not run it.
 - The line comes from `crav1-review-pr` `scripts/fix_review.py suggest`.
 - `todo` items are three lines, the item, a plain label, then the command alone in its code span, with no `Next: <skill>`.
@@ -43,4 +46,4 @@ runs by itself: Calls no skill.
 you run next: The skill or route step it names
 first: `$crav1-help I have new information from a meeting and tasks that are not built. What do I run, in order?`
 walkthrough: from-help.md
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.227.0/docs/reference/skills/crav1-help.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.228.0/docs/reference/skills/crav1-help.md

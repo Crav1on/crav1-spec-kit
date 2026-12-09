@@ -103,7 +103,7 @@ Index line every turn, titles only, in the decision order (`Order: N` on each de
 
 ## Step 4: Back-and-forth
 
-- `discuss` or plain chat: answer, adjust options or drivers, re-show only what changed. A `discuss` with no text never gets an open question back: show the two or three most likely talking points on a card instead.
+- `discuss` or plain chat: answer, adjust options or drivers, re-show only what changed. A `discuss` with no text asks one short question, 'What do you want to talk through?', and shows no card of talking points.
 - `ask-me`: at most 3 multiple-choice questions about this decision only, then re-show it.
 - `add-my-idea`: the idea becomes its own **Your idea** option.
 - A point that needs another decision first: say so, offer to move it up, move on only after a yes.

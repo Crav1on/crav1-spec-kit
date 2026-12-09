@@ -1123,12 +1123,13 @@ marks:
     name: "Reviewed (PR record)"
     group: notes
     files: ["docs/notes/YYYY-MM/YYYY-MM-DD-pr-<repo>-<n>.md (PR record)"]
-    format: "- Reviewed: <full sha> | <YYYY-MM-DD> | <what this run covered>"
+    format: "- Reviewed: <full sha> | <YYYY-MM-DD> | <what this run covered>[ | reviewer: <id>]"
     pattern: '^- Reviewed: [0-9a-f]{40} \| \d{4}-\d{2}-\d{2} \| .+$'
     examples:
       - "- Reviewed: 0123456789abcdef0123456789abcdef01234567 | 2026-12-01 | re-reviewed from aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa to 0123456789abcdef0123456789abcdef01234567, plus 2 touched old files"
       - "- Reviewed: 0123456789abcdef0123456789abcdef01234567 | 2026-12-01 | full review"
-    meaning: "The full commit SHA a /crav1-review-pr run reviewed, and what that run covered. The next re-review starts at this SHA. A note with no full SHA gets a full review. One line; a later review replaces it in place."
+      - "- Reviewed: 0123456789abcdef0123456789abcdef01234567 | 2026-12-09 | full review | reviewer: reviewer-a"
+    meaning: "The full commit SHA a /crav1-review-pr run reviewed, what that run covered, and (1.228.0, optional) `reviewer: <id>`, the stable host identity of the person who ran it. The next re-review by the same reviewer starts at this SHA; another reviewer, or no recorded reviewer, gets a full review. A note with no full SHA gets a full review. One line; a later review replaces it in place."
     written_by: [crav1-review-pr]
     read_by: [crav1-review-pr]
     mention: '- Reviewed:'

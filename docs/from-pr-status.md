@@ -108,7 +108,7 @@ A drafted reply is in plain words. The kit's own bookkeeping never reaches the t
 
 ## 1.220.0 changes
 
-When a point becomes a follow-up and its fix changes code, `/crav1-pr-status` also tags it `to spec` on the same yes and says so. The ending then names `/crav1-add-to-spec pr<n> candidates` first, so the spec and plan take the change, and `/crav1-ado-sync` second for the work item. A reply card shows the exact text first and says where it lands (`Posts a reply in thread 195 on pull request 71 (the team sees it).`). `/crav1-tighten-spec` warns when the spec's pull request notes hold follow-ups not yet in the spec, and names the add-to-spec command.
+When a point becomes a follow-up and its fix changes code, `/crav1-pr-status` also tags it `to spec` on the same yes and says so. The ending then names `/crav1-add-to-spec pr<n> candidates` first, so the spec and plan take the change, and `/crav1-ado-sync` second for the work item. Since 1.228.0 the same order holds for an agreed point in author mode that is also a spec or decision candidate: `/crav1-add-to-spec pr<n> candidates` first, then `/crav1-review-pr fix pr<n>` to make the agreed change; an agreed point that is not yet done always names the fix command. A reply card shows the exact text first and says where it lands (`Posts a reply in thread 195 on pull request 71 (the team sees it).`). `/crav1-tighten-spec` warns when the spec's pull request notes hold follow-ups not yet in the spec, and names the add-to-spec command.
 
 ## 1.219.0 changes
 
