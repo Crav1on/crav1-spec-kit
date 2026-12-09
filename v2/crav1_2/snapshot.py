@@ -34,7 +34,18 @@ from crav1_2.version import ENGINE
 
 SNAPSHOT = ".crav1-2/snapshot.json"
 IGNORE = ".crav1-2/.gitignore"
-IGNORE_TEXT = b"snapshot.json\n"
+# The snapshot cache and the personal events log (2.0.0-alpha.12) are never committed.
+IGNORE_TEXT = b"snapshot.json\nevents.local.jsonl\n"
+OLD_IGNORE_TEXTS = (b"snapshot.json\n",)
+
+
+def ensure_ignore(repo: Path) -> bool:
+    """Write .crav1-2/.gitignore when it is missing or is an older engine's text. True when written."""
+    path = repo / IGNORE
+    if path.exists() and path.read_bytes() not in OLD_IGNORE_TEXTS:
+        return False
+    guarded_write(repo, IGNORE, IGNORE_TEXT)
+    return True
 EVENTS = ".crav1-2/events.jsonl"
 
 
@@ -116,9 +127,7 @@ def refresh(repo: Path) -> None:
     """Bring the cache up to the log. Called by writers only; a cache problem never stops a write."""
     try:
         _state, payload = _compute(repo)
-        ignore = repo / IGNORE
-        if not ignore.exists():
-            guarded_write(repo, IGNORE, IGNORE_TEXT)
+        ensure_ignore(repo)
         guarded_write(repo, SNAPSHOT, json.dumps(payload, ensure_ascii=False, sort_keys=True).encode("utf-8"))
     except (EngineError, OSError, ValueError):
         return

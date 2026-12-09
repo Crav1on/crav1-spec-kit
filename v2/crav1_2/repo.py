@@ -14,7 +14,8 @@ from crav1_2.errors import EngineError, SchemaError
 from crav1_2.events import dump_event, load_jsonl
 from crav1_2.fold import fold_events
 from crav1_2.order import tip
-from crav1_2.paths import GITATTRIBUTES, guarded_append, guarded_write, locate
+from crav1_2.generated import SOT_IGNORE, SOT_IGNORE_TEXT
+from crav1_2.paths import GITATTRIBUTES, guarded_append, guarded_view_write, guarded_write, locate
 from crav1_2.refs import names_for
 from crav1_2.schema import utc_at, validate_event
 from crav1_2.sessions import write_session
@@ -43,9 +44,11 @@ def init_repo(repo: Path) -> dict:
         events.write_bytes(b"")
     (repo / ".crav1-2" / "sessions").mkdir(parents=True, exist_ok=True)
     guarded_write(repo, ATTR, GITATTRIBUTES)
-    if not (repo / snapshot.IGNORE).exists():
-        # The snapshot cache is rebuildable and never committed.
-        guarded_write(repo, snapshot.IGNORE, snapshot.IGNORE_TEXT)
+    # The snapshot cache is rebuildable and never committed; nor is the personal log.
+    snapshot.ensure_ignore(repo)
+    if not (repo / SOT_IGNORE).exists():
+        # The fast-churn views are rebuilt on every engine command and never committed (2.0.0-alpha.12).
+        guarded_view_write(repo, SOT_IGNORE, SOT_IGNORE_TEXT)
     if existing is None:
         guarded_write(repo, ENGINE_JSON, stamp.new_payload(repo))
     else:
@@ -186,5 +189,7 @@ def rebuild_views(repo: Path) -> dict:
     files = view_files(state, names_for(repo, state=state))
     for rel, text in files.items():
         guarded_write(repo, rel, text.encode("utf-8"))
+    if not (repo / SOT_IGNORE).exists():
+        guarded_view_write(repo, SOT_IGNORE, SOT_IGNORE_TEXT)
     snapshot.refresh(repo)
     return {"wrote": list(files)}

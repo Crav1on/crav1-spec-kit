@@ -17,8 +17,15 @@ from crav1_2.paths import guarded_view_write
 
 
 def views_on(repo: Path) -> bool:
-    """Views are on once `view` (or the import) has run: sot/.gitignore lists the fast-churn views."""
-    return (repo / gen.SOT_IGNORE).is_file()
+    """Views are on once `view` (or the import) has run and written sot/ready.md."""
+    return (repo / "sot" / "ready.md").is_file() and (repo / ".crav1-2" / "engine.json").is_file()
+
+
+def refresh(repo: Path, hold: set[str] | None = None) -> dict:
+    """After every engine command: rebuild the views that no longer match the log. Nothing when views are off."""
+    if not views_on(repo):
+        return {"wrote": []}
+    return write_views(repo, view_state(repo), upto=log_tip(repo), hold=hold)
 
 
 def bodies(state: dict, now: str | None = None) -> dict[str, str]:

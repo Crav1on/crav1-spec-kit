@@ -34,6 +34,7 @@ from crav1_2.schema import validate_event
 from crav1_2.show_sot import show_sot
 from crav1_2.todos import attach as attach_todos
 from crav1_2.todos import TODO_STDIN, todo_command
+from crav1_2.view_run import refresh as view_refresh
 from crav1_2.view_run import view_word
 
 WORDS = (
@@ -69,6 +70,8 @@ FLOW_WORDS = ("show", "check", "plan")
 TEXT_COMMANDS = ("flow", "parts", "part-finish", "part-reopen")
 # Words that do not look at a project print no engine-stamp line.
 NO_STAMP_LINE = ("check-lines", "spec-template")
+# Words that never rebuild views at the end: they do not look at a project's log, or they just wrote the views.
+NO_REFRESH = ("check-lines", "spec-template", "stamp", "init", "view")
 # This run: the project, the `repo` word as typed, the command, and whether the stamp line was used.
 _RUN: dict = {}
 
@@ -79,7 +82,9 @@ def main(argv: list[str] | None = None) -> int:
     stamp.reset()
     schema.reset_skipped()
     try:
-        return _main(argv)
+        code = _main(argv)
+        _refresh_views()
+        return code
     except EngineError as exc:
         print(exc.message, file=sys.stderr)
         # A word that refreshed the stamp and then stopped still says so.
@@ -210,6 +215,21 @@ def _main(argv: list[str]) -> int:
         raise EngineError(f"Refused: {command} takes a session id.")
     _emit(record_session(repo, args[0], status), plain=plain)
     return 0
+
+
+def _refresh_views() -> None:
+    """Every engine command ends by rebuilding the generated views that no longer match the log.
+
+    Only once views are on (``view`` has run). A view problem never fails the command it follows.
+    """
+    repo = _RUN.get("repo")
+    if repo is None or _RUN.get("command") in NO_REFRESH:
+        return
+    try:
+        view_refresh(repo, hold=_RUN.get("hold"))
+    except (EngineError, OSError, ValueError) as exc:
+        message = getattr(exc, "message", None) or str(exc)
+        print(f"Views not rebuilt: {message}", file=sys.stderr)
 
 
 def _ready_check(args: list[str], repo: Path, plain: bool) -> int:
