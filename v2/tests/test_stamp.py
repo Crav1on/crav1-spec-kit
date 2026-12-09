@@ -169,7 +169,8 @@ class Writers(unittest.TestCase):
             after[STAMP],
             ('{\n  "note": "kept",\n  "engine": "' + ENGINE + '",\n  "schema": 1,\n  "extra": [1, 2]\n}\n').encode("utf-8"),
         )
-        changed = sorted(rel for rel in after if before.get(rel) != after[rel])
+        # The gitignored snapshot cache is not part of what a word writes into the repo.
+        changed = sorted(rel for rel in after if before.get(rel) != after[rel] and rel != ".crav1-2/snapshot.json")
         self.assertEqual(changed, sorted(json.loads(out.stdout)["wrote"]))
         # The allowed-path rule: the stamp is the one path this adds; views are the word's own.
         self.assertEqual([rel for rel in changed if not rel.startswith("sot/")], [STAMP])

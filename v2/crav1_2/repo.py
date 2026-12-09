@@ -5,7 +5,7 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
-from crav1_2 import stamp
+from crav1_2 import snapshot, stamp
 from crav1_2.event_types import CREATES
 from crav1_2.ids import handle, new_id
 from crav1_2.schema import DATA_KEYS, WRITERS, now_utc
@@ -43,6 +43,9 @@ def init_repo(repo: Path) -> dict:
         events.write_bytes(b"")
     (repo / ".crav1-2" / "sessions").mkdir(parents=True, exist_ok=True)
     guarded_write(repo, ATTR, GITATTRIBUTES)
+    if not (repo / snapshot.IGNORE).exists():
+        # The snapshot cache is rebuildable and never committed.
+        guarded_write(repo, snapshot.IGNORE, snapshot.IGNORE_TEXT)
     if existing is None:
         guarded_write(repo, ENGINE_JSON, stamp.new_payload(repo))
     else:
@@ -101,6 +104,7 @@ def append_events(repo: Path, raw_events: list[dict]) -> dict:
     blob = "".join(dump_event(event) + "\n" for event in fresh).encode("utf-8")
     # The write funnel refreshes a stale engine stamp; it never downgrades one.
     guarded_append(repo, EVENTS, blob)
+    snapshot.refresh(repo)
     return result
 
 
@@ -150,7 +154,8 @@ def append_typed(repo: Path, kind: str, data: dict, by: str, event_id: str | Non
 
 def show_state(repo: Path) -> dict:
     require_init(repo)
-    return fold_events(read_events(repo))
+    # From the snapshot cache when it still holds; the same state either way.
+    return snapshot.load_state(repo)
 
 
 def record_session(repo: Path, session_id: str, status: str) -> dict:
@@ -164,4 +169,5 @@ def rebuild_views(repo: Path) -> dict:
     files = view_files(state, names_for(repo, state=state))
     for rel, text in files.items():
         guarded_write(repo, rel, text.encode("utf-8"))
+    snapshot.refresh(repo)
     return {"wrote": list(files)}

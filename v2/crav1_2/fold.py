@@ -41,6 +41,14 @@ def empty_state() -> dict:
 
 
 def fold_events(events: list[dict]) -> dict:
+    return fold_marked(events)[0]
+
+
+def fold_marked(events: list[dict]) -> tuple[dict, dict[str, int], list[str]]:
+    """The state, when each decision last moved (by position), and the event ids in true order.
+
+    The snapshot cache keeps the last two so it can fold new events onto a saved state.
+    """
     copied = [copy.deepcopy(event) for event in events]
     unique, dropped, disambiguated = _dedup(copied)
     # The after chain decides the order; (UTC time, id) only between events that did not see each other.
@@ -50,7 +58,22 @@ def fold_events(events: list[dict]) -> dict:
     state["disambiguated"] = disambiguated
     state["legacy_ids"] = legacy_ids(unique)
     moved: dict[str, int] = {}
-    for index, event in enumerate(unique):
+    _fold_into(state, unique, 0, moved)
+    return state, moved, [event["id"] for event in unique]
+
+
+def fold_more(state: dict, moved: dict[str, int], start: int, events: list[dict]) -> dict:
+    """Fold events that all come after the saved state, in true order, onto a copy of it."""
+    state = copy.deepcopy(state)
+    events = [copy.deepcopy(event) for event in events]
+    for old, new in legacy_ids(events).items():
+        state["legacy_ids"].setdefault(old, new)
+    _fold_into(state, events, start, moved)
+    return state
+
+
+def _fold_into(state: dict, events: list[dict], start: int, moved: dict[str, int]) -> None:
+    for index, event in enumerate(events, start):
         _touch_run(state, event)
         fold_types.decision_moved(event, index, moved)
         if fold_types.handles(event["type"]):
@@ -60,7 +83,6 @@ def fold_events(events: list[dict]) -> dict:
         else:
             _apply(state, event)
     fold_types.finish(state, moved)
-    return state
 
 
 def _dedup(events: list[dict]) -> tuple[list[dict], list[str], list[dict]]:

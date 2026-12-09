@@ -6,7 +6,7 @@ import json
 import sys
 from pathlib import Path
 
-from crav1_2 import event_types, flows, parts, schema, stamp
+from crav1_2 import event_types, flows, parts, schema, snapshot, stamp
 from crav1_2.add_to_sot import add_to_sot, parse_invocation
 from crav1_2.ending import _check as check_ending
 from crav1_2.link_to_spec import link_to_spec
@@ -20,7 +20,15 @@ from crav1_2.intake import resolve_source_file
 from crav1_2.lines import one_x_lines_unchanged, owned_mark_lines
 from crav1_2.mail_parse import mail_view
 from crav1_2.lint import lint_repo
-from crav1_2.repo import append_events, append_typed, init_repo, rebuild_views, record_session, show_state
+from crav1_2.repo import (
+    append_events,
+    append_typed,
+    init_repo,
+    rebuild_views,
+    record_session,
+    require_init,
+    show_state,
+)
 from crav1_2.scenarios import scenarios_command, spec_template
 from crav1_2.schema import validate_event
 from crav1_2.show_sot import show_sot
@@ -31,6 +39,7 @@ WORDS = (
     "init",
     "stamp",
     "append",
+    "log",
     "show-state",
     "rebuild-views",
     "lint",
@@ -122,6 +131,12 @@ def _main(argv: list[str]) -> int:
             _emit(append_typed(repo, kind, data, by, event_id), plain=plain)
             return 0
         _emit(append_events(repo, _stdin_events()), plain=plain)
+        return 0
+    if command == "log":
+        if args:
+            raise EngineError("Refused: log takes no other words.")
+        require_init(repo)
+        _write_text(snapshot.log_text(repo))
         return 0
     if command == "show-state":
         if args:
@@ -559,6 +574,7 @@ def _usage() -> None:
         "append <type> --field value ... --by <writer> appends one event; the engine fills id, after, at, and for. "
         "Writers: engine, walk, chain, fuku, hand.\n"
         "append with no type reads one JSON object, or one object per line, from stdin.\n"
+        "log prints the events log in true order, repeated lines skipped. It writes nothing.\n"
         "add-to-sot and link-to-spec read one JSON object from stdin. show-sot writes nothing.\n"
         "mail-messages <file> is read-only: one object per message (who, when, own paragraphs) for the extractor.\n"
         "scenarios and todo read an optional JSON object from stdin. spec-template prints the 2.0 spec template.\n"

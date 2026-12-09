@@ -34,6 +34,9 @@ EXACT = {
     ".crav1-2/events.jsonl",
     ".crav1-2/.gitattributes",
     ".crav1-2/engine.json",
+    # The rebuildable read cache and the rule that keeps it out of git (2.0.0-alpha.11).
+    ".crav1-2/snapshot.json",
+    ".crav1-2/.gitignore",
     "sot/index.md",
     "sot/facts.md",
     "sot/decisions.md",
