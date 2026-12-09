@@ -131,7 +131,8 @@ class Capture(unittest.TestCase):
         self.assertEqual(written["ending"].count("Also recorded:"), 1)
         note_id = "2026-11-25-outbound-channel"
         self.assertEqual(written["note_id"], note_id)
-        diff = changed(before, snapshot(self.root))
+        # The gitignored snapshot cache is not part of what a word writes into the repo.
+        diff = [rel for rel in changed(before, snapshot(self.root)) if rel != ".crav1-2/snapshot.json"]
         expected = [
             ".crav1-2/events.jsonl",
             "sot/index.md",

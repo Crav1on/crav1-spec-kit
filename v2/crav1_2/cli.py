@@ -6,7 +6,7 @@ import json
 import sys
 from pathlib import Path
 
-from crav1_2 import flows, parts, stamp
+from crav1_2 import event_types, flows, parts, schema, snapshot, stamp
 from crav1_2.add_to_sot import add_to_sot, parse_invocation
 from crav1_2.ending import _check as check_ending
 from crav1_2.link_to_spec import link_to_spec
@@ -20,7 +20,15 @@ from crav1_2.intake import resolve_source_file
 from crav1_2.lines import one_x_lines_unchanged, owned_mark_lines
 from crav1_2.mail_parse import mail_view
 from crav1_2.lint import lint_repo
-from crav1_2.repo import append_events, init_repo, rebuild_views, record_session, show_state
+from crav1_2.repo import (
+    append_events,
+    append_typed,
+    init_repo,
+    rebuild_views,
+    record_session,
+    require_init,
+    show_state,
+)
 from crav1_2.scenarios import scenarios_command, spec_template
 from crav1_2.schema import validate_event
 from crav1_2.show_sot import show_sot
@@ -31,6 +39,7 @@ WORDS = (
     "init",
     "stamp",
     "append",
+    "log",
     "show-state",
     "rebuild-views",
     "lint",
@@ -66,6 +75,7 @@ def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     _RUN.clear()
     stamp.reset()
+    schema.reset_skipped()
     try:
         return _main(argv)
     except EngineError as exc:
@@ -78,6 +88,11 @@ def main(argv: list[str] | None = None) -> int:
     except json.JSONDecodeError as exc:
         print(f"Refused: not a JSON object ({exc.msg}).", file=sys.stderr)
         return 2
+    finally:
+        # Unknown event types and fields in the log: one warning per run.
+        warning = schema.skipped_warning()
+        if warning:
+            print(warning, file=sys.stderr)
 
 
 def _main(argv: list[str]) -> int:
@@ -85,7 +100,9 @@ def _main(argv: list[str]) -> int:
     if not argv or argv[0] in {"help"}:
         _usage()
         return 0 if argv and argv[0] == "help" else 2
-    if any(arg.startswith("-") for arg in argv):
+    # `append <type> --field value ... --by <writer>` is the one word that takes named fields.
+    typed_append = len(argv) >= 2 and argv[0] == "append" and not argv[1].startswith("-") and argv[1] != "repo"
+    if not typed_append and any(arg.startswith("-") for arg in argv):
         print("Refused: options are words, not flags. " + _word_list(), file=sys.stderr)
         return 2
     command = argv[0]
@@ -110,8 +127,16 @@ def _main(argv: list[str]) -> int:
         return 0
     if command == "append":
         if args:
-            raise EngineError("Refused: append reads JSON from stdin.")
+            kind, data, by, event_id = _typed_fields(args)
+            _emit(append_typed(repo, kind, data, by, event_id), plain=plain)
+            return 0
         _emit(append_events(repo, _stdin_events()), plain=plain)
+        return 0
+    if command == "log":
+        if args:
+            raise EngineError("Refused: log takes no other words.")
+        require_init(repo)
+        _write_text(snapshot.log_text(repo))
         return 0
     if command == "show-state":
         if args:
@@ -364,7 +389,58 @@ def _stdin_events() -> list[dict]:
         return [validate_event(raw)]
     if isinstance(raw, list):
         raise EngineError("Refused: append one JSON object per line, not a JSON array.")
-    return load_jsonl(text if text.endswith("\n") else text + "\n")
+    return load_jsonl(text if text.endswith("\n") else text + "\n", strict=True)
+
+
+def _typed_fields(args: list[str]) -> tuple[str, dict, str, str | None]:
+    """`<type> --field value ... --by <writer> [--id <event id>]` into the type, data, writer, and id.
+
+    Dashes in a field name read as underscores (`--after-tasks`). A list field
+    takes commas or the flag again; `--replaced-by none` is null; a number
+    field takes digits.
+    """
+    kind, rest = args[0], args[1:]
+    if kind not in event_types.TYPES and kind not in schema.DATA_KEYS:
+        raise EngineError(f"Refused: unknown event type {kind}. Types: {', '.join(sorted(schema.DATA_KEYS))}.")
+    if kind not in event_types.TYPES:
+        raise EngineError(f"Refused: {kind} is written by its own engine word; append it as JSON on stdin.")
+    data: dict = {}
+    by = None
+    event_id = None
+    fields = event_types.KEYS[kind]
+    index = 0
+    while index < len(rest):
+        flag = rest[index]
+        if not flag.startswith("--") or index + 1 >= len(rest):
+            raise EngineError(f"Refused: write fields as --name value pairs, as in `append {kind} --by walk`.")
+        value = rest[index + 1]
+        index += 2
+        name = flag[2:].replace("-", "_")
+        if name == "by":
+            by = value
+            continue
+        if name == "id":
+            event_id = value
+            continue
+        if name not in fields:
+            raise EngineError(f"Refused: {kind} has no field --{flag[2:]}. Fields: {', '.join(fields)}.")
+        shape = event_types.shape_of(kind, name) or ""
+        if shape.startswith(event_types.LIST_SHAPES):
+            items = [item.strip() for item in value.split(",") if item.strip()]
+            data.setdefault(name, []).extend(items)
+        elif shape == "number":
+            if not value.isdigit():
+                raise EngineError(f"Refused: --{flag[2:]} takes a number.")
+            data[name] = int(value)
+        elif shape == "task-or-null" and value == "none":
+            data[name] = None
+        else:
+            if name in data:
+                raise EngineError(f"Refused: say --{flag[2:]} once.")
+            data[name] = value
+    if by is None:
+        raise EngineError("Refused: append needs --by <writer>: engine, walk, chain, fuku, or hand.")
+    return kind, data, by, event_id
 
 
 def _take_repo(args: list[str]) -> tuple[list[str], Path]:
@@ -434,7 +510,8 @@ def _take_plain(argv: list[str]) -> tuple[bool, list[str]]:
             kept.append(arg)
             skip_next = False
             continue
-        if arg == "repo":
+        if arg == "repo" or arg.startswith("--"):
+            # The word after `repo`, or after an append field, is a value, never `plain`.
             kept.append(arg)
             skip_next = True
             continue
@@ -494,7 +571,10 @@ def _usage() -> None:
     print(
         "crav1-2 engine (alpha). Words: " + ", ".join(WORDS) + ".\n"
         "The project is the working directory. Add `repo <path>` at the end to point elsewhere.\n"
-        "append reads one JSON object, or one object per line, from stdin.\n"
+        "append <type> --field value ... --by <writer> appends one event; the engine fills id, after, at, and for. "
+        "Writers: engine, walk, chain, fuku, hand.\n"
+        "append with no type reads one JSON object, or one object per line, from stdin.\n"
+        "log prints the events log in true order, repeated lines skipped. It writes nothing.\n"
         "add-to-sot and link-to-spec read one JSON object from stdin. show-sot writes nothing.\n"
         "mail-messages <file> is read-only: one object per message (who, when, own paragraphs) for the extractor.\n"
         "scenarios and todo read an optional JSON object from stdin. spec-template prints the 2.0 spec template.\n"

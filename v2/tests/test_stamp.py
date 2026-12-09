@@ -22,6 +22,7 @@ from crav1_2 import stamp
 from crav1_2.errors import EngineError
 from crav1_2.fold import fold_events
 from crav1_2.repo import init_repo, read_events
+from crav1_2.schema import utc_at
 from crav1_2.version import ENGINE, version_key
 from flow_fixtures import FINDING, make_project
 from support import V2, fact_event, note_event, remove, snapshot, temp_dir
@@ -111,7 +112,7 @@ class Order(unittest.TestCase):
         self.assertEqual(stamp.compare(OLD), "stale")
         self.assertEqual(stamp.compare(NEWER), "older")
         self.assertEqual(stamp.compare(ENGINE), "same")
-        self.assertEqual(ENGINE, "2.0.0-alpha.10")
+        self.assertEqual(ENGINE, "2.0.0-alpha.11")
         self.assertEqual(stamp.compare("2.0.0-alpha.9"), "stale")
 
 
@@ -168,7 +169,8 @@ class Writers(unittest.TestCase):
             after[STAMP],
             ('{\n  "note": "kept",\n  "engine": "' + ENGINE + '",\n  "schema": 1,\n  "extra": [1, 2]\n}\n').encode("utf-8"),
         )
-        changed = sorted(rel for rel in after if before.get(rel) != after[rel])
+        # The gitignored snapshot cache is not part of what a word writes into the repo.
+        changed = sorted(rel for rel in after if before.get(rel) != after[rel] and rel != ".crav1-2/snapshot.json")
         self.assertEqual(changed, sorted(json.loads(out.stdout)["wrote"]))
         # The allowed-path rule: the stamp is the one path this adds; views are the word's own.
         self.assertEqual([rel for rel in changed if not rel.startswith("sot/")], [STAMP])
@@ -511,7 +513,8 @@ class MergeAndFold(unittest.TestCase):
         merged = git(root, "merge", "--no-edit", "feature/some-feature", check=False)
         self.assertEqual(merged.returncode, 0, merged.stdout + merged.stderr)
         self.assertEqual(stamp_of(root), ENGINE)
-        expected = fold_events([note_event(1), fact_event(2)])
+        # Appended lines carry their time in UTC with Z (2.0.0-alpha.11).
+        expected = fold_events([dict(event, at=utc_at(event["at"])) for event in (note_event(1), fact_event(2))])
         self.assertEqual(fold_events(read_events(root)), expected)
         plain = temp_dir()
         self.addCleanup(remove, plain)

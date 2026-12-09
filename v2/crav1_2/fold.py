@@ -3,7 +3,8 @@
 Exact duplicate ids are dropped. Two different bodies that share an id keep
 one id and give the others a run suffix. The suffix is chosen by sorting, so
 the same set folds to the same state in any merge order. Application order is
-(time, id), not file order.
+the true order of ``crav1_2.order``: the ``after`` chain, then (UTC time, id)
+between events that did not see each other. Never file order.
 """
 
 from __future__ import annotations
@@ -11,8 +12,10 @@ from __future__ import annotations
 import copy
 import hashlib
 
+from crav1_2 import fold_types
 from crav1_2.events import canonical
-from crav1_2.schema import parse_at
+from crav1_2.ids import is_id, legacy_ids
+from crav1_2.order import true_order
 from crav1_2.version import SCHEMA
 
 
@@ -30,22 +33,56 @@ def empty_state() -> dict:
         "answers": [],
         "reads": {},
         "parts": {},
+        "legacy_ids": {},
+        **fold_types.empty(),
         "dropped_duplicate_ids": [],
         "disambiguated": [],
     }
 
 
 def fold_events(events: list[dict]) -> dict:
+    return fold_marked(events)[0]
+
+
+def fold_marked(events: list[dict]) -> tuple[dict, dict[str, int], list[str]]:
+    """The state, when each decision last moved (by position), and the event ids in true order.
+
+    The snapshot cache keeps the last two so it can fold new events onto a saved state.
+    """
     copied = [copy.deepcopy(event) for event in events]
     unique, dropped, disambiguated = _dedup(copied)
-    unique.sort(key=lambda event: (parse_at(event["at"]), event["id"]))
+    # The after chain decides the order; (UTC time, id) only between events that did not see each other.
+    unique = true_order(unique)
     state = empty_state()
     state["dropped_duplicate_ids"] = dropped
     state["disambiguated"] = disambiguated
-    for event in unique:
-        _touch_run(state, event)
-        _apply(state, event)
+    state["legacy_ids"] = legacy_ids(unique)
+    moved: dict[str, int] = {}
+    _fold_into(state, unique, 0, moved)
+    return state, moved, [event["id"] for event in unique]
+
+
+def fold_more(state: dict, moved: dict[str, int], start: int, events: list[dict]) -> dict:
+    """Fold events that all come after the saved state, in true order, onto a copy of it."""
+    state = copy.deepcopy(state)
+    events = [copy.deepcopy(event) for event in events]
+    for old, new in legacy_ids(events).items():
+        state["legacy_ids"].setdefault(old, new)
+    _fold_into(state, events, start, moved)
     return state
+
+
+def _fold_into(state: dict, events: list[dict], start: int, moved: dict[str, int]) -> None:
+    for index, event in enumerate(events, start):
+        _touch_run(state, event)
+        fold_types.decision_moved(event, index, moved)
+        if fold_types.handles(event["type"]):
+            fold_types.apply(state, event, index, moved)
+        elif event["type"] == "answer.matched" and is_id(event["data"]["question"], "question"):
+            fold_types.answer_by_id(state, event)
+        else:
+            _apply(state, event)
+    fold_types.finish(state, moved)
 
 
 def _dedup(events: list[dict]) -> tuple[list[dict], list[str], list[dict]]:
@@ -64,7 +101,7 @@ def _dedup(events: list[dict]) -> tuple[list[dict], list[str], list[dict]]:
                 continue
             seen.add(key)
             unique.append(event)
-        unique_groups[eid] = sorted(unique, key=lambda event: (event["run"], canonical(event)))
+        unique_groups[eid] = sorted(unique, key=lambda event: (event.get("run", ""), canonical(event)))
     used = {eid for eid, group in unique_groups.items()}
     assigned = []
     disambiguated = []
@@ -76,20 +113,23 @@ def _dedup(events: list[dict]) -> tuple[list[dict], list[str], list[dict]]:
                 assigned.append(body)
                 continue
             digest = hashlib.sha256(canonical(event).encode("utf-8")).hexdigest()[:6]
-            candidate = f"{eid}-{event['run']}"
+            run = event.get("run")
+            candidate = f"{eid}-{run}" if run else f"{eid}-{digest}"
             if candidate in used:
-                candidate = f"{eid}-{event['run']}-{digest}"
+                candidate = f"{eid}-{run}-{digest}"
             if candidate in used:
                 candidate = f"{eid}-{digest}"
             used.add(candidate)
             body["id"] = candidate
-            disambiguated.append({"from": eid, "to": candidate, "run": event["run"]})
+            disambiguated.append({"from": eid, "to": candidate, "run": run})
             assigned.append(body)
     disambiguated.sort(key=lambda item: item["to"])
     return assigned, sorted(set(dropped)), disambiguated
 
 
 def _touch_run(state: dict, event: dict) -> None:
+    if not event.get("run"):
+        return
     state["runs"].setdefault(
         event["run"],
         {"run": event["run"], "status": "open", "step": "", "left": [], "at": event["at"]},
@@ -156,7 +196,7 @@ def _apply(state: dict, event: dict) -> None:
             "spec": data["spec"],
             "question": data["question"],
             "at": event["at"],
-            "run": event["run"],
+            "run": event.get("run"),
         })
         return
     if kind == "fact.cited":
@@ -301,8 +341,9 @@ def _apply_part(state: dict, event: dict) -> None:
 
 
 def _set_run(state: dict, event: dict, status: str) -> None:
-    state["runs"][event["run"]] = {
-        "run": event["run"],
+    run = event.get("run") or event["id"]
+    state["runs"][run] = {
+        "run": run,
         "status": status,
         "step": event["data"]["step"],
         "left": list(event["data"]["left"]),

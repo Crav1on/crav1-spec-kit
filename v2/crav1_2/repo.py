@@ -2,15 +2,21 @@
 
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
 
-from crav1_2 import stamp
+from crav1_2 import snapshot, stamp
+from crav1_2.event_types import CREATES
+from crav1_2.ids import handle, new_id
+from crav1_2.schema import DATA_KEYS, WRITERS, now_utc
+from crav1_2.ulid import is_ulid, ulid
 from crav1_2.errors import EngineError, SchemaError
 from crav1_2.events import dump_event, load_jsonl
 from crav1_2.fold import fold_events
+from crav1_2.order import tip
 from crav1_2.paths import GITATTRIBUTES, guarded_append, guarded_write, locate
 from crav1_2.refs import names_for
-from crav1_2.schema import validate_event
+from crav1_2.schema import utc_at, validate_event
 from crav1_2.sessions import write_session
 from crav1_2.version import ENGINE, SCHEMA
 from crav1_2.views import view_files
@@ -37,6 +43,9 @@ def init_repo(repo: Path) -> dict:
         events.write_bytes(b"")
     (repo / ".crav1-2" / "sessions").mkdir(parents=True, exist_ok=True)
     guarded_write(repo, ATTR, GITATTRIBUTES)
+    if not (repo / snapshot.IGNORE).exists():
+        # The snapshot cache is rebuildable and never committed.
+        guarded_write(repo, snapshot.IGNORE, snapshot.IGNORE_TEXT)
     if existing is None:
         guarded_write(repo, ENGINE_JSON, stamp.new_payload(repo))
     else:
@@ -54,24 +63,99 @@ def read_events(repo: Path) -> list[dict]:
 
 
 def append_events(repo: Path, raw_events: list[dict]) -> dict:
+    """The one write path into the events log. Every engine writer comes through here.
+
+    The engine fills ``after`` (the last event this writer saw), ``for`` (git
+    ``user.name``), and turns ``at`` into UTC with Z. An event whose id is
+    already in the log with the same type and data is a no-op; the same id
+    with other content is refused. Nothing already in the file is rewritten.
+    """
     require_init(repo)
     if not raw_events:
         raise SchemaError("Refused: append needs at least one event.")
     normalized = [validate_event(event) for event in raw_events]
-    seen = {event["id"] for event in read_events(repo)}
+    existing = read_events(repo)
+    known = {event["id"]: event for event in existing}
+    person = git_user(repo)
+    # Each new line names the last event this writer saw; a batch chains on itself.
+    last = tip(existing)
+    fresh: list[dict] = []
+    present: list[str] = []
     for event in normalized:
-        if event["id"] in seen:
-            raise SchemaError(f"Refused: duplicate id {event['id']}.")
-        seen.add(event["id"])
-    blob = "".join(dump_event(event) + "\n" for event in normalized).encode("utf-8")
+        prior = known.get(event["id"])
+        if prior is not None:
+            if prior["type"] == event["type"] and prior["data"] == event["data"]:
+                present.append(event["id"])
+                continue
+            raise SchemaError(f"Refused: id {event['id']} is already used by a different event.")
+        # Every appended line says its time in UTC with Z; views show local time.
+        event["at"] = utc_at(event["at"])
+        event["after"] = last
+        event["for"] = person
+        event = validate_event(event)
+        known[event["id"]] = event
+        fresh.append(event)
+        last = event["id"]
+    result: dict = {"appended": len(fresh)}
+    if present:
+        result["already_present"] = present
+    if not fresh:
+        return result
+    blob = "".join(dump_event(event) + "\n" for event in fresh).encode("utf-8")
     # The write funnel refreshes a stale engine stamp; it never downgrades one.
     guarded_append(repo, EVENTS, blob)
-    return {"appended": len(normalized)}
+    snapshot.refresh(repo)
+    return result
+
+
+def git_user(repo: Path) -> str | None:
+    """The person an event is for: git ``user.name`` for this repo, or None when git has none."""
+    try:
+        out = subprocess.run(
+            ["git", "config", "user.name"], cwd=repo, capture_output=True, text=True, timeout=10, check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    name = out.stdout.strip() if out.returncode == 0 else ""
+    if not name or "\n" in name or len(name) > 200:
+        return None
+    return name
+
+
+def append_typed(repo: Path, kind: str, data: dict, by: str, event_id: str | None = None) -> dict:
+    """``append <type> --field value ... --by <writer>``: one event, filled and checked by the engine.
+
+    The item a creating type makes (``task`` on task.created, ``claim`` on
+    claim.taken, ...) gets a new id when it is left out.
+    """
+    if by not in WRITERS:
+        raise SchemaError("Refused: --by must be engine, walk, chain, fuku, or hand.")
+    if kind not in DATA_KEYS:
+        raise SchemaError(f"Refused: unknown event type {kind}. Types: {', '.join(sorted(DATA_KEYS))}.")
+    if event_id is not None and not is_ulid(event_id):
+        raise SchemaError("Refused: --id must be a 26-character ULID.")
+    data = dict(data)
+    made = CREATES.get(kind)
+    if made and made[0] not in data:
+        data[made[0]] = new_id(made[1])
+    event = {"v": SCHEMA, "id": event_id or ulid(), "at": now_utc(), "by": by, "type": kind, "data": data}
+    result = append_events(repo, [event])
+    out = {"appended": result["appended"], "id": event["id"], "type": kind}
+    if made:
+        out["item"] = data[made[0]]
+    if result.get("already_present"):
+        out["already_present"] = result["already_present"]
+        out["text"] = f"Nothing appended: event {event['id']} is already in the log."
+    else:
+        subject = data.get(made[0]) if made else next(iter(data.values()), "")
+        out["text"] = f"Appended {kind} for {handle(subject) if isinstance(subject, str) else subject}."
+    return out
 
 
 def show_state(repo: Path) -> dict:
     require_init(repo)
-    return fold_events(read_events(repo))
+    # From the snapshot cache when it still holds; the same state either way.
+    return snapshot.load_state(repo)
 
 
 def record_session(repo: Path, session_id: str, status: str) -> dict:
@@ -85,4 +169,5 @@ def rebuild_views(repo: Path) -> dict:
     files = view_files(state, names_for(repo, state=state))
     for rel, text in files.items():
         guarded_write(repo, rel, text.encode("utf-8"))
+    snapshot.refresh(repo)
     return {"wrote": list(files)}

@@ -1,5 +1,37 @@
 # Changelog
 
+## 2.0.0-alpha.11 (unreleased)
+
+Events log layer.
+
+What changes for you: `.crav1-2/events.jsonl` becomes the one record that later views are built from. Only the engine writes it, through one command, `python -m crav1_2 append <type> --field value ... --by <writer>`. Every item gets a stable id, the log is ordered by what each writer saw instead of by clock, and a log from a newer engine still loads. Nothing you see in `sot/` or in a spec changes yet; the views that read the new events come in 2.0.0-alpha.12.
+
+**What happens**
+
+- Append: `append <type> --field value ... --by <writer>` writes one line. The engine fills the event `id`, `after`, `at` and `for` and checks the line; `--by` is engine, walk, chain, fuku, or hand. An unknown type, an unknown field, a misshaped id or a wrong writer is refused with a plain message. An event id already in the log with the same content is a no-op (before, a repeated id was refused); the same id with other content is refused. The engine's own words write through the same path, and `append` with no type still reads JSON lines on stdin.
+- Ids: items get a ULID with a kind prefix (`task_`, `branch_`, `pr_`, `slice_`, `question_`, `claim_`, `todo_`, `design_`, `stage_`, `approval_`, `decision_`), never a counting id. A creating type gets a new id when the item field is left out. Views can show a short handle such as `D-1JA6`. Counting ids from earlier alphas map once, on read, to new ids every machine computes the same; the state lists them under `legacy_ids`. The lint reports `id-clash` when one event id has two different lines or two events create the same item.
+- Order: every new line names in `after` the last event its writer saw. The fold follows that chain and falls back to UTC time and id only between events that did not see each other. `merge=union` stays in `.crav1-2/.gitattributes`; a log merged from two branches folds the same in either line order.
+- Tolerance: a reader skips an unknown event type or field with one warning per run and reads the rest; before, the whole log was refused. `v` stays 1 and goes up only when a type changes meaning or a key is removed.
+- Time: appended lines say `at` in UTC with `Z`; views show local time. Facts from outside carry `seen` (git, host, walk, user), and a fact recorded twice keeps every `seen` value.
+- Never rewritten: `.crav1-2/snapshot.json` caches the folded state up to one event id. `init` writes `.crav1-2/.gitignore` so the cache is never committed; writers refresh it, and deleting it changes no output. The new `log` word prints the log in true order with repeated lines skipped, and writes nothing.
+- Event types: 25 new types in six groups, with their fold: branches and pull requests (`branch.created`, `pr.opened`, `pr.merged`, `pr.closed`, `branch.deleted`); tasks and verify (`task.created`, `task.changed`, `task.ticked`, `task.unticked`, `task.removed`, `verify.recorded`); identity (`slice.created`, `item.renamed`); questions and approvals (`question.opened`, `question.answered`, `approval.requested`, `approval.recorded`, and `answer.matched` by question id); claims and todos (`claim.taken` with `until`, `claim.released`, `todo.added`, `todo.closed`); designs and stages (`design.opened`, `stage.defined`, `stage.changed`, `stage.settled`). A claim past its `until` counts as gone with no clean-up event. A stage needs another look when a decision it reads moved after its last settle, and the state names that decision; no event writes it. The 19 existing types keep working.
+
+**What stays**
+
+- Lines written by 2.0.0-alpha.10 and earlier (no `after`, no `for`, `at` with an offset, `run`, counting ids) load unchanged and are never rewritten.
+- The engine's existing words still mint their own counting ids for notes, facts, gaps, cards, decisions, assumptions and items; moving them to the new ids is left for a later alpha.
+- Not in this alpha: hand-edit detection, generated views (tasks, verify, status, the new `sot/` lists), breadcrumbs, and the one-time import of 1.x record files.
+
+**Tests**
+
+- `v2/tests/test_append.py`: `append task.ticked --task <id> --by walk` writes one full line; the next line names it in `after`; created items get ids; lists and numbers; seven refusals in plain words with nothing written; a repeated id changes nothing; stdin and typed appends share one path.
+- `v2/tests/test_ids.py`: prefixed ids for every kind, handles, the stable legacy mapping, and the id-clash lint.
+- `v2/tests/test_order.py`: the chain beats a wrong clock, the time-and-id fallback, two branches in either line order, a hand-made loop, and a real git union merge of two branches.
+- `v2/tests/test_tolerance.py`: an unknown future type and unknown fields load, warn once and fold the rest; a higher `v` and strict writes are refused.
+- `v2/tests/test_time.py`: UTC with `Z`, offsets ordered as UTC, old lines not rewritten, and the `seen` values.
+- `v2/tests/test_event_types.py`: a valid sample and refusals for every new type, and the fold of each group, including a merge seen twice, claim expiry and renewal, and a stage that needs another look.
+- `v2/tests/test_snapshot.py`: the cache is gitignored, rebuilt after deletion, used only while new lines chain on, and changes no output; `log` prints true order without repeats; an alpha.10-style log loads unchanged.
+
 ## 2.0.0-alpha.10 (2026-12-05)
 
 Engine stamp refresh.

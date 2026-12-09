@@ -14,6 +14,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from crav1_2.cards import card_problems
+from crav1_2.event_types import CREATES
 from crav1_2.fold import fold_events
 from crav1_2.refs import names_for
 from crav1_2.schema import DEC_ID, FACT_ID, ITEM_ID, must_on_assumption, origin_problem
@@ -141,7 +142,23 @@ def lint_events(events: list[dict], repo: Path | None = None) -> list[dict]:
         elif kind in {"run.parked", "run.ended"}:
             for card in data["left"]:
                 if card not in cards:
-                    add("unresolved-id", f"{n(card)} is not a card.", event["run"])
+                    add("unresolved-id", f"{n(card)} is not a card.", event.get("run") or event["id"])
+    created: dict[str, str] = {}
+    for event in events:
+        made = CREATES.get(event["type"])
+        # Taking a claim again renews it; that is not a clash.
+        if not made or event["type"] == "claim.taken":
+            continue
+        item = event["data"][made[0]]
+        first = created.setdefault(item, event["id"])
+        if first != event["id"]:
+            add("id-clash", f"Item id {item} is created by two events ({first} and {event['id']}).", item)
+    for clash in state["disambiguated"]:
+        add(
+            "id-clash",
+            f"Event id {clash['from']} is used by two different lines; the second one reads as {clash['to']}.",
+            clash["from"],
+        )
     for note_id, note in state["notes"].items():
         ids = [item["id"] for item in note.get("passage_list") or []]
         if len(ids) != len(set(ids)):

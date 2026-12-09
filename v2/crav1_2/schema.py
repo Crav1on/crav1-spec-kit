@@ -9,16 +9,29 @@ passages to a note. ``answer.matched`` records an open-question match and does
 not close the question. ``note.read`` records that a note was read against one
 spec. ``part.started``, ``part.finished``, and ``part.reopened`` (2.0.0-alpha.8)
 record the walk of one flow part on one spec; ``part.finished`` carries the
-content fingerprints of what the part read and wrote. They are added to
-schema 1: an older log still loads, and an older engine refuses a log that
-holds them with ``unknown event type``. Unknown fields are refused.
+content fingerprints of what the part read and wrote.
+
+Tolerance (2.0.0-alpha.11): ``v`` stays on every line. New event types are
+added without bumping ``v``. A reader skips an event type it does not know,
+and drops a field it does not know, with one warning per run
+(``skipped_warning``); it never refuses the log for them. A writer is strict:
+an unknown type or field is refused before anything is appended. ``v`` is
+bumped only when an existing type changes meaning or a key is removed, and a
+higher ``v`` is still refused.
+
+Envelope (2.0.0-alpha.11): ``v, id, after, at, by, for, type, data``. ``after``
+is the id of the last event the writer saw; ``for`` is the person (git
+``user.name``). Both are filled by the engine. ``run`` is kept for the session
+words and old lines. Lines written by 2.0.0-alpha.10 and earlier have no
+``after`` and no ``for``; they load as they are.
 """
 
 from __future__ import annotations
 
 import re
-from datetime import datetime
+from datetime import datetime, timezone
 
+from crav1_2 import event_types, ids
 from crav1_2.errors import SchemaError
 from crav1_2.ulid import is_ulid
 from crav1_2.version import SCHEMA
@@ -55,7 +68,35 @@ _WHEN_STAMP = re.compile(
 WHEN_PROBLEM = "a passage time must be HH:MM or YYYY-MM-DD HH:MM, with an optional zone."
 LINE_SPAN = re.compile(r"^L\d+-L\d+$")
 
-TOP_KEYS = ("v", "id", "at", "by", "run", "type", "data")
+TOP_KEYS = ("v", "id", "after", "at", "by", "for", "run", "type", "data")
+REQUIRED_KEYS = ("v", "id", "at", "by", "type", "data")
+# The writing tool. Lines from earlier alphas may also say user or a crav1-2 agent name.
+WRITERS = ("engine", "walk", "chain", "fuku", "hand")
+# What a reader skipped this run: unknown types and unknown fields. One warning says it.
+_SKIPPED: dict[str, set] = {"types": set(), "fields": set()}
+
+
+def reset_skipped() -> None:
+    _SKIPPED["types"].clear()
+    _SKIPPED["fields"].clear()
+
+
+def skipped_warning() -> str | None:
+    """One line for everything this run skipped, then forget it. None when nothing was skipped."""
+    types = sorted(_SKIPPED["types"])
+    fields = sorted(_SKIPPED["fields"])
+    reset_skipped()
+    if not types and not fields:
+        return None
+    parts = []
+    if types:
+        parts.append("event types " + ", ".join(types))
+    if fields:
+        parts.append("fields " + ", ".join(fields))
+    return (
+        "Warning: the events log has " + " and ".join(parts)
+        + " that this engine does not know; it skipped them and read the rest. Update kit 2.0 to use them."
+    )
 NOTE_KEYS = (
     "note", "kinds", "date", "files", "from_sources", "passages",
     "title", "added_by", "added", "passage_list", "know",
@@ -85,6 +126,9 @@ DATA_KEYS = {
     "part.started": ("flow", "spec", "part"),
     "part.finished": ("flow", "spec", "part", "inputs", "outputs"),
     "part.reopened": ("flow", "spec", "part", "reason", "finding"),
+    # 2.0.0-alpha.11: branches, pull requests, tasks, verify, identity, questions, approvals,
+    # claims, todos, designs, and stages (crav1_2.event_types).
+    **event_types.KEYS,
 }
 PART_KINDS = ("part.started", "part.finished", "part.reopened")
 FINDING_KEYS = ("part", "what")
@@ -119,6 +163,28 @@ def parse_at(value: str) -> datetime:
 
 def now_iso() -> str:
     return datetime.now().astimezone().replace(microsecond=0).isoformat()
+
+
+def now_utc() -> str:
+    """The time an event is appended: UTC, seconds, with Z (2026-12-09T00:50:00Z)."""
+    return datetime.now(timezone.utc).replace(microsecond=0).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def utc_at(value: str) -> str:
+    """Any valid event time as UTC with Z. Views turn it back into local time."""
+    parsed = parse_at(value).astimezone(timezone.utc)
+    text = parsed.isoformat()
+    return text.removesuffix("+00:00") + "Z"
+
+
+# How a fact learned from outside was seen: in git, on the pull request host, by the walk, or from the user.
+SEEN = event_types.SEEN
+
+
+def seen_problem(value: object) -> str | None:
+    if value not in SEEN:
+        return "seen must be git, host, walk, or user."
+    return None
 
 
 def passage_when_problem(value: object) -> str | None:
@@ -180,7 +246,12 @@ def _order(data: dict, keys: tuple[str, ...]) -> dict:
     return {key: data[key] for key in keys if key in data}
 
 
-def validate_event(raw: object, line: int | None = None) -> dict:
+def validate_event(raw: object, line: int | None = None, *, strict: bool = True) -> dict | None:
+    """One clean event. ``strict`` (writing) refuses unknown types and fields.
+
+    A reader passes ``strict=False``: an unknown type returns None (skip the
+    line) and an unknown field is dropped; both are noted for the one warning.
+    """
     prefix = f"line {line}: " if line else ""
 
     def fail(message: str) -> None:
@@ -189,8 +260,8 @@ def validate_event(raw: object, line: int | None = None) -> dict:
     if not isinstance(raw, dict):
         fail("an event must be a JSON object.")
     extra = set(raw) - set(TOP_KEYS)
-    missing = [key for key in TOP_KEYS if key not in raw]
-    if extra:
+    missing = [key for key in REQUIRED_KEYS if key not in raw]
+    if extra and strict:
         fail(f"unknown field {sorted(extra)[0]}.")
     if missing:
         fail(f"missing field {missing[0]}.")
@@ -205,36 +276,51 @@ def validate_event(raw: object, line: int | None = None) -> dict:
     except SchemaError as exc:
         fail(exc.message.removeprefix("Refused: "))
     by = raw["by"]
-    if by not in {"user", "engine"} and not (isinstance(by, str) and BY_AGENT.fullmatch(by)):
-        fail("by must be user, engine, or a crav1-2 agent name.")
-    if not isinstance(raw["run"], str) or not RUN_ID.fullmatch(raw["run"]):
+    if by not in WRITERS and by != "user" and not (isinstance(by, str) and BY_AGENT.fullmatch(by)):
+        fail("by must be engine, walk, chain, fuku, or hand.")
+    after = raw.get("after")
+    if after is not None and not is_ulid(after):
+        fail("after must be the id of an earlier event, or null.")
+    person = raw.get("for")
+    if person is not None and (not isinstance(person, str) or not person.strip() or "\n" in person or len(person) > 200):
+        fail("for must be a person's name on one line, or null.")
+    if "run" in raw and (not isinstance(raw["run"], str) or not RUN_ID.fullmatch(raw["run"])):
         fail("run must be a session id like s-0001.")
     kind = raw["type"]
     if kind not in DATA_KEYS:
-        fail(f"unknown event type {kind}.")
+        if strict or not isinstance(kind, str):
+            fail(f"unknown event type {kind}.")
+        _SKIPPED["types"].add(kind)
+        return None
+    for key in extra:
+        _SKIPPED["fields"].add(key)
     data = raw["data"]
     if not isinstance(data, dict):
         fail("data must be an object.")
-    cleaned = _validate_data(kind, data, fail)
-    return _order(
-        {
-            "v": SCHEMA,
-            "id": raw["id"],
-            "at": raw["at"],
-            "by": by,
-            "run": raw["run"],
-            "type": kind,
-            "data": cleaned,
-        },
-        TOP_KEYS,
-    )
+    cleaned = _validate_data(kind, data, fail, strict=strict)
+    out = {
+        "v": SCHEMA,
+        "id": raw["id"],
+        "at": raw["at"],
+        "by": by,
+        "type": kind,
+        "data": cleaned,
+    }
+    for key in ("after", "for", "run"):
+        if key in raw:
+            out[key] = raw[key]
+    return _order(out, TOP_KEYS)
 
 
-def _validate_data(kind: str, data: dict, fail) -> dict:
+def _validate_data(kind: str, data: dict, fail, *, strict: bool = True) -> dict:
     allowed = set(DATA_KEYS[kind])
     extra = set(data) - allowed
-    if extra:
+    if extra and strict:
         fail(f"unknown data field {sorted(extra)[0]}.")
+    if extra:
+        for key in extra:
+            _SKIPPED["fields"].add(f"{kind}.{key}")
+        data = {key: value for key, value in data.items() if key in allowed}
     if kind == "note.added":
         return _note(data, fail)
     if kind == "note.extended":
@@ -273,6 +359,8 @@ def _validate_data(kind: str, data: dict, fail) -> dict:
         return _run(data, fail)
     if kind in PART_KINDS:
         return _part(kind, data, fail)
+    if kind in event_types.TYPES:
+        return event_types.validate(kind, data, fail)
     fail(f"unknown event type {kind}.")
     return {}
 
@@ -491,6 +579,21 @@ def _note_read(data: dict, fail) -> dict:
 
 
 def _answer_matched(data: dict, fail) -> dict:
+    """A passage answers an open question; the question stays open.
+
+    Since 2.0.0-alpha.11 ``question`` is a question id (``question_<ULID>``)
+    and ``spec`` may be left out. The older form, with the question's text and
+    the spec slug, still loads.
+    """
+    if ids.is_id(data.get("question"), "question"):
+        cleaned = {
+            "note": _ident(data, "note", NOTE_ID, fail),
+            "passage": _ident(data, "passage", PASSAGE_ID, fail),
+            "question": data["question"],
+        }
+        if "spec" in data:
+            cleaned["spec"] = _ident(data, "spec", SPEC_SLUG, fail)
+        return _order(cleaned, DATA_KEYS["answer.matched"])
     return _order(
         {
             "note": _ident(data, "note", NOTE_ID, fail),

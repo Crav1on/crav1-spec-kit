@@ -4,7 +4,25 @@ This folder is the kit 2.0 skeleton on `main`, next to 1.x. 2.0.0-alpha.10 is th
 
 The engine is Python 3.10 or newer, standard library only. It appends `.crav1-2/events.jsonl`, folds that log into state, and rebuilds `sot/index.md`, `sot/facts.md`, `sot/decisions.md`, and `sot/assumptions.md`. A note page (`sot/<YYYY-MM-DD-slug>/note.md`) is rendered with passage anchors when the log carries the passage text. The engine does not commit.
 
-Phase 1 is complete in this alpha: add-to-sot, show-sot, and link-to-spec. Phase 2, released as 2.0.0-alpha.6, adds readable references, scenarios, and todos. Phase 3 adds a read-only ready check that owns a slice's state. Phase 4, part 1, adds granular parts and the read-only tighten-and-plan flow. 2.0.0-alpha.9 starts "scripts before the LLM": one shared parser for slice files, and a script result for the gap finder. 2.0.0-alpha.10 keeps the engine stamp in `.crav1-2/engine.json` current. 2.0.0-alpha.10 is the latest release.
+Phase 1 is complete in this alpha: add-to-sot, show-sot, and link-to-spec. Phase 2, released as 2.0.0-alpha.6, adds readable references, scenarios, and todos. Phase 3 adds a read-only ready check that owns a slice's state. Phase 4, part 1, adds granular parts and the read-only tighten-and-plan flow. 2.0.0-alpha.9 starts "scripts before the LLM": one shared parser for slice files, and a script result for the gap finder. 2.0.0-alpha.10 keeps the engine stamp in `.crav1-2/engine.json` current. 2.0.0-alpha.10 is the latest release. 2.0.0-alpha.11 builds the events log layer: one append command, stable ids, chain order, and the event types for branches, pull requests, tasks, questions, claims, todos and designs. This 2.0.0-alpha.11 build is not released.
+
+## Events log
+
+`.crav1-2/events.jsonl` is the one record per repo. Only the engine appends to it:
+
+```text
+python -m crav1_2 append task.ticked --task task_01KC... --by walk
+```
+
+The engine fills the event `id`, `after` (the last event the writer saw), `at` (UTC with `Z`) and `for` (git `user.name`), checks the line, and appends it. `--by` names the writing tool: engine, walk, chain, fuku, or hand. An unknown type or field is refused with a plain message; an id already in the log with the same content changes nothing.
+
+- Items have stable ids with a kind prefix (`task_`, `branch_`, `pr_`, `slice_`, `question_`, ...), never counting ids. Labels can change with `item.renamed`; links never break. Counting ids from earlier alphas map once, on read.
+- The order is the `after` chain, not the clock. Between events that did not see each other the order falls back to UTC time, then id. The union merge rule stays, and a merged log folds the same in either line order.
+- A reader skips an event type or field it does not know, with one warning, and reads the rest. `v` changes only when a type changes meaning or a key is removed.
+- Facts from outside carry `seen` (git, host, walk, user); a merge seen twice keeps both.
+- The log is never rewritten. `.crav1-2/snapshot.json` is a gitignored, rebuildable cache that keeps reads fast. `python -m crav1_2 log` prints the log in true order with repeated lines skipped.
+
+The line format, the rules and every event type are in [docs/flows/events.md](docs/flows/events.md#the-events-log). Views built from the new events (tasks, verify, status) come in a later alpha.
 
 ## One parser for slice files
 
