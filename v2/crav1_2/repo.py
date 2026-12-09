@@ -10,7 +10,7 @@ from crav1_2.events import dump_event, load_jsonl
 from crav1_2.fold import fold_events
 from crav1_2.paths import GITATTRIBUTES, guarded_append, guarded_write, locate
 from crav1_2.refs import names_for
-from crav1_2.schema import validate_event
+from crav1_2.schema import utc_at, validate_event
 from crav1_2.sessions import write_session
 from crav1_2.version import ENGINE, SCHEMA
 from crav1_2.views import view_files
@@ -58,6 +58,9 @@ def append_events(repo: Path, raw_events: list[dict]) -> dict:
     if not raw_events:
         raise SchemaError("Refused: append needs at least one event.")
     normalized = [validate_event(event) for event in raw_events]
+    for event in normalized:
+        # Every appended line says its time in UTC with Z; views show local time.
+        event["at"] = utc_at(event["at"])
     seen = {event["id"] for event in read_events(repo)}
     for event in normalized:
         if event["id"] in seen:

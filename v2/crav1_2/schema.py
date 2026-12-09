@@ -29,7 +29,7 @@ words and old lines. Lines written by 2.0.0-alpha.10 and earlier have no
 from __future__ import annotations
 
 import re
-from datetime import datetime
+from datetime import datetime, timezone
 
 from crav1_2.errors import SchemaError
 from crav1_2.ulid import is_ulid
@@ -159,6 +159,28 @@ def parse_at(value: str) -> datetime:
 
 def now_iso() -> str:
     return datetime.now().astimezone().replace(microsecond=0).isoformat()
+
+
+def now_utc() -> str:
+    """The time an event is appended: UTC, seconds, with Z (2026-12-09T00:50:00Z)."""
+    return datetime.now(timezone.utc).replace(microsecond=0).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def utc_at(value: str) -> str:
+    """Any valid event time as UTC with Z. Views turn it back into local time."""
+    parsed = parse_at(value).astimezone(timezone.utc)
+    text = parsed.isoformat()
+    return text.removesuffix("+00:00") + "Z"
+
+
+# How a fact learned from outside was seen: in git, on the pull request host, by the walk, or from the user.
+SEEN = ("git", "host", "walk", "user")
+
+
+def seen_problem(value: object) -> str | None:
+    if value not in SEEN:
+        return "seen must be git, host, walk, or user."
+    return None
 
 
 def passage_when_problem(value: object) -> str | None:

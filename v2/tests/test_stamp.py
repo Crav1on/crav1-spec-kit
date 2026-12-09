@@ -22,6 +22,7 @@ from crav1_2 import stamp
 from crav1_2.errors import EngineError
 from crav1_2.fold import fold_events
 from crav1_2.repo import init_repo, read_events
+from crav1_2.schema import utc_at
 from crav1_2.version import ENGINE, version_key
 from flow_fixtures import FINDING, make_project
 from support import V2, fact_event, note_event, remove, snapshot, temp_dir
@@ -511,7 +512,8 @@ class MergeAndFold(unittest.TestCase):
         merged = git(root, "merge", "--no-edit", "feature/some-feature", check=False)
         self.assertEqual(merged.returncode, 0, merged.stdout + merged.stderr)
         self.assertEqual(stamp_of(root), ENGINE)
-        expected = fold_events([note_event(1), fact_event(2)])
+        # Appended lines carry their time in UTC with Z (2.0.0-alpha.11).
+        expected = fold_events([dict(event, at=utc_at(event["at"])) for event in (note_event(1), fact_event(2))])
         self.assertEqual(fold_events(read_events(root)), expected)
         plain = temp_dir()
         self.addCleanup(remove, plain)
