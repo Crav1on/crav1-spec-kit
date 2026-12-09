@@ -11,6 +11,8 @@ writes: Before go-ahead only `docs/architecture/designs/<topic>/` through `scrip
 leaves alone: Leaves `## Confirmed`, `## Accepted from a guess`, `## How the repos connect`, `left-out.md`, requirements, plans, tasks, verify, research notes, question mark lines, application code, pipelines, and live infrastructure alone. Does not commit, push, merge, tag, or open a pull request.
 limits: A run without the user never settles a decision, stages, or gives go-ahead. A choice that reverses an accepted ADR, a constraint, or a current environment fact needs a separate yes. A requirement is routed to `$crav1-add-to-spec`.
 flow:
+- A `discuss` with no text asks "What do you want to talk through?" instead of showing a card of talking points.
+- While a decision is open the screen lists fewer commands: Other commands has only open questions (when there are any) and Park; Edit the proposal and Write stages are not printed, but `proposal` and `stages` still work when typed.
 - every session result (status screen, open-session ending, park and end replies, questions and stages) comes from one renderer and starts with one bold status line, `**Design session <open|parked|ended>: <topic>** · design/<topic>`.
 - Run next holds the one next action; the other commands follow once under `Other commands`, Park included while open.
 - `Decisions: <n> open, next: <decision>` names the next decision once, `Last worked on: <decision> (<state>)` replaces Step, and each waiting question is a bullet in full.

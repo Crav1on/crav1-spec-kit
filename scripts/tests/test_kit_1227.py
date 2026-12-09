@@ -352,9 +352,12 @@ class MarkerCheck(unittest.TestCase):
         self.assertEqual(self.check(), ([], []))
 
     def test_this_repo_markers_match(self):
+        # 1.228.0: a later release bumps the marker; it must match the script and be 1.227.0 or newer.
         skill = (SK / "crav1-design-architecture/SKILL.md").read_text(encoding="utf-8")
-        self.assertIn("<!-- Skill files: 1.227.0 -->", skill)
-        self.assertEqual(dr.SKILL_VERSION, "1.227.0")
+        marker = re.search(r"<!-- Skill files: (\d+\.\d+\.\d+) -->", skill)
+        self.assertIsNotNone(marker)
+        self.assertEqual(marker.group(1), dr.SKILL_VERSION)
+        self.assertGreaterEqual(tuple(int(n) for n in dr.SKILL_VERSION.split(".")), (1, 227, 0))
 
 
 if __name__ == "__main__":

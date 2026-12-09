@@ -12,6 +12,8 @@ Notable changes to **CRAV1 Spec Kit** (`crav1`). Version matches `plugins/crav1/
 - **Names and handles.** A person is named only as the host shows them. A handle is never added after a name unless it belongs to that same person; the other reviewer's case says `another reviewer`.
 - **`full` is unchanged.** The word `full` still forces a fresh full review.
 - **Author mode offers `fix` for agreed changes.** In author mode, `fix_review.py suggest` now counts a Point that is `agreed` and not yet `done` as waiting on you, on both the `--note` and the `--threads` path, the same as the mode table in `/crav1-pr-status`. When that agreed point is also a spec or decision candidate (`to spec` or `to decision`), `Run next:` names `/crav1-add-to-spec pr<n> candidates` first with `Take the <topic> decision into the spec and plan:`, then `/crav1-review-pr fix pr<n>` with `Then make the agreed change on the PR branch:`. Both are named, never run. Reviewer mode is unchanged. Callers pass `--role` from the mode they picked.
+- **Design session steers less.** In `/crav1-design-architecture`, after a decision the session no longer recommends going on or stopping; it shows the session screen and waits. A `discuss` with no text asks "What do you want to talk through?" instead of showing a card of talking points.
+- **Shorter session screen.** While a decision is open, `Other commands` lists only open questions (when there are any) and Park. Edit the proposal and Write stages are no longer printed there, but both words still work when typed. When every decision is settled, Write stages and Review go-ahead stay.
 
 Tests: `scripts/tests/test_kit_1228.py`.
 

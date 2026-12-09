@@ -18,7 +18,7 @@ The command is [`$crav1-design-architecture`](reference/skills/crav1-design-arch
 
 `$crav1-design-architecture` with or without a topic, and with or without the word `resume`, opens the same status screen. `resume` does not change that screen.
 
-the screen starts with one bold session status line, for example `**Design session open: orders-payment-retry** · design/orders-payment-retry`. A topic that lives only on `design/<topic>` while this checkout is another branch offers the switch card. When every open decision is waiting on named people, Run next names `$crav1-show-or-ask-open-questions` and the proposal. An ended screen's one command is `reopen`. Each question records `Asked: <date>`, and a waiting line names each person once. Dated pages under `docs/architecture/proposals/<date>/` count as the proposal. Run the design script from the repo root, the folder that holds `docs/`.
+the screen starts with one bold session status line, for example `**Design session open: orders-payment-retry** · design/orders-payment-retry`. A topic that lives only on `design/<topic>` while this checkout is another branch offers the switch card. When every open decision is waiting on named people, Run next names `$crav1-show-or-ask-open-questions`. `proposal` and `stages` still work when you type them. An ended screen's one command is `reopen`. Each question records `Asked: <date>`, and a waiting line names each person once. Dated pages under `docs/architecture/proposals/<date>/` count as the proposal. Run the design script from the repo root, the folder that holds `docs/`.
 
 `$crav1-design-architecture orders should retry failed payments without blocking checkout`
 
@@ -27,7 +27,7 @@ After you say yes it starts a topic, for example `orders-payment-retry`, with on
 ## 2. One decision at a time
 
 - `choose-a`, `choose-b`, `choose-c`, or `choose-mine` settles the decision and writes a draft ADR in the design folder. `settle-preview` lists what is still open and recommends one by one; a yes there settles nothing, and there is no settle batch.
-- `discuss` keeps talking; `ask-me` asks up to three short questions first; `add-my-idea` adds your own option, scored the same way.
+- `discuss` keeps talking; with no text it asks what you want to talk through. `ask-me` asks up to three short questions first; `add-my-idea` adds your own option, scored the same way.
 - `to-question` or `to-research` writes an open question in the design folder, naming who has the fact or who decides.
 - `skip-for-now` moves on.
 

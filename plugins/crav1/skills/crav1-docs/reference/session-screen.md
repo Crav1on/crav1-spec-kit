@@ -9,7 +9,7 @@
 1. **Status line.** `**Design session <open|parked|ended>: <topic>** · design/<topic>` in bold, always the first line. Never a command, never the next decision.
 2. **Checkpoint.** Only on an ending after a move: `Checkpoint: Settled <decision>.`
 3. **Run next.** The one next action: one label, one command, no reason line.
-4. **Other commands.** Every other command once, same label and command layout. Park lives here while the session is open. Left out when there is none.
+4. **Other commands.** Only the commands the session still needs on every screen, once each, same layout: open questions when there are any, and Park while open. Typed `proposal` and `stages` still work. Left out when there is none.
 5. **Status block.** `Decisions: <n> open, next: <decision>` (or `every decision is settled`), `Last worked on: <decision> (<state>)` only when it differs from the next decision, `Waiting: <party>, asked <date>:` with each question as a bullet in full, then `Uncommitted:` and `Proposal:`.
 
 Each fact once: no command and no decision name sits on two lines of one result.
@@ -19,7 +19,7 @@ Each fact once: no command and no decision name sits on two lines of one result.
 | Slot | Open or reopened | Parked | Ended |
 | --- | --- | --- | --- |
 | Run next | Next decision | Open the session | Reopen the topic |
-| Other commands | questions, proposal, stages, Park | questions, proposal, stages; no Park | none |
+| Other commands | questions, Park | questions, proposal, stages; no Park | none |
 | Decisions | yes | yes | only if any is open |
 | Last worked on | if different from next | if different from next | no |
 
@@ -37,8 +37,8 @@ Next decision:
 `/crav1-design-architecture sample-topic next`
 
 Other commands:
-Edit the proposal:
-`/crav1-design-architecture sample-topic proposal`
+Show open questions:
+`/crav1-design-architecture sample-topic questions`
 
 Park:
 `/crav1-design-architecture sample-topic park`
@@ -50,6 +50,8 @@ Waiting: Platform owner, asked 2026-12-09:
 Uncommitted: none.
 Proposal: none.
 ```
+
+Parked (Other commands: questions, proposal, stages; no Park):
 
 ```text
 **Design session parked: sample-topic** · `design/sample-topic`

@@ -71,12 +71,6 @@ Next decision:
 `/crav1-design-architecture orders-platform next`
 
 Other commands:
-Edit the proposal:
-`/crav1-design-architecture orders-platform proposal`
-
-Write stages:
-`/crav1-design-architecture orders-platform stages`
-
 Park:
 `/crav1-design-architecture orders-platform park`
 

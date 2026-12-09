@@ -344,5 +344,94 @@ class AgreedSkillText(unittest.TestCase):
             self.assertIn("agreed", text, rel)
 
 
+DESIGN_SKILL = SK / "crav1-design-architecture"
+TOPIC = "sample-topic"
+
+
+def load_design():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("design_run_1228", DESIGN_SKILL / "scripts/design_run.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def cmd(word: str = "") -> str:
+    return f"/crav1-design-architecture {TOPIC} {word}".rstrip()
+
+
+class DesignSessionRelief(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.dr = load_design()
+
+    def screen(self, status: str, next_open: bool, questions: bool = False, waiting: bool = False) -> str:
+        facts = {"topic": TOPIC, "status": status, "decisions_open": 2 if next_open else 0,
+                 "decisions_total": 3, "next_decision": "Where the gateway runs" if next_open else "",
+                 "commands": self.dr.session_commands(TOPIC, status, next_open, questions, waiting)}
+        return self.dr.session_screen(facts)
+
+    def test_20_open_session_lists_only_questions_and_park(self):
+        commands = self.dr.session_commands(TOPIC, "open", True, True, False)
+        self.assertEqual(commands, [("Next decision", cmd("next")), ("Show open questions", cmd("questions")),
+                                    ("Park", cmd("park"))])
+        other = self.screen("open", True, questions=True).split("Other commands:")[1]
+        self.assertNotIn("Edit the proposal", other)
+        self.assertNotIn("Write stages", other)
+        self.assertIn("Park:", other)
+        self.assertEqual(self.dr.session_commands(TOPIC, "open", True, False, False),
+                         [("Next decision", cmd("next")), ("Park", cmd("park"))])
+
+    def test_21_every_decision_settled(self):
+        commands = self.dr.session_commands(TOPIC, "open", False, False, False)
+        self.assertEqual(commands, [("Write stages", cmd("stages")), ("Review go-ahead", cmd("go-ahead")),
+                                    ("Park", cmd("park"))])
+        text = self.screen("open", False)
+        self.assertEqual(text.split("Run next:\n")[1].split("\n")[:2], ["Write stages:", f"`{cmd('stages')}`"])
+        self.assertNotIn("Edit the proposal", text)
+        self.assertIn("Review go-ahead:", text)
+
+    def test_22_waiting_on_people(self):
+        commands = self.dr.session_commands(TOPIC, "open", True, True, True)
+        self.assertEqual(commands, [("Ask the open questions", "/crav1-show-or-ask-open-questions"),
+                                    ("Park", cmd("park"))])
+        self.assertNotIn("Edit the proposal", self.screen("open", True, questions=True, waiting=True))
+
+    def test_23_parked_and_ended_unchanged(self):
+        self.assertEqual(self.dr.session_commands(TOPIC, "parked", True, True, False), [
+            ("Next decision", cmd("next")), ("Show open questions", cmd("questions")),
+            ("Edit the proposal", cmd("proposal")), ("Write stages", cmd("stages"))])
+        self.assertEqual(self.dr.session_commands(TOPIC, "parked", False, False, False), [
+            ("Write stages", cmd("stages")), ("Edit the proposal", cmd("proposal")),
+            ("Review go-ahead", cmd("go-ahead"))])
+        self.assertEqual(self.dr.session_commands(TOPIC, "parked", True, True, True), [
+            ("Ask the open questions", "/crav1-show-or-ask-open-questions"), ("Edit the proposal", cmd("proposal"))])
+        self.assertEqual(self.dr.session_commands(TOPIC, "ended", True, True, False),
+                         [("Reopen the topic", cmd("reopen"))])
+        parked = self.screen("parked", True, questions=True)
+        self.assertIn(f"Run next:\nOpen the session:\n`{cmd()}`", parked)
+        self.assertIn("Edit the proposal:", parked)
+        self.assertNotIn("Park:", parked)
+        ended = self.screen("ended", False)
+        self.assertIn(f"Run next:\nReopen the topic:\n`{cmd('reopen')}`", ended)
+        self.assertNotIn("Other commands:", ended)
+
+    def test_24_text_and_markers(self):
+        session = (DESIGN_SKILL / "references/session.md").read_text(encoding="utf-8")
+        flow = (DESIGN_SKILL / "references/flow.md").read_text(encoding="utf-8")
+        # The required new sentence says "do not recommend going on", so check the old ones are gone.
+        self.assertNotIn("When other decisions can still be made, recommend going on", session)
+        self.assertNotIn("Recommend stop only", session)
+        self.assertIn("After a decision, do not recommend going on or stopping.", session)
+        self.assertNotIn("talking points on a card", flow)
+        self.assertIn("What do you want to talk through?", flow)
+        self.assertIn("Index line every turn", flow)
+        self.assertIn("<!-- Skill files: 1.228.0 -->", (DESIGN_SKILL / "SKILL.md").read_text(encoding="utf-8"))
+        self.assertEqual(self.dr.SKILL_VERSION, "1.228.0")
+        page = (ROOT / "docs/reference/session-screen.md").read_text(encoding="utf-8")
+        self.assertIn("| Other commands | questions, Park |", page)
+        self.assertNotIn("sample-topic proposal", page)
+
+
 if __name__ == "__main__":
     unittest.main()
