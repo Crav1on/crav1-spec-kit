@@ -2,6 +2,17 @@
 
 Notable changes to **CRAV1 Spec Kit** (`crav1`). Version matches `plugins/crav1/.cursor-plugin/plugin.json`.
 
+## 1.227.0 (2026-12-09)
+
+Design-session screen rebuilt from one shared session-screen template: every session result starts with one bold session status line, Run next names the one next action, and each command and each decision is said once.
+
+- **One session status line at the top.** Every design-session result (status screen, open and parked endings, park and end replies, questions and stages lists, the switch-branch card) starts with one bold line: `**Design session <open|parked|ended>: <topic>** · design/<topic>`. This is a shared rule for session output only; every other output keeps Run next first (`crav1-docs/reference/session-screen.md`, pointed to from `run-ending.md` and the glossary).
+- **Each fact once.** Run next holds the one next action. The other commands follow under "Other commands", each once, Park included while the session is open. The `Where:`, `Needs doing:` and Run next reason lines that repeated the state or the next decision are gone. The next open decision is named once, in `Decisions: <n> open, next: <decision>`, or `Decisions: every decision is settled.`
+- **Last worked on replaces Step.** The old `Step:` line showed the decision last opened, which could already be settled. `Last worked on: <decision> (<state>)` says its state, and is left out when it is the next open decision or when an ending's checkpoint already names it.
+- **Waiting questions in full.** A Waiting line is no longer cut at 120 characters. Each party gets one heading with the date, and each question is a bullet in full.
+- **Park and end replies use the same template.** `park` and `end` print the full session screen, starting with the status line. A parked screen's Run next is the plain command that opens the session again.
+- **Skill-files marker bumped and checked.** The design skill's `Skill files:` marker and its script's version now say 1.227.0; they had stayed at 1.201.1 while the skill's files changed in later releases. The skill-docs check now fails when a skill with a marker changes its own files without bumping the marker, or when the marker and the script's version differ.
+
 ## 1.226.0 (2026-12-09)
 
 Design-session and plan wording fixes: design stages are marked only on a real change, a renamed decision still answers, the design footer lists the real next steps, the plan points at spec lines instead of copying them, a linked note's build details reach the plan task, and guided manual steps get clear gates and owners.
@@ -220,21 +231,5 @@ Tests: `scripts/tests/test_kit_1215.py`.
 - **The comment.** The old review comment is never edited. The reply starts with `Re-review at <sha>`, in the old review's thread: earlier points done or still open, then the new findings. A closed, resolved, or missing thread gets a new comment that links the old one. A new finding on a line gets its own thread on that line. The exact text is shown first and posted only on a yes, on Azure DevOps and on GitHub. Only the PR note on disk is updated before that yes. Every write or post line names where it lands and who sees it.
 
 Tests: `scripts/tests/test_kit_1214.py`.
-
-## 1.212.0 (2026-11-29)
-
-Nine build-walk and related fixes from project-repo sessions. Behaviour fixes only; no new skill.
-
-- **Stale-state check.** It matched notes by a question's place in the list, so after a removal it flagged another question's notes. It now matches by the question's words or stable id (`--question`). A bare `Q#` is refused; a removed question is listed under `gone`.
-- **Open-questions draft.** A spec on the command keeps the draft to that spec, even with a person or topic named. Other specs come in only with no spec named, or `all-specs`.
-- **English output.** A branch's summary line was copied from a plan step in the project's language. Such a step is no longer copied (`Builds the open tasks below.`). Kit output stays in English.
-- **Same-branch tasks.** A task pushed and verified on the same branch now counts as done for `(after:)`. Only a dependency on another branch, or not verified yet, waits for the merge.
-- **Claimed edits.** `claims.py preserve` put back an edit made between release and re-claim. `--approved <T#>` keeps an edit approved on a card; the safe flow is release, edit, preserve, re-claim.
-- **Risks in the PR.** `$crav1-open-pr` adds `### Risks / before merge` from `pr_common.py risks`: plan.md's Risks for the branch, release gates, and the walk's before-merge notes.
-- **Task route.** `next --task` offered start-task for a task already pushed. `walk_start` now reads the branch's progress file first, so it agrees with `next --branch` (I8).
-- **Tick loop.** The walk offered `Tick T#` that `tick_only.py` refused. A merged task with open verify checks is now `wait-verify`, in the Waiting line only.
-- **Merged outside the walk.** When the progress file ends before merge-pr and names a PR, the walk reads its host state (read-only) and offers one yes card to record the merge (`progress record-merge`).
-
-Tests: `scripts/tests/test_kit_1212.py`.
 
 The newest 15 releases are above. The full changelog is https://github.com/Crav1on/crav1-spec-kit/blob/main/CHANGELOG.md.

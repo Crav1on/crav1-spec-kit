@@ -77,4 +77,4 @@ Checkpoint: Settled Resilience level.
 Run next:
 ```
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.226.0/docs/reference/session-screen.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.227.0/docs/reference/session-screen.md
