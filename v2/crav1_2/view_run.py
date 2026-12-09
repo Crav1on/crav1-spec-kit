@@ -21,11 +21,11 @@ def views_on(repo: Path) -> bool:
     return (repo / "sot" / "ready.md").is_file() and (repo / ".crav1-2" / "engine.json").is_file()
 
 
-def refresh(repo: Path, hold: set[str] | None = None) -> dict:
+def refresh(repo: Path, hold: set[str] | None = None, force: set[str] | None = None) -> dict:
     """After every engine command: rebuild the views that no longer match the log. Nothing when views are off."""
     if not views_on(repo):
         return {"wrote": []}
-    return write_views(repo, view_state(repo), upto=log_tip(repo), hold=hold)
+    return write_views(repo, view_state(repo), upto=log_tip(repo), hold=hold, force=force)
 
 
 def bodies(state: dict, now: str | None = None) -> dict[str, str]:
@@ -91,13 +91,16 @@ def write_views(repo: Path, state: dict, *, upto: str | None, hold: set[str] | N
     return {"wrote": wrote, "kept_authored": kept, "rebuilt_after_merge": rebuilt}
 
 
-def view_word(repo: Path) -> dict:
-    """`python -m crav1_2 view`: write every changed view. Turns views on for the next commands."""
-    from crav1_2.repo import require_init, show_state
+def view_word(repo: Path, hold: set[str] | None = None, force: set[str] | None = None) -> dict:
+    """`python -m crav1_2 view`: write every changed view. Turns views on for the next commands.
+
+    ``hold``: files with an open hand-edit card stay as they are until the card is answered.
+    """
+    from crav1_2.repo import require_init
 
     require_init(repo)
     state = view_state(repo)
-    result = write_views(repo, state, upto=log_tip(repo))
+    result = write_views(repo, state, upto=log_tip(repo), hold=hold, force=force)
     result["wrote"] += _sot_pages(repo, state)
     result["text"] = view_text(result)
     return result

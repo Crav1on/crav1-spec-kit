@@ -55,6 +55,7 @@ SAMPLES = {
     "claim.released": {"claim": CLAIM, "why": "done for today"},
     "todo.added": {"todo": TODO, "slice": SLICE, "text": "Ask partner A about the header", "remind": "2026-12-10"},
     "todo.closed": {"todo": TODO, "why": "asked"},
+    "todo.reopened": {"todo": TODO},
     "design.opened": {"design": DESIGN, "slice": SLICE, "topic": "Feed storage"},
     "stage.defined": {"stage": STAGE, "design": DESIGN, "label": "Pick the store", "reads": [DECISION]},
     "stage.changed": {"stage": STAGE, "reads": [DECISION, "D-0001"]},
