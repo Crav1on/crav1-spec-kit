@@ -8,6 +8,7 @@ from pathlib import Path
 
 from crav1_2 import event_types, flows, parts, schema, snapshot, stamp
 from crav1_2.add_to_sot import add_to_sot, parse_invocation
+from crav1_2.design import design_word
 from crav1_2.ending import _check as check_ending
 from crav1_2.link_to_spec import link_to_spec
 from crav1_2.measure import measured
@@ -70,6 +71,7 @@ WORDS = (
     "hand-edits",
     "undo",
     "import-1x",
+    "design",
 )
 READY_WORDS = ("compare-1x", "user")
 FLOW_WORDS = ("show", "check", "plan")
@@ -117,7 +119,9 @@ def _main(argv: list[str]) -> int:
         return 0 if argv and argv[0] == "help" else 2
     # `append <type> --field value ... --by <writer>` is the one word that takes named fields.
     typed_append = len(argv) >= 2 and argv[0] == "append" and not argv[1].startswith("-") and argv[1] != "repo"
-    if not typed_append and any(arg.startswith("-") for arg in argv):
+    # The design word takes the user's own words as --text, --where, and --reword values (2.0.0-alpha.13).
+    named = typed_append or argv[0] == "design"
+    if not named and any(arg.startswith("-") for arg in argv):
         print("Refused: options are words, not flags. " + _word_list(), file=sys.stderr)
         return 2
     command = argv[0]
@@ -178,6 +182,10 @@ def _main(argv: list[str]) -> int:
         return 0
     if command == "import-1x":
         _emit(import_word(repo, args), plain=plain)
+        return 0
+    if command == "design":
+        payload = _object_stdin("design decide") if args and args[0] == "decide" else None
+        _write_text(design_word(repo, args, payload))
         return 0
     if command == "undo":
         if len(args) != 1:
@@ -691,6 +699,8 @@ def _usage() -> None:
         "append one event.\n"
         "stamp shows the one-line engine-stamp change in .crav1-2/engine.json; stamp yes writes it. "
         "A word that writes refreshes a stale stamp itself and says so; a word that writes nothing warns once.\n"
+        "design open <topic> [--text <end state>], design decide [--reword <decision>] (JSON on stdin), "
+        "design park <topic> --where <words>: the design session; it prints text.\n"
         "plain prints text. verbose on add-to-sot keeps the note and the events. Do not pipe the output.",
         file=sys.stderr,
     )

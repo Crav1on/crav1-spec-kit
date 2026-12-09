@@ -274,5 +274,166 @@ class Append(unittest.TestCase):
         self.assertEqual([json.loads(line)["by"] for line in lines], ["design", "design"])
 
 
+END_STATE = "The API gateway runs in a way the platform team can operate, and fails over without losing requests."
+
+
+class Session(unittest.TestCase):
+    """A scratch project with git (when installed) and one open topic."""
+
+    def setUp(self):
+        self.root = temp_dir()
+        self.addCleanup(lambda: shutil.rmtree(self.root, ignore_errors=True))
+        if shutil.which("git"):
+            subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
+            subprocess.run(["git", "config", "user.name", "person A"], cwd=self.root, check=True)
+        self.ok("init")
+        self.ok("design", "open", "sample-topic", "--text", END_STATE)
+        self.design = self.lines()[0]["data"]["design"]
+
+    def ok(self, *args, stdin: str | None = None) -> str:
+        out = run(self.root, *args, stdin=stdin)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        return out.stdout
+
+    def no(self, *args, stdin: str | None = None) -> str:
+        out = run(self.root, *args, stdin=stdin)
+        self.assertEqual(out.returncode, 2, out.stdout)
+        self.assertNotIn("Traceback", out.stderr)
+        return out.stderr
+
+    def lines(self) -> list[dict]:
+        text = (self.root / ".crav1-2" / "events.jsonl").read_text(encoding="utf-8")
+        return [json.loads(line) for line in text.splitlines()]
+
+    def state(self) -> dict:
+        return json.loads(self.ok("show-state"))
+
+    def decide(self, *flags: str, ok: bool = True, **fields) -> str:
+        data = {"design": "sample-topic", "question": GATEWAY, "options": ["Managed gateway", "Self-hosted gateway"],
+                "chosen": "Managed gateway", "why": "Nobody owns patching a self-hosted gateway."}
+        data.update(fields)
+        data = {key: value for key, value in data.items() if value is not None}
+        return (self.ok if ok else self.no)("design", "decide", *flags, stdin=json.dumps(data))
+
+    def ask(self, text: str, who: str = "platform owner") -> str:
+        out = self.ok("append", "question.opened", "--design", self.design, "--who", who, "--text", text,
+                      "--by", "design")
+        return json.loads(out)["item"]
+
+    def last_decision(self) -> str:
+        return [line for line in self.lines() if line["type"] == "decision.made"][-1]["data"]["decision"]
+
+
+class Word(Session):
+    def test_decide_appends_one_line_with_a_minted_id(self):
+        before = self.lines()
+        out = self.decide()
+        after = self.lines()
+        self.assertEqual(len(after), len(before) + 1)
+        line = after[-1]
+        self.assertEqual(line["type"], "decision.made")
+        self.assertTrue(line["data"]["decision"].startswith("decision_"))
+        self.assertEqual(line["by"], "design")
+        self.assertEqual(line["after"], before[-1]["id"])
+        self.assertTrue(line["at"].endswith("Z"))
+        self.assertEqual(out, f"Recorded D-{line['data']['decision'][-4:]}: {GATEWAY}: managed gateway.\n")
+
+    def test_one_option_needs_its_reason(self):
+        self.decide(options=["Managed gateway"], no_alternative="Only one gateway is approved.")
+        message = self.decide(question="Log retention", options=["90 days"], chosen="90 days", ok=False)
+        self.assertIn(event_types.DECISION_RULE, message)
+
+    def test_incomplete_decisions_are_refused(self):
+        for fields, words in (({"chosen": "Gateway inside the existing cluster"}, "the pick is not one of the options"),
+                              ({"why": None}, "the decision has no why"),
+                              ({"question": None}, "the decision has no question"),
+                              ({"options": []}, "the decision has no options"),
+                              ({"design": None}, "the decision has no design")):
+            message = self.decide(ok=False, **fields)
+            self.assertIn(words, message)
+            self.assertIn(event_types.DECISION_RULE, message)
+        self.assertEqual([line["type"] for line in self.lines()], ["design.opened"])
+
+    def test_replacing_appends_the_pair_in_one_call(self):
+        self.decide()
+        first = self.last_decision()
+        out = self.decide(chosen="Self-hosted gateway", why="The managed gateway cannot keep logs in the region.",
+                          replaces=f"D-{first[-4:]}")
+        made, superseded = self.lines()[-2:]
+        self.assertEqual(made["type"], "decision.made")
+        self.assertEqual(made["data"]["replaces"], first)
+        self.assertEqual(superseded["type"], "decision.superseded")
+        self.assertEqual(superseded["data"], {"decision": first, "by": made["data"]["decision"]})
+        self.assertIn("(was: managed gateway)", out)
+        self.assertEqual(self.state()["decisions"][first]["superseded_by"], made["data"]["decision"])
+        # The old one is not live any more: replacing it again is refused.
+        self.assertIn("already replaced", self.decide(chosen="Self-hosted gateway", replaces=first, ok=False))
+
+    def test_same_pick_needs_reword_and_reword_keeps_the_pick(self):
+        self.decide()
+        first = self.last_decision()
+        self.assertIn("--reword", self.decide(replaces=first, why="Patching is nobody's job.", ok=False))
+        self.assertIn("keeps the pick", self.no("design", "decide", "--reword", first, stdin=json.dumps(
+            {"design": "sample-topic", "chosen": "Self-hosted gateway", "why": "x"})))
+        out = self.ok("design", "decide", "--reword", first,
+                      stdin=json.dumps({"design": "sample-topic", "why": "Patching is nobody's job."}))
+        self.assertTrue(out.startswith(f"Reworded D-{first[-4:]} as D-"))
+        made = [line for line in self.lines() if line["type"] == "decision.made"][-1]["data"]
+        self.assertEqual(made["chosen"], "Managed gateway")
+        self.assertEqual(made["replaces"], first)
+        from crav1_2.design_views import decided  # noqa: PLC0415
+
+        row = decided(self.state(), self.design)[0]
+        self.assertTrue(row["reworded"])
+        self.assertIsNone(row["was"])
+
+    def test_answers_closes_an_open_question_and_an_unknown_one_is_refused(self):
+        question = self.ask("Where should the gateway run?")
+        self.assertIn("not a question", self.decide(answers=iid("question", 9), ok=False))
+        self.decide(answers=question)
+        self.assertEqual(self.state()["questions"][question]["status"], "answered")
+        self.assertIn("not an open question",
+                      self.decide(question="Log retention", options=["30 days", "90 days"], chosen="90 days",
+                                  answers=question, ok=False))
+
+    def test_open_needs_the_end_state_for_a_new_topic_and_recaps_an_old_one(self):
+        message = self.no("design", "open", "other-topic")
+        self.assertIn("needs its end state in one line", message)
+        self.decide()
+        self.ask("How long must gateway access logs be kept before deletion?")
+        self.ok("design", "park", "sample-topic", "--where", "Gateway is decided; retention is next.")
+        before = self.lines()
+        out = self.ok("design", "open", "sample-topic")
+        self.assertEqual(self.lines(), before)
+        self.assertTrue(out.startswith("**Design session open: sample-topic**\n"))
+        self.assertIn('Where we were (parked 20', out)
+        self.assertIn('"Gateway is decided; retention is next."', out)
+        self.assertIn(f"Decided since the start: 1 ({GATEWAY}: managed gateway)", out)
+        self.assertIn("Open: 1 (How long must gateway access logs be kept before deletion? platform owner, since 20", out)
+        self.assertNotIn("Run next", out)
+        self.assertNotIn("next decision", out.lower())
+
+    def test_a_new_end_state_is_a_new_open_line_for_the_same_topic(self):
+        self.ok("design", "open", "sample-topic", "--text", END_STATE)
+        self.assertEqual(len(self.lines()), 1)
+        out = self.ok("design", "open", "sample-topic", "--text", "The gateway fails over within a minute.")
+        self.assertIn("End state changed", out)
+        lines = self.lines()
+        self.assertEqual(len(lines), 2)
+        self.assertEqual(lines[1]["data"]["design"], self.design)
+
+    def test_park_saves_the_users_words_and_queues_the_sweep(self):
+        where = "I still need the retention number before we touch resilience."
+        out = self.ok("design", "park", "sample-topic", "--where", where)
+        line = self.lines()[-1]
+        self.assertEqual(line["type"], "design.parked")
+        self.assertEqual(line["data"], {"design": self.design, "where": where})
+        self.assertTrue(out.startswith("**Design session parked: sample-topic**\n"))
+        self.assertIn("Run next:", out)
+        self.assertIn("`/crav1-2-add-to-sot this-session`", out)
+        self.assertIn("`/crav1-2-design sample-topic`", out)
+        self.assertIn("needs --where", self.no("design", "park", "sample-topic"))
+
+
 if __name__ == "__main__":
     unittest.main()
