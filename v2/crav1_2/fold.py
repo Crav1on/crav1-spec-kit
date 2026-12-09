@@ -82,6 +82,7 @@ def _fold_into(state: dict, events: list[dict], start: int, moved: dict[str, int
             fold_types.answer_by_id(state, event)
         else:
             _apply(state, event)
+            fold_types.note_swept(state, event, index)
     fold_types.finish(state, moved)
 
 
@@ -151,7 +152,7 @@ def _apply(state: dict, event: dict) -> None:
         }
         for key in (
             "title", "added_by", "added", "passage_list", "know",
-            "vendor", "captured_from", "session_id", "quotes", "redactions",
+            "vendor", "captured_from", "session_id", "quotes", "redactions", "design",
         ):
             if key in data:
                 rec[key] = copy.deepcopy(data[key])
@@ -225,7 +226,7 @@ def _apply(state: dict, event: dict) -> None:
     if kind == "decision.superseded":
         rec = state["decisions"].get(data["decision"])
         if rec is None:
-            state["decisions"][data["decision"]] = {
+            rec = state["decisions"][data["decision"]] = {
                 "decision": data["decision"],
                 "superseded_by": data["by"],
                 "at": event["at"],
@@ -234,6 +235,9 @@ def _apply(state: dict, event: dict) -> None:
         else:
             rec["superseded_by"] = data["by"]
             rec["superseded_at"] = event["at"]
+        if is_id(data["decision"], "decision"):
+            # A design decision keeps every replacement; the clash rule reads them (2.0.0-alpha.13).
+            fold_types.superseded(rec, data["by"])
         return
     if kind == "assumption.recorded":
         state["assumptions"][data["assumption"]] = {

@@ -146,7 +146,11 @@ def _main(argv: list[str]) -> int:
             kind, data, by, event_id = _typed_fields(args)
             _emit(append_typed(repo, kind, data, by, event_id), plain=plain)
             return 0
-        _emit(append_events(repo, _stdin_events()), plain=plain)
+        events = _stdin_events()
+        for event in events:
+            if event["type"] in event_types.ENGINE_WORD_ONLY:
+                raise EngineError(f"Refused: {event['type']} is written by its own engine word: design decide.")
+        _emit(append_events(repo, events), plain=plain)
         return 0
     if command == "log":
         if args:
@@ -480,6 +484,8 @@ def _typed_fields(args: list[str]) -> tuple[str, dict, str, str | None]:
     kind, rest = args[0], args[1:]
     if kind not in event_types.TYPES and kind not in schema.DATA_KEYS:
         raise EngineError(f"Refused: unknown event type {kind}. Types: {', '.join(sorted(schema.DATA_KEYS))}.")
+    if kind in event_types.ENGINE_WORD_ONLY:
+        raise EngineError(f"Refused: {kind} is written by its own engine word: design decide.")
     if kind not in event_types.TYPES:
         raise EngineError(f"Refused: {kind} is written by its own engine word; append it as JSON on stdin.")
     data: dict = {}
@@ -517,7 +523,7 @@ def _typed_fields(args: list[str]) -> tuple[str, dict, str, str | None]:
                 raise EngineError(f"Refused: say --{flag[2:]} once.")
             data[name] = value
     if by is None:
-        raise EngineError("Refused: append needs --by <writer>: engine, walk, chain, fuku, or hand.")
+        raise EngineError(f"Refused: append needs --by <writer>: {schema.WRITER_TEXT}.")
     return kind, data, by, event_id
 
 
@@ -663,7 +669,7 @@ def _usage() -> None:
         "crav1-2 engine (alpha). Words: " + ", ".join(WORDS) + ".\n"
         "The project is the working directory. Add `repo <path>` at the end to point elsewhere.\n"
         "append <type> --field value ... --by <writer> appends one event; the engine fills id, after, at, and for. "
-        "Writers: engine, walk, chain, fuku, hand.\n"
+        "Writers: engine, walk, chain, fuku, hand, design.\n"
         "append with no type reads one JSON object, or one object per line, from stdin.\n"
         "log prints the events log in true order, repeated lines skipped. It writes nothing.\n"
         "view writes the generated views (docs/specs/<slug>/tasks.md, verify.md, status.md and sot/ lists) "

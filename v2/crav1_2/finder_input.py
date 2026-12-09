@@ -77,7 +77,7 @@ def _decisions(state: dict, topics: set[str]) -> tuple[int, list[dict]]:
     live = [item for item in (state.get("decisions") or {}).values() if not item.get("missing")]
     picked = []
     for item in sorted(live, key=lambda row: row["decision"]):
-        text = " ".join(str(item.get(key) or "") for key in ("chosen", "accepting", "check"))
+        text = " ".join(str(item.get(key) or "") for key in ("chosen", "accepting", "check", "question", "why"))
         reason = shares(words(text), topics)
         if reason:
             picked.append({"id": item["decision"], "chosen": item.get("chosen"), "accepting": item.get("accepting"),

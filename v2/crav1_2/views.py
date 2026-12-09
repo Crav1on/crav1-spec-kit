@@ -68,7 +68,9 @@ def render_facts(state: dict, names: Names | None = None) -> str:
 
 def render_decisions(state: dict, names: Names | None = None) -> str:
     names = _names(state, names)
-    decisions = sorted(state["decisions"].values(), key=lambda item: _num(item["decision"]))
+    # Link-to-spec decisions render as they always have; design decisions (2.0.0-alpha.13) are kept apart.
+    decisions = sorted((item for item in state["decisions"].values() if "replaced_by" not in item),
+                       key=lambda item: _num(item["decision"]))
     lines = ["# Decisions", "", DECISION_BANNER, ""]
     if not decisions:
         lines.append("(none)")

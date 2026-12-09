@@ -60,6 +60,10 @@ SAMPLES = {
     "stage.defined": {"stage": STAGE, "design": DESIGN, "label": "Pick the store", "reads": [DECISION]},
     "stage.changed": {"stage": STAGE, "reads": [DECISION, "D-0001"]},
     "stage.settled": {"stage": STAGE},
+    "decision.made": {"decision": iid("decision", 2), "design": DESIGN, "question": "Where the feed is stored",
+                      "options": ["Object store", "Database"], "chosen": "Object store", "why": "Files arrive whole."},
+    "note.captured": {"design": DESIGN, "kind": "idea", "text": "Keep the raw files for a week."},
+    "design.parked": {"design": DESIGN, "where": "Store is picked; retention is next."},
 }
 
 

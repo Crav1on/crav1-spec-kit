@@ -12,14 +12,20 @@ Groups:
 4. questions and approvals: question.opened, question.answered, approval.requested, approval.recorded
    (``answer.matched`` gains a by-id form in ``crav1_2.schema``)
 5. claims and todos: claim.taken, claim.released, todo.added, todo.closed, todo.reopened (alpha.12)
-6. designs and stages: design.opened, stage.defined, stage.changed, stage.settled
+6. designs and stages: design.opened, stage.defined, stage.changed, stage.settled, and (2.0.0-alpha.13)
+   decision.made, note.captured, design.parked
 
 The table says, per type, each data key, what shape it has, and whether it is
 required. Shapes: ``id:<kind>`` (a 2.0 id of that kind), ``ref:<kind>`` (a 2.0
 id or a legacy counting id, such as D-0001 for a decision), ``ids:<kind>`` (a
 list of those, may be empty), ``refs`` (a list of any item ids), ``text``,
 ``name`` (a branch name), ``slug``, ``number``, ``commit``, ``utc`` (a time in
-UTC with Z), ``date``, ``seen``, ``result``, ``task-or-null``.
+UTC with Z), ``date``, ``seen``, ``result``, ``task-or-null``, ``texts`` (a list
+of one-line texts, alpha.13) and ``note-kind`` (concern or idea, alpha.13).
+
+2.0.0-alpha.13 adds the design session's types without a ``v`` bump and loosens
+``slice`` to optional on design.opened and question.opened. ``decision.made``
+is written only by the ``design decide`` word (``ENGINE_WORD_ONLY``).
 """
 
 from __future__ import annotations
@@ -58,7 +64,9 @@ TYPES: dict[str, tuple[tuple[str, str, bool], ...]] = {
     "slice.created": (("slice", "id:slice", R), ("slug", "slug", R), ("label", "text", R)),
     "item.renamed": (("item", "ref:any", R), ("label", "text", R)),
     # 4. Questions and approvals.
-    "question.opened": (("question", "id:question", R), ("slice", "id:slice", R), ("text", "text", R)),
+    # slice is optional since 2.0.0-alpha.13: a design question may have no slice yet. design and who are alpha.13.
+    "question.opened": (("question", "id:question", R), ("slice", "id:slice", O), ("text", "text", R),
+                        ("design", "id:design", O), ("who", "text", O)),
     "question.answered": (("question", "id:question", R), ("answer", "text", R), ("refs", "refs", O)),
     "approval.requested": (("approval", "id:approval", R), ("role", "text", R), ("holds", "ids:task", R),
                            ("slice", "id:slice", O)),
@@ -72,11 +80,19 @@ TYPES: dict[str, tuple[tuple[str, str, bool], ...]] = {
     # The reverse of todo.closed, so a hand tick on a todo can be undone (2.0.0-alpha.12; added without a v bump).
     "todo.reopened": (("todo", "id:todo", R),),
     # 6. Designs and stages.
-    "design.opened": (("design", "id:design", R), ("slice", "id:slice", R), ("topic", "text", R)),
+    # slice is optional since 2.0.0-alpha.13; end_state is the one-line end state in the user's words.
+    "design.opened": (("design", "id:design", R), ("slice", "id:slice", O), ("topic", "text", R),
+                      ("end_state", "text", O)),
     "stage.defined": (("stage", "id:stage", R), ("design", "id:design", R), ("label", "text", R),
                       ("reads", "ids:decision", R)),
     "stage.changed": (("stage", "id:stage", R), ("reads", "ids:decision", R)),
     "stage.settled": (("stage", "id:stage", R),),
+    # The design session (2.0.0-alpha.13). The date of a decision is the event's at.
+    "decision.made": (("decision", "id:decision", R), ("design", "id:design", R), ("question", "text", R),
+                      ("options", "texts", R), ("chosen", "text", R), ("why", "text", R), ("who", "text", O),
+                      ("replaces", "id:decision", O), ("answers", "id:question", O), ("no_alternative", "text", O)),
+    "note.captured": (("design", "id:design", R), ("kind", "note-kind", R), ("text", "text", R)),
+    "design.parked": (("design", "id:design", R), ("where", "text", R)),
 }
 KEYS = {kind: tuple(key for key, _shape, _req in fields) for kind, fields in TYPES.items()}
 # The data key that holds the item a type creates, and its kind. The append command fills it when it is left out.
@@ -91,8 +107,16 @@ CREATES = {
     "todo.added": ("todo", "todo"),
     "design.opened": ("design", "design"),
     "stage.defined": ("stage", "stage"),
+    "decision.made": ("decision", "decision"),
 }
 LIST_SHAPES = ("ids:", "refs")
+# Types only an engine word writes; `append` refuses them (2.0.0-alpha.13).
+ENGINE_WORD_ONLY = ("decision.made",)
+NOTE_KINDS = ("concern", "idea")
+MAX_TEXTS = 12
+# The one-line definition every decision refusal repeats, so the skill does not carry it twice.
+DECISION_RULE = ("A decision needs the question, at least two real options (or one option and why there was "
+                 "no alternative), the pick, which must be one of the options, and the why.")
 
 
 def shape_of(kind: str, key: str) -> str | None:
@@ -104,6 +128,8 @@ def shape_of(kind: str, key: str) -> str | None:
 
 def validate(kind: str, data: dict, fail) -> dict:
     """Clean data for one of the types above, keys in table order. ``fail`` raises."""
+    if kind == "decision.made":
+        _decision_fields(data, fail)
     out = {}
     for key, shape, required in TYPES[kind]:
         if key not in data:
@@ -113,7 +139,23 @@ def validate(kind: str, data: dict, fail) -> dict:
         out[key] = _check(key, shape, data[key], fail)
     if kind == "task.changed" and "after_tasks" not in out and "links" not in out:
         fail("task.changed needs after_tasks or links. A new label is item.renamed.")
+    if kind == "decision.made":
+        _decision_shape(out, fail)
     return out
+
+
+def _decision_fields(data: dict, fail) -> None:
+    for key in ("design", "question", "options", "chosen", "why"):
+        if key not in data or data[key] in (None, "", []):
+            fail(f"the decision has no {key}. {DECISION_RULE}")
+
+
+def _decision_shape(out: dict, fail) -> None:
+    options = out["options"]
+    if len(options) < 2 and "no_alternative" not in out:
+        fail(f"the decision has one option and no no_alternative. {DECISION_RULE}")
+    if out["chosen"].strip().casefold() not in {option.strip().casefold() for option in options}:
+        fail(f"the pick is not one of the options. {DECISION_RULE}")
 
 
 def _check(key: str, shape: str, value: object, fail) -> object:
@@ -184,6 +226,23 @@ def _check(key: str, shape: str, value: object, fail) -> object:
     if shape == "result":
         if value not in RESULTS:
             fail("result must be verified, failed, or unverified.")
+        return value
+    if shape == "texts":
+        if not isinstance(value, list) or not value:
+            fail(f"{key} must be a list of one-line texts with at least one entry.")
+        if len(value) > MAX_TEXTS:
+            fail(f"{key} has more than {MAX_TEXTS} entries.")
+        for item in value:
+            _check(key, "text", item, fail)
+        if len({item.strip().casefold() for item in value}) != len(value):
+            fail(f"{key} repeats an entry.")
+        return list(value)
+    if shape == "note-kind":
+        if value == "check":
+            fail("a check is not a note. It is an open question with who and since when: "
+                 "append question.opened --design <id> --who <who> --text <the check> --by design.")
+        if value not in NOTE_KINDS:
+            fail("kind must be concern or idea.")
         return value
     if shape == "task-or-null":
         if value is not None and not ids.is_id(value, "task"):
