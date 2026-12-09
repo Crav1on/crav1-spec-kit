@@ -12,8 +12,9 @@ from __future__ import annotations
 import copy
 import hashlib
 
+from crav1_2 import fold_types
 from crav1_2.events import canonical
-from crav1_2.ids import legacy_ids
+from crav1_2.ids import is_id, legacy_ids
 from crav1_2.order import true_order
 from crav1_2.version import SCHEMA
 
@@ -33,6 +34,7 @@ def empty_state() -> dict:
         "reads": {},
         "parts": {},
         "legacy_ids": {},
+        **fold_types.empty(),
         "dropped_duplicate_ids": [],
         "disambiguated": [],
     }
@@ -46,10 +48,18 @@ def fold_events(events: list[dict]) -> dict:
     state = empty_state()
     state["dropped_duplicate_ids"] = dropped
     state["disambiguated"] = disambiguated
-    for event in unique:
-        _touch_run(state, event)
-        _apply(state, event)
     state["legacy_ids"] = legacy_ids(unique)
+    moved: dict[str, int] = {}
+    for index, event in enumerate(unique):
+        _touch_run(state, event)
+        fold_types.decision_moved(event, index, moved)
+        if fold_types.handles(event["type"]):
+            fold_types.apply(state, event, index, moved)
+        elif event["type"] == "answer.matched" and is_id(event["data"]["question"], "question"):
+            fold_types.answer_by_id(state, event)
+        else:
+            _apply(state, event)
+    fold_types.finish(state, moved)
     return state
 
 
@@ -164,7 +174,7 @@ def _apply(state: dict, event: dict) -> None:
             "spec": data["spec"],
             "question": data["question"],
             "at": event["at"],
-            "run": event["run"],
+            "run": event.get("run"),
         })
         return
     if kind == "fact.cited":
@@ -309,8 +319,9 @@ def _apply_part(state: dict, event: dict) -> None:
 
 
 def _set_run(state: dict, event: dict, status: str) -> None:
-    state["runs"][event["run"]] = {
-        "run": event["run"],
+    run = event.get("run") or event["id"]
+    state["runs"][run] = {
+        "run": run,
         "status": status,
         "step": event["data"]["step"],
         "left": list(event["data"]["left"]),

@@ -1,0 +1,227 @@
+"""The six event groups added in 2.0.0-alpha.11: schema and fold. Synthetic fixtures only."""
+
+from __future__ import annotations
+
+import unittest
+
+import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
+from crav1_2.errors import SchemaError
+from crav1_2.event_types import TYPES
+from crav1_2.fold import fold_events
+from crav1_2.fold_types import active_claims
+from crav1_2.lint import lint_events
+from crav1_2.schema import validate_event
+from crav1_2.ulid import encode
+
+from support import note_event, ulid_n
+
+
+def iid(kind: str, n: int) -> str:
+    return f"{kind}_{encode(1_800_000_000_000 + n, 7 * n + 3)}"
+
+
+SLICE = iid("slice", 1)
+TASK = iid("task", 1)
+TASK2 = iid("task", 2)
+BRANCH = iid("branch", 1)
+PR = iid("pr", 1)
+QUESTION = iid("question", 1)
+APPROVAL = iid("approval", 1)
+CLAIM = iid("claim", 1)
+TODO = iid("todo", 1)
+DESIGN = iid("design", 1)
+STAGE = iid("stage", 1)
+DECISION = iid("decision", 1)
+
+SAMPLES = {
+    "branch.created": {"branch": BRANCH, "name": "feature/some-feature", "base": "main", "slice": SLICE, "tasks": [TASK]},
+    "pr.opened": {"pr": PR, "number": 87, "branch": BRANCH, "into": "main", "repo": "contoso/code"},
+    "pr.merged": {"pr": PR, "commit": "1a2b3c4d", "on": "2026-12-09T00:50:00Z", "seen": "git"},
+    "pr.closed": {"pr": PR, "reason": "replaced by another pull request"},
+    "branch.deleted": {"branch": BRANCH, "seen": "host"},
+    "task.created": {"task": TASK, "slice": SLICE, "label": "Write the runbook", "after_tasks": []},
+    "task.changed": {"task": TASK, "after_tasks": [TASK2]},
+    "task.ticked": {"task": TASK},
+    "task.unticked": {"task": TASK},
+    "task.removed": {"task": TASK2, "replaced_by": TASK},
+    "verify.recorded": {"task": TASK, "result": "verified", "how": "unit tests pass"},
+    "slice.created": {"slice": SLICE, "slug": "feed-intake", "label": "Feed intake"},
+    "item.renamed": {"item": TASK, "label": "Write the feed runbook"},
+    "question.opened": {"question": QUESTION, "slice": SLICE, "text": "Which format does partner A send?"},
+    "question.answered": {"question": QUESTION, "answer": "CSV", "refs": [DECISION]},
+    "approval.requested": {"approval": APPROVAL, "role": "reviewer", "holds": [TASK]},
+    "approval.recorded": {"approval": APPROVAL, "role": "reviewer"},
+    "claim.taken": {"claim": CLAIM, "branch": BRANCH, "tasks": [TASK], "owner": "person A", "until": "2026-12-09T02:00:00Z"},
+    "claim.released": {"claim": CLAIM, "why": "done for today"},
+    "todo.added": {"todo": TODO, "slice": SLICE, "text": "Ask partner A about the header", "remind": "2026-12-10"},
+    "todo.closed": {"todo": TODO, "why": "asked"},
+    "design.opened": {"design": DESIGN, "slice": SLICE, "topic": "Feed storage"},
+    "stage.defined": {"stage": STAGE, "design": DESIGN, "label": "Pick the store", "reads": [DECISION]},
+    "stage.changed": {"stage": STAGE, "reads": [DECISION, "D-0001"]},
+    "stage.settled": {"stage": STAGE},
+}
+
+
+class Builder:
+    def __init__(self):
+        self.n = 100
+        self.last = None
+        self.events = []
+
+    def add(self, kind: str, data: dict) -> dict:
+        self.n += 1
+        event = {
+            "v": 1, "id": ulid_n(self.n), "after": self.last, "at": f"2026-12-09T00:{self.n - 100:02d}:00Z",
+            "by": "engine", "for": "person A", "type": kind, "data": data,
+        }
+        event = validate_event(event)
+        self.last = event["id"]
+        self.events.append(event)
+        return event
+
+    def state(self) -> dict:
+        return fold_events(self.events)
+
+
+class Schema(unittest.TestCase):
+    def test_every_new_type_has_a_valid_sample(self):
+        self.assertEqual(set(SAMPLES), set(TYPES))
+        built = Builder()
+        for kind, data in SAMPLES.items():
+            built.add(kind, dict(data))
+
+    def test_missing_and_misshaped_fields_are_refused(self):
+        built = Builder()
+        for kind, data in SAMPLES.items():
+            first = next(iter(data))
+            broken = {key: value for key, value in data.items() if key != first}
+            with self.assertRaises(SchemaError, msg=kind):
+                built.add(kind, broken)
+        for kind, data in (
+            ("task.ticked", {"task": "T3"}),
+            ("pr.merged", {**SAMPLES["pr.merged"], "seen": "evidence"}),
+            ("pr.merged", {**SAMPLES["pr.merged"], "on": "2026-12-09T01:50:00+01:00"}),
+            ("claim.taken", {**SAMPLES["claim.taken"], "tasks": [TASK, TASK]}),
+            ("verify.recorded", {**SAMPLES["verify.recorded"], "result": "ok"}),
+            ("task.changed", {"task": TASK}),
+            ("task.created", {**SAMPLES["task.created"], "slice": "feed-intake"}),
+        ):
+            with self.assertRaises(SchemaError, msg=kind):
+                built.add(kind, data)
+
+
+class Groups(unittest.TestCase):
+    def test_branches_and_pull_requests(self):
+        b = Builder()
+        b.add("branch.created", SAMPLES["branch.created"])
+        b.add("pr.opened", SAMPLES["pr.opened"])
+        b.add("pr.merged", SAMPLES["pr.merged"])
+        b.add("pr.merged", {**SAMPLES["pr.merged"], "seen": "host"})
+        b.add("pr.closed", SAMPLES["pr.closed"])
+        b.add("branch.deleted", SAMPLES["branch.deleted"])
+        state = b.state()
+        pr = state["prs"][PR]
+        self.assertEqual(pr["state"], "merged")
+        self.assertEqual(pr["merged"]["seen"], ["git", "host"])
+        self.assertEqual(pr["merged"]["commit"], "1a2b3c4d")
+        self.assertEqual(state["branches"][BRANCH]["deleted"]["seen"], ["host"])
+
+    def test_tasks_and_verify(self):
+        b = Builder()
+        b.add("task.created", SAMPLES["task.created"])
+        b.add("task.created", {"task": TASK2, "slice": SLICE, "label": "Old step"})
+        b.add("task.ticked", {"task": TASK, "seen": "walk"})
+        b.add("task.unticked", {"task": TASK})
+        b.add("task.ticked", {"task": TASK})
+        b.add("verify.recorded", SAMPLES["verify.recorded"])
+        b.add("task.removed", SAMPLES["task.removed"])
+        b.add("task.changed", {"task": TASK, "links": [DECISION]})
+        tasks = b.state()["tasks"]
+        self.assertTrue(tasks[TASK]["done"])
+        self.assertEqual(tasks[TASK]["verify"]["result"], "verified")
+        self.assertEqual(tasks[TASK]["links"], [DECISION])
+        self.assertEqual(tasks[TASK2]["removed"]["replaced_by"], TASK)
+
+    def test_identity_renames_keep_the_id(self):
+        b = Builder()
+        b.add("slice.created", SAMPLES["slice.created"])
+        b.add("task.created", SAMPLES["task.created"])
+        b.add("item.renamed", {"item": SLICE, "label": "Feed intake v2"})
+        b.add("item.renamed", SAMPLES["item.renamed"])
+        state = b.state()
+        self.assertEqual(state["slices"][SLICE]["label"], "Feed intake v2")
+        self.assertEqual(state["tasks"][TASK]["label"], "Write the feed runbook")
+        self.assertEqual(state["labels"][TASK], "Write the feed runbook")
+
+    def test_questions_link_by_id_and_old_answers_still_load(self):
+        b = Builder()
+        b.add("note.added", note_event(1)["data"])
+        b.add("question.opened", SAMPLES["question.opened"])
+        b.add("answer.matched", {"note": "2026-11-25-outbound-channel", "passage": "p-001", "question": QUESTION})
+        state = b.state()
+        self.assertEqual(state["questions"][QUESTION]["status"], "open")
+        self.assertEqual(len(state["questions"][QUESTION]["matches"]), 1)
+        self.assertEqual(state["answers"], [])
+        b.add("question.answered", SAMPLES["question.answered"])
+        b.add("answer.matched", {"note": "2026-11-25-outbound-channel", "passage": "p-001",
+                                 "spec": "feed-intake", "question": "Which header does partner A send?"})
+        state = b.state()
+        self.assertEqual(state["questions"][QUESTION]["status"], "answered")
+        self.assertEqual(state["questions"][QUESTION]["answer"], "CSV")
+        self.assertEqual(state["answers"][0]["spec"], "feed-intake")
+
+    def test_approvals(self):
+        b = Builder()
+        b.add("approval.requested", SAMPLES["approval.requested"])
+        self.assertIsNone(b.state()["approvals"][APPROVAL]["recorded"])
+        b.add("approval.recorded", SAMPLES["approval.recorded"])
+        self.assertEqual(b.state()["approvals"][APPROVAL]["recorded"]["role"], "reviewer")
+
+    def test_claims_expire_without_a_clean_up_event_and_renew(self):
+        b = Builder()
+        b.add("claim.taken", SAMPLES["claim.taken"])
+        state = b.state()
+        self.assertIn(CLAIM, active_claims(state, "2026-12-09T01:00:00Z"))
+        self.assertNotIn(CLAIM, active_claims(state, "2026-12-09T02:00:01Z"))
+        b.add("claim.taken", {**SAMPLES["claim.taken"], "until": "2026-12-09T04:00:00Z"})
+        state = b.state()
+        self.assertIn(CLAIM, active_claims(state, "2026-12-09T03:00:00Z"))
+        self.assertNotIn("id-clash", [row["code"] for row in lint_events(b.events)])
+        b.add("claim.released", SAMPLES["claim.released"])
+        self.assertEqual(active_claims(b.state(), "2026-12-09T03:00:00Z"), {})
+
+    def test_todos(self):
+        b = Builder()
+        b.add("todo.added", SAMPLES["todo.added"])
+        b.add("todo.closed", SAMPLES["todo.closed"])
+        self.assertEqual(b.state()["todos"][TODO]["closed"]["why"], "asked")
+
+    def test_stage_needs_another_look_names_the_decision_that_moved(self):
+        b = Builder()
+        b.add("design.opened", SAMPLES["design.opened"])
+        b.add("stage.defined", {**SAMPLES["stage.defined"], "reads": [DECISION, "D-0001"]})
+        self.assertEqual(b.state()["stages"][STAGE]["state"], "open")
+        b.add("stage.settled", SAMPLES["stage.settled"])
+        self.assertEqual(b.state()["stages"][STAGE]["state"], "settled")
+        b.add("decision.superseded", {"decision": "D-0001", "by": "D-0002"})
+        stage = b.state()["stages"][STAGE]
+        self.assertEqual(stage["state"], "needs-look")
+        self.assertEqual(stage["needs_look"], ["D-0001"])
+        b.add("stage.settled", SAMPLES["stage.settled"])
+        b.add("item.renamed", {"item": DECISION, "label": "Retention choice"})
+        stage = b.state()["stages"][STAGE]
+        self.assertEqual(stage["needs_look"], [DECISION])
+        # Derived only: no event type writes a stage state.
+        self.assertNotIn("stage.moved", TYPES)
+
+
+class Lint(unittest.TestCase):
+    def test_an_item_created_twice_is_a_clash(self):
+        b = Builder()
+        b.add("task.created", SAMPLES["task.created"])
+        b.add("task.created", {**SAMPLES["task.created"], "label": "Other branch"})
+        self.assertIn("id-clash", [row["code"] for row in lint_events(b.events)])
+
+
+if __name__ == "__main__":
+    unittest.main()

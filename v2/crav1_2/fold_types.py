@@ -1,0 +1,211 @@
+"""Fold the 2.0.0-alpha.11 event types into state.
+
+Events arrive in true order (``crav1_2.order``). Each item is keyed by its id;
+labels come from the creating event and from ``item.renamed``. Derived states
+are never written as events:
+
+- a pull request merged more than once (seen in git, then confirmed by the
+  host) folds to one merge that keeps every ``seen`` value;
+- a claim past its ``until`` counts as gone (``active_claims``), with no
+  clean-up event;
+- a stage needs another look when a decision it reads was recorded, renamed,
+  or superseded after the stage's last settle; ``needs_look`` names them.
+"""
+
+from __future__ import annotations
+
+import copy
+from datetime import datetime, timezone
+
+from crav1_2.event_types import TYPES
+
+STATE_KEYS = (
+    "slices", "tasks", "branches", "prs", "questions", "approvals",
+    "claims", "todos", "designs", "stages", "labels",
+)
+# Which state map holds an item of each id kind, for item.renamed.
+_MAP = {
+    "slice": "slices", "task": "tasks", "branch": "branches", "pr": "prs", "question": "questions",
+    "approval": "approvals", "claim": "claims", "todo": "todos", "design": "designs", "stage": "stages",
+    "decision": "decisions",
+}
+
+
+def empty() -> dict:
+    return {key: {} for key in STATE_KEYS}
+
+
+def handles(kind: str) -> bool:
+    return kind in TYPES
+
+
+def apply(state: dict, event: dict, index: int, moved: dict[str, int]) -> None:
+    """Apply one new-type event. ``moved`` collects when each decision last moved, by position."""
+    kind = event["type"]
+    data = copy.deepcopy(event["data"])
+    at = event["at"]
+    if kind == "slice.created":
+        state["slices"][data["slice"]] = {**data, "at": at}
+    elif kind == "item.renamed":
+        _rename(state, data["item"], data["label"], at, moved, index)
+    elif kind == "task.created":
+        state["tasks"][data["task"]] = {
+            "task": data["task"], "slice": data["slice"], "label": data["label"],
+            "after_tasks": data.get("after_tasks", []), "links": [], "done": False,
+            "removed": None, "verify": None, "at": at,
+        }
+    elif kind.startswith("task.") or kind == "verify.recorded":
+        _task(state, kind, data, at)
+    elif kind == "branch.created":
+        state["branches"][data["branch"]] = {**data, "deleted": None, "at": at}
+    elif kind == "branch.deleted":
+        rec = state["branches"].setdefault(data["branch"], {"branch": data["branch"], "missing": True, "deleted": None})
+        rec["deleted"] = _seen_list(rec.get("deleted"), data["seen"], at)
+    elif kind == "pr.opened":
+        state["prs"][data["pr"]] = {**data, "state": "open", "merged": None, "closed": None, "at": at}
+    elif kind == "pr.merged":
+        rec = _pr(state, data["pr"])
+        merged = rec.get("merged") or {"commit": data["commit"], "on": data["on"], "seen": [], "at": at}
+        if data["seen"] not in merged["seen"]:
+            merged["seen"].append(data["seen"])
+        rec["merged"] = merged
+        rec["state"] = "merged"
+    elif kind == "pr.closed":
+        rec = _pr(state, data["pr"])
+        rec["closed"] = {key: data[key] for key in ("reason", "by", "seen") if key in data} | {"at": at}
+        if rec["state"] != "merged":
+            rec["state"] = "closed"
+    elif kind == "question.opened":
+        state["questions"][data["question"]] = {
+            **data, "status": "open", "matches": [], "answer": None, "refs": [], "at": at,
+        }
+    elif kind == "question.answered":
+        rec = _question(state, data["question"])
+        rec.update(status="answered", answer=data["answer"], refs=data.get("refs", []), answered_at=at)
+    elif kind == "approval.requested":
+        state["approvals"][data["approval"]] = {**data, "recorded": None, "at": at}
+    elif kind == "approval.recorded":
+        rec = state["approvals"].setdefault(data["approval"], {"approval": data["approval"], "holds": [], "missing": True})
+        rec["recorded"] = {"role": data["role"], "at": at}
+    elif kind == "claim.taken":
+        rec = state["claims"].get(data["claim"])
+        if rec is None or rec.get("released"):
+            state["claims"][data["claim"]] = {**data, "released": None, "at": at}
+        else:
+            # Taking the same claim again renews it.
+            rec.update({key: data[key] for key in ("branch", "tasks", "owner", "until")})
+            rec["renewed_at"] = at
+    elif kind == "claim.released":
+        rec = state["claims"].setdefault(data["claim"], {"claim": data["claim"], "missing": True})
+        rec["released"] = {"why": data["why"], "at": at}
+    elif kind == "todo.added":
+        state["todos"][data["todo"]] = {**data, "closed": None, "at": at}
+    elif kind == "todo.closed":
+        rec = state["todos"].setdefault(data["todo"], {"todo": data["todo"], "missing": True})
+        rec["closed"] = {"why": data["why"], "at": at}
+    elif kind == "design.opened":
+        state["designs"][data["design"]] = {**data, "at": at}
+    elif kind == "stage.defined":
+        state["stages"][data["stage"]] = {**data, "settled": None, "at": at}
+    elif kind == "stage.changed":
+        rec = state["stages"].setdefault(data["stage"], {"stage": data["stage"], "settled": None, "missing": True})
+        rec["reads"] = data["reads"]
+    elif kind == "stage.settled":
+        rec = state["stages"].setdefault(data["stage"], {"stage": data["stage"], "reads": [], "missing": True})
+        rec["settled"] = {"at": at, "position": index}
+
+
+def answer_by_id(state: dict, event: dict) -> None:
+    """``answer.matched`` with a question id: a match on that question, which stays open."""
+    data = event["data"]
+    rec = _question(state, data["question"])
+    rec["matches"].append({"note": data["note"], "passage": data["passage"], "at": event["at"]})
+
+
+def decision_moved(event: dict, index: int, moved: dict[str, int]) -> None:
+    if event["type"] in ("decision.recorded", "decision.superseded"):
+        moved[event["data"]["decision"]] = index
+
+
+def finish(state: dict, moved: dict[str, int]) -> None:
+    """Derived states: a stage's look state from the decisions it reads."""
+    legacy = state.get("legacy_ids") or {}
+    back = {new: old for old, new in legacy.items()}
+    for rec in state["stages"].values():
+        settled = rec.get("settled")
+        needs = []
+        if settled:
+            for decision in rec.get("reads", []):
+                when = max(moved.get(decision, -1), moved.get(back.get(decision, ""), -1), moved.get(legacy.get(decision, ""), -1))
+                if when > settled["position"]:
+                    needs.append(decision)
+        rec["needs_look"] = needs
+        rec["state"] = "open" if not settled else ("needs-look" if needs else "settled")
+
+
+def active_claims(state: dict, now: str | None = None) -> dict:
+    """Claims that hold now: not released, and ``until`` still ahead. A claim past its until is gone."""
+    moment = _utc(now) if now else datetime.now(timezone.utc)
+    out = {}
+    for cid, rec in state.get("claims", {}).items():
+        if rec.get("released") or not rec.get("until"):
+            continue
+        if _utc(rec["until"]) > moment:
+            out[cid] = rec
+    return out
+
+
+def _utc(text: str) -> datetime:
+    return datetime.fromisoformat(text[:-1] + "+00:00" if text.endswith("Z") else text)
+
+
+def _rename(state: dict, item: str, label: str, at: str, moved: dict[str, int], index: int) -> None:
+    state["labels"][item] = label
+    kind = item.split("_", 1)[0] if "_" in item else None
+    target = _MAP.get(kind or "")
+    if target is None and item[:2] == "D-":
+        target = "decisions"
+    if target and item in state.get(target, {}):
+        state[target][item]["label"] = label
+        state[target][item]["renamed_at"] = at
+    if target == "decisions":
+        moved[item] = index
+
+
+def _task(state: dict, kind: str, data: dict, at: str) -> None:
+    rec = state["tasks"].setdefault(data["task"], {
+        "task": data["task"], "after_tasks": [], "links": [], "done": False,
+        "removed": None, "verify": None, "missing": True,
+    })
+    if kind == "task.changed":
+        if "after_tasks" in data:
+            rec["after_tasks"] = data["after_tasks"]
+        if "links" in data:
+            rec["links"] = data["links"]
+    elif kind == "task.ticked":
+        rec["done"] = True
+        rec["ticked_at"] = at
+    elif kind == "task.unticked":
+        rec["done"] = False
+        rec["ticked_at"] = None
+    elif kind == "task.removed":
+        rec["removed"] = {"replaced_by": data.get("replaced_by"), "at": at}
+    elif kind == "verify.recorded":
+        rec["verify"] = {"result": data["result"], "how": data["how"], "at": at}
+
+
+def _pr(state: dict, pr: str) -> dict:
+    return state["prs"].setdefault(pr, {"pr": pr, "state": "open", "merged": None, "closed": None, "missing": True})
+
+
+def _question(state: dict, question: str) -> dict:
+    return state["questions"].setdefault(question, {
+        "question": question, "status": "open", "matches": [], "answer": None, "refs": [], "missing": True,
+    })
+
+
+def _seen_list(current: dict | None, seen: str, at: str) -> dict:
+    out = current or {"seen": [], "at": at}
+    if seen not in out["seen"]:
+        out["seen"].append(seen)
+    return out

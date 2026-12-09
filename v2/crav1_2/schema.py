@@ -31,6 +31,7 @@ from __future__ import annotations
 import re
 from datetime import datetime, timezone
 
+from crav1_2 import event_types, ids
 from crav1_2.errors import SchemaError
 from crav1_2.ulid import is_ulid
 from crav1_2.version import SCHEMA
@@ -125,6 +126,9 @@ DATA_KEYS = {
     "part.started": ("flow", "spec", "part"),
     "part.finished": ("flow", "spec", "part", "inputs", "outputs"),
     "part.reopened": ("flow", "spec", "part", "reason", "finding"),
+    # 2.0.0-alpha.11: branches, pull requests, tasks, verify, identity, questions, approvals,
+    # claims, todos, designs, and stages (crav1_2.event_types).
+    **event_types.KEYS,
 }
 PART_KINDS = ("part.started", "part.finished", "part.reopened")
 FINDING_KEYS = ("part", "what")
@@ -174,7 +178,7 @@ def utc_at(value: str) -> str:
 
 
 # How a fact learned from outside was seen: in git, on the pull request host, by the walk, or from the user.
-SEEN = ("git", "host", "walk", "user")
+SEEN = event_types.SEEN
 
 
 def seen_problem(value: object) -> str | None:
@@ -355,6 +359,8 @@ def _validate_data(kind: str, data: dict, fail, *, strict: bool = True) -> dict:
         return _run(data, fail)
     if kind in PART_KINDS:
         return _part(kind, data, fail)
+    if kind in event_types.TYPES:
+        return event_types.validate(kind, data, fail)
     fail(f"unknown event type {kind}.")
     return {}
 
@@ -573,6 +579,21 @@ def _note_read(data: dict, fail) -> dict:
 
 
 def _answer_matched(data: dict, fail) -> dict:
+    """A passage answers an open question; the question stays open.
+
+    Since 2.0.0-alpha.11 ``question`` is a question id (``question_<ULID>``)
+    and ``spec`` may be left out. The older form, with the question's text and
+    the spec slug, still loads.
+    """
+    if ids.is_id(data.get("question"), "question"):
+        cleaned = {
+            "note": _ident(data, "note", NOTE_ID, fail),
+            "passage": _ident(data, "passage", PASSAGE_ID, fail),
+            "question": data["question"],
+        }
+        if "spec" in data:
+            cleaned["spec"] = _ident(data, "spec", SPEC_SLUG, fail)
+        return _order(cleaned, DATA_KEYS["answer.matched"])
     return _order(
         {
             "note": _ident(data, "note", NOTE_ID, fail),
