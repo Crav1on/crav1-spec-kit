@@ -243,5 +243,31 @@ class SessionScreens(unittest.TestCase):
         self.assertNotIn("`/crav1-", out)
 
 
+class SkillText(unittest.TestCase):
+    OLD = ("starts with Run next and one reason", "`Run next` comes first, with one reason line",
+           "Run next comes first, with one reason line", "stay near 120 characters",
+           "Prints Session parked", "prints `Session parked`", "prints `Session ended`",
+           "a checkpoint plus the status line")
+
+    def test_no_kit_text_keeps_the_old_screen_shape(self):
+        skill = SK / "crav1-design-architecture"
+        paths = [skill / "SKILL.md", *sorted((skill / "references").glob("*.md")),
+                 *sorted((SK / "crav1-docs").rglob("*.md")), ROOT / "docs/from-design-architecture.md",
+                 ROOT / "docs/reference/skills/crav1-design-architecture.md"]
+        for path in paths:
+            text = path.read_text(encoding="utf-8")
+            for old in self.OLD:
+                # A dated 1.201.1 in-depth line records history; the current rule is what counts.
+                hits = [ln for ln in text.splitlines() if old in ln and not ln.lstrip("- ").startswith("1.20")]
+                self.assertEqual(hits, [], f"{path}: {old}")
+
+    def test_session_page_points_at_the_shared_rule(self):
+        text = (SK / "crav1-design-architecture/references/session.md").read_text(encoding="utf-8")
+        self.assertIn("crav1-docs/reference/session-screen.md", text)
+        self.assertNotIn("Step: <decision>", text)
+        skill = (SK / "crav1-design-architecture/SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("the session status line first, then the checkpoint, then `Run next`", skill)
+
+
 if __name__ == "__main__":
     unittest.main()

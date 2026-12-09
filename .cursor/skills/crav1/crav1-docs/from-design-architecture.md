@@ -18,7 +18,7 @@ The command is [`/crav1-design-architecture`](reference/skills/crav1-design-arch
 
 `/crav1-design-architecture` with or without a topic, and with or without the word `resume`, opens the same status screen. `resume` does not change that screen.
 
-A topic that lives only on `design/<topic>` while this checkout is another branch offers the switch card. When every open decision is waiting on named people, Run next names `/crav1-show-or-ask-open-questions` and the proposal. An ended screen's one command is `reopen`. Each question records `Asked: <date>`, and a waiting line names each person once. Dated pages under `docs/architecture/proposals/<date>/` count as the proposal. Run the design script from the repo root, the folder that holds `docs/`.
+the screen starts with one bold session status line, for example `**Design session open: orders-payment-retry** · design/orders-payment-retry`. A topic that lives only on `design/<topic>` while this checkout is another branch offers the switch card. When every open decision is waiting on named people, Run next names `/crav1-show-or-ask-open-questions` and the proposal. An ended screen's one command is `reopen`. Each question records `Asked: <date>`, and a waiting line names each person once. Dated pages under `docs/architecture/proposals/<date>/` count as the proposal. Run the design script from the repo root, the folder that holds `docs/`.
 
 `/crav1-design-architecture orders should retry failed payments without blocking checkout`
 
@@ -31,7 +31,7 @@ After you say yes it starts a topic, for example `orders-payment-retry`, with on
 - `to-question` or `to-research` writes an open question in the design folder, naming who has the fact or who decides.
 - `skip-for-now` moves on.
 
-`park` prints `Session parked` and `/crav1-design-architecture orders-payment-retry`. `next` is the guided card.
+`park` prints the parked session screen, with `/crav1-design-architecture orders-payment-retry` under Run next. `next` is the guided card.
 
 ## 3. Fan out and stage, when you want
 

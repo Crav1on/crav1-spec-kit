@@ -11,6 +11,10 @@ writes: Before go-ahead only `docs/architecture/designs/<topic>/` through `scrip
 leaves alone: Leaves `## Confirmed`, `## Accepted from a guess`, `## How the repos connect`, `left-out.md`, requirements, plans, tasks, verify, research notes, question mark lines, application code, pipelines, and live infrastructure alone. Does not commit, push, merge, tag, or open a pull request.
 limits: A run without the user never settles a decision, stages, or gives go-ahead. A choice that reverses an accepted ADR, a constraint, or a current environment fact needs a separate yes. A requirement is routed to `/crav1-add-to-spec`.
 flow:
+- every session result (status screen, open-session ending, park and end replies, questions and stages) comes from one renderer and starts with one bold status line, `**Design session <open|parked|ended>: <topic>** · design/<topic>`.
+- Run next holds the one next action; the other commands follow once under `Other commands`, Park included while open.
+- `Decisions: <n> open, next: <decision>` names the next decision once, `Last worked on: <decision> (<state>)` replaces Step, and each waiting question is a bullet in full.
+- The shared rule is `crav1-docs/reference/session-screen.md`.
 - `settle` marks the stages `needs another look` only when the end-state text or the chosen option really changed; a goal change, a revisit or a changed source only reopens the decision, and `stage` keeps the state of a name already saved.
 - A rename in `change-goal` writes the new title in `questions.md`, the diagram heading and the session in the same write, keeps every former title in `Renamed from`, and every move matches them.
 - An open design's `ending` is sections: the status with the step on its own line, then Run next with the screen's own next commands, Park included, and no reason line that repeats the checkpoint.
@@ -53,8 +57,8 @@ flow:
 - question: Which step
   - `resume`: Alias of the status screen. Same text as starting fresh, for the same files. Does not change the session.
   - `next`: Open the guided card for the next decision. Cards appear only from this word.
-  - `park`: Park the session. Prints Session parked and the plain command to open it again.
-  - `end`: End the session. Prints Session ended and the plain command to open it again.
+  - `park`: Park the session. Prints the parked session screen; Run next is the plain command to open it again.
+  - `end`: End the session. Prints the ended session screen; Run next is the reopen command.
   - `reopen`: Open an ended session again and print the status screen.
   - `status`: Show open topics, designs, decisions, stages and questions. Writes nothing.
   - `fan-out`: Start a competing design under the same goal, as a copy or from a blank start.
