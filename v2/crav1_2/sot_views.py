@@ -8,6 +8,8 @@ linked from sot/index.md, each with the generated header:
 - ``claims.md``: claims that hold now (a claim past its until is gone).
 - ``todos.md``: team todos, open first, as checkbox lines with ids.
 - ``ready.md``: every task's state and why, across slices.
+- ``designs.md`` (2.0.0-alpha.13): per design topic, what is decided, open, and noted
+  (``crav1_2.design_views``). Committed.
 
 Items in these cross-spec lists show as breadcrumbs (``crav1_2.crumbs``).
 claims.md, ready.md and build-map.md change with every claim and merge, so
@@ -31,6 +33,7 @@ LINKS = (
     ("claims.md", "Claims"),
     ("todos.md", "Todos"),
     ("ready.md", "Ready"),
+    ("designs.md", "Designs"),
 )
 
 
@@ -163,11 +166,15 @@ def render_ready(state: dict, now: str | None = None) -> str:
 
 
 def sot_bodies(state: dict, now: str | None = None) -> dict[str, str]:
+    from crav1_2.design_views import render_designs
+
     return {
         "sot/build-map.md": render_build_map(state),
         "sot/claims.md": render_claims(state, now),
         "sot/todos.md": render_todos(state),
         "sot/ready.md": render_ready(state, now),
+        # The design session record (2.0.0-alpha.13): committed, one section per topic.
+        "sot/designs.md": render_designs(state),
     }
 
 

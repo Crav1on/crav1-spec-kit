@@ -35,7 +35,7 @@ Since 2.0.0-alpha.11 the log has these rules. There is one log per repo, `.crav1
 
 - `v` is the schema version. It stays 1 when a new event type or a new field is added. It goes up only when an existing type changes meaning or a key is removed, and an engine refuses a higher `v`.
 - `id` is the event's ULID. `after` is the id of the last event the writer saw (null for the first line). `at` is UTC with `Z`; views show local time.
-- `by` is the writing tool: engine, walk, chain, fuku, or hand. `for` is the person, from git `user.name` in the repo (null when git has none).
+- `by` is the writing tool: engine, walk, chain, fuku, hand, or design (the design session, 2.0.0-alpha.13). `for` is the person, from git `user.name` in the repo (null when git has none).
 - Lines written by 2.0.0-alpha.10 and earlier have no `after` and no `for`, keep their `at` offset, and carry `run`. They load as they are; reading never rewrites the file.
 
 ### Only the engine appends
@@ -82,7 +82,7 @@ The log is append-only. `.crav1-2/snapshot.json` is a cache of the folded state 
 | | `verify.recorded` | `task`, `result` (verified, failed, unverified), `how` |
 | Identity | `slice.created` | `slice`, `slug`, `label` |
 | | `item.renamed` | `item` (any item id), `label` |
-| Questions and approvals | `question.opened` | `question`, `slice`, `text` |
+| Questions and approvals | `question.opened` | `question`, `text`, optional `slice` (required before 2.0.0-alpha.13), `design`, `who` |
 | | `answer.matched` | `question` (a question id), `note`, `passage`; the question stays open. The older form with the question's text and `spec` still loads. |
 | | `question.answered` | `question`, `answer`, optional `refs` |
 | | `approval.requested` | `approval`, `role`, `holds` (task ids), optional `slice` |
@@ -92,14 +92,24 @@ The log is append-only. `.crav1-2/snapshot.json` is a cache of the folded state 
 | | `todo.added` | `todo`, `text`, optional `slice`, `remind` (a date) |
 | | `todo.closed` | `todo`, `why` |
 | | `todo.reopened` (2.0.0-alpha.12) | `todo` |
-| Designs and stages | `design.opened` | `design`, `slice`, `topic` |
+| Designs and stages | `design.opened` | `design`, `topic`, optional `slice` (required before 2.0.0-alpha.13), `end_state` |
 | | `stage.defined` | `stage`, `design`, `label`, `reads` (decision ids) |
 | | `stage.changed` | `stage`, `reads` |
 | | `stage.settled` | `stage` |
+| | `decision.made` (2.0.0-alpha.13) | `decision`, `design`, `question`, `options` (one-line texts, 2 to 12), `chosen` (one of the options, case ignored), `why`, optional `who`, `replaces` (a decision id), `answers` (a question id; closes it), `no_alternative` (required with one option) |
+| | `note.captured` (2.0.0-alpha.13) | `design`, `kind` (concern or idea), `text` (the user's words, verbatim) |
+| | `design.parked` (2.0.0-alpha.13) | `design`, `where` (where we were, in the user's words) |
+
+`decision.made` is written only by `design decide`; `append` refuses it. A change is a new `decision.made` with `replaces`, appended together with `decision.superseded`, which now also takes `decision_<ULID>` ids. `note.added` and `note.extended` take an optional `design`: the topic whose captured notes an `add-to-sot this-session` sweep saved. `--design` on `append` takes the topic slug for its id. The session is in [design.md](design.md).
 
 The fold derives, and never writes:
 
 - a claim past its `until` is gone, with no clean-up event; taking the same claim again with a later `until` renews it;
-- a stage needs another look when a decision it reads was recorded, renamed or superseded after its last settle, and the state names those decisions.
+- a stage needs another look when a decision it reads was recorded, renamed or superseded after its last settle, and the state names those decisions;
+- a design clash: two live `decision.made` (not replaced) that replace the same decision, also with the same pick, or two live `decision.made` on one design with the same question and different picks. The fold picks neither; the replaced decision keeps no `superseded_by`. The clash shows as one open question until a new decision names either clashing decision in `replaces`, and the engine supersedes the other in the same call.
+
+Branches (2.0.0-alpha.13): design lines are lines in the committed log, so they stay on their branch until it merges, like code. No branch is made for a topic and nothing is written to another branch. The union merge keeps both branches' lines, the order between them falls back to time, and a clash becomes an open question instead of the later one winning. The cost: another branch does not see these decisions until the merge, and an abandoned branch drops them unless they were saved first (`add-to-sot this-session`, or park and merge). `design commit <topic>` puts the log and the design views in one commit of their own.
+
+An alpha.11 or alpha.12 engine skips the three new types and the new fields with its one warning, but refuses a whole log that holds a `design.opened` or `question.opened` without `slice`, or any line `by: design`, because it checks the required fields of types it knows and the writer of every line. An alpha.10 engine reads no log written since alpha.11: it refuses every event type and field it does not know.
 
 The generated views built from these events, hand edits in them, and the one-time import of 1.x record files are in [views.md](views.md) (2.0.0-alpha.12). Personal events go to `.crav1-2/events.local.jsonl`: the same line format, gitignored, folded with the main log, never committed.

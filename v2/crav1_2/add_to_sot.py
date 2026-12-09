@@ -54,6 +54,8 @@ _PAYLOAD_KEYS = {
     "title", "date", "added_by", "at", "slug", "vendor", "session_id",
     "captured_from", "extractor", "originals", "from_sources", "source", "card",
     "picks", "compacted", "session_file", "home",
+    # this-session only: the design topic whose captured notes this sweep saves (2.0.0-alpha.13).
+    "design",
 }
 _FROM = re.compile(r"^docs/sources/([A-Za-z0-9][A-Za-z0-9._-]*)/?$")
 
@@ -273,6 +275,15 @@ def _prepare(repo: Path, inv: Invocation, payload: dict) -> dict:
             home=home,
             session_file=payload.get("session_file"),
         )
+    design = None
+    if payload.get("design") is not None:
+        from crav1_2.design import resolve  # noqa: PLC0415  the design word imports this module's neighbours
+
+        if not inv.this_session:
+            raise EngineError("Refused: design belongs to this-session.")
+        design = resolve(state, str(payload["design"]))
+        if design is None:
+            raise EngineError(f"Refused: there is no design topic {payload['design']}.")
     existing = _live_note(state, session_id) if inv.this_session else None
     if existing:
         passages, know = _drop_existing(existing, passages, know)
@@ -311,6 +322,7 @@ def _prepare(repo: Path, inv: Invocation, payload: dict) -> dict:
         "vendor": vendor,
         "captured_from": captured,
         "session_id": session_id,
+        "design": design,
         "quotes": quotes,
         "redactions": redaction_list,
         "passages": passages,
@@ -902,6 +914,9 @@ def _events_for(prepared: dict, selected: list[tuple[int, dict]], run: str, stat
     else:
         event_data = note_body
         event_type = "note.added"
+    if prepared.get("design"):
+        # The sweep marks this design's captured notes as swept (2.0.0-alpha.13).
+        event_data["design"] = prepared["design"]
     # The rendered page is the full note. An extension folds onto the previous passages.
     render_source = dict(note_body)
     if prepared.get("extend"):

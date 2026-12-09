@@ -3,7 +3,7 @@ name: crav1-2-help
 description: >-
   Alpha help for kit 2.0. Use when someone asks what this crav1-2 install
   can do. Names add-to-sot, show-sot, link-to-spec, scenarios, todo,
-  ready-check, and flow-plan. Writes nothing.
+  ready-check, flow-plan, and design. Writes nothing.
 ---
 
 # crav1-2 help (alpha)
@@ -17,6 +17,7 @@ This install is an alpha. It is not a release. It writes nothing from this skill
 - `/crav1-2-todo` keeps team todos (`.crav1/todos.md`, committed) and personal todos (`.crav1/todos.local.md`, gitignored), with reminders.
 - `/crav1-2-ready-check <slug>` says which tasks of that 1.x slice are ready, which wait and on what, and which open questions block. It writes nothing. `compare-1x` also runs the 1.x ready check and lists every difference.
 - `/crav1-2-flow-plan <slug>` says which parts of the tighten-and-plan flow must rerun on that slice, and which are skipped, each with a reason. `show`, `check`, and `parts <slug>` show the flow, check it, and list each part's state. It writes nothing.
+- `/crav1-2-design <topic>` is a talk about one design topic that saves only what you confirm: decisions (question, options, pick, why), your concerns and ideas, and open questions. `current-status` shows where you are; `park` saves where you were. `sot/designs.md` is the record.
 
 Every card and ending names a coded item by its plain name first and its code after it, for example `Add login page (T3) waits on Approval from person A (C2)`. Type the code, or the whole readable form, as input.
 

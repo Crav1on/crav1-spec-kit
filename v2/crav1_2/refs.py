@@ -191,7 +191,7 @@ class Names:
         for fact_id, fact in (state.get("facts") or {}).items():
             self.add(fact_id, fact.get("quote"))
         for decision_id, decision in (state.get("decisions") or {}).items():
-            self.add(decision_id, decision.get("accepting") or decision.get("check"))
+            self.add(decision_id, decision.get("accepting") or decision.get("check") or decision.get("question"))
         for assumption_id, row in (state.get("assumptions") or {}).items():
             self.add(assumption_id, row.get("text"))
         for item_id, item in (state.get("items") or {}).items():

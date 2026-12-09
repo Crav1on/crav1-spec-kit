@@ -8,7 +8,7 @@ from pathlib import Path
 from crav1_2 import snapshot, stamp
 from crav1_2.event_types import CREATES
 from crav1_2.ids import handle, new_id
-from crav1_2.schema import DATA_KEYS, WRITERS, now_utc
+from crav1_2.schema import DATA_KEYS, WRITER_TEXT, WRITERS, now_utc
 from crav1_2.ulid import is_ulid, ulid
 from crav1_2.errors import EngineError, SchemaError
 from crav1_2.events import dump_event, load_jsonl
@@ -151,7 +151,7 @@ def append_typed(repo: Path, kind: str, data: dict, by: str, event_id: str | Non
     claim.taken, ...) gets a new id when it is left out.
     """
     if by not in WRITERS:
-        raise SchemaError("Refused: --by must be engine, walk, chain, fuku, or hand.")
+        raise SchemaError(f"Refused: --by must be {WRITER_TEXT}.")
     if kind not in DATA_KEYS:
         raise SchemaError(f"Refused: unknown event type {kind}. Types: {', '.join(sorted(DATA_KEYS))}.")
     if event_id is not None and not is_ulid(event_id):

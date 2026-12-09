@@ -47,7 +47,7 @@ def lint_events(events: list[dict], repo: Path | None = None) -> list[dict]:
             gaps.add(data["gap"])
         elif kind == "card.asked":
             cards.add(data["card"])
-        elif kind == "decision.recorded":
+        elif kind in ("decision.recorded", "decision.made"):
             decisions.add(data["decision"])
         elif kind == "assumption.recorded":
             assumptions.add(data["assumption"])

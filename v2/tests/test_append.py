@@ -74,7 +74,7 @@ class Append(unittest.TestCase):
             (("task.ticked", "--task", task, "--label", "x", "--by", "walk"), "has no field --label"),
             (("task.ticked", "--task", "T3", "--by", "walk"), "task must be a task id"),
             (("task.ticked", "--task", task), "needs --by"),
-            (("task.ticked", "--task", task, "--by", "robot"), "--by must be engine, walk, chain, fuku, or hand"),
+            (("task.ticked", "--task", task, "--by", "robot"), "--by must be engine, walk, chain, fuku, hand, or design"),
             (("pr.merged", "--pr", ids.new_id("pr"), "--commit", "1a2b3c4", "--on", "2026-12-09T00:50:00Z",
               "--seen", "evidence", "--by", "walk"), "seen must be git, host, walk, or user"),
             (("note.added", "--note", "x", "--by", "engine"), "append it as JSON on stdin"),

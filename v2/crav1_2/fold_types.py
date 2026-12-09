@@ -79,6 +79,8 @@ def apply(state: dict, event: dict, index: int, moved: dict[str, int]) -> None:
         state["questions"][data["question"]] = {
             **data, "status": "open", "matches": [], "answer": None, "refs": [], "at": at,
         }
+        if data.get("design"):
+            _touch_design(state, data["design"], index)
     elif kind == "question.answered":
         rec = _question(state, data["question"])
         rec.update(status="answered", answer=data["answer"], refs=data.get("refs", []), answered_at=at)
@@ -107,7 +109,23 @@ def apply(state: dict, event: dict, index: int, moved: dict[str, int]) -> None:
         rec = state["todos"].setdefault(data["todo"], {"todo": data["todo"], "missing": True})
         rec["closed"] = None
     elif kind == "design.opened":
-        state["designs"][data["design"]] = {**data, "at": at}
+        rec = state["designs"].get(data["design"])
+        if rec is None or rec.get("missing"):
+            state["designs"][data["design"]] = {**(rec or {}), **data, "at": at}
+            state["designs"][data["design"]].pop("missing", None)
+        elif data.get("end_state") and data["end_state"] != rec.get("end_state"):
+            # A later end state (2.0.0-alpha.13): the topic keeps its id, notes and decisions.
+            rec["end_state"] = data["end_state"]
+            rec["end_state_at"] = at
+        _touch_design(state, data["design"], index)
+    elif kind == "decision.made":
+        _made(state, data, at, index)
+    elif kind == "note.captured":
+        rec = _touch_design(state, data["design"], index)
+        rec.setdefault("notes", []).append({"kind": data["kind"], "text": data["text"], "at": at, "position": index})
+    elif kind == "design.parked":
+        rec = _touch_design(state, data["design"], index)
+        rec["parked"] = {"where": data["where"], "at": at, "position": index}
     elif kind == "stage.defined":
         state["stages"][data["stage"]] = {**data, "settled": None, "at": at}
     elif kind == "stage.changed":
@@ -126,12 +144,111 @@ def answer_by_id(state: dict, event: dict) -> None:
 
 
 def decision_moved(event: dict, index: int, moved: dict[str, int]) -> None:
-    if event["type"] in ("decision.recorded", "decision.superseded"):
+    if event["type"] in ("decision.recorded", "decision.superseded", "decision.made"):
         moved[event["data"]["decision"]] = index
 
 
+def note_swept(state: dict, event: dict, index: int) -> None:
+    """A this-session sweep note for one design marks that design's captured notes before it as swept."""
+    data = event["data"]
+    if event["type"] not in ("note.added", "note.extended") or not data.get("design"):
+        return
+    if (state["notes"].get(data["note"]) or {}).get("captured_from"):
+        _design(state, data["design"])["swept"] = index
+
+
+def superseded(rec: dict, by: str) -> None:
+    """``decision.superseded`` on a design decision: keep every replacement, so a clash stays visible."""
+    if by not in rec.setdefault("replaced_by", []):
+        rec["replaced_by"].append(by)
+
+
+def _design(state: dict, design: str) -> dict:
+    return state["designs"].setdefault(design, {"design": design, "missing": True})
+
+
+def _touch_design(state: dict, design: str, index: int) -> dict:
+    rec = _design(state, design)
+    rec["last"] = index
+    return rec
+
+
+def _made(state: dict, data: dict, at: str, index: int) -> None:
+    """``decision.made``: one entry in the same decisions map link-to-spec uses, marked ``made``."""
+    chosen = data["chosen"].strip().casefold()
+    rec = {
+        **data,
+        "made": True,
+        "over": [option for option in data["options"] if option.strip().casefold() != chosen],
+        "at": at,
+        "position": index,
+        "superseded_by": None,
+        "replaced_by": [],
+    }
+    old = state["decisions"].get(data["decision"]) or {}
+    if old.get("missing"):
+        rec["replaced_by"] = list(old.get("replaced_by") or ([old["superseded_by"]] if old.get("superseded_by") else []))
+    state["decisions"][data["decision"]] = rec
+    _touch_design(state, data["design"], index)
+    if data.get("replaces"):
+        target = state["decisions"].setdefault(
+            data["replaces"], {"decision": data["replaces"], "superseded_by": None, "at": at, "missing": True},
+        )
+        superseded(target, data["decision"])
+    if data.get("answers"):
+        question = _question(state, data["answers"])
+        question.update(status="answered", answer=data["chosen"], refs=[data["decision"]], answered_at=at)
+
+
+def live(rec: dict) -> bool:
+    """A design decision no other decision replaced."""
+    return bool(rec.get("made")) and not rec.get("replaced_by")
+
+
+def _designs_finish(state: dict) -> None:
+    """Derived, never written: which decision replaced which, and clashes between branches.
+
+    A clash is two live decisions that replace the same decision, whatever
+    their picks, or two live decisions on one design with the same question
+    and different picks. The fold picks neither: the replaced decision keeps
+    no ``superseded_by``.
+    """
+    decisions = state["decisions"]
+    for rec in state["designs"].values():
+        rec["clashes"] = []
+    in_clash: set[str] = set()
+    for rec in decisions.values():
+        if "replaced_by" not in rec:
+            continue
+        rec["clash"] = None
+        later = list(rec["replaced_by"])
+        standing = [other for other in later if live(decisions.get(other) or {})]
+        # Two live replacements clash even with the same pick: their why, question or options may differ.
+        if len(standing) >= 2:
+            rec["clash"] = standing
+            rec["superseded_by"] = None
+            in_clash.update(standing)
+            first = decisions[standing[0]]
+            question = rec.get("question") or first.get("question")
+            _design(state, first["design"])["clashes"].append({"question": question, "decisions": standing})
+        else:
+            rec["superseded_by"] = later[-1] if later else None
+    groups: dict[tuple, list[dict]] = {}
+    for rec in decisions.values():
+        if live(rec) and rec["decision"] not in in_clash:
+            groups.setdefault((rec["design"], rec["question"].strip().casefold()), []).append(rec)
+    for (design, _question_key), recs in sorted(groups.items()):
+        if len({rec["chosen"].strip().casefold() for rec in recs}) < 2:
+            continue
+        recs.sort(key=lambda rec: rec.get("position", 0))
+        group = [rec["decision"] for rec in recs]
+        recs[0]["clash"] = group
+        _design(state, design)["clashes"].append({"question": recs[0]["question"], "decisions": group})
+
+
 def finish(state: dict, moved: dict[str, int]) -> None:
-    """Derived states: a stage's look state from the decisions it reads."""
+    """Derived states: a stage's look state from the decisions it reads, and design clashes."""
+    _designs_finish(state)
     legacy = state.get("legacy_ids") or {}
     back = {new: old for old, new in legacy.items()}
     for rec in state["stages"].values():

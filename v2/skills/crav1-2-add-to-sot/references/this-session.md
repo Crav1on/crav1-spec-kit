@@ -4,7 +4,7 @@ Capture the chat you are in. The words and the checks are the same in Cursor, Cl
 
 Read the conversation already in context. Ask `crav1-2-source-extractor-agent` for the lines worth keeping. Each line is `finding`, `answer`, `decision`, `open`, or `todo`. The quote is word for word. `who` is `user` or `assistant`. For an answer, set `answers` to the open question's words. Do not close the question. Do not edit `spec.md`.
 
-Set `vendor` to `cursor`, `claude`, or `codex` for the host you are running in. Set `session_id` when the host exposes one. Set `captured_from` is unnecessary: the engine records live context.
+Set `vendor` to `cursor`, `claude`, or `codex` for the host you are running in. Set `session_id` when the host exposes one. Set `captured_from` is unnecessary: the engine records live context. After a `/crav1-2-design` session, set `design` to its topic slug, so its captured notes count as swept.
 
 ```json
 {

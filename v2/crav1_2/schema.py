@@ -3,7 +3,7 @@
 Required fields are the phase-1 design. ``note.added`` also accepts optional
 ``title``, ``added_by``, ``added``, ``passage_list``, and ``know`` so a note page can be
 rebuilt from the log, plus ``vendor``, ``captured_from``, ``session_id``,
-``quotes``, and ``redactions`` for this-session. ``added`` is the date the note
+``quotes``, ``redactions`` and (2.0.0-alpha.13) ``design`` for this-session. ``added`` is the date the note
 was written. ``date`` stays the source date. ``note.extended`` appends
 passages to a note. ``answer.matched`` records an open-question match and does
 not close the question. ``note.read`` records that a note was read against one
@@ -71,7 +71,8 @@ LINE_SPAN = re.compile(r"^L\d+-L\d+$")
 TOP_KEYS = ("v", "id", "after", "at", "by", "for", "run", "type", "data")
 REQUIRED_KEYS = ("v", "id", "at", "by", "type", "data")
 # The writing tool. Lines from earlier alphas may also say user or a crav1-2 agent name.
-WRITERS = ("engine", "walk", "chain", "fuku", "hand")
+WRITERS = ("engine", "walk", "chain", "fuku", "hand", "design")
+WRITER_TEXT = "engine, walk, chain, fuku, hand, or design"
 # What a reader skipped this run: unknown types and unknown fields. One warning says it.
 _SKIPPED: dict[str, set] = {"types": set(), "fields": set()}
 
@@ -101,6 +102,8 @@ NOTE_KEYS = (
     "note", "kinds", "date", "files", "from_sources", "passages",
     "title", "added_by", "added", "passage_list", "know",
     "vendor", "captured_from", "session_id", "quotes", "redactions",
+    # The design whose captured notes a this-session sweep saved (2.0.0-alpha.13).
+    "design",
 )
 PASSAGE_KEYS = ("id", "kind", "who", "when", "quote", "path", "lines", "label", "verified", "weak", "answers")
 KNOW_KEYS = ("heading", "body", "cites", "inferred")
@@ -108,7 +111,7 @@ OPTION_KEYS = ("word", "impact", "undo")
 
 DATA_KEYS = {
     "note.added": NOTE_KEYS,
-    "note.extended": ("note", "passages", "passage_list", "files", "know"),
+    "note.extended": ("note", "passages", "passage_list", "files", "know", "design"),
     "answer.matched": ("note", "passage", "spec", "question"),
     "note.read": ("note", "spec"),
     "fact.cited": ("fact", "note", "passage", "quote", "weak"),
@@ -277,7 +280,7 @@ def validate_event(raw: object, line: int | None = None, *, strict: bool = True)
         fail(exc.message.removeprefix("Refused: "))
     by = raw["by"]
     if by not in WRITERS and by != "user" and not (isinstance(by, str) and BY_AGENT.fullmatch(by)):
-        fail("by must be engine, walk, chain, fuku, or hand.")
+        fail(f"by must be {WRITER_TEXT}.")
     after = raw.get("after")
     if after is not None and not is_ulid(after):
         fail("after must be the id of an earlier event, or null.")
@@ -338,8 +341,9 @@ def _validate_data(kind: str, data: dict, fail, *, strict: bool = True) -> dict:
     if kind == "decision.recorded":
         return _decision(data, fail)
     if kind == "decision.superseded":
+        # A counting id (D-0001, link-to-spec) or a decision_<ULID> (design session, 2.0.0-alpha.13).
         return _order(
-            {"decision": _ident(data, "decision", DEC_ID, fail), "by": _ident(data, "by", DEC_ID, fail)},
+            {"decision": _decision_id(data, "decision", fail), "by": _decision_id(data, "by", fail)},
             DATA_KEYS[kind],
         )
     if kind == "assumption.recorded":
@@ -430,6 +434,13 @@ def _text(data: dict, key: str, fail, *, empty: bool = False) -> str:
 def _ident(data: dict, key: str, pattern: re.Pattern[str], fail) -> str:
     value = _text(data, key, fail)
     if not pattern.fullmatch(value):
+        fail(f"{key} has the wrong id shape.")
+    return value
+
+
+def _decision_id(data: dict, key: str, fail) -> str:
+    value = _text(data, key, fail)
+    if not (DEC_ID.fullmatch(value) or ids.is_id(value, "decision")):
         fail(f"{key} has the wrong id shape.")
     return value
 
@@ -544,6 +555,10 @@ def _note(data: dict, fail) -> dict:
         ):
             fail("redactions must be access-key, private-key, secret, or token.")
         cleaned["redactions"] = list(redactions)
+    if "design" in data:
+        if not ids.is_id(data["design"], "design"):
+            fail("design must be a design id like design_<ULID>.")
+        cleaned["design"] = data["design"]
     return _order(cleaned, NOTE_KEYS)
 
 
@@ -565,6 +580,10 @@ def _extended(data: dict, fail) -> dict:
         cleaned["files"] = list(files)
     if "know" in data:
         cleaned["know"] = _know(data["know"], None, fail)
+    if "design" in data:
+        if not ids.is_id(data["design"], "design"):
+            fail("design must be a design id like design_<ULID>.")
+        cleaned["design"] = data["design"]
     return _order(cleaned, DATA_KEYS["note.extended"])
 
 

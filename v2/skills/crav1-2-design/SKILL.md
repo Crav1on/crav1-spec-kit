@@ -1,0 +1,36 @@
+---
+name: crav1-2-design
+description: >-
+  A talk-first design session with strict decisions. Use when the user runs
+  /crav1-2-design <topic>, or types decide, current-status, park or end in
+  that session. Saves only what the user confirms. Does not steer.
+---
+
+# Design session
+
+Talk freely about one topic. The log is the memory: no session file, no queue.
+
+Engine: `python -X utf8 -m crav1_2` with `~/.crav1-2/engine` on `PYTHONPATH` (in this kit repo, `v2`). Print its text as it is; do not pipe it.
+
+## Words
+
+| Word | Engine call |
+| --- | --- |
+| `/crav1-2-design <topic>` | `design open <topic>`; a new topic adds `--text "<the user's one-line end state>"` |
+| `decide` | read `references/decide.md` |
+| `current-status` | `design current-status <topic>` |
+| `park`, `end` | `design park <topic> --where "<where we were, the user's words>"` |
+
+## Every reply
+
+- First line while the session is open: `**Design session open: <topic>**`.
+- A decision has four fields: the question; at least two real options (or one, and why there was no alternative); the pick; the why. The user makes the pick; a lean or a recommendation is not a pick.
+- A clear pick, or `decide`: read `references/decide.md`. Nothing is saved without a yes.
+- Capture only the user's own words, never reworded or invented. A concern or idea: `append note.captured --design <topic> --kind concern --text "<words>" --by design` (or `--kind idea`). "Check X" is an open question: `append question.opened --design <topic> --who <who> --text "<words>" --by design`.
+- At most one `Noticed:` line per reply, only for something you spotted yourself. Save it only when the user says "note it". The user can switch it off.
+- Never steer: do not recommend a next step, do not say "next", do not print `current-status` unasked, do not suggest stages or go-ahead. Asked "what should we decide next?", answer once from the open questions, in your own words.
+- Settled stays settled: cite a decided question, never re-ask it. Only a replacing decision reopens it.
+
+## Park or end
+
+Run `design park`, print its text, and stop. It queues `/crav1-2-add-to-sot this-session` as the one step after (with `"design": "<topic>"`); name it, never run it. `design commit <topic>` puts the log and the design views in one commit of their own, only when the user asks.

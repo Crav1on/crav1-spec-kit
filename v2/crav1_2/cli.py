@@ -8,6 +8,7 @@ from pathlib import Path
 
 from crav1_2 import event_types, flows, parts, schema, snapshot, stamp
 from crav1_2.add_to_sot import add_to_sot, parse_invocation
+from crav1_2.design import design_word
 from crav1_2.ending import _check as check_ending
 from crav1_2.link_to_spec import link_to_spec
 from crav1_2.measure import measured
@@ -70,6 +71,7 @@ WORDS = (
     "hand-edits",
     "undo",
     "import-1x",
+    "design",
 )
 READY_WORDS = ("compare-1x", "user")
 FLOW_WORDS = ("show", "check", "plan")
@@ -117,7 +119,9 @@ def _main(argv: list[str]) -> int:
         return 0 if argv and argv[0] == "help" else 2
     # `append <type> --field value ... --by <writer>` is the one word that takes named fields.
     typed_append = len(argv) >= 2 and argv[0] == "append" and not argv[1].startswith("-") and argv[1] != "repo"
-    if not typed_append and any(arg.startswith("-") for arg in argv):
+    # The design word takes the user's own words as --text, --where, and --reword values (2.0.0-alpha.13).
+    named = typed_append or argv[0] == "design"
+    if not named and any(arg.startswith("-") for arg in argv):
         print("Refused: options are words, not flags. " + _word_list(), file=sys.stderr)
         return 2
     command = argv[0]
@@ -144,9 +148,13 @@ def _main(argv: list[str]) -> int:
     if command == "append":
         if args:
             kind, data, by, event_id = _typed_fields(args)
-            _emit(append_typed(repo, kind, data, by, event_id), plain=plain)
+            _emit(append_typed(repo, kind, _design_topic(repo, kind, data), by, event_id), plain=plain)
             return 0
-        _emit(append_events(repo, _stdin_events()), plain=plain)
+        events = _stdin_events()
+        for event in events:
+            if event["type"] in event_types.ENGINE_WORD_ONLY:
+                raise EngineError(f"Refused: {event['type']} is written by its own engine word: design decide.")
+        _emit(append_events(repo, events), plain=plain)
         return 0
     if command == "log":
         if args:
@@ -174,6 +182,10 @@ def _main(argv: list[str]) -> int:
         return 0
     if command == "import-1x":
         _emit(import_word(repo, args), plain=plain)
+        return 0
+    if command == "design":
+        payload = _object_stdin("design decide") if args and args[0] == "decide" else None
+        _write_text(design_word(repo, args, payload))
         return 0
     if command == "undo":
         if len(args) != 1:
@@ -480,6 +492,8 @@ def _typed_fields(args: list[str]) -> tuple[str, dict, str, str | None]:
     kind, rest = args[0], args[1:]
     if kind not in event_types.TYPES and kind not in schema.DATA_KEYS:
         raise EngineError(f"Refused: unknown event type {kind}. Types: {', '.join(sorted(schema.DATA_KEYS))}.")
+    if kind in event_types.ENGINE_WORD_ONLY:
+        raise EngineError(f"Refused: {kind} is written by its own engine word: design decide.")
     if kind not in event_types.TYPES:
         raise EngineError(f"Refused: {kind} is written by its own engine word; append it as JSON on stdin.")
     data: dict = {}
@@ -517,8 +531,23 @@ def _typed_fields(args: list[str]) -> tuple[str, dict, str, str | None]:
                 raise EngineError(f"Refused: say --{flag[2:]} once.")
             data[name] = value
     if by is None:
-        raise EngineError("Refused: append needs --by <writer>: engine, walk, chain, fuku, or hand.")
+        raise EngineError(f"Refused: append needs --by <writer>: {schema.WRITER_TEXT}.")
     return kind, data, by, event_id
+
+
+def _design_topic(repo: Path, kind: str, data: dict) -> dict:
+    """``--design sample-topic``: a topic slug stands for its design id (2.0.0-alpha.13)."""
+    from crav1_2.design import resolve
+    from crav1_2.ids import is_id
+
+    value = data.get("design")
+    if event_types.shape_of(kind, "design") != "id:design" or not isinstance(value, str) or is_id(value):
+        return data
+    require_init(repo)
+    design = resolve(show_state(repo), value)
+    if design is None:
+        raise EngineError(f"Refused: there is no design topic {value}. Open it first: design open {value} --text ...")
+    return {**data, "design": design}
 
 
 def _take_repo(args: list[str]) -> tuple[list[str], Path]:
@@ -663,7 +692,7 @@ def _usage() -> None:
         "crav1-2 engine (alpha). Words: " + ", ".join(WORDS) + ".\n"
         "The project is the working directory. Add `repo <path>` at the end to point elsewhere.\n"
         "append <type> --field value ... --by <writer> appends one event; the engine fills id, after, at, and for. "
-        "Writers: engine, walk, chain, fuku, hand.\n"
+        "Writers: engine, walk, chain, fuku, hand, design.\n"
         "append with no type reads one JSON object, or one object per line, from stdin.\n"
         "log prints the events log in true order, repeated lines skipped. It writes nothing.\n"
         "view writes the generated views (docs/specs/<slug>/tasks.md, verify.md, status.md and sot/ lists) "
@@ -685,6 +714,9 @@ def _usage() -> None:
         "append one event.\n"
         "stamp shows the one-line engine-stamp change in .crav1-2/engine.json; stamp yes writes it. "
         "A word that writes refreshes a stale stamp itself and says so; a word that writes nothing warns once.\n"
+        "design open <topic> [--text <end state>], design decide [--reword <decision>] (JSON on stdin), "
+        "design current-status <topic> (read-only), design park <topic> --where <words>, design commit <topic>: "
+        "the design session; it prints text.\n"
         "plain prints text. verbose on add-to-sot keeps the note and the events. Do not pipe the output.",
         file=sys.stderr,
     )

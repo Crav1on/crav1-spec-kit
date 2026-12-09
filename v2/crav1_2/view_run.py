@@ -46,12 +46,14 @@ def log_tip(repo: Path) -> str | None:
 
 
 def write_views(repo: Path, state: dict, *, upto: str | None, hold: set[str] | None = None,
-                force: set[str] | None = None, replace_1x: set[str] | None = None) -> dict:
+                force: set[str] | None = None, replace_1x: set[str] | None = None,
+                only: set[str] | None = None) -> dict:
     """Write changed views. ``hold``: paths with an open hand-edit card, left as they are.
 
     ``force``: paths rewritten even when the body is the same (a recorded
     hand edit moves their upto line). ``replace_1x``: authored tasks.md files
-    the import turns into views.
+    the import turns into views. ``only``: write just these views
+    (``design commit`` writes sot/designs.md even when views are off).
     """
     hold = hold or set()
     force = force or set()
@@ -64,7 +66,7 @@ def write_views(repo: Path, state: dict, *, upto: str | None, hold: set[str] | N
         guarded_view_write(repo, gen.SOT_IGNORE, gen.SOT_IGNORE_TEXT)
         wrote.append(gen.SOT_IGNORE)
     for rel, body in sorted(bodies(state).items()):
-        if rel in hold:
+        if rel in hold or (only is not None and rel not in only):
             continue
         path = repo / rel
         old = None
