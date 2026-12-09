@@ -10,7 +10,7 @@ icon: compass
 color: purple
 ---
 
-<!-- Skill files: 1.201.1 -->
+<!-- Skill files: 1.227.0 -->
 
 # Design architecture
 

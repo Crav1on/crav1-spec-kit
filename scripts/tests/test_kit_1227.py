@@ -269,5 +269,93 @@ class SkillText(unittest.TestCase):
         self.assertIn("the session status line first, then the checkpoint, then `Run next`", skill)
 
 
+CHECK = ROOT / "scripts/check-skill-docs-touched.py"
+
+
+class MarkerCheck(unittest.TestCase):
+    SKILL = ".cursor/skills/crav1/sample-skill"
+
+    def git(self, *args):
+        return subprocess.run(["git", "-C", str(self.root), *args], check=True, capture_output=True, text=True).stdout
+
+    def write(self, rel, text):
+        path = self.root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def commit(self, msg):
+        self.git("add", "-A")
+        self.git("-c", "user.name=Person A", "-c", "user.email=person-a@example.invalid", "commit", "-q", "-m", msg)
+
+    def set_versions(self, marker, script):
+        self.write(f"{self.SKILL}/SKILL.md", f"---\nname: sample-skill\n---\n\n<!-- Skill files: {marker} -->\n\n# Sample\n")
+        self.write(f"{self.SKILL}/scripts/run.py", f'SKILL_VERSION = "{script}"\n')
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        self.git("init", "-q", "-b", "main")
+        self.set_versions("1.200.0", "1.200.0")
+        self.write(f"{self.SKILL}/references/session.md", "# Session\n")
+        self.write(".cursor/skills/crav1/plain-skill/SKILL.md", "# Plain, no marker\n")
+        self.commit("base")
+        self.git("switch", "-q", "-c", "work")
+        self.mod = load(CHECK, "check_skill_docs_1227")
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def check(self, base="main"):
+        return self.mod.marker_check(base, "HEAD", cwd=str(self.root))
+
+    def test_changed_files_without_a_bump_fail(self):
+        self.write(f"{self.SKILL}/references/session.md", "# Session\n\nNew rule.\n")
+        self.write(".cursor/skills/crav1/plain-skill/notes.md", "no marker, no rule\n")
+        self.commit("change")
+        problems, lines = self.check()
+        self.assertEqual(problems, ["sample-skill"])
+        self.assertIn("Skill files stays 1.200.0", "\n".join(lines))
+
+    def test_mirror_change_counts(self):
+        self.write("plugins/crav1/skills/sample-skill/scripts/run.py", 'SKILL_VERSION = "1.200.0"\n# mirror\n')
+        self.commit("mirror")
+        self.assertEqual(self.check()[0], ["sample-skill"])
+
+    def test_bumped_marker_passes(self):
+        self.write(f"{self.SKILL}/references/session.md", "# Session\n\nNew rule.\n")
+        self.set_versions("1.201.0", "1.201.0")
+        self.commit("change and bump")
+        problems, lines = self.check()
+        self.assertEqual(problems, [])
+        self.assertIn("ok   sample-skill: Skill files 1.201.0 (was 1.200.0)", lines)
+
+    def test_marker_and_script_version_differ(self):
+        self.set_versions("1.201.0", "1.200.0")
+        self.commit("half bump")
+        problems, lines = self.check()
+        self.assertEqual(problems, ["sample-skill"])
+        self.assertIn("SKILL_VERSION 1.200.0", "\n".join(lines))
+
+    def test_no_base_is_skipped_with_one_line(self):
+        problems, lines = self.check(base="origin/missing")
+        self.assertEqual(problems, [])
+        self.assertEqual(len(lines), 1)
+        self.assertIn("the base comparison is skipped", lines[0])
+        proc = subprocess.run([sys.executable, str(CHECK), "origin/missing", "HEAD"], cwd=self.root,
+                              capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertNotIn("Traceback", proc.stderr)
+
+    def test_unchanged_skill_passes(self):
+        self.write("README.md", "other\n")
+        self.commit("other")
+        self.assertEqual(self.check(), ([], []))
+
+    def test_this_repo_markers_match(self):
+        skill = (SK / "crav1-design-architecture/SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("<!-- Skill files: 1.227.0 -->", skill)
+        self.assertEqual(dr.SKILL_VERSION, "1.227.0")
+
+
 if __name__ == "__main__":
     unittest.main()
