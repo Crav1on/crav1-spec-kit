@@ -1,6 +1,6 @@
 # crav1-help: modes
 
-Read only when the pointer in `SKILL.md` sends you here. Moved word for word from `SKILL.md` in 1.71.0 (modes 7, 8, notices) and 1.86.2 (sources case Neither, modes 2 to 5); the rules are unchanged.
+Read only when the pointer in `SKILL.md` sends you here (moved from `SKILL.md` in 1.71.0 and 1.86.2).
 
 ## Neither: no kit docs
 
@@ -14,7 +14,7 @@ The message is a skill name, with or without `/` and `crav1-`. From its `referen
 - What it reads and what it writes.
 - Before and after: the steps before it and after it in each route that has it (`workflow.yaml`), and its `you_run_next`.
 - Its walkthrough, when it has one.
-- Its choice words, when its page has a Choice words section (the merged skills): every question with its exact words and what each means, plus its `note` line when it has one (such as `After a PR: all`), and an example such as `/crav1-ado-sync push-tasks`. Say that a word in the invocation skips the question, and that a headless or bot run without a word stops and names the words.
+- Its choice words, when its page has a Choice words section: every question with its exact words and what each means, plus its `note` line when it has one (such as `After a PR: all`), and an example such as `/crav1-ado-sync push-tasks`. Say that a word in the invocation skips the question, and that a headless or bot run without a word stops and names the words.
 - For `/crav1-tasks-ready-to-build`, say that it can run any time, not only at its route step.
 
 An old name from before 1.56.0 (in the **Renamed skills** table in `README.md`): answer first, in one line, "`/crav1-<old>` was renamed to `/crav1-<new>`, removed in 1.58.0", with the choice word to use when the table names one (for example `/crav1-ado-sync push-tasks`). The old name no longer runs. Then answer for the new skill as above.
@@ -32,7 +32,7 @@ The message is `next`, or describes where the user is ("new information from a m
 3. Answer with the route's steps in order, numbered. Mark each step done, next, skipped, or to do from the file state, with one reason each (for example "skipped: no `work-item.md`"). Keep every step, including optional ones, and say why an optional one applies or not.
 4. Name the first step to run. Do not run it.
 5. When the route reaches building tasks, add one line: `/crav1-tasks-ready-to-build` can run any time to list which tasks are ready and why the others are blocked. For a question about which tasks are ready, name that command instead of judging the tasks yourself.
-6. When review threads wait on the author, or the reviewer promised code in a thread, the first Run next is `/crav1-review-pr fix` (1.216.0). Run `crav1-review-pr` `scripts/fix_review.py suggest` when the PR note or the threads are on disk, and use its label and command when `suggest` is true. Do not run the command. When `suggest` is false, do not name `fix`.
+6. When review threads wait on the author, the reviewer promised code in a thread, or in author mode a Point is `agreed` and not yet `done` (1.228.0), the first Run next is `/crav1-review-pr fix`. Run `crav1-review-pr` `scripts/fix_review.py suggest` when the PR note or the threads are on disk. Pass `--role <author|reviewer>` from the mode. Use its label and command when `suggest` is true; when it returns `run_next`, print its two pairs in order. Never run them. When `suggest` is false, do not name `fix`.
 
 ### 4. A concept
 
@@ -44,7 +44,7 @@ The message names a kit word or file, such as `work item homes`, `choice words`,
 
 ### 7. Compare two skills
 
-`compare A B`, or `difference between A and B`. A side-by-side table from both `reference/skills/<name>.md` pages: lane and group, purpose, use when, reads, writes, leaves alone, runs by itself, you run next, and their route steps. Then one or two lines on when to pick which, only as the docs say it. For `/crav1-explain-this-code` and `/crav1-explain-existing-system`: explain-this-code reads code (a file, function, selection, or PR diff) and the code it calls; explain-existing-system reads the system notes in `docs/system/` about the whole system. Both are read-only and cross-cutting. A name that matches no skill: say so and list the closest names.
+`compare A B`, or `difference between A and B`. A side-by-side table from both `reference/skills/<name>.md` pages: lane and group, purpose, use when, reads, writes, leaves alone, runs by itself, you run next, and their route steps. Then one or two lines on when to pick which, only as the docs say it. For `/crav1-explain-this-code` and `/crav1-explain-existing-system`: explain-this-code reads code (a file, function, selection, or PR diff) and the code it calls; explain-existing-system reads the system notes in `docs/system/` about the whole system. A name that matches no skill: say so and list the closest names.
 
 ### 8. What's new
 

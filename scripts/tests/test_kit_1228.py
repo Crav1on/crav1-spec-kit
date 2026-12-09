@@ -205,5 +205,144 @@ class ReviewerSkillText(unittest.TestCase):
         self.assertNotIn("Skill files:", skill)
 
 
+FIX_REVIEW = SK / "crav1-review-pr/scripts/fix_review.py"
+
+
+def agreed_note(status: str = "agreed", tags: str = "thread 104", anchor: str = "src/orders.py:12",
+                text: str = "Keep the retry count in one place") -> str:
+    return (
+        "# PR 42 orders-api\n\n## PR record\n\n"
+        f"- Point: {anchor} | {status} | the author | {tags} | {text}\n"
+        "- State: active | 2026-12-02\n"
+    )
+
+
+class AgreedPointsOnTheNote(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.note = self.tmp / "2026-12-02-pr-orders-api-42.md"
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def suggest(self, role: str, text: str) -> dict:
+        self.note.write_text(text, encoding="utf-8")
+        return run_json(FIX_REVIEW, "suggest", "--note", str(self.note), "--role", role, "--pr", "42")
+
+    def test_11_author_agreed_point_offers_fix(self):
+        out = self.suggest("author", agreed_note())
+        self.assertTrue(out["suggest"], out)
+        self.assertEqual(out["command"], "/crav1-review-pr fix pr42")
+        self.assertNotIn("run_next", out)
+
+    def test_12_reviewer_role_does_not(self):
+        out = self.suggest("reviewer", agreed_note())
+        self.assertFalse(out["suggest"], out)
+
+    def test_13_agreed_decision_candidate_goes_to_the_spec_first(self):
+        out = self.suggest("author", agreed_note(tags="thread 104; to decision",
+                                                 text="Decision: retry limit; keep three tries"))
+        self.assertTrue(out["suggest"])
+        self.assertEqual(out["run_next"], [
+            {"label": "Take the retry limit decision into the spec and plan:",
+             "command": "/crav1-add-to-spec pr42 candidates"},
+            {"label": "Then make the agreed change on the PR branch:", "command": "/crav1-review-pr fix pr42"},
+        ])
+        self.assertEqual(out["command"], "/crav1-review-pr fix pr42")
+        self.assertEqual(out["line"], "Take the retry limit decision into the spec and plan:\n"
+                                      "`/crav1-add-to-spec pr42 candidates`\n\n"
+                                      "Then make the agreed change on the PR branch:\n`/crav1-review-pr fix pr42`")
+
+    def test_14_agreed_spec_candidate_same_order(self):
+        out = self.suggest("author", agreed_note(tags="to spec", anchor="general",
+                                                 text="Order export format. Use one file per day"))
+        commands = [step["command"] for step in out["run_next"]]
+        self.assertEqual(commands, ["/crav1-add-to-spec pr42 candidates", "/crav1-review-pr fix pr42"])
+        self.assertEqual(out["run_next"][0]["label"], "Take the order export format decision into the spec and plan:")
+
+    def test_14b_candidate_already_in_a_spec_has_no_run_next(self):
+        out = self.suggest("author", agreed_note(tags="to spec; in spec orders-retry 2026-12-03"))
+        self.assertTrue(out["suggest"])
+        self.assertNotIn("run_next", out)
+
+    def test_15_done_point_is_not_on_you(self):
+        out = self.suggest("author", agreed_note(status="done abc1234", tags="to decision"))
+        self.assertFalse(out["suggest"])
+        self.assertNotIn("run_next", out)
+        for status in ("declined", "follow-up", "done host"):
+            self.assertFalse(self.suggest("author", agreed_note(status=status))["suggest"], status)
+
+    def test_18_agreed_code_not_checked_counts(self):
+        out = self.suggest("author", agreed_note(status="agreed (code not checked)"))
+        self.assertTrue(out["suggest"])
+
+
+class AgreedPointsOnThreads(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.note = self.tmp / "2026-12-02-pr-orders-api-42.md"
+        self.note.write_text(agreed_note(), encoding="utf-8")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def threads(self, status: str) -> Path:
+        path = self.tmp / f"threads-{status}.json"
+        data = {"you": "the author", "role": "author", "pr": "42", "author": "the author", "threads": [{
+            "id": "104", "status": status, "path": "src/orders.py", "line": 12,
+            "comments": [
+                {"by": "reviewer-a", "body": "The retry count is set in two places."},
+                {"by": "the author", "body": "Agreed, good catch."},
+            ]}]}
+        path.write_text(json.dumps(data), encoding="utf-8")
+        return path
+
+    def suggest(self, status: str, role: str = "author") -> dict:
+        return run_json(FIX_REVIEW, "suggest", "--threads", str(self.threads(status)), "--note", str(self.note),
+                        "--role", role)
+
+    def test_16_latest_comment_by_the_author(self):
+        out = self.suggest("active")
+        self.assertTrue(out["suggest"], out)
+        row = out["rows"][0]
+        self.assertTrue(row["on_you"])
+        self.assertEqual(row["action"], "fix")
+        self.assertEqual(row["why"], "Agreed in the thread; the change is not in the code yet.")
+        self.assertEqual(out["command"], "/crav1-review-pr fix pr42")
+
+    def test_17_resolved_thread_is_still_a_fix(self):
+        out = self.suggest("fixed")
+        row = out["rows"][0]
+        self.assertEqual(row["action"], "fix")
+        self.assertTrue(row["commit"])
+        self.assertTrue(out["suggest"])
+
+    def test_reviewer_role_on_threads_is_unchanged(self):
+        out = self.suggest("fixed", role="reviewer")
+        self.assertFalse(out["suggest"])
+        self.assertEqual(out["rows"][0]["action"], "skip")
+
+    def test_agreed_point_without_a_thread_still_counts(self):
+        self.note.write_text(agreed_note(anchor="general", tags="-", text="Document the retry count"),
+                             encoding="utf-8")
+        out = self.suggest("fixed")
+        self.assertEqual(out["rows"][0]["action"], "skip")
+        self.assertTrue(out["suggest"])
+
+
+class AgreedSkillText(unittest.TestCase):
+    def test_19_callers_count_agreed_and_pass_role(self):
+        status_out = (SK / "crav1-pr-status/references/output.md").read_text(encoding="utf-8")
+        suggest_line = next(line for line in status_out.splitlines() if "fix_review.py suggest" in line)
+        self.assertIn("agreed", suggest_line)
+        self.assertIn("run_next", status_out)
+        for rel in ("crav1-review-pr/references/output.md", "crav1-review-pr/references/fix.md",
+                    "crav1-help/references/modes.md"):
+            text = (SK / rel).read_text(encoding="utf-8")
+            self.assertIn("Pass `--role", text, rel)
+            self.assertIn("run_next", text, rel)
+            self.assertIn("agreed", text, rel)
+
+
 if __name__ == "__main__":
     unittest.main()

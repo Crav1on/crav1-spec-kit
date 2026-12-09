@@ -1,6 +1,6 @@
 # crav1-review-pr: fix
 
-Read when the invocation contains the word `fix` (1.216.0). This file replaces the review sections in `SKILL.md` for this run. Do not read them. A review, with no `fix` word, still follows those sections.
+Read when the invocation contains the word `fix` (1.216.0). This file replaces the review sections in `SKILL.md` for this run; do not read them.
 
 Command: `/crav1-review-pr fix` or `/crav1-review-pr fix <pr>`.
 
@@ -20,7 +20,7 @@ Write that read to a threads file in the shape `scripts/fix_review.py` describes
 <interpreter> -X utf8 scripts/fix_review.py plan --threads <file> --note <PR note> --you <name> --role <author|reviewer> --pr <n>
 ```
 
-Do not classify the threads yourself. The script's rows are the plan. `pr_common.py` `candidate_state` is how a decision row becomes `/crav1-add-to-spec` rather than an open question. The script already calls it.
+Do not classify the threads yourself. The script's rows are the plan. `pr_common.py` `candidate_state` is how a decision row becomes `/crav1-add-to-spec` rather than an open question; the script calls it.
 
 ## The plan
 
@@ -45,8 +45,6 @@ Each `fix` row is its own commit on the pull request's head branch. The subject 
 
 If the head is a base branch (`main`, `master`, `develop`, `release/*`, or the repo's `Merges into` branch), stop as `crav1-create-feature-branch` `references/code-branch.md` says. Do not commit on it.
 
-A `skip`, a `pushback`, and a `decision` do not change the code.
-
 When the branch needs the target's commits, say merge develop into the branch. Never say rebase. Never suggest a force-push.
 
 ## Replies
@@ -57,7 +55,7 @@ After the commits, draft one reply for each `fix` and `pushback` row:
 <interpreter> -X utf8 scripts/fix_review.py reply --threads <file> --note <PR note> --thread <id> --sha <sha> --pr <n>
 ```
 
-Show the exact `text` in a fenced block. A `fix` reply names the fixing commit. A `pushback` reply is the disagreement, and it names no commit. The text is kit-neutral: no skill, spec, plan, task, note, or tool name. It never says rebase. Since 1.221.0 the script also drops kit bookkeeping (task ids, verify rows, ticks, specs commits, walk state) with skill `crav1-pr-status` `scripts/plain_reply.py` before the card shows the text, and lists what it dropped in `kit_words_dropped`; the facts about the work stay.
+Show the exact `text` in a fenced block. A `fix` reply names the fixing commit. A `pushback` reply is the disagreement, and it names no commit. The text is kit-neutral: no skill, spec, plan, task, note, or tool name. It never says rebase. Since 1.221.0 the script also drops kit bookkeeping (task ids, verify rows, ticks, specs commits, walk state) with skill `crav1-pr-status` `scripts/plain_reply.py`, listed in `kit_words_dropped`; the facts stay.
 
 Then one card per thread, the same confirm pattern as `/crav1-open-pr` comments (`crav1-open-pr` `references/existing-pr.md`, "Edit before posting"). The script's `card` is that card.
 
@@ -102,4 +100,4 @@ After the replies, end as `crav1-docs/reference/run-ending.md` says. When the PR
 
 ## When other runs should name this command
 
-A review, `/crav1-pr-status`, and `/crav1-help` name this command when threads wait on the author, or you promised code. They run `scripts/fix_review.py suggest` and, when `suggest` is true, use its `label` and `command` as the first Run next. When `suggest` is false, they do not name `fix`. They do not run this file.
+A review, `/crav1-pr-status`, and `/crav1-help` name this command when threads wait on the author, you promised code, or in author mode a Point is `agreed` and not yet `done` (1.228.0). They run `scripts/fix_review.py suggest`. Pass `--role <author|reviewer>` from the mode the run picked. When `suggest` is true, its `label` and `command` are the first Run next; when it returns `run_next`, print its two pairs in order. When `suggest` is false, do not name `fix`. Never run this file.

@@ -106,7 +106,10 @@ DROP_FILES = ("reference/skills.yaml", "reference/marks.yaml")
 # 1.227.0: main at 1.226.0 measured 282,023 after the 2.0 alpha merges. The
 # shared session-screen page, its pointers and the 1.227.0 changelog section
 # measure 282,331; the gate moves to 283k.
-TOKEN_BUDGET = 283_000
+# 1.228.0: the review-pr reviewer check and the author-mode agreed points add
+# a changelog section and three short skills-reference lines; they measure
+# 283,028; the gate moves to 284k.
+TOKEN_BUDGET = 284_000
 TOKEN_RATIO = 0.60
 
 TOKEN = re.compile(r"\w+|[^\w\s]", re.UNICODE)

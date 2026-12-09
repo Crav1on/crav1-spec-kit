@@ -11,6 +11,7 @@ Notable changes to **CRAV1 Spec Kit** (`crav1`). Version matches `plugins/crav1/
 - **One line, no "Since last time".** That full review shows `Earlier review by another reviewer on <date>` once in the chat. Its postable block is a normal first-review block, with no `Re-review at <sha>` line and no `### Since last time` section.
 - **Names and handles.** A person is named only as the host shows them. A handle is never added after a name unless it belongs to that same person; the other reviewer's case says `another reviewer`.
 - **`full` is unchanged.** The word `full` still forces a fresh full review.
+- **Author mode offers `fix` for agreed changes.** In author mode, `fix_review.py suggest` now counts a Point that is `agreed` and not yet `done` as waiting on you, on both the `--note` and the `--threads` path, the same as the mode table in `$crav1-pr-status`. When that agreed point is also a spec or decision candidate (`to spec` or `to decision`), `Run next:` names `$crav1-add-to-spec pr<n> candidates` first with `Take the <topic> decision into the spec and plan:`, then `$crav1-review-pr fix pr<n>` with `Then make the agreed change on the PR branch:`. Both are named, never run. Reviewer mode is unchanged. Callers pass `--role` from the mode they picked.
 
 Tests: `scripts/tests/test_kit_1228.py`.
 

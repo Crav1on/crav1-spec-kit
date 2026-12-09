@@ -8,6 +8,8 @@
 
 Answer questions about the kit from its own local docs, with the source file and anchor for every answer.
 
+1.228.0: in author mode a Point that is `agreed` and not yet `done` also makes the ending name [`/crav1-review-pr`](crav1-review-pr.md) fix pr<n>` (`fix_review.py suggest` with `--role` from the mode). When that point is also a spec or decision candidate, [`/crav1-add-to-spec`](crav1-add-to-spec.md) pr<n> candidates` is named first, then the fix command. Both are named, never run.
+
 1.216.0: when review threads wait on the author, or the reviewer promised code in a thread, the ending names [`/crav1-review-pr`](crav1-review-pr.md) fix` and does not run it. The line comes from `crav1-review-pr` `scripts/fix_review.py suggest`.
 
 1.176.0: `todo` items are three lines, the item, a plain label, then the command alone in its code span, with no `Next: <skill>`. `status` adds the one-line [`/crav1-build-tasks`](crav1-build-tasks.md) <T#>` hint that the ready check no longer prints.
