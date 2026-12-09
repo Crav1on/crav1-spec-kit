@@ -17,8 +17,7 @@ Run this from the repo root, the folder that holds `docs/`. `<interpreter> scrip
 - `settle --topic --decision "<words>" --input settle.json [--revisit-yes]`: `chosen`, `options` (each `name`, `good`, `bad`, `not_chosen`, `yours`), `why`, `drivers`, `context`, `adr_title`, `deciders`, `end_state`, `diagram` (Mermaid), `sources` (paths a resume should watch), `reverses`, `scores`.
 - `question --topic --text "<question> (who)" [--decision] [--kind research --research <topic>] [--stage]`; `answer --topic --question "<words>" --text "<answer>"`; `skip --topic --decision "<words>"`.
 - `fan-out --topic --name <name> --mode copy|blank [--title]`.
-- `stage --topic --input stages.json`: `stages`, each `name`, `reason`, optional `waits_on`.
-- `compare --topic [--input]`: `scores` as `{design: {criterion: yes|partly|no}}`.
+- `stage --topic --input stages.json`: `stages`, each `name`, `reason`, optional `waits_on`.- `compare --topic [--input]`: `scores` as `{design: {criterion: yes|partly|no}}`.
 - `compare-topics --topics <a> <b> --asked --input`: `criteria`, `scores`.
 - `go-ahead --topic [--design] [--slice <slug>] [--accept-findings] [--base-merged]`.
 - `ending --topic --input state.json`: `phase` (`design`, `go-ahead`, `merged`), `parked` and `open` and `no_slice` and `routed_requirement` and `question_open` (true or false), `slices` (a list of slugs), `research_topic` and `reason` (text), `waiting` (text for one line, or a list for one `Waiting:` line per item), `uncommitted` (a count; a list of paths is counted, and true is counted from git status of the topic folder; text is refused), printed as `Uncommitted: N files.`, `builds_on` and `idea` (prints `/crav1-design-architecture builds-on <base> <idea>`).

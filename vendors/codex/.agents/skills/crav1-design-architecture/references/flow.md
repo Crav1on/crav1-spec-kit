@@ -110,7 +110,7 @@ Index line every turn, titles only, in the decision order (`Order: N` on each de
 
 ## Step 5: Settle a decision
 
-On `choose-*`, run `settle`. It writes a draft ADR from the ADR template in `designs/<name>/adr/` (status `draft`, every option shown under Considered options, the user's idea among them), marks the decision settled in `design.md`, updates the end state, adds the draft diagram (planned parts dashed and labelled `planned`), and refreshes `compare.md` when the topic has more than one design. A stage the change affects is marked `needs another look`. A revisit needs `--revisit-yes` after a separate yes. Recap: **Added / Changed / Still open**.
+On `choose-*`, run `settle`. It writes a draft ADR from the ADR template in `designs/<name>/adr/` (status `draft`, every option shown under Considered options, the user's idea among them), marks the decision settled in `design.md`, updates the end state, adds the draft diagram (planned parts dashed and labelled `planned`), and refreshes `compare.md` when the topic has more than one design. Stages get `needs another look` on real changes only. A revisit needs `--revisit-yes` after a separate yes. Recap: **Added / Changed / Still open**.
 
 One by one only. `settle-preview` shows the open decisions and a card whose recommended option is `one-by-one`. A yes on that card settles nothing. There is no settle batch. When the user asked for one at a time, or a listed decision has an open question that names a person, the preview refuses. An Other that is not a listed option is asked again and is not written. Nothing is settled until `settle` runs on a `choose-*` word.
 

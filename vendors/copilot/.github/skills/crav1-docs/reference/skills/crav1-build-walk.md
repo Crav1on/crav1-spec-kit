@@ -10,6 +10,8 @@ writes: Writes `docs/specs/<slug>/build-progress/<branch>.md` after yes, with no
 leaves alone: Leaves `spec.md` alone except that live-yes note. Does not tick a row itself. Does not push, open, or merge before `yes`. Does not overwrite another user's `In progress:` claim. Does not edit another owner's pull request description unless this run said `edit-description`. Never rebases.
 limits: A headless run stops before any step. An unnamed current user is not a switch. A merged or deleted branch is not offered. An unapproved Approval needed item is not built. An `Approved:` line does not run the live change. Other-owner mode does not open, merge the base, or merge the pull request. It is not a starter option.
 flow:
+- guided steps put a gate check before any setup or action, and every `Run:` and `Check:` names who runs it, `(by you)`, `(by the kit)` or `(by the host tool)`.
+- `manual_step.py draft` refuses a late gate (code `order`) and a command with no owner (code `owner`), adds a read-only verify step after an action whose success is no output, and strips carriage returns from a check whose output is read back.
 - `progress record-merge` and `merge-pr-record` write `(PR <n>, merged)` on the spec's Match `Branch:` line and on that branch's task lines in the same step, never in the `Branches` paragraph, and say which files they marked.
 - `scripts/policy_wait.py wait --pr <n> --repo <code checkout> --root <spec folder> --branch <branch>` reads the Azure DevOps Build policy runs or the GitHub required checks every 30 to 60 seconds, for up to 20 minutes (`--limit`), in calls of at most 9 minutes (`--call-seconds`; `waiting` gives the same command with `--until`), and prints one line that names the pipeline first, numbers in parentheses.
 - Passed goes on to the merge card; failed stops with the run link; still running at the limit, or a host it cannot read, ends with the same command again.
@@ -140,4 +142,4 @@ runs by itself: Opens `/crav1-build-tasks`, `/crav1-verify-build-against-spec`, 
 you run next: /crav1-build-walk; /crav1-verify-build-against-spec
 first: `/crav1-build-walk @docs/specs/<slug>/`
 walkthrough: from-build-walk.md
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.225.0/docs/reference/skills/crav1-build-walk.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.226.0/docs/reference/skills/crav1-build-walk.md

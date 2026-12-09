@@ -8,6 +8,8 @@
 
 Walk plan.md/tasks.md issues one by one (including [`/crav1-review-plan`](crav1-review-plan.md) P#s).
 
+1.226.0: `plan_check.py lint` also flags a plan line that copies a spec constraint and a linked note whose build details no task carries. The batch table gets a `Where` column when its rows carry `where`, and the printed card opens with `Questions tool not available: reply yes, or type changes.`
+
 1.225.0: at every exit of a run that patched `plan.md` or `tasks.md`, a part-way stop included, `walk_progress.py tasks-stamp --root <spec-folder> --yes` refreshes both the Plan version and the Tasks version of the walk's review-and-tighten-plan step, so the run's own fixes never reopen it. Before the own card of a fix that changes tasks, `plan_check.py loop-card` applies each choice to a candidate `tasks.md`, leaves out a choice that would make branches wait for each other, recommends the next best and adds one `Branch loop:` line (`references/task-cards.md`). `plan_check.py order --tasks <candidate>` reads a candidate file.
 
 1.223.0: the batch card's question names the findings: their codes (`apply all 3 recommendations (P1, P3 and P5)?`), or the name and code for one. `batch` prints the options with capitalised labels, **Yes, apply all 3 (Recommended)** first and **Not now**; the reply words stay `yes` and `not now`.

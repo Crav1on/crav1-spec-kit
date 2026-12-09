@@ -2,6 +2,21 @@
 
 Notable changes to **CRAV1 Spec Kit** (`crav1`). Version matches `plugins/crav1/.cursor-plugin/plugin.json`.
 
+## 1.226.0 (2026-12-09)
+
+Design-session and plan wording fixes: design stages are marked only on a real change, a renamed decision still answers, the design footer lists the real next steps, the plan points at spec lines instead of copying them, a linked note's build details reach the plan task, and guided manual steps get clear gates and owners.
+
+- **Design stages are marked only on a real change.** `settle` marks the stages "needs another look" only when the end-state text or the chosen option really differs from the saved one. A context-only correction that keeps the option marks nothing, and a goal change, a revisit or a changed source only reopens the decision. A stage move keeps the marks of stages already saved; only a new stage starts open.
+- **A renamed decision still answers.** A rename writes the new title into `questions.md`, the diagram heading and the session in the same write. Every former title is kept as a list, so answering, asking or settling by the old title still finds the decision, and a topic renamed before this release is repaired on the next answer.
+- **The design footer has sections and real next steps.** The open status is its own section, with the step and Park on their own lines. Run next lists the same commands the session screen shows, Park included, instead of "Open the session", and the reason line is left out when it only repeats the checkpoint.
+- **The plan points at spec lines instead of copying them.** Plan Constraints and Risks name the spec line by its label or first words and say only what the plan does about it, for example `See 'retry limit'; T4 holds.` The plan lint flags a plan line that copies most of a spec constraint.
+- **Constraints hold only what must hold.** In the dump sort, each kept fact says where it lands (Constraint, Note or Plan) in a new Where column, and a fix's design, cost and turned-down alternatives go to the full note or the plan's Approach, not under Constraints.
+- **A text card no longer looks like a failed card.** When the questions tool is not available, every card a script prints opens with `Questions tool not available: reply yes, or type changes.` No new question.
+- **A linked note's build details reach the plan task.** When an answered open question links a note, the plan reads only that note's How, Cost and Rollout sections and puts them under the matching task, which names the note. The spec keeps its one-line constraint, and a missing note is one plain line. The plan lint names a linked note that no task carries.
+- **Guided manual steps get gates and owners.** A gate check comes before any setup or action, every command names who runs it (you, the kit or the host tool), a check whose output is read back strips carriage returns, and an action whose success is "no output" is followed by a read-only verify step. The step drafter refuses a gate after an action and a command with no owner, and the kit's own lint flags the same.
+
+Tests: `scripts/tests/test_kit_1226.py`.
+
 ## 1.225.0 (2026-12-08)
 
 Stale-state fixes for the plan review and merge marks: the plan review no longer reopens on its own edits or recommends Redo in a circle, a task-changing fix is checked for branch loops before its card, the ready check names a command that can clear it, and recording a merge writes the merge mark where readers look for it.
@@ -221,22 +236,5 @@ Nine build-walk and related fixes from project-repo sessions. Behaviour fixes on
 - **Merged outside the walk.** When the progress file ends before merge-pr and names a PR, the walk reads its host state (read-only) and offers one yes card to record the merge (`progress record-merge`).
 
 Tests: `scripts/tests/test_kit_1212.py`.
-
-## 1.211.0 (2026-11-28)
-
-A UI design step before the plan, signed off one screen at a time through the existing approval flow.
-
-- **`$crav1-design-ui`.** For a slice with a user-facing UI, after `spec.md` is accepted and before `$crav1-plan-from-spec`. A slice that clearly has no UI skips it. When the spec names a screen and there is no `ui/` folder, it asks once: design the UI, or skip with a `UI: none (<reason>)` line in `spec.md`. It sits in Specify next to plan-from-spec. The six starter options are unchanged.
-- **Two files.** `docs/specs/<slug>/ui/design.md` holds the look, the layout per screen, colours, fonts, and the tokens (colours, typography, spacing, radius) in one DESIGN.md-style `yaml` block. There is no separate tokens file. `ui/experience.md` holds the screens and windows (`### <name> (S<n>)`), at least the empty, loading, error and full-of-data states, the interactions that apply, and yes/no UI checks such as `(S1-C1)`. Templates are in `docs/specs/_template/ui/` and the skill's `assets/`. The written Markdown wins over any picture.
-- **One visual, always.** The kit suggests one type with a one-line reason: a throwaway HTML mock under `ui/mock/` when zoom, docking, motion or a clickable flow matter (never shipped, not a plan input), PlantUML Salt for a static layout, Mermaid for flows and states. Text art only when none can be rendered. `with-mock` and `skip-mock` take that choice without asking.
-- **Sign-off per screen.** `ui_screens.py sync --yes` adds one `## Approval needed` item per screen through the same `add_item` code in `approval_needed.py`, with `Holds: none (...)` and a `Screen:` mark of per-screen hashes. The yes is an `Approved:` line from `$crav1-record-approval`; the design step never writes one. A new screen gets its own item, so earlier screens stay approved.
-- **Material or not.** A change to a signed-off screen's layout, states, interactions, checks, name or path clears its yes with `Cleared: <date>, material change: <why>`. An `Approved:` line above that mark stays and no longer counts. A typo, a case or punctuation change, or a non-UI edit keeps the yes. The kit says which kind it found and why. `$crav1-add-to-spec` and the walk warn when a change touches a signed-off screen.
-- **Plan gate.** `$crav1-plan-from-spec`, and the walk's plan step, stop before `plan.md` and `tasks.md` in a UI slice with no signed-off screen, and name `$crav1-design-ui` and `$crav1-record-approval` as Run next. Otherwise the plan covers only signed-off screens and traces each UI check into `tasks.md` as `(verify: ui — <named check>) (spec: ui/experience.md S1-C1)`. `ui` is a verify kind. `$crav1-review-plan` treats a plan that ignores the approved UI files as a finding. `$crav1-verify-build-against-spec` checks the written lines, with no screenshot or pixel comparison.
-- **Screenshots.** A screenshot attached with feedback is looked at only to understand it. What it shows is written as text in `ui/experience.md` or `ui/design.md`. No binary file is written under `docs/specs/`, and `sync` and the plan gate refuse while one is under `ui/`.
-- **The walk.** `$crav1-tighten-and-plan-ready-to-build` opens `$crav1-design-ui` on its own before the plan when the slice has a UI and records `- Extra: design-ui`. `$crav1-design-architecture` gains one line: when both apply, the UI design runs first.
-
-Decided in this release: screen ids are `S<n>` and check ids `S<n>-C<n>`, in the kit's plain-name-then-code style. Material versus minor is decided from per-part hashes of a spelling-tolerant word key, so the check needs no stored copy of the approved text; a doubt counts as material. A clear is a `Cleared:` mark under the item, because the `Approved:` line is never removed. When it is unclear whether a slice has a UI, the plan gate stops and the design step asks.
-
-Docs and tests: `docs/from-design-ui.md`, the spec-to-plan, tighten-and-plan, record-approval, add, verify and design-architecture walkthroughs, the method, glossary, data layout, marks, and `scripts/tests/test_kit_1211.py`.
 
 The newest 15 releases are above. The full changelog is https://github.com/Crav1on/crav1-spec-kit/blob/main/CHANGELOG.md.

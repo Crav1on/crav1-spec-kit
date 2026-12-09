@@ -31,7 +31,7 @@ One checked-in script per setting group, under `infra/ado/<name>.sh` (Azure DevO
 
 ## Manual steps
 
-Generate the manual steps from the script's comments, one numbered step per command: what to open (for example Project settings, Repositories, `<repo>`, Policies, `<branch>`), what to set, and what you should then see. Never write them by hand separately; when a comment changes, regenerate the steps. Show them with the script, so a person can do it by hand instead.
+Generate the manual steps from the script's comments, one numbered step per command: what to open (for example Project settings, Repositories, `<repo>`, Policies, `<branch>`), what to set, and what you should then see. Never write them by hand separately; when a comment changes, regenerate the steps. A gate check comes before any setup or action, and each command names who runs it (you, the kit or the host tool), as skill `crav1-build-walk` `references/manual-step-write.md` says (1.226.0). Show them with the script, so a person can do it by hand instead.
 
 ## Secrets
 

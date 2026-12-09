@@ -187,10 +187,15 @@ def needed(spec_text: str, gate: str, tasks: list[str], approved_by: list[str]) 
     return rows
 
 
+# 1.226.0: a printed text card opens with this line, so it never looks like a card that failed.
+TEXT_CARD_LINE = "Questions tool not available: reply yes, or type changes."
+
+
 def wait_card(gate: str, rows: list[dict]) -> str:
     people = sorted({row["who"] for row in rows})
     who = people[0] if len(people) == 1 else ", ".join(people[:-1]) + " and " + people[-1]
     return "\n".join([
+        TEXT_CARD_LINE,
         f"Card: Wait for {who}'s approval before {WHAT[gate]}?",
         f"- **Wait for the approval (Recommended)** (`wait`): nothing changes. {WHAT[gate].capitalize()} waits "
         f"until the yes is recorded with `/crav1-record-approval`. Why: the spec names {who} for this yes.",

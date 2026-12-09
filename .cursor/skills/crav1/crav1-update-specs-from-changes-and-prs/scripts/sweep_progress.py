@@ -673,10 +673,15 @@ def _and(parts: list[str]) -> str:
     return ", ".join(parts[:-1]) + " and " + parts[-1]
 
 
+# 1.226.0: a printed text card opens with this line, so it never looks like a card that failed.
+TEXT_CARD_LINE = "Questions tool not available: reply yes, or type changes."
+
+
 def restamp_card(slugs: list[str]) -> str:
     """The Restamp card (add-to-spec references/walk-restamp.md), asked before the ending."""
     noun = "walk" if len(slugs) == 1 else "walks"
     return "\n".join([
+        TEXT_CARD_LINE,
         f"Card: Restamp the {noun} on {_and(slugs)}?",
         "- **Restamp (Recommended)** (`restamp`): refresh the walk's spec stamps. Done and Result stay, "
         "and no step reopens. Why: only Match, In the code, Trace or Synced at lines changed.",
@@ -1346,6 +1351,7 @@ def write_card_text(spec: str, lines: list[tuple[str, str]]) -> tuple[str, str]:
     stamp = any(where == "Synced at" for where, _line in lines)
     stamp_text = ", the Synced at stamp included" if stamp else ""
     card = "\n".join([
+        TEXT_CARD_LINE,
         f"Card: Write the {noun} above to `{spec}`?",
         f"- **Write the {noun} above (Recommended)** (`yes`): write the {count} {noun} above into `{spec}`{stamp_text}. "
         "Why: they are what this item's read found.",

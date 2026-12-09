@@ -271,7 +271,9 @@ class Item3EndingSeesTheWalk(unittest.TestCase):
     def test_restamp_only_offers_the_restamp_card_and_run_next(self):
         out = self.finish_item(sync_edit(SPEC), slug=False)  # found from the uncommitted spec.md
         self.assertIn("restamp_card", out)
-        self.assertTrue(out["restamp_card"].startswith("Card: Restamp the walk on contoso-orders?"))
+        # 1.226.0: a printed text card opens with the questions-tool fallback line.
+        self.assertTrue(out["restamp_card"].startswith("Questions tool not available: reply yes, or type changes.\n"
+                                                       "Card: Restamp the walk on contoso-orders?"))
         self.assertIn("**Restamp (Recommended)**", out["restamp_card"])
         self.assertIn("Restamp the walk on contoso-orders:", out["next"])
         self.assertIn("restamp-covered --root docs/specs/contoso-orders --yes`", out["next"])
@@ -340,7 +342,8 @@ class Item1LinesBeforeTheWriteCard(unittest.TestCase):
             self.assertNotIn(line, out["card"])
         for label in ("Under `## In the code`:", "Under `## Match`:", "Before the first heading:", "Under `## Trace`:"):
             self.assertIn(label, text[:at_card])
-        self.assertTrue(out["card"].startswith("Card: Write the lines above to `docs/specs/contoso-orders/spec.md`?"))
+        self.assertTrue(out["card"].startswith("Questions tool not available: reply yes, or type changes.\n"
+                                               "Card: Write the lines above to `docs/specs/contoso-orders/spec.md`?"))
         self.assertIn("**Write the lines above (Recommended)**", out["card"])
         self.assertIn("the 4 lines above", out["card"])
         self.assertIn("**No, notes only**", out["card"])

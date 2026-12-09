@@ -28,7 +28,7 @@ When the file already has `## Trace`, append one line: what this pass marked new
 
 A thin spec stays thin, as **Thin spec** in `crav1-add-to-spec` `SKILL.md` says.
 
-A fuller spec keeps its headings. Place the quote in the section it extends. Add an acceptance checkbox only when they stated a check a stranger could run, and label that checkbox `**New:**`. That checkbox stays yes/no. Name unit, system, or browser only when that kind is already obvious from the source. Otherwise leave the kind for plan. Do not invent a test list. Do not turn a wish into a checkbox.
+A fuller spec keeps its headings. Place the quote in the section it extends. Constraints hold only what must hold (1.226.0): a fix's design, its cost and the alternatives it turned down go to the full note (`docs/notes/…`, sort row `Where: Note`) or to the plan's Approach (`Where: Plan`), and only the one line that must be true goes under `## Constraints` (`Where: Constraint`). Add an acceptance checkbox only when they stated a check a stranger could run, and label that checkbox `**New:**`. That checkbox stays yes/no. Name unit, system, or browser only when that kind is already obvious from the source. Otherwise leave the kind for plan. Do not invent a test list. Do not turn a wish into a checkbox.
 
 Expected headings when the file already uses the full spec shape: this skill’s `assets/spec.md` (same file as `docs/specs/_template/spec.md`; this skill's `branches/dump/assets/spec.md`). A match-shaped spec does not have to grow those headings.
 

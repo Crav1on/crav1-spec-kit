@@ -8,6 +8,8 @@ Usage:
   <interpreter> -X utf8 <skill crav1-tighten-plan>/scripts/batch_offer.py --title "Tighten-plan batch" --items <file>
 
 <file> is JSON: a list of objects with id, issue, options, and recommendation.
+A sort row may add `where` (Constraint, Note or Plan); then the table has a
+Where column (1.226.0). The printed card opens with TEXT_CARD_LINE (1.226.0).
 On Windows the interpreter is python. Elsewhere it is python3. Then py -3.
 Set PYTHONUTF8=1 and pass -X utf8.
 """
@@ -89,6 +91,14 @@ def plain(text: str) -> str:
 
 HEADER = "| Id | Issue | Options | Recommendation |"
 RULE = "| --- | --- | --- | --- |"
+# 1.226.0: a sort (the dump branch of /crav1-add-to-spec) says where each kept
+# fact lands. When any row has `where`, the table gets a Where column.
+WHERE_VALUES = ("Constraint", "Note", "Plan")
+WHERE_HEADER = "| Id | Issue | Where | Options | Recommendation |"
+WHERE_RULE = "| --- | --- | --- | --- | --- |"
+# 1.226.0: a printed text card opens with this line, so it never looks like a
+# card that failed. With the questions tool the card is asked in the tool.
+TEXT_CARD_LINE = "Questions tool not available: reply yes, or type changes."
 
 
 class BatchOfferError(Exception):
@@ -107,7 +117,8 @@ def render_table(items: list) -> str:
     if not isinstance(items, list) or not items:
         raise BatchOfferError("card text needs the findings table rows")
     seen: set[str] = set()
-    lines = [HEADER, RULE]
+    with_where = any(isinstance(item, dict) and item.get("where") for item in items)
+    lines = [WHERE_HEADER, WHERE_RULE] if with_where else [HEADER, RULE]
     for item in items:
         if not isinstance(item, dict):
             raise BatchOfferError("each row is an object with id, issue, options, and recommendation")
@@ -117,11 +128,21 @@ def render_table(items: list) -> str:
                 raise BatchOfferError(f"missing {key}")
             value = plain(item[key]) if key in ("options", "recommendation") else item[key]
             cells.append(_cell(value, key))
+        if with_where:
+            cells.insert(2, _where(item.get("where")))
         if cells[0] in seen:
             raise BatchOfferError(f"duplicate id {cells[0]}")
         seen.add(cells[0])
         lines.append("| " + " | ".join(cells) + " |")
     return "\n".join(lines)
+
+
+def _where(value: object) -> str:
+    text = " ".join(str(value or "").split())
+    for name in WHERE_VALUES:
+        if text.lower() == name.lower():
+            return name
+    raise BatchOfferError(f"where is one of {', '.join(WHERE_VALUES)}: {text or 'missing'}")
 
 
 def _rows_from_table(table: str) -> list[dict[str, str]]:
@@ -131,10 +152,12 @@ def _rows_from_table(table: str) -> list[dict[str, str]]:
         if not line.startswith("|"):
             continue
         cells = [part.strip() for part in line.strip("|").split("|")]
-        if cells == ["Id", "Issue", "Options", "Recommendation"]:
+        if cells in (["Id", "Issue", "Options", "Recommendation"], ["Id", "Issue", "Where", "Options", "Recommendation"]):
             continue
         if cells and cells[0] and set(cells[0]) <= set("-: "):
             continue
+        if len(cells) == 5:
+            cells = cells[:2] + cells[3:]
         if len(cells) != 4 or not all(cells):
             raise BatchOfferError("a findings table row needs id, issue, options, and recommendation")
         rows.append(dict(zip(COLUMNS, cells)))
@@ -219,7 +242,8 @@ def offer(title: str, items: list) -> str:
     """Table, the bullets, then the short card and its result-on-yes line. No card without rows."""
     table = render_table(items)
     card = card_text(title, table)
-    return table + "\n\n" + bullets(items) + "\n\nCard: " + card + "\n" + option_lines(len(items))
+    return (table + "\n\n" + bullets(items) + "\n\n" + TEXT_CARD_LINE + "\nCard: " + card + "\n"
+            + option_lines(len(items)))
 
 
 def _load_items(path: str) -> list:

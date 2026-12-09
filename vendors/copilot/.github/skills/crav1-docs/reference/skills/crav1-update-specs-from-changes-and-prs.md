@@ -11,6 +11,7 @@ writes: Writes `docs/system/sweep-progress.md` through `scripts/sweep_progress.p
 leaves alone: Leaves base branches, the specs repo's branches, a person's `Read` line, and every thread on the host alone. Does not run `/crav1-review-pr` or `/crav1-pr-status`. Does not commit, push, or delete.
 limits: No flow word asks, and a headless run with no word stops. Auto flow cannot record a spec write. A fetch failure skips that repo. The first sweep has no closed-since list. A budget stop finishes the current item and resumes later.
 flow:
+- the printed Restamp and write cards open with `Questions tool not available: reply yes, or type changes.`
 - `/crav1-update-specs-from-changes-and-prs` is one skill with `manual-flow` and `auto-flow`.
 - It runs `/crav1-add-to-spec` for each changed branch and each open or recently closed pull request, including drafts and the host conversation and review threads.
 - An optional repo name narrows the run to one `docs/system/repos.md` row.
@@ -41,4 +42,4 @@ runs by itself: Opens `/crav1-add-to-spec` for each inventory item and follows t
 you run next: /crav1-resolve-open-questions; /crav1-update-specs-from-changes-and-prs; /crav1-finalize-commit
 first: `/crav1-update-specs-from-changes-and-prs manual-flow <optional repo, or leave it out>`
 walkthrough: from-update-specs-from-changes-and-prs.md
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.225.0/docs/reference/skills/crav1-update-specs-from-changes-and-prs.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.226.0/docs/reference/skills/crav1-update-specs-from-changes-and-prs.md

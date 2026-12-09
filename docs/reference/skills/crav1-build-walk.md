@@ -8,6 +8,8 @@
 
 Walk one work branch from build through merge, with one Next while it runs.
 
+1.226.0: guided steps put a gate check before any setup or action, and every `Run:` and `Check:` names who runs it, `(by you)`, `(by the kit)` or `(by the host tool)`. `manual_step.py draft` refuses a late gate (code `order`) and a command with no owner (code `owner`), adds a read-only verify step after an action whose success is no output, and strips carriage returns from a check whose output is read back.
+
 1.225.0: `progress record-merge` and `merge-pr-record` write `(PR <n>, merged)` on the spec's Match `Branch:` line and on that branch's task lines in the same step, never in the `Branches` paragraph, and say which files they marked.
 
 1.224.0: at the merge step the walk waits for a required build that is queued or running instead of stopping with "run again". `scripts/policy_wait.py wait --pr <n> --repo <code checkout> --root <spec folder> --branch <branch>` reads the Azure DevOps Build policy runs or the GitHub required checks every 30 to 60 seconds, for up to 20 minutes (`--limit`), in calls of at most 9 minutes (`--call-seconds`; `waiting` gives the same command with `--until`), and prints one line that names the pipeline first, numbers in parentheses. Passed goes on to the merge card; failed stops with the run link; still running at the limit, or a host it cannot read, ends with the same command again. The model never polls the host itself.

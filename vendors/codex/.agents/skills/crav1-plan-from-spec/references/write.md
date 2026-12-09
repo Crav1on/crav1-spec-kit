@@ -10,8 +10,8 @@ In `plan.md`: **Left as committed** — only when the user left a piece. One lin
 
 The one exception to leaving `spec.md` alone. Once `tasks.md` exists, every kept-open question gets one decision. Follow skill `crav1-add-to-spec`, `references/open-questions.md`. Do not change the question or its other lines. At most one `Blocks:` line; a new one replaces it. On a re-plan that renumbers tasks, replace the `Blocks:` lines this plan wrote.
 
-- It blocks some of the new tasks: write `- Blocks: T2, T4`. Pick the tasks from the plan. Do not ask. The risk entry is the question's first sentence, then `kept open; blocks T2, T4 until resolved.` Do not write "do not implement until resolved" on that entry. When the risk does not repeat that first sentence, add `(question: <first words>)` so the link stays.
-- It blocks no current task: write `- Blocks: none`, or `- Blocks: none (later phase)` when the reason is that short. Do not ask. The risk entry is the question's words, then `kept open; does not block the current tasks.` Do not write "do not implement until resolved" on that entry.
+- It blocks some of the new tasks: write `- Blocks: T2, T4`. Pick the tasks from the plan. Do not ask. The risk entry names the question, it does not restate it (1.226.0): `(question: <first words>)`, then `kept open; blocks T2, T4 until resolved.` Do not write "do not implement until resolved" on that entry.
+- It blocks no current task: write `- Blocks: none`, or `- Blocks: none (later phase)` when the reason is that short. Do not ask. The risk entry is `(question: <first words>)`, then `kept open; does not block the current tasks.` Do not write "do not implement until resolved" on that entry.
 - You cannot tell whether it is current work or later: ask once, in one short batch, for every such question together. Not one question at a time. Each option is `current` or `later`, with no recommendation. `later` writes `Blocks: none` and the risk wording above. `current` writes `Blocks: T#` when it blocks some tasks, with `kept open; blocks T2, T4 until resolved.`, or `- Blocks: whole slice` when it blocks the whole current slice, with `kept open; blocks the whole slice until resolved.` A `Blocks:` line wins over Risk wording. Only a question with no `Blocks:` line keeps "do not implement until resolved".
 
 A kept-open question with no `Blocks:` line holds the `T#` ids named in its text for `$crav1-tasks-ready-to-build`, and holds the whole slice only when no task is named and resolve-open-questions has never been recorded (1.137.0). `Blocks: none` blocks no task. Any `Blocks:` line wins over Risk wording. List each `Blocks:` line in the recap.
@@ -58,6 +58,7 @@ Rules:
 - A task that finishes or tests a built piece found only on one work branch ends its line with `(branch: <name>)`, after `(verify:)`, `(spec:)` and `(after:)`. When the spec spans repos, name the repo too: `(branch: orders-api feat/orders-retry)`. New work with no home gets no branch part, and there is no new question. With one branch or none, write no branch part. A task without one uses `feat/<slug>` as today
 - Build map (1.128.0), optional. Leave these off unless the plan is overriding the default of one branch per Approach step. End a task line with `(step: 1)` when that step's text does not already name the task. End it with `(map: feat/cancel-refund)` when that task is built on a different branch from its step. Tasks that share a `(map:)` branch share the branch. Do not invent either mark for the default.
 - No task is “and also the rest of the app”
+- Only when an `Answered:` line in `spec.md` names a note (`docs/notes/…`): read `references/linked-notes.md`. Its build details go in the matching task, not the spec (1.226.0).
 
 ## Host setup tasks (1.115.0)
 
@@ -65,13 +66,13 @@ A requirement that is a host setting with no file in the repo (a branch policy o
 
 ## Manual tasks get guided steps (1.221.0)
 
-When this plan writes a `(manual …)` or `(… secret)` task, or a `(host setup)` task with a hands-on step, the kit writes its step block under the task line in the same yes, so the walk can guide it later. Fill each step from the spec, plan and task text: setup (where to connect), pre-check, action, wait (what to wait for, only when there is one), verify and resume (the exact `$crav1-build-walk <slug> <branch>`), each with a short why, the exact command or query, a read-only `Check:` where one exists, the exact `Expected:` result of every step (for a query, which rows and values pass; for an action, what success looks like, or `no output expected, success is no error`), an `Otherwise:` that says what a different result means and what to do instead, and a common mistake and docs link where you know one. Run skill `crav1-build-walk` `scripts/manual_step.py draft --root <spec-folder> --task T# --steps <steps.json>` until `missing` is empty, then with `--yes`. A place the spec and plan do not name is said plainly as where to find it. Never a secret value.
+When this plan writes a `(manual …)` or `(… secret)` task, or a `(host setup)` task with a hands-on step, the kit writes its step block under the task line in the same yes: read `references/manual-steps.md` (moved there in 1.226.0).
 
 ## plan.md (moved from SKILL.md in 1.159.0)
 
 Use the template in this skill’s `assets/plan.md`. Fill:
 
-- **Constraints** — from spec constraints + accepted ADRs only
+- **Constraints** — from spec constraints + accepted ADRs only. Reference, do not restate (1.226.0): name the spec line by its label, or by its first few words in quotes, and say only what the plan does about it, for example `See 'retry limit'; T4 holds.` The fact stays in one place, the spec. `plan_check.py lint --vendor codex` flags a Constraints or Risks line that copies most of a spec constraint's words
 - **Approach** — ordered steps for v0; reference diagrams
 - **Files likely touched** — real paths if a repo exists; otherwise proposed paths consistent with the spec, marked `(proposed)`
 - **Linter** — whether this repo has a linter or checker for the code those files will hold. See **Linter, before Build** in `references/checks.md`. Specify does not name the linter

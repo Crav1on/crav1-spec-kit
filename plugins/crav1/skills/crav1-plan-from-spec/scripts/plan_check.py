@@ -952,6 +952,74 @@ def _risk_names(risks: str, tid: str) -> bool:
     return re.search(rf"\b{tid}\b", risks) is not None
 
 
+# 1.226.0: plan Risks and Constraints reference a spec line, they do not restate it.
+# A plan line is flagged when at least RESTATE_SHARE of its own words are in one
+# spec constraint. Quiet on short lines (fewer than RESTATE_MIN_WORDS words once a
+# short quote is taken out) and on a quote of at most RESTATE_QUOTE_WORDS words.
+RESTATE_SHARE = 0.6
+RESTATE_MIN_WORDS = 6
+RESTATE_QUOTE_WORDS = 6
+_RESTATE_STOP = frozenset(
+    "the and for with that this from into are was were has have had not but any all each its can may must "
+    "will shall should when then than only also more most per via one two our their them they who what which "
+    "where there here been being does did".split())
+_QUOTED = re.compile(r"'[^'\n]+'|\"[^\"\n]+\"|`[^`\n]+`|“[^”\n]+”|‘[^’\n]+’")
+
+
+def _content_words(text: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z0-9][a-z0-9-]*", text.lower()) if len(w) >= 3 and w not in _RESTATE_STOP}
+
+
+def _bullets(body: str) -> list[str]:
+    return [re.sub(r"^\s*[-*]\s+", "", ln).strip() for ln in body.splitlines() if re.match(r"^[-*]\s+\S", ln)]
+
+
+def _short_quotes_out(line: str) -> str:
+    def drop(m: re.Match) -> str:
+        return " " if len(m.group(0)[1:-1].split()) <= RESTATE_QUOTE_WORDS else m.group(0)
+    return _QUOTED.sub(drop, line)
+
+
+def linked_note_lines(root: Path) -> list[str]:
+    """1.226.0: a linked note's build details belong in its task (linked_notes.py check)."""
+    path = Path(__file__).resolve().parent / "linked_notes.py"
+    if not path.is_file():
+        return []
+    mod = _load_path(path, "linked_notes_lint")
+    lines = [line for line in mod.check(root) if not line.startswith("Linked notes:")]
+    return [f"{line} See skill `crav1-plan-from-spec` `references/linked-notes.md`." for line in lines]
+
+
+def _load_path(path: Path, alias: str):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(alias, path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def restated_lines(spec: str, plan: str) -> list[str]:
+    """Plan Risks and Constraints lines that copy a spec constraint (word overlap)."""
+    constraints = [(c, _content_words(c)) for c in _bullets(section(spec, "Constraints"))]
+    constraints = [(c, words) for c, words in constraints if len(words) >= RESTATE_MIN_WORDS]
+    if not constraints:
+        return []
+    out = []
+    for heading in ("Constraints", "Risks"):
+        for line in _bullets(section(plan, heading)):
+            words = _content_words(_short_quotes_out(line))
+            if len(words) < RESTATE_MIN_WORDS:
+                continue
+            for text, spec_words in constraints:
+                if len(words & spec_words) / len(words) >= RESTATE_SHARE:
+                    first = " ".join(text.split()[:4])
+                    out.append(f"Restates the spec: plan.md {heading} line \"{' '.join(line.split()[:6])} …\" copies "
+                               f"the spec constraint \"{first} …\". Name it as see '{first}' and say only what the "
+                               "plan does about it, such as which task holds it.")
+                    break
+    return out
+
+
 def lint_lines(root: Path) -> list[str]:
     """Prod verify rule (1.196.0, per item and target since 1.197.0). One line per problem, then a count."""
     tasks = _read(root / "tasks.md")
@@ -986,6 +1054,11 @@ def lint_lines(root: Path) -> list[str]:
                 if missing:
                     out.append(f"Prod write: {tid} is a manual prod task that writes to prod without "
                                + " and ".join(missing) + ". It needs an owner, the user's yes and a Risks line.")
+    spec_path = root / "spec.md"
+    if spec_path.is_file() and plan:
+        out.extend(restated_lines(spec_path.read_text(encoding="utf-8"), plan))
+    if spec_path.is_file():
+        out.extend(linked_note_lines(root))
     out.append(f"Lint: {len(out)} problem{'s' if len(out) != 1 else ''}.")
     return out
 

@@ -50,9 +50,14 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 
-KINDS = ("setup", "pre-check", "action", "wait", "verify", "resume")
-KIND_TITLE = {"setup": "Setup", "pre-check": "Pre-check", "action": "Action",
+# 1.226.0: a gate check (is the yes recorded, is the base merged) comes before any setup or action.
+KINDS = ("gate", "setup", "pre-check", "action", "wait", "verify", "resume")
+KIND_TITLE = {"gate": "Gate check", "setup": "Setup", "pre-check": "Pre-check", "action": "Action",
               "wait": "Wait", "verify": "Verify", "resume": "Resume"}
+# 1.226.0: one owner per command, named on its Run: or Check: line as `(by <owner>)`.
+OWNERS = ("you", "the kit", "the host tool")
+OWNER_TAIL = re.compile(r"\s*\(by (you|the kit|the host tool)\)\s*$", re.I)
+OWNER_SAYS = {"you": "You run this", "the kit": "The kit runs this", "the host tool": "The host tool runs this"}
 REQUIRED_KINDS = ("action", "verify", "resume")
 FIELDS = ("Why", "Where", "Open", "Dir", "Run", "Check", "Expected", "Otherwise", "Mistake", "Docs")
 TASK_LINE = re.compile(r"^(\s*)- \[( |x|X)\][ \t]+T(\d+)\b(.*)$")
@@ -148,7 +153,15 @@ def find_task(tasks_text: str, task: str) -> tuple[int, int, str] | None:
     return None
 
 
-def parse_steps(tasks_text: str, task: str) -> list[dict]:
+def _owner(value: str) -> tuple[str, str]:
+    """(command text, owner or "") from a Run: or Check: value."""
+    match = OWNER_TAIL.search(value)
+    if not match:
+        return value, ""
+    return value[: match.start()], match.group(1).lower()
+
+
+def parse_steps(tasks_text: str, task: str, keep_order: bool = False) -> list[dict]:
     found = find_task(tasks_text, task)
     if not found:
         return []
@@ -157,23 +170,91 @@ def parse_steps(tasks_text: str, task: str) -> list[dict]:
     for line in tasks_text.splitlines()[start + 1:end]:
         step = STEP_LINE.match(line)
         if step and step.group(1).lower() in KINDS:
-            steps.append({"kind": step.group(1).lower(), "what": step.group(2).strip(), "run": []})
+            steps.append({"kind": step.group(1).lower(), "what": step.group(2).strip(), "run": [], "run_owner": []})
             continue
         field = FIELD_LINE.match(line)
         if field and steps:
             name = field.group(1).capitalize()
             value = field.group(2).strip()
             if name == "Run":
-                steps[-1]["run"].append(_code(value))
-            elif name in ("Check", "Dir"):
-                steps[-1][name.lower()] = _code(value)
+                command, owner = _owner(value)
+                steps[-1]["run"].append(_code(command))
+                steps[-1]["run_owner"].append(owner)
+            elif name == "Check":
+                command, owner = _owner(value)
+                steps[-1]["check"] = _code(command)
+                if owner:
+                    steps[-1]["check_owner"] = owner
+            elif name == "Dir":
+                steps[-1]["dir"] = _code(value)
             elif name in ("Expect", "Expected"):
                 steps[-1]["expect"] = value
             else:
                 steps[-1][name.lower()] = value
-    order = {kind: i for i, kind in enumerate(KINDS)}
-    steps.sort(key=lambda s: order[s["kind"]])
+    if not keep_order:
+        order = {kind: i for i, kind in enumerate(KINDS)}
+        steps.sort(key=lambda s: order[s["kind"]])
     return steps
+
+
+def order_problems(steps: list[dict]) -> list[str]:
+    """1.226.0: steps in the order given. A gate check placed after a setup or an action is refused."""
+    seen_work = ""
+    out = []
+    for step in steps:
+        if step["kind"] == "gate" and seen_work:
+            out.append(f"gate after {seen_work}: a gate check comes before any setup or action step")
+        elif step["kind"] in ("setup", "pre-check", "action", "wait") and not seen_work:
+            seen_work = step["kind"]
+    return out
+
+
+def owner_problems(steps: list[dict]) -> list[str]:
+    """1.226.0: one owner per command, you, the kit or the host tool."""
+    out = []
+    for step in steps:
+        owners = list(step.get("run_owner") or [])
+        for i, command in enumerate(step.get("run") or []):
+            if (owners[i] if i < len(owners) else "") not in OWNERS:
+                out.append(f"{step['kind']}: owner of `{cut(command, 60)}` ({', '.join(OWNERS[:-1])} or {OWNERS[-1]})")
+        if step.get("check") and step.get("check_owner") not in OWNERS:
+            out.append(f"{step['kind']}: owner of the check `{cut(step['check'], 60)}` "
+                       f"({', '.join(OWNERS[:-1])} or {OWNERS[-1]})")
+    return out
+
+
+def _no_output(step: dict) -> bool:
+    return "no output" in (step.get("expect") or "").lower()
+
+
+def add_verify_after_silent_actions(steps: list[dict]) -> list[dict]:
+    """1.226.0: an action whose success is "no output" gets a read-only verify step after it.
+
+    Each such action needs its own verify step with a check later in the list; a
+    missing one is added with what and why filled, and draft then asks for its
+    check, owner, expected result and otherwise."""
+    out = list(steps)
+    silent = [s for s in out if s["kind"] == "action" and _no_output(s)]
+    checked = [s for s in out if s["kind"] == "verify" and s.get("check")]
+    for action in silent[len(checked):]:
+        what = cut(action.get("what", "the action"), 80).rstrip(".")
+        out.append({"kind": "verify", "what": f"Read back what this changed: {what}.",
+                    "why": "the action prints nothing when it works, so a read-only check shows it took effect",
+                    "run": [], "run_owner": [], "added": True})
+    order = {kind: i for i, kind in enumerate(KINDS)}
+    out.sort(key=lambda s: order[s["kind"]])
+    return out
+
+
+def read_back(command: str, shell: str) -> str:
+    """1.226.0: a command whose output is read back strips carriage returns and prints one item per line."""
+    if shell == "powershell":
+        if "TrimEnd" in command:
+            return command
+        return f"{command} | ForEach-Object {{ \"$_\".TrimEnd([char]13) }}"
+    if "tr -d '\\r'" in command:
+        return command
+    return f"{command} | tr -d '\\r'"
 
 
 def missing_fields(steps: list[dict]) -> list[str]:
@@ -191,6 +272,8 @@ def missing_fields(steps: list[dict]) -> list[str]:
             out.append(f"{kind}: why")
         if kind in ("setup", "action") and not step.get("where"):
             out.append(f"{kind}: where")
+        if kind == "gate" and not step.get("check"):
+            out.append("gate: check (a read-only check that must pass before anything starts)")
         if kind in ("setup", "pre-check", "action", "verify", "resume") and not step.get("run") and not step.get("check"):
             out.append(f"{kind}: run or check")
         if kind == "resume" and not step.get("run"):
@@ -216,10 +299,13 @@ def render_block(steps: list[dict], indent: str = "  ") -> list[str]:
             lines.append(f"{sub}- Open: {step['open']}")
         if step.get("dir"):
             lines.append(f"{sub}- Dir: `{step['dir']}`")
-        for command in step.get("run") or []:
-            lines.append(f"{sub}- Run: `{command}`")
+        owners = list(step.get("run_owner") or [])
+        for i, command in enumerate(step.get("run") or []):
+            owner = owners[i] if i < len(owners) else ""
+            lines.append(f"{sub}- Run: `{command}`" + (f" (by {owner})" if owner else ""))
         if step.get("check"):
-            lines.append(f"{sub}- Check: `{step['check']}`")
+            owner = step.get("check_owner") or ""
+            lines.append(f"{sub}- Check: `{step['check']}`" + (f" (by {owner})" if owner else ""))
         for name, label in (("expect", "Expected"), ("otherwise", "Otherwise"), ("mistake", "Mistake"),
                             ("docs", "Docs")):
             if step.get(name):
@@ -247,10 +333,11 @@ def skeleton(root: Path, task: str, line: str, slug: str | None, branch: str | N
     return [
         {"kind": "setup", "what": "Open the place where this step is done.", "why": "", "where": where, "run": []},
         {"kind": "pre-check", "what": "Check the starting state before you change anything.", "why": "", "run": []},
-        {"kind": "action", "what": task_title(line), "why": "", "where": where, "run": commands[:1]},
+        {"kind": "action", "what": task_title(line), "why": "", "where": where, "run": commands[:1],
+         "run_owner": ["you"] * len(commands[:1])},
         {"kind": "verify", "what": "Check that the change is in place.", "why": "", "run": []},
         {"kind": "resume", "what": "Tell the walk the task is done.",
-         "why": "the walk asks Done? and runs the checks, then goes on", "run": [resume],
+         "why": "the walk asks Done? and runs the checks, then goes on", "run": [resume], "run_owner": ["you"],
          "expect": "the walk asks Done? for this task"},
     ]
 
@@ -272,16 +359,40 @@ def cmd_draft(args) -> dict:
             if kind not in KINDS:
                 return {"ok": False, "code": "kind", "line": f"A step kind is one of {', '.join(KINDS)}, not {kind or 'empty'}."}
             run = item.get("run") or []
-            fields = {k: str(v) for k, v in item.items() if k not in ("run", "kind") and v}
+            fields = {k: str(v) for k, v in item.items() if k not in ("run", "kind", "owner") and v}
             if "expected" in fields:
                 fields["expect"] = fields.pop("expected")
-            steps.append({**fields, "kind": kind, "run": [run] if isinstance(run, str) else list(run)})
+            # 1.226.0: a run item is a command, or {"command", "owner"}; "owner" names the owner of the rest.
+            commands, owners = [], []
+            for entry in [run] if isinstance(run, (str, dict)) else list(run):
+                if isinstance(entry, dict):
+                    commands.append(str(entry.get("command", "")))
+                    owners.append(str(entry.get("owner") or item.get("owner") or "").lower())
+                else:
+                    command, owner = _owner(str(entry))
+                    commands.append(_code(command))
+                    owners.append(owner or str(item.get("owner") or "").lower())
+            if fields.get("check_owner"):
+                fields["check_owner"] = fields["check_owner"].lower()
+            steps.append({**fields, "kind": kind, "run": commands, "run_owner": owners})
+        steps = [s for s in steps if s.get("what") or s.get("run") or s.get("check")]
+        wrong_order = order_problems(steps)
+        if wrong_order:
+            return {"ok": True, "wrote": False, "task": task, "steps": steps, "missing": wrong_order, "code": "order",
+                    "line": f"{task}'s steps are refused: {'; '.join(wrong_order)}. Put the gate check first, "
+                            "then run draft again."}
         order = {kind: i for i, kind in enumerate(KINDS)}
         steps.sort(key=lambda s: order[s["kind"]])
-        steps = [s for s in steps if s.get("what") or s.get("run") or s.get("check")]
     else:
         steps = parse_steps(text, task) or skeleton(root, task, line, args.slug, args.branch)
+    steps = add_verify_after_silent_actions(steps)
     missing = missing_fields(steps)
+    no_owner = owner_problems(steps)
+    if no_owner and not missing:
+        return {"ok": True, "wrote": False, "task": task, "steps": steps, "missing": no_owner, "code": "owner",
+                "line": f"{task}'s steps are refused: every command names who runs it, you, the kit or the host "
+                        f"tool ({', '.join(no_owner)}). Add the owner, then run draft again."}
+    missing += no_owner
     indent = (len(line) - len(line.lstrip())) * " " + "  "
     block = render_block(steps, indent)
     if missing:
@@ -436,13 +547,18 @@ def section(step: dict, number: int, total: int, fence: str) -> str:
         lines.append(f"Where: {step['where']}")
     if kind == "wait" and not step.get("run"):
         lines.append("Wait for: " + (step.get("what") or step.get("expect") or "the change to settle").rstrip(".") + ".")
-    for command in step.get("run") or []:
-        lines += ["", f"```{fence}", command, "```"]
+    owners = list(step.get("run_owner") or [])
+    for i, command in enumerate(step.get("run") or []):
+        owner = owners[i] if i < len(owners) and owners[i] else ""
+        lead = [f"{OWNER_SAYS[owner]}:"] if owner in OWNER_SAYS else []
+        lines += [""] + lead + [f"```{fence}", command, "```"]
     expect = (step.get("expect") or "").rstrip(".")
     otherwise = (step.get("otherwise") or "").rstrip(".")
     if step.get("check"):
-        lines += ["", "Check after this step (read-only, the kit runs it and moves on only when it passes):",
-                  f"```{fence}", step["check"], "```"]
+        who = step.get("check_owner") or "the kit"
+        check = read_back(step["check"], fence) if fence in ("bash", "powershell") else step["check"]
+        lines += ["", f"Check after this step (read-only, {who} runs it and the walk moves on only when it passes):",
+                  f"```{fence}", check, "```"]
         if expect:
             lines.append(f"Expected: {expect}.")
         if otherwise:
@@ -464,7 +580,8 @@ def cmd_checklist(args) -> dict:
     if not found:
         return {"ok": False, "code": "task", "line": f"{task} is not in tasks.md."}
     steps = parse_steps(text, task)
-    missing = missing_fields(steps) if steps else ["the step block"]
+    missing = missing_fields(steps) + order_problems(parse_steps(text, task, keep_order=True)) if steps \
+        else ["the step block"]
     title = cut(task_title(found[2]))
     if missing:
         return {"ok": True, "ready": False, "task": task, "missing": missing,
@@ -559,7 +676,7 @@ def script_text(task: str, title: str, steps: list[dict], shell: str) -> str:
                 out.append(f"Read-Host \"Wait for: {say(step.get('expect') or step.get('what') or 'the change')}. Press Enter when it is there\"")
             if step.get("check"):
                 out.append(f"if (Confirm-Step \"Check (read-only): {say(step['check'])}\") {{")
-                out.append(f"    {step['check']}")
+                out.append(f"    {read_back(step['check'], 'powershell')}")
                 out.append("}")
                 expect = f" Expected: {say(step['expect'])}." if step.get("expect") else ""
                 out.append(f"Read-Host \"Did the check pass?{expect} Press Enter to go on, or Ctrl+C to stop\"")
@@ -590,7 +707,7 @@ def script_text(task: str, title: str, steps: list[dict], shell: str) -> str:
             out.append(f"read -r -p \"Wait for: {say(step.get('expect') or step.get('what') or 'the change')}. Press Enter when it is there \" _")
         if step.get("check"):
             out.append(f"if confirm_step \"Check (read-only): {say(step['check'])}\"; then")
-            out.append(f"  {step['check']}")
+            out.append(f"  {read_back(step['check'], 'bash')}")
             out.append("fi")
             expect = f" Expected: {say(step['expect'])}." if step.get("expect") else ""
             out.append(f"read -r -p \"Did the check pass?{expect} Press Enter to go on, or Ctrl+C to stop \" _")

@@ -8,7 +8,9 @@
 
 List the tasks ready to build, for one spec or all, and why the others are blocked. Rewrites each slice build map.
 
-1.223.0: the ending prints the same Waiting line once, even when two checks add it. The ready check, the tighten-and-plan ready check and the build walk share that rule through `walk_ending.py`.
+1.226.0: a printed fix card opens with `Questions tool not available: reply yes, or type changes.`
+
+1.223.0: the ending prints the same Waiting line once, even whentwo checks add it. The ready check, the tighten-and-plan ready check and the build walk share that rule through `walk_ending.py`.
 
 1.223.0: Held lists only branches with nothing ready to run. A branch with a Run next block shows its waiting tasks there, each with its reason, including an open question and who has it, and is not listed again under Held.
 

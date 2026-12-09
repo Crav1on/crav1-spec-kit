@@ -17,11 +17,19 @@ A status line, where the user is, what is waiting and on whom, uncommitted files
 
 ## While it is open
 
-The session stays open until the user parks or ends it. A decision, an ending or a commit does not close it. Free-form requests (edit the proposal, explain, compare, draft) stay inside the session: one question per card, nothing settled without a `choose-*` word, files only in the topic folder. Say the status line on every turn.
+The session stays open until the user parks or ends it. A decision, an ending or a commit does not close it. Free-form requests (edit the proposal, explain, compare, draft) stay inside the session: one question per card, nothing settled without a `choose-*` word, files only in the topic folder. Say the status on every turn, as its own short section (1.226.0): the open line, the step on its own line when there is one, and Park on its own line.
 
-`Design session open: <topic>. Park: `/crav1-design-architecture <topic> park``
+```text
+Design session open: <topic>
+Step: <decision>.
+Park: `/crav1-design-architecture <topic> park`
+```
+
+The `ending` of an open design (1.226.0) is sections with a blank line between them: the checkpoint, the status section, then `Run next:` with the screen's own next commands (the same list the screen shows, Park included), one label line above one command each. The reason line is left out when it only repeats the checkpoint.
 
 `next` is the guided card. A yes that adds or changes a decision starts that decision; do not add a stop-or-go card after it. When other decisions can still be made, recommend going on. Recommend stop only when nothing else can be decided, or the user asked to stop.
+
+Stages and renames (1.226.0): `settle` marks the stages `needs another look` only when the end-state text or the chosen option really changed; a goal change, a revisit or a changed source only reopens the decision. A `stage` move keeps the state of a name already saved; a new name starts `open`. A rename in `change-goal` puts the new title in `questions.md`, the diagram heading and the session in the same write, and every move also matches the former titles.
 
 A decision that already waits on a named person is `to-question`, not a `choose-*`. A reopened decision needs `--revisit-yes` before settle, even when the choice stays the same. A short unique prefix such as `Your idea` matches the option; a miss lists the accepted names and writes nothing.
 

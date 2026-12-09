@@ -3390,7 +3390,9 @@ def fix_loop(directory, pick=1, yes=False, code_repo=None):
         if mine and "(Recommended)" not in mine[0]["label"]:
             mine[0]["label"] += " (Recommended)"
         card["options"] = mine + rest
-        lines = [f"Change: {change}", f"Card: {card.get('question', '')}"]
+        # 1.226.0: a printed text card opens with the fallback line.
+        lines = [f"Change: {change}", "Questions tool not available: reply yes, or type changes.",
+                 f"Card: {card.get('question', '')}"]
         for index, option in enumerate(card["options"], start=1):
             lines.append(f"{index}. {option['label']} (`{option['word']}`): {option['text']}")
         return {

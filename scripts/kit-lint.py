@@ -1132,8 +1132,39 @@ def outcome_card_problems(kit):
     return out
 
 
-GUIDED_STEP = re.compile(r"^(\s*)- Step (setup|pre-check|action|wait|verify|resume):\s*\S")
+GUIDED_STEP = re.compile(r"^(\s*)- Step (gate|setup|pre-check|action|wait|verify|resume):\s*\S")
 GUIDED_EXPECTED = re.compile(r"^\s+- (?:Expected|Expect):\s*\S", re.I)
+GUIDED_COMMAND = re.compile(r"^\s+- (Run|Check):\s*\S")
+GUIDED_OWNER = re.compile(r"\(by (?:you|the kit|the host tool)\)\s*$", re.I)
+
+
+def guided_rule_hits(text):
+    """1.226.0: (line, problem) for a gate step after a setup or action in one block,
+    and a Run: or Check: line in a step block that does not name its owner."""
+    lines = text.splitlines()
+    out = []
+    work_at = None
+    block_indent = None
+    for i, line in enumerate(lines):
+        match = GUIDED_STEP.match(line)
+        if match:
+            indent = len(match.group(1))
+            if block_indent is None or indent != block_indent:
+                work_at, block_indent = None, indent
+            kind = match.group(2)
+            if kind == "gate" and work_at:
+                out.append((i + 1, f"gate step after the {work_at} step; a gate check comes first"))
+            elif kind in ("setup", "pre-check", "action", "wait") and not work_at:
+                work_at = kind
+            continue
+        if block_indent is not None and line.strip() and len(line) - len(line.lstrip()) <= block_indent \
+                and not GUIDED_STEP.match(line):
+            work_at, block_indent = None, None
+            continue
+        if block_indent is not None and GUIDED_COMMAND.match(line) and not GUIDED_OWNER.search(line):
+            out.append((i + 1, f"{GUIDED_COMMAND.match(line).group(1)}: line names no owner "
+                               "(by you, by the kit or by the host tool)"))
+    return out
 
 
 def guided_step_hits(text):
@@ -1172,6 +1203,8 @@ def guided_step_problems(kit):
         for lineno, kind in guided_step_hits(text):
             out.append(f"{os.path.relpath(path, kit)}:{lineno}: guided step `{kind}` has no Expected: result; "
                        "say exactly what passes (1.222.0)")
+        for lineno, problem in guided_rule_hits(text):
+            out.append(f"{os.path.relpath(path, kit)}:{lineno}: {problem} (1.226.0)")
     manual = _kit_module(kit, "crav1-build-walk", "manual_step.py")
     if manual is not None and hasattr(manual, "missing_fields"):
         step = {"kind": "verify", "what": "Check it is there.", "why": "it proves the step", "run": [],
@@ -1179,6 +1212,14 @@ def guided_step_problems(kit):
         if not any(m.startswith("verify: expected") for m in manual.missing_fields([step])):
             out.append("crav1-build-walk/scripts/manual_step.py: a step whose check has no Expected: line "
                        "is not refused (1.222.0)")
+        if hasattr(manual, "order_problems") and hasattr(manual, "owner_problems"):
+            gate_late = [{"kind": "action", "what": "x"}, {"kind": "gate", "what": "y"}]
+            if not manual.order_problems(gate_late):
+                out.append("crav1-build-walk/scripts/manual_step.py: a gate after an action is not refused (1.226.0)")
+            if not manual.owner_problems([dict(step, check_owner="")]):
+                out.append("crav1-build-walk/scripts/manual_step.py: a command with no owner is not refused (1.226.0)")
+        else:
+            out.append("crav1-build-walk/scripts/manual_step.py: no gate-order or owner check (1.226.0)")
     return out
 
 

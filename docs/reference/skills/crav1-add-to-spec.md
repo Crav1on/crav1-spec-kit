@@ -8,6 +8,8 @@
 
 Bring new information into existing specs; asks what you have: a fact, a dump, a code change, or a meeting.
 
+1.226.0: in the dump sort each kept row says where it lands, a `Where` column with Constraint, Note or Plan, and Constraints hold only what must hold: a fix's design, cost and turned-down alternatives go to the full note or the plan's Approach. A printed text card opens with `Questions tool not available: reply yes, or type changes.`
+
 1.222.0: an open question the run adds gets its `Blocks:` line in the same run. `scripts/added_questions.py check --root <spec folder> --input <file>` lists the added questions with no `Blocks:` line and one card each (none, the tasks it names, the whole slice); when the input says the work goes ahead without waiting, the default is `Blocks: none`. `added_questions.py write ... --blocks <none|T#|whole slice> --yes` writes the line.
 
 1.220.0: `scripts/asked_of_you.py detect` finds questions in the source addressed to you; the ending lists them under `Asked of you:` and each gets a two-option card to draft a reply from the specs and notes, with sources, in the source's language, shown only and never sent. When the specs cannot answer, it says what is missing and offers an ask draft. `scripts/ending.py --written` adds the `Written:` line.

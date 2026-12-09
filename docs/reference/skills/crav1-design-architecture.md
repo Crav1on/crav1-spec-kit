@@ -8,7 +8,9 @@
 
 Work out an architecture change with the user, one decision at a time, in a sandbox until go-ahead.
 
-1.211.0: when a slice needs both a UI design and an architecture design, [`/crav1-design-ui`](crav1-design-ui.md) runs first.
+1.226.0: `settle` marks the stages `needs another look` only when the end-state text or the chosen option really changed; a goal change, a revisit or a changed source only reopens the decision, and `stage` keeps the state of a name already saved. A rename in `change-goal` writes the new title in `questions.md`, the diagram heading and the session in the same write, keeps every former title in `Renamed from`, and every move matches them. An open design's `ending` is sections: the status with the step on its own line, then Run next with the screen's own next commands, Park included, and no reason line that repeats the checkpoint.
+
+1.211.0: when a slice needs both a UI design and an architecturedesign, [`/crav1-design-ui`](crav1-design-ui.md) runs first.
 
 [`/crav1-design-architecture`](crav1-design-architecture.md) (1.181.0, preview) decides how the landscape should change: systems and services and how they connect, environments, infrastructure and hosting, data flows, integrations, and deployment. It reads what the kit knows, shows two or three real options per decision with a reasoned recommendation first, folds in the user's own ideas as their own option, and records each settled choice as a draft ADR in a sandbox.
 

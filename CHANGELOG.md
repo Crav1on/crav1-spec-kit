@@ -2,6 +2,21 @@
 
 Notable changes to **CRAV1 Spec Kit** (`crav1`). Version matches `plugins/crav1/.cursor-plugin/plugin.json`.
 
+## 1.226.0 (2026-12-09)
+
+Design-session and plan wording fixes: design stages are marked only on a real change, a renamed decision still answers, the design footer lists the real next steps, the plan points at spec lines instead of copying them, a linked note's build details reach the plan task, and guided manual steps get clear gates and owners.
+
+- **Design stages are marked only on a real change.** `settle` marks the stages "needs another look" only when the end-state text or the chosen option really differs from the saved one. A context-only correction that keeps the option marks nothing, and a goal change, a revisit or a changed source only reopens the decision. A stage move keeps the marks of stages already saved; only a new stage starts open.
+- **A renamed decision still answers.** A rename writes the new title into `questions.md`, the diagram heading and the session in the same write. Every former title is kept as a list, so answering, asking or settling by the old title still finds the decision, and a topic renamed before this release is repaired on the next answer.
+- **The design footer has sections and real next steps.** The open status is its own section, with the step and Park on their own lines. Run next lists the same commands the session screen shows, Park included, instead of "Open the session", and the reason line is left out when it only repeats the checkpoint.
+- **The plan points at spec lines instead of copying them.** Plan Constraints and Risks name the spec line by its label or first words and say only what the plan does about it, for example `See 'retry limit'; T4 holds.` The plan lint flags a plan line that copies most of a spec constraint.
+- **Constraints hold only what must hold.** In the dump sort, each kept fact says where it lands (Constraint, Note or Plan) in a new Where column, and a fix's design, cost and turned-down alternatives go to the full note or the plan's Approach, not under Constraints.
+- **A text card no longer looks like a failed card.** When the questions tool is not available, every card a script prints opens with `Questions tool not available: reply yes, or type changes.` No new question.
+- **A linked note's build details reach the plan task.** When an answered open question links a note, the plan reads only that note's How, Cost and Rollout sections and puts them under the matching task, which names the note. The spec keeps its one-line constraint, and a missing note is one plain line. The plan lint names a linked note that no task carries.
+- **Guided manual steps get gates and owners.** A gate check comes before any setup or action, every command names who runs it (you, the kit or the host tool), a check whose output is read back strips carriage returns, and an action whose success is "no output" is followed by a read-only verify step. The step drafter refuses a gate after an action and a command with no owner, and the kit's own lint flags the same.
+
+Tests: `scripts/tests/test_kit_1226.py`.
+
 ## 1.225.0 (2026-12-08)
 
 Stale-state fixes for the plan review and merge marks: the plan review no longer reopens on its own edits or recommends Redo in a circle, a task-changing fix is checked for branch loops before its card, the ready check names a command that can clear it, and recording a merge writes the merge mark where readers look for it.
