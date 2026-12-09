@@ -160,8 +160,8 @@ def atomic_write(path, data: bytes) -> None:
 
 def guarded_write(repo, rel: str, data: bytes) -> None:
     rel, path = locate(repo, rel)
-    if rel == ".crav1-2/events.jsonl":
-        raise PathGuardError("Refused: events.jsonl is append-only.")
+    if rel in (".crav1-2/events.jsonl", ".crav1-2/events.local.jsonl"):
+        raise PathGuardError(f"Refused: {rel.rsplit('/', 1)[-1]} is append-only.")
     kind = classify(rel)
     # Originals under a note folder are copied unchanged, including screenshots.
     original = kind == "note" and not rel.endswith("/note.md")
@@ -357,10 +357,31 @@ def _write_all(fd: int, data: bytes) -> None:
         view = view[written:]
 
 
+ONE_X_RECORDS = re.compile(
+    r"^(?:docs/specs/[a-z0-9]+(?:-[a-z0-9]+)*/(?:build-progress/[^/]+\.md|walk-progress\.md|claims\.md)"
+    r"|\.crav1/todos\.md|\.crav1/todos\.local\.md)$"
+)
+
+
+def guarded_remove(repo, rel: str) -> None:
+    """Remove one retired 1.x record file (2.0.0-alpha.12 import). No other path is ever removed."""
+    rel = normalize_rel(rel)
+    if not ONE_X_RECORDS.fullmatch(rel):
+        raise PathGuardError(f"Refused: {rel} is not a 1.x record file the import retires.")
+    _no_symlink(repo, rel)
+    _rel, path = _resolve(repo, rel)
+    if path.is_file():
+        _stamp_first(repo)
+        path.unlink()
+        folder = path.parent
+        if folder.name == "build-progress" and not any(folder.iterdir()):
+            folder.rmdir()
+
+
 def guarded_append(repo, rel: str, tail: bytes) -> None:
     rel = normalize_rel(rel)
-    if rel != ".crav1-2/events.jsonl":
-        raise PathGuardError("Refused: only events.jsonl is appended.")
+    if rel not in (".crav1-2/events.jsonl", ".crav1-2/events.local.jsonl"):
+        raise PathGuardError("Refused: only events.jsonl and events.local.jsonl are appended.")
     if not tail or not tail.endswith(b"\n") or b"\x00" in tail:
         raise PathGuardError("Refused: an event line must be UTF-8 and end in a newline.")
     try:

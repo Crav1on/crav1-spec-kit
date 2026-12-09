@@ -36,6 +36,7 @@ from crav1_2.todos import attach as attach_todos
 from crav1_2.todos import TODO_STDIN, todo_command
 from crav1_2 import hand_edits
 from crav1_2.hand_edits import hand_edits_word, undo_event
+from crav1_2.import_1x import import_word
 from crav1_2.view_run import refresh as view_refresh
 from crav1_2.view_run import view_word, views_on
 
@@ -68,6 +69,7 @@ WORDS = (
     "view",
     "hand-edits",
     "undo",
+    "import-1x",
 )
 READY_WORDS = ("compare-1x", "user")
 FLOW_WORDS = ("show", "check", "plan")
@@ -169,6 +171,9 @@ def _main(argv: list[str]) -> int:
         return 0
     if command == "hand-edits":
         _emit(hand_edits_word(repo, args), plain=plain)
+        return 0
+    if command == "import-1x":
+        _emit(import_word(repo, args), plain=plain)
         return 0
     if command == "undo":
         if len(args) != 1:
@@ -666,6 +671,8 @@ def _usage() -> None:
         "Every word first picks up hand edits in generated views: a tick or a new label is recorded by hand "
         "with an undo line; other edits show one card. hand-edits record or hand-edits undo answers it. "
         "undo <event id> appends the reverse event.\n"
+        "import-1x shows what the one-time import of the 1.x record files would write; import-1x yes appends "
+        "the events, removes the files and commits both in one commit.\n"
         "add-to-sot and link-to-spec read one JSON object from stdin. show-sot writes nothing.\n"
         "mail-messages <file> is read-only: one object per message (who, when, own paragraphs) for the extractor.\n"
         "scenarios and todo read an optional JSON object from stdin. spec-template prints the 2.0 spec template.\n"

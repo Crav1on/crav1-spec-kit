@@ -82,19 +82,20 @@ def read_all_events(repo: Path) -> list[dict]:
     return read_events(repo) + read_local_events(repo)
 
 
-def append_events(repo: Path, raw_events: list[dict]) -> dict:
+def append_events(repo: Path, raw_events: list[dict], *, local: bool = False) -> dict:
     """The one write path into the events log. Every engine writer comes through here.
 
     The engine fills ``after`` (the last event this writer saw), ``for`` (git
     ``user.name``), and turns ``at`` into UTC with Z. An event whose id is
     already in the log with the same type and data is a no-op; the same id
     with other content is refused. Nothing already in the file is rewritten.
+    ``local`` appends to the personal log, which is gitignored (2.0.0-alpha.12).
     """
     require_init(repo)
     if not raw_events:
         raise SchemaError("Refused: append needs at least one event.")
     normalized = [validate_event(event) for event in raw_events]
-    existing = read_events(repo)
+    existing = read_all_events(repo)
     known = {event["id"]: event for event in existing}
     person = git_user(repo)
     # Each new line names the last event this writer saw; a batch chains on itself.
@@ -123,7 +124,7 @@ def append_events(repo: Path, raw_events: list[dict]) -> dict:
         return result
     blob = "".join(dump_event(event) + "\n" for event in fresh).encode("utf-8")
     # The write funnel refreshes a stale engine stamp; it never downgrades one.
-    guarded_append(repo, EVENTS, blob)
+    guarded_append(repo, LOCAL if local else EVENTS, blob)
     snapshot.refresh(repo)
     return result
 
@@ -142,7 +143,8 @@ def git_user(repo: Path) -> str | None:
     return name
 
 
-def append_typed(repo: Path, kind: str, data: dict, by: str, event_id: str | None = None) -> dict:
+def append_typed(repo: Path, kind: str, data: dict, by: str, event_id: str | None = None,
+                 *, local: bool = False) -> dict:
     """``append <type> --field value ... --by <writer>``: one event, filled and checked by the engine.
 
     The item a creating type makes (``task`` on task.created, ``claim`` on
@@ -159,7 +161,7 @@ def append_typed(repo: Path, kind: str, data: dict, by: str, event_id: str | Non
     if made and made[0] not in data:
         data[made[0]] = new_id(made[1])
     event = {"v": SCHEMA, "id": event_id or ulid(), "at": now_utc(), "by": by, "type": kind, "data": data}
-    result = append_events(repo, [event])
+    result = append_events(repo, [event], local=local)
     out = {"appended": result["appended"], "id": event["id"], "type": kind}
     if made:
         out["item"] = data[made[0]]

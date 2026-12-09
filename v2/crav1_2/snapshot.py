@@ -47,6 +47,7 @@ def ensure_ignore(repo: Path) -> bool:
     guarded_write(repo, IGNORE, IGNORE_TEXT)
     return True
 EVENTS = ".crav1-2/events.jsonl"
+LOCAL = ".crav1-2/events.local.jsonl"
 
 
 def _log_bytes(repo: Path) -> bytes:
@@ -73,10 +74,31 @@ def _sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def _local_bytes(repo: Path) -> bytes:
+    path = repo / LOCAL
+    if not path.is_file():
+        return b""
+    locate(repo, LOCAL)
+    return path.read_bytes()
+
+
 def _compute(repo: Path) -> tuple[dict, dict]:
-    """The state, and the cache payload that matches it."""
+    """The state, and the cache payload that matches it.
+
+    The personal log (2.0.0-alpha.12) folds with the main log. When it has
+    lines, the whole of both is folded; the cache records its hash so a
+    changed personal log never reuses a stale state.
+    """
     data = _log_bytes(repo)
+    local = _local_bytes(repo)
+    if local.strip():
+        events = load_jsonl(data.decode("utf-8")) if data else []
+        events += load_jsonl(local.decode("utf-8"))
+        state, moved, order = fold_marked(events)
+        return state, _payload(data, order, moved, state, local)
     cache = _read_cache(repo)
+    if cache is not None and cache.get("local_sha") not in (None, _sha(b"")):
+        cache = None
     if cache is not None and isinstance(cache["bytes"], int) and 0 <= cache["bytes"] <= len(data):
         head = data[: cache["bytes"]]
         if _sha(head) == cache["sha256"]:
@@ -104,8 +126,9 @@ def _chains_on(events: list[dict], cache: dict) -> bool:
     return True
 
 
-def _payload(data: bytes, order: list[str], moved: dict, state: dict) -> dict:
+def _payload(data: bytes, order: list[str], moved: dict, state: dict, local: bytes = b"") -> dict:
     return {
+        "local_sha": _sha(local),
         "engine": ENGINE,
         "upto": order[-1] if order else None,
         "bytes": len(data),
