@@ -1285,7 +1285,10 @@ def verify_catch_up_steps(slug=None, uncommitted=None, ahead=0, plan_notes=None)
 # before plan housekeeping such as a reopened tighten-plan; commit and push last.
 STEP_RANKS = {"blocks": 0, "frees": 1, "work": 2, "plan": 3, "commit": 4, "push": 5}
 _FREES = re.compile(r"\b(tick|ticks|ticked|frees|unblocks)\b", re.I)
-_PLAN_COMMANDS = ("/crav1-tighten-plan", "/crav1-review-plan", "/crav1-review-and-tighten-plan")
+# 1.225.0: a reopened plan review is finished by the full walk, so that
+# command ranks as plan work too.
+_PLAN_COMMANDS = ("/crav1-tighten-plan", "/crav1-review-plan", "/crav1-review-and-tighten-plan",
+                  "/crav1-tighten-and-plan-ready-to-build")
 
 
 def step_kind(step) -> str:

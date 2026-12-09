@@ -164,7 +164,8 @@ class MovedLabels(unittest.TestCase):
         entry = wp.not_ready_run("not-ready", "orders-api", [{"bucket": "reopened", "step": "review-and-tighten-plan"}],
                                  ["T1"], None, {}, None, None, {}, None, False)
         # 1.175.0: a reason sentence, then an action label above the command.
-        self.assertEqual(entry, ["A file this step covers changed after it was recorded, so T1 waits.\nFinish the reopened /crav1-tighten-plan step:\n`/crav1-tighten-plan orders-api`"])
+        # 1.225.0: the reopened plan review names the full walk.
+        self.assertEqual(entry, ["A file this step covers changed after it was recorded, so T1 waits.\nFinish the reopened plan review in the walk:\n`/crav1-tighten-and-plan-ready-to-build orders-api`"])
 
     def test_reopened_step_label_several_tasks(self):
         entry = wp.not_ready_run("not-ready", "orders-api", [{"bucket": "reopened", "step": "tighten-spec"}],

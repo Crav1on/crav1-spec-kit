@@ -2,6 +2,19 @@
 
 Notable changes to **CRAV1 Spec Kit** (`crav1`). Version matches `plugins/crav1/.cursor-plugin/plugin.json`.
 
+## 1.225.0 (2026-12-08)
+
+Stale-state fixes for the plan review and merge marks: the plan review no longer reopens on its own edits or recommends Redo in a circle, a task-changing fix is checked for branch loops before its card, the ready check names a command that can clear it, and recording a merge writes the merge mark where readers look for it.
+
+- **The plan review keeps its own edits.** When `/crav1-tighten-plan` patched `plan.md` or `tasks.md`, every way out of the run, a stop part-way included, refreshes both the plan and the tasks fingerprint of the walk's plan review step. The run's own approved fixes no longer reopen it. No new question.
+- **Merge marks in the Branches paragraph are not a change.** A `(PR 87, merged)` or `merged` mark in the `Branches` paragraph of `tasks.md` is ignored by the fingerprint, as on task lines and Match `Branch:` lines. A fingerprint taken with such a mark already there still matches.
+- **No circular Redo.** A reopened step's card recommends Redo only when something besides the reopen keeps the slice from being ready, or when the walk saw something stale. Otherwise it recommends keeping the step.
+- **Branch loops are checked before the card.** For a plan fix that adds, removes or reorders tasks, each choice is tried on a copy of `tasks.md` first. A choice that would make branches wait for each other is left out, the next best is recommended, and one `Branch loop:` line says why. A card still has at least two options. Other fixes are not checked, and the check at save is unchanged.
+- **The ready check names the full walk.** When the plan review reopens, Run next names `/crav1-tighten-and-plan-ready-to-build <slug>`, the walk that records that step and clears the ready check, never standalone `/crav1-tighten-plan`.
+- **Recording a merge writes the merge marks.** The step that records a merge in the walk also writes `(PR 87, merged)` on the spec's Match `Branch:` line for that branch and on that branch's task lines, from the record alone, so a merge made in another repo needs no git evidence. A task line with `(PR 87)` becomes `(PR 87, merged)`. Nothing is written in the `Branches` paragraph, no line is added, a second run writes nothing, and nothing reopens. The ending names the marked files, left uncommitted for the walk's commit step, or says there was no line to mark.
+
+Tests: `scripts/tests/test_kit_1225.py`.
+
 ## 1.224.0 (2026-12-04)
 
 Build walk fixes from a real run: recording a task keeps the walk's steps and commits only what it wrote, a run stopped before the merge stays stopped, and the ending's Written and Uncommitted lines say what git says, once and per repo. The merge step now waits for a required build that is still running.

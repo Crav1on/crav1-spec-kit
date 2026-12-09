@@ -8,6 +8,8 @@
 
 Walk one work branch from build through merge, with one Next while it runs.
 
+1.225.0: `progress record-merge` and `merge-pr-record` write `(PR <n>, merged)` on the spec's Match `Branch:` line and on that branch's task lines in the same step, never in the `Branches` paragraph, and say which files they marked.
+
 1.224.0: at the merge step the walk waits for a required build that is queued or running instead of stopping with "run again". `scripts/policy_wait.py wait --pr <n> --repo <code checkout> --root <spec folder> --branch <branch>` reads the Azure DevOps Build policy runs or the GitHub required checks every 30 to 60 seconds, for up to 20 minutes (`--limit`), in calls of at most 9 minutes (`--call-seconds`; `waiting` gives the same command with `--until`), and prints one line that names the pipeline first, numbers in parentheses. Passed goes on to the merge card; failed stops with the run link; still running at the limit, or a host it cannot read, ends with the same command again. The model never polls the host itself.
 
 1.222.0: a claim past the max age whose branch walk is at `wait-merge` or stopped before merge (`claims.py merge_waiting_branches`, from the walk record and the branch run line in walk-progress.md) gets no release-claim warning; `claims.py list` and the ready check say `T3 and T4 wait for PR 101.` A question about what the user saw, such as what a guided step's check showed, has no Recommended option.

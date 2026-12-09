@@ -356,7 +356,26 @@ def _strip_claim_lines(text: str) -> str:
     )
 
 
-def normalize_text(kind: str, text: str) -> str:
+_BRANCHES_START = re.compile(r"^Branches\b", re.I)
+_BRANCHES_STOP = re.compile(r"^\s*(?:-\s*\[[ xX]\]\s*T\d+|#{1,6}\s)")
+_PARA_MERGED = re.compile(r"(?i)\s*\(merged\)")
+
+
+def _strip_paragraph_progress(line: str) -> str:
+    """A Branches-paragraph line without its merge marks (1.225.0).
+
+    `(PR n…)`, `(merged)`, `(done)` and a trailing `merged` go, as on a task
+    line and a Match Branch line. Branch names and their `(T4)` stay.
+    """
+    line = _TASK_PR_NOTE.sub("", line)
+    line = _PARA_MERGED.sub("", line)
+    line = _TASK_DONE_NOTE.sub("", line)
+    line = _TRAILING_MERGED.sub("", line.rstrip())
+    line = re.sub(r"[ \t]{2,}", " ", line)
+    return line.rstrip()
+
+
+def normalize_text(kind: str, text: str, paragraph: bool = True) -> str:
     """Content used for a stamp. LF, and progress marks removed.
 
     spec: a Match Branch line loses `(PR n)` and a trailing `merged`.
@@ -364,6 +383,9 @@ def normalize_text(kind: str, text: str) -> str:
     on that line is dropped (task_progress_stripped). plan, verify, playbook, and questions: line endings only.
     A branch name, `(into …)`, `(spec branch)`, `(branch:)`, and `(map:)` stay.
     In progress: and Claim max age: lines are ignored (1.151.0).
+    1.225.0: the leading `Branches` paragraph of tasks.md loses its merge
+    marks too (up to the first task line or heading). `paragraph=False` is
+    the 1.224.0 form, so a stamp taken with a mark already there still reads.
     """
     text = _strip_claim_lines(_lf_text(text or ""))
     if kind not in ("spec", "tasks"):
@@ -371,7 +393,16 @@ def normalize_text(kind: str, text: str) -> str:
     lines = text.split("\n")
     out = []
     in_steps = False
+    in_branches = False
     for line in lines:
+        if kind == "tasks" and paragraph:
+            if _BRANCHES_STOP.match(line):
+                in_branches = False
+            elif _BRANCHES_START.match(line):
+                in_branches = True
+            if in_branches:
+                out.append(_strip_paragraph_progress(line))
+                continue
         if kind == "tasks":
             # 1.222.0: a guided-steps block the kit writes under a manual
             # task is the walk's own write, never a plan change.
@@ -574,6 +605,9 @@ def stamp_matches(
     if text is None:
         return False
     if stored == version_text(normalize_text(kind, text)):
+        return True
+    if kind == "tasks" and stored == version_text(normalize_text(kind, text, paragraph=False)):
+        # 1.225.0: a stamp taken before the Branches paragraph was normalized.
         return True
     if normalized_stamp:
         return False
@@ -2775,6 +2809,8 @@ def reopen_card(step: str, drift: list[str], recommend_rerun: bool, stale_seen: 
     `rerun` jumps back to the step's skill; `nothing new` runs clear --yes.
     1.195.0: when the walk saw anything stale (code drift, a merge since sync,
     a stale research mark), rerun is recommended, never `nothing new`.
+    1.225.0: `recommend_rerun` is true only when the slice is not-ready for a
+    reason other than the reopen itself; otherwise keeping is recommended.
     """
     name = STEP_PLAIN.get(step, "this step")
     changes = [CHANGE_PLAIN[token] for token in drift if token in CHANGE_PLAIN] or ["a file changed"]
@@ -2792,11 +2828,13 @@ def reopen_card(step: str, drift: list[str], recommend_rerun: bool, stale_seen: 
     if recommend_rerun or stale_seen:
         rerun["label"] += " (Recommended)"
         rerun["text"] += (" Why: this walk saw something stale, so the step may be out of date."
-                          if stale_seen and not recommend_rerun else " Why: the change can affect it.")
+                          if stale_seen and not recommend_rerun
+                          else " Why: something besides this reopen still keeps the slice from being ready.")
         options = [rerun, skip]
     else:
+        # 1.225.0: the reopen alone never advises Redo, so the card is not a circle.
         skip["label"] += " (Recommended)"
-        skip["text"] += " Why: only the files around it changed."
+        skip["text"] += " Why: nothing else keeps the slice from being ready."
         options = [skip, rerun]
     return {
         "step": step,
@@ -2911,7 +2949,8 @@ def changed_tasks(root: Path, recorded: str | None) -> list[str]:
     old = None
     for sha in log:
         text = show(sha)
-        if text is not None and version_text(normalize_text("tasks", text)) == recorded:
+        if text is not None and recorded in (version_text(normalize_text("tasks", text)),
+                                             version_text(normalize_text("tasks", text, paragraph=False))):
             old = text
             break
     if old is None:
@@ -4950,8 +4989,119 @@ def merged_result_line(number: int, sha: str | None, date: str | None) -> str:
     return f"merged ({', '.join(bits)})"
 
 
+_TASK_BRANCH_MARK = re.compile(r"\s*\((?:branch|map):\s*([^)]*)\)", re.I)
+_TASK_PR_MARK = re.compile(r"\(PR\s+#?(\d+)[^)]*\)(?:\s+merged\b)?", re.I)
+
+
+def _task_merge_mark(line: str, number: int) -> str:
+    """The task line with `(PR n, merged)`, the last `(PR n…)` note winning (1.225.0).
+
+    A note for the same pull request becomes `(PR n, merged)`; no second note
+    is added. Otherwise the new note goes after the last PR note, else
+    before the `(branch:)` or `(map:)` mark.
+    """
+    mark = f"(PR {number}, merged)"
+    notes = list(_TASK_PR_MARK.finditer(line))
+    same = [note for note in notes if int(note.group(1)) == number]
+    if same:
+        note = same[-1]
+        return line[:note.start()] + mark + line[note.end():]
+    if notes:
+        at = notes[-1].end()
+        return line[:at] + " " + mark + line[at:]
+    branch_mark = _TASK_BRANCH_MARK.search(line)
+    if branch_mark:
+        return line[:branch_mark.start()] + " " + mark + line[branch_mark.start():]
+    return line.rstrip() + " " + mark
+
+
+def write_merge_marks(root: Path, number: int, branch: str | None) -> dict:
+    """The merge-record step's marks (1.225.0): `(PR n, merged)` where readers look.
+
+    On the spec's Match `Branch:` line for that branch (pr_common
+    match_branch_update with merged=True), and on each task line in tasks.md
+    whose `(branch:)` or `(map:)` names that branch. Never in the Branches
+    paragraph of tasks.md. No line, no write: a Match line or a task line is
+    never added. A second run writes nothing. The stamp ignores both marks
+    (normalize_text), so writing them reopens no step. Nothing is committed.
+    """
+    root = Path(root)
+    want = map_mod().branch_token(str(branch or "").removeprefix("refs/heads/"))
+    out: dict = {"written": [], "match": "none", "tasks": [], "tasks_already": []}
+    if not want or not number:
+        return out
+    spec = root / "spec.md"
+    if spec.is_file():
+        pc = pr_common_mod()
+        text = spec.read_text(encoding="utf-8")
+        lines = text.splitlines()
+        start = next((i for i, line in enumerate(lines) if line.strip().lower() == "## match"), None)
+        has_line = False
+        if start is not None:
+            for line in lines[start + 1:]:
+                if line.startswith("## "):
+                    break
+                found = pc.MATCH_BRANCH.match(line)
+                if found and pc._entry_key(found.group("body"))[1] == want:
+                    has_line = True
+                    break
+        if has_line:
+            new, status = pc.match_branch_update(text, want, None, int(number), merged=True)
+            if status == "pr-set" and new != text:
+                spec.write_bytes(new.encode("utf-8"))
+                out["match"] = "marked"
+                out["written"].append("spec.md")
+            else:
+                out["match"] = "already"
+    tasks = root / "tasks.md"
+    if tasks.is_file():
+        text = tasks.read_text(encoding="utf-8")
+        lines = text.split("\n")
+        changed = False
+        for i, line in enumerate(lines):
+            task = _TASK_LINE.match(line)
+            mark = _TASK_BRANCH_MARK.search(line)
+            if not task or not mark or map_mod().branch_token(mark.group(1)) != want:
+                continue
+            tid = re.search(r"T\d+", task.group(3)).group(0)
+            new = _task_merge_mark(line, int(number))
+            if new == line:
+                out["tasks_already"].append(tid)
+                continue
+            lines[i] = new
+            out["tasks"].append(tid)
+            changed = True
+        if changed:
+            tasks.write_bytes("\n".join(lines).encode("utf-8"))
+            out["written"].append("tasks.md")
+    return out
+
+
+def merge_marks_line(slug: str, number: int, branch: str, marks: dict) -> str:
+    """At most two short lines for the merge-record ending (1.225.0)."""
+    where = []
+    if marks.get("match") == "marked":
+        where.append(f"`docs/specs/{slug}/spec.md` (Match line)")
+    if marks.get("tasks"):
+        where.append(f"`docs/specs/{slug}/tasks.md` ({_join(marks['tasks'])})")
+    missing = []
+    if marks.get("match") == "none":
+        missing.append("no Match line")
+    if not marks.get("tasks") and not marks.get("tasks_already"):
+        missing.append("no task line")
+    lines = []
+    if where:
+        lines.append(f"Marked pull request {number} merged in " + " and ".join(where)
+                     + "; uncommitted, for the walk's commit step.")
+    elif not missing:
+        lines.append(f"Pull request {number} is already marked merged in {slug}.")
+    if missing:
+        lines.append(f"No merge mark for {branch} in {slug}: {' and '.join(missing)} names it.")
+    return "\n".join(lines)
+
+
 def record_pr_merged(root: Path, number: int, sha: str | None = None, date: str | None = None,
-                     branch: str | None = None) -> Path | None:
+                     branch: str | None = None, marks: dict | None = None) -> Path | None:
     """Add a merge-pr result for PR <n> to its build-progress file (1.177.2).
 
     The same shape as a /crav1-merge-pr or build-walk merge result, so the
@@ -4959,8 +5109,20 @@ def record_pr_merged(root: Path, number: int, sha: str | None = None, date: str 
     file's tasks count as done. A branch run in walk-progress.md for that
     branch becomes `merged`. None when no build-progress file names the PR
     or the file already has a merge-pr result.
+    1.225.0: when the caller passes a `marks` dict (the merge-record step),
+    the same call writes `(PR n, merged)` on the Match line and that
+    branch's task lines (write_merge_marks), also when the result was
+    already recorded, and fills the dict. The ready check passes none.
     """
     from datetime import datetime as _dt
+    if marks is not None:
+        name = branch
+        if not name:
+            found = _progress_file_for(root, number, branch)
+            head = found.read_text(encoding="utf-8").split("\n- Step:", 1)[0] if found else ""
+            match = re.search(r"^Branch:\s*(\S+)", head, re.M)
+            name = match.group(1) if match else (found.stem.replace("--", "/") if found else None)
+        marks.update(write_merge_marks(Path(root), number, name))
     path = _progress_file_for(root, number, branch)
     if path is None:
         return None
@@ -6545,16 +6707,22 @@ def slice_result(rows: list[dict], hits: list[dict]) -> tuple[str, list, list]:
     return "ready", can_start, held
 
 
+def _not_ready_without_reopen(rows: list[dict], hits: list[dict]) -> bool:
+    """True when the slice is still not-ready with every reopen hit left out (1.225.0)."""
+    others = [hit for hit in hits if hit.get("bucket") != "reopened"]
+    return slice_result(rows, others)[0] == "not-ready"
+
+
 # The first real next step when a locked walk step was reopened (1.163.0).
-# review-and-tighten-plan starts with tighten-plan, the command the user
-# runs to finish that review.
+# 1.225.0: review-and-tighten-plan names the full walk, never standalone
+# /crav1-tighten-plan: only the walk records that step and clears the gate.
 REOPEN_NEXT = {
     "playbook": ("/crav1-tighten-and-plan-ready-to-build", "The playbook step was reopened"),
     "review-architecture": ("/crav1-review-architecture", "The architecture review was reopened"),
     "tighten-spec": ("/crav1-tighten-spec", "The spec was reopened for tightening"),
     "resolve-open-questions": ("/crav1-resolve-open-questions", "Open questions were reopened"),
     "plan-from-spec": ("/crav1-plan-from-spec", "The plan needs to be rewritten from the spec"),
-    "review-and-tighten-plan": ("/crav1-tighten-plan", "The plan was reopened for review"),
+    "review-and-tighten-plan": ("/crav1-tighten-and-plan-ready-to-build", "The plan was reopened for review"),
     "tasks-ready-to-build": ("/crav1-tasks-ready-to-build", "The ready check was reopened"),
 }
 
@@ -6778,7 +6946,9 @@ def not_ready_run(
         command = _command_with_slug(command, slug)
         hit = next((h for h in hits if h.get("bucket") == "reopened" and h.get("step") == step), None)
         why = _reopened_why(hit, can_start)
-        return [why + "\n" + _run_entry(command, why, _reopened_label(can_start, command))]
+        label = ("Finish the reopened plan review in the walk:" if step == "review-and-tighten-plan"
+                 else _reopened_label(can_start, command))
+        return [why + "\n" + _run_entry(command, why, label)]
     if offer and offer.get("entries"):
         return [str(offer["entries"][0])]
     if waiting_next:
@@ -7640,6 +7810,10 @@ def _readiness(args: argparse.Namespace) -> None:
     if disagree:
         ending = (ending + "\n\n" if ending else "") + "\n".join(disagree)
     walked = getattr(args, "branch", None)
+    # 1.225.0: a reopened step is itself a hard hit, so `result` is not-ready
+    # whenever a reopen card exists. Redo is advised only when the slice is
+    # not-ready for another reason; the card's stale_seen still advises it.
+    redo_advised = bool(jump) and _not_ready_without_reopen(rows, hits)
     out = {
         "ok": True,
         "ready": ready,
@@ -7674,10 +7848,10 @@ def _readiness(args: argparse.Namespace) -> None:
         "waiting_line": waiting_line,
         "waiting_next": waiting_next,
         "resolve_waiting": resolve_waiting,
-        "recommend_jump": bool(jump) and result == "not-ready",
+        "recommend_jump": redo_advised,
         "stale_seen": _stale_seen(args, root),
         "reopen_cards": [
-            reopen_card(h["step"], h.get("changed") or [], bool(jump) and result == "not-ready",
+            reopen_card(h["step"], h.get("changed") or [], redo_advised,
                         _stale_seen(args, root))
             for h in hits if h.get("bucket") == "reopened" and h.get("step")
             and h["step"] not in set(getattr(args, "covered", None) or [])
@@ -9891,25 +10065,40 @@ TIGHTEN_STEP = "review-and-tighten-plan"
 
 
 def refresh_tasks_stamp(root: Path, data: dict) -> dict:
-    """Tighten-plan's finish (1.219.0): its step's Tasks version follows tasks.md.
+    """Tighten-plan's finish: its own step follows its own edits (1.219.0, 1.225.0).
 
-    The stamp is stamp_file(tasks.md, "tasks"), so the one owner of what a
-    task stamp ignores (task_progress_stripped: a tick, a PR note, `(done)`,
-    a `(live yes: …)` note) decides here too. Ticks and live-yes notes leave
-    it unchanged; a real task content change moves it. Done and Result stay.
+    1.225.0: BOTH the Plan version and the Tasks version of the
+    review-and-tighten-plan step follow plan.md and tasks.md, at every exit
+    of a run that patched anything, a part-way stop included, so the step's
+    own approved fixes never reopen it. The stamps are stamp_file(), so the
+    one owner of what a stamp ignores (task_progress_stripped: a tick, a PR
+    note, `(done)`, a `(live yes: …)` note, merge marks in the Branches
+    paragraph) decides here too. Done and Result stay.
     """
     body = (data.get("steps") or {}).get(TIGHTEN_STEP)
     now = stamp_file(root / "tasks.md", "tasks")
+    plan_now = stamp_file(root / "plan.md", "plan")
     if not body:
-        return {"status": "no-step", "tasks": now,
+        return {"status": "no-step", "tasks": now, "plan": plan_now,
                 "line": "No review-and-tighten-plan step in walk-progress.md; nothing to refresh."}
     old = body.get("tasks")
-    if old == now:
-        return {"status": "current", "tasks": now, "line": "The walk's tasks fingerprint is current."}
+    old_plan = body.get("plan")
+    if old == now and old_plan == plan_now:
+        return {"status": "current", "tasks": now, "plan": plan_now,
+                "line": "The walk's plan and tasks fingerprints are current."}
     body["tasks"] = now
-    body["content_stamp"] = CONTENT_STAMP
-    return {"status": "refreshed", "tasks": now, "old": old,
-            "line": f"Refreshed the walk's tasks fingerprint ({old} to {now})."}
+    body["plan"] = plan_now
+    # Both new values are normalized hashes. Mark the step normalized only
+    # when its spec stamp already is, so an older raw spec stamp still reads.
+    spec_text, _raw = _read_pair(root / "spec.md")
+    if body.get("content_stamp") or (
+            spec_text is not None
+            and body.get("spec") == version_text(normalize_text("spec", spec_without_approval(_lf_text(spec_text))))):
+        body["content_stamp"] = CONTENT_STAMP
+    moved = [name for name, before, after in (("plan", old_plan, plan_now), ("tasks", old, now)) if before != after]
+    return {"status": "refreshed", "tasks": now, "old": old, "plan": plan_now, "old_plan": old_plan,
+            "moved": moved,
+            "line": f"Refreshed the walk's {' and '.join(moved)} fingerprint{'s' if len(moved) > 1 else ''}."}
 
 
 def tasks_stamp(args: argparse.Namespace) -> None:

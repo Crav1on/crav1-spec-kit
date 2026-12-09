@@ -8,6 +8,8 @@
 
 Merge one named pull request with a merge commit.
 
+1.225.0: the same walk merge record (`build_walk.py merge-pr-record`) also writes `(PR <n>, merged)` on the spec's Match `Branch:` line for the merged branch and on each task line whose `(branch:)` or `(map:)` names it, from the record alone, so a merge made in another repo needs no git evidence. A task line that already has `(PR <n>)` becomes `(PR <n>, merged)`. Nothing is written in the `Branches` paragraph and no line is added; a second run writes nothing, and the stamp ignores both marks. The files stay uncommitted and the `line` names them.
+
 1.221.0: after a confirmed merge of a branch that has a walk, the merge is recorded in the walk itself (`build_walk.py merge-pr-record` in `crav1-build-walk`, `references/walk-merge.md`), with no second card: the `merge-pr` step in the branch's progress file and `merged` on its branch run line. Run next leads with the walk on that branch, which ticks the verified tasks. A merge made outside the walk needs no separate record step.
 
 1.221.0: a pipeline is named by its name first, with its numbers in parentheses, in every line, card and Waiting line, for example `contoso-api-cd (pipeline 7, run 359) for the merge (88c478c): running.` When only an id is known, `pipeline_run.py` reads the name from the host, read-only; a name it could not read says `pipeline name not read (pipeline 7, run 359)`.

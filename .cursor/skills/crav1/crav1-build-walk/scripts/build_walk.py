@@ -2144,12 +2144,16 @@ def progress_record_merge(root: Path, branch: str, pr, sha: str | None, date: st
     if not yes:
         return _emit({"ok": True, "wrote": False, "path": str(path),
                       "line": f"Preview only. Add --yes after the user's yes to record PR {number}'s merge."})
-    wrote = walk_mod().record_pr_merged(root, int(number), sha, date, branch)
+    marks: dict = {}
+    wrote = walk_mod().record_pr_merged(root, int(number), sha, date, branch, marks=marks)
+    # 1.225.0: the same step writes `(PR n, merged)` on the Match line and the branch's task lines.
+    marks_line = walk_mod().merge_marks_line(root.name, int(number), branch, marks)
     if wrote is None:
-        return _emit({"ok": True, "wrote": False, "path": str(path),
-                      "line": f"PR {number}'s merge is already recorded in {path.name}."})
-    return _emit({"ok": True, "wrote": True, "path": str(wrote),
-                  "line": f"Recorded PR {number}'s merge in {Path(wrote).name}."})
+        line = f"PR {number}'s merge is already recorded in {path.name}."
+        return _emit({"ok": True, "wrote": bool(marks.get("written")), "path": str(path), "marks": marks,
+                      "line": line + ("\n" + marks_line if marks_line else "")})
+    return _emit({"ok": True, "wrote": True, "path": str(wrote), "marks": marks,
+                  "line": f"Recorded PR {number}'s merge in {Path(wrote).name}." + ("\n" + marks_line if marks_line else "")})
 
 
 def walk_specs_for(specs_repo: Path, branch: str) -> list[Path]:
@@ -2177,12 +2181,16 @@ def merge_pr_record(specs_repo: Path, branch: str, pr, sha: str | None = None, d
     walk has a progress file for the merged branch. The merge's yes covers
     it; without --yes nothing is written. A walk that already recorded the
     merge is left as it is.
+    1.225.0: the same step writes `(PR n, merged)` on the spec's Match
+    `Branch:` line and on that branch's task lines (never the Branches
+    paragraph), uncommitted; `line` names those files.
     """
     number = str(pr or "").lstrip("#")
     if not number.isdigit():
         return {"ok": False, "code": "pr", "line": "merge-pr-record needs --pr <n>"}
     specs = walk_specs_for(Path(specs_repo), branch)
-    out: dict = {"ok": True, "wrote": False, "recorded": [], "already": [], "run_next": []}
+    out: dict = {"ok": True, "wrote": False, "recorded": [], "already": [], "run_next": [], "marked": [],
+                 "marks_lines": []}
     if not specs:
         out["line"] = None
         return out
@@ -2191,7 +2199,13 @@ def merge_pr_record(specs_repo: Path, branch: str, pr, sha: str | None = None, d
         out["line"] = f"Preview only. Add --yes after the merge's yes to record pull request {number}'s merge in the walk ({names})."
         return out
     for spec in specs:
-        wrote = walk_mod().record_pr_merged(spec, int(number), sha, date, branch)
+        marks: dict = {}
+        wrote = walk_mod().record_pr_merged(spec, int(number), sha, date, branch, marks=marks)
+        # 1.225.0: the merge marks, written from the record itself (no git evidence needed).
+        out["marked"].extend(f"docs/specs/{spec.name}/{name}" for name in marks.get("written") or [])
+        marks_line = walk_mod().merge_marks_line(spec.name, int(number), branch, marks)
+        if marks_line:
+            out["marks_lines"].append(marks_line)
         rel = f"docs/specs/{spec.name}/build-progress/{progress_path(spec, branch).name}"
         if wrote is None:
             out["already"].append(rel)
@@ -2203,12 +2217,14 @@ def merge_pr_record(specs_repo: Path, branch: str, pr, sha: str | None = None, d
             slug = spec.name
         command = f"/crav1-build-walk {slug} {branch}" if slug else f"/crav1-build-walk {branch}"
         out["run_next"].append(f"Tick the verified tasks on {branch}:\n`{command}`")
-    out["wrote"] = bool(out["recorded"])
+    out["wrote"] = bool(out["recorded"] or out["marked"])
     if out["recorded"]:
         out["line"] = (f"Walk: recorded the merge of pull request {number} in "
                        + ", ".join(f"`{rel}`" for rel in out["recorded"]) + ".")
     else:
         out["line"] = f"Walk: the merge of pull request {number} was already recorded."
+    if out["marks_lines"]:
+        out["line"] += "\n" + "\n".join(out["marks_lines"])
     return out
 
 

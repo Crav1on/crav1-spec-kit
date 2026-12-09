@@ -7,8 +7,15 @@ as-is. It never adds, drops or rewrites a line, and never writes a second
 Next line.
 
 Commands:
-  order   --root <spec-folder>
+  order   --root <spec-folder> [--tasks <candidate>]
       Waves from the (after: ...) graph, the same sort the ready check uses.
+      --tasks reads a candidate tasks file instead of tasks.md (1.225.0).
+  loop-card --root <spec-folder> --items <file> --id <P#>
+      Before a changes_tasks fix's own card: each of the row's `choices`
+      (best first; `label`, `text`, `task_lines`, `drop_tasks`) is applied to
+      a candidate tasks.md, and a choice that makes a new branch loop is
+      dropped, with one `Branch loop:` line. JSON out. Any other row is not
+      checked (1.225.0). The save-time check is unchanged.
       A line that says `after PR N merges` and has no `(after: PR N)` is listed.
   after-pr --root <spec-folder> [--yes]
       The same list. With --yes, writes `(after: PR N)` on those lines and
@@ -115,6 +122,17 @@ def _build_map():
     return _load("crav1-tasks-ready-to-build", "build_map.py", "plan_check_build_map")
 
 
+def _loop_rows(root: Path, tasks_text: str) -> list[dict]:
+    """The build map's branch loops for this tasks text (the file on disk or a candidate)."""
+    try:
+        bm = _build_map()
+        built = bm.build(root.name, _read(root / "spec.md"), _read(root / "plan.md") if (root / "plan.md").is_file() else None,
+                         tasks_text, repo=None)
+    except PlanCheckError:
+        return []
+    return list(built.get("loops") or [])
+
+
 def branch_loop_lines(root: Path, tasks_text: str) -> list[str]:
     """Branches that wait for each other, with the fix the ready check offers (1.161.0).
 
@@ -122,14 +140,8 @@ def branch_loop_lines(root: Path, tasks_text: str) -> list[str]:
     between tasks. Each fix is one candidate plan issue, applied on the
     batch yes with walk_progress.py fix-loop.
     """
-    try:
-        bm = _build_map()
-        built = bm.build(root.name, _read(root / "spec.md"), _read(root / "plan.md") if (root / "plan.md").is_file() else None,
-                         tasks_text, repo=None)
-    except PlanCheckError:
-        return []
     lines: list[str] = []
-    for row in built.get("loops") or []:
+    for row in _loop_rows(root, tasks_text):
         lines.append("- Branch loop: " + row["line"][len("Loop: "):])
         fixes = row.get("fixes") or []
         if not fixes:
@@ -237,10 +249,12 @@ def line_problems(text: str) -> list[str]:
     return problems
 
 
-def order_lines(root: Path) -> list[str]:
-    text = _read(root / "tasks.md")
+def order_lines(root: Path, tasks: Path | None = None) -> list[str]:
+    """Order of tasks.md, or of a candidate tasks file with a fix's edits applied (1.225.0)."""
+    source = tasks if tasks is not None else root / "tasks.md"
+    text = _read(source)
     if not text.strip():
-        raise PlanCheckError(f"tasks.md not found: {root / 'tasks.md'}")
+        raise PlanCheckError(f"tasks.md not found: {source}")
     to = _task_order()
     tasks = to.parse(text)
     ids = {t["id"] for t in tasks}
@@ -777,6 +791,85 @@ def _changes_tasks(item: dict) -> bool:
     return str(item.get("changes_tasks", "")).lower() in ("true", "1", "yes")
 
 
+_TASK_ID = re.compile(r"^\s*-\s*\[[ xX]\]\s*T(\d+)\b")
+
+
+def candidate_tasks(text: str, task_lines: list | None, drop_tasks: list | None) -> str:
+    """tasks.md with one fix's task edits applied (1.225.0). Writes nothing.
+
+    A line in `task_lines` whose T# is already there replaces that line; a
+    new T# goes after the last task line. A T# in `drop_tasks` is removed.
+    """
+    lines = (text or "").split("\n")
+    drop = {str(item).strip().upper().lstrip("T") for item in drop_tasks or []}
+    new_lines: list[str] = []
+    for raw in task_lines or []:
+        line = str(raw).rstrip("\n")
+        match = _TASK_ID.match(line)
+        if not match:
+            continue
+        index = next((i for i, old in enumerate(lines)
+                      if (m := _TASK_ID.match(old)) and m.group(1) == match.group(1)), None)
+        if index is None:
+            new_lines.append(line)
+        else:
+            lines[index] = line
+    if new_lines:
+        last = max((i for i, old in enumerate(lines) if _TASK_ID.match(old)), default=len(lines) - 1)
+        lines[last + 1:last + 1] = new_lines
+    lines = [old for old in lines if not ((m := _TASK_ID.match(old)) and m.group(1) in drop)]
+    return "\n".join(lines)
+
+
+KEEP_CHOICE = {"id": "keep", "label": "Keep the tasks as they are",
+               "text": "Nothing is written to tasks.md; the finding stays open."}
+
+
+def loop_card(root: Path, item: dict) -> dict:
+    """Branch-loop check before a task-changing fix's own card (1.225.0).
+
+    Only a row with `changes_tasks` is checked; any other row returns
+    `checked: false` and costs nothing. Each of the row's `choices` (best
+    first, each with `task_lines` and/or `drop_tasks`) is applied to a
+    candidate tasks.md. A choice that makes a branch loop tasks.md does not
+    already have is dropped, the next best is recommended, and one
+    `Branch loop:` line says why. A card keeps at least two options. The
+    save-time check is unchanged.
+    """
+    choices = [dict(choice) for choice in item.get("choices") or [] if isinstance(choice, dict)]
+    if not _changes_tasks(item) or not choices:
+        return {"checked": False, "id": item.get("id"), "options": choices, "dropped": [], "branch_loop": None}
+    current = _read(root / "tasks.md")
+    before = {row.get("line") for row in _loop_rows(root, current)}
+    kept: list[dict] = []
+    dropped: list[dict] = []
+    for choice in choices:
+        candidate = candidate_tasks(current, choice.get("task_lines"), choice.get("drop_tasks"))
+        new = [row for row in _loop_rows(root, candidate) if row.get("line") not in before]
+        if new:
+            dropped.append({"label": choice.get("label"), "loop": str(new[0].get("line") or "")})
+        else:
+            kept.append(choice)
+    options = [{k: v for k, v in choice.items() if k in ("id", "label", "text")} for choice in kept]
+    for option in options:
+        option["label"] = re.sub(r"\s*\(Recommended\)\s*$", "", str(option.get("label") or ""))
+    if len(options) < 2 and not any(option.get("id") == "keep" for option in options):
+        options.append(dict(KEEP_CHOICE))
+    if len(options) < 2:
+        options.append({"id": "skip", "label": "Leave it for later",
+                        "text": "Nothing is written; the finding stays open for the next run."})
+    options[0]["label"] += " (Recommended)"
+    line = None
+    if dropped:
+        names = " and ".join(f"\"{entry['label']}\"" for entry in dropped)
+        loop = dropped[0]["loop"]
+        loop = loop[len("Loop: "):] if loop.startswith("Loop: ") else loop
+        line = (f"Branch loop: {names} would make branches wait for each other ({loop.rstrip('.')}), "
+                "so it is not offered.")
+    return {"checked": True, "id": item.get("id"), "options": options,
+            "dropped": [entry["label"] for entry in dropped], "branch_loop": line}
+
+
 def batch(items: list[dict], title: str) -> str:
     """At most 8 rows per card; task add/remove/reorder rows get their own card each (1.195.0)."""
     open_rows = [i for i in items if i["tag"] == "plan" and i["status"] not in DONE]
@@ -952,6 +1045,11 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("order")
     p.add_argument("--root", required=True)
+    p.add_argument("--tasks", help="a candidate tasks file instead of tasks.md (1.225.0)")
+    p = sub.add_parser("loop-card")
+    p.add_argument("--root", required=True)
+    p.add_argument("--items", required=True)
+    p.add_argument("--id", required=True, help="the changes_tasks P# whose own card is next")
     p = sub.add_parser("after-pr")
     p.add_argument("--root", required=True)
     p.add_argument("--yes", action="store_true")
@@ -980,7 +1078,12 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         if args.command == "order":
-            text = "\n".join(order_lines(_root(args.root))) + "\n"
+            text = "\n".join(order_lines(_root(args.root), Path(args.tasks) if args.tasks else None)) + "\n"
+        elif args.command == "loop-card":
+            rows = [row for row in _items(args.items) if str(row.get("id")) == args.id]
+            if not rows:
+                raise PlanCheckError(f"no {args.id} in the items file")
+            text = json.dumps(loop_card(_root(args.root), rows[0]), ensure_ascii=False) + "\n"
         elif args.command == "after-pr":
             text = apply_after_pr(_root(args.root), args.yes)
         elif args.command == "recap":
