@@ -318,5 +318,125 @@ class TestFooter(DesignBase):
             self.assertNotRegex(self.ending(state), r"Design session open: [^\n]*Park:")
 
 
+PLAN_CHECK = SK / "crav1-plan-from-spec/scripts/plan_check.py"
+BATCH = SK / "crav1-tighten-plan/scripts/batch_offer.py"
+FALLBACK = "Questions tool not available: reply yes, or type changes."
+
+SPEC_D = """# Orders retry
+
+## Constraints
+
+- Retry limit: a failed payment is retried at most three times, with a growing wait between tries.
+- Checkout never waits for a retry.
+
+## Acceptance criteria
+
+- [ ] AC1 A failed payment is retried.
+"""
+TASKS_D = "# Tasks\n\n- [ ] T4: Add the retry worker (verify: unit retry count)\n"
+
+
+class TestPlanReferences(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        (self.tmp / "spec.md").write_text(SPEC_D, encoding="utf-8")
+        (self.tmp / "tasks.md").write_text(TASKS_D, encoding="utf-8")
+        self.pc = load(PLAN_CHECK, "plan_check_1226")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def lint(self, constraints, risks):
+        plan = ("# Plan\n\n## Constraints\n\n" + "\n".join(f"- {x}" for x in constraints)
+                + "\n\n## Approach\n\n1. Add the worker.\n\n## Risks\n\n" + "\n".join(f"- {x}" for x in risks) + "\n")
+        (self.tmp / "plan.md").write_text(plan, encoding="utf-8")
+        return [x for x in self.pc.lint_lines(self.tmp) if x.startswith("Restates the spec")]
+
+    def test_copied_constraint_is_flagged(self):
+        got = self.lint(["A failed payment is retried at most three times, with a growing wait between tries."], ["none"])
+        self.assertEqual(len(got), 1)
+        self.assertIn("Constraints line", got[0])
+        self.assertIn("see 'Retry limit: a failed", got[0])
+
+    def test_copied_risk_is_flagged(self):
+        got = self.lint(["See 'retry limit'; T4 holds."],
+                        ["Payments are retried at most three times with a growing wait; T4 may get it wrong."])
+        self.assertEqual(len(got), 1)
+        self.assertIn("Risks line", got[0])
+
+    def test_referencing_lines_stay_quiet(self):
+        self.assertEqual(self.lint(["See 'retry limit'; T4 holds.", "See 'checkout never waits'; T4 runs the worker apart."],
+                                   ["(question: Can orders share) kept open; blocks T4 until resolved."]), [])
+
+    def test_short_lines_and_short_quotes_stay_quiet(self):
+        self.assertEqual(self.lint(["Retried three times.", "T4 holds 'retried at most three times' with a worker."],
+                                   ["none"]), [])
+
+    def test_threshold_is_a_named_constant(self):
+        self.assertTrue(0 < self.pc.RESTATE_SHARE < 1)
+        self.assertGreaterEqual(self.pc.RESTATE_MIN_WORDS, 4)
+
+    def test_write_reference_says_reference_do_not_restate(self):
+        text = (SK / "crav1-plan-from-spec/references/write.md").read_text(encoding="utf-8")
+        self.assertIn("Reference, do not restate", text)
+        self.assertNotIn("The risk entry is the question's first sentence", text)
+
+
+class TestSortAndTextCards(unittest.TestCase):
+    def setUp(self):
+        self.bo = load(BATCH, "batch_offer_1226")
+
+    def test_sort_table_prints_where_column(self):
+        out = self.bo.offer("Dump sort", [
+            {"id": "1", "issue": "retry limit three tries", "where": "constraint", "options": "keep, leave",
+             "recommendation": "keep"},
+            {"id": "2", "issue": "the worker design and its cost", "where": "Note", "options": "keep, leave",
+             "recommendation": "keep"}])
+        self.assertIn("| Id | Issue | Where | Options | Recommendation |", out)
+        self.assertIn("| 1 | retry limit three tries | Constraint | keep as written, leave | keep as written |", out)
+        self.assertIn("| 2 | the worker design and its cost | Note |", out)
+        self.assertIn("On yes: Retry limit three tries (1): keep as written; The worker design and its cost (2): keep as written.", out)
+
+    def test_where_must_be_constraint_note_or_plan(self):
+        with self.assertRaises(self.bo.BatchOfferError):
+            self.bo.render_table([{"id": "1", "issue": "x", "where": "Spec", "options": "keep", "recommendation": "keep"}])
+
+    def test_no_where_keeps_four_columns(self):
+        out = self.bo.offer("Tighten-plan batch", [{"id": "P1", "issue": "tasks miss the 400 path",
+                                                    "options": "add a test, keep", "recommendation": "add a test"}])
+        self.assertIn("| Id | Issue | Options | Recommendation |", out)
+
+    def test_every_script_text_card_opens_with_the_fallback_line(self):
+        found = 0
+        for path in sorted(SK.glob("crav1-*/scripts/*.py")):
+            lines = path.read_text(encoding="utf-8").splitlines()
+            for i, line in enumerate(lines):
+                if 'f"Card: ' in line or '"\\nCard: "' in line or "\"Card: \"" in line:
+                    found += 1
+                    window = "\n".join(lines[max(0, i - 2): i + 1])
+                    self.assertTrue(FALLBACK in window or "TEXT_CARD_LINE" in window,
+                                    f"{path.relative_to(SK)}:{i + 1} prints a card without the fallback line")
+        self.assertGreaterEqual(found, 8)
+
+    def test_printed_cards_have_the_line_right_before_card(self):
+        out = self.bo.offer("Tighten-plan batch", [{"id": "P1", "issue": "x", "options": "a, b", "recommendation": "a"}])
+        lines = out.splitlines()
+        i = next(n for n, ln in enumerate(lines) if ln.startswith("Card: "))
+        self.assertEqual(lines[i - 1], FALLBACK)
+        sl = load(SK / "crav1-add-to-spec/scripts/spec_lines.py", "spec_lines_1226")
+        text = sl.card_text("docs/specs/orders/spec.md", [("Trace", "- x")])
+        self.assertTrue(text.startswith(FALLBACK + "\nCard: "))
+        sp = load(SK / "crav1-update-specs-from-changes-and-prs/scripts/sweep_progress.py", "sweep_progress_1226")
+        self.assertTrue(sp.restamp_card(["orders"]).startswith(FALLBACK + "\nCard: "))
+        gs = load(SK / "crav1-record-approval/scripts/gate_skip.py", "gate_skip_1226")
+        gate = next(iter(gs.WHAT))
+        self.assertTrue(gs.wait_card(gate, [{"who": "person A"}]).startswith(FALLBACK + "\nCard: "))
+
+    def test_dump_rules_say_constraints_hold_only_what_must_hold(self):
+        text = (SK / "crav1-add-to-spec/branches/dump/references/write-new-bits.md").read_text(encoding="utf-8")
+        self.assertIn("Constraints hold only what must hold", text)
+        self.assertIn("`Where:", (SK / "crav1-add-to-spec/branches/dump/references/write-new-bits.md").read_text())
+
+
 if __name__ == "__main__":
     unittest.main()

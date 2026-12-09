@@ -247,10 +247,15 @@ def count_words(count: int, noun: str) -> str:
     return f"these {count} {noun}"
 
 
+# 1.226.0: a printed text card opens with this line, so it never looks like a card that failed.
+TEXT_CARD_LINE = "Questions tool not available: reply yes, or type changes."
+
+
 def card_text(spec: str, lines: list[tuple[str, str]]) -> str:
     count = len(lines)
     noun = "line" if count == 1 else "lines"
     return "\n".join([
+        TEXT_CARD_LINE,
         f"Card: Add {count_words(count, noun)} to the spec?",
         f"- **Yes, write {'it' if count == 1 else 'them'} (Recommended)** (`yes`): the kit writes the {count} {noun} "
         f"above into `{spec}`. Why: they record what this work changed, where it happened.",
@@ -442,6 +447,7 @@ def insert_points(note_text: str, points: list[str]) -> str:
 def points_card(count: int, where: str) -> str:
     noun = "thread" if count == 1 else "threads"
     return "\n".join([
+        TEXT_CARD_LINE,
         f"Card: Add {count_words(count, 'review ' + noun)} to the PR record?",
         f"- **Yes, write {'it' if count == 1 else 'them'} (Recommended)** (`yes`): the kit adds {count} open "
         f"Point{'s' if count != 1 else ''} to `{where}`. Why: the record then has every thread now, not after the next sweep.",
@@ -518,6 +524,7 @@ def cmd_points_spec(args) -> int:
     count = len(points)
     noun = "point" if count == 1 else "points"
     card = "\n".join([
+        TEXT_CARD_LINE,
         f"Card: Add {count_words(count, noun)} to the spec?",
         f"- **Yes, write {'it' if count == 1 else 'them'} (Recommended)** (`yes`): the kit writes the {count} "
         f"{'line' if count == 1 else 'lines'} above into `{shown_spec}` and marks each Point `in spec {args.slug}`. "
