@@ -22,7 +22,19 @@ The engine fills the event `id`, `after` (the last event the writer saw), `at` (
 - Facts from outside carry `seen` (git, host, walk, user); a merge seen twice keeps both.
 - The log is never rewritten. `.crav1-2/snapshot.json` is a gitignored, rebuildable cache that keeps reads fast. `python -m crav1_2 log` prints the log in true order with repeated lines skipped.
 
-The line format, the rules and every event type are in [docs/flows/events.md](docs/flows/events.md#the-events-log). Views built from the new events (tasks, verify, status) come in a later alpha.
+The line format, the rules and every event type are in [docs/flows/events.md](docs/flows/events.md#the-events-log).
+
+## Generated views
+
+`python -m crav1_2 view` builds the files people read from the log. Each starts with `<!-- generated from .crav1-2/events.jsonl, edits are picked up. Rebuild: python -m crav1_2 view -->`.
+
+- Per spec, in `docs/specs/<slug>/`: `tasks.md`, `verify.md`, and `status.md` (branches and pull requests, open questions with answers, approvals, claims). `spec.md` holds intent only and links to `status.md`, so a merge, a tick or a claim never changes it.
+- Repo-wide, under `sot/`: `build-map.md`, `claims.md`, `todos.md`, `ready.md`, linked from `sot/index.md`. Cross-spec lists show `slice › feature › item`, such as `Feed intake › feed-intake › T3 Write the runbook`.
+- Committed: the per-spec views and `sot/facts.md`, `decisions.md`, `assumptions.md`, `todos.md`. Gitignored and rebuilt on every engine command: `sot/claims.md`, `sot/ready.md`, `sot/build-map.md`, the snapshot cache, and the personal log `.crav1-2/events.local.jsonl`. A merge conflict in a view is rebuilt from the merged log, never resolved by hand.
+- Hand edits: tick a box or change a label and the next engine command records it `by: hand`, with a one-line undo command. Deleting, adding, moving or merging lines raises one card: keep the edits (`hand-edits record`) or drop them (`hand-edits undo`). Undo appends a reverse event; the log is never rewritten.
+- One-time import: `python -m crav1_2 import-1x` shows what it would do; `import-1x yes` turns the 1.x record files (build-progress, walk-progress, claims, team and personal todos) into events, removes them, and commits both in one commit. A second run finds nothing to do.
+
+Details: [docs/flows/views.md](docs/flows/views.md).
 
 ## One parser for slice files
 

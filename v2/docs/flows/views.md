@@ -1,0 +1,99 @@
+# Generated views, hand edits, and the 1.x import
+
+Since 2.0.0-alpha.12 the files people read about build state are views of `.crav1-2/events.jsonl`.
+
+- **Generated**: rebuilt by a script from the log, deterministic. The same log gives the same bytes.
+- **Authored**: prose the kit (model) or you write, which is itself the record: `spec.md`, `plan.md`.
+
+## The header
+
+Every generated file starts with two lines:
+
+```text
+<!-- generated from .crav1-2/events.jsonl, edits are picked up. Rebuild: python -m crav1_2 view -->
+<!-- upto 01KC... -->
+```
+
+The second line names the last event the file was built from. The engine uses it to tell your edit from a log that moved on.
+
+`python -m crav1_2 view` writes every view. A file whose body has not changed is not written, so running it twice changes nothing. Once `view` has run, every engine command ends by rebuilding the views that no longer match the log.
+
+A view never overwrites an authored file. A 1.x `tasks.md` stays as it is, and the reply names `import-1x`, which turns it into a view.
+
+## Per-spec views
+
+In place in `docs/specs/<slug>/`:
+
+| File | Shows |
+| --- | --- |
+| `tasks.md` | One checkbox line per task (`- [ ] T3 Write the runbook <!-- task_... -->`), then each task's waits and branch. |
+| `verify.md` | Each task's last verify result, how, and the date. |
+| `status.md` | Branches and pull requests (a merge says how sure it is, for example "confirmed by the pull request host"), open questions with any passage that may answer them, answered questions, approvals, and claims. |
+
+`spec.md` is authored only: problem, goals, acceptance checks, constraints. It links to `status.md`; the template has the line `Status: [status.md](status.md)`. The Branches paragraph, the Match Branch line, Open questions and the Approved line are not stored in `spec.md` in 2.0; they are views in `status.md`. The spec's fingerprint (`crav1_2.spec_views.spec_fingerprint`) covers intent only, so a merge, a tick or a claim never moves it, and a plan review does not reopen on a merge mark.
+
+Inside a spec's own views the short form (`T3 Write the runbook`) is enough. Committed views show dates in UTC so every machine builds the same bytes.
+
+## Repo-wide views
+
+One file per kind under `sot/`, next to `facts.md`, `decisions.md` and `assumptions.md`, each linked from `sot/index.md`:
+
+| File | Shows | Committed |
+| --- | --- | --- |
+| `sot/todos.md` | Team todos, open then closed, as checkbox lines | yes |
+| `sot/build-map.md` | Per slice, branches in waves; a branch waits for the branches that hold what its tasks wait on | no |
+| `sot/claims.md` | Claims that hold now; a claim past its until is gone | no |
+| `sot/ready.md` | Every task's state and why | no |
+
+## Breadcrumbs
+
+Where context is not already clear (cross-spec lists such as `sot/ready.md`, `sot/claims.md`, `sot/todos.md`), an item shows as `slice › feature › item`:
+
+```text
+Feed intake › feed-intake › T3 Write the runbook
+```
+
+The feature is the task's branch without the `feat/` prefix, or `(no branch)`. A breadcrumb is built in the view from ids and current labels and never stored, so a rename changes every breadcrumb. The separator is `›`, because `|` breaks Markdown tables. When a breadcrumb is too wide, the middle levels are shortened first.
+
+## Commit or not
+
+| Committed | Not committed (gitignored, rebuilt on every command) |
+| --- | --- |
+| `docs/specs/<slug>/tasks.md`, `verify.md`, `status.md`; `sot/facts.md`, `decisions.md`, `assumptions.md`, `todos.md`; `.crav1-2/events.jsonl` | `sot/claims.md`, `sot/ready.md`, `sot/build-map.md` (`sot/.gitignore`); `.crav1-2/snapshot.json` and `.crav1-2/events.local.jsonl` (`.crav1-2/.gitignore`) |
+
+`init` writes both `.gitignore` files. A merge conflict in a committed view is never resolved by hand: the log merges by union, and the next engine command (or `view`) rebuilds the view from the merged log and says so.
+
+## Hand edits
+
+At the start of every engine command, each generated file is compared with the view of the log at its `upto` event.
+
+- **Clear edits** are recorded at once with `by: hand`, with a one-line notice and an undo command:
+  - a tick or untick on a task line (`task.ticked`, `task.unticked`) or a todo line (`todo.closed`, `todo.reopened`);
+  - a new label on a line whose id still matches (`item.renamed`).
+
+  ```text
+  Recorded your edit in `docs/specs/feed-intake/tasks.md`: T1 Write the runbook ticked (by hand). Undo: `python -m crav1_2 undo 01KC...`
+  ```
+
+- **Unclear edits** go on one card, and the file stays as it is until you answer: deleted lines, new lines without an id, moved or merged lines, and text that maps to nothing.
+  1. Keep the edits: write what the log can hold, then rebuild the files (Recommended): `python -m crav1_2 hand-edits record`. A deleted task line becomes `task.removed`, a new task line becomes `task.created`, a deleted todo line closes the todo. Line order and free text have no place in the log.
+  2. Drop the edits: rebuild the files as the log says: `python -m crav1_2 hand-edits undo`.
+
+Undo is always a reverse event, never a rewrite of the log: `undo <event id>` appends `task.unticked` for a tick, the earlier label for a rename, `todo.reopened` for a closed todo, and `task.removed` for a created task.
+
+The gitignored views depend on the clock (a claim expires), so they are rebuilt on every command and an edit there is replaced, not picked up.
+
+## The one-time import
+
+`python -m crav1_2 import-1x` shows what it would write and changes nothing. `python -m crav1_2 import-1x yes` does it:
+
+| 1.x file | Events |
+| --- | --- |
+| `docs/specs/<slug>/tasks.md` (authored) | `slice.created`, `task.created` with waits, `task.ticked`; the file then becomes its view |
+| `docs/specs/<slug>/build-progress/<branch>.md` | `branch.created`, `pr.opened`, `pr.merged` (when git shows the merge commit, `seen: git`), `task.ticked` for built tasks, `verify.recorded` for verified ones |
+| `docs/specs/<slug>/walk-progress.md` | `question.opened` for each question the resolve step kept open. The step stamps are not carried over: 2.0 reruns parts by content fingerprint. |
+| `docs/specs/<slug>/claims.md` | `claim.taken`, until the day after it started |
+| `.crav1/todos.md` | `todo.added`, `todo.closed` |
+| `.crav1/todos.local.md` | the same, in the gitignored `.crav1-2/events.local.jsonl` |
+
+It appends through the engine, removes the record files, writes the views, and in a git repo commits exactly those paths in one commit. Items already in the log (same slug, task position, branch name, pull request number, claim, or todo text) are reused, so a second run finds nothing to do. No transition views are written under the old names.

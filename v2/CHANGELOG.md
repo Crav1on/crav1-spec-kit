@@ -1,5 +1,36 @@
 # Changelog
 
+## 2.0.0-alpha.12 (unreleased)
+
+Generated views, hand edits, and the one-time import.
+
+What changes for you: the files you read about build state are now built from `.crav1-2/events.jsonl`. `python -m crav1_2 view` writes them; after that every engine command keeps them up to date. You can still tick a box or change a label by hand: the engine records it and tells you how to undo it. A repo moving from 1.x turns its record files into events once, with `python -m crav1_2 import-1x`.
+
+**What happens**
+
+- Header: every generated file starts with `<!-- generated from .crav1-2/events.jsonl, edits are picked up. Rebuild: python -m crav1_2 view -->`, then a line naming the last event it was built from. A view whose body is unchanged is not written, so `view` twice changes nothing. A view never overwrites an authored file such as a 1.x `tasks.md`.
+- Per-spec views in `docs/specs/<slug>/`: `tasks.md` (checkbox lines with ids, then waits and branch per task), `verify.md`, and the new `status.md` (branches and pull requests with how sure a merge is, open and answered questions, approvals, claims). `spec.md` is authored only and links to `status.md`; the spec template drops its Open questions and Approval needed sections for that link. The spec fingerprint covers intent only, so a merge, a tick or a claim never moves it.
+- Repo-wide views under `sot/`: `build-map.md` (branches in waves), `claims.md` (claims that hold now), `todos.md` (team todos), `ready.md` (each task's state and why), linked from `sot/index.md`, which now opens with a Views line.
+- Breadcrumbs: cross-spec lists show `slice › feature › item`, for example `Feed intake › feed-intake › T3 Write the runbook`; `(no branch)` when a task has none. Built from ids and current labels, never stored; a rename updates every one; middle levels shorten first.
+- Commit or not: `init` writes `sot/.gitignore` (`claims.md`, `ready.md`, `build-map.md`) and adds the personal log to `.crav1-2/.gitignore` next to the snapshot cache. The other views are committed. A view a merge left with conflict markers is rebuilt from the merged log and the reply says so.
+- Hand edits: every engine command first compares the generated files with the log they were built from. A tick, an untick, or a new label on a line whose id still matches is appended `by: hand` with one notice line and `python -m crav1_2 undo <event id>`. Deleted, new, moved or merged lines and text that maps to nothing go on one card; the file waits until `hand-edits record` or `hand-edits undo`. Undo is a reverse event, never a rewrite. New event type `todo.reopened`, the reverse of `todo.closed`, added without a `v` bump.
+- Import: `import-1x` previews; `import-1x yes` reads `build-progress/<branch>.md`, `walk-progress.md`, `claims.md`, `.crav1/todos.md` and `.crav1/todos.local.md` (and a 1.x `tasks.md`, so events can name tasks by id), appends matching events through the engine, removes the files, writes the views, and commits those paths in one commit. Personal todos go to `.crav1-2/events.local.jsonl`, which folds with the main log and is never committed. Items already in the log are reused, so a second run is a no-op.
+
+**What stays**
+
+- `sot/facts.md`, `decisions.md`, `assumptions.md` and the note pages keep their own banner and are still written by `rebuild-views` (and now also by `view`).
+- The 1.x-file readers (`ready-check`, `todo`, `link-to-spec`) still read the 1.x files; moving them onto the log is left for a later alpha. Their single-spec output is already clear about its spec, so it shows no breadcrumbs.
+- Walk step stamps in `walk-progress.md` have no 2.0 event and are not imported; 2.0 reruns parts by content fingerprint. A merged pull request whose merge commit git cannot show is reported, not recorded.
+
+**Tests**
+
+- `v2/tests/test_spec_views.py`: the three spec views with the header, `view` twice changes nothing, merge seen twice, answers, approvals, claims, renames, an authored `tasks.md` kept, and a spec fingerprint unchanged by a tick, a merge and a claim.
+- `v2/tests/test_crumbs.py`: task, todo and branch breadcrumbs, `(no branch)`, renames, shortening, no `|`.
+- `v2/tests/test_sot_views.py`: the four `sot/` views with the header, index links, waves, live claims only, todos and ready with breadcrumbs.
+- `v2/tests/test_view_commit.py`: what git ignores, rebuild after any command, and a conflicting view rebuilt from the log.
+- `v2/tests/test_hand_edits.py`: a hand tick recorded once with an undo line and undone by a reverse event; a label change; a log change that is not an edit; a deleted line raising one card, then record and undo; a new line; moved lines; a todo tick; plain output.
+- `v2/tests/test_import_1x.py`: a fixture repo with all four kinds of 1.x record file: preview writes nothing; `yes` writes matching events, keeps personal todos in the personal log, removes the files in one commit; a second run is a no-op.
+
 ## 2.0.0-alpha.11 (unreleased)
 
 Events log layer.
