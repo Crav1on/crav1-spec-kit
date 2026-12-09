@@ -260,6 +260,10 @@ Uncommitted: 3 files; commit with `$crav1-finalize-commit` when ready.
 Wrote the note and Synced at for orders-api feat/orders-retry.
 ```
 
+## Session output (1.227.0)
+
+A kit skill that runs a session starts every session result with the one session status line, before Run next; see [session screen](session-screen.md). Every other output keeps Run next first.
+
 ## Order
 
 After the skill's own recap, print Run next (or, in a skill not moved yet, its one `Next:` line), then any `Waiting` lines, then `Uncommitted` when it applies, then `Written` (1.220.0). Nothing else is a next-step list. When a script prints the ending, the section above sets the order instead: the script's lines first, then at most a short summary.

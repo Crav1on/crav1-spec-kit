@@ -14,7 +14,7 @@ Exit: 0
     "docs/architecture/designs/orders-target/designs/target-first/diagrams.md",
     "docs/architecture/designs/orders-target/inputs/README.md"
   ],
-  "status_line": "Design session open: orders-target\nPark: `/crav1-design-architecture orders-target park`",
+  "status_line": "**Design session open: orders-target** \u00b7 `design/orders-target`",
   "session": "open",
   "builds_on": "orders-platform",
   "branch_from": "design/orders-platform",

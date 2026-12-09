@@ -2,6 +2,17 @@
 
 Notable changes to **CRAV1 Spec Kit** (`crav1`). Version matches `plugins/crav1/.cursor-plugin/plugin.json`.
 
+## 1.227.0 (2026-12-09)
+
+Design-session screen rebuilt from one shared session-screen template: every session result starts with one bold session status line, Run next names the one next action, and each command and each decision is said once.
+
+- **One session status line at the top.** Every design-session result (status screen, open and parked endings, park and end replies, questions and stages lists, the switch-branch card) starts with one bold line: `**Design session <open|parked|ended>: <topic>** · design/<topic>`. This is a shared rule for session output only; every other output keeps Run next first (`crav1-docs/reference/session-screen.md`, pointed to from `run-ending.md` and the glossary).
+- **Each fact once.** Run next holds the one next action. The other commands follow under "Other commands", each once, Park included while the session is open. The `Where:`, `Needs doing:` and Run next reason lines that repeated the state or the next decision are gone. The next open decision is named once, in `Decisions: <n> open, next: <decision>`, or `Decisions: every decision is settled.`
+- **Last worked on replaces Step.** The old `Step:` line showed the decision last opened, which could already be settled. `Last worked on: <decision> (<state>)` says its state, and is left out when it is the next open decision or when an ending's checkpoint already names it.
+- **Waiting questions in full.** A Waiting line is no longer cut at 120 characters. Each party gets one heading with the date, and each question is a bullet in full.
+- **Park and end replies use the same template.** `park` and `end` print the full session screen, starting with the status line. A parked screen's Run next is the plain command that opens the session again.
+- **Skill-files marker bumped and checked.** The design skill's `Skill files:` marker and its script's version now say 1.227.0; they had stayed at 1.201.1 while the skill's files changed in later releases. The skill-docs check now fails when a skill with a marker changes its own files without bumping the marker, or when the marker and the script's version differ.
+
 ## 1.226.0 (2026-12-09)
 
 Design-session and plan wording fixes: design stages are marked only on a real change, a renamed decision still answers, the design footer lists the real next steps, the plan points at spec lines instead of copying them, a linked note's build details reach the plan task, and guided manual steps get clear gates and owners.

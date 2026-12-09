@@ -237,4 +237,4 @@ The fix card names what the reviewers asked, for example **Make the 2 changes an
 
 ## 1.218.0 changes
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.226.0/docs/from-review-pr.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.227.0/docs/from-review-pr.md

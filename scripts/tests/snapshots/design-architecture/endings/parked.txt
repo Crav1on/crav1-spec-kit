@@ -1,11 +1,8 @@
-Waiting: person A's answer on peak order volume, before the retry limits can be decided.
-
-Session parked.
+**Design session parked: orders-payment-retry** · `design/orders-payment-retry`
 
 Run next:
-Two of three decisions are settled; the topic is parked.
-
 Open the session:
 `/crav1-design-architecture orders-payment-retry`
 
+Waiting: person A's answer on peak order volume, before the retry limits can be decided.
 Uncommitted: 4 files; commit with `/crav1-finalize-commit` when ready.

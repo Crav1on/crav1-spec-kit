@@ -14,7 +14,7 @@ Prompt budget for one run: one framing card for a new or changed goal (its scope
 
 ## Step 0: Route
 
-The standard start is the status screen in `references/session.md`. `resume` is the same screen. `status` reads and stops; it shows each topic's links both ways (`builds on` and `built on by`). `next` continues at the first open or reopened decision. `park` first saves anything discussed but not yet in a script move with `note`, then runs `park` and prints `Session parked` with `/crav1-design-architecture <topic>`. `fan-out`, `stage-it`, `go-ahead`, `compare-topics` and `prepare` go to those steps.
+The standard start is the status screen in `references/session.md`. `resume` is the same screen. `status` reads and stops; it shows each topic's links both ways (`builds on` and `built on by`). `next` continues at the first open or reopened decision. `park` first saves anything discussed but not yet in a script move with `note`, then runs `park` and prints its parked session screen. `fan-out`, `stage-it`, `go-ahead`, `compare-topics` and `prepare` go to those steps.
 
 A different goal for a topic that already exists goes to Step 2a, `change-goal`; do not offer to recreate the topic. Idea text that builds on an existing topic, or `builds-on <base>`, goes to Step 2b. On `next` for a linked topic, read `resume --json` and name the decisions the base settled or reopened since the last run (`base_settled_since`, `base_reopened_since`) before the card. The status screen itself does not print those fields. A run without the user passes `--headless`; the script then refuses every move except status, resume, lean, note, compare, compare-topics, review and ending.
 

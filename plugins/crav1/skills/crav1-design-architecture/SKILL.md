@@ -10,7 +10,7 @@ icon: compass
 color: purple
 ---
 
-<!-- Skill files: 1.201.1 -->
+<!-- Skill files: 1.227.0 -->
 
 # Design architecture
 
@@ -30,8 +30,8 @@ Route first, load second. Exact words, no flags, hyphen-only.
 
 - **Nothing, a topic, or `resume`:** one entry, the status screen. `/crav1-design-architecture`, `/crav1-design-architecture <topic>`, and the same words with `resume` before or after the topic all print that screen from the current files. `resume` changes nothing. There is no `new` word.
 - **`next`:** the guided card for the next open decision. Cards appear only from this word, or from a command on the screen that leads into a decision.
-- **`park`:** park the session. It prints `Session parked` and `/crav1-design-architecture <topic>`.
-- **`end` or `close`:** end the session. It prints `Session ended` and the same plain command.
+- **`park`:** park the session. It prints the parked session screen; Run next is `/crav1-design-architecture <topic>`.
+- **`end` or `close`:** end the session. It prints the ended session screen; Run next is `reopen`.
 - **`reopen`:** open an ended session again and print the status screen.
 - **`status`:** read-only. Show open topics, designs, settled and open decisions, stages and questions. Writes nothing.
 - **`fan-out`:** start a competing design under the same goal, as a copy of the current design or from a blank start. The user picks copy or blank.
@@ -95,7 +95,7 @@ The sandbox is `docs/architecture/designs/<topic>/` on its own design branch (re
 
 ## End
 
-The script prints the ending: `design_run.py ending --topic <topic> --input <state.json>`. Give that text as-is. Shape follows `crav1-docs/reference/run-ending.md`. A design that is still open stays open: the ending is a checkpoint plus the status line, then `Run next` with `/crav1-design-architecture <topic>`. It does not print `Session ended`. Only `park` and `end` change `session.json`.
+The script prints the ending: `design_run.py ending --topic <topic> --input <state.json>`. Give that text as-is. Shape follows `crav1-docs/reference/run-ending.md`. A design that is still open stays open: the ending is the session status line first, then the checkpoint, then `Run next` (`references/session.md`). It does not end the session. Only `park` and `end` change `session.json`.
 
 - A routed requirement names the slice and the requirement text: `/crav1-add-to-spec <slice> <text>`. Never the bare word `fact`.
 - After go-ahead, until the design pull request is merged: push the design branch first, then open its pull request. Name no planning step.

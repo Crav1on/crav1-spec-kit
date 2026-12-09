@@ -91,8 +91,9 @@ class Screen(unittest.TestCase):
     def test_end_uses_the_plain_command(self):
         root = fresh()
         text = dr.cmd_end(type("A", (), {"topic": "orders-platform"})(), root)
-        self.assertTrue(text.startswith("Session ended\n"))
-        self.assertIn("`/crav1-design-architecture orders-platform`", text)
+        # 1.227.0: the end reply is the full session screen, ended.
+        self.assertTrue(text.startswith("**Design session ended: orders-platform**"))
+        self.assertIn("`/crav1-design-architecture orders-platform reopen`", text)
         self.assertNotIn("resume", text)
 
 
