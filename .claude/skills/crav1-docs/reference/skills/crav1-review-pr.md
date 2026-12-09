@@ -10,6 +10,8 @@ writes: Writes the PR note in `docs/notes/YYYY-MM/` with its `## PR record` (a P
 leaves alone: A review leaves code, the spec, the plan, and the merge alone. The word fix commits on the pull request branch after a yes and does not push without a yes. It never resolves a thread without a yes, and it never edits someone else's comment.
 limits: spark, specify, verify, `/crav1-open-pr`, and `/crav1-merge-pr` do not run it. An outside pull request names `/crav1-refresh-system-notes` after merge and does not run it.
 flow:
+- a re-review only when the earlier review on the PR note is by the same reviewer; another or unknown reviewer gets a fresh full review and the line `Earlier review by another reviewer on <date>`.
+- The `- Reviewed:` line can end with `| reviewer: <id>` (`re_review.py plan` and `record` take `--reviewer <id>`).
 - `re_review.py post-plan --new-findings 0 --questions 0 --nits <n> --still-open <n>` answers `quiet`, and one card sets the vote only: Approve, or Approve with suggestions when only nits remain (`ado_threads.py vote`, `gh_threads.py approve`).
 - Liking the author's reply is optional, where the host allows it (`like`).
 - Fix replies drop kit bookkeeping (`plain_reply.py`).
@@ -21,7 +23,7 @@ flow:
 - A decision goes to `/crav1-add-to-spec` or is named as an open question and the code is left as it is.
 - The PR note gains `## Fix record`.
 - `/crav1-review-pr <pr>` is the one command for re-checking a previously reviewed pull request after more work.
-- It re-reviews on its own when the PR note already holds an earlier review, from the recorded SHA (`scripts/re_review.py`), plus the old files those commits touch, then a short pass for clashes.
+- It re-reviews on its own when the PR note already holds an earlier review (by the same reviewer since 1.228.0), from the recorded SHA (`scripts/re_review.py`), plus the old files those commits touch, then a short pass for clashes.
 - `full` forces a fresh full review.
 - `/crav1-pr-status` is the thread-only check.
 - a bare number (`82`, `pr82`, `PR 82`) is resolved from the kit's records first (`pr_common.py resolve`: build-progress files, the merge list, PR notes, `docs/system/repos.md`).
@@ -72,7 +74,7 @@ flow:
   - `newest-comment`: several candidates: take the newest match by you
   - `skip-comment-record`: do not record; the review goes on
 - question: A pull request already reviewed
-  - `full`: a fresh full review, even when the PR note has a reviewed SHA. With no word, an earlier review in the PR note is a re-review
+  - `full`: a fresh full review, even when the PR note has a reviewed SHA. With no word, an earlier review in the PR note by the same reviewer is a re-review
 - question: Threads waiting on you
   - `fix`: the author's side, and a reviewer who promised code. One row per thread (fix, skip, pushback or decision), then a yes before any commit or reply
 called_by: Called by the user.
@@ -80,4 +82,4 @@ runs by itself: Calls no skill.
 you run next: /crav1-merge-pr; /crav1-tighten-spec; /crav1-plan-from-spec; /crav1-build-tasks; /crav1-finalize-commit; /crav1-pr-status; /crav1-refresh-system-notes after an outside pull request merges
 first: `/crav1-review-pr https://github.com/<owner>/<repo>/pull/<n> Read the diff. Do not edit. Do not run the tests. Do not merge.`
 walkthrough: from-review-pr.md
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.227.0/docs/reference/skills/crav1-review-pr.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.228.0/docs/reference/skills/crav1-review-pr.md

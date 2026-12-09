@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Scope a re-review from the SHA recorded on the PR note (kit 1.214.0).
 
-    re_review.py sha       --note <PR note>
+    re_review.py sha       --note <PR note> [--reviewer <id>]
     re_review.py range     --repo <checkout> --from <sha> --to <sha> --base <branch>
     re_review.py touched   --repo <checkout> --from <sha> --to <sha> --base <branch>
     re_review.py size      --repo <checkout> --from <sha> --to <sha> --base <branch>
     re_review.py points    --note <PR note> --repo <checkout> --from <sha> --to <sha> --base <branch>
-    re_review.py plan      --note <PR note> --repo <checkout> --to <sha> --base <branch> [--full] [--yes]
-    re_review.py record    --note <PR note> --sha <sha> --coverage <text> [--marks-file <json>] [--yes]
+    re_review.py plan      --note <PR note> --repo <checkout> --to <sha> --base <branch> [--full] [--reviewer <id>] [--yes]
+    re_review.py record    --note <PR note> --sha <sha> --coverage <text> [--marks-file <json>] [--reviewer <id>] [--yes]
     re_review.py post-plan --pr <n> --sha <sha> [--thread <id>] [--thread-status <status>] [--link <url>]
                             [--finding path:line]
 
@@ -18,6 +18,11 @@ The range leaves out a merge of the target branch, or of `develop`, into the
 pull request branch. The touched list is a search for the changed names, not a
 guess. Half or more of the pull request's files, or a reviewed SHA that is no
 longer an ancestor of `--to`, is a full review.
+
+1.228.0: a re-review only when the earlier review is by the same reviewer. The
+`- Reviewed:` line can end with `| reviewer: <id>`; `--reviewer` is compared
+with it, trimmed and case-ignored (`reviewer_check`: same, other, unknown).
+Another or an unknown reviewer is a full review with `earlier_review_line`.
 """
 from __future__ import annotations
 
@@ -60,7 +65,13 @@ HUNK_RE = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 POINT_RE = re.compile(
     r"^- Point: (?P<anchor>[^|]*?) \| (?P<status>[^|]*?) \| (?P<owner>[^|]*?) \| (?P<tags>[^|]*?) \| (?P<text>.*)$"
 )
-REVIEWED_RE = re.compile(r"^- Reviewed: (?P<sha>[0-9a-f]{40}) \| (?P<date>\d{4}-\d{2}-\d{2}) \| (?P<coverage>.+)$")
+REVIEWED_RE = re.compile(
+    r"^- Reviewed: (?P<sha>[0-9a-f]{40}) \| (?P<date>\d{4}-\d{2}-\d{2}) \| (?P<coverage>.+?)"
+    r"( \| reviewer: (?P<reviewer>.+))?$"
+)
+REVIEW_HEADING_RE = re.compile(r"^## (?:Comment as drafted|Comment as posted|Kit record)\b.*?(\d{4}-\d{2}-\d{2})", re.M)
+OTHER_REVIEWER = "the earlier review was by another reviewer"
+UNKNOWN_REVIEWER = "the earlier review does not say who reviewed"
 MERGE_MSG = re.compile(r"Merge (?:remote-tracking )?branch '([^']+)'", re.I)
 TEST_PATH = re.compile(r"(^|/)(tests?|spec)/|(^|/)test_|\.spec\.|_test\.|_spec\.|(^|/)[A-Z][^/]*Tests?/", re.I)
 CONFIG_EXT = {".json", ".yml", ".yaml", ".toml", ".ini", ".cfg", ".conf", ".config", ".xml", ".properties", ".env"}
@@ -124,8 +135,8 @@ def record_bounds(lines: list[str]) -> tuple[int, int] | None:
     return start, end
 
 
-def reviewed_sha(text: str) -> str | None:
-    """The full SHA on the PR record, or None when that line is missing or short."""
+def reviewed_entry(text: str) -> dict | None:
+    """The parsed `- Reviewed:` line on the PR record (sha, date, coverage, reviewer), or None."""
     lines = text.splitlines()
     bounds = record_bounds(lines)
     if not bounds:
@@ -135,8 +146,15 @@ def reviewed_sha(text: str) -> str | None:
     for line in lines[start + 1:end]:
         match = REVIEWED_RE.match(line.strip())
         if match:
-            found = match.group("sha")
+            found = match.groupdict()
+            found["reviewer"] = (found.get("reviewer") or "").strip() or None
     return found
+
+
+def reviewed_sha(text: str) -> str | None:
+    """The full SHA on the PR record, or None when that line is missing or short."""
+    entry = reviewed_entry(text)
+    return entry["sha"] if entry else None
 
 
 def earlier_review(text: str) -> bool:
@@ -147,6 +165,50 @@ def earlier_review(text: str) -> bool:
     return bool(re.search(r"\bfrom review-pr\b", text))
 
 
+def same_id(left: str | None, right: str | None) -> bool:
+    def norm(value: str) -> str:
+        return " ".join(value.split()).lower()
+
+    return bool(left and right) and norm(left) == norm(right)
+
+
+def reviewer_check(text: str, reviewer: str | None) -> str:
+    """1.228.0: `same`, `other` or `unknown` for the reviewer of the earlier review."""
+    entry = reviewed_entry(text)
+    recorded = (entry or {}).get("reviewer")
+    mine = (reviewer or "").strip()
+    if not recorded or not mine:
+        return "unknown"
+    return "same" if same_id(recorded, mine) else "other"
+
+
+def earlier_review_date(text: str) -> str | None:
+    """The date of the recorded review, else the newest dated review heading."""
+    entry = reviewed_entry(text)
+    if entry:
+        return entry["date"]
+    dates = REVIEW_HEADING_RE.findall(text)
+    return max(dates) if dates else None
+
+
+def earlier_review_line(date: str | None) -> str:
+    if date:
+        return f"Earlier review by another reviewer on {date}"
+    return "Earlier review by another reviewer."
+
+
+def other_reviewer_fields(text: str, check: str) -> dict:
+    """The chat line for an earlier review by another or an unknown reviewer, else nothing."""
+    if check == "same":
+        return {}
+    date = earlier_review_date(text)
+    return {"earlier_review_date": date, "earlier_review_line": earlier_review_line(date)}
+
+
+def check_reason(check: str) -> str:
+    return OTHER_REVIEWER if check == "other" else UNKNOWN_REVIEWER
+
+
 def cmd_sha(args) -> dict:
     path = Path(args.note)
     if not path.is_file():
@@ -154,12 +216,18 @@ def cmd_sha(args) -> dict:
     text = path.read_text(encoding="utf-8")
     sha = reviewed_sha(text)
     earlier = earlier_review(text)
+    check = reviewer_check(text, getattr(args, "reviewer", None))
+    if earlier and check != "same":
+        reason = check_reason(check)
+        extra = other_reviewer_fields(text, check)
+        return {"ok": True, "earlier_review": True, "reviewed_sha": sha, "reviewer_check": check,
+                "mode": "full", "reason": reason, **extra, "line": extra["earlier_review_line"]}
     if sha:
-        return {"ok": True, "earlier_review": True, "reviewed_sha": sha,
+        return {"ok": True, "earlier_review": True, "reviewed_sha": sha, "reviewer_check": check,
                 "mode": "re-review", "reason": None,
                 "line": f"The PR note records the last reviewed commit ({sha[:7]})."}
     reason = "the PR note has an earlier review and no reviewed sha" if earlier else None
-    return {"ok": True, "earlier_review": earlier, "reviewed_sha": None,
+    return {"ok": True, "earlier_review": earlier, "reviewed_sha": None, "reviewer_check": check,
             "mode": "full" if earlier else "first", "reason": reason,
             "line": "No reviewed sha on the PR note." if earlier else "No earlier review on the PR note."}
 
@@ -577,8 +645,21 @@ def lands(path: Path) -> dict:
     }
 
 
-def upsert_reviewed(text: str, sha: str, coverage: str, when: str) -> str:
+def reviewed_line(sha: str, when: str, coverage: str, reviewer: str | None) -> str:
     line = f"- Reviewed: {sha} | {when} | {coverage}"
+    return f"{line} | reviewer: {reviewer}" if reviewer else line
+
+
+def kept_reviewer(text: str, reviewer: str | None) -> str | None:
+    """1.228.0: the given reviewer, else the one already on the line, else none."""
+    given = " ".join((reviewer or "").replace("|", "/").split())
+    if given:
+        return given
+    return (reviewed_entry(text) or {}).get("reviewer")
+
+
+def upsert_reviewed(text: str, sha: str, coverage: str, when: str, reviewer: str | None = None) -> str:
+    line = reviewed_line(sha, when, coverage, kept_reviewer(text, reviewer))
     lines = text.splitlines()
     bounds = record_bounds(lines)
     if bounds is None:
@@ -627,12 +708,13 @@ def cmd_record(args) -> dict:
         marks = json.loads(Path(args.marks_file).read_text(encoding="utf-8"))
     when = args.date or datetime.date.today().isoformat()
     text = path.read_text(encoding="utf-8")
+    reviewer = kept_reviewer(text, getattr(args, "reviewer", None))
     updated = apply_marks(text, marks)
-    updated = upsert_reviewed(updated, sha, args.coverage, when)
+    updated = upsert_reviewed(updated, sha, args.coverage, when, reviewer)
     where = lands(path)
     if args.yes:
         path.write_text(updated, encoding="utf-8")
-    return {"ok": True, "written": bool(args.yes), "reviewed": f"- Reviewed: {sha} | {when} | {args.coverage}",
+    return {"ok": True, "written": bool(args.yes), "reviewed": reviewed_line(sha, when, args.coverage, reviewer),
             "coverage": args.coverage, "lands": where, "line": where["line"] if args.yes else
             f"Preview only. Add --yes to write the PR note at {path.as_posix()}."}
 
@@ -675,35 +757,44 @@ def cmd_plan(args) -> dict:
     looked = reviewed_sha(text)
     earlier = earlier_review(text)
     when = args.date or datetime.date.today().isoformat()
+    # 1.228.0: a re-review only when the earlier review is by the same reviewer.
+    check = reviewer_check(text, getattr(args, "reviewer", None))
+    other = other_reviewer_fields(text, check) if earlier else {}
     if args.full:
         reason = "the word full was given"
-        return _finish_plan(args, path, head, "full", reason, full_coverage(reason), [], [], when, earlier)
+        return _finish_plan(args, path, head, "full", reason, full_coverage(reason), [], [], when, earlier,
+                            check=check, other=other)
     if not earlier:
-        return _finish_plan(args, path, head, "first", None, "full review", [], [], when, False)
+        return _finish_plan(args, path, head, "first", None, "full review", [], [], when, False, check=check)
+    if check != "same":
+        reason = check_reason(check)
+        return _finish_plan(args, path, head, "full", reason, full_coverage(reason), [], [], when, True,
+                            check=check, other=other)
     if not looked:
         reason = "the PR note has an earlier review and no reviewed sha"
-        return _finish_plan(args, path, head, "full", reason, full_coverage(reason), [], [], when, True)
+        return _finish_plan(args, path, head, "full", reason, full_coverage(reason), [], [], when, True, check=check)
     if not resolve(repo, looked):
         reason = f"reviewed sha {looked} is not in this repo"
-        return _finish_plan(args, path, head, "full", reason, full_coverage(reason), [], [], when, True)
+        return _finish_plan(args, path, head, "full", reason, full_coverage(reason), [], [], when, True, check=check)
     span = own_range(repo, looked, head, args.base)
     if not span.get("ok"):
         return span
     if not span.get("reachable"):
         reason = span["reason"]
-        return _finish_plan(args, path, head, "full", reason, full_coverage(reason), [], [], when, True)
+        return _finish_plan(args, path, head, "full", reason, full_coverage(reason), [], [], when, True, check=check)
     sized = size_result(repo, span, args.base)
     points = mark_points(text, repo, span) if sized.get("mode") == "re-review" else []
     return _finish_plan(
         args, path, head, sized["mode"], sized.get("reason"), sized["coverage"],
-        sized.get("touched_old") or [], points, when, True, span, sized.get("pr_file_count"),
+        sized.get("touched_old") or [], points, when, True, span, sized.get("pr_file_count"), check=check,
     )
 
 
-def _finish_plan(args, path, head, mode, reason, coverage, touched, points, when, earlier, span=None, pr_count=None) -> dict:
+def _finish_plan(args, path, head, mode, reason, coverage, touched, points, when, earlier, span=None, pr_count=None,
+                 check="unknown", other=None) -> dict:
     text = path.read_text(encoding="utf-8")
     updated = apply_marks(text, points)
-    updated = upsert_reviewed(updated, head, coverage, when)
+    updated = upsert_reviewed(updated, head, coverage, when, getattr(args, "reviewer", None))
     where = lands(path)
     if args.yes:
         path.write_text(updated, encoding="utf-8")
@@ -717,6 +808,8 @@ def _finish_plan(args, path, head, mode, reason, coverage, touched, points, when
         "points": points, "pr_file_count": pr_count, "written": bool(args.yes),
         "lands": where,
         "whole_pr_pass": mode == "re-review",
+        "reviewer_check": check,
+        **(other or {}),
         "line": where["line"] if args.yes else coverage,
     }
     return out
@@ -836,6 +929,7 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="cmd", required=True)
     sha = sub.add_parser("sha")
     sha.add_argument("--note", required=True)
+    sha.add_argument("--reviewer", help="the current reviewer's host id, compared with the recorded one (1.228.0)")
     rng = sub.add_parser("range")
     _add_repo(rng)
     touched = sub.add_parser("touched")
@@ -851,6 +945,7 @@ def main(argv: list[str] | None = None) -> int:
     plan.add_argument("--to", required=True)
     plan.add_argument("--base", required=True)
     plan.add_argument("--full", action="store_true")
+    plan.add_argument("--reviewer", help="the current reviewer's host id; written on the Reviewed line (1.228.0)")
     plan.add_argument("--yes", action="store_true")
     plan.add_argument("--date")
     record = sub.add_parser("record")
@@ -859,6 +954,7 @@ def main(argv: list[str] | None = None) -> int:
     record.add_argument("--coverage", required=True)
     record.add_argument("--repo")
     record.add_argument("--marks-file")
+    record.add_argument("--reviewer", help="the current reviewer's host id; kept from the line when left out (1.228.0)")
     record.add_argument("--yes", action="store_true")
     record.add_argument("--date")
     post = sub.add_parser("post-plan")

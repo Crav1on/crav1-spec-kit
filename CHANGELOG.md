@@ -2,6 +2,18 @@
 
 Notable changes to **CRAV1 Spec Kit** (`crav1`). Version matches `plugins/crav1/.cursor-plugin/plugin.json`.
 
+## 1.228.0 (2026-12-09)
+
+`/crav1-review-pr` re-reviews only when the earlier review on the PR note was by the same reviewer. An earlier review by another reviewer, or one that does not say who reviewed, gets a fresh full review.
+
+- **The reviewer is recorded.** The `- Reviewed:` line on the PR record can end with `| reviewer: <id>`, the stable host identity of the person who ran the review (the Azure DevOps sign-in name, the GitHub login, else git `user.email`). `re_review.py plan` and `record` take `--reviewer <id>`. Older lines without the field still read as before.
+- **Same reviewer: re-review as before.** Another reviewer, or no recorded reviewer: a fresh full review of the whole pull request.
+- **One line, no "Since last time".** That full review shows `Earlier review by another reviewer on <date>` once in the chat. Its postable block is a normal first-review block, with no `Re-review at <sha>` line and no `### Since last time` section.
+- **Names and handles.** A person is named only as the host shows them. A handle is never added after a name unless it belongs to that same person; the other reviewer's case says `another reviewer`.
+- **`full` is unchanged.** The word `full` still forces a fresh full review.
+
+Tests: `scripts/tests/test_kit_1228.py`.
+
 ## 1.227.0 (2026-12-09)
 
 Design-session screen rebuilt from one shared session-screen template: every session result starts with one bold session status line, Run next names the one next action, and each command and each decision is said once.

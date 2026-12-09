@@ -226,9 +226,9 @@ Where a word is a folder or a file, [Data layout](data-layout.md) has the detail
 
 **Into branch.** The branch a work branch merges into: its `(into <branch>)` marker on the Match `Branch:` list, else the repo's `Merges into` branch, else the default branch. It is the branch's fork point and its pull request base. The kit offers the marker with a yes/no question and writes it after a yes; a headless run writes nothing and treats the branch as stacked.
 
-**Re-review.** A later `/crav1-review-pr <pr>` of a pull request whose PR note already holds a review. It reads the new commits since the recorded SHA, plus the old files those commits touch, then a short pass for clashes. The word `full` forces a fresh full review. `/crav1-pr-status` is the thread-only check and does not re-review the code. The word `fix` is the author's side of those threads, not a re-review.
+**Re-review.** A later `/crav1-review-pr <pr>` of a pull request whose PR note already holds a review by the same reviewer. An earlier review by another reviewer, or one that does not say who reviewed, gets a fresh full review instead. It reads the new commits since the recorded SHA, plus the old files those commits touch, then a short pass for clashes. The word `full` forces a fresh full review. `/crav1-pr-status` is the thread-only check and does not re-review the code. The word `fix` is the author's side of those threads, not a re-review.
 
-**Reviewed commit.** The `- Reviewed: <full sha> | <date> | <what this run covered>` line on the PR record. `/crav1-review-pr` writes it. The next re-review starts at that SHA. A note with no full SHA gets a full review. The covered sentence on a re-review is `re-reviewed from <old sha> to <new sha>, plus N touched old files`.
+**Reviewed commit.** The `- Reviewed: <full sha> | <date> | <what this run covered> | reviewer: <id>` line on the PR record. `/crav1-review-pr` writes it. The optional `reviewer:` field is the stable host identity of the person who ran the latest review. The next re-review by the same reviewer starts at that SHA. A note with no full SHA gets a full review. The covered sentence on a re-review is `re-reviewed from <old sha> to <new sha>, plus N touched old files`.
 
 **Reverted.** A merged branch whose change was later undone on the base branch (a `This reverts commit` message or the reverse patch). Shown as `merged, reverted on <base> (<sha>)`; report only, it never blocks done.
 
@@ -274,4 +274,4 @@ Where a word is a folder or a file, [Data layout](data-layout.md) has the detail
 
 **Approval gate, implied approval.** Any place the kit stops your work for someone's yes: the merge, verify, the ready check and the build walk. A test-only, docs-only or chore-only change is an implied approval. Any other change gets one card: **Wait for the approval** or **Skip it, with a reason**. The reason is recorded in the spec Trace and on the merge line; there is never a silent skip. See [gate-skip.md](../reference/gate-skip.md).
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.227.0/docs/concepts/glossary.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.228.0/docs/concepts/glossary.md
