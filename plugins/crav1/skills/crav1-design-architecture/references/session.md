@@ -29,6 +29,8 @@ The `ending` of an open design (1.226.0) is sections with a blank line between t
 
 `next` is the guided card. A yes that adds or changes a decision starts that decision; do not add a stop-or-go card after it. When other decisions can still be made, recommend going on. Recommend stop only when nothing else can be decided, or the user asked to stop.
 
+Stages and renames (1.226.0): `settle` marks the stages `needs another look` only when the end-state text or the chosen option really changed; a goal change, a revisit or a changed source only reopens the decision. A `stage` move keeps the state of a name already saved; a new name starts `open`. A rename in `change-goal` puts the new title in `questions.md`, the diagram heading and the session in the same write, and every move also matches the former titles.
+
 A decision that already waits on a named person is `to-question`, not a `choose-*`. A reopened decision needs `--revisit-yes` before settle, even when the choice stays the same. A short unique prefix such as `Your idea` matches the option; a miss lists the accepted names and writes nothing.
 
 Park prints `Session parked` and the plain command. End or close prints `Session ended` and the same command. Both write `session.json` (`open`, `parked` or `ended`).
