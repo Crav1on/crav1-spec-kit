@@ -160,5 +160,38 @@ class DecisionsPage(Session):
         self.assertEqual(legacy, LEGACY_DECISIONS)
 
 
+SKILL = support.V2 / "skills" / "crav1-2-design"
+
+
+class SkillText(unittest.TestCase):
+    def test_the_skill_is_thin_and_does_not_steer(self):
+        text = (SKILL / "SKILL.md").read_text(encoding="utf-8")
+        self.assertLessEqual(len(text.encode("utf-8")), 3000)
+        self.assertIn("name: crav1-2-design", text)
+        self.assertIn("do not recommend a next step", text)
+        self.assertIn("Never steer", text)
+        self.assertNotIn("Run next", text)
+        self.assertEqual(re.findall(r"references/[\w.-]+", text), ["references/decide.md"] * 2)
+        self.assertEqual(sorted(path.name for path in (SKILL / "references").iterdir()), ["decide.md"])
+        self.assertLessEqual(len((SKILL / "references" / "decide.md").read_bytes()), 1600)
+
+    def test_install_lists_and_installs_the_skill(self):
+        import install  # noqa: PLC0415  v2/install.py
+
+        names = {rel for rel, _data in install.payloads(support.V2)}
+        self.assertIn(".claude/skills/crav1-2-design/SKILL.md", names)
+        self.assertIn(".claude/skills/crav1-2-design/references/decide.md", names)
+        self.assertIn(".cursor/plugins/local/crav1-2/skills/crav1-2-design/SKILL.md", names)
+
+
+class TopicSlug(Session):
+    def test_append_takes_the_topic_slug_for_design(self):
+        self.ok("append", "note.captured", "--design", "sample-topic", "--kind", "idea", "--text", "Keep it.",
+                "--by", "design")
+        self.assertEqual(self.lines()[-1]["data"]["design"], self.design)
+        self.assertIn("no design topic", self.no("append", "note.captured", "--design", "other-topic", "--kind",
+                                                 "idea", "--text", "x", "--by", "design"))
+
+
 if __name__ == "__main__":
     unittest.main()

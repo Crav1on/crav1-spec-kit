@@ -44,6 +44,9 @@ One file per kind under `sot/`, next to `facts.md`, `decisions.md` and `assumpti
 | `sot/build-map.md` | Per slice, branches in waves; a branch waits for the branches that hold what its tasks wait on | no |
 | `sot/claims.md` | Claims that hold now; a claim past its until is gone | no |
 | `sot/ready.md` | Every task's state and why | no |
+| `sot/designs.md` (2.0.0-alpha.13) | Per design topic, sorted by slug: its state and park line, what is decided (oldest first; a replaced decision only as the "was" of its replacement), what is open (questions with who and when, and any clash), and the notes in the user's words. Empty sections are left out. | yes |
+
+`sot/decisions.md` also shows each design decision as one short block (question, chosen, over, why, date) after the link-to-spec decisions, which render as before. `design commit <topic>` writes `sot/designs.md` even when views are off, then commits it with the log.
 
 ## Breadcrumbs
 
@@ -59,7 +62,7 @@ The feature is the task's branch without the `feat/` prefix, or `(no branch)`. A
 
 | Committed | Not committed (gitignored, rebuilt on every command) |
 | --- | --- |
-| `docs/specs/<slug>/tasks.md`, `verify.md`, `status.md`; `sot/facts.md`, `decisions.md`, `assumptions.md`, `todos.md`; `.crav1-2/events.jsonl` | `sot/claims.md`, `sot/ready.md`, `sot/build-map.md` (`sot/.gitignore`); `.crav1-2/snapshot.json` and `.crav1-2/events.local.jsonl` (`.crav1-2/.gitignore`) |
+| `docs/specs/<slug>/tasks.md`, `verify.md`, `status.md`; `sot/facts.md`, `decisions.md`, `assumptions.md`, `todos.md`, `designs.md`; `.crav1-2/events.jsonl` | `sot/claims.md`, `sot/ready.md`, `sot/build-map.md` (`sot/.gitignore`); `.crav1-2/snapshot.json` and `.crav1-2/events.local.jsonl` (`.crav1-2/.gitignore`) |
 
 `init` writes both `.gitignore` files. A merge conflict in a committed view is never resolved by hand: the log merges by union, and the next engine command (or `view`) rebuilds the view from the merged log and says so.
 

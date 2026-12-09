@@ -14,7 +14,7 @@ Phase 1 is complete in this alpha: add-to-sot, show-sot, and link-to-spec. Phase
 python -m crav1_2 append task.ticked --task task_01KC... --by walk
 ```
 
-The engine fills the event `id`, `after` (the last event the writer saw), `at` (UTC with `Z`) and `for` (git `user.name`), checks the line, and appends it. `--by` names the writing tool: engine, walk, chain, fuku, or hand. An unknown type or field is refused with a plain message; an id already in the log with the same content changes nothing.
+The engine fills the event `id`, `after` (the last event the writer saw), `at` (UTC with `Z`) and `for` (git `user.name`), checks the line, and appends it. `--by` names the writing tool: engine, walk, chain, fuku, hand, or design. An unknown type or field is refused with a plain message; an id already in the log with the same content changes nothing.
 
 - Items have stable ids with a kind prefix (`task_`, `branch_`, `pr_`, `slice_`, `question_`, ...), never counting ids. Labels can change with `item.renamed`; links never break. Counting ids from earlier alphas map once, on read.
 - The order is the `after` chain, not the clock. Between events that did not see each other the order falls back to UTC time, then id. The union merge rule stays, and a merged log folds the same in either line order.
@@ -29,8 +29,8 @@ The line format, the rules and every event type are in [docs/flows/events.md](do
 `python -m crav1_2 view` builds the files people read from the log. Each starts with `<!-- generated from .crav1-2/events.jsonl, edits are picked up. Rebuild: python -m crav1_2 view -->`.
 
 - Per spec, in `docs/specs/<slug>/`: `tasks.md`, `verify.md`, and `status.md` (branches and pull requests, open questions with answers, approvals, claims). `spec.md` holds intent only and links to `status.md`, so a merge, a tick or a claim never changes it.
-- Repo-wide, under `sot/`: `build-map.md`, `claims.md`, `todos.md`, `ready.md`, linked from `sot/index.md`. Cross-spec lists show `slice › feature › item`, such as `Feed intake › feed-intake › T3 Write the runbook`.
-- Committed: the per-spec views and `sot/facts.md`, `decisions.md`, `assumptions.md`, `todos.md`. Gitignored and rebuilt on every engine command: `sot/claims.md`, `sot/ready.md`, `sot/build-map.md`, the snapshot cache, and the personal log `.crav1-2/events.local.jsonl`. A merge conflict in a view is rebuilt from the merged log, never resolved by hand.
+- Repo-wide, under `sot/`: `build-map.md`, `claims.md`, `todos.md`, `ready.md`, `designs.md`, linked from `sot/index.md`. Cross-spec lists show `slice › feature › item`, such as `Feed intake › feed-intake › T3 Write the runbook`.
+- Committed: the per-spec views and `sot/facts.md`, `decisions.md`, `assumptions.md`, `todos.md`, `designs.md`. Gitignored and rebuilt on every engine command: `sot/claims.md`, `sot/ready.md`, `sot/build-map.md`, the snapshot cache, and the personal log `.crav1-2/events.local.jsonl`. A merge conflict in a view is rebuilt from the merged log, never resolved by hand.
 - Hand edits: tick a box or change a label and the next engine command records it `by: hand`, with a one-line undo command. Deleting, adding, moving or merging lines raises one card: keep the edits (`hand-edits record`) or drop them (`hand-edits undo`). Undo appends a reverse event; the log is never rewritten.
 - One-time import: `python -m crav1_2 import-1x` shows what it would do; `import-1x yes` turns the 1.x record files (build-progress, walk-progress, claims, team and personal todos) into events, removes them, and commits both in one commit. A second run finds nothing to do.
 
@@ -117,6 +117,10 @@ The engine reads `docs/specs/<slug>/` as 1.x writes it (`spec.md`, `plan.md`, `t
 `compare-1x` also runs the installed 1.x `walk_progress.py readiness` as its own process, on a temporary copy of the slice, with host lookups off. It prints both results and every difference in plain words. It looks in the project's `.cursor`, `.claude`, `.agents`, and `.github` skill folders, then `~/.claude/skills`, then the kit checkout the engine runs from. When the two differ, the 1.x result stands.
 
 A broken `walk-progress.md` is refused, as 1.x refuses it. A broken event log is listed as a problem, and the result still comes from the 1.x files. Scenarios without a test come from the phase-2 parser: each scenario in `spec.md` whose test is empty. This build does not look for a covering test, so every parsed scenario is listed. The same parser's findings (a missing Then, a duplicate id, an unknown reference, a malformed keyword, each with its line) are listed under `scenarios.problems`; they do not change the result. What 2.0 does not check, and why, is in `docs/ready-check-parity.md`.
+
+## /crav1-2-design
+
+A talk about one design topic that saves only what you confirm (2.0.0-alpha.13). `/crav1-2-design <topic>` opens it; a new topic takes its end state in one line. A decision needs the question, at least two options, your pick and the reason; the session offers it on a clear pick (`yes`, `edit`, `not yet`) or when you type `decide`. Your concerns and ideas are saved in your own words; a check becomes an open question with who and since when. The session never recommends a next step. `current-status` shows the picture, `park` saves where you were and queues `/crav1-2-add-to-sot this-session`, and `design commit <topic>` puts the log and the design views in one commit. `sot/designs.md` is the record. Details: [docs/flows/design.md](docs/flows/design.md).
 
 ## CI status and review threads
 

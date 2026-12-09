@@ -196,9 +196,13 @@ ALPHA12_KEYS.update({kind: tuple(field for field, _shape, _req in fields) for ki
 ALPHA12_KEYS["note.added"] = tuple(key for key in schema.NOTE_KEYS if key != "design")
 
 
+ALPHA12_WRITERS = ("engine", "walk", "chain", "fuku", "hand")
+
+
 def alpha12_reader():
-    """The alpha.12 reader: its type table, with the same tolerance code."""
-    return mock.patch.multiple(event_types, TYPES=ALPHA12_TYPES), mock.patch.dict(schema.DATA_KEYS, clear=True)
+    """The alpha.12 reader: its type table and its writer list, with the same tolerance code."""
+    return (mock.patch.multiple(event_types, TYPES=ALPHA12_TYPES), mock.patch.dict(schema.DATA_KEYS, clear=True),
+            mock.patch.object(schema, "WRITERS", ALPHA12_WRITERS))
 
 
 class OlderReader(unittest.TestCase):
@@ -207,20 +211,22 @@ class OlderReader(unittest.TestCase):
         self.addCleanup(schema.reset_skipped)
 
     def read_as_alpha12(self, text: str) -> list[dict]:
-        types, keys = alpha12_reader()
-        with types, keys:
+        types, keys, writers = alpha12_reader()
+        with types, keys, writers:
             schema.DATA_KEYS.update(ALPHA12_KEYS)
             return load_jsonl(text)
 
     def test_new_types_and_fields_are_skipped_with_one_warning(self):
+        # Lines by a writer alpha.12 knows: the new types and fields are skipped, the rest folds.
         slice_id = iid("slice", 1)
         log = Log()
-        log.add("design.opened", {"design": DESIGN, "slice": slice_id, "topic": "sample-topic", "end_state": "x"})
+        log.add("design.opened", {"design": DESIGN, "slice": slice_id, "topic": "sample-topic", "end_state": "x"},
+                by="engine")
         log.add("question.opened", {"question": QUESTION, "slice": slice_id, "design": DESIGN, "who": "platform owner",
-                                    "text": "Where should the gateway run?"})
-        log.add("decision.made", made())
-        log.add("note.captured", {"design": DESIGN, "kind": "idea", "text": "Keep it simple."})
-        log.add("design.parked", {"design": DESIGN, "where": "Gateway is decided."})
+                                    "text": "Where should the gateway run?"}, by="engine")
+        log.add("decision.made", made(), by="engine")
+        log.add("note.captured", {"design": DESIGN, "kind": "idea", "text": "Keep it simple."}, by="engine")
+        log.add("design.parked", {"design": DESIGN, "where": "Gateway is decided."}, by="engine")
         note = note_event(200, design=DESIGN, captured_from="live-context", vendor="claude")
         note["after"] = log.last
         text = log.text() + json.dumps(note) + "\n"
@@ -241,10 +247,19 @@ class OlderReader(unittest.TestCase):
     def test_a_slice_less_design_line_is_refused_by_alpha12_and_read_by_alpha13(self):
         # The break the CHANGELOG states: alpha.11 and alpha.12 check the required fields of types they know.
         log = Log()
-        log.add("design.opened", {"design": DESIGN, "topic": "sample-topic"})
+        log.add("design.opened", {"design": DESIGN, "topic": "sample-topic"}, by="engine")
         with self.assertRaises(SchemaError) as caught:
             self.read_as_alpha12(log.text())
         self.assertIn("missing data field slice", caught.exception.message)
+        self.assertEqual(len(load_jsonl(log.text())), 1)
+
+    def test_a_line_by_the_design_writer_is_refused_by_alpha12(self):
+        # The second break the CHANGELOG states: alpha.11 and alpha.12 check the writer on read too.
+        log = Log()
+        log.add("note.captured", {"design": DESIGN, "kind": "idea", "text": "Keep it simple."})
+        with self.assertRaises(SchemaError) as caught:
+            self.read_as_alpha12(log.text())
+        self.assertIn("by must be", caught.exception.message)
         self.assertEqual(len(load_jsonl(log.text())), 1)
 
 

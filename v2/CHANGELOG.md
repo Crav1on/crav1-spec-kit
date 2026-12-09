@@ -1,5 +1,33 @@
 # Changelog
 
+## 2.0.0-alpha.13 (unreleased)
+
+A design session that is a talk with strict decisions: `/crav1-2-design`.
+
+What changes for you: you talk about a design topic and the session records only what you confirm. A decision needs the question, at least two options, your pick and the reason. The session does not recommend a next step; ask `current-status` when you want to see where you are.
+
+**What happens**
+
+- A decision is a new event `decision.made`. You confirm it (`yes`, `edit`, `not yet`) or type `decide`. A change is a new decision that replaces the old one; the old one is kept and shown as replaced.
+- Your own concerns and ideas are saved as notes in your words. A check becomes an open question with who and since when. The session never saves anything you did not say or confirm.
+- `current-status` prints decisions (with what changed), open questions and notes not yet swept. It has no Run next and never appears by itself.
+- `sot/designs.md` is the readable record, rebuilt from the log. `design park` saves where you were in your words and queues `add-to-sot this-session`.
+- Design events stay on the branch until it merges. Two branches that replaced the same decision show up as one open question. Design changes go in their own commit (`design commit`).
+
+**What stays**
+
+- 1.x `/crav1-design-architecture` is unchanged. Link-to-spec decisions (`decision.recorded`) are unchanged. Stages and go-ahead come in the next alpha. 1.x topics are not imported.
+
+**Compatibility**
+
+- `slice` is now optional on `design.opened` and `question.opened`. An alpha.11 or alpha.12 engine refuses a whole log that holds a slice-less design or question line, because it checks the required fields of types it knows.
+- The design session writes its lines as `by: design`, a new writer. An alpha.11 or alpha.12 engine also checks the writer when it reads, so it refuses a whole log that holds any line the design session wrote. Lines by a writer it knows with the new types (`decision.made`, `note.captured`, `design.parked`) or the new fields are skipped with its one warning.
+- An alpha.10 engine reads no log written since alpha.11: it refuses every event type and field it does not know.
+
+**Tests**
+
+- `v2/tests/test_design_record.py`, `v2/tests/test_design_status.py`, `v2/tests/test_design_branches.py`.
+
 ## 2.0.0-alpha.12 (unreleased)
 
 Generated views, hand edits, and the one-time import.

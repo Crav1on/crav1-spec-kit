@@ -148,7 +148,7 @@ def _main(argv: list[str]) -> int:
     if command == "append":
         if args:
             kind, data, by, event_id = _typed_fields(args)
-            _emit(append_typed(repo, kind, data, by, event_id), plain=plain)
+            _emit(append_typed(repo, kind, _design_topic(repo, kind, data), by, event_id), plain=plain)
             return 0
         events = _stdin_events()
         for event in events:
@@ -533,6 +533,21 @@ def _typed_fields(args: list[str]) -> tuple[str, dict, str, str | None]:
     if by is None:
         raise EngineError(f"Refused: append needs --by <writer>: {schema.WRITER_TEXT}.")
     return kind, data, by, event_id
+
+
+def _design_topic(repo: Path, kind: str, data: dict) -> dict:
+    """``--design sample-topic``: a topic slug stands for its design id (2.0.0-alpha.13)."""
+    from crav1_2.design import resolve
+    from crav1_2.ids import is_id
+
+    value = data.get("design")
+    if event_types.shape_of(kind, "design") != "id:design" or not isinstance(value, str) or is_id(value):
+        return data
+    require_init(repo)
+    design = resolve(show_state(repo), value)
+    if design is None:
+        raise EngineError(f"Refused: there is no design topic {value}. Open it first: design open {value} --text ...")
+    return {**data, "design": design}
 
 
 def _take_repo(args: list[str]) -> tuple[list[str], Path]:
