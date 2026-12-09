@@ -21,16 +21,14 @@ def views_on(repo: Path) -> bool:
     return (repo / gen.SOT_IGNORE).is_file()
 
 
-def bodies(state: dict) -> dict[str, str]:
+def bodies(state: dict, now: str | None = None) -> dict[str, str]:
     """Path -> body (no header) of every generated view for this state."""
     from crav1_2.spec_views import spec_bodies
 
+    from crav1_2.sot_views import sot_bodies
+
     out = spec_bodies(state)
-    try:
-        from crav1_2.sot_views import sot_bodies
-    except ImportError:  # pragma: no cover - sot views arrive with the repo-wide views
-        return out
-    out.update(sot_bodies(state))
+    out.update(sot_bodies(state, now))
     return out
 
 
@@ -91,10 +89,40 @@ def view_word(repo: Path) -> dict:
     from crav1_2.repo import require_init, show_state
 
     require_init(repo)
-    state = show_state(repo)
+    state = view_state(repo)
     result = write_views(repo, state, upto=log_tip(repo))
+    result["wrote"] += _sot_pages(repo, state)
     result["text"] = view_text(result)
     return result
+
+
+def view_state(repo: Path) -> dict:
+    """The folded state, plus which items came from the personal log (they stay out of committed views)."""
+    from crav1_2.repo import read_local_events, show_state
+
+    state = show_state(repo)
+    state["personal_items"] = sorted({
+        value for event in read_local_events(repo) for value in (event.get("data") or {}).values()
+        if isinstance(value, str) and value.startswith("todo_")
+    })
+    return state
+
+
+def _sot_pages(repo: Path, state: dict) -> list[str]:
+    """The older sot/ pages (index, facts, decisions, assumptions, notes), written when they change."""
+    from crav1_2.paths import guarded_write
+    from crav1_2.refs import names_for
+    from crav1_2.views import view_files
+
+    wrote = []
+    for rel, text in view_files(state, names_for(repo, state=state)).items():
+        path = repo / rel
+        data = text.encode("utf-8")
+        if path.is_file() and path.read_bytes() == data:
+            continue
+        guarded_write(repo, rel, data)
+        wrote.append(rel)
+    return wrote
 
 
 def view_text(result: dict) -> str:
