@@ -7,7 +7,10 @@ line. A value is never printed. With a manifest from an earlier run
 (``sot/originals/*/MANIFEST.tsv``) each file is new, changed or unchanged,
 and a source that is no longer there is gone. Inside a git work tree the
 listing is git's (tracked and untracked, ignored ones collapsed to one skip
-row per folder); elsewhere a walk. Standard library only.
+row per folder); elsewhere a walk. A binary that git tracks in the commit
+read, unchanged, is a source binary (an icon, image, font or other asset the
+product uses): cited in place like code. Any other binary is a document
+binary. A tracked PDF or Office file is marked unclear. Standard library only.
 """
 
 from __future__ import annotations
@@ -39,6 +42,8 @@ OFFICE = {".docx": "word", ".xlsx": "spreadsheet", ".pptx": "slides", ".pdf": "p
           ".xls": "spreadsheet-legacy", ".ppt": "slides-legacy", ".odt": "word-legacy", ".msg": "mail-binary"}
 IMAGE = {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".tif", ".tiff", ".heic", ".ico"}
 CONVERTIBLE = {"word", "spreadsheet", "slides", "pdf"}
+# A tracked binary of these kinds may be a document rather than part of the product: listed as source, flippable.
+DOCUMENT_KINDS = CONVERTIBLE | {"word-legacy", "spreadsheet-legacy", "slides-legacy", "office-legacy", "mail-binary"}
 
 SKIP_DIRS = {
     "node_modules": "dependencies", "bower_components": "dependencies", ".venv": "dependencies",
@@ -216,6 +221,19 @@ def head_commit(repo: Path) -> str | None:
     return out.strip() if out else None
 
 
+def committed_files(repo: Path) -> set[Path]:
+    """Files git tracks in the commit read (HEAD) with no change since: their bytes are that commit's."""
+    top = _git(repo, "rev-parse", "--show-toplevel")
+    if not top:
+        return set()
+    root = Path(top.strip())
+    tracked = _git(root, "ls-tree", "-r", "-z", "--name-only", "HEAD")
+    if tracked is None:
+        return set()
+    changed = set((_git(root, "diff", "--name-only", "-z", "HEAD") or "").split("\0"))
+    return {(root / rel).resolve() for rel in tracked.split("\0") if rel and rel not in changed}
+
+
 def _skip_dir(parts: tuple[str, ...]) -> tuple[str | None, str | None]:
     """The first skipped folder on a path and its reason."""
     for index, part in enumerate(parts[:-1]):
@@ -298,6 +316,7 @@ def scan(repo: Path, targets: list[str], *, keep_abs: bool = False) -> dict:
     rows: list[dict] = []
     skipped: dict[str, dict] = {}
     seen: set[Path] = set()
+    committed = committed_files(repo)
     for raw in targets:
         target = (repo / raw) if not Path(raw).is_absolute() else Path(raw)
         if not target.exists():
@@ -310,7 +329,7 @@ def scan(repo: Path, targets: list[str], *, keep_abs: bool = False) -> dict:
             if real in seen or path.is_symlink():
                 continue
             seen.add(real)
-            rows.append(_one(repo, path, skipped))
+            rows.append(_one(repo, path, skipped, committed))
     manifests = read_manifests(repo)
     _duplicates(rows)
     gone = _states(repo, rows, manifests)
@@ -318,7 +337,7 @@ def scan(repo: Path, targets: list[str], *, keep_abs: bool = False) -> dict:
                     keep_abs)
 
 
-def _one(repo: Path, path: Path, skipped: dict[str, dict]) -> dict:
+def _one(repo: Path, path: Path, skipped: dict[str, dict], committed: set[Path]) -> dict:
     shown = _show(repo, path)
     inside = _inside(repo, path)
     rel_parts = tuple(shown.split("/")) if inside else (path.name,)
@@ -355,6 +374,11 @@ def _one(repo: Path, path: Path, skipped: dict[str, dict]) -> dict:
         return row
     row["convertible"] = kind in CONVERTIBLE
     row["large"] = bool(text and size > LARGE_TEXT)
+    if not text:
+        # Tracked in the commit read and unchanged: part of the source, read in place. Else a document binary.
+        row["source_binary"] = inside and path.resolve() in committed
+        if row["source_binary"] and kind in DOCUMENT_KINDS:
+            row["unclear"] = True
     if text:
         body = data.decode("utf-8", errors="ignore")
         row["secrets"] = secret_kinds(body)
@@ -402,8 +426,9 @@ def _states(repo: Path, rows: list[dict], manifests: list[dict]) -> list[str]:
         else:
             row["state"] = "new"
     # A file from outside the repo has only its name in the manifest, so it is never reported gone.
+    # A cited code folder is read again at each commit; a cited file, such as a source binary, can be gone.
     return [source for source, item in sorted(by_source.items())
-            if item["outcome"] != "cited" and not item["note"].startswith(OUTSIDE)
+            if not (item["outcome"] == "cited" and source.endswith("/")) and not item["note"].startswith(OUTSIDE)
             and source not in present and not (repo / source).exists()]
 
 
@@ -428,11 +453,11 @@ def _summary(repo: Path, rows: list[dict], skips: list[dict], gone: list[str], r
     for row in looked:
         kinds[row["kind"]] = kinds.get(row["kind"], 0) + 1
     load = []
-    if any(row["kind"] in ("code", "config") for row in looked):
+    if any(row["kind"] in ("code", "config") or row.get("source_binary") for row in looked):
         load.append("code.md")
     if any(row["kind"] in ("text", "diagram") for row in looked):
         load.append("documents.md")
-    if any(not row["text"] for row in looked):
+    if any(not row["text"] and (not row.get("source_binary") or row.get("unclear")) for row in looked):
         load.append("binaries.md")
     if any(row.get("people") for row in files):
         load.append("people-data.md")

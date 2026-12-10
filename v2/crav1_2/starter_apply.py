@@ -11,7 +11,8 @@ decisions, the questions, and the skips with their reasons.
 - ``starter apply yes`` refuses while a flagged item has no answer. It writes
   each note through the add-to-sot write path, its originals into
   ``sot/originals/<note id>/`` (secrets removed, flat names, a numbered prefix
-  on a clash, text above about 1 MB cited, never a binary), ``MANIFEST.tsv``,
+  on a clash, text above about 1 MB cited, never a binary; a source binary
+  is cited by path, commit and SHA-256), ``MANIFEST.tsv``,
   ``read_commit`` on a note that cites code, one ``decision.made`` per
   confirmed decision, the questions and the policy, then the views. It then
   re-reads each original and prints the summary. It never commits.
@@ -120,9 +121,12 @@ def _original(repo: Path, row: dict, commit: str | None, override: dict) -> dict
     name = Path(row["path"]).name
     item = {"source": row["path"], "inside": row["inside"], "sha256": row["sha256"], "kind": row["kind"],
             "name": name, "note": "", "secrets": list(row.get("secrets") or []), "people": list(row.get("people") or []),
-            "_abs": row["_abs"]}
+            "binary": not row["text"], "_abs": row["_abs"]}
     if row["kind"] in ("code", "config"):
         item.update(outcome="cited", note=f"commit {commit}" if commit else "read in place")
+    elif row.get("source_binary") and commit and not _document_rule(override):
+        # Part of the source: read where it is, cited by path, commit and SHA-256, never copied or converted.
+        item.update(outcome="cited", note=f"commit {commit}", source_binary=True, unclear=bool(row.get("unclear")))
     elif row["text"] and row["size"] > LARGE_TEXT:
         item.update(outcome="cited", note="above 1 MB, read in place")
     elif row["text"]:
@@ -158,15 +162,29 @@ def _convert(repo: Path, row: dict) -> dict:
             "note": f"to {', '.join(names)}" + (f"; {note}" if note else "")}
 
 
+def _document_rule(override: dict) -> bool:
+    """A tracked binary flipped to the document rule: `rule: document`, or a converted or left-out outcome."""
+    rule = override.get("rule")
+    if rule not in (None, "document"):
+        raise EngineError("Refused: rule is document, the one flip for a tracked binary.")
+    return rule == "document" or override.get("outcome") in ("converted", "left-out")
+
+
 def _override(item: dict, override: dict) -> None:
-    extra = sorted(set(override) - {"outcome", "text_file", "name", "description", "labels"})
+    extra = sorted(set(override) - {"outcome", "text_file", "name", "description", "labels", "rule"})
     if extra:
         raise EngineError(f"Refused: an outcome has no field {extra[0]}.")
+    _document_rule(override)  # checks rule on every file, not only a tracked binary
     outcome = override.get("outcome")
     if outcome is None:
         return
     if outcome not in OUTCOMES:
         raise EngineError("Refused: an outcome is stored, cited, converted or left-out.")
+    if item["binary"] and outcome == "stored":
+        raise EngineError(f"Refused: {item['name']} is a binary. No binary is stored: cite, convert or leave it out.")
+    if item["binary"] and outcome == "cited" and not item.get("source_binary"):
+        raise EngineError(f"Refused: {item['name']} is not tracked unchanged in the commit read, so it is not a "
+                          "source file: convert it or leave it out.")
     item["outcome"] = outcome
     if outcome == "left-out":
         item["description"] = override.get("description") or item.get("description") or ""
@@ -241,12 +259,24 @@ def _notes(payload: dict, rows: list[dict]) -> list[dict]:
     if rows and not notes:
         return []
     for row in rows:
-        owner = next((note for note in notes if row["source"] in note["sources"]), notes[0] if notes else None)
+        owner = _owner(notes, row["source"])
         if owner is not None:
             owner["rows"].append(row)
-            if row["outcome"] == "cited" and row["kind"] in ("code", "config"):
+            if row["outcome"] == "cited" and (row["kind"] in ("code", "config") or row.get("source_binary")):
                 owner["code"] = True
     return notes
+
+
+def _owner(notes: list[dict], source: str) -> dict | None:
+    """The note that names the source, else the one that owns its folder (longest first), else the first note."""
+    exact = next((note for note in notes if source in note["sources"]), None)
+    if exact is not None:
+        return exact
+    folders = [(len(item), note) for note in notes for item in note["sources"]
+               if item.endswith("/") and source.startswith(item)]
+    if folders:
+        return max(folders, key=lambda pair: pair[0])[1]
+    return notes[0] if notes else None
 
 
 def _flags(payload: dict, notes: list[dict], rows: list[dict]) -> list[dict]:
@@ -360,6 +390,11 @@ def preview_text(plan: dict) -> str:
     if left:
         lines += ["", "Left out (name and description only):"]
         lines += [f"- {row['name']}: {row['description']}" for row in left]
+    unclear = [row for row in plan["originals"] if row.get("unclear") and row["outcome"] == "cited"]
+    if unclear:
+        lines += ["", "Tracked, listed as source; say in the yes if one is a document, and it is converted or left "
+                      "out instead:"]
+        lines += [f"- {row['source']}" for row in unclear]
     if plan["decisions"]:
         lines += ["", f"Decisions to write ({len(plan['decisions'])}):"]
         for item in plan["decisions"]:
@@ -406,6 +441,8 @@ def _row_text(row: dict) -> str:
         return f"{source}: stored as {row['name']}"
     if row["outcome"] == "converted":
         return f"{source}: converted {row['note']}"
+    if row["outcome"] == "cited" and row.get("source_binary"):
+        return f"{source}: cited in place, {row['note']}, sha256 {row['sha256'][:12]}; source binary, not copied"
     if row["outcome"] == "cited":
         return f"{source}: cited, {row['note']}"
     return f"{source}: left out"
@@ -679,6 +716,9 @@ def _summary(plan: dict, note_ids: dict, written: list[str], redacted: dict, eve
     lines = [f"Wrote {len(note_ids)} note{'s' if len(note_ids) != 1 else ''} ({', '.join(note_ids.values())}), "
              f"{len(written)} files under sot/originals/, {made} decision{'s' if made != 1 else ''}.",
              "Result check: every original re-read and matches the plan."]
+    sources = sum(1 for row in plan["originals"] if row.get("source_binary") and row["outcome"] == "cited")
+    if sources:
+        lines.append(f"Source binaries cited in place by path, commit and SHA-256, not copied: {sources}")
     if left:
         lines.append("Left out: " + "; ".join(f"{row['name']} ({row['description']})" for row in left))
     if redacted:

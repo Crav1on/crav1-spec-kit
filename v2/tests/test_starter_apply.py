@@ -5,6 +5,7 @@ Synthetic fixtures built in the test; parties as roles; no binary committed.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 import subprocess
@@ -78,6 +79,8 @@ class Starter(unittest.TestCase):
             "decisions": [{"note": "architecture-doc", "passage": 1, "question": "Where does session state live?",
                            "options": ["a shared cache"], "chosen": "a shared cache",
                            "why": "Several instances must see the same session", "original_date": "2025-03-04"}],
+            # Committed, so listed as source; the yes flips both to the document rule.
+            "outcomes": {"docs/overview.docx": {"rule": "document"}, "docs/sketch.png": {"rule": "document"}},
         }
         data.update(over)
         return data
@@ -190,7 +193,7 @@ class Starter(unittest.TestCase):
         (self.root / "docs" / "architecture.md").write_text(
             "# Architecture\nSession state lives in a database because the cache was lost twice.\n", encoding="utf-8")
         changed = {
-            "paths": ["docs", "src"], "date": "2026-12-11",
+            "paths": ["docs", "src"], "date": "2026-12-11", "outcomes": self.payload()["outcomes"],
             "notes": [{"slug": "architecture-doc", "title": "Architecture document", "kinds": ["document"],
                        "passages": [{"kind": "document", "who": "architecture document",
                                      "quote": "Session state lives in a database because the cache was lost twice."}]}],
@@ -251,6 +254,154 @@ class Starter(unittest.TestCase):
         later = body_of(self.apply(payload=self.payload()))["text"]
         self.assertIn("Personal-data policy: email, phone; auto-accept; hosted: a private host.", later)
         self.assertFalse((self.root / ".claude").exists() or (self.root / ".cursor").exists())
+
+
+class SourceBinaries(unittest.TestCase):
+    """A binary committed in the source tree is cited like code; a document binary is converted or left out.
+
+    Every binary is built here from bytes; none is committed to the kit.
+    """
+
+    LOGO = fx.PNG + b"logo"
+    DRAFT = fx.PNG + b"draft"
+
+    def setUp(self):
+        self.root = temp_dir()
+        self.outside = temp_dir()
+        self.addCleanup(lambda: shutil.rmtree(self.root, ignore_errors=True))
+        self.addCleanup(lambda: shutil.rmtree(self.outside, ignore_errors=True))
+        git(self.root, "init", "-q")
+        git(self.root, "config", "user.name", "tester")
+        git(self.root, "config", "user.email", "tester@example.test")
+        files = {
+            "web/app.js": b"document.title = 'Shop';\n",
+            "web/assets/logo.png": self.LOGO,
+            "docs/guide.docx": fx.docx(["Install with one command."], heading="Guide"),
+        }
+        for rel, data in files.items():
+            path = self.root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-qm", "fixture")
+        (self.root / "web" / "assets" / "draft.png").write_bytes(self.DRAFT)  # never committed
+        (self.outside / "whiteboard.png").write_bytes(fx.PNG + b"board")
+        self.assertEqual(run(self.root, "init").returncode, 0)
+        self.commit = git(self.root, "rev-parse", "--short=12", "HEAD").strip()
+        self.sha = hashlib.sha256(self.LOGO).hexdigest()
+
+    def payload(self, **over) -> dict:
+        data = {
+            "paths": ["web", "docs", str(self.outside / "whiteboard.png")],
+            "date": "2026-12-11",
+            "notes": [
+                {"slug": "code-read", "title": "What the code shows", "kinds": ["fact"], "sources": ["web/"],
+                 "passages": [{"path": "web/app.js", "lines": "L1-L1", "quote": "document.title = 'Shop';"}]},
+                {"slug": "guide", "title": "Guide", "kinds": ["document"],
+                 "sources": ["docs/guide.docx", "whiteboard.png"],
+                 "passages": [{"kind": "document", "who": "guide", "quote": "Install with one command."}]},
+            ],
+        }
+        data.update(over)
+        return data
+
+    def apply(self, *words: str, payload: dict):
+        return run(self.root, "starter", "apply", *words, stdin=json.dumps(payload))
+
+    def rows(self, plan: dict) -> dict:
+        return {row["source"]: row for note in plan["notes"] for row in note["originals"]}
+
+    def sot_bytes(self) -> list[bytes]:
+        return [data for rel, data in snapshot(self.root).items() if rel.startswith("sot/")]
+
+    def test_the_scan_tells_source_binaries_from_document_binaries(self):
+        result = body_of(run(self.root, "starter", "scan", "web", "docs", str(self.outside / "whiteboard.png")))
+        rows = {row["path"]: row for row in result["files"]}
+        self.assertTrue(rows["web/assets/logo.png"]["source_binary"])
+        self.assertNotIn("unclear", rows["web/assets/logo.png"])
+        self.assertFalse(rows["web/assets/draft.png"]["source_binary"])
+        self.assertFalse(rows["whiteboard.png"]["source_binary"])
+        self.assertTrue(rows["docs/guide.docx"]["source_binary"])
+        self.assertTrue(rows["docs/guide.docx"]["unclear"])
+        self.assertIn("code.md", result["load"])
+        self.assertIn("binaries.md", result["load"])
+
+    def test_a_committed_image_is_cited_by_path_commit_and_sha256_and_never_copied(self):
+        before = snapshot(self.root)
+        preview = body_of(self.apply(payload=self.payload()))
+        self.assertFalse(preview["wrote"])
+        self.assertEqual(snapshot(self.root), before)  # the preview writes nothing
+        self.assertIn(f"- web/assets/logo.png: cited in place, commit {self.commit}, sha256 {self.sha[:12]}; "
+                      "source binary, not copied", preview["text"])
+        logo = self.rows(preview["plan"])["web/assets/logo.png"]
+        self.assertEqual((logo["outcome"], logo["sha256"]), ("cited", self.sha))
+        self.assertNotIn("[Image left out: logo.png", preview["text"])
+
+        result = body_of(self.apply("yes", payload=self.payload()))
+        self.assertTrue(result["wrote"])
+        manifest = (self.root / "sot/originals/2026-12-11-code-read/MANIFEST.tsv").read_text(encoding="utf-8")
+        self.assertIn(f"web/assets/logo.png\t{self.sha}\tcited\tcommit {self.commit}\n", manifest)
+        self.assertIn(f"web/\t-\tcited\tcommit {self.commit}\n", manifest)
+        self.assertNotIn(self.LOGO, self.sot_bytes())
+        for data in self.sot_bytes():
+            data.decode("utf-8")  # sot/ still holds no binary
+        self.assertFalse(list((self.root / "sot").rglob("logo.png")))
+        notes = {event["data"]["note"]: event["data"] for event in
+                 load_jsonl((self.root / ".crav1-2" / "events.jsonl").read_text(encoding="utf-8"))
+                 if event["type"] == "note.added"}
+        self.assertEqual(notes["2026-12-11-code-read"]["read_commit"], self.commit)
+        self.assertIn("Source binaries cited in place by path, commit and SHA-256, not copied: 2", result["text"])
+
+        # A source binary removed later is reported gone on a rerun.
+        git(self.root, "rm", "-q", "web/assets/logo.png")
+        git(self.root, "commit", "-qm", "drop the logo")
+        again = body_of(self.apply(payload={"paths": ["web", "docs"]}))["text"]
+        self.assertIn("Gone since the last run: web/assets/logo.png", again)
+
+    def test_a_tracked_office_file_is_listed_as_source_and_the_yes_flips_it(self):
+        text = body_of(self.apply(payload=self.payload()))["text"]
+        self.assertIn("- docs/guide.docx: cited in place", text)
+        self.assertIn("Tracked, listed as source; say in the yes if one is a document", text)
+        flipped = self.payload(outcomes={"docs/guide.docx": {"rule": "document"}})
+        self.assertIn("- docs/guide.docx: converted to guide.md; word-for-word check passed",
+                      body_of(self.apply(payload=flipped))["text"])
+        bad = self.apply(payload=self.payload(outcomes={"docs/guide.docx": {"rule": "source"}}))
+        self.assertEqual(bad.returncode, 2)
+        body_of(self.apply("yes", payload=flipped))
+        home = self.root / "sot/originals/2026-12-11-guide"
+        self.assertEqual(sorted(path.name for path in home.iterdir()), ["MANIFEST.tsv", "guide.md"])
+        self.assertEqual((home / "guide.md").read_text(encoding="utf-8"), "# Guide\n\nInstall with one command.\n")
+
+    def test_a_document_binary_keeps_convert_or_leave_out(self):
+        plan = body_of(self.apply(payload=self.payload()))
+        board = self.rows(plan["plan"])["whiteboard.png"]
+        self.assertEqual(board["outcome"], "left-out")
+        self.assertIn("- whiteboard.png: [Image left out: whiteboard.png, not viewed]", plan["text"])
+        for outcome in ("cited", "stored"):
+            refused = self.apply(payload=self.payload(outcomes={"whiteboard.png": {"outcome": outcome}}))
+            self.assertEqual(refused.returncode, 2, outcome)
+        sketch = self.outside / "board.mmd"
+        sketch.write_text("flowchart LR\n  Client --> Gateway\n", encoding="utf-8")
+        converted = self.payload(outcomes={"whiteboard.png": {
+            "outcome": "converted", "text_file": str(sketch), "name": "board.mmd", "labels": ["Client", "Gateway"]}})
+        self.assertIn("- whiteboard.png: converted to board.mmd; all 2 labels present",
+                      body_of(self.apply(payload=converted))["text"])
+
+    def test_an_untracked_or_changed_binary_is_not_included_as_source(self):
+        (self.root / "web" / "assets" / "logo.png").write_bytes(self.LOGO + b"edited")  # not committed
+        plan = body_of(self.apply(payload=self.payload()))
+        rows = self.rows(plan["plan"])
+        for source in ("web/assets/draft.png", "web/assets/logo.png"):
+            self.assertEqual(rows[source]["outcome"], "left-out", source)
+            self.assertNotIn("source_binary", rows[source])
+        refused = self.apply(payload=self.payload(outcomes={"web/assets/draft.png": {"outcome": "cited"}}))
+        self.assertEqual(refused.returncode, 2)
+        self.assertIn("not a source file", refused.stderr)
+        body_of(self.apply("yes", payload=self.payload()))
+        self.assertNotIn(self.DRAFT, self.sot_bytes())
+        manifest = (self.root / "sot/originals/2026-12-11-code-read/MANIFEST.tsv").read_text(encoding="utf-8")
+        self.assertIn("web/assets/draft.png\t" + hashlib.sha256(self.DRAFT).hexdigest()
+                      + "\tleft-out\t[Image left out: draft.png, not viewed]", manifest)
 
 
 class AddToSotOriginals(unittest.TestCase):
