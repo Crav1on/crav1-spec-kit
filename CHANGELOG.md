@@ -2,7 +2,7 @@
 
 Notable changes to **CRAV1 Spec Kit** (`crav1`). Version matches `plugins/crav1/.cursor-plugin/plugin.json`.
 
-## 1.229.0 (unreleased)
+## 1.229.0 (2026-12-10)
 
 The kit has one script for the release headings of its two changelogs, and kit lint checks them. A minor release because the build-to-release chain now gets headings it can trust: it tags and releases the newest heading of each changelog and skips one marked `(unreleased)`.
 
