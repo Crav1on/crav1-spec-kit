@@ -4,6 +4,7 @@ description: >-
   Start kit 2.0 in a repo that already has code and documents. Use when the
   user runs /crav1-2-starter, optionally with paths. Scans, shows one preview,
   and after one yes writes originals, notes, events and imported decisions.
+  Code and committed source binaries are cited in place, never copied.
   Asks nothing first. Does not commit.
 ---
 
@@ -17,9 +18,9 @@ Engine: `python -X utf8 -m crav1_2` with `~/.crav1-2/engine` on `PYTHONPATH` (in
 
 Run `starter scan <paths>`; the default path is `.`. Load only the branches its `load` list names, from `references/`:
 
-- `code.md`: code or config was found
+- `code.md`: code, config, or a binary committed in the source (an icon, image or font) was found
 - `documents.md`: text or diagrams were found
-- `binaries.md`: a binary was found
+- `binaries.md`: a document binary (outside the repo or untracked) or a tracked PDF or Office file was found
 - `people-data.md`: personal-data candidates were found
 - `rerun.md`: an earlier manifest exists
 
