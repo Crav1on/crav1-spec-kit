@@ -126,6 +126,9 @@ def apply(state: dict, event: dict, index: int, moved: dict[str, int]) -> None:
     elif kind == "design.parked":
         rec = _touch_design(state, data["design"], index)
         rec["parked"] = {"where": data["where"], "at": at, "position": index}
+    elif kind == "policy.set":
+        # The latest policy wins (2.0.0-alpha.14); the log keeps the history.
+        state["policy"] = {**data, "at": at, "position": index}
     elif kind == "stage.defined":
         state["stages"][data["stage"]] = {**data, "settled": None, "at": at}
     elif kind == "stage.changed":
@@ -189,7 +192,9 @@ def _made(state: dict, data: dict, at: str, index: int) -> None:
     if old.get("missing"):
         rec["replaced_by"] = list(old.get("replaced_by") or ([old["superseded_by"]] if old.get("superseded_by") else []))
     state["decisions"][data["decision"]] = rec
-    _touch_design(state, data["design"], index)
+    # An imported decision (2.0.0-alpha.14) has no design.
+    if data.get("design"):
+        _touch_design(state, data["design"], index)
     if data.get("replaces"):
         target = state["decisions"].setdefault(
             data["replaces"], {"decision": data["replaces"], "superseded_by": None, "at": at, "missing": True},
@@ -230,12 +235,15 @@ def _designs_finish(state: dict) -> None:
             in_clash.update(standing)
             first = decisions[standing[0]]
             question = rec.get("question") or first.get("question")
-            _design(state, first["design"])["clashes"].append({"question": question, "decisions": standing})
+            # A clash among imported decisions has no design to list it on; the replaced record keeps it.
+            if first.get("design"):
+                _design(state, first["design"])["clashes"].append({"question": question, "decisions": standing})
         else:
             rec["superseded_by"] = later[-1] if later else None
     groups: dict[tuple, list[dict]] = {}
     for rec in decisions.values():
-        if live(rec) and rec["decision"] not in in_clash:
+        # A decision with no design (imported, 2.0.0-alpha.14) is never in a design clash.
+        if live(rec) and rec["decision"] not in in_clash and rec.get("design"):
             groups.setdefault((rec["design"], rec["question"].strip().casefold()), []).append(rec)
     for (design, _question_key), recs in sorted(groups.items()):
         if len({rec["chosen"].strip().casefold() for rec in recs}) < 2:

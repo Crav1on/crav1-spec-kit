@@ -96,11 +96,14 @@ The log is append-only. `.crav1-2/snapshot.json` is a cache of the folded state 
 | | `stage.defined` | `stage`, `design`, `label`, `reads` (decision ids) |
 | | `stage.changed` | `stage`, `reads` |
 | | `stage.settled` | `stage` |
-| | `decision.made` (2.0.0-alpha.13) | `decision`, `design`, `question`, `options` (one-line texts, 2 to 12), `chosen` (one of the options, case ignored), `why`, optional `who`, `replaces` (a decision id), `answers` (a question id; closes it), `no_alternative` (required with one option) |
+| | `decision.made` (2.0.0-alpha.13) | `decision`, `question`, `options` (one-line texts, 2 to 12), `chosen` (one of the options, case ignored), `why`, optional `design` (required before 2.0.0-alpha.14), `who`, `replaces` (a decision id), `answers` (a question id; closes it), `no_alternative` (required with one option), `original_date` (a date, 2.0.0-alpha.14), `source` (a note id, `#`, a passage id, like `2026-12-11-architecture-doc#p-003`, 2.0.0-alpha.14) |
 | | `note.captured` (2.0.0-alpha.13) | `design`, `kind` (concern or idea), `text` (the user's words, verbatim) |
 | | `design.parked` (2.0.0-alpha.13) | `design`, `where` (where we were, in the user's words) |
+| Policy | `policy.set` (2.0.0-alpha.14) | `types` (one or more, comma separated), `mode` (auto-accept or review), `hosted` (where the repo is hosted, in your words) |
 
-`decision.made` is written only by `design decide`; `append` refuses it. A change is a new `decision.made` with `replaces`, appended together with `decision.superseded`, which now also takes `decision_<ULID>` ids. `note.added` and `note.extended` take an optional `design`: the topic whose captured notes an `add-to-sot this-session` sweep saved. `--design` on `append` takes the topic slug for its id. The session is in [design.md](design.md).
+`decision.made` is written only by an engine word, `design decide` (which needs a design) or `starter apply yes`; `append` refuses it. A change is a new `decision.made` with `replaces`, appended together with `decision.superseded`, which now also takes `decision_<ULID>` ids. `note.added` and `note.extended` take an optional `design`: the topic whose captured notes an `add-to-sot this-session` sweep saved. `--design` on `append` takes the topic slug for its id. The session is in [design.md](design.md).
+
+Imported decisions (2.0.0-alpha.14): `starter apply yes` is the other engine word that writes `decision.made`, one per decision you confirmed, with no `design`, the date it was first made as `original_date` and the note passage it came from as `source`. A passage that records a pick with only one option gets `no_alternative`: `alternatives not recorded in the source`. A passage with a pick and no reason stays a fact; no decision is written for it. `sot/decisions.md` shows `decided <original_date> (imported <day>)` and a link to the source passage. A design-less decision is never in a design clash; a later decision replaces it with the normal `replaces`. `note.added` and `note.extended` take an optional `read_commit`: the commit the code a note cites was read at. `policy.set` stores the repo's personal-data policy; the latest one wins, and no policy file is written.
 
 The fold derives, and never writes:
 
@@ -111,5 +114,7 @@ The fold derives, and never writes:
 Branches (2.0.0-alpha.13): design lines are lines in the committed log, so they stay on their branch until it merges, like code. No branch is made for a topic and nothing is written to another branch. The union merge keeps both branches' lines, the order between them falls back to time, and a clash becomes an open question instead of the later one winning. The cost: another branch does not see these decisions until the merge, and an abandoned branch drops them unless they were saved first (`add-to-sot this-session`, or park and merge). `design commit <topic>` puts the log and the design views in one commit of their own.
 
 An alpha.11 or alpha.12 engine skips the three new types and the new fields with its one warning, but refuses a whole log that holds a `design.opened` or `question.opened` without `slice`, or any line `by: design`, because it checks the required fields of types it knows and the writer of every line. An alpha.10 engine reads no log written since alpha.11: it refuses every event type and field it does not know.
+
+An alpha.13 or older engine refuses a whole log that holds a `decision.made` without `design` (an imported decision). It skips `policy.set` and the fields `read_commit`, `original_date` and `source` with its one warning. Update the engine before you read such a log.
 
 The generated views built from these events, hand edits in them, and the one-time import of 1.x record files are in [views.md](views.md) (2.0.0-alpha.12). Personal events go to `.crav1-2/events.local.jsonl`: the same line format, gitignored, folded with the main log, never committed.

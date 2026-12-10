@@ -152,7 +152,7 @@ def _apply(state: dict, event: dict) -> None:
         }
         for key in (
             "title", "added_by", "added", "passage_list", "know",
-            "vendor", "captured_from", "session_id", "quotes", "redactions", "design",
+            "vendor", "captured_from", "session_id", "quotes", "redactions", "design", "read_commit",
         ):
             if key in data:
                 rec[key] = copy.deepcopy(data[key])
@@ -182,6 +182,8 @@ def _apply(state: dict, event: dict) -> None:
         if data.get("know"):
             rec.setdefault("know", [])
             rec["know"].extend(copy.deepcopy(data["know"]))
+        if data.get("read_commit"):
+            rec["read_commit"] = data["read_commit"]
         return
     if kind == "note.read":
         state["reads"][f"{data['note']}|{data['spec']}"] = {

@@ -21,11 +21,17 @@ id or a legacy counting id, such as D-0001 for a decision), ``ids:<kind>`` (a
 list of those, may be empty), ``refs`` (a list of any item ids), ``text``,
 ``name`` (a branch name), ``slug``, ``number``, ``commit``, ``utc`` (a time in
 UTC with Z), ``date``, ``seen``, ``result``, ``task-or-null``, ``texts`` (a list
-of one-line texts, alpha.13) and ``note-kind`` (concern or idea, alpha.13).
+of one-line texts, alpha.13), ``note-kind`` (concern or idea, alpha.13), and
+(alpha.14) ``source`` (a note id, ``#``, a passage id), ``types`` (one or more
+comma-separated words) and ``policy-mode`` (auto-accept or review).
 
 2.0.0-alpha.13 adds the design session's types without a ``v`` bump and loosens
 ``slice`` to optional on design.opened and question.opened. ``decision.made``
-is written only by the ``design decide`` word (``ENGINE_WORD_ONLY``).
+is written only by an engine word (``ENGINE_WORD_ONLY``): ``design decide``,
+which still requires a design, and (2.0.0-alpha.14) ``starter apply``, which
+writes an imported decision with no design and the optional ``original_date``
+and ``source``. 2.0.0-alpha.14 adds ``policy.set``, the repo's personal-data
+policy; the latest one wins.
 """
 
 from __future__ import annotations
@@ -88,11 +94,16 @@ TYPES: dict[str, tuple[tuple[str, str, bool], ...]] = {
     "stage.changed": (("stage", "id:stage", R), ("reads", "ids:decision", R)),
     "stage.settled": (("stage", "id:stage", R),),
     # The design session (2.0.0-alpha.13). The date of a decision is the event's at.
-    "decision.made": (("decision", "id:decision", R), ("design", "id:design", R), ("question", "text", R),
+    # An imported decision (2.0.0-alpha.14) has no design and may carry the date it was first made
+    # (original_date) and the note passage it came from (source).
+    "decision.made": (("decision", "id:decision", R), ("design", "id:design", O), ("question", "text", R),
                       ("options", "texts", R), ("chosen", "text", R), ("why", "text", R), ("who", "text", O),
-                      ("replaces", "id:decision", O), ("answers", "id:question", O), ("no_alternative", "text", O)),
+                      ("replaces", "id:decision", O), ("answers", "id:question", O), ("no_alternative", "text", O),
+                      ("original_date", "date", O), ("source", "source", O)),
     "note.captured": (("design", "id:design", R), ("kind", "note-kind", R), ("text", "text", R)),
     "design.parked": (("design", "id:design", R), ("where", "text", R)),
+    # The repo's personal-data policy (2.0.0-alpha.14). The latest event wins; the log keeps the history.
+    "policy.set": (("types", "types", R), ("mode", "policy-mode", R), ("hosted", "text", R)),
 }
 KEYS = {kind: tuple(key for key, _shape, _req in fields) for kind, fields in TYPES.items()}
 # The data key that holds the item a type creates, and its kind. The append command fills it when it is left out.
@@ -113,6 +124,11 @@ LIST_SHAPES = ("ids:", "refs")
 # Types only an engine word writes; `append` refuses them (2.0.0-alpha.13).
 ENGINE_WORD_ONLY = ("decision.made",)
 NOTE_KINDS = ("concern", "idea")
+POLICY_MODES = ("auto-accept", "review")
+# A note id, #, and a passage id: 2026-12-11-architecture-doc#p-003.
+SOURCE = re.compile(r"^\d{4}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*#p-\d{3,}$")
+# What an imported decision with one recorded option says (2.0.0-alpha.14).
+NOT_RECORDED = "alternatives not recorded in the source"
 MAX_TEXTS = 12
 # The one-line definition every decision refusal repeats, so the skill does not carry it twice.
 DECISION_RULE = ("A decision needs the question, at least two real options (or one option and why there was "
@@ -145,7 +161,8 @@ def validate(kind: str, data: dict, fail) -> dict:
 
 
 def _decision_fields(data: dict, fail) -> None:
-    for key in ("design", "question", "options", "chosen", "why"):
+    # design is optional since 2.0.0-alpha.14; the design decide word still requires it.
+    for key in ("question", "options", "chosen", "why"):
         if key not in data or data[key] in (None, "", []):
             fail(f"the decision has no {key}. {DECISION_RULE}")
 
@@ -243,6 +260,20 @@ def _check(key: str, shape: str, value: object, fail) -> object:
                  "append question.opened --design <id> --who <who> --text <the check> --by design.")
         if value not in NOTE_KINDS:
             fail("kind must be concern or idea.")
+        return value
+    if shape == "source":
+        if not isinstance(value, str) or not SOURCE.fullmatch(value):
+            fail(f"{key} must be a note id, #, and a passage id, like 2026-12-11-architecture-doc#p-003.")
+        return value
+    if shape == "policy-mode":
+        if value not in POLICY_MODES:
+            fail(f"{key} must be auto-accept or review.")
+        return value
+    if shape == "types":
+        _check(key, "text", value, fail)
+        parts = [part.strip() for part in value.split(",")]
+        if not parts or any(not part for part in parts):
+            fail(f"{key} must be one or more types, comma separated.")
         return value
     if shape == "task-or-null":
         if value is not None and not ids.is_id(value, "task"):

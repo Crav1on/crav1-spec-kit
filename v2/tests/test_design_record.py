@@ -100,7 +100,6 @@ class Shapes(unittest.TestCase):
             ({key: value for key, value in made().items() if key != "why"}, "the decision has no why"),
             ({key: value for key, value in made().items() if key != "question"}, "the decision has no question"),
             (made(options=[]), "the decision has no options"),
-            ({key: value for key, value in made().items() if key != "design"}, "the decision has no design"),
         )
         for data, words in cases:
             message = refused(data)
