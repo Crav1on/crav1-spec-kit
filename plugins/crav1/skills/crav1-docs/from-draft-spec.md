@@ -64,4 +64,4 @@ The run ends as [How a run ends](reference/run-ending.md) says: Run next, never 
 
 the stale-state check finds the question by its words, never its `Q#`.
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.228.0/docs/from-draft-spec.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.229.0/docs/from-draft-spec.md
