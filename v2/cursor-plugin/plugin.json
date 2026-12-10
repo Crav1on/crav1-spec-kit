@@ -1,7 +1,7 @@
 {
   "name": "crav1-2",
-  "version": "2.0.0-alpha.13",
-  "description": "CRAV1 kit 2.0 alpha. add-to-sot (including this-session), show-sot, link-to-spec, scenarios, todo, a read-only ready-check, a read-only flow-plan, and a talk-first design session. Not a release.",
+  "version": "2.0.0-alpha.14",
+  "description": "CRAV1 kit 2.0 alpha. add-to-sot (including this-session), show-sot, link-to-spec, scenarios, todo, a read-only ready-check, a read-only flow-plan, a talk-first design session, and a starter for repos that already have code and documents. Not a release.",
   "author": {
     "name": "Crav1"
   },

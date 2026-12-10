@@ -1,0 +1,49 @@
+# The starter (2.0.0-alpha.14)
+
+`/crav1-2-starter` is how a repo that already has code, documents and diagrams starts on kit 2.0. It asks nothing first. It scans, shows one preview, and after one yes writes. It never commits.
+
+## Words
+
+| Word | What it does |
+| --- | --- |
+| `starter scan <paths...>` | Read-only JSON: each file's kind (extension, then magic bytes), size, SHA-256, text or binary, duplicates (same bytes listed once, every place named), skips with their reason (generated output, dependencies, lock files, minified or vendored, test fixtures, git-ignored), secret kinds, and personal-data candidates by kind and line. Never a value. Git-aware; a walk outside git. With an earlier manifest each file is `new`, `changed` or `unchanged`, and a missing source is `gone`. |
+| `starter convert <file> --out <temp file>` | Word to Markdown, a spreadsheet to one CSV per sheet, slides to Markdown, PDF text when a PDF tool is installed (else `converted: false`, exit 0). The output stays outside the repo. |
+| `starter check` | Reads JSON (or `--labels FILE DIAGRAM`, `--svg FILE`, `--docx DOCX MD`): quotes at their cited lines, converted Word text word for word, image labels present in the converted diagram, SVG well-formed with no script and no outside link, code citations (commit, path, line span), two decisions on one question, a date that reads two ways. |
+| `starter apply` | Reads one JSON object (`paths` and what the skill filled in) and prints the full plan. Writes nothing. |
+| `starter apply yes` | Refuses while a flagged item has no answer. Writes each note through the add-to-sot write path, its originals and `MANIFEST.tsv` under `sot/originals/<note id>/`, `read_commit` on a note that cites code, one `decision.made` per confirmed decision, the questions and the policy, then the views. Re-reads every original and prints the summary. |
+| `starter apply two-pass` / `starter apply yes from <folder>` | Pass 1 leaves the plan and the questions in a new folder in the system temp folder; pass 2 reads the answers there and finishes. A gone folder means the questions are asked again. |
+
+## Where inputs land
+
+| Input | Lands as |
+| --- | --- |
+| Source code and config | Not copied. Cited per top folder with the commit read; a code fact is a passage with path and line span. |
+| Text and text diagrams | Stored as they are. Text above about 1 MB is cited, not copied. |
+| A binary that converts faithfully | The converted text is stored; the binary is not. |
+| Any other binary | Left out: name and a description only. An image the run cannot view: `[Image left out: <name>, not viewed]`. |
+| Mail, chat, minutes, sessions, pasted text, tickets and pull requests as pasted or exported text | Handed to `/crav1-2-add-to-sot`. |
+
+`sot/originals/` holds text only; the path guard refuses a binary there. Two sources with one name get a numbered prefix. A file from outside the repo is named, never located.
+
+## MANIFEST.tsv
+
+```text
+source	sha256	outcome	note
+docs/architecture.md	9f2c…e1	stored	
+docs/overview.docx	41ab…07	converted	to overview.md; word-for-word check passed
+docs/network-sketch.png	c0de…55	converted	to network-sketch.mmd; all 9 labels present
+scan-0042.pdf	77b0…a9	left-out	outside the repo; a photo of a handwritten sheet
+src/	-	cited	commit 3f9a1c2
+```
+
+A rerun reads every manifest and writes only new or changed sources, into a new dated folder. The older folder stays.
+
+## Personal data
+
+The scan finds what has a shape: emails, phones, IBANs (checksum), card numbers (Luhn), IP addresses, ID-number shapes, birth dates. The skill places each email and phone as work (kept) or private (redacted) and adds what has no shape (special categories, account handles, an exact location, a face). ID, bank, card, birth date, IP address and special-category items are recommended for redaction. Names stay as written. The preview is the gate: the log is append-only and committed, so a removal after a push means rewriting history.
+
+The repo's policy (types, auto-accept or review, where it is hosted) is one `policy.set` event; the latest wins. A 1.x policy file is read where it is and never written.
+
+## Imported decisions
+
+A decision is a stated pick with its reason. A pick with no reason stays a fact. Each confirmed decision is one `decision.made` with no design, its `original_date` when the source gives one, and `source`, the note passage it came from. The newest source wins; with no date to settle two sources, a question opens. Event details: [events.md](events.md).

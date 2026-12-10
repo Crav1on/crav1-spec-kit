@@ -14,7 +14,9 @@ In this project's `sot/`, a quote stays word for word, including the names the s
 
 `added_by` is the person running the command. Read `git config user.name` and pass that name, unless the user names a different person. Do not use a speaker's name. Do not pass a placeholder such as person A, person B, or partner B. Leave `added_by` unset when you cannot know it; the engine reads git. The engine refuses a placeholder and a name that matches a speaker. A placeholder is not recorded. The git name is used when it is a real name.
 
-A mail file is an original. Pass its path as `source`. A relative path is resolved under the project. An absolute path is used as given. If a relative path is not under the project, the engine stops and asks for a project path or an absolute path. It does not try another directory. The engine copies that file into the note and removes secret values. Do not skip the mail file, and do not leave the copy to the extractor. A `.eml` word on the command is the same path. Screenshots and other files still go in `originals`.
+A mail file is an original. Pass its path as `source`. A relative path is resolved under the project. An absolute path is used as given. If a relative path is not under the project, the engine stops and asks for a project path or an absolute path. It does not try another directory. The engine copies that file into the note's originals folder, `sot/originals/<note id>/`, and removes secret values. Do not skip the mail file, and do not leave the copy to the extractor. A `.eml` word on the command is the same path. Other files go in `originals`.
+
+Originals are text only, and no binary is stored. The engine turns a Word, spreadsheet, slide or (with a PDF tool) PDF file into text and stores that. It refuses any other binary, such as a screenshot or a photo: leave it out, and name the file with a short description in a passage or a know block. The description carries no personal data and no location. Notes written before 2.0.0-alpha.14 keep their originals under `sot/<note id>/`.
 
 Each message keeps its own date, and the engine sets it. A mail passage's `when` is the date and time of the message that holds the quote, `YYYY-MM-DD HH:MM`, plus a zone when the mail has one (`2026-11-24 15:57+01:00`). Leave `when` off mail passages; the engine's date wins over any value passed. A same-day chat may use `HH:MM`.
 
@@ -57,7 +59,7 @@ Stdin shape:
     ]
   },
   "originals": [
-    {"name": "screenshot-1.png", "from": "/path/to/screenshot-1.png"}
+    {"name": "minutes.docx", "from": "/path/to/minutes.docx"}
   ]
 }
 ```
