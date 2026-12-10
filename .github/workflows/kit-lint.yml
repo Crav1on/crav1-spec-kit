@@ -14,10 +14,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Full history so the release tags are local for the changelog check.
+          fetch-depth: 0
       - name: Install PyYAML
         run: python3 -m pip install --quiet pyyaml
       - name: Skill links, front matter, skills.yaml, skill copies
         run: python3 scripts/kit-lint.py .
+      - name: Changelog headings (both lines, against tags and plugin files)
+        run: python3 scripts/changelog.py check
       - name: Unit tests (task-order sort, report routing)
         run: python3 -m unittest discover -s scripts/tests -v
       - uses: actions/setup-node@v4
