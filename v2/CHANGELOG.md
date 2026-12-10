@@ -29,7 +29,7 @@ What changes for you: you talk about a design topic and the session records only
 
 - `v2/tests/test_design_record.py`, `v2/tests/test_design_status.py`, `v2/tests/test_design_branches.py`.
 
-## 2.0.0-alpha.12 (unreleased)
+## 2.0.0-alpha.12 (2026-12-09)
 
 Generated views, hand edits, and the one-time import.
 
@@ -61,7 +61,7 @@ What changes for you: the files you read about build state are now built from `.
 - `v2/tests/test_hand_edits.py`: a hand tick recorded once with an undo line and undone by a reverse event; a label change; a log change that is not an edit; a deleted line raising one card, then record and undo; a new line; moved lines; a todo tick; plain output.
 - `v2/tests/test_import_1x.py`: a fixture repo with all four kinds of 1.x record file: preview writes nothing; `yes` writes matching events, keeps personal todos in the personal log, removes the files in one commit; a second run is a no-op.
 
-## 2.0.0-alpha.11 (unreleased)
+## 2.0.0-alpha.11 (2026-12-09)
 
 Events log layer.
 

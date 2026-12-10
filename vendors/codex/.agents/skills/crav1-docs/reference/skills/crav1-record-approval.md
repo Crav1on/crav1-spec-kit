@@ -33,4 +33,4 @@ runs by itself: Calls no skill.
 you run next: $crav1-build-tasks; $crav1-plan-from-spec; $crav1-finalize-commit
 first: `$crav1-record-approval Person: <who> Source: <link, or mail, or meeting> <date> Quote: "<their words>"`
 walkthrough: from-record-approval.md
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.228.0/docs/reference/skills/crav1-record-approval.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.229.0/docs/reference/skills/crav1-record-approval.md

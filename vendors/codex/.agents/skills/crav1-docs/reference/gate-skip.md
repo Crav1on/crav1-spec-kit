@@ -46,4 +46,4 @@ Its `why` goes on the PR record's merge line after the merge short sha, for exam
 
 The kit never bypasses them.
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.228.0/docs/reference/gate-skip.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.229.0/docs/reference/gate-skip.md

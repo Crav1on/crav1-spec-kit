@@ -2,6 +2,16 @@
 
 Notable changes to **CRAV1 Spec Kit** (`crav1`). Version matches `plugins/crav1/.cursor-plugin/plugin.json`.
 
+## 1.229.0 (unreleased)
+
+The kit has one script for the release headings of its two changelogs, and kit lint checks them. A minor release because the build-to-release chain now gets headings it can trust: it tags and releases the newest heading of each changelog and skips one marked `(unreleased)`.
+
+- **`scripts/changelog.py`.** `--line 1x` works on `CHANGELOG.md`, `--line 2.0` on `v2/CHANGELOG.md`. `add <version> --notes FILE` puts a new `## <version> (unreleased)` section on top; `edit <version> --notes FILE` or `--append FILE` changes its notes; `update <version> --released YYYY-MM-DD` or `--unreleased` sets the date; `read` lists the headings, newest first, with their dates and tags. Every write keeps the rest of the file byte for byte and prints one line; a refusal exits 2 without writing.
+- **Kit lint checks the headings.** `scripts/changelog.py check` runs on both lines in kit lint and fails on a version marked `(unreleased)` whose tag exists, an older dated version with no tag, a newest heading that differs from its plugin file, and an out-of-order, duplicate or malformed heading. `2.0.0-alpha.1` to `2.0.0-alpha.3` may stay `(unreleased)`.
+- **2.0 headings fixed.** `2.0.0-alpha.11` and `2.0.0-alpha.12` were released but still said `(unreleased)`; they are now dated. `2.0.0-alpha.13` stays `(unreleased)` until it is tagged.
+
+Tests: `scripts/tests/test_changelog.py`.
+
 ## 1.228.0 (2026-12-09)
 
 `/crav1-review-pr` re-reviews only when the earlier review on the PR note was by the same reviewer. An earlier review by another reviewer, or one that does not say who reviewed, gets a fresh full review.
