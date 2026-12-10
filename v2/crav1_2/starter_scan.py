@@ -92,38 +92,40 @@ def _iban_ok(text: str) -> bool:
     return int(number) % 97 == 1
 
 
-def people_finds(text: str) -> list[dict]:
-    """Personal-data candidates by kind and line. Never the value."""
-    finds: list[dict] = []
-
-    def add(kind: str, start: int) -> None:
-        finds.append({"kind": kind, "line": text.count("\n", 0, start) + 1})
-
+def people_spans(text: str) -> list[tuple[str, int, int]]:
+    """Personal-data candidates as (kind, start, end). For the redaction a yes asked for; never printed."""
+    spans: list[tuple[str, int, int]] = []
     for match in _EMAIL.finditer(text):
-        add("email", match.start())
+        spans.append(("email", match.start(), match.end()))
     for match in _IBAN.finditer(text):
         if _iban_ok(match.group(0)):
-            add("iban", match.start())
+            spans.append(("iban", match.start(), match.end()))
     for match in _CARD.finditer(text):
         digits = re.sub(r"\D", "", match.group(0))
         if 13 <= len(digits) <= 19 and len(set(digits)) > 1 and _luhn(digits):
-            add("card", match.start())
+            spans.append(("card", match.start(), match.end()))
     for match in _ID_NUMBER.finditer(text):
-        add("id-number", match.start())
+        spans.append(("id-number", match.start(), match.end()))
     for match in _PHONE.finditer(text):
         value = match.group(0).strip()
         digits = re.sub(r"\D", "", value)
         if 8 <= len(digits) <= 15 and not _DATE_LIKE.match(value) and not _ID_NUMBER.fullmatch(value):
-            add("phone", match.start())
+            spans.append(("phone", match.start(), match.end()))
     for pattern in (_IPV4, _IPV6):
         for match in pattern.finditer(text):
-            value = match.group(0)
-            if not value.startswith(("127.", "0.0.0.0", "255.")):
-                add("ip-address", match.start())
+            if not match.group(0).startswith(("127.", "0.0.0.0", "255.")):
+                spans.append(("ip-address", match.start(), match.end()))
     for match in _BIRTH.finditer(text):
-        add("birth-date", match.start())
-    unique = {(item["kind"], item["line"]): item for item in finds}
-    return sorted(unique.values(), key=lambda item: (item["line"], item["kind"]))
+        # The date only, not the words before it.
+        date = re.search(r"(\d{4}-\d{2}-\d{2}|\d{1,2}[./-]\d{1,2}[./-]\d{2,4})$", match.group(0))
+        spans.append(("birth-date", match.start() + date.start(), match.end()))
+    return spans
+
+
+def people_finds(text: str) -> list[dict]:
+    """Personal-data candidates by kind and line. Never the value."""
+    unique = {(kind, text.count("\n", 0, start) + 1) for kind, start, _end in people_spans(text)}
+    return [{"kind": kind, "line": line} for kind, line in sorted(unique, key=lambda item: (item[1], item[0]))]
 
 
 def kind_of(name: str, head: bytes) -> str:
@@ -288,7 +290,8 @@ def read_manifests(repo: Path) -> list[dict]:
     return rows
 
 
-def scan(repo: Path, targets: list[str]) -> dict:
+def scan(repo: Path, targets: list[str], *, keep_abs: bool = False) -> dict:
+    """The inventory. ``keep_abs`` (starter apply only, never printed) keeps where an outside file is."""
     if not targets:
         raise EngineError("Refused: starter scan needs at least one path.")
     repo = repo.resolve()
@@ -311,7 +314,8 @@ def scan(repo: Path, targets: list[str]) -> dict:
     manifests = read_manifests(repo)
     _duplicates(rows)
     gone = _states(repo, rows, manifests)
-    return _summary(repo, rows, sorted(skipped.values(), key=lambda row: row["path"]), gone, bool(manifests))
+    return _summary(repo, rows, sorted(skipped.values(), key=lambda row: row["path"]), gone, bool(manifests),
+                    keep_abs)
 
 
 def _one(repo: Path, path: Path, skipped: dict[str, dict]) -> dict:
@@ -338,7 +342,7 @@ def _one(repo: Path, path: Path, skipped: dict[str, dict]) -> dict:
     if kind in ("image", "pdf", "office-legacy", "archive", "word", "spreadsheet", "slides") or not text:
         text = False
     row = {"path": shown, "inside": inside, "kind": kind, "size": size, "sha256": digest.hexdigest(),
-           "text": text, "encoding": encoding, "skip": None}
+           "text": text, "encoding": encoding, "skip": None, "_abs": str(path.resolve())}
     if folder and reason:
         row["skip"] = reason
         if reason not in READ_SKIPPED:
@@ -415,9 +419,10 @@ def _code_state(repo: Path, path: str, home: dict) -> str:
     return "changed" if changed.strip() else "unchanged"
 
 
-def _summary(repo: Path, rows: list[dict], skips: list[dict], gone: list[str], rerun: bool) -> dict:
-    files = [{key: value for key, value in row.items() if not key.startswith("_")} for row in rows
-             if not row.get("_folded")]
+def _summary(repo: Path, rows: list[dict], skips: list[dict], gone: list[str], rerun: bool,
+             keep_abs: bool = False) -> dict:
+    files = [{key: value for key, value in row.items() if not key.startswith("_") or (keep_abs and key == "_abs")}
+             for row in rows if not row.get("_folded")]
     looked = [row for row in files if row["skip"] is None and not row.get("duplicate_of")]
     kinds: dict[str, int] = {}
     for row in looked:

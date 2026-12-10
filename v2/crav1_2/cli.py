@@ -74,7 +74,7 @@ WORDS = (
     "design",
     "starter",
 )
-STARTER_WORDS = ("scan", "convert", "check")
+STARTER_WORDS = ("scan", "convert", "check", "apply")
 READY_WORDS = ("compare-1x", "user")
 FLOW_WORDS = ("show", "check", "plan")
 TEXT_COMMANDS = ("flow", "parts", "part-finish", "part-reopen")
@@ -435,6 +435,11 @@ def _starter(repo: Path, args: list[str]) -> dict:
     if word not in STARTER_WORDS:
         raise EngineError("Refused: starter takes a word. Words: " + ", ".join(STARTER_WORDS) + ".")
     rest = args[1:]
+    if word == "apply":
+        from crav1_2.starter_apply import apply_word  # noqa: PLC0415
+
+        payload = None if rest[:2] == ["yes", "from"] else _object_stdin("starter apply")
+        return apply_word(repo, rest, payload)
     if word == "scan":
         from crav1_2.starter_scan import scan  # noqa: PLC0415  loaded only for this word
 
@@ -760,7 +765,10 @@ def _usage() -> None:
         "candidates (never a value), read-only. starter convert <file> [--out <temp file>] turns Word, "
         "spreadsheet, slide and (with a PDF tool) PDF files into text outside the repo. starter check reads "
         "JSON from stdin (or --labels FILE DIAGRAM, --svg FILE, --docx DOCX MD) and checks quotes, converted "
-        "text, diagram labels, SVG safety, code citations, decisions and dates, read-only.\n"
+        "text, diagram labels, SVG safety, code citations, decisions and dates, read-only. starter apply reads "
+        "one JSON object with paths and prints the plan, writing nothing; starter apply yes writes the notes, "
+        "originals, manifests and imported decisions and never commits; starter apply two-pass leaves the "
+        "questions in a temp folder, and starter apply yes from <folder> finishes.\n"
         "plain prints text. verbose on add-to-sot keeps the note and the events. Do not pipe the output.",
         file=sys.stderr,
     )

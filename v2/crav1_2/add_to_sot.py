@@ -56,6 +56,8 @@ _PAYLOAD_KEYS = {
     "picks", "compacted", "session_file", "home",
     # this-session only: the design topic whose captured notes this sweep saves (2.0.0-alpha.13).
     "design",
+    # The commit code was read at; passages may then cite a path and lines (2.0.0-alpha.14).
+    "read_commit",
 }
 _FROM = re.compile(r"^docs/sources/([A-Za-z0-9][A-Za-z0-9._-]*)/?$")
 
@@ -71,6 +73,7 @@ class Invocation:
     picks: list[int] = field(default_factory=list)
     run_pick: str | None = None
     source: str | None = None
+    read_commit: str | None = None
 
     def has_source(self) -> bool:
         return bool(self.kinds) or self.from_sources or self.this_session
@@ -224,6 +227,10 @@ def _prepare(repo: Path, inv: Invocation, payload: dict) -> dict:
         parse_at(at)
     except EngineError as exc:
         raise EngineError("Refused: at must be an ISO time with a numeric offset.") from exc
+    read_commit = payload.get("read_commit")
+    if read_commit is not None and (not isinstance(read_commit, str) or not re.fullmatch(r"[0-9a-f]{7,40}", read_commit)):
+        raise EngineError("Refused: read_commit must be a commit hash.")
+    inv.read_commit = read_commit
     passages, know = _extractor(extractor, inv)
     # The mail parser looks quotes up before secret redaction changes them.
     lookup = [str(passage.get("quote") or "") for passage in passages]
@@ -323,6 +330,7 @@ def _prepare(repo: Path, inv: Invocation, payload: dict) -> dict:
         "captured_from": captured,
         "session_id": session_id,
         "design": design,
+        "read_commit": read_commit,
         "quotes": quotes,
         "redactions": redaction_list,
         "passages": passages,
@@ -393,6 +401,14 @@ def _one_passage(row: object, inv: Invocation) -> dict:
         if "lines" in row:
             passage["lines"] = row.get("lines")
         return passage
+    if inv.read_commit and "path" in row:
+        # A code fact (2.0.0-alpha.14): path and line span, read at the note's read_commit.
+        path, lines = row.get("path"), row.get("lines")
+        if not isinstance(path, str) or not path or path.startswith("/") or ".." in path.split("/"):
+            raise EngineError("Refused: a code passage cites a path inside the project.")
+        if not isinstance(lines, str) or not re.fullmatch(r"L\d+-L\d+", lines):
+            raise EngineError("Refused: a code passage cites lines like L40-L42.")
+        return {"quote": quote, "path": path, "lines": lines}
     kind = row.get("kind")
     if kind is None and len(inv.kinds) == 1:
         kind = inv.kinds[0]
@@ -519,15 +535,47 @@ def _originals(items: object, repo: Path) -> tuple[list[tuple[str, bytes]], list
             raise EngineError("Refused: an original needs from or text.")
         if len(data) > 50_000_000:
             raise EngineError(f"Refused: {name} is too large.")
-        data, found = redact_bytes(data)
-        kinds.extend(found)
-        if not _is_text(data):
-            raise EngineError(
-                f"Refused: {name} is a binary. No binary is stored: convert it to text faithfully, "
-                "or leave it out and give its name and a description in the note."
-            )
-        loaded.append((name, data))
+        # No binary is stored (2.0.0-alpha.14): Word, spreadsheet, slide and PDF files become text, or are refused.
+        pieces = [(name, data)] if _is_text(data) or "from" not in item else _converted(repo, name, path)
+        for piece_name, piece in pieces:
+            if piece_name != name and (piece_name in seen or piece_name == "note.md"):
+                raise EngineError(f"Refused: {piece_name} is repeated.")
+            seen.add(piece_name)
+            piece, found = redact_bytes(piece)
+            kinds.extend(found)
+            if not _is_text(piece):
+                raise EngineError(
+                    f"Refused: {name} is a binary. No binary is stored: convert it to text faithfully, "
+                    "or leave it out and give its name and a description in the note."
+                )
+            loaded.append((piece_name, piece))
     return loaded, kinds
+
+
+def _converted(repo: Path, name: str, path: Path) -> list[tuple[str, bytes]]:
+    """A binary original as faithful text (the starter's convert), named after the original. Never the binary."""
+    import shutil  # noqa: PLC0415
+    import tempfile  # noqa: PLC0415
+
+    from crav1_2.starter_convert import SUFFIX, convert  # noqa: PLC0415  loaded only for a binary
+
+    folder = Path(tempfile.mkdtemp(prefix="crav1-2-convert-"))
+    try:
+        result = convert(repo, str(path), str(folder / (Path(name).stem + ".out")))
+        if not result["converted"]:
+            raise EngineError(
+                f"Refused: {name} is a binary with no faithful text form ({result.get('reason')}). No binary is "
+                "stored: leave it out and give its name and a description in the note."
+            )
+        pieces = []
+        for output in result["outputs"]:
+            out = Path(output)
+            stem = Path(name).stem if len(result["outputs"]) == 1 else out.stem.replace(".out", "", 1)
+            suffix = SUFFIX.get(result["kind"], ".txt")
+            pieces.append((f"{stem}{suffix}", out.read_bytes()))
+        return pieces
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
 
 
 def _is_text(data: bytes) -> bool:
@@ -933,6 +981,8 @@ def _events_for(prepared: dict, selected: list[tuple[int, dict]], run: str, stat
     if prepared.get("design"):
         # The sweep marks this design's captured notes as swept (2.0.0-alpha.13).
         event_data["design"] = prepared["design"]
+    if prepared.get("read_commit"):
+        event_data["read_commit"] = prepared["read_commit"]
     # The rendered page is the full note. An extension folds onto the previous passages.
     render_source = dict(note_body)
     if prepared.get("extend"):

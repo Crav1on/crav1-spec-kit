@@ -1,0 +1,297 @@
+"""starter apply (2.0.0-alpha.14): preview, yes, two-pass, rerun, and add-to-sot's originals rule.
+
+Synthetic fixtures built in the test; parties as roles; no binary committed.
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+import unittest
+from pathlib import Path
+
+import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
+import starter_fixtures as fx
+from crav1_2.events import load_jsonl
+from crav1_2.fold import fold_events
+from test_add_show import body_of, run
+
+from support import snapshot, temp_dir
+
+SECRET = "Ab3Xy9Qz" * 5
+PHONE = "+46 70 123 45 67"
+EMAIL = "owner@example.test"
+CHOICE = "Session state lives in a shared cache because several instances must see the same session."
+ARCHITECTURE = (
+    "# Architecture\n"
+    f"{CHOICE}\n"
+    f"Contact {EMAIL} for access.\n"
+    f"On call: {PHONE}.\n"
+    f"api_key={SECRET}\n"
+)
+VALUES = (SECRET, PHONE)
+
+
+def git(root: Path, *args: str) -> str:
+    return subprocess.run(["git", *args], cwd=root, check=True, capture_output=True, text=True).stdout
+
+
+class Starter(unittest.TestCase):
+    def setUp(self):
+        self.root = temp_dir()
+        self.outside = temp_dir()
+        self.addCleanup(lambda: shutil.rmtree(self.root, ignore_errors=True))
+        self.addCleanup(lambda: shutil.rmtree(self.outside, ignore_errors=True))
+        git(self.root, "init", "-q")
+        git(self.root, "config", "user.name", "tester")
+        git(self.root, "config", "user.email", "tester@example.test")
+        files = {
+            "docs/architecture.md": ARCHITECTURE.encode(),
+            "docs/overview.docx": fx.docx(["The gateway runs managed."], heading="Overview"),
+            "docs/sketch.png": fx.PNG,
+            "src/app.py": b'print("ok")\n',
+        }
+        for rel, data in files.items():
+            path = self.root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+        (self.outside / "handbook.md").write_text("# Handbook\nKeep it short.\n", encoding="utf-8")
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-qm", "fixture")
+        self.assertEqual(run(self.root, "init").returncode, 0)
+        self.commit = git(self.root, "rev-parse", "--short=12", "HEAD").strip()
+
+    def payload(self, **over) -> dict:
+        data = {
+            "paths": ["docs", "src", str(self.outside / "handbook.md")],
+            "date": "2026-12-11",
+            "notes": [
+                {"slug": "architecture-doc", "title": "Architecture document", "kinds": ["document"],
+                 "sources": ["docs/architecture.md", "docs/overview.docx", "docs/sketch.png", "handbook.md"],
+                 "passages": [{"kind": "document", "who": "architecture document", "quote": CHOICE},
+                              {"kind": "document", "who": "architecture document", "quote": f"Contact {EMAIL} for access."}],
+                 "know": [{"heading": "Session state", "body": "A shared cache holds it.", "cites": [0]}]},
+                {"slug": "code-read", "title": "What the code shows", "kinds": ["fact"], "sources": ["src/"],
+                 "passages": [{"path": "src/app.py", "lines": "L1-L1", "quote": 'print("ok")'}]},
+            ],
+            "decisions": [{"note": "architecture-doc", "passage": 1, "question": "Where does session state live?",
+                           "options": ["a shared cache"], "chosen": "a shared cache",
+                           "why": "Several instances must see the same session", "original_date": "2025-03-04"}],
+        }
+        data.update(over)
+        return data
+
+    def apply(self, *words: str, payload: dict | None = None):
+        return run(self.root, "starter", "apply", *words, stdin=None if payload is None else json.dumps(payload))
+
+    def answers(self, plan: dict) -> dict:
+        """Email is a work contact (keep); everything else is redacted."""
+        place = {flag["id"]: "work" for flag in plan["flags"] if flag["kind"] == "email"}
+        answers = {flag["id"]: ("keep" if flag["kind"] == "email" else "redact") for flag in plan["flags"]}
+        return {"place": place, "answers": answers}
+
+    def events(self) -> list[dict]:
+        return load_jsonl((self.root / ".crav1-2" / "events.jsonl").read_text(encoding="utf-8"))
+
+    def assert_no_values(self, *texts: str) -> None:
+        blob = "".join(texts) + "".join(data.decode("utf-8", "replace") for rel, data in snapshot(self.root).items()
+                                        if rel.startswith(("sot/", ".crav1-2/")))
+        for value in VALUES:
+            self.assertNotIn(value, blob)
+        self.assertNotIn(str(self.outside), blob)
+
+    def test_preview_writes_nothing_and_names_kind_and_place(self):
+        before = snapshot(self.root)
+        raw = self.apply(payload=self.payload())
+        result = body_of(raw)
+        self.assertFalse(result["wrote"])
+        self.assertEqual(snapshot(self.root), before)
+        text = result["text"]
+        self.assertIn("Note 2026-12-11-architecture-doc: Architecture document, 2 passages", text)
+        self.assertIn("- docs/architecture.md: stored as architecture.md", text)
+        self.assertIn("- docs/overview.docx: converted to overview.md; word-for-word check passed", text)
+        self.assertIn("- sketch.png: [Image left out: sketch.png, not viewed]", text)
+        self.assertIn(f"- src/: cited, commit {self.commit}", text)
+        self.assertIn("- handbook.md: stored as handbook.md", text)
+        self.assertIn("Where does session state live?: a shared cache (decided 2025-03-04", text)
+        kinds = [(flag["kind"], flag["where"], flag["recommend"]) for flag in result["plan"]["flags"]]
+        self.assertIn(("phone", "docs/architecture.md L4", None), kinds)
+        self.assertIn(("email", "note architecture-doc passage 2", None), kinds)
+        self.assertIn("Secrets removed, never a choice: secret", text)
+        self.assertIn("Not legal advice.", text)
+        self.assertIn("No personal-data policy in the log yet", text)
+        self.assert_no_values(raw.stdout, raw.stderr)
+
+    def test_yes_refuses_an_unanswered_flag(self):
+        before = snapshot(self.root)
+        refused = self.apply("yes", payload=self.payload())
+        self.assertEqual(refused.returncode, 2)
+        self.assertIn("have no answer yet", refused.stderr)
+        plan = body_of(self.apply(payload=self.payload()))["plan"]
+        in_passage = next(flag["id"] for flag in plan["flags"] if flag["where"].startswith("note "))
+        wrong = self.apply("yes", payload=self.payload(answers={in_passage: "leave-out"}))
+        self.assertEqual(wrong.returncode, 2)
+        self.assertIn("answer keep or redact", wrong.stderr)
+        self.assertEqual(snapshot(self.root), before)
+
+    def test_yes_writes_originals_notes_manifest_and_decisions(self):
+        plan = body_of(self.apply(payload=self.payload()))["plan"]
+        raw = self.apply("yes", payload=self.payload(**self.answers(plan)))
+        result = body_of(raw)
+        self.assertTrue(result["wrote"])
+        home = self.root / "sot" / "originals" / "2026-12-11-architecture-doc"
+        self.assertEqual(sorted(path.name for path in home.iterdir()),
+                         ["MANIFEST.tsv", "architecture.md", "handbook.md", "overview.md"])
+        stored = (home / "architecture.md").read_text(encoding="utf-8")
+        self.assertIn(CHOICE, stored)
+        self.assertIn(EMAIL, stored)  # a work contact, kept at the answer
+        self.assertIn("On call: [redacted: personal data].", stored)
+        self.assertIn("api_key=[redacted: secret]", stored)
+        self.assertTrue((home / "overview.md").read_text(encoding="utf-8").startswith("# Overview"))
+        for path in (self.root / "sot" / "originals").rglob("*"):
+            if path.is_file():
+                path.read_bytes().decode("utf-8")  # no binary stored
+        manifest = (home / "MANIFEST.tsv").read_text(encoding="utf-8").splitlines()
+        self.assertEqual(manifest[0], "source\tsha256\toutcome\tnote")
+        rows = {line.split("\t")[0]: line.split("\t")[2:] for line in manifest[1:]}
+        self.assertEqual(rows["docs/architecture.md"], ["stored", ""])
+        self.assertEqual(rows["docs/sketch.png"], ["left-out", "[Image left out: sketch.png, not viewed]"])
+        self.assertEqual(rows["docs/overview.docx"][0], "converted")
+        self.assertEqual(rows["handbook.md"], ["stored", "outside the repo"])
+        code = (self.root / "sot" / "originals" / "2026-12-11-code-read" / "MANIFEST.tsv").read_text(encoding="utf-8")
+        self.assertIn(f"src/\t-\tcited\tcommit {self.commit}", code)
+        events = self.events()
+        notes = {event["data"]["note"]: event["data"] for event in events if event["type"] == "note.added"}
+        self.assertEqual(notes["2026-12-11-code-read"]["read_commit"], self.commit)
+        self.assertNotIn("read_commit", notes["2026-12-11-architecture-doc"])
+        made = [event["data"] for event in events if event["type"] == "decision.made"]
+        self.assertEqual(len(made), 1)
+        self.assertNotIn("design", made[0])
+        self.assertEqual(made[0]["source"], "2026-12-11-architecture-doc#p-001")
+        self.assertEqual(made[0]["no_alternative"], "alternatives not recorded in the source")
+        decisions = (self.root / "sot" / "decisions.md").read_text(encoding="utf-8")
+        self.assertIn("decided 2025-03-04 (imported", decisions)
+        self.assertIn("source: [2026-12-11-architecture-doc#p-001](2026-12-11-architecture-doc/note.md#p-001)",
+                      decisions)
+        self.assertIn("Result check: every original re-read and matches the plan.", result["text"])
+        self.assertIn("Nothing is committed.", result["text"])
+        self.assertEqual(git(self.root, "rev-parse", "--short=12", "HEAD").strip(), self.commit)
+        self.assert_no_values(raw.stdout, raw.stderr)
+
+        # A rerun finds nothing new and writes nothing.
+        before = snapshot(self.root)
+        again = body_of(self.apply("yes", payload={"paths": ["docs", "src", str(self.outside / "handbook.md")]}))
+        self.assertFalse(again["wrote"])
+        self.assertIn("Nothing new since the last run.", again["text"])
+        self.assertEqual(snapshot(self.root), before)
+
+        # A changed file goes into a new dated folder; the newer decision replaces the older one.
+        (self.root / "docs" / "architecture.md").write_text(
+            "# Architecture\nSession state lives in a database because the cache was lost twice.\n", encoding="utf-8")
+        changed = {
+            "paths": ["docs", "src"], "date": "2026-12-11",
+            "notes": [{"slug": "architecture-doc", "title": "Architecture document", "kinds": ["document"],
+                       "passages": [{"kind": "document", "who": "architecture document",
+                                     "quote": "Session state lives in a database because the cache was lost twice."}]}],
+            "decisions": [{"note": "architecture-doc", "passage": 1, "question": "Where does session state live?",
+                           "options": ["a database"], "chosen": "a database", "why": "The cache was lost twice",
+                           "original_date": "2026-06-01"}],
+        }
+        preview = body_of(self.apply(payload=changed))["text"]
+        self.assertIn("- docs/architecture.md: stored as architecture.md", preview)
+        self.assertNotIn("overview.docx", preview.split("Unchanged")[0])
+        body_of(self.apply("yes", payload=changed))
+        newer = self.root / "sot" / "originals" / "2026-12-11-architecture-doc-2"
+        self.assertEqual(sorted(path.name for path in newer.iterdir()), ["MANIFEST.tsv", "architecture.md"])
+        state = fold_events(self.events())
+        old = next(rec for rec in state["decisions"].values() if rec.get("chosen") == "a shared cache")
+        self.assertTrue(old["superseded_by"])
+
+    def test_two_pass_leaves_questions_in_temp_and_finishes(self):
+        before = snapshot(self.root)
+        raw = self.apply("two-pass", payload=self.payload())
+        first = body_of(raw)
+        folder = Path(first["folder"])
+        self.addCleanup(lambda: shutil.rmtree(folder, ignore_errors=True))
+        self.assertFalse(folder.resolve().is_relative_to(self.root.resolve()))
+        self.assertEqual(snapshot(self.root), before)
+        questions = (folder / "questions.md").read_text(encoding="utf-8")
+        self.assertIn("phone at docs/architecture.md L4", questions)
+        for value in VALUES + (EMAIL,):
+            self.assertNotIn(value, questions + raw.stdout)
+        answers = json.loads((folder / "answers.json").read_text(encoding="utf-8"))
+        self.assertTrue(all(value is None for value in answers["answers"].values()))
+        waiting = self.apply("yes", "from", str(folder))
+        self.assertEqual(waiting.returncode, 2)
+        self.assertIn("have no answer yet", waiting.stderr)
+        answers["answers"] = {key: "redact" for key in answers["answers"]}
+        (folder / "answers.json").write_text(json.dumps(answers), encoding="utf-8")
+        done = body_of(self.apply("yes", "from", str(folder)))
+        self.assertTrue(done["wrote"])
+        stored = (self.root / "sot/originals/2026-12-11-architecture-doc/architecture.md").read_text(encoding="utf-8")
+        self.assertNotIn(EMAIL, stored)
+        shutil.rmtree(folder)
+        gone = self.apply("yes", "from", str(folder))
+        self.assertEqual(gone.returncode, 2)
+        self.assertIn("Ask the questions again", gone.stderr)
+
+    def test_a_decision_without_a_reason_is_refused_and_a_policy_is_an_event(self):
+        decision = dict(self.payload()["decisions"][0], why="")
+        refused = self.apply(payload=self.payload(decisions=[decision]))
+        self.assertEqual(refused.returncode, 2)
+        self.assertIn("is a fact, not a decision", refused.stderr)
+        policy = {"types": "email, phone", "mode": "auto-accept", "hosted": "a private host"}
+        plan = body_of(self.apply(payload=self.payload(policy=policy)))["plan"]
+        open_flags = [flag["id"] for flag in plan["flags"] if not flag["answer"]]
+        answers = {key: "redact" for key in open_flags}
+        body_of(self.apply("yes", payload=self.payload(policy=policy, answers=answers)))
+        policies = [event["data"] for event in self.events() if event["type"] == "policy.set"]
+        self.assertEqual(policies, [policy])
+        later = body_of(self.apply(payload=self.payload()))["text"]
+        self.assertIn("Personal-data policy: email, phone; auto-accept; hosted: a private host.", later)
+        self.assertFalse((self.root / ".claude").exists() or (self.root / ".cursor").exists())
+
+
+class AddToSotOriginals(unittest.TestCase):
+    def setUp(self):
+        self.root = temp_dir()
+        self.addCleanup(lambda: shutil.rmtree(self.root, ignore_errors=True))
+        git(self.root, "init", "-q")
+        git(self.root, "config", "user.name", "tester")
+        self.assertEqual(run(self.root, "init").returncode, 0)
+
+    def test_a_word_original_is_converted_never_copied(self):
+        staging = temp_dir()
+        self.addCleanup(lambda: shutil.rmtree(staging, ignore_errors=True))
+        (staging / "minutes.docx").write_bytes(fx.docx(["Gateway stays managed."], heading="Minutes"))
+        payload = {"title": "Minutes", "date": "2026-12-11", "slug": "minutes",
+                   "extractor": {"passages": [{"kind": "document", "who": "minutes", "quote": "Gateway stays managed."}]},
+                   "originals": [{"name": "minutes.docx", "from": str(staging / "minutes.docx")}]}
+        written = body_of(run(self.root, "add-to-sot", "document", stdin=json.dumps(payload)))
+        home = self.root / "sot" / "originals" / written["note_id"]
+        self.assertEqual([path.name for path in home.iterdir()], ["minutes.md"])
+        self.assertEqual((home / "minutes.md").read_text(encoding="utf-8"), "# Minutes\n\nGateway stays managed.\n")
+        event = json.loads((self.root / ".crav1-2" / "events.jsonl").read_text(encoding="utf-8").splitlines()[-1])
+        self.assertEqual(event["data"]["files"], ["minutes.md"])
+
+    def test_an_old_note_still_renders_and_folds(self):
+        old = {"v": 1, "id": "01KC0000000000000000000001", "at": "2026-11-25T11:41:00+01:00", "by": "engine",
+               "run": "s-0001", "type": "note.added",
+               "data": {"note": "2026-11-25-outbound-channel", "kinds": ["chat"], "date": "2026-11-25",
+                        "files": ["screenshot-1.png"], "from_sources": None, "passages": 1,
+                        "passage_list": [{"id": "p-001", "kind": "chat", "who": "person A", "quote": "Agreed."}]}}
+        self.assertEqual(run(self.root, "append", stdin=json.dumps(old)).returncode, 0)
+        folder = self.root / "sot" / "2026-11-25-outbound-channel"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "screenshot-1.png").write_bytes(fx.PNG)
+        self.assertEqual(run(self.root, "rebuild-views").returncode, 0)
+        note = (folder / "note.md").read_text(encoding="utf-8")
+        self.assertIn("Originals: screenshot-1.png", note)
+        self.assertEqual((folder / "screenshot-1.png").read_bytes(), fx.PNG)
+        state = fold_events(load_jsonl((self.root / ".crav1-2" / "events.jsonl").read_text(encoding="utf-8")))
+        self.assertEqual(state["notes"]["2026-11-25-outbound-channel"]["files"], ["screenshot-1.png"])
+
+
+if __name__ == "__main__":
+    unittest.main()
