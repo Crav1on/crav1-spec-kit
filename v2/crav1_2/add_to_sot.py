@@ -521,8 +521,23 @@ def _originals(items: object, repo: Path) -> tuple[list[tuple[str, bytes]], list
             raise EngineError(f"Refused: {name} is too large.")
         data, found = redact_bytes(data)
         kinds.extend(found)
+        if not _is_text(data):
+            raise EngineError(
+                f"Refused: {name} is a binary. No binary is stored: convert it to text faithfully, "
+                "or leave it out and give its name and a description in the note."
+            )
         loaded.append((name, data))
     return loaded, kinds
+
+
+def _is_text(data: bytes) -> bool:
+    if b"\x00" in data:
+        return False
+    try:
+        data.decode("utf-8")
+    except UnicodeError:
+        return False
+    return True
 
 
 def _added_by(repo: Path, payload: dict, passages: list[dict]) -> str:
@@ -662,7 +677,7 @@ def _fresh_id(repo: Path, state: dict, date: str, slug: str) -> str:
     candidate = base
     number = 2
     used = set(state["notes"])
-    while candidate in used or (repo / "sot" / candidate).exists():
+    while candidate in used or (repo / "sot" / candidate).exists() or (repo / "sot" / "originals" / candidate).exists():
         candidate = f"{base}-{number}"
         number += 1
         if number > 50:
@@ -821,7 +836,8 @@ def _write(repo: Path, prepared: dict, inv: Invocation) -> dict:
     append_events(repo, events)
     written = []
     for name, data in prepared.get("_originals") or []:
-        rel = f"sot/{prepared['note_id']}/{name}"
+        # New originals live in the originals home, text only (2.0.0-alpha.14). Older notes keep theirs.
+        rel = f"sot/originals/{prepared['note_id']}/{name}"
         from crav1_2.paths import guarded_write
 
         guarded_write(repo, rel, data)

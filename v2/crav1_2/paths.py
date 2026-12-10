@@ -1,11 +1,16 @@
 """Writes stay inside the phase-1 path list.
 
 Allowed: the event log, its merge rule, engine.json, session files, the four
-generated sot/ pages, originals under sot/<YYYY-MM-DD-slug>/, and a 2.0 item
-edit of an existing docs/specs/<slug>/{spec,plan,tasks}.md.
+generated sot/ pages, notes and their older originals under
+sot/<YYYY-MM-DD-slug>/, originals under sot/originals/<YYYY-MM-DD-slug>/
+(2.0.0-alpha.14: one flat file name each, UTF-8 text only, no note.md, plus
+one MANIFEST.tsv), and a 2.0 item edit of an existing
+docs/specs/<slug>/{spec,plan,tasks}.md.
 
 Refused: .crav1/, .cursor/, .claude/, docs/notes/, docs/sources/, docs/system/,
-the repo-root .gitattributes, any other path, a path that escapes the project,
+the repo-root .gitattributes, sot/originals/ itself and any other path under
+it, a binary or non-UTF-8 original in sot/originals/, a path with a symlink
+on it under sot/originals/, any other path, a path that escapes the project,
 a 1.x mark, and a change to a 1.x line.
 
 Todos are the one exception under .crav1/: ``guarded_todo_append`` appends to
@@ -27,6 +32,7 @@ import re
 
 from crav1_2.errors import PathGuardError
 from crav1_2.lines import line_has_mark, one_x_lines_unchanged, owned_mark_lines
+from crav1_2.schema import FILE_NAME
 
 GITATTRIBUTES = b"events.jsonl merge=union\n"
 STAMP = ".crav1-2/engine.json"
@@ -57,6 +63,9 @@ SPEC_FILE = re.compile(r"^docs/specs/([a-z0-9]+(?:-[a-z0-9]+)*)/(spec|plan|tasks
 # Generated per-spec views that are not 1.x files (2.0.0-alpha.12). tasks.md is both: see guarded_view_write.
 VIEW_FILE = re.compile(r"^docs/specs/([a-z0-9]+(?:-[a-z0-9]+)*)/(verify|status)\.md$")
 SESSION_FILE = re.compile(r"^\.crav1-2/sessions/(s-\d{4,})\.json$")
+# The originals home (2.0.0-alpha.14): text only, one flat folder per note id, one manifest each.
+ORIGINALS = "sot/originals/"
+MANIFEST = "MANIFEST.tsv"
 
 
 def has_union_line(text: bytes) -> bool:
@@ -103,6 +112,11 @@ def classify(rel: str) -> str:
         raise PathGuardError(f"Refused: {rel} is not a kit 2.0 path.")
     if _forbidden(rel):
         raise PathGuardError(f"Refused: {rel} is not a kit 2.0 path.")
+    if rel.startswith(ORIGINALS):
+        slug, sep, name = rel[len(ORIGINALS) :].partition("/")
+        if sep and NOTE_SLUG.fullmatch(slug) and FILE_NAME.fullmatch(name) and name != "note.md":
+            return "original"
+        raise PathGuardError(f"Refused: {rel} is not sot/originals/<date-slug>/<file name>.")
     if rel.startswith("sot/"):
         rest = rel[len("sot/") :]
         slug, sep, tail = rest.partition("/")
@@ -174,10 +188,13 @@ def guarded_write(repo, rel: str, data: bytes) -> None:
     if rel in (".crav1-2/events.jsonl", ".crav1-2/events.local.jsonl"):
         raise PathGuardError(f"Refused: {rel.rsplit('/', 1)[-1]} is append-only.")
     kind = classify(rel)
-    # Originals under a note folder are copied unchanged, including screenshots.
-    original = kind == "note" and not rel.endswith("/note.md")
+    if kind == "original":
+        _no_symlink(repo, rel)
+    # Older originals under a note folder are copied unchanged, including screenshots.
+    # The originals home takes UTF-8 text only (2.0.0-alpha.14), kept as it is.
+    original = kind == "original" or (kind == "note" and not rel.endswith("/note.md"))
     text = ""
-    if not original:
+    if not original or kind == "original":
         if b"\x00" in data:
             raise PathGuardError(f"Refused: {rel} is not UTF-8 text.")
         try:
