@@ -72,7 +72,9 @@ WORDS = (
     "undo",
     "import-1x",
     "design",
+    "starter",
 )
+STARTER_WORDS = ("scan", "convert", "check")
 READY_WORDS = ("compare-1x", "user")
 FLOW_WORDS = ("show", "check", "plan")
 TEXT_COMMANDS = ("flow", "parts", "part-finish", "part-reopen")
@@ -120,7 +122,8 @@ def _main(argv: list[str]) -> int:
     # `append <type> --field value ... --by <writer>` is the one word that takes named fields.
     typed_append = len(argv) >= 2 and argv[0] == "append" and not argv[1].startswith("-") and argv[1] != "repo"
     # The design word takes the user's own words as --text, --where, and --reword values (2.0.0-alpha.13).
-    named = typed_append or argv[0] == "design"
+    # starter convert --out and starter check --labels name a file (2.0.0-alpha.14).
+    named = typed_append or argv[0] in ("design", "starter")
     if not named and any(arg.startswith("-") for arg in argv):
         print("Refused: options are words, not flags. " + _word_list(), file=sys.stderr)
         return 2
@@ -186,6 +189,9 @@ def _main(argv: list[str]) -> int:
     if command == "design":
         payload = _object_stdin("design decide") if args and args[0] == "decide" else None
         _write_text(design_word(repo, args, payload))
+        return 0
+    if command == "starter":
+        _emit(_starter(repo, args), plain=plain)
         return 0
     if command == "undo":
         if len(args) != 1:
@@ -421,6 +427,39 @@ def _check_lines(args: list[str], plain: bool = False) -> int:
     ok = unchanged and not marks
     _emit({"ok": ok, "unchanged": unchanged, "marks": marks}, plain=plain)
     return 0 if ok else 1
+
+
+def _starter(repo: Path, args: list[str]) -> dict:
+    """The starter words (2.0.0-alpha.14). scan, convert and check write nothing into the repo."""
+    word = args[0] if args else None
+    if word not in STARTER_WORDS:
+        raise EngineError("Refused: starter takes a word. Words: " + ", ".join(STARTER_WORDS) + ".")
+    rest = args[1:]
+    if word == "scan":
+        from crav1_2.starter_scan import scan  # noqa: PLC0415  loaded only for this word
+
+        return scan(repo, rest)
+    if word == "convert":
+        from crav1_2.starter_convert import convert  # noqa: PLC0415
+
+        out = None
+        if len(rest) == 3 and rest[1] == "--out":
+            out = rest[2]
+        elif len(rest) != 1 or rest[0].startswith("-"):
+            raise EngineError("Refused: starter convert <file> [--out <temp file>].")
+        return convert(repo, rest[0], out)
+    from crav1_2.starter_check import check, labels_file  # noqa: PLC0415
+
+    if rest and rest[0] == "--labels" and len(rest) == 3:
+        return check(repo, {"labels": [{"diagram": rest[2], "labels": labels_file(rest[1])}]})
+    if rest and rest[0] == "--svg" and len(rest) == 2:
+        return check(repo, {"svg": [rest[1]]})
+    if rest and rest[0] == "--docx" and len(rest) == 3:
+        return check(repo, {"docx": [{"source": rest[1], "converted": rest[2]}]})
+    if rest:
+        raise EngineError("Refused: starter check reads JSON from stdin, or takes --labels FILE DIAGRAM, "
+                          "--svg FILE or --docx DOCX MD.")
+    return check(repo, _object_stdin("starter check"))
 
 
 def _object_stdin(command: str) -> dict:
@@ -717,6 +756,11 @@ def _usage() -> None:
         "design open <topic> [--text <end state>], design decide [--reword <decision>] (JSON on stdin), "
         "design current-status <topic> (read-only), design park <topic> --where <words>, design commit <topic>: "
         "the design session; it prints text.\n"
+        "starter scan <paths...> lists files, kinds, skips, duplicates, secret kinds and personal-data "
+        "candidates (never a value), read-only. starter convert <file> [--out <temp file>] turns Word, "
+        "spreadsheet, slide and (with a PDF tool) PDF files into text outside the repo. starter check reads "
+        "JSON from stdin (or --labels FILE DIAGRAM, --svg FILE, --docx DOCX MD) and checks quotes, converted "
+        "text, diagram labels, SVG safety, code citations, decisions and dates, read-only.\n"
         "plain prints text. verbose on add-to-sot keeps the note and the events. Do not pipe the output.",
         file=sys.stderr,
     )
