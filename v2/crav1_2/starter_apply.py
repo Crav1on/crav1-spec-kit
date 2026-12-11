@@ -20,6 +20,9 @@ decisions, the questions, and the skips with their reasons.
   folder in the system temp folder and stops; ``starter apply yes from
   <folder>`` reads the answers there and finishes.
 - A rerun scans against the manifests and writes only new or changed sources.
+- In a git repo with commits, the first ``starter apply yes`` also writes the
+  starting position (2.0.0-alpha.15): one ``scan.done`` with the visible
+  branch tips, so ``/crav1-2-import-source-changes`` starts after it.
 
 A question or a flag names a kind and a place, never the value.
 """
@@ -104,7 +107,15 @@ def build_plan(repo: Path, payload: dict) -> dict:
         "skipped": found["skipped"], "secrets": found["secrets"], "policy": payload.get("policy"),
         "handed": found["to_add_to_sot"], "rerun": found["rerun"], "policy_now": _policy_now(repo),
         "duplicates": [(row["path"], row["duplicate_of"]) for row in found["files"] if row.get("duplicate_of")],
+        "position": _first_position(repo),
     }
+
+
+def _first_position(repo: Path) -> dict | None:
+    """The first scan.done (2.0.0-alpha.15): later imports of source changes start after it."""
+    from crav1_2.source_apply import first_position  # noqa: PLC0415
+
+    return first_position(repo)
 
 
 def _policy_now(repo: Path) -> dict | None:
@@ -424,6 +435,10 @@ def preview_text(plan: dict) -> str:
         lines += ["", f"Unchanged since the last run: {len(plan['unchanged'])} files"]
     if plan["gone"]:
         lines += ["", "Gone since the last run: " + ", ".join(plan["gone"])]
+    if plan["position"] and (plan["notes"] or plan["originals"]):
+        count = len(plan["position"]["data"]["covered"])
+        lines += ["", f"Starting position for /crav1-2-import-source-changes: {count} branch tip"
+                      f"{'s' if count != 1 else ''} (scan.done). Later imports start after it."]
     if plan["flags"]:
         policy = plan["policy"] or plan["policy_now"]
         if policy:
@@ -546,6 +561,8 @@ def _write(repo: Path, payload: dict) -> dict:
         # The latest policy wins; the same policy again is not a new line.
         if any(current.get(key) != value for key, value in wanted.items()):
             events.append(_event("policy.set", wanted))
+    if plan["position"]:
+        events.append(plan["position"])
     if events:
         append_events(repo, events)
     rebuild_views(repo)
@@ -724,5 +741,7 @@ def _summary(plan: dict, note_ids: dict, written: list[str], redacted: dict, eve
     if redacted:
         lines.append("Redacted by kind: " + ", ".join(f"{kind} {count}" for kind, count in sorted(redacted.items())))
     lines.append(f"Questions opened: {opened}")
+    if any(event["type"] == "scan.done" for event in events):
+        lines.append("Starting position recorded for /crav1-2-import-source-changes.")
     lines.append("Nothing is committed.")
     return "\n".join(lines) + "\n"
