@@ -28,7 +28,7 @@
 | An untracked file a folder walk finds in a git work tree (not in the index, not ignored) | Listed apart under `Untracked files, not stored` (up to 50 and a count), with no outcome, note or flag (2.0.0-alpha.17). A file named directly in `paths` is taken as asked; outside a git work tree the walk lists everything, as before. |
 | Mail, chat, minutes, sessions, pasted text, tickets and pull requests as pasted or exported text | Handed to `/crav1-2-add-to-sot`. |
 
-`sot/originals/` holds text only; the path guard refuses a binary there. A source binary is never copied, so that rule stays. Two sources with one name get a numbered prefix. A file from outside the repo is named, never located.
+`sot/originals/` holds text only; the path guard refuses a binary there. A source binary is never copied, so that rule stays. Two sources with one name in one note get a numbered prefix (`README.md`, `02-README.md`); the plan fixes these final names before the preview (2.0.0-alpha.17), which shows `<source path>: stored as <final name>`, and the manifest, the note's `Originals:` line, the write and the summary (`- sot/originals/<note id>/<name> from <source path>`, up to 100) use the same names. A file from outside the repo is named, never located.
 
 ## MANIFEST.tsv
 

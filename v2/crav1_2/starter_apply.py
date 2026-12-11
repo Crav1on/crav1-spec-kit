@@ -56,6 +56,7 @@ DOCUMENT_TEXT = ("text", "diagram", "message")
 ALWAYS_REDACT = ("iban", "card", "id-number", "birth-date", "ip-address", "special-category")
 PERSONAL = "[redacted: personal data]"
 MAX_LISTED = 50  # lines per preview list, then "... and N more"
+MAX_SUMMARY = 100  # stored originals named in the yes summary
 NOT_LEGAL = ("Not legal advice. Removing something after a push means rewriting history, so the check runs "
              "before anything is written.")
 
@@ -108,6 +109,7 @@ def build_plan(repo: Path, payload: dict) -> dict:
                               folder if folder in code_folders else None))
     rows = _group_code(rows)
     notes = _assign(notes, rows)
+    _final_names(notes)
     flags = _flags(payload, notes, rows)
     decisions, conflicts = _decisions(payload, notes)
     questions = [{"text": _one_line(item.get("text"), "a question"), "where": str(item.get("where") or "")}
@@ -136,7 +138,7 @@ def _secret_places(rows: list[dict], notes: list[dict]) -> dict:
             places += [f"{item['kind']} at {label} L{item['line']}" for item in row.get("secret_finds") or []]
             more += row.get("secret_finds_more", 0)
         elif row["outcome"] == "converted":
-            for name, path in zip(row["names"], row.get("texts") or []):
+            for name, path in zip(row.get("final") or row["names"], row.get("texts") or []):
                 text = _read_text(path)
                 places += [f"{item['kind']} at {name} L{item['line']}" for item in secret_finds(text)]
     for note in notes:
@@ -403,6 +405,26 @@ def _assign(notes: list[dict], rows: list[dict]) -> list[dict]:
     return notes
 
 
+def _final_names(notes: list[dict]) -> None:
+    """The names the yes writes, numbered on a clash, one counter per note in write order (2.0.0-alpha.17). The
+    preview, the manifest, the note's Originals line and the write all use these."""
+    for note in notes:
+        names: dict[str, int] = {}
+        for row in note["rows"]:
+            if row["outcome"] == "stored":
+                row["final"] = [_flat(row["name"], names)]
+            elif row["outcome"] == "converted":
+                row["final"] = [_flat(name, names) for name in row["names"]]
+                planned = "to " + ", ".join(row["names"])
+                if row["note"].startswith(planned):
+                    row["note"] = "to " + ", ".join(row["final"]) + row["note"][len(planned):]
+            for name in row.get("final") or []:
+                if not _copy_name_ok(name):
+                    from crav1_2.add_to_sot import copy_name_refusal  # noqa: PLC0415
+
+                    raise EngineError(copy_name_refusal(name))
+
+
 def _home(notes: list[dict], source: str) -> tuple[dict | None, str | None]:
     """The note that names the source, else the one that owns its folder (longest first) and that folder, else
     the first note."""
@@ -442,7 +464,7 @@ def _flags(payload: dict, notes: list[dict], rows: list[dict]) -> list[dict]:
                 finds = people_finds(text) if text is not None else row["people"]
                 label = row["source"] if row["inside"] else row["name"]
                 if text is not None:
-                    label = row["names"][index]
+                    label = (row.get("final") or row["names"])[index]
                 for item in finds:
                     add(item["kind"], f"{label} L{item['line']}", source=row["source"], line=item["line"],
                         piece=index if text is not None else None)
@@ -591,7 +613,7 @@ def preview_text(plan: dict) -> str:
 def _row_text(row: dict) -> str:
     source = row["source"] if row["inside"] else row["name"]
     if row["outcome"] == "stored":
-        return f"{source}: stored as {row['name']}"
+        return f"{source}: stored as {(row.get('final') or [row['name']])[0]}"
     if row["outcome"] == "converted":
         return f"{source}: converted {row['note']}"
     if row["outcome"] == "cited" and row.get("source_binary"):
@@ -672,7 +694,8 @@ def _write(repo: Path, payload: dict) -> dict:
     if not (repo / ".crav1-2" / "engine.json").is_file():
         init_repo(repo)
     hidden = _hidden_values(plan)
-    written, checks, note_ids, passages_by_note = [], [], {}, {}
+    written, checks, note_ids, passages_by_note, sources = [], [], {}, {}, []
+    renamed: list[str] = []
     redacted: dict[str, int] = {}
     for note in plan["notes"]:
         originals, manifest = _note_originals(repo, plan, note, hidden, redacted)
@@ -680,7 +703,7 @@ def _write(repo: Path, payload: dict) -> dict:
             "title": note["title"], "date": plan["date"], "slug": note["slug"],
             "extractor": {"passages": [_hide_passage(p, hidden) for p in note["passages"]],
                           "know": [_hide_know(block, hidden) for block in note["know"]]},
-            "originals": [{"name": name, "text": text} for name, text, _planned, _sha in originals],
+            "originals": [{"name": name, "text": text} for name, text, *_rest in originals],
         }
         if note["code"] and plan["commit"]:
             note_payload["read_commit"] = plan["commit"]
@@ -690,9 +713,13 @@ def _write(repo: Path, payload: dict) -> dict:
         passages_by_note[note["slug"]] = result["events"][0]["data"].get("passage_list") or []
         folder = f"sot/originals/{note_id}"
         guarded_write(repo, f"{folder}/MANIFEST.tsv", _manifest(manifest).encode("utf-8"))
-        written += [f"{folder}/{name}" for name, *_rest in originals] + [f"{folder}/MANIFEST.tsv"]
-        for name, _text, planned, sha in originals:
+        planned_paths = [f"{folder}/{name}" for name, *_rest in originals]
+        if sorted(result.get("paths") or []) != sorted(planned_paths):
+            renamed += sorted(set(result.get("paths") or []) ^ set(planned_paths))
+        written += planned_paths + [f"{folder}/MANIFEST.tsv"]
+        for name, _text, planned, sha, source in originals:
             checks.append((f"{folder}/{name}", planned.encode("utf-8"), sha))
+            sources.append((f"{folder}/{name}", source))
     events = _decision_events(plan, note_ids, passages_by_note, fold_events(read_events(repo)))
     events += [_event("question.opened", {"question": new_id("question"), "text": item["text"]})
                for item in plan["questions"]]
@@ -708,11 +735,14 @@ def _write(repo: Path, payload: dict) -> dict:
     if events:
         append_events(repo, events)
     rebuild_views(repo)
+    if renamed:
+        raise EngineError("Refused: the result check found originals whose names differ from the plan: "
+                          + ", ".join(renamed))
     problem = _result_problems(repo, checks)
     if problem:
         raise EngineError(problem)
     return {"wrote": True, "notes": list(note_ids.values()), "paths": written,
-            "events": len(events), "text": _summary(plan, note_ids, written, redacted, events)}
+            "events": len(events), "text": _summary(plan, note_ids, written, redacted, events, sources)}
 
 
 def _verified(repo: Path, plan: dict, note: dict) -> list[int]:
@@ -798,7 +828,6 @@ def _read_text(path: str | Path) -> str:
 
 
 def _note_originals(repo: Path, plan: dict, note: dict, hidden: dict, redacted: dict) -> tuple[list, list]:
-    names: dict[str, int] = {}
     originals, manifest = [], []
     left_by_answer = {flag["source"] for flag in plan["flags"] if flag["answer"] == "leave-out" and flag.get("source")}
     for row in note["rows"]:
@@ -807,10 +836,12 @@ def _note_originals(repo: Path, plan: dict, note: dict, hidden: dict, redacted: 
             row.update(outcome="left-out", description=f"a {row['kind']} file left out at your answer")
             _description(row)
         texts = []
+        # The final names the preview showed (2.0.0-alpha.17); a left-out file does not renumber the others.
         if row["outcome"] == "stored":
-            texts = [(row["name"], _read_source(row))]
+            texts = [(row["final"][0], _read_source(row))]
         elif row["outcome"] == "converted":
-            texts = [(name, _read_text(path)) for name, path in zip(row["names"], row["texts"])]
+            texts = [(name, _read_text(path)) for name, path in zip(row["final"], row["texts"])]
+        shown = row["source"] if row["inside"] else row["name"]
         stored = []
         places: dict[str, int] = {}
         for name, text in texts:
@@ -830,7 +861,7 @@ def _note_originals(repo: Path, plan: dict, note: dict, hidden: dict, redacted: 
             planned = redact_text(clean)[0]
             # Unredacted, the stored bytes are the source's own; the result check compares them with its SHA-256.
             same = row["outcome"] == "stored" and planned == text
-            stored.append((_flat(name, names), clean, planned, row["sha256"] if same else None))
+            stored.append((name, clean, planned, row["sha256"] if same else None, shown))
         originals += stored
         if row["outcome"] in ("stored", "converted") and stored:
             row["note"] = row["note"] if row["outcome"] == "converted" else ""
@@ -928,13 +959,19 @@ def _passage_id(written: list[dict], plan: dict, item: dict) -> str:
     raise EngineError("Refused: a decision's passage was dropped from its note.")
 
 
-def _summary(plan: dict, note_ids: dict, written: list[str], redacted: dict, events: list[dict]) -> str:
+def _summary(plan: dict, note_ids: dict, written: list[str], redacted: dict, events: list[dict],
+             stored: list[tuple[str, str]] | None = None) -> str:
     left = [row for row in plan["originals"] if row["outcome"] == "left-out"]
     made = sum(1 for event in events if event["type"] == "decision.made")
     opened = sum(1 for event in events if event["type"] == "question.opened")
     lines = [f"Wrote {len(note_ids)} note{'s' if len(note_ids) != 1 else ''} ({', '.join(note_ids.values())}), "
-             f"{len(written)} files under sot/originals/, {made} decision{'s' if made != 1 else ''}.",
-             "Result check: every original re-read and matches the plan."]
+             f"{len(written)} files under sot/originals/, {made} decision{'s' if made != 1 else ''}."]
+    # Each original by its final name and where it came from (2.0.0-alpha.17).
+    stored = stored or []
+    lines += [f"- {rel} from {source}" for rel, source in stored[:MAX_SUMMARY]]
+    if len(stored) > MAX_SUMMARY:
+        lines.append(f"... and {len(stored) - MAX_SUMMARY} more")
+    lines.append("Result check: every original re-read and matches the plan.")
     sources = sum(1 for row in plan["originals"] if row.get("source_binary") and row["outcome"] == "cited")
     if sources:
         lines.append(f"Source binaries cited in place by path, commit and SHA-256, not copied: {sources}")

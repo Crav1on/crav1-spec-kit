@@ -806,6 +806,38 @@ class Untracked(SmallRepo):
         self.assertEqual(found["untracked"], [])
 
 
+class FinalNames(SmallRepo):
+    FILES = {f"docs/{part}/README.md": f"# {part.upper()}\nPart {part} of the sample.\n".encode() for part in "abcd"}
+    FILES.update({"guide/README.md": b"# Guide\nRead the guide.\n"})
+
+    def note(self, slug: str, sources: list[str], quote: str) -> dict:
+        return {"slug": slug, "title": slug.title(), "kinds": ["document"], "sources": sources,
+                "passages": [{"kind": "document", "who": slug, "quote": quote}]}
+
+    def test_the_preview_shows_the_names_the_yes_writes_with_their_sources(self):
+        payload = {"paths": ["docs", "guide"], "date": "2026-12-11", "notes": [
+            self.note("docs", ["docs/"], "Part a of the sample."),
+            self.note("guide", ["guide/"], "Read the guide.")]}
+        text = body_of(self.apply(payload=payload))["text"]
+        expected = {"docs/a/README.md": "README.md", "docs/b/README.md": "02-README.md",
+                    "docs/c/README.md": "03-README.md", "docs/d/README.md": "04-README.md"}
+        for source, name in expected.items():
+            self.assertIn(f"- {source}: stored as {name}\n", text)
+        self.assertIn("- guide/README.md: stored as README.md\n", text)  # one counter per note
+        done = body_of(self.apply("yes", payload=payload))
+        self.assertEqual(self.stored(), sorted(["2026-12-11-docs/" + name for name in expected.values()]
+                                               + ["2026-12-11-guide/README.md"]))
+        rows = self.manifest("2026-12-11-docs")
+        for source, name in expected.items():
+            self.assertEqual(rows[source][1], "stored")
+            stored = (self.root / "sot/originals/2026-12-11-docs" / name).read_bytes()
+            self.assertEqual(stored, self.FILES[source])
+            self.assertIn(f"- sot/originals/2026-12-11-docs/{name} from {source}\n", done["text"])
+        self.assertIn("- sot/originals/2026-12-11-guide/README.md from guide/README.md\n", done["text"])
+        note = (self.root / "sot/2026-12-11-docs/note.md").read_text(encoding="utf-8")
+        self.assertIn("README.md, 02-README.md, 03-README.md, 04-README.md", note)
+
+
 class AddToSotOriginals(unittest.TestCase):
     def setUp(self):
         self.root = temp_dir()
