@@ -2,6 +2,16 @@
 
 Notable changes to **CRAV1 Spec Kit** (`crav1`). Version matches `plugins/crav1/.cursor-plugin/plugin.json`.
 
+## 1.229.0 (2026-12-10)
+
+The kit has one script for the release headings of its two changelogs, and kit lint checks them. A minor release because the build-to-release chain now gets headings it can trust: it tags and releases the newest heading of each changelog and skips one marked `(unreleased)`.
+
+- **`scripts/changelog.py`.** `--line 1x` works on `CHANGELOG.md`, `--line 2.0` on `v2/CHANGELOG.md`. `add <version> --notes FILE` puts a new `## <version> (unreleased)` section on top; `edit <version> --notes FILE` or `--append FILE` changes its notes; `update <version> --released YYYY-MM-DD` or `--unreleased` sets the date; `read` lists the headings, newest first, with their dates and tags. Every write keeps the rest of the file byte for byte and prints one line; a refusal exits 2 without writing.
+- **Kit lint checks the headings.** `scripts/changelog.py check` runs on both lines in kit lint and fails on a version marked `(unreleased)` whose tag exists, an older dated version with no tag, a newest heading that differs from its plugin file, and an out-of-order, duplicate or malformed heading. `2.0.0-alpha.1` to `2.0.0-alpha.3` may stay `(unreleased)`.
+- **2.0 headings fixed.** `2.0.0-alpha.11` and `2.0.0-alpha.12` were released but still said `(unreleased)`; they are now dated. `2.0.0-alpha.13` stays `(unreleased)` until it is tagged.
+
+Tests: `scripts/tests/test_changelog.py`.
+
 ## 1.228.0 (2026-12-09)
 
 `/crav1-review-pr` re-reviews only when the earlier review on the PR note was by the same reviewer. An earlier review by another reviewer, or one that does not say who reviewed, gets a fresh full review.
@@ -221,18 +231,5 @@ Tests: `scripts/tests/test_kit_1217.py`.
 - **Endings.** `/crav1-help`, `/crav1-pr-status`, and a review name `fix` when threads wait on the author. `scripts/fix_review.py suggest` prints that line. They do not run it.
 
 Tests: `scripts/tests/test_kit_1216.py`.
-
-## 1.215.0 (2026-11-30)
-
-Six fixes to `/crav1-update-specs-from-changes-and-prs` (the sweep) and its walk check, from a manual-flow sweep. Behaviour fixes only; no new skill.
-
-- **Lines before the write card.** The write card could say `Write P1, P3 and P4 as shown` when no lines were shown. `sweep_progress.py write-card --vendor copilot` now prints the exact planned spec lines (the In the code quote, the Match `Branch:` line, `Synced at`, the Trace line), each under its heading, and then the card, which says `the lines above`. With no lines it refuses, so the card is never asked without them.
-- **Trace no longer reopens the walk.** A pure code sync reopened tighten-spec, plan-from-spec, review-and-tighten-plan and tasks-ready-to-build, because the Trace line it writes counted as a requirement. `## Trace` and a `## Synced at` section now join Match and In the code: the walk check says `restamp_only` and no step reopens.
-- **The ending sees the walk.** The sweep said `Run next: nothing needed now.` right after the walk check reopened steps. The ending now runs the walk check on every slice the sweep wrote. A reopened walk is Run next, naming the steps, with `/crav1-tighten-and-plan-ready-to-build <slug>`; stamps that are only behind get the Restamp card first. It counts the uncommitted `docs/` files with `git status`, so `Uncommitted` names `/crav1-finalize-commit` even when no count was passed.
-- **No open pull requests.** `note-fetch --open -` was refused. `-`, or an empty value, now records no open pull requests, and the sweep's rules say so.
-- **Ending order.** A long summary came before the script's Run next block. `run-ending.md` now says it plainly under **A script's ending comes first**: the script's lines first, as-is, then at most a short summary. The sweep's skill, rules and walkthrough say the same.
-- **No `--help` calls.** The sweep's `common.md` lists every `sweep_progress.py --vendor copilot` subcommand with its arguments, so nothing needs `--help` first.
-
-Tests: `scripts/tests/test_kit_1215.py`.
 
 The newest 15 releases are above. The full changelog is https://github.com/Crav1on/crav1-spec-kit/blob/main/CHANGELOG.md.

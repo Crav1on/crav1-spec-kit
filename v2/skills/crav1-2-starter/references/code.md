@@ -13,6 +13,6 @@ Config, sample and fixture files are scanned for secrets and personal data too. 
 
 ## Source binaries
 
-A binary that git tracks, unchanged, in the commit the scan read (`source_binary` in the scan) is part of the source: an icon, image, font or other asset the product uses. It is treated like code. It is read where it is and never copied into `sot/`. The engine records it in the manifest of the note that owns its folder, by path, the commit read and its SHA-256, and sets `read_commit` on that note. It is not converted and not left out. Ask nothing about it.
+A binary that git tracks, unchanged, in the commit the scan read (`source_binary` in the scan) is part of the source: an icon, image, font, media file or other asset the product uses. It is treated like code. It is read where it is and never copied into `sot/`. The engine records it in the manifest of the note that owns its folder, by path, the commit read and its SHA-256, and sets `read_commit` on that note. It is not converted and not left out. Ask nothing about it.
 
-A tracked PDF or Office file (`unclear` in the scan) is listed as source too. The preview names it, and the one yes can flip it to the document rule. Then load `binaries.md`.
+A tracked PDF or Office file (`unclear` in the scan) is not a source binary by default: it is a document, and `binaries.md` holds its rule and the flip to source.

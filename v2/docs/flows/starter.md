@@ -6,7 +6,7 @@
 
 | Word | What it does |
 | --- | --- |
-| `starter scan <paths...>` | Read-only JSON: each file's kind (extension, then magic bytes), size, SHA-256, text or binary, duplicates (same bytes listed once, every place named), skips with their reason (generated output, dependencies, lock files, minified or vendored, test fixtures, git-ignored), secret kinds, personal-data candidates by kind and line, and for each binary whether it is a source binary (`source_binary`: tracked unchanged in the commit read) and, for a tracked PDF or Office file, `unclear`. Never a value. Git-aware; a walk outside git. With an earlier manifest each file is `new`, `changed` or `unchanged`, and a missing source is `gone`. |
+| `starter scan <paths...>` | Read-only JSON: each file's kind (extension, then magic bytes), size, SHA-256, text or binary, duplicates (same bytes listed once, every place named), skips with their reason (generated output, dependencies, lock files, minified or vendored, test fixtures, git-ignored), secret kinds, personal-data candidates by kind and line, and for each binary whether it is a source binary (`source_binary`: tracked unchanged in the commit read, not a PDF or Office file) and, for a tracked unchanged PDF or Office file, `unclear` (a document by default, flippable to source). Never a value. Git-aware; a walk outside git. With an earlier manifest each file is `new`, `changed` or `unchanged`, and a missing source is `gone`. |
 | `starter convert <file> --out <temp file>` | Word to Markdown, a spreadsheet to one CSV per sheet, slides to Markdown, PDF text when a PDF tool is installed (else `converted: false`, exit 0). The output stays outside the repo. |
 | `starter check` | Reads JSON (or `--labels FILE DIAGRAM`, `--svg FILE`, `--docx DOCX MD`): quotes at their cited lines, converted Word text word for word, image labels present in the converted diagram, SVG well-formed with no script and no outside link, code citations (commit, path, line span), two decisions on one question, a date that reads two ways. |
 | `starter apply` | Reads one JSON object (`paths` and what the skill filled in) and prints the full plan. Writes nothing. |
@@ -18,10 +18,10 @@
 | Input | Lands as |
 | --- | --- |
 | Source code and config | Not copied. Cited per top folder with the commit read; a code fact is a passage with path and line span. |
-| A source binary: tracked by git, unchanged, in the commit read (an icon, image, font or other asset the product uses) | Not copied and not converted. Cited by path, the commit read and its SHA-256 in the manifest of the note that owns its folder, which gets `read_commit`. No question is asked. |
-| A tracked PDF or Office file | Listed as a source binary in the preview; the one yes can flip it to the document rule with `{"rule": "document"}`. |
+| A source binary: tracked by git, unchanged, in the commit read (an icon, image, font, media file or other asset the product uses) | Not copied and not converted. Cited by path, the commit read and its SHA-256 in the manifest of the note that owns its folder, which gets `read_commit`. No question is asked. |
+| A tracked PDF or Office file (Word, spreadsheet, slides, legacy Office, PDF, mail binary), unchanged in the commit read | A document binary by default, as the owner decided on 2026-12-11: converted faithfully or left out, never stored. The preview lists it; the one yes can flip it to source with `{"rule": "source"}`, and it is then cited in place like a source binary. |
 | Text and text diagrams | Stored as they are. Text above about 1 MB is cited, not copied. |
-| A document binary (from outside the repo, untracked, or changed since the commit) that converts faithfully | The converted text is stored; the binary is not. |
+| A document binary (from outside the repo, untracked, changed since the commit, or a tracked PDF or Office file) that converts faithfully | The converted text is stored; the binary is not. |
 | Any other document binary | Left out: name and a description only. An image the run cannot view: `[Image left out: <name>, not viewed]`. |
 | A git-ignored file | Skipped, as before. |
 | Mail, chat, minutes, sessions, pasted text, tickets and pull requests as pasted or exported text | Handed to `/crav1-2-add-to-sot`. |
@@ -38,7 +38,10 @@ docs/network-sketch.png	c0de…55	converted	to network-sketch.mmd; all 9 labels 
 scan-0042.pdf	77b0…a9	left-out	outside the repo; a photo of a handwritten sheet
 src/	-	cited	commit 3f9a1c2
 src/assets/logo.png	5d1e…8c	cited	commit 3f9a1c2
+src/help/datasheet.pdf	a4f0…3b	cited	commit 3f9a1c2
 ```
+
+`src/help/datasheet.pdf` is a tracked PDF the yes flipped to source; `docs/overview.docx` kept the document default.
 
 A rerun reads every manifest and writes only new or changed sources, into a new dated folder. The older folder stays.
 
