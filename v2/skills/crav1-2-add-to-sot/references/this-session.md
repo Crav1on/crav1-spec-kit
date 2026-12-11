@@ -38,6 +38,8 @@ The engine checks quotes:
 
 A quote that is missing from a file that was checked is unverified. An assistant line that was not checked is `ai-summary`.
 
+IP addresses: the engine replaces one on the project's redact list by `[redacted: personal data]`. A public address on neither list comes first as an address card (`addresses` set). Ask, then run again with the extractor JSON plus `"ip_answers": {"A1": "keep once"}`; the answers are `keep once`, `allow address`, `allow range <range>` (as shown), `redact`. With `headless`, addresses are kept. Never edit `crav1-kit-settings.json`.
+
 One card comes before the write: `keep-all`, `pick-some`, or `stop`. `keep-all` is recommended only when a quote was checked against a file. With no checked quote, the card names the missing fact and recommends nothing. Print the engine's `proposal` and `card_text`. Do not write a `Next:` line yet.
 
 A second `this-session` in the same `session_id` adds only new lines (`note.extended`).

@@ -8,7 +8,7 @@ For every other kind, hand the source to `crav1-2-source-extractor-agent` and us
 
 For a mail file, run `mail-messages <path>` first. It is read-only. It prints one object per message: `n`, `who`, `when`, and `paragraphs`, the message's own words with headers, signatures, boilerplate, quoted history, and secret values already left out. Hand the extractor that `messages` list, not the raw mail.
 
-In this project's `sot/`, a quote stays word for word, including the names the source uses. Do not replace a name with person A, person B, or partner B. Do not write `[redacted: personal data]`. Remove only a secret value (a key, a token, or a password). The engine removes secret values and records the kind. The names in the example below are synthetic. A real source keeps its own names.
+In this project's `sot/`, a quote stays word for word, including the names the source uses. Do not replace a name with person A, person B, or partner B. Do not write `[redacted: personal data]`. Remove only a secret value (a key, a token, or a password). The engine removes secret values and records the kind, and replaces a redact-list address (see Addresses). The names in the example below are synthetic. A real source keeps its own names.
 
 `date` is the source date. Leave it as the day the source is about. The engine sets the Added date from its own clock. Do not copy the source date into Added.
 
@@ -65,5 +65,9 @@ Stdin shape:
 ```
 
 `cites` are indexes into `passages`, starting at 0. A passage quote is one line.
+
+## Addresses
+
+Before writing, the engine checks quotes, know blocks and originals for IP addresses against the project's allow list and redact list. A redact-list address becomes `[redacted: personal data]`, prefix length included. Allowed, private and documentation addresses stay. A public address on neither list stops the write: `wrote` is false, `addresses` is set, and `card_text` lists each as `A1`, `A2` with its place. Ask, then run again with the same JSON plus `"ip_answers": {"A1": "allow address"}`. Answers: `keep once`, `allow address`, `allow range <range>` (as shown), `redact`. The lists change only when the note is written. With `headless`, addresses are kept and the ending says so. Never edit `crav1-kit-settings.json`; `ip-list list` shows the lists.
 
 `dry-run` shows the note and the events and writes nothing. Say `add-to-sot mail dry-run` when those words were given.

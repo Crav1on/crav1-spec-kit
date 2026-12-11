@@ -21,7 +21,7 @@ Run `starter scan <paths>`; the default path is `.`. Load only the branches its 
 - `code.md`: code, config, or a binary committed in the source (an icon, image, font or other asset) was found
 - `documents.md`: text or diagrams were found
 - `binaries.md`: a document binary was found: one from outside the repo or untracked, or a tracked PDF or Office file, which is a document unless the yes flips it to source
-- `people-data.md`: personal-data candidates were found
+- `people-data.md`: personal-data candidates or addresses to check were found
 - `rerun.md`: an earlier manifest exists
 
 Load the other two only when they apply:
@@ -48,7 +48,7 @@ A note's `sources` are the scan paths it owns; the first note owns the rest. Add
 
 If the preview shows `Before the yes:`, fix that first: ask the owner to set `git config user.name`; never invent a name.
 
-Print the preview. Ask one card: **Write this plan?** `yes (Recommended)` writes it; `change` takes your edits and the answers to numbered items, then previews again; `stop` writes nothing. Answers to flagged items come in the same reply.
+Print the preview. Ask one card: **Write this plan?** `yes (Recommended)` writes it; `change` takes your edits and the answers to numbered items, then previews again; `stop` writes nothing. Answers to flagged items and address items come in the same reply.
 
 On yes, run `starter apply yes` with the same JSON plus `answers`. It refuses while a flagged item has no answer. Print its summary.
 

@@ -21,6 +21,6 @@ Pass `from_sources` as that folder, with a trailing slash. Each passage is a pat
 }
 ```
 
-A secret in the quote stops the run. This path does not rewrite the source to hide it.
+A secret in the quote stops the run. This path does not rewrite the source to hide it. An IP address on the project's redact list stops it the same way. A public address on neither list returns an address card (`addresses` set): run again with `"ip_answers": {"A1": "keep once"}`, or `allow address`, `allow range <range>` (as shown). `redact` stops the run here. With `headless`, addresses are kept.
 
 `dry-run` still writes nothing.
