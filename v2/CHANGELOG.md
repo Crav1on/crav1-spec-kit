@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.0.0-alpha.15 (unreleased)
+## 2.0.0-alpha.15 (2026-12-11)
 
 Importing source changes: `/crav1-2-import-source-changes`, a manually started way to bring in work committed by hand, outside the kit, so it can be discussed, viewed and worked on together.
 
@@ -35,7 +35,7 @@ What changes for you: you run one command. It shows the commits since the last s
 
 - `v2/tests/test_import_source_changes.py`, `v2/tests/test_import_source_skill.py`, `v2/tests/test_event_types.py`; `v2/tests/test_design_branches.py` and `v2/tests/test_import_1x.py` expect the record commit.
 
-## 2.0.0-alpha.14 (unreleased)
+## 2.0.0-alpha.14 (2026-12-11)
 
 The starter: `/crav1-2-starter`, the way a repo that already has code and documents starts on kit 2.0.
 
@@ -64,7 +64,7 @@ What changes for you: you run one command. It scans what is there, shows one pre
 
 - `v2/tests/test_paths.py`, `v2/tests/test_imported_decisions.py`, `v2/tests/test_redact.py`, `v2/tests/test_starter_tools.py`, `v2/tests/test_starter_apply.py`, `v2/tests/test_starter_skill.py`.
 
-## 2.0.0-alpha.13 (unreleased)
+## 2.0.0-alpha.13 (2026-12-10)
 
 A design session that is a talk with strict decisions: `/crav1-2-design`.
 
