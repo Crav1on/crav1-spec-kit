@@ -84,12 +84,7 @@ class Capture(unittest.TestCase):
         staging = self.root / "staging"
         staging.mkdir()
         originals = []
-        for number in range(1, 5):
-            name = f"screenshot-{number}.png"
-            data = b"\x89PNG\r\n\x1a\nstand-in-" + str(number).encode()
-            (staging / name).write_bytes(data)
-            originals.append({"name": name, "from": str(staging / name)})
-        session = "Person A, 09:12: The outbound channel is agreed long term.\nPerson A: Not in this slice.\n"
+        session ="Person A, 09:12: The outbound channel is agreed long term.\nPerson A: Not in this slice.\n"
         (staging / "session.md").write_text(session, encoding="utf-8")
         originals.append({"name": "session.md", "from": str(staging / "session.md")})
         payload = {
@@ -137,8 +132,9 @@ class Capture(unittest.TestCase):
             ".crav1-2/events.jsonl",
             "sot/index.md",
             f"sot/{note_id}/note.md",
-            f"sot/{note_id}/session.md",
-        ] + [f"sot/{note_id}/screenshot-{number}.png" for number in range(1, 5)]
+            # A new note's originals land in the originals home (2.0.0-alpha.14).
+            f"sot/originals/{note_id}/session.md",
+        ]
         self.assertEqual(diff, sorted(expected))
         events = [
             json.loads(line)
@@ -160,10 +156,7 @@ class Capture(unittest.TestCase):
         index = (self.root / "sot" / "index.md").read_text(encoding="utf-8")
         self.assertIn(note_id, index)
         self.assertIn("session, chat", index)
-        for number in range(1, 5):
-            name = f"screenshot-{number}.png"
-            self.assertEqual((self.root / "sot" / note_id / name).read_bytes(), (staging / name).read_bytes())
-        self.assertEqual((self.root / "sot" / note_id / "session.md").read_bytes(), session.encode())
+        self.assertEqual((self.root / "sot" / "originals" / note_id / "session.md").read_bytes(), session.encode())
         self.assertEqual(list((self.root / ".crav1-2" / "sessions").glob("*.json")), [])
         markdown = {
             rel: data
@@ -266,6 +259,22 @@ class Capture(unittest.TestCase):
         note = (self.root / "sot" / result["note_id"] / "note.md").read_text(encoding="utf-8")
         self.assertIn("[redacted: secret]", note)
         self.assertIn("Redactions: secret", note)
+
+    def test_a_binary_original_is_never_copied(self):
+        staging = self.root / "staging"
+        staging.mkdir()
+        (staging / "screenshot-1.png").write_bytes(b"\x89PNG\r\n\x1a\n\x00stand-in")
+        before = snapshot(self.root)
+        payload = {
+            "title": "A screenshot",
+            "date": "2026-11-25",
+            "extractor": {"passages": [{"kind": "document", "who": "person A", "quote": "A line."}]},
+            "originals": [{"name": "screenshot-1.png", "from": str(staging / "screenshot-1.png")}],
+        }
+        refused = run(self.root, "add-to-sot", "document", stdin=json.dumps(payload))
+        self.assertEqual(refused.returncode, 2)
+        self.assertIn("No binary is stored", refused.stderr)
+        self.assertEqual(changed(before, snapshot(self.root)), [])
 
     def test_bad_original_name_is_refused(self):
         before = snapshot(self.root)
@@ -564,7 +573,7 @@ class MailCapture(unittest.TestCase):
         self.assertIn(self.quote, note)
         self.assertIn("Originals: thread.eml", note)
         self.assertNotIn("[redacted: personal data]", note)
-        copied = (self.root / "sot" / written["note_id"] / "thread.eml").read_text(encoding="utf-8")
+        copied = (self.root / "sot" / "originals" / written["note_id"] / "thread.eml").read_text(encoding="utf-8")
         self.assertIn("Jordan Example", copied)
         self.assertIn("jordan@example.com", copied)
         self.assertNotIn("supersecretvalue", copied)
@@ -594,7 +603,7 @@ class MailCapture(unittest.TestCase):
         written = body_of(run(
             self.root, "add-to-sot", "mail", "inbox/thread.eml", stdin=json.dumps(payload),
         ))
-        copied = self.root / "sot" / written["note_id"] / "thread.eml"
+        copied = self.root / "sot" / "originals" / written["note_id"] / "thread.eml"
         self.assertTrue(copied.is_file())
         self.assertNotIn("supersecretvalue", copied.read_text(encoding="utf-8"))
         self.assertIn('mail "inbox/thread.eml"', written["ending"])

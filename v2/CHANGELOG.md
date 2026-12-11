@@ -1,5 +1,34 @@
 # Changelog
 
+## 2.0.0-alpha.14 (unreleased)
+
+The starter: `/crav1-2-starter`, the way a repo that already has code and documents starts on kit 2.0.
+
+What changes for you: you run one command. It scans what is there, shows one preview, and after your one yes writes originals, notes, events, and one decision per imported decision you confirmed. It never commits.
+
+**What happens**
+
+- `starter scan` lists every file with its kind, hash, duplicates, skips and their reason, secret kinds and personal-data candidates by kind and place. It never prints a value. `starter convert` turns Word, spreadsheet, slide and (with a PDF tool) PDF files into text outside the repo. `starter check` checks quotes, converted text, diagram labels, SVG safety, code citations, decisions on one question and dates that read two ways.
+- `starter apply` prints the plan and writes nothing; `starter apply yes` writes it and refuses while a flagged item has no answer. Two-pass mode leaves the questions in the system temp folder for a run with nobody to answer. A rerun writes only what is new or changed, into a new dated folder.
+- Originals live in `sot/originals/<note id>/` with a `MANIFEST.tsv`. That folder takes UTF-8 text only: no binary is stored. Code is cited with the commit read (`read_commit` on the note), never copied.
+- A binary committed in the source is part of the work, as the owner decided on 2026-12-10. That covers an icon, image, font or other asset the product uses, and git tells it apart: it is tracked, unchanged, in the commit the scan reads. It is treated like code: read where it is, never copied into `sot/`, and cited in the manifest of the note that owns its folder by path, the commit read and its SHA-256. It is not converted, not left out, and no question is asked about it. A tracked PDF or Office file (Word, spreadsheet, slides, legacy Office, PDF, mail binary) is a document by default, as the owner decided on 2026-12-11: the preview lists it as a document, and the one yes can flip it to source (`{"rule": "source"}`), when it is cited in place like any source binary. A document binary keeps convert-or-leave-out. That is a tracked PDF or Office file not flipped to source, or any binary from outside the repo, untracked, or changed since the commit. Git-ignored files stay skipped. A cited file that is later removed is reported gone on a rerun.
+- An imported decision is a `decision.made` with no design, its `original_date` and its `source` passage. `sot/decisions.md` shows `decided <date> (imported <day>)` and links the passage. A pick with no recorded reason stays a fact.
+- The personal-data check flags what has a shape (email, phone, IBAN, card, IP address, ID-number shapes, birth dates) before anything is written; the skill places each and adds what has no shape. The repo's policy is one `policy.set` event; the latest wins.
+- The secret patterns now also cover connection strings, SAS tokens, VPN config secrets, common cloud and code-host tokens, signed JWTs and `.env` assignments. `add-to-sot` shares them.
+- `add-to-sot` puts a new note's originals in `sot/originals/<note id>/`, text only. A Word, spreadsheet, slide or PDF original is converted; any other binary is refused and left out with a description.
+
+**What stays**
+
+- Existing notes and their originals under `sot/<note id>/` are not moved, rewritten or checked again. `design decide` still needs a design. 1.x is unchanged. Tickets and pull requests come in as pasted or exported text; a direct host read comes later.
+
+**Compatibility**
+
+- An alpha.13 or older engine refuses a whole log that holds an imported decision (`decision.made` without `design`). It skips `policy.set` and the new fields `read_commit`, `original_date` and `source` with its one warning, so it reads such a log without them. Update every engine that reads the repo; the engine stamp brings a project's engine up to date.
+
+**Tests**
+
+- `v2/tests/test_paths.py`, `v2/tests/test_imported_decisions.py`, `v2/tests/test_redact.py`, `v2/tests/test_starter_tools.py`, `v2/tests/test_starter_apply.py`, `v2/tests/test_starter_skill.py`.
+
 ## 2.0.0-alpha.13 (unreleased)
 
 A design session that is a talk with strict decisions: `/crav1-2-design`.

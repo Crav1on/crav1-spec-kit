@@ -1,0 +1,265 @@
+"""starter scan, convert and check (2.0.0-alpha.14). Synthetic fixtures built in the test."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import shutil
+import subprocess
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
+import starter_fixtures as fx
+from crav1_2 import starter_convert
+from crav1_2.starter_check import check
+from crav1_2.starter_scan import people_finds, scan
+from test_add_show import body_of, run
+
+from support import temp_dir
+
+SECRET = "Ab3Xy9Qz" * 5
+ARCHITECTURE = (
+    "# Architecture\n"
+    "Session state lives in a shared cache.\n"
+    "Contact: owner@example.test or +46 70 123 45 67.\n"
+    "Refunds go to GB82 WEST 1234 5698 7654 32.\n"
+    "Test card 4111 1111 1111 1111 only.\n"
+    "The gateway is at 203.0.113.7, release 1.2.3, on 2026-12-11.\n"
+    "Person B was born 1990-04-12. Their number is 123-45-6789.\n"
+)
+VALUES = ("owner@example.test", "+46 70 123 45 67", "GB82 WEST", "4111 1111", "203.0.113.7", "1990-04-12",
+          "123-45-6789", SECRET)
+
+
+def git(root: Path, *args: str) -> str:
+    return subprocess.run(["git", *args], cwd=root, check=True, capture_output=True, text=True).stdout
+
+
+class Fixture(unittest.TestCase):
+    def setUp(self):
+        self.root = temp_dir()
+        self.addCleanup(lambda: shutil.rmtree(self.root, ignore_errors=True))
+        git(self.root, "init", "-q")
+        git(self.root, "config", "user.name", "tester")
+        git(self.root, "config", "user.email", "tester@example.test")
+        files = {
+            "docs/architecture.md": ARCHITECTURE.encode(),
+            "docs/copy-of-architecture.md": ARCHITECTURE.encode(),
+            "docs/flow.mmd": b"flowchart LR\n  Client --> Gateway\n",
+            "docs/design.docx": fx.docx(["The gateway runs managed."], heading="Design"),
+            "docs/photo.txt": fx.PNG,
+            "src/app.py": f'DATABASE_PASSWORD = "{SECRET}"\nprint("ok")\n'.encode(),
+            "node_modules/lib/index.js": b"module.exports = 1;\n",
+            "package-lock.json": b"{}\n",
+            "dist/bundle.js": b"var a=1;\n",
+            "static/app.min.js": b"var a=1;\n",
+            "tests/fixtures/sample.json": b'{"mail": "fixture@example.test"}\n',
+            "private/notes.md": b"ignored\n",
+            ".gitignore": b"private/\n",
+        }
+        for rel, data in files.items():
+            path = self.root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-qm", "fixture")
+
+    def files(self, result: dict) -> dict:
+        return {row["path"]: row for row in result["files"]}
+
+
+class Scan(Fixture):
+    def test_inventory_kinds_hashes_and_skips(self):
+        result = body_of(run(self.root, "starter", "scan", "."))
+        rows = self.files(result)
+        arch = rows["docs/architecture.md"]
+        self.assertEqual(arch["kind"], "text")
+        self.assertEqual(arch["sha256"], hashlib.sha256(ARCHITECTURE.encode()).hexdigest())
+        self.assertTrue(arch["text"])
+        self.assertEqual(rows["docs/copy-of-architecture.md"]["duplicate_of"], "docs/architecture.md")
+        self.assertEqual(arch["also_at"], ["docs/copy-of-architecture.md"])
+        self.assertEqual(rows["docs/design.docx"]["kind"], "word")
+        self.assertTrue(rows["docs/design.docx"]["convertible"])
+        self.assertEqual(rows["docs/photo.txt"]["kind"], "image")
+        self.assertFalse(rows["docs/photo.txt"]["text"])
+        self.assertEqual(rows["docs/flow.mmd"]["kind"], "diagram")
+        self.assertEqual(rows["src/app.py"]["kind"], "code")
+        skips = {row["path"]: row["skip"] for row in result["skipped"]}
+        self.assertEqual(skips["node_modules/"], "dependencies")
+        self.assertEqual(skips["dist/"], "generated output")
+        self.assertEqual(skips["package-lock.json"], "lock file")
+        self.assertEqual(skips["static/app.min.js"], "minified or vendored")
+        self.assertEqual(skips["tests/fixtures/sample.json"], "test fixture")
+        self.assertEqual(skips["private/"], "git-ignored")
+        self.assertNotIn("node_modules/lib/index.js", rows)
+        self.assertEqual(result["commit"], git(self.root, "rev-parse", "--short=12", "HEAD").strip())
+        self.assertEqual(result["load"], ["code.md", "documents.md", "binaries.md", "people-data.md"])
+
+    def test_secrets_and_people_by_kind_and_place_never_the_value(self):
+        raw = run(self.root, "starter", "scan", ".")
+        result = body_of(raw)
+        rows = self.files(result)
+        self.assertEqual(rows["src/app.py"]["secrets"], ["secret"])
+        kinds = {(item["kind"], item["line"]) for item in rows["docs/architecture.md"]["people"]}
+        self.assertEqual(kinds, {("email", 3), ("phone", 3), ("iban", 4), ("card", 5), ("ip-address", 6),
+                                 ("birth-date", 7), ("id-number", 7)})
+        # A fixture is skipped but still read for personal data.
+        self.assertEqual(rows["tests/fixtures/sample.json"]["people"], [{"kind": "email", "line": 1}])
+        for value in VALUES:
+            self.assertNotIn(value, raw.stdout + raw.stderr, value)
+
+    def test_no_false_hit_on_plain_prose(self):
+        prose = "Release 1.2.3 shipped on 2026-12-11 at 10:30. Order 12345678 is open. See section 4.1.2.\n"
+        self.assertEqual(people_finds(prose), [])
+        self.assertEqual(people_finds("IBAN GB00 WEST 1234 5698 7654 32 is wrong.\n"), [])
+        self.assertEqual(people_finds("Card 4111 1111 1111 1112 fails Luhn.\n"), [])
+
+    def test_a_manifest_marks_new_changed_unchanged_and_gone(self):
+        folder = self.root / "sot" / "originals" / "2026-12-11-architecture-doc"
+        folder.mkdir(parents=True)
+        sha = hashlib.sha256(ARCHITECTURE.encode()).hexdigest()
+        commit = git(self.root, "rev-parse", "--short", "HEAD").strip()
+        (folder / "MANIFEST.tsv").write_text(
+            "source\tsha256\toutcome\tnote\n"
+            f"docs/architecture.md\t{sha}\tstored\t\n"
+            f"docs/flow.mmd\t{'0' * 64}\tstored\t\n"
+            f"docs/removed.md\t{'1' * 64}\tstored\t\n"
+            f"scan-0042.pdf\t{'2' * 64}\tleft-out\toutside the repo; a photo of a handwritten sheet\n"
+            f"src/\t-\tcited\tcommit {commit}\n",
+            encoding="utf-8",
+        )
+        (self.root / "src" / "app.py").write_text("print('changed')\n", encoding="utf-8")
+        (self.root / "src" / "new.py").write_text("print('new')\n", encoding="utf-8")
+        result = scan(self.root, ["docs", "src"])
+        rows = self.files(result)
+        self.assertEqual(rows["docs/architecture.md"]["state"], "unchanged")
+        self.assertEqual(rows["docs/flow.mmd"]["state"], "changed")
+        self.assertEqual(rows["docs/design.docx"]["state"], "new")
+        self.assertEqual(rows["src/app.py"]["state"], "changed")
+        self.assertEqual(rows["src/new.py"]["state"], "new")
+        self.assertEqual(result["gone"], ["docs/removed.md"])
+        self.assertIn("rerun.md", result["load"])
+
+    def test_a_file_outside_the_repo_is_named_not_located(self):
+        outside = temp_dir()
+        self.addCleanup(lambda: shutil.rmtree(outside, ignore_errors=True))
+        (outside / "minutes.md").write_text("Minutes.\n", encoding="utf-8")
+        result = scan(self.root, [str(outside / "minutes.md")])
+        self.assertEqual(result["files"][0]["path"], "minutes.md")
+        self.assertFalse(result["files"][0]["inside"])
+        self.assertNotIn(str(outside), json.dumps(result))
+
+
+class Convert(Fixture):
+    def setUp(self):
+        super().setUp()
+        self.out = temp_dir()
+        self.addCleanup(lambda: shutil.rmtree(self.out, ignore_errors=True))
+
+    def test_word_to_markdown_with_tracked_changes_and_comments(self):
+        source = self.root / "docs" / "review.docx"
+        source.write_bytes(fx.docx(["First line.", f"api_key={SECRET}"], heading="Review", inserted="Added.",
+                                   deleted="Removed.", comment=("reviewer", "2026-12-01T10:00:00Z", "Check this.")))
+        raw = run(self.root, "starter", "convert", "docs/review.docx", "--out", str(self.out / "review.md"))
+        result = body_of(raw)
+        self.assertTrue(result["converted"])
+        text = (self.out / "review.md").read_text(encoding="utf-8")
+        self.assertEqual(text.split("\n\n")[:2], ["# Review", "First line."])
+        self.assertIn("Added.", text)
+        self.assertNotIn("Removed.", text)
+        self.assertEqual(result["tracked_changes"], 2)
+        self.assertEqual(result["comments"], [{"author": "reviewer", "date": "2026-12-01T10:00:00Z", "text": "Check this."}])
+        self.assertEqual(result["secrets"], ["secret"])
+        self.assertNotIn(SECRET, raw.stdout)
+
+    def test_spreadsheet_slides_and_the_out_folder(self):
+        (self.root / "docs" / "plan.xlsx").write_bytes(fx.xlsx({"Owners": [["Area", "Role"], ["Gateway", "platform"]],
+                                                                "Dates": [["Go-live", "2027-01-15"]]}))
+        sheets = body_of(run(self.root, "starter", "convert", "docs/plan.xlsx", "--out", str(self.out / "plan.csv")))
+        names = [Path(path).name for path in sheets["outputs"]]
+        self.assertEqual(names, ["plan-01-owners.csv", "plan-02-dates.csv"])
+        self.assertEqual((self.out / "plan-01-owners.csv").read_text(encoding="utf-8"), "Area,Role\nGateway,platform\n")
+        (self.root / "docs" / "deck.pptx").write_bytes(fx.pptx([["Goals", "Fail over in a minute"], ["Next"]]))
+        deck = body_of(run(self.root, "starter", "convert", "docs/deck.pptx"))
+        text = Path(deck["outputs"][0]).read_text(encoding="utf-8")
+        self.addCleanup(lambda: shutil.rmtree(Path(deck["outputs"][0]).parent, ignore_errors=True))
+        self.assertEqual(text, "## Slide 1\n\nGoals\n\nFail over in a minute\n\n## Slide 2\n\nNext\n")
+        self.assertFalse(Path(deck["outputs"][0]).resolve().is_relative_to(self.root.resolve()))
+        inside = run(self.root, "starter", "convert", "docs/deck.pptx", "--out", "docs/deck.md")
+        self.assertEqual(inside.returncode, 2)
+        self.assertIn("outside the repo", inside.stderr)
+        self.assertFalse((self.root / "docs" / "deck.md").exists())
+
+    def test_pdf_without_a_tool_and_an_image_are_not_converted(self):
+        (self.root / "docs" / "scan.pdf").write_bytes(b"%PDF-1.4\n%synthetic\n")
+        with mock.patch.object(starter_convert, "pdf_tool", return_value=None):
+            result = starter_convert.convert(self.root, "docs/scan.pdf", str(self.out / "scan.txt"))
+        self.assertFalse(result["converted"])
+        self.assertIn("no PDF tool", result["reason"])
+        image = body_of(run(self.root, "starter", "convert", "docs/photo.txt", "--out", str(self.out / "p.md")))
+        self.assertFalse(image["converted"])
+        self.assertIn("image", image["reason"])
+
+
+class Check(Fixture):
+    def test_quotes_docx_labels_and_svg(self):
+        converted = temp_dir()
+        self.addCleanup(lambda: shutil.rmtree(converted, ignore_errors=True))
+        good = converted / "design.md"
+        starter_convert.convert(self.root, "docs/design.docx", str(good))
+        bad = converted / "bad.md"
+        bad.write_text("# Design\n\nThe gateway runs self-hosted.\n", encoding="utf-8")
+        result = check(self.root, {
+            "quotes": [{"path": "docs/architecture.md", "lines": "L2-L2", "quote": "Session state lives in a shared cache."},
+                       {"path": "docs/architecture.md", "lines": "L1-L1", "quote": "Session state lives"},
+                       {"path": "docs/architecture.md", "quote": "Not in the file."}],
+            "docx": [{"source": "docs/design.docx", "converted": str(good)},
+                     {"source": "docs/design.docx", "converted": str(bad)}],
+        })
+        self.assertEqual([(p["check"], p["what"]) for p in result["problems"]], [
+            ("quote", "quote 2 is not at the cited lines"), ("quote", "quote 3 is not in the source"),
+            ("docx", "the converted text differs at word 4")])
+        labels = converted / "labels.txt"
+        labels.write_text("Client\nGateway\nDatabase\n", encoding="utf-8")
+        missing = body_of(run(self.root, "starter", "check", "--labels", str(labels), "docs/flow.mmd"))
+        self.assertEqual(missing["problems"][0]["what"], "1 of 3 labels are missing")
+        svg = converted / "unsafe.svg"
+        svg.write_text('<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">'
+                       '<script>alert(1)</script><image xlink:href="https://example.test/x.png"/>'
+                       '<rect onclick="x()"/></svg>', encoding="utf-8")
+        whats = {p["what"] for p in body_of(run(self.root, "starter", "check", "--svg", str(svg)))["problems"]}
+        self.assertEqual(whats, {"has a script element", "links outside the file", "has an onclick handler"})
+        clean = converted / "clean.svg"
+        clean.write_text('<svg xmlns="http://www.w3.org/2000/svg"><rect id="a"/><use href="#a"/></svg>', encoding="utf-8")
+        self.assertTrue(body_of(run(self.root, "starter", "check", "--svg", str(clean)))["ok"])
+        broken = converted / "broken.svg"
+        broken.write_text("<svg><rect></svg>", encoding="utf-8")
+        self.assertEqual(check(self.root, {"svg": [str(broken)]})["problems"][0]["what"], "not well-formed XML")
+
+    def test_code_citations_decisions_and_dates(self):
+        commit = git(self.root, "rev-parse", "--short", "HEAD").strip()
+        result = check(self.root, {
+            "code": [{"path": "src/app.py", "lines": "L1-L2", "commit": commit},
+                     {"path": "src/app.py", "lines": "L1-L9", "commit": commit},
+                     {"path": "src/gone.py", "commit": commit},
+                     {"path": "src/app.py", "commit": "0" * 12}],
+            "decisions": [{"question": "Where does session state live?", "chosen": "a shared cache", "source": "a#p-001"},
+                          {"question": "where does session state  live?", "chosen": "a database", "source": "b#p-002"},
+                          {"question": "Which gateway?", "chosen": "managed"}],
+            "dates": [{"text": "Signed 03/04/2025.", "where": "a#p-001"}, {"text": "Signed 13/04/2025 and 2025-03-04.",
+                                                                             "where": "a#p-002"}],
+        })
+        self.assertEqual([(p["check"], p["where"], p["what"]) for p in result["problems"]], [
+            ("code", f"src/app.py L1-L9 @ {commit}", "the line span is outside the file"),
+            ("code", f"src/gone.py @ {commit}", "the path does not exist at that commit"),
+            ("code", f"src/app.py @ {'0' * 12}", "the commit does not exist"),
+            ("decisions", "a#p-001, b#p-002", "two decisions on one question"),
+            ("dates", "a#p-001", "03/04/2025 reads two ways (day/month or month/day)"),
+        ])
+        self.assertFalse(result["ok"])
+
+
+if __name__ == "__main__":
+    unittest.main()

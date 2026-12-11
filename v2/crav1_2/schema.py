@@ -3,7 +3,8 @@
 Required fields are the phase-1 design. ``note.added`` also accepts optional
 ``title``, ``added_by``, ``added``, ``passage_list``, and ``know`` so a note page can be
 rebuilt from the log, plus ``vendor``, ``captured_from``, ``session_id``,
-``quotes``, ``redactions`` and (2.0.0-alpha.13) ``design`` for this-session. ``added`` is the date the note
+``quotes``, ``redactions``, (2.0.0-alpha.13) ``design`` for this-session and
+(2.0.0-alpha.14, also on ``note.extended``) ``read_commit``, the commit code was read at. ``added`` is the date the note
 was written. ``date`` stays the source date. ``note.extended`` appends
 passages to a note. ``answer.matched`` records an open-question match and does
 not close the question. ``note.read`` records that a note was read against one
@@ -104,6 +105,8 @@ NOTE_KEYS = (
     "vendor", "captured_from", "session_id", "quotes", "redactions",
     # The design whose captured notes a this-session sweep saved (2.0.0-alpha.13).
     "design",
+    # The commit the code was read at, for a note that cites code (2.0.0-alpha.14).
+    "read_commit",
 )
 PASSAGE_KEYS = ("id", "kind", "who", "when", "quote", "path", "lines", "label", "verified", "weak", "answers")
 KNOW_KEYS = ("heading", "body", "cites", "inferred")
@@ -111,7 +114,7 @@ OPTION_KEYS = ("word", "impact", "undo")
 
 DATA_KEYS = {
     "note.added": NOTE_KEYS,
-    "note.extended": ("note", "passages", "passage_list", "files", "know", "design"),
+    "note.extended": ("note", "passages", "passage_list", "files", "know", "design", "read_commit"),
     "answer.matched": ("note", "passage", "spec", "question"),
     "note.read": ("note", "spec"),
     "fact.cited": ("fact", "note", "passage", "quote", "weak"),
@@ -559,7 +562,16 @@ def _note(data: dict, fail) -> dict:
         if not ids.is_id(data["design"], "design"):
             fail("design must be a design id like design_<ULID>.")
         cleaned["design"] = data["design"]
+    _read_commit(data, cleaned, fail)
     return _order(cleaned, NOTE_KEYS)
+
+
+def _read_commit(data: dict, cleaned: dict, fail) -> None:
+    if "read_commit" in data:
+        value = data["read_commit"]
+        if not isinstance(value, str) or not event_types.COMMIT.fullmatch(value):
+            fail("read_commit must be a commit hash.")
+        cleaned["read_commit"] = value
 
 
 def _extended(data: dict, fail) -> dict:
@@ -584,6 +596,7 @@ def _extended(data: dict, fail) -> dict:
         if not ids.is_id(data["design"], "design"):
             fail("design must be a design id like design_<ULID>.")
         cleaned["design"] = data["design"]
+    _read_commit(data, cleaned, fail)
     return _order(cleaned, DATA_KEYS["note.extended"])
 
 

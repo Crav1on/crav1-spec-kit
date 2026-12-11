@@ -254,7 +254,7 @@ class Alpha5(unittest.TestCase):
             self.root, "add-to-sot", "mail", "repo", str(self.root),
             stdin=json.dumps(payload), cwd=other,
         ))
-        copied = (self.root / "sot" / written["note_id"] / "thread.eml").read_text(encoding="utf-8")
+        copied = (self.root / "sot" / "originals" / written["note_id"] / "thread.eml").read_text(encoding="utf-8")
         self.assertIn("The channel is agreed long term.", copied)
         self.assertNotIn("working directory copy", copied)
         guessed = {

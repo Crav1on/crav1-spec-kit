@@ -235,7 +235,15 @@ def decision_block(row: dict) -> str:
     from crav1_2.ids import handle
 
     did = row["decision"]
-    body = [f'<a id="{did}"></a>', f"**{handle(did)}** · {day(row.get('at'))} · {row['question']}",
+    when = day(row.get("at"))
+    if row.get("original_date"):
+        # An imported decision (2.0.0-alpha.14): the date it was made, then the day it was imported.
+        when = f"decided {row['original_date']} (imported {when})"
+    head = f"**{handle(did)}** · {when} · {row['question']}"
+    if row.get("source"):
+        note, _sep, passage = row["source"].partition("#")
+        head += f" · source: [{row['source']}]({note}/note.md#{passage})"
+    body = [f'<a id="{did}"></a>', head,
             f"Chosen: {row['chosen']} · {_over(row, lower=False)}", f"Why: {row['why']}"]
     if row.get("superseded_by"):
         body.append(f"Replaced by {handle(row['superseded_by'])}")

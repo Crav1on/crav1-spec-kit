@@ -64,6 +64,7 @@ SAMPLES = {
                       "options": ["Object store", "Database"], "chosen": "Object store", "why": "Files arrive whole."},
     "note.captured": {"design": DESIGN, "kind": "idea", "text": "Keep the raw files for a week."},
     "design.parked": {"design": DESIGN, "where": "Store is picked; retention is next."},
+    "policy.set": {"types": "email, phone", "mode": "review", "hosted": "a private host the team runs"},
 }
 
 
