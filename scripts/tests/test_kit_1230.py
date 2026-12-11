@@ -228,5 +228,45 @@ class BareLetterSettle(DesignCase):
         self.assertEqual(before, after)
 
 
+# ---------- 4. Re-settling reuses the decision's draft ADR ----------
+
+class ReSettleAdr(DesignCase):
+    def adrs(self) -> list[str]:
+        folder = self.root / f"docs/architecture/designs/{TOPIC}/designs/gateway-first/adr"
+        return sorted(p.name for p in folder.glob("*.md"))
+
+    def test_resettle_under_a_new_title_leaves_one_adr(self):
+        first = self.ok("settle", "--topic", TOPIC, "--decision", FIRST, inp=dict(SETTLE, adr_title="Run the gateway in two zones"))
+        self.assertEqual(self.adrs(), ["run-the-gateway-in-two-zones.md"])
+        again = dict(SETTLE, chosen="Single zone", adr_title="Run the gateway in one zone", why="cost comes first")
+        out = self.ok("settle", "--topic", TOPIC, "--decision", FIRST, "--revisit-yes", inp=again)
+        self.assertEqual(self.adrs(), ["run-the-gateway-in-one-zone.md"])
+        self.assertEqual(out["adr_replaced"], first["adr"].replace(os.sep, "/"))
+        text = (self.root / out["adr"]).read_text(encoding="utf-8")
+        self.assertIn('Chosen option: "Single zone"', text)
+        self.assertIn("- Status: draft", text)
+        dec = dr.find_decision(dr.Topic(self.root, TOPIC).design("gateway-first"), FIRST)
+        self.assertEqual(dec["Draft ADR"], "designs/gateway-first/adr/run-the-gateway-in-one-zone.md")
+
+    def test_resettle_under_the_same_title_rewrites_the_file(self):
+        self.ok("settle", "--topic", TOPIC, "--decision", FIRST, inp=SETTLE)
+        out = self.ok("settle", "--topic", TOPIC, "--decision", FIRST, inp=dict(SETTLE, chosen="Single zone"))
+        self.assertEqual(self.adrs(), ["resilience-level.md"])
+        self.assertNotIn("adr_replaced", out)
+        self.assertIn('Chosen option: "Single zone"', (self.root / out["adr"]).read_text(encoding="utf-8"))
+
+    def test_go_ahead_copies_one_accepted_adr_per_decision(self):
+        self.ok("settle", "--topic", TOPIC, "--decision", FIRST, inp=dict(SETTLE, adr_title="Two zones"))
+        self.ok("settle", "--topic", TOPIC, "--decision", FIRST, inp=dict(SETTLE, chosen="Single zone", adr_title="One zone"))
+        out = self.ok("go-ahead", "--topic", TOPIC, "--accept-findings")
+        self.assertEqual([Path(p).name for p in out["adrs"]], ["0001-one-zone.md"])
+
+    def test_two_decisions_never_share_an_adr_file(self):
+        self.ok("settle", "--topic", TOPIC, "--decision", FIRST, inp=dict(SETTLE, adr_title="Gateway choice"))
+        code, _out = run(self.root, "settle", "--topic", TOPIC, "--decision", SECOND, inp=dict(SETTLE, adr_title="Gateway choice"))
+        self.assertEqual(code, 2)
+        self.assertEqual(self.adrs(), ["gateway-choice.md"])
+
+
 if __name__ == "__main__":
     unittest.main()

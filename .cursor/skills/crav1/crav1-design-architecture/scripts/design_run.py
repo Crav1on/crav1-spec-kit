@@ -106,6 +106,14 @@ class Writer:
         path.write_text(text, encoding="utf-8")
         self.written.append(str(path.resolve().relative_to(self.root)))
 
+    def remove(self, path: Path) -> None:
+        """Remove a sandbox file, under the same guard as write (1.230.0: a re-settled decision's old ADR name)."""
+        if not self.allowed(path):
+            raise Refused(f"refused: {path.name} is outside the design sandbox")
+        if path.is_file():
+            path.unlink()
+            self.written.append(str(path.resolve().relative_to(self.root)))
+
 
 # ---------------------------------------------------------------- formats
 def split_sections(text: str) -> tuple[str, dict[str, str], list[str]]:
@@ -2039,10 +2047,26 @@ def cmd_settle(a, root: Path) -> dict:
     w = Writer(root, t.name)
     deciders = data.get("deciders") or _git_user(root)
     slug = slugify(data.get("adr_slug") or data.get("adr_title") or dec["title"])
+    adr_rel = f"designs/{name}/adr/{slug}.md"
     adr_path = t.ddir(name) / "adr" / f"{slug}.md"
-    w.write(adr_path, _adr_text(data, dec["title"], deciders))
+    for other in d["decisions"]:
+        if other is not dec and other.get("Draft ADR") == adr_rel:
+            raise Refused(f"{adr_rel} is the draft ADR of {other['title']}; give this decision its own adr_title")
+    # 1.230.0: one draft ADR per decision. A re-settle rewrites the decision's
+    # draft ADR; when the title changed, the file takes the new name and the old
+    # name is removed, so go-ahead never copies an out-of-date draft as accepted.
+    old_rel = dec.get("Draft ADR") or ""
+    old_path = t.dir / old_rel if old_rel else None
+    text = _adr_text(data, dec["title"], deciders)
+    replaced = ""
+    if old_path and old_rel != adr_rel and old_path.is_file():
+        w.write(adr_path, text)
+        w.remove(old_path)
+        replaced = str(old_path.relative_to(root).as_posix())
+    else:
+        w.write(adr_path, text)
     dec["State"] = "settled"
-    dec["Draft ADR"] = f"designs/{name}/adr/{slug}.md"
+    dec["Draft ADR"] = adr_rel
     dec["Options shown"] = ", ".join(o["name"] for o in data["options"])
     dec.pop("Leaning", None)
     dec.pop("Reopened", None)
@@ -2068,7 +2092,10 @@ def cmd_settle(a, root: Path) -> dict:
         cur += f"\n{head}\n\n```mermaid\n{data['diagram'].strip()}\n```\n"
         w.write(dp, cur)
     refresh_compare(t, w, data.get("scores"))
-    return _with_linked({"design": name, "decision": dec["title"], "adr": str(adr_path.relative_to(root)), "written": w.written}, root, t.name)
+    res = {"design": name, "decision": dec["title"], "adr": str(adr_path.relative_to(root)), "written": w.written}
+    if replaced:
+        res["adr_replaced"] = replaced
+    return _with_linked(res, root, t.name)
 
 
 def _git_user(root: Path) -> str:

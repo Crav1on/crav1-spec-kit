@@ -28,7 +28,7 @@ the skill opens only the reference for the word you typed: none for the screen w
 
 ## 2. One decision at a time
 
-- `choose-a`, `choose-b`, `choose-c`, or `choose-mine` settles the decision and writes a draft ADR in the design folder. A bare letter picks the option with that exact label, even when a variant such as `A with overwrite` also starts with A; when two options still fit, the refusal lists their full labels. `settle-preview` lists what is still open and recommends one by one; a yes there settles nothing, and there is no settle batch.
+- `choose-a`, `choose-b`, `choose-c`, or `choose-mine` settles the decision and writes a draft ADR in the design folder. A bare letter picks the option with that exact label, even when a variant such as `A with overwrite` also starts with A; when two options still fit, the refusal lists their full labels. Each decision keeps one draft ADR: settling it again rewrites that file, under the new title when the title changed, so no out-of-date draft is left in `adr/` for go-ahead to copy. `settle-preview` lists what is still open and recommends one by one; a yes there settles nothing, and there is no settle batch.
 - `discuss` keeps talking; with no text it asks what you want to talk through. `ask-me` asks up to three short questions first; `add-my-idea` adds your own option, scored the same way.
 - `to-question` or `to-research` writes an open question in the design folder, naming who has the fact or who decides.
 - `skip-for-now` moves on.

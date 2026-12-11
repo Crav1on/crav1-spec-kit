@@ -18,6 +18,8 @@ The session stays open until the user parks or ends it. A decision, an ending or
 
 Stages and renames (1.226.0): `settle` marks the stages `needs another look` only when the end-state text or the chosen option really changed; a goal change, a revisit or a changed source only reopens the decision. A `stage` move keeps the state of a name already saved; a new name starts `open`. A rename in `change-goal` puts the new title in `questions.md`, the diagram heading and the session in the same write, and every move also matches the former titles.
 
+Each decision has one draft ADR (1.230.0). Settling it again rewrites that file; when the ADR title changed, the file takes the new name and the old one is removed (`adr_replaced`), so go-ahead never copies an out-of-date draft as accepted. Two decisions never share one ADR file.
+
 A decision that already waits on a named person is `to-question`, not a `choose-*`. A reopened decision needs `--revisit-yes` before settle, even when the choice stays the same. An exact name or label (`A` for `A: Inline retry`) matches first, even when another option such as `A with overwrite` starts the same; only then does a short unique prefix such as `Your idea` match (1.230.0). A miss lists the accepted names, an ambiguous one lists the full labels to pick from, and both write nothing.
 
 Park prints the parked session screen; end or close prints the ended one. Both write `session.json` (`open`, `parked` or `ended`). `reopen` and `next` set it open again.

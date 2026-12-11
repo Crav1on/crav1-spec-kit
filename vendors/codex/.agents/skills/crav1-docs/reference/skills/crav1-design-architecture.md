@@ -13,6 +13,8 @@ limits: A run without the user never settles a decision, stages, or gives go-ahe
 flow:
 - the skill loads only the chosen path's reference: none for the screen words (`resume`, `status`, `park`, `end`, `reopen`, `questions`), `session.md` and `options.md` for a decision, the one `flow.md` step for a step word, `go-ahead.md` on `go-ahead`, and `inputs.md` only for a move not shown in the skill.
 - The skill page gives the exact usage of `note`, `add-decision` and `settle` (with the `settle.json` keys), so the agent never opens `design_run.py --vendor codex`.
+- Settling a decision again rewrites its draft ADR in the sandbox; when the ADR title changed, the file takes the new name and the old file is removed (the result names it as `adr_replaced`).
+- Before, the old draft stayed in `adr/` unmarked, and go-ahead would have copied it as accepted next to the new one.
 - `settle` takes a bare letter or label when exactly one option has that exact label (`A` picks `A: Inline retry` although `A with overwrite` also starts with A); a unique start is used only when nothing matches exactly.
 - a parked screen's Run next is `$crav1-design-architecture <topic> reopen`, which opens the session.
 - The plain command and `resume` still leave a parked session parked, so following the old Run next printed the same parked screen again.
