@@ -40,6 +40,9 @@ which still requires a design, and (2.0.0-alpha.14) ``starter apply``, which
 writes an imported decision with no design and the optional ``original_date``
 and ``source``. 2.0.0-alpha.14 adds ``policy.set``, the repo's personal-data
 policy; the latest one wins.
+
+2.0.0-alpha.16 adds ``design.went_ahead`` (shape ``paths``: relative paths),
+written only by ``design go-ahead``.
 """
 
 from __future__ import annotations
@@ -110,6 +113,9 @@ TYPES: dict[str, tuple[tuple[str, str, bool], ...]] = {
                       ("original_date", "date", O), ("source", "source", O)),
     "note.captured": (("design", "id:design", R), ("kind", "note-kind", R), ("text", "text", R)),
     "design.parked": (("design", "id:design", R), ("where", "text", R)),
+    # Go-ahead (2.0.0-alpha.16): the paths it wrote, the spec slug of --slice, and the findings the user accepted.
+    "design.went_ahead": (("design", "id:design", R), ("wrote", "paths", R), ("slice", "slug", O),
+                          ("accepted_findings", "texts", O)),
     # The repo's personal-data policy (2.0.0-alpha.14). The latest event wins; the log keeps the history.
     "policy.set": (("types", "types", R), ("mode", "policy-mode", R), ("hosted", "text", R)),
     # 7. Source changes (2.0.0-alpha.15). A commit the kit made; the import skips it. content is its patch id.
@@ -144,7 +150,7 @@ CREATES = {
 LIST_SHAPES = ("ids:", "refs", "task-refs", "names", "commits")
 # Types only an engine word writes, and that word; `append` refuses them (2.0.0-alpha.13, alpha.15).
 ENGINE_WORDS = {"decision.made": "design decide", "scan.done": "source apply yes",
-                "change.imported": "source apply yes"}
+                "change.imported": "source apply yes", "design.went_ahead": "design go-ahead"}
 ENGINE_WORD_ONLY = tuple(ENGINE_WORDS)
 NOTE_ID = re.compile(r"^\d{4}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*$")
 CONTENT = re.compile(r"^[0-9a-f]{40}$")
@@ -319,6 +325,15 @@ def _check(key: str, shape: str, value: object, fail) -> object:
 
 def _source_shape(key: str, shape: str, value: object, fail) -> object:
     """The shapes of the source-change types (2.0.0-alpha.15)."""
+    if shape == "paths":
+        # The files a go-ahead wrote (2.0.0-alpha.16): relative paths, one or more, no repeats.
+        if not isinstance(value, list) or not value or len(value) > MAX_COVERED:
+            fail(f"{key} must be a list of relative paths with at least one entry.")
+        for item in value:
+            _source_shape(key, "path", item, fail)
+        if len(set(value)) != len(value):
+            fail(f"{key} repeats an entry.")
+        return list(value)
     if shape in ("commits", "names", "task-refs"):
         if not isinstance(value, list) or (shape != "task-refs" and not value):
             fail(f"{key} must be a list" + (" with at least one entry." if shape != "task-refs" else "."))

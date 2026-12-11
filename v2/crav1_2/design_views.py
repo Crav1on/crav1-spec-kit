@@ -45,6 +45,47 @@ def _in_clash(rec: dict) -> set[str]:
     return {did for clash in rec.get("clashes") or [] for did in clash["decisions"]}
 
 
+def clashing(state: dict, design: str) -> set[str]:
+    """The decisions of this design that are in a clash."""
+    return _in_clash((state.get("designs") or {}).get(design) or {})
+
+
+def stages(state: dict, design: str) -> list[dict]:
+    """The topic's stages in the order they were defined, numbered from 1 (2.0.0-alpha.16)."""
+    found = [rec for rec in (state.get("stages") or {}).values()
+             if rec.get("design") == design and not rec.get("missing")]
+    found.sort(key=lambda rec: (rec.get("position", 0), rec["stage"]))
+    return [{**rec, "number": number} for number, rec in enumerate(found, 1)]
+
+
+def stage_row(state: dict, stage: str) -> dict:
+    design = state["stages"][stage]["design"]
+    return next(row for row in stages(state, design) if row["stage"] == stage)
+
+
+def stage_name(row: dict) -> str:
+    """``Stage 1, Gateway in test (ST-NT2W)``."""
+    from crav1_2.ids import handle
+
+    return f"Stage {row['number']}, {row['label']} ({handle(row['stage'])})"
+
+
+def stage_line(row: dict) -> str:
+    """``Stage 1, Gateway in test (ST-NT2W): settled``; a stage to look at says why. Derived, never written."""
+    from crav1_2.ids import handle
+
+    if row.get("state") != "needs-look":
+        return f"{stage_name(row)}: {row.get('state') or 'open'}"
+    why = []
+    moved = [handle(did) for did in row.get("needs_look") or []]
+    if moved:
+        names = moved[0] if len(moved) == 1 else ", ".join(moved[:-1]) + f" and {moved[-1]}"
+        why.append(f"{names} changed {'its pick' if len(moved) == 1 else 'their picks'}")
+    if row.get("end_state_changed"):
+        why.append("the end state changed")
+    return f"{stage_name(row)}: needs another look: {' and '.join(why)} after you settled it"
+
+
 def decided(state: dict, design: str) -> list[dict]:
     """The decisions that stand, oldest first. A replaced one shows only as the ``was`` of its replacement."""
     decisions = state.get("decisions") or {}
@@ -166,10 +207,16 @@ def current_status(state: dict, design: str) -> str:
     if items:
         lines += ["", f"Open questions ({len(items)})"]
         lines += [f"- {open_text(item)}" for item in items]
+    staged = stages(state, design)
+    if staged:
+        lines += ["", f"Stages ({len(staged)})"]
+        lines += [f"- {stage_line(row)}" for row in staged]
     lines.append("")
     parked = rec.get("parked")
     if parked:
         lines.append(f'Parked: "{parked["where"]}" ({day(parked["at"])})')
+    if rec.get("went_ahead"):
+        lines.append(f"Went ahead {day(rec['went_ahead'][-1]['at'])}.")
     lines.append(f"Notes not yet swept: {unswept(rec)}")
     return "\n".join(lines) + "\n"
 
@@ -199,12 +246,13 @@ def render_designs(state: dict) -> str:
     for design, rec in found:
         lines += [f"## {slug(rec['topic'])}", ""]
         parked = rec.get("parked")
+        went = f", went ahead {day(rec['went_ahead'][-1]['at'])}" if rec.get("went_ahead") else ""
         if parked and is_parked(rec):
-            lines += [f'State: parked {day(parked["at"])}. Where we were: "{parked["where"]}"', ""]
+            lines += [f'State: parked {day(parked["at"])}{went}. Where we were: "{parked["where"]}"', ""]
         elif parked:
-            lines += [f'State: open. Where we were (parked {day(parked["at"])}): "{parked["where"]}"', ""]
+            lines += [f'State: open{went}. Where we were (parked {day(parked["at"])}): "{parked["where"]}"', ""]
         else:
-            lines += ["State: open.", ""]
+            lines += [f"State: open{went}.", ""]
         rows = decided(state, design)
         if rows:
             lines += ["### Decided"]
@@ -215,6 +263,9 @@ def render_designs(state: dict) -> str:
                 lines.append(f"- **{row['question']}** ({handle(row['decision'])}, {when}): {low(row['chosen'])}, "
                              f"{_over(row)}. Why: {_sentence(row['why'])}")
             lines.append("")
+        staged = stages(state, design)
+        if staged:
+            lines += ["### Stages", *[f"- {stage_line(row)}" for row in staged], ""]
         items = open_items(state, design)
         if items:
             lines += ["### Open"]

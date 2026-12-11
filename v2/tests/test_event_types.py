@@ -64,6 +64,8 @@ SAMPLES = {
                       "options": ["Object store", "Database"], "chosen": "Object store", "why": "Files arrive whole."},
     "note.captured": {"design": DESIGN, "kind": "idea", "text": "Keep the raw files for a week."},
     "design.parked": {"design": DESIGN, "where": "Store is picked; retention is next."},
+    "design.went_ahead": {"design": DESIGN, "wrote": ["docs/architecture/spec.md", "docs/system/adr/0001-store.md"],
+                          "slice": "feed-intake", "accepted_findings": ["The retention question stays open."]},
     "policy.set": {"types": "email, phone", "mode": "review", "hosted": "a private host the team runs"},
     # Source changes (2.0.0-alpha.15).
     "commit.created": {"commit": "4f2a9c1b7d3e", "branch": "feature/login", "tasks": [TASK, "login/T3"],
@@ -235,9 +237,10 @@ class Groups(unittest.TestCase):
         self.assertEqual(stage["state"], "needs-look")
         self.assertEqual(stage["needs_look"], ["D-0001"])
         b.add("stage.settled", SAMPLES["stage.settled"])
+        # A rename changes the label only; it no longer reopens a stage (2.0.0-alpha.16).
         b.add("item.renamed", {"item": DECISION, "label": "Retention choice"})
         stage = b.state()["stages"][STAGE]
-        self.assertEqual(stage["needs_look"], [DECISION])
+        self.assertEqual((stage["state"], stage["needs_look"]), ("settled", []))
         # Derived only: no event type writes a stage state.
         self.assertNotIn("stage.moved", TYPES)
 

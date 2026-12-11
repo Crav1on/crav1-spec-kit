@@ -44,7 +44,7 @@ One file per kind under `sot/`, next to `facts.md`, `decisions.md` and `assumpti
 | `sot/build-map.md` | Per slice, branches in waves; a branch waits for the branches that hold what its tasks wait on | no |
 | `sot/claims.md` | Claims that hold now; a claim past its until is gone | no |
 | `sot/ready.md` | Every task's state and why | no |
-| `sot/designs.md` (2.0.0-alpha.13) | Per design topic, sorted by slug: its state and park line, what is decided (oldest first; a replaced decision only as the "was" of its replacement), what is open (questions with who and when, and any clash), and the notes in the user's words. Empty sections are left out. | yes |
+| `sot/designs.md` (2.0.0-alpha.13) | Per design topic, sorted by slug: its state and park line, what is decided (oldest first; a replaced decision only as the "was" of its replacement), what is open (questions with who and when, and any clash), and the notes in the user's words. Empty sections are left out. Since 2.0.0-alpha.16: a `### Stages` section when the topic has stages, one line each (`Stage 1, Gateway in test (ST-NT2W): settled`, or `needs another look:` and the decisions whose pick changed after the settle), and `went ahead <date>` in the state line after a go-ahead. | yes |
 
 `sot/decisions.md` also shows each design decision as one short block (question, chosen, over, why, date) after the link-to-spec decisions, which render as before. `design commit <topic>` writes `sot/designs.md` even when views are off, then commits it with the log.
 

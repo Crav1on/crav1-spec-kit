@@ -20,6 +20,8 @@ Engine: `python -X utf8 -m crav1_2` with `~/.crav1-2/engine` on `PYTHONPATH` (in
 | `decide` | read `references/decide.md` |
 | `current-status` | `design current-status <topic>` |
 | `park`, `end` | `design park <topic> --where "<where we were, the user's words>"` |
+| `go-ahead` | read `references/go-ahead.md` |
+| the user asks for stages ("stage it") | `design stage <topic> --label "<the user's name>" --reads D-XXXX,D-YYYY`; `design stage-change ST-XXXX --reads ...`; `design stage-settle ST-XXXX` when the user accepts it |
 
 ## Every reply
 
