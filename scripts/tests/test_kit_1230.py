@@ -310,5 +310,80 @@ class WaitingCount(DesignCase):
         self.assertNotIn("open questions, see", text)
 
 
+# ---------- 6. A commit that leaves the branch ahead says so ----------
+
+GIT_ENV = {"GIT_AUTHOR_NAME": "person A", "GIT_AUTHOR_EMAIL": "a@example.com",
+           "GIT_COMMITTER_NAME": "person A", "GIT_COMMITTER_EMAIL": "a@example.com"}
+
+
+class AheadAfterCommit(unittest.TestCase):
+    def setUp(self):
+        import subprocess
+        self._tmp = tempfile.TemporaryDirectory()
+        base = Path(self._tmp.name)
+        self.remote, self.root = base / "remote.git", base / "work"
+        self._env = {k: os.environ.get(k) for k in GIT_ENV}
+        os.environ.update(GIT_ENV)
+
+        def git(*args, cwd=None):
+            subprocess.run(["git", *args], cwd=cwd or self.root, check=True, capture_output=True, text=True)
+        self.git = git
+        git("init", "--bare", "-b", "main", str(self.remote), cwd=base)
+        git("init", "-b", "main", str(self.root), cwd=base)
+        git("config", "commit.gpgsign", "false")
+        (self.root / "docs/architecture").mkdir(parents=True)
+        (self.root / "docs/architecture/spec.md").write_text("# Architecture\n\n## Confirmed\n\n- gateway runs.\n",
+                                                             encoding="utf-8")
+        git("add", "-A")
+        git("commit", "-m", "seed")
+        git("remote", "add", "origin", str(self.remote))
+        git("push", "-u", "origin", "main")
+        self.ok("create", "--topic", TOPIC, inp=GOAL)
+        self.assertTrue(self.ok("commit", "--topic", TOPIC, "--yes")["committed"])
+        git("push", "-u", "origin", f"design/{TOPIC}")
+
+    def tearDown(self):
+        for key, value in self._env.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+        self._tmp.cleanup()
+
+    def ok(self, *args, inp=None):
+        code, out = run(self.root, "--no-fetch", *args, inp=inp)
+        self.assertEqual(code, 0, out)
+        return json.loads(out) if out.strip().startswith("{") else out
+
+    def test_in_step_with_upstream_prints_no_line(self):
+        self.assertNotIn("Ahead:", self.ok("screen", "--topic", TOPIC))
+
+    def test_park_commit_names_the_push(self):
+        self.ok("park", "--topic", TOPIC)
+        done = self.ok("commit", "--topic", TOPIC, "--message", "park", "--yes")
+        line = (f"Ahead: design/{TOPIC} is 1 commit ahead of origin/design/{TOPIC}, not pushed; push when you want "
+                "with `git push` or `/crav1-finalize-commit commit-push`.")
+        self.assertEqual(done["ahead"], line)
+        ending = self.ok("ending", "--topic", TOPIC, inp={"phase": "design", "parked": True})
+        self.assertEqual(ending.count(line), 1, ending)
+        self.assertIn(line, self.ok("screen", "--topic", TOPIC))
+        # Not pushed by the skill: the remote branch is still one behind.
+        import subprocess
+        behind = subprocess.run(["git", "rev-list", "--count", f"origin/design/{TOPIC}..HEAD"], cwd=self.root,
+                                capture_output=True, text=True).stdout.strip()
+        self.assertEqual(behind, "1")
+
+    def test_open_session_ending_after_a_commit(self):
+        self.ok("next", "--topic", TOPIC)
+        self.ok("settle", "--topic", TOPIC, "--decision", FIRST, inp=SETTLE)
+        self.ok("commit", "--topic", TOPIC, "--yes")
+        text = self.ok("ending", "--topic", TOPIC, inp={"phase": "design", "checkpoint": f"Settled {FIRST}."})
+        self.assertIn(f"Ahead: design/{TOPIC} is 1 commit ahead of origin/design/{TOPIC}, not pushed", text)
+        self.ok("next", "--topic", TOPIC)
+        self.ok("settle", "--topic", TOPIC, "--decision", SECOND, inp=SETTLE)
+        self.ok("commit", "--topic", TOPIC, "--yes")
+        self.assertIn(f"is 2 commits ahead of origin/design/{TOPIC}", self.ok("screen", "--topic", TOPIC))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -8,7 +8,7 @@
 2. **Checkpoint.** Only on an ending after a move: `Checkpoint: Settled <decision>.`
 3. **Run next.** The one next action: one label, one command, no reason line.
 4. **Other commands.** Once each, same layout: open questions when there are any, and Park while open (1.228.0); typed `proposal` and `stages` still work. Left out when there is none.
-5. **Status block.** `Decisions: <n> open, next: <decision>` (or `every decision is settled`), `Last worked on: <decision> (<state>)` only when it differs from the next decision, one waiting question in full (`Waiting: <party>, asked <date>:` and a bullet), or for more than one ``Waiting: <n> open questions, see `questions`.`` and, on the screen only, `Next waiting:` with the first (1.230.0), then `Uncommitted:` and `Proposal:`.
+5. **Status block.** `Decisions: <n> open, next: <decision>` (or `every decision is settled`), `Last worked on: <decision> (<state>)` only when it differs from the next decision, one waiting question in full (`Waiting: <party>, asked <date>:` and a bullet), or for more than one ``Waiting: <n> open questions, see `questions`.`` and, on the screen only, `Next waiting:` with the first, then `Uncommitted:`, `Ahead:` when the branch has unpushed commits (1.230.0), and `Proposal:`.
 
 Each fact once: no command and no decision name sits on two lines of one result.
 
@@ -21,7 +21,7 @@ Each fact once: no command and no decision name sits on two lines of one result.
 | Decisions | yes | yes | only if any is open |
 | Last worked on | if different from next | if different from next | no |
 
-No topic, or a topic that does not exist: no session, so no status line, and Run next comes first.
+No topic, or an unknown one: no session, no status line; Run next comes first.
 
 ## Samples
 

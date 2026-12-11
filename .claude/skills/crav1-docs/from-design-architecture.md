@@ -66,7 +66,7 @@ A run without you, such as a bot, may only `prepare`: gather facts, draft option
 - On the wrong branch, a card offers to switch to the topic's design branch, and the skill switches itself after your yes. It stops and names the files when you have uncommitted changes.
 - A goal file you saved in the topic's `inputs/` folder and that is not in the goal yet is offered as a goal change; the skill never recreates an existing topic.
 - When the kit version in the docs and the skill's own files differ, the skill warns and offers `/crav1-update-kit`; when the design branch has an older kit than main, it offers to merge main in first.
-- Before the session ends with uncommitted design files, a card offers to commit them. To start a topic that builds on this one, the ending names `/crav1-design-architecture builds-on <base> <idea>`.
+- Before the session ends with uncommitted design files, a card offers to commit them. The commit stays local; the skill never pushes. when the branch is then ahead of its upstream, the screen and the ending say so in one `Ahead:` line and name `git push` or `/crav1-finalize-commit commit-push` as an optional step. To start a topic that builds on this one, the ending names `/crav1-design-architecture builds-on <base> <idea>`.
 
 ## 4. Go-ahead
 

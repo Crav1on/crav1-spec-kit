@@ -8,6 +8,7 @@ Every session result (the screen, the open or parked ending, `park`, `end`, `que
 
 - Run next: `next` while a decision is open; the open-questions command when every open decision is `to-question` or `to-research`; `stages` when every decision is settled; `reopen` when parked or ended (1.230.0; the plain command and `resume` leave a parked session parked, so they would print the same screen again).
 - Waiting (1.230.0): one open question is shown in full; more than one is a count, ``Waiting: <n> open questions, see `questions`.``, plus `Next waiting:` with the first one on the status screen. Only `questions` lists them all; do not reprint the list.
+- Ahead (1.230.0): after a park commit or any design `commit`, the branch may be ahead of its upstream. The screen and the ending then print one `Ahead:` line naming `git push` or `/crav1-finalize-commit commit-push` as an optional step; `commit` returns the same line as `ahead`. The skill never pushes.
 - A topic whose `goal.md` is on `design/<topic>` while this checkout is another branch gets the switch card. `resume --json` leaves Status as it is, including parked. A source that changed still marks that one decision reopened.
 - Proposal pages include dated files under `docs/architecture/proposals/` whose path or opening text names the topic.
 

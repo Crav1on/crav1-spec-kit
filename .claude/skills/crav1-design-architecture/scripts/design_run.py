@@ -903,6 +903,27 @@ def cmd_switch_branch(a, root: Path) -> dict:
     return {"branch": branch, "switched": True, "line": f"Switched from {cur} to {branch}."}
 
 
+def ahead_line(root: Path) -> str:
+    """1.230.0: one line when this branch has commits its upstream does not.
+
+    The skill never pushes (a park commit or a design commit stays local); the
+    line says so and names the push as an optional step. No upstream, or not
+    ahead, is no line. Reads local refs only; never fetches."""
+    up = _git(root, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}")
+    if up is None or up.returncode != 0 or not up.stdout.strip():
+        return ""
+    count = _git(root, "rev-list", "--count", "@{u}..HEAD")
+    try:
+        n = int(count.stdout.strip()) if count is not None and count.returncode == 0 else 0
+    except ValueError:
+        n = 0
+    if n <= 0:
+        return ""
+    noun = "commit" if n == 1 else "commits"
+    return (f"Ahead: {current_branch(root) or 'this branch'} is {n} {noun} ahead of {up.stdout.strip()}, not pushed; "
+            "push when you want with `git push` or `/crav1-finalize-commit commit-push`.")
+
+
 def topic_dirty(root: Path, topic: str) -> list[str]:
     out = _git(root, "status", "--porcelain", "-uall", "--", (DESIGNS / topic).as_posix())
     if out is None or out.returncode != 0:
@@ -946,7 +967,11 @@ def cmd_commit(a, root: Path) -> dict:
     com = _git(root, "commit", "-m", msg) if add is not None and add.returncode == 0 else add
     if com is None or com.returncode != 0:
         raise Refused(f"could not commit: {((com.stderr or com.stdout) if com else '').strip()}")
-    return {"topic": topic, "committed": True, "paths": paths, "message": msg}
+    out = {"topic": topic, "committed": True, "paths": paths, "message": msg}
+    ahead = ahead_line(root)  # 1.230.0: the commit stays local; say so when the branch is ahead
+    if ahead:
+        out["ahead"] = ahead
+    return out
 
 
 def ensure_design_branch(root: Path, topic: str, base: str = "") -> dict:
@@ -1461,6 +1486,7 @@ def screen_facts(root: Path, topic: str) -> dict:
     facts["next_decision"] = _next_open(root, topic)
     facts["questions"] = _open_questions(root, topic)
     facts["uncommitted"] = _uncommitted_count(root, topic)
+    facts["ahead"] = ahead_line(root)
     facts["proposals"] = _proposal_pages(root, topic)
     facts["step"] = sess.get("decision") or facts["next_decision"]
     facts["waits"] = _waiting_lines(facts["questions"])
@@ -1604,11 +1630,15 @@ def session_screen(facts: dict, kind: str = "screen", checkpoint: str = "", cont
     if kind == "screen":
         n = facts.get("uncommitted") or 0
         block.append(uncommitted_count_line(n) if n else "Uncommitted: none.")
+        if facts.get("ahead"):
+            block.append(facts["ahead"])
         pages = facts.get("proposals") or []
         block.append("Proposal: " + ", ".join(pages) + "." if pages else "Proposal: none.")
     else:
         if uncommitted:
             block.append(uncommitted)
+        if facts.get("ahead"):
+            block.append(facts["ahead"])
         if facts.get("proposals"):
             block.append("Proposal: " + ", ".join(facts["proposals"]) + ".")
     lines += block

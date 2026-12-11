@@ -113,7 +113,7 @@ The sandbox is `docs/architecture/designs/<topic>/` on its own design branch (re
 - Design the end state first. Stage only when the user asks. The user names and divides the stages.
 - Before go-ahead, write nothing outside the topic folder. Do not write `Asked:` or `Pending:` lines in any spec.
 - A run without the user never settles a decision, never stages, never gives go-ahead, and never writes a real ADR.
-- Do not commit, push, merge, tag, or open a pull request. The only git writes are `create` creating the design branch and the design branch update merges after their yes.
+- Do not push, merge, tag, or open a pull request; commit only through `commit` after its yes. A commit stays local; the screen's `Ahead:` line names the push as the user's optional step (1.230.0).
 
 ## End
 
