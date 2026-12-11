@@ -40,6 +40,8 @@ Details: [docs/flows/views.md](docs/flows/views.md).
 
 Task rows, plan and spec sections, open questions with their `Blocks:` line, and pull-request numbers are read by one module, `crav1_2/slice_parse.py`. Every engine reader uses it. A pull-request number counts only from the record's own field: a task row's `(PR n)` note, or a walk record's `PR:` line and step results. The rules are the shared contract, in [docs/slice-parse.md](docs/slice-parse.md).
 
+Every 1.x function and where it lives in 2.0, grouped into capabilities: [docs/parity-ledger.md](docs/parity-ledger.md).
+
 ## Readable references
 
 Every card and text the engine prints names a coded item by its plain name first and its code after it, in parentheses: `Add login page (T3) waits on Approval from person A (C2)`. A tight line uses a short name and the code, never a code on its own. Task names come from `tasks.md`, labelled lines (`- C2: ...`, `### AC1: ...`) from `spec.md`, and facts, decisions, assumptions, items, cards, passages, and notes from the event log. An item with no known name shows its kind, such as `Unnamed task (T9)`. Codes stay searchable and typeable: input takes `T3` or `Add login page (T3)`. The formatting is one helper, `crav1_2/refs.py`.
