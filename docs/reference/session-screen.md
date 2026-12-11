@@ -16,7 +16,7 @@ Each fact once: no command and no decision name sits on two lines of one result.
 
 | Slot | Open or reopened | Parked | Ended |
 | --- | --- | --- | --- |
-| Run next | Next decision | Open the session | Reopen the topic |
+| Run next | Next decision | Open the session: `reopen` | Reopen the topic |
 | Other commands | questions, Park | questions, proposal, stages; no Park | none |
 | Decisions | yes | yes | only if any is open |
 | Last worked on | if different from next | if different from next | no |
@@ -49,14 +49,14 @@ Uncommitted: none.
 Proposal: none.
 ```
 
-Parked (Other commands: questions, proposal, stages; no Park):
+Parked:
 
 ```text
 **Design session parked: sample-topic** · `design/sample-topic`
 
 Run next:
 Open the session:
-`/crav1-design-architecture sample-topic`
+`/crav1-design-architecture sample-topic reopen`
 ```
 
 Ended (no other commands):

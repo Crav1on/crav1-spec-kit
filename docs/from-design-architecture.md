@@ -39,7 +39,7 @@ Each decision shows two or three real options, the recommended one first with it
 - `to-question` or `to-research` writes an open question in the design folder, naming who has the fact or who decides.
 - `skip-for-now` moves on.
 
-Every move is saved. `park` prints the parked session screen, with `/crav1-design-architecture orders-payment-retry` under Run next. Typing that command again opens the same status screen. `next` is the guided card. After a decision the session does not recommend going on or stopping; it shows the screen and waits for you (1.228.0).
+Every move is saved. `park` prints the parked session screen, with `/crav1-design-architecture orders-payment-retry reopen` under Run next. That command opens the session again. The plain command, with or without `resume`, only shows the parked screen and leaves it parked, so the parked screen never recommends it (1.230.0). `next` is the guided card. After a decision the session does not recommend going on or stopping; it shows the screen and waits for you (1.228.0).
 
 ## 3. Fan out and stage, when you want
 

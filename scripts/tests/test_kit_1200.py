@@ -83,7 +83,8 @@ class Screen(unittest.TestCase):
             dr.main(["--root", str(root), "park", "--topic", "orders-platform"])
         data = json.loads(buf.getvalue())
         self.assertEqual(data["status"], "parked")
-        self.assertIn("`/crav1-design-architecture orders-platform`", data["screen"])
+        # 1.230.0: the plain command leaves a parked session parked; reopen opens it.
+        self.assertIn("`/crav1-design-architecture orders-platform reopen`", data["screen"])
         self.assertNotIn("resume", data["screen"])
         again = dr.screen_text(root, "orders-platform")
         self.assertEqual(dr.cmd_resume(type("A", (), {"topic": "orders-platform", "as_json": False, "design": None, "skip_kit_check": False})(), root), again)

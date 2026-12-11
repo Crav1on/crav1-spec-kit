@@ -36,9 +36,9 @@ Route first, load second. Exact words, no flags, hyphen-only.
 
 - **Nothing, a topic, or `resume`:** one entry, the status screen. `/crav1-design-architecture`, `/crav1-design-architecture <topic>`, and the same words with `resume` before or after the topic all print that screen from the current files. `resume` changes nothing. There is no `new` word.
 - **`next`:** the guided card for the next open decision. Cards appear only from this word, or from a command on the screen that leads into a decision.
-- **`park`:** park the session. It prints the parked session screen; Run next is `/crav1-design-architecture <topic>`.
+- **`park`:** park the session. It prints the parked session screen; Run next is `reopen` (the plain command leaves it parked).
 - **`end` or `close`:** end the session. It prints the ended session screen; Run next is `reopen`.
-- **`reopen`:** open an ended session again and print the status screen.
+- **`reopen`:** open a parked or ended session again and print the status screen.
 - **`status`:** read-only. Show open topics, designs, settled and open decisions, stages and questions. Writes nothing.
 - **`fan-out`:** start a competing design under the same goal, as a copy of the current design or from a blank start. The user picks copy or blank.
 - **`stage-it`:** suggest a split of the designed end state into stages; the user names and divides them. Optional.

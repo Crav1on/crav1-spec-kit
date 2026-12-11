@@ -2455,11 +2455,11 @@ skills:
     - word: "next"
       means: "Open the guided card for the next decision. Cards appear only from this word."
     - word: "park"
-      means: "Park the session. Prints the parked session screen; Run next is the plain command to open it again."
+      means: "Park the session. Prints the parked session screen; Run next is the reopen command, because the plain command leaves it parked."
     - word: "end"
       means: "End the session. Prints the ended session screen; Run next is the reopen command."
     - word: "reopen"
-      means: "Open an ended session again and print the status screen."
+      means: "Open a parked or ended session again and print the status screen."
     - word: "status"
       means: "Show open topics, designs, decisions, stages and questions. Writes nothing."
     - word: "fan-out"
@@ -2491,6 +2491,7 @@ skills:
   walkthrough: docs/from-design-architecture.md
   purpose: Work out an architecture change with the user, one decision at a time, in a sandbox until go-ahead.
   in_depth:
+  - '1.230.0: a parked screen''s Run next is `/crav1-design-architecture <topic> reopen`, which opens the session. The plain command and `resume` still leave a parked session parked, so following the old Run next printed the same parked screen again.'
   - '1.228.0: the session steers less. After a decision it no longer recommends going on or stopping; it shows the session screen and waits. A `discuss` with no text asks "What do you want to talk through?" instead of showing a card of talking points. While a decision is open the screen lists fewer commands: Other commands has only open questions (when there are any) and Park; Edit the proposal and Write stages are not printed, but `proposal` and `stages` still work when typed. When every decision is settled, Write stages and Review go-ahead stay. Parked and ended screens are unchanged.'
   - '1.227.0: every session result (status screen, open-session ending, park and end replies, questions and stages) comes from one renderer and starts with one bold status line, `**Design session <open|parked|ended>: <topic>** · design/<topic>`. Run next holds the one next action; the other commands follow once under `Other commands`, Park included while open. `Decisions: <n> open, next: <decision>` names the next decision once, `Last worked on: <decision> (<state>)` replaces Step, and each waiting question is a bullet in full. The shared rule is `crav1-docs/reference/session-screen.md`.'
   - '1.226.0: `settle` marks the stages `needs another look` only when the end-state text or the chosen option really changed; a goal change, a revisit or a changed source only reopens the decision, and `stage` keeps the state of a name already saved. A rename in `change-goal` writes the new title in `questions.md`, the diagram heading and the session in the same write, keeps every former title in `Renamed from`, and every move matches them. An open design''s `ending` is sections: the status with the step on its own line, then Run next with the screen''s own next commands, Park included, and no reason line that repeats the checkpoint.'

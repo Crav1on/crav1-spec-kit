@@ -31,7 +31,7 @@ After you say yes it starts a topic, for example `orders-payment-retry`, with on
 - `to-question` or `to-research` writes an open question in the design folder, naming who has the fact or who decides.
 - `skip-for-now` moves on.
 
-`park` prints the parked session screen, with `$crav1-design-architecture orders-payment-retry` under Run next. `next` is the guided card.
+`park` prints the parked session screen, with `$crav1-design-architecture orders-payment-retry reopen` under Run next. The plain command, with or without `resume`, only shows the parked screen and leaves it parked, so the parked screen never recommends it. `next` is the guided card.
 
 ## 3. Fan out and stage, when you want
 

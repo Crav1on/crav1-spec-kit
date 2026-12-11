@@ -1560,7 +1560,9 @@ def session_screen(facts: dict, kind: str = "screen", checkpoint: str = "", cont
         lines += [checkpoint, ""]
     commands = list(facts.get("commands") or [])
     if status == "parked":
-        first, rest = ("Open the session", plain_command(topic)), commands
+        # 1.230.0: the plain command (resume) leaves a parked session parked, so
+        # it would print this same screen again; reopen is what opens it.
+        first, rest = ("Open the session", plain_command(topic, "reopen")), commands
     elif commands:
         first, rest = commands[0], commands[1:]
     else:
@@ -1802,7 +1804,9 @@ def cmd_end(a, root: Path) -> str:
 
 
 def cmd_reopen(a, root: Path) -> str:
-    """Open an ended session again and print the status screen (1.201.1)."""
+    """Open an ended or parked session again and print the status screen (1.201.1).
+
+    1.230.0: the parked screen's Run next names this word."""
     topic = slugify(a.topic)
     if not (root / DESIGNS / topic / "goal.md").is_file():
         if design_branch_ref(root, topic):

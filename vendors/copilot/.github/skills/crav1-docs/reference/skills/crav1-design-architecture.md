@@ -11,6 +11,8 @@ writes: Before go-ahead only `docs/architecture/designs/<topic>/` through `scrip
 leaves alone: Leaves `## Confirmed`, `## Accepted from a guess`, `## How the repos connect`, `left-out.md`, requirements, plans, tasks, verify, research notes, question mark lines, application code, pipelines, and live infrastructure alone. Does not commit, push, merge, tag, or open a pull request.
 limits: A run without the user never settles a decision, stages, or gives go-ahead. A choice that reverses an accepted ADR, a constraint, or a current environment fact needs a separate yes. A requirement is routed to `/crav1-add-to-spec`.
 flow:
+- a parked screen's Run next is `/crav1-design-architecture <topic> reopen`, which opens the session.
+- The plain command and `resume` still leave a parked session parked, so following the old Run next printed the same parked screen again.
 - A `discuss` with no text asks "What do you want to talk through?" instead of showing a card of talking points.
 - While a decision is open the screen lists fewer commands: Other commands has only open questions (when there are any) and Park; Edit the proposal and Write stages are not printed, but `proposal` and `stages` still work when typed.
 - every session result (status screen, open-session ending, park and end replies, questions and stages) comes from one renderer and starts with one bold status line, `**Design session <open|parked|ended>: <topic>** · design/<topic>`.
@@ -59,9 +61,9 @@ flow:
 - question: Which step
   - `resume`: Alias of the status screen. Same text as starting fresh, for the same files. Does not change the session.
   - `next`: Open the guided card for the next decision. Cards appear only from this word.
-  - `park`: Park the session. Prints the parked session screen; Run next is the plain command to open it again.
+  - `park`: Park the session. Prints the parked session screen; Run next is the reopen command, because the plain command leaves it parked.
   - `end`: End the session. Prints the ended session screen; Run next is the reopen command.
-  - `reopen`: Open an ended session again and print the status screen.
+  - `reopen`: Open a parked or ended session again and print the status screen.
   - `status`: Show open topics, designs, decisions, stages and questions. Writes nothing.
   - `fan-out`: Start a competing design under the same goal, as a copy or from a blank start.
   - `stage-it`: Suggest a split of the designed end state into stages that the user names and divides.
