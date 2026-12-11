@@ -517,8 +517,8 @@ def _originals(items: object, repo: Path) -> tuple[list[tuple[str, bytes]], list
         if extra:
             raise EngineError(f"Refused: unknown original field {sorted(extra)[0]}.")
         name = item["name"]
-        if not isinstance(name, str) or not FILE_NAME.fullmatch(name) or name == "note.md":
-            raise EngineError(f"Refused: {name} is not a file name kit 2.0 can copy.")
+        if not copy_name_ok(name):
+            raise EngineError(copy_name_refusal(name))
         if name in seen:
             raise EngineError(f"Refused: {name} is repeated.")
         seen.add(name)
@@ -550,6 +550,15 @@ def _originals(items: object, repo: Path) -> tuple[list[tuple[str, bytes]], list
                 )
             loaded.append((piece_name, piece))
     return loaded, kinds
+
+
+def copy_name_ok(name: object) -> bool:
+    """A flat name kit 2.0 can copy into sot/originals/. The starter's preview runs this same check."""
+    return isinstance(name, str) and FILE_NAME.fullmatch(name) is not None and name != "note.md"
+
+
+def copy_name_refusal(name: object) -> str:
+    return f"Refused: {name} is not a file name kit 2.0 can copy."
 
 
 def _converted(repo: Path, name: str, path: Path) -> list[tuple[str, bytes]]:
@@ -626,6 +635,16 @@ def _added_by(repo: Path, payload: dict, passages: list[dict]) -> str:
     raise EngineError(
         "Refused: added_by is the person running the command. Pass it, or set git user.name. It must not be a speaker label."
     )
+
+
+def added_by_problem(repo: Path, passages: list[dict]) -> str | None:
+    """The refusal the added_by check would give with no added_by passed, or None. The starter's preview
+    runs this before the yes (2.0.0-alpha.17), so the one check decides both."""
+    try:
+        _added_by(repo, {}, passages)
+    except EngineError as exc:
+        return exc.message
+    return None
 
 
 def _same_speaker(name: str, speakers: set[str]) -> bool:

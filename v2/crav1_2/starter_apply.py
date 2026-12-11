@@ -116,7 +116,20 @@ def build_plan(repo: Path, payload: dict) -> dict:
         "handed": found["to_add_to_sot"], "rerun": found["rerun"], "policy_now": _policy_now(repo),
         "duplicates": [(row["path"], row["duplicate_of"]) for row in found["files"] if row.get("duplicate_of")],
         "position": _first_position(repo),
+        "blockers": _blockers(repo, notes),
     }
+
+
+def _blockers(repo: Path, notes: list[dict]) -> list[str]:
+    """What the yes would refuse for, found now (2.0.0-alpha.17): the added_by check add-to-sot runs per note."""
+    from crav1_2.add_to_sot import added_by_problem  # noqa: PLC0415  the one check, not a copy
+
+    found: list[str] = []
+    for note in notes:
+        problem = added_by_problem(repo, [item for item in note["passages"] if isinstance(item, dict)])
+        if problem and problem.removeprefix("Refused: ") not in found:
+            found.append(problem.removeprefix("Refused: "))
+    return found
 
 
 def _first_position(repo: Path) -> dict | None:
@@ -154,8 +167,11 @@ def _original(repo: Path, row: dict, commit: str | None, override: dict, code_fo
         item.update(outcome="cited", note=f"commit {commit}", source_binary=True)
     elif row["text"] and row["size"] > LARGE_TEXT:
         item.update(outcome="cited", note="above 1 MB, read in place")
+    elif row["text"] and row["inside"] and not _copy_name_ok(name):
+        # A name the copy refuses (.editorconfig, a space, a leading dash) is read in place, never refused at the yes.
+        item.update(outcome="cited", note=_cited_note(commit))
     elif row["text"]:
-        item["outcome"] = "stored"
+        item.update(outcome="stored", name=_safe_name(name))
     elif row.get("convertible"):
         item.update(_convert(repo, row))
     elif row["kind"] == "image":
@@ -164,7 +180,7 @@ def _original(repo: Path, row: dict, commit: str | None, override: dict, code_fo
         item.update(outcome="left-out", description=f"a {row['kind']} file with no faithful text form")
     if row.get("unclear"):
         item["unclear"] = True  # a tracked PDF or Office file: a document unless the yes flips it to source
-    _override(item, override)
+    _override(item, override, commit)
     if item["outcome"] == "left-out":
         _description(item)
     return item
@@ -180,6 +196,7 @@ def _convert(repo: Path, row: dict) -> dict:
     outputs = [Path(path) for path in result["outputs"]]
     suffix = SUFFIX[result["kind"]]
     names = [Path(row["path"]).stem + suffix] if len(outputs) == 1 else [path.name for path in outputs]
+    names = [_safe_name(name) for name in names]
     note = {"word": "word-for-word check passed", "pdf": "PDF text, compare skipped"}.get(result["kind"], "")
     if result.get("tracked_changes"):
         note = (note + f"; {result['tracked_changes']} tracked changes accepted").lstrip("; ")
@@ -213,7 +230,28 @@ def _rule(row: dict, commit: str | None, override: dict) -> str | None:
     return rule or ("document" if row.get("unclear") else "source")
 
 
-def _override(item: dict, override: dict) -> None:
+def _copy_name_ok(name: str) -> bool:
+    from crav1_2.add_to_sot import copy_name_ok  # noqa: PLC0415  the yes runs this same check
+
+    return copy_name_ok(name)
+
+
+def _safe_name(name: str) -> str:
+    """A flat name the copy takes: other characters become -, leading dots and dashes go (2.0.0-alpha.17)."""
+    if _copy_name_ok(name):
+        return name
+    clean = re.sub(r"[^A-Za-z0-9._-]", "-", name).lstrip(".-") or "original"
+    if len(clean) > 121:
+        stem, ext = (clean.rsplit(".", 1) + [""])[:2]
+        clean = stem[: 120 - len(ext)] + "." + ext if ext and len(ext) < 20 else clean[:121]
+    return clean if _copy_name_ok(clean) else "original-" + clean[:110]
+
+
+def _cited_note(commit: str | None) -> str:
+    return f"commit {commit}" if commit else "read in place"
+
+
+def _override(item: dict, override: dict, commit: str | None = None) -> None:
     extra = sorted(set(override) - {"outcome", "text_file", "name", "description", "labels", "rule"})
     if extra:
         raise EngineError(f"Refused: an outcome has no field {extra[0]}.")
@@ -227,6 +265,16 @@ def _override(item: dict, override: dict) -> None:
     if item["binary"] and outcome == "cited" and not item.get("source_binary"):
         raise EngineError(f"Refused: {item['name']} is not tracked unchanged in the commit read, so it is not a "
                           "source file: convert it or leave it out.")
+    if outcome == "stored" and not _copy_name_ok(item["name"]):
+        from crav1_2.add_to_sot import copy_name_refusal  # noqa: PLC0415  the yes gives the same refusal
+
+        raise EngineError(copy_name_refusal(item["name"]))
+    if outcome == "cited" and item["outcome"] != "cited":
+        item["note"] = _cited_note(commit)  # a cited row always says where it is read
+    if outcome != "cited":
+        item.pop("code", None)  # no longer read in place, so not in the folder's row
+        if item["outcome"] == "cited":
+            item["note"] = ""
     item["outcome"] = outcome
     if outcome == "left-out":
         item["description"] = override.get("description") or item.get("description") or ""
@@ -497,6 +545,10 @@ def preview_text(plan: dict) -> str:
             lines += ["", "No personal-data policy in the log yet: ask the one-time questions (types, auto-accept "
                           "or review, where the repo is hosted)."]
         lines += ["", NOT_LEGAL]
+    if plan["blockers"]:
+        lines += ["", "Before the yes:"]
+        lines += [f"- {item} Fix: set git user.name; do not use a speaker label or a placeholder."
+                  for item in plan["blockers"]]
     return "\n".join(lines) + "\n"
 
 
@@ -526,7 +578,7 @@ def _public(plan: dict) -> dict:
             "decisions": [{key: value for key, value in item.items() if key != "replaces_plan"}
                           for item in plan["decisions"]],
             "questions": plan["questions"], "unchanged": len(plan["unchanged"]), "gone": plan["gone"],
-            "skipped": plan["skipped"]}
+            "skipped": plan["skipped"], "blockers": plan["blockers"]}
 
 
 # Two-pass mode.
@@ -577,6 +629,8 @@ def _write(repo: Path, payload: dict) -> dict:
     if waiting:
         raise EngineError(f"Refused: flagged item{'s' if len(waiting) > 1 else ''} {', '.join(waiting)} "
                           "have no answer yet. Answer them, then say yes.")
+    if plan["blockers"]:
+        raise EngineError("Refused: " + plan["blockers"][0])  # before anything is written, as the preview said
     if not (repo / ".crav1-2" / "engine.json").is_file():
         init_repo(repo)
     hidden = _hidden_values(plan)

@@ -46,6 +46,8 @@ A note's `sources` are the scan paths it owns; the first note owns the rest. Add
 
 ## 3. One yes
 
+If the preview shows `Before the yes:`, fix that first: ask the owner to set `git config user.name`; never invent a name.
+
 Print the preview. Ask one card: **Write this plan?** `yes (Recommended)` writes it; `change` takes your edits and the answers to numbered items, then previews again; `stop` writes nothing. Answers to flagged items come in the same reply.
 
 On yes, run `starter apply yes` with the same JSON plus `answers`. It refuses while a flagged item has no answer. Print its summary.

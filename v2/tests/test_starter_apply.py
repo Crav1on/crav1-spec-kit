@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import unittest
@@ -559,6 +560,75 @@ class FolderRule(SmallRepo):
     def test_a_proto_outside_an_owned_folder_keeps_its_default(self):
         rows = self.rows(body_of(self.apply(payload=self.payload()))["plan"])
         self.assertEqual(rows["contracts/other.proto"]["outcome"], "stored")
+
+
+class PreviewChecks(SmallRepo):
+    """The preview runs the checks the yes runs: copy names and the git identity."""
+
+    FILES = {
+        ".editorconfig": b"root = true\n",
+        ".gitignore": b"*.tmp\n",
+        "docs/guide.md": b"# Guide\nRun the sample.\n",
+        "docs/old notes.md": b"# Old notes\n",
+        "docs/Meeting notes.docx": fx.docx(["The sample runs nightly."], heading="Meeting"),
+    }
+
+    def payload(self, **over) -> dict:
+        data = {"paths": ["."], "date": "2026-12-11", "notes": [
+            {"slug": "guide", "title": "Guide", "kinds": ["document"], "sources": ["docs/guide.md"],
+             "passages": [{"kind": "document", "who": "guide", "quote": "Run the sample."}]}]}
+        data.update(over)
+        return data
+
+    def no_identity(self) -> dict:
+        home = temp_dir()
+        self.addCleanup(lambda: shutil.rmtree(home, ignore_errors=True))
+        (home / "empty").write_text("", encoding="utf-8")
+        git(self.root, "config", "--unset", "user.name")
+        return {"GIT_CONFIG_GLOBAL": str(home / "empty"), "GIT_CONFIG_SYSTEM": os.devnull, "HOME": str(home)}
+
+    def test_a_name_the_copy_refuses_is_cited_in_place_and_the_yes_takes_it(self):
+        text = body_of(self.apply(payload=self.payload()))["text"]
+        for rel in (".editorconfig", ".gitignore", "docs/old notes.md"):
+            self.assertIn(f"- {rel}: cited, commit {self.commit}", text)
+            self.assertNotIn(f"{rel}: stored as", text)
+        self.assertIn("- docs/Meeting notes.docx: converted to Meeting-notes.md", text)
+        self.assertNotIn("cited, \n", text)
+        body_of(self.apply("yes", payload=self.payload()))
+        rows = self.manifest("2026-12-11-guide")
+        for rel in (".editorconfig", ".gitignore", "docs/old notes.md"):
+            self.assertEqual(rows[rel][1:], ["cited", f"commit {self.commit}"], rel)
+        self.assertIn("2026-12-11-guide/Meeting-notes.md", self.stored())
+
+    def test_a_flip_to_cited_gets_a_note_and_a_forced_copy_of_such_a_name_is_refused_at_the_preview(self):
+        forced = self.apply(payload=self.payload(outcomes={".editorconfig": {"outcome": "stored"}}))
+        self.assertEqual(forced.returncode, 2)
+        self.assertIn("Refused: .editorconfig is not a file name kit 2.0 can copy.", forced.stderr)
+        flipped = self.payload(outcomes={"docs/guide.md": {"outcome": "cited"}})
+        self.assertIn(f"- docs/guide.md: cited, commit {self.commit}", body_of(self.apply(payload=flipped))["text"])
+        body_of(self.apply("yes", payload=flipped))
+        self.assertEqual(self.manifest("2026-12-11-guide")["docs/guide.md"][1:], ["cited", f"commit {self.commit}"])
+
+    def test_a_missing_git_identity_shows_before_the_yes_and_the_yes_still_refuses(self):
+        env = self.no_identity()
+        before = snapshot(self.root)
+        preview = body_of(self.apply(payload=self.payload(), env=env))
+        self.assertIn("Before the yes:\n- added_by is the person running the command.", preview["text"])
+        self.assertIn("set git user.name; do not use a speaker label or a placeholder", preview["text"])
+        self.assertTrue(preview["plan"]["blockers"])
+        self.assertEqual(snapshot(self.root), before)
+        refused = self.apply("yes", payload=self.payload(), env=env)
+        self.assertEqual(refused.returncode, 2)
+        self.assertIn("Refused: added_by is the person running the command. Pass it, or set git user.name.",
+                      refused.stderr)
+        self.assertEqual(snapshot(self.root), before)
+        git(self.root, "config", "user.name", "person A")  # a placeholder is not a name
+        self.assertIn("Before the yes:", body_of(self.apply(payload=self.payload(), env=env))["text"])
+        git(self.root, "config", "user.name", "tester")
+        clean = body_of(self.apply(payload=self.payload(), env=env))
+        self.assertNotIn("Before the yes:", clean["text"])
+        self.assertEqual(clean["plan"]["blockers"], [])
+        self.assertTrue(body_of(self.apply("yes", payload=self.payload(), env=env))["wrote"])
 
 
 class AddToSotOriginals(unittest.TestCase):
