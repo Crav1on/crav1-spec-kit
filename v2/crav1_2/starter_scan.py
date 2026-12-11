@@ -457,7 +457,8 @@ def _summary(repo: Path, rows: list[dict], skips: list[dict], gone: list[str], r
     for row in looked:
         kinds[row["kind"]] = kinds.get(row["kind"], 0) + 1
     load = []
-    if any(row["kind"] in ("code", "config") or row.get("source_binary") for row in looked):
+    if any(row["kind"] in ("code", "config") or row.get("source_binary") or (row["kind"] == "other" and row["text"])
+           for row in looked):
         load.append("code.md")
     if any(row["kind"] in ("text", "diagram") for row in looked):
         load.append("documents.md")

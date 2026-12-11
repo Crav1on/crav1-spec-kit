@@ -48,6 +48,8 @@ from crav1_2.starter_scan import LARGE_TEXT, OUTSIDE, people_finds, scan
 KEYS = ("paths", "date", "notes", "outcomes", "decisions", "place", "flags", "answers", "questions", "policy")
 OUTCOMES = ("stored", "cited", "converted", "left-out")
 ANSWERS = ("keep", "redact", "leave-out")
+# Text kinds that stay documents under a code folder (2.0.0-alpha.17); Office and PDF files are binaries.
+DOCUMENT_TEXT = ("text", "diagram", "message")
 # ID, bank, card, birth date and IP address: redact, with no keep recommendation. Email and phone follow the place.
 ALWAYS_REDACT = ("iban", "card", "id-number", "birth-date", "ip-address", "special-category")
 PERSONAL = "[redacted: personal data]"
@@ -88,6 +90,9 @@ def build_plan(repo: Path, payload: dict) -> dict:
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
         raise EngineError("Refused: date must be YYYY-MM-DD.")
     overrides = payload.get("outcomes") or {}
+    # The owning note is found first, so a source file under a code folder is never planned as stored.
+    notes = _parse_notes(payload)
+    code_folders = _code_folders(notes, found["files"])
     rows, unchanged = [], []
     for row in found["files"]:
         if row["skip"] or row.get("duplicate_of") or row["kind"] == "message":
@@ -95,9 +100,11 @@ def build_plan(repo: Path, payload: dict) -> dict:
         if row.get("state") == "unchanged":
             unchanged.append(row["path"])
             continue
-        rows.append(_original(repo, row, found["commit"], overrides.get(row["path"]) or {}))
-    rows = _group_code(rows, found["commit"])
-    notes = _notes(payload, rows)
+        folder = _home(notes, row["path"])[1] if row["inside"] else None
+        rows.append(_original(repo, row, found["commit"], overrides.get(row["path"]) or {},
+                              folder if folder in code_folders else None))
+    rows = _group_code(rows)
+    notes = _assign(notes, rows)
     flags = _flags(payload, notes, rows)
     decisions, conflicts = _decisions(payload, notes)
     questions = [{"text": _one_line(item.get("text"), "a question"), "where": str(item.get("where") or "")}
@@ -129,14 +136,19 @@ def _policy_now(repo: Path) -> dict | None:
     return fold_events(read_events(repo)).get("policy")
 
 
-def _original(repo: Path, row: dict, commit: str | None, override: dict) -> dict:
+def _original(repo: Path, row: dict, commit: str | None, override: dict, code_folder: str | None = None) -> dict:
     name = Path(row["path"]).name
     item = {"source": row["path"], "inside": row["inside"], "sha256": row["sha256"], "kind": row["kind"],
             "name": name, "note": "", "secrets": list(row.get("secrets") or []), "people": list(row.get("people") or []),
             "binary": not row["text"], "_abs": row["_abs"]}
     rule = _rule(row, commit, override)  # checks rule on every file, not only a tracked binary
-    if row["kind"] in ("code", "config"):
-        item.update(outcome="cited", note=f"commit {commit}" if commit else "read in place")
+    # The folder rule (2.0.0-alpha.17): under a folder a code note owns, every text file that is not a document
+    # (a .proto, .csproj, .sln, .axaml, a fixture) is source, cited in place in the folder's one row.
+    in_code = code_folder is not None and row["text"] and row["kind"] not in DOCUMENT_TEXT
+    if row["kind"] in ("code", "config") or in_code:
+        item.update(outcome="cited", note=f"commit {commit}" if commit else "read in place", code=True)
+        if code_folder:
+            item["group"] = code_folder
     elif rule == "source":
         # Part of the source: read where it is, cited by path, commit and SHA-256, never copied or converted.
         item.update(outcome="cited", note=f"commit {commit}", source_binary=True)
@@ -249,12 +261,12 @@ def _description(item: dict) -> None:
     item["note"] = (f"{OUTSIDE}; " if not item["inside"] else "") + text
 
 
-def _group_code(rows: list[dict], commit: str | None) -> list[dict]:
-    """Code is cited, not copied: one manifest row per top folder at the commit read."""
+def _group_code(rows: list[dict]) -> list[dict]:
+    """Code is cited, not copied: one manifest row per owned code folder, else per top folder, at the commit read."""
     out, groups = [], {}
     for row in rows:
-        if row["outcome"] == "cited" and row["kind"] in ("code", "config") and row["inside"] and "/" in row["source"]:
-            top = row["source"].split("/", 1)[0] + "/"
+        if row["outcome"] == "cited" and row.get("code") and row["inside"] and "/" in row["source"]:
+            top = row.get("group") or row["source"].split("/", 1)[0] + "/"
             group = groups.get(top)
             if group is None:
                 group = groups[top] = {**row, "source": top, "sha256": "-", "name": top, "files": []}
@@ -266,7 +278,7 @@ def _group_code(rows: list[dict], commit: str | None) -> list[dict]:
     return out
 
 
-def _notes(payload: dict, rows: list[dict]) -> list[dict]:
+def _parse_notes(payload: dict) -> list[dict]:
     notes = []
     for raw in payload.get("notes") or []:
         if not isinstance(raw, dict):
@@ -286,27 +298,46 @@ def _notes(payload: dict, rows: list[dict]) -> list[dict]:
         notes.append({"slug": slug, "title": _one_line(raw.get("title") or slug, "a title"), "kinds": list(kinds),
                       "sources": [str(item) for item in raw.get("sources") or []], "passages": passages,
                       "know": list(raw.get("know") or []), "code": bool(raw.get("code")), "rows": []})
+    return notes
+
+
+def _code_folders(notes: list[dict], files: list[dict]) -> set[str]:
+    """The folders a note owns (a source ending in /) that hold code: the note says `code`, quotes code by path,
+    or a code or config file is there."""
+    held = set()
+    for note in notes:
+        quotes_code = note["code"] or any(isinstance(item, dict) and item.get("path") for item in note["passages"])
+        for folder in note["sources"]:
+            if folder.endswith("/") and (quotes_code or any(
+                    row["inside"] and row["kind"] in ("code", "config") and row["path"].startswith(folder)
+                    for row in files if not row.get("_folded"))):
+                held.add(folder)
+    return held
+
+
+def _assign(notes: list[dict], rows: list[dict]) -> list[dict]:
     if rows and not notes:
         return []
     for row in rows:
-        owner = _owner(notes, row["source"])
+        owner = _home(notes, row["source"])[0]
         if owner is not None:
             owner["rows"].append(row)
-            if row["outcome"] == "cited" and (row["kind"] in ("code", "config") or row.get("source_binary")):
+            if row["outcome"] == "cited" and (row.get("code") or row.get("source_binary")):
                 owner["code"] = True
     return notes
 
 
-def _owner(notes: list[dict], source: str) -> dict | None:
-    """The note that names the source, else the one that owns its folder (longest first), else the first note."""
+def _home(notes: list[dict], source: str) -> tuple[dict | None, str | None]:
+    """The note that names the source, else the one that owns its folder (longest first) and that folder, else
+    the first note."""
     exact = next((note for note in notes if source in note["sources"]), None)
     if exact is not None:
-        return exact
-    folders = [(len(item), note) for note in notes for item in note["sources"]
+        return exact, None
+    folders = [(item, note) for note in notes for item in note["sources"]
                if item.endswith("/") and source.startswith(item)]
     if folders:
-        return max(folders, key=lambda pair: pair[0])[1]
-    return notes[0] if notes else None
+        return max(folders, key=lambda pair: len(pair[0]))[::-1]
+    return (notes[0] if notes else None), None
 
 
 def _flags(payload: dict, notes: list[dict], rows: list[dict]) -> list[dict]:

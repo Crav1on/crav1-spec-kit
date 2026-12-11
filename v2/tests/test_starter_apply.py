@@ -469,6 +469,98 @@ class SourceBinaries(unittest.TestCase):
                       + "\tleft-out\t[Image left out: draft.png, not viewed]", manifest)
 
 
+class SmallRepo(unittest.TestCase):
+    """A temporary git repo with a commit, files written by the test (2.0.0-alpha.17)."""
+
+    FILES: dict[str, bytes] = {}
+
+    def setUp(self):
+        self.root = temp_dir()
+        self.addCleanup(lambda: shutil.rmtree(self.root, ignore_errors=True))
+        git(self.root, "init", "-q")
+        git(self.root, "config", "user.name", "tester")
+        git(self.root, "config", "user.email", "tester@example.test")
+        self.write(self.FILES)
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-qm", "fixture")
+        self.assertEqual(run(self.root, "init").returncode, 0)
+        self.commit = git(self.root, "rev-parse", "--short=12", "HEAD").strip()
+
+    def write(self, files: dict[str, bytes]) -> None:
+        for rel, data in files.items():
+            path = self.root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+
+    def apply(self, *words: str, payload: dict, env: dict | None = None):
+        return run(self.root, "starter", "apply", *words, stdin=json.dumps(payload), env=env)
+
+    def rows(self, plan: dict) -> dict:
+        return {row["source"]: row for note in plan["notes"] for row in note["originals"]}
+
+    def manifest(self, note: str) -> dict:
+        lines = (self.root / "sot" / "originals" / note / "MANIFEST.tsv").read_text(encoding="utf-8").splitlines()
+        return {line.split("\t")[0]: line.split("\t")[1:] for line in lines[1:]}
+
+    def stored(self) -> list[str]:
+        base = self.root / "sot" / "originals"
+        return sorted(path.relative_to(base).as_posix() for path in base.rglob("*")
+                      if path.is_file() and path.name != "MANIFEST.tsv")
+
+
+PROTO = "src/Sample.Contracts/proto/sample/v1/sample.proto"
+CODE_NOTE = {"slug": "code-read", "title": "What the code shows", "kinds": ["fact"], "sources": ["src/"],
+             "passages": [{"path": PROTO, "lines": "L1-L1", "quote": 'syntax = "proto3";'}]}
+
+
+class FolderRule(SmallRepo):
+    FILES = {
+        PROTO: b'syntax = "proto3";\npackage sample.v1;\n',
+        "src/Sample.App/Sample.App.csproj": b'<Project Sdk="Microsoft.NET.Sdk">\n</Project>\n',
+        "src/Sample.App/Views/Main.axaml": b'<Window xmlns="https://github.com/avaloniaui">\n</Window>\n',
+        "src/Sample.App/sample.service": b"[Unit]\nDescription=Sample\n",
+        "src/Sample.sln": b"Microsoft Visual Studio Solution File, Format Version 12.00\n",
+        "src/README.md": b"# Sample\nThe app reads the contract.\n",
+        "contracts/other.proto": b'syntax = "proto3";\n',
+    }
+
+    def payload(self, **over) -> dict:
+        data = {"paths": ["src", "contracts"], "date": "2026-12-11", "notes": [
+            {"slug": "contracts", "title": "Contracts", "kinds": ["document"], "sources": ["contracts/other.proto"],
+             "passages": [{"kind": "document", "who": "contract", "quote": 'syntax = "proto3";'}]},
+            CODE_NOTE]}
+        data.update(over)
+        return data
+
+    def test_every_source_file_under_a_code_folder_is_cited_in_one_row(self):
+        preview = body_of(self.apply(payload=self.payload()))
+        text = preview["text"]
+        self.assertEqual(text.count(f"- src/: cited, commit {self.commit}"), 1)
+        for rel in self.FILES:
+            if rel.startswith("src/") and not rel.endswith(".md"):
+                self.assertNotIn(f"{rel}: stored", text, rel)
+        self.assertIn("- src/README.md: stored as README.md", text)
+        self.assertIn("- contracts/other.proto: stored as other.proto", text)
+        group = self.rows(preview["plan"])["src/"]
+        self.assertEqual(sorted(group["files"]), sorted(rel for rel in self.FILES
+                                                         if rel.startswith("src/") and not rel.endswith(".md")))
+        body_of(self.apply("yes", payload=self.payload()))
+        self.assertEqual(self.stored(), ["2026-12-11-code-read/README.md", "2026-12-11-contracts/other.proto"])
+        rows = self.manifest("2026-12-11-code-read")
+        self.assertEqual(rows["src/"], ["-", "cited", f"commit {self.commit}"])
+        self.assertEqual(sorted(rows), ["src/", "src/README.md"])
+
+    def test_a_document_under_a_code_folder_can_be_flipped_to_cited(self):
+        flipped = self.payload(outcomes={"src/README.md": {"outcome": "cited"}})
+        self.assertEqual(self.rows(body_of(self.apply(payload=flipped))["plan"])["src/README.md"]["outcome"], "cited")
+        body_of(self.apply("yes", payload=flipped))
+        self.assertEqual(self.stored(), ["2026-12-11-contracts/other.proto"])
+
+    def test_a_proto_outside_an_owned_folder_keeps_its_default(self):
+        rows = self.rows(body_of(self.apply(payload=self.payload()))["plan"])
+        self.assertEqual(rows["contracts/other.proto"]["outcome"], "stored")
+
+
 class AddToSotOriginals(unittest.TestCase):
     def setUp(self):
         self.root = temp_dir()

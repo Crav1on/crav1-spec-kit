@@ -17,7 +17,8 @@
 
 | Input | Lands as |
 | --- | --- |
-| Source code and config | Not copied. Cited per top folder with the commit read; a code fact is a passage with path and line span. |
+| Source code and config | Not copied. Cited per folder a note owns, else per top folder, with the commit read; a code fact is a passage with path and line span. |
+| Any other text file under a folder a code note owns (`"sources": ["src/"]`): a `.proto`, project or solution file, UI view, unit file, test fixture | Not copied: cited in place in that folder's one manifest row, like code (2.0.0-alpha.17). Documents there (Markdown, text diagrams) keep their default; `outcomes` can flip one. |
 | A source binary: tracked by git, unchanged, in the commit read (an icon, image, font, media file or other asset the product uses) | Not copied and not converted. Cited by path, the commit read and its SHA-256 in the manifest of the note that owns its folder, which gets `read_commit`. No question is asked. |
 | A tracked PDF or Office file (Word, spreadsheet, slides, legacy Office, PDF, mail binary), unchanged in the commit read | A document binary by default, as the owner decided on 2026-12-11: converted faithfully or left out, never stored. The preview lists it; the one yes can flip it to source with `{"rule": "source"}`, and it is then cited in place like a source binary. |
 | Text and text diagrams | Stored as they are. Text above about 1 MB is cited, not copied. |
