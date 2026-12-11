@@ -8,8 +8,12 @@ are never written as events:
   host) folds to one merge that keeps every ``seen`` value;
 - a claim past its ``until`` counts as gone (``active_claims``), with no
   clean-up event;
-- a stage needs another look when a decision it reads was recorded, renamed,
-  or superseded after the stage's last settle; ``needs_look`` names them.
+- a stage needs another look when a decision it reads changed its pick after
+  the stage's last settle; ``needs_look`` names them (2.0.0-alpha.16). A
+  rename changes the label only, and a wording-only replacement moves
+  nothing. A legacy decision (``D-0001``, link-to-spec) moves on
+  ``decision.recorded`` and ``decision.superseded`` as before. A real change
+  of the topic's end state marks every settled stage of it as well.
 """
 
 from __future__ import annotations
@@ -18,6 +22,7 @@ import copy
 from datetime import datetime, timezone
 
 from crav1_2.event_types import TYPES
+from crav1_2.ids import is_id
 
 STATE_KEYS = (
     "slices", "tasks", "branches", "prs", "questions", "approvals",
@@ -47,7 +52,7 @@ def apply(state: dict, event: dict, index: int, moved: dict[str, int]) -> None:
     if kind == "slice.created":
         state["slices"][data["slice"]] = {**data, "at": at}
     elif kind == "item.renamed":
-        _rename(state, data["item"], data["label"], at, moved, index)
+        _rename(state, data["item"], data["label"], at)
     elif kind == "task.created":
         state["tasks"][data["task"]] = {
             "task": data["task"], "slice": data["slice"], "label": data["label"],
@@ -115,11 +120,14 @@ def apply(state: dict, event: dict, index: int, moved: dict[str, int]) -> None:
             state["designs"][data["design"]].pop("missing", None)
         elif data.get("end_state") and data["end_state"] != rec.get("end_state"):
             # A later end state (2.0.0-alpha.13): the topic keeps its id, notes and decisions.
+            if rec.get("end_state") and not same_text(data["end_state"], rec["end_state"]):
+                # A real change reopens the topic's settled stages (2.0.0-alpha.16); case and spaces do not.
+                rec["end_state_moved"] = index
             rec["end_state"] = data["end_state"]
             rec["end_state_at"] = at
         _touch_design(state, data["design"], index)
     elif kind == "decision.made":
-        _made(state, data, at, index)
+        _made(state, data, at, index, moved)
     elif kind == "note.captured":
         rec = _touch_design(state, data["design"], index)
         rec.setdefault("notes", []).append({"kind": data["kind"], "text": data["text"], "at": at, "position": index})
@@ -130,13 +138,20 @@ def apply(state: dict, event: dict, index: int, moved: dict[str, int]) -> None:
         # The latest policy wins (2.0.0-alpha.14); the log keeps the history.
         state["policy"] = {**data, "at": at, "position": index}
     elif kind == "stage.defined":
-        state["stages"][data["stage"]] = {**data, "settled": None, "at": at}
+        state["stages"][data["stage"]] = {**data, "settled": None, "at": at, "position": index}
+        _touch_design(state, data["design"], index)
     elif kind == "stage.changed":
         rec = state["stages"].setdefault(data["stage"], {"stage": data["stage"], "settled": None, "missing": True})
         rec["reads"] = data["reads"]
+        # New reads need a new settle: the old one did not cover them (2.0.0-alpha.16).
+        rec["settled"] = None
+        if rec.get("design"):
+            _touch_design(state, rec["design"], index)
     elif kind == "stage.settled":
         rec = state["stages"].setdefault(data["stage"], {"stage": data["stage"], "reads": [], "missing": True})
         rec["settled"] = {"at": at, "position": index}
+        if rec.get("design"):
+            _touch_design(state, rec["design"], index)
 
 
 def answer_by_id(state: dict, event: dict) -> None:
@@ -146,9 +161,22 @@ def answer_by_id(state: dict, event: dict) -> None:
     rec["matches"].append({"note": data["note"], "passage": data["passage"], "at": event["at"]})
 
 
+def same_text(one: str, other: str) -> bool:
+    """Equal when case and spaces are ignored: ``Managed  gateway`` is ``managed gateway``."""
+    return " ".join(one.split()).casefold() == " ".join(other.split()).casefold()
+
+
 def decision_moved(event: dict, index: int, moved: dict[str, int]) -> None:
-    if event["type"] in ("decision.recorded", "decision.superseded", "decision.made"):
-        moved[event["data"]["decision"]] = index
+    """A legacy (link-to-spec) decision moves on recorded and superseded, as before 2.0.0-alpha.16.
+
+    A ``decision.superseded`` whose ``by`` is a made decision moves nothing by
+    itself: the ``decision.made`` beside it moves the old one only when the
+    pick changed (``_made``).
+    """
+    kind = event["type"]
+    data = event["data"]
+    if kind == "decision.recorded" or (kind == "decision.superseded" and not is_id(data["by"], "decision")):
+        moved[data["decision"]] = index
 
 
 def note_swept(state: dict, event: dict, index: int) -> None:
@@ -176,8 +204,11 @@ def _touch_design(state: dict, design: str, index: int) -> dict:
     return rec
 
 
-def _made(state: dict, data: dict, at: str, index: int) -> None:
-    """``decision.made``: one entry in the same decisions map link-to-spec uses, marked ``made``."""
+def _made(state: dict, data: dict, at: str, index: int, moved: dict[str, int]) -> None:
+    """``decision.made``: one entry in the same decisions map link-to-spec uses, marked ``made``.
+
+    A replacement with a different pick moves the replaced decision; a wording-only one does not.
+    """
     chosen = data["chosen"].strip().casefold()
     rec = {
         **data,
@@ -196,6 +227,10 @@ def _made(state: dict, data: dict, at: str, index: int) -> None:
     if data.get("design"):
         _touch_design(state, data["design"], index)
     if data.get("replaces"):
+        before = state["decisions"].get(data["replaces"]) or {}
+        # An unknown old pick (a line from another branch not folded yet) counts as a change.
+        if not before.get("chosen") or not same_text(before["chosen"], data["chosen"]):
+            moved[data["replaces"]] = index
         target = state["decisions"].setdefault(
             data["replaces"], {"decision": data["replaces"], "superseded_by": None, "at": at, "missing": True},
         )
@@ -262,13 +297,17 @@ def finish(state: dict, moved: dict[str, int]) -> None:
     for rec in state["stages"].values():
         settled = rec.get("settled")
         needs = []
+        end_state = False
         if settled:
             for decision in rec.get("reads", []):
                 when = max(moved.get(decision, -1), moved.get(back.get(decision, ""), -1), moved.get(legacy.get(decision, ""), -1))
                 if when > settled["position"]:
                     needs.append(decision)
+            topic = state["designs"].get(rec.get("design") or "") or {}
+            end_state = topic.get("end_state_moved", -1) > settled["position"]
         rec["needs_look"] = needs
-        rec["state"] = "open" if not settled else ("needs-look" if needs else "settled")
+        rec["end_state_changed"] = end_state
+        rec["state"] = "open" if not settled else ("needs-look" if needs or end_state else "settled")
 
 
 def active_claims(state: dict, now: str | None = None) -> dict:
@@ -287,7 +326,8 @@ def _utc(text: str) -> datetime:
     return datetime.fromisoformat(text[:-1] + "+00:00" if text.endswith("Z") else text)
 
 
-def _rename(state: dict, item: str, label: str, at: str, moved: dict[str, int], index: int) -> None:
+def _rename(state: dict, item: str, label: str, at: str) -> None:
+    """A new label only. A renamed decision does not move, so no stage reopens (2.0.0-alpha.16)."""
     state["labels"][item] = label
     kind = item.split("_", 1)[0] if "_" in item else None
     target = _MAP.get(kind or "")
@@ -296,8 +336,6 @@ def _rename(state: dict, item: str, label: str, at: str, moved: dict[str, int], 
     if target and item in state.get(target, {}):
         state[target][item]["label"] = label
         state[target][item]["renamed_at"] = at
-    if target == "decisions":
-        moved[item] = index
 
 
 def _task(state: dict, kind: str, data: dict, at: str) -> None:

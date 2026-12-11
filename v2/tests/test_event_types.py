@@ -235,9 +235,10 @@ class Groups(unittest.TestCase):
         self.assertEqual(stage["state"], "needs-look")
         self.assertEqual(stage["needs_look"], ["D-0001"])
         b.add("stage.settled", SAMPLES["stage.settled"])
+        # A rename changes the label only; it no longer reopens a stage (2.0.0-alpha.16).
         b.add("item.renamed", {"item": DECISION, "label": "Retention choice"})
         stage = b.state()["stages"][STAGE]
-        self.assertEqual(stage["needs_look"], [DECISION])
+        self.assertEqual((stage["state"], stage["needs_look"]), ("settled", []))
         # Derived only: no event type writes a stage state.
         self.assertNotIn("stage.moved", TYPES)
 
