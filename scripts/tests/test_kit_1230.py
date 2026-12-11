@@ -385,5 +385,74 @@ class AheadAfterCommit(unittest.TestCase):
         self.assertIn(f"is 2 commits ahead of origin/design/{TOPIC}", self.ok("screen", "--topic", TOPIC))
 
 
+# ---------- 7. Session digest and a term list with a byte-order mark ----------
+
+DIGEST = ROOT / "maintainer/crav1-session-review/scripts/session_digest.py"
+SESSION = ROOT / "scripts/tests/fixtures/session-1221.jsonl"
+TERMS = "Fabrikam => contoso\nAvery Sample => person A\navery => person-a\n"
+HEADER = re.compile(r"Term list applied \((\d+) terms, (\d+) matched at least once\); generic scrubber on\.")
+
+
+class DigestTermList(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self._tmp.name)
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def digest(self, terms_bytes: bytes):
+        import subprocess
+        terms = self.dir / "terms.txt"
+        terms.write_bytes(terms_bytes)
+        out = self.dir / "digest.md"
+        proc = subprocess.run([sys.executable, "-X", "utf8", str(DIGEST), "--session", str(SESSION), "--terms", str(terms),
+                               "--out", str(out)], capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        return out.read_text(encoding="utf-8"), proc.stderr
+
+    def test_bom_prefixed_term_list_scrubs_the_first_name(self):
+        plain, plain_err = self.digest(TERMS.encode("utf-8"))
+        bom, bom_err = self.digest(b"\xef\xbb\xbf" + TERMS.encode("utf-8"))
+        self.assertNotIn("Fabrikam", bom)
+        self.assertNotIn("fabrikam", bom)
+        self.assertIn("contoso", bom)
+        self.assertEqual(bom, plain)
+        self.assertEqual((plain_err, bom_err), ("", ""))
+        found = HEADER.search(bom)
+        self.assertTrue(found, bom[:400])
+        self.assertEqual(found.group(1), "3")
+        self.assertGreaterEqual(int(found.group(2)), 1)
+        self.assertLessEqual(int(found.group(2)), 3)
+
+    def test_feff_inside_a_name_is_stripped(self):
+        mod = load(DIGEST, "digest_1230")
+        terms_file = self.dir / "inner.txt"
+        terms_file.write_text("# list\n﻿Fabrikam => contoso\n", encoding="utf-8")
+        terms = mod.load_terms(str(terms_file))
+        self.assertEqual(mod.scrub("Fabrikam orders", terms), "contoso orders")
+
+    def test_empty_side_warns_once_and_still_writes(self):
+        text, err = self.digest((TERMS + "Northwind =>\n=> person B\n").encode("utf-8"))
+        self.assertEqual(err.count("\n"), 1, err)
+        self.assertIn("Warning: term list lines 4, 5 has `=>` with an empty side", err)
+        self.assertIn("# Session digest (anonymised)", text)
+        self.assertEqual(HEADER.search(text).group(1), "3")
+
+    def test_matched_count_counts_only_terms_that_hit(self):
+        text, _err = self.digest((TERMS + "Nothing-like-this-name => person Z\n").encode("utf-8"))
+        found = HEADER.search(text)
+        self.assertEqual(found.group(1), "4")
+        plain, _ = self.digest(TERMS.encode("utf-8"))
+        self.assertEqual(found.group(2), HEADER.search(plain).group(2))
+
+    def test_plain_install_still_skips_the_maintainer_folder(self):
+        update_kit = (SK / "crav1-update-kit/scripts/update_kit.py").read_text(encoding="utf-8")
+        self.assertIn("maintainer", update_kit)
+        self.assertFalse((ROOT / "plugins/crav1/skills/crav1-session-review").exists())
+        self.assertFalse((ROOT / ".claude/skills/crav1-session-review").exists())
+        self.assertFalse((SK / "crav1-session-review").exists())
+
+
 if __name__ == "__main__":
     unittest.main()
