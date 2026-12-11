@@ -148,6 +148,7 @@ class Scan(Fixture):
         )
         (self.root / "src" / "app.py").write_text("print('changed')\n", encoding="utf-8")
         (self.root / "src" / "new.py").write_text("print('new')\n", encoding="utf-8")
+        git(self.root, "add", "src/new.py")  # tracked, not committed; an untracked file is listed apart
         result = scan(self.root, ["docs", "src"])
         rows = self.files(result)
         self.assertEqual(rows["docs/architecture.md"]["state"], "unchanged")

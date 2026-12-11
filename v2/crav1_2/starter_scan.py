@@ -6,10 +6,11 @@ its reason, the secret kinds found, and personal-data candidates by kind and
 line. A value is never printed. With a manifest from an earlier run
 (``sot/originals/*/MANIFEST.tsv``) each file is new, changed or unchanged,
 and a source that is no longer there is gone. Inside a git work tree the
-listing is git's (tracked and untracked, ignored ones collapsed to one skip
-row per folder); elsewhere a walk. A binary that git tracks in the commit
-read, unchanged, is a source binary (an icon, image, font or other asset the
-product uses): cited in place like code. A tracked PDF or Office file is a
+listing is git's (tracked files; ignored ones collapsed to one skip row per
+folder; untracked ones listed apart, never an original, 2.0.0-alpha.17);
+elsewhere a walk. A binary that git tracks in the commit read, unchanged, is
+a source binary (an icon, image, font or other asset the product uses):
+cited in place like code. A tracked PDF or Office file is a
 document binary by default, marked unclear: the yes can flip it to source.
 Any other binary is a document binary. Standard library only.
 """
@@ -308,24 +309,30 @@ def _file_skip(name: str) -> str | None:
     return None
 
 
-def _listing(repo: Path, target: Path) -> tuple[list[Path], list[dict]]:
-    """Files to look at, and the git-ignored rows (one per ignored folder or file)."""
+def _listing(repo: Path, target: Path) -> tuple[list[Path], list[dict], list[Path]]:
+    """Files to look at, the git-ignored rows (one per ignored folder or file), and the untracked files.
+
+    A file named directly is taken as asked. In a git work tree a folder walk lists what git tracks; a file git
+    neither tracks nor ignores is untracked (2.0.0-alpha.17): listed apart, never an original. Outside git, a walk.
+    """
     inside_git = _git(target if target.is_dir() else target.parent, "rev-parse", "--show-toplevel")
     if target.is_file():
-        return [target], []
+        return [target], [], []
     if inside_git:
         top = Path(inside_git.strip())
-        listed = _git(top, "ls-files", "-co", "--exclude-standard", "-z", "--", str(target.resolve()))
+        listed = _git(top, "ls-files", "-c", "-z", "--", str(target.resolve()))
+        others = _git(top, "ls-files", "-o", "--exclude-standard", "-z", "--", str(target.resolve()))
         ignored = _git(top, "ls-files", "-oi", "--exclude-standard", "--directory", "-z", "--", str(target.resolve()))
-        if listed is not None:
+        if listed is not None and others is not None:
             files = [top / rel for rel in listed.split("\0") if rel and (top / rel).is_file()]
+            untracked = [top / rel for rel in others.split("\0") if rel and (top / rel).is_file()]
             skips = [{"path": _show(repo, top / rel), "skip": "git-ignored"} for rel in (ignored or "").split("\0") if rel]
-            return files, skips
+            return files, skips, untracked
     files = []
     for folder, dirs, names in os.walk(target):
         dirs[:] = sorted(d for d in dirs if d != ".git")
         files.extend(Path(folder) / name for name in sorted(names))
-    return files, []
+    return files, [], []
 
 
 def _show(repo: Path, path: Path) -> str:
@@ -371,14 +378,22 @@ def scan(repo: Path, targets: list[str], *, keep_abs: bool = False) -> dict:
     rows: list[dict] = []
     skipped: dict[str, dict] = {}
     seen: set[Path] = set()
+    untracked: list[tuple[str, Path]] = []
     committed = committed_files(repo)
     for raw in targets:
         target = (repo / raw) if not Path(raw).is_absolute() else Path(raw)
         if not target.exists():
             raise EngineError(f"Refused: {raw} does not exist.")
-        files, ignored = _listing(repo, target)
+        files, ignored, others = _listing(repo, target)
         for row in ignored:
             skipped.setdefault(row["path"], row)
+        for path in others:
+            shown = _show(repo, path)
+            folder = _skip_dir(tuple(shown.split("/")))[1]
+            if shown.startswith(("sot/", ".crav1-2/", ".git/")) or (folder and folder not in READ_SKIPPED):
+                files.append(path)  # a kit record or a skipped folder: one skip row, as before
+            elif not path.is_symlink():
+                untracked.append((shown, path.resolve()))
         for path in files:
             real = path.resolve()
             if real in seen or path.is_symlink():
@@ -388,8 +403,14 @@ def scan(repo: Path, targets: list[str], *, keep_abs: bool = False) -> dict:
     manifests = read_manifests(repo)
     _duplicates(rows)
     gone = _states(repo, rows, manifests)
-    return _summary(repo, rows, sorted(skipped.values(), key=lambda row: row["path"]), gone, bool(manifests),
-                    keep_abs)
+    found = _summary(repo, rows, sorted(skipped.values(), key=lambda row: row["path"]), gone, bool(manifests),
+                     keep_abs)
+    # A file also named directly in paths was taken as asked; it is not untracked.
+    left = sorted({shown for shown, real in untracked if real not in seen})
+    found["untracked"] = left[:MAX_FINDS]
+    if len(left) > MAX_FINDS:
+        found["untracked_more"] = len(left) - MAX_FINDS
+    return found
 
 
 def _one(repo: Path, path: Path, skipped: dict[str, dict], committed: set[Path]) -> dict:

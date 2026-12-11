@@ -120,6 +120,7 @@ def build_plan(repo: Path, payload: dict) -> dict:
         "duplicates": [(row["path"], row["duplicate_of"]) for row in found["files"] if row.get("duplicate_of")],
         "position": _first_position(repo),
         "blockers": _blockers(repo, notes),
+        "untracked": found.get("untracked") or [], "untracked_more": found.get("untracked_more", 0),
         "secret_places": _secret_places(rows, notes),
     }
 
@@ -553,6 +554,11 @@ def preview_text(plan: dict) -> str:
         extra = len(places) - min(len(places), MAX_LISTED) + plan["secret_places"]["more"]
         if extra:
             lines.append(f"... and {extra} more")
+    if plan["untracked"]:
+        lines += ["", "Untracked files, not stored (add them to git and run again, or name the file in paths):"]
+        lines += [f"- {path}" for path in plan["untracked"]]
+        if plan["untracked_more"]:
+            lines.append(f"... and {plan['untracked_more']} more")
     if plan["skipped"]:
         lines += ["", "Skipped:"] + [f"- {row['path']}: {row['skip']}" for row in plan["skipped"]]
     if plan["duplicates"]:
@@ -609,7 +615,8 @@ def _public(plan: dict) -> dict:
                           for item in plan["decisions"]],
             "questions": plan["questions"], "unchanged": len(plan["unchanged"]), "gone": plan["gone"],
             "skipped": plan["skipped"], "blockers": plan["blockers"],
-            "secrets": plan["secret_places"]["places"]}
+            "secrets": plan["secret_places"]["places"],
+            "untracked": plan["untracked"], "untracked_more": plan["untracked_more"]}
 
 
 # Two-pass mode.

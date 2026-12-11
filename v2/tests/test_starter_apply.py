@@ -302,7 +302,8 @@ class SourceBinaries(unittest.TestCase):
 
     def payload(self, **over) -> dict:
         data = {
-            "paths": ["web", "docs", str(self.outside / "whiteboard.png")],
+            # The uncommitted draft is named directly, so it is taken as asked (2.0.0-alpha.17).
+            "paths": ["web", "docs", "web/assets/draft.png", str(self.outside / "whiteboard.png")],
             "date": "2026-12-11",
             "notes": [
                 {"slug": "code-read", "title": "What the code shows", "kinds": ["fact"], "sources": ["web/"],
@@ -325,7 +326,8 @@ class SourceBinaries(unittest.TestCase):
         return [data for rel, data in snapshot(self.root).items() if rel.startswith("sot/")]
 
     def test_the_scan_tells_source_binaries_from_document_binaries(self):
-        result = body_of(run(self.root, "starter", "scan", "web", "docs", str(self.outside / "whiteboard.png")))
+        result = body_of(run(self.root, "starter", "scan", "web", "docs", "web/assets/draft.png",
+                             str(self.outside / "whiteboard.png")))
         rows = {row["path"]: row for row in result["files"]}
         self.assertTrue(rows["web/assets/logo.png"]["source_binary"])
         self.assertNotIn("unclear", rows["web/assets/logo.png"])
@@ -760,6 +762,48 @@ class StarterViews(SmallRepo):
                   if event["type"] != "fact.cited"]
         self.assertEqual(fold_events(events)["facts"], {})
         self.assertIn("2026-12-11-facts", fold_events(events)["notes"])
+
+
+class Untracked(SmallRepo):
+    FILES = {"docs/tracked.md": b"# Tracked\nThe sample runs nightly.\n", ".gitignore": b"private/\n"}
+
+    def payload(self, paths: list[str]) -> dict:
+        return {"paths": paths, "date": "2026-12-11", "notes": [
+            {"slug": "docs", "title": "Docs", "kinds": ["document"], "sources": ["docs/tracked.md"],
+             "passages": [{"kind": "document", "who": "docs", "quote": "The sample runs nightly."}]}]}
+
+    def test_an_untracked_file_is_listed_apart_and_never_stored(self):
+        self.write({"docs/draft.md": b"# Draft\n", "private/keep.md": b"# Kept out\n"})
+        preview = body_of(self.apply(payload=self.payload(["."])))
+        text = preview["text"]
+        self.assertIn("- docs/tracked.md: stored as tracked.md", text)
+        self.assertIn("Untracked files, not stored (add them to git and run again, or name the file in paths):\n"
+                      "- docs/draft.md\n", text)
+        self.assertEqual(text.count("docs/draft.md"), 1)
+        self.assertIn("- private/: git-ignored", text)
+        self.assertEqual(preview["plan"]["untracked"], ["docs/draft.md"])
+        # Written between the preview and the yes, in a folder git does not know: never an original.
+        self.write({"converted/sketch.mmd": b"flowchart LR\n  A --> B\n"})
+        done = body_of(self.apply("yes", payload=self.payload(["."])))
+        self.assertTrue(done["wrote"])
+        self.assertEqual(self.stored(), ["2026-12-11-docs/tracked.md"])
+
+    def test_a_file_named_in_paths_is_taken_as_asked(self):
+        self.write({"docs/draft.md": b"# Draft\n"})
+        preview = body_of(self.apply(payload=self.payload(["docs", "docs/draft.md"])))
+        self.assertIn("- docs/draft.md: stored as draft.md", preview["text"])
+        self.assertEqual(preview["plan"]["untracked"], [])
+
+    def test_outside_git_the_walk_lists_everything(self):
+        from crav1_2.starter_scan import scan  # noqa: PLC0415
+
+        plain = temp_dir()
+        self.addCleanup(lambda: shutil.rmtree(plain, ignore_errors=True))
+        (plain / "docs").mkdir()
+        (plain / "docs" / "a.md").write_text("# A\n", encoding="utf-8")
+        found = scan(plain, ["docs"])
+        self.assertEqual([row["path"] for row in found["files"]], ["docs/a.md"])
+        self.assertEqual(found["untracked"], [])
 
 
 class AddToSotOriginals(unittest.TestCase):
