@@ -79,8 +79,8 @@ class Starter(unittest.TestCase):
             "decisions": [{"note": "architecture-doc", "passage": 1, "question": "Where does session state live?",
                            "options": ["a shared cache"], "chosen": "a shared cache",
                            "why": "Several instances must see the same session", "original_date": "2025-03-04"}],
-            # Committed, so listed as source; the yes flips both to the document rule.
-            "outcomes": {"docs/overview.docx": {"rule": "document"}, "docs/sketch.png": {"rule": "document"}},
+            # A committed Word file is a document by default; a committed image is source, so the yes flips it.
+            "outcomes": {"docs/sketch.png": {"rule": "document"}},
         }
         data.update(over)
         return data
@@ -264,6 +264,8 @@ class SourceBinaries(unittest.TestCase):
 
     LOGO = fx.PNG + b"logo"
     DRAFT = fx.PNG + b"draft"
+    # A PDF header and trailer around no page: built here, never committed to the kit.
+    PDF = b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n"
 
     def setUp(self):
         self.root = temp_dir()
@@ -277,6 +279,7 @@ class SourceBinaries(unittest.TestCase):
             "web/app.js": b"document.title = 'Shop';\n",
             "web/assets/logo.png": self.LOGO,
             "docs/guide.docx": fx.docx(["Install with one command."], heading="Guide"),
+            "docs/terms.pdf": self.PDF,
         }
         for rel, data in files.items():
             path = self.root / rel
@@ -298,7 +301,7 @@ class SourceBinaries(unittest.TestCase):
                 {"slug": "code-read", "title": "What the code shows", "kinds": ["fact"], "sources": ["web/"],
                  "passages": [{"path": "web/app.js", "lines": "L1-L1", "quote": "document.title = 'Shop';"}]},
                 {"slug": "guide", "title": "Guide", "kinds": ["document"],
-                 "sources": ["docs/guide.docx", "whiteboard.png"],
+                 "sources": ["docs/guide.docx", "docs/terms.pdf", "whiteboard.png"],
                  "passages": [{"kind": "document", "who": "guide", "quote": "Install with one command."}]},
             ],
         }
@@ -321,8 +324,10 @@ class SourceBinaries(unittest.TestCase):
         self.assertNotIn("unclear", rows["web/assets/logo.png"])
         self.assertFalse(rows["web/assets/draft.png"]["source_binary"])
         self.assertFalse(rows["whiteboard.png"]["source_binary"])
-        self.assertTrue(rows["docs/guide.docx"]["source_binary"])
-        self.assertTrue(rows["docs/guide.docx"]["unclear"])
+        for tracked in ("docs/guide.docx", "docs/terms.pdf"):  # a document by default, flippable to source
+            self.assertFalse(rows[tracked]["source_binary"], tracked)
+            self.assertTrue(rows[tracked]["unclear"], tracked)
+        self.assertNotIn("unclear", rows["web/assets/draft.png"])
         self.assertIn("code.md", result["load"])
         self.assertIn("binaries.md", result["load"])
 
@@ -350,7 +355,7 @@ class SourceBinaries(unittest.TestCase):
                  load_jsonl((self.root / ".crav1-2" / "events.jsonl").read_text(encoding="utf-8"))
                  if event["type"] == "note.added"}
         self.assertEqual(notes["2026-12-11-code-read"]["read_commit"], self.commit)
-        self.assertIn("Source binaries cited in place by path, commit and SHA-256, not copied: 2", result["text"])
+        self.assertIn("Source binaries cited in place by path, commit and SHA-256, not copied: 1", result["text"])
 
         # A source binary removed later is reported gone on a rerun.
         git(self.root, "rm", "-q", "web/assets/logo.png")
@@ -358,19 +363,79 @@ class SourceBinaries(unittest.TestCase):
         again = body_of(self.apply(payload={"paths": ["web", "docs"]}))["text"]
         self.assertIn("Gone since the last run: web/assets/logo.png", again)
 
-    def test_a_tracked_office_file_is_listed_as_source_and_the_yes_flips_it(self):
-        text = body_of(self.apply(payload=self.payload()))["text"]
-        self.assertIn("- docs/guide.docx: cited in place", text)
-        self.assertIn("Tracked, listed as source; say in the yes if one is a document", text)
-        flipped = self.payload(outcomes={"docs/guide.docx": {"rule": "document"}})
-        self.assertIn("- docs/guide.docx: converted to guide.md; word-for-word check passed",
-                      body_of(self.apply(payload=flipped))["text"])
-        bad = self.apply(payload=self.payload(outcomes={"docs/guide.docx": {"rule": "source"}}))
-        self.assertEqual(bad.returncode, 2)
-        body_of(self.apply("yes", payload=flipped))
+    def test_a_tracked_pdf_and_office_file_default_to_the_document_rule(self):
+        before = snapshot(self.root)
+        preview = body_of(self.apply(payload=self.payload()))
+        self.assertEqual(snapshot(self.root), before)  # the preview writes nothing
+        text, rows = preview["text"], self.rows(preview["plan"])
+        self.assertIn("- docs/guide.docx: converted to guide.md; word-for-word check passed", text)
+        self.assertNotIn("docs/guide.docx: cited", text)
+        # The PDF is converted when a PDF tool reads it, else left out; never cited, never stored.
+        self.assertIn(rows["docs/terms.pdf"]["outcome"], ("converted", "left-out"))
+        self.assertNotIn("docs/terms.pdf: cited", text)
+        for source in ("docs/guide.docx", "docs/terms.pdf"):
+            self.assertNotIn("source_binary", rows[source], source)
+        self.assertIn("Tracked PDF or Office files, listed as documents; say in the yes if one is source", text)
+        self.assertIn("\n- docs/guide.docx\n- docs/terms.pdf", text)
+        self.assertNotIn("- web/assets/logo.png\n", text.split("listed as documents")[1])
+
+        body_of(self.apply("yes", payload=self.payload()))
         home = self.root / "sot/originals/2026-12-11-guide"
-        self.assertEqual(sorted(path.name for path in home.iterdir()), ["MANIFEST.tsv", "guide.md"])
+        self.assertIn("guide.md", [path.name for path in home.iterdir()])
         self.assertEqual((home / "guide.md").read_text(encoding="utf-8"), "# Guide\n\nInstall with one command.\n")
+        self.assertFalse([path for path in home.iterdir() if path.suffix in (".docx", ".pdf")])
+        for data in self.sot_bytes():
+            data.decode("utf-8")  # no binary is stored
+        self.assertNotIn(self.PDF, self.sot_bytes())
+        manifest = (home / "MANIFEST.tsv").read_text(encoding="utf-8")
+        self.assertNotIn("docs/terms.pdf\t" + hashlib.sha256(self.PDF).hexdigest() + "\tcited", manifest)
+
+    def test_the_yes_flips_a_tracked_pdf_or_office_file_to_source_cited_in_place(self):
+        flipped = self.payload(outcomes={"docs/guide.docx": {"rule": "source"}, "docs/terms.pdf": {"rule": "source"}})
+        before = snapshot(self.root)
+        preview = body_of(self.apply(payload=flipped))
+        self.assertEqual(snapshot(self.root), before)  # the preview writes nothing
+        docx_sha = hashlib.sha256((self.root / "docs" / "guide.docx").read_bytes()).hexdigest()
+        pdf_sha = hashlib.sha256(self.PDF).hexdigest()
+        self.assertIn(f"- docs/guide.docx: cited in place, commit {self.commit}, sha256 {docx_sha[:12]}; "
+                      "source binary, not copied", preview["text"])
+        self.assertIn(f"- docs/terms.pdf: cited in place, commit {self.commit}, sha256 {pdf_sha[:12]}; "
+                      "source binary, not copied", preview["text"])
+        self.assertNotIn("listed as documents", preview["text"])
+
+        result = body_of(self.apply("yes", payload=flipped))
+        self.assertIn("Source binaries cited in place by path, commit and SHA-256, not copied: 3", result["text"])
+        home = self.root / "sot/originals/2026-12-11-guide"
+        manifest = (home / "MANIFEST.tsv").read_text(encoding="utf-8")
+        self.assertIn(f"docs/guide.docx\t{docx_sha}\tcited\tcommit {self.commit}\n", manifest)
+        self.assertIn(f"docs/terms.pdf\t{pdf_sha}\tcited\tcommit {self.commit}\n", manifest)
+        self.assertFalse([path for path in home.iterdir() if path.name != "MANIFEST.tsv"
+                          and path.suffix in (".docx", ".pdf", ".md", ".txt")])
+        self.assertNotIn(self.PDF, self.sot_bytes())
+        notes = {event["data"]["note"]: event["data"] for event in
+                 load_jsonl((self.root / ".crav1-2" / "events.jsonl").read_text(encoding="utf-8"))
+                 if event["type"] == "note.added"}
+        self.assertEqual(notes["2026-12-11-guide"]["read_commit"], self.commit)
+
+    def test_only_a_tracked_binary_can_be_flipped_to_source(self):
+        for source in ("web/assets/draft.png", "whiteboard.png"):  # untracked, and from outside the repo
+            refused = self.apply(payload=self.payload(outcomes={source: {"rule": "source"}}))
+            self.assertEqual(refused.returncode, 2, source)
+            self.assertIn("cannot be flipped to source", refused.stderr)
+        bad = self.apply(payload=self.payload(outcomes={"docs/guide.docx": {"rule": "asset"}}))
+        self.assertEqual(bad.returncode, 2)
+        # A PDF edited since the commit read is not tracked unchanged: it cannot be source.
+        (self.root / "docs" / "terms.pdf").write_bytes(self.PDF + b"% edited\n")
+        refused = self.apply(payload=self.payload(outcomes={"docs/terms.pdf": {"rule": "source"}}))
+        self.assertEqual(refused.returncode, 2)
+
+    def test_a_tracked_image_stays_a_source_binary_with_no_question(self):
+        preview = body_of(self.apply(payload=self.payload()))
+        logo = self.rows(preview["plan"])["web/assets/logo.png"]
+        self.assertEqual((logo["outcome"], logo.get("source_binary")), ("cited", True))
+        self.assertNotIn("unclear", logo)
+        self.assertNotIn("logo.png", preview["text"].split("listed as documents")[1])
+        self.assertEqual(preview["plan"]["flags"], [])
 
     def test_a_document_binary_keeps_convert_or_leave_out(self):
         plan = body_of(self.apply(payload=self.payload()))

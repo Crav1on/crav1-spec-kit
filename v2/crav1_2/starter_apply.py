@@ -12,7 +12,8 @@ decisions, the questions, and the skips with their reasons.
   each note through the add-to-sot write path, its originals into
   ``sot/originals/<note id>/`` (secrets removed, flat names, a numbered prefix
   on a clash, text above about 1 MB cited, never a binary; a source binary
-  is cited by path, commit and SHA-256), ``MANIFEST.tsv``,
+  is cited by path, commit and SHA-256; a tracked PDF or Office file is a
+  document unless ``{"rule": "source"}`` flips it), ``MANIFEST.tsv``,
   ``read_commit`` on a note that cites code, one ``decision.made`` per
   confirmed decision, the questions and the policy, then the views. It then
   re-reads each original and prints the summary. It never commits.
@@ -122,11 +123,12 @@ def _original(repo: Path, row: dict, commit: str | None, override: dict) -> dict
     item = {"source": row["path"], "inside": row["inside"], "sha256": row["sha256"], "kind": row["kind"],
             "name": name, "note": "", "secrets": list(row.get("secrets") or []), "people": list(row.get("people") or []),
             "binary": not row["text"], "_abs": row["_abs"]}
+    rule = _rule(row, commit, override)  # checks rule on every file, not only a tracked binary
     if row["kind"] in ("code", "config"):
         item.update(outcome="cited", note=f"commit {commit}" if commit else "read in place")
-    elif row.get("source_binary") and commit and not _document_rule(override):
+    elif rule == "source":
         # Part of the source: read where it is, cited by path, commit and SHA-256, never copied or converted.
-        item.update(outcome="cited", note=f"commit {commit}", source_binary=True, unclear=bool(row.get("unclear")))
+        item.update(outcome="cited", note=f"commit {commit}", source_binary=True)
     elif row["text"] and row["size"] > LARGE_TEXT:
         item.update(outcome="cited", note="above 1 MB, read in place")
     elif row["text"]:
@@ -137,6 +139,8 @@ def _original(repo: Path, row: dict, commit: str | None, override: dict) -> dict
         item.update(outcome="left-out", description=f"[Image left out: {name}, not viewed]")
     else:
         item.update(outcome="left-out", description=f"a {row['kind']} file with no faithful text form")
+    if row.get("unclear"):
+        item["unclear"] = True  # a tracked PDF or Office file: a document unless the yes flips it to source
     _override(item, override)
     if item["outcome"] == "left-out":
         _description(item)
@@ -162,19 +166,34 @@ def _convert(repo: Path, row: dict) -> dict:
             "note": f"to {', '.join(names)}" + (f"; {note}" if note else "")}
 
 
-def _document_rule(override: dict) -> bool:
-    """A tracked binary flipped to the document rule: `rule: document`, or a converted or left-out outcome."""
+def _rule(row: dict, commit: str | None, override: dict) -> str | None:
+    """`source` or `document` for a binary tracked unchanged in the commit read; None for any other file.
+
+    A tracked PDF or Office file (`unclear`) is a document by default and any other tracked binary is source.
+    `{"rule": "source"}` or a cited outcome flips the first to source; `{"rule": "document"}` or a converted or
+    left-out outcome sends a tracked binary to the document rule.
+    """
     rule = override.get("rule")
-    if rule not in (None, "document"):
-        raise EngineError("Refused: rule is document, the one flip for a tracked binary.")
-    return rule == "document" or override.get("outcome") in ("converted", "left-out")
+    if rule not in (None, "document", "source"):
+        raise EngineError("Refused: rule is source or document, the flip for a tracked binary.")
+    tracked = bool(commit) and bool(row.get("source_binary") or row.get("unclear"))
+    if rule == "source" and not tracked:
+        raise EngineError(f"Refused: {Path(row['path']).name} is not a binary tracked unchanged in the commit read, "
+                          "so it is not a source file and cannot be flipped to source.")
+    if not tracked:
+        return None
+    outcome = override.get("outcome")
+    if rule is None and outcome in ("converted", "left-out"):
+        rule = "document"
+    if rule is None and outcome == "cited":
+        rule = "source"
+    return rule or ("document" if row.get("unclear") else "source")
 
 
 def _override(item: dict, override: dict) -> None:
     extra = sorted(set(override) - {"outcome", "text_file", "name", "description", "labels", "rule"})
     if extra:
         raise EngineError(f"Refused: an outcome has no field {extra[0]}.")
-    _document_rule(override)  # checks rule on every file, not only a tracked binary
     outcome = override.get("outcome")
     if outcome is None:
         return
@@ -390,10 +409,10 @@ def preview_text(plan: dict) -> str:
     if left:
         lines += ["", "Left out (name and description only):"]
         lines += [f"- {row['name']}: {row['description']}" for row in left]
-    unclear = [row for row in plan["originals"] if row.get("unclear") and row["outcome"] == "cited"]
+    unclear = [row for row in plan["originals"] if row.get("unclear") and not row.get("source_binary")]
     if unclear:
-        lines += ["", "Tracked, listed as source; say in the yes if one is a document, and it is converted or left "
-                      "out instead:"]
+        lines += ["", "Tracked PDF or Office files, listed as documents; say in the yes if one is source, and it is "
+                      "cited in place by path, commit and SHA-256 instead:"]
         lines += [f"- {row['source']}" for row in unclear]
     if plan["decisions"]:
         lines += ["", f"Decisions to write ({len(plan['decisions'])}):"]

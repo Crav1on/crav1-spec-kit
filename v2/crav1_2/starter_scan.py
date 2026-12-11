@@ -9,8 +9,9 @@ and a source that is no longer there is gone. Inside a git work tree the
 listing is git's (tracked and untracked, ignored ones collapsed to one skip
 row per folder); elsewhere a walk. A binary that git tracks in the commit
 read, unchanged, is a source binary (an icon, image, font or other asset the
-product uses): cited in place like code. Any other binary is a document
-binary. A tracked PDF or Office file is marked unclear. Standard library only.
+product uses): cited in place like code. A tracked PDF or Office file is a
+document binary by default, marked unclear: the yes can flip it to source.
+Any other binary is a document binary. Standard library only.
 """
 
 from __future__ import annotations
@@ -42,7 +43,8 @@ OFFICE = {".docx": "word", ".xlsx": "spreadsheet", ".pptx": "slides", ".pdf": "p
           ".xls": "spreadsheet-legacy", ".ppt": "slides-legacy", ".odt": "word-legacy", ".msg": "mail-binary"}
 IMAGE = {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".tif", ".tiff", ".heic", ".ico"}
 CONVERTIBLE = {"word", "spreadsheet", "slides", "pdf"}
-# A tracked binary of these kinds may be a document rather than part of the product: listed as source, flippable.
+# A tracked binary of these kinds is listed as a document by default (the owner's call, 2026-12-11); the yes can
+# flip it to source. Any other tracked binary is a source binary.
 DOCUMENT_KINDS = CONVERTIBLE | {"word-legacy", "spreadsheet-legacy", "slides-legacy", "office-legacy", "mail-binary"}
 
 SKIP_DIRS = {
@@ -376,8 +378,10 @@ def _one(repo: Path, path: Path, skipped: dict[str, dict], committed: set[Path])
     row["large"] = bool(text and size > LARGE_TEXT)
     if not text:
         # Tracked in the commit read and unchanged: part of the source, read in place. Else a document binary.
-        row["source_binary"] = inside and path.resolve() in committed
-        if row["source_binary"] and kind in DOCUMENT_KINDS:
+        # A tracked PDF or Office file is a document by default, flippable to source: unclear.
+        tracked = inside and path.resolve() in committed
+        row["source_binary"] = tracked and kind not in DOCUMENT_KINDS
+        if tracked and kind in DOCUMENT_KINDS:
             row["unclear"] = True
     if text:
         body = data.decode("utf-8", errors="ignore")
@@ -457,7 +461,7 @@ def _summary(repo: Path, rows: list[dict], skips: list[dict], gone: list[str], r
         load.append("code.md")
     if any(row["kind"] in ("text", "diagram") for row in looked):
         load.append("documents.md")
-    if any(not row["text"] and (not row.get("source_binary") or row.get("unclear")) for row in looked):
+    if any(not row["text"] and not row.get("source_binary") for row in looked):  # a tracked PDF or Office too
         load.append("binaries.md")
     if any(row.get("people") for row in files):
         load.append("people-data.md")
