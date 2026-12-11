@@ -149,8 +149,12 @@ class Import1x(unittest.TestCase):
         for rel in ("docs/specs/feed-intake/build-progress/feat--feed-intake.md", "docs/specs/feed-intake/walk-progress.md",
                     "docs/specs/feed-intake/claims.md", ".crav1/todos.md", ".crav1/todos.local.md"):
             self.assertFalse((self.root / rel).exists(), rel)
-        self.assertEqual(self.git("rev-list", "--count", f"{head}..HEAD").strip(), "1")
-        changed = self.git("show", "--name-status", "--format=", "HEAD")
+        # 2.0.0-alpha.15: a record commit after it names the import commit (commit.created) and holds only the log.
+        self.assertEqual(self.git("rev-list", "--count", f"{head}..HEAD").strip(), "2")
+        self.assertEqual(self.git("show", "--name-only", "--format=", "HEAD").split(), [".crav1-2/events.jsonl"])
+        self.assertEqual(self.events()[-1]["type"], "commit.created")
+        self.assertEqual(self.events()[-1]["data"]["commit"], self.git("rev-parse", "HEAD~1").strip()[:12])
+        changed = self.git("show", "--name-status", "--format=", "HEAD~1")
         self.assertIn("D\tdocs/specs/feed-intake/claims.md", changed)
         self.assertIn("D\t.crav1/todos.md", changed)
         self.assertIn(".crav1-2/events.jsonl", changed)
@@ -175,7 +179,7 @@ class Import1x(unittest.TestCase):
         self.assertEqual(again.returncode, 0, again.stderr)
         self.assertIn("Nothing to import", json.loads(again.stdout)["text"])
         self.assertEqual(len(self.events()), count)
-        self.assertEqual(self.git("rev-list", "--count", f"{head}..HEAD").strip(), "1")
+        self.assertEqual(self.git("rev-list", "--count", f"{head}..HEAD").strip(), "2")
 
     def test_merge_commit_time_in_utc_with_z_is_read(self):
         # Git prints a UTC committer time with a trailing Z, whatever the local time zone.
@@ -192,7 +196,8 @@ class Import1x(unittest.TestCase):
         self.assertEqual(len(merged), 1)
         self.assertEqual(merged[0]["data"]["seen"], "git")
         self.assertEqual(merged[0]["data"]["on"], utc)
-        self.assertEqual(merged[0]["data"]["commit"], self.git("rev-parse", "HEAD~1").strip())
+        # HEAD is the record commit, HEAD~1 the import, HEAD~2 the fixture's merge commit.
+        self.assertEqual(merged[0]["data"]["commit"], self.git("rev-parse", "HEAD~2").strip())
 
 
 if __name__ == "__main__":
