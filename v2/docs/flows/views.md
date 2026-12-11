@@ -99,4 +99,4 @@ The gitignored views depend on the clock (a claim expires), so they are rebuilt 
 | `.crav1/todos.md` | `todo.added`, `todo.closed` |
 | `.crav1/todos.local.md` | the same, in the gitignored `.crav1-2/events.local.jsonl` |
 
-It appends through the engine, removes the record files, writes the views, and in a git repo commits exactly those paths in one commit. Items already in the log (same slug, task position, branch name, pull request number, claim, or todo text) are reused, so a second run finds nothing to do. No transition views are written under the old names.
+It appends through the engine, removes the record files, writes the views, and in a git repo commits exactly those paths in one commit. Then (2.0.0-alpha.15) it records that commit as kit work, `commit.created`, in a record commit that holds only the log line. Items already in the log (same slug, task position, branch name, pull request number, claim, or todo text) are reused, so a second run finds nothing to do. No transition views are written under the old names.

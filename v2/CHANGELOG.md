@@ -1,5 +1,40 @@
 # Changelog
 
+## 2.0.0-alpha.15 (unreleased)
+
+Importing source changes: `/crav1-2-import-source-changes`, a manually started way to bring in work committed by hand, outside the kit, so it can be discussed, viewed and worked on together.
+
+What changes for you: you run one command. It shows the commits since the last scan that the kit did not make, where each one belongs and what it changed, and after your one yes records each one in the SoT and links it to its specs. It never edits a spec and never commits.
+
+**What happens**
+
+- What is imported: committed changes in the source, meaning the commits the event log does not name as kit work, with the files they changed. That covers code, build, test and CI/CD files, config and dependency files, documents in the source tree and product binaries, and committed generated files. Ignored, untracked and uncommitted files and the kit's own folders (`.crav1-2/`, `.crav1/`, `sot/`, `docs/specs/`, `docs/system/`, `docs/notes/`, `docs/sources/`, kit skill files) are left out. `source include <path>` adds a committed path the scan left out, as one `source.included` event that later scans use.
+- How it is stored: each manual change becomes one SoT note (`sot/<date>-manual-<commit>/`) through the add-to-sot write path, with the commit, author, date, branch and files changed, and `read_commit` set to the commit. No source file is copied. A binary is listed among the changed files like any other file, with no warning and no copy.
+- A commit is kit work only when a new `commit.created` event names it. Every other commit is manual, including kit work with no spec.
+- One position per repo: the visible branch tips in `scan.done`. Every visible branch is read, local and fetched remote, each commit once by hash, your unpushed commits and anyone's pushed ones. When history was rewritten, a commit with the same content (`git patch-id`) as recorded work is not imported again.
+- Where a change belongs: a feature, fix or bug branch names its spec; another branch uses a link recorded for it, else a guess from the files and the SoT that the skill confirms (the answer is recorded for the branch). A change is linked to every spec it touches, to the planned tasks that name its files, or to the spec with a note that a plan is missing. A change with no spec is recorded with the branch and the SoT that probably governs it, and the skill suggests a spec.
+- Disagreements with a spec open a `question.opened` that names the SoT entry and recommends that the implementation takes precedence; the choice and the warning are always shown.
+- `source apply` previews and writes nothing; `source apply yes` writes. `source signal` records `repo.changed` (commits the log does not name exist) and imports nothing. The scripts ask nothing, so a timer or flow can call them later.
+- New events, with these field names: `commit.created` (`commit`, `branch`, `tasks`, optional `content`), `repo.changed` (`repo`, `branches`, `head`, optional `unnamed`), `scan.done` (`repo`, `covered`, `imported`), `change.imported` (`commit`, `note`, `branch`, optional `content`), `change.linked` (`to`, and `commit`, `branch` or both, optional `note`, `role`), `source.included` (`path`). `append` refuses `scan.done` and `change.imported`.
+
+**What changed elsewhere**
+
+- The starter's first yes in a git repo also writes the starting position: one `scan.done` with the visible branch tips and `imported` 0. Its preview and summary say so. Nothing else in the starter changed.
+- `design commit` and `import-1x yes` now name their commit: after it, a record commit (`crav1-2: record kit commit <hash>`) holds only the `commit.created` line, because a commit cannot hold its own hash. `source commit-created` records any other kit commit.
+- A repo that started before this alpha runs `source start yes` once to record the position.
+
+**What stays**
+
+- Specs are never edited by the import. Pull requests for manual development, text added outside the source tree, hooks, a shared check command, editor extensions, timers, and the separate skill for pull request comments and bugs that need a fix come later.
+
+**Compatibility**
+
+- An alpha.14 or older engine skips the six new event types with its one warning and reads the rest. No existing type changed, so `v` stays 1.
+
+**Tests**
+
+- `v2/tests/test_import_source_changes.py`, `v2/tests/test_import_source_skill.py`, `v2/tests/test_event_types.py`; `v2/tests/test_design_branches.py` and `v2/tests/test_import_1x.py` expect the record commit.
+
 ## 2.0.0-alpha.14 (unreleased)
 
 The starter: `/crav1-2-starter`, the way a repo that already has code and documents starts on kit 2.0.
