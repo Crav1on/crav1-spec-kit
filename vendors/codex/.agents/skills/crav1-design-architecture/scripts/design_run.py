@@ -1357,6 +1357,19 @@ def _waiting_lines(questions: list[dict]) -> list[str]:
     return lines
 
 
+def _waiting_summary(questions: list[dict], with_next: bool) -> list[str]:
+    """1.230.0: more than one open question is a count, not the list; the list is
+    the `questions` word. The status screen adds the one next question."""
+    lines = [f"Waiting: {len(questions)} open questions, see `questions`."]
+    if with_next and questions:
+        item = _question_view(questions[0])
+        when = f", asked {item['asked']}" if item["asked"] else ""
+        body = item["body"].strip() or "an open question"
+        body = body if body.endswith((".", "?", "!")) else body + "."
+        lines.append(f"Next waiting: {item['who'] or 'someone not named'}{when}: {body}")
+    return lines
+
+
 def _live_decisions(root: Path, topic: str) -> list[dict]:
     try:
         t = Topic(root, topic)
@@ -1584,7 +1597,10 @@ def session_screen(facts: dict, kind: str = "screen", checkpoint: str = "", cont
     last = facts.get("last") or ""
     if last and status != "ended" and not (checkpoint and last in checkpoint):
         block.append(f"Last worked on: {last} ({facts.get('last_state') or 'open'})")
-    block += list(facts.get("waits") or []) or list(waiting or [])
+    waits = list(facts.get("waits") or [])
+    if len(facts.get("questions") or []) > 1:
+        waits = _waiting_summary(facts["questions"], with_next=kind == "screen")
+    block += waits or list(waiting or [])
     if kind == "screen":
         n = facts.get("uncommitted") or 0
         block.append(uncommitted_count_line(n) if n else "Uncommitted: none.")

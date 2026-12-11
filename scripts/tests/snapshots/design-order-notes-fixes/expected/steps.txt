@@ -127,10 +127,7 @@ Park:
 `/crav1-design-architecture orders-platform park`
 
 Decisions: 4 open, next: Zone layout
-Waiting: person B, asked YYYY-MM-DD:
-- Who pays for the zone.
-Waiting: person A, asked YYYY-MM-DD:
-- Are backups needed in test.
+Waiting: 2 open questions, see `questions`.
 Uncommitted: 2 files; commit with `/crav1-finalize-commit` when ready.
 
 ## Step 11: design_run.py go-ahead --topic orders-platform --accept-findings

@@ -7,6 +7,7 @@ One entry. Starting fresh and coming back print the same screen. The script buil
 Every session result (the screen, the open or parked ending, `park`, `end`, `questions`, `stages-list`, the switch card) comes from one renderer and follows `crav1-docs/reference/session-screen.md`: the bold status line first, then the checkpoint on an ending, then Run next with the one next action, then `Other commands`, then the status lines. No topic, or a topic that does not exist, is no session: Run next comes first there.
 
 - Run next: `next` while a decision is open; the open-questions command when every open decision is `to-question` or `to-research`; `stages` when every decision is settled; `reopen` when parked or ended (1.230.0; the plain command and `resume` leave a parked session parked, so they would print the same screen again).
+- Waiting (1.230.0): one open question is shown in full; more than one is a count, ``Waiting: <n> open questions, see `questions`.``, plus `Next waiting:` with the first one on the status screen. Only `questions` lists them all; do not reprint the list.
 - A topic whose `goal.md` is on `design/<topic>` while this checkout is another branch gets the switch card. `resume --json` leaves Status as it is, including parked. A source that changed still marks that one decision reopened.
 - Proposal pages include dated files under `docs/architecture/proposals/` whose path or opening text names the topic.
 

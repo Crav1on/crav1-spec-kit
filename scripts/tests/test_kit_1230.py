@@ -268,5 +268,47 @@ class ReSettleAdr(DesignCase):
         self.assertEqual(self.adrs(), ["gateway-choice.md"])
 
 
+# ---------- 5. The waiting list is a count ----------
+
+QUESTIONS = [f"Which network carries gateway traffic number {n}? (Platform owner)" for n in range(1, 12)]
+
+
+class WaitingCount(DesignCase):
+    def add_questions(self, texts):
+        for text in texts:
+            self.ok("question", "--topic", TOPIC, "--decision", SECOND, "--text", text)
+
+    def test_screen_prints_the_count_and_the_next_one(self):
+        self.add_questions(QUESTIONS)
+        for text in (self.ok("screen", "--topic", TOPIC), self.ok("resume", "--topic", TOPIC)):
+            self.assertIn("Waiting: 11 open questions, see `questions`.", text)
+            self.assertIn("Next waiting: Platform owner, asked ", text)
+            self.assertIn(": Which network carries gateway traffic number 1?", text)
+            self.assertNotIn("number 2?", text)
+            self.assertNotIn("\n- Which network", text)
+
+    def test_ending_prints_the_count_only(self):
+        self.add_questions(QUESTIONS)
+        text = self.ok("ending", "--topic", TOPIC, inp={"phase": "design", "checkpoint": "Asked the platform owner."})
+        self.assertIn("Waiting: 11 open questions, see `questions`.", text)
+        self.assertNotIn("Next waiting", text)
+        self.assertNotIn("number 1?", text)
+        parked = self.ok("park", "--topic", TOPIC)["screen"]
+        self.assertIn("Waiting: 11 open questions, see `questions`.", parked)
+
+    def test_questions_lists_them_all(self):
+        self.add_questions(QUESTIONS)
+        text = self.ok("questions", "--topic", TOPIC)
+        for question in QUESTIONS:
+            self.assertIn(question, text)
+
+    def test_one_question_is_still_shown_in_full(self):
+        self.add_questions(QUESTIONS[:1])
+        text = self.ok("screen", "--topic", TOPIC)
+        self.assertIn("Waiting: Platform owner, asked ", text)
+        self.assertIn("- Which network carries gateway traffic number 1?", text)
+        self.assertNotIn("open questions, see", text)
+
+
 if __name__ == "__main__":
     unittest.main()
