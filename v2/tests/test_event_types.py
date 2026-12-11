@@ -65,6 +65,16 @@ SAMPLES = {
     "note.captured": {"design": DESIGN, "kind": "idea", "text": "Keep the raw files for a week."},
     "design.parked": {"design": DESIGN, "where": "Store is picked; retention is next."},
     "policy.set": {"types": "email, phone", "mode": "review", "hosted": "a private host the team runs"},
+    # Source changes (2.0.0-alpha.15).
+    "commit.created": {"commit": "4f2a9c1b7d3e", "branch": "feature/login", "tasks": [TASK, "login/T3"],
+                       "content": "a" * 40},
+    "repo.changed": {"repo": "app", "branches": ["feature/login"], "head": "7c0e2b8a1f00", "unnamed": 2},
+    "scan.done": {"repo": "app", "covered": ["7c0e2b8a1f00" + "0" * 28, "9b1d3e7c2a11" + "1" * 28], "imported": 2},
+    "change.imported": {"commit": "7c0e2b8a1f00", "note": "2026-12-11-manual-7c0e2b8a1f00", "branch": "feature/login",
+                        "content": "b" * 40},
+    "change.linked": {"commit": "7c0e2b8a1f00", "to": "spec:login", "note": "2026-12-11-manual-7c0e2b8a1f00",
+                      "role": "main"},
+    "source.included": {"path": "build/tools"},
 }
 
 
@@ -111,6 +121,17 @@ class Schema(unittest.TestCase):
             ("verify.recorded", {**SAMPLES["verify.recorded"], "result": "ok"}),
             ("task.changed", {"task": TASK}),
             ("task.created", {**SAMPLES["task.created"], "slice": "feed-intake"}),
+            ("commit.created", {**SAMPLES["commit.created"], "tasks": ["task-3"]}),
+            ("scan.done", {**SAMPLES["scan.done"], "covered": []}),
+            ("scan.done", {**SAMPLES["scan.done"], "imported": -1}),
+            ("change.imported", {**SAMPLES["change.imported"], "note": "manual-7c0e2b8"}),
+            ("change.linked", {"to": "spec:login"}),
+            ("change.linked", {"commit": "7c0e2b8a1f00", "to": "none"}),
+            ("change.linked", {"branch": "wip/x", "to": "spec:Login"}),
+            ("change.linked", {**SAMPLES["change.linked"], "role": "side"}),
+            ("source.included", {"path": "../outside"}),
+            ("source.included", {"path": "/abs"}),
+            ("repo.changed", {**SAMPLES["repo.changed"], "branches": []}),
         ):
             with self.assertRaises(SchemaError, msg=kind):
                 built.add(kind, data)
