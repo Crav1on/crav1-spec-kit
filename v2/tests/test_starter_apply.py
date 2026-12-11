@@ -122,7 +122,7 @@ class Starter(unittest.TestCase):
         kinds = [(flag["kind"], flag["where"], flag["recommend"]) for flag in result["plan"]["flags"]]
         self.assertIn(("phone", "docs/architecture.md L4", None), kinds)
         self.assertIn(("email", "note architecture-doc passage 2", None), kinds)
-        self.assertIn("Secrets removed, never a choice: secret", text)
+        self.assertIn("Secrets removed, never a choice:\n- secret at docs/architecture.md L5\n", text)
         self.assertIn("Not legal advice.", text)
         self.assertIn("No personal-data policy in the log yet", text)
         self.assert_no_values(raw.stdout, raw.stderr)
@@ -662,6 +662,24 @@ class PeopleAnswers(SmallRepo):
         self.assertIn("100.64.0.0/10", stored)
         self.assertIn("index 1111111..2222222 100644", stored)
         self.assertIn("Marked not personal: 1", done["text"])
+
+
+class SecretPlaces(SmallRepo):
+    FILES = {"docs/ops.md": f"# Ops\n**PR token:** may the pipeline use it.\nDB_PASSWORD={SECRET}\n".encode()}
+
+    def test_the_preview_lists_each_secret_by_kind_and_line_never_the_value(self):
+        payload = {"paths": ["docs"], "date": "2026-12-11", "notes": [
+            {"slug": "ops", "title": "Ops", "kinds": ["document"], "sources": ["docs/ops.md"],
+             "passages": [{"kind": "document", "who": "ops page", "quote": "**PR token:** may the pipeline use it."}]}]}
+        raw = self.apply(payload=payload)
+        preview = body_of(raw)
+        self.assertIn("Secrets removed, never a choice:\n- secret at docs/ops.md L3\n", preview["text"])
+        self.assertEqual(preview["plan"]["secrets"], ["secret at docs/ops.md L3"])
+        done = self.apply("yes", payload=payload)
+        for text in (raw.stdout, raw.stderr, done.stdout, done.stderr):
+            self.assertNotIn(SECRET, text)
+        stored = (self.root / "sot/originals/2026-12-11-ops/ops.md").read_text(encoding="utf-8")
+        self.assertIn("**PR token:** may the pipeline use it.\nDB_PASSWORD=[redacted: secret]\n", stored)
 
 
 class AddToSotOriginals(unittest.TestCase):

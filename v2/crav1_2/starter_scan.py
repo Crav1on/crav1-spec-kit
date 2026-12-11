@@ -24,7 +24,7 @@ import subprocess
 from pathlib import Path
 
 from crav1_2.errors import EngineError
-from crav1_2.redact import secret_kinds
+from crav1_2.redact import secret_finds, secret_kinds
 
 MAX_READ = 5_000_000
 LARGE_TEXT = 1_000_000
@@ -439,6 +439,10 @@ def _one(repo: Path, path: Path, skipped: dict[str, dict], committed: set[Path])
     if text:
         body = data.decode("utf-8", errors="ignore")
         row["secrets"] = secret_kinds(body)
+        places = secret_finds(body) if row["secrets"] else []
+        row["secret_finds"] = places[:MAX_FINDS]  # kind and line, never the value (2.0.0-alpha.17)
+        if len(places) > MAX_FINDS:
+            row["secret_finds_more"] = len(places) - MAX_FINDS
         finds = people_finds(body)
         row["people"] = finds[:MAX_FINDS]
         if len(finds) > MAX_FINDS:

@@ -55,6 +55,7 @@ DOCUMENT_TEXT = ("text", "diagram", "message")
 # ID, bank, card, birth date and IP address: redact, with no keep recommendation. Email and phone follow the place.
 ALWAYS_REDACT = ("iban", "card", "id-number", "birth-date", "ip-address", "special-category")
 PERSONAL = "[redacted: personal data]"
+MAX_LISTED = 50  # lines per preview list, then "... and N more"
 NOT_LEGAL = ("Not legal advice. Removing something after a push means rewriting history, so the check runs "
              "before anything is written.")
 
@@ -119,7 +120,31 @@ def build_plan(repo: Path, payload: dict) -> dict:
         "duplicates": [(row["path"], row["duplicate_of"]) for row in found["files"] if row.get("duplicate_of")],
         "position": _first_position(repo),
         "blockers": _blockers(repo, notes),
+        "secret_places": _secret_places(rows, notes),
     }
+
+
+def _secret_places(rows: list[dict], notes: list[dict]) -> dict:
+    """Where a secret is removed, by kind and place, never the value (2.0.0-alpha.17): stored text, converted text
+    and note passages, as the yes reads them."""
+    from crav1_2.redact import secret_finds  # noqa: PLC0415
+
+    places: list[str] = []
+    more = 0
+    for row in rows:
+        if row["outcome"] == "stored":
+            label = row["source"] if row["inside"] else row["name"]
+            places += [f"{item['kind']} at {label} L{item['line']}" for item in row.get("secret_finds") or []]
+            more += row.get("secret_finds_more", 0)
+        elif row["outcome"] == "converted":
+            for name, path in zip(row["names"], row.get("texts") or []):
+                text = Path(path).read_text(encoding="utf-8")
+                places += [f"{item['kind']} at {name} L{item['line']}" for item in secret_finds(text)]
+    for note in notes:
+        for number, passage in enumerate(note["passages"], 1):
+            quote = str(passage.get("quote") or "") if isinstance(passage, dict) else ""
+            places += [f"{item['kind']} at note {note['slug']} passage {number}" for item in secret_finds(quote)]
+    return {"places": places, "more": more}
 
 
 def _blockers(repo: Path, notes: list[dict]) -> list[str]:
@@ -155,7 +180,9 @@ def _original(repo: Path, row: dict, commit: str | None, override: dict, code_fo
     name = Path(row["path"]).name
     item = {"source": row["path"], "inside": row["inside"], "sha256": row["sha256"], "kind": row["kind"],
             "name": name, "note": "", "secrets": list(row.get("secrets") or []), "people": list(row.get("people") or []),
-            "binary": not row["text"], "_abs": row["_abs"]}
+            "secret_finds": list(row.get("secret_finds") or []), "binary": not row["text"], "_abs": row["_abs"]}
+    if row.get("secret_finds_more"):
+        item["secret_finds_more"] = row["secret_finds_more"]
     rule = _rule(row, commit, override)  # checks rule on every file, not only a tracked binary
     # The folder rule (2.0.0-alpha.17): under a folder a code note owns, every text file that is not a document
     # (a .proto, .csproj, .sln, .axaml, a fixture) is source, cited in place in the folder's one row.
@@ -522,9 +549,12 @@ def preview_text(plan: dict) -> str:
     if plan["questions"]:
         lines += ["", "Questions to open:"]
         lines += [f"- {item['text']}" + (f" ({item['where']})" if item["where"] else "") for item in plan["questions"]]
-    secrets = sorted({kind for row in plan["originals"] for kind in row["secrets"]})
-    if secrets:
-        lines += ["", "Secrets removed, never a choice: " + ", ".join(secrets)]
+    places = plan["secret_places"]["places"]
+    if places:
+        lines += ["", "Secrets removed, never a choice:"] + [f"- {place}" for place in places[:MAX_LISTED]]
+        extra = len(places) - min(len(places), MAX_LISTED) + plan["secret_places"]["more"]
+        if extra:
+            lines.append(f"... and {extra} more")
     if plan["skipped"]:
         lines += ["", "Skipped:"] + [f"- {row['path']}: {row['skip']}" for row in plan["skipped"]]
     if plan["duplicates"]:
@@ -580,7 +610,8 @@ def _public(plan: dict) -> dict:
             "decisions": [{key: value for key, value in item.items() if key != "replaces_plan"}
                           for item in plan["decisions"]],
             "questions": plan["questions"], "unchanged": len(plan["unchanged"]), "gone": plan["gone"],
-            "skipped": plan["skipped"], "blockers": plan["blockers"]}
+            "skipped": plan["skipped"], "blockers": plan["blockers"],
+            "secrets": plan["secret_places"]["places"]}
 
 
 # Two-pass mode.
