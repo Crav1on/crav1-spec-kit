@@ -760,7 +760,9 @@ def _write(repo: Path, payload: dict) -> dict:
         }
         if note["code"] and plan["commit"]:
             note_payload["read_commit"] = plan["commit"]
-        result = add_to_sot(repo, list(note["kinds"]), note_payload, verified=_verified(repo, plan, note))
+        # The plan already applied the address rules to these texts; add-to-sot does not ask again.
+        result = add_to_sot(repo, list(note["kinds"]), note_payload, verified=_verified(repo, plan, note),
+                            addresses_checked=True)
         note_id = result["note_id"]
         note_ids[note["slug"]] = note_id
         passages_by_note[note["slug"]] = result["events"][0]["data"].get("passage_list") or []

@@ -13,7 +13,7 @@ from unittest import mock
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
 from crav1_2.errors import EngineError, PathGuardError
 from crav1_2.paths import PROJECT_DIR, SETTINGS, guarded_write
-from crav1_2.redact import IpLists, check_addresses, range_for, redact_addresses, verdict
+from crav1_2.redact import IpLists, check_addresses, load_ip_lists, range_for, redact_addresses, verdict
 from test_add_show import body_of, run
 
 from support import snapshot, temp_dir
@@ -297,6 +297,68 @@ class StarterAddresses(Repo):
             with self.assertRaises(EngineError):
                 apply_word(self.root, ["yes"], payload)
         self.assertFalse(self.settings.exists())
+
+
+class CrossSkill(Repo):
+    FILES = {"docs/net.md": NET}
+
+    def note(self, quote: str, *words: str, **extra):
+        payload = {"title": "Edge host", "date": "2026-12-11",
+                   "extractor": {"passages": [{"kind": "document", "who": "ops page", "quote": quote}]}, **extra}
+        return run(self.root, "add-to-sot", "document", *words, stdin=json.dumps(payload))
+
+    def starter(self, *words: str, answers: dict | None = None):
+        payload = {"paths": ["docs"], "date": "2026-12-11", "notes": [
+            {"slug": "network", "title": "Network", "kinds": ["document"], "sources": ["docs/net.md"],
+             "passages": [{"kind": "document", "who": "network page", "quote": "The edge host is 8.8.4.4 today."}]}]}
+        if answers:
+            payload["answers"] = answers
+        return body_of(run(self.root, "starter", "apply", *words, stdin=json.dumps(payload)))
+
+    def test_add_to_sot_offers_the_four_answers_and_writes_nothing_before_an_answer(self):
+        before = snapshot(self.root)
+        card = body_of(self.note("The edge host is 8.8.4.4; docs use 203.0.113.7."))
+        self.assertIs(card["wrote"], False)
+        self.assertIn("A1. 8.8.4.4 at passage 1: keep once, allow address, allow range 8.8.4.0/24, redact",
+                      card["card_text"])
+        self.assertNotIn("203.0.113.7", card["card_text"])
+        self.assertEqual(snapshot(self.root), before)
+
+    def test_an_address_allowed_through_add_to_sot_is_not_shown_by_the_next_starter_run(self):
+        done = body_of(self.note("The edge host is 8.8.4.4.", ip_answers={"A1": "allow address"}))
+        self.assertIs(done["wrote"], True)
+        self.assertIn("Added to the allow list: 8.8.4.4", done["ending"])
+        self.assertEqual(self.lists()["ip_allow"], ["8.8.4.4"])
+        self.assertEqual(self.starter()["plan"]["addresses"], [])
+
+    def test_an_address_redacted_through_the_starter_is_redacted_by_add_to_sot(self):
+        self.starter("yes", answers={"A1": "redact"})
+        self.assertEqual(self.lists()["ip_redact"], ["8.8.4.4"])
+        done = body_of(self.note("The edge host is 8.8.4.4/32 and the LAN 192.168.39.135.", "verbose"))
+        self.assertIs(done["wrote"], True)
+        quote = done["events"][0]["data"]["passage_list"][0]["quote"]
+        self.assertEqual(quote, f"The edge host is {PERSONAL} and the LAN 192.168.39.135.")
+        self.assertIn("Addresses redacted: 1.", done["ending"])
+
+    def test_a_headless_add_to_sot_run_keeps_the_address_and_says_so(self):
+        done = body_of(self.note("The edge host is 8.8.4.4.", "headless", "verbose"))
+        self.assertIs(done["wrote"], True)
+        self.assertEqual(done["events"][0]["data"]["passage_list"][0]["quote"], "The edge host is 8.8.4.4.")
+        self.assertIn("Kept with no answer (headless run): 8.8.4.4.", done["ending"])
+        self.assertFalse(self.settings.exists())
+
+    def test_an_add_answer_writes_the_settings_only_when_the_note_is_written(self):
+        dry = body_of(self.note("The edge host is 8.8.4.4.", "dry-run", ip_answers={"A1": "allow address"}))
+        self.assertIs(dry["wrote"], False)
+        self.assertFalse(self.settings.exists())
+        unknown = self.note("The edge host is 8.8.4.4.", ip_answers={"A2": "keep once"})
+        self.assertEqual(unknown.returncode, 2)
+        self.assertIn("Refused: ip_answers has no address item A2.", unknown.stderr)
+        self.assertFalse(self.settings.exists())
+
+    def test_load_ip_lists_reads_the_same_file_both_skills_use(self):
+        self.ok("add", "allow", "range", "8.8.4.4")
+        self.assertEqual([str(net) for net in load_ip_lists(self.root).allow], ["8.8.4.0/24"])
 
 
 if __name__ == "__main__":

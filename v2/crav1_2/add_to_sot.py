@@ -47,7 +47,8 @@ from crav1_2.schema import (
 from crav1_2.sessions import write_session
 from crav1_2.ulid import ulid
 
-_WORDS = "Words: mail, chat, meeting, session, document, fact, from-sources, this-session, dry-run, verbose."
+_WORDS = ("Words: mail, chat, meeting, session, document, fact, from-sources, this-session, dry-run, verbose, "
+          "headless.")
 _SOURCE = {"mail", "chat", "meeting", "session", "document", "fact", "from-sources", "this-session"}
 _CARD = {"keep-all", "pick-some", "stop"}
 _PAYLOAD_KEYS = {
@@ -58,6 +59,8 @@ _PAYLOAD_KEYS = {
     "design",
     # The commit code was read at; passages may then cite a path and lines (2.0.0-alpha.14).
     "read_commit",
+    # Answers to the address check, by item: {"A1": "allow address"} (2.0.0-alpha.17).
+    "ip_answers",
 }
 _FROM = re.compile(r"^docs/sources/([A-Za-z0-9][A-Za-z0-9._-]*)/?$")
 
@@ -69,6 +72,8 @@ class Invocation:
     this_session: bool = False
     dry_run: bool = False
     verbose: bool = False
+    # Nobody can answer in this run: public addresses are kept and the ending says so (2.0.0-alpha.17).
+    headless: bool = False
     card: str | None = None
     picks: list[int] = field(default_factory=list)
     run_pick: str | None = None
@@ -97,6 +102,9 @@ def parse_invocation(words: list[str]) -> Invocation:
             continue
         if word == "verbose":
             inv.verbose = True
+            continue
+        if word == "headless":
+            inv.headless = True
             continue
         if word in _CARD:
             if inv.card and inv.card != word:
@@ -128,10 +136,14 @@ def parse_invocation(words: list[str]) -> Invocation:
     return inv
 
 
-def add_to_sot(repo: Path, words: list[str], payload: dict | None, *, verified: list[int] | None = None) -> dict:
+def add_to_sot(repo: Path, words: list[str], payload: dict | None, *, verified: list[int] | None = None,
+               addresses_checked: bool = False) -> dict:
     """``verified``: indexes of extractor passages the caller has checked word for word against their source
     (the starter, 2.0.0-alpha.17). Not a payload field: only an engine caller that ran the check can pass it.
-    Each verified passage gets one ``fact.cited``, as a this-session passage does."""
+    Each verified passage gets one ``fact.cited``, as a this-session passage does.
+
+    ``addresses_checked``: the caller (the starter) already applied the address rule and its answers, so the
+    address check is not run again. Not a payload field."""
     inv = parse_invocation(words)
     payload = _payload(payload)
     _apply_payload_card(inv, payload)
@@ -145,6 +157,10 @@ def add_to_sot(repo: Path, words: list[str], payload: dict | None, *, verified: 
             return _show_parked(parked)
         raise EngineError("Refused: this-session needs the extractor JSON.")
     prepared = _prepare(repo, inv, payload, verified)
+    if not prepared.get("empty") and not addresses_checked:
+        waiting = _address_check(repo, inv, payload, prepared)
+        if waiting is not None and not inv.dry_run:
+            return waiting
     if inv.dry_run:
         return _preview(repo, prepared, inv)
     if not (repo / ".crav1-2" / "engine.json").is_file():
@@ -174,6 +190,10 @@ def _payload(payload: dict | None) -> dict:
         picks = payload["picks"]
         if not isinstance(picks, list) or any(type(item) is not int or item < 1 for item in picks):
             raise EngineError("Refused: picks must be a list of line numbers.")
+    answers = payload.get("ip_answers")
+    if answers is not None and (not isinstance(answers, dict)
+                                or any(not isinstance(value, str) for value in answers.values())):
+        raise EngineError('Refused: ip_answers maps an address item to its answer, for example {"A1": "keep once"}.')
     return payload
 
 
@@ -349,6 +369,78 @@ def _prepare(repo: Path, inv: Invocation, payload: dict, verified: list[int] | N
         "mail": mail,
         "mail_text": mail_report_text(mail),
     }
+
+
+def _address_check(repo: Path, inv: Invocation, payload: dict, prepared: dict) -> dict | None:
+    """The address step (2.0.0-alpha.17), with the starter's shared rule (``redact``, ``ip_list``).
+
+    Redact-list addresses are replaced whole in what is written; allow-listed, private and never-flagged ones
+    stay. A public address on neither list is an item (A1 upward). With no answer for it, nothing is written
+    and the card lists the items, unless the run is ``headless``: then the addresses are kept and the ending
+    says so. Answers come in ``ip_answers``; the lists change only when the note is written.
+    """
+    from crav1_2.ip_list import address_changes, address_items, item_lines  # noqa: PLC0415
+    from crav1_2.redact import load_ip_lists, redact_addresses  # noqa: PLC0415
+
+    lists = load_ip_lists(repo)
+    texts = [("title", prepared["title"], False)]
+    texts += [(f"passage {number}", "\n".join(str(passage.get(key) or "") for key in ("quote", "answers")), False)
+              for number, passage in enumerate(prepared["passages"], 1)]
+    texts += [(f"know {number}", f"{block['heading']}\n{block['body']}", False)
+              for number, block in enumerate(prepared["know"], 1)]
+    for name, data in prepared.get("_originals") or []:
+        texts.append((name, data.decode("utf-8"), True))
+    answers = payload.get("ip_answers") or {}
+    items, _listed = address_items(texts, lists, answers)
+    unknown = sorted(set(map(str, answers)) - {item["id"] for item in items})
+    if unknown:
+        raise EngineError(f"Refused: ip_answers has no address item {unknown[0]}.")
+    waiting = [item for item in items if not item["answer"]]
+    also = frozenset(item["address"] for item in items if item["answer"] == "redact")
+    count = 0
+
+    def clean(text: str) -> str:
+        nonlocal count
+        text, found = redact_addresses(text, lists, also)
+        count += found
+        return text
+
+    passages = []
+    for passage in prepared["passages"]:
+        passage = dict(passage)
+        for key in ("quote", "answers"):
+            if isinstance(passage.get(key), str):
+                passage[key] = clean(passage[key])
+        passages.append(passage)
+    if count and inv.from_sources:
+        raise EngineError("Refused: an address to redact is in the source quote. from-sources does not copy or "
+                          "edit docs/sources; quote around it.")
+    prepared["passages"] = passages
+    if count and inv.this_session:  # the card shows the lines as they will be written
+        prepared["preamble"] = _preamble(passages, payload.get("compacted") is True)
+        prepared["why"] = _why(prepared["fact_ids"], [passages[index].get("quote")
+                                                      for index in prepared["verified_indexes"]])
+    prepared["title"] = clean(prepared["title"])
+    prepared["know"] = [{**block, "heading": clean(block["heading"]), "body": clean(block["body"])}
+                        for block in prepared["know"]]
+    prepared["_originals"] = [(name, clean(data.decode("utf-8")).encode("utf-8"))
+                              for name, data in prepared.get("_originals") or []]
+    prepared["ip_changes"] = [list(change) for change in address_changes(items)]
+    lines = []
+    if count:
+        lines.append(f"Addresses redacted: {count}.")
+    if waiting and inv.headless:
+        lines.append("Kept with no answer (headless run): " + ", ".join(item["address"] for item in waiting) + ".")
+    prepared["ip_lines"] = lines
+    if not waiting or inv.headless:
+        return None
+    text = "\n".join(["Check these addresses (kept unless you answer):", *item_lines(waiting),
+                      'Answer each in "ip_answers", for example {"A1": "keep once"}, and run again. '
+                      "Nothing was written."]) + "\n"
+    prepared["ip_card"] = text
+    return {"wrote": False, "dry_run": False, "note_id": prepared["note_id"], "note_markdown": "", "events": [],
+            "ending": None, "card": None, "card_text": text, "proposal": "", "parked": None,
+            "addresses": [{key: item[key] for key in ("id", "address", "places", "range")} for item in waiting]}
 
 
 def _extractor(raw: object, inv: Invocation, verified: list[int] | None = None) -> tuple[list[dict], list[dict]]:
@@ -816,9 +908,10 @@ def _preview(repo: Path, prepared: dict, inv: Invocation) -> dict:
         "note_id": prepared["note_id"],
         "note_markdown": markdown,
         "events": events,
-        "ending": render_ending(specs, None, _follow(repo, prepared, selected)),
+        "ending": _with_address_lines(render_ending(specs, None, _follow(repo, prepared, selected)),
+                                      prepared.get("ip_lines")),
         "card": prepared.get("card"),
-        "card_text": _card_text(prepared),
+        "card_text": _card_text(prepared) + (prepared.get("ip_card") or ""),
         "proposal": prepared.get("preamble") or "",
         "parked": None,
         "todo_candidates": _todo_candidates(selected, specs),
@@ -906,6 +999,11 @@ def _write(repo: Path, prepared: dict, inv: Invocation) -> dict:
     after = lint_events(existing + events, repo)
     if len(after) > len(before):
         raise EngineError("Refused: " + after[0]["message"])
+    changes = [tuple(change) for change in prepared.get("ip_changes") or []]
+    if changes:
+        from crav1_2.redact import read_settings  # noqa: PLC0415
+
+        read_settings(repo)  # a settings file the engine cannot read stops the run before the note is written
     append_events(repo, events)
     written = []
     for name, data in prepared.get("_originals") or []:
@@ -918,15 +1016,25 @@ def _write(repo: Path, prepared: dict, inv: Invocation) -> dict:
     rebuild_views(repo)
     if inv.this_session and not prepared.get("_run"):
         write_session(repo, run, "ended", step="done", at=prepared["at"])
+    lines = list(prepared.get("ip_lines") or [])
+    if changes:
+        # The project's lists change only once the note is written (2.0.0-alpha.17).
+        from crav1_2.ip_list import added_lines, apply_changes  # noqa: PLC0415
+        from crav1_2.paths import SETTINGS  # noqa: PLC0415
+
+        added = apply_changes(repo, changes)
+        lines = added_lines(added) + lines
+        if added:
+            written.append(SETTINGS)
     return {
         "wrote": True,
         "dry_run": False,
         "note_id": prepared["note_id"],
         "note_markdown": markdown,
         "events": events,
-        "ending": render_ending(
+        "ending": _with_address_lines(render_ending(
             specs, prepared["note_id"], _follow(repo, prepared, selected), note_title=prepared.get("title")
-        ),
+        ), lines),
         "card": prepared.get("card"),
         "card_text": "",
         "proposal": "",
@@ -1126,6 +1234,14 @@ def _folder(value: str | None) -> str | None:
     if not value:
         return None
     return value if str(value).endswith("/") else str(value) + "/"
+
+
+def _with_address_lines(ending: str, lines: list[str] | None) -> str:
+    """The ending with the address lines under it: what went to which list, how many were redacted, and the
+    one line a headless run gives for the addresses it kept (2.0.0-alpha.17)."""
+    if not lines:
+        return ending
+    return ending.rstrip("\n") + "\n\n" + "\n".join(lines) + "\n"
 
 
 def _card_text(prepared: dict) -> str:

@@ -313,7 +313,8 @@ def _write(repo: Path, plan: dict) -> dict:
     keys = ss.patch_ids(repo, [change["full"] for change in plan["changes"]])
     notes, events = {}, []
     for change in plan["changes"]:
-        result = add_to_sot(repo, ["fact"], _note_payload(change))
+        # headless: nobody answers an address card here; a public address is kept (2.0.0-alpha.17).
+        result = add_to_sot(repo, ["fact", "headless"], _note_payload(change))
         note = result["note_id"]
         notes[change["commit"]] = note
         data = {"commit": change["commit"], "note": note, "branch": change["branch"]}
