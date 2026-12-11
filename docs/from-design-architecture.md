@@ -36,7 +36,7 @@ Since 1.230.0 the skill opens only the reference for the word you typed: none fo
 
 Each decision shows two or three real options, the recommended one first with its reason. Each option says what changes, how environments differ, cost, risks, how it fits the drivers, and what it would reverse. Reply with one word:
 
-- `choose-a`, `choose-b`, `choose-c`, or `choose-mine` settles the decision and writes a draft ADR in the design folder. `settle-preview` lists what is still open and recommends one by one; a yes there settles nothing, and there is no settle batch (1.200.0).
+- `choose-a`, `choose-b`, `choose-c`, or `choose-mine` settles the decision and writes a draft ADR in the design folder. A bare letter picks the option with that exact label, even when a variant such as `A with overwrite` also starts with A; when two options still fit, the refusal lists their full labels (1.230.0). `settle-preview` lists what is still open and recommends one by one; a yes there settles nothing, and there is no settle batch (1.200.0).
 - `discuss` keeps talking; with no text it asks what you want to talk through (1.228.0). `ask-me` asks up to three short questions first; `add-my-idea` adds your own option, scored the same way.
 - `to-question` or `to-research` writes an open question in the design folder, naming who has the fact or who decides.
 - `skip-for-now` moves on.

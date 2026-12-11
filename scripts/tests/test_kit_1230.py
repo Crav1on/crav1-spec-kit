@@ -173,5 +173,60 @@ class LoadPath(unittest.TestCase):
         self.assertLess(len(self.skill.split()), 1950)
 
 
+# ---------- 3. settle takes a bare letter ----------
+
+VARIANTS = [{"name": "A: Inline retry"}, {"name": "A with overwrite: Inline retry, last write wins"},
+            {"name": "B: Retry queue"}]
+
+
+class BareLetter(unittest.TestCase):
+    def test_exact_label_wins_over_a_longer_variant(self):
+        self.assertEqual(dr.match_option("A", VARIANTS), "A: Inline retry")
+        self.assertEqual(dr.match_option("a", VARIANTS), "A: Inline retry")
+        self.assertEqual(dr.match_option("A with overwrite", VARIANTS), VARIANTS[1]["name"])
+        self.assertEqual(dr.match_option("B", VARIANTS), "B: Retry queue")
+        # Plain names work the same way: an exact name beats a prefix.
+        self.assertEqual(dr.match_option("A", [{"name": "A"}, {"name": "A with overwrite"}]), "A")
+        self.assertEqual(dr.option_label("Option B (Recommended)"), "Option B")
+        self.assertEqual(dr.option_label("C — Event bus"), "C")
+
+    def test_prefix_still_works_when_nothing_matches_exactly(self):
+        self.assertEqual(dr.match_option("Your idea", [{"name": "One store"}, {"name": "Your idea keeps the queue"}]),
+                         "Your idea keeps the queue")
+        self.assertEqual(dr.match_option("B: Retry", VARIANTS), "B: Retry queue")
+
+    def test_true_ambiguity_lists_the_full_labels(self):
+        with self.assertRaises(dr.Refused) as caught:
+            dr.match_option("A w", [{"name": "A with overwrite"}, {"name": "A with merge"}])
+        text = str(caught.exception)
+        self.assertIn('chosen option "A w" matches more than one option. Use one full label:', text)
+        self.assertIn('"A with overwrite"; "A with merge"', text)
+        with self.assertRaises(dr.Refused) as caught:
+            dr.match_option("A", [{"name": "A: Inline retry"}, {"name": "A: Inline retry, logged"}])
+        self.assertIn('"A: Inline retry"; "A: Inline retry, logged"', str(caught.exception))
+
+    def test_a_miss_still_lists_the_accepted_names(self):
+        with self.assertRaises(dr.Refused) as caught:
+            dr.match_option("C", VARIANTS)
+        self.assertIn("does not match one option. Accepted: A: Inline retry, A with overwrite", str(caught.exception))
+
+
+class BareLetterSettle(DesignCase):
+    def test_settle_with_a_bare_letter_writes_the_full_option(self):
+        data = {"chosen": "A", "options": VARIANTS, "why": "it is simplest", "deciders": "person A",
+                "end_state": "Retries stay inline."}
+        out = self.ok("settle", "--topic", TOPIC, "--decision", FIRST, inp=data)
+        adr = (self.root / out["adr"]).read_text(encoding="utf-8")
+        self.assertIn('Chosen option: "A: Inline retry"', adr)
+
+    def test_ambiguous_settle_writes_nothing(self):
+        before = sorted(p.relative_to(self.root).as_posix() for p in self.root.rglob("*") if p.is_file())
+        data = {"chosen": "A w", "options": [{"name": "A with overwrite"}, {"name": "A with merge"}], "why": "x"}
+        code, _out = run(self.root, "settle", "--topic", TOPIC, "--decision", FIRST, inp=data)
+        self.assertEqual(code, 2)
+        after = sorted(p.relative_to(self.root).as_posix() for p in self.root.rglob("*") if p.is_file())
+        self.assertEqual(before, after)
+
+
 if __name__ == "__main__":
     unittest.main()

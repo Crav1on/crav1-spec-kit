@@ -75,7 +75,7 @@ Usage, from the repo root (`<py>` is `py -3` on Windows, else `python3`):
 <py> scripts/design_run.py settle --topic <topic> --decision "<words of the title>" --input <temp>/settle.json [--revisit-yes] --vendor copilot
 ```
 
-`settle.json`: `chosen` (the option, or a unique start such as `A`), `options` (each `name`, `good`, `bad`, `not_chosen`, `yours`), `why`, `end_state`, optional `adr_title`, `diagram`, `sources`, `reverses`. `note` takes `--input` with `text` or `items` instead of `--text`. A refusal exits 2, names what to fix and writes nothing.
+`settle.json`: `chosen` (the full name, or its label: `A` picks `A: Inline retry`), `options` (each `name`, `good`, `bad`, `not_chosen`, `yours`), `why`, `end_state`, optional `adr_title`, `diagram`, `sources`, `reverses`. `note` takes `--input` with `text` or `items` instead of `--text`. A refusal exits 2, names what to fix and writes nothing.
 
 ## The script owns the sandbox
 

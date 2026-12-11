@@ -1921,15 +1921,39 @@ def match_driver(name: str, drivers: list[str]) -> str | None:
     return None
 
 
+_LABEL_END = re.compile(r"\s*[:—–]\s|\.\s|\s+-\s|\s+\(")
+
+
+def option_label(name: str) -> str:
+    """The option's label: its name up to the first `: `, ` — `, ` - `, `. ` or ` (` (1.230.0).
+    `A: Inline retry` has the label `A`; `A with overwrite: ...` has `A with overwrite`."""
+    found = _LABEL_END.search(name)
+    return (name[:found.start()] if found else name).strip()
+
+
 def match_option(chosen: str, options: list) -> str:
-    """A unique short prefix ('Your idea', 'A') selects the option. Exit 2 lists the names (1.200.0)."""
+    """Pick the option the user chose. Exit 2 lists the names (1.200.0).
+
+    1.230.0: an exact name or an exact label wins first (any case), so a bare
+    `A` picks `A: Inline retry` even when `A with overwrite` also starts with A.
+    Only with no exact match does a unique start ('Your idea') select it."""
     names = [str(o.get("name") if isinstance(o, dict) else o) for o in options]
     text = chosen.strip()
     if text in names:
         return text
-    hits = [name for name in names if name.casefold().startswith(text.casefold())] if text else []
+    fold = text.casefold()
+    for same in ([n for n in names if n.casefold() == fold], [n for n in names if option_label(n).casefold() == fold]):
+        if len(same) == 1:
+            return same[0]
+        if len(same) > 1:
+            raise Refused(f'chosen option "{text}" matches more than one option. Use one full label: '
+                          + "; ".join(f'"{n}"' for n in same))
+    hits = [name for name in names if name.casefold().startswith(fold)] if text else []
     if len(hits) == 1:
         return hits[0]
+    if len(hits) > 1:
+        raise Refused(f'chosen option "{text}" matches more than one option. Use one full label: '
+                      + "; ".join(f'"{n}"' for n in hits))
     raise Refused("chosen option does not match one option. Accepted: " + ", ".join(names))
 
 
