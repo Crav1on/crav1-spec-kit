@@ -8,7 +8,9 @@ The engine finds what has a shape (email, phone, IBAN, card, IP address, ID-numb
 
 **Names** stay as written. A name next to a special-category fact is one item.
 
-**Answers.** Each item is answered by number: `keep`, `redact`, or `leave-out` (the whole file). Put them in `answers`.
+**Not flagged.** Addresses that point at no one (loopback, link-local, documentation and shared ranges, unique-local IPv6, a range's network base), example addresses (`example.com`, `.example`, `.test`, `.invalid`, `.localhost`) and git `index` lines. Private ranges stay flagged.
+
+**Answers.** Each item is answered by number: `keep`, `redact`, `leave-out` (the whole file), or `not-personal` (a false find: kept as written, no place needed, counted apart). Put them in `answers`. A redacted address takes its `/24` with it.
 
 **The policy, once per repo.** When the preview says there is no policy in the log, ask three questions in the same card as the yes: which types to check, auto-accept or review, and where the repo is hosted (the user's words). Give them as `policy`: `{"types": "personal data", "mode": "review", "hosted": "..."}`. The engine writes one `policy.set` event; the latest wins. With `auto-accept`, items with a recommendation are answered by it; the rest are still asked. A 1.x policy file (`.cursor/rules/crav1-transfer-data-policy.mdc` or `.claude/rules/crav1-transfer-data-policy.md`) is read where it is as the starting answer. Never write it.
 

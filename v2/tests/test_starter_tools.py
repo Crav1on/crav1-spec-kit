@@ -14,7 +14,7 @@ import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
 import starter_fixtures as fx
 from crav1_2 import starter_convert
 from crav1_2.starter_check import check
-from crav1_2.starter_scan import people_finds, scan
+from crav1_2.starter_scan import people_finds, people_spans, scan
 from test_add_show import body_of, run
 
 from support import temp_dir
@@ -23,13 +23,13 @@ SECRET = "Ab3Xy9Qz" * 5
 ARCHITECTURE = (
     "# Architecture\n"
     "Session state lives in a shared cache.\n"
-    "Contact: owner@example.test or +46 70 123 45 67.\n"
+    "Contact: owner@sample-company.org or +46 70 123 45 67.\n"
     "Refunds go to GB82 WEST 1234 5698 7654 32.\n"
     "Test card 4111 1111 1111 1111 only.\n"
-    "The gateway is at 203.0.113.7, release 1.2.3, on 2026-12-11.\n"
+    "The gateway is at 203.5.6.7, release 1.2.3, on 2026-12-11.\n"
     "Person B was born 1990-04-12. Their number is 123-45-6789.\n"
 )
-VALUES = ("owner@example.test", "+46 70 123 45 67", "GB82 WEST", "4111 1111", "203.0.113.7", "1990-04-12",
+VALUES = ("owner@sample-company.org", "+46 70 123 45 67", "GB82 WEST", "4111 1111", "203.5.6.7", "1990-04-12",
           "123-45-6789", SECRET)
 
 
@@ -55,7 +55,7 @@ class Fixture(unittest.TestCase):
             "package-lock.json": b"{}\n",
             "dist/bundle.js": b"var a=1;\n",
             "static/app.min.js": b"var a=1;\n",
-            "tests/fixtures/sample.json": b'{"mail": "fixture@example.test"}\n',
+            "tests/fixtures/sample.json": b'{"mail": "fixture@sample-company.org"}\n',
             "private/notes.md": b"ignored\n",
             ".gitignore": b"private/\n",
         }
@@ -115,6 +115,22 @@ class Scan(Fixture):
         self.assertEqual(people_finds(prose), [])
         self.assertEqual(people_finds("IBAN GB00 WEST 1234 5698 7654 32 is wrong.\n"), [])
         self.assertEqual(people_finds("Card 4111 1111 1111 1112 fails Luhn.\n"), [])
+
+    def test_addresses_that_point_at_no_one_are_not_flagged(self):
+        for text in ("100.64.0.0/10", "fd7a:115c:a1e0::/48", "fd7a:115c:a1e0::1", "127.0.0.1", "169.254.1.1",
+                     "198.51.100.7", "2001:db8::1", "10.20.0.0/16", "netmask 255.255.255.0", "person@example.com",
+                     "host@build.example", "a@x.test", "ops@mail.example.org", "index 1111111..2222222 100644",
+                     "Use Foo::Bar and A::B here.", "fe80::1"):
+            self.assertEqual(people_finds(text + "\n"), [], text)
+
+    def test_what_can_point_at_someone_is_still_flagged(self):
+        kinds = {item["kind"] for item in people_finds(
+            "Host 203.5.6.7 and 192.168.1.5 and 2a01:4f8:c0c:1::1 and 10.20.0.5/16.\n"
+            "Mail person@sample-company.org. Card 4111 1111 1111 1111. IBAN GB82 WEST 1234 5698 7654 32.\n")}
+        self.assertEqual(kinds, {"ip-address", "email", "card", "iban"})
+        spans = people_spans("Range 203.5.6.7/24 here.")
+        self.assertEqual([("ip-address", "203.5.6.7/24")], [(kind, "Range 203.5.6.7/24 here."[a:b])
+                                                             for kind, a, b in spans])
 
     def test_a_manifest_marks_new_changed_unchanged_and_gone(self):
         folder = self.root / "sot" / "originals" / "2026-12-11-architecture-doc"

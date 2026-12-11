@@ -17,6 +17,7 @@ Any other binary is a document binary. Standard library only.
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import os
 import re
 import subprocess
@@ -72,8 +73,19 @@ _PHONE = re.compile(r"(?<![\w+])(?:\+\d{1,3}[ .-]?\(?\d{1,4}\)?(?:[ .-]?\d{2,4})
                     r"|\(?0\d{1,4}\)?[ -]\d{2,4}(?:[ -]\d{2,4}){1,3})(?![\w-])")
 _IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,4})?\b")
 _CARD = re.compile(r"(?<![\d-])(?:\d[ -]?){12,18}\d(?![\d-])")
-_IPV4 = re.compile(r"(?<![\d.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?![\d.])")
-_IPV6 = re.compile(r"(?<![\w:])(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}(?![\w:])")
+# An address with its prefix length, if any, is one token: a redaction never leaves "/24" behind (2.0.0-alpha.17).
+_IPV4 = re.compile(r"(?<![\d.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:/\d{1,2})?(?![\d.])")
+_HEX = r"[0-9a-fA-F]{1,4}"
+_IPV6 = re.compile(rf"(?<![\w:.])(?:{_HEX}(?::{_HEX}){{7}}|(?:{_HEX}(?::{_HEX}){{0,6}})?::(?:{_HEX}(?::{_HEX}){{0,6}})?)"
+                   r"(?:/\d{1,3})?(?![\w:.])")
+# Not personal data (2.0.0-alpha.17): documentation blocks (RFC 5737, RFC 3849), shared address space (RFC 6598)
+# and unique-local IPv6. Private ranges (RFC 1918) stay flagged.
+_NOT_PERSONAL_NETS = tuple(ipaddress.ip_network(net) for net in (
+    "192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24", "100.64.0.0/10", "2001:db8::/32", "fc00::/7"))
+_EXAMPLE_DOMAINS = ("example.com", "example.org", "example.net")
+_RESERVED_TLDS = ("example", "test", "invalid", "localhost")
+# A git diff header line: hashes, not a card or a number.
+_GIT_INDEX = re.compile(r"(?m)^index [0-9a-f]{7,40}\.\.[0-9a-f]{7,40}(?: \d{6})?$")
 _ID_NUMBER = re.compile(r"(?<![\w-])(?:(?:19|20)?\d{6}[-+]\d{4}|\d{3}-\d{2}-\d{4}|[A-CEGHJ-PR-TW-Z]{2}\d{6}[A-D])(?![\w-])")
 _BIRTH = re.compile(r"(?i)\b(?:born|birth\s?date|date of birth|dob|birthday)\b[^\n]{0,20}?"
                     r"(?:\d{4}-\d{2}-\d{2}|\d{1,2}[./-]\d{1,2}[./-]\d{2,4})")
@@ -99,10 +111,45 @@ def _iban_ok(text: str) -> bool:
     return int(number) % 97 == 1
 
 
+def _example_email(value: str) -> bool:
+    """An address on a reserved example domain or top-level name: a placeholder, not a person."""
+    domain = value.rsplit("@", 1)[-1].lower()
+    return (domain.rsplit(".", 1)[-1] in _RESERVED_TLDS
+            or any(domain == base or domain.endswith("." + base) for base in _EXAMPLE_DOMAINS))
+
+
+def _plain_address(value: str) -> bool:
+    """An address or range that points at no one: loopback, link-local, unspecified, multicast, reserved, a
+    documentation block, shared address space, unique-local IPv6, or a network base (no host bits set)."""
+    address, _slash, prefix = value.partition("/")
+    try:
+        ip = ipaddress.ip_address(address)
+    except ValueError:
+        return True  # not an address after all
+    if (ip.is_loopback or ip.is_link_local or ip.is_unspecified or ip.is_multicast or ip.is_reserved
+            or any(ip.version == net.version and ip in net for net in _NOT_PERSONAL_NETS)):
+        return True
+    if prefix:
+        try:
+            network = ipaddress.ip_network(value, strict=True)
+        except ValueError:
+            return False
+        return network.prefixlen < ip.max_prefixlen  # a range's base, not one host
+    return False
+
+
+def _ipv6_shaped(value: str) -> bool:
+    """Two groups or more and four hex digits or more: `fd7a:115c:a1e0::1` is an address, `A::B` is code."""
+    groups = [part for part in value.partition("/")[0].split(":") if part]
+    return len(groups) >= 2 and sum(len(part) for part in groups) >= 4
+
+
 def people_spans(text: str) -> list[tuple[str, int, int]]:
     """Personal-data candidates as (kind, start, end). For the redaction a yes asked for; never printed."""
     spans: list[tuple[str, int, int]] = []
     for match in _EMAIL.finditer(text):
+        if _example_email(match.group(0)):
+            continue
         spans.append(("email", match.start(), match.end()))
     for match in _IBAN.finditer(text):
         if _iban_ok(match.group(0)):
@@ -120,12 +167,18 @@ def people_spans(text: str) -> list[tuple[str, int, int]]:
             spans.append(("phone", match.start(), match.end()))
     for pattern in (_IPV4, _IPV6):
         for match in pattern.finditer(text):
-            if not match.group(0).startswith(("127.", "0.0.0.0", "255.")):
+            value = match.group(0)
+            if pattern is _IPV6 and not _ipv6_shaped(value):
+                continue
+            if not _plain_address(value):
                 spans.append(("ip-address", match.start(), match.end()))
     for match in _BIRTH.finditer(text):
         # The date only, not the words before it.
         date = re.search(r"(\d{4}-\d{2}-\d{2}|\d{1,2}[./-]\d{1,2}[./-]\d{2,4})$", match.group(0))
         spans.append(("birth-date", match.start() + date.start(), match.end()))
+    quiet = [(match.start(), match.end()) for match in _GIT_INDEX.finditer(text)]
+    if quiet:
+        spans = [span for span in spans if not any(start <= span[1] and span[2] <= end for start, end in quiet)]
     return spans
 
 

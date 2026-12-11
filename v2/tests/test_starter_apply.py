@@ -23,7 +23,7 @@ from support import snapshot, temp_dir
 
 SECRET = "Ab3Xy9Qz" * 5
 PHONE = "+46 70 123 45 67"
-EMAIL = "owner@example.test"
+EMAIL = "owner@sample-company.org"  # not a reserved example domain, so it is flagged
 CHOICE = "Session state lives in a shared cache because several instances must see the same session."
 ARCHITECTURE = (
     "# Architecture\n"
@@ -629,6 +629,39 @@ class PreviewChecks(SmallRepo):
         self.assertNotIn("Before the yes:", clean["text"])
         self.assertEqual(clean["plan"]["blockers"], [])
         self.assertTrue(body_of(self.apply("yes", payload=self.payload(), env=env))["wrote"])
+
+
+class PeopleAnswers(SmallRepo):
+    FILES = {"docs/net.md": b"# Network\nThe edge range is 203.5.6.7/24 today.\nAsk person@sample-company.org.\n"
+                            b"The pool is 100.64.0.0/10, see person@example.com.\nindex 1111111..2222222 100644\n"}
+
+    def payload(self, **over) -> dict:
+        data = {"paths": ["docs"], "date": "2026-12-11", "notes": [
+            {"slug": "network", "title": "Network", "kinds": ["document"], "sources": ["docs/net.md"],
+             "passages": [{"kind": "document", "who": "network page", "quote": "The pool is 100.64.0.0/10, see "
+                                                                                "person@example.com."}]}]}
+        data.update(over)
+        return data
+
+    def test_a_range_is_redacted_whole_and_not_personal_keeps_the_text(self):
+        preview = body_of(self.apply(payload=self.payload()))
+        flags = {flag["kind"]: flag for flag in preview["plan"]["flags"]}
+        self.assertEqual(sorted(flags), ["email", "ip-address"])
+        self.assertEqual(flags["ip-address"]["where"], "docs/net.md L2")
+        self.assertIn("answer each by number: keep, redact, leave-out or not-personal", preview["text"])
+        answers = {flags["ip-address"]["id"]: "redact", flags["email"]["id"]: "not-personal"}
+        bad = self.apply("yes", payload=self.payload(answers={**answers, flags["email"]["id"]: "maybe"}))
+        self.assertEqual(bad.returncode, 2)
+        self.assertIn(f"Refused: answer {flags['email']['id']} is keep, redact, leave-out or not-personal.",
+                      bad.stderr)
+        done = body_of(self.apply("yes", payload=self.payload(answers=answers)))
+        stored = (self.root / "sot/originals/2026-12-11-network/net.md").read_text(encoding="utf-8")
+        self.assertIn("The edge range is [redacted: personal data] today.", stored)
+        self.assertNotIn("/24", stored)
+        self.assertIn("Ask person@sample-company.org.", stored)
+        self.assertIn("100.64.0.0/10", stored)
+        self.assertIn("index 1111111..2222222 100644", stored)
+        self.assertIn("Marked not personal: 1", done["text"])
 
 
 class AddToSotOriginals(unittest.TestCase):

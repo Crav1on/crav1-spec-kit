@@ -47,7 +47,9 @@ from crav1_2.starter_scan import LARGE_TEXT, OUTSIDE, people_finds, scan
 
 KEYS = ("paths", "date", "notes", "outcomes", "decisions", "place", "flags", "answers", "questions", "policy")
 OUTCOMES = ("stored", "cited", "converted", "left-out")
-ANSWERS = ("keep", "redact", "leave-out")
+# not-personal (2.0.0-alpha.17): the find is not personal data; kept as written, needs no place, counted apart.
+ANSWERS = ("keep", "redact", "leave-out", "not-personal")
+ANSWER_WORDS = "keep, redact, leave-out or not-personal"
 # Text kinds that stay documents under a code folder (2.0.0-alpha.17); Office and PDF files are binaries.
 DOCUMENT_TEXT = ("text", "diagram", "message")
 # ID, bank, card, birth date and IP address: redact, with no keep recommendation. Email and phone follow the place.
@@ -399,7 +401,7 @@ def _flags(payload: dict, notes: list[dict], rows: list[dict]) -> list[dict]:
         recommend = "redact" if kind in ALWAYS_REDACT else {"work": "keep", "private": "redact"}.get(place.get(number))
         answer = answers.get(number)
         if answer is not None and answer not in ANSWERS:
-            raise EngineError(f"Refused: answer {number} is keep, redact or leave-out.")
+            raise EngineError(f"Refused: answer {number} is {ANSWER_WORDS}.")
         if answer == "leave-out" and not extra.get("source"):
             raise EngineError(f"Refused: item {number} is in a passage, not a file: answer keep or redact.")
         if answer is None and policy.get("mode") == "auto-accept" and recommend:
@@ -512,7 +514,7 @@ def preview_text(plan: dict) -> str:
             lines.append(f"- {item['question']}: {item['chosen']} ({when}note {item['note']} passage "
                          f"{item['passage']}){replaces}")
     if plan["flags"]:
-        lines += ["", "Flagged (answer each by number: keep, redact or leave-out):"]
+        lines += ["", f"Flagged (answer each by number: {ANSWER_WORDS}):"]
         for flag in plan["flags"]:
             rec = f"Recommended: {flag['recommend']}" if flag["recommend"] else "no recommendation: place it"
             got = f"; answer: {flag['answer']}" if flag["answer"] else ""
@@ -587,7 +589,7 @@ def _two_pass(repo: Path, payload: dict) -> dict:
     folder = Path(tempfile.mkdtemp(prefix="crav1-2-starter-"))
     (folder / "plan.json").write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     open_flags = [flag for flag in plan["flags"] if not flag["answer"]]
-    lines = ["# Starter questions", "", "Answer each by number in answers.json: keep, redact or leave-out.", ""]
+    lines = ["# Starter questions", "", f"Answer each by number in answers.json: {ANSWER_WORDS}.", ""]
     lines += [f"{flag['id']}. {flag['kind']} at {flag['where']}"
               + (f" (Recommended: {flag['recommend']})" if flag["recommend"] else " (no recommendation: place it)")
               for flag in open_flags] or ["(none)"]
@@ -844,6 +846,9 @@ def _summary(plan: dict, note_ids: dict, written: list[str], redacted: dict, eve
         lines.append("Left out: " + "; ".join(f"{row['name']} ({row['description']})" for row in left))
     if redacted:
         lines.append("Redacted by kind: " + ", ".join(f"{kind} {count}" for kind, count in sorted(redacted.items())))
+    marked = sum(1 for flag in plan["flags"] if flag["answer"] == "not-personal")
+    if marked:
+        lines.append(f"Marked not personal: {marked}")
     lines.append(f"Questions opened: {opened}")
     if any(event["type"] == "scan.done" for event in events):
         lines.append("Starting position recorded for /crav1-2-import-source-changes.")
