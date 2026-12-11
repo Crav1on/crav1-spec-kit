@@ -267,6 +267,115 @@ class ReSettleAdr(DesignCase):
         self.assertEqual(code, 2)
         self.assertEqual(self.adrs(), ["gateway-choice.md"])
 
+    # Older drafts left by a re-settle before 1.230.0 (no Draft ADR line points at them).
+
+    ADR_DIR = f"docs/architecture/designs/{TOPIC}/designs/gateway-first/adr"
+
+    def plant(self, file: str, heading: str, context: str, status: str | None = "draft") -> Path:
+        path = self.root / self.ADR_DIR / file
+        path.parent.mkdir(parents=True, exist_ok=True)
+        lines = [f"# ADR NNNN: {heading}", ""] + ([f"- Status: {status}"] if status else []) + [
+            "- Date: 2026-01-01", "", "## Context and problem statement", "", context, "", "## Decision drivers", "", "- none", ""]
+        path.write_text("\n".join(lines), encoding="utf-8")
+        return path
+
+    def resettle(self, title: str = FIRST, adr_title: str = "One zone", *extra: str) -> dict:
+        return self.ok("settle", "--topic", TOPIC, "--decision", title, *extra,
+                       inp=dict(SETTLE, chosen="Single zone", adr_title=adr_title))
+
+    def draft_adr(self, title: str = FIRST) -> str:
+        return dr.find_decision(dr.Topic(self.root, TOPIC).design("gateway-first"), title)["Draft ADR"]
+
+    def test_older_default_draft_is_removed_on_resettle(self):
+        self.ok("settle", "--topic", TOPIC, "--decision", FIRST, inp=dict(SETTLE, adr_title="Two zones"))
+        self.plant("resilience-level.md", FIRST, FIRST)
+        self.assertEqual(self.adrs(), ["resilience-level.md", "two-zones.md"])
+        out = self.resettle()
+        self.assertEqual(self.adrs(), ["one-zone.md"])
+        self.assertEqual(self.draft_adr(), "designs/gateway-first/adr/one-zone.md")
+        self.assertEqual(out["adr_duplicates_removed"], [f"{self.ADR_DIR}/resilience-level.md"])
+        self.assertEqual(out["adr_replaced"], f"{self.ADR_DIR}/two-zones.md")
+
+    def test_older_draft_tied_by_its_context_is_removed(self):
+        self.ok("settle", "--topic", TOPIC, "--decision", FIRST, inp=dict(SETTLE, adr_title="Two zones"))
+        self.plant("zones-note.md", "Zones note", FIRST)
+        out = self.resettle(FIRST, "Two zones")
+        self.assertEqual(self.adrs(), ["two-zones.md"])
+        self.assertEqual(out["adr_duplicates_removed"], [f"{self.ADR_DIR}/zones-note.md"])
+        self.assertNotIn("adr_replaced", out)
+
+    def test_older_draft_named_after_a_former_title_is_removed(self):
+        self.ok("settle", "--topic", TOPIC, "--decision", FIRST, inp=dict(SETTLE, adr_title="Two zones"))
+        self.ok("change-goal", "--topic", TOPIC, "--reason", "names", "--yes", inp={"renames": {FIRST: "Zone count"}})
+        self.plant("resilience-level.md", "Zones note", "How many zones?")
+        out = self.resettle("Zone count", "One zone", "--revisit-yes")
+        self.assertEqual(self.adrs(), ["one-zone.md"])
+        self.assertEqual(out["adr_duplicates_removed"], [f"{self.ADR_DIR}/resilience-level.md"])
+
+    def test_several_older_drafts_are_all_removed_sorted(self):
+        self.ok("settle", "--topic", TOPIC, "--decision", FIRST, inp=dict(SETTLE, adr_title="Two zones"))
+        for file, heading, context in (("resilience-level.md", FIRST, FIRST), ("b-older.md", FIRST, "Other words"),
+                                       ("a-older.md", "Other heading", FIRST)):
+            self.plant(file, heading, context)
+        out = self.resettle()
+        self.assertEqual(self.adrs(), ["one-zone.md"])
+        self.assertEqual(out["adr_duplicates_removed"],
+                         [f"{self.ADR_DIR}/{f}" for f in ("a-older.md", "b-older.md", "resilience-level.md")])
+
+    def test_another_decisions_drafts_stay(self):
+        self.ok("settle", "--topic", TOPIC, "--decision", SECOND, inp=SETTLE)
+        self.ok("settle", "--topic", TOPIC, "--decision", FIRST, inp=dict(SETTLE, adr_title="Two zones"))
+        self.plant("who-runs-the-network-rules.md", THIRD, THIRD)
+        self.plant("shared-note.md", FIRST, THIRD)  # tied to two decisions: left alone
+        out = self.resettle()
+        self.assertEqual(self.adrs(), ["one-zone.md", "shared-note.md", "where-the-api-gateway-runs.md",
+                                       "who-runs-the-network-rules.md"])
+        self.assertEqual(self.draft_adr(SECOND), "designs/gateway-first/adr/where-the-api-gateway-runs.md")
+        self.assertNotIn("adr_duplicates_removed", out)
+
+    def test_a_file_that_is_not_a_draft_stays(self):
+        self.ok("settle", "--topic", TOPIC, "--decision", FIRST, inp=dict(SETTLE, adr_title="Two zones"))
+        self.plant("resilience-level.md", FIRST, FIRST, status="accepted")
+        self.plant("resilience-note.md", FIRST, FIRST, status=None)
+        out = self.resettle()
+        self.assertEqual(self.adrs(), ["one-zone.md", "resilience-level.md", "resilience-note.md"])
+        self.assertNotIn("adr_duplicates_removed", out)
+
+    def test_a_doubtful_draft_stays(self):
+        self.ok("settle", "--topic", TOPIC, "--decision", FIRST, inp=dict(SETTLE, adr_title="Two zones"))
+        self.plant("gateway-zones-v1.md", "Gateway zones v1", "How many zones does the gateway need?")
+        out = self.resettle()
+        self.assertEqual(self.adrs(), ["gateway-zones-v1.md", "one-zone.md"])
+        self.assertNotIn("adr_duplicates_removed", out)
+
+    def test_a_first_settle_removes_nothing(self):
+        self.plant("old-draft.md", FIRST, FIRST)
+        out = self.ok("settle", "--topic", TOPIC, "--decision", FIRST, inp=dict(SETTLE, adr_title="Two zones"))
+        self.assertEqual(self.adrs(), ["old-draft.md", "two-zones.md"])
+        self.assertNotIn("adr_duplicates_removed", out)
+
+    def test_go_ahead_after_the_clean_up_copies_one_adr(self):
+        self.ok("settle", "--topic", TOPIC, "--decision", FIRST, inp=dict(SETTLE, adr_title="Two zones"))
+        self.plant("resilience-level.md", FIRST, FIRST)
+        self.resettle()
+        out = self.ok("go-ahead", "--topic", TOPIC, "--accept-findings")
+        self.assertEqual([Path(p).name for p in out["adrs"]], ["0001-one-zone.md"])
+
+    def test_adrs_outside_the_sandbox_are_never_touched(self):
+        outside = []
+        for folder, status in (("docs/system/adr", "accepted"), ("docs/specs/sample-slice/adr", "draft")):
+            path = self.root / folder / "resilience-level.md"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(f"# ADR 0001: {FIRST}\n\n- Status: {status}\n\n## Context and problem statement\n\n{FIRST}\n",
+                            encoding="utf-8")
+            outside.append((path, path.read_text(encoding="utf-8")))
+        self.ok("settle", "--topic", TOPIC, "--decision", FIRST, inp=dict(SETTLE, adr_title="Two zones"))
+        self.plant("resilience-level.md", FIRST, FIRST)
+        out = self.resettle()
+        self.assertEqual(out["adr_duplicates_removed"], [f"{self.ADR_DIR}/resilience-level.md"])
+        for path, text in outside:
+            self.assertEqual(path.read_text(encoding="utf-8"), text)
+
 
 # ---------- 5. The waiting list is a count ----------
 
