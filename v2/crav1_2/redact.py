@@ -9,11 +9,21 @@ shapes, signed JWTs and .env style assignments). Every find maps to one of
 the four kinds in ``schema.REDACTION_KINDS``. A value is never printed.
 2.0.0-alpha.17: a word such as ``token:`` is a secret only before something
 that looks like a value, and ``secret_finds`` gives each find's kind and line.
+
+The project's IP allow list and redact list (2.0.0-alpha.17) live in
+``crav1-kit-settings.json`` (``read_settings``, ``load_ip_lists``).
 """
 
 from __future__ import annotations
 
+import ipaddress
+import json
 import re
+from dataclasses import dataclass
+from pathlib import Path
+
+from crav1_2.errors import EngineError
+from crav1_2.paths import SETTINGS
 
 _PRIVATE_KEY = re.compile(
     r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----",
@@ -174,3 +184,120 @@ def redact_bytes(data: bytes) -> tuple[bytes, list[str]]:
     if not kinds:
         return data, []
     return redacted.encode("utf-8"), kinds
+
+
+# The project's IP lists (2.0.0-alpha.17).
+SETTINGS_KEYS = ("ip_allow", "ip_redact")
+LIST_NAMES = {"allow": "ip_allow", "redact": "ip_redact"}
+# Kept quietly, never "check these": private ranges (RFC 1918), shared address space (RFC 6598), unique-local IPv6.
+# A range answer for an address in one of these takes the whole block.
+PRIVATE_BLOCKS = tuple(ipaddress.ip_network(net) for net in (
+    "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "fc00::/7"))
+_BLOCK_WORDS = {"100.64.0.0/10": "the shared address block", "fc00::/7": "the unique-local block"}
+
+
+@dataclass(frozen=True)
+class IpLists:
+    """The project's lists as networks; a single address is a /32 or /128."""
+
+    allow: tuple = ()
+    redact: tuple = ()
+
+
+def parse_entry(value: object):
+    """An address or a range in network form as a network, else None."""
+    if not isinstance(value, str) or not value or value != value.strip():
+        return None
+    try:
+        if "/" in value:
+            return ipaddress.ip_network(value, strict=True)
+        return ipaddress.ip_network(ipaddress.ip_address(value))
+    except ValueError:
+        return None
+
+
+def entry_text(network) -> str:
+    """How an entry is stored: an address alone (IPv6 compressed, lower case), a range in its network form."""
+    if network.prefixlen == network.max_prefixlen:
+        return str(network.network_address)
+    return str(network)
+
+
+def parse_settings(text: str) -> dict[str, list[str]]:
+    """Both lists as stored, from the settings text. A problem raises ValueError with words for the refusal."""
+    try:
+        data = json.loads(text)
+    except ValueError as exc:
+        raise ValueError(f"is not valid JSON ({getattr(exc, 'msg', exc)}).") from exc
+    if not isinstance(data, dict):
+        raise ValueError("is not a JSON object.")
+    for key in sorted(data):
+        if key not in SETTINGS_KEYS:
+            raise ValueError(f"has an unknown key {key}. Keys: {', '.join(SETTINGS_KEYS)}.")
+    out: dict[str, list[str]] = {}
+    for key in SETTINGS_KEYS:
+        items = data.get(key, [])
+        if not isinstance(items, list):
+            raise ValueError(f"has {key} that is not a list of addresses and ranges.")
+        for item in items:
+            if parse_entry(item) is None:
+                raise ValueError(f"has {item!r} in {key}, which is not an address or a range in network form.")
+        out[key] = list(items)
+    return out
+
+
+def settings_problem(text: str) -> str | None:
+    try:
+        parse_settings(text)
+    except ValueError as exc:
+        return str(exc)
+    return None
+
+
+def settings_bytes(lists: dict[str, list[str]]) -> bytes:
+    """Sorted keys, sorted arrays, one entry per line, UTF-8, LF, one trailing newline."""
+    data = {key: sorted(set(lists.get(key) or [])) for key in SETTINGS_KEYS}
+    return (json.dumps(data, indent=2, sort_keys=True, ensure_ascii=False) + "\n").encode("utf-8")
+
+
+def read_settings(repo: Path) -> dict[str, list[str]]:
+    """Both lists as stored; a missing file means both are empty. A file the engine cannot read is refused,
+    never overwritten."""
+    path = Path(repo) / SETTINGS
+    if not path.is_file():
+        return {key: [] for key in SETTINGS_KEYS}
+    try:
+        text = path.read_bytes().decode("utf-8")
+    except (OSError, UnicodeError) as exc:
+        raise EngineError(f"Refused: {SETTINGS} is not UTF-8 text. Restore it from git; the engine never "
+                          "overwrites it.") from exc
+    try:
+        return parse_settings(text)
+    except ValueError as exc:
+        raise EngineError(f"Refused: {SETTINGS} {exc} Restore it from git or fix it; the engine never "
+                          "overwrites it.") from exc
+
+
+def load_ip_lists(repo: Path) -> IpLists:
+    """The project's allow list and redact list, from the settings in the project root."""
+    stored = read_settings(repo)
+    return IpLists(allow=tuple(parse_entry(item) for item in stored["ip_allow"]),
+                   redact=tuple(parse_entry(item) for item in stored["ip_redact"]))
+
+
+def address_of(token: str):
+    """The address of a token such as ``8.8.4.0/24``, or None when it is not one."""
+    try:
+        return ipaddress.ip_address(token.partition("/")[0])
+    except ValueError:
+        return None
+
+
+def range_for(address: str) -> tuple[str, str]:
+    """The range a range answer stores, and the rule: the whole private block, else the surrounding /24 or /64."""
+    ip = ipaddress.ip_address(address)
+    for block in PRIVATE_BLOCKS:
+        if ip.version == block.version and ip in block:
+            return str(block), _BLOCK_WORDS.get(str(block), "the private block")
+    size = 24 if ip.version == 4 else 64
+    return str(ipaddress.ip_network(f"{ip}/{size}", strict=False)), f"the surrounding /{size}"

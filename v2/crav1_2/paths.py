@@ -1,6 +1,7 @@
 """Writes stay inside the phase-1 path list.
 
-Allowed: the event log, its merge rule, engine.json, session files, the four
+Allowed: the event log, its merge rule, engine.json, the project settings
+(crav1-kit-settings.json, 2.0.0-alpha.17, checked by ``redact``), session files, the four
 generated sot/ pages, notes and their older originals under
 sot/<YYYY-MM-DD-slug>/, originals under sot/originals/<YYYY-MM-DD-slug>/
 (2.0.0-alpha.14: one flat file name each, UTF-8 text only, no note.md, plus
@@ -38,17 +39,25 @@ from crav1_2.errors import PathGuardError
 from crav1_2.lines import line_has_mark, one_x_lines_unchanged, owned_mark_lines
 from crav1_2.schema import FILE_NAME
 
+# The 2.0 project folder (2.0.0-alpha.17). The name is temporary and will be renamed. New code and this
+# module's own paths use this constant; other modules still spell the folder out until that rename.
+PROJECT_DIR = ".crav1-2"
+# The project's shared settings (2.0.0-alpha.17): committed, sorted JSON; the IP allow list and redact list.
+SETTINGS = f"{PROJECT_DIR}/crav1-kit-settings.json"
 GITATTRIBUTES = b"events.jsonl merge=union\n"
-STAMP = ".crav1-2/engine.json"
+STAMP = f"{PROJECT_DIR}/engine.json"
+EVENT_LOGS = (f"{PROJECT_DIR}/events.jsonl", f"{PROJECT_DIR}/events.local.jsonl")
+EVENT_ATTRIBUTES = f"{PROJECT_DIR}/.gitattributes"
 EXACT = {
-    ".crav1-2/events.jsonl",
-    ".crav1-2/.gitattributes",
-    ".crav1-2/engine.json",
+    f"{PROJECT_DIR}/events.jsonl",
+    EVENT_ATTRIBUTES,
+    STAMP,
     # The rebuildable read cache and the rule that keeps it out of git (2.0.0-alpha.11).
-    ".crav1-2/snapshot.json",
-    ".crav1-2/.gitignore",
+    f"{PROJECT_DIR}/snapshot.json",
+    f"{PROJECT_DIR}/.gitignore",
     # Personal events: same line format, gitignored, never committed (2.0.0-alpha.12).
-    ".crav1-2/events.local.jsonl",
+    f"{PROJECT_DIR}/events.local.jsonl",
+    SETTINGS,
     "sot/index.md",
     "sot/facts.md",
     "sot/decisions.md",
@@ -66,7 +75,7 @@ NOTE_SLUG = re.compile(r"^\d{4}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*$")
 SPEC_FILE = re.compile(r"^docs/specs/([a-z0-9]+(?:-[a-z0-9]+)*)/(spec|plan|tasks)\.md$")
 # Generated per-spec views that are not 1.x files (2.0.0-alpha.12). tasks.md is both: see guarded_view_write.
 VIEW_FILE = re.compile(r"^docs/specs/([a-z0-9]+(?:-[a-z0-9]+)*)/(verify|status)\.md$")
-SESSION_FILE = re.compile(r"^\.crav1-2/sessions/(s-\d{4,})\.json$")
+SESSION_FILE = re.compile(rf"^{re.escape(PROJECT_DIR)}/sessions/(s-\d{{4,}})\.json$")
 # The originals home (2.0.0-alpha.14): text only, one flat folder per note id, one manifest each.
 ORIGINALS = "sot/originals/"
 MANIFEST = "MANIFEST.tsv"
@@ -112,7 +121,7 @@ def classify(rel: str) -> str:
         return rel
     if SESSION_FILE.fullmatch(rel):
         return "session"
-    if rel.startswith(".crav1-2/"):
+    if rel.startswith(PROJECT_DIR + "/"):
         raise PathGuardError(f"Refused: {rel} is not a kit 2.0 path.")
     if _forbidden(rel):
         raise PathGuardError(f"Refused: {rel} is not a kit 2.0 path.")
@@ -189,7 +198,7 @@ def atomic_write(path, data: bytes) -> None:
 
 def guarded_write(repo, rel: str, data: bytes) -> None:
     rel, path = locate(repo, rel)
-    if rel in (".crav1-2/events.jsonl", ".crav1-2/events.local.jsonl"):
+    if rel in EVENT_LOGS:
         raise PathGuardError(f"Refused: {rel.rsplit('/', 1)[-1]} is append-only.")
     kind = classify(rel)
     if kind == "original":
@@ -205,14 +214,20 @@ def guarded_write(repo, rel: str, data: bytes) -> None:
             text = data.decode("utf-8")
         except UnicodeError as exc:
             raise PathGuardError(f"Refused: {rel} is not UTF-8 text.") from exc
-    if rel == ".crav1-2/.gitattributes":
+    if rel == EVENT_ATTRIBUTES:
         old = path.read_bytes() if path.exists() else None
         # The one change allowed to a file that lacks the rule: the rule added at its end (2.0.0-alpha.13).
         added = old is not None and not has_union_line(old) and data == union_line_added(old)
         if data != GITATTRIBUTES and not added:
-            raise PathGuardError("Refused: .crav1-2/.gitattributes must be the events.jsonl merge rule.")
+            raise PathGuardError(f"Refused: {EVENT_ATTRIBUTES} must be the events.jsonl merge rule.")
         if old is not None and old != data and not added:
-            raise PathGuardError("Refused: .crav1-2/.gitattributes already differs.")
+            raise PathGuardError(f"Refused: {EVENT_ATTRIBUTES} already differs.")
+    elif rel == SETTINGS:
+        from crav1_2.redact import settings_problem  # noqa: PLC0415  the one reader decides what the file may hold
+
+        problem = settings_problem(text)
+        if problem:
+            raise PathGuardError(f"Refused: {rel} {problem}")
     elif kind == "spec":
         if not path.is_file():
             raise PathGuardError(f"Refused: {rel} is a 1.x file kit 2.0 does not create.")
@@ -457,7 +472,7 @@ def guarded_remove(repo, rel: str) -> None:
 
 def guarded_append(repo, rel: str, tail: bytes) -> None:
     rel = normalize_rel(rel)
-    if rel not in (".crav1-2/events.jsonl", ".crav1-2/events.local.jsonl"):
+    if rel not in EVENT_LOGS:
         raise PathGuardError("Refused: only events.jsonl and events.local.jsonl are appended.")
     if not tail or not tail.endswith(b"\n") or b"\x00" in tail:
         raise PathGuardError("Refused: an event line must be UTF-8 and end in a newline.")
