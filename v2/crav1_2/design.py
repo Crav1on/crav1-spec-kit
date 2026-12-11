@@ -325,7 +325,11 @@ def commit(repo: Path, topic: str) -> str:
     if done.returncode != 0:
         raise EngineError(f"Refused: git commit failed: {done.stderr.strip() or done.stdout.strip()}")
     short = _git(repo, "rev-parse", "--short", "HEAD").stdout.strip()
-    return f"Committed {short}: {message}. Only the log and the design views are in it.\n"
+    # The kit names its commit (commit.created, 2.0.0-alpha.15) in a record commit of its own.
+    from crav1_2.source_apply import commit_record
+    record = commit_record(repo)
+    tail = f" Recorded it as kit work in {record}." if record else ""
+    return f"Committed {short}: {message}. Only the log and the design views are in it.{tail}\n"
 
 
 def _new_lines(repo: Path, design: str) -> tuple[int, int]:

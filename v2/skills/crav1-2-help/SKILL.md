@@ -3,7 +3,8 @@ name: crav1-2-help
 description: >-
   Alpha help for kit 2.0. Use when someone asks what this crav1-2 install
   can do. Names add-to-sot, show-sot, link-to-spec, scenarios, todo,
-  ready-check, flow-plan, design, and starter. Writes nothing.
+  ready-check, flow-plan, design, starter, and import-source-changes.
+  Writes nothing.
 ---
 
 # crav1-2 help (alpha)
@@ -19,6 +20,7 @@ This install is an alpha. It is not a release. It writes nothing from this skill
 - `/crav1-2-flow-plan <slug>` says which parts of the tighten-and-plan flow must rerun on that slice, and which are skipped, each with a reason. `show`, `check`, and `parts <slug>` show the flow, check it, and list each part's state. It writes nothing.
 - `/crav1-2-design <topic>` is a talk about one design topic that saves only what you confirm: decisions (question, options, pick, why), your concerns and ideas, and open questions. `current-status` shows where you are; `park` saves where you were. `sot/designs.md` is the record.
 - `/crav1-2-starter` starts kit 2.0 in a repo that already has code and documents. It asks nothing first, scans, shows one preview, and after one yes writes originals (text only, under `sot/originals/`), notes, events, and one decision per imported decision you confirm. It does not commit.
+- `/crav1-2-import-source-changes` imports committed changes made in the source outside the kit (commits the log does not name as kit work) and records each one as an SoT entry that points at its commit, with the author, date, branch and files changed. It links each entry to the specs it belongs to and flags disagreements as open questions. One preview, one yes. It never edits a spec and does not commit.
 
 Every card and ending names a coded item by its plain name first and its code after it, for example `Add login page (T3) waits on Approval from person A (C2)`. Type the code, or the whole readable form, as input.
 

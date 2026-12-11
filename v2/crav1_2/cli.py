@@ -73,8 +73,10 @@ WORDS = (
     "import-1x",
     "design",
     "starter",
+    "source",
 )
 STARTER_WORDS = ("scan", "convert", "check", "apply")
+SOURCE_WORDS = ("scan", "apply", "start", "include", "signal", "commit-created")
 READY_WORDS = ("compare-1x", "user")
 FLOW_WORDS = ("show", "check", "plan")
 TEXT_COMMANDS = ("flow", "parts", "part-finish", "part-reopen")
@@ -156,7 +158,8 @@ def _main(argv: list[str]) -> int:
         events = _stdin_events()
         for event in events:
             if event["type"] in event_types.ENGINE_WORD_ONLY:
-                raise EngineError(f"Refused: {event['type']} is written by its own engine word: design decide.")
+                raise EngineError(f"Refused: {event['type']} is written by its own engine word: "
+                                  f"{event_types.ENGINE_WORDS[event['type']]}.")
         _emit(append_events(repo, events), plain=plain)
         return 0
     if command == "log":
@@ -192,6 +195,9 @@ def _main(argv: list[str]) -> int:
         return 0
     if command == "starter":
         _emit(_starter(repo, args), plain=plain)
+        return 0
+    if command == "source":
+        _emit(_source(repo, args), plain=plain)
         return 0
     if command == "undo":
         if len(args) != 1:
@@ -467,6 +473,30 @@ def _starter(repo: Path, args: list[str]) -> dict:
     return check(repo, _object_stdin("starter check"))
 
 
+def _source(repo: Path, args: list[str]) -> dict:
+    """The source-change words (2.0.0-alpha.15). They ask nothing; scan writes nothing."""
+    word = args[0] if args else None
+    if word not in SOURCE_WORDS:
+        raise EngineError("Refused: source takes a word. Words: " + ", ".join(SOURCE_WORDS) + ".")
+    rest = args[1:]
+    from crav1_2 import source_apply  # noqa: PLC0415  loaded only for this word
+    from crav1_2.source_scan import scan  # noqa: PLC0415
+
+    if word == "scan":
+        if rest:
+            raise EngineError("Refused: source scan takes no other words.")
+        return scan(repo)
+    if word == "apply":
+        return source_apply.apply_word(repo, rest, _optional_stdin("source apply"))
+    if word == "start":
+        return source_apply.start_word(repo, rest)
+    if word == "include":
+        return source_apply.include_word(repo, rest)
+    if word == "signal":
+        return source_apply.signal_word(repo, rest)
+    return source_apply.commit_created_word(repo, rest)
+
+
 def _object_stdin(command: str) -> dict:
     if sys.stdin.isatty():
         raise EngineError(f"Refused: {command} reads JSON from stdin.")
@@ -537,7 +567,7 @@ def _typed_fields(args: list[str]) -> tuple[str, dict, str, str | None]:
     if kind not in event_types.TYPES and kind not in schema.DATA_KEYS:
         raise EngineError(f"Refused: unknown event type {kind}. Types: {', '.join(sorted(schema.DATA_KEYS))}.")
     if kind in event_types.ENGINE_WORD_ONLY:
-        raise EngineError(f"Refused: {kind} is written by its own engine word: design decide.")
+        raise EngineError(f"Refused: {kind} is written by its own engine word: {event_types.ENGINE_WORDS[kind]}.")
     if kind not in event_types.TYPES:
         raise EngineError(f"Refused: {kind} is written by its own engine word; append it as JSON on stdin.")
     data: dict = {}
@@ -564,7 +594,7 @@ def _typed_fields(args: list[str]) -> tuple[str, dict, str, str | None]:
         if shape.startswith(event_types.LIST_SHAPES):
             items = [item.strip() for item in value.split(",") if item.strip()]
             data.setdefault(name, []).extend(items)
-        elif shape == "number":
+        elif shape in ("number", "count"):
             if not value.isdigit():
                 raise EngineError(f"Refused: --{flag[2:]} takes a number.")
             data[name] = int(value)
@@ -745,7 +775,8 @@ def _usage() -> None:
         "with an undo line; other edits show one card. hand-edits record or hand-edits undo answers it. "
         "undo <event id> appends the reverse event.\n"
         "import-1x shows what the one-time import of the 1.x record files would write; import-1x yes appends "
-        "the events, removes the files and commits both in one commit.\n"
+        "the events, removes the files and commits both in one commit, then records that commit in a record "
+        "commit.\n"
         "add-to-sot and link-to-spec read one JSON object from stdin. show-sot writes nothing.\n"
         "mail-messages <file> is read-only: one object per message (who, when, own paragraphs) for the extractor.\n"
         "scenarios and todo read an optional JSON object from stdin. spec-template prints the 2.0 spec template.\n"
@@ -769,6 +800,12 @@ def _usage() -> None:
         "one JSON object with paths and prints the plan, writing nothing; starter apply yes writes the notes, "
         "originals, manifests and imported decisions and never commits; starter apply two-pass leaves the "
         "questions in a temp folder, and starter apply yes from <folder> finishes.\n"
+        "source scan lists committed changes made outside the kit since the last scan, read-only. source apply "
+        "reads an optional JSON object and prints the import plan, writing nothing; source apply yes writes one "
+        "SoT entry per manual change, its links, the disagreement questions and the new position, never edits a "
+        "spec and never commits. source start [yes], source include <path> [yes] and source signal [yes] record "
+        "the starting position, an include-list path and repo.changed. source commit-created [<commit>] "
+        "[tasks <ref>...] records a commit the kit made.\n"
         "plain prints text. verbose on add-to-sot keeps the note and the events. Do not pipe the output.",
         file=sys.stderr,
     )

@@ -10,7 +10,7 @@
 | `decide` | `design decide` (JSON on stdin), `design decide --reword <decision>` | `decision.made`, plus `decision.superseded` when it replaces one |
 | `current-status` | `design current-status <topic>` | nothing |
 | `park`, `end` | `design park <topic> --where "<the user's words>"` | `design.parked` |
-| (typed by the user) | `design commit <topic>` | one git commit with the log and the design views |
+| (typed by the user) | `design commit <topic>` | one git commit with the log and the design views, then (2.0.0-alpha.15) a record commit with its `commit.created` line |
 
 Notes and questions go through `append note.captured --design <topic> --kind concern|idea --text ... --by design` and `append question.opened --design <topic> --who <who> --text ... --by design`.
 

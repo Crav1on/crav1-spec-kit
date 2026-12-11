@@ -25,6 +25,14 @@ of one-line texts, alpha.13), ``note-kind`` (concern or idea, alpha.13), and
 (alpha.14) ``source`` (a note id, ``#``, a passage id), ``types`` (one or more
 comma-separated words) and ``policy-mode`` (auto-accept or review).
 
+2.0.0-alpha.15 adds group 7, source changes: commit.created, repo.changed,
+scan.done, change.imported, change.linked and source.included, with the
+shapes ``commits``, ``names``, ``task-refs``, ``count`` (0 or more),
+``note-id``, ``content`` (a patch id), ``target`` (spec:, feature:, task:,
+or none), ``role`` (main or extra) and ``path``. scan.done and
+change.imported are written only by ``source apply yes`` (and the first
+scan.done by ``starter apply yes`` or ``source start yes``).
+
 2.0.0-alpha.13 adds the design session's types without a ``v`` bump and loosens
 ``slice`` to optional on design.opened and question.opened. ``decision.made``
 is written only by an engine word (``ENGINE_WORD_ONLY``): ``design decide``,
@@ -104,6 +112,19 @@ TYPES: dict[str, tuple[tuple[str, str, bool], ...]] = {
     "design.parked": (("design", "id:design", R), ("where", "text", R)),
     # The repo's personal-data policy (2.0.0-alpha.14). The latest event wins; the log keeps the history.
     "policy.set": (("types", "types", R), ("mode", "policy-mode", R), ("hosted", "text", R)),
+    # 7. Source changes (2.0.0-alpha.15). A commit the kit made; the import skips it. content is its patch id.
+    "commit.created": (("commit", "commit", R), ("branch", "name", R), ("tasks", "task-refs", R),
+                       ("content", "content", O)),
+    # Commits the log does not name exist past the position. Imports nothing.
+    "repo.changed": (("repo", "text", R), ("branches", "names", R), ("head", "commit", R), ("unnamed", "number", O)),
+    # A confirmed import: the visible tips it covered (the repo position) and how many changes it imported.
+    "scan.done": (("repo", "text", R), ("covered", "commits", R), ("imported", "count", R)),
+    "change.imported": (("commit", "commit", R), ("note", "note-id", R), ("branch", "name", R),
+                        ("content", "content", O)),
+    # A confirmed link from a change (commit) or a hand-made branch (branch, no commit) to a spec, feature or task.
+    "change.linked": (("commit", "commit", O), ("branch", "name", O), ("to", "target", R), ("note", "note-id", O),
+                      ("role", "role", O)),
+    "source.included": (("path", "path", R),),
 }
 KEYS = {kind: tuple(key for key, _shape, _req in fields) for kind, fields in TYPES.items()}
 # The data key that holds the item a type creates, and its kind. The append command fills it when it is left out.
@@ -120,9 +141,19 @@ CREATES = {
     "stage.defined": ("stage", "stage"),
     "decision.made": ("decision", "decision"),
 }
-LIST_SHAPES = ("ids:", "refs")
-# Types only an engine word writes; `append` refuses them (2.0.0-alpha.13).
-ENGINE_WORD_ONLY = ("decision.made",)
+LIST_SHAPES = ("ids:", "refs", "task-refs", "names", "commits")
+# Types only an engine word writes, and that word; `append` refuses them (2.0.0-alpha.13, alpha.15).
+ENGINE_WORDS = {"decision.made": "design decide", "scan.done": "source apply yes",
+                "change.imported": "source apply yes"}
+ENGINE_WORD_ONLY = tuple(ENGINE_WORDS)
+NOTE_ID = re.compile(r"^\d{4}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*$")
+CONTENT = re.compile(r"^[0-9a-f]{40}$")
+# A 2.0 task id, a 1.x task (T3) or a 1.x task of one spec (login/T3).
+TASK_REF = re.compile(r"^(?:[a-z0-9]+(?:-[a-z0-9]+)*/)?T\d+$")
+# What a change links to: a spec or feature slug, a task, or none (a hand-made branch with no spec yet).
+TARGET = re.compile(r"^(?:(?:spec|feature):[a-z0-9]+(?:-[a-z0-9]+)*|task:(?:[a-z0-9]+(?:-[a-z0-9]+)*/)?T\d+|none)$")
+ROLES = ("main", "extra")
+MAX_COVERED = 5000
 NOTE_KINDS = ("concern", "idea")
 POLICY_MODES = ("auto-accept", "review")
 # A note id, #, and a passage id: 2026-12-11-architecture-doc#p-003.
@@ -155,6 +186,10 @@ def validate(kind: str, data: dict, fail) -> dict:
         out[key] = _check(key, shape, data[key], fail)
     if kind == "task.changed" and "after_tasks" not in out and "links" not in out:
         fail("task.changed needs after_tasks or links. A new label is item.renamed.")
+    if kind == "change.linked" and "commit" not in out and "branch" not in out:
+        fail("change.linked needs a commit, a branch, or both.")
+    if kind == "change.linked" and out["to"] == "none" and "commit" in out:
+        fail("to none is for a hand-made branch with no spec yet, not for a commit.")
     if kind == "decision.made":
         _decision_shape(out, fail)
     return out
@@ -278,5 +313,52 @@ def _check(key: str, shape: str, value: object, fail) -> object:
     if shape == "task-or-null":
         if value is not None and not ids.is_id(value, "task"):
             fail(f"{key} must be a task id or null.")
+        return value
+    return _source_shape(key, shape, value, fail)
+
+
+def _source_shape(key: str, shape: str, value: object, fail) -> object:
+    """The shapes of the source-change types (2.0.0-alpha.15)."""
+    if shape in ("commits", "names", "task-refs"):
+        if not isinstance(value, list) or (shape != "task-refs" and not value):
+            fail(f"{key} must be a list" + (" with at least one entry." if shape != "task-refs" else "."))
+        if len(value) > MAX_COVERED:
+            fail(f"{key} has more than {MAX_COVERED} entries.")
+        for item in value:
+            if shape == "task-refs":
+                if not (ids.is_id(item, "task") or (isinstance(item, str) and TASK_REF.fullmatch(item))):
+                    fail(f"{key} must list task ids, like task_<ULID>, T3 or login/T3.")
+            else:
+                _check(key, "commit" if shape == "commits" else "name", item, fail)
+        if len(set(value)) != len(value):
+            fail(f"{key} repeats an entry.")
+        return list(value)
+    if shape == "count":
+        if type(value) is not int or value < 0:
+            fail(f"{key} must be a whole number, 0 or more.")
+        return value
+    if shape == "note-id":
+        if not isinstance(value, str) or not NOTE_ID.fullmatch(value):
+            fail(f"{key} must be a note id like 2026-12-11-manual-7c0e2b8.")
+        return value
+    if shape == "content":
+        if not isinstance(value, str) or not CONTENT.fullmatch(value):
+            fail(f"{key} must be a 40-character patch id.")
+        return value
+    if shape == "target":
+        task = isinstance(value, str) and value.startswith("task:") and ids.is_id(value[5:], "task")
+        if not task and not (isinstance(value, str) and TARGET.fullmatch(value)):
+            fail(f"{key} must be spec:<slug>, feature:<slug>, task:<slug>/T<n>, task:<task id>, or none.")
+        return value
+    if shape == "role":
+        if value not in ROLES:
+            fail(f"{key} must be main or extra.")
+        return value
+    if shape == "path":
+        if not isinstance(value, str) or not value or "\\" in value or value.startswith("/") or "\n" in value:
+            fail(f"{key} must be a relative path.")
+        parts = value.rstrip("/").split("/")
+        if any(part in ("", ".", "..") for part in parts) or len(value) > 1000:
+            fail(f"{key} must be a relative path.")
         return value
     raise AssertionError(shape)

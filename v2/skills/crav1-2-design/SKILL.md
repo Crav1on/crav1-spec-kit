@@ -33,4 +33,4 @@ Engine: `python -X utf8 -m crav1_2` with `~/.crav1-2/engine` on `PYTHONPATH` (in
 
 ## Park or end
 
-Run `design park`, print its text, and stop. It queues `/crav1-2-add-to-sot this-session` as the one step after (with `"design": "<topic>"`); name it, never run it. `design commit <topic>` puts the log and the design views in one commit of their own, only when the user asks.
+Run `design park`, print its text, and stop. It queues `/crav1-2-add-to-sot this-session` as the one step after (with `"design": "<topic>"`); name it, never run it. `design commit <topic>` puts the log and the design views in one commit of their own, then a record commit that names it as kit work, only when the user asks.

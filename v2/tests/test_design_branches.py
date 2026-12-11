@@ -266,17 +266,25 @@ class OwnCommit(Project):
                 "--text", "Keep it small.", "--by", "design")
         out = self.ok("design", "commit", "sample-topic")
         self.assertIn("design: sample-topic, 1 decision, 1 note", out)
-        files = git(self.root, "show", "--name-only", "--format=", "HEAD").stdout.split()
+        files = git(self.root, "show", "--name-only", "--format=", "HEAD~1").stdout.split()
         self.assertEqual(sorted(files), [".crav1-2/events.jsonl", "sot/decisions.md", "sot/designs.md"])
-        self.assertEqual(git(self.root, "log", "-1", "--format=%s").stdout.strip(),
+        self.assertEqual(git(self.root, "log", "-1", "--format=%s", "HEAD~1").stdout.strip(),
                          "design: sample-topic, 1 decision, 1 note")
+        # 2.0.0-alpha.15: the kit names its commit (commit.created) in a record commit that holds only the log.
+        design = git(self.root, "rev-parse", "HEAD~1").stdout.strip()
+        self.assertEqual(git(self.root, "show", "--name-only", "--format=", "HEAD").stdout.split(),
+                         [".crav1-2/events.jsonl"])
+        self.assertEqual(git(self.root, "log", "-1", "--format=%s").stdout.strip(),
+                         f"crav1-2: record kit commit {design[:12]}")
+        record = self.lines()[-1]
+        self.assertEqual((record["type"], record["data"]["commit"]), ("commit.created", design[:12]))
         status = git(self.root, "status", "--porcelain").stdout
         self.assertIn("A  app.py", status)
         self.assertIn("?? notes.txt", status)
         self.assertIn("Nothing to commit", self.ok("design", "commit", "sample-topic"))
         self.decide(question="Log retention", options=["30 days", "90 days"], chosen="90 days", why="A quarter.")
         self.ok("design", "commit", "sample-topic")
-        self.assertEqual(git(self.root, "log", "-1", "--format=%s").stdout.strip(),
+        self.assertEqual(git(self.root, "log", "-1", "--format=%s", "HEAD~1").stdout.strip(),
                          "design: sample-topic, 1 decision, 0 notes")
 
     def test_outside_a_git_work_tree_it_says_so(self):

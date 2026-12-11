@@ -324,7 +324,11 @@ def _commit(repo: Path, paths: list[str]) -> str | None:
     done = _git(repo, "commit", "-q", "-m", COMMIT_MESSAGE, "--", *keep)
     if done.returncode != 0:
         raise EngineError(f"Refused: git commit failed: {done.stderr.strip() or done.stdout.strip()}")
-    return _git(repo, "rev-parse", "--short", "HEAD").stdout.strip()
+    short = _git(repo, "rev-parse", "--short", "HEAD").stdout.strip()
+    # The kit names its commit (commit.created, 2.0.0-alpha.15) in a record commit of its own.
+    from crav1_2.source_apply import commit_record
+    commit_record(repo)
+    return short
 
 
 def import_word(repo: Path, words: list[str]) -> dict:
@@ -363,7 +367,8 @@ def import_word(repo: Path, words: list[str]) -> dict:
     lines = [f"Imported {writer.count} event{'s' if writer.count != 1 else ''} "
              f"({writer.local} to the personal log) and removed {len(removed)} 1.x file"
              f"{'s' if len(removed) != 1 else ''}.", *run["notes"]]
-    lines.append(f"Committed both in one commit ({commit})." if commit else
+    lines.append(f"Committed both in one commit ({commit}), then recorded it as kit work in a record commit "
+                 "that holds only the log line (commit.created)." if commit else
                  "Not a git work tree, so nothing was committed.")
     return {"wrote": views["wrote"], "removed": removed, "events": writer.count, "commit": commit,
             "text": "\n".join(lines) + "\n"}
