@@ -187,8 +187,10 @@ def record_session(repo: Path, session_id: str, status: str) -> dict:
 
 def rebuild_views(repo: Path) -> dict:
     require_init(repo)
+    from crav1_2.view_run import views_on  # noqa: PLC0415  view_run reads this module lazily
+
     state = show_state(repo)
-    files = view_files(state, names_for(repo, state=state))
+    files = view_files(state, names_for(repo, state=state), views=views_on(repo))
     for rel, text in files.items():
         guarded_write(repo, rel, text.encode("utf-8"))
     if not (repo / SOT_IGNORE).exists():

@@ -21,7 +21,9 @@ def show_sot(repo: Path, words: list[str]) -> dict:
     require_init(repo)
     state = fold_events(read_events(repo))
     names = names_for(repo, state=state)
-    files = view_files(state, names)
+    from crav1_2.view_run import views_on  # noqa: PLC0415
+
+    files = view_files(state, names, views=views_on(repo))
     if mode == "index":
         text = files["sot/index.md"]
     elif mode == "facts":

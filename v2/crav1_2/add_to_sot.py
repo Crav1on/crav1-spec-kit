@@ -128,7 +128,10 @@ def parse_invocation(words: list[str]) -> Invocation:
     return inv
 
 
-def add_to_sot(repo: Path, words: list[str], payload: dict | None) -> dict:
+def add_to_sot(repo: Path, words: list[str], payload: dict | None, *, verified: list[int] | None = None) -> dict:
+    """``verified``: indexes of extractor passages the caller has checked word for word against their source
+    (the starter, 2.0.0-alpha.17). Not a payload field: only an engine caller that ran the check can pass it.
+    Each verified passage gets one ``fact.cited``, as a this-session passage does."""
     inv = parse_invocation(words)
     payload = _payload(payload)
     _apply_payload_card(inv, payload)
@@ -141,7 +144,7 @@ def add_to_sot(repo: Path, words: list[str], payload: dict | None) -> dict:
                 return _finish_parked(repo, parked, inv, payload)
             return _show_parked(parked)
         raise EngineError("Refused: this-session needs the extractor JSON.")
-    prepared = _prepare(repo, inv, payload)
+    prepared = _prepare(repo, inv, payload, verified)
     if inv.dry_run:
         return _preview(repo, prepared, inv)
     if not (repo / ".crav1-2" / "engine.json").is_file():
@@ -193,7 +196,7 @@ def _apply_payload_card(inv: Invocation, payload: dict) -> None:
         raise EngineError("Refused: a number needs pick-some.")
 
 
-def _prepare(repo: Path, inv: Invocation, payload: dict) -> dict:
+def _prepare(repo: Path, inv: Invocation, payload: dict, verified: list[int] | None = None) -> dict:
     state, _events = _state(repo)
     folder = None
     if inv.from_sources:
@@ -231,7 +234,7 @@ def _prepare(repo: Path, inv: Invocation, payload: dict) -> dict:
     if read_commit is not None and (not isinstance(read_commit, str) or not re.fullmatch(r"[0-9a-f]{7,40}", read_commit)):
         raise EngineError("Refused: read_commit must be a commit hash.")
     inv.read_commit = read_commit
-    passages, know = _extractor(extractor, inv)
+    passages, know = _extractor(extractor, inv, verified)
     # The mail parser looks quotes up before secret redaction changes them.
     lookup = [str(passage.get("quote") or "") for passage in passages]
     redactions = list(title_kinds)
@@ -348,7 +351,7 @@ def _prepare(repo: Path, inv: Invocation, payload: dict) -> dict:
     }
 
 
-def _extractor(raw: object, inv: Invocation) -> tuple[list[dict], list[dict]]:
+def _extractor(raw: object, inv: Invocation, verified: list[int] | None = None) -> tuple[list[dict], list[dict]]:
     if not isinstance(raw, dict):
         raise EngineError("Refused: the extractor JSON must be an object.")
     extra = set(raw) - {"title", "passages", "know"}
@@ -362,6 +365,9 @@ def _extractor(raw: object, inv: Invocation) -> tuple[list[dict], list[dict]]:
     passages = []
     for row in rows:
         passages.append(_one_passage(row, inv))
+    for index in verified or []:
+        if type(index) is int and 0 <= index < len(passages):
+            passages[index]["verified"] = True
     passages, index_map = drop_low_value(passages)
     if not passages:
         raise EngineError("Refused: every passage was a signature, boilerplate, or an empty quote.")

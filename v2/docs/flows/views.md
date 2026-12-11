@@ -36,7 +36,7 @@ Inside a spec's own views the short form (`T3 Write the runbook`) is enough. Com
 
 ## Repo-wide views
 
-One file per kind under `sot/`, next to `facts.md`, `decisions.md` and `assumptions.md`, each linked from `sot/index.md`:
+One file per kind under `sot/`, next to `facts.md`, `decisions.md` and `assumptions.md`, each linked from `sot/index.md` once it exists. Since 2.0.0-alpha.17 the index links `facts.md`, `decisions.md` and `assumptions.md` always and the five below only when views are on (`view` has run), so every link resolves; `view` rewrites the index with all eight:
 
 | File | Shows | Committed |
 | --- | --- | --- |

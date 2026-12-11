@@ -127,7 +127,7 @@ def _sot_pages(repo: Path, state: dict) -> list[str]:
     from crav1_2.views import view_files
 
     wrote = []
-    for rel, text in view_files(state, names_for(repo, state=state)).items():
+    for rel, text in view_files(state, names_for(repo, state=state), views=True).items():
         path = repo / rel
         data = text.encode("utf-8")
         if path.is_file() and path.read_bytes() == data:

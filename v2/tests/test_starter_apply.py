@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import unittest
@@ -172,6 +173,10 @@ class Starter(unittest.TestCase):
         self.assertNotIn("read_commit", notes["2026-12-11-architecture-doc"])
         made = [event["data"] for event in events if event["type"] == "decision.made"]
         self.assertEqual(len(made), 1)
+        # The decision's passage is not a fact; the contact line and the code line are, checked word for word.
+        cited = sorted((event["data"]["note"], event["data"]["passage"]) for event in events
+                       if event["type"] == "fact.cited")
+        self.assertEqual(cited, [("2026-12-11-architecture-doc", "p-002"), ("2026-12-11-code-read", "p-001")])
         self.assertNotIn("design", made[0])
         self.assertEqual(made[0]["source"], "2026-12-11-architecture-doc#p-001")
         self.assertEqual(made[0]["no_alternative"], "alternatives not recorded in the source")
@@ -720,6 +725,41 @@ class FaithfulBytes(SmallRepo):
         self.assertIn("Refused: the result check found an original that differs from its source: "
                       "sot/originals/2026-12-11-docs/notes.txt", message)
         self.assertIn("differs from the plan: sot/originals/2026-12-11-docs/ops.md", message)
+
+
+class StarterViews(SmallRepo):
+    LINES = ["The sample runs nightly.", "Runs keep seven days of logs.", "The gateway is managed.",
+             "Alerts go to the on-call rota.", "Whether to keep logs longer is open."]
+    FILES = {"docs/facts.md": ("# Facts\n" + "\n".join(LINES) + "\n").encode()}
+
+    def payload(self) -> dict:
+        passages = [{"kind": "fact", "who": "facts page", "quote": line} for line in self.LINES]
+        passages[-1]["label"] = "open"  # an open point is not a fact
+        return {"paths": ["docs"], "date": "2026-12-11", "notes": [
+            {"slug": "facts", "title": "Facts", "kinds": ["fact"], "sources": ["docs/facts.md"], "passages": passages}]}
+
+    def links(self) -> list[str]:
+        index = (self.root / "sot" / "index.md").read_text(encoding="utf-8").split("## Notes")[0]
+        found = re.findall(r"\]\(([\w.-]+\.md)\)", index)
+        for rel in found:
+            self.assertTrue((self.root / "sot" / rel).is_file(), rel)
+        return found
+
+    def test_facts_are_listed_and_every_index_link_resolves(self):
+        body_of(self.apply("yes", payload=self.payload()))
+        facts = body_of(run(self.root, "show-sot", "facts"))["text"]
+        self.assertNotIn("(none)", facts)
+        for number, line in enumerate(self.LINES[:4], 1):
+            self.assertIn(f"(2026-12-11-facts/note.md#p-00{number}) \"{line}\"", facts)
+        self.assertNotIn(self.LINES[4], facts)
+        self.assertEqual(self.links(), ["facts.md", "decisions.md", "assumptions.md"])
+        self.assertEqual(run(self.root, "view").returncode, 0)
+        self.assertEqual(len(self.links()), 8)
+        # A log written before facts were cited for starter notes still folds.
+        events = [event for event in load_jsonl((self.root / ".crav1-2/events.jsonl").read_text(encoding="utf-8"))
+                  if event["type"] != "fact.cited"]
+        self.assertEqual(fold_events(events)["facts"], {})
+        self.assertIn("2026-12-11-facts", fold_events(events)["notes"])
 
 
 class AddToSotOriginals(unittest.TestCase):

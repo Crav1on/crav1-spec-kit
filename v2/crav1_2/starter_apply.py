@@ -677,7 +677,7 @@ def _write(repo: Path, payload: dict) -> dict:
         }
         if note["code"] and plan["commit"]:
             note_payload["read_commit"] = plan["commit"]
-        result = add_to_sot(repo, list(note["kinds"]), note_payload)
+        result = add_to_sot(repo, list(note["kinds"]), note_payload, verified=_verified(repo, plan, note))
         note_id = result["note_id"]
         note_ids[note["slug"]] = note_id
         passages_by_note[note["slug"]] = result["events"][0]["data"].get("passage_list") or []
@@ -706,6 +706,34 @@ def _write(repo: Path, payload: dict) -> dict:
         raise EngineError(problem)
     return {"wrote": True, "notes": list(note_ids.values()), "paths": written,
             "events": len(events), "text": _summary(plan, note_ids, written, redacted, events)}
+
+
+def _verified(repo: Path, plan: dict, note: dict) -> list[int]:
+    """The passages the engine finds word for word in their source (2.0.0-alpha.17): a code passage at its
+    path and lines, a document passage in one of the note's stored or converted texts. Each becomes a fact. A
+    passage that states a decision, an open point or a todo is not a fact, and neither is one no check finds."""
+    from crav1_2.starter_check import quotes  # noqa: PLC0415  the same check `starter check` runs
+
+    texts = None
+    picks = {item["passage"] for item in plan["decisions"] if item["note"] == note["slug"]}
+    out = []
+    for index, passage in enumerate(note["passages"]):
+        if not isinstance(passage, dict) or index + 1 in picks or passage.get("label") in ("decision", "open", "todo"):
+            continue
+        quote = str(passage.get("quote") or "")
+        if not quote.strip():
+            continue
+        if passage.get("path"):
+            found = not quotes(repo, [{"path": passage["path"], "lines": passage.get("lines"), "quote": quote}])
+        else:
+            if texts is None:
+                texts = [_read_source(row) for row in note["rows"] if row["outcome"] == "stored"]
+                texts += [_read_text(path) for row in note["rows"] if row["outcome"] == "converted"
+                          for path in row.get("texts") or []]
+            found = any(quote in text for text in texts)
+        if found:
+            out.append(index)
+    return out
 
 
 def _hidden_values(plan: dict) -> dict[str, str]:
