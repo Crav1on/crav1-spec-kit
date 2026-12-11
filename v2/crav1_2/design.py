@@ -16,6 +16,8 @@ The log is the memory: no session file, no queue, no stored state. Sub-words:
   ``design stage-change <stage> --reads <ids>`` and ``design stage-settle
   <stage>``: stages the user asked for and named. The session never suggests
   one. A stage's state (open, settled, needs another look) is derived on read.
+- (2.0.0-alpha.16) ``design go-ahead <topic> review|...``: the one reviewed
+  write outside the log, in ``crav1_2.design_goahead``. Only on the user's word.
 
 Branches (Q11): design lines are lines in the committed log, so they stay on
 the branch until it merges. The union-merge rule and the chain-then-time order
@@ -41,7 +43,8 @@ from crav1_2.schema import SCHEMA, now_utc, validate_event
 from crav1_2.ulid import ulid
 from crav1_2.view_model import day
 
-SUBWORDS = ("open", "decide", "current-status", "park", "end", "commit", "stage", "stage-change", "stage-settle")
+SUBWORDS = ("open", "decide", "current-status", "park", "end", "commit", "stage", "stage-change", "stage-settle",
+            "go-ahead")
 FLAGS = {"open": ("text",), "decide": ("reword",), "current-status": (), "park": ("where",), "end": ("where",),
          "commit": (), "stage": ("label", "reads"), "stage-change": ("reads",), "stage-settle": ()}
 EVENTS = ".crav1-2/events.jsonl"
@@ -59,9 +62,14 @@ def design_word(repo: Path, args: list[str], payload: dict | None = None) -> str
     require_init(repo)
     if not args or args[0] not in SUBWORDS:
         raise EngineError("Refused: design takes open, decide, current-status, park, commit, stage, stage-change, "
-                          "or stage-settle. "
+                          "stage-settle, or go-ahead. "
                           "As in `design open sample-topic --text \"<the end state in one line>\"`.")
     word = args[0]
+    if word == "go-ahead":
+        # Only when the user says go-ahead (2.0.0-alpha.16); the session never offers it.
+        from crav1_2 import design_goahead
+
+        return design_goahead.word(repo, args[1:])
     positional, flags = _split(word, args[1:])
     if word == "open":
         return open_topic(repo, _one(word, positional), flags.get("text"))

@@ -1,5 +1,31 @@
 # Changelog
 
+## 2.0.0-alpha.16 (2026-12-11)
+
+Stages on request, and go-ahead.
+
+What changes for you: you can ask the session to divide a design into stages you name, and say go-ahead to copy a finished design into the spec and the decision records after one review.
+
+**What happens**
+
+- Stages exist only when you ask. Each lists the decisions it reads. A stage shows "needs another look" only when a decision it reads has a different pick after you settled it; renaming a decision no longer reopens a stage, and neither does a wording fix. A real change of the topic's end state (case and spaces ignored) reopens its settled stages too.
+- `design stage <topic> --label "<name>" --reads <decision ids>` defines a stage; it refuses a stage with no reads and a replaced decision (it names the live one). `design stage-change <stage> --reads <ids>` changes what it reads, and the stage is open until `design stage-settle <stage>` settles it again. `current-status` and `sot/designs.md` show a Stages section only when the topic has stages.
+- Go-ahead reviews the topic from the log (open questions, stages to look at, reversals, clashes, notes not yet swept), asks one card about the findings, then writes the topic into `docs/architecture/spec.md` under "Decided, not built yet", one decision record per live decision, and the still-open questions. It writes nothing under "Confirmed". A second go-ahead replaces the topic's block. A wording fix keeps its decision record; a new pick gets a new one and the old one is marked superseded. A new event `design.went_ahead` marks the topic as gone ahead; `current-status` and `sot/designs.md` say `went ahead <date>`.
+- The decision record template is `crav1_2/templates/adr.md`. Records go to `docs/system/adr/`, or `docs/specs/<slug>/adr/` with `--slice <slug>`, numbered after the ones already there.
+- Go-ahead does not commit, push, open a pull request, merge, tag or release. Its ending names pushing the branch, then opening its pull request, and no planning step.
+
+**What stays**
+
+- The session still never suggests staging or go-ahead. 1.x topics are not imported. Competing designs, goal files and linked topics are not part of 2.0 yet.
+
+**Compatibility**
+
+- `design.went_ahead` (`design`, `wrote`, optional `slice` and `accepted_findings`) is new; `append` refuses it. An alpha.15 or older engine skips it with its one warning and reads the rest. No existing type changed, so `v` stays 1.
+
+**Tests**
+
+- `v2/tests/test_design_stages.py`, `v2/tests/test_design_goahead.py`; `v2/tests/test_event_types.py` keeps the old rename case, now settled.
+
 ## 2.0.0-alpha.15 (2026-12-11)
 
 Importing source changes: `/crav1-2-import-source-changes`, a manually started way to bring in work committed by hand, outside the kit, so it can be discussed, viewed and worked on together.

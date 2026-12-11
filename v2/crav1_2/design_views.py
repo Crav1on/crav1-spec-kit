@@ -215,6 +215,8 @@ def current_status(state: dict, design: str) -> str:
     parked = rec.get("parked")
     if parked:
         lines.append(f'Parked: "{parked["where"]}" ({day(parked["at"])})')
+    if rec.get("went_ahead"):
+        lines.append(f"Went ahead {day(rec['went_ahead'][-1]['at'])}.")
     lines.append(f"Notes not yet swept: {unswept(rec)}")
     return "\n".join(lines) + "\n"
 
@@ -244,12 +246,13 @@ def render_designs(state: dict) -> str:
     for design, rec in found:
         lines += [f"## {slug(rec['topic'])}", ""]
         parked = rec.get("parked")
+        went = f", went ahead {day(rec['went_ahead'][-1]['at'])}" if rec.get("went_ahead") else ""
         if parked and is_parked(rec):
-            lines += [f'State: parked {day(parked["at"])}. Where we were: "{parked["where"]}"', ""]
+            lines += [f'State: parked {day(parked["at"])}{went}. Where we were: "{parked["where"]}"', ""]
         elif parked:
-            lines += [f'State: open. Where we were (parked {day(parked["at"])}): "{parked["where"]}"', ""]
+            lines += [f'State: open{went}. Where we were (parked {day(parked["at"])}): "{parked["where"]}"', ""]
         else:
-            lines += ["State: open.", ""]
+            lines += [f"State: open{went}.", ""]
         rows = decided(state, design)
         if rows:
             lines += ["### Decided"]

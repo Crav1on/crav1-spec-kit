@@ -64,6 +64,8 @@ SAMPLES = {
                       "options": ["Object store", "Database"], "chosen": "Object store", "why": "Files arrive whole."},
     "note.captured": {"design": DESIGN, "kind": "idea", "text": "Keep the raw files for a week."},
     "design.parked": {"design": DESIGN, "where": "Store is picked; retention is next."},
+    "design.went_ahead": {"design": DESIGN, "wrote": ["docs/architecture/spec.md", "docs/system/adr/0001-store.md"],
+                          "slice": "feed-intake", "accepted_findings": ["The retention question stays open."]},
     "policy.set": {"types": "email, phone", "mode": "review", "hosted": "a private host the team runs"},
     # Source changes (2.0.0-alpha.15).
     "commit.created": {"commit": "4f2a9c1b7d3e", "branch": "feature/login", "tasks": [TASK, "login/T3"],

@@ -13,6 +13,10 @@ it, a binary or non-UTF-8 original in sot/originals/, a path with a symlink
 on it under sot/originals/, any other path, a path that escapes the project,
 a 1.x mark, and a change to a 1.x line.
 
+Go-ahead (2.0.0-alpha.16) writes through ``guarded_goahead_write`` only:
+docs/architecture/spec.md (never its ## Confirmed section) and numbered
+decision records under docs/system/adr/ or docs/specs/<slug>/adr/.
+
 Todos are the one exception under .crav1/: ``guarded_todo_append`` appends to
 .crav1/todos.md (team, committed) and .crav1/todos.local.md (personal,
 gitignored), and adds its rule lines to .crav1/.gitignore and .gitattributes.
@@ -222,6 +226,48 @@ def guarded_write(repo, rel: str, data: bytes) -> None:
     if rel != STAMP:
         _stamp_first(repo)
     atomic_write(path, data)
+
+
+ARCH_SPEC = "docs/architecture/spec.md"
+# The decision records go-ahead writes (2.0.0-alpha.16): numbered, one file name each.
+ADR_FILE = re.compile(r"^(?:docs/system|docs/specs/[a-z0-9]+(?:-[a-z0-9]+)*)/adr/\d{4}-[a-z0-9]+(?:-[a-z0-9]+)*\.md$")
+_CONFIRMED = re.compile(r"^## Confirmed[ \t]*$(.*?)(?=^## |\Z)", re.S | re.M)
+
+
+def guarded_goahead_write(repo, rel: str, data: bytes) -> None:
+    """Write one file of ``design go-ahead``: the architecture spec or a decision record.
+
+    These are the only paths outside the log and the generated views that the
+    design session writes, and only after the go-ahead. The spec keeps its
+    ``## Confirmed`` section and every 1.x mark line byte for byte.
+    """
+    rel = normalize_rel(rel)
+    if rel != ARCH_SPEC and not ADR_FILE.fullmatch(rel):
+        raise PathGuardError(f"Refused: {rel} is not a path go-ahead writes.")
+    if not repo.is_dir():
+        raise PathGuardError("Refused: the project directory does not exist.")
+    _no_symlink(repo, rel)
+    _rel, path = _resolve(repo, rel)
+    try:
+        text = data.decode("utf-8")
+    except UnicodeError as exc:
+        raise PathGuardError(f"Refused: {rel} is not UTF-8 text.") from exc
+    if "\x00" in text:
+        raise PathGuardError(f"Refused: {rel} is not UTF-8 text.")
+    old = path.read_text(encoding="utf-8") if path.is_file() else ""
+    if rel == ARCH_SPEC:
+        if _confirmed(old) != _confirmed(text):
+            raise PathGuardError(f"Refused: go-ahead never writes under ## Confirmed in {rel}.")
+    if [line for line in old.splitlines() if line_has_mark(line)] != [
+            line for line in text.splitlines() if line_has_mark(line)]:
+        raise PathGuardError(f"Refused: {rel} would write or change a 1.x mark.")
+    _stamp_first(repo)
+    atomic_write(path, data)
+
+
+def _confirmed(text: str) -> str:
+    found = _CONFIRMED.search(text)
+    return found.group(1).strip() if found else ""
 
 
 def guarded_view_write(repo, rel: str, data: bytes, *, replace_1x: bool = False) -> None:

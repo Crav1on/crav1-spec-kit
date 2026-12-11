@@ -134,6 +134,12 @@ def apply(state: dict, event: dict, index: int, moved: dict[str, int]) -> None:
     elif kind == "design.parked":
         rec = _touch_design(state, data["design"], index)
         rec["parked"] = {"where": data["where"], "at": at, "position": index}
+    elif kind == "design.went_ahead":
+        # The decisions that stood at this go-ahead are the accepted ones; a later new pick is a reversal.
+        rec = _touch_design(state, data["design"], index)
+        accepted = sorted(did for did, other in state["decisions"].items()
+                          if live(other) and other.get("design") == data["design"])
+        rec.setdefault("went_ahead", []).append({**data, "at": at, "position": index, "decisions": accepted})
     elif kind == "policy.set":
         # The latest policy wins (2.0.0-alpha.14); the log keeps the history.
         state["policy"] = {**data, "at": at, "position": index}
