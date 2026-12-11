@@ -39,7 +39,7 @@ from pathlib import Path
 from crav1_2 import event_types
 from crav1_2.errors import EngineError
 from crav1_2.ids import new_id
-from crav1_2.redact import redact_text
+from crav1_2.redact import redact_text, secret_finds
 from crav1_2.schema import FILE_NAME, KINDS, now_utc
 from crav1_2.starter_check import labels as labels_check
 from crav1_2.starter_check import svg as svg_check
@@ -127,8 +127,6 @@ def build_plan(repo: Path, payload: dict) -> dict:
 def _secret_places(rows: list[dict], notes: list[dict]) -> dict:
     """Where a secret is removed, by kind and place, never the value (2.0.0-alpha.17): stored text, converted text
     and note passages, as the yes reads them."""
-    from crav1_2.redact import secret_finds  # noqa: PLC0415
-
     places: list[str] = []
     more = 0
     for row in rows:
@@ -138,7 +136,7 @@ def _secret_places(rows: list[dict], notes: list[dict]) -> dict:
             more += row.get("secret_finds_more", 0)
         elif row["outcome"] == "converted":
             for name, path in zip(row["names"], row.get("texts") or []):
-                text = Path(path).read_text(encoding="utf-8")
+                text = _read_text(path)
                 places += [f"{item['kind']} at {name} L{item['line']}" for item in secret_finds(text)]
     for note in notes:
         for number, passage in enumerate(note["passages"], 1):
@@ -438,7 +436,7 @@ def _flags(payload: dict, notes: list[dict], rows: list[dict]) -> list[dict]:
 
     for row in rows:
         if row["outcome"] in ("stored", "converted"):
-            texts = [Path(path).read_text(encoding="utf-8") for path in row.get("texts") or []] or [None]
+            texts = [_read_text(path) for path in row.get("texts") or []] or [None]
             for index, text in enumerate(texts):
                 finds = people_finds(text) if text is not None else row["people"]
                 label = row["source"] if row["inside"] else row["name"]
@@ -675,7 +673,7 @@ def _write(repo: Path, payload: dict) -> dict:
             "title": note["title"], "date": plan["date"], "slug": note["slug"],
             "extractor": {"passages": [_hide_passage(p, hidden) for p in note["passages"]],
                           "know": [_hide_know(block, hidden) for block in note["know"]]},
-            "originals": [{"name": name, "text": text} for name, text in originals],
+            "originals": [{"name": name, "text": text} for name, text, _planned, _sha in originals],
         }
         if note["code"] and plan["commit"]:
             note_payload["read_commit"] = plan["commit"]
@@ -685,9 +683,9 @@ def _write(repo: Path, payload: dict) -> dict:
         passages_by_note[note["slug"]] = result["events"][0]["data"].get("passage_list") or []
         folder = f"sot/originals/{note_id}"
         guarded_write(repo, f"{folder}/MANIFEST.tsv", _manifest(manifest).encode("utf-8"))
-        written += [f"{folder}/{name}" for name, _text in originals] + [f"{folder}/MANIFEST.tsv"]
-        for name, text in originals:
-            checks.append((f"{folder}/{name}", redact_text(text)[0]))
+        written += [f"{folder}/{name}" for name, *_rest in originals] + [f"{folder}/MANIFEST.tsv"]
+        for name, _text, planned, sha in originals:
+            checks.append((f"{folder}/{name}", planned.encode("utf-8"), sha))
     events = _decision_events(plan, note_ids, passages_by_note, fold_events(read_events(repo)))
     events += [_event("question.opened", {"question": new_id("question"), "text": item["text"]})
                for item in plan["questions"]]
@@ -703,10 +701,9 @@ def _write(repo: Path, payload: dict) -> dict:
     if events:
         append_events(repo, events)
     rebuild_views(repo)
-    problems = [rel for rel, want in checks if (repo / rel).read_text(encoding="utf-8") != want]
-    if problems:
-        raise EngineError("Refused: the result check found an original that differs from the plan: "
-                          + ", ".join(problems))
+    problem = _result_problems(repo, checks)
+    if problem:
+        raise EngineError(problem)
     return {"wrote": True, "notes": list(note_ids.values()), "paths": written,
             "events": len(events), "text": _summary(plan, note_ids, written, redacted, events)}
 
@@ -719,7 +716,7 @@ def _hidden_values(plan: dict) -> dict[str, str]:
     texts: dict[tuple, str] = {}
     for row in plan["originals"]:
         for index, path in enumerate(row.get("texts") or []):
-            texts[(row["source"], index)] = Path(path).read_text(encoding="utf-8")
+            texts[(row["source"], index)] = _read_text(path)
         if row["outcome"] == "stored":
             texts[(row["source"], None)] = _read_source(row)
     notes = {note["slug"]: note for note in plan["notes"]}
@@ -756,8 +753,13 @@ def _hide_know(block: dict, hidden: dict[str, str]) -> dict:
 
 
 def _read_source(row: dict) -> str:
-    """A stored original as text, read from where the scan found it (inside or outside the repo)."""
-    return Path(row["_abs"]).read_text(encoding="utf-8-sig")
+    """A stored original as text, read from where the scan found it (inside or outside the repo). The bytes are
+    decoded as they are (2.0.0-alpha.17): a byte-order mark and CRLF line endings stay."""
+    return _read_text(row["_abs"])
+
+
+def _read_text(path: str | Path) -> str:
+    return Path(path).read_bytes().decode("utf-8")
 
 
 def _note_originals(repo: Path, plan: dict, note: dict, hidden: dict, redacted: dict) -> tuple[list, list]:
@@ -773,12 +775,14 @@ def _note_originals(repo: Path, plan: dict, note: dict, hidden: dict, redacted: 
         if row["outcome"] == "stored":
             texts = [(row["name"], _read_source(row))]
         elif row["outcome"] == "converted":
-            texts = [(name, Path(path).read_text(encoding="utf-8")) for name, path in zip(row["names"], row["texts"])]
+            texts = [(name, _read_text(path)) for name, path in zip(row["names"], row["texts"])]
         stored = []
+        places: dict[str, int] = {}
         for name, text in texts:
             clean = _hide(text, hidden)
             if clean != text:
                 redacted["personal data"] = redacted.get("personal data", 0) + 1
+                places["personal data"] = places.get("personal data", 0) + clean.count(PERSONAL) - text.count(PERSONAL)
                 if name.lower().endswith(".svg") and not _well_formed(clean):
                     row.update(outcome="left-out", description="a diagram that could not be redacted without breaking it")
                     _description(row)
@@ -786,12 +790,38 @@ def _note_originals(repo: Path, plan: dict, note: dict, hidden: dict, redacted: 
                     break
             for kind in redact_text(clean)[1]:
                 redacted[kind] = redacted.get(kind, 0) + 1
-            stored.append((_flat(name, names), clean))
+            for item in secret_finds(clean):
+                places[item["kind"]] = places.get(item["kind"], 0) + 1
+            planned = redact_text(clean)[0]
+            # Unredacted, the stored bytes are the source's own; the result check compares them with its SHA-256.
+            same = row["outcome"] == "stored" and planned == text
+            stored.append((_flat(name, names), clean, planned, row["sha256"] if same else None))
         originals += stored
         if row["outcome"] in ("stored", "converted") and stored:
             row["note"] = row["note"] if row["outcome"] == "converted" else ""
+            if places:
+                said = "redacted: " + ", ".join(f"{kind} {count}" for kind, count in sorted(
+                    places.items(), key=lambda pair: (pair[0] != "personal data", pair[0])))
+                row["note"] = f"{row['note']}; {said}" if row["note"] else said
         manifest.append(row)
     return originals, manifest
+
+
+def _result_problems(repo: Path, checks: list[tuple[str, bytes, str | None]]) -> str | None:
+    """Every original re-read (2.0.0-alpha.17): unredacted, its SHA-256 is the source's; redacted, it is the plan's
+    text. None when all match, else the refusal naming the cause."""
+    import hashlib  # noqa: PLC0415
+
+    source, plan = [], []
+    for rel, want, sha in checks:
+        data = (repo / rel).read_bytes()
+        if sha is not None and hashlib.sha256(data).hexdigest() != sha:
+            source.append(rel)
+        elif sha is None and data != want:
+            plan.append(rel)
+    parts = ([f"from its source: {', '.join(source)}"] if source else []) + (
+        [f"from the plan: {', '.join(plan)}"] if plan else [])
+    return "Refused: the result check found an original that differs " + "; differs ".join(parts) if parts else None
 
 
 def _well_formed(text: str) -> bool:

@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
 import starter_fixtures as fx
@@ -159,7 +160,7 @@ class Starter(unittest.TestCase):
         manifest = (home / "MANIFEST.tsv").read_text(encoding="utf-8").splitlines()
         self.assertEqual(manifest[0], "source\tsha256\toutcome\tnote")
         rows = {line.split("\t")[0]: line.split("\t")[2:] for line in manifest[1:]}
-        self.assertEqual(rows["docs/architecture.md"], ["stored", ""])
+        self.assertEqual(rows["docs/architecture.md"], ["stored", "redacted: personal data 1, secret 1"])
         self.assertEqual(rows["docs/sketch.png"], ["left-out", "[Image left out: sketch.png, not viewed]"])
         self.assertEqual(rows["docs/overview.docx"][0], "converted")
         self.assertEqual(rows["handbook.md"], ["stored", "outside the repo"])
@@ -680,6 +681,45 @@ class SecretPlaces(SmallRepo):
             self.assertNotIn(SECRET, text)
         stored = (self.root / "sot/originals/2026-12-11-ops/ops.md").read_text(encoding="utf-8")
         self.assertIn("**PR token:** may the pipeline use it.\nDB_PASSWORD=[redacted: secret]\n", stored)
+
+
+class FaithfulBytes(SmallRepo):
+    NOTES = b"\xef\xbb\xbfLine one\r\nLine two\r\n"
+    FILES = {"docs/notes.txt": NOTES, "docs/ops.md": f"# Ops\r\nDB_PASSWORD={SECRET}\r\n".encode()}
+    PAYLOAD = {"paths": ["docs"], "date": "2026-12-11", "notes": [
+        {"slug": "docs", "title": "Docs", "kinds": ["document"], "sources": ["docs/notes.txt"],
+         "passages": [{"kind": "document", "who": "notes", "quote": "Line one"}]}]}
+
+    def test_a_byte_order_mark_and_crlf_are_kept_and_the_manifest_hash_is_the_stored_file(self):
+        body_of(self.apply("yes", payload=self.PAYLOAD))
+        home = self.root / "sot/originals/2026-12-11-docs"
+        self.assertEqual((home / "notes.txt").read_bytes(), self.NOTES)
+        rows = self.manifest("2026-12-11-docs")
+        self.assertEqual(rows["docs/notes.txt"], [hashlib.sha256((home / "notes.txt").read_bytes()).hexdigest(),
+                                                   "stored", ""])
+        self.assertEqual((home / "ops.md").read_bytes(), b"# Ops\r\nDB_PASSWORD=[redacted: secret]\r\n")
+        self.assertEqual(rows["docs/ops.md"][1:], ["stored", "redacted: secret 1"])
+
+    def test_the_result_check_names_what_differs(self):
+        from crav1_2 import repo as repo_module  # noqa: PLC0415
+        from crav1_2.errors import EngineError  # noqa: PLC0415
+        from crav1_2.starter_apply import apply_word  # noqa: PLC0415
+
+        real = repo_module.rebuild_views
+
+        def tamper(root):
+            for name in ("notes.txt", "ops.md"):
+                path = root / "sot/originals/2026-12-11-docs" / name
+                path.write_bytes(path.read_bytes() + b"edited\n")
+            return real(root)
+
+        with mock.patch.object(repo_module, "rebuild_views", tamper):
+            with self.assertRaises(EngineError) as caught:
+                apply_word(self.root, ["yes"], json.loads(json.dumps(self.PAYLOAD)))
+        message = caught.exception.message
+        self.assertIn("Refused: the result check found an original that differs from its source: "
+                      "sot/originals/2026-12-11-docs/notes.txt", message)
+        self.assertIn("differs from the plan: sot/originals/2026-12-11-docs/ops.md", message)
 
 
 class AddToSotOriginals(unittest.TestCase):

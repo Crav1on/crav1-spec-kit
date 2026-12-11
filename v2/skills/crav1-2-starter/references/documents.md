@@ -1,6 +1,6 @@
 # Documents
 
-Text files are stored as they are, except removed secrets; the preview lists each removal by kind and line, never the value. A diagram that is already text (Mermaid, PlantUML, SVG) is kept as it is.
+Text files are stored as they are, except removed secrets; the preview lists each removal by kind and line, never the value. The stored bytes are the source's (a byte-order mark and CRLF stay); the manifest note counts any redaction. A diagram that is already text (Mermaid, PlantUML, SVG) is kept as it is.
 
 Choose the quotes that matter: what was decided, what must hold, what is open. Each passage is one line of the source, word for word, with `kind` `document` and `who` naming the document (`architecture document`). Names stay as written.
 

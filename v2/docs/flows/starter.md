@@ -44,6 +44,8 @@ src/help/datasheet.pdf	a4f0…3b	cited	commit 3f9a1c2
 
 `src/help/datasheet.pdf` is a tracked PDF the yes flipped to source; `docs/overview.docx` kept the document default.
 
+A stored text original keeps its bytes: a UTF-8 byte-order mark and CRLF line endings stay (2.0.0-alpha.17). A stored row with a redaction says so in its note, counting places (`redacted: personal data 2, secret 1`). The result check at the yes re-reads every original: an unredacted one must have its source's SHA-256 (the manifest hash), a redacted or converted one must equal the planned text; a mismatch is refused and says `differs from its source` or `differs from the plan`.
+
 A rerun reads every manifest and writes only new or changed sources, into a new dated folder. The older folder stays.
 
 ## Personal data
