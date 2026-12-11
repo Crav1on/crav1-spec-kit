@@ -5,6 +5,7 @@ Synthetic only: the repo is orders-api, the reviewers are reviewer-a and reviewe
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -409,7 +410,7 @@ class DesignSessionRelief(unittest.TestCase):
         self.assertEqual(self.dr.session_commands(TOPIC, "ended", True, True, False),
                          [("Reopen the topic", cmd("reopen"))])
         parked = self.screen("parked", True, questions=True)
-        self.assertIn(f"Run next:\nOpen the session:\n`{cmd()}`", parked)
+        self.assertIn(f"Run next:\nOpen the session:\n`{cmd('reopen')}`", parked)  # 1.230.0: reopen
         self.assertIn("Edit the proposal:", parked)
         self.assertNotIn("Park:", parked)
         ended = self.screen("ended", False)
@@ -426,8 +427,10 @@ class DesignSessionRelief(unittest.TestCase):
         self.assertNotIn("talking points on a card", flow)
         self.assertIn("What do you want to talk through?", flow)
         self.assertIn("Index line every turn", flow)
-        self.assertIn("<!-- Skill files: 1.228.0 -->", (DESIGN_SKILL / "SKILL.md").read_text(encoding="utf-8"))
-        self.assertEqual(self.dr.SKILL_VERSION, "1.228.0")
+        # A later release moves the marker on; it never goes back below 1.228.0.
+        marker = re.search(r"<!-- Skill files: (\d+\.\d+\.\d+) -->", (DESIGN_SKILL / "SKILL.md").read_text(encoding="utf-8"))
+        self.assertEqual(marker.group(1), self.dr.SKILL_VERSION)
+        self.assertGreaterEqual(tuple(int(n) for n in self.dr.SKILL_VERSION.split(".")), (1, 228, 0))
         page = (ROOT / "docs/reference/session-screen.md").read_text(encoding="utf-8")
         self.assertIn("| Other commands | questions, Park |", page)
         self.assertNotIn("sample-topic proposal", page)

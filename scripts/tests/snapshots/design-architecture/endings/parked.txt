@@ -2,7 +2,7 @@
 
 Run next:
 Open the session:
-`/crav1-design-architecture orders-payment-retry`
+`/crav1-design-architecture orders-payment-retry reopen`
 
 Waiting: person A's answer on peak order volume, before the retry limits can be decided.
 Uncommitted: 4 files; commit with `/crav1-finalize-commit` when ready.

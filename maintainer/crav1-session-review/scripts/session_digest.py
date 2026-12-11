@@ -83,33 +83,43 @@ class TermsMissing(Exception):
     pass
 
 
-def load_terms(path: str | None) -> list[tuple[re.Pattern, str]]:
-    """`name => placeholder` lines. Longest names first, whole words, any case."""
+def load_terms(path: str | None, problems: list[int] | None = None) -> list[tuple[re.Pattern, str]]:
+    """`name => placeholder` lines. Longest names first, whole words, any case.
+
+    1.230.0: a list saved by Windows tools starts with a UTF-8 byte-order mark;
+    it is read with utf-8-sig and U+FEFF is stripped from every name, so the
+    first term still matches. A line with `=>` and an empty side is skipped and
+    its line number is added to `problems`, for the warning."""
     if not path:
         raise TermsMissing("no --terms file was given")
     file = Path(path)
     if not file.is_file():
         raise TermsMissing(f"the term list {file.name} is not there")
     pairs = []
-    for raw in file.read_text(encoding="utf-8").splitlines():
-        line = raw.strip()
+    for number, raw in enumerate(file.read_text(encoding="utf-8-sig").splitlines(), 1):
+        line = raw.replace("﻿", "").strip()
         if not line or line.startswith("#") or "=>" not in line:
             continue
         name, _, placeholder = line.partition("=>")
         name, placeholder = name.strip(), placeholder.strip()
         if name and placeholder:
             pairs.append((name, placeholder))
+        elif problems is not None:
+            problems.append(number)
     pairs.sort(key=lambda pair: len(pair[0]), reverse=True)
     # A name inside a repo or folder name (`fabrikam-orders`) is replaced too.
     return [(re.compile(rf"(?<![A-Za-z0-9]){re.escape(name)}(?![A-Za-z0-9])", re.I), placeholder)
             for name, placeholder in pairs]
 
 
-def scrub(text: str, terms: list[tuple[re.Pattern, str]]) -> str:
-    """The term map first, then the generic scrubber, which always runs."""
+def scrub(text: str, terms: list[tuple[re.Pattern, str]], matched: set[int] | None = None) -> str:
+    """The term map first, then the generic scrubber, which always runs.
+    `matched` collects the index of each term that replaced something (1.230.0)."""
     out = str(text or "")
-    for pattern, placeholder in terms:
-        out = pattern.sub(placeholder, out)
+    for index, (pattern, placeholder) in enumerate(terms):
+        out, count = pattern.subn(placeholder, out)
+        if count and matched is not None:
+            matched.add(index)
     out = EMAIL.sub("person@example.com", out)
     out = SECRET_ASSIGN.sub(lambda m: m.group(1) + "<secret>", out)
     out = TOKEN.sub("<token>", out)
@@ -301,12 +311,13 @@ TITLES = [
 ]
 
 
-def render(sections: dict, source: Path, size: int, terms: int, budget: int) -> str:
+def render(sections: dict, source: Path, size: int, terms: int, budget: int, matched: int | None = None) -> str:
     digest_id = hashlib.sha256(source.name.encode("utf-8")).hexdigest()[:10]
+    hits = f", {matched} matched at least once" if matched is not None else ""
     head = [
         "# Session digest (anonymised)",
         "",
-        f"Session: {digest_id} ({size} bytes). Term list applied ({terms} terms); generic scrubber on.",
+        f"Session: {digest_id} ({size} bytes). Term list applied ({terms} terms{hits}); generic scrubber on.",
         "Each item has an id; a review cites it. Cuts are marked [truncated].",
         "",
     ]
@@ -315,7 +326,9 @@ def render(sections: dict, source: Path, size: int, terms: int, budget: int) -> 
     dropped = 0
     for key, title, letter in TITLES:
         items = sections.get(key) or []
-        body += [f"## {title} ({len(items)})", ""]
+        heading = f"## {title} ({len(items)})"
+        body += [heading, ""]
+        used += len(heading.encode("utf-8")) + 3  # 1.230.0: headings count against the budget too
         for number, item in enumerate(items, 1):
             block = _item(letter, number, key, item)
             cost = len(block.encode("utf-8"))
@@ -352,19 +365,22 @@ def _item(letter: str, number: int, key: str, item: dict) -> str:
 
 
 def build(session: Path, terms_path: str | None, item_cap: int = ITEM_CAP, budget: int = BUDGET) -> dict:
-    terms = load_terms(terms_path)
+    problems: list[int] = []
+    terms = load_terms(terms_path, problems)
     raw = session.read_bytes()
     events = turns(read_lines(session))
+    matched: set[int] = set()
     for event in events:
         for field in ("text", "result"):
             if event.get(field):
-                event[field] = scrub(event[field], terms)
+                event[field] = scrub(event[field], terms, matched)
         if event.get("input"):
-            event["input"] = {k: scrub(v, terms) if isinstance(v, str) else v for k, v in event["input"].items()}
+            event["input"] = {k: scrub(v, terms, matched) if isinstance(v, str) else v for k, v in event["input"].items()}
     sections = pick(events, item_cap)
-    text = render(sections, session, len(raw), len(terms), budget)
+    text = render(sections, session, len(raw), len(terms), budget, len(matched))
     return {"text": text, "counts": {key: len(value) for key, value in sections.items()},
-            "size": len(raw), "digest_size": len(text.encode("utf-8"))}
+            "size": len(raw), "digest_size": len(text.encode("utf-8")), "terms": len(terms),
+            "terms_matched": len(matched), "term_problems": problems}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -392,6 +408,11 @@ def main(argv: list[str] | None = None) -> int:
         sys.stdout.write(json.dumps({"ok": False, "code": "file", "line": str(exc)}) + "\n")
         return 2
     Path(args.out).write_text(out["text"], encoding="utf-8")
+    if out["term_problems"]:
+        # 1.230.0: one stderr line; the digest is still written.
+        lines = ", ".join(str(n) for n in out["term_problems"])
+        sys.stderr.write(f"Warning: term list line{'s' if len(out['term_problems']) > 1 else ''} {lines} "
+                         "has `=>` with an empty side and was skipped; names there are not scrubbed.\n")
     ratio = round(out["size"] / max(out["digest_size"], 1), 1)
     sys.stdout.write(json.dumps({"ok": True, "out": args.out, "counts": out["counts"], "session_bytes": out["size"],
                                  "digest_bytes": out["digest_size"], "ratio": ratio}, indent=2) + "\n")

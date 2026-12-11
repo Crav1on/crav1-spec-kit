@@ -18,20 +18,22 @@ The command is [`$crav1-design-architecture`](reference/skills/crav1-design-arch
 
 `$crav1-design-architecture` with or without a topic, and with or without the word `resume`, opens the same status screen. `resume` does not change that screen.
 
-the screen starts with one bold session status line, for example `**Design session open: orders-payment-retry** · design/orders-payment-retry`. A topic that lives only on `design/<topic>` while this checkout is another branch offers the switch card. When every open decision is waiting on named people, Run next names `$crav1-show-or-ask-open-questions`. `proposal` and `stages` still work when you type them. An ended screen's one command is `reopen`. Each question records `Asked: <date>`, and a waiting line names each person once. Dated pages under `docs/architecture/proposals/<date>/` count as the proposal. Run the design script from the repo root, the folder that holds `docs/`.
+the screen starts with one bold session status line, for example `**Design session open: orders-payment-retry** · design/orders-payment-retry`. more than one waiting question is a count, ``Waiting: 11 open questions, see `questions`.``, and the status screen adds the next one under `Next waiting:`; `questions` lists them all. A topic that lives only on `design/<topic>` while this checkout is another branch offers the switch card. When every open decision is waiting on named people, Run next names `$crav1-show-or-ask-open-questions`. `proposal` and `stages` still work when you type them. An ended screen's one command is `reopen`. Each question records `Asked: <date>`, and a waiting line names each person once. Dated pages under `docs/architecture/proposals/<date>/` count as the proposal. Run the design script from the repo root, the folder that holds `docs/`.
 
 `$crav1-design-architecture orders should retry failed payments without blocking checkout`
 
 After you say yes it starts a topic, for example `orders-payment-retry`, with one design, on a branch such as `design/orders-payment-retry`.
 
+the skill opens only the reference for the word you typed: none for the screen words, the session and option pages for a decision, the flow page for one step, the go-ahead page on `go-ahead`. Its own page carries the exact usage of `note`, `add-decision` and `settle`, so it does not open the script to find out how to call it.
+
 ## 2. One decision at a time
 
-- `choose-a`, `choose-b`, `choose-c`, or `choose-mine` settles the decision and writes a draft ADR in the design folder. `settle-preview` lists what is still open and recommends one by one; a yes there settles nothing, and there is no settle batch.
+- `choose-a`, `choose-b`, `choose-c`, or `choose-mine` settles the decision and writes a draft ADR in the design folder. A bare letter picks the option with that exact label, even when a variant such as `A with overwrite` also starts with A; when two options still fit, the refusal lists their full labels. Each decision keeps one draft ADR: settling it again rewrites that file, under the new title when the title changed, so no out-of-date draft is left in `adr/` for go-ahead to copy. `settle-preview` lists what is still open and recommends one by one; a yes there settles nothing, and there is no settle batch.
 - `discuss` keeps talking; with no text it asks what you want to talk through. `ask-me` asks up to three short questions first; `add-my-idea` adds your own option, scored the same way.
 - `to-question` or `to-research` writes an open question in the design folder, naming who has the fact or who decides.
 - `skip-for-now` moves on.
 
-`park` prints the parked session screen, with `$crav1-design-architecture orders-payment-retry` under Run next. `next` is the guided card.
+`park` prints the parked session screen, with `$crav1-design-architecture orders-payment-retry reopen` under Run next. The plain command, with or without `resume`, only shows the parked screen and leaves it parked, so the parked screen never recommends it. `next` is the guided card.
 
 ## 3. Fan out and stage, when you want
 
@@ -64,7 +66,7 @@ A run without you, such as a bot, may only `prepare`: gather facts, draft option
 - On the wrong branch, a card offers to switch to the topic's design branch, and the skill switches itself after your yes. It stops and names the files when you have uncommitted changes.
 - A goal file you saved in the topic's `inputs/` folder and that is not in the goal yet is offered as a goal change; the skill never recreates an existing topic.
 - When the kit version in the docs and the skill's own files differ, the skill warns and offers `$crav1-update-kit`; when the design branch has an older kit than main, it offers to merge main in first.
-- Before the session ends with uncommitted design files, a card offers to commit them. To start a topic that builds on this one, the ending names `$crav1-design-architecture builds-on <base> <idea>`.
+- Before the session ends with uncommitted design files, a card offers to commit them. The commit stays local; the skill never pushes. when the branch is then ahead of its upstream, the screen and the ending say so in one `Ahead:` line and name `git push` or `$crav1-finalize-commit commit-push` as an optional step. To start a topic that builds on this one, the ending names `$crav1-design-architecture builds-on <base> <idea>`.
 
 ## 4. Go-ahead
 
@@ -84,4 +86,4 @@ the branch checks use your repo's default branch (for example master), not alway
 
 a requirement that comes up on the design branch ends with Run next first and a full `$crav1-add-to-spec <slice> <text>` command. `stop and commit` commits only because this skill says that phrase is a yes.
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.229.0/docs/from-design-architecture.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.230.0/docs/from-design-architecture.md

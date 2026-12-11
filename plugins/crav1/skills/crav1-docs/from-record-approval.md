@@ -52,4 +52,4 @@ Reference page: [record-approval](reference/skills/crav1-record-approval.md)
 
 A hold must name a real task. Adding an Approval needed item refuses a hold on T9 when `tasks.md` has no T9, with `T9 is not a task in tasks.md. A hold must name a real task: T4, T5.`, and writes nothing. A `Holds:` line already in the spec that names a missing task holds nothing, and the report lists it under `problems`.
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.229.0/docs/from-record-approval.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.230.0/docs/from-record-approval.md

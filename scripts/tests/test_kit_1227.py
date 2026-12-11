@@ -181,7 +181,8 @@ class SessionScreens(unittest.TestCase):
     def test_park_reply_and_parked_screen(self):
         reply = self.ok("park", "--topic", TOPIC)["screen"]
         self.assert_session(reply, "parked", park=False)
-        self.assertEqual(run_next_commands(reply), [f"`/crav1-design-architecture {TOPIC}`"])
+        # 1.230.0: reopen, since the plain command leaves a parked session parked.
+        self.assertEqual(run_next_commands(reply), [f"`/crav1-design-architecture {TOPIC} reopen`"])
         self.assertIn("Open the session:", reply)
         self.assertIn(f"`/crav1-design-architecture {TOPIC} next`", reply.split("Other commands:")[1])
         self.assertEqual(reply.strip(), self.ok("screen", "--topic", TOPIC).strip())

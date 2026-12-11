@@ -51,7 +51,7 @@ INPUTS_DIR = "inputs"
 _ROOT: list = []
 _CMD: list = []
 # The kit version this skill's files last changed in. SKILL.md carries the same marker (1.190.0).
-SKILL_VERSION = "1.228.0"
+SKILL_VERSION = "1.230.0"
 SCRATCH_MOVES = {"ending", "lean", "settle", "stage", "compare", "compare-topics"}
 GOAL_KEYS = {"ask", "end_goal", "drivers", "constraints", "criteria", "decisions"}
 STATES = {"open", "leaning", "settled", "to-question", "to-research", "skipped", "reopened", "dropped"}
@@ -105,6 +105,14 @@ class Writer:
             return
         path.write_text(text, encoding="utf-8")
         self.written.append(str(path.resolve().relative_to(self.root)))
+
+    def remove(self, path: Path) -> None:
+        """Remove a sandbox file, under the same guard as write (1.230.0: a re-settled decision's old ADR name)."""
+        if not self.allowed(path):
+            raise Refused(f"refused: {path.name} is outside the design sandbox")
+        if path.is_file():
+            path.unlink()
+            self.written.append(str(path.resolve().relative_to(self.root)))
 
 
 # ---------------------------------------------------------------- formats
@@ -895,6 +903,27 @@ def cmd_switch_branch(a, root: Path) -> dict:
     return {"branch": branch, "switched": True, "line": f"Switched from {cur} to {branch}."}
 
 
+def ahead_line(root: Path) -> str:
+    """1.230.0: one line when this branch has commits its upstream does not.
+
+    The skill never pushes (a park commit or a design commit stays local); the
+    line says so and names the push as an optional step. No upstream, or not
+    ahead, is no line. Reads local refs only; never fetches."""
+    up = _git(root, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}")
+    if up is None or up.returncode != 0 or not up.stdout.strip():
+        return ""
+    count = _git(root, "rev-list", "--count", "@{u}..HEAD")
+    try:
+        n = int(count.stdout.strip()) if count is not None and count.returncode == 0 else 0
+    except ValueError:
+        n = 0
+    if n <= 0:
+        return ""
+    noun = "commit" if n == 1 else "commits"
+    return (f"Ahead: {current_branch(root) or 'this branch'} is {n} {noun} ahead of {up.stdout.strip()}, not pushed; "
+            "push when you want with `git push` or `/crav1-finalize-commit commit-push`.")
+
+
 def topic_dirty(root: Path, topic: str) -> list[str]:
     out = _git(root, "status", "--porcelain", "-uall", "--", (DESIGNS / topic).as_posix())
     if out is None or out.returncode != 0:
@@ -938,7 +967,11 @@ def cmd_commit(a, root: Path) -> dict:
     com = _git(root, "commit", "-m", msg) if add is not None and add.returncode == 0 else add
     if com is None or com.returncode != 0:
         raise Refused(f"could not commit: {((com.stderr or com.stdout) if com else '').strip()}")
-    return {"topic": topic, "committed": True, "paths": paths, "message": msg}
+    out = {"topic": topic, "committed": True, "paths": paths, "message": msg}
+    ahead = ahead_line(root)  # 1.230.0: the commit stays local; say so when the branch is ahead
+    if ahead:
+        out["ahead"] = ahead
+    return out
 
 
 def ensure_design_branch(root: Path, topic: str, base: str = "") -> dict:
@@ -1349,6 +1382,19 @@ def _waiting_lines(questions: list[dict]) -> list[str]:
     return lines
 
 
+def _waiting_summary(questions: list[dict], with_next: bool) -> list[str]:
+    """1.230.0: more than one open question is a count, not the list; the list is
+    the `questions` word. The status screen adds the one next question."""
+    lines = [f"Waiting: {len(questions)} open questions, see `questions`."]
+    if with_next and questions:
+        item = _question_view(questions[0])
+        when = f", asked {item['asked']}" if item["asked"] else ""
+        body = item["body"].strip() or "an open question"
+        body = body if body.endswith((".", "?", "!")) else body + "."
+        lines.append(f"Next waiting: {item['who'] or 'someone not named'}{when}: {body}")
+    return lines
+
+
 def _live_decisions(root: Path, topic: str) -> list[dict]:
     try:
         t = Topic(root, topic)
@@ -1440,6 +1486,7 @@ def screen_facts(root: Path, topic: str) -> dict:
     facts["next_decision"] = _next_open(root, topic)
     facts["questions"] = _open_questions(root, topic)
     facts["uncommitted"] = _uncommitted_count(root, topic)
+    facts["ahead"] = ahead_line(root)
     facts["proposals"] = _proposal_pages(root, topic)
     facts["step"] = sess.get("decision") or facts["next_decision"]
     facts["waits"] = _waiting_lines(facts["questions"])
@@ -1560,7 +1607,9 @@ def session_screen(facts: dict, kind: str = "screen", checkpoint: str = "", cont
         lines += [checkpoint, ""]
     commands = list(facts.get("commands") or [])
     if status == "parked":
-        first, rest = ("Open the session", plain_command(topic)), commands
+        # 1.230.0: the plain command (resume) leaves a parked session parked, so
+        # it would print this same screen again; reopen is what opens it.
+        first, rest = ("Open the session", plain_command(topic, "reopen")), commands
     elif commands:
         first, rest = commands[0], commands[1:]
     else:
@@ -1574,15 +1623,22 @@ def session_screen(facts: dict, kind: str = "screen", checkpoint: str = "", cont
     last = facts.get("last") or ""
     if last and status != "ended" and not (checkpoint and last in checkpoint):
         block.append(f"Last worked on: {last} ({facts.get('last_state') or 'open'})")
-    block += list(facts.get("waits") or []) or list(waiting or [])
+    waits = list(facts.get("waits") or [])
+    if len(facts.get("questions") or []) > 1:
+        waits = _waiting_summary(facts["questions"], with_next=kind == "screen")
+    block += waits or list(waiting or [])
     if kind == "screen":
         n = facts.get("uncommitted") or 0
         block.append(uncommitted_count_line(n) if n else "Uncommitted: none.")
+        if facts.get("ahead"):
+            block.append(facts["ahead"])
         pages = facts.get("proposals") or []
         block.append("Proposal: " + ", ".join(pages) + "." if pages else "Proposal: none.")
     else:
         if uncommitted:
             block.append(uncommitted)
+        if facts.get("ahead"):
+            block.append(facts["ahead"])
         if facts.get("proposals"):
             block.append("Proposal: " + ", ".join(facts["proposals"]) + ".")
     lines += block
@@ -1802,7 +1858,9 @@ def cmd_end(a, root: Path) -> str:
 
 
 def cmd_reopen(a, root: Path) -> str:
-    """Open an ended session again and print the status screen (1.201.1)."""
+    """Open an ended or parked session again and print the status screen (1.201.1).
+
+    1.230.0: the parked screen's Run next names this word."""
     topic = slugify(a.topic)
     if not (root / DESIGNS / topic / "goal.md").is_file():
         if design_branch_ref(root, topic):
@@ -1917,15 +1975,39 @@ def match_driver(name: str, drivers: list[str]) -> str | None:
     return None
 
 
+_LABEL_END = re.compile(r"\s*[:—–]\s|\.\s|\s+-\s|\s+\(")
+
+
+def option_label(name: str) -> str:
+    """The option's label: its name up to the first `: `, ` — `, ` - `, `. ` or ` (` (1.230.0).
+    `A: Inline retry` has the label `A`; `A with overwrite: ...` has `A with overwrite`."""
+    found = _LABEL_END.search(name)
+    return (name[:found.start()] if found else name).strip()
+
+
 def match_option(chosen: str, options: list) -> str:
-    """A unique short prefix ('Your idea', 'A') selects the option. Exit 2 lists the names (1.200.0)."""
+    """Pick the option the user chose. Exit 2 lists the names (1.200.0).
+
+    1.230.0: an exact name or an exact label wins first (any case), so a bare
+    `A` picks `A: Inline retry` even when `A with overwrite` also starts with A.
+    Only with no exact match does a unique start ('Your idea') select it."""
     names = [str(o.get("name") if isinstance(o, dict) else o) for o in options]
     text = chosen.strip()
     if text in names:
         return text
-    hits = [name for name in names if name.casefold().startswith(text.casefold())] if text else []
+    fold = text.casefold()
+    for same in ([n for n in names if n.casefold() == fold], [n for n in names if option_label(n).casefold() == fold]):
+        if len(same) == 1:
+            return same[0]
+        if len(same) > 1:
+            raise Refused(f'chosen option "{text}" matches more than one option. Use one full label: '
+                          + "; ".join(f'"{n}"' for n in same))
+    hits = [name for name in names if name.casefold().startswith(fold)] if text else []
     if len(hits) == 1:
         return hits[0]
+    if len(hits) > 1:
+        raise Refused(f'chosen option "{text}" matches more than one option. Use one full label: '
+                      + "; ".join(f'"{n}"' for n in hits))
     raise Refused("chosen option does not match one option. Accepted: " + ", ".join(names))
 
 
@@ -2011,10 +2093,29 @@ def cmd_settle(a, root: Path) -> dict:
     w = Writer(root, t.name)
     deciders = data.get("deciders") or _git_user(root)
     slug = slugify(data.get("adr_slug") or data.get("adr_title") or dec["title"])
+    adr_rel = f"designs/{name}/adr/{slug}.md"
     adr_path = t.ddir(name) / "adr" / f"{slug}.md"
-    w.write(adr_path, _adr_text(data, dec["title"], deciders))
+    for other in d["decisions"]:
+        if other is not dec and other.get("Draft ADR") == adr_rel:
+            raise Refused(f"{adr_rel} is the draft ADR of {other['title']}; give this decision its own adr_title")
+    # 1.230.0: one draft ADR per decision. A re-settle rewrites the decision's
+    # draft ADR; when the title changed, the file takes the new name and the old
+    # name is removed, so go-ahead never copies an out-of-date draft as accepted.
+    old_rel = dec.get("Draft ADR") or ""
+    old_path = t.dir / old_rel if old_rel else None
+    text = _adr_text(data, dec["title"], deciders)
+    replaced = ""
+    if old_path and old_rel != adr_rel and old_path.is_file():
+        w.write(adr_path, text)
+        w.remove(old_path)
+        replaced = str(old_path.relative_to(root).as_posix())
+    else:
+        w.write(adr_path, text)
     dec["State"] = "settled"
-    dec["Draft ADR"] = f"designs/{name}/adr/{slug}.md"
+    dec["Draft ADR"] = adr_rel
+    duplicates = sorted(p.relative_to(root).as_posix() for p in _older_drafts(t, name, d, dec)) if old_rel else []
+    for rel in duplicates:
+        w.remove(root / rel)
     dec["Options shown"] = ", ".join(o["name"] for o in data["options"])
     dec.pop("Leaning", None)
     dec.pop("Reopened", None)
@@ -2040,7 +2141,45 @@ def cmd_settle(a, root: Path) -> dict:
         cur += f"\n{head}\n\n```mermaid\n{data['diagram'].strip()}\n```\n"
         w.write(dp, cur)
     refresh_compare(t, w, data.get("scores"))
-    return _with_linked({"design": name, "decision": dec["title"], "adr": str(adr_path.relative_to(root)), "written": w.written}, root, t.name)
+    res = {"design": name, "decision": dec["title"], "adr": str(adr_path.relative_to(root)), "written": w.written}
+    if replaced:
+        res["adr_replaced"] = replaced
+    if duplicates:
+        res["adr_duplicates_removed"] = duplicates
+    return _with_linked(res, root, t.name)
+
+
+def _draft_facts(path: Path) -> dict | None:
+    """The name, heading title and context of a draft ADR; None when the file is not `- Status: draft`."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+    if not re.search(r"^- Status: draft[ \t]*$", text, re.M):
+        return None
+    head = re.search(r"^# ADR NNNN: (.+?)[ \t]*$", text, re.M)
+    ctx = re.search(r"^## Context and problem statement[ \t]*\n(.*?)(?=^## |\Z)", text, re.S | re.M)
+    return {"slug": path.stem, "heading": head.group(1).strip() if head else None,
+            "context": ctx.group(1).strip() if ctx else None}
+
+
+def _tied(facts: dict, dec: dict) -> bool:
+    titles = [dec["title"]] + former_titles(dec)
+    return facts["slug"] in {slugify(x) for x in titles} or facts["heading"] in titles or facts["context"] in titles
+
+
+def _older_drafts(t: Topic, name: str, d: dict, dec: dict) -> list[Path]:
+    """1.230.0: unrecorded drafts of this decision left by a re-settle before 1.230.0.
+    Only this design's adr/ folder; a draft tied to another decision, or to none, stays."""
+    recorded = {(t.dir / x["Draft ADR"]).resolve() for x in d["decisions"] if x.get("Draft ADR")}
+    found = []
+    for p in sorted((t.ddir(name) / "adr").glob("*.md")):
+        if p.resolve() in recorded:
+            continue
+        facts = _draft_facts(p)
+        if facts and _tied(facts, dec) and not any(_tied(facts, o) for o in d["decisions"] if o is not dec):
+            found.append(p)
+    return found
 
 
 def _git_user(root: Path) -> str:

@@ -54,4 +54,4 @@ The card counts as this run's one question only when it is asked. In a headless 
 
 Name the heading each Point belongs under with `--where <point number>=<heading>`; `needs_where` lists the ones still missing. Print its `text`: the lines, then **Add these N points to the spec?** with **Yes, write them (Recommended)**, **Change something** and **Not now**. On yes, run it again with `--yes`: it writes each point as a `**New:**` quote with its source and sets `in spec <slug> <date>` on each Point. `to decision` Points are not on this card; they still go through `$crav1-add-to-spec pr<n> candidates`.
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.229.0/docs/reference/write-at-source.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.230.0/docs/reference/write-at-source.md
