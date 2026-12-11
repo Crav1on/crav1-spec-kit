@@ -11,6 +11,8 @@ writes: Before go-ahead only `docs/architecture/designs/<topic>/` through `scrip
 leaves alone: Leaves `## Confirmed`, `## Accepted from a guess`, `## How the repos connect`, `left-out.md`, requirements, plans, tasks, verify, research notes, question mark lines, application code, pipelines, and live infrastructure alone. Does not commit, push, merge, tag, or open a pull request.
 limits: A run without the user never settles a decision, stages, or gives go-ahead. A choice that reverses an accepted ADR, a constraint, or a current environment fact needs a separate yes. A requirement is routed to `/crav1-add-to-spec`.
 flow:
+- the skill loads only the chosen path's reference: none for the screen words (`resume`, `status`, `park`, `end`, `reopen`, `questions`), `session.md` and `options.md` for a decision, the one `flow.md` step for a step word, `go-ahead.md` on `go-ahead`, and `inputs.md` only for a move not shown in the skill.
+- The skill page gives the exact usage of `note`, `add-decision` and `settle` (with the `settle.json` keys), so the agent never opens `design_run.py --vendor copilot`.
 - a parked screen's Run next is `/crav1-design-architecture <topic> reopen`, which opens the session.
 - The plain command and `resume` still leave a parked session parked, so following the old Run next printed the same parked screen again.
 - A `discuss` with no text asks "What do you want to talk through?" instead of showing a card of talking points.

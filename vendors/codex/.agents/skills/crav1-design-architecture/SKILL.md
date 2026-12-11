@@ -57,11 +57,29 @@ A run without the user in the chat, such as a bot or a scheduled job, is always 
 Missing choice. Use one of: <idea text>, resume, park, status, prepare.
 ```
 
-Then read `references/session.md` for the status screen, park and end. Read `references/flow.md` for the steps. Read `references/options.md` when you show a decision. Read `references/go-ahead.md` only on `go-ahead`. Read `references/inputs.md` only when you call the script.
+## Load only the chosen path (1.230.0)
+
+Pick the path from the word, then open only that path's file. Never open `scripts/design_run.py --vendor codex`; the script prints each screen.
+
+- **The screen words** (nothing, a topic, `resume`, `status`, `park`, `end`, `reopen`, `questions`): run that move and give its text as-is. No reference.
+- **`next`, a decision card, `settle`, `note`, `add-decision`:** `references/session.md` and, for a card, `references/options.md`. The usage below is enough to call the script.
+- **New idea text, `change-goal`, `builds-on`, `fan-out`, `stage-it`, `prepare`, `compare-topics`, the commit card:** `references/flow.md`, only the step for that word.
+- **`go-ahead`:** `references/go-ahead.md`.
+- **A move or an input key not shown here:** `references/inputs.md`.
+
+Usage, from the repo root (`<py>` is `py -3` on Windows, else `python3`):
+
+```text
+<py> scripts/design_run.py note --topic <topic> --title "<title>" [--kind scan|vision|scope|answers|goal|other] --text "<text>" --vendor codex
+<py> scripts/design_run.py add-decision --topic <topic> --title "<decision>" [--detail] --vendor codex
+<py> scripts/design_run.py settle --topic <topic> --decision "<words of the title>" --input <temp>/settle.json [--revisit-yes] --vendor codex
+```
+
+`settle.json`: `chosen` (the option, or a unique start such as `A`), `options` (each `name`, `good`, `bad`, `not_chosen`, `yours`), `why`, `end_state`, optional `adr_title`, `diagram`, `sources`, `reverses`. `note` takes `--input` with `text` or `items` instead of `--text`. A refusal exits 2, names what to fix and writes nothing.
 
 ## The script owns the sandbox
 
-Run `scripts/design_run.py --vendor codex` from the repo root (the folder that holds `docs/`), not from the skill folder. It owns the folder format and every move: create (with `--builds-on`), resume, park, fan out, record a lean, settle, question, answer, skip, stage, compare, compare-topics, review, go-ahead, change-goal, revisit, note, small-fix, switch-branch and commit. `docs/architecture/designs/<topic>/inputs/` holds only the user's own saved goal files; scratch input goes in the session's temp folder. On Windows run `py -3`, elsewhere `python3` (`crav1-docs/reference/running-scripts.md`). Content goes in through `--input <json file>`. Do not hand-edit the design files, and never tell the user to hand-edit a spec file. The script saves after every move, so any session can stop and pick up again. There is no cap on decisions per session.
+Run `scripts/design_run.py --vendor codex` from the repo root (the folder that holds `docs/`), not from the skill folder. It owns the folder format and every move. `docs/architecture/designs/<topic>/inputs/` holds only the user's own saved goal files; scratch input goes in the session's temp folder. On Windows run `py -3`, elsewhere `python3` (`crav1-docs/reference/running-scripts.md`). Content goes in through `--input <json file>`. Do not hand-edit the design files, and never tell the user to hand-edit a spec file. The script saves after every move, so any session can stop and pick up again. There is no cap on decisions per session.
 
 The sandbox is `docs/architecture/designs/<topic>/` on its own design branch (recommended name `design/<topic>`). One goal per topic, in `goal.md`. Each design lives in `designs/<name>/` with `design.md`, `questions.md`, `diagrams.md`, `adr/`, and `stages.md` once staged. `compare.md` scores designs in the topic against the shared criteria. One-off cross-topic comparisons go under `_compare/`. No other skill reads this tree, even after the branch is merged (except `$crav1-explain-tech`, which only lists mentions read-only and calls them not decided, 1.192.0).
 
@@ -70,18 +88,16 @@ The sandbox is `docs/architecture/designs/<topic>/` on its own design branch (re
 - **A goal changes in place.** `change-goal` rewrites `goal.md` and logs each change under `## Goal changes` with the date, the reason and what was added, removed, renamed, dropped or reordered. A dropped decision stays in the design, marked `dropped` with its reason; it is never deleted. A settled or leaning decision the change touches is marked reopened (`needs another look`), and `resume` continues there. Open questions and leans on the other decisions stay.
 - **A linked topic builds on a base topic.** `create --builds-on <base>` records `Builds on: <base>` in `goal.md` and lists the base's settled decisions under `## Fixed from the base topic`. Its design branch is cut from the base's: `git switch design/<base>`, then `git switch -c design/<topic>`. Later base changes come in with `git merge design/<base>` (or `git merge main` once the base pull request is merged), never a rebase. `resume` re-reads the base and names decisions settled or reopened there since the last run.
 - **A base decision changes only in the base topic.** The linked topic may not settle, add or change it; the script refuses and offers a revisit, which marks the decision reopened in the base topic.
-- **Each topic has its own go-ahead and design pull request.** Go-ahead on a linked topic waits until the base topic's design pull request is merged into the default branch. The script checks the architecture spec on the default branch; the refusal is a Run next with a Waiting line naming the base pull request. Pass `--base-merged` only after the user confirms that pull request is merged and main is not fetched here.
+- **Each topic has its own go-ahead and design pull request.** Go-ahead on a linked topic waits until the base topic's design pull request is merged (`references/go-ahead.md`).
 
 ## Stored order, cards and branches (1.189.0)
 
 - Decisions and open questions keep the order they were added, or the goal's order after `change-goal`. Big decisions come first; a detail decision is proposed only after the big ones.
-- Cards hold at most 4 options and one question. Typed input goes through the free-text Other answer; an empty Other is asked again.
-- `create` creates or checks the design branch `design/<topic>` (cut from `design/<base>` for a linked topic). Before work starts on a topic, the script checks whether the design branch is behind the repo's default branch (`origin/HEAD`, else `origin/main`, then `origin/master`; 1.191.0) (or `design/<base>`) and offers `git merge --no-ff` on a yes card, never a rebase. After a committed change to a base topic, linked design branches behind it get one yes card to merge `design/<base>` into each. Creating the branch, those merges, `switch-branch` and `commit` of the topic folder, each after its yes, are the only git writes the skill makes. A move on another branch, when the topic lives on its design branch, refuses with a Run next naming `git switch design/<topic>`.
+- `create` creates or checks the design branch `design/<topic>` (cut from `design/<base>` for a linked topic). A design branch behind the default branch or `design/<base>` gets a yes card for `git merge --no-ff`, never a rebase (`references/flow.md`, Step 0). Creating the branch, those merges, `switch-branch` and `commit` of the topic folder, each after its yes, are the only git writes the skill makes.
 - Step 1 reads the plans, tasks and build maps of slices the ask touches. Planned work is an input, never a new proposal.
 
 ## Order, branches, commits and kit version (1.190.0)
 
-- `design.md` stores decisions by title, so parallel adds do not conflict. Each decision has `Order: N`, used for the index line and for resume (ties by title). The goal's decision list comes from those numbers; files from before 1.190.0 get them on read.
 - Never offer to recreate a topic that exists; a new or saved goal goes through `change-goal`. `resume` lists saved goal files in `inputs/` not yet applied.
 - A session that ends with uncommitted design files offers a commit card first. Never state a kit version you did not read; `kit_check` warns when the files differ and offers `$crav1-update-kit`.
 

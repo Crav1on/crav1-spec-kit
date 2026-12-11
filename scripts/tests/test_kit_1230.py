@@ -119,5 +119,59 @@ class ParkedRunNextOpens(DesignCase):
         self.assertEqual(self.status(), "parked")
 
 
+# ---------- 2. Each step loads only the reference it needs ----------
+
+def _help(move: str) -> str:
+    out = io.StringIO()
+    with redirect_stdout(out):
+        try:
+            dr.main([move, "--help"])
+        except SystemExit:
+            pass
+    return out.getvalue()
+
+
+class LoadPath(unittest.TestCase):
+    skill = (DESIGN_SKILL / "SKILL.md").read_text(encoding="utf-8")
+
+    def test_usage_lines_match_the_script(self):
+        block = re.search(r"```text\n(.*?)```", self.skill.split("## Load only the chosen path")[1], re.S).group(1)
+        moves = {}
+        for line in block.splitlines():
+            found = re.match(r"<py> scripts/design_run\.py (\S+) (.*)$", line)
+            self.assertTrue(found, line)
+            moves[found.group(1)] = found.group(2)
+        self.assertEqual(sorted(moves), ["add-decision", "note", "settle"])
+        for move, args in moves.items():
+            usage = _help(move)
+            for flag in re.findall(r"--[a-z-]+", args):
+                self.assertIn(flag, usage, f"{move} {flag}")
+            for kind in re.findall(r"--kind ([a-z|]+)", args):
+                for word in kind.split("|"):
+                    self.assertIn(word, usage)
+        self.assertIn("`settle.json`: `chosen`", self.skill)
+
+    def test_each_path_names_its_own_reference_only(self):
+        section = self.skill.split("## Load only the chosen path")[1].split("\n## ")[0]
+        bullets = [ln for ln in section.splitlines() if ln.startswith("- **")]
+        self.assertEqual(len(bullets), 5)
+        screen, decision, steps, go_ahead, other = bullets
+        self.assertIn("No reference.", screen)
+        self.assertNotIn("references/", screen)
+        self.assertEqual(re.findall(r"references/\S+\.md", decision), ["references/session.md", "references/options.md"])
+        self.assertEqual(re.findall(r"references/\S+\.md", steps), ["references/flow.md"])
+        self.assertEqual(re.findall(r"references/\S+\.md", go_ahead), ["references/go-ahead.md"])
+        self.assertEqual(re.findall(r"references/\S+\.md", other), ["references/inputs.md"])
+        self.assertNotIn("Read `references/flow.md` for the steps", self.skill)
+        self.assertNotIn("only when you call the script", self.skill)
+
+    def test_read_first_list_is_the_skill_page_alone(self):
+        lint = load(ROOT / "scripts/kit-lint.py", "kit_lint_1230")
+        self.assertEqual(lint.read_first_files(str(DESIGN_SKILL)), ["SKILL.md"])
+
+    def test_skill_page_stays_under_the_limit(self):
+        self.assertLess(len(self.skill.split()), 1950)
+
+
 if __name__ == "__main__":
     unittest.main()

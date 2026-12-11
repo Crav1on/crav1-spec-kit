@@ -24,6 +24,8 @@ the screen starts with one bold session status line, for example `**Design sessi
 
 After you say yes it starts a topic, for example `orders-payment-retry`, with one design, on a branch such as `design/orders-payment-retry`.
 
+the skill opens only the reference for the word you typed: none for the screen words, the session and option pages for a decision, the flow page for one step, the go-ahead page on `go-ahead`. Its own page carries the exact usage of `note`, `add-decision` and `settle`, so it does not open the script to find out how to call it.
+
 ## 2. One decision at a time
 
 - `choose-a`, `choose-b`, `choose-c`, or `choose-mine` settles the decision and writes a draft ADR in the design folder. `settle-preview` lists what is still open and recommends one by one; a yes there settles nothing, and there is no settle batch.

@@ -30,6 +30,8 @@ Type an idea when you start a topic:
 
 After you say yes it starts a topic, for example `orders-payment-retry`, with one design, on a branch such as `design/orders-payment-retry`. The session stays open until you park or end it.
 
+Since 1.230.0 the skill opens only the reference for the word you typed: none for the screen words, the session and option pages for a decision, the flow page for one step, the go-ahead page on `go-ahead`. Its own page carries the exact usage of `note`, `add-decision` and `settle`, so it does not open the script to find out how to call it.
+
 ## 2. One decision at a time
 
 Each decision shows two or three real options, the recommended one first with its reason. Each option says what changes, how environments differ, cost, risks, how it fits the drivers, and what it would reverse. Reply with one word:
