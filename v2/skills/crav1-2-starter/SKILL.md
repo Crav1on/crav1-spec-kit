@@ -18,9 +18,9 @@ Engine: `python -X utf8 -m crav1_2` with `~/.crav1-2/engine` on `PYTHONPATH` (in
 
 Run `starter scan <paths>`; the default path is `.`. Load only the branches its `load` list names, from `references/`:
 
-- `code.md`: code, config, or a binary committed in the source (an icon, image or font) was found
+- `code.md`: code, config, or a binary committed in the source (an icon, image, font or other asset) was found
 - `documents.md`: text or diagrams were found
-- `binaries.md`: a document binary (outside the repo or untracked) or a tracked PDF or Office file was found
+- `binaries.md`: a document binary was found: one from outside the repo or untracked, or a tracked PDF or Office file, which is a document unless the yes flips it to source
 - `people-data.md`: personal-data candidates were found
 - `rerun.md`: an earlier manifest exists
 
