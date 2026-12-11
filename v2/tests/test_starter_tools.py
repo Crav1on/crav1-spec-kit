@@ -13,6 +13,7 @@ from unittest import mock
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
 import starter_fixtures as fx
 from crav1_2 import starter_convert
+from crav1_2.redact import IpLists, address_finds, check_addresses
 from crav1_2.starter_check import check
 from crav1_2.starter_scan import people_finds, people_spans, scan
 from test_add_show import body_of, run
@@ -103,8 +104,10 @@ class Scan(Fixture):
         rows = self.files(result)
         self.assertEqual(rows["src/app.py"]["secrets"], ["secret"])
         kinds = {(item["kind"], item["line"]) for item in rows["docs/architecture.md"]["people"]}
-        self.assertEqual(kinds, {("email", 3), ("phone", 3), ("iban", 4), ("card", 5), ("ip-address", 6),
+        self.assertEqual(kinds, {("email", 3), ("phone", 3), ("iban", 4), ("card", 5),
                                  ("birth-date", 7), ("id-number", 7)})
+        # An IP address is not a personal-data find (2.0.0-alpha.17): a public one is listed to check, by line.
+        self.assertEqual(rows["docs/architecture.md"]["addresses"], [{"line": 6}])
         # A fixture is skipped but still read for personal data.
         self.assertEqual(rows["tests/fixtures/sample.json"]["people"], [{"kind": "email", "line": 1}])
         for value in VALUES:
@@ -122,15 +125,20 @@ class Scan(Fixture):
                      "host@build.example", "a@x.test", "ops@mail.example.org", "index 1111111..2222222 100644",
                      "Use Foo::Bar and A::B here.", "fe80::1"):
             self.assertEqual(people_finds(text + "\n"), [], text)
+            # The shared address rule (2.0.0-alpha.17) shows none of these to check either.
+            self.assertEqual(check_addresses(text + "\n", IpLists()), [], text)
 
     def test_what_can_point_at_someone_is_still_flagged(self):
-        kinds = {item["kind"] for item in people_finds(
-            "Host 203.5.6.7 and 192.168.1.5 and 2a01:4f8:c0c:1::1 and 10.20.0.5/16.\n"
-            "Mail person@sample-company.org. Card 4111 1111 1111 1111. IBAN GB82 WEST 1234 5698 7654 32.\n")}
-        self.assertEqual(kinds, {"ip-address", "email", "card", "iban"})
-        spans = people_spans("Range 203.5.6.7/24 here.")
-        self.assertEqual([("ip-address", "203.5.6.7/24")], [(kind, "Range 203.5.6.7/24 here."[a:b])
-                                                             for kind, a, b in spans])
+        text = ("Host 203.5.6.7 and 192.168.1.5 and 2a01:4f8:c0c:1::1 and 10.20.0.5/16.\n"
+                "Mail person@sample-company.org. Card 4111 1111 1111 1111. IBAN GB82 WEST 1234 5698 7654 32.\n")
+        kinds = {item["kind"] for item in people_finds(text)}
+        # Addresses are no longer personal-data finds (2.0.0-alpha.17): public ones are checked, private ones kept.
+        self.assertEqual(kinds, {"email", "card", "iban"})
+        self.assertEqual([item["address"] for item in check_addresses(text, IpLists())],
+                         ["203.5.6.7", "2a01:4f8:c0c:1::1"])
+        tokens = [item["token"] for item in address_finds("Range 203.5.6.7/24 here.", IpLists())]
+        self.assertEqual(tokens, ["203.5.6.7/24"])
+        self.assertEqual(people_spans("Range 203.5.6.7/24 here."), [])
 
     def test_a_manifest_marks_new_changed_unchanged_and_gone(self):
         folder = self.root / "sot" / "originals" / "2026-12-11-architecture-doc"

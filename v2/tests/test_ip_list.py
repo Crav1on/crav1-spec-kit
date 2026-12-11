@@ -8,13 +8,21 @@ import shutil
 import subprocess
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
-from crav1_2.errors import PathGuardError
+from crav1_2.errors import EngineError, PathGuardError
 from crav1_2.paths import PROJECT_DIR, SETTINGS, guarded_write
-from test_add_show import run
+from crav1_2.redact import IpLists, check_addresses, range_for, redact_addresses, verdict
+from test_add_show import body_of, run
 
 from support import snapshot, temp_dir
+
+PERSONAL = "[redacted: personal data]"
+NET = ("# Network\n"
+       "The edge host is 8.8.4.4 today.\n"
+       "Docs use 203.0.113.7, loopback 127.0.0.1 and 2001:db8::7.\n"
+       "The office LAN is 192.168.39.135 and the pool 100.64.1.2.\n")
 
 
 def git(root: Path, *args: str) -> str:
@@ -152,6 +160,143 @@ class Subcommands(Repo):
             self.assertEqual(items, sorted(items), key)
             for item in items:
                 self.assertIn(f'\n    "{item}"', text)
+
+
+class Rule(unittest.TestCase):
+    def test_the_classification_order(self):
+        lists = IpLists(allow=(range_net("8.8.4.0/24"),), redact=(range_net("9.9.9.9/32"), range_net("8.8.4.4/32")))
+        import ipaddress
+
+        def of(text):
+            return verdict(ipaddress.ip_address(text), lists)
+
+        for text in ("127.0.0.1", "169.254.1.1", "0.0.0.0", "224.0.0.1", "255.255.255.255", "192.0.2.1",
+                     "198.51.100.7", "203.0.113.7", "2001:db8::7", "::1", "fe80::1", "8.8.4.4"):
+            self.assertEqual(of(text), "never", text)  # 8.8.4.4 is in the allowed range: allow comes first
+        self.assertEqual(of("9.9.9.9"), "redact")
+        for text in ("10.1.2.3", "172.16.5.5", "192.168.39.135", "100.64.1.2", "fd12:3456::1"):
+            self.assertEqual(of(text), "private", text)
+        self.assertEqual(of("1.1.1.1"), "public")
+
+    def test_a_redacted_token_takes_its_prefix_length_and_a_network_base_follows_its_address(self):
+        lists = IpLists(redact=(range_net("8.8.4.0/32"),))
+        self.assertEqual(redact_addresses("Range 8.8.4.0/24 here.", lists), (f"Range {PERSONAL} here.", 1))
+        self.assertEqual([item["token"] for item in check_addresses("See 1.1.1.0/24.", IpLists())], ["1.1.1.0/24"])
+        # A full stop ends the sentence, not the address; a version number is not an address.
+        self.assertEqual([item["token"] for item in check_addresses("Host 1.1.1.1. And 2a01:4f8::1.", IpLists())],
+                         ["1.1.1.1", "2a01:4f8::1"])
+        self.assertEqual(check_addresses("Release 1.1.1.1.2 and 10.1.1.1.5 shipped.", IpLists()), [])
+        self.assertEqual(range_for("192.168.39.135"), ("192.168.0.0/16", "the private block"))
+
+
+def range_net(text):
+    import ipaddress
+
+    return ipaddress.ip_network(text)
+
+
+class StarterAddresses(Repo):
+    FILES = {"docs/net.md": NET}
+
+    def payload(self, answers: dict | None = None, quote: str = "The edge host is 8.8.4.4 today.") -> dict:
+        data = {"paths": ["docs"], "date": "2026-12-11", "notes": [
+            {"slug": "network", "title": "Network", "kinds": ["document"], "sources": ["docs/net.md"],
+             "passages": [{"kind": "document", "who": "network page", "quote": quote}]}]}
+        if answers:
+            data["answers"] = answers
+        return data
+
+    def apply(self, *words: str, payload: dict):
+        return run(self.root, "starter", "apply", *words, stdin=json.dumps(payload))
+
+    def stored(self) -> str:
+        return (self.root / "sot/originals/2026-12-11-network/net.md").read_text(encoding="utf-8")
+
+    def test_a_public_address_is_kept_and_shown_with_the_four_answers_and_the_preview_writes_no_settings(self):
+        preview = body_of(self.apply(payload=self.payload()))
+        self.assertIn("Check these addresses (kept unless you answer;", preview["text"])
+        self.assertIn("A1. 8.8.4.4 at docs/net.md L2, note network passage 1: keep once, allow address, "
+                      "allow range 8.8.4.0/24, redact\n", preview["text"])
+        # Documentation, loopback, private and shared addresses are never shown.
+        for quiet in ("203.0.113.7", "127.0.0.1", "2001:db8::7", "192.168.39.135", "100.64.1.2"):
+            self.assertNotIn(quiet, preview["text"])
+        self.assertEqual([item["id"] for item in preview["plan"]["addresses"]], ["A1"])
+        self.assertFalse(self.settings.exists())
+        # A change previews again with answers; neither preview nor a stop writes the settings.
+        again = body_of(self.apply(payload=self.payload({"A1": "allow address"})))
+        self.assertIn("redact; answer: allow address", again["text"])
+        self.assertFalse(self.settings.exists())
+        done = body_of(self.apply("yes", payload=self.payload()))
+        self.assertIn("8.8.4.4", self.stored())
+        self.assertIn("Addresses checked: 1 kept, 0 redacted.", done["text"])
+        self.assertFalse(self.settings.exists())  # no answer: kept once, nothing stored
+
+    def test_allow_address_on_the_yes_adds_it_and_a_listed_address_is_not_shown_again(self):
+        done = body_of(self.apply("yes", payload=self.payload({"A1": "allow address"})))
+        self.assertIn("Added to the allow list: 8.8.4.4\n", done["text"])
+        self.assertEqual(self.lists(), {"ip_allow": ["8.8.4.4"], "ip_redact": []})
+        rerun = body_of(self.apply(payload=self.payload(quote="Again 8.8.4.4 here.")))
+        self.assertNotIn("Check these addresses", rerun["text"])
+
+    def test_allow_range_adds_the_computed_range_and_a_wrong_range_is_refused(self):
+        wrong = self.apply(payload=self.payload({"A1": "allow range 8.8.0.0/16"}))
+        self.assertEqual(wrong.returncode, 2)
+        self.assertIn("Refused: answer A1 is keep once, allow address, allow range 8.8.4.0/24 or redact.", wrong.stderr)
+        done = body_of(self.apply("yes", payload=self.payload({"A1": "allow range 8.8.4.0/24"})))
+        self.assertIn("Added to the allow list: 8.8.4.0/24\n", done["text"])
+        self.assertEqual(self.lists()["ip_allow"], ["8.8.4.0/24"])
+        rerun = body_of(self.apply(payload=self.payload(quote="Neighbour 8.8.4.9 here.")))
+        self.assertEqual(rerun["plan"]["addresses"], [])
+
+    def test_keep_once_stores_nothing_and_the_address_shows_again_next_run(self):
+        done = body_of(self.apply("yes", payload=self.payload({"A1": "keep once"})))
+        self.assertNotIn("Added to the", done["text"])
+        self.assertFalse(self.settings.exists())
+        rerun = body_of(self.apply(payload=self.payload(quote="Again 8.8.4.4 here.")))
+        self.assertIn("A1. 8.8.4.4 at note network passage 1:", rerun["text"])
+
+    def test_redact_removes_the_whole_token_with_its_prefix_and_adds_it_to_the_redact_list(self):
+        (self.root / "docs/net.md").write_text(NET + "The resolver range is 8.8.4.0/24.\n", encoding="utf-8")
+        git(self.root, "commit", "-qam", "range")
+        preview = body_of(self.apply(payload=self.payload()))
+        items = {item["address"]: item["id"] for item in preview["plan"]["addresses"]}
+        self.assertEqual(sorted(items), ["8.8.4.0", "8.8.4.4"])
+        done = body_of(self.apply("yes", payload=self.payload({items["8.8.4.0"]: "redact",
+                                                                items["8.8.4.4"]: "redact"})))
+        stored = self.stored()
+        self.assertIn(f"The resolver range is {PERSONAL}.\n", stored)
+        self.assertIn(f"The edge host is {PERSONAL} today.", stored)
+        self.assertNotIn("/24", stored)
+        self.assertIn("192.168.39.135", stored)  # private: kept
+        self.assertEqual(self.lists(), {"ip_allow": [], "ip_redact": ["8.8.4.0", "8.8.4.4"]})
+        self.assertIn("Added to the redact list: 8.8.4.0, 8.8.4.4", done["text"])
+        self.assertIn("Addresses checked: 0 kept, 2 redacted.", done["text"])
+        note = next((self.root / "sot").glob("2026-12-11-network/note.md")).read_text(encoding="utf-8")
+        self.assertNotIn("8.8.4.4", note)
+
+    def test_a_redact_list_address_is_removed_without_a_question(self):
+        self.ok("add", "redact", "range", "8.8.4.4")
+        preview = body_of(self.apply(payload=self.payload()))
+        self.assertEqual(preview["plan"]["addresses"], [])
+        self.assertIn("Addresses on the redact list, removed: docs/net.md L2, note network passage 1", preview["text"])
+        body_of(self.apply("yes", payload=self.payload()))
+        self.assertIn(f"The edge host is {PERSONAL} today.", self.stored())
+
+    def test_a_yes_that_fails_leaves_the_settings_unchanged(self):
+        (self.root / "docs/net.md").write_text(NET + "Mail person@sample-company.org.\n", encoding="utf-8")
+        git(self.root, "commit", "-qam", "mail")
+        refused = self.apply("yes", payload=self.payload({"A1": "allow address"}))
+        self.assertEqual(refused.returncode, 2)
+        self.assertIn("have no answer yet", refused.stderr)
+        self.assertFalse(self.settings.exists())
+        # A failure after the notes are written, at the result check: the lists are still not touched.
+        from crav1_2.starter_apply import apply_word
+
+        payload = self.payload({"A1": "allow address", "1": "keep"})
+        with mock.patch("crav1_2.starter_apply._result_problems", return_value="Refused: the result check failed."):
+            with self.assertRaises(EngineError):
+                apply_word(self.root, ["yes"], payload)
+        self.assertFalse(self.settings.exists())
 
 
 if __name__ == "__main__":

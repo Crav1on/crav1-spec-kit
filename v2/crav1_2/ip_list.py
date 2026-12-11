@@ -24,6 +24,8 @@ from crav1_2.errors import EngineError
 from crav1_2.paths import SETTINGS, guarded_write
 from crav1_2.redact import (
     LIST_NAMES,
+    IpLists,
+    address_finds,
     address_of,
     entry_text,
     parse_entry,
@@ -33,6 +35,8 @@ from crav1_2.redact import (
 )
 
 WORDS = ("list", "add", "remove")
+# The four answers to a "check these" address item, shared by the starter and add-to-sot.
+ANSWERS = ("keep once", "allow address", "allow range", "redact")
 USAGE = ("Refused: ip-list takes list, add allow <address>, add redact <address>, add allow range <address>, "
          "add redact range <address>, remove allow <entry> or remove redact <entry>.")
 
@@ -96,6 +100,74 @@ def apply_changes(repo: Path, changes: list[tuple[str, str]]) -> list[tuple[str,
     if added:
         guarded_write(repo, SETTINGS, settings_bytes(stored))
     return added
+
+
+def address_items(texts: list[tuple[str, str, bool]], lists: IpLists, answers: dict) -> tuple[list[dict], dict]:
+    """The "check these" items: one per public address on neither list, A1 upward, with its places, the range a
+    range answer stores and the answer. ``texts`` are (place, text, has lines). Also where redact-list addresses
+    are removed: ``{"places": [...], "count": distinct addresses}``."""
+    answers = {str(key): value for key, value in (answers or {}).items()}
+    items: dict[str, dict] = {}
+    places: list[str] = []
+    redacted: set[str] = set()
+    for label, text, has_lines in texts:
+        for find in address_finds(text, lists):
+            where = f"{label} L{find['line']}" if has_lines else label
+            if find["verdict"] == "redact":
+                redacted.add(find["address"])
+                if where not in places:
+                    places.append(where)
+            elif find["verdict"] == "public":
+                item = items.get(find["address"])
+                if item is None:
+                    entry, rule = range_for(find["address"])
+                    item = items[find["address"]] = {"id": f"A{len(items) + 1}", "address": find["address"],
+                                                     "places": [], "range": entry, "rule": rule}
+                if where not in item["places"]:
+                    item["places"].append(where)
+    for item in items.values():
+        item["answer"] = address_answer(item, answers.get(item["id"]))
+    return list(items.values()), {"places": places, "count": len(redacted)}
+
+
+def address_answer(item: dict, raw: object) -> str | None:
+    """One of the four answers; ``allow range`` may name the exact range the item shows."""
+    if raw is None:
+        return None
+    words = " ".join(str(raw).split())
+    if words == f"allow range {item['range']}":
+        words = "allow range"
+    if words not in ANSWERS:
+        raise EngineError(f"Refused: answer {item['id']} is keep once, allow address, allow range {item['range']} "
+                          "or redact.")
+    return words
+
+
+def address_changes(items: list[dict]) -> list[tuple[str, str]]:
+    """What the answers add to the lists, as (list, entry as stored). Written only after the run's own write."""
+    out = []
+    for item in items:
+        if item["answer"] == "allow address":
+            out.append(("allow", item["address"]))
+        elif item["answer"] == "allow range":
+            out.append(("allow", item["range"]))
+        elif item["answer"] == "redact":
+            out.append(("redact", item["address"]))
+    return out
+
+
+def item_lines(items: list[dict], limit: int = 50) -> list[str]:
+    """One line per item: the address, its places, and the four answers with the exact range."""
+    lines = []
+    for item in items[:limit]:
+        places = ", ".join(item["places"][:3]) + (f" and {len(item['places']) - 3} more"
+                                                   if len(item["places"]) > 3 else "")
+        got = f"; answer: {item['answer']}" if item.get("answer") else ""
+        lines.append(f"{item['id']}. {item['address']} at {places}: keep once, allow address, "
+                     f"allow range {item['range']}, redact{got}")
+    if len(items) > limit:
+        lines.append(f"... and {len(items) - limit} more")
+    return lines
 
 
 def added_lines(added: list[tuple[str, str]]) -> list[str]:

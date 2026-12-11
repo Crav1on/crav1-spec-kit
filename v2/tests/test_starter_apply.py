@@ -652,12 +652,15 @@ class PeopleAnswers(SmallRepo):
         return data
 
     def test_a_range_is_redacted_whole_and_not_personal_keeps_the_text(self):
+        # 2.0.0-alpha.17 address lists: the address is an item to check (A1), not a flag, and redact is an answer.
         preview = body_of(self.apply(payload=self.payload()))
         flags = {flag["kind"]: flag for flag in preview["plan"]["flags"]}
-        self.assertEqual(sorted(flags), ["email", "ip-address"])
-        self.assertEqual(flags["ip-address"]["where"], "docs/net.md L2")
+        self.assertEqual(sorted(flags), ["email"])
+        [item] = preview["plan"]["addresses"]
+        self.assertEqual((item["id"], item["address"], item["places"], item["range"]),
+                         ("A1", "203.5.6.7", ["docs/net.md L2"], "203.5.6.0/24"))
         self.assertIn("answer each by number: keep, redact, leave-out or not-personal", preview["text"])
-        answers = {flags["ip-address"]["id"]: "redact", flags["email"]["id"]: "not-personal"}
+        answers = {"A1": "redact", flags["email"]["id"]: "not-personal"}
         bad = self.apply("yes", payload=self.payload(answers={**answers, flags["email"]["id"]: "maybe"}))
         self.assertEqual(bad.returncode, 2)
         self.assertIn(f"Refused: answer {flags['email']['id']} is keep, redact, leave-out or not-personal.",
@@ -670,6 +673,7 @@ class PeopleAnswers(SmallRepo):
         self.assertIn("100.64.0.0/10", stored)
         self.assertIn("index 1111111..2222222 100644", stored)
         self.assertIn("Marked not personal: 1", done["text"])
+        self.assertIn("Added to the redact list: 203.5.6.7", done["text"])
 
 
 class SecretPlaces(SmallRepo):

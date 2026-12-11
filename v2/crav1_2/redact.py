@@ -10,8 +10,12 @@ the four kinds in ``schema.REDACTION_KINDS``. A value is never printed.
 2.0.0-alpha.17: a word such as ``token:`` is a secret only before something
 that looks like a value, and ``secret_finds`` gives each find's kind and line.
 
-The project's IP allow list and redact list (2.0.0-alpha.17) live in
-``crav1-kit-settings.json`` (``read_settings``, ``load_ip_lists``).
+IP addresses (2.0.0-alpha.17) follow the project's own lists in
+``crav1-kit-settings.json`` (``load_ip_lists``), shared by the starter,
+add-to-sot and any later skill. In order: an address that points at no one
+or is on the allow list is never flagged; one on the redact list is redacted
+whole, prefix length included; a private one is kept quietly; a public one is
+kept and shown as "check these". An address is never redacted by default.
 """
 
 from __future__ import annotations
@@ -186,9 +190,20 @@ def redact_bytes(data: bytes) -> tuple[bytes, list[str]]:
     return redacted.encode("utf-8"), kinds
 
 
-# The project's IP lists (2.0.0-alpha.17).
+# IP addresses (2.0.0-alpha.17). An address with its prefix length, if any, is one token: a redaction never
+# leaves "/24" behind.
+PERSONAL = "[redacted: personal data]"
 SETTINGS_KEYS = ("ip_allow", "ip_redact")
 LIST_NAMES = {"allow": "ip_allow", "redact": "ip_redact"}
+# A full stop after the token ends the sentence; only a dot before a digit or letter continues it.
+_IPV4 = re.compile(r"(?<![\d.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:/\d{1,2})?"
+                   r"(?!\d|\.\d)")
+_HEX = r"[0-9a-fA-F]{1,4}"
+_IPV6 = re.compile(rf"(?<![\w:.])(?:{_HEX}(?::{_HEX}){{7}}|(?:{_HEX}(?::{_HEX}){{0,6}})?::(?:{_HEX}(?::{_HEX}){{0,6}})?)"
+                   r"(?:/\d{1,3})?(?![\w:]|\.\w)")
+# Never flagged, like loopback: the documentation ranges (RFC 5737, RFC 3849).
+_DOCUMENTATION = tuple(ipaddress.ip_network(net) for net in (
+    "192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24", "2001:db8::/32"))
 # Kept quietly, never "check these": private ranges (RFC 1918), shared address space (RFC 6598), unique-local IPv6.
 # A range answer for an address in one of these takes the whole block.
 PRIVATE_BLOCKS = tuple(ipaddress.ip_network(net) for net in (
@@ -285,12 +300,65 @@ def load_ip_lists(repo: Path) -> IpLists:
                    redact=tuple(parse_entry(item) for item in stored["ip_redact"]))
 
 
+def _on(ip, networks) -> bool:
+    return any(ip.version == net.version and ip in net for net in networks)
+
+
 def address_of(token: str):
     """The address of a token such as ``8.8.4.0/24``, or None when it is not one."""
     try:
         return ipaddress.ip_address(token.partition("/")[0])
     except ValueError:
         return None
+
+
+def verdict(ip, lists: IpLists) -> str:
+    """``never`` (points at no one, or allowed), ``redact`` (on the redact list), ``private`` or ``public``."""
+    if (ip.is_loopback or ip.is_link_local or ip.is_unspecified or ip.is_multicast or ip.is_reserved
+            or _on(ip, _DOCUMENTATION) or _on(ip, lists.allow)):
+        return "never"
+    if _on(ip, lists.redact):
+        return "redact"
+    if _on(ip, PRIVATE_BLOCKS) or not ip.is_global:
+        return "private"
+    return "public"
+
+
+def _ipv6_shaped(value: str) -> bool:
+    """Two groups or more and four hex digits or more: `fd7a:115c:a1e0::1` is an address, `A::B` is code."""
+    groups = [part for part in value.partition("/")[0].split(":") if part]
+    return len(groups) >= 2 and sum(len(part) for part in groups) >= 4
+
+
+def address_finds(text: str, lists: IpLists) -> list[dict]:
+    """Every address in ``text``, in order: start, end, token (prefix included), address, verdict and line."""
+    found = []
+    for pattern in (_IPV4, _IPV6):
+        for match in pattern.finditer(text):
+            token = match.group(0)
+            if pattern is _IPV6 and not _ipv6_shaped(token):
+                continue
+            ip = address_of(token)
+            if ip is None:
+                continue
+            found.append({"start": match.start(), "end": match.end(), "token": token, "address": str(ip),
+                          "verdict": verdict(ip, lists), "line": text.count("\n", 0, match.start()) + 1})
+    return sorted(found, key=lambda item: item["start"])
+
+
+def check_addresses(text: str, lists: IpLists) -> list[dict]:
+    """The public addresses on neither list: kept, and shown as "check these"."""
+    return [item for item in address_finds(text, lists) if item["verdict"] == "public"]
+
+
+def redact_addresses(text: str, lists: IpLists, also: frozenset | set = frozenset()) -> tuple[str, int]:
+    """Each address on the redact list, or named in ``also`` (addresses answered redact in this run), replaced
+    whole by ``[redacted: personal data]``. Returns the text and the number of tokens replaced."""
+    spans = [item for item in address_finds(text, lists)
+             if item["verdict"] == "redact" or (item["verdict"] != "never" and item["address"] in also)]
+    for item in reversed(spans):
+        text = text[:item["start"]] + PERSONAL + text[item["end"]:]
+    return text, len(spans)
 
 
 def range_for(address: str) -> tuple[str, str]:

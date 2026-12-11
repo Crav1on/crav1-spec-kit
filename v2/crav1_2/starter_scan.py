@@ -18,14 +18,13 @@ Any other binary is a document binary. Standard library only.
 from __future__ import annotations
 
 import hashlib
-import ipaddress
 import os
 import re
 import subprocess
 from pathlib import Path
 
 from crav1_2.errors import EngineError
-from crav1_2.redact import secret_finds, secret_kinds
+from crav1_2.redact import IpLists, check_addresses, load_ip_lists, secret_finds, secret_kinds
 
 MAX_READ = 5_000_000
 LARGE_TEXT = 1_000_000
@@ -74,15 +73,8 @@ _PHONE = re.compile(r"(?<![\w+])(?:\+\d{1,3}[ .-]?\(?\d{1,4}\)?(?:[ .-]?\d{2,4})
                     r"|\(?0\d{1,4}\)?[ -]\d{2,4}(?:[ -]\d{2,4}){1,3})(?![\w-])")
 _IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,4})?\b")
 _CARD = re.compile(r"(?<![\d-])(?:\d[ -]?){12,18}\d(?![\d-])")
-# An address with its prefix length, if any, is one token: a redaction never leaves "/24" behind (2.0.0-alpha.17).
-_IPV4 = re.compile(r"(?<![\d.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:/\d{1,2})?(?![\d.])")
-_HEX = r"[0-9a-fA-F]{1,4}"
-_IPV6 = re.compile(rf"(?<![\w:.])(?:{_HEX}(?::{_HEX}){{7}}|(?:{_HEX}(?::{_HEX}){{0,6}})?::(?:{_HEX}(?::{_HEX}){{0,6}})?)"
-                   r"(?:/\d{1,3})?(?![\w:.])")
-# Not personal data (2.0.0-alpha.17): documentation blocks (RFC 5737, RFC 3849), shared address space (RFC 6598)
-# and unique-local IPv6. Private ranges (RFC 1918) stay flagged.
-_NOT_PERSONAL_NETS = tuple(ipaddress.ip_network(net) for net in (
-    "192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24", "100.64.0.0/10", "2001:db8::/32", "fc00::/7"))
+# IP addresses are not found here (2.0.0-alpha.17): the shared rule in ``redact`` keeps them by default and
+# follows the project's allow list and redact list. The scan lists the public ones to check by line.
 _EXAMPLE_DOMAINS = ("example.com", "example.org", "example.net")
 _RESERVED_TLDS = ("example", "test", "invalid", "localhost")
 # A git diff header line: hashes, not a card or a number.
@@ -119,32 +111,6 @@ def _example_email(value: str) -> bool:
             or any(domain == base or domain.endswith("." + base) for base in _EXAMPLE_DOMAINS))
 
 
-def _plain_address(value: str) -> bool:
-    """An address or range that points at no one: loopback, link-local, unspecified, multicast, reserved, a
-    documentation block, shared address space, unique-local IPv6, or a network base (no host bits set)."""
-    address, _slash, prefix = value.partition("/")
-    try:
-        ip = ipaddress.ip_address(address)
-    except ValueError:
-        return True  # not an address after all
-    if (ip.is_loopback or ip.is_link_local or ip.is_unspecified or ip.is_multicast or ip.is_reserved
-            or any(ip.version == net.version and ip in net for net in _NOT_PERSONAL_NETS)):
-        return True
-    if prefix:
-        try:
-            network = ipaddress.ip_network(value, strict=True)
-        except ValueError:
-            return False
-        return network.prefixlen < ip.max_prefixlen  # a range's base, not one host
-    return False
-
-
-def _ipv6_shaped(value: str) -> bool:
-    """Two groups or more and four hex digits or more: `fd7a:115c:a1e0::1` is an address, `A::B` is code."""
-    groups = [part for part in value.partition("/")[0].split(":") if part]
-    return len(groups) >= 2 and sum(len(part) for part in groups) >= 4
-
-
 def people_spans(text: str) -> list[tuple[str, int, int]]:
     """Personal-data candidates as (kind, start, end). For the redaction a yes asked for; never printed."""
     spans: list[tuple[str, int, int]] = []
@@ -166,13 +132,6 @@ def people_spans(text: str) -> list[tuple[str, int, int]]:
         digits = re.sub(r"\D", "", value)
         if 8 <= len(digits) <= 15 and not _DATE_LIKE.match(value) and not _ID_NUMBER.fullmatch(value):
             spans.append(("phone", match.start(), match.end()))
-    for pattern in (_IPV4, _IPV6):
-        for match in pattern.finditer(text):
-            value = match.group(0)
-            if pattern is _IPV6 and not _ipv6_shaped(value):
-                continue
-            if not _plain_address(value):
-                spans.append(("ip-address", match.start(), match.end()))
     for match in _BIRTH.finditer(text):
         # The date only, not the words before it.
         date = re.search(r"(\d{4}-\d{2}-\d{2}|\d{1,2}[./-]\d{1,2}[./-]\d{2,4})$", match.group(0))
@@ -187,6 +146,11 @@ def people_finds(text: str) -> list[dict]:
     """Personal-data candidates by kind and line. Never the value."""
     unique = {(kind, text.count("\n", 0, start) + 1) for kind, start, _end in people_spans(text)}
     return [{"kind": kind, "line": line} for kind, line in sorted(unique, key=lambda item: (item[1], item[0]))]
+
+
+def address_lines(text: str, lists: IpLists) -> list[dict]:
+    """The lines with a public address on neither of the project's lists (2.0.0-alpha.17). Never the value."""
+    return [{"line": line} for line in sorted({item["line"] for item in check_addresses(text, lists)})]
 
 
 def kind_of(name: str, head: bytes) -> str:
@@ -380,6 +344,7 @@ def scan(repo: Path, targets: list[str], *, keep_abs: bool = False) -> dict:
     seen: set[Path] = set()
     untracked: list[tuple[str, Path]] = []
     committed = committed_files(repo)
+    lists = load_ip_lists(repo)
     for raw in targets:
         target = (repo / raw) if not Path(raw).is_absolute() else Path(raw)
         if not target.exists():
@@ -399,7 +364,7 @@ def scan(repo: Path, targets: list[str], *, keep_abs: bool = False) -> dict:
             if real in seen or path.is_symlink():
                 continue
             seen.add(real)
-            rows.append(_one(repo, path, skipped, committed))
+            rows.append(_one(repo, path, skipped, committed, lists))
     manifests = read_manifests(repo)
     _duplicates(rows)
     gone = _states(repo, rows, manifests)
@@ -413,7 +378,7 @@ def scan(repo: Path, targets: list[str], *, keep_abs: bool = False) -> dict:
     return found
 
 
-def _one(repo: Path, path: Path, skipped: dict[str, dict], committed: set[Path]) -> dict:
+def _one(repo: Path, path: Path, skipped: dict[str, dict], committed: set[Path], lists: IpLists) -> dict:
     shown = _show(repo, path)
     inside = _inside(repo, path)
     rel_parts = tuple(shown.split("/")) if inside else (path.name,)
@@ -468,6 +433,9 @@ def _one(repo: Path, path: Path, skipped: dict[str, dict], committed: set[Path])
         row["people"] = finds[:MAX_FINDS]
         if len(finds) > MAX_FINDS:
             row["people_more"] = len(finds) - MAX_FINDS
+        addresses = address_lines(body, lists)
+        if addresses:
+            row["addresses"] = addresses[:MAX_FINDS]  # public addresses to check, by line, never the value
     return row
 
 
@@ -542,7 +510,7 @@ def _summary(repo: Path, rows: list[dict], skips: list[dict], gone: list[str], r
         load.append("documents.md")
     if any(not row["text"] and not row.get("source_binary") for row in looked):  # a tracked PDF or Office too
         load.append("binaries.md")
-    if any(row.get("people") for row in files):
+    if any(row.get("people") or row.get("addresses") for row in files):
         load.append("people-data.md")
     if rerun:
         load.append("rerun.md")
@@ -555,6 +523,7 @@ def _summary(repo: Path, rows: list[dict], skips: list[dict], gone: list[str], r
         "kinds": dict(sorted(kinds.items())),
         "secrets": sorted({kind for row in files for kind in row.get("secrets") or []}),
         "people": sum(len(row.get("people") or []) + row.get("people_more", 0) for row in files),
+        "addresses": sum(len(row.get("addresses") or []) for row in files),
         "to_add_to_sot": handed,
         "load": load,
         "rerun": rerun,

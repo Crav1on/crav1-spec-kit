@@ -26,6 +26,13 @@ decisions, the questions, and the skips with their reasons.
   branch tips, so ``/crav1-2-import-source-changes`` starts after it.
 
 A question or a flag names a kind and a place, never the value.
+
+IP addresses (2.0.0-alpha.17) follow ``redact``'s shared rule and the
+project's lists: never redacted by default. A public address on neither list
+is an address item (A1 upward) shown under "Check these addresses", answered
+``keep once``, ``allow address``, ``allow range`` or ``redact`` in the same
+reply as the yes. Only the yes changes the lists, after every other check
+passed.
 """
 
 from __future__ import annotations
@@ -39,7 +46,8 @@ from pathlib import Path
 from crav1_2 import event_types
 from crav1_2.errors import EngineError
 from crav1_2.ids import new_id
-from crav1_2.redact import redact_text, secret_finds
+from crav1_2.ip_list import address_changes, address_items, item_lines
+from crav1_2.redact import PERSONAL, IpLists, load_ip_lists, redact_addresses, redact_text, secret_finds
 from crav1_2.schema import FILE_NAME, KINDS, now_utc
 from crav1_2.starter_check import labels as labels_check
 from crav1_2.starter_check import svg as svg_check
@@ -52,9 +60,9 @@ ANSWERS = ("keep", "redact", "leave-out", "not-personal")
 ANSWER_WORDS = "keep, redact, leave-out or not-personal"
 # Text kinds that stay documents under a code folder (2.0.0-alpha.17); Office and PDF files are binaries.
 DOCUMENT_TEXT = ("text", "diagram", "message")
-# ID, bank, card, birth date and IP address: redact, with no keep recommendation. Email and phone follow the place.
-ALWAYS_REDACT = ("iban", "card", "id-number", "birth-date", "ip-address", "special-category")
-PERSONAL = "[redacted: personal data]"
+# ID, bank, card and birth date: redact, with no keep recommendation. Email and phone follow the place.
+# An IP address is never redacted by default (2.0.0-alpha.17): see the address items below.
+ALWAYS_REDACT = ("iban", "card", "id-number", "birth-date", "special-category")
 MAX_LISTED = 50  # lines per preview list, then "... and N more"
 MAX_SUMMARY = 100  # stored originals named in the yes summary
 NOT_LEGAL = ("Not legal advice. Removing something after a push means rewriting history, so the check runs "
@@ -90,6 +98,7 @@ def _payload(payload: dict | None) -> dict:
 # The plan.
 def build_plan(repo: Path, payload: dict) -> dict:
     found = scan(repo, payload["paths"], keep_abs=True)
+    lists = load_ip_lists(repo)
     date = str(payload.get("date") or datetime.now().astimezone().date().isoformat())
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
         raise EngineError("Refused: date must be YYYY-MM-DD.")
@@ -111,6 +120,7 @@ def build_plan(repo: Path, payload: dict) -> dict:
     notes = _assign(notes, rows)
     _final_names(notes)
     flags = _flags(payload, notes, rows)
+    addresses, listed = _addresses(payload, notes, rows, lists)
     decisions, conflicts = _decisions(payload, notes)
     questions = [{"text": _one_line(item.get("text"), "a question"), "where": str(item.get("where") or "")}
                  for item in payload.get("questions") or []] + conflicts
@@ -124,7 +134,36 @@ def build_plan(repo: Path, payload: dict) -> dict:
         "blockers": _blockers(repo, notes),
         "untracked": found.get("untracked") or [], "untracked_more": found.get("untracked_more", 0),
         "secret_places": _secret_places(rows, notes),
+        "addresses": addresses, "listed_redact": listed, "ip_lists": lists,
     }
+
+
+def _address_texts(notes: list[dict], rows: list[dict]) -> list[tuple[str, str, bool]]:
+    """Every text the yes writes, as (place, text, has lines): stored and converted originals, then each note's
+    passages and know blocks."""
+    out = []
+    for row in rows:
+        if row["outcome"] == "stored":
+            out.append((row["source"] if row["inside"] else row["name"], _read_source(row), True))
+        elif row["outcome"] == "converted":
+            for name, path in zip(row.get("final") or row["names"], row.get("texts") or []):
+                out.append((name, _read_text(path), True))
+    for note in notes:
+        for number, passage in enumerate(note["passages"], 1):
+            if isinstance(passage, dict):
+                text = "\n".join(value for value in passage.values() if isinstance(value, str))
+                out.append((f"note {note['slug']} passage {number}", text, False))
+        for number, block in enumerate(note["know"], 1):
+            if isinstance(block, dict):
+                text = "\n".join(value for value in block.values() if isinstance(value, str))
+                out.append((f"note {note['slug']} know {number}", text, False))
+    return out
+
+
+def _addresses(payload: dict, notes: list[dict], rows: list[dict], lists: IpLists) -> tuple[list[dict], dict]:
+    """The address items (2.0.0-alpha.17), answered in ``answers`` by their A numbers, and where redact-list
+    addresses are removed. The rule and the answers are add-to-sot's too (``ip_list``)."""
+    return address_items(_address_texts(notes, rows), lists, payload.get("answers") or {})
 
 
 def _secret_places(rows: list[dict], notes: list[dict]) -> dict:
@@ -567,6 +606,14 @@ def preview_text(plan: dict) -> str:
             rec = f"Recommended: {flag['recommend']}" if flag["recommend"] else "no recommendation: place it"
             got = f"; answer: {flag['answer']}" if flag["answer"] else ""
             lines.append(f"{flag['id']}. {flag['kind']} at {flag['where']} ({rec}){got}")
+    if plan["addresses"]:
+        lines += ["", "Check these addresses (kept unless you answer; answer by number in the same reply as the "
+                      "yes; the yes adds to the project's lists, the preview never does):"]
+        lines += item_lines(plan["addresses"], MAX_LISTED)
+    if plan["listed_redact"]["places"]:
+        shown = plan["listed_redact"]["places"]
+        lines += ["", "Addresses on the redact list, removed: " + ", ".join(shown[:MAX_LISTED])
+                  + (f" and {len(shown) - MAX_LISTED} more" if len(shown) > MAX_LISTED else "")]
     if plan["questions"]:
         lines += ["", "Questions to open:"]
         lines += [f"- {item['text']}" + (f" ({item['where']})" if item["where"] else "") for item in plan["questions"]]
@@ -638,7 +685,8 @@ def _public(plan: dict) -> dict:
             "questions": plan["questions"], "unchanged": len(plan["unchanged"]), "gone": plan["gone"],
             "skipped": plan["skipped"], "blockers": plan["blockers"],
             "secrets": plan["secret_places"]["places"],
-            "untracked": plan["untracked"], "untracked_more": plan["untracked_more"]}
+            "untracked": plan["untracked"], "untracked_more": plan["untracked_more"],
+            "addresses": plan["addresses"], "addresses_redacted": plan["listed_redact"]["places"]}
 
 
 # Two-pass mode.
@@ -651,9 +699,14 @@ def _two_pass(repo: Path, payload: dict) -> dict:
     lines += [f"{flag['id']}. {flag['kind']} at {flag['where']}"
               + (f" (Recommended: {flag['recommend']})" if flag["recommend"] else " (no recommendation: place it)")
               for flag in open_flags] or ["(none)"]
+    open_addresses = [item for item in plan["addresses"] if not item["answer"]]
+    if open_addresses:
+        lines += ["", "Addresses to check, kept when left unanswered: keep once, allow address, allow range, redact.", ""]
+        lines += [f"{item['id']}. {item['address']} at {', '.join(item['places'])} (allow range {item['range']})"
+                  for item in open_addresses]
     (folder / "questions.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    (folder / "answers.json").write_text(json.dumps({"answers": {flag["id"]: None for flag in open_flags}}, indent=2)
-                                         + "\n", encoding="utf-8")
+    blank = {flag["id"]: None for flag in open_flags} | {item["id"]: None for item in open_addresses}
+    (folder / "answers.json").write_text(json.dumps({"answers": blank}, indent=2) + "\n", encoding="utf-8")
     text = (preview_text(plan) + f"\nPass 1 wrote the plan and {len(open_flags)} questions to {folder}. "
             f"Answer them in answers.json there, then run `python -m crav1_2 starter apply yes from {folder}`.\n")
     return {"wrote": False, "folder": str(folder), "questions": len(open_flags), "text": text}
@@ -741,8 +794,13 @@ def _write(repo: Path, payload: dict) -> dict:
     problem = _result_problems(repo, checks)
     if problem:
         raise EngineError(problem)
-    return {"wrote": True, "notes": list(note_ids.values()), "paths": written,
-            "events": len(events), "text": _summary(plan, note_ids, written, redacted, events, sources)}
+    # The project's lists change last, after every other check passed: a yes that stops leaves them as they were.
+    from crav1_2.ip_list import apply_changes  # noqa: PLC0415
+    from crav1_2.paths import SETTINGS  # noqa: PLC0415
+
+    added = apply_changes(repo, address_changes(plan["addresses"]))
+    return {"wrote": True, "notes": list(note_ids.values()), "paths": written + ([SETTINGS] if added else []),
+            "events": len(events), "text": _summary(plan, note_ids, written, redacted, events, sources, added)}
 
 
 def _verified(repo: Path, plan: dict, note: dict) -> list[int]:
@@ -773,11 +831,21 @@ def _verified(repo: Path, plan: dict, note: dict) -> list[int]:
     return out
 
 
-def _hidden_values(plan: dict) -> dict[str, str]:
+class _Hidden(dict):
+    """Each value to redact (value -> kind), and the address rule: the project's lists and the addresses answered
+    redact in this run (2.0.0-alpha.17)."""
+
+    lists: IpLists = IpLists()
+    also: frozenset = frozenset()
+
+
+def _hidden_values(plan: dict) -> _Hidden:
     """Each value to redact, found again from its place (in memory only, never printed)."""
     from crav1_2.starter_scan import people_spans  # noqa: PLC0415
 
-    values: dict[str, str] = {}
+    values = _Hidden()
+    values.lists = plan["ip_lists"]
+    values.also = frozenset(item["address"] for item in plan["addresses"] if item["answer"] == "redact")
     texts: dict[tuple, str] = {}
     for row in plan["originals"]:
         for index, path in enumerate(row.get("texts") or []):
@@ -806,6 +874,9 @@ def _hidden_values(plan: dict) -> dict[str, str]:
 def _hide(text: str, hidden: dict[str, str]) -> str:
     for value in sorted(hidden, key=len, reverse=True):
         text = text.replace(value, PERSONAL)
+    if isinstance(hidden, _Hidden):
+        # Whole tokens, prefix length included: a redact-list address, or one answered redact.
+        text = redact_addresses(text, hidden.lists, hidden.also)[0]
     return text
 
 
@@ -960,7 +1031,7 @@ def _passage_id(written: list[dict], plan: dict, item: dict) -> str:
 
 
 def _summary(plan: dict, note_ids: dict, written: list[str], redacted: dict, events: list[dict],
-             stored: list[tuple[str, str]] | None = None) -> str:
+             stored: list[tuple[str, str]] | None = None, added: list[tuple[str, str]] | None = None) -> str:
     left = [row for row in plan["originals"] if row["outcome"] == "left-out"]
     made = sum(1 for event in events if event["type"] == "decision.made")
     opened = sum(1 for event in events if event["type"] == "question.opened")
@@ -982,6 +1053,14 @@ def _summary(plan: dict, note_ids: dict, written: list[str], redacted: dict, eve
     marked = sum(1 for flag in plan["flags"] if flag["answer"] == "not-personal")
     if marked:
         lines.append(f"Marked not personal: {marked}")
+    # Addresses (2.0.0-alpha.17): what went to which list, as stored, and how many were kept or redacted.
+    from crav1_2.ip_list import added_lines  # noqa: PLC0415
+
+    lines += added_lines(added or [])
+    gone = sum(1 for item in plan["addresses"] if item["answer"] == "redact") + plan["listed_redact"]["count"]
+    kept = len(plan["addresses"]) - sum(1 for item in plan["addresses"] if item["answer"] == "redact")
+    if kept or gone:
+        lines.append(f"Addresses checked: {kept} kept, {gone} redacted.")
     lines.append(f"Questions opened: {opened}")
     if any(event["type"] == "scan.done" for event in events):
         lines.append("Starting position recorded for /crav1-2-import-source-changes.")
