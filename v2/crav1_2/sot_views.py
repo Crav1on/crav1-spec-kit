@@ -178,6 +178,12 @@ def sot_bodies(state: dict, now: str | None = None) -> dict[str, str]:
     }
 
 
-def index_links() -> list[str]:
-    """The Views lines sot/index.md shows, one link per generated kind."""
-    return ["## Views", "", " · ".join(f"[{title}]({rel})" for rel, title in LINKS), ""]
+# Written with every note (2.0.0-alpha.17): always linked. The others exist only once `view` has run.
+ALWAYS = ("facts.md", "decisions.md", "assumptions.md")
+
+
+def index_links(views: bool = False) -> list[str]:
+    """The Views lines sot/index.md shows: the three pages written with every note, and the five generated
+    views only when views are on (2.0.0-alpha.17), so every link resolves."""
+    shown = [(rel, title) for rel, title in LINKS if views or rel in ALWAYS]
+    return ["## Views", "", " · ".join(f"[{title}]({rel})" for rel, title in shown), ""]

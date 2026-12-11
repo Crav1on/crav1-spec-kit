@@ -6,10 +6,11 @@ its reason, the secret kinds found, and personal-data candidates by kind and
 line. A value is never printed. With a manifest from an earlier run
 (``sot/originals/*/MANIFEST.tsv``) each file is new, changed or unchanged,
 and a source that is no longer there is gone. Inside a git work tree the
-listing is git's (tracked and untracked, ignored ones collapsed to one skip
-row per folder); elsewhere a walk. A binary that git tracks in the commit
-read, unchanged, is a source binary (an icon, image, font or other asset the
-product uses): cited in place like code. A tracked PDF or Office file is a
+listing is git's (tracked files; ignored ones collapsed to one skip row per
+folder; untracked ones listed apart, never an original, 2.0.0-alpha.17);
+elsewhere a walk. A binary that git tracks in the commit read, unchanged, is
+a source binary (an icon, image, font or other asset the product uses):
+cited in place like code. A tracked PDF or Office file is a
 document binary by default, marked unclear: the yes can flip it to source.
 Any other binary is a document binary. Standard library only.
 """
@@ -23,7 +24,7 @@ import subprocess
 from pathlib import Path
 
 from crav1_2.errors import EngineError
-from crav1_2.redact import secret_kinds
+from crav1_2.redact import IpLists, check_addresses, load_ip_lists, secret_finds, secret_kinds
 
 MAX_READ = 5_000_000
 LARGE_TEXT = 1_000_000
@@ -72,8 +73,12 @@ _PHONE = re.compile(r"(?<![\w+])(?:\+\d{1,3}[ .-]?\(?\d{1,4}\)?(?:[ .-]?\d{2,4})
                     r"|\(?0\d{1,4}\)?[ -]\d{2,4}(?:[ -]\d{2,4}){1,3})(?![\w-])")
 _IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,4})?\b")
 _CARD = re.compile(r"(?<![\d-])(?:\d[ -]?){12,18}\d(?![\d-])")
-_IPV4 = re.compile(r"(?<![\d.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?![\d.])")
-_IPV6 = re.compile(r"(?<![\w:])(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}(?![\w:])")
+# IP addresses are not found here (2.0.0-alpha.17): the shared rule in ``redact`` keeps them by default and
+# follows the project's allow list and redact list. The scan lists the public ones to check by line.
+_EXAMPLE_DOMAINS = ("example.com", "example.org", "example.net")
+_RESERVED_TLDS = ("example", "test", "invalid", "localhost")
+# A git diff header line: hashes, not a card or a number.
+_GIT_INDEX = re.compile(r"(?m)^index [0-9a-f]{7,40}\.\.[0-9a-f]{7,40}(?: \d{6})?$")
 _ID_NUMBER = re.compile(r"(?<![\w-])(?:(?:19|20)?\d{6}[-+]\d{4}|\d{3}-\d{2}-\d{4}|[A-CEGHJ-PR-TW-Z]{2}\d{6}[A-D])(?![\w-])")
 _BIRTH = re.compile(r"(?i)\b(?:born|birth\s?date|date of birth|dob|birthday)\b[^\n]{0,20}?"
                     r"(?:\d{4}-\d{2}-\d{2}|\d{1,2}[./-]\d{1,2}[./-]\d{2,4})")
@@ -99,10 +104,19 @@ def _iban_ok(text: str) -> bool:
     return int(number) % 97 == 1
 
 
+def _example_email(value: str) -> bool:
+    """An address on a reserved example domain or top-level name: a placeholder, not a person."""
+    domain = value.rsplit("@", 1)[-1].lower()
+    return (domain.rsplit(".", 1)[-1] in _RESERVED_TLDS
+            or any(domain == base or domain.endswith("." + base) for base in _EXAMPLE_DOMAINS))
+
+
 def people_spans(text: str) -> list[tuple[str, int, int]]:
     """Personal-data candidates as (kind, start, end). For the redaction a yes asked for; never printed."""
     spans: list[tuple[str, int, int]] = []
     for match in _EMAIL.finditer(text):
+        if _example_email(match.group(0)):
+            continue
         spans.append(("email", match.start(), match.end()))
     for match in _IBAN.finditer(text):
         if _iban_ok(match.group(0)):
@@ -118,14 +132,13 @@ def people_spans(text: str) -> list[tuple[str, int, int]]:
         digits = re.sub(r"\D", "", value)
         if 8 <= len(digits) <= 15 and not _DATE_LIKE.match(value) and not _ID_NUMBER.fullmatch(value):
             spans.append(("phone", match.start(), match.end()))
-    for pattern in (_IPV4, _IPV6):
-        for match in pattern.finditer(text):
-            if not match.group(0).startswith(("127.", "0.0.0.0", "255.")):
-                spans.append(("ip-address", match.start(), match.end()))
     for match in _BIRTH.finditer(text):
         # The date only, not the words before it.
         date = re.search(r"(\d{4}-\d{2}-\d{2}|\d{1,2}[./-]\d{1,2}[./-]\d{2,4})$", match.group(0))
         spans.append(("birth-date", match.start() + date.start(), match.end()))
+    quiet = [(match.start(), match.end()) for match in _GIT_INDEX.finditer(text)]
+    if quiet:
+        spans = [span for span in spans if not any(start <= span[1] and span[2] <= end for start, end in quiet)]
     return spans
 
 
@@ -133,6 +146,11 @@ def people_finds(text: str) -> list[dict]:
     """Personal-data candidates by kind and line. Never the value."""
     unique = {(kind, text.count("\n", 0, start) + 1) for kind, start, _end in people_spans(text)}
     return [{"kind": kind, "line": line} for kind, line in sorted(unique, key=lambda item: (item[1], item[0]))]
+
+
+def address_lines(text: str, lists: IpLists) -> list[dict]:
+    """The lines with a public address on neither of the project's lists (2.0.0-alpha.17). Never the value."""
+    return [{"line": line} for line in sorted({item["line"] for item in check_addresses(text, lists)})]
 
 
 def kind_of(name: str, head: bytes) -> str:
@@ -255,24 +273,30 @@ def _file_skip(name: str) -> str | None:
     return None
 
 
-def _listing(repo: Path, target: Path) -> tuple[list[Path], list[dict]]:
-    """Files to look at, and the git-ignored rows (one per ignored folder or file)."""
+def _listing(repo: Path, target: Path) -> tuple[list[Path], list[dict], list[Path]]:
+    """Files to look at, the git-ignored rows (one per ignored folder or file), and the untracked files.
+
+    A file named directly is taken as asked. In a git work tree a folder walk lists what git tracks; a file git
+    neither tracks nor ignores is untracked (2.0.0-alpha.17): listed apart, never an original. Outside git, a walk.
+    """
     inside_git = _git(target if target.is_dir() else target.parent, "rev-parse", "--show-toplevel")
     if target.is_file():
-        return [target], []
+        return [target], [], []
     if inside_git:
         top = Path(inside_git.strip())
-        listed = _git(top, "ls-files", "-co", "--exclude-standard", "-z", "--", str(target.resolve()))
+        listed = _git(top, "ls-files", "-c", "-z", "--", str(target.resolve()))
+        others = _git(top, "ls-files", "-o", "--exclude-standard", "-z", "--", str(target.resolve()))
         ignored = _git(top, "ls-files", "-oi", "--exclude-standard", "--directory", "-z", "--", str(target.resolve()))
-        if listed is not None:
+        if listed is not None and others is not None:
             files = [top / rel for rel in listed.split("\0") if rel and (top / rel).is_file()]
+            untracked = [top / rel for rel in others.split("\0") if rel and (top / rel).is_file()]
             skips = [{"path": _show(repo, top / rel), "skip": "git-ignored"} for rel in (ignored or "").split("\0") if rel]
-            return files, skips
+            return files, skips, untracked
     files = []
     for folder, dirs, names in os.walk(target):
         dirs[:] = sorted(d for d in dirs if d != ".git")
         files.extend(Path(folder) / name for name in sorted(names))
-    return files, []
+    return files, [], []
 
 
 def _show(repo: Path, path: Path) -> str:
@@ -318,28 +342,43 @@ def scan(repo: Path, targets: list[str], *, keep_abs: bool = False) -> dict:
     rows: list[dict] = []
     skipped: dict[str, dict] = {}
     seen: set[Path] = set()
+    untracked: list[tuple[str, Path]] = []
     committed = committed_files(repo)
+    lists = load_ip_lists(repo)
     for raw in targets:
         target = (repo / raw) if not Path(raw).is_absolute() else Path(raw)
         if not target.exists():
             raise EngineError(f"Refused: {raw} does not exist.")
-        files, ignored = _listing(repo, target)
+        files, ignored, others = _listing(repo, target)
         for row in ignored:
             skipped.setdefault(row["path"], row)
+        for path in others:
+            shown = _show(repo, path)
+            folder = _skip_dir(tuple(shown.split("/")))[1]
+            if shown.startswith(("sot/", ".crav1-2/", ".git/")) or (folder and folder not in READ_SKIPPED):
+                files.append(path)  # a kit record or a skipped folder: one skip row, as before
+            elif not path.is_symlink():
+                untracked.append((shown, path.resolve()))
         for path in files:
             real = path.resolve()
             if real in seen or path.is_symlink():
                 continue
             seen.add(real)
-            rows.append(_one(repo, path, skipped, committed))
+            rows.append(_one(repo, path, skipped, committed, lists))
     manifests = read_manifests(repo)
     _duplicates(rows)
     gone = _states(repo, rows, manifests)
-    return _summary(repo, rows, sorted(skipped.values(), key=lambda row: row["path"]), gone, bool(manifests),
-                    keep_abs)
+    found = _summary(repo, rows, sorted(skipped.values(), key=lambda row: row["path"]), gone, bool(manifests),
+                     keep_abs)
+    # A file also named directly in paths was taken as asked; it is not untracked.
+    left = sorted({shown for shown, real in untracked if real not in seen})
+    found["untracked"] = left[:MAX_FINDS]
+    if len(left) > MAX_FINDS:
+        found["untracked_more"] = len(left) - MAX_FINDS
+    return found
 
 
-def _one(repo: Path, path: Path, skipped: dict[str, dict], committed: set[Path]) -> dict:
+def _one(repo: Path, path: Path, skipped: dict[str, dict], committed: set[Path], lists: IpLists) -> dict:
     shown = _show(repo, path)
     inside = _inside(repo, path)
     rel_parts = tuple(shown.split("/")) if inside else (path.name,)
@@ -386,10 +425,17 @@ def _one(repo: Path, path: Path, skipped: dict[str, dict], committed: set[Path])
     if text:
         body = data.decode("utf-8", errors="ignore")
         row["secrets"] = secret_kinds(body)
+        places = secret_finds(body) if row["secrets"] else []
+        row["secret_finds"] = places[:MAX_FINDS]  # kind and line, never the value (2.0.0-alpha.17)
+        if len(places) > MAX_FINDS:
+            row["secret_finds_more"] = len(places) - MAX_FINDS
         finds = people_finds(body)
         row["people"] = finds[:MAX_FINDS]
         if len(finds) > MAX_FINDS:
             row["people_more"] = len(finds) - MAX_FINDS
+        addresses = address_lines(body, lists)
+        if addresses:
+            row["addresses"] = addresses[:MAX_FINDS]  # public addresses to check, by line, never the value
     return row
 
 
@@ -457,13 +503,14 @@ def _summary(repo: Path, rows: list[dict], skips: list[dict], gone: list[str], r
     for row in looked:
         kinds[row["kind"]] = kinds.get(row["kind"], 0) + 1
     load = []
-    if any(row["kind"] in ("code", "config") or row.get("source_binary") for row in looked):
+    if any(row["kind"] in ("code", "config") or row.get("source_binary") or (row["kind"] == "other" and row["text"])
+           for row in looked):
         load.append("code.md")
     if any(row["kind"] in ("text", "diagram") for row in looked):
         load.append("documents.md")
     if any(not row["text"] and not row.get("source_binary") for row in looked):  # a tracked PDF or Office too
         load.append("binaries.md")
-    if any(row.get("people") for row in files):
+    if any(row.get("people") or row.get("addresses") for row in files):
         load.append("people-data.md")
     if rerun:
         load.append("rerun.md")
@@ -476,6 +523,7 @@ def _summary(repo: Path, rows: list[dict], skips: list[dict], gone: list[str], r
         "kinds": dict(sorted(kinds.items())),
         "secrets": sorted({kind for row in files for kind in row.get("secrets") or []}),
         "people": sum(len(row.get("people") or []) + row.get("people_more", 0) for row in files),
+        "addresses": sum(len(row.get("addresses") or []) for row in files),
         "to_add_to_sot": handed,
         "load": load,
         "rerun": rerun,

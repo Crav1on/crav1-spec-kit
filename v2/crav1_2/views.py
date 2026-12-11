@@ -23,14 +23,15 @@ def _finish(lines: list[str]) -> str:
     return text
 
 
-def render_index(state: dict) -> str:
+def render_index(state: dict, views: bool = False) -> str:
+    """``views``: the caller says views are on (`view` has run), so the five generated views exist and are linked."""
     notes = list(state["notes"].values())
     notes.sort(key=lambda note: note["note"])
     notes.sort(key=lambda note: note["date"], reverse=True)
     from crav1_2.sot_views import index_links
 
-    # Every generated kind is linked from the index (2.0.0-alpha.12, placement 3).
-    lines = ["# SoT index", "", BANNER, "", *index_links(), "## Notes", ""]
+    # Every view that exists is linked from the index (2.0.0-alpha.12, placement 3; 2.0.0-alpha.17).
+    lines = ["# SoT index", "", BANNER, "", *index_links(views), "## Notes", ""]
     if not notes:
         lines.append("(none)")
         return _finish(lines)
@@ -146,15 +147,16 @@ def _assumption_block(rows: list[dict], names: Names, *, closed: bool) -> str:
     return "\n\n".join(blocks)
 
 
-def view_files(state: dict, names: Names | None = None) -> dict[str, str]:
+def view_files(state: dict, names: Names | None = None, views: bool = False) -> dict[str, str]:
     """Repo-relative path to UTF-8 text, each ending in one LF.
 
     ``names`` adds plain names the log does not hold, such as task titles from
-    a spec's tasks.md. Without it, every name comes from the log.
+    a spec's tasks.md. Without it, every name comes from the log. ``views``:
+    views are on, so the index links the generated views too.
     """
     names = _names(state, names)
     files = {
-        "sot/index.md": render_index(state),
+        "sot/index.md": render_index(state, views),
         "sot/facts.md": render_facts(state, names),
         "sot/decisions.md": render_decisions(state, names),
         "sot/assumptions.md": render_assumptions(state, names),

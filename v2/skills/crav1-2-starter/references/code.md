@@ -4,6 +4,10 @@ Code is read where it is, never copied. The engine cites each code folder in the
 
 Make one note with kind `fact` that owns the code folders (`"sources": ["src/"]`).
 
+**The folder rule.** A folder that note owns is source as a whole: every text file under it that is not a document (a `.proto`, `.csproj`, `.sln`, `.axaml`, unit file or test fixture) is cited in place in the folder's one manifest row. Markdown and other documents there keep their default and show in the preview; flip one in `outcomes`. A file outside an owned folder keeps its kind's default.
+
+A file whose name the copy refuses (`.editorconfig`, `.gitignore`, a space or a leading dash) is cited in place too, with the commit; the preview refuses `stored` for it. Every cited row says where it is read.
+
 - **A fact** is what the code shows. Make it a passage with `path`, `lines` (`L10-L14`) and `quote`, one line of the code word for word. No `kind` or `who` on a code passage.
 - **A guess** is what you think the code is for. Put it in a `know` block with no `cites`. The engine marks it `inferred`, and the preview lists it for you to confirm. Never write a guess as a passage.
 

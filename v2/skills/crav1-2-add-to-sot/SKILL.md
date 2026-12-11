@@ -15,7 +15,7 @@ One invocation writes one note under `sot/`. It does not commit. It does not lin
 
 Take a word that is already in the invocation. Do not ask which word it was.
 
-Kind words are `mail`, `chat`, `meeting`, `session`, `document`, and `fact`. Several kind words are still one note. `from-sources`, `this-session`, and `dry-run` are the other words.
+Kind words are `mail`, `chat`, `meeting`, `session`, `document`, and `fact`. Several kind words are still one note. `from-sources`, `this-session`, and `dry-run` are the other words. In a headless run, pass `headless` too: nobody can answer a card.
 
 If no kind word, `from-sources`, or `this-session` is present, run the engine with no source word. It stops and lists the valid words. Print that list and stop. Do this in chat and in a headless run. Do not guess a word. Do not open a card to pick the word.
 
@@ -43,8 +43,8 @@ Print the engine's `ending` first when it is present. It already starts with `Ru
 
 When that ending names `/crav1-add-to-spec`, print the command and stop. Do not run it. It is a suggestion until kit 2.0 and 1.x split.
 
-A quote in `sot/` keeps the source's words, including people's names. Do not relabel a person as person A, person B, or partner B. Do not write `[redacted: personal data]`. Only a secret value is removed, and the engine does that. Those labels are for kit examples. They are not a reason to rename people in this project.
+A quote in `sot/` keeps the source's words, including people's names. Do not relabel a person as person A, person B, or partner B. Do not write `[redacted: personal data]` yourself. Only a secret value is removed, and the engine does that. The one exception: the engine replaces an IP address on the project's redact list by `[redacted: personal data]`. Those labels are for kit examples. They are not a reason to rename people in this project.
 
 When `dry_run` is true, print the ending. Nothing was written. With `verbose`, then print `note_markdown` and `events`.
 
-When `wrote` is false and `card_text` is set, print `proposal` and `card_text` and stop. The ending waits until the card is answered. Pass `keep-all`, `pick-some`, or `stop` back as a word. `pick-some` takes line numbers, for example `pick-some 1 3`.
+When `wrote` is false and `card_text` is set, print `proposal` and `card_text` and stop. The ending waits until the card is answered. When `addresses` is set, it is the address check in your path's reference. Otherwise pass `keep-all`, `pick-some`, or `stop` back as a word. `pick-some` takes line numbers, for example `pick-some 1 3`.

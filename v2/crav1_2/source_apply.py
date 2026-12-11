@@ -30,6 +30,7 @@ from pathlib import Path
 from crav1_2 import event_types
 from crav1_2 import source_scan as ss
 from crav1_2.errors import EngineError
+from crav1_2.redact import load_ip_lists, redact_addresses
 
 KEYS = ("branches", "links", "disagreements", "skip", "summaries")
 ANSWERS = ("implementation", "spec", "open")
@@ -125,6 +126,11 @@ def build_plan(repo: Path, payload: dict) -> dict:
     plan["disagreements"] = _disagreements(payload.get("disagreements") or [], changes)
     for commit, text in summaries.items():
         _find(changes, commit)["summary"] = _one_line(text, "a summary")
+    # IP addresses follow the project's lists (2.0.0-alpha.17): a redact-list address is removed from the
+    # subject; any other is kept, as this script asks nothing.
+    lists = load_ip_lists(repo)
+    for change in changes:
+        change["subject"] = redact_addresses(change["subject"], lists)[0]
     plan["changes"] = changes
     return plan
 
@@ -307,7 +313,8 @@ def _write(repo: Path, plan: dict) -> dict:
     keys = ss.patch_ids(repo, [change["full"] for change in plan["changes"]])
     notes, events = {}, []
     for change in plan["changes"]:
-        result = add_to_sot(repo, ["fact"], _note_payload(change))
+        # headless: nobody answers an address card here; a public address is kept (2.0.0-alpha.17).
+        result = add_to_sot(repo, ["fact", "headless"], _note_payload(change))
         note = result["note_id"]
         notes[change["commit"]] = note
         data = {"commit": change["commit"], "note": note, "branch": change["branch"]}

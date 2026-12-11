@@ -26,6 +26,13 @@ decisions, the questions, and the skips with their reasons.
   branch tips, so ``/crav1-2-import-source-changes`` starts after it.
 
 A question or a flag names a kind and a place, never the value.
+
+IP addresses (2.0.0-alpha.17) follow ``redact``'s shared rule and the
+project's lists: never redacted by default. A public address on neither list
+is an address item (A1 upward) shown under "Check these addresses", answered
+``keep once``, ``allow address``, ``allow range`` or ``redact`` in the same
+reply as the yes. Only the yes changes the lists, after every other check
+passed.
 """
 
 from __future__ import annotations
@@ -39,7 +46,8 @@ from pathlib import Path
 from crav1_2 import event_types
 from crav1_2.errors import EngineError
 from crav1_2.ids import new_id
-from crav1_2.redact import redact_text
+from crav1_2.ip_list import address_changes, address_items, item_lines
+from crav1_2.redact import PERSONAL, IpLists, load_ip_lists, redact_addresses, redact_text, secret_finds
 from crav1_2.schema import FILE_NAME, KINDS, now_utc
 from crav1_2.starter_check import labels as labels_check
 from crav1_2.starter_check import svg as svg_check
@@ -47,10 +55,16 @@ from crav1_2.starter_scan import LARGE_TEXT, OUTSIDE, people_finds, scan
 
 KEYS = ("paths", "date", "notes", "outcomes", "decisions", "place", "flags", "answers", "questions", "policy")
 OUTCOMES = ("stored", "cited", "converted", "left-out")
-ANSWERS = ("keep", "redact", "leave-out")
-# ID, bank, card, birth date and IP address: redact, with no keep recommendation. Email and phone follow the place.
-ALWAYS_REDACT = ("iban", "card", "id-number", "birth-date", "ip-address", "special-category")
-PERSONAL = "[redacted: personal data]"
+# not-personal (2.0.0-alpha.17): the find is not personal data; kept as written, needs no place, counted apart.
+ANSWERS = ("keep", "redact", "leave-out", "not-personal")
+ANSWER_WORDS = "keep, redact, leave-out or not-personal"
+# Text kinds that stay documents under a code folder (2.0.0-alpha.17); Office and PDF files are binaries.
+DOCUMENT_TEXT = ("text", "diagram", "message")
+# ID, bank, card and birth date: redact, with no keep recommendation. Email and phone follow the place.
+# An IP address is never redacted by default (2.0.0-alpha.17): see the address items below.
+ALWAYS_REDACT = ("iban", "card", "id-number", "birth-date", "special-category")
+MAX_LISTED = 50  # lines per preview list, then "... and N more"
+MAX_SUMMARY = 100  # stored originals named in the yes summary
 NOT_LEGAL = ("Not legal advice. Removing something after a push means rewriting history, so the check runs "
              "before anything is written.")
 
@@ -84,10 +98,14 @@ def _payload(payload: dict | None) -> dict:
 # The plan.
 def build_plan(repo: Path, payload: dict) -> dict:
     found = scan(repo, payload["paths"], keep_abs=True)
+    lists = load_ip_lists(repo)
     date = str(payload.get("date") or datetime.now().astimezone().date().isoformat())
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
         raise EngineError("Refused: date must be YYYY-MM-DD.")
     overrides = payload.get("outcomes") or {}
+    # The owning note is found first, so a source file under a code folder is never planned as stored.
+    notes = _parse_notes(payload)
+    code_folders = _code_folders(notes, found["files"])
     rows, unchanged = [], []
     for row in found["files"]:
         if row["skip"] or row.get("duplicate_of") or row["kind"] == "message":
@@ -95,10 +113,14 @@ def build_plan(repo: Path, payload: dict) -> dict:
         if row.get("state") == "unchanged":
             unchanged.append(row["path"])
             continue
-        rows.append(_original(repo, row, found["commit"], overrides.get(row["path"]) or {}))
-    rows = _group_code(rows, found["commit"])
-    notes = _notes(payload, rows)
+        folder = _home(notes, row["path"])[1] if row["inside"] else None
+        rows.append(_original(repo, row, found["commit"], overrides.get(row["path"]) or {},
+                              folder if folder in code_folders else None))
+    rows = _group_code(rows)
+    notes = _assign(notes, rows)
+    _final_names(notes)
     flags = _flags(payload, notes, rows)
+    addresses, listed = _addresses(payload, notes, rows, lists)
     decisions, conflicts = _decisions(payload, notes)
     questions = [{"text": _one_line(item.get("text"), "a question"), "where": str(item.get("where") or "")}
                  for item in payload.get("questions") or []] + conflicts
@@ -109,7 +131,72 @@ def build_plan(repo: Path, payload: dict) -> dict:
         "handed": found["to_add_to_sot"], "rerun": found["rerun"], "policy_now": _policy_now(repo),
         "duplicates": [(row["path"], row["duplicate_of"]) for row in found["files"] if row.get("duplicate_of")],
         "position": _first_position(repo),
+        "blockers": _blockers(repo, notes),
+        "untracked": found.get("untracked") or [], "untracked_more": found.get("untracked_more", 0),
+        "secret_places": _secret_places(rows, notes),
+        "addresses": addresses, "listed_redact": listed, "ip_lists": lists,
     }
+
+
+def _address_texts(notes: list[dict], rows: list[dict]) -> list[tuple[str, str, bool]]:
+    """Every text the yes writes, as (place, text, has lines): stored and converted originals, then each note's
+    passages and know blocks."""
+    out = []
+    for row in rows:
+        if row["outcome"] == "stored":
+            out.append((row["source"] if row["inside"] else row["name"], _read_source(row), True))
+        elif row["outcome"] == "converted":
+            for name, path in zip(row.get("final") or row["names"], row.get("texts") or []):
+                out.append((name, _read_text(path), True))
+    for note in notes:
+        for number, passage in enumerate(note["passages"], 1):
+            if isinstance(passage, dict):
+                text = "\n".join(value for value in passage.values() if isinstance(value, str))
+                out.append((f"note {note['slug']} passage {number}", text, False))
+        for number, block in enumerate(note["know"], 1):
+            if isinstance(block, dict):
+                text = "\n".join(value for value in block.values() if isinstance(value, str))
+                out.append((f"note {note['slug']} know {number}", text, False))
+    return out
+
+
+def _addresses(payload: dict, notes: list[dict], rows: list[dict], lists: IpLists) -> tuple[list[dict], dict]:
+    """The address items (2.0.0-alpha.17), answered in ``answers`` by their A numbers, and where redact-list
+    addresses are removed. The rule and the answers are add-to-sot's too (``ip_list``)."""
+    return address_items(_address_texts(notes, rows), lists, payload.get("answers") or {})
+
+
+def _secret_places(rows: list[dict], notes: list[dict]) -> dict:
+    """Where a secret is removed, by kind and place, never the value (2.0.0-alpha.17): stored text, converted text
+    and note passages, as the yes reads them."""
+    places: list[str] = []
+    more = 0
+    for row in rows:
+        if row["outcome"] == "stored":
+            label = row["source"] if row["inside"] else row["name"]
+            places += [f"{item['kind']} at {label} L{item['line']}" for item in row.get("secret_finds") or []]
+            more += row.get("secret_finds_more", 0)
+        elif row["outcome"] == "converted":
+            for name, path in zip(row.get("final") or row["names"], row.get("texts") or []):
+                text = _read_text(path)
+                places += [f"{item['kind']} at {name} L{item['line']}" for item in secret_finds(text)]
+    for note in notes:
+        for number, passage in enumerate(note["passages"], 1):
+            quote = str(passage.get("quote") or "") if isinstance(passage, dict) else ""
+            places += [f"{item['kind']} at note {note['slug']} passage {number}" for item in secret_finds(quote)]
+    return {"places": places, "more": more}
+
+
+def _blockers(repo: Path, notes: list[dict]) -> list[str]:
+    """What the yes would refuse for, found now (2.0.0-alpha.17): the added_by check add-to-sot runs per note."""
+    from crav1_2.add_to_sot import added_by_problem  # noqa: PLC0415  the one check, not a copy
+
+    found: list[str] = []
+    for note in notes:
+        problem = added_by_problem(repo, [item for item in note["passages"] if isinstance(item, dict)])
+        if problem and problem.removeprefix("Refused: ") not in found:
+            found.append(problem.removeprefix("Refused: "))
+    return found
 
 
 def _first_position(repo: Path) -> dict | None:
@@ -129,21 +216,31 @@ def _policy_now(repo: Path) -> dict | None:
     return fold_events(read_events(repo)).get("policy")
 
 
-def _original(repo: Path, row: dict, commit: str | None, override: dict) -> dict:
+def _original(repo: Path, row: dict, commit: str | None, override: dict, code_folder: str | None = None) -> dict:
     name = Path(row["path"]).name
     item = {"source": row["path"], "inside": row["inside"], "sha256": row["sha256"], "kind": row["kind"],
             "name": name, "note": "", "secrets": list(row.get("secrets") or []), "people": list(row.get("people") or []),
-            "binary": not row["text"], "_abs": row["_abs"]}
+            "secret_finds": list(row.get("secret_finds") or []), "binary": not row["text"], "_abs": row["_abs"]}
+    if row.get("secret_finds_more"):
+        item["secret_finds_more"] = row["secret_finds_more"]
     rule = _rule(row, commit, override)  # checks rule on every file, not only a tracked binary
-    if row["kind"] in ("code", "config"):
-        item.update(outcome="cited", note=f"commit {commit}" if commit else "read in place")
+    # The folder rule (2.0.0-alpha.17): under a folder a code note owns, every text file that is not a document
+    # (a .proto, .csproj, .sln, .axaml, a fixture) is source, cited in place in the folder's one row.
+    in_code = code_folder is not None and row["text"] and row["kind"] not in DOCUMENT_TEXT
+    if row["kind"] in ("code", "config") or in_code:
+        item.update(outcome="cited", note=f"commit {commit}" if commit else "read in place", code=True)
+        if code_folder:
+            item["group"] = code_folder
     elif rule == "source":
         # Part of the source: read where it is, cited by path, commit and SHA-256, never copied or converted.
         item.update(outcome="cited", note=f"commit {commit}", source_binary=True)
     elif row["text"] and row["size"] > LARGE_TEXT:
         item.update(outcome="cited", note="above 1 MB, read in place")
+    elif row["text"] and row["inside"] and not _copy_name_ok(name):
+        # A name the copy refuses (.editorconfig, a space, a leading dash) is read in place, never refused at the yes.
+        item.update(outcome="cited", note=_cited_note(commit))
     elif row["text"]:
-        item["outcome"] = "stored"
+        item.update(outcome="stored", name=_safe_name(name))
     elif row.get("convertible"):
         item.update(_convert(repo, row))
     elif row["kind"] == "image":
@@ -152,7 +249,7 @@ def _original(repo: Path, row: dict, commit: str | None, override: dict) -> dict
         item.update(outcome="left-out", description=f"a {row['kind']} file with no faithful text form")
     if row.get("unclear"):
         item["unclear"] = True  # a tracked PDF or Office file: a document unless the yes flips it to source
-    _override(item, override)
+    _override(item, override, commit)
     if item["outcome"] == "left-out":
         _description(item)
     return item
@@ -168,6 +265,7 @@ def _convert(repo: Path, row: dict) -> dict:
     outputs = [Path(path) for path in result["outputs"]]
     suffix = SUFFIX[result["kind"]]
     names = [Path(row["path"]).stem + suffix] if len(outputs) == 1 else [path.name for path in outputs]
+    names = [_safe_name(name) for name in names]
     note = {"word": "word-for-word check passed", "pdf": "PDF text, compare skipped"}.get(result["kind"], "")
     if result.get("tracked_changes"):
         note = (note + f"; {result['tracked_changes']} tracked changes accepted").lstrip("; ")
@@ -201,7 +299,28 @@ def _rule(row: dict, commit: str | None, override: dict) -> str | None:
     return rule or ("document" if row.get("unclear") else "source")
 
 
-def _override(item: dict, override: dict) -> None:
+def _copy_name_ok(name: str) -> bool:
+    from crav1_2.add_to_sot import copy_name_ok  # noqa: PLC0415  the yes runs this same check
+
+    return copy_name_ok(name)
+
+
+def _safe_name(name: str) -> str:
+    """A flat name the copy takes: other characters become -, leading dots and dashes go (2.0.0-alpha.17)."""
+    if _copy_name_ok(name):
+        return name
+    clean = re.sub(r"[^A-Za-z0-9._-]", "-", name).lstrip(".-") or "original"
+    if len(clean) > 121:
+        stem, ext = (clean.rsplit(".", 1) + [""])[:2]
+        clean = stem[: 120 - len(ext)] + "." + ext if ext and len(ext) < 20 else clean[:121]
+    return clean if _copy_name_ok(clean) else "original-" + clean[:110]
+
+
+def _cited_note(commit: str | None) -> str:
+    return f"commit {commit}" if commit else "read in place"
+
+
+def _override(item: dict, override: dict, commit: str | None = None) -> None:
     extra = sorted(set(override) - {"outcome", "text_file", "name", "description", "labels", "rule"})
     if extra:
         raise EngineError(f"Refused: an outcome has no field {extra[0]}.")
@@ -215,6 +334,16 @@ def _override(item: dict, override: dict) -> None:
     if item["binary"] and outcome == "cited" and not item.get("source_binary"):
         raise EngineError(f"Refused: {item['name']} is not tracked unchanged in the commit read, so it is not a "
                           "source file: convert it or leave it out.")
+    if outcome == "stored" and not _copy_name_ok(item["name"]):
+        from crav1_2.add_to_sot import copy_name_refusal  # noqa: PLC0415  the yes gives the same refusal
+
+        raise EngineError(copy_name_refusal(item["name"]))
+    if outcome == "cited" and item["outcome"] != "cited":
+        item["note"] = _cited_note(commit)  # a cited row always says where it is read
+    if outcome != "cited":
+        item.pop("code", None)  # no longer read in place, so not in the folder's row
+        if item["outcome"] == "cited":
+            item["note"] = ""
     item["outcome"] = outcome
     if outcome == "left-out":
         item["description"] = override.get("description") or item.get("description") or ""
@@ -249,12 +378,12 @@ def _description(item: dict) -> None:
     item["note"] = (f"{OUTSIDE}; " if not item["inside"] else "") + text
 
 
-def _group_code(rows: list[dict], commit: str | None) -> list[dict]:
-    """Code is cited, not copied: one manifest row per top folder at the commit read."""
+def _group_code(rows: list[dict]) -> list[dict]:
+    """Code is cited, not copied: one manifest row per owned code folder, else per top folder, at the commit read."""
     out, groups = [], {}
     for row in rows:
-        if row["outcome"] == "cited" and row["kind"] in ("code", "config") and row["inside"] and "/" in row["source"]:
-            top = row["source"].split("/", 1)[0] + "/"
+        if row["outcome"] == "cited" and row.get("code") and row["inside"] and "/" in row["source"]:
+            top = row.get("group") or row["source"].split("/", 1)[0] + "/"
             group = groups.get(top)
             if group is None:
                 group = groups[top] = {**row, "source": top, "sha256": "-", "name": top, "files": []}
@@ -266,7 +395,7 @@ def _group_code(rows: list[dict], commit: str | None) -> list[dict]:
     return out
 
 
-def _notes(payload: dict, rows: list[dict]) -> list[dict]:
+def _parse_notes(payload: dict) -> list[dict]:
     notes = []
     for raw in payload.get("notes") or []:
         if not isinstance(raw, dict):
@@ -286,27 +415,66 @@ def _notes(payload: dict, rows: list[dict]) -> list[dict]:
         notes.append({"slug": slug, "title": _one_line(raw.get("title") or slug, "a title"), "kinds": list(kinds),
                       "sources": [str(item) for item in raw.get("sources") or []], "passages": passages,
                       "know": list(raw.get("know") or []), "code": bool(raw.get("code")), "rows": []})
+    return notes
+
+
+def _code_folders(notes: list[dict], files: list[dict]) -> set[str]:
+    """The folders a note owns (a source ending in /) that hold code: the note says `code`, quotes code by path,
+    or a code or config file is there."""
+    held = set()
+    for note in notes:
+        quotes_code = note["code"] or any(isinstance(item, dict) and item.get("path") for item in note["passages"])
+        for folder in note["sources"]:
+            if folder.endswith("/") and (quotes_code or any(
+                    row["inside"] and row["kind"] in ("code", "config") and row["path"].startswith(folder)
+                    for row in files if not row.get("_folded"))):
+                held.add(folder)
+    return held
+
+
+def _assign(notes: list[dict], rows: list[dict]) -> list[dict]:
     if rows and not notes:
         return []
     for row in rows:
-        owner = _owner(notes, row["source"])
+        owner = _home(notes, row["source"])[0]
         if owner is not None:
             owner["rows"].append(row)
-            if row["outcome"] == "cited" and (row["kind"] in ("code", "config") or row.get("source_binary")):
+            if row["outcome"] == "cited" and (row.get("code") or row.get("source_binary")):
                 owner["code"] = True
     return notes
 
 
-def _owner(notes: list[dict], source: str) -> dict | None:
-    """The note that names the source, else the one that owns its folder (longest first), else the first note."""
+def _final_names(notes: list[dict]) -> None:
+    """The names the yes writes, numbered on a clash, one counter per note in write order (2.0.0-alpha.17). The
+    preview, the manifest, the note's Originals line and the write all use these."""
+    for note in notes:
+        names: dict[str, int] = {}
+        for row in note["rows"]:
+            if row["outcome"] == "stored":
+                row["final"] = [_flat(row["name"], names)]
+            elif row["outcome"] == "converted":
+                row["final"] = [_flat(name, names) for name in row["names"]]
+                planned = "to " + ", ".join(row["names"])
+                if row["note"].startswith(planned):
+                    row["note"] = "to " + ", ".join(row["final"]) + row["note"][len(planned):]
+            for name in row.get("final") or []:
+                if not _copy_name_ok(name):
+                    from crav1_2.add_to_sot import copy_name_refusal  # noqa: PLC0415
+
+                    raise EngineError(copy_name_refusal(name))
+
+
+def _home(notes: list[dict], source: str) -> tuple[dict | None, str | None]:
+    """The note that names the source, else the one that owns its folder (longest first) and that folder, else
+    the first note."""
     exact = next((note for note in notes if source in note["sources"]), None)
     if exact is not None:
-        return exact
-    folders = [(len(item), note) for note in notes for item in note["sources"]
+        return exact, None
+    folders = [(item, note) for note in notes for item in note["sources"]
                if item.endswith("/") and source.startswith(item)]
     if folders:
-        return max(folders, key=lambda pair: pair[0])[1]
-    return notes[0] if notes else None
+        return max(folders, key=lambda pair: len(pair[0]))[::-1]
+    return (notes[0] if notes else None), None
 
 
 def _flags(payload: dict, notes: list[dict], rows: list[dict]) -> list[dict]:
@@ -320,7 +488,7 @@ def _flags(payload: dict, notes: list[dict], rows: list[dict]) -> list[dict]:
         recommend = "redact" if kind in ALWAYS_REDACT else {"work": "keep", "private": "redact"}.get(place.get(number))
         answer = answers.get(number)
         if answer is not None and answer not in ANSWERS:
-            raise EngineError(f"Refused: answer {number} is keep, redact or leave-out.")
+            raise EngineError(f"Refused: answer {number} is {ANSWER_WORDS}.")
         if answer == "leave-out" and not extra.get("source"):
             raise EngineError(f"Refused: item {number} is in a passage, not a file: answer keep or redact.")
         if answer is None and policy.get("mode") == "auto-accept" and recommend:
@@ -330,12 +498,12 @@ def _flags(payload: dict, notes: list[dict], rows: list[dict]) -> list[dict]:
 
     for row in rows:
         if row["outcome"] in ("stored", "converted"):
-            texts = [Path(path).read_text(encoding="utf-8") for path in row.get("texts") or []] or [None]
+            texts = [_read_text(path) for path in row.get("texts") or []] or [None]
             for index, text in enumerate(texts):
                 finds = people_finds(text) if text is not None else row["people"]
                 label = row["source"] if row["inside"] else row["name"]
                 if text is not None:
-                    label = row["names"][index]
+                    label = (row.get("final") or row["names"])[index]
                 for item in finds:
                     add(item["kind"], f"{label} L{item['line']}", source=row["source"], line=item["line"],
                         piece=index if text is not None else None)
@@ -433,17 +601,33 @@ def preview_text(plan: dict) -> str:
             lines.append(f"- {item['question']}: {item['chosen']} ({when}note {item['note']} passage "
                          f"{item['passage']}){replaces}")
     if plan["flags"]:
-        lines += ["", "Flagged (answer each by number: keep, redact or leave-out):"]
+        lines += ["", f"Flagged (answer each by number: {ANSWER_WORDS}):"]
         for flag in plan["flags"]:
             rec = f"Recommended: {flag['recommend']}" if flag["recommend"] else "no recommendation: place it"
             got = f"; answer: {flag['answer']}" if flag["answer"] else ""
             lines.append(f"{flag['id']}. {flag['kind']} at {flag['where']} ({rec}){got}")
+    if plan["addresses"]:
+        lines += ["", "Check these addresses (kept unless you answer; answer by number in the same reply as the "
+                      "yes; the yes adds to the project's lists, the preview never does):"]
+        lines += item_lines(plan["addresses"], MAX_LISTED)
+    if plan["listed_redact"]["places"]:
+        shown = plan["listed_redact"]["places"]
+        lines += ["", "Addresses on the redact list, removed: " + ", ".join(shown[:MAX_LISTED])
+                  + (f" and {len(shown) - MAX_LISTED} more" if len(shown) > MAX_LISTED else "")]
     if plan["questions"]:
         lines += ["", "Questions to open:"]
         lines += [f"- {item['text']}" + (f" ({item['where']})" if item["where"] else "") for item in plan["questions"]]
-    secrets = sorted({kind for row in plan["originals"] for kind in row["secrets"]})
-    if secrets:
-        lines += ["", "Secrets removed, never a choice: " + ", ".join(secrets)]
+    places = plan["secret_places"]["places"]
+    if places:
+        lines += ["", "Secrets removed, never a choice:"] + [f"- {place}" for place in places[:MAX_LISTED]]
+        extra = len(places) - min(len(places), MAX_LISTED) + plan["secret_places"]["more"]
+        if extra:
+            lines.append(f"... and {extra} more")
+    if plan["untracked"]:
+        lines += ["", "Untracked files, not stored (add them to git and run again, or name the file in paths):"]
+        lines += [f"- {path}" for path in plan["untracked"]]
+        if plan["untracked_more"]:
+            lines.append(f"... and {plan['untracked_more']} more")
     if plan["skipped"]:
         lines += ["", "Skipped:"] + [f"- {row['path']}: {row['skip']}" for row in plan["skipped"]]
     if plan["duplicates"]:
@@ -466,13 +650,17 @@ def preview_text(plan: dict) -> str:
             lines += ["", "No personal-data policy in the log yet: ask the one-time questions (types, auto-accept "
                           "or review, where the repo is hosted)."]
         lines += ["", NOT_LEGAL]
+    if plan["blockers"]:
+        lines += ["", "Before the yes:"]
+        lines += [f"- {item} Fix: set git user.name; do not use a speaker label or a placeholder."
+                  for item in plan["blockers"]]
     return "\n".join(lines) + "\n"
 
 
 def _row_text(row: dict) -> str:
     source = row["source"] if row["inside"] else row["name"]
     if row["outcome"] == "stored":
-        return f"{source}: stored as {row['name']}"
+        return f"{source}: stored as {(row.get('final') or [row['name']])[0]}"
     if row["outcome"] == "converted":
         return f"{source}: converted {row['note']}"
     if row["outcome"] == "cited" and row.get("source_binary"):
@@ -495,7 +683,10 @@ def _public(plan: dict) -> dict:
             "decisions": [{key: value for key, value in item.items() if key != "replaces_plan"}
                           for item in plan["decisions"]],
             "questions": plan["questions"], "unchanged": len(plan["unchanged"]), "gone": plan["gone"],
-            "skipped": plan["skipped"]}
+            "skipped": plan["skipped"], "blockers": plan["blockers"],
+            "secrets": plan["secret_places"]["places"],
+            "untracked": plan["untracked"], "untracked_more": plan["untracked_more"],
+            "addresses": plan["addresses"], "addresses_redacted": plan["listed_redact"]["places"]}
 
 
 # Two-pass mode.
@@ -504,13 +695,18 @@ def _two_pass(repo: Path, payload: dict) -> dict:
     folder = Path(tempfile.mkdtemp(prefix="crav1-2-starter-"))
     (folder / "plan.json").write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     open_flags = [flag for flag in plan["flags"] if not flag["answer"]]
-    lines = ["# Starter questions", "", "Answer each by number in answers.json: keep, redact or leave-out.", ""]
+    lines = ["# Starter questions", "", f"Answer each by number in answers.json: {ANSWER_WORDS}.", ""]
     lines += [f"{flag['id']}. {flag['kind']} at {flag['where']}"
               + (f" (Recommended: {flag['recommend']})" if flag["recommend"] else " (no recommendation: place it)")
               for flag in open_flags] or ["(none)"]
+    open_addresses = [item for item in plan["addresses"] if not item["answer"]]
+    if open_addresses:
+        lines += ["", "Addresses to check, kept when left unanswered: keep once, allow address, allow range, redact.", ""]
+        lines += [f"{item['id']}. {item['address']} at {', '.join(item['places'])} (allow range {item['range']})"
+                  for item in open_addresses]
     (folder / "questions.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    (folder / "answers.json").write_text(json.dumps({"answers": {flag["id"]: None for flag in open_flags}}, indent=2)
-                                         + "\n", encoding="utf-8")
+    blank = {flag["id"]: None for flag in open_flags} | {item["id"]: None for item in open_addresses}
+    (folder / "answers.json").write_text(json.dumps({"answers": blank}, indent=2) + "\n", encoding="utf-8")
     text = (preview_text(plan) + f"\nPass 1 wrote the plan and {len(open_flags)} questions to {folder}. "
             f"Answer them in answers.json there, then run `python -m crav1_2 starter apply yes from {folder}`.\n")
     return {"wrote": False, "folder": str(folder), "questions": len(open_flags), "text": text}
@@ -546,10 +742,13 @@ def _write(repo: Path, payload: dict) -> dict:
     if waiting:
         raise EngineError(f"Refused: flagged item{'s' if len(waiting) > 1 else ''} {', '.join(waiting)} "
                           "have no answer yet. Answer them, then say yes.")
+    if plan["blockers"]:
+        raise EngineError("Refused: " + plan["blockers"][0])  # before anything is written, as the preview said
     if not (repo / ".crav1-2" / "engine.json").is_file():
         init_repo(repo)
     hidden = _hidden_values(plan)
-    written, checks, note_ids, passages_by_note = [], [], {}, {}
+    written, checks, note_ids, passages_by_note, sources = [], [], {}, {}, []
+    renamed: list[str] = []
     redacted: dict[str, int] = {}
     for note in plan["notes"]:
         originals, manifest = _note_originals(repo, plan, note, hidden, redacted)
@@ -557,19 +756,25 @@ def _write(repo: Path, payload: dict) -> dict:
             "title": note["title"], "date": plan["date"], "slug": note["slug"],
             "extractor": {"passages": [_hide_passage(p, hidden) for p in note["passages"]],
                           "know": [_hide_know(block, hidden) for block in note["know"]]},
-            "originals": [{"name": name, "text": text} for name, text in originals],
+            "originals": [{"name": name, "text": text} for name, text, *_rest in originals],
         }
         if note["code"] and plan["commit"]:
             note_payload["read_commit"] = plan["commit"]
-        result = add_to_sot(repo, list(note["kinds"]), note_payload)
+        # The plan already applied the address rules to these texts; add-to-sot does not ask again.
+        result = add_to_sot(repo, list(note["kinds"]), note_payload, verified=_verified(repo, plan, note),
+                            addresses_checked=True)
         note_id = result["note_id"]
         note_ids[note["slug"]] = note_id
         passages_by_note[note["slug"]] = result["events"][0]["data"].get("passage_list") or []
         folder = f"sot/originals/{note_id}"
         guarded_write(repo, f"{folder}/MANIFEST.tsv", _manifest(manifest).encode("utf-8"))
-        written += [f"{folder}/{name}" for name, _text in originals] + [f"{folder}/MANIFEST.tsv"]
-        for name, text in originals:
-            checks.append((f"{folder}/{name}", redact_text(text)[0]))
+        planned_paths = [f"{folder}/{name}" for name, *_rest in originals]
+        if sorted(result.get("paths") or []) != sorted(planned_paths):
+            renamed += sorted(set(result.get("paths") or []) ^ set(planned_paths))
+        written += planned_paths + [f"{folder}/MANIFEST.tsv"]
+        for name, _text, planned, sha, source in originals:
+            checks.append((f"{folder}/{name}", planned.encode("utf-8"), sha))
+            sources.append((f"{folder}/{name}", source))
     events = _decision_events(plan, note_ids, passages_by_note, fold_events(read_events(repo)))
     events += [_event("question.opened", {"question": new_id("question"), "text": item["text"]})
                for item in plan["questions"]]
@@ -585,23 +790,68 @@ def _write(repo: Path, payload: dict) -> dict:
     if events:
         append_events(repo, events)
     rebuild_views(repo)
-    problems = [rel for rel, want in checks if (repo / rel).read_text(encoding="utf-8") != want]
-    if problems:
-        raise EngineError("Refused: the result check found an original that differs from the plan: "
-                          + ", ".join(problems))
-    return {"wrote": True, "notes": list(note_ids.values()), "paths": written,
-            "events": len(events), "text": _summary(plan, note_ids, written, redacted, events)}
+    if renamed:
+        raise EngineError("Refused: the result check found originals whose names differ from the plan: "
+                          + ", ".join(renamed))
+    problem = _result_problems(repo, checks)
+    if problem:
+        raise EngineError(problem)
+    # The project's lists change last, after every other check passed: a yes that stops leaves them as they were.
+    from crav1_2.ip_list import apply_changes  # noqa: PLC0415
+    from crav1_2.paths import SETTINGS  # noqa: PLC0415
+
+    added = apply_changes(repo, address_changes(plan["addresses"]))
+    return {"wrote": True, "notes": list(note_ids.values()), "paths": written + ([SETTINGS] if added else []),
+            "events": len(events), "text": _summary(plan, note_ids, written, redacted, events, sources, added)}
 
 
-def _hidden_values(plan: dict) -> dict[str, str]:
+def _verified(repo: Path, plan: dict, note: dict) -> list[int]:
+    """The passages the engine finds word for word in their source (2.0.0-alpha.17): a code passage at its
+    path and lines, a document passage in one of the note's stored or converted texts. Each becomes a fact. A
+    passage that states a decision, an open point or a todo is not a fact, and neither is one no check finds."""
+    from crav1_2.starter_check import quotes  # noqa: PLC0415  the same check `starter check` runs
+
+    texts = None
+    picks = {item["passage"] for item in plan["decisions"] if item["note"] == note["slug"]}
+    out = []
+    for index, passage in enumerate(note["passages"]):
+        if not isinstance(passage, dict) or index + 1 in picks or passage.get("label") in ("decision", "open", "todo"):
+            continue
+        quote = str(passage.get("quote") or "")
+        if not quote.strip():
+            continue
+        if passage.get("path"):
+            found = not quotes(repo, [{"path": passage["path"], "lines": passage.get("lines"), "quote": quote}])
+        else:
+            if texts is None:
+                texts = [_read_source(row) for row in note["rows"] if row["outcome"] == "stored"]
+                texts += [_read_text(path) for row in note["rows"] if row["outcome"] == "converted"
+                          for path in row.get("texts") or []]
+            found = any(quote in text for text in texts)
+        if found:
+            out.append(index)
+    return out
+
+
+class _Hidden(dict):
+    """Each value to redact (value -> kind), and the address rule: the project's lists and the addresses answered
+    redact in this run (2.0.0-alpha.17)."""
+
+    lists: IpLists = IpLists()
+    also: frozenset = frozenset()
+
+
+def _hidden_values(plan: dict) -> _Hidden:
     """Each value to redact, found again from its place (in memory only, never printed)."""
     from crav1_2.starter_scan import people_spans  # noqa: PLC0415
 
-    values: dict[str, str] = {}
+    values = _Hidden()
+    values.lists = plan["ip_lists"]
+    values.also = frozenset(item["address"] for item in plan["addresses"] if item["answer"] == "redact")
     texts: dict[tuple, str] = {}
     for row in plan["originals"]:
         for index, path in enumerate(row.get("texts") or []):
-            texts[(row["source"], index)] = Path(path).read_text(encoding="utf-8")
+            texts[(row["source"], index)] = _read_text(path)
         if row["outcome"] == "stored":
             texts[(row["source"], None)] = _read_source(row)
     notes = {note["slug"]: note for note in plan["notes"]}
@@ -626,6 +876,9 @@ def _hidden_values(plan: dict) -> dict[str, str]:
 def _hide(text: str, hidden: dict[str, str]) -> str:
     for value in sorted(hidden, key=len, reverse=True):
         text = text.replace(value, PERSONAL)
+    if isinstance(hidden, _Hidden):
+        # Whole tokens, prefix length included: a redact-list address, or one answered redact.
+        text = redact_addresses(text, hidden.lists, hidden.also)[0]
     return text
 
 
@@ -638,12 +891,16 @@ def _hide_know(block: dict, hidden: dict[str, str]) -> dict:
 
 
 def _read_source(row: dict) -> str:
-    """A stored original as text, read from where the scan found it (inside or outside the repo)."""
-    return Path(row["_abs"]).read_text(encoding="utf-8-sig")
+    """A stored original as text, read from where the scan found it (inside or outside the repo). The bytes are
+    decoded as they are (2.0.0-alpha.17): a byte-order mark and CRLF line endings stay."""
+    return _read_text(row["_abs"])
+
+
+def _read_text(path: str | Path) -> str:
+    return Path(path).read_bytes().decode("utf-8")
 
 
 def _note_originals(repo: Path, plan: dict, note: dict, hidden: dict, redacted: dict) -> tuple[list, list]:
-    names: dict[str, int] = {}
     originals, manifest = [], []
     left_by_answer = {flag["source"] for flag in plan["flags"] if flag["answer"] == "leave-out" and flag.get("source")}
     for row in note["rows"]:
@@ -652,15 +909,19 @@ def _note_originals(repo: Path, plan: dict, note: dict, hidden: dict, redacted: 
             row.update(outcome="left-out", description=f"a {row['kind']} file left out at your answer")
             _description(row)
         texts = []
+        # The final names the preview showed (2.0.0-alpha.17); a left-out file does not renumber the others.
         if row["outcome"] == "stored":
-            texts = [(row["name"], _read_source(row))]
+            texts = [(row["final"][0], _read_source(row))]
         elif row["outcome"] == "converted":
-            texts = [(name, Path(path).read_text(encoding="utf-8")) for name, path in zip(row["names"], row["texts"])]
+            texts = [(name, _read_text(path)) for name, path in zip(row["final"], row["texts"])]
+        shown = row["source"] if row["inside"] else row["name"]
         stored = []
+        places: dict[str, int] = {}
         for name, text in texts:
             clean = _hide(text, hidden)
             if clean != text:
                 redacted["personal data"] = redacted.get("personal data", 0) + 1
+                places["personal data"] = places.get("personal data", 0) + clean.count(PERSONAL) - text.count(PERSONAL)
                 if name.lower().endswith(".svg") and not _well_formed(clean):
                     row.update(outcome="left-out", description="a diagram that could not be redacted without breaking it")
                     _description(row)
@@ -668,12 +929,38 @@ def _note_originals(repo: Path, plan: dict, note: dict, hidden: dict, redacted: 
                     break
             for kind in redact_text(clean)[1]:
                 redacted[kind] = redacted.get(kind, 0) + 1
-            stored.append((_flat(name, names), clean))
+            for item in secret_finds(clean):
+                places[item["kind"]] = places.get(item["kind"], 0) + 1
+            planned = redact_text(clean)[0]
+            # Unredacted, the stored bytes are the source's own; the result check compares them with its SHA-256.
+            same = row["outcome"] == "stored" and planned == text
+            stored.append((name, clean, planned, row["sha256"] if same else None, shown))
         originals += stored
         if row["outcome"] in ("stored", "converted") and stored:
             row["note"] = row["note"] if row["outcome"] == "converted" else ""
+            if places:
+                said = "redacted: " + ", ".join(f"{kind} {count}" for kind, count in sorted(
+                    places.items(), key=lambda pair: (pair[0] != "personal data", pair[0])))
+                row["note"] = f"{row['note']}; {said}" if row["note"] else said
         manifest.append(row)
     return originals, manifest
+
+
+def _result_problems(repo: Path, checks: list[tuple[str, bytes, str | None]]) -> str | None:
+    """Every original re-read (2.0.0-alpha.17): unredacted, its SHA-256 is the source's; redacted, it is the plan's
+    text. None when all match, else the refusal naming the cause."""
+    import hashlib  # noqa: PLC0415
+
+    source, plan = [], []
+    for rel, want, sha in checks:
+        data = (repo / rel).read_bytes()
+        if sha is not None and hashlib.sha256(data).hexdigest() != sha:
+            source.append(rel)
+        elif sha is None and data != want:
+            plan.append(rel)
+    parts = ([f"from its source: {', '.join(source)}"] if source else []) + (
+        [f"from the plan: {', '.join(plan)}"] if plan else [])
+    return "Refused: the result check found an original that differs " + "; differs ".join(parts) if parts else None
 
 
 def _well_formed(text: str) -> bool:
@@ -745,13 +1032,19 @@ def _passage_id(written: list[dict], plan: dict, item: dict) -> str:
     raise EngineError("Refused: a decision's passage was dropped from its note.")
 
 
-def _summary(plan: dict, note_ids: dict, written: list[str], redacted: dict, events: list[dict]) -> str:
+def _summary(plan: dict, note_ids: dict, written: list[str], redacted: dict, events: list[dict],
+             stored: list[tuple[str, str]] | None = None, added: list[tuple[str, str]] | None = None) -> str:
     left = [row for row in plan["originals"] if row["outcome"] == "left-out"]
     made = sum(1 for event in events if event["type"] == "decision.made")
     opened = sum(1 for event in events if event["type"] == "question.opened")
     lines = [f"Wrote {len(note_ids)} note{'s' if len(note_ids) != 1 else ''} ({', '.join(note_ids.values())}), "
-             f"{len(written)} files under sot/originals/, {made} decision{'s' if made != 1 else ''}.",
-             "Result check: every original re-read and matches the plan."]
+             f"{len(written)} files under sot/originals/, {made} decision{'s' if made != 1 else ''}."]
+    # Each original by its final name and where it came from (2.0.0-alpha.17).
+    stored = stored or []
+    lines += [f"- {rel} from {source}" for rel, source in stored[:MAX_SUMMARY]]
+    if len(stored) > MAX_SUMMARY:
+        lines.append(f"... and {len(stored) - MAX_SUMMARY} more")
+    lines.append("Result check: every original re-read and matches the plan.")
     sources = sum(1 for row in plan["originals"] if row.get("source_binary") and row["outcome"] == "cited")
     if sources:
         lines.append(f"Source binaries cited in place by path, commit and SHA-256, not copied: {sources}")
@@ -759,6 +1052,17 @@ def _summary(plan: dict, note_ids: dict, written: list[str], redacted: dict, eve
         lines.append("Left out: " + "; ".join(f"{row['name']} ({row['description']})" for row in left))
     if redacted:
         lines.append("Redacted by kind: " + ", ".join(f"{kind} {count}" for kind, count in sorted(redacted.items())))
+    marked = sum(1 for flag in plan["flags"] if flag["answer"] == "not-personal")
+    if marked:
+        lines.append(f"Marked not personal: {marked}")
+    # Addresses (2.0.0-alpha.17): what went to which list, as stored, and how many were kept or redacted.
+    from crav1_2.ip_list import added_lines  # noqa: PLC0415
+
+    lines += added_lines(added or [])
+    gone = sum(1 for item in plan["addresses"] if item["answer"] == "redact") + plan["listed_redact"]["count"]
+    kept = len(plan["addresses"]) - sum(1 for item in plan["addresses"] if item["answer"] == "redact")
+    if kept or gone:
+        lines.append(f"Addresses checked: {kept} kept, {gone} redacted.")
     lines.append(f"Questions opened: {opened}")
     if any(event["type"] == "scan.done" for event in events):
         lines.append("Starting position recorded for /crav1-2-import-source-changes.")

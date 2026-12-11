@@ -7,11 +7,27 @@ One pattern set, shared by add-to-sot and the starter (2.0.0-alpha.14 adds
 connection strings, SAS tokens, VPN config secrets, cloud and code-host token
 shapes, signed JWTs and .env style assignments). Every find maps to one of
 the four kinds in ``schema.REDACTION_KINDS``. A value is never printed.
+2.0.0-alpha.17: a word such as ``token:`` is a secret only before something
+that looks like a value, and ``secret_finds`` gives each find's kind and line.
+
+IP addresses (2.0.0-alpha.17) follow the project's own lists in
+``crav1-kit-settings.json`` (``load_ip_lists``), shared by the starter,
+add-to-sot and any later skill. In order: an address that points at no one
+or is on the allow list is never flagged; one on the redact list is redacted
+whole, prefix length included; a private one is kept quietly; a public one is
+kept and shown as "check these". An address is never redacted by default.
 """
 
 from __future__ import annotations
 
+import ipaddress
+import json
 import re
+from dataclasses import dataclass
+from pathlib import Path
+
+from crav1_2.errors import EngineError
+from crav1_2.paths import SETTINGS
 
 _PRIVATE_KEY = re.compile(
     r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----",
@@ -47,76 +63,120 @@ _IPSEC_PSK = re.compile(r"(?m)^([^\n:\"]*:\s*PSK\s+)\"[^\"]+\"")
 # .env style: an upper-case name that says what it holds, then a value, on its own line.
 _ENV = re.compile(
     r"(?m)^(\s*(?:export\s+)?[A-Z][A-Z0-9_]*(?:KEY|SECRET|TOKEN|PASSWORD|PASSWD|PWD|CREDENTIALS?|"
-    r"CONNECTION_STRING|CONN_STR|DSN|SAS)[A-Z0-9_]*\s*=\s*)(\S[^\n]*)$"
+    r"CONNECTION_STRING|CONN_STR|DSN|SAS)[A-Z0-9_]*\s*=\s*)(\S[^\r\n]*)(?=\r?$)"
 )
-_ASSIGN = re.compile(r"(?i)\b(api[_-]?key|password|secret|token)\s*[:=]\s*\S+")
+# A bare word, then : or =, then a value on the same line (2.0.0-alpha.17: the value must look like one).
+_ASSIGN = re.compile(r"(?i)\b(api[_-]?key|password|secret|token)([ \t]*[:=][ \t]*)(\"[^\"\n]*\"|'[^'\n]*'|\S+)")
 _DONE = "[redacted:"
 _CONNECTION_KIND = {"sharedaccesssignature": "token", "privatekey": "private-key"}
+_SUBSTITUTION = re.compile(r"\$[({A-Za-z_]")
+_CALL = re.compile(r"[A-Za-z_][\w.]*\(")
+_WORD = re.compile(r"[a-z]+[.,;:!?)]*")
+
+
+def _value_like(value: str, spaced: bool) -> bool:
+    """A secret's value (2.0.0-alpha.17): a quoted string, or one unbroken token that is not Markdown, a shell
+    substitution, a function or method call, or, after a space (`token: see`), an ordinary lowercase word.
+    `**PR token:** may`, `the token: see`, `Token = File.ReadAllText(f)` and `token=$(head -c 32 ...)` are prose
+    and code; `api_key=abcdef` written tight is a value."""
+    if value[:1] in ("'", '"'):
+        inner = value[1:-1] if len(value) > 1 and value[-1] == value[0] else value[1:]
+        return bool(inner.strip()) and not _SUBSTITUTION.match(inner)
+    if value.startswith(("*", "`")) or "`" in value or _SUBSTITUTION.match(value):
+        return False
+    return not (_CALL.match(value) or (spaced and _WORD.fullmatch(value)))
+
+
+def _connection(match: re.Match[str]) -> tuple[str, str] | None:
+    spaced = match.group(2)[-1:].isspace()
+    if match.group(3).strip('"').startswith(_DONE) or not _value_like(match.group(3), spaced):
+        return None
+    kind = _CONNECTION_KIND.get(match.group(1).lower(), "secret")
+    return kind, f"{match.group(1)}{match.group(2)}[redacted: {kind}]"
+
+
+def _env(match: re.Match[str]) -> tuple[str, str] | None:
+    if match.group(2).startswith(_DONE) or _SUBSTITUTION.match(match.group(2)):
+        return None  # already removed, or a reference to another variable
+    return "secret", f"{match.group(1)}[redacted: secret]"
+
+
+def _assign(match: re.Match[str]) -> tuple[str, str] | None:
+    value = match.group(3)
+    if value.strip("\"'").startswith(_DONE) or not _value_like(value, match.group(2)[-1:].isspace()):
+        return None
+    separator = match.group(2).rstrip(" \t")  # the space after : or = goes, as before
+    return "secret", f"{match.group(1)}{separator}[redacted: secret]"
+
+
+def _keep_head(kind: str):
+    def decide(match: re.Match[str]) -> tuple[str, str] | None:
+        if match.group(match.lastindex or 1).startswith(_DONE):
+            return None
+        return kind, f"{match.group(1)}[redacted: {kind}]"
+
+    return decide
+
+
+def _fixed(kind: str, replacement: str):
+    return lambda _match: (kind, replacement)
+
+
+# In order: an earlier find is never found again by a later pattern.
+_STEPS = (
+    (_PRIVATE_KEY, _fixed("private-key", "[redacted: private-key]")),
+    (_VPN_BLOCK, lambda m: ("private-key", f"<{m.group(1)}>[redacted: private-key]</{m.group(1)}>")),
+    (_ACCESS_KEY, _fixed("access-key", "[redacted: access-key]")),
+    (_GOOGLE_KEY, _fixed("access-key", "[redacted: access-key]")),
+    (_BEARER, _fixed("token", "Bearer [redacted: token]")),
+    (_JWT, _fixed("token", "[redacted: token]")),
+    (_TOKENS, _fixed("token", "[redacted: token]")),
+    (_SAS, _keep_head("token")),
+    (_URL_CREDENTIAL, lambda m: ("secret", f"{m.group(1)}[redacted: secret]@")),
+    (_CONNECTION, _connection),
+    (_IPSEC_PSK, _keep_head("secret")),
+    (_ENV, _env),
+    (_ASSIGN, _assign),
+)
+
+
+def _run(text: str, keep_lines: bool = False) -> tuple[str, list[tuple[str, int]]]:
+    """Every find as (kind, line). With ``keep_lines`` a replacement keeps the newlines it removed, so each line
+    is the find's line in the source; the text is then for counting only."""
+    finds: list[tuple[str, int]] = []
+
+    def swap(decide):
+        def one(match: re.Match[str]) -> str:
+            got = decide(match)
+            if got is None:
+                return match.group(0)
+            kind, replacement = got
+            finds.append((kind, match.string.count("\n", 0, match.start()) + 1 if keep_lines else 0))
+            if keep_lines:
+                replacement = "\n" * max(match.group(0).count("\n") - replacement.count("\n"), 0) + replacement
+            return replacement
+
+        return one
+
+    for pattern, decide in _STEPS:
+        text = pattern.sub(swap(decide), text)
+    return text, finds
 
 
 def redact_text(text: str) -> tuple[str, list[str]]:
-    kinds: list[str] = []
-
-    def take(kind: str, replacement: str):
-        def swap(_match: re.Match[str]) -> str:
-            kinds.append(kind)
-            return replacement
-
-        return swap
-
-    def keep_head(kind: str):
-        def swap(match: re.Match[str]) -> str:
-            if match.group(match.lastindex or 1).startswith(_DONE):
-                return match.group(0)
-            kinds.append(kind)
-            return f"{match.group(1)}[redacted: {kind}]"
-
-        return swap
-
-    def connection(match: re.Match[str]) -> str:
-        if match.group(3).strip('"').startswith(_DONE):
-            return match.group(0)
-        kind = _CONNECTION_KIND.get(match.group(1).lower(), "secret")
-        kinds.append(kind)
-        return f"{match.group(1)}{match.group(2)}[redacted: {kind}]"
-
-    def block(match: re.Match[str]) -> str:
-        kinds.append("private-key")
-        return f"<{match.group(1)}>[redacted: private-key]</{match.group(1)}>"
-
-    def url(match: re.Match[str]) -> str:
-        kinds.append("secret")
-        return f"{match.group(1)}[redacted: secret]@"
-
-    def assign(match: re.Match[str]) -> str:
-        raw = match.group(0)
-        parts = re.split(r"([:=])", raw, maxsplit=1)
-        if len(parts) == 3 and parts[2].strip().startswith(_DONE):
-            return raw
-        kinds.append("secret")
-        if len(parts) == 3:
-            return f"{parts[0]}{parts[1]}[redacted: secret]"
-        return "[redacted: secret]"
-
-    text = _PRIVATE_KEY.sub(take("private-key", "[redacted: private-key]"), text)
-    text = _VPN_BLOCK.sub(block, text)
-    text = _ACCESS_KEY.sub(take("access-key", "[redacted: access-key]"), text)
-    text = _GOOGLE_KEY.sub(take("access-key", "[redacted: access-key]"), text)
-    text = _BEARER.sub(take("token", "Bearer [redacted: token]"), text)
-    text = _JWT.sub(take("token", "[redacted: token]"), text)
-    text = _TOKENS.sub(take("token", "[redacted: token]"), text)
-    text = _SAS.sub(keep_head("token"), text)
-    text = _URL_CREDENTIAL.sub(url, text)
-    text = _CONNECTION.sub(connection, text)
-    text = _IPSEC_PSK.sub(keep_head("secret"), text)
-    text = _ENV.sub(keep_head("secret"), text)
-    text = _ASSIGN.sub(assign, text)
-    return text, sorted(set(kinds))
+    redacted, finds = _run(text)
+    return redacted, sorted({kind for kind, _line in finds})
 
 
 def secret_kinds(text: str) -> list[str]:
     """The kinds of secret in ``text``, never the values."""
     return redact_text(text)[1]
+
+
+def secret_finds(text: str) -> list[dict]:
+    """Each place a secret is removed, by kind and source line (2.0.0-alpha.17). Never the value."""
+    places = {(kind, line) for kind, line in _run(text, keep_lines=True)[1]}
+    return [{"kind": kind, "line": line} for kind, line in sorted(places, key=lambda item: (item[1], item[0]))]
 
 
 def redact_bytes(data: bytes) -> tuple[bytes, list[str]]:
@@ -128,3 +188,184 @@ def redact_bytes(data: bytes) -> tuple[bytes, list[str]]:
     if not kinds:
         return data, []
     return redacted.encode("utf-8"), kinds
+
+
+# IP addresses (2.0.0-alpha.17). An address with its prefix length, if any, is one token: a redaction never
+# leaves "/24" behind.
+PERSONAL = "[redacted: personal data]"
+SETTINGS_KEYS = ("ip_allow", "ip_redact")
+LIST_NAMES = {"allow": "ip_allow", "redact": "ip_redact"}
+# A full stop after the token ends the sentence; only a dot before a digit or letter continues it.
+_IPV4 = re.compile(r"(?<![\d.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:/\d{1,2})?"
+                   r"(?!\d|\.\d)")
+_HEX = r"[0-9a-fA-F]{1,4}"
+_IPV6 = re.compile(rf"(?<![\w:.])(?:{_HEX}(?::{_HEX}){{7}}|(?:{_HEX}(?::{_HEX}){{0,6}})?::(?:{_HEX}(?::{_HEX}){{0,6}})?)"
+                   r"(?:/\d{1,3})?(?![\w:]|\.\w)")
+# Never flagged, like loopback: the documentation ranges (RFC 5737, RFC 3849).
+_DOCUMENTATION = tuple(ipaddress.ip_network(net) for net in (
+    "192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24", "2001:db8::/32"))
+# Kept quietly, never "check these": private ranges (RFC 1918), shared address space (RFC 6598), unique-local IPv6.
+# A range answer for an address in one of these takes the whole block.
+PRIVATE_BLOCKS = tuple(ipaddress.ip_network(net) for net in (
+    "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "fc00::/7"))
+_BLOCK_WORDS = {"100.64.0.0/10": "the shared address block", "fc00::/7": "the unique-local block"}
+
+
+@dataclass(frozen=True)
+class IpLists:
+    """The project's lists as networks; a single address is a /32 or /128."""
+
+    allow: tuple = ()
+    redact: tuple = ()
+
+
+def parse_entry(value: object):
+    """An address or a range in network form as a network, else None."""
+    if not isinstance(value, str) or not value or value != value.strip():
+        return None
+    try:
+        if "/" in value:
+            return ipaddress.ip_network(value, strict=True)
+        return ipaddress.ip_network(ipaddress.ip_address(value))
+    except ValueError:
+        return None
+
+
+def entry_text(network) -> str:
+    """How an entry is stored: an address alone (IPv6 compressed, lower case), a range in its network form."""
+    if network.prefixlen == network.max_prefixlen:
+        return str(network.network_address)
+    return str(network)
+
+
+def parse_settings(text: str) -> dict[str, list[str]]:
+    """Both lists as stored, from the settings text. A problem raises ValueError with words for the refusal."""
+    try:
+        data = json.loads(text)
+    except ValueError as exc:
+        raise ValueError(f"is not valid JSON ({getattr(exc, 'msg', exc)}).") from exc
+    if not isinstance(data, dict):
+        raise ValueError("is not a JSON object.")
+    for key in sorted(data):
+        if key not in SETTINGS_KEYS:
+            raise ValueError(f"has an unknown key {key}. Keys: {', '.join(SETTINGS_KEYS)}.")
+    out: dict[str, list[str]] = {}
+    for key in SETTINGS_KEYS:
+        items = data.get(key, [])
+        if not isinstance(items, list):
+            raise ValueError(f"has {key} that is not a list of addresses and ranges.")
+        for item in items:
+            if parse_entry(item) is None:
+                raise ValueError(f"has {item!r} in {key}, which is not an address or a range in network form.")
+        out[key] = list(items)
+    return out
+
+
+def settings_problem(text: str) -> str | None:
+    try:
+        parse_settings(text)
+    except ValueError as exc:
+        return str(exc)
+    return None
+
+
+def settings_bytes(lists: dict[str, list[str]]) -> bytes:
+    """Sorted keys, sorted arrays, one entry per line, UTF-8, LF, one trailing newline."""
+    data = {key: sorted(set(lists.get(key) or [])) for key in SETTINGS_KEYS}
+    return (json.dumps(data, indent=2, sort_keys=True, ensure_ascii=False) + "\n").encode("utf-8")
+
+
+def read_settings(repo: Path) -> dict[str, list[str]]:
+    """Both lists as stored; a missing file means both are empty. A file the engine cannot read is refused,
+    never overwritten."""
+    path = Path(repo) / SETTINGS
+    if not path.is_file():
+        return {key: [] for key in SETTINGS_KEYS}
+    try:
+        text = path.read_bytes().decode("utf-8")
+    except (OSError, UnicodeError) as exc:
+        raise EngineError(f"Refused: {SETTINGS} is not UTF-8 text. Restore it from git; the engine never "
+                          "overwrites it.") from exc
+    try:
+        return parse_settings(text)
+    except ValueError as exc:
+        raise EngineError(f"Refused: {SETTINGS} {exc} Restore it from git or fix it; the engine never "
+                          "overwrites it.") from exc
+
+
+def load_ip_lists(repo: Path) -> IpLists:
+    """The project's allow list and redact list, from the settings in the project root."""
+    stored = read_settings(repo)
+    return IpLists(allow=tuple(parse_entry(item) for item in stored["ip_allow"]),
+                   redact=tuple(parse_entry(item) for item in stored["ip_redact"]))
+
+
+def _on(ip, networks) -> bool:
+    return any(ip.version == net.version and ip in net for net in networks)
+
+
+def address_of(token: str):
+    """The address of a token such as ``8.8.4.0/24``, or None when it is not one."""
+    try:
+        return ipaddress.ip_address(token.partition("/")[0])
+    except ValueError:
+        return None
+
+
+def verdict(ip, lists: IpLists) -> str:
+    """``never`` (points at no one, or allowed), ``redact`` (on the redact list), ``private`` or ``public``."""
+    if (ip.is_loopback or ip.is_link_local or ip.is_unspecified or ip.is_multicast or ip.is_reserved
+            or _on(ip, _DOCUMENTATION) or _on(ip, lists.allow)):
+        return "never"
+    if _on(ip, lists.redact):
+        return "redact"
+    if _on(ip, PRIVATE_BLOCKS) or not ip.is_global:
+        return "private"
+    return "public"
+
+
+def _ipv6_shaped(value: str) -> bool:
+    """Two groups or more and four hex digits or more: `fd7a:115c:a1e0::1` is an address, `A::B` is code."""
+    groups = [part for part in value.partition("/")[0].split(":") if part]
+    return len(groups) >= 2 and sum(len(part) for part in groups) >= 4
+
+
+def address_finds(text: str, lists: IpLists) -> list[dict]:
+    """Every address in ``text``, in order: start, end, token (prefix included), address, verdict and line."""
+    found = []
+    for pattern in (_IPV4, _IPV6):
+        for match in pattern.finditer(text):
+            token = match.group(0)
+            if pattern is _IPV6 and not _ipv6_shaped(token):
+                continue
+            ip = address_of(token)
+            if ip is None:
+                continue
+            found.append({"start": match.start(), "end": match.end(), "token": token, "address": str(ip),
+                          "verdict": verdict(ip, lists), "line": text.count("\n", 0, match.start()) + 1})
+    return sorted(found, key=lambda item: item["start"])
+
+
+def check_addresses(text: str, lists: IpLists) -> list[dict]:
+    """The public addresses on neither list: kept, and shown as "check these"."""
+    return [item for item in address_finds(text, lists) if item["verdict"] == "public"]
+
+
+def redact_addresses(text: str, lists: IpLists, also: frozenset | set = frozenset()) -> tuple[str, int]:
+    """Each address on the redact list, or named in ``also`` (addresses answered redact in this run), replaced
+    whole by ``[redacted: personal data]``. Returns the text and the number of tokens replaced."""
+    spans = [item for item in address_finds(text, lists)
+             if item["verdict"] == "redact" or (item["verdict"] != "never" and item["address"] in also)]
+    for item in reversed(spans):
+        text = text[:item["start"]] + PERSONAL + text[item["end"]:]
+    return text, len(spans)
+
+
+def range_for(address: str) -> tuple[str, str]:
+    """The range a range answer stores, and the rule: the whole private block, else the surrounding /24 or /64."""
+    ip = ipaddress.ip_address(address)
+    for block in PRIVATE_BLOCKS:
+        if ip.version == block.version and ip in block:
+            return str(block), _BLOCK_WORDS.get(str(block), "the private block")
+    size = 24 if ip.version == 4 else 64
+    return str(ipaddress.ip_network(f"{ip}/{size}", strict=False)), f"the surrounding /{size}"

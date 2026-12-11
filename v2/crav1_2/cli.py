@@ -74,6 +74,7 @@ WORDS = (
     "design",
     "starter",
     "source",
+    "ip-list",
 )
 STARTER_WORDS = ("scan", "convert", "check", "apply")
 SOURCE_WORDS = ("scan", "apply", "start", "include", "signal", "commit-created")
@@ -83,9 +84,9 @@ TEXT_COMMANDS = ("flow", "parts", "part-finish", "part-reopen")
 # Words that do not look at a project print no engine-stamp line.
 NO_STAMP_LINE = ("check-lines", "spec-template")
 # Words that never rebuild views at the end: they do not look at a project's log, or they just wrote the views.
-NO_REFRESH = ("check-lines", "spec-template", "stamp", "init", "view")
+NO_REFRESH = ("check-lines", "spec-template", "stamp", "init", "view", "ip-list")
 # Words that do not read hand edits first: no project log, or they answer the hand-edit card themselves.
-NO_SCAN = ("check-lines", "spec-template", "stamp", "init", "hand-edits", "undo")
+NO_SCAN = ("check-lines", "spec-template", "stamp", "init", "hand-edits", "undo", "ip-list")
 # This run: the project, the `repo` word as typed, the command, and whether the stamp line was used.
 _RUN: dict = {}
 
@@ -198,6 +199,11 @@ def _main(argv: list[str]) -> int:
         return 0
     if command == "source":
         _emit(_source(repo, args), plain=plain)
+        return 0
+    if command == "ip-list":
+        from crav1_2.ip_list import ip_list_word  # noqa: PLC0415  loaded only for this word
+
+        _emit(ip_list_word(repo, args), plain=plain)
         return 0
     if command == "undo":
         if len(args) != 1:
@@ -806,6 +812,10 @@ def _usage() -> None:
         "spec and never commits. source start [yes], source include <path> [yes] and source signal [yes] record "
         "the starting position, an include-list path and repo.changed. source commit-created [<commit>] "
         "[tasks <ref>...] records a commit the kit made.\n"
+        "ip-list list prints the project's IP allow list and redact list (crav1-kit-settings.json), read-only. "
+        "ip-list add allow|redact <address> adds one address; ip-list add allow|redact range <address> adds the "
+        "range the engine works out (the whole private block, else the surrounding /24 or /64); ip-list remove "
+        "allow|redact <entry> removes one entry as listed. Never committed.\n"
         "plain prints text. verbose on add-to-sot keeps the note and the events. Do not pipe the output.",
         file=sys.stderr,
     )

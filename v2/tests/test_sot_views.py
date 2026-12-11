@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import re
 import unittest
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
 from crav1_2 import generated as gen
+from test_add_show import run
 from test_spec_views import FixtureRepo
 
 
@@ -16,8 +18,31 @@ class SotViews(FixtureRepo):
             self.assertIn(rel, result["wrote"])
             self.assertEqual(self.read(rel).splitlines()[0], gen.HEADER)
         index = self.read("sot/index.md")
-        for rel in ("facts.md", "decisions.md", "assumptions.md", "build-map.md", "claims.md", "todos.md", "ready.md"):
+        for rel in ("facts.md", "decisions.md", "assumptions.md", "build-map.md", "claims.md", "todos.md", "ready.md",
+                    "designs.md"):
             self.assertIn(f"]({rel})", index)
+        self.assert_links_resolve()
+
+    def assert_links_resolve(self) -> list[str]:
+        links = re.findall(r"\]\(([\w.-]+\.md)\)", self.read("sot/index.md").split("## Notes")[0])
+        for rel in links:
+            self.assertTrue((self.root / "sot" / rel).is_file(), rel)
+        return links
+
+    def test_before_view_the_index_links_only_views_that_exist(self):
+        self.assertEqual(run(self.root, "rebuild-views").returncode, 0)
+        self.assertEqual(self.assert_links_resolve(), ["facts.md", "decisions.md", "assumptions.md"])
+        self.view()
+        self.assertEqual(len(self.assert_links_resolve()), 8)
+        self.assertEqual(run(self.root, "rebuild-views").returncode, 0)  # views on: the eight stay
+        self.assertEqual(len(self.assert_links_resolve()), 8)
+
+    def test_render_index_is_a_pure_function_of_its_flag(self):
+        from crav1_2.fold import empty_state  # noqa: PLC0415
+        from crav1_2.views import render_index  # noqa: PLC0415
+
+        self.assertNotIn("](ready.md)", render_index(empty_state()))
+        self.assertIn("](ready.md)", render_index(empty_state(), views=True))
 
     def test_ready_uses_breadcrumbs(self):
         self.view()
