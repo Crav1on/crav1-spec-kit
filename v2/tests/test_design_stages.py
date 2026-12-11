@@ -9,7 +9,8 @@ import unittest
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
 from crav1_2.fold import fold_events
-from test_design_record import D1, D2, DESIGN, Log, iid, made
+from crav1_2.ids import handle
+from test_design_record import D1, D2, DESIGN, Log, Session, iid, made
 
 STAGE = iid("stage", 1)
 STAGE2 = iid("stage", 2)
@@ -111,6 +112,98 @@ class Fold(unittest.TestCase):
         self.assertEqual(stage(log, STAGE2)["state"], "open")
         log.add("stage.settled", {"stage": STAGE})
         self.assertEqual(stage(log)["state"], "settled")
+
+
+class Words(Session):
+    """The stage words through the engine, on a scratch project."""
+
+    def setUp(self):
+        super().setUp()
+        self.ok("view")
+        self.decide()
+        self.gateway = self.last_decision()
+        self.decide(question=RETENTION, options=["90 days", "1 year"], chosen="90 days",
+                    why="The security owner asks for 90 days.")
+        self.retention = self.last_decision()
+
+    def define(self, label: str = "Gateway in test", reads: str | None = None) -> str:
+        self.ok("design", "stage", "sample-topic", "--label", label, "--reads", reads or handle(self.gateway))
+        return [line for line in self.lines() if line["type"] == "stage.defined"][-1]["data"]["stage"]
+
+    def status(self) -> list[str]:
+        return self.ok("design", "current-status", "sample-topic").splitlines()
+
+    def test_28_a_new_pick_shows_needs_look_and_change_then_settle_clears_it(self):
+        sid = self.define()
+        self.assertEqual(self.lines()[-1]["by"], "design")
+        out = self.ok("design", "stage-settle", handle(sid))
+        self.assertEqual(out, f"Settled Stage 1, Gateway in test ({handle(sid)}).\n")
+        self.decide(options=["Self-hosted gateway", "Managed gateway"], chosen="Self-hosted gateway",
+                    why="The managed gateway cannot keep logs in the region.", replaces=handle(self.gateway))
+        newer = self.last_decision()
+        line = (f"- Stage 1, Gateway in test ({handle(sid)}): needs another look: {handle(self.gateway)} "
+                "changed its pick after you settled it")
+        self.assertIn(line, self.status())
+        self.assertIn(f"is replaced by {handle(newer)}", self.no("design", "stage-settle", handle(sid)))
+        self.ok("design", "stage-change", handle(sid), "--reads", handle(newer))
+        self.assertIn(f"- Stage 1, Gateway in test ({handle(sid)}): open", self.status())
+        self.ok("design", "stage-settle", handle(sid))
+        self.assertIn(f"- Stage 1, Gateway in test ({handle(sid)}): settled", self.status())
+
+    def test_32_stage_refuses_no_reads_a_replaced_decision_and_an_unknown_topic(self):
+        before = self.lines()
+        self.assertIn("needs the name", self.no("design", "stage", "sample-topic", "--reads", handle(self.gateway)))
+        self.assertIn("at least one decision", self.no("design", "stage", "sample-topic", "--label", "Gateway in test"))
+        self.assertIn("at least one decision", self.no("design", "stage", "sample-topic", "--label", "Gateway in test",
+                                                       "--reads", " , "))
+        self.assertIn("no design topic", self.no("design", "stage", "other-topic", "--label", "Gateway in test",
+                                                 "--reads", handle(self.gateway)))
+        self.decide(options=["Self-hosted gateway", "Managed gateway"], chosen="Self-hosted gateway",
+                    why="The managed gateway cannot keep logs in the region.", replaces=handle(self.gateway))
+        newer = self.last_decision()
+        before = self.lines()
+        err = self.no("design", "stage", "sample-topic", "--label", "Gateway in test", "--reads",
+                      handle(self.gateway))
+        self.assertIn(f"{handle(self.gateway)} is replaced by {handle(newer)}", err)
+        self.assertIn("unknown-ref", self.no("design", "stage", "sample-topic", "--label", "x", "--reads",
+                                             "unknown-ref"))
+        self.assertEqual(self.lines(), before)
+
+    def test_33_the_stages_section_shows_only_when_stages_exist(self):
+        self.assertFalse(any(line.startswith("Stages") for line in self.status()))
+        designs = (self.root / "sot" / "designs.md").read_text(encoding="utf-8")
+        self.assertNotIn("### Stages", designs)
+        one = self.define()
+        two = self.define("Gateway in production", f"{handle(self.gateway)},{handle(self.retention)}")
+        self.ok("design", "stage-settle", handle(one))
+        self.ok("design", "stage-settle", handle(two))
+        self.decide(question=RETENTION, options=["90 days", "1 year"], chosen="1 year", why="Audit asks for a year.",
+                    replaces=handle(self.retention))
+        first = f"- Stage 1, Gateway in test ({handle(one)}): settled"
+        second = (f"- Stage 2, Gateway in production ({handle(two)}): needs another look: {handle(self.retention)} "
+                  "changed its pick after you settled it")
+        status = self.status()
+        at = status.index("Stages (2)")
+        self.assertEqual(status[at + 1:at + 3], [first, second])
+        designs = (self.root / "sot" / "designs.md").read_text(encoding="utf-8").splitlines()
+        at = designs.index("### Stages")
+        self.assertEqual(designs[at + 1:at + 3], [first, second])
+
+    def test_a_rename_through_append_keeps_the_stage_settled(self):
+        sid = self.define()
+        self.ok("design", "stage-settle", handle(sid))
+        self.ok("append", "item.renamed", "--item", self.gateway, "--label", "Gateway placement", "--by", "design")
+        self.assertIn(f"- Stage 1, Gateway in test ({handle(sid)}): settled", self.status())
+
+
+class SkillText(unittest.TestCase):
+    def test_32_the_skill_never_suggests_staging(self):
+        text = (support.V2 / "skills" / "crav1-2-design" / "SKILL.md").read_text(encoding="utf-8")
+        mentions = [line for line in text.splitlines() if "stage" in line.lower()]
+        # The words-table row (only from the user's words) and the never-steer line, nothing else.
+        self.assertEqual(len(mentions), 2, mentions)
+        self.assertTrue(mentions[0].startswith("| the user asks for stages"))
+        self.assertIn("do not suggest stages", mentions[1])
 
 
 if __name__ == "__main__":

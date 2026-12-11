@@ -12,6 +12,10 @@ The log is the memory: no session file, no queue, no stored state. Sub-words:
 - ``design commit <topic>``: the log and the design views in one commit of
   their own, never code files. The user or the park step runs it; the
   session never commits on its own.
+- (2.0.0-alpha.16) ``design stage <topic> --label "<name>" --reads <ids>``,
+  ``design stage-change <stage> --reads <ids>`` and ``design stage-settle
+  <stage>``: stages the user asked for and named. The session never suggests
+  one. A stage's state (open, settled, needs another look) is derived on read.
 
 Branches (Q11): design lines are lines in the committed log, so they stay on
 the branch until it merges. The union-merge rule and the chain-then-time order
@@ -37,9 +41,9 @@ from crav1_2.schema import SCHEMA, now_utc, validate_event
 from crav1_2.ulid import ulid
 from crav1_2.view_model import day
 
-SUBWORDS = ("open", "decide", "current-status", "park", "end", "commit")
+SUBWORDS = ("open", "decide", "current-status", "park", "end", "commit", "stage", "stage-change", "stage-settle")
 FLAGS = {"open": ("text",), "decide": ("reword",), "current-status": (), "park": ("where",), "end": ("where",),
-         "commit": ()}
+         "commit": (), "stage": ("label", "reads"), "stage-change": ("reads",), "stage-settle": ()}
 EVENTS = ".crav1-2/events.jsonl"
 ATTR = ".crav1-2/.gitattributes"
 DESIGNS = "sot/designs.md"
@@ -54,7 +58,8 @@ def design_word(repo: Path, args: list[str], payload: dict | None = None) -> str
 
     require_init(repo)
     if not args or args[0] not in SUBWORDS:
-        raise EngineError("Refused: design takes open, decide, current-status, park, or commit. "
+        raise EngineError("Refused: design takes open, decide, current-status, park, commit, stage, stage-change, "
+                          "or stage-settle. "
                           "As in `design open sample-topic --text \"<the end state in one line>\"`.")
     word = args[0]
     positional, flags = _split(word, args[1:])
@@ -69,6 +74,8 @@ def design_word(repo: Path, args: list[str], payload: dict | None = None) -> str
         return dv.current_status(state, _known(state, _one(word, positional)))
     if word == "commit":
         return commit(repo, _one(word, positional))
+    if word in ("stage", "stage-change", "stage-settle"):
+        return stage_word(repo, word, _one(word, positional), flags)
     if "where" not in flags:
         raise EngineError("Refused: design park needs --where \"<where we were, in the user's words>\".")
     return park(repo, _one(word, positional), flags["where"])
@@ -286,6 +293,73 @@ def _reworded(state: dict, design: str, reword: str, payload: dict) -> dict:
         raise EngineError("Refused: nothing to reword. Give the new question, options, or why.")
     data["replaces"] = old["decision"]
     return data
+
+
+def stage_word(repo: Path, word: str, name: str, flags: dict[str, str]) -> str:
+    """Define, change or settle a stage the user asked for (2.0.0-alpha.16). Never called on the session's own."""
+    state = _state(repo)
+    if word == "stage":
+        design = _known(state, name)
+        label = (flags.get("label") or "").strip()
+        if not label:
+            raise EngineError("Refused: a stage needs the name the user gave it: --label \"<name>\".")
+        reads = _reads(state, design, flags.get("reads"))
+        sid = new_id("stage")
+        _append(repo, [_event("stage.defined", {"stage": sid, "design": design, "label": label, "reads": reads},
+                              now_utc())])
+        row = dv.stage_row(_state(repo), sid)
+        return f"Defined {dv.stage_name(row)}: reads {_read_list(reads)}. It stays open until the user settles it.\n"
+    rec = _stage(state, name)
+    if word == "stage-change":
+        reads = _reads(state, rec["design"], flags.get("reads"))
+        if reads == rec.get("reads"):
+            raise EngineError("Refused: the stage already reads these decisions.")
+        _append(repo, [_event("stage.changed", {"stage": rec["stage"], "reads": reads}, now_utc())])
+        row = dv.stage_row(_state(repo), rec["stage"])
+        return f"Changed {dv.stage_name(row)}: reads {_read_list(reads)}. It is open until the user settles it again.\n"
+    decisions = state.get("decisions") or {}
+    for did in rec.get("reads") or []:
+        found = decisions.get(did) or {}
+        if not found.get("made") or found.get("missing"):
+            raise EngineError(f"Refused: {handle(did)} is not in the log here. Settle the stage when the decision "
+                              "it reads is on this branch, or change what it reads.")
+        if not live(found):
+            raise EngineError(f"Refused: {handle(did)} is replaced by {handle(found['replaced_by'][-1])}. Change "
+                              f"what the stage reads first: design stage-change {handle(rec['stage'])} --reads "
+                              f"{handle(found['replaced_by'][-1])}.")
+    _append(repo, [_event("stage.settled", {"stage": rec["stage"]}, now_utc())])
+    row = dv.stage_row(_state(repo), rec["stage"])
+    return f"Settled {dv.stage_name(row)}.\n"
+
+
+def _stage(state: dict, ref: str) -> dict:
+    for sid, rec in (state.get("stages") or {}).items():
+        if ref in (sid, handle(sid)) and not rec.get("missing") and rec.get("design"):
+            return rec
+    raise EngineError(f"Refused: {ref} is not a stage in the log. Name it by its handle, as in ST-NT2W.")
+
+
+def _reads(state: dict, design: str, text: str | None) -> list[str]:
+    """The live decisions of this topic a stage reads, by handle or id, comma or space separated."""
+    refs = [part for part in (text or "").replace(",", " ").split() if part]
+    if not refs:
+        raise EngineError("Refused: a stage reads at least one decision: --reads D-XXXX[,D-YYYY].")
+    out: list[str] = []
+    for ref in refs:
+        rec = _decision(state, design, ref, "--reads")
+        if not live(rec):
+            newer = handle(rec["replaced_by"][-1])
+            raise EngineError(f"Refused: {handle(rec['decision'])} is replaced by {newer}. Name the decision that "
+                              f"stands now: --reads {newer}.")
+        if rec["decision"] in dv.clashing(state, design):
+            raise EngineError(f"Refused: {handle(rec['decision'])} is in a clash. Settle the clash first.")
+        if rec["decision"] not in out:
+            out.append(rec["decision"])
+    return out
+
+
+def _read_list(reads: list[str]) -> str:
+    return ", ".join(handle(did) for did in reads)
 
 
 def commit(repo: Path, topic: str) -> str:
