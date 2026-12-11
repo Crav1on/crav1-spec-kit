@@ -2113,6 +2113,9 @@ def cmd_settle(a, root: Path) -> dict:
         w.write(adr_path, text)
     dec["State"] = "settled"
     dec["Draft ADR"] = adr_rel
+    duplicates = sorted(p.relative_to(root).as_posix() for p in _older_drafts(t, name, d, dec)) if old_rel else []
+    for rel in duplicates:
+        w.remove(root / rel)
     dec["Options shown"] = ", ".join(o["name"] for o in data["options"])
     dec.pop("Leaning", None)
     dec.pop("Reopened", None)
@@ -2141,7 +2144,42 @@ def cmd_settle(a, root: Path) -> dict:
     res = {"design": name, "decision": dec["title"], "adr": str(adr_path.relative_to(root)), "written": w.written}
     if replaced:
         res["adr_replaced"] = replaced
+    if duplicates:
+        res["adr_duplicates_removed"] = duplicates
     return _with_linked(res, root, t.name)
+
+
+def _draft_facts(path: Path) -> dict | None:
+    """The name, heading title and context of a draft ADR; None when the file is not `- Status: draft`."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+    if not re.search(r"^- Status: draft[ \t]*$", text, re.M):
+        return None
+    head = re.search(r"^# ADR NNNN: (.+?)[ \t]*$", text, re.M)
+    ctx = re.search(r"^## Context and problem statement[ \t]*\n(.*?)(?=^## |\Z)", text, re.S | re.M)
+    return {"slug": path.stem, "heading": head.group(1).strip() if head else None,
+            "context": ctx.group(1).strip() if ctx else None}
+
+
+def _tied(facts: dict, dec: dict) -> bool:
+    titles = [dec["title"]] + former_titles(dec)
+    return facts["slug"] in {slugify(x) for x in titles} or facts["heading"] in titles or facts["context"] in titles
+
+
+def _older_drafts(t: Topic, name: str, d: dict, dec: dict) -> list[Path]:
+    """1.230.0: unrecorded drafts of this decision left by a re-settle before 1.230.0.
+    Only this design's adr/ folder; a draft tied to another decision, or to none, stays."""
+    recorded = {(t.dir / x["Draft ADR"]).resolve() for x in d["decisions"] if x.get("Draft ADR")}
+    found = []
+    for p in sorted((t.ddir(name) / "adr").glob("*.md")):
+        if p.resolve() in recorded:
+            continue
+        facts = _draft_facts(p)
+        if facts and _tied(facts, dec) and not any(_tied(facts, o) for o in d["decisions"] if o is not dec):
+            found.append(p)
+    return found
 
 
 def _git_user(root: Path) -> str:
