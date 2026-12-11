@@ -1,5 +1,34 @@
 # Changelog
 
+## 2.0.0-alpha.17 (2026-12-11)
+
+Starter fixes from a trial run on a real repo.
+
+What changes for you: the starter preview now shows what the yes will really do. Source files stay in place, false personal-data finds stop, the yes no longer refuses something the preview accepted, and stored files keep their bytes.
+
+**What happens**
+
+- Folder rule: under a folder a code note owns (`"sources": ["src/"]`), every text file that is not a document (a `.proto`, project or solution file, UI view, unit file, test fixture) is cited in place in the folder's one manifest row. Documents there keep their default.
+- The preview runs the yes's checks. A file whose name the copy refuses (`.editorconfig`, a space in the name) is cited in place, and forcing `stored` on it is refused by the preview. A converted file gets a flat name. A cited row always has a note. A missing or placeholder git `user.name` shows under `Before the yes:` and in the plan's `blockers`.
+- Personal data: loopback, link-local, documentation, shared and unique-local addresses, a range's network base, example domains and git `index` lines are no longer flagged. Private ranges are still flagged. A redacted address takes its `/24` with it. A new answer, `not-personal`, keeps the text and is counted apart.
+- Secrets: `token:`, `password =` and similar count only before something that looks like a value, so prose, Markdown, calls and shell substitutions stay. The preview lists each removed secret as `- <kind> at <place> L<line>`, never the value.
+- A stored original keeps its bytes, including a byte-order mark and CRLF line endings. The result check compares it with its source, or with the plan when something was redacted, and says which.
+- After the yes, `show-sot facts` lists each passage the engine found word for word. `sot/index.md` links only views that exist.
+- Untracked files are listed apart and never stored. A file named in `paths` is taken as asked.
+- Final names, including `02-README.md` on a clash, are fixed before the preview and shown with their sources. The write, the manifest and the summary use the same names.
+
+**What stays**
+
+- One preview, one yes, no commit. Binary rules, the policy and the events are unchanged. The `decisions.md` wording, the output length and the summary counts are not changed in this alpha.
+
+**Compatibility**
+
+- No event or schema change: `fact.cited` is the existing type, and `v` stays 1. An alpha.16 engine reads every log this one writes. There is one new answer word, `not-personal`. `redact.py` is also used by add-to-sot, so its tighter rule applies there too. The scan's `untracked` and `secret_finds`, the plan's `blockers`, and the manifest's redaction note are additions.
+
+**Tests**
+
+- `v2/tests/test_starter_apply.py`, `v2/tests/test_starter_tools.py`, `v2/tests/test_redact.py`, `v2/tests/test_sot_views.py`.
+
 ## 2.0.0-alpha.16 (2026-12-11)
 
 Stages on request, and go-ahead.

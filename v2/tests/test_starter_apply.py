@@ -526,7 +526,7 @@ class FolderRule(SmallRepo):
     FILES = {
         PROTO: b'syntax = "proto3";\npackage sample.v1;\n',
         "src/Sample.App/Sample.App.csproj": b'<Project Sdk="Microsoft.NET.Sdk">\n</Project>\n',
-        "src/Sample.App/Views/Main.axaml": b'<Window xmlns="https://github.com/avaloniaui">\n</Window>\n',
+        "src/Sample.App/Views/Main.axaml": b'<Window xmlns="https://example.com/ui">\n</Window>\n',
         "src/Sample.App/sample.service": b"[Unit]\nDescription=Sample\n",
         "src/Sample.sln": b"Microsoft Visual Studio Solution File, Format Version 12.00\n",
         "src/README.md": b"# Sample\nThe app reads the contract.\n",
