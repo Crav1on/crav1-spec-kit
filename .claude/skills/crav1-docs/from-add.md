@@ -86,4 +86,4 @@ After a spec line is added, the ending says plainly whether it creates work: `No
 
 When `/crav1-add-to-spec` adds an open question, it settles in the same run which tasks wait for the answer, so a branch run never reads the question as a hold by surprise. When the same input says the work goes ahead without waiting for the answers, the question gets `Blocks: none` with the run's closing yes and no extra card.
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.229.0/docs/from-add.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.230.0/docs/from-add.md

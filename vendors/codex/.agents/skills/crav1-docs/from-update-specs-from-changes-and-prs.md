@@ -68,4 +68,4 @@ A repo with no open pull requests is recorded with `note-fetch --open -`.
 
 Reference page: [update specs from changes and pull requests](reference/skills/crav1-update-specs-from-changes-and-prs.md)
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.229.0/docs/from-update-specs-from-changes-and-prs.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.230.0/docs/from-update-specs-from-changes-and-prs.md

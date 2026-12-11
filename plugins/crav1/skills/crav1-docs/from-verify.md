@@ -113,4 +113,4 @@ A full rerun needs no plan script: verify puts its results (status and evidence 
 
 The reply's Run next is one numbered list in the order to run it, each step with its one-line reason: the work, then a plan note (`/crav1-tighten-plan`), then commit and push. `Catch up first:` marks only a step that blocks the others, and the reply never offers verify again.
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.229.0/docs/from-verify.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.230.0/docs/from-verify.md

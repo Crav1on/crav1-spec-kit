@@ -2,6 +2,21 @@
 
 Notable changes to **CRAV1 Spec Kit** (`crav1`). Version matches `plugins/crav1/.cursor-plugin/plugin.json`.
 
+## 1.230.0 (2026-12-11)
+
+Seven fixes from a maintainer review of one real `/crav1-design-architecture <topic>` session (resume from parked, settle, add-decision, commit, park). A minor release because the design session behaves differently: the parked screen names a different command, settle and the waiting lines change, and the session now says when a commit is not pushed.
+
+- **Opening a parked session no longer loops.** The parked screen's Run next was the plain `/crav1-design-architecture <topic>`, which runs `resume`, and `resume` leaves a parked session parked (1.201.1). Following the screen printed the same parked screen again. Run next on a parked screen and on the parked ending is now `/crav1-design-architecture <topic> reopen`, which opens it. The plain command and `resume` still change nothing.
+- **Each step loads only the reference it needs.** The skill routes by word and opens only that path's file: none for the screen words, `session.md` and `options.md` for a decision, one `flow.md` step for a step word, `go-ahead.md` on `go-ahead`, and `inputs.md` only for a move it does not show. It gives the exact usage of `note`, `add-decision` and `settle` with the `settle.json` keys, so the agent never opens `design_run.py`. The skill page is shorter than before.
+- **settle takes a bare letter.** An exact name or an exact label wins first, so `A` picks `A: Inline retry` even when `A with overwrite` also starts with A. A unique start is used only when nothing matches exactly. A choice that is still ambiguous is refused with the full labels to pick from.
+- **One draft ADR per decision.** Settling a decision again rewrites its draft ADR; when the ADR title changed, the file takes the new name and the old file is removed (`adr_replaced`). Before, the old draft stayed in `adr/`, and go-ahead would have copied it as accepted. A settle that would overwrite another decision's ADR is refused.
+- **A count instead of the waiting list.** With more than one open question, session results print ``Waiting: <n> open questions, see `questions`.``; the status screen adds the next one under `Next waiting:`. `questions` lists them all. One open question is still shown in full.
+- **The session says when a commit is not pushed.** A park or design commit still stays local. When the branch is then ahead of its upstream, the screen and the ending print one `Ahead:` line naming `git push` or `/crav1-finalize-commit commit-push` as an optional step, and `commit` returns it as `ahead`.
+- **Session digest reads a term list with a byte-order mark (maintainer).** `session_digest.py` reads `--terms` with `utf-8-sig` and strips U+FEFF from each name, so a list saved by PowerShell or Notepad scrubs its first name too. A line with `=>` and an empty side is skipped with one stderr warning, and the digest is still written. The header says how many terms matched at least once, and section headings now count against `--budget`. A plain install still skips the maintainer folder.
+- **Skill-files marker.** The design skill's `Skill files:` marker and its script's version say 1.230.0.
+
+Tests: `scripts/tests/test_kit_1230.py`.
+
 ## 1.229.0 (2026-12-10)
 
 The kit has one script for the release headings of its two changelogs, and kit lint checks them. A minor release because the build-to-release chain now gets headings it can trust: it tags and releases the newest heading of each changelog and skips one marked `(unreleased)`.
@@ -217,19 +232,5 @@ Tests: `scripts/tests/test_kit_1218.py`.
 - **A deleted branch still counts as merged.** The claims prune and the merged-since-sync check after the merge take `--merged <branch>=<merge commit>`, so a claim on the deleted branch still clears and the take-in card still shows.
 
 Tests: `scripts/tests/test_kit_1217.py`.
-
-## 1.216.0 (2026-12-01)
-
-`/crav1-review-pr fix` works the review threads that are waiting on the author, and a thread where the reviewer promised code.
-
-- **The plan.** `/crav1-review-pr fix` or `fix <pr>` reads the PR note and the open threads waiting on you. `scripts/fix_review.py plan` prints one row per thread: `fix`, `skip`, `pushback` or `decision`, plus a one-line why. It stops for a yes. Nothing is committed, posted, or written before that yes.
-- **On yes.** Each `fix` is its own commit on the pull request branch. When the comment asks for a test, the commit adds one, and the project's tests are run. Nothing is pushed without a yes. A `skip` changes nothing.
-- **Replies.** One reply per `fix` or `pushback` thread names the fixing commit. The exact text is shown. A typed edit such as "drop the second line" redrafts it, and the same card is shown again. It is posted only on a yes to the latest text, inside the existing thread, the same confirm pattern as an `/crav1-open-pr` comment. Someone else's comment is not edited. The text is kit-neutral.
-- **Decisions.** A decision is not a silent code change. It goes to `/crav1-add-to-spec` when the point is already a spec or decision candidate, or it is named as an open question.
-- **Pushback.** A comment that is wrong or out of scope gets a reasoned disagreement instead of a code change, shown for a yes like the other replies. Catching the branch up says merge develop into the branch.
-- **The note.** `## Fix record, <date>` on the PR note records what was fixed and replied. Every write or post line names what changes, where it lands, and who sees it.
-- **Endings.** `/crav1-help`, `/crav1-pr-status`, and a review name `fix` when threads wait on the author. `scripts/fix_review.py suggest` prints that line. They do not run it.
-
-Tests: `scripts/tests/test_kit_1216.py`.
 
 The newest 15 releases are above. The full changelog is https://github.com/Crav1on/crav1-spec-kit/blob/main/CHANGELOG.md.

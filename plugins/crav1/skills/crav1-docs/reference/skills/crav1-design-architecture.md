@@ -11,17 +11,11 @@ writes: Before go-ahead only `docs/architecture/designs/<topic>/` through `scrip
 leaves alone: Leaves `## Confirmed`, `## Accepted from a guess`, `## How the repos connect`, `left-out.md`, requirements, plans, tasks, verify, research notes, question mark lines, application code, pipelines, and live infrastructure alone. Does not commit, push, merge, tag, or open a pull request.
 limits: A run without the user never settles a decision, stages, or gives go-ahead. A choice that reverses an accepted ADR, a constraint, or a current environment fact needs a separate yes. A requirement is routed to `/crav1-add-to-spec`.
 flow:
-- the skill loads only the chosen path's reference: none for the screen words (`resume`, `status`, `park`, `end`, `reopen`, `questions`), `session.md` and `options.md` for a decision, the one `flow.md` step for a step word, `go-ahead.md` on `go-ahead`, and `inputs.md` only for a move not shown in the skill.
-- The skill page gives the exact usage of `note`, `add-decision` and `settle` (with the `settle.json` keys), so the agent never opens `design_run.py`.
-- a park commit or a design `commit` still never pushes.
-- When the branch is then ahead of its upstream, the session screen and ending print one line, `Ahead: <branch> is <n> commits ahead of <upstream>, not pushed`, naming `git push` or `/crav1-finalize-commit commit-push` as the optional next step; `commit` returns it as `ahead`.
-- with more than one open question, session results print a count, ``Waiting: <n> open questions, see `questions`.``, instead of every question; the status screen (and so the first screen after a resume) adds `Next waiting:` with the first one.
-- `questions` lists them all.
-- Settling a decision again rewrites its draft ADR in the sandbox; when the ADR title changed, the file takes the new name and the old file is removed (the result names it as `adr_replaced`).
-- Before, the old draft stayed in `adr/` unmarked, and go-ahead would have copied it as accepted next to the new one.
-- `settle` takes a bare letter or label when exactly one option has that exact label (`A` picks `A: Inline retry` although `A with overwrite` also starts with A); a unique start is used only when nothing matches exactly.
-- a parked screen's Run next is `/crav1-design-architecture <topic> reopen`, which opens the session.
-- The plain command and `resume` still leave a parked session parked, so following the old Run next printed the same parked screen again.
+- a parked screen's Run next is `reopen`, which opens the session; the plain command and `resume` leave it parked.
+- The skill opens only the chosen path's reference (none for screen words) and gives the usage of `note`, `add-decision` and `settle`, so it never opens `design_run.py`.
+- `settle` takes a bare label (`A` picks `A: Inline retry` over `A with overwrite`); an ambiguous choice lists the full labels.
+- More than one open question prints ``Waiting: <n> open questions, see `questions`.``, plus `Next waiting:` on the status screen.
+- After a commit, an `Ahead:` line names `git push` or `/crav1-finalize-commit commit-push` when the branch is ahead of its upstream; the skill never pushes.
 - A `discuss` with no text asks "What do you want to talk through?" instead of showing a card of talking points.
 - While a decision is open the screen lists fewer commands: Other commands has only open questions (when there are any) and Park; Edit the proposal and Write stages are not printed, but `proposal` and `stages` still work when typed.
 - every session result (status screen, open-session ending, park and end replies, questions and stages) comes from one renderer and starts with one bold status line, `**Design session <open|parked|ended>: <topic>** · design/<topic>`.
@@ -89,4 +83,4 @@ runs by itself: Calls no skill. It may name `/crav1-tighten-spec`, `/crav1-plan-
 you run next: /crav1-tighten-spec; /crav1-plan-from-spec; /crav1-add-to-spec; /crav1-show-or-ask-open-questions
 first: `/crav1-design-architecture orders should retry failed payments without blocking checkout`
 walkthrough: from-design-architecture.md
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.229.0/docs/reference/skills/crav1-design-architecture.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.230.0/docs/reference/skills/crav1-design-architecture.md
