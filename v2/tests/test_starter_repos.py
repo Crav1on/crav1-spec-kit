@@ -74,6 +74,8 @@ class Setups(unittest.TestCase):
         text = (root / "sot" / "repos.json").read_text(encoding="utf-8")
         self.assertEqual(text, '{\n  "repos": [\n    {"commit": "' + commit + '", "location": ".", "repo": "sample"}\n'
                                '  ],\n  "v": 1\n}\n')
+        rerun = body_of(run(root, "starter", "scan", "."))["text"]
+        self.assertIn("Skipped: .crav1-2/ (kit record), sot/ (kit record)\n", rerun)  # its cache is no skip row
         listed = run(root, "repos", "list", "plain")
         self.assertEqual(listed.returncode, 0, listed.stderr)
         self.assertIn(f"sample  .  -  {commit}", listed.stdout)
@@ -100,6 +102,8 @@ class Setups(unittest.TestCase):
         self.assertEqual(git(sample, "status", "--porcelain"), "")
         state = json.loads(run(kit, "show-sot", "facts").stdout)["text"]
         self.assertIn(QUOTE, state)
+        self.assertNotIn("Broken pointers", state)  # read from the sibling checkout, not the kit repo
+        self.assertIn("(../../sample/src/Sample.App/Program.cs#L1)", state)
 
     def test_a_remote_with_credentials_is_stored_without_them(self):
         root = self.parent / "svc"

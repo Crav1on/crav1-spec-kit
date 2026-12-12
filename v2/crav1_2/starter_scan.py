@@ -290,7 +290,8 @@ def _listing(root: Path, git: bool, target: Path, shown) -> tuple[list[Path], li
         if listed is not None and others is not None:
             files = [root / rel for rel in listed.split("\0") if rel and (root / rel).is_file()]
             untracked = [root / rel for rel in others.split("\0") if rel and (root / rel).is_file()]
-            skips = [{"path": shown(root / rel), "skip": "git-ignored"} for rel in (ignored or "").split("\0") if rel]
+            skips = [{"path": shown(root / rel), "skip": "git-ignored", "_abs": root / rel}
+                     for rel in (ignored or "").split("\0") if rel]
             return files, skips, untracked, True
     files = []
     for folder, dirs, names in os.walk(target):
@@ -419,7 +420,11 @@ def scan(repo: Path, targets: list[str], *, keep_abs: bool = False, full: bool =
         for target in item["targets"]:
             files, ignored, others, listed = _listing(root, item["git"], target, shown)
             for row in ignored:
-                skipped.setdefault(row["path"], row)
+                found_in = _kit_record(repo, root, row.pop("_abs"))
+                if found_in:  # the kit's own ignored files (its cache) are part of its record, not the scan
+                    skipped.setdefault(found_in, {"path": found_in, "skip": "kit record"})
+                else:
+                    skipped.setdefault(row["path"], row)
             for path in others:
                 if _kit_record(repo, root, path):
                     files.append(path)  # a kit record: one skip row, as before
