@@ -1,18 +1,23 @@
-"""`starter scan <paths...>`: a read-only inventory for the starter (2.0.0-alpha.14).
+"""`starter scan <paths...>`: a read-only inventory for the starter (2.0.0-alpha.14, reworked 2.0.0-alpha.18).
 
-Per file: kind (extension, then magic bytes), size, SHA-256, text or binary,
-encoding, duplicates (same bytes listed once, every place named), a skip with
-its reason, the secret kinds found, and personal-data candidates by kind and
-line. A value is never printed. With a manifest from an earlier run
-(``sot/originals/*/MANIFEST.tsv``) each file is new, changed or unchanged,
-and a source that is no longer there is gone. Inside a git work tree the
-listing is git's (tracked files; ignored ones collapsed to one skip row per
-folder; untracked ones listed apart, never an original, 2.0.0-alpha.17);
-elsewhere a walk. A binary that git tracks in the commit read, unchanged, is
-a source binary (an icon, image, font or other asset the product uses):
-cited in place like code. A tracked PDF or Office file is a
-document binary by default, marked unclear: the yes can flip it to source.
-Any other binary is a document binary. Standard library only.
+The scan states facts and judges nothing (2.0.0-alpha.18). Inside a git work
+tree it lists what git tracks; untracked files are listed apart and git-ignored
+ones collapse to one row per folder. Outside git it walks the folder and skips
+dependency and generated-output folders, since nothing says what is tracked.
+
+Per file: size, SHA-256, text or binary, encoding, a format fact for a binary
+or a message (Office, PDF, image, mail; used to convert, view or hand a file
+on, never to decide what it means), duplicates, and how many candidates
+(secrets, personal data, public addresses) its text holds, never the values.
+With a manifest from an earlier run (``sot/originals/*/MANIFEST.tsv``) each
+file is new, changed or unchanged and carries the earlier verdict (``was``),
+and a source that is no longer there is gone.
+
+The files are grouped by folder, two levels below the root (``src/Sample.App/``),
+root files as ``./``, and a group over 200 files split one level deeper. The
+groups are the inventory the model judges: what each folder is, and whether a
+reader of ``sot/`` needs its words. Tracked files are cited unless judged.
+Standard library only.
 """
 
 from __future__ import annotations
@@ -24,30 +29,31 @@ import subprocess
 from pathlib import Path
 
 from crav1_2.errors import EngineError
-from crav1_2.redact import IpLists, check_addresses, load_ip_lists, secret_finds, secret_kinds
+from crav1_2.paths import PROJECT_DIR
+from crav1_2.redact import IpLists, check_addresses, load_ip_lists, secret_spans
 
 MAX_READ = 5_000_000
-LARGE_TEXT = 1_000_000
 MAX_FINDS = 50
+MAX_GROUPS = 120  # groups printed; the JSON keeps them all
+MAX_FILES = 300  # file rows in the printed JSON form; the plan reads them all
+GROUP_DEPTH = 2
+GROUP_SPLIT = 200
+TOP_EXT = 5
 # The manifest note of a source from outside the repo starts with this; its path is never recorded.
 OUTSIDE = "outside the repo"
+OUTSIDE_GROUP = "(outside the repo)"
+KIT_RECORDS = ("sot/", f"{PROJECT_DIR}/", ".git/")
 
-CODE = {".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".java", ".cs", ".go", ".rb", ".php", ".rs", ".c",
-        ".h", ".cpp", ".hpp", ".kt", ".swift", ".scala", ".sh", ".ps1", ".bat", ".sql", ".tf", ".bicep", ".vue",
-        ".css", ".scss", ".html", ".htm", ".gradle", ".r", ".m", ".pl", ".lua", ".dart"}
-CONFIG = {".json", ".yml", ".yaml", ".toml", ".ini", ".cfg", ".conf", ".env", ".properties", ".xml", ".config",
-          ".ovpn", ".plist", ".editorconfig"}
-TEXT = {".md", ".markdown", ".txt", ".rst", ".adoc", ".csv", ".tsv", ".org", ".tex"}
-DIAGRAM = {".mmd", ".mermaid", ".puml", ".plantuml", ".pu", ".svg", ".dot", ".gv", ".drawio"}
+# Format facts, not meaning (2.0.0-alpha.18): what a binary can be converted from or viewed as, and which text
+# files are mail or chat to hand to add-to-sot.
 MESSAGE = {".eml", ".vtt", ".srt", ".mbox"}
 OFFICE = {".docx": "word", ".xlsx": "spreadsheet", ".pptx": "slides", ".pdf": "pdf", ".doc": "word-legacy",
           ".xls": "spreadsheet-legacy", ".ppt": "slides-legacy", ".odt": "word-legacy", ".msg": "mail-binary"}
 IMAGE = {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".tif", ".tiff", ".heic", ".ico"}
 CONVERTIBLE = {"word", "spreadsheet", "slides", "pdf"}
-# A tracked binary of these kinds is listed as a document by default (the owner's call, 2026-12-11); the yes can
-# flip it to source. Any other tracked binary is a source binary.
-DOCUMENT_KINDS = CONVERTIBLE | {"word-legacy", "spreadsheet-legacy", "slides-legacy", "office-legacy", "mail-binary"}
+DOCUMENT_FORMATS = CONVERTIBLE | {"word-legacy", "spreadsheet-legacy", "slides-legacy", "office-legacy", "mail-binary"}
 
+# Only for the walk outside a git work tree, where nothing says what is tracked.
 SKIP_DIRS = {
     "node_modules": "dependencies", "bower_components": "dependencies", ".venv": "dependencies",
     "venv": "dependencies", "site-packages": "dependencies", "Pods": "dependencies",
@@ -55,17 +61,7 @@ SKIP_DIRS = {
     "out": "generated output", "target": "generated output", "bin": "generated output", "obj": "generated output",
     ".next": "generated output", "coverage": "generated output", ".pytest_cache": "generated output",
     ".tox": "generated output", ".gradle": "generated output",
-    "vendor": "minified or vendored", "third_party": "minified or vendored", "third-party": "minified or vendored",
-    "external": "minified or vendored",
-    "fixtures": "test fixture", "__fixtures__": "test fixture", "testdata": "test fixture",
-    "test-data": "test fixture", "__snapshots__": "test fixture",
 }
-# Skipped folders that are still read for secrets and personal data: fixtures can hold both.
-READ_SKIPPED = {"test fixture"}
-LOCK_FILES = {"package-lock.json", "yarn.lock", "pnpm-lock.yaml", "Pipfile.lock", "poetry.lock", "Cargo.lock",
-              "composer.lock", "Gemfile.lock", "go.sum", "packages.lock.json", "uv.lock", "bun.lockb"}
-_MINIFIED = re.compile(r"\.min\.(?:js|css)$|\.map$|\.bundle\.js$")
-_GENERATED = re.compile(r"\.generated\.|_pb2\.py$|\.pb\.go$|\.designer\.cs$")
 
 # Personal-data candidates. Scripts find what has a shape; the skill places it and finds what has none.
 _EMAIL = re.compile(r"(?<![\w.+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b")
@@ -74,7 +70,7 @@ _PHONE = re.compile(r"(?<![\w+])(?:\+\d{1,3}[ .-]?\(?\d{1,4}\)?(?:[ .-]?\d{2,4})
 _IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,4})?\b")
 _CARD = re.compile(r"(?<![\d-])(?:\d[ -]?){12,18}\d(?![\d-])")
 # IP addresses are not found here (2.0.0-alpha.17): the shared rule in ``redact`` keeps them by default and
-# follows the project's allow list and redact list. The scan lists the public ones to check by line.
+# follows the project's allow list and redact list. The scan counts the public ones to check.
 _EXAMPLE_DOMAINS = ("example.com", "example.org", "example.net")
 _RESERVED_TLDS = ("example", "test", "invalid", "localhost")
 # A git diff header line: hashes, not a card or a number.
@@ -83,6 +79,8 @@ _ID_NUMBER = re.compile(r"(?<![\w-])(?:(?:19|20)?\d{6}[-+]\d{4}|\d{3}-\d{2}-\d{4
 _BIRTH = re.compile(r"(?i)\b(?:born|birth\s?date|date of birth|dob|birthday)\b[^\n]{0,20}?"
                     r"(?:\d{4}-\d{2}-\d{2}|\d{1,2}[./-]\d{1,2}[./-]\d{2,4})")
 _DATE_LIKE = re.compile(r"^\d{4}[-./]\d{2}[-./]\d{2}$")
+# Verdict words by the outcome an alpha.17 manifest recorded, for a row with no verdict column.
+VERDICT_OF = {"stored": "store", "cited": "cite", "converted": "convert", "left-out": "leave-out"}
 
 
 def _luhn(digits: str) -> bool:
@@ -148,33 +146,28 @@ def people_finds(text: str) -> list[dict]:
     return [{"kind": kind, "line": line} for kind, line in sorted(unique, key=lambda item: (item[1], item[0]))]
 
 
-def address_lines(text: str, lists: IpLists) -> list[dict]:
-    """The lines with a public address on neither of the project's lists (2.0.0-alpha.17). Never the value."""
-    return [{"line": line} for line in sorted({item["line"] for item in check_addresses(text, lists)})]
+def candidate_counts(text: str, lists: IpLists) -> dict[str, int]:
+    """How many secret, personal-data and public-address candidates a text holds, by kind and line. Never a value."""
+    counts = {"secret": len(secret_spans(text)), "personal": len(people_finds(text)),
+              "address": len({item["line"] for item in check_addresses(text, lists)})}
+    return {key: value for key, value in counts.items() if value}
 
 
-def kind_of(name: str, head: bytes) -> str:
-    """The kind by extension, corrected by the first bytes when they say otherwise."""
-    lower = name.lower()
-    ext = os.path.splitext(lower)[1]
+def file_format(path: Path, head: bytes) -> str | None:
+    """A format fact: an Office or PDF kind, ``image``, ``archive`` or ``message``; None for any other file."""
+    ext = path.suffix.lower()
     magic = _magic(head)
-    if magic and magic != OFFICE.get(ext) and not (magic == "zip" and ext in OFFICE):
-        return magic if magic != "zip" else "archive"
+    if magic == "zip":
+        return _office_zip(path) or (OFFICE.get(ext) if ext in OFFICE else "archive")
+    if magic:
+        return magic
     if ext in OFFICE:
         return OFFICE[ext]
-    if lower in (".env",) or lower.startswith(".env.") or ext in CONFIG:
-        return "config"
-    if ext in CODE or lower in ("dockerfile", "makefile", "jenkinsfile"):
-        return "code"
-    if ext in DIAGRAM:
-        return "diagram"
-    if ext in MESSAGE:
-        return "message"
-    if ext in TEXT:
-        return "text"
     if ext in IMAGE:
         return "image"
-    return "other"
+    if ext in MESSAGE:
+        return "message"
+    return None
 
 
 def _magic(head: bytes) -> str | None:
@@ -254,8 +247,18 @@ def committed_files(repo: Path) -> set[Path]:
     return {(root / rel).resolve() for rel in tracked.split("\0") if rel and rel not in changed}
 
 
+def tracked_files(repo: Path) -> set[Path] | None:
+    """Every file git tracks (the index), or None outside a git work tree."""
+    top = _git(repo, "rev-parse", "--show-toplevel")
+    if not top:
+        return None
+    root = Path(top.strip())
+    listed = _git(root, "ls-files", "-c", "-z")
+    return {(root / rel).resolve() for rel in (listed or "").split("\0") if rel}
+
+
 def _skip_dir(parts: tuple[str, ...]) -> tuple[str | None, str | None]:
-    """The first skipped folder on a path and its reason."""
+    """The first dependency or generated-output folder on a walked path and its reason."""
     for index, part in enumerate(parts[:-1]):
         reason = SKIP_DIRS.get(part)
         if reason:
@@ -263,25 +266,16 @@ def _skip_dir(parts: tuple[str, ...]) -> tuple[str | None, str | None]:
     return None, None
 
 
-def _file_skip(name: str) -> str | None:
-    if name in LOCK_FILES or name.endswith(".lock"):
-        return "lock file"
-    if _MINIFIED.search(name):
-        return "minified or vendored"
-    if _GENERATED.search(name):
-        return "generated output"
-    return None
-
-
-def _listing(repo: Path, target: Path) -> tuple[list[Path], list[dict], list[Path]]:
-    """Files to look at, the git-ignored rows (one per ignored folder or file), and the untracked files.
+def _listing(repo: Path, target: Path) -> tuple[list[Path], list[dict], list[Path], bool]:
+    """Files to look at, the git-ignored rows (one per ignored folder or file), the untracked files, and whether
+    git listed them.
 
     A file named directly is taken as asked. In a git work tree a folder walk lists what git tracks; a file git
     neither tracks nor ignores is untracked (2.0.0-alpha.17): listed apart, never an original. Outside git, a walk.
     """
     inside_git = _git(target if target.is_dir() else target.parent, "rev-parse", "--show-toplevel")
     if target.is_file():
-        return [target], [], []
+        return [target], [], [], bool(inside_git)
     if inside_git:
         top = Path(inside_git.strip())
         listed = _git(top, "ls-files", "-c", "-z", "--", str(target.resolve()))
@@ -291,12 +285,12 @@ def _listing(repo: Path, target: Path) -> tuple[list[Path], list[dict], list[Pat
             files = [top / rel for rel in listed.split("\0") if rel and (top / rel).is_file()]
             untracked = [top / rel for rel in others.split("\0") if rel and (top / rel).is_file()]
             skips = [{"path": _show(repo, top / rel), "skip": "git-ignored"} for rel in (ignored or "").split("\0") if rel]
-            return files, skips, untracked
+            return files, skips, untracked, True
     files = []
     for folder, dirs, names in os.walk(target):
         dirs[:] = sorted(d for d in dirs if d != ".git")
         files.extend(Path(folder) / name for name in sorted(names))
-    return files, [], []
+    return files, [], [], False
 
 
 def _show(repo: Path, path: Path) -> str:
@@ -316,7 +310,8 @@ def _inside(repo: Path, path: Path) -> bool:
 
 
 def read_manifests(repo: Path) -> list[dict]:
-    """Every row of every earlier manifest, oldest folder first."""
+    """Every row of every earlier manifest, oldest folder first. An alpha.17 manifest has four columns; the
+    verdict and reason columns (2.0.0-alpha.18) read as "" there."""
     rows = []
     base = repo / "sot" / "originals"
     if not base.is_dir():
@@ -327,15 +322,36 @@ def read_manifests(repo: Path) -> list[dict]:
             continue
         lines = manifest.read_text(encoding="utf-8").splitlines()
         for line in lines[1:]:
-            cells = line.split("\t")
-            if len(cells) >= 3:
+            cells = line.split("\t") + [""] * 6
+            if len(line.split("\t")) >= 3:
                 rows.append({"folder": folder.name, "source": cells[0], "sha256": cells[1], "outcome": cells[2],
-                             "note": cells[3] if len(cells) > 3 else ""})
+                             "note": cells[3], "verdict": cells[4], "reason": cells[5]})
     return rows
 
 
-def scan(repo: Path, targets: list[str], *, keep_abs: bool = False) -> dict:
-    """The inventory. ``keep_abs`` (starter apply only, never printed) keeps where an outside file is."""
+def earlier_verdicts(manifests: list[dict]) -> tuple[dict[str, dict], list[tuple[str, dict]]]:
+    """The last recorded verdict per file and per cited folder, as ``{"verdict", "reason"}`` (2.0.0-alpha.18). A
+    row from an alpha.17 manifest gives the verdict its outcome stands for."""
+    files: dict[str, dict] = {}
+    folders: dict[str, dict] = {}
+    for row in manifests:
+        if row["note"].startswith(OUTSIDE):
+            continue
+        was = {"verdict": row["verdict"] or VERDICT_OF.get(row["outcome"], "cite"), "reason": row["reason"]}
+        (folders if row["source"].endswith("/") else files)[row["source"]] = was
+    return files, sorted(folders.items(), key=lambda pair: -len(pair[0]))
+
+
+def was_of(path: str, earlier: tuple[dict[str, dict], list[tuple[str, dict]]]) -> dict | None:
+    files, folders = earlier
+    if path in files:
+        return files[path]
+    return next((was for folder, was in folders if folder == "./" or path.startswith(folder)), None)
+
+
+def scan(repo: Path, targets: list[str], *, keep_abs: bool = False, full: bool = False) -> dict:
+    """The inventory. ``keep_abs`` (starter apply only, never printed) keeps every row and where an outside file
+    is; ``full`` keeps every row in the result. The printed form lists the groups and the rows worth a look."""
     if not targets:
         raise EngineError("Refused: starter scan needs at least one path.")
     repo = repo.resolve()
@@ -344,19 +360,19 @@ def scan(repo: Path, targets: list[str], *, keep_abs: bool = False) -> dict:
     seen: set[Path] = set()
     untracked: list[tuple[str, Path]] = []
     committed = committed_files(repo)
+    tracked = tracked_files(repo)
     lists = load_ip_lists(repo)
     for raw in targets:
         target = (repo / raw) if not Path(raw).is_absolute() else Path(raw)
         if not target.exists():
             raise EngineError(f"Refused: {raw} does not exist.")
-        files, ignored, others = _listing(repo, target)
+        files, ignored, others, listed = _listing(repo, target)
         for row in ignored:
             skipped.setdefault(row["path"], row)
         for path in others:
             shown = _show(repo, path)
-            folder = _skip_dir(tuple(shown.split("/")))[1]
-            if shown.startswith(("sot/", ".crav1-2/", ".git/")) or (folder and folder not in READ_SKIPPED):
-                files.append(path)  # a kit record or a skipped folder: one skip row, as before
+            if shown.startswith(KIT_RECORDS):
+                files.append(path)  # a kit record: one skip row, as before
             elif not path.is_symlink():
                 untracked.append((shown, path.resolve()))
         for path in files:
@@ -364,27 +380,47 @@ def scan(repo: Path, targets: list[str], *, keep_abs: bool = False) -> dict:
             if real in seen or path.is_symlink():
                 continue
             seen.add(real)
-            rows.append(_one(repo, path, skipped, committed, lists))
+            origin = _origin(repo, path, tracked, listed, target)
+            rows.append(_one(repo, path, origin, skipped, committed, lists))
     manifests = read_manifests(repo)
     _duplicates(rows)
     gone = _states(repo, rows, manifests)
-    found = _summary(repo, rows, sorted(skipped.values(), key=lambda row: row["path"]), gone, bool(manifests),
-                     keep_abs)
+    found = _summary(repo, rows, sorted(skipped.values(), key=lambda row: row["path"]), gone, manifests,
+                     keep_abs or full, keep_abs)
     # A file also named directly in paths was taken as asked; it is not untracked.
     left = sorted({shown for shown, real in untracked if real not in seen})
     found["untracked"] = left[:MAX_FINDS]
     if len(left) > MAX_FINDS:
         found["untracked_more"] = len(left) - MAX_FINDS
+    found["text"] = inventory_text(found)
     return found
 
 
-def _one(repo: Path, path: Path, skipped: dict[str, dict], committed: set[Path], lists: IpLists) -> dict:
+def _origin(repo: Path, path: Path, tracked: set[Path] | None, listed: bool, target: Path) -> str:
+    """``tracked`` (git tracks it), ``walked`` (inside the project, outside git), ``named`` (named in paths, not
+    tracked) or ``outside`` (outside the project)."""
+    if not _inside(repo, path):
+        return "outside"
+    if tracked is None:
+        return "walked"
+    if path.resolve() in tracked:
+        return "tracked"
+    return "named" if target.is_file() or listed else "walked"
+
+
+def _one(repo: Path, path: Path, origin: str, skipped: dict[str, dict], committed: set[Path],
+         lists: IpLists) -> dict:
     shown = _show(repo, path)
-    inside = _inside(repo, path)
-    rel_parts = tuple(shown.split("/")) if inside else (path.name,)
-    folder, reason = _skip_dir(rel_parts)
-    if shown.startswith(("sot/", ".crav1-2/", ".git/")):
-        folder, reason = shown.split("/", 1)[0] + "/", "kit record"
+    inside = origin != "outside"
+    if shown.startswith(KIT_RECORDS):
+        folder = shown.split("/", 1)[0] + "/"
+        skipped.setdefault(folder, {"path": folder, "skip": "kit record"})
+        return {"path": shown, "_folded": True}
+    if origin == "walked":
+        folder, reason = _skip_dir(tuple(shown.split("/")))
+        if folder and reason:
+            skipped.setdefault(folder, {"path": folder, "skip": reason})
+            return {"path": shown, "_folded": True}
     size = path.stat().st_size
     with path.open("rb") as handle:
         data = handle.read(MAX_READ)
@@ -395,53 +431,22 @@ def _one(repo: Path, path: Path, skipped: dict[str, dict], committed: set[Path],
             handle.seek(MAX_READ)
             for block in iter(lambda: handle.read(1 << 20), b""):
                 digest.update(block)
-    kind = kind_of(path.name, data[:16])
-    if kind == "archive":
-        kind = _office_zip(path) or "archive"
+    fmt = file_format(path, data[:16])
     text, encoding = is_text(data)
-    if kind in ("image", "pdf", "office-legacy", "archive", "word", "spreadsheet", "slides") or not text:
+    if fmt and fmt != "message":
         text = False
-    row = {"path": shown, "inside": inside, "kind": kind, "size": size, "sha256": digest.hexdigest(),
-           "text": text, "encoding": encoding, "skip": None, "_abs": str(path.resolve())}
-    if folder and reason:
-        row["skip"] = reason
-        if reason not in READ_SKIPPED:
-            skipped.setdefault(folder, {"path": folder, "skip": reason})
-            return {**row, "_folded": True}
-    row["skip"] = row["skip"] or _file_skip(path.name)
-    if text and kind in ("code", "config") and row["skip"] is None and _minified(data):
-        row["skip"] = "minified or vendored"
-    if row["skip"] == "lock file":
-        return row
-    row["convertible"] = kind in CONVERTIBLE
-    row["large"] = bool(text and size > LARGE_TEXT)
+    row = {"path": shown, "inside": inside, "origin": origin, "committed": inside and path.resolve() in committed,
+           "size": size, "sha256": digest.hexdigest(), "text": text, "encoding": encoding, "skip": None,
+           "_abs": str(path.resolve())}
+    if fmt:
+        row["format"] = fmt
     if not text:
-        # Tracked in the commit read and unchanged: part of the source, read in place. Else a document binary.
-        # A tracked PDF or Office file is a document by default, flippable to source: unclear.
-        tracked = inside and path.resolve() in committed
-        row["source_binary"] = tracked and kind not in DOCUMENT_KINDS
-        if tracked and kind in DOCUMENT_KINDS:
-            row["unclear"] = True
-    if text:
-        body = data.decode("utf-8", errors="ignore")
-        row["secrets"] = secret_kinds(body)
-        places = secret_finds(body) if row["secrets"] else []
-        row["secret_finds"] = places[:MAX_FINDS]  # kind and line, never the value (2.0.0-alpha.17)
-        if len(places) > MAX_FINDS:
-            row["secret_finds_more"] = len(places) - MAX_FINDS
-        finds = people_finds(body)
-        row["people"] = finds[:MAX_FINDS]
-        if len(finds) > MAX_FINDS:
-            row["people_more"] = len(finds) - MAX_FINDS
-        addresses = address_lines(body, lists)
-        if addresses:
-            row["addresses"] = addresses[:MAX_FINDS]  # public addresses to check, by line, never the value
+        row["convertible"] = fmt in CONVERTIBLE
+    else:
+        counts = candidate_counts(data.decode("utf-8", errors="ignore"), lists)
+        if counts:
+            row["candidates"] = counts  # how many, never where or what
     return row
-
-
-def _minified(data: bytes) -> bool:
-    lines = data[:200_000].split(b"\n")
-    return any(len(line) > 2000 for line in lines[:50])
 
 
 def _duplicates(rows: list[dict]) -> None:
@@ -461,29 +466,34 @@ def _states(repo: Path, rows: list[dict], manifests: list[dict]) -> list[str]:
     shas = {row["sha256"] for row in manifests}
     by_source = {row["source"]: row for row in manifests}
     cited = [row for row in manifests if row["outcome"] == "cited" and row["source"].endswith("/")]
+    earlier = earlier_verdicts(manifests)
     present = {row["path"] for row in rows}
     for row in rows:
         if row.get("_folded"):
             continue
+        was = was_of(row["path"], earlier) if row["inside"] else None
+        if was:
+            row["was"] = was
         if row["sha256"] in shas:
             row["state"] = "unchanged"
             continue
-        home = next((item for item in cited if row["path"].startswith(item["source"])), None)
-        if home is not None:
+        home = next((item for item in reversed(cited)
+                     if item["source"] == "./" or row["path"].startswith(item["source"])), None)
+        if home is not None and row["inside"]:
             row["state"] = _code_state(repo, row["path"], home)
         elif row["path"] in by_source:
             row["state"] = "changed"
         else:
             row["state"] = "new"
     # A file from outside the repo has only its name in the manifest, so it is never reported gone.
-    # A cited code folder is read again at each commit; a cited file, such as a source binary, can be gone.
+    # A cited folder is read again at each commit; a cited file can be gone.
     return [source for source, item in sorted(by_source.items())
             if not (item["outcome"] == "cited" and source.endswith("/")) and not item["note"].startswith(OUTSIDE)
             and source not in present and not (repo / source).exists()]
 
 
 def _code_state(repo: Path, path: str, home: dict) -> str:
-    commit = home["note"].removeprefix("commit ").strip()
+    commit = home["note"].removeprefix("commit ").split(";")[0].strip()
     if not re.fullmatch(r"[0-9a-f]{7,40}", commit):
         return "changed"
     if _git(repo, "cat-file", "-e", f"{commit}:{path}") is None:
@@ -494,37 +504,152 @@ def _code_state(repo: Path, path: str, home: dict) -> str:
     return "changed" if changed.strip() else "unchanged"
 
 
-def _summary(repo: Path, rows: list[dict], skips: list[dict], gone: list[str], rerun: bool,
-             keep_abs: bool = False) -> dict:
+def group_of(row: dict, depth: int = GROUP_DEPTH) -> str:
+    """The inventory group of a file: its folder cut at ``depth`` below the root; root files are ``./``."""
+    if not row["inside"]:
+        return OUTSIDE_GROUP
+    parts = row["path"].split("/")[:-1]
+    return "/".join(parts[:depth]) + "/" if parts else "./"
+
+
+def inventory(rows: list[dict], rerun: bool) -> list[dict]:
+    """The groups, by script only: counts, bytes, extensions, text and binary, states, earlier verdicts and
+    candidate counts. No kind and no judgement."""
+    groups: dict[str, list[dict]] = {}
+    for row in rows:
+        groups.setdefault(group_of(row), []).append(row)
+    for key in [key for key, members in groups.items() if len(members) > GROUP_SPLIT and key.count("/") >= GROUP_DEPTH]:
+        for row in groups.pop(key):
+            groups.setdefault(group_of(row, GROUP_DEPTH + 1), []).append(row)
+    return [_group(key, groups[key], rerun) for key in sorted(groups, key=_group_order)]
+
+
+def _group_order(key: str) -> tuple:
+    return (key == OUTSIDE_GROUP, key != "./", key)
+
+
+def _group(key: str, members: list[dict], rerun: bool) -> dict:
+    tally: dict[str, int] = {}
+    for row in members:
+        ext = Path(row["path"]).suffix.lower() or "(none)"
+        tally[ext] = tally.get(ext, 0) + 1
+    ordered = sorted(tally.items(), key=lambda pair: (-pair[1], pair[0]))
+    ext = dict(ordered[:TOP_EXT])
+    if len(ordered) > TOP_EXT:
+        ext["other"] = sum(count for _ext, count in ordered[TOP_EXT:])
+    group = {"path": key, "files": len(members), "bytes": sum(row["size"] for row in members), "ext": ext,
+             "text": sum(1 for row in members if row["text"]), "binary": sum(1 for row in members if not row["text"])}
+    if rerun:
+        for state in ("new", "changed", "unchanged"):
+            group[state] = sum(1 for row in members if row.get("state") == state)
+        was: dict[str, int] = {}
+        for row in members:
+            if row.get("was"):
+                was[row["was"]["verdict"]] = was.get(row["was"]["verdict"], 0) + 1
+        if was:
+            group["was"] = dict(sorted(was.items()))
+    candidates: dict[str, int] = {}
+    for row in members:
+        for kind, count in (row.get("candidates") or {}).items():
+            candidates[kind] = candidates.get(kind, 0) + count
+    if candidates:
+        group["candidates"] = {kind: candidates.get(kind, 0) for kind in ("secret", "personal", "address")}
+    return group
+
+
+def _notable(row: dict) -> bool:
+    """A file row worth listing beside its group: not plain committed text, or new or changed on a rerun."""
+    return (not row["text"] or row["origin"] != "tracked" or not row["committed"] or bool(row.get("duplicate_of"))
+            or bool(row.get("candidates")) or row.get("state") in ("new", "changed") or row.get("format") == "message")
+
+
+def _summary(repo: Path, rows: list[dict], skips: list[dict], gone: list[str], manifests: list[dict],
+             full: bool, keep_abs: bool) -> dict:
     files = [{key: value for key, value in row.items() if not key.startswith("_") or (keep_abs and key == "_abs")}
              for row in rows if not row.get("_folded")]
-    looked = [row for row in files if row["skip"] is None and not row.get("duplicate_of")]
-    kinds: dict[str, int] = {}
-    for row in looked:
-        kinds[row["kind"]] = kinds.get(row["kind"], 0) + 1
-    load = []
-    if any(row["kind"] in ("code", "config") or row.get("source_binary") or (row["kind"] == "other" and row["text"])
-           for row in looked):
-        load.append("code.md")
-    if any(row["kind"] in ("text", "diagram") for row in looked):
-        load.append("documents.md")
-    if any(not row["text"] and not row.get("source_binary") for row in looked):  # a tracked PDF or Office too
+    rerun = bool(manifests)
+    looked = [row for row in files if not row.get("duplicate_of")]
+    load = ["judge.md"] if files else []
+    if any(not row["text"] and (row.get("format") in DOCUMENT_FORMATS or row["origin"] != "tracked"
+                                or not row["committed"]) for row in looked):
         load.append("binaries.md")
-    if any(row.get("people") or row.get("addresses") for row in files):
-        load.append("people-data.md")
     if rerun:
         load.append("rerun.md")
-    handed = [row["path"] for row in looked if row["kind"] == "message"]
-    return {
+    handed = [row["path"] for row in looked if row.get("format") == "message"]
+    totals: dict[str, int] = {}
+    for row in files:
+        for kind, count in (row.get("candidates") or {}).items():
+            totals[kind] = totals.get(kind, 0) + count
+    listed = files if full else [row for row in files if _notable(row)]
+    found = {
         "commit": head_commit(repo),
-        "files": files,
-        "skipped": skips + [{"path": row["path"], "skip": row["skip"]} for row in files if row["skip"]],
+        "inventory": inventory(files, rerun),
+        "files": listed[:MAX_FILES] if not full else listed,
+        "skipped": skips,
         "gone": gone,
-        "kinds": dict(sorted(kinds.items())),
-        "secrets": sorted({kind for row in files for kind in row.get("secrets") or []}),
-        "people": sum(len(row.get("people") or []) + row.get("people_more", 0) for row in files),
-        "addresses": sum(len(row.get("addresses") or []) for row in files),
+        "candidates": {kind: totals.get(kind, 0) for kind in ("secret", "personal", "address")},
         "to_add_to_sot": handed,
         "load": load,
         "rerun": rerun,
     }
+    if not full and len(listed) > MAX_FILES:
+        found["files_more"] = len(listed) - MAX_FILES
+    if rerun:
+        found["states"] = {state: sum(1 for row in files if row.get("state") == state)
+                           for state in ("new", "changed", "unchanged")}
+    return found
+
+
+def _size(count: int) -> str:
+    if count < 1000:
+        return f"{count} B"
+    if count < 1_000_000:
+        return f"{count / 1000:.1f} KB"
+    return f"{count / 1_000_000:.1f} MB"
+
+
+def group_line(group: dict) -> str:
+    """One short line per group: path, files, bytes, top extensions, text or binary, states, was, candidates."""
+    ext = ", ".join(f"{name} {count}" for name, count in group["ext"].items())
+    if not group["binary"]:
+        mix = "all text"
+    elif not group["text"]:
+        mix = "all binary"
+    else:
+        mix = f"{group['text']} text, {group['binary']} binary"
+    parts = [f"{group['path']}  {group['files']} file{'s' if group['files'] != 1 else ''}  {_size(group['bytes'])}",
+             ext, mix]
+    states = ", ".join(f"{state} {group[state]}" for state in ("new", "changed") if group.get(state))
+    if states:
+        parts.append(states)
+    if group.get("was"):
+        parts.append("was: " + ", ".join(verdict if len(group["was"]) == 1 else f"{verdict} {count}"
+                                         for verdict, count in group["was"].items()))
+    if group.get("candidates"):
+        parts.append("candidates: " + ", ".join(f"{kind} {count}" for kind, count in group["candidates"].items()
+                                                if count))
+    return "  ".join(parts)
+
+
+def inventory_text(found: dict) -> str:
+    groups = found["inventory"]
+    total = sum(group["files"] for group in groups)
+    at = f" at commit {found['commit']}" if found["commit"] else ""
+    lines = [f"Inventory{at}: {total} file{'s' if total != 1 else ''} in {len(groups)} group"
+             f"{'s' if len(groups) != 1 else ''}. Tracked files are cited unless judged."]
+    lines += [group_line(group) for group in groups[:MAX_GROUPS]]
+    if len(groups) > MAX_GROUPS:
+        lines.append(f"... and {len(groups) - MAX_GROUPS} more groups (cited unless judged)")
+    if found.get("states"):
+        states = found["states"]
+        lines.append(f"Since the last run: {states['new']} new, {states['changed']} changed, "
+                     f"{states['unchanged']} unchanged, {len(found['gone'])} gone.")
+    untracked = len(found.get("untracked") or []) + found.get("untracked_more", 0)
+    if untracked:
+        lines.append(f"Untracked, never written: {untracked} file{'s' if untracked != 1 else ''} (see untracked).")
+    if found["skipped"]:
+        lines.append("Skipped: " + ", ".join(f"{row['path']} ({row['skip']})" for row in found["skipped"][:MAX_FINDS]))
+    if found["to_add_to_sot"]:
+        lines.append("For /crav1-2-add-to-sot (mail, chat, minutes): " + ", ".join(found["to_add_to_sot"]))
+    lines.append("Load: " + (", ".join(found["load"]) or "nothing"))
+    return "\n".join(lines) + "\n"

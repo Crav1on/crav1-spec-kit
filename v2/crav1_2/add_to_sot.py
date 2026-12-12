@@ -137,13 +137,17 @@ def parse_invocation(words: list[str]) -> Invocation:
 
 
 def add_to_sot(repo: Path, words: list[str], payload: dict | None, *, verified: list[int] | None = None,
-               addresses_checked: bool = False) -> dict:
+               addresses_checked: bool = False, secrets_checked: bool = False) -> dict:
     """``verified``: indexes of extractor passages the caller has checked word for word against their source
     (the starter, 2.0.0-alpha.17). Not a payload field: only an engine caller that ran the check can pass it.
     Each verified passage gets one ``fact.cited``, as a this-session passage does.
 
     ``addresses_checked``: the caller (the starter) already applied the address rule and its answers, so the
-    address check is not run again. Not a payload field."""
+    address check is not run again. Not a payload field.
+
+    ``secrets_checked``: the caller (the starter, 2.0.0-alpha.18) already removed the exact secrets and the ones a
+    reader confirmed, by place, from the passages, know blocks and originals; a find answered not-secret stays
+    as written. Not a payload field."""
     inv = parse_invocation(words)
     payload = _payload(payload)
     _apply_payload_card(inv, payload)
@@ -156,7 +160,7 @@ def add_to_sot(repo: Path, words: list[str], payload: dict | None, *, verified: 
                 return _finish_parked(repo, parked, inv, payload)
             return _show_parked(parked)
         raise EngineError("Refused: this-session needs the extractor JSON.")
-    prepared = _prepare(repo, inv, payload, verified)
+    prepared = _prepare(repo, inv, payload, verified, secrets_checked)
     if not prepared.get("empty") and not addresses_checked:
         waiting = _address_check(repo, inv, payload, prepared)
         if waiting is not None and not inv.dry_run:
@@ -216,7 +220,8 @@ def _apply_payload_card(inv: Invocation, payload: dict) -> None:
         raise EngineError("Refused: a number needs pick-some.")
 
 
-def _prepare(repo: Path, inv: Invocation, payload: dict, verified: list[int] | None = None) -> dict:
+def _prepare(repo: Path, inv: Invocation, payload: dict, verified: list[int] | None = None,
+             secrets_checked: bool = False) -> dict:
     state, _events = _state(repo)
     folder = None
     if inv.from_sources:
@@ -266,14 +271,15 @@ def _prepare(repo: Path, inv: Invocation, payload: dict, verified: list[int] | N
                 raise EngineError(
                     "Refused: a secret is in the source quote. from-sources does not copy or edit docs/sources."
                 )
-    else:
+    elif not secrets_checked:
         passages, more = _redact_passages(passages)
         redactions.extend(more)
-    know, more = _redact_know(know)
-    redactions.extend(more)
+    if not secrets_checked:
+        know, more = _redact_know(know)
+        redactions.extend(more)
     added_by = _added_by(repo, payload, passages)
     added = datetime.now().astimezone().date().isoformat()
-    originals, more = _originals(payload.get("originals") or [], repo)
+    originals, more = _originals(payload.get("originals") or [], repo, secrets_checked)
     redactions.extend(more)
     originals, more, source_display, mail_path = _attach_mail(repo, inv, payload, originals)
     redactions.extend(more)
@@ -602,7 +608,7 @@ def _redact_know(know: list[dict]) -> tuple[list[dict], list[str]]:
     return cleaned, kinds
 
 
-def _originals(items: object, repo: Path) -> tuple[list[tuple[str, bytes]], list[str]]:
+def _originals(items: object, repo: Path, checked: bool = False) -> tuple[list[tuple[str, bytes]], list[str]]:
     if not isinstance(items, list):
         raise EngineError("Refused: originals must be a list.")
     loaded = []
@@ -639,8 +645,9 @@ def _originals(items: object, repo: Path) -> tuple[list[tuple[str, bytes]], list
             if piece_name != name and (piece_name in seen or piece_name == "note.md"):
                 raise EngineError(f"Refused: {piece_name} is repeated.")
             seen.add(piece_name)
-            piece, found = redact_bytes(piece)
-            kinds.extend(found)
+            if not checked or "text" not in item:
+                piece, found = redact_bytes(piece)
+                kinds.extend(found)
             if not _is_text(piece):
                 raise EngineError(
                     f"Refused: {name} is a binary. No binary is stored: convert it to text faithfully, "

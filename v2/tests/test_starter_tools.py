@@ -72,44 +72,40 @@ class Fixture(unittest.TestCase):
 
 
 class Scan(Fixture):
-    def test_inventory_kinds_hashes_and_skips(self):
+    def test_rows_hold_facts_hashes_and_no_kind(self):
         result = body_of(run(self.root, "starter", "scan", "."))
-        rows = self.files(result)
+        rows = {row["path"]: row for row in scan(self.root, ["."], full=True)["files"]}
         arch = rows["docs/architecture.md"]
-        self.assertEqual(arch["kind"], "text")
+        self.assertNotIn("kind", arch)
+        self.assertNotIn("format", arch)
         self.assertEqual(arch["sha256"], hashlib.sha256(ARCHITECTURE.encode()).hexdigest())
         self.assertTrue(arch["text"])
         self.assertEqual(rows["docs/copy-of-architecture.md"]["duplicate_of"], "docs/architecture.md")
         self.assertEqual(arch["also_at"], ["docs/copy-of-architecture.md"])
-        self.assertEqual(rows["docs/design.docx"]["kind"], "word")
+        self.assertEqual(rows["docs/design.docx"]["format"], "word")
         self.assertTrue(rows["docs/design.docx"]["convertible"])
-        self.assertEqual(rows["docs/photo.txt"]["kind"], "image")
+        self.assertEqual(rows["docs/photo.txt"]["format"], "image")
         self.assertFalse(rows["docs/photo.txt"]["text"])
-        self.assertEqual(rows["docs/flow.mmd"]["kind"], "diagram")
-        self.assertEqual(rows["src/app.py"]["kind"], "code")
+        for rel in ("docs/flow.mmd", "src/app.py", "package-lock.json", "static/app.min.js", "dist/bundle.js",
+                    "node_modules/lib/index.js", "tests/fixtures/sample.json"):
+            # Tracked files are listed as they are: no kind, no skip by name or folder (2.0.0-alpha.18).
+            self.assertNotIn("kind", rows[rel], rel)
+            self.assertIsNone(rows[rel]["skip"], rel)
         skips = {row["path"]: row["skip"] for row in result["skipped"]}
-        self.assertEqual(skips["node_modules/"], "dependencies")
-        self.assertEqual(skips["dist/"], "generated output")
-        self.assertEqual(skips["package-lock.json"], "lock file")
-        self.assertEqual(skips["static/app.min.js"], "minified or vendored")
-        self.assertEqual(skips["tests/fixtures/sample.json"], "test fixture")
-        self.assertEqual(skips["private/"], "git-ignored")
-        self.assertNotIn("node_modules/lib/index.js", rows)
+        self.assertEqual(skips, {"private/": "git-ignored"})
         self.assertEqual(result["commit"], git(self.root, "rev-parse", "--short=12", "HEAD").strip())
-        self.assertEqual(result["load"], ["code.md", "documents.md", "binaries.md", "people-data.md"])
+        self.assertEqual(result["load"], ["judge.md", "binaries.md"])
 
-    def test_secrets_and_people_by_kind_and_place_never_the_value(self):
+    def test_candidates_are_counted_never_placed_or_shown(self):
         raw = run(self.root, "starter", "scan", ".")
         result = body_of(raw)
-        rows = self.files(result)
-        self.assertEqual(rows["src/app.py"]["secrets"], ["secret"])
-        kinds = {(item["kind"], item["line"]) for item in rows["docs/architecture.md"]["people"]}
-        self.assertEqual(kinds, {("email", 3), ("phone", 3), ("iban", 4), ("card", 5),
-                                 ("birth-date", 7), ("id-number", 7)})
-        # An IP address is not a personal-data find (2.0.0-alpha.17): a public one is listed to check, by line.
-        self.assertEqual(rows["docs/architecture.md"]["addresses"], [{"line": 6}])
-        # A fixture is skipped but still read for personal data.
-        self.assertEqual(rows["tests/fixtures/sample.json"]["people"], [{"kind": "email", "line": 1}])
+        rows = {row["path"]: row for row in scan(self.root, ["."], full=True)["files"]}
+        self.assertEqual(rows["src/app.py"]["candidates"], {"secret": 1})
+        self.assertEqual(rows["docs/architecture.md"]["candidates"], {"personal": 6, "address": 1})
+        self.assertEqual(rows["tests/fixtures/sample.json"]["candidates"], {"personal": 1})
+        docs = next(group for group in result["inventory"] if group["path"] == "docs/")
+        self.assertEqual(docs["candidates"], {"secret": 0, "personal": 12, "address": 2})
+        self.assertNotIn("people", json.dumps(result))
         for value in VALUES:
             self.assertNotIn(value, raw.stdout + raw.stderr, value)
 
@@ -157,7 +153,7 @@ class Scan(Fixture):
         (self.root / "src" / "app.py").write_text("print('changed')\n", encoding="utf-8")
         (self.root / "src" / "new.py").write_text("print('new')\n", encoding="utf-8")
         git(self.root, "add", "src/new.py")  # tracked, not committed; an untracked file is listed apart
-        result = scan(self.root, ["docs", "src"])
+        result = scan(self.root, ["docs", "src"], full=True)
         rows = self.files(result)
         self.assertEqual(rows["docs/architecture.md"]["state"], "unchanged")
         self.assertEqual(rows["docs/flow.mmd"]["state"], "changed")

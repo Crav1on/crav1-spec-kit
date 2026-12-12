@@ -28,7 +28,7 @@ from crav1_2.errors import EngineError
 from crav1_2.starter_convert import word, words
 
 KEYS = ("quotes", "docx", "labels", "svg", "code", "decisions", "dates")
-_LINES = re.compile(r"^L\d+-L\d+$")
+_LINES = re.compile(r"^L(\d+)(?:-L(\d+))?$")
 _COMMIT = re.compile(r"^[0-9a-f]{7,40}$")
 _AMBIGUOUS = re.compile(r"(?<![\d/.-])(\d{1,2})([/.-])(\d{1,2})(?:\2(\d{2,4}))?(?![\d/-])(?!\.\d)")
 _SVG = "{http://www.w3.org/2000/svg}"
@@ -46,6 +46,14 @@ def _read(repo: Path, raw: str) -> str | None:
         return None
 
 
+def span_of(lines: object) -> str | None:
+    """A line span as ``L58-L60``; one line, ``L58``, is ``L58-L58`` (2.0.0-alpha.18). None when it is neither."""
+    match = _LINES.fullmatch(str(lines or ""))
+    if not match:
+        return None
+    return f"L{match.group(1)}-L{match.group(2) or match.group(1)}"
+
+
 def quotes(repo: Path, rows: list[dict]) -> list[dict]:
     out = []
     for index, row in enumerate(rows):
@@ -54,7 +62,7 @@ def quotes(repo: Path, rows: list[dict]) -> list[dict]:
         quote = str(row.get("quote") or "")
         if body is None:
             out.append({"check": "quote", "where": where, "what": "the source is not a readable text file"})
-        elif row.get("lines") and not (_LINES.fullmatch(str(row["lines"])) and quote in span(body, str(row["lines"]))):
+        elif row.get("lines") and not (span_of(row["lines"]) and quote in span(body, span_of(row["lines"]))):
             out.append({"check": "quote", "where": where, "what": f"quote {index + 1} is not at the cited lines"})
         elif not quote or quote not in body:
             out.append({"check": "quote", "where": where, "what": f"quote {index + 1} is not in the source"})
@@ -142,7 +150,7 @@ def code(repo: Path, rows: list[dict]) -> list[dict]:
             out.append({"check": "code", "where": where, "what": "the path does not exist at that commit"})
             continue
         if lines:
-            match = re.fullmatch(r"L(\d+)-L(\d+)", str(lines))
+            match = re.fullmatch(r"L(\d+)-L(\d+)", span_of(lines) or "")
             count = len(body.splitlines())
             if not match or not 1 <= int(match.group(1)) <= int(match.group(2)) <= count:
                 out.append({"check": "code", "where": where, "what": "the line span is outside the file"})

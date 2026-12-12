@@ -1,5 +1,33 @@
 # Changelog
 
+## 2.0.0-alpha.18 (2026-12-12)
+
+A leaner, citation-first starter: the model judges, the scripts do the exact work.
+
+What changes for you: the starter no longer guesses what a file is from its name or folder. Every tracked file is cited in place by path, commit and SHA-256 unless you judge it worth storing, so doing nothing is safe. You give one verdict per folder, and per file only where one differs. Secrets and personal data are looked for only in what is written or quoted, and a suspected secret is yours to confirm.
+
+**What happens**
+
+- Citation-first and verdicts: the plan reads `verdicts`, a list of `{path, verdict, reason}` with `cite`, `store`, `convert` or `leave-out`; the most specific entry wins and a tracked file with none is cited. One check, shared by the preview and the yes, takes a store only for committed text of at most 200000 bytes with a name the copy takes; any other store is cited instead and the preview says why. A file with no commit to cite (outside the repo, or untracked and named in `paths`) keeps the alpha.17 defaults.
+- Inventory: `starter scan` groups what git tracks two folder levels below the root (root files as `./`, a group over 200 files split one level deeper) and prints one line per group with files, bytes, top extensions, text or binary, new or changed, the earlier verdict and candidate counts, at most 120 lines. The kind tables, the name rules for lock, minified and generated files, and the test-fixture skips are gone; dependency folders are skipped only when walking outside git.
+- Candidates only in written text: exact secret shapes are removed without a question (`Removed, always`); a heuristic hit in stored, converted or quoted text is a `secret?` item answered `secret`, `not-secret` or `leave-out`, removed at its exact place, and a stored file with an unanswered one is cited instead. Personal data keeps its answers and is found only in written text. Candidates in cited files are counted in one line, `Not checked, nothing is copied`.
+- Verdict table: the preview opens with one line per verdict, the files it holds and its reason, the files cited instead and why, `everything else: cite`, and `Stored: <n> files, <bytes>`. It returns `load` for the second stage: `candidates.md` or `addresses.md` when they have items.
+- Rerun reuse and no duplicates: `MANIFEST.tsv` records each row's verdict and reason; a rerun keeps the earlier verdicts, shows `(was: ...)` when one changes, and skips a note whose sources are all unchanged and whose passages are already in the log. With nothing new, the yes writes nothing.
+- `starter check` reads `L58` as `L58-L58`, and a code passage on one line is written as a span.
+- The yes reports `events` as the number of lines it appended to the log, counted from the log.
+
+**What stays**
+
+- One preview, one yes, never a commit. The IP allow list and redact list, `ip-list` and the four address answers are unchanged, applied to stored, converted and quoted text. `/crav1-2-add-to-sot` and its redaction are unchanged: `redact_text`, `secret_kinds`, `secret_finds`, `redact_bytes` and the IP functions behave as in alpha.17; the starter uses the new `redact_sure`, `secret_candidates` and `redact_spans` beside them. The `.crav1-2` folder name stays behind `paths.PROJECT_DIR`.
+
+**Compatibility**
+
+- No event or schema change and no new event version; an alpha.17 engine reads every log this one writes, and this one reads alpha.17 logs and manifests. `MANIFEST.tsv` gets two appended columns, `verdict` and `reason`; a four-column manifest still reads. `outcomes` holds only a convert's result: the `{"rule": "source"}` flip and the source-binary split are removed, and a tracked binary is cited by default. The scan's per-file `kind`, `secrets`, `people`, `source_binary` and `unclear` are replaced by `format`, `origin`, `committed`, `candidates` and the `inventory`. The skill's `code.md` and `people-data.md` are replaced by `judge.md`, `candidates.md` and `addresses.md`.
+
+**Tests**
+
+- `v2/tests/test_starter_inventory.py`, `v2/tests/test_starter_verdicts.py`, `v2/tests/test_starter_candidates.py`, `v2/tests/test_starter_preview.py`, `v2/tests/test_starter_apply.py`, `v2/tests/test_starter_tools.py`, `v2/tests/test_starter_skill.py`, `v2/tests/test_ip_list.py`.
+
 ## 2.0.0-alpha.17 (2026-12-11)
 
 Starter fixes from a trial run on a real repo, and a shared IP allow list and redact list.

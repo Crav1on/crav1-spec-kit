@@ -1,16 +1,16 @@
 # Binaries
 
-This branch is for a document binary: one brought in to read, such as Word, a spreadsheet, slides, a PDF, a screenshot or photo of a diagram, or a pasted image. It is handed in from outside the repo, not tracked by git, or changed since the commit the scan read. A PDF or Office file that git tracks unchanged in that commit (`unclear` in the scan) is a document binary too, by default. Any other binary that git tracks unchanged is a source binary, part of the product, and `code.md` holds its rule.
+A binary git tracks (an icon, a PDF, an Office file) is cited by default, like any tracked file. Convert one only when a reader of `sot/` needs its words: give it the verdict `convert` with a one-line reason. When unsure, cite it. No binary is ever stored.
 
-No document binary is stored. Each one is converted faithfully or left out. The preview shows which one each file got; you flip one in the same yes.
+The engine converts Word, spreadsheets (one CSV per sheet), slides, and PDF text when a PDF tool is installed. A tracked file it cannot convert is cited instead, and the verdict table says why.
 
-The preview lists each tracked PDF or Office file as a document. When you say one is part of the source, such as a PDF the product ships, flip it with `{"rule": "source"}` in `outcomes`, keyed by its path. The engine then cites it in place by path, the commit read and its SHA-256, never copies it, and asks nothing more. Only a file tracked unchanged in the commit read can be flipped; the engine refuses any other.
+A binary with no commit to cite (from outside the repo, or untracked and named in `paths`) is converted when the engine can, and an image is left out with `[Image left out: <name>, not viewed]`.
 
-The engine converts Word, spreadsheets (one CSV per sheet), slides, and PDF text when a PDF tool is installed. For anything else, you decide, and you give the result in `outcomes`, keyed by the scan path:
+For what the engine cannot convert, give your own result in `outcomes`, keyed by the scan path. `outcomes` holds only a convert's result:
 
 - **A diagram in an image** that you can view and redraw without loss: Mermaid for flows and sequences, ASCII for small boxes and trees, SVG when layout matters. Write it to a file in the system temp folder, never in the repo, and list every label you read: `{"outcome": "converted", "text_file": "/tmp/.../sketch.mmd", "name": "sketch.mmd", "labels": ["Client", "Gateway"]}`. The engine leaves the file out when a label is missing or an SVG is unsafe.
 - **A PDF with no PDF tool:** read it, write its text to a temp file, and give it as `converted` the same way. The word-for-word compare is skipped.
 - **A photo or a screen** that would lose part of the picture: `{"outcome": "left-out", "description": "..."}`. The description says what it is. It carries no personal data and no location.
-- **An image you cannot view:** leave the engine's default, `[Image left out: <name>, not viewed]`, and tell the user to check it. Never guess at a picture.
+- **An image you cannot view:** keep the default and tell the user to check it. Never guess at a picture.
 
-A redaction in a converted file is made in its text. When that would break the diagram, the engine leaves the file out.
+A tracked file needs the verdict `convert` before `outcomes` applies to it. A redaction in a converted file is made in its text; when that would break the diagram, the engine leaves the file out.

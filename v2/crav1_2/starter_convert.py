@@ -26,7 +26,7 @@ from xml.etree import ElementTree as ET
 
 from crav1_2.errors import EngineError
 from crav1_2.redact import redact_text, secret_kinds
-from crav1_2.starter_scan import _office_zip, kind_of
+from crav1_2.starter_scan import file_format
 
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 DC = "{http://purl.org/dc/terms/}"
@@ -202,9 +202,7 @@ def convert(repo: Path, file: str, out: str | None = None) -> dict:
     if not source.is_file():
         raise EngineError(f"Refused: {file} is not a file.")
     with source.open("rb") as handle:
-        kind = kind_of(source.name, handle.read(16))
-    if kind == "archive":
-        kind = _office_zip(source) or "archive"
+        kind = file_format(source, handle.read(16)) or "other"  # a format fact, never a meaning
     result: dict = {"source": source.name, "kind": kind, "converted": False, "outputs": []}
     try:
         if kind == "word":
