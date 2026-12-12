@@ -325,20 +325,20 @@ class SourceBinaries(unittest.TestCase):
     def sot_bytes(self) -> list[bytes]:
         return [data for rel, data in snapshot(self.root).items() if rel.startswith("sot/")]
 
-    def test_the_scan_tells_source_binaries_from_document_binaries(self):
+    def test_the_scan_states_format_and_origin_facts_for_binaries(self):
         result = body_of(run(self.root, "starter", "scan", "web", "docs", "web/assets/draft.png",
                              str(self.outside / "whiteboard.png")))
         rows = {row["path"]: row for row in result["files"]}
-        self.assertTrue(rows["web/assets/logo.png"]["source_binary"])
-        self.assertNotIn("unclear", rows["web/assets/logo.png"])
-        self.assertFalse(rows["web/assets/draft.png"]["source_binary"])
-        self.assertFalse(rows["whiteboard.png"]["source_binary"])
-        for tracked in ("docs/guide.docx", "docs/terms.pdf"):  # a document by default, flippable to source
-            self.assertFalse(rows[tracked]["source_binary"], tracked)
-            self.assertTrue(rows[tracked]["unclear"], tracked)
-        self.assertNotIn("unclear", rows["web/assets/draft.png"])
-        self.assertIn("code.md", result["load"])
-        self.assertIn("binaries.md", result["load"])
+        self.assertEqual((rows["web/assets/logo.png"]["format"], rows["web/assets/logo.png"]["origin"],
+                          rows["web/assets/logo.png"]["committed"]), ("image", "tracked", True))
+        self.assertEqual((rows["web/assets/draft.png"]["origin"], rows["web/assets/draft.png"]["committed"]),
+                         ("named", False))
+        self.assertEqual(rows["whiteboard.png"]["origin"], "outside")
+        self.assertEqual((rows["docs/guide.docx"]["format"], rows["docs/terms.pdf"]["format"]), ("word", "pdf"))
+        for row in rows.values():
+            self.assertNotIn("source_binary", row)
+            self.assertNotIn("unclear", row)
+        self.assertEqual(result["load"], ["judge.md", "binaries.md"])
 
     def test_a_committed_image_is_cited_by_path_commit_and_sha256_and_never_copied(self):
         before = snapshot(self.root)

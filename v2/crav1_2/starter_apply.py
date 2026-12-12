@@ -51,7 +51,54 @@ from crav1_2.redact import PERSONAL, IpLists, load_ip_lists, redact_addresses, r
 from crav1_2.schema import FILE_NAME, KINDS, now_utc
 from crav1_2.starter_check import labels as labels_check
 from crav1_2.starter_check import svg as svg_check
-from crav1_2.starter_scan import LARGE_TEXT, OUTSIDE, people_finds, scan
+from crav1_2.starter_scan import OUTSIDE, people_finds, scan
+
+# The scan states format facts only (2.0.0-alpha.18). Until the verdicts replace them, the plan still reads the
+# alpha.17 kinds, worked out here from the name; removed with the verdicts.
+LARGE_TEXT = 1_000_000
+_CODE = {".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".java", ".cs", ".go", ".rb", ".php", ".rs", ".c",
+         ".h", ".cpp", ".hpp", ".kt", ".swift", ".scala", ".sh", ".ps1", ".bat", ".sql", ".tf", ".bicep", ".vue",
+         ".css", ".scss", ".html", ".htm", ".gradle", ".r", ".m", ".pl", ".lua", ".dart"}
+_CONFIG = {".json", ".yml", ".yaml", ".toml", ".ini", ".cfg", ".conf", ".env", ".properties", ".xml", ".config",
+           ".ovpn", ".plist", ".editorconfig"}
+_TEXT = {".md", ".markdown", ".txt", ".rst", ".adoc", ".csv", ".tsv", ".org", ".tex"}
+_DIAGRAM = {".mmd", ".mermaid", ".puml", ".plantuml", ".pu", ".svg", ".dot", ".gv", ".drawio"}
+
+
+def _legacy(row: dict) -> dict:
+    """An alpha.17 row from an alpha.18 scan row: the kind by name, the finds read again, the binary rule."""
+    if row.get("_folded"):
+        return row
+    name = Path(row["path"]).name.lower()
+    ext = Path(name).suffix
+    kind = row.get("format")
+    if kind is None or kind == "message":
+        if name == ".env" or name.startswith(".env.") or ext in _CONFIG or name == ".editorconfig":
+            kind = "config"
+        elif ext in _CODE or name in ("dockerfile", "makefile", "jenkinsfile"):
+            kind = "code"
+        elif ext in _DIAGRAM:
+            kind = "diagram"
+        elif ext in _TEXT:
+            kind = "text"
+        else:
+            kind = kind or "other"
+    out = {**row, "kind": kind}
+    if row["text"]:
+        body = Path(row["_abs"]).read_bytes()[:5_000_000].decode("utf-8", errors="ignore")
+        out["secrets"] = redact_text(body)[1]
+        out["secret_finds"] = secret_finds(body) if out["secrets"] else []
+        out["people"] = people_finds(body)
+    else:
+        tracked = row["inside"] and row["committed"]
+        out["source_binary"] = tracked and kind not in _DOCUMENT_KINDS
+        if tracked and kind in _DOCUMENT_KINDS:
+            out["unclear"] = True
+    return out
+
+
+_DOCUMENT_KINDS = {"word", "spreadsheet", "slides", "pdf", "word-legacy", "spreadsheet-legacy", "slides-legacy",
+                   "office-legacy", "mail-binary"}
 
 KEYS = ("paths", "date", "notes", "outcomes", "decisions", "place", "flags", "answers", "questions", "policy")
 OUTCOMES = ("stored", "cited", "converted", "left-out")
@@ -98,6 +145,7 @@ def _payload(payload: dict | None) -> dict:
 # The plan.
 def build_plan(repo: Path, payload: dict) -> dict:
     found = scan(repo, payload["paths"], keep_abs=True)
+    found["files"] = [_legacy(row) for row in found["files"]]
     lists = load_ip_lists(repo)
     date = str(payload.get("date") or datetime.now().astimezone().date().isoformat())
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
@@ -127,7 +175,7 @@ def build_plan(repo: Path, payload: dict) -> dict:
     return {
         "date": date, "commit": found["commit"], "notes": notes, "originals": rows, "flags": flags,
         "decisions": decisions, "questions": questions, "unchanged": unchanged, "gone": found["gone"],
-        "skipped": found["skipped"], "secrets": found["secrets"], "policy": payload.get("policy"),
+        "skipped": found["skipped"], "policy": payload.get("policy"),
         "handed": found["to_add_to_sot"], "rerun": found["rerun"], "policy_now": _policy_now(repo),
         "duplicates": [(row["path"], row["duplicate_of"]) for row in found["files"] if row.get("duplicate_of")],
         "position": _first_position(repo),
