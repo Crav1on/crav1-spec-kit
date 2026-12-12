@@ -1,8 +1,8 @@
 # Documents
 
-Text files are stored as they are, except removed secrets; the preview lists each removal by kind and line, never the value. The stored bytes are the source's (a byte-order mark and CRLF stay); the manifest note counts any redaction. A diagram that is already text (Mermaid, PlantUML, SVG) is kept as it is.
+A stored file is copied as it is: its bytes are the source's (a byte-order mark and CRLF stay), except what the yes removes at an exact place. A diagram that is already text (Mermaid, PlantUML, SVG) is kept as it is. The manifest note counts each removal by kind.
 
-Choose the quotes that matter: what was decided, what must hold, what is open. Each passage is one line of the source, word for word, with `kind` `document` and `who` naming the document (`architecture document`). Names stay as written.
+Choose the quotes that matter: what was decided, what must hold, what is open. Each passage is one line of the source, word for word, with `kind` `document` and `who` naming the document (`architecture document`). Names stay as written. A quote is checked for candidates like stored text.
 
 Run `starter check` with `{"quotes": [{"path", "lines", "quote"}]}` before the preview. Drop or fix any quote it names.
 
