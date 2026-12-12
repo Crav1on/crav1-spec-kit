@@ -41,6 +41,10 @@ VERDICTS = [{"path": "docs/", "verdict": "store", "reason": "architecture docume
             {"path": "docs/sketch.png", "verdict": "leave-out"}]
 
 
+def answer_for(flag: dict) -> str:
+    return {"email": "keep", "secret?": "secret"}.get(flag["kind"], "redact")
+
+
 def git(root: Path, *args: str) -> str:
     return subprocess.run(["git", *args], cwd=root, check=True, capture_output=True, text=True).stdout
 
@@ -97,10 +101,9 @@ class Starter(unittest.TestCase):
         return run(self.root, "starter", "apply", *words, stdin=None if payload is None else json.dumps(payload))
 
     def answers(self, plan: dict) -> dict:
-        """Email is a work contact (keep); everything else is redacted."""
+        """Email is a work contact (keep); a secret? item is a secret; everything else is redacted."""
         place = {flag["id"]: "work" for flag in plan["flags"] if flag["kind"] == "email"}
-        answers = {flag["id"]: ("keep" if flag["kind"] == "email" else "redact") for flag in plan["flags"]}
-        return {"place": place, "answers": answers}
+        return {"place": place, "answers": {flag["id"]: answer_for(flag) for flag in plan["flags"]}}
 
     def events(self) -> list[dict]:
         return load_jsonl((self.root / ".crav1-2" / "events.jsonl").read_text(encoding="utf-8"))
@@ -120,7 +123,8 @@ class Starter(unittest.TestCase):
         self.assertEqual(snapshot(self.root), before)
         text = result["text"]
         self.assertIn("Note 2026-12-11-architecture-doc: Architecture document, 2 passages", text)
-        self.assertIn("- docs/architecture.md: stored as architecture.md", text)
+        # The api_key line is a secret? item: unanswered, the file is cited instead (2.0.0-alpha.18).
+        self.assertIn("- docs/architecture.md: store, cited instead: 1 secret? item with no answer", text)
         self.assertIn("- docs/overview.docx: converted to overview.md; word-for-word check passed", text)
         self.assertIn("- sketch.png: [Image left out: sketch.png, not viewed]", text)
         self.assertIn(f"- src/: cited, commit {self.commit}", text)
@@ -129,7 +133,10 @@ class Starter(unittest.TestCase):
         kinds = [(flag["kind"], flag["where"], flag["recommend"]) for flag in result["plan"]["flags"]]
         self.assertIn(("phone", "docs/architecture.md L4", None), kinds)
         self.assertIn(("email", "note architecture-doc passage 2", None), kinds)
-        self.assertIn("Secrets removed, never a choice:\n- secret at docs/architecture.md L5\n", text)
+        self.assertIn("3. secret? at docs/architecture.md L5 (read the line: a credential or key that could work, "
+                      "or not); no answer: the file is cited instead\n", text)
+        answered = body_of(self.apply(payload=self.payload(answers={"3": "secret"})))["text"]
+        self.assertIn("- docs/architecture.md: stored as architecture.md", answered)
         self.assertIn("Not legal advice.", text)
         self.assertIn("No personal-data policy in the log yet", text)
         self.assert_no_values(raw.stdout, raw.stderr)
@@ -243,7 +250,9 @@ class Starter(unittest.TestCase):
         waiting = self.apply("yes", "from", str(folder))
         self.assertEqual(waiting.returncode, 2)
         self.assertIn("have no answer yet", waiting.stderr)
-        answers["answers"] = {key: "redact" for key in answers["answers"]}
+        kinds = {flag["id"]: flag for flag in body_of(self.apply(payload=self.payload()))["plan"]["flags"]}
+        answers["answers"] = {key: answer_for(kinds[key]) if kinds[key]["kind"] == "secret?" else "redact"
+                              for key in answers["answers"]}
         (folder / "answers.json").write_text(json.dumps(answers), encoding="utf-8")
         done = body_of(self.apply("yes", "from", str(folder)))
         self.assertTrue(done["wrote"])
@@ -261,8 +270,8 @@ class Starter(unittest.TestCase):
         self.assertIn("is a fact, not a decision", refused.stderr)
         policy = {"types": "email, phone", "mode": "auto-accept", "hosted": "a private host"}
         plan = body_of(self.apply(payload=self.payload(policy=policy)))["plan"]
-        open_flags = [flag["id"] for flag in plan["flags"] if not flag["answer"]]
-        answers = {key: "redact" for key in open_flags}
+        answers = {flag["id"]: answer_for(flag) if flag["kind"] == "secret?" else "redact"
+                   for flag in plan["flags"] if not flag["answer"]}
         body_of(self.apply("yes", payload=self.payload(policy=policy, answers=answers)))
         policies = [event["data"] for event in self.events() if event["type"] == "policy.set"]
         self.assertEqual(policies, [policy])
@@ -596,15 +605,16 @@ class PeopleAnswers(SmallRepo):
 class SecretPlaces(SmallRepo):
     FILES = {"docs/ops.md": f"# Ops\n**PR token:** may the pipeline use it.\nDB_PASSWORD={SECRET}\n".encode()}
 
-    def test_the_preview_lists_each_secret_by_kind_and_line_never_the_value(self):
-        payload = {"paths": ["docs"], "date": "2026-12-11", "verdicts": [{"path": "docs/", "verdict": "store", "reason": "documents a reader needs"}], "notes": [
+    def test_a_secret_candidate_is_an_item_by_kind_and_line_never_the_value(self):
+        payload = {"paths": ["docs"], "date": "2026-12-11", "verdicts": [
+            {"path": "docs/", "verdict": "store", "reason": "documents a reader needs"}], "notes": [
             {"slug": "ops", "title": "Ops", "kinds": ["document"], "sources": ["docs/ops.md"],
              "passages": [{"kind": "document", "who": "ops page", "quote": "**PR token:** may the pipeline use it."}]}]}
         raw = self.apply(payload=payload)
         preview = body_of(raw)
-        self.assertIn("Secrets removed, never a choice:\n- secret at docs/ops.md L3\n", preview["text"])
-        self.assertEqual(preview["plan"]["secrets"], ["secret at docs/ops.md L3"])
-        done = self.apply("yes", payload=payload)
+        self.assertEqual([(flag["id"], flag["kind"], flag["where"]) for flag in preview["plan"]["flags"]],
+                         [("1", "secret?", "docs/ops.md L3")])
+        done = self.apply("yes", payload={**payload, "answers": {"1": "secret"}})
         for text in (raw.stdout, raw.stderr, done.stdout, done.stderr):
             self.assertNotIn(SECRET, text)
         stored = (self.root / "sot/originals/2026-12-11-ops/ops.md").read_text(encoding="utf-8")
@@ -614,7 +624,7 @@ class SecretPlaces(SmallRepo):
 class FaithfulBytes(SmallRepo):
     NOTES = b"\xef\xbb\xbfLine one\r\nLine two\r\n"
     FILES = {"docs/notes.txt": NOTES, "docs/ops.md": f"# Ops\r\nDB_PASSWORD={SECRET}\r\n".encode()}
-    PAYLOAD = {"paths": ["docs"], "date": "2026-12-11", "verdicts": [{"path": "docs/", "verdict": "store", "reason": "documents a reader needs"}], "notes": [
+    PAYLOAD = {"paths": ["docs"], "date": "2026-12-11", "answers": {"1": "secret"}, "verdicts": [{"path": "docs/", "verdict": "store", "reason": "documents a reader needs"}], "notes": [
         {"slug": "docs", "title": "Docs", "kinds": ["document"], "sources": ["docs/notes.txt"],
          "passages": [{"kind": "document", "who": "notes", "quote": "Line one"}]}]}
 

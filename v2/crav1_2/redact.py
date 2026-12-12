@@ -179,6 +179,72 @@ def secret_finds(text: str) -> list[dict]:
     return [{"kind": kind, "line": line} for kind, line in sorted(places, key=lambda item: (item[1], item[0]))]
 
 
+# The starter's split (2.0.0-alpha.18): the exact shapes are removed without a question; the heuristic ones
+# (a word such as password or token before something that looks like a value) are candidates a reader
+# confirms. Same patterns, same order; the functions above are unchanged for add-to-sot.
+_SURE = 9
+assert _STEPS[_SURE - 1][0] is _URL_CREDENTIAL and _STEPS[_SURE][0] is _CONNECTION
+
+
+def _places(text: str) -> list[dict]:
+    """Every find in ``text``'s own positions, sure ones first: kind, line, start, end, the replacement, and
+    whether it is sure. A find that overlaps an earlier one is not a second find."""
+    finds: list[dict] = []
+    for index, (pattern, decide) in enumerate(_STEPS):
+        for match in pattern.finditer(text):
+            if any(match.start() < item["end"] and item["start"] < match.end() for item in finds):
+                continue
+            got = decide(match)
+            if got is None:
+                continue
+            kind, replacement = got
+            start, end = match.start(), match.end()
+            if index >= _SURE:
+                # A heuristic find is its value only: the name before it stays as written.
+                last = match.lastindex or 0
+                start = match.start(last) if last and match.end(last) == match.end() else match.end(last or 0)
+                replacement = f"[redacted: {kind}]"
+            finds.append({"kind": kind, "line": text.count("\n", 0, start) + 1, "start": start, "end": end,
+                          "replacement": replacement, "sure": index < _SURE})
+    return sorted(finds, key=lambda item: item["start"])
+
+
+def redact_spans(text: str, spans: list[dict]) -> str:
+    """``text`` with exactly these places replaced: each span's ``replacement``, else ``[redacted: <kind>]``. A
+    span that overlaps one already taken is skipped. Nothing else changes."""
+    taken: list[dict] = []
+    for span in sorted(spans, key=lambda item: item["start"]):
+        if taken and span["start"] < taken[-1]["end"]:
+            continue
+        taken.append(span)
+    for span in reversed(taken):
+        replacement = span.get("replacement") or f"[redacted: {span.get('kind') or 'secret'}]"
+        text = text[:span["start"]] + replacement + text[span["end"]:]
+    return text
+
+
+def secret_spans(text: str) -> list[dict]:
+    """Every secret find, sure and heuristic, by kind, line and place; ``sure`` tells them apart."""
+    return _places(text)
+
+
+def sure_finds(text: str) -> list[dict]:
+    """The exact secret shapes (keys, tokens, signatures, credentials in a URL): kind, line and place."""
+    return [item for item in _places(text) if item["sure"]]
+
+
+def redact_sure(text: str) -> tuple[str, list[dict]]:
+    """``text`` with only the exact secret shapes removed, and each removal by kind and line, never the value."""
+    finds = sure_finds(text)
+    return redact_spans(text, finds), [{"kind": item["kind"], "line": item["line"]} for item in finds]
+
+
+def secret_candidates(text: str) -> list[dict]:
+    """The heuristic finds (a connection-string key, a pre-shared key, an .env name, a word such as token before a
+    value) outside every exact one: kind, line and the value's span. Never the value."""
+    return [{key: item[key] for key in ("kind", "line", "start", "end")} for item in _places(text) if not item["sure"]]
+
+
 def redact_bytes(data: bytes) -> tuple[bytes, list[str]]:
     try:
         text = data.decode("utf-8")

@@ -6,8 +6,8 @@ Text only: the plan is built in ``starter_apply``. Every line names a kind and a
 from __future__ import annotations
 
 from crav1_2.ip_list import item_lines
+from crav1_2.starter_items import ANSWER_WORDS, SECRET_ITEM, SECRET_WORDS
 
-ANSWER_WORDS = "keep, redact, leave-out or not-personal"
 MAX_LISTED = 50  # lines per preview list, then "... and N more"
 MAX_SUMMARY = 100  # stored originals named in the yes summary
 NOT_LEGAL = ("Not legal advice. Removing something after a push means rewriting history, so the check runs "
@@ -78,12 +78,18 @@ def preview_text(plan: dict) -> str:
             replaces = " (replaces the older one)" if item.get("replaces_plan") else ""
             lines.append(f"- {item['question']}: {item['chosen']} ({when}note {item['note']} passage "
                          f"{item['passage']}){replaces}")
+    unread = plan["unread"]
+    if unread["files"]:
+        lines += ["", f"Not checked, nothing is copied: {unread['secret']} secret and {unread['personal']} personal "
+                      f"candidates in {_files(unread['files']).replace('file', 'cited file')}."]
+    if plan["removed"]:
+        lines.append("")
+        lines += [f"Removed, always: {place}" for place in plan["removed"][:MAX_LISTED]]
+        if len(plan["removed"]) > MAX_LISTED:
+            lines.append(f"... and {len(plan['removed']) - MAX_LISTED} more removed, always")
     if plan["flags"]:
-        lines += ["", f"Flagged (answer each by number: {ANSWER_WORDS}):"]
-        for flag in plan["flags"]:
-            rec = f"Recommended: {flag['recommend']}" if flag["recommend"] else "no recommendation: place it"
-            got = f"; answer: {flag['answer']}" if flag["answer"] else ""
-            lines.append(f"{flag['id']}. {flag['kind']} at {flag['where']} ({rec}){got}")
+        lines += ["", f"Flagged (answer each by number: {ANSWER_WORDS}; a {SECRET_ITEM} item: {SECRET_WORDS}):"]
+        lines += [item_line(flag, plan["downgraded"]) for flag in plan["flags"]]
     if plan["addresses"]:
         lines += ["", "Check these addresses (kept unless you answer; answer by number in the same reply as the "
                       "yes; the yes adds to the project's lists, the preview never does):"]
@@ -95,12 +101,6 @@ def preview_text(plan: dict) -> str:
     if plan["questions"]:
         lines += ["", "Questions to open:"]
         lines += [f"- {item['text']}" + (f" ({item['where']})" if item["where"] else "") for item in plan["questions"]]
-    places = plan["secret_places"]["places"]
-    if places:
-        lines += ["", "Secrets removed, never a choice:"] + [f"- {place}" for place in places[:MAX_LISTED]]
-        extra = len(places) - min(len(places), MAX_LISTED) + plan["secret_places"]["more"]
-        if extra:
-            lines.append(f"... and {extra} more")
     if plan["untracked"]:
         lines += ["", "Untracked files, not stored (add them to git and run again, or name the file in paths):"]
         lines += [f"- {path}" for path in plan["untracked"]]
@@ -135,6 +135,18 @@ def preview_text(plan: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+def item_line(flag: dict, downgraded: list[str] = ()) -> str:
+    """One item by number, kind and place, never the value."""
+    if flag["kind"] == SECRET_ITEM:
+        rec = "read the line: a credential or key that could work, or not"
+    else:
+        rec = f"Recommended: {flag['recommend']}" if flag["recommend"] else "no recommendation: place it"
+    got = f"; answer: {flag['answer']}" if flag["answer"] else ""
+    if not flag["answer"] and flag.get("source") in downgraded:
+        got = "; no answer: the file is cited instead"
+    return f"{flag['id']}. {flag['kind']} at {flag['where']} ({rec}){got}"
+
+
 def row_text(row: dict) -> str:
     source = row["source"] if row["inside"] else row["name"]
     if row["outcome"] == "stored":
@@ -151,8 +163,8 @@ def row_text(row: dict) -> str:
 def public(plan: dict) -> dict:
     """The plan without the temp paths of converted text, the cached texts and the model's find values."""
     def clean(row: dict) -> dict:
-        out = {key: value for key, value in row.items()
-               if key not in ("texts", "people", "find", "rows", "_abs", "_text", "files", "by", "spans")}
+        out = {key: value for key, value in row.items() if not key.startswith("_")
+               and key not in ("texts", "people", "find", "rows", "files", "by", "cited", "candidates")}
         if row.get("files"):
             out["files"] = len(row["files"])
         return out
@@ -167,16 +179,15 @@ def public(plan: dict) -> dict:
                           for item in plan["decisions"]],
             "questions": plan["questions"], "unchanged": len(plan["unchanged"]), "gone": plan["gone"],
             "skipped": plan["skipped"], "blockers": plan["blockers"], "skipped_notes": plan["skipped_notes"],
-            "secrets": plan["secret_places"]["places"],
+            "removed": plan["removed"], "unread": plan["unread"],
             "untracked": plan["untracked"], "untracked_more": plan["untracked_more"],
             "addresses": plan["addresses"], "addresses_redacted": plan["listed_redact"]["places"]}
 
 
 def two_pass_text(open_flags: list[dict], open_addresses: list[dict]) -> str:
-    lines = ["# Starter questions", "", f"Answer each by number in answers.json: {ANSWER_WORDS}.", ""]
-    lines += [f"{flag['id']}. {flag['kind']} at {flag['where']}"
-              + (f" (Recommended: {flag['recommend']})" if flag["recommend"] else " (no recommendation: place it)")
-              for flag in open_flags] or ["(none)"]
+    lines = ["# Starter questions", "", f"Answer each by number in answers.json: {ANSWER_WORDS}; a {SECRET_ITEM} "
+             f"item: {SECRET_WORDS}. A {SECRET_ITEM} item left unanswered cites its file instead.", ""]
+    lines += [item_line(flag) for flag in open_flags] or ["(none)"]
     if open_addresses:
         lines += ["", "Addresses to check, kept when left unanswered: keep once, allow address, allow range, redact.", ""]
         lines += [f"{item['id']}. {item['address']} at {', '.join(item['places'])} (allow range {item['range']})"
@@ -205,9 +216,12 @@ def summary_text(plan: dict, note_ids: dict, written: list[str], redacted: dict,
         lines.append("Left out: " + "; ".join(f"{row['name']} ({row['description']})" for row in left))
     if redacted:
         lines.append("Redacted by kind: " + ", ".join(f"{kind} {count}" for kind, count in sorted(redacted.items())))
-    marked = sum(1 for flag in plan["flags"] if flag["answer"] == "not-personal")
-    if marked:
-        lines.append(f"Marked not personal: {marked}")
+    for answer, words in (("not-personal", "Marked not personal"), ("not-secret", "Marked not secret")):
+        marked = sum(1 for flag in plan["flags"] if flag["answer"] == answer)
+        if marked:
+            lines.append(f"{words}: {marked}")
+    if plan["downgraded"]:
+        lines.append(f"Cited instead, a secret? item had no answer: {', '.join(plan['downgraded'])}")
     # Addresses (2.0.0-alpha.17): what went to which list, as stored, and how many were kept or redacted.
     from crav1_2.ip_list import added_lines  # noqa: PLC0415
 

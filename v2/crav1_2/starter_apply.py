@@ -53,11 +53,12 @@ from crav1_2.errors import EngineError
 from crav1_2.ids import new_id
 from crav1_2.ip_list import address_changes, address_items
 from crav1_2.paths import EVENT_LOGS, STAMP
-from crav1_2.redact import PERSONAL, IpLists, load_ip_lists, redact_addresses, redact_text, secret_finds
+from crav1_2.redact import IpLists, load_ip_lists, redact_text
 from crav1_2.schema import FILE_NAME, KINDS, now_utc
 from crav1_2.starter_check import labels as labels_check
 from crav1_2.starter_check import svg as svg_check
-from crav1_2.starter_preview import ANSWER_WORDS, preview_text, public, summary_text, two_pass_text
+from crav1_2.starter_items import Hidden, find_items, unanswered_secrets
+from crav1_2.starter_preview import preview_text, public, summary_text, two_pass_text
 from crav1_2.starter_scan import OUTSIDE, people_finds, scan
 from crav1_2.starter_verdict import WHY_BINARY, WHY_TEXT, citable, entry_for, parse_verdicts, store_problem
 
@@ -65,11 +66,6 @@ KEYS = ("paths", "date", "verdicts", "notes", "outcomes", "decisions", "place", 
         "policy")
 # outcomes holds a convert's result only (2.0.0-alpha.18); cite and store are verdicts.
 OUTCOME_KEYS = ("outcome", "text_file", "name", "description", "labels")
-# not-personal (2.0.0-alpha.17): the find is not personal data; kept as written, needs no place, counted apart.
-ANSWERS = ("keep", "redact", "leave-out", "not-personal")
-# ID, bank, card and birth date: redact, with no keep recommendation. Email and phone follow the place.
-# An IP address is never redacted by default (2.0.0-alpha.17): see the address items below.
-ALWAYS_REDACT = ("iban", "card", "id-number", "birth-date", "special-category")
 
 
 def apply_word(repo: Path, words: list[str], payload: dict | None) -> dict:
@@ -130,11 +126,14 @@ def build_plan(repo: Path, payload: dict) -> dict:
     unused = sorted(set(overrides) - {row["source"] for row in rows} - set(unchanged))
     if unused:
         raise EngineError(f"Refused: outcomes names {unused[0]}, which the plan does not convert.")
+    # Candidates in files that stay cited are never looked at, only counted (2.0.0-alpha.18).
+    unread = [row["candidates"] for row in rows if row["outcome"] == "cited" and row.get("candidates")]
     rows = _group_cited(rows, found["commit"])
     notes = _assign(notes, rows)
     notes, skipped_notes = _drop_unchanged(repo, notes, found["files"], decided, found["rerun"])
     _final_names(notes)
-    flags = _flags(payload, notes, rows)
+    found_items = find_items(payload, _texts(notes, rows))
+    downgraded = _downgrade(rows, decided, unanswered_secrets(found_items["items"]))
     addresses, listed = _addresses(payload, notes, rows, lists)
     decisions, conflicts = _decisions(payload, notes, skipped_notes)
     questions = [{"text": _one_line(item.get("text"), "a question"), "where": str(item.get("where") or "")}
@@ -142,13 +141,16 @@ def build_plan(repo: Path, payload: dict) -> dict:
     if skipped_notes and not notes:
         questions = []
     return {
-        "date": date, "commit": found["commit"], "notes": notes, "originals": rows, "flags": flags,
+        "date": date, "commit": found["commit"], "notes": notes, "originals": rows,
+        "flags": found_items["items"], "removed": found_items["removed"], "_sure": found_items["_sure"],
+        "downgraded": downgraded, "unread": {"secret": sum(item.get("secret", 0) for item in unread),
+                                             "personal": sum(item.get("personal", 0) for item in unread),
+                                             "files": len(unread)},
         "decisions": decisions, "questions": questions, "unchanged": unchanged, "gone": found["gone"],
         "skipped": found["skipped"], "policy": payload.get("policy"),
         "handed": found["to_add_to_sot"], "rerun": found["rerun"], "policy_now": _policy_now(repo),
         "duplicates": duplicates, "position": _first_position(repo), "blockers": _blockers(repo, notes),
         "untracked": found.get("untracked") or [], "untracked_more": found.get("untracked_more", 0),
-        "secret_places": _secret_places(rows, notes),
         "addresses": addresses, "listed_redact": listed, "ip_lists": lists,
         "verdicts": verdicts, "decided": decided, "skipped_notes": skipped_notes,
     }
@@ -188,8 +190,11 @@ def _original(repo: Path, row: dict, commit: str | None, verdict: str, reason: s
     name = Path(row["path"]).name
     item = {"source": row["path"], "inside": row["inside"], "sha256": row["sha256"], "name": name, "note": "",
             "verdict": verdict, "reason": reason, "by": by, "binary": not row["text"], "format": row.get("format"),
-            "committed": row.get("committed", False), "size": row["size"], "_abs": row["_abs"]}
-    can_cite = citable(row)
+            "committed": row.get("committed", False), "size": row["size"], "_abs": row["_abs"],
+            "citable": citable(row), "cited": _cited_note(row, commit)}
+    if row.get("candidates"):
+        item["candidates"] = row["candidates"]
+    can_cite = item["citable"]
 
     def cite(why: str | None = None) -> None:
         note = _cited_note(row, commit)
@@ -507,17 +512,40 @@ def _addresses(payload: dict, notes: list[dict], rows: list[dict], lists: IpList
     return address_items(texts, lists, payload.get("answers") or {})
 
 
-def _secret_places(rows: list[dict], notes: list[dict]) -> dict:
-    """Where a secret is removed, by kind and place, never the value: stored text, converted text and note
-    passages, as the yes reads them."""
-    places: list[str] = []
-    for row, piece, label in _written(rows):
-        places += [f"{item['kind']} at {label} L{item['line']}" for item in secret_finds(_text_of(row, piece))]
+def _texts(notes: list[dict], rows: list[dict]) -> list[dict]:
+    """Every text the yes writes or quotes, where candidates are looked for: stored and converted originals,
+    then each passage quote and know block."""
+    out = [{"key": (row["source"], piece), "label": label, "text": _text_of(row, piece), "lines": True,
+            "source": row["source"], "piece": piece} for row, piece, label in _written(rows)]
     for note in notes:
         for number, passage in enumerate(note["passages"], 1):
-            quote = str(passage.get("quote") or "") if isinstance(passage, dict) else ""
-            places += [f"{item['kind']} at note {note['slug']} passage {number}" for item in secret_finds(quote)]
-    return {"places": places, "more": 0}
+            if isinstance(passage, dict) and isinstance(passage.get("quote"), str):
+                out.append({"key": (note["slug"], "passage", number, "quote"), "text": passage["quote"],
+                            "label": f"note {note['slug']} passage {number}", "lines": False, "note": note["slug"],
+                            "passage": number})
+        for number, block in enumerate(note["know"], 1):
+            for field in ("heading", "body"):
+                if isinstance(block, dict) and isinstance(block.get(field), str):
+                    out.append({"key": (note["slug"], "know", number, field), "text": block[field],
+                                "label": f"note {note['slug']} know {number}", "lines": False, "note": note["slug"],
+                                "people": False})
+    return out
+
+
+def _downgrade(rows: list[dict], decided: list[dict], waiting: dict[str, int]) -> list[str]:
+    """A stored or converted file with a secret? item that has no answer is cited instead (2.0.0-alpha.18):
+    nothing is rewritten on a guess. A file with no commit to cite stays, and the yes waits for the answer."""
+    out = []
+    for row in rows:
+        count = waiting.get(row["source"])
+        if count and row["outcome"] in ("stored", "converted") and row["citable"]:
+            why = f"{count} secret? item{'s' if count != 1 else ''} with no answer"
+            row.update(outcome="cited", note=f"cited instead: {why}; {row['cited']}", fallback=why, final=[])
+            for item in decided:
+                if item["path"] == row["source"]:
+                    item.update(fallback=why, outcome="cited")
+            out.append(row["source"])
+    return out
 
 
 def _blockers(repo: Path, notes: list[dict]) -> list[str]:
@@ -547,39 +575,6 @@ def _policy_now(repo: Path) -> dict | None:
     from crav1_2.repo import read_events  # noqa: PLC0415
 
     return fold_events(read_events(repo)).get("policy")
-
-
-def _flags(payload: dict, notes: list[dict], rows: list[dict]) -> list[dict]:
-    place = {str(key): value for key, value in (payload.get("place") or {}).items()}
-    answers = {str(key): value for key, value in (payload.get("answers") or {}).items()}
-    policy = payload.get("policy") or {}
-    flags = []
-
-    def add(kind: str, where: str, **extra) -> None:
-        number = str(len(flags) + 1)
-        recommend = "redact" if kind in ALWAYS_REDACT else {"work": "keep", "private": "redact"}.get(place.get(number))
-        answer = answers.get(number)
-        if answer is not None and answer not in ANSWERS:
-            raise EngineError(f"Refused: answer {number} is {ANSWER_WORDS}.")
-        if answer == "leave-out" and not extra.get("source"):
-            raise EngineError(f"Refused: item {number} is in a passage, not a file: answer keep or redact.")
-        if answer is None and policy.get("mode") == "auto-accept" and recommend:
-            answer = recommend
-        flags.append({"id": number, "kind": kind, "where": where, "recommend": recommend,
-                      "place": place.get(number), "answer": answer, **extra})
-
-    for row, piece, label in _written(rows):
-        for item in people_finds(_text_of(row, piece)):
-            add(item["kind"], f"{label} L{item['line']}", source=row["source"], line=item["line"], piece=piece)
-    for note in notes:
-        for number, passage in enumerate(note["passages"], 1):
-            for item in people_finds(str((passage or {}).get("quote") or "")):
-                add(item["kind"], f"note {note['slug']} passage {number}", note=note["slug"], passage=number)
-    for raw in payload.get("flags") or []:
-        # What a pattern cannot find (special categories, free text), named by the model.
-        add(str(raw.get("kind") or "special-category"), str(raw.get("where") or "?"), source=raw.get("source"),
-            find=raw.get("find"))
-    return flags
 
 
 def _decisions(payload: dict, notes: list[dict], skipped: list[str]) -> tuple[list[dict], list[dict]]:
@@ -678,7 +673,9 @@ def _write(repo: Path, payload: dict) -> dict:
         if not plan["originals"] and not plan["decisions"]:
             return {"wrote": False, "text": preview_text(plan)}
         raise EngineError("Refused: the starter writes at least one note; add one to the plan.")
-    waiting = [flag["id"] for flag in plan["flags"] if not flag["answer"]]
+    # An item in a file cited instead is not written, so it does not wait.
+    waiting = [flag["id"] for flag in plan["flags"] if not flag["answer"] and flag.get("source") not in
+               plan["downgraded"]]
     if waiting:
         raise EngineError(f"Refused: flagged item{'s' if len(waiting) > 1 else ''} {', '.join(waiting)} "
                           "have no answer yet. Answer them, then say yes.")
@@ -686,7 +683,7 @@ def _write(repo: Path, payload: dict) -> dict:
         raise EngineError("Refused: " + plan["blockers"][0])  # before anything is written, as the preview said
     if not (repo / STAMP).is_file():
         init_repo(repo)
-    hidden = _hidden_values(plan)
+    hidden = Hidden(plan)
     written, checks, note_ids, passages_by_note, sources = [], [], {}, {}, []
     renamed: list[str] = []
     redacted: dict[str, int] = {}
@@ -694,15 +691,18 @@ def _write(repo: Path, payload: dict) -> dict:
         originals, manifest = _note_originals(plan, note, hidden, redacted)
         note_payload = {
             "title": note["title"], "date": plan["date"], "slug": note["slug"],
-            "extractor": {"passages": [_hide_block(p, hidden) for p in note["passages"]],
-                          "know": [_hide_block(block, hidden) for block in note["know"]]},
+            "extractor": {"passages": _clean_passages(note, hidden),
+                          "know": [hidden.block(block, {field: (note["slug"], "know", number, field)
+                                                        for field in ("heading", "body")})
+                                   for number, block in enumerate(note["know"], 1)]},
             "originals": [{"name": name, "text": text} for name, text, *_rest in originals],
         }
         if note["code"] and plan["commit"]:
             note_payload["read_commit"] = plan["commit"]
-        # The plan already applied the address rules to these texts; add-to-sot does not ask again.
+        # The plan already applied the address rules and removed the secrets by place; add-to-sot does neither
+        # again, so a find answered not-secret stays as written.
         result = add_to_sot(repo, list(note["kinds"]), note_payload, verified=_verified(repo, plan, note),
-                            addresses_checked=True)
+                            addresses_checked=True, secrets_checked=True)
         note_id = result["note_id"]
         note_ids[note["slug"]] = note_id
         passages_by_note[note["slug"]] = result["events"][0]["data"].get("passage_list") or []
@@ -715,7 +715,7 @@ def _write(repo: Path, payload: dict) -> dict:
         for name, _text, planned, sha, source in originals:
             checks.append((f"{folder}/{name}", planned.encode("utf-8"), sha))
             sources.append((f"{folder}/{name}", source))
-    events = _decision_events(plan, note_ids, passages_by_note, fold_events(read_events(repo)))
+    events = _decision_events(plan, note_ids, passages_by_note, fold_events(read_events(repo)), hidden)
     events += [_event("question.opened", {"question": new_id("question"), "text": item["text"]})
                for item in plan["questions"]]
     policy = plan["policy"]
@@ -771,57 +771,12 @@ def _verified(repo: Path, plan: dict, note: dict) -> list[int]:
     return out
 
 
-class _Hidden(dict):
-    """Each value to redact (value -> kind), and the address rule: the project's lists and the addresses answered
-    redact in this run (2.0.0-alpha.17)."""
-
-    lists: IpLists = IpLists()
-    also: frozenset = frozenset()
+def _clean_passages(note: dict, hidden: Hidden) -> list:
+    return [hidden.block(passage, {"quote": (note["slug"], "passage", number, "quote")})
+            for number, passage in enumerate(note["passages"], 1)]
 
 
-def _hidden_values(plan: dict) -> _Hidden:
-    """Each value to redact, found again from its place (in memory only, never printed)."""
-    from crav1_2.starter_scan import people_spans  # noqa: PLC0415
-
-    values = _Hidden()
-    values.lists = plan["ip_lists"]
-    values.also = frozenset(item["address"] for item in plan["addresses"] if item["answer"] == "redact")
-    rows = {row["source"]: row for row in plan["originals"]}
-    notes = {note["slug"]: note for note in plan["notes"]}
-    for flag in plan["flags"]:
-        if flag["answer"] != "redact":
-            continue
-        if flag.get("find"):
-            values[str(flag["find"])] = flag["kind"]
-            continue
-        if flag.get("note"):
-            text = str(notes[flag["note"]]["passages"][flag["passage"] - 1].get("quote") or "")
-            line = 1
-        else:
-            text = _text_of(rows[flag["source"]], flag.get("piece"))
-            line = flag["line"]
-        for kind, start, end in people_spans(text):
-            if kind == flag["kind"] and text.count("\n", 0, start) + 1 == line:
-                values[text[start:end]] = kind
-    return values
-
-
-def _hide(text: str, hidden: dict[str, str]) -> str:
-    for value in sorted(hidden, key=len, reverse=True):
-        text = text.replace(value, PERSONAL)
-    if isinstance(hidden, _Hidden):
-        # Whole tokens, prefix length included: a redact-list address, or one answered redact.
-        text = redact_addresses(text, hidden.lists, hidden.also)[0]
-    return text
-
-
-def _hide_block(block: object, hidden: dict[str, str]) -> object:
-    if not isinstance(block, dict):
-        return block
-    return {key: _hide(value, hidden) if isinstance(value, str) else value for key, value in block.items()}
-
-
-def _note_originals(plan: dict, note: dict, hidden: dict, redacted: dict) -> tuple[list, list]:
+def _note_originals(plan: dict, note: dict, hidden: Hidden, redacted: dict) -> tuple[list, list]:
     originals, manifest = [], []
     left_by_answer = {flag["source"] for flag in plan["flags"] if flag["answer"] == "leave-out" and flag.get("source")}
     for row in note["rows"]:
@@ -830,33 +785,28 @@ def _note_originals(plan: dict, note: dict, hidden: dict, redacted: dict) -> tup
             row.update(outcome="left-out", verdict="leave-out", reason="left out at your answer",
                        description=f"a {row.get('format') or 'text'} file left out at your answer")
             _description(row)
-        # The final names the preview showed (2.0.0-alpha.17); a left-out file does not renumber the others.
-        texts = [(name, _text_of(row, piece)) for (_row, piece, _label), name in zip(_written([row]), row.get("final")
-                                                                                     or [])]
         shown = row["source"] if row["inside"] else row["name"]
         stored = []
         places: dict[str, int] = {}
-        for name, text in texts:
-            clean = _hide(text, hidden)
-            if clean != text:
-                redacted["personal data"] = redacted.get("personal data", 0) + 1
-                places["personal data"] = places.get("personal data", 0) + clean.count(PERSONAL) - text.count(PERSONAL)
-                if name.lower().endswith(".svg") and not _well_formed(clean):
-                    row.update(outcome="left-out", description="a diagram that could not be redacted without breaking it")
-                    _description(row)
-                    stored = []
-                    break
-            for kind in redact_text(clean)[1]:
-                redacted[kind] = redacted.get(kind, 0) + 1
-            for item in secret_finds(clean):
-                places[item["kind"]] = places.get(item["kind"], 0) + 1
-            planned = redact_text(clean)[0]
+        # The final names the preview showed (2.0.0-alpha.17); a left-out file does not renumber the others.
+        for (_row, piece, _label), name in zip(_written([row]), row.get("final") or []):
+            text, key = _text_of(row, piece), (row["source"], piece)
+            clean = hidden.text(key, text)
+            if clean != text and name.lower().endswith(".svg") and not _well_formed(clean):
+                row.update(outcome="left-out", description="a diagram that could not be redacted without breaking it")
+                _description(row)
+                stored = []
+                break
+            for kind, count in hidden.counts(key, text).items():
+                places[kind] = places.get(kind, 0) + count
             # Unredacted, the stored bytes are the source's own; the result check compares them with its SHA-256.
-            same = row["outcome"] == "stored" and planned == text
-            stored.append((name, clean, planned, row["sha256"] if same else None, shown))
+            same = row["outcome"] == "stored" and clean == text
+            stored.append((name, clean, clean, row["sha256"] if same else None, shown))
         originals += stored
         if row["outcome"] in ("stored", "converted") and stored:
             row["note"] = row["note"] if row["outcome"] == "converted" else ""
+            for kind, count in places.items():
+                redacted[kind] = redacted.get(kind, 0) + count
             if places:
                 said = "redacted: " + ", ".join(f"{kind} {count}" for kind, count in sorted(
                     places.items(), key=lambda pair: (pair[0] != "personal data", pair[0])))
@@ -915,14 +865,14 @@ def _event(kind: str, data: dict) -> dict:
     return {"v": 1, "id": ulid(), "at": now_utc(), "by": "engine", "type": kind, "data": data}
 
 
-def _decision_events(plan: dict, note_ids: dict, passages: dict, state: dict) -> list[dict]:
+def _decision_events(plan: dict, note_ids: dict, passages: dict, state: dict, hidden: Hidden) -> list[dict]:
     """One decision.made per confirmed decision; an older one on the same question is replaced."""
     live = {" ".join(str(rec.get("question")).split()).casefold(): did for did, rec in state["decisions"].items()
             if rec.get("made") and not rec.get("design") and not rec.get("replaced_by")}
     minted: dict[int, str] = {}
     events = []
     for item in plan["decisions"]:
-        pid = _passage_id(passages[item["note"]], plan, item)
+        pid = _passage_id(passages[item["note"]], plan, item, hidden)
         data = {key: item[key] for key in ("question", "options", "chosen", "why", "no_alternative", "original_date")
                 if key in item}
         data["decision"] = new_id("decision")
@@ -938,11 +888,12 @@ def _decision_events(plan: dict, note_ids: dict, passages: dict, state: dict) ->
     return events
 
 
-def _passage_id(written: list[dict], plan: dict, item: dict) -> str:
+def _passage_id(written: list[dict], plan: dict, item: dict, hidden: Hidden) -> str:
     note = next(note for note in plan["notes"] if note["slug"] == item["note"])
     quote = str(note["passages"][item["passage"] - 1].get("quote") or "")
+    clean = hidden.text((note["slug"], "passage", item["passage"], "quote"), quote)
     for passage in written:
-        if passage.get("quote") == quote or redact_text(quote)[0] == passage.get("quote"):
+        if passage.get("quote") in (quote, clean):
             return passage["id"]
     if item["passage"] <= len(written):
         return written[item["passage"] - 1]["id"]

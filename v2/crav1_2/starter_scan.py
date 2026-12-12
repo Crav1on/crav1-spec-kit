@@ -30,7 +30,7 @@ from pathlib import Path
 
 from crav1_2.errors import EngineError
 from crav1_2.paths import PROJECT_DIR
-from crav1_2.redact import IpLists, check_addresses, load_ip_lists, secret_finds
+from crav1_2.redact import IpLists, check_addresses, load_ip_lists, secret_spans
 
 MAX_READ = 5_000_000
 MAX_FINDS = 50
@@ -148,7 +148,7 @@ def people_finds(text: str) -> list[dict]:
 
 def candidate_counts(text: str, lists: IpLists) -> dict[str, int]:
     """How many secret, personal-data and public-address candidates a text holds, by kind and line. Never a value."""
-    counts = {"secret": len(secret_finds(text)), "personal": len(people_finds(text)),
+    counts = {"secret": len(secret_spans(text)), "personal": len(people_finds(text)),
               "address": len({item["line"] for item in check_addresses(text, lists)})}
     return {key: value for key, value in counts.items() if value}
 
