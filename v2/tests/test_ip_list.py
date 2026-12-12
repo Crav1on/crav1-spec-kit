@@ -195,11 +195,15 @@ def range_net(text):
     return ipaddress.ip_network(text)
 
 
+STORE = [{"path": "docs/net.md", "verdict": "store", "reason": "the network page"}]
+
+
 class StarterAddresses(Repo):
     FILES = {"docs/net.md": NET}
 
     def payload(self, answers: dict | None = None, quote: str = "The edge host is 8.8.4.4 today.") -> dict:
-        data = {"paths": ["docs"], "date": "2026-12-11", "notes": [
+        # Tracked files are cited unless judged (2.0.0-alpha.18): the network page is stored.
+        data = {"paths": ["docs"], "date": "2026-12-11", "verdicts": STORE, "notes": [
             {"slug": "network", "title": "Network", "kinds": ["document"], "sources": ["docs/net.md"],
              "passages": [{"kind": "document", "who": "network page", "quote": quote}]}]}
         if answers:
@@ -308,7 +312,7 @@ class CrossSkill(Repo):
         return run(self.root, "add-to-sot", "document", *words, stdin=json.dumps(payload))
 
     def starter(self, *words: str, answers: dict | None = None):
-        payload = {"paths": ["docs"], "date": "2026-12-11", "notes": [
+        payload = {"paths": ["docs"], "date": "2026-12-11", "verdicts": STORE, "notes": [
             {"slug": "network", "title": "Network", "kinds": ["document"], "sources": ["docs/net.md"],
              "passages": [{"kind": "document", "who": "network page", "quote": "The edge host is 8.8.4.4 today."}]}]}
         if answers:
