@@ -1,10 +1,10 @@
 # Judge
 
-The scan lists what git tracks, grouped by folder, with counts, sizes and extensions. It judges nothing. You decide what each folder is for and whether a reader of `sot/` needs its words. The engine cites, hashes and stores; it never guesses what a file means.
+The scan lists what each repo tracks, grouped by folder, with counts, sizes and extensions. It judges nothing. You decide what each folder is for and whether a reader of `sot/` needs its words. The engine cites, hashes and stores; it never guesses what a file means.
 
 Open only what you will quote or store. The group lines are enough to judge most folders.
 
-**Cite or store.** Cite by default. Store a file only when a reader of `sot/` needs its words without opening the repo: prose that says what the system is, why it is so, what was decided or what is open. Anything that is run, built, configured or compared against is cited, whatever its folder or extension. When unsure, cite. Give one verdict per folder, and a per-file verdict only where a file differs from its folder, each with a one-line reason.
+**Cite or store.** Store prose that explains the system: what it is, why it is built so, what was decided, what was researched, what is open. That includes architecture and design documents, research notes, decision records, and READMEs that explain rather than only list commands. Cite what is run, built, configured or compared against. When unsure about prose, store it. When unsure about anything run, built or configured, cite it. Give one verdict per folder and a per-file verdict only where a file differs, each with a one-line reason.
 
 Record verdicts in `verdicts`:
 
@@ -14,22 +14,27 @@ Record verdicts in `verdicts`:
  {"path": "docs/drafts/", "verdict": "cite", "reason": "drafts, not for readers"}]
 ```
 
-- A path ending in `/` is a folder, `./` the root; any other path is one file. The most specific entry wins.
+- A path ending in `/` is a folder and holds its whole subtree; `./` holds the files directly in the root only; any other path is one file. The most specific entry wins.
 - The words are `cite` (read in place), `store` (a text copy under `sot/originals/`), `convert` (a document binary as text; `binaries.md`) and `leave-out` (nothing written; listed with its reason).
-- A reason says what the files are for, in a few words. It never quotes a file and never holds a value: it goes into the manifest.
+- A reason says what the files are for, in a few words. It never quotes a file and never holds a value: it goes into the starter's record.
 - A tracked file with no entry is cited. Doing nothing is safe.
+- With more than one repo scanned, give each entry `repo`, the name the scan printed. Paths are relative to that repo's root.
 
 The engine checks every `store` the same way at the preview and the yes: committed text, at most 200000 bytes, a name the copy takes. A file that fails is cited instead, and the verdict table says why. Do not argue with it; cite the file or quote the lines you need.
 
-A file outside the repo, or one git does not track that you named in `paths`, has no commit to cite. It is taken as asked: text stored, a document binary converted, an image you cannot view left out. You may give it `leave-out`.
+A file no repo tracks (outside any git repo, or untracked and named in `paths`) has nothing to cite. It is taken as asked: text stored, a document binary converted, an image you cannot view left out. You may give it `leave-out`.
 
-**Where it goes.** One note per thing a reader would look up: a document you store or quote, or an area of the repo you cite. A cited area is a fact note naming its paths. Write a passage only for a line you would defend word for word, with its path and lines. Write anything you inferred as a guess, never as a passage. A decision needs a stated pick and a stated reason; otherwise it is a fact.
+**The repos.** Each path is read from its own repo, whether the kit lives inside it or beside it (`starter scan ../sample`). The scan prints each repo's name, location and commit; the yes records them. Run `repos list` to read the record. Never open or edit `sot/repos.json` or `sot/starter.json`; the engine owns both.
 
-A note's `sources` are the paths it owns, folders ending in `/`; the first note owns the rest. A note that owns cited files records the commit it read.
+**Where it goes.** One note per thing a reader would look up. A note holds knowledge: passages, `know` blocks and the decisions its passages state. It owns no files. A repo with nothing to say needs no note: its files are cited all the same, and the verdict table shows them. A stored copy is written with the note that quotes it. Write a passage only for a line you would defend word for word. Write anything you inferred as a guess, never as a passage. A decision needs a stated pick and a stated reason; otherwise it is a fact.
 
-- **A fact from a cited file** is a passage with `path`, `lines` (`L10-L14`, or `L12` for one line) and `quote`, one line of the file word for word. No `kind` or `who` on it.
-- **A guess** goes in a `know` block with no `cites`. The engine marks it inferred.
+The fields:
 
-Before the preview, run `starter check` with `{"code": [{"path", "lines", "commit"}]}` for every cited span, the commit being the scan's `commit`. Fix or drop any span it names.
+- **A cited passage**: `{"repo": the repo name, "path": relative to the repo root, "lines": "L10-L14" or "L12", "quote": one line word for word}`. Leave `repo` out when one repo is scanned. No `kind` or `who`. The engine adds the commit read; never type one.
+- **A stored-document passage**: `{"kind": "document", "who": a name for the document, "quote": one line word for word}`. No `path`: the engine finds the quote in the stored copy and links it.
+- A passage with `kind` and a passage with `path` are different shapes. Never mix them.
+- **A `know` block**: `{"heading": one line, "body": one line, "cites": [passage indexes, counting from 0]}`. `cites` is optional; with none, the block is a guess and the engine marks it inferred.
 
-The preview opens with the verdict table and a `Stored:` line. When the stored count is larger than a reader needs, cite more.
+Before the preview, run `starter check` with `{"quotes": [{"path", "lines", "quote"}]}` for every cited passage; it takes `path`, `lines` and `quote`. For a repo beside the kit, put its location in front of the path (`../sample/src/...`). Fix or drop any quote it names.
+
+The preview opens with the repo lines, the verdict table and a `Stored:` line. When the stored count is larger than a reader needs, cite more.
