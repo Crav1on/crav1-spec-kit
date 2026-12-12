@@ -15,12 +15,17 @@ The preview and the yes both call ``store_problem``, so they never disagree.
 
 from __future__ import annotations
 
+import re
+import tempfile
 from pathlib import Path
 
 from crav1_2.errors import EngineError
+from crav1_2.schema import FILE_NAME
 
 VERDICTS = ("cite", "store", "convert", "leave-out")
 VERDICT_KEYS = ("path", "verdict", "reason")
+# outcomes holds a convert's result only (2.0.0-alpha.18); cite and store are verdicts.
+OUTCOME_KEYS = ("outcome", "text_file", "name", "description", "labels")
 STORE_MAX_BYTES = 200_000
 MAX_REASON = 200
 # Words for a file a verdict could not take, shown in the preview and recorded in the manifest.
@@ -114,3 +119,86 @@ def citable(row: dict) -> bool:
     """A file that can be read in place: tracked by git, or inside a project with no git. A file from outside the
     project, or one git does not track that was named in paths, has no commit to cite."""
     return row.get("origin") in ("tracked", "walked")
+
+
+# A convert's result: the engine's conversion, or the model's own text in outcomes.
+def convert_file(repo: Path, row: dict) -> dict:
+    from crav1_2.starter_convert import SUFFIX, convert  # noqa: PLC0415
+
+    folder = Path(tempfile.mkdtemp(prefix="crav1-2-starter-"))
+    result = convert(repo, row["_abs"], str(folder / (Path(row["path"]).stem + ".out")))
+    if not result["converted"]:
+        return {"outcome": "left-out", "reason": result.get("reason") or "not converted",
+                "description": f"a {row.get('format')} file: {result.get('reason')}"}
+    outputs = [Path(path) for path in result["outputs"]]
+    suffix = SUFFIX[result["kind"]]
+    names = [Path(row["path"]).stem + suffix] if len(outputs) == 1 else [path.name for path in outputs]
+    names = [safe_name(name) for name in names]
+    note = {"word": "word-for-word check passed", "pdf": "PDF text, compare skipped"}.get(result["kind"], "")
+    if result.get("tracked_changes"):
+        note = (note + f"; {result['tracked_changes']} tracked changes accepted").lstrip("; ")
+    if result.get("comments"):
+        note = (note + f"; {len(result['comments'])} comments listed").lstrip("; ")
+    return {"outcome": "converted", "texts": [str(path) for path in outputs], "names": names,
+            "note": f"to {', '.join(names)}" + (f"; {note}" if note else "")}
+
+
+def safe_name(name: str) -> str:
+    """A flat name the copy takes: other characters become -, leading dots and dashes go (2.0.0-alpha.17)."""
+    if copy_name_ok(name):
+        return name
+    clean = re.sub(r"[^A-Za-z0-9._-]", "-", name).lstrip(".-") or "original"
+    if len(clean) > 121:
+        stem, ext = (clean.rsplit(".", 1) + [""])[:2]
+        clean = stem[: 120 - len(ext)] + "." + ext if ext and len(ext) < 20 else clean[:121]
+    return clean if copy_name_ok(clean) else "original-" + clean[:110]
+
+
+def _labels(root: Path, rows: list[dict]) -> list[dict]:
+    from crav1_2.starter_check import labels  # noqa: PLC0415
+
+    return labels(root, rows)
+
+
+def _svg(root: Path, paths: list[str]) -> list[dict]:
+    from crav1_2.starter_check import svg  # noqa: PLC0415
+
+    return svg(root, paths)
+
+
+def apply_outcome(item: dict, override: object) -> None:
+    """A convert's result from ``outcomes``: the model's own text for an image or a PDF, or its call to leave the
+    file out after viewing it."""
+    if not isinstance(override, dict):
+        raise EngineError("Refused: an outcome is an object.")
+    extra = sorted(set(override) - set(OUTCOME_KEYS))
+    if extra:
+        raise EngineError(f"Refused: an outcome has no field {extra[0]}.")
+    outcome = override.get("outcome")
+    if outcome not in ("converted", "left-out"):
+        raise EngineError("Refused: an outcome is converted or left-out, a convert's result. Cite and store are "
+                          "verdicts.")
+    item.pop("fallback", None)
+    if outcome == "left-out":
+        item.update(outcome="left-out", note="", description=override.get("description") or item.get("description")
+                    or "")
+        return
+    if override.get("text_file"):
+        text_file = Path(str(override["text_file"])).expanduser()
+        name = str(override.get("name") or text_file.name)
+        if not FILE_NAME.fullmatch(name) or name == "note.md":
+            raise EngineError(f"Refused: {name} is not a flat file name.")
+        item.update(outcome="converted", texts=[str(text_file)], names=[name], note=f"to {name}")
+        problems = []
+        if override.get("labels"):
+            problems += _labels(Path("/"), [{"diagram": str(text_file), "labels": override["labels"]}])
+            if not problems:
+                item["note"] += f"; all {len(override['labels'])} labels present"
+        if name.lower().endswith(".svg"):
+            problems += _svg(Path("/"), [str(text_file)])
+        if problems:
+            item.update(outcome="left-out", description=f"a {item.get('format') or 'binary'} whose converted text "
+                                                          f"failed the check ({problems[0]['what']})")
+            return
+    if item["outcome"] != "converted" or not item.get("texts"):
+        raise EngineError(f"Refused: {item['source']} has no converted text; give text_file.")

@@ -48,24 +48,32 @@ import tempfile
 from datetime import datetime
 from pathlib import Path
 
-from crav1_2 import event_types
 from crav1_2.errors import EngineError
 from crav1_2.ids import new_id
 from crav1_2.ip_list import address_changes, address_items
 from crav1_2.paths import EVENT_LOGS, STAMP
 from crav1_2.redact import IpLists, load_ip_lists, redact_text
-from crav1_2.schema import FILE_NAME, KINDS, now_utc
-from crav1_2.starter_check import labels as labels_check
-from crav1_2.starter_check import svg as svg_check
+from crav1_2.schema import KINDS
+from crav1_2.starter_check import span_of
+from crav1_2.starter_decisions import decision_events, event, plan_decisions
 from crav1_2.starter_items import Hidden, find_items, unanswered_secrets
 from crav1_2.starter_preview import preview_text, public, summary_text, two_pass_text
 from crav1_2.starter_scan import OUTSIDE, people_finds, scan
-from crav1_2.starter_verdict import WHY_BINARY, WHY_TEXT, citable, entry_for, parse_verdicts, store_problem
+from crav1_2.starter_verdict import (
+    WHY_BINARY,
+    WHY_TEXT,
+    apply_outcome,
+    citable,
+    convert_file,
+    copy_name_ok,
+    entry_for,
+    parse_verdicts,
+    safe_name,
+    store_problem,
+)
 
 KEYS = ("paths", "date", "verdicts", "notes", "outcomes", "decisions", "place", "flags", "answers", "questions",
         "policy")
-# outcomes holds a convert's result only (2.0.0-alpha.18); cite and store are verdicts.
-OUTCOME_KEYS = ("outcome", "text_file", "name", "description", "labels")
 
 
 def apply_word(repo: Path, words: list[str], payload: dict | None) -> dict:
@@ -79,7 +87,7 @@ def apply_word(repo: Path, words: list[str], payload: dict | None) -> dict:
     if words == ["yes"]:
         return _write(repo, payload)
     plan = build_plan(repo, payload)
-    return {"wrote": False, "plan": public(plan), "text": preview_text(plan)}
+    return {"wrote": False, "plan": public(plan), "text": preview_text(plan), "load": plan["load"]}
 
 
 def _payload(payload: dict | None) -> dict:
@@ -135,7 +143,10 @@ def build_plan(repo: Path, payload: dict) -> dict:
     found_items = find_items(payload, _texts(notes, rows))
     downgraded = _downgrade(rows, decided, unanswered_secrets(found_items["items"]))
     addresses, listed = _addresses(payload, notes, rows, lists)
-    decisions, conflicts = _decisions(payload, notes, skipped_notes)
+    pieces = [(row, piece) for row, piece, _label in _written(rows)]
+    stored = {"files": len(pieces), "bytes": sum(row["size"] if piece is None else len(_text_of(row, piece).encode())
+                                                 for row, piece in pieces)}
+    decisions, conflicts = plan_decisions(payload, notes, skipped_notes)
     questions = [{"text": _one_line(item.get("text"), "a question"), "where": str(item.get("where") or "")}
                  for item in payload.get("questions") or []] + conflicts
     if skipped_notes and not notes:
@@ -152,7 +163,9 @@ def build_plan(repo: Path, payload: dict) -> dict:
         "duplicates": duplicates, "position": _first_position(repo), "blockers": _blockers(repo, notes),
         "untracked": found.get("untracked") or [], "untracked_more": found.get("untracked_more", 0),
         "addresses": addresses, "listed_redact": listed, "ip_lists": lists,
-        "verdicts": verdicts, "decided": decided, "skipped_notes": skipped_notes,
+        "verdicts": verdicts, "decided": decided, "skipped_notes": skipped_notes, "stored": stored,
+        # The second stage: what the model reads to answer the items (2.0.0-alpha.18).
+        "load": (["candidates.md"] if found_items["items"] else []) + (["addresses.md"] if addresses else []),
     }
 
 
@@ -206,9 +219,9 @@ def _original(repo: Path, row: dict, commit: str | None, verdict: str, reason: s
         """A file with no commit to cite that a verdict could not take keeps the alpha.17 default."""
         item["fallback"] = why
         if row["text"]:
-            item.update(outcome="stored", name=_safe_name(name))
+            item.update(outcome="stored", name=safe_name(name))
         elif row.get("convertible"):
-            item.update(_convert(repo, row))
+            item.update(convert_file(repo, row))
         else:
             item.update(outcome="left-out", description=_image_default(item))
 
@@ -219,7 +232,7 @@ def _original(repo: Path, row: dict, commit: str | None, verdict: str, reason: s
     elif verdict == "store":
         problem = store_problem(row)
         if problem is None:
-            item.update(outcome="stored", name=name if can_cite else _safe_name(name))
+            item.update(outcome="stored", name=name if can_cite else safe_name(name))
         elif can_cite:
             cite(problem)
         elif problem == WHY_BINARY:
@@ -232,7 +245,7 @@ def _original(repo: Path, row: dict, commit: str | None, verdict: str, reason: s
         elif isinstance(override, dict) and (override.get("text_file") or override.get("outcome") == "left-out"):
             item["outcome"] = "left-out"  # the model's own text, or its own call after viewing: set below
         elif row.get("convertible"):
-            got = _convert(repo, row)
+            got = convert_file(repo, row)
             if got["outcome"] == "converted":
                 item.update(got)
             elif can_cite:
@@ -246,7 +259,7 @@ def _original(repo: Path, row: dict, commit: str | None, verdict: str, reason: s
     else:
         item.update(outcome="left-out", description=reason or _image_default(item, "left out at your verdict"))
     if override is not None:
-        _override(item, override)
+        apply_outcome(item, override)
     if item["outcome"] == "left-out":
         _description(item)
     return item
@@ -256,82 +269,6 @@ def _image_default(item: dict, other: str = "") -> str:
     if item.get("format") == "image":
         return f"[Image left out: {item['name']}, not viewed]"
     return other or f"a {item.get('format') or 'binary'} file with no faithful text form"
-
-
-def _convert(repo: Path, row: dict) -> dict:
-    from crav1_2.starter_convert import SUFFIX, convert  # noqa: PLC0415
-
-    folder = Path(tempfile.mkdtemp(prefix="crav1-2-starter-"))
-    result = convert(repo, row["_abs"], str(folder / (Path(row["path"]).stem + ".out")))
-    if not result["converted"]:
-        return {"outcome": "left-out", "reason": result.get("reason") or "not converted",
-                "description": f"a {row.get('format')} file: {result.get('reason')}"}
-    outputs = [Path(path) for path in result["outputs"]]
-    suffix = SUFFIX[result["kind"]]
-    names = [Path(row["path"]).stem + suffix] if len(outputs) == 1 else [path.name for path in outputs]
-    names = [_safe_name(name) for name in names]
-    note = {"word": "word-for-word check passed", "pdf": "PDF text, compare skipped"}.get(result["kind"], "")
-    if result.get("tracked_changes"):
-        note = (note + f"; {result['tracked_changes']} tracked changes accepted").lstrip("; ")
-    if result.get("comments"):
-        note = (note + f"; {len(result['comments'])} comments listed").lstrip("; ")
-    return {"outcome": "converted", "texts": [str(path) for path in outputs], "names": names,
-            "note": f"to {', '.join(names)}" + (f"; {note}" if note else "")}
-
-
-def _copy_name_ok(name: str) -> bool:
-    from crav1_2.add_to_sot import copy_name_ok  # noqa: PLC0415  the yes runs this same check
-
-    return copy_name_ok(name)
-
-
-def _safe_name(name: str) -> str:
-    """A flat name the copy takes: other characters become -, leading dots and dashes go (2.0.0-alpha.17)."""
-    if _copy_name_ok(name):
-        return name
-    clean = re.sub(r"[^A-Za-z0-9._-]", "-", name).lstrip(".-") or "original"
-    if len(clean) > 121:
-        stem, ext = (clean.rsplit(".", 1) + [""])[:2]
-        clean = stem[: 120 - len(ext)] + "." + ext if ext and len(ext) < 20 else clean[:121]
-    return clean if _copy_name_ok(clean) else "original-" + clean[:110]
-
-
-def _override(item: dict, override: object) -> None:
-    """A convert's result from ``outcomes``: the model's own text for an image or a PDF, or its call to leave the
-    file out after viewing it."""
-    if not isinstance(override, dict):
-        raise EngineError("Refused: an outcome is an object.")
-    extra = sorted(set(override) - set(OUTCOME_KEYS))
-    if extra:
-        raise EngineError(f"Refused: an outcome has no field {extra[0]}.")
-    outcome = override.get("outcome")
-    if outcome not in ("converted", "left-out"):
-        raise EngineError("Refused: an outcome is converted or left-out, a convert's result. Cite and store are "
-                          "verdicts.")
-    item.pop("fallback", None)
-    if outcome == "left-out":
-        item.update(outcome="left-out", note="", description=override.get("description") or item.get("description")
-                    or "")
-        return
-    if override.get("text_file"):
-        text_file = Path(str(override["text_file"])).expanduser()
-        name = str(override.get("name") or text_file.name)
-        if not FILE_NAME.fullmatch(name) or name == "note.md":
-            raise EngineError(f"Refused: {name} is not a flat file name.")
-        item.update(outcome="converted", texts=[str(text_file)], names=[name], note=f"to {name}")
-        problems = []
-        if override.get("labels"):
-            problems += labels_check(Path("/"), [{"diagram": str(text_file), "labels": override["labels"]}])
-            if not problems:
-                item["note"] += f"; all {len(override['labels'])} labels present"
-        if name.lower().endswith(".svg"):
-            problems += svg_check(Path("/"), [str(text_file)])
-        if problems:
-            item.update(outcome="left-out", description=f"a {item.get('format') or 'binary'} whose converted text "
-                                                          f"failed the check ({problems[0]['what']})")
-            return
-    if item["outcome"] != "converted" or not item.get("texts"):
-        raise EngineError(f"Refused: {item['source']} has no converted text; give text_file.")
 
 
 def _description(item: dict) -> None:
@@ -384,6 +321,9 @@ def _parse_notes(payload: dict) -> list[dict]:
         if not isinstance(passages, list) or not passages:
             raise EngineError(f"Refused: note {slug} needs at least one passage.")
         code = bool(raw.get("code")) or any(isinstance(item, dict) and item.get("path") for item in passages)
+        # A code passage on one line may say L58; the log keeps the span form, L58-L58 (2.0.0-alpha.18).
+        passages = [{**item, "lines": span_of(item["lines"]) or item["lines"]}
+                    if isinstance(item, dict) and isinstance(item.get("lines"), str) else item for item in passages]
         notes.append({"slug": slug, "title": _one_line(raw.get("title") or slug, "a title"), "kinds": list(kinds),
                       "sources": [str(item) for item in raw.get("sources") or []], "passages": passages,
                       "know": list(raw.get("know") or []), "code": code, "rows": []})
@@ -459,7 +399,7 @@ def _final_names(notes: list[dict]) -> None:
                 if row["note"].startswith(planned):
                     row["note"] = "to " + ", ".join(row["final"]) + row["note"][len(planned):]
             for name in row.get("final") or []:
-                if not _copy_name_ok(name):
+                if not copy_name_ok(name):
                     from crav1_2.add_to_sot import copy_name_refusal  # noqa: PLC0415
 
                     raise EngineError(copy_name_refusal(name))
@@ -577,54 +517,6 @@ def _policy_now(repo: Path) -> dict | None:
     return fold_events(read_events(repo)).get("policy")
 
 
-def _decisions(payload: dict, notes: list[dict], skipped: list[str]) -> tuple[list[dict], list[dict]]:
-    slugs = {note["slug"]: note for note in notes}
-    out = []
-    for raw in payload.get("decisions") or []:
-        if str(raw.get("note")) in skipped:
-            continue  # its note is unchanged since the last run, which imported it
-        note = slugs.get(str(raw.get("note")))
-        number = raw.get("passage")
-        if note is None or type(number) is not int or not 1 <= number <= len(note["passages"]):
-            raise EngineError("Refused: a decision names its note slug and passage number.")
-        if not str(raw.get("why") or "").strip():
-            raise EngineError("Refused: a passage with a pick and no recorded reason is a fact, not a decision.")
-        options = list(raw.get("options") or [raw.get("chosen")])
-        item = {"note": note["slug"], "passage": number, "question": raw.get("question"), "options": options,
-                "chosen": raw.get("chosen"), "why": raw.get("why")}
-        if len(options) < 2:
-            item["no_alternative"] = event_types.NOT_RECORDED
-        if raw.get("original_date"):
-            item["original_date"] = raw["original_date"]
-        # Shape check now, so the preview never offers a decision the log would refuse.
-        trial = {**item, "decision": new_id("decision")}
-        trial.pop("note")
-        trial.pop("passage")
-        event_types.validate("decision.made", trial, _refuse)
-        out.append(item)
-    kept, conflicts = [], []
-    groups: dict[str, list[dict]] = {}
-    for item in out:
-        groups.setdefault(" ".join(str(item["question"]).split()).casefold(), []).append(item)
-    for group in groups.values():
-        picks = {str(item["chosen"]).strip().casefold() for item in group}
-        dates = [item.get("original_date") for item in group]
-        if len(group) > 1 and len(picks) > 1 and (None in dates or len(set(dates)) < len(dates)):
-            # No date settles which is newest: a question opens and neither is written.
-            conflicts.append({"text": f"Two sources decide \"{group[0]['question']}\" differently. Which one stands?",
-                              "where": ", ".join(f"note {item['note']} passage {item['passage']}" for item in group)})
-            continue
-        group.sort(key=lambda item: item.get("original_date") or "")
-        for older, newer in zip(group, group[1:]):
-            newer["replaces_plan"] = older
-        kept.extend(group)
-    return kept, conflicts
-
-
-def _refuse(message: str) -> None:
-    raise EngineError(f"Refused: {message}")
-
-
 def _one_line(value: object, what: str) -> str:
     text = str(value or "").strip()
     if not text or "\n" in text or "\r" in text:
@@ -681,6 +573,7 @@ def _write(repo: Path, payload: dict) -> dict:
                           "have no answer yet. Answer them, then say yes.")
     if plan["blockers"]:
         raise EngineError("Refused: " + plan["blockers"][0])  # before anything is written, as the preview said
+    before = _log_lines(repo)
     if not (repo / STAMP).is_file():
         init_repo(repo)
     hidden = Hidden(plan)
@@ -715,8 +608,8 @@ def _write(repo: Path, payload: dict) -> dict:
         for name, _text, planned, sha, source in originals:
             checks.append((f"{folder}/{name}", planned.encode("utf-8"), sha))
             sources.append((f"{folder}/{name}", source))
-    events = _decision_events(plan, note_ids, passages_by_note, fold_events(read_events(repo)), hidden)
-    events += [_event("question.opened", {"question": new_id("question"), "text": item["text"]})
+    events = decision_events(plan, note_ids, passages_by_note, fold_events(read_events(repo)), hidden)
+    events += [event("question.opened", {"question": new_id("question"), "text": item["text"]})
                for item in plan["questions"]]
     policy = plan["policy"]
     if policy:
@@ -724,7 +617,7 @@ def _write(repo: Path, payload: dict) -> dict:
         current = fold_events(read_events(repo)).get("policy") or {}
         # The latest policy wins; the same policy again is not a new line.
         if any(current.get(key) != value for key, value in wanted.items()):
-            events.append(_event("policy.set", wanted))
+            events.append(event("policy.set", wanted))
     if plan["position"]:
         events.append(plan["position"])
     if events:
@@ -741,8 +634,20 @@ def _write(repo: Path, payload: dict) -> dict:
     from crav1_2.paths import SETTINGS  # noqa: PLC0415
 
     added = apply_changes(repo, address_changes(plan["addresses"]))
+    # The lines this yes appended to the log, counted from the log (2.0.0-alpha.18): notes, facts, decisions,
+    # questions, the policy and the starting position alike.
+    appended = _log_lines(repo) - before
     return {"wrote": True, "notes": list(note_ids.values()), "paths": written + ([SETTINGS] if added else []),
-            "events": len(events), "text": summary_text(plan, note_ids, written, redacted, events, sources, added)}
+            "events": appended,
+            "text": summary_text(plan, note_ids, written, redacted, events, sources, added, appended)}
+
+
+def _log_lines(repo: Path) -> int:
+    path = repo / EVENT_LOGS[0]
+    if not path.is_file():
+        return 0
+    with path.open("rb") as handle:
+        return sum(1 for line in handle if line.strip())
 
 
 def _verified(repo: Path, plan: dict, note: dict) -> list[int]:
@@ -859,42 +764,3 @@ def _manifest(rows: list[dict]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _event(kind: str, data: dict) -> dict:
-    from crav1_2.ulid import ulid  # noqa: PLC0415
-
-    return {"v": 1, "id": ulid(), "at": now_utc(), "by": "engine", "type": kind, "data": data}
-
-
-def _decision_events(plan: dict, note_ids: dict, passages: dict, state: dict, hidden: Hidden) -> list[dict]:
-    """One decision.made per confirmed decision; an older one on the same question is replaced."""
-    live = {" ".join(str(rec.get("question")).split()).casefold(): did for did, rec in state["decisions"].items()
-            if rec.get("made") and not rec.get("design") and not rec.get("replaced_by")}
-    minted: dict[int, str] = {}
-    events = []
-    for item in plan["decisions"]:
-        pid = _passage_id(passages[item["note"]], plan, item, hidden)
-        data = {key: item[key] for key in ("question", "options", "chosen", "why", "no_alternative", "original_date")
-                if key in item}
-        data["decision"] = new_id("decision")
-        data["source"] = f"{note_ids[item['note']]}#{pid}"
-        minted[id(item)] = data["decision"]
-        older = minted.get(id(item.get("replaces_plan"))) if item.get("replaces_plan") else None
-        older = older or live.get(" ".join(str(item["question"]).split()).casefold())
-        if older:
-            data["replaces"] = older
-        events.append(_event("decision.made", data))
-        if older:
-            events.append(_event("decision.superseded", {"decision": older, "by": data["decision"]}))
-    return events
-
-
-def _passage_id(written: list[dict], plan: dict, item: dict, hidden: Hidden) -> str:
-    note = next(note for note in plan["notes"] if note["slug"] == item["note"])
-    quote = str(note["passages"][item["passage"] - 1].get("quote") or "")
-    clean = hidden.text((note["slug"], "passage", item["passage"], "quote"), quote)
-    for passage in written:
-        if passage.get("quote") in (quote, clean):
-            return passage["id"]
-    if item["passage"] <= len(written):
-        return written[item["passage"] - 1]["id"]
-    raise EngineError("Refused: a decision's passage was dropped from its note.")

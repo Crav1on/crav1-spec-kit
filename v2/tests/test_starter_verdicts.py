@@ -86,7 +86,7 @@ class Repo(unittest.TestCase):
         return [line.split("\t") for line in lines]
 
     def verdict_block(self, text: str) -> str:
-        return text.split("Verdicts:\n", 1)[1].split("\n\n", 1)[0]
+        return text.split("Verdicts:\n", 1)[1].split("\nStored: ", 1)[0]
 
 
 class CitationFirst(Repo):
@@ -94,6 +94,7 @@ class CitationFirst(Repo):
         preview = body_of(self.apply(payload=self.payload()))
         self.assertEqual(self.verdict_block(preview["text"]), f"- everything else: cite, {len(self.FILES)} files")
         self.assertNotIn("stored as", preview["text"])
+        self.assertIn("\nStored: 0 files, 0 B\n", preview["text"])
         self.assertTrue(body_of(self.apply("yes", payload=self.payload()))["wrote"])
         self.assertEqual(self.stored(), [])
         rows = {cells[0]: cells[1:] for cells in self.manifest("2026-12-12-code-read")[1:]}

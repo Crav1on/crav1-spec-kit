@@ -14,6 +14,25 @@ NOT_LEGAL = ("Not legal advice. Removing something after a push means rewriting 
              "before anything is written.")
 
 
+def _size(count: int) -> str:
+    if count < 1000:
+        return f"{count} B"
+    return f"{count / 1000:.1f} KB" if count < 1_000_000 else f"{count / 1_000_000:.1f} MB"
+
+
+def _was(items: list[dict], verdict: str) -> str:
+    """`` (was: store)`` when files under a line had another verdict in the last run; mixed ones are counted."""
+    earlier: dict[str, int] = {}
+    for item in items:
+        if item.get("was") and item["was"]["verdict"] != verdict:
+            earlier[item["was"]["verdict"]] = earlier.get(item["was"]["verdict"], 0) + 1
+    if not earlier:
+        return ""
+    if len(earlier) == 1 and sum(earlier.values()) == len(items):
+        return f" (was: {next(iter(earlier))})"
+    return " (was: " + ", ".join(f"{word} {count}" for word, count in sorted(earlier.items())) + ")"
+
+
 def _files(count: int) -> str:
     return f"{count} file{'s' if count != 1 else ''}"
 
@@ -26,7 +45,7 @@ def verdict_lines(plan: dict) -> list[str]:
     for entry in plan["verdicts"]:
         held = [item for item in decided if item["by"] == entry["path"]]
         reason = f", {entry['reason']}" if entry["reason"] else ""
-        lines.append(f"- {entry['path']}: {entry['verdict']}, {_files(len(held))}{reason}")
+        lines.append(f"- {entry['path']}: {entry['verdict']}, {_files(len(held))}{reason}{_was(held, entry['verdict'])}")
     kept: dict[tuple[str, str], int] = {}
     for item in decided:
         if item["by"] == "was":
@@ -42,18 +61,20 @@ def verdict_lines(plan: dict) -> list[str]:
     fell = [item for item in decided if item.get("fallback")]
     for item in fell[:MAX_LISTED]:
         instead = "cited" if item.get("outcome") == "cited" else item.get("outcome", "cited")
-        lines.append(f"- {item['path']}: {item['verdict']}, {instead} instead: {item['fallback']}")
+        lines.append(f"- {item['path']}: {item['verdict']}, {instead} instead: {item['fallback']}"
+                     f"{_was([item], item['verdict'])}")
     if len(fell) > MAX_LISTED:
         lines.append(f"... and {len(fell) - MAX_LISTED} more cited instead")
-    rest = sum(1 for item in decided if item["by"] == "default")
-    lines.append(f"- everything else: cite, {_files(rest)}")
+    rest = [item for item in decided if item["by"] == "default"]
+    lines.append(f"- everything else: cite, {_files(len(rest))}{_was(rest, 'cite')}")
     return lines
 
 
 def preview_text(plan: dict) -> str:
     lines = ["Starter plan. Nothing is written until you answer and say yes.", ""]
     if plan.get("decided"):
-        lines += ["Verdicts:"] + verdict_lines(plan) + [""]
+        lines += ["Verdicts:"] + verdict_lines(plan)
+        lines += [f"Stored: {_files(plan['stored']['files'])}, {_size(plan['stored']['bytes'])}", ""]
     if plan["skipped_notes"]:
         lines.append(f"Unchanged, skipped: {len(plan['skipped_notes'])} notes "
                      f"({', '.join(plan['skipped_notes'])})")
@@ -181,7 +202,8 @@ def public(plan: dict) -> dict:
             "skipped": plan["skipped"], "blockers": plan["blockers"], "skipped_notes": plan["skipped_notes"],
             "removed": plan["removed"], "unread": plan["unread"],
             "untracked": plan["untracked"], "untracked_more": plan["untracked_more"],
-            "addresses": plan["addresses"], "addresses_redacted": plan["listed_redact"]["places"]}
+            "addresses": plan["addresses"], "addresses_redacted": plan["listed_redact"]["places"],
+            "stored": plan["stored"], "load": plan["load"]}
 
 
 def two_pass_text(open_flags: list[dict], open_addresses: list[dict]) -> str:
@@ -196,7 +218,8 @@ def two_pass_text(open_flags: list[dict], open_addresses: list[dict]) -> str:
 
 
 def summary_text(plan: dict, note_ids: dict, written: list[str], redacted: dict, events: list[dict],
-                 stored: list[tuple[str, str]] | None = None, added: list[tuple[str, str]] | None = None) -> str:
+                 stored: list[tuple[str, str]] | None = None, added: list[tuple[str, str]] | None = None,
+                 appended: int = 0) -> str:
     left = [row for row in plan["originals"] if row["outcome"] == "left-out"]
     made = sum(1 for event in events if event["type"] == "decision.made")
     opened = sum(1 for event in events if event["type"] == "question.opened")
@@ -233,5 +256,6 @@ def summary_text(plan: dict, note_ids: dict, written: list[str], redacted: dict,
     lines.append(f"Questions opened: {opened}")
     if any(event["type"] == "scan.done" for event in events):
         lines.append("Starting position recorded for /crav1-2-import-source-changes.")
+    lines.append(f"Events appended to the log: {appended}")
     lines.append("Nothing is committed.")
     return "\n".join(lines) + "\n"
