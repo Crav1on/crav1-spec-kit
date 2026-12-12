@@ -33,8 +33,24 @@ def _was(items: list[dict], verdict: str) -> str:
     return " (was: " + ", ".join(f"{word} {count}" for word, count in sorted(earlier.items())) + ")"
 
 
-def _files(count: int) -> str:
-    return f"{count} file{'s' if count != 1 else ''}"
+def counted(number: int, word: str) -> str:
+    """``1 passage``, ``2 passages``: every count the starter prints (2.0.0-alpha.19)."""
+    return f"{number} {word}{'s' if number != 1 else ''}"
+
+
+def _files(number: int) -> str:
+    return counted(number, "file")
+
+
+def cited_lines(plan: dict) -> list[str]:
+    """Per repo: the files read in place and the commit they are read at, or that nothing pins them."""
+    lines = []
+    for item in plan.get("cited_in_place") or []:
+        if not item["files"]:
+            continue
+        at = f"at {item['commit'][:12]}" if item.get("commit") else "not pinned: no git commit"
+        lines.append(f"Cited in place: {_files(item['files'])} in {item['repo']} {at}")
+    return lines
 
 
 def verdict_lines(plan: dict) -> list[str]:
@@ -84,12 +100,14 @@ def preview_text(plan: dict) -> str:
                      f"({', '.join(plan['skipped_notes'])})")
     if not plan["notes"] and not plan["originals"]:
         lines.append("Nothing new since the last run." if plan["rerun"] else "Nothing to write.")
-    if plan["originals"] and not plan["notes"]:
-        lines.append("No note yet: the starter writes at least one note for what it found. Default outcomes:")
-        lines += [f"- {row_text(row)}" for row in plan["originals"]]
+    homeless = [row for row in plan["originals"] if row["outcome"] in ("stored", "converted") and not row.get("home")]
+    if homeless:
+        lines.append("No note yet: a stored copy is written with the note that quotes it. Add a note. Planned:")
+        lines += [f"- {row_text(row)}" for row in homeless]
+    lines += cited_lines(plan)
     for note in plan["notes"]:
-        code = f", read at commit {plan['commit']}" if note["code"] and plan["commit"] else ""
-        lines.append(f"Note {plan['date']}-{note['slug']}: {note['title']}, {len(note['passages'])} passages{code}")
+        lines.append(f"Note {note.get('id') or plan['date'] + '-' + note['slug']}: {note['title']}, "
+                     f"{counted(len(note['passages']), 'passage')}")
         for row in note["rows"]:
             lines.append(f"- {row_text(row)}")
     left = [row for row in plan["originals"] if row["outcome"] == "left-out"]
@@ -178,10 +196,8 @@ def row_text(row: dict) -> str:
         return f"{source}: stored as {(row.get('final') or [row['name']])[0]}"
     if row["outcome"] == "converted":
         return f"{source}: converted {row['note']}"
-    if row["outcome"] == "cited" and row.get("files"):
-        return f"{source}: cited, {row['note']}, {_files(len(row['files']))}"
     if row["outcome"] == "cited":
-        return f"{source}: cited, {row['note']}, sha256 {row['sha256'][:12]}"
+        return f"{source}: cited in place" + (f", {row['note']}" if row.get("note") else "")
     return f"{source}: left out"
 
 
@@ -198,9 +214,10 @@ def public(plan: dict) -> dict:
             "repos": [{key: value for key, value in item.items() if not key.startswith("_")}
                       for item in plan.get("repos") or []],
             "verdicts": verdict_lines(plan) if plan.get("decided") else [],
-            "notes": [{"note": f"{plan['date']}-{note['slug']}", "title": note["title"],
+            "notes": [{"note": note.get("id") or f"{plan['date']}-{note['slug']}", "title": note["title"],
                        "passages": len(note["passages"]), "originals": [clean(row) for row in note["rows"]]}
                       for note in plan["notes"]],
+            "originals": [clean(row) for row in plan["originals"]],
             "flags": [clean(flag) for flag in plan["flags"]],
             "decisions": [{key: value for key, value in item.items() if key != "replaces_plan"}
                           for item in plan["decisions"]],
@@ -237,10 +254,9 @@ def summary_text(plan: dict, note_ids: dict, written: list[str], redacted: dict,
     if len(stored) > MAX_SUMMARY:
         lines.append(f"... and {len(stored) - MAX_SUMMARY} more")
     lines.append("Result check: every original re-read and matches the plan.")
-    cited = [row for row in plan["originals"] if row["outcome"] == "cited"]
-    if cited:
-        count = sum(len(row.get("files") or [row["source"]]) for row in cited)
-        lines.append(f"Cited in place by path, commit and SHA-256, not copied: {_files(count)}")
+    lines += cited_lines(plan)
+    if plan.get("records_written"):
+        lines.append("Recorded: " + ", ".join(plan["records_written"]))
     if left:
         lines.append("Left out: " + "; ".join(f"{row['name']} ({row['description']})" for row in left))
     if redacted:

@@ -72,6 +72,8 @@ EXACT = {
     "sot/designs.md",
     # The client repo record (2.0.0-alpha.19): script-owned, validated on every write.
     "sot/repos.json",
+    # The starter's own record (2.0.0-alpha.19): verdicts, stored copies, hashes for a repo with no git.
+    "sot/starter.json",
 }
 NOTE_SLUG = re.compile(r"^\d{4}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*$")
 SPEC_FILE = re.compile(r"^docs/specs/([a-z0-9]+(?:-[a-z0-9]+)*)/(spec|plan|tasks)\.md$")
@@ -234,6 +236,12 @@ def guarded_write(repo, rel: str, data: bytes) -> None:
         from crav1_2.repos import problem  # noqa: PLC0415  the one reader decides what the record may hold
 
         found = problem(text)
+        if found:
+            raise PathGuardError(f"Refused: {rel} {found}")
+    elif rel == "sot/starter.json":
+        from crav1_2.starter_record import problem as record_problem  # noqa: PLC0415
+
+        found = record_problem(text)
         if found:
             raise PathGuardError(f"Refused: {rel} {found}")
     elif kind == "spec":

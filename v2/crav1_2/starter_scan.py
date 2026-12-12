@@ -9,9 +9,11 @@ Per file: size, SHA-256, text or binary, encoding, a format fact for a binary
 or a message (Office, PDF, image, mail; used to convert, view or hand a file
 on, never to decide what it means), duplicates, and how many candidates
 (secrets, personal data, public addresses) its text holds, never the values.
-With a manifest from an earlier run (``sot/originals/*/MANIFEST.tsv``) each
-file is new, changed or unchanged and carries the earlier verdict (``was``),
-and a source that is no longer there is gone.
+After an earlier yes each file is new, changed or unchanged and carries the
+earlier verdict (``was``), and a source that is no longer there is gone: from
+the starter's record (``sot/starter.json``, 2.0.0-alpha.19) and the commit in
+``sot/repos.json``, or, in an alpha.18 project, from its per-note manifests,
+which are read and never rewritten. Each path is read from its own repo root.
 
 The files are grouped by folder, two levels below the root (``src/Sample.App/``),
 root files as ``./``, and a group over 200 files split one level deeper. The
@@ -382,7 +384,9 @@ def was_of(path: str, earlier: tuple[dict[str, dict], list[tuple[str, dict]]]) -
     files, folders = earlier
     if path in files:
         return files[path]
-    return next((was for folder, was in folders if folder == "./" or path.startswith(folder)), None)
+    from crav1_2.starter_verdict import covers  # noqa: PLC0415
+
+    return next((was for folder, was in folders if covers(folder, path)), None)
 
 
 def scan(repo: Path, targets: list[str], *, keep_abs: bool = False, full: bool = False) -> dict:
@@ -443,11 +447,18 @@ def scan(repo: Path, targets: list[str], *, keep_abs: bool = False, full: bool =
         base = {"path": path.name, "rel": None, "repo": None, "inside": False, "origin": "outside",
                 "committed": False, "commit": None}
         rows.append(_one(repo, None, path, base, skipped, lists))
-    manifests = read_manifests(repo)
+    from crav1_2.starter_record import read as read_record  # noqa: PLC0415
+
+    record = read_record(repo)
+    # An alpha.18 project has per-note manifests and no record: they are read as they are, never rewritten.
+    manifests = read_manifests(repo) if record is None else []
     _duplicates(rows)
-    gone = _states(repo, rows, manifests)
-    found = _summary(repo, rows, sorted(skipped.values(), key=lambda row: row["path"]), gone, manifests,
-                     keep_abs or full, keep_abs)
+    if record is not None:
+        gone = record_states(rows, record, current, planned, many)
+    else:
+        gone = _states(repo, rows, manifests)
+    found = _summary(repo, rows, sorted(skipped.values(), key=lambda row: row["path"]), gone,
+                     record is not None or bool(manifests), keep_abs or full, keep_abs)
     found["commit"] = next((plan["entry"]["commit"][:12] for plan in planned if plan["entry"].get("commit")), None)
     found["repos"] = [{key: value for key, value in plan.items() if keep_abs or not key.startswith("_")}
                       for plan in planned]
@@ -545,8 +556,9 @@ def _states(repo: Path, rows: list[dict], manifests: list[dict]) -> list[str]:
         if row["sha256"] in shas:
             row["state"] = "unchanged"
             continue
-        home = next((item for item in reversed(cited)
-                     if item["source"] == "./" or row["path"].startswith(item["source"])), None)
+        from crav1_2.starter_verdict import covers  # noqa: PLC0415
+
+        home = next((item for item in reversed(cited) if covers(item["source"], row["path"])), None)
         if home is not None and row["inside"]:
             row["state"] = _code_state(repo, row["path"], home)
         elif row["path"] in by_source:
@@ -558,6 +570,73 @@ def _states(repo: Path, rows: list[dict], manifests: list[dict]) -> list[str]:
     return [source for source, item in sorted(by_source.items())
             if not (item["outcome"] == "cited" and source.endswith("/")) and not item["note"].startswith(OUTSIDE)
             and source not in present and not (repo / source).exists()]
+
+
+def since(root: Path, commit: str) -> dict[str, str] | None:
+    """What changed in a git repo since ``commit``, working tree included: path to A (added), M (changed) or D
+    (deleted). None when the commit is not there any more (history rewritten): then every file is changed."""
+    if _git(root, "cat-file", "-e", f"{commit}^{{commit}}") is None:
+        return None
+    out = _git(root, "diff", "--name-status", "--no-renames", "-z", commit)
+    if out is None:
+        return None
+    parts = [part for part in out.split("\0") if part]
+    return {path: code[:1] for code, path in zip(parts[::2], parts[1::2])}
+
+
+def record_states(rows: list[dict], record: dict, current: list[dict], planned: list[dict], many: bool) -> list[str]:
+    """Each file new, changed or unchanged since the last yes, from the starter's record (2.0.0-alpha.19), and
+    the earlier verdict (``was``) from its recorded entries: the most specific wins, ``./`` holds root files only.
+    A git repo compares the commit recorded in sot/repos.json with the working tree; a repo with no git compares
+    content hashes; a stored file also compares its own hash. Returns what is gone."""
+    from crav1_2.starter_record import verdicts_of  # noqa: PLC0415
+    from crav1_2.starter_verdict import entry_for  # noqa: PLC0415
+
+    earlier = {item["repo"]: item for item in current}
+    stored = {(item.get("repo"), item["path"]): item["sha256"] for item in record["stored"]}
+    hashes = {(item["repo"], item["path"]): item["sha256"] for item in record["files"]}
+    gone: list[str] = []
+    for plan in planned:
+        name = plan["entry"]["repo"]
+        prefix = f"{name}:" if many else ""
+        mine = [row for row in rows if not row.get("_folded") and row.get("repo") == name]
+        verdicts = verdicts_of(record, name)
+        for row in mine:
+            entry = entry_for(row["rel"], verdicts)
+            if entry is not None:
+                row["was"] = {"verdict": entry["verdict"], "reason": entry["reason"]}
+        before = earlier.get(name)
+        if before is None:
+            continue  # the first run for this repo
+        if before.get("commit") and plan["entry"].get("commit"):
+            status = since(Path(plan["_root"]), before["commit"])
+            for row in mine:
+                if row["origin"] != "tracked":
+                    row["state"] = "new"
+                elif status is None:
+                    row["state"] = "changed"
+                else:
+                    code = status.get(row["rel"])
+                    row["state"] = "new" if code == "A" else "changed" if code else "unchanged"
+            gone += [prefix + rel for rel, code in sorted((status or {}).items()) if code == "D"]
+        else:
+            for row in mine:
+                old = hashes.get((name, row["rel"]))
+                row["state"] = "new" if old is None else "unchanged" if old == row["sha256"] else "changed"
+            present = {row["rel"] for row in mine}
+            gone += [prefix + rel for repo, rel in sorted(hashes) if repo == name and rel not in present]
+        for row in mine:
+            old = stored.get((name, row["rel"]))
+            if old is not None and old != row["sha256"]:
+                row["state"] = "changed"
+            elif old is not None and row.get("state") == "new":
+                row["state"] = "unchanged"
+    for row in rows:
+        if row.get("_folded") or row.get("repo") is not None:
+            continue
+        old = stored.get((None, row["path"]))
+        row["state"] = "new" if old is None else "unchanged" if old == row["sha256"] else "changed"
+    return gone
 
 
 def _code_state(repo: Path, path: str, home: dict) -> str:
@@ -633,12 +712,11 @@ def _notable(row: dict) -> bool:
             or bool(row.get("candidates")) or row.get("state") in ("new", "changed") or row.get("format") == "message")
 
 
-def _summary(repo: Path, rows: list[dict], skips: list[dict], gone: list[str], manifests: list[dict],
+def _summary(repo: Path, rows: list[dict], skips: list[dict], gone: list[str], rerun: bool,
              full: bool, keep_abs: bool) -> dict:
     files = [{key: value for key, value in row.items()
               if not key.startswith("_") or (keep_abs and key in ("_abs", "_root"))}
              for row in rows if not row.get("_folded")]
-    rerun = bool(manifests)
     looked = [row for row in files if not row.get("duplicate_of")]
     load = ["judge.md"] if files else []
     if any(not row["text"] and (row.get("format") in DOCUMENT_FORMATS or row["origin"] != "tracked"

@@ -4,7 +4,8 @@ A verdict is ``{"path": "src/", "verdict": "cite", "reason": "product source"}``
 folder (``./`` is the root); any other path is one file. The most specific entry wins: a file beats its folder, a
 deeper folder beats a shallower one. A tracked file with no entry, and no earlier verdict, is cited.
 
-- ``cite``: read in place; path, commit and SHA-256 go in the manifest. Always possible for a tracked file.
+- ``cite``: read in place at the commit read (2.0.0-alpha.19: nothing per file is recorded for it). Always
+  possible for a tracked file.
 - ``store``: a text original under ``sot/originals/``, only when ``store_problem`` finds nothing; otherwise the
   file is cited and the preview says why.
 - ``convert``: a document binary converted to text (``starter_convert``), or the model's own text in ``outcomes``.
@@ -85,7 +86,8 @@ def parse_verdicts(repo: Path, raw: object, roots: dict[str, str] | None = None)
         if path in seen:
             raise EngineError(f"Refused: {path} has two verdicts.")
         seen.add(path)
-        out.append({"path": path, "verdict": word, "reason": reason})
+        out.append({"path": path, "verdict": word, "reason": reason, "repo": name,
+                    "rel": path.split(":", 1)[1] if len(roots) > 1 else path})
     return out
 
 
@@ -96,16 +98,24 @@ def _carries_a_value(text: str) -> bool:
     return bool(secret_finds(text) or people_finds(text))
 
 
+def covers(folder: str, path: str) -> bool:
+    """Whether a folder entry holds a file. ``./`` (or ``<repo>:./``) holds the files directly in the root only,
+    never a prefix of every path (2.0.0-alpha.19); any other folder holds its whole subtree."""
+    if folder.endswith("./") and (folder == "./" or folder.endswith(":./")):
+        base = folder[:-2]
+        return path.startswith(base) and "/" not in path[len(base):]
+    return folder.endswith("/") and path.startswith(folder)
+
+
 def entry_for(path: str, verdicts: list[dict], *, files_only: bool = False) -> dict | None:
     """The most specific entry for a file: its own, else the deepest folder that holds it, else None."""
     exact = next((item for item in verdicts if item["path"] == path), None)
     if exact is not None or files_only:
         return exact
-    folders = [item for item in verdicts if item["path"].endswith("/")
-               and (item["path"] == "./" or path.startswith(item["path"]))]
+    folders = [item for item in verdicts if covers(item["path"], path)]
     if not folders:
         return None
-    return max(folders, key=lambda item: 0 if item["path"] == "./" else len(item["path"]))
+    return max(folders, key=lambda item: len(item["path"]))
 
 
 def store_problem(row: dict) -> str | None:

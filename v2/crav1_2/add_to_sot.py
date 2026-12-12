@@ -887,6 +887,11 @@ def _drop_existing(existing: dict, passages: list[dict], know: list[dict]) -> tu
     return shown, remapped
 
 
+def fresh_note_id(repo: Path, taken: set[str], date: str, slug: str) -> str:
+    """The id a new note gets, with ``taken`` ids besides the log's (the starter's plan, 2.0.0-alpha.19)."""
+    return _fresh_id(repo, {"notes": {key: {} for key in taken}}, date, slug)
+
+
 def _fresh_id(repo: Path, state: dict, date: str, slug: str) -> str:
     base = f"{date}-{slug}"
     candidate = base

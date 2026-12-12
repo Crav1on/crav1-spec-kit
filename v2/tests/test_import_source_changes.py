@@ -343,7 +343,6 @@ class FirstRun(unittest.TestCase):
 
     def test_the_starter_writes_the_starting_position(self):
         payload = {"paths": ["docs"], "notes": [{"slug": "guide", "title": "Guide", "kinds": ["document"],
-                                                 "sources": ["docs/guide.md"],
                                                  "passages": [{"kind": "document", "who": "guide",
                                                                "quote": "The app keeps sessions short."}]}]}
         preview = run(self.root, "starter", "apply", stdin=json.dumps(payload))

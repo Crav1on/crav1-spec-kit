@@ -204,7 +204,7 @@ class StarterAddresses(Repo):
     def payload(self, answers: dict | None = None, quote: str = "The edge host is 8.8.4.4 today.") -> dict:
         # Tracked files are cited unless judged (2.0.0-alpha.18): the network page is stored.
         data = {"paths": ["docs"], "date": "2026-12-11", "verdicts": STORE, "notes": [
-            {"slug": "network", "title": "Network", "kinds": ["document"], "sources": ["docs/net.md"],
+            {"slug": "network", "title": "Network", "kinds": ["document"],
              "passages": [{"kind": "document", "who": "network page", "quote": quote}]}]}
         if answers:
             data["answers"] = answers
@@ -313,7 +313,7 @@ class CrossSkill(Repo):
 
     def starter(self, *words: str, answers: dict | None = None):
         payload = {"paths": ["docs"], "date": "2026-12-11", "verdicts": STORE, "notes": [
-            {"slug": "network", "title": "Network", "kinds": ["document"], "sources": ["docs/net.md"],
+            {"slug": "network", "title": "Network", "kinds": ["document"],
              "passages": [{"kind": "document", "who": "network page", "quote": "The edge host is 8.8.4.4 today."}]}]}
         if answers:
             payload["answers"] = answers

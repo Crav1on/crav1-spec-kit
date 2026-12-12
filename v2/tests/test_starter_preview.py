@@ -54,7 +54,7 @@ class Repo(unittest.TestCase):
 
     def payload(self, verdicts: list[dict], **over) -> dict:
         data = {"paths": ["."], "date": "2026-12-12", "verdicts": verdicts, "notes": [
-            {"slug": "architecture", "title": "Architecture", "kinds": ["document"], "sources": ["docs/"],
+            {"slug": "architecture", "title": "Architecture", "kinds": ["document"],
              "passages": [{"kind": "document", "who": "architecture page", "quote": "The app reads the contract."}]}]}
         data.update(over)
         return data
@@ -67,12 +67,9 @@ class Repo(unittest.TestCase):
                       if path.is_file() and path.name != "MANIFEST.tsv")
 
     def outcomes(self) -> dict:
-        out = {}
-        for manifest in (self.root / "sot" / "originals").rglob("MANIFEST.tsv"):
-            for line in manifest.read_text(encoding="utf-8").splitlines()[1:]:
-                cells = line.split("\t")
-                out[cells[0]] = cells[2]
-        return out
+        """What the yes wrote per planned file: stored when the starter's record holds a copy, else cited."""
+        record = json.loads((self.root / "sot" / "starter.json").read_text(encoding="utf-8"))
+        return {row["path"]: "stored" for row in record["stored"]}
 
     def log_lines(self) -> int:
         path = self.root / EVENT_LOGS[0]
@@ -115,7 +112,7 @@ class SameChecks(Repo):
     def test_the_preview_and_the_yes_refuse_and_take_the_same_things(self):
         payload = self.payload([{"path": "docs/", "verdict": "store", "reason": "documents"}])
         preview = body_of(self.apply(payload=payload))
-        planned = {row["source"]: row["outcome"] for note in preview["plan"]["notes"] for row in note["originals"]}
+        planned = {row["source"]: row["outcome"] for row in preview["plan"]["originals"]}
         self.assertEqual({key: planned[key] for key in ("docs/old notes.md", "docs/large.md", "docs/ops.md")},
                          {"docs/old notes.md": "cited", "docs/large.md": "cited", "docs/ops.md": "cited"})
         self.assertEqual(preview["plan"]["blockers"], [])
@@ -123,7 +120,7 @@ class SameChecks(Repo):
         self.assertTrue(done["wrote"])
         written = self.outcomes()
         for source, outcome in planned.items():
-            self.assertEqual(written[source], outcome, source)
+            self.assertEqual(written.get(source, "cited"), outcome, source)
 
 
 class Events(Repo):
@@ -167,7 +164,7 @@ class OneLineSpan(Repo):
 
     def test_a_code_passage_on_one_line_is_written_as_a_span(self):
         payload = self.payload([], notes=[{"slug": "code-read", "title": "Code", "kinds": ["fact"],
-                                           "sources": ["src/"], "passages": [
+                                           "passages": [
             {"path": "src/Sample.App/Program.cs", "lines": "L1", "quote": "class Program {}"}]}])
         body_of(self.apply("yes", payload=payload))
         events = [json.loads(line) for line in (self.root / EVENT_LOGS[0]).read_text(encoding="utf-8").splitlines()]
