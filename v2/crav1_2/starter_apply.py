@@ -152,7 +152,7 @@ def build_plan(repo: Path, payload: dict) -> dict:
     if unused:
         raise EngineError(f"Refused: outcomes names {unused[0]}, which the plan does not convert.")
     # Candidates in files that stay cited are never looked at, only counted (2.0.0-alpha.18).
-    unread = [row["candidates"] for row in rows if row["outcome"] == "cited" and row.get("candidates")]
+    unread = {row["source"]: row["candidates"] for row in rows if row["outcome"] == "cited" and row.get("candidates")}
     _bind_repos(notes, found["repos"])
     # Notes own no files (2.0.0-alpha.19): a stored copy lives with the note that quotes it.
     _home(notes, rows)
@@ -184,9 +184,11 @@ def build_plan(repo: Path, payload: dict) -> dict:
         "repos": found["repos"], "record": merged(read_repos(repo), found["repos"]),
         "record_now": record_now, "cited_in_place": _cited_in_place(decided, found["repos"]),
         "flags": found_items["items"], "removed": found_items["removed"], "_sure": found_items["_sure"],
-        "downgraded": downgraded, "unread": {"secret": sum(item.get("secret", 0) for item in unread),
-                                             "personal": sum(item.get("personal", 0) for item in unread),
-                                             "files": len(unread)},
+        # The dropped-finds line counts distinct files that hold a candidate (2.0.0-alpha.19).
+        "downgraded": downgraded, "unread": {"secret": sum(item.get("secret", 0) for item in unread.values()),
+                                             "personal": sum(item.get("personal", 0) for item in unread.values()),
+                                             "files": len([path for path, item in unread.items()
+                                                           if item.get("secret") or item.get("personal")])},
         "decisions": decisions, "questions": questions, "unchanged": unchanged, "gone": found["gone"],
         "skipped": found["skipped"], "policy": payload.get("policy"),
         "handed": found["to_add_to_sot"], "rerun": found["rerun"], "policy_now": _policy_now(repo),

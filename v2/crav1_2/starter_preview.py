@@ -97,7 +97,7 @@ def preview_text(plan: dict) -> str:
         lines += ["Verdicts:"] + verdict_lines(plan)
         lines += [f"Stored: {_files(plan['stored']['files'])}, {_size(plan['stored']['bytes'])}", ""]
     if plan["skipped_notes"]:
-        lines.append(f"Unchanged, skipped: {len(plan['skipped_notes'])} notes "
+        lines.append(f"Unchanged, skipped: {counted(len(plan['skipped_notes']), 'note')} "
                      f"({', '.join(plan['skipped_notes'])})")
     if not plan["notes"] and not plan["originals"]:
         lines.append("Nothing new since the last run." if plan["rerun"] else "Nothing to write.")
@@ -258,8 +258,9 @@ def summary_text(plan: dict, note_ids: dict, written: list[str], redacted: dict,
     left = [row for row in plan["originals"] if row["outcome"] == "left-out"]
     made = sum(1 for event in events if event["type"] == "decision.made")
     opened = sum(1 for event in events if event["type"] == "question.opened")
-    lines = [f"Wrote {len(note_ids)} note{'s' if len(note_ids) != 1 else ''} ({', '.join(note_ids.values())}), "
-             f"{len(written)} files under sot/originals/, {made} decision{'s' if made != 1 else ''}."]
+    names = f" ({', '.join(note_ids.values())})" if note_ids else ""
+    lines = [f"Wrote {counted(len(note_ids), 'note')}{names}, {counted(len(written), 'file')} under sot/originals/, "
+             f"{counted(made, 'decision')}."]
     # Each original by its final name and where it came from (2.0.0-alpha.17).
     stored = stored or []
     lines += [f"- {rel} from {source}" for rel, source in stored[:MAX_SUMMARY]]
