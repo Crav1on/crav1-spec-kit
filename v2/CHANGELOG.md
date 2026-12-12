@@ -1,5 +1,36 @@
 # Changelog
 
+## 2.0.0-alpha.19 (2026-12-12)
+
+The starter records the client repo, stores explanatory prose, links its citations, and writes all or nothing.
+
+What changes for you: the kit reads your code repo as an outside repo, whether the kit lives inside it or in its own repo beside it (`starter scan ../sample`); `sot/repos.json` records where it is and the commit imported, and `repos list` shows it. Notes hold knowledge and own no files. Research notes, design documents and READMEs that explain are stored; what is run, built or configured is cited. The yes either writes everything or nothing, the preview refuses what the yes would, and a rerun never drops a decision or an answer.
+
+**What happens**
+
+- Repo record and the two setups: `sot/repos.json` holds one entry per scanned repo, `repo` (a slug from the remote's last segment, else the folder; `-2` on a clash), `location` relative to the project root (`.` or `../sample`), `url` without credentials and the full `commit` read (none for a folder with no git). Engine word `repos list|check|remove <repo>`; there is no add. Each scanned path is read from its own repo root; the tracked files of a git repo beside the kit are cited with its commit, and nothing is written into it. Several repos can be scanned in one run, each verdict naming its `repo`.
+- Notes own no files and the starter's record: note `sources`, folder ownership, area notes, `read_commit` and per-note `MANIFEST.tsv` are gone from the write path. A cited passage gives `repo`, `path`, `lines` and `quote`; the engine copies the commit into the note. A stored copy is written with the note that quotes it, and a document passage points at the copy and its line. `sot/starter.json` keeps the verdicts as given, each stored copy with its source and hash, and per-file hashes for a folder with no git. `./` holds the root's own files only. The summary says `Cited in place: <n> files in <repo> at <commit>`.
+- Prose is stored: the skill's judge rule stores prose that explains the system and cites what is run, built, configured or compared against; when unsure about prose, store it.
+- Clickable citations: in `sot/facts.md`, `sot/decisions.md` and the note pages a citation is a permalink (GitHub, GitLab, Azure DevOps, Bitbucket; SSH remotes converted), a link relative to the page, a link to a stored copy, or plain text.
+- Atomic yes: everything is built and checked in memory, then placed with the event append last; a failure undoes every file and truncates the log, and the refusal says what was written and the log's line count before and after.
+- Preview parity and redacted text: the preview stages the same write as the yes and refuses with the same words. A bad quote or know block names its problem (`the quote of passage 3 in note <slug> is empty`, `has a line break`, `has no body`). The preview lists each line the yes changes as it writes it, the value never shown.
+- Rerun keeps decisions and answers: a decision whose note is unchanged is written against the note in the log, or the preview says `Already recorded`; addresses in earlier stored copies and passages are asked again, so `keep once` returns; a question already open is not opened twice.
+- Version numbers: a four-part number that is a version value (`Version="1.2.3.4"`, `<Version>`, `"version": ...`, after `version` or `v`) is not an address; a real one on the same line still is.
+- Counts: the dropped-finds line counts distinct cited files; the starter prints `1 note`, `1 file`, `1 passage`.
+- Owner branch: a new `owner.md` covers a run told to answer the yes itself; `two-pass.md` applies only when nobody can answer.
+
+**What stays**
+
+- One preview, one yes, never a commit. Verdict words, the store check, the IP lists and their four answers, `secret?` items and personal-data answers are unchanged. `redact_text`, `secret_kinds`, `secret_finds`, `redact_bytes` and the IP functions behave as before, except the version-number rule. The `.crav1-2` folder name stays behind `paths.PROJECT_DIR`.
+
+**Compatibility**
+
+- No event or schema break and no new event version. `sot/repos.json` and `sot/starter.json` are new script-owned files. The new optional passage fields `repo` and `commit` (and a stored document's copy and lines) are carried in one optional note field, `located`, because an alpha.18 reader refuses unknown passage keys but drops an unknown note field with its warning and reads the rest. An alpha.18 `sot/` (per-note `MANIFEST.tsv`, notes with `sources`, `read_commit`) is read on a rerun and never migrated; per-note manifests are no longer written. A plan with note `sources` is refused with a message. The version-number rule also applies in add-to-sot.
+
+**Tests**
+
+- New: `v2/tests/test_starter_repos.py`, `v2/tests/test_starter_record.py`, `v2/tests/test_starter_atomic.py`, `v2/tests/test_starter_paths.py`, `v2/tests/test_citations.py`. Updated: `v2/tests/test_starter_apply.py`, `test_starter_verdicts.py`, `test_starter_preview.py`, `test_starter_candidates.py`, `test_starter_skill.py`, `test_ip_list.py`, `test_import_source_changes.py`.
+
 ## 2.0.0-alpha.18 (2026-12-12)
 
 A leaner, citation-first starter: the model judges, the scripts do the exact work.
