@@ -53,6 +53,9 @@ from crav1_2.ids import new_id
 from crav1_2.ip_list import address_changes, address_items
 from crav1_2.paths import EVENT_LOGS, STAMP
 from crav1_2.redact import IpLists, load_ip_lists, redact_text
+from crav1_2.repos import REPOS, merged
+from crav1_2.repos import read as read_repos
+from crav1_2.repos import to_bytes as repos_bytes
 from crav1_2.schema import KINDS
 from crav1_2.starter_check import span_of
 from crav1_2.starter_decisions import decision_events, event, plan_decisions
@@ -109,7 +112,8 @@ def build_plan(repo: Path, payload: dict) -> dict:
     date = str(payload.get("date") or datetime.now().astimezone().date().isoformat())
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
         raise EngineError("Refused: date must be YYYY-MM-DD.")
-    verdicts = parse_verdicts(repo, payload.get("verdicts"))
+    verdicts = parse_verdicts(repo, payload.get("verdicts"),
+                              {item["entry"]["repo"]: item.get("_root") for item in found["repos"]})
     overrides = payload.get("outcomes") or {}
     if not isinstance(overrides, dict):
         raise EngineError("Refused: outcomes maps a path to a convert's result.")
@@ -127,7 +131,7 @@ def build_plan(repo: Path, payload: dict) -> dict:
         if row.get("duplicate_of") and verdict in ("store", "convert"):
             duplicates.append((row["path"], row["duplicate_of"]))
             continue
-        item = _original(repo, row, found["commit"], verdict, reason, by, overrides.get(row["path"]))
+        item = _original(repo, row, _short(row.get("commit")), verdict, reason, by, overrides.get(row["path"]))
         decided[-1]["fallback"] = item.get("fallback")
         decided[-1]["outcome"] = item["outcome"]
         rows.append(item)
@@ -136,7 +140,8 @@ def build_plan(repo: Path, payload: dict) -> dict:
         raise EngineError(f"Refused: outcomes names {unused[0]}, which the plan does not convert.")
     # Candidates in files that stay cited are never looked at, only counted (2.0.0-alpha.18).
     unread = [row["candidates"] for row in rows if row["outcome"] == "cited" and row.get("candidates")]
-    rows = _group_cited(rows, found["commit"])
+    rows = _group_cited(rows)
+    _bind_repos(notes, found["repos"])
     notes = _assign(notes, rows)
     notes, skipped_notes = _drop_unchanged(repo, notes, found["files"], decided, found["rerun"])
     _final_names(notes)
@@ -153,6 +158,7 @@ def build_plan(repo: Path, payload: dict) -> dict:
         questions = []
     return {
         "date": date, "commit": found["commit"], "notes": notes, "originals": rows,
+        "repos": found["repos"], "record": merged(read_repos(repo), found["repos"]),
         "flags": found_items["items"], "removed": found_items["removed"], "_sure": found_items["_sure"],
         "downgraded": downgraded, "unread": {"secret": sum(item.get("secret", 0) for item in unread),
                                              "personal": sum(item.get("personal", 0) for item in unread),
@@ -190,6 +196,33 @@ def _resolve(row: dict, verdicts: list[dict]) -> tuple[str, str, str]:
     return "cite", (row.get("was") or {}).get("reason", ""), "default"
 
 
+def _short(commit: str | None) -> str | None:
+    return commit[:12] if commit else None
+
+
+def _bind_repos(notes: list[dict], planned: list[dict]) -> None:
+    """Each cited passage names the scanned repo it points into (2.0.0-alpha.19): ``repo`` may be left out when
+    one repo is scanned. The script copies the commit read from the entry; the model never types one."""
+    by_name = {item["entry"]["repo"]: item for item in planned}
+    for note in notes:
+        for number, passage in enumerate(note["passages"], 1):
+            if not isinstance(passage, dict) or not passage.get("path"):
+                continue
+            name = passage.get("repo")
+            if name is None and len(by_name) == 1:
+                name = next(iter(by_name))
+            if name not in by_name:
+                known = ", ".join(sorted(by_name)) or "none was scanned"
+                raise EngineError(f"Refused: passage {number} in note {note['slug']} cites a path; name its repo "
+                                  f"({known}).")
+            entry = by_name[name]["entry"]
+            passage["repo"] = name
+            passage.pop("commit", None)
+            if entry.get("commit"):
+                passage["commit"] = entry["commit"]
+            note["roots"] = {**note.get("roots", {}), name: by_name[name].get("_root")}
+
+
 def _cited_note(row: dict, commit: str | None) -> str:
     if commit and row.get("committed"):
         return f"commit {commit}"
@@ -204,6 +237,7 @@ def _original(repo: Path, row: dict, commit: str | None, verdict: str, reason: s
     item = {"source": row["path"], "inside": row["inside"], "sha256": row["sha256"], "name": name, "note": "",
             "verdict": verdict, "reason": reason, "by": by, "binary": not row["text"], "format": row.get("format"),
             "committed": row.get("committed", False), "size": row["size"], "_abs": row["_abs"],
+            "repo": row.get("repo"), "rel": row.get("rel"), "commit": row.get("commit"),
             "citable": citable(row), "cited": _cited_note(row, commit)}
     if row.get("candidates"):
         item["candidates"] = row["candidates"]
@@ -281,13 +315,14 @@ def _description(item: dict) -> None:
     item["note"] = (f"{OUTSIDE}; " if not item["inside"] else "") + text
 
 
-def _group_cited(rows: list[dict], commit: str | None) -> list[dict]:
+def _group_cited(rows: list[dict]) -> list[dict]:
     """Cited files read at the commit share one manifest row: per folder verdict, else per top folder. A file with
     its own verdict, a fallback, or a change since the commit keeps its own row with its SHA-256."""
     out, groups = [], {}
     for row in rows:
         key = None
-        if row["outcome"] == "cited" and row["inside"] and row["committed"] and commit and not row.get("fallback"):
+        if (row["outcome"] == "cited" and row["inside"] and row["committed"] and row.get("commit")
+                and not row.get("fallback")):
             if row["by"].endswith("/"):
                 key = row["by"]
             elif row["by"] in ("default", "was") and "/" in row["source"]:
@@ -620,6 +655,12 @@ def _write(repo: Path, payload: dict) -> dict:
             events.append(event("policy.set", wanted))
     if plan["position"]:
         events.append(plan["position"])
+    record = repos_bytes(plan["record"])
+    if not (repo / REPOS).is_file() or (repo / REPOS).read_bytes() != record:
+        guarded_write(repo, REPOS, record)  # the client repo record (2.0.0-alpha.19)
+        renamed_paths = [REPOS]
+    else:
+        renamed_paths = []
     if events:
         append_events(repo, events)
     rebuild_views(repo)
@@ -637,7 +678,8 @@ def _write(repo: Path, payload: dict) -> dict:
     # The lines this yes appended to the log, counted from the log (2.0.0-alpha.18): notes, facts, decisions,
     # questions, the policy and the starting position alike.
     appended = _log_lines(repo) - before
-    return {"wrote": True, "notes": list(note_ids.values()), "paths": written + ([SETTINGS] if added else []),
+    return {"wrote": True, "notes": list(note_ids.values()),
+            "paths": written + renamed_paths + ([SETTINGS] if added else []),
             "events": appended,
             "text": summary_text(plan, note_ids, written, redacted, events, sources, added, appended)}
 
@@ -666,7 +708,10 @@ def _verified(repo: Path, plan: dict, note: dict) -> list[int]:
         if not quote.strip():
             continue
         if passage.get("path"):
-            found = not quotes(repo, [{"path": passage["path"], "lines": passage.get("lines"), "quote": quote}])
+            # Read from the passage's own repo root, wherever it is (2.0.0-alpha.19).
+            root = (note.get("roots") or {}).get(passage.get("repo"))
+            path = str(Path(root) / passage["path"]) if root else passage["path"]
+            found = not quotes(repo, [{"path": path, "lines": passage.get("lines"), "quote": quote}])
         else:
             if texts is None:
                 texts = [_text_of(row, piece) for row, piece, _label in _written(note["rows"])]

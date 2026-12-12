@@ -70,6 +70,8 @@ EXACT = {
     "sot/.gitignore",
     # The design session record (2.0.0-alpha.13).
     "sot/designs.md",
+    # The client repo record (2.0.0-alpha.19): script-owned, validated on every write.
+    "sot/repos.json",
 }
 NOTE_SLUG = re.compile(r"^\d{4}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*$")
 SPEC_FILE = re.compile(r"^docs/specs/([a-z0-9]+(?:-[a-z0-9]+)*)/(spec|plan|tasks)\.md$")
@@ -228,6 +230,12 @@ def guarded_write(repo, rel: str, data: bytes) -> None:
         problem = settings_problem(text)
         if problem:
             raise PathGuardError(f"Refused: {rel} {problem}")
+    elif rel == "sot/repos.json":
+        from crav1_2.repos import problem  # noqa: PLC0415  the one reader decides what the record may hold
+
+        found = problem(text)
+        if found:
+            raise PathGuardError(f"Refused: {rel} {found}")
     elif kind == "spec":
         if not path.is_file():
             raise PathGuardError(f"Refused: {rel} is a 1.x file kit 2.0 does not create.")

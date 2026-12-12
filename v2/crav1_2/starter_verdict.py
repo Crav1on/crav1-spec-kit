@@ -23,7 +23,7 @@ from crav1_2.errors import EngineError
 from crav1_2.schema import FILE_NAME
 
 VERDICTS = ("cite", "store", "convert", "leave-out")
-VERDICT_KEYS = ("path", "verdict", "reason")
+VERDICT_KEYS = ("repo", "path", "verdict", "reason")
 # outcomes holds a convert's result only (2.0.0-alpha.18); cite and store are verdicts.
 OUTCOME_KEYS = ("outcome", "text_file", "name", "description", "labels")
 STORE_MAX_BYTES = 200_000
@@ -36,10 +36,15 @@ WHY_CHANGED = "changed since the commit read"
 WHY_TEXT = "a text file is stored or cited, not converted"
 
 
-def parse_verdicts(repo: Path, raw: object) -> list[dict]:
-    """The ``verdicts`` list, checked: one entry per path, a known word, a one-line reason with no value in it."""
+def parse_verdicts(repo: Path, raw: object, roots: dict[str, str] | None = None) -> list[dict]:
+    """The ``verdicts`` list, checked: one entry per path, a known word, a one-line reason with no value in it.
+
+    ``roots`` maps each scanned repo's name to its root (2.0.0-alpha.19). A path is relative to its repo's root;
+    ``repo`` names the repo and may be left out when one repo is scanned. With several repos the entry's key is
+    ``<repo>:<path>``, the same key the scan gives each file."""
     if raw is None:
         return []
+    roots = roots or {}
     if not isinstance(raw, list):
         raise EngineError("Refused: verdicts is a list of {path, verdict, reason}.")
     out, seen = [], set()
@@ -54,8 +59,16 @@ def parse_verdicts(repo: Path, raw: object) -> list[dict]:
             raise EngineError("Refused: a verdict path is a repo path: a folder ending in / or one file.")
         if path != "./" and path.startswith("./"):
             path = path[2:]
-        if not path.endswith("/") and (repo / path).is_dir():
+        name = item.get("repo")
+        if name is None and len(roots) == 1:
+            name = next(iter(roots))
+        if roots and name not in roots:
+            raise EngineError(f"Refused: the verdict for {path} names its repo ({', '.join(sorted(roots))}).")
+        base = Path(roots[name]) if roots and roots[name] else repo
+        if not path.endswith("/") and (base / path).is_dir():
             raise EngineError(f"Refused: {path} is a folder; end it with / in verdicts.")
+        if len(roots) > 1:
+            path = f"{name}:{path}"
         word = item.get("verdict")
         if word not in VERDICTS:
             raise EngineError(f"Refused: the verdict for {path} is {', '.join(VERDICTS[:-1])} or {VERDICTS[-1]}.")

@@ -72,6 +72,10 @@ def verdict_lines(plan: dict) -> list[str]:
 
 def preview_text(plan: dict) -> str:
     lines = ["Starter plan. Nothing is written until you answer and say yes.", ""]
+    if plan.get("repos"):
+        from crav1_2.repos import planned_lines  # noqa: PLC0415
+
+        lines += ["Repos (sot/repos.json):"] + planned_lines(plan["repos"]) + [""]
     if plan.get("decided"):
         lines += ["Verdicts:"] + verdict_lines(plan)
         lines += [f"Stored: {_files(plan['stored']['files'])}, {_size(plan['stored']['bytes'])}", ""]
@@ -191,6 +195,8 @@ def public(plan: dict) -> dict:
         return out
 
     return {"date": plan["date"], "commit": plan["commit"],
+            "repos": [{key: value for key, value in item.items() if not key.startswith("_")}
+                      for item in plan.get("repos") or []],
             "verdicts": verdict_lines(plan) if plan.get("decided") else [],
             "notes": [{"note": f"{plan['date']}-{note['slug']}", "title": note["title"],
                        "passages": len(note["passages"]), "originals": [clean(row) for row in note["rows"]]}

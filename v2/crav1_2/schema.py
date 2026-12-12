@@ -107,6 +107,8 @@ NOTE_KEYS = (
     "design",
     # The commit the code was read at, for a note that cites code (2.0.0-alpha.14).
     "read_commit",
+    # Where each passage points (2.0.0-alpha.19): repo and commit, or a stored copy and lines.
+    "located",
 )
 PASSAGE_KEYS = ("id", "kind", "who", "when", "quote", "path", "lines", "label", "verified", "weak", "answers")
 KNOW_KEYS = ("heading", "body", "cites", "inferred")
@@ -563,7 +565,47 @@ def _note(data: dict, fail) -> dict:
             fail("design must be a design id like design_<ULID>.")
         cleaned["design"] = data["design"]
     _read_commit(data, cleaned, fail)
+    if "located" in data:
+        cleaned["located"] = _located(data["located"], cleaned.get("passage_list"), fail)
     return _order(cleaned, NOTE_KEYS)
+
+
+LOCATED_COMMIT = re.compile(r"^[0-9a-f]{40}$")
+LOCATED_REPO = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+LOCATED_COPY = re.compile(r"^sot/originals/\d{4}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*/[^/]+$")
+
+
+def _located(value: object, passages: list[dict] | None, fail) -> dict:
+    """Where each passage points (2.0.0-alpha.19), by passage id: a cited passage's repo (an entry of
+    sot/repos.json) and the commit read, or a stored document's copy and its lines. A note field, not a passage
+    field, so an alpha.18 reader drops it with its warning and reads the rest of the line."""
+    if not isinstance(value, dict) or not value:
+        fail("located must map passage ids to where they point.")
+    known = {item["id"]: item for item in passages or []}
+    out = {}
+    for pid in sorted(value):
+        where = value[pid]
+        if pid not in known:
+            fail(f"located names {pid}, which is not in the passage list.")
+        if not isinstance(where, dict) or not where or set(where) - {"repo", "commit", "copy", "lines"}:
+            fail("a located entry holds repo and commit, or copy and lines.")
+        if "repo" in where:
+            if set(where) - {"repo", "commit"} or not known[pid].get("path"):
+                fail("a located repo belongs to a passage with a path, with an optional commit.")
+            if not isinstance(where["repo"], str) or not LOCATED_REPO.fullmatch(where["repo"]):
+                fail("a located repo is a repo name from sot/repos.json.")
+            if "commit" in where and (not isinstance(where["commit"], str)
+                                      or not LOCATED_COMMIT.fullmatch(where["commit"])):
+                fail("a located commit is 40 hex characters.")
+        else:
+            if set(where) - {"copy", "lines"} or "copy" not in where:
+                fail("a located copy names the stored copy, with optional lines.")
+            if not isinstance(where["copy"], str) or not LOCATED_COPY.fullmatch(where["copy"]):
+                fail("a located copy is sot/originals/<note id>/<file name>.")
+            if "lines" in where and (not isinstance(where["lines"], str) or not LINE_SPAN.fullmatch(where["lines"])):
+                fail("passage lines must look like L40-L42.")
+        out[pid] = dict(sorted(where.items()))
+    return out
 
 
 def _read_commit(data: dict, cleaned: dict, fail) -> None:

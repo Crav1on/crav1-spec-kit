@@ -266,25 +266,29 @@ def _skip_dir(parts: tuple[str, ...]) -> tuple[str | None, str | None]:
     return None, None
 
 
-def _listing(repo: Path, target: Path) -> tuple[list[Path], list[dict], list[Path], bool]:
+def git_root(path: Path) -> Path | None:
+    """The top of the git work tree that holds ``path``, or None."""
+    top = _git(path if path.is_dir() else path.parent, "rev-parse", "--show-toplevel")
+    return Path(top.strip()).resolve() if top else None
+
+
+def _listing(root: Path, git: bool, target: Path, shown) -> tuple[list[Path], list[dict], list[Path], bool]:
     """Files to look at, the git-ignored rows (one per ignored folder or file), the untracked files, and whether
-    git listed them.
+    git listed them. Read from the repo's own root (2.0.0-alpha.19).
 
     A file named directly is taken as asked. In a git work tree a folder walk lists what git tracks; a file git
     neither tracks nor ignores is untracked (2.0.0-alpha.17): listed apart, never an original. Outside git, a walk.
     """
-    inside_git = _git(target if target.is_dir() else target.parent, "rev-parse", "--show-toplevel")
     if target.is_file():
-        return [target], [], [], bool(inside_git)
-    if inside_git:
-        top = Path(inside_git.strip())
-        listed = _git(top, "ls-files", "-c", "-z", "--", str(target.resolve()))
-        others = _git(top, "ls-files", "-o", "--exclude-standard", "-z", "--", str(target.resolve()))
-        ignored = _git(top, "ls-files", "-oi", "--exclude-standard", "--directory", "-z", "--", str(target.resolve()))
+        return [target], [], [], git
+    if git:
+        listed = _git(root, "ls-files", "-c", "-z", "--", str(target.resolve()))
+        others = _git(root, "ls-files", "-o", "--exclude-standard", "-z", "--", str(target.resolve()))
+        ignored = _git(root, "ls-files", "-oi", "--exclude-standard", "--directory", "-z", "--", str(target.resolve()))
         if listed is not None and others is not None:
-            files = [top / rel for rel in listed.split("\0") if rel and (top / rel).is_file()]
-            untracked = [top / rel for rel in others.split("\0") if rel and (top / rel).is_file()]
-            skips = [{"path": _show(repo, top / rel), "skip": "git-ignored"} for rel in (ignored or "").split("\0") if rel]
+            files = [root / rel for rel in listed.split("\0") if rel and (root / rel).is_file()]
+            untracked = [root / rel for rel in others.split("\0") if rel and (root / rel).is_file()]
+            skips = [{"path": shown(root / rel), "skip": "git-ignored"} for rel in (ignored or "").split("\0") if rel]
             return files, skips, untracked, True
     files = []
     for folder, dirs, names in os.walk(target):
@@ -293,20 +297,52 @@ def _listing(repo: Path, target: Path) -> tuple[list[Path], list[dict], list[Pat
     return files, [], [], False
 
 
-def _show(repo: Path, path: Path) -> str:
-    """A repo-relative path for a file inside the project; the file name only for one outside it."""
+def _rel(base: Path, path: Path) -> str | None:
+    """``path`` relative to ``base`` with / separators, or None when it is not under it."""
     try:
-        return path.resolve().relative_to(repo.resolve()).as_posix() + ("/" if path.is_dir() else "")
+        rel = path.resolve().relative_to(base.resolve()).as_posix()
     except ValueError:
-        return path.name
+        return None
+    return rel + ("/" if path.is_dir() and rel != "." else "")
+
+
+def _show(repo: Path, path: Path) -> str:
+    """A project-relative path for a file inside the project; the file name only for one outside it."""
+    return _rel(repo, path) or path.name
 
 
 def _inside(repo: Path, path: Path) -> bool:
-    try:
-        path.resolve().relative_to(repo.resolve())
-        return True
-    except ValueError:
-        return False
+    return _rel(repo, path) is not None
+
+
+def _roots(project: Path, targets: list[str]) -> tuple[list[dict], list[tuple[str, Path]]]:
+    """Each scanned repo, in the order named: its root, whether git tracks it, and the targets in it; and the
+    targets in no repo (2.0.0-alpha.19). A path in a git work tree belongs to that repo, wherever it is. A folder
+    with no git is its own repo, a non-git one; inside a project with no git, that is the project. A file named
+    directly outside any git work tree and outside the project is in no repo."""
+    roots: list[dict] = []
+    loose: list[tuple[str, Path]] = []
+    project_git = git_root(project)
+    for raw in targets:
+        target = (project / raw) if not Path(raw).is_absolute() else Path(raw)
+        if not target.exists():
+            raise EngineError(f"Refused: {raw} does not exist.")
+        top = git_root(target)
+        if top is not None:
+            root, git = top, True
+        elif _inside(project, target) and project_git is None:
+            root, git = project, False
+        elif target.is_dir():
+            root, git = target.resolve(), False
+        else:
+            loose.append((raw, target))
+            continue
+        found = next((item for item in roots if item["root"] == root), None)
+        if found is None:
+            found = {"root": root, "git": git, "targets": []}
+            roots.append(found)
+        found["targets"].append(target)
+    return roots, loose
 
 
 def read_manifests(repo: Path) -> list[dict]:
@@ -354,39 +390,67 @@ def scan(repo: Path, targets: list[str], *, keep_abs: bool = False, full: bool =
     is; ``full`` keeps every row in the result. The printed form lists the groups and the rows worth a look."""
     if not targets:
         raise EngineError("Refused: starter scan needs at least one path.")
+    from crav1_2.repos import plan_entries, read, read_root  # noqa: PLC0415
+
     repo = repo.resolve()
     rows: list[dict] = []
     skipped: dict[str, dict] = {}
     seen: set[Path] = set()
     untracked: list[tuple[str, Path]] = []
-    committed = committed_files(repo)
-    tracked = tracked_files(repo)
     lists = load_ip_lists(repo)
-    for raw in targets:
-        target = (repo / raw) if not Path(raw).is_absolute() else Path(raw)
-        if not target.exists():
-            raise EngineError(f"Refused: {raw} does not exist.")
-        files, ignored, others, listed = _listing(repo, target)
-        for row in ignored:
-            skipped.setdefault(row["path"], row)
-        for path in others:
-            shown = _show(repo, path)
-            if shown.startswith(KIT_RECORDS):
-                files.append(path)  # a kit record: one skip row, as before
-            elif not path.is_symlink():
-                untracked.append((shown, path.resolve()))
-        for path in files:
-            real = path.resolve()
-            if real in seen or path.is_symlink():
-                continue
-            seen.add(real)
-            origin = _origin(repo, path, tracked, listed, target)
-            rows.append(_one(repo, path, origin, skipped, committed, lists))
+    current = read(repo)  # a record that fails its check stops the scan, the preview and the yes alike
+    roots, loose = _roots(repo, targets)
+    planned = plan_entries(current, [read_root(repo, item["root"], item["git"]) for item in roots])
+    many = len(roots) > 1
+    for item, plan in zip(roots, planned):
+        root, entry = item["root"], plan["entry"]
+        prefix = f"{entry['repo']}:" if many else ""
+        plan["_root"] = str(root)
+
+        def shown(path: Path, root: Path = root, prefix: str = prefix) -> str:
+            return prefix + (_rel(root, path) or path.name)
+
+        committed = committed_files(root) if item["git"] else set()
+        tracked = tracked_files(root) if item["git"] else None
+        for target in item["targets"]:
+            files, ignored, others, listed = _listing(root, item["git"], target, shown)
+            for row in ignored:
+                skipped.setdefault(row["path"], row)
+            for path in others:
+                if _kit_record(repo, root, path):
+                    files.append(path)  # a kit record: one skip row, as before
+                elif not path.is_symlink():
+                    untracked.append((shown(path), path.resolve()))
+            for path in files:
+                real = path.resolve()
+                if real in seen or path.is_symlink():
+                    continue
+                seen.add(real)
+                if tracked is None:
+                    origin = "walked"
+                elif real in tracked:
+                    origin = "tracked"
+                else:
+                    origin = "named" if target.is_file() or listed else "walked"
+                base = {"path": shown(path), "rel": _rel(root, path), "repo": entry["repo"], "inside": True,
+                        "origin": origin, "committed": real in committed, "commit": entry.get("commit")}
+                rows.append(_one(repo, root, path, base, skipped, lists))
+    for _raw, path in loose:
+        real = path.resolve()
+        if real in seen or path.is_symlink():
+            continue
+        seen.add(real)
+        base = {"path": path.name, "rel": None, "repo": None, "inside": False, "origin": "outside",
+                "committed": False, "commit": None}
+        rows.append(_one(repo, None, path, base, skipped, lists))
     manifests = read_manifests(repo)
     _duplicates(rows)
     gone = _states(repo, rows, manifests)
     found = _summary(repo, rows, sorted(skipped.values(), key=lambda row: row["path"]), gone, manifests,
                      keep_abs or full, keep_abs)
+    found["commit"] = next((plan["entry"]["commit"][:12] for plan in planned if plan["entry"].get("commit")), None)
+    found["repos"] = [{key: value for key, value in plan.items() if keep_abs or not key.startswith("_")}
+                      for plan in planned]
     # A file also named directly in paths was taken as asked; it is not untracked.
     left = sorted({shown for shown, real in untracked if real not in seen})
     found["untracked"] = left[:MAX_FINDS]
@@ -396,30 +460,34 @@ def scan(repo: Path, targets: list[str], *, keep_abs: bool = False, full: bool =
     return found
 
 
-def _origin(repo: Path, path: Path, tracked: set[Path] | None, listed: bool, target: Path) -> str:
-    """``tracked`` (git tracks it), ``walked`` (inside the project, outside git), ``named`` (named in paths, not
-    tracked) or ``outside`` (outside the project)."""
-    if not _inside(repo, path):
-        return "outside"
-    if tracked is None:
-        return "walked"
-    if path.resolve() in tracked:
-        return "tracked"
-    return "named" if target.is_file() or listed else "walked"
+def _kit_record(project: Path, root: Path | None, path: Path) -> str | None:
+    """The kit's own folder a path is in (the project folder, ``sot/``, ``.git/``), as the project or repo shows
+    it, or None. The kit's records are never part of a scan, wherever the kit lives (2.0.0-alpha.19)."""
+    inside = _rel(project, path)
+    if inside is not None and inside.startswith(KIT_RECORDS):
+        return inside.split("/", 1)[0] + "/"
+    rel = _rel(root, path) if root is not None else None
+    if rel is not None and rel.startswith(".git/"):
+        return ".git/"
+    return None
 
 
-def _one(repo: Path, path: Path, origin: str, skipped: dict[str, dict], committed: set[Path],
+def _one(project: Path, root: Path | None, path: Path, base: dict, skipped: dict[str, dict],
          lists: IpLists) -> dict:
-    shown = _show(repo, path)
-    inside = origin != "outside"
-    if shown.startswith(KIT_RECORDS):
-        folder = shown.split("/", 1)[0] + "/"
-        skipped.setdefault(folder, {"path": folder, "skip": "kit record"})
+    """One file row: ``base`` (path, rel, repo, inside, origin, committed, commit) and what the file holds.
+    ``origin``: ``tracked`` (git tracks it), ``walked`` (a repo with no git), ``named`` (named in paths, not
+    tracked) or ``outside`` (in no repo)."""
+    shown = base["path"]
+    origin, inside = base["origin"], base["inside"]
+    record = _kit_record(project, root, path)
+    if record:
+        skipped.setdefault(record, {"path": record, "skip": "kit record"})
         return {"path": shown, "_folded": True}
     if origin == "walked":
-        folder, reason = _skip_dir(tuple(shown.split("/")))
+        folder, reason = _skip_dir(tuple(base["rel"].split("/")))
         if folder and reason:
-            skipped.setdefault(folder, {"path": folder, "skip": reason})
+            prefix = shown[: len(shown) - len(base["rel"])]
+            skipped.setdefault(prefix + folder, {"path": prefix + folder, "skip": reason})
             return {"path": shown, "_folded": True}
     size = path.stat().st_size
     with path.open("rb") as handle:
@@ -435,9 +503,9 @@ def _one(repo: Path, path: Path, origin: str, skipped: dict[str, dict], committe
     text, encoding = is_text(data)
     if fmt and fmt != "message":
         text = False
-    row = {"path": shown, "inside": inside, "origin": origin, "committed": inside and path.resolve() in committed,
+    row = {**base, "committed": inside and base["committed"],
            "size": size, "sha256": digest.hexdigest(), "text": text, "encoding": encoding, "skip": None,
-           "_abs": str(path.resolve())}
+           "_abs": str(path.resolve()), "_root": str(root) if root is not None else None}
     if fmt:
         row["format"] = fmt
     if not text:
@@ -508,8 +576,10 @@ def group_of(row: dict, depth: int = GROUP_DEPTH) -> str:
     """The inventory group of a file: its folder cut at ``depth`` below the root; root files are ``./``."""
     if not row["inside"]:
         return OUTSIDE_GROUP
-    parts = row["path"].split("/")[:-1]
-    return "/".join(parts[:depth]) + "/" if parts else "./"
+    rel = row.get("rel") or row["path"]
+    prefix = row["path"][: len(row["path"]) - len(rel)]  # repo: when several repos are scanned
+    parts = rel.split("/")[:-1]
+    return prefix + ("/".join(parts[:depth]) + "/" if parts else "./")
 
 
 def inventory(rows: list[dict], rerun: bool) -> list[dict]:
@@ -565,7 +635,8 @@ def _notable(row: dict) -> bool:
 
 def _summary(repo: Path, rows: list[dict], skips: list[dict], gone: list[str], manifests: list[dict],
              full: bool, keep_abs: bool) -> dict:
-    files = [{key: value for key, value in row.items() if not key.startswith("_") or (keep_abs and key == "_abs")}
+    files = [{key: value for key, value in row.items()
+              if not key.startswith("_") or (keep_abs and key in ("_abs", "_root"))}
              for row in rows if not row.get("_folded")]
     rerun = bool(manifests)
     looked = [row for row in files if not row.get("duplicate_of")]
@@ -637,6 +708,10 @@ def inventory_text(found: dict) -> str:
     at = f" at commit {found['commit']}" if found["commit"] else ""
     lines = [f"Inventory{at}: {total} file{'s' if total != 1 else ''} in {len(groups)} group"
              f"{'s' if len(groups) != 1 else ''}. Tracked files are cited unless judged."]
+    if found.get("repos"):
+        from crav1_2.repos import planned_lines  # noqa: PLC0415
+
+        lines += ["Repos the yes records in sot/repos.json (see `repos list`):"] + planned_lines(found["repos"])
     lines += [group_line(group) for group in groups[:MAX_GROUPS]]
     if len(groups) > MAX_GROUPS:
         lines.append(f"... and {len(groups) - MAX_GROUPS} more groups (cited unless judged)")
