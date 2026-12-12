@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
-from crav1_2.paths import EVENT_LOGS
+from crav1_2.paths import EVENT_LOGS, PROJECT_DIR
 from crav1_2.repos import clean_url, plan_entries, slug, validate
 from test_add_show import body_of, run
 
@@ -75,7 +75,7 @@ class Setups(unittest.TestCase):
         self.assertEqual(text, '{\n  "repos": [\n    {"commit": "' + commit + '", "location": ".", "repo": "sample"}\n'
                                '  ],\n  "v": 1\n}\n')
         rerun = body_of(run(root, "starter", "scan", "."))["text"]
-        self.assertIn("Skipped: .crav1-2/ (kit record), sot/ (kit record)\n", rerun)  # its cache is no skip row
+        self.assertIn(f"Skipped: {PROJECT_DIR}/ (kit record), sot/ (kit record)\n", rerun)  # its cache is no skip row
         listed = run(root, "repos", "list", "plain")
         self.assertEqual(listed.returncode, 0, listed.stderr)
         self.assertIn(f"sample  .  -  {commit}", listed.stdout)
