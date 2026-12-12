@@ -396,13 +396,29 @@ def _ipv6_shaped(value: str) -> bool:
     return len(groups) >= 2 and sum(len(part) for part in groups) >= 4
 
 
+# A four-part version number is not an address (2.0.0-alpha.19): the value of an attribute, element or key whose
+# name holds "version" (Version="1.2.3.4", <AssemblyVersion>1.2.3.4<, "version": "1.2.3.4",
+# AssemblyVersion("1.2.3.4")), or one after "version" or "v" and a space or =. Read on the same line, just before.
+_VERSION_BEFORE = re.compile(
+    r"(?i)(?:version[\w.:-]*[\"']?\s*(?:[:=]|\()\s*[\"']?|<[\w.:-]*version[\w.:-]*(?:\s[^<>]*)?>\s*"
+    r"|(?<![\w.-])(?:version|v)[ =])$")
+
+
+def _is_version(text: str, start: int) -> bool:
+    line_start = text.rfind("\n", 0, start) + 1
+    return bool(_VERSION_BEFORE.search(text[max(line_start, start - 120):start]))
+
+
 def address_finds(text: str, lists: IpLists) -> list[dict]:
-    """Every address in ``text``, in order: start, end, token (prefix included), address, verdict and line."""
+    """Every address in ``text``, in order: start, end, token (prefix included), address, verdict and line. A
+    version number in an address's shape is not one (2.0.0-alpha.19)."""
     found = []
     for pattern in (_IPV4, _IPV6):
         for match in pattern.finditer(text):
             token = match.group(0)
             if pattern is _IPV6 and not _ipv6_shaped(token):
+                continue
+            if pattern is _IPV4 and "/" not in token and _is_version(text, match.start()):
                 continue
             ip = address_of(token)
             if ip is None:

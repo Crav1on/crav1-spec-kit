@@ -64,9 +64,9 @@ class Repo(unittest.TestCase):
 
     def payload(self, verdicts: list[dict] | None = None, **over) -> dict:
         data = {"paths": ["."], "date": "2026-12-12", "notes": [
-            {"slug": "architecture", "title": "Architecture", "kinds": ["document"], "sources": ["docs/"],
+            {"slug": "architecture", "title": "Architecture", "kinds": ["document"],
              "passages": [{"kind": "document", "who": "architecture page", "quote": "The app reads the contract."}]},
-            {"slug": "code-read", "title": "What the code shows", "kinds": ["fact"], "sources": ["src/", "./"],
+            {"slug": "code-read", "title": "What the code shows", "kinds": ["fact"],
              "passages": [{"path": PROTO, "lines": "L1-L1", "quote": 'syntax = "proto3";'}]}]}
         if verdicts is not None:
             data["verdicts"] = verdicts
@@ -81,9 +81,8 @@ class Repo(unittest.TestCase):
         return sorted(path.relative_to(base).as_posix() for path in base.rglob("*")
                       if path.is_file() and path.name != "MANIFEST.tsv")
 
-    def manifest(self, note: str) -> list[list[str]]:
-        lines = (self.root / "sot/originals" / note / "MANIFEST.tsv").read_text(encoding="utf-8").splitlines()
-        return [line.split("\t") for line in lines]
+    def record(self) -> dict:
+        return json.loads((self.root / "sot" / "starter.json").read_text(encoding="utf-8"))
 
     def verdict_block(self, text: str) -> str:
         return text.split("Verdicts:\n", 1)[1].split("\nStored: ", 1)[0]
@@ -97,14 +96,9 @@ class CitationFirst(Repo):
         self.assertIn("\nStored: 0 files, 0 B\n", preview["text"])
         self.assertTrue(body_of(self.apply("yes", payload=self.payload()))["wrote"])
         self.assertEqual(self.stored(), [])
-        rows = {cells[0]: cells[1:] for cells in self.manifest("2026-12-12-code-read")[1:]}
-        for group in ("src/", "tests/"):
-            self.assertEqual(rows[group], ["-", "cited", f"commit {self.commit}", "cite", ""], group)
-        for rel in ("sample.sln", ".editorconfig"):
-            sha = hashlib.sha256(self.FILES[rel]).hexdigest()
-            self.assertEqual(rows[rel], [sha, "cited", f"commit {self.commit}", "cite", ""], rel)
-        docs = {cells[0]: cells[1:] for cells in self.manifest("2026-12-12-architecture")[1:]}
-        self.assertEqual(docs["docs/"], ["-", "cited", f"commit {self.commit}", "cite", ""])
+        # Notes own no files (2.0.0-alpha.19): nothing per file is recorded for a cited git file.
+        self.assertEqual(self.record(), {"files": [], "stored": [], "v": 1, "verdicts": []})
+        self.assertFalse((self.root / "sot" / "originals").exists())
         # The contract, the project, the unit file, the solution with its byte-order mark, the editor settings
         # and the twenty recorded outputs are all read in place: nothing is copied.
         for data in self.FILES.values():
@@ -124,11 +118,13 @@ class CitationFirst(Repo):
         self.assertEqual(self.stored(), ["2026-12-12-architecture/architecture.md"])
         stored = (self.root / "sot/originals/2026-12-12-architecture/architecture.md").read_bytes()
         self.assertEqual(stored, self.FILES["docs/architecture.md"])
-        rows = {cells[0]: cells[1:] for cells in self.manifest("2026-12-12-architecture")[1:]}
-        self.assertEqual(rows["docs/architecture.md"], [hashlib.sha256(stored).hexdigest(), "stored", "", "store",
-                                                        "architecture and decisions"])
-        self.assertEqual(rows["docs/drafts/"], ["-", "cited", f"commit {self.commit}", "cite",
-                                                "drafts, not for readers"])
+        record = self.record()
+        self.assertEqual(record["stored"], [{"copy": "sot/originals/2026-12-12-architecture/architecture.md",
+                                             "path": "docs/architecture.md", "repo": record["verdicts"][0]["repo"],
+                                             "sha256": hashlib.sha256(stored).hexdigest()}])
+        self.assertEqual([(row["path"], row["verdict"], row["reason"]) for row in record["verdicts"]], [
+            ("docs/", "store", "architecture and decisions"), ("docs/decisions/one.md", "cite", ""),
+            ("docs/drafts/", "cite", "drafts, not for readers")])
 
     def test_verdicts_are_checked(self):
         for verdicts, words in (
@@ -166,9 +162,9 @@ class StoreChecks(Repo):
         self.assertTrue(done["wrote"])
         self.assertEqual([rel.split("/", 1)[1] for rel in self.stored()],
                          ["architecture.md", "one.md", "scratch.md"])
-        rows = {cells[0]: cells[1:] for cells in self.manifest("2026-12-12-architecture")[1:]}
-        self.assertEqual(rows["docs/large.md"][1:4], [
-            "cited", f"cited instead: over the {STORE_MAX_BYTES}-byte store limit; commit {self.commit}", "store"])
+        self.assertNotIn("docs/large.md", [row["path"] for row in self.record()["stored"]])
+        self.assertIn(f"- docs/large.md: store, cited instead: over the {STORE_MAX_BYTES}-byte store limit",
+                      done["text"] + block)
 
     def test_convert_works_for_a_word_file(self):
         verdicts = [{"path": "docs/overview.docx", "verdict": "convert", "reason": "the overview as text"}]
@@ -191,8 +187,9 @@ class NoCommit(Repo):
         self.assertIn("- board.png: leave-out (outside the repo, no commit to cite)", block)
         self.assertIn("- board.png: [Image left out: board.png, not viewed]", preview["text"])
         body_of(self.apply("yes", payload=payload))
-        # The code note owns ./, which holds every path no deeper source owns.
-        self.assertEqual(self.stored(), ["2026-12-12-code-read/handbook.md"])
+        # No passage quotes it, so the copy is written with the run's first note.
+        self.assertEqual(self.stored(), ["2026-12-12-architecture/handbook.md"])
+        self.assertEqual([(row.get("repo"), row["path"]) for row in self.record()["stored"]], [(None, "handbook.md")])
 
 
 class Reruns(Repo):
@@ -222,11 +219,11 @@ class Reruns(Repo):
         self.write({"docs/architecture.md": b"# Architecture\nThe app reads the contract twice.\n"})
         git(self.root, "commit", "-qam", "newer")
         payload = self.payload(notes=[{"slug": "architecture", "title": "Architecture", "kinds": ["document"],
-                                       "sources": ["docs/architecture.md"], "passages": [
+                                       "passages": [
                                            {"kind": "document", "who": "architecture page",
                                             "quote": "The app reads the contract twice."}]}])
         preview = body_of(self.apply(payload=payload))
-        decided = {item["source"]: item for item in preview["plan"]["notes"][0]["originals"]}
+        decided = {item["source"]: item for item in preview["plan"]["originals"]}
         self.assertEqual((decided["docs/architecture.md"]["verdict"], decided["docs/architecture.md"]["outcome"]),
                          ("store", "stored"))
         self.assertIn("- kept from the last run: store, 3 files, architecture and decisions", preview["text"])

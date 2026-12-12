@@ -281,8 +281,9 @@ def render_designs(state: dict) -> str:
     return "\n".join(lines).rstrip("\n") + "\n"
 
 
-def decision_block(row: dict) -> str:
-    """One short block for a design decision on sot/decisions.md (question, chosen, over, why, date)."""
+def decision_block(row: dict, cited: str | None = None) -> str:
+    """One short block for a design decision on sot/decisions.md (question, chosen, over, why, date). ``cited``:
+    the citation of its source passage (2.0.0-alpha.19), already rendered."""
     from crav1_2.ids import handle
 
     did = row["decision"]
@@ -294,6 +295,8 @@ def decision_block(row: dict) -> str:
     if row.get("source"):
         note, _sep, passage = row["source"].partition("#")
         head += f" · source: [{row['source']}]({note}/note.md#{passage})"
+        if cited:
+            head += f" · cites: {cited}"
     body = [f'<a id="{did}"></a>', head,
             f"Chosen: {row['chosen']} · {_over(row, lower=False)}", f"Why: {row['why']}"]
     if row.get("superseded_by"):

@@ -13,16 +13,42 @@ from crav1_2.ids import new_id
 from crav1_2.schema import now_utc
 
 
-def plan_decisions(payload: dict, notes: list[dict], skipped: list[str]) -> tuple[list[dict], list[dict]]:
+def _key(text: object) -> str:
+    return " ".join(str(text).split()).casefold()
+
+
+def existing_note(state: dict, note: dict) -> dict | None:
+    """The note in the log a plan note skipped as unchanged resolves to (2.0.0-alpha.19): the latest note of the
+    same slug (numbered or not) that holds its passages' quotes."""
+    import re  # noqa: PLC0415
+
+    quotes = {str(item.get("quote") or "") for item in note["passages"] if isinstance(item, dict)}
+    pattern = re.compile(rf"^\d{{4}}-\d{{2}}-\d{{2}}-{re.escape(note['slug'])}(?:-\d+)?$")
+    found = [rec for rec in (state.get("notes") or {}).values()
+             if pattern.fullmatch(rec["note"]) and quotes <= {item.get("quote") for item in rec.get("passage_list") or []}]
+    return max(found, key=lambda rec: (rec.get("at") or "", rec["note"])) if found else None
+
+
+def plan_decisions(payload: dict, notes: list[dict], skipped: list[dict],
+                   state: dict | None = None) -> tuple[list[dict], list[dict], int]:
+    """The decisions to write, the conflicts that open a question, and how many are already recorded.
+
+    A decision whose note is skipped as unchanged is still planned (2.0.0-alpha.19), pointing at the note already
+    in the log, unless the same question and pick are already recorded there: never dropped in silence."""
     slugs = {note["slug"]: note for note in notes}
-    out = []
+    unchanged = {note["slug"]: note for note in skipped}
+    live = {(_key(rec.get("question")), _key(rec.get("chosen"))) for rec in ((state or {}).get("decisions") or {}).values()
+            if rec.get("made") and not rec.get("replaced_by")}
+    out, already = [], 0
     for raw in payload.get("decisions") or []:
-        if str(raw.get("note")) in skipped:
-            continue  # its note is unchanged since the last run, which imported it
-        note = slugs.get(str(raw.get("note")))
+        slug = str(raw.get("note"))
+        note = slugs.get(slug) or unchanged.get(slug)
         number = raw.get("passage")
         if note is None or type(number) is not int or not 1 <= number <= len(note["passages"]):
             raise EngineError("Refused: a decision names its note slug and passage number.")
+        if slug in unchanged and (_key(raw.get("question")), _key(raw.get("chosen"))) in live:
+            already += 1
+            continue
         if not str(raw.get("why") or "").strip():
             raise EngineError("Refused: a passage with a pick and no recorded reason is a fact, not a decision.")
         options = list(raw.get("options") or [raw.get("chosen")])
@@ -32,10 +58,19 @@ def plan_decisions(payload: dict, notes: list[dict], skipped: list[str]) -> tupl
             item["no_alternative"] = event_types.NOT_RECORDED
         if raw.get("original_date"):
             item["original_date"] = raw["original_date"]
+        if slug in unchanged:
+            rec = existing_note(state or {}, note)
+            quote = str(note["passages"][number - 1].get("quote") or "")
+            pid = next((item["id"] for item in (rec or {}).get("passage_list") or [] if item.get("quote") == quote), None)
+            if rec is None or pid is None:
+                raise EngineError(f"Refused: the decision on note {slug} passage {number} points at a passage the "
+                                  "log does not hold.")
+            item["existing"] = f"{rec['note']}#{pid}"
         # Shape check now, so the preview never offers a decision the log would refuse.
         trial = {**item, "decision": new_id("decision")}
         trial.pop("note")
         trial.pop("passage")
+        trial.pop("existing", None)
         event_types.validate("decision.made", trial, _refuse)
         out.append(item)
     kept, conflicts = [], []
@@ -54,7 +89,7 @@ def plan_decisions(payload: dict, notes: list[dict], skipped: list[str]) -> tupl
         for older, newer in zip(group, group[1:]):
             newer["replaces_plan"] = older
         kept.extend(group)
-    return kept, conflicts
+    return kept, conflicts, already
 
 
 def _refuse(message: str) -> None:
@@ -74,11 +109,13 @@ def decision_events(plan: dict, note_ids: dict, passages: dict, state: dict, hid
     minted: dict[int, str] = {}
     events = []
     for item in plan["decisions"]:
-        pid = passage_id(passages[item["note"]], plan, item, hidden)
         data = {key: item[key] for key in ("question", "options", "chosen", "why", "no_alternative", "original_date")
                 if key in item}
         data["decision"] = new_id("decision")
-        data["source"] = f"{note_ids[item['note']]}#{pid}"
+        if item.get("existing"):
+            data["source"] = item["existing"]  # its note is in the log already (2.0.0-alpha.19)
+        else:
+            data["source"] = f"{note_ids[item['note']]}#{passage_id(passages[item['note']], plan, item, hidden)}"
         minted[id(item)] = data["decision"]
         older = minted.get(id(item.get("replaces_plan"))) if item.get("replaces_plan") else None
         older = older or live.get(" ".join(str(item["question"]).split()).casefold())

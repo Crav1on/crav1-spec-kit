@@ -48,6 +48,8 @@ One file per kind under `sot/`, next to `facts.md`, `decisions.md` and `assumpti
 
 `sot/decisions.md` also shows each design decision as one short block (question, chosen, over, why, date) after the link-to-spec decisions, which render as before. `design commit <topic>` writes `sot/designs.md` even when views are off, then commits it with the log.
 
+Since 2.0.0-alpha.19 a passage cited in a client repo or a stored copy shows as a link in `sot/facts.md`, `sot/decisions.md` and the note pages: a permalink, a relative link, or plain text when none can be formed ([starter.md](starter.md#clickable-citations-200-alpha19)). Each writer reads `sot/repos.json` once and passes it to the render.
+
 ## Breadcrumbs
 
 Where context is not already clear (cross-spec lists such as `sot/ready.md`, `sot/claims.md`, `sot/todos.md`), an item shows as `slice › feature › item`:

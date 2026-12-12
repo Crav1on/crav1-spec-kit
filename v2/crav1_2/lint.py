@@ -203,6 +203,9 @@ def _pointer(add, notes: dict, data: dict, repo: Path | None, names) -> None:
     path = match.get("path")
     if not path or repo is None:
         return
+    if match.get("repo"):
+        _repo_pointer(add, fact, data, repo, match)
+        return
     file_path = _inside(repo, path)
     if file_path is None or not file_path.is_file():
         add("broken-pointer", f"{fact} passage file is missing.", data["fact"])
@@ -212,6 +215,36 @@ def _pointer(add, notes: dict, data: dict, repo: Path | None, names) -> None:
     except (OSError, UnicodeError):
         add("broken-pointer", f"{fact} passage file is not UTF-8 text.", data["fact"])
         return
+    if data["quote"] not in body:
+        add("broken-pointer", f"{fact} quote is not in the source.", data["fact"])
+
+
+def _repo_pointer(add, fact: str, data: dict, project: Path, match: dict) -> None:
+    """A passage cited in a recorded repo (2.0.0-alpha.19): read at its commit there, else in its checkout. A
+    repo the record does not hold, or a checkout that is not here, is not checked (another machine's clone)."""
+    import subprocess  # noqa: PLC0415
+
+    from crav1_2.repos import for_views  # noqa: PLC0415
+
+    entry = next((item for item in for_views(project) or [] if item["repo"] == match["repo"]), None)
+    if entry is None:
+        return
+    base = (project / entry["location"]) if not Path(entry["location"]).is_absolute() else Path(entry["location"])
+    if not base.is_dir():
+        return
+    if match.get("commit"):
+        done = subprocess.run(["git", "-C", str(base), "show", f"{match['commit']}:{match['path']}"],
+                              capture_output=True, check=False)
+        if done.returncode != 0:
+            add("broken-pointer", f"{fact} passage file is missing at its commit.", data["fact"])
+            return
+        body = done.stdout.decode("utf-8", errors="replace")
+    else:
+        file_path = base / match["path"]
+        if not file_path.is_file():
+            add("broken-pointer", f"{fact} passage file is missing.", data["fact"])
+            return
+        body = file_path.read_text(encoding="utf-8", errors="replace")
     if data["quote"] not in body:
         add("broken-pointer", f"{fact} quote is not in the source.", data["fact"])
 

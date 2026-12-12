@@ -204,7 +204,7 @@ class StarterAddresses(Repo):
     def payload(self, answers: dict | None = None, quote: str = "The edge host is 8.8.4.4 today.") -> dict:
         # Tracked files are cited unless judged (2.0.0-alpha.18): the network page is stored.
         data = {"paths": ["docs"], "date": "2026-12-11", "verdicts": STORE, "notes": [
-            {"slug": "network", "title": "Network", "kinds": ["document"], "sources": ["docs/net.md"],
+            {"slug": "network", "title": "Network", "kinds": ["document"],
              "passages": [{"kind": "document", "who": "network page", "quote": quote}]}]}
         if answers:
             data["answers"] = answers
@@ -257,7 +257,9 @@ class StarterAddresses(Repo):
         self.assertNotIn("Added to the", done["text"])
         self.assertFalse(self.settings.exists())
         rerun = body_of(self.apply(payload=self.payload(quote="Again 8.8.4.4 here.")))
-        self.assertIn("A1. 8.8.4.4 at note network passage 1:", rerun["text"])
+        # Asked again, in the new passage and in the copy the first yes stored (2.0.0-alpha.19).
+        self.assertIn("A1. 8.8.4.4 at note network passage 1, sot/originals/2026-12-11-network/net.md L2:",
+                      rerun["text"])
 
     def test_redact_removes_the_whole_token_with_its_prefix_and_adds_it_to_the_redact_list(self):
         (self.root / "docs/net.md").write_text(NET + "The resolver range is 8.8.4.0/24.\n", encoding="utf-8")
@@ -297,7 +299,7 @@ class StarterAddresses(Repo):
         from crav1_2.starter_apply import apply_word
 
         payload = self.payload({"A1": "allow address", "1": "keep"})
-        with mock.patch("crav1_2.starter_apply._result_problems", return_value="Refused: the result check failed."):
+        with mock.patch("crav1_2.starter_write.result_problems", return_value="Refused: the result check failed."):
             with self.assertRaises(EngineError):
                 apply_word(self.root, ["yes"], payload)
         self.assertFalse(self.settings.exists())
@@ -313,7 +315,7 @@ class CrossSkill(Repo):
 
     def starter(self, *words: str, answers: dict | None = None):
         payload = {"paths": ["docs"], "date": "2026-12-11", "verdicts": STORE, "notes": [
-            {"slug": "network", "title": "Network", "kinds": ["document"], "sources": ["docs/net.md"],
+            {"slug": "network", "title": "Network", "kinds": ["document"],
              "passages": [{"kind": "document", "who": "network page", "quote": "The edge host is 8.8.4.4 today."}]}]}
         if answers:
             payload["answers"] = answers

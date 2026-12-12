@@ -127,7 +127,9 @@ def _sot_pages(repo: Path, state: dict) -> list[str]:
     from crav1_2.views import view_files
 
     wrote = []
-    for rel, text in view_files(state, names_for(repo, state=state), views=True).items():
+    from crav1_2.repos import for_views  # noqa: PLC0415  read once; citations become links (2.0.0-alpha.19)
+
+    for rel, text in view_files(state, names_for(repo, state=state), views=True, repos=for_views(repo)).items():
         path = repo / rel
         data = text.encode("utf-8")
         if path.is_file() and path.read_bytes() == data:

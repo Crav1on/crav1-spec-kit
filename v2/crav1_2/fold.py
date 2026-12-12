@@ -156,6 +156,13 @@ def _apply(state: dict, event: dict) -> None:
         ):
             if key in data:
                 rec[key] = copy.deepcopy(data[key])
+        # Where each passage points (2.0.0-alpha.19) folds onto the passage: repo and commit, or a stored copy.
+        for passage in rec.get("passage_list") or []:
+            where = (data.get("located") or {}).get(passage.get("id"))
+            if where:
+                passage.update({key: where[key] for key in ("repo", "commit", "copy") if key in where})
+                if "lines" in where:
+                    passage["copy_lines"] = where["lines"]
         state["notes"][data["note"]] = rec
         return
     if kind == "note.extended":

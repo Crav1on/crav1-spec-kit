@@ -389,7 +389,9 @@ def commit(repo: Path, topic: str) -> str:
         return f"Not a git work tree: design commit {name} did nothing.\n"
     # The record is written from the log first, even when the other views are off.
     write_views(repo, view_state(repo), upto=log_tip(repo), only={DESIGNS})
-    page = render_decisions(state, names_for(repo, state=state)).encode("utf-8")
+    from crav1_2.repos import for_views  # noqa: PLC0415  the same links as every other render (2.0.0-alpha.19)
+
+    page = render_decisions(state, names_for(repo, state=state), for_views(repo)).encode("utf-8")
     if not (repo / DECISIONS).is_file() or (repo / DECISIONS).read_bytes() != page:
         guarded_write(repo, DECISIONS, page)
     paths = [EVENTS, DESIGNS]

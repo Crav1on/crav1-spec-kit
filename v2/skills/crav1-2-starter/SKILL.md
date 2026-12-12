@@ -4,8 +4,8 @@ description: >-
   Start kit 2.0 in a repo that already has code and documents. Use when the
   user runs /crav1-2-starter, optionally with paths. Scans, shows one preview,
   and after one yes writes notes, events, imported decisions and the
-  originals you judged worth storing. Code and files are cited in place by
-  path, commit and SHA-256 unless judged worth storing. Asks nothing first.
+  originals you judged worth storing. Code and files are cited in place, at
+  the commit read, unless judged worth storing. Asks nothing first.
   Does not commit.
 ---
 
@@ -18,18 +18,19 @@ Engine: `python -X utf8 -m crav1_2` with `~/.crav1-2/engine` on `PYTHONPATH` (in
 Follow one path. Load a reference only on the line that applies:
 
 ```
-scan    -> starter scan <paths> (default .); read the inventory and its load list
+scan    -> starter scan <paths> (default .); read the inventory, its repo lines and load list
 judge   -> references/judge.md                         (always, after the scan)
 then, only if it applies:
   you will store, convert or quote a document        -> references/documents.md
   a document binary is in play (Office, PDF, image)  -> references/binaries.md
-  an earlier manifest exists                         -> references/rerun.md
+  the scan says Since the last run                   -> references/rerun.md
   a passage you read states a pick with its reason   -> references/decisions.md
-  nobody can answer in this run                      -> references/two-pass.md
+  the run says to answer the yes yourself            -> references/owner.md
+  nobody can answer and nobody is named to           -> references/two-pass.md
 preview -> starter apply (the JSON on stdin); read its load list:
   items to answer (secrets, personal data)           -> references/candidates.md
   public addresses to check                          -> references/addresses.md
-yes     -> starter apply yes; then show-sot
+yes     -> starter apply yes; then repos list and show-sot
 ```
 
 `to_add_to_sot` lists mail, chat and minutes. Hand each, and any session, pasted text, or ticket or pull request given as pasted or exported text, to `/crav1-2-add-to-sot` with its kind word.
@@ -41,7 +42,7 @@ Build one JSON object and run `starter apply` with it on stdin. It writes nothin
 ```json
 {"paths": ["."], "verdicts": [{"path": "docs/", "verdict": "store", "reason": "architecture and decisions"}],
  "notes": [{"slug": "architecture-doc", "title": "Architecture document", "kinds": ["document"],
-  "sources": ["docs/"], "passages": [{"kind": "document", "who": "architecture document", "quote": "One line."}]}]}
+  "passages": [{"kind": "document", "who": "architecture document", "quote": "One line."}]}]}
 ```
 
 ## One yes

@@ -220,9 +220,27 @@ def _apply_payload_card(inv: Invocation, payload: dict) -> None:
         raise EngineError("Refused: a number needs pick-some.")
 
 
+def build_note(repo: Path, words: list[str], payload: dict, *, verified: list[int], state: dict, run: str,
+               note_id: str) -> dict:
+    """The starter's note in memory (2.0.0-alpha.19): the same validation and events as a write, nothing written.
+    ``state`` is the fold of the log plus what the caller has staged; ``note_id`` is the id the plan showed.
+    Returns the validated events and the originals as (name, bytes)."""
+    inv = parse_invocation(words)
+    payload = _payload(payload)
+    prepared = _prepare(repo, inv, payload, verified, True, state=state, note_id=note_id)
+    prepared["added"] = datetime.now().astimezone().date().isoformat()
+    events, _markdown, _specs = _events_for(prepared, _selection(inv, prepared), run, state)
+    return {"events": events, "originals": list(prepared.get("_originals") or []), "note_id": prepared["note_id"]}
+
+
+def next_run(repo: Path, events: list[dict]) -> str:
+    return _next_run(repo, events)
+
+
 def _prepare(repo: Path, inv: Invocation, payload: dict, verified: list[int] | None = None,
-             secrets_checked: bool = False) -> dict:
-    state, _events = _state(repo)
+             secrets_checked: bool = False, *, state: dict | None = None, note_id: str | None = None) -> dict:
+    if state is None:
+        state, _events = _state(repo)
     folder = None
     if inv.from_sources:
         if payload.get("originals"):
@@ -259,7 +277,9 @@ def _prepare(repo: Path, inv: Invocation, payload: dict, verified: list[int] | N
     if read_commit is not None and (not isinstance(read_commit, str) or not re.fullmatch(r"[0-9a-f]{7,40}", read_commit)):
         raise EngineError("Refused: read_commit must be a commit hash.")
     inv.read_commit = read_commit
-    passages, know = _extractor(extractor, inv, verified)
+    slug_word = payload.get("slug")
+    passages, know = _extractor(extractor, inv, verified,
+                                f" in note {slug_word}" if isinstance(slug_word, str) and slug_word else "")
     # The mail parser looks quotes up before secret redaction changes them.
     lookup = [str(passage.get("quote") or "") for passage in passages]
     redactions = list(title_kinds)
@@ -335,7 +355,7 @@ def _prepare(repo: Path, inv: Invocation, payload: dict, verified: list[int] | N
     slug = payload.get("slug") or _slugify(title)
     if not isinstance(slug, str) or not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", slug):
         raise EngineError("Refused: the slug must be hyphen-only.")
-    note_id = existing["note"] if existing else _fresh_id(repo, state, str(date), slug)
+    note_id = existing["note"] if existing else note_id or _fresh_id(repo, state, str(date), slug)
     verified = [index for index, passage in enumerate(passages) if passage.get("verified") is True]
     fact_ids = _next_facts(state, len(verified))
     card = build_keep_card(fact_ids) if inv.this_session else None
@@ -449,7 +469,8 @@ def _address_check(repo: Path, inv: Invocation, payload: dict, prepared: dict) -
             "addresses": [{key: item[key] for key in ("id", "address", "places", "range")} for item in waiting]}
 
 
-def _extractor(raw: object, inv: Invocation, verified: list[int] | None = None) -> tuple[list[dict], list[dict]]:
+def _extractor(raw: object, inv: Invocation, verified: list[int] | None = None,
+               where: str = "") -> tuple[list[dict], list[dict]]:
     if not isinstance(raw, dict):
         raise EngineError("Refused: the extractor JSON must be an object.")
     extra = set(raw) - {"title", "passages", "know"}
@@ -461,8 +482,8 @@ def _extractor(raw: object, inv: Invocation, verified: list[int] | None = None) 
     if len(rows) > 500:
         raise EngineError("Refused: a note keeps at most 500 passages.")
     passages = []
-    for row in rows:
-        passages.append(_one_passage(row, inv))
+    for number, row in enumerate(rows, 1):
+        passages.append(_one_passage(row, inv, number, where))
     for index in verified or []:
         if type(index) is int and 0 <= index < len(passages):
             passages[index]["verified"] = True
@@ -470,33 +491,70 @@ def _extractor(raw: object, inv: Invocation, verified: list[int] | None = None) 
     if not passages:
         raise EngineError("Refused: every passage was a signature, boilerplate, or an empty quote.")
     know = []
-    for block in raw.get("know") or []:
+    for number, block in enumerate(raw.get("know") or [], 1):
         if not isinstance(block, dict):
-            raise EngineError("Refused: a know-about block must be an object.")
-        heading = _line(block.get("heading"), "heading")
-        body = block.get("body")
-        if not isinstance(body, str) or "\n" in body or "\r" in body:
-            raise EngineError("Refused: a know-about body must be a single line.")
+            raise EngineError(f"Refused: the know block {number}{where} is not an object (it needs heading and "
+                              "body).")
+        for field in ("heading", "body"):
+            problem = line_problem(block.get(field))
+            if problem == "empty" and field == "body":
+                continue  # an empty body was always allowed; a missing one names the problem
+            if problem:
+                raise EngineError(f"Refused: the know block {number}{where} " + (
+                    f"has no {field} (it needs heading and body)." if problem in ("missing", "empty")
+                    else f"has a line break in its {field}."))
+        heading, body = block["heading"].strip(), block["body"]
         cites = block.get("cites") if "cites" in block else []
         if not isinstance(cites, list) or any(type(cite) is not int or cite < 0 or cite >= len(rows) for cite in cites):
-            raise EngineError("Refused: know-about cites are indexes into the passages.")
+            raise EngineError(f"Refused: the cites of know block {number}{where} are indexes into the passages.")
         cites = [index_map[cite] for cite in cites if cite in index_map]
-        if not heading:
-            raise EngineError("Refused: a know-about heading must be a single line.")
         know.append({"heading": heading, "body": body, "cites": list(cites)})
     return passages, know
 
 
-def _one_passage(row: object, inv: Invocation) -> dict:
+def line_problem(value: object) -> str | None:
+    """Why a value is not one line of text (2.0.0-alpha.19): ``missing``, ``empty``, ``line break``, or None."""
+    if value is None:
+        return "missing"
+    if not isinstance(value, str):
+        return "missing"
+    if value.strip() == "":
+        return "empty"
+    if "\n" in value or "\r" in value:
+        return "line break"
+    return None
+
+
+def quote_refusal(number: int, where: str, problem: str) -> str:
+    """The one message for a bad quote, shared with the starter's preview and yes (2.0.0-alpha.19)."""
+    said = {"missing": "has no quote", "empty": "is empty", "line break": "has a line break"}[problem]
+    return (f"Refused: the quote of passage {number}{where} {said}." if problem != "missing"
+            else f"Refused: passage {number}{where} has no quote.")
+
+
+def _one_passage(row: object, inv: Invocation, number: int = 1, where: str = "") -> dict:
     if not isinstance(row, dict):
-        raise EngineError("Refused: a passage must be an object.")
-    allowed = {"kind", "who", "when", "quote", "label", "answers", "path", "lines"}
+        raise EngineError(f"Refused: passage {number}{where} is not an object.")
+    allowed = {"kind", "who", "when", "quote", "label", "answers", "path", "lines", "repo", "commit", "copy",
+               "copy_lines"}
     extra = set(row) - allowed
     if extra:
         raise EngineError(f"Refused: unknown passage field {sorted(extra)[0]}.")
     quote = row.get("quote")
-    if not isinstance(quote, str) or quote.strip() == "" or "\n" in quote or "\r" in quote:
-        raise EngineError("Refused: a passage quote must be a single line.")
+    problem = line_problem(quote)
+    if problem:
+        raise EngineError(quote_refusal(number, where, problem))
+    if "repo" in row and "path" in row:
+        # A cited passage (2.0.0-alpha.19): a path in a recorded repo, its lines, and the commit read.
+        path, lines = row.get("path"), row.get("lines")
+        if not isinstance(path, str) or not path or path.startswith("/") or ".." in path.split("/"):
+            raise EngineError(f"Refused: passage {number}{where} cites a path inside its repo.")
+        if not isinstance(lines, str) or not re.fullmatch(r"L\d+-L\d+", lines):
+            raise EngineError(f"Refused: passage {number}{where} cites lines like L40-L42.")
+        out = {"quote": quote, "path": path, "lines": lines, "repo": str(row["repo"])}
+        if row.get("commit"):
+            out["commit"] = str(row["commit"])
+        return out
     if inv.from_sources:
         path = row.get("path")
         if not isinstance(path, str) or not path.startswith("docs/sources/") or ".." in path.split("/"):
@@ -522,6 +580,11 @@ def _one_passage(row: object, inv: Invocation) -> dict:
     if not who:
         raise EngineError("Refused: a passage needs a speaker.")
     passage = {"kind": kind, "who": who, "quote": quote}
+    if row.get("copy"):
+        # A stored document passage (2.0.0-alpha.19): the copy it quotes and the lines, set by the starter.
+        passage["copy"] = str(row["copy"])
+        if row.get("copy_lines"):
+            passage["copy_lines"] = str(row["copy_lines"])
     if "when" in row:
         problem = passage_when_problem(row["when"])
         if problem:
@@ -844,6 +907,11 @@ def _drop_existing(existing: dict, passages: list[dict], know: list[dict]) -> tu
     return shown, remapped
 
 
+def fresh_note_id(repo: Path, taken: set[str], date: str, slug: str) -> str:
+    """The id a new note gets, with ``taken`` ids besides the log's (the starter's plan, 2.0.0-alpha.19)."""
+    return _fresh_id(repo, {"notes": {key: {} for key in taken}}, date, slug)
+
+
 def _fresh_id(repo: Path, state: dict, date: str, slug: str) -> str:
     base = f"{date}-{slug}"
     candidate = base
@@ -1076,6 +1144,7 @@ def _events_for(prepared: dict, selected: list[tuple[int, dict]], run: str, stat
                 numbers.append(int(match.group(1)))
         start = max(numbers, default=0) + 1
     assigned, mapping = _assign(selected, start)
+    located = {passage["id"]: passage.pop("_located") for passage in assigned if "_located" in passage}
     know = []
     for block in prepared.get("know") or []:
         cites = [mapping[index] for index in block.get("cites") or [] if index in mapping]
@@ -1123,6 +1192,10 @@ def _events_for(prepared: dict, selected: list[tuple[int, dict]], run: str, stat
         event_data["design"] = prepared["design"]
     if prepared.get("read_commit"):
         event_data["read_commit"] = prepared["read_commit"]
+    if located:
+        if prepared.get("extend"):
+            raise EngineError("Refused: a passage that points into a repo or a stored copy starts a new note.")
+        event_data["located"] = located
     # The rendered page is the full note. An extension folds onto the previous passages.
     render_source = dict(note_body)
     if prepared.get("extend"):
@@ -1192,6 +1265,12 @@ def _assign(selected: list[tuple[int, dict]], start: int) -> tuple[list[dict], d
         pid = f"p-{number:03d}"
         number += 1
         body = {"id": pid, "quote": passage["quote"]}
+        # Where it points (2.0.0-alpha.19) goes in the note's located field, not on the passage.
+        where = {key: passage[key] for key in ("repo", "commit", "copy") if passage.get(key)}
+        if passage.get("copy_lines"):
+            where["lines"] = passage["copy_lines"]
+        if where:
+            body["_located"] = where
         for key in ("kind", "who", "when", "path", "lines", "label", "verified", "weak", "answers"):
             if key in passage and passage[key] is not None:
                 body[key] = passage[key]

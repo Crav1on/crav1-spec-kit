@@ -52,7 +52,7 @@ class Repo(unittest.TestCase):
 
     def payload(self, store: bool = True, **over) -> dict:
         data = {"paths": ["."], "date": "2026-12-12", "notes": [
-            {"slug": "ops", "title": "Ops", "kinds": ["document"], "sources": ["docs/"],
+            {"slug": "ops", "title": "Ops", "kinds": ["document"],
              "passages": [{"kind": "document", "who": "ops page", "quote": "**PR token:** may the pipeline use it."}]}]}
         if store:
             data["verdicts"] = [{"path": "docs/ops.md", "verdict": "store", "reason": "the ops page"}]
@@ -124,14 +124,15 @@ class InStoredFiles(Repo):
         done = body_of(self.apply("yes", payload=self.payload()))
         self.assertTrue(done["wrote"])
         self.assertFalse((self.root / "sot/originals/2026-12-12-ops/ops.md").exists())
-        manifest = (self.root / "sot/originals/2026-12-12-ops/MANIFEST.tsv").read_text(encoding="utf-8")
-        self.assertIn("\tcited\tcited instead: 2 secret? items with no answer; commit ", manifest)
+        record = (self.root / "sot/starter.json").read_text(encoding="utf-8")
+        self.assertNotIn('"stored": [\n', record)  # no copy recorded: the file stays cited
+        self.assertIn('"path": "docs/ops.md", "reason": "the ops page"', record)
         self.assertIn("Cited instead, a secret? item had no answer: docs/ops.md", done["text"])
 
     def test_a_quote_with_a_candidate_raises_the_same_item(self):
         quote = f"api_key={VALUE}"
         payload = self.payload(store=False, notes=[
-            {"slug": "ops", "title": "Ops", "kinds": ["document"], "sources": ["docs/"],
+            {"slug": "ops", "title": "Ops", "kinds": ["document"],
              "passages": [{"kind": "document", "who": "ops page", "quote": quote}]}])
         items = body_of(self.apply(payload=payload))["plan"]["flags"]
         self.assertEqual([(flag["kind"], flag["where"]) for flag in items], [("secret?", "note ops passage 1")])

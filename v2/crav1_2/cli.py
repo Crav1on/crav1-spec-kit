@@ -75,6 +75,7 @@ WORDS = (
     "starter",
     "source",
     "ip-list",
+    "repos",
 )
 STARTER_WORDS = ("scan", "convert", "check", "apply")
 SOURCE_WORDS = ("scan", "apply", "start", "include", "signal", "commit-created")
@@ -84,9 +85,9 @@ TEXT_COMMANDS = ("flow", "parts", "part-finish", "part-reopen")
 # Words that do not look at a project print no engine-stamp line.
 NO_STAMP_LINE = ("check-lines", "spec-template")
 # Words that never rebuild views at the end: they do not look at a project's log, or they just wrote the views.
-NO_REFRESH = ("check-lines", "spec-template", "stamp", "init", "view", "ip-list")
+NO_REFRESH = ("check-lines", "spec-template", "stamp", "init", "view", "ip-list", "repos")
 # Words that do not read hand edits first: no project log, or they answer the hand-edit card themselves.
-NO_SCAN = ("check-lines", "spec-template", "stamp", "init", "hand-edits", "undo", "ip-list")
+NO_SCAN = ("check-lines", "spec-template", "stamp", "init", "hand-edits", "undo", "ip-list", "repos")
 # This run: the project, the `repo` word as typed, the command, and whether the stamp line was used.
 _RUN: dict = {}
 
@@ -204,6 +205,11 @@ def _main(argv: list[str]) -> int:
         from crav1_2.ip_list import ip_list_word  # noqa: PLC0415  loaded only for this word
 
         _emit(ip_list_word(repo, args), plain=plain)
+        return 0
+    if command == "repos":
+        from crav1_2.repos import repos_word  # noqa: PLC0415  loaded only for this word (2.0.0-alpha.19)
+
+        _emit(repos_word(repo, args), plain=plain)
         return 0
     if command == "undo":
         if len(args) != 1:
@@ -816,6 +822,9 @@ def _usage() -> None:
         "ip-list add allow|redact <address> adds one address; ip-list add allow|redact range <address> adds the "
         "range the engine works out (the whole private block, else the surrounding /24 or /64); ip-list remove "
         "allow|redact <entry> removes one entry as listed. Never committed.\n"
+        "repos list prints the client repo record (sot/repos.json): repo, location, url, commit, read-only. "
+        "repos check validates it; repos remove <repo> removes one entry no passage cites. The starter's yes "
+        "writes each entry from what its scan read.\n"
         "plain prints text. verbose on add-to-sot keeps the note and the events. Do not pipe the output.",
         file=sys.stderr,
     )

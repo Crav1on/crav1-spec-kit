@@ -4,7 +4,8 @@ A verdict is ``{"path": "src/", "verdict": "cite", "reason": "product source"}``
 folder (``./`` is the root); any other path is one file. The most specific entry wins: a file beats its folder, a
 deeper folder beats a shallower one. A tracked file with no entry, and no earlier verdict, is cited.
 
-- ``cite``: read in place; path, commit and SHA-256 go in the manifest. Always possible for a tracked file.
+- ``cite``: read in place at the commit read (2.0.0-alpha.19: nothing per file is recorded for it). Always
+  possible for a tracked file.
 - ``store``: a text original under ``sot/originals/``, only when ``store_problem`` finds nothing; otherwise the
   file is cited and the preview says why.
 - ``convert``: a document binary converted to text (``starter_convert``), or the model's own text in ``outcomes``.
@@ -23,7 +24,7 @@ from crav1_2.errors import EngineError
 from crav1_2.schema import FILE_NAME
 
 VERDICTS = ("cite", "store", "convert", "leave-out")
-VERDICT_KEYS = ("path", "verdict", "reason")
+VERDICT_KEYS = ("repo", "path", "verdict", "reason")
 # outcomes holds a convert's result only (2.0.0-alpha.18); cite and store are verdicts.
 OUTCOME_KEYS = ("outcome", "text_file", "name", "description", "labels")
 STORE_MAX_BYTES = 200_000
@@ -36,10 +37,15 @@ WHY_CHANGED = "changed since the commit read"
 WHY_TEXT = "a text file is stored or cited, not converted"
 
 
-def parse_verdicts(repo: Path, raw: object) -> list[dict]:
-    """The ``verdicts`` list, checked: one entry per path, a known word, a one-line reason with no value in it."""
+def parse_verdicts(repo: Path, raw: object, roots: dict[str, str] | None = None) -> list[dict]:
+    """The ``verdicts`` list, checked: one entry per path, a known word, a one-line reason with no value in it.
+
+    ``roots`` maps each scanned repo's name to its root (2.0.0-alpha.19). A path is relative to its repo's root;
+    ``repo`` names the repo and may be left out when one repo is scanned. With several repos the entry's key is
+    ``<repo>:<path>``, the same key the scan gives each file."""
     if raw is None:
         return []
+    roots = roots or {}
     if not isinstance(raw, list):
         raise EngineError("Refused: verdicts is a list of {path, verdict, reason}.")
     out, seen = [], set()
@@ -54,8 +60,16 @@ def parse_verdicts(repo: Path, raw: object) -> list[dict]:
             raise EngineError("Refused: a verdict path is a repo path: a folder ending in / or one file.")
         if path != "./" and path.startswith("./"):
             path = path[2:]
-        if not path.endswith("/") and (repo / path).is_dir():
+        name = item.get("repo")
+        if name is None and len(roots) == 1:
+            name = next(iter(roots))
+        if roots and name not in roots:
+            raise EngineError(f"Refused: the verdict for {path} names its repo ({', '.join(sorted(roots))}).")
+        base = Path(roots[name]) if roots and roots[name] else repo
+        if not path.endswith("/") and (base / path).is_dir():
             raise EngineError(f"Refused: {path} is a folder; end it with / in verdicts.")
+        if len(roots) > 1:
+            path = f"{name}:{path}"
         word = item.get("verdict")
         if word not in VERDICTS:
             raise EngineError(f"Refused: the verdict for {path} is {', '.join(VERDICTS[:-1])} or {VERDICTS[-1]}.")
@@ -72,7 +86,8 @@ def parse_verdicts(repo: Path, raw: object) -> list[dict]:
         if path in seen:
             raise EngineError(f"Refused: {path} has two verdicts.")
         seen.add(path)
-        out.append({"path": path, "verdict": word, "reason": reason})
+        out.append({"path": path, "verdict": word, "reason": reason, "repo": name,
+                    "rel": path.split(":", 1)[1] if len(roots) > 1 else path})
     return out
 
 
@@ -83,16 +98,24 @@ def _carries_a_value(text: str) -> bool:
     return bool(secret_finds(text) or people_finds(text))
 
 
+def covers(folder: str, path: str) -> bool:
+    """Whether a folder entry holds a file. ``./`` (or ``<repo>:./``) holds the files directly in the root only,
+    never a prefix of every path (2.0.0-alpha.19); any other folder holds its whole subtree."""
+    if folder.endswith("./") and (folder == "./" or folder.endswith(":./")):
+        base = folder[:-2]
+        return path.startswith(base) and "/" not in path[len(base):]
+    return folder.endswith("/") and path.startswith(folder)
+
+
 def entry_for(path: str, verdicts: list[dict], *, files_only: bool = False) -> dict | None:
     """The most specific entry for a file: its own, else the deepest folder that holds it, else None."""
     exact = next((item for item in verdicts if item["path"] == path), None)
     if exact is not None or files_only:
         return exact
-    folders = [item for item in verdicts if item["path"].endswith("/")
-               and (item["path"] == "./" or path.startswith(item["path"]))]
+    folders = [item for item in verdicts if covers(item["path"], path)]
     if not folders:
         return None
-    return max(folders, key=lambda item: 0 if item["path"] == "./" else len(item["path"]))
+    return max(folders, key=lambda item: len(item["path"]))
 
 
 def store_problem(row: dict) -> str | None:

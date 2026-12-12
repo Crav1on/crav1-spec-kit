@@ -80,11 +80,10 @@ class Starter(unittest.TestCase):
             "date": "2026-12-11",
             "notes": [
                 {"slug": "architecture-doc", "title": "Architecture document", "kinds": ["document"],
-                 "sources": ["docs/architecture.md", "docs/overview.docx", "docs/sketch.png", "handbook.md"],
                  "passages": [{"kind": "document", "who": "architecture document", "quote": CHOICE},
                               {"kind": "document", "who": "architecture document", "quote": f"Contact {EMAIL} for access."}],
                  "know": [{"heading": "Session state", "body": "A shared cache holds it.", "cites": [0]}]},
-                {"slug": "code-read", "title": "What the code shows", "kinds": ["fact"], "sources": ["src/"],
+                {"slug": "code-read", "title": "What the code shows", "kinds": ["fact"],
                  "passages": [{"path": "src/app.py", "lines": "L1-L1", "quote": 'print("ok")'}]},
             ],
             "decisions": [{"note": "architecture-doc", "passage": 1, "question": "Where does session state live?",
@@ -127,7 +126,8 @@ class Starter(unittest.TestCase):
         self.assertIn("- docs/architecture.md: store, cited instead: 1 secret? item with no answer", text)
         self.assertIn("- docs/overview.docx: converted to overview.md; word-for-word check passed", text)
         self.assertIn("- sketch.png: [Image left out: sketch.png, not viewed]", text)
-        self.assertIn(f"- src/: cited, commit {self.commit}", text)
+        self.assertRegex(text, rf"Cited in place: 2 files in [a-z0-9-]+ at {self.commit}\n")
+        self.assertNotIn("sha256", text)
         self.assertIn("- handbook.md: stored as handbook.md", text)
         self.assertIn("Where does session state live?: a shared cache (decided 2025-03-04", text)
         kinds = [(flag["kind"], flag["where"], flag["recommend"]) for flag in result["plan"]["flags"]]
@@ -160,7 +160,7 @@ class Starter(unittest.TestCase):
         self.assertTrue(result["wrote"])
         home = self.root / "sot" / "originals" / "2026-12-11-architecture-doc"
         self.assertEqual(sorted(path.name for path in home.iterdir()),
-                         ["MANIFEST.tsv", "architecture.md", "handbook.md", "overview.md"])
+                         ["architecture.md", "handbook.md", "overview.md"])
         stored = (home / "architecture.md").read_text(encoding="utf-8")
         self.assertIn(CHOICE, stored)
         self.assertIn(EMAIL, stored)  # a work contact, kept at the answer
@@ -170,21 +170,23 @@ class Starter(unittest.TestCase):
         for path in (self.root / "sot" / "originals").rglob("*"):
             if path.is_file():
                 path.read_bytes().decode("utf-8")  # no binary stored
-        manifest = (home / "MANIFEST.tsv").read_text(encoding="utf-8").splitlines()
-        self.assertEqual(manifest[0], "source\tsha256\toutcome\tnote\tverdict\treason")
-        rows = {line.split("\t")[0]: line.split("\t")[2:] for line in manifest[1:]}
-        self.assertEqual(rows["docs/architecture.md"], ["stored", "redacted: personal data 1, secret 1", "store",
-                                                        "architecture documents a reader needs"])
-        self.assertEqual(rows["docs/sketch.png"], ["left-out", "[Image left out: sketch.png, not viewed]",
-                                                   "leave-out", ""])
-        self.assertEqual(rows["docs/overview.docx"][0], "converted")
-        self.assertEqual(rows["handbook.md"], ["stored", "outside the repo", "store", ""])
-        code = (self.root / "sot" / "originals" / "2026-12-11-code-read" / "MANIFEST.tsv").read_text(encoding="utf-8")
-        self.assertIn(f"src/\t-\tcited\tcommit {self.commit}", code)
+        # Notes own no files (2.0.0-alpha.19): no manifest; the starter's record holds verdicts and copies.
+        self.assertFalse(list((self.root / "sot" / "originals").rglob("MANIFEST.tsv")))
+        record = json.loads((self.root / "sot" / "starter.json").read_text(encoding="utf-8"))
+        self.assertEqual([(row["path"], row["verdict"]) for row in record["verdicts"]],
+                         [("docs/", "store"), ("docs/overview.docx", "convert"), ("docs/sketch.png", "leave-out")])
+        copies = {row["path"]: row["copy"] for row in record["stored"]}
+        self.assertEqual(copies, {"docs/architecture.md": "sot/originals/2026-12-11-architecture-doc/architecture.md",
+                                  "docs/overview.docx": "sot/originals/2026-12-11-architecture-doc/overview.md",
+                                  "handbook.md": "sot/originals/2026-12-11-architecture-doc/handbook.md"})
+        self.assertEqual(record["files"], [])  # a git repo needs no per-file hash
         events = self.events()
         notes = {event["data"]["note"]: event["data"] for event in events if event["type"] == "note.added"}
-        self.assertEqual(notes["2026-12-11-code-read"]["read_commit"], self.commit)
-        self.assertNotIn("read_commit", notes["2026-12-11-architecture-doc"])
+        self.assertNotIn("read_commit", notes["2026-12-11-code-read"])
+        full = git(self.root, "rev-parse", "HEAD").strip()
+        self.assertEqual(list(notes["2026-12-11-code-read"]["located"].values())[0]["commit"], full)
+        self.assertEqual(notes["2026-12-11-architecture-doc"]["located"]["p-001"],
+                         {"copy": "sot/originals/2026-12-11-architecture-doc/architecture.md", "lines": "L2-L2"})
         made = [event["data"] for event in events if event["type"] == "decision.made"]
         self.assertEqual(len(made), 1)
         # The decision's passage is not a fact; the contact line and the code line are, checked word for word.
@@ -228,7 +230,7 @@ class Starter(unittest.TestCase):
         self.assertNotIn("overview.docx", preview.split("Unchanged")[0])
         body_of(self.apply("yes", payload=changed))
         newer = self.root / "sot" / "originals" / "2026-12-11-architecture-doc-2"
-        self.assertEqual(sorted(path.name for path in newer.iterdir()), ["MANIFEST.tsv", "architecture.md"])
+        self.assertEqual(sorted(path.name for path in newer.iterdir()), ["architecture.md"])
         state = fold_events(self.events())
         old = next(rec for rec in state["decisions"].values() if rec.get("chosen") == "a shared cache")
         self.assertTrue(old["superseded_by"])
@@ -324,10 +326,9 @@ class SourceBinaries(unittest.TestCase):
             "paths": ["web", "docs", "web/assets/draft.png", str(self.outside / "whiteboard.png")],
             "date": "2026-12-11",
             "notes": [
-                {"slug": "code-read", "title": "What the code shows", "kinds": ["fact"], "sources": ["web/"],
+                {"slug": "code-read", "title": "What the code shows", "kinds": ["fact"],
                  "passages": [{"path": "web/app.js", "lines": "L1-L1", "quote": "document.title = 'Shop';"}]},
                 {"slug": "guide", "title": "Guide", "kinds": ["document"],
-                 "sources": ["docs/guide.docx", "docs/terms.pdf", "whiteboard.png"],
                  "passages": [{"kind": "document", "who": "guide", "quote": "Install with one command."}]},
             ],
         }
@@ -338,7 +339,10 @@ class SourceBinaries(unittest.TestCase):
         return run(self.root, "starter", "apply", *words, stdin=json.dumps(payload))
 
     def rows(self, plan: dict) -> dict:
-        return {row["source"]: row for note in plan["notes"] for row in note["originals"]}
+        return {row["source"]: row for row in plan["originals"]}
+
+    def record(self) -> dict:
+        return json.loads((self.root / "sot" / "starter.json").read_text(encoding="utf-8"))
 
     def sot_bytes(self) -> list[bytes]:
         return [data for rel, data in snapshot(self.root).items() if rel.startswith("sot/")]
@@ -353,22 +357,22 @@ class SourceBinaries(unittest.TestCase):
         preview = body_of(self.apply(payload=own))
         self.assertFalse(preview["wrote"])
         self.assertEqual(snapshot(self.root), before)  # the preview writes nothing
-        self.assertIn(f"- web/assets/logo.png: cited, commit {self.commit}, sha256 {self.sha[:12]}", preview["text"])
+        self.assertIn("- web/assets/logo.png: cite, 1 file, the logo", preview["text"])
         logo = self.rows(preview["plan"])["web/assets/logo.png"]
         self.assertEqual((logo["outcome"], logo["sha256"]), ("cited", self.sha))
         self.assertNotIn("[Image left out: logo.png", preview["text"])
 
         result = body_of(self.apply("yes", payload=own))
         self.assertTrue(result["wrote"])
-        manifest = (self.root / "sot/originals/2026-12-11-code-read/MANIFEST.tsv").read_text(encoding="utf-8")
-        self.assertIn(f"web/assets/logo.png\t{self.sha}\tcited\tcommit {self.commit}\tcite\tthe logo\n", manifest)
-        self.assertIn(f"web/\t-\tcited\tcommit {self.commit}\tcite\t\n", manifest)
+        self.assertIn({"path": "web/assets/logo.png", "reason": "the logo", "repo": self.name(), "verdict": "cite"},
+                      self.record()["verdicts"])
         self.assertNotIn(self.LOGO, self.sot_bytes())
         for data in self.sot_bytes():
             data.decode("utf-8")  # sot/ still holds no binary
         self.assertFalse(list((self.root / "sot").rglob("logo.png")))
-        self.assertEqual(self.notes()["2026-12-11-code-read"]["read_commit"], self.commit)
-        self.assertIn("Cited in place by path, commit and SHA-256, not copied: ", result["text"])
+        self.assertNotIn("read_commit", self.notes()["2026-12-11-code-read"])
+        self.assertIn(f"Cited in place: 4 files in {self.name()} at {self.commit}", result["text"])
+        self.assertNotIn("SHA-256", result["text"])
 
         # A file cited in its own row and removed later is reported gone on a rerun.
         git(self.root, "rm", "-q", "web/assets/logo.png")
@@ -379,16 +383,15 @@ class SourceBinaries(unittest.TestCase):
     def test_a_tracked_pdf_or_office_file_is_cited_by_default(self):
         preview = body_of(self.apply(payload=self.payload()))
         text = preview["text"]
-        self.assertIn(f"- docs/: cited, commit {self.commit}, 2 files", text)
+        self.assertIn(f"Cited in place: 4 files in {self.name()} at {self.commit}", text)
         self.assertNotIn("converted", text)
         body_of(self.apply("yes", payload=self.payload()))
-        self.assertEqual([path.name for path in (self.root / "sot/originals/2026-12-11-guide").iterdir()],
-                         ["MANIFEST.tsv"])
-        # No note owns docs/ as a folder, so its row is in the first note's manifest, which takes the rest.
-        home = self.root / "sot/originals/2026-12-11-code-read"
-        self.assertIn(f"docs/\t-\tcited\tcommit {self.commit}\tcite\t\n",
-                      (home / "MANIFEST.tsv").read_text(encoding="utf-8"))
-        self.assertEqual(self.notes()["2026-12-11-code-read"]["read_commit"], self.commit)
+        # Nothing is stored, so no note has a copies folder; the cited files are in no note at all.
+        self.assertFalse((self.root / "sot/originals").exists())
+        self.assertEqual(self.record()["stored"], [])
+
+    def name(self) -> str:
+        return json.loads(run(self.root, "starter", "scan", "web").stdout)["repos"][0]["entry"]["repo"]
 
     def test_convert_is_a_verdict_and_a_failed_convert_is_cited_instead(self):
         converted = self.payload(verdicts=[{"path": "docs/", "verdict": "convert", "reason": "the guide as text"}])
@@ -412,10 +415,9 @@ class SourceBinaries(unittest.TestCase):
         text = body_of(self.apply(payload=stored))["text"]
         self.assertIn("- docs/guide.docx: store, cited instead: a binary is never stored", text)
         self.assertTrue(body_of(self.apply("yes", payload=stored))["wrote"])
-        manifest = (self.root / "sot/originals/2026-12-11-guide/MANIFEST.tsv").read_text(encoding="utf-8")
-        sha = hashlib.sha256((self.root / "docs/guide.docx").read_bytes()).hexdigest()
-        self.assertIn(f"docs/guide.docx\t{sha}\tcited\tcited instead: a binary is never stored; commit {self.commit}"
-                      "\tstore\tthe guide\n", manifest)
+        self.assertEqual(self.record()["verdicts"], [{"path": "docs/guide.docx", "reason": "the guide",
+                                                      "repo": self.name(), "verdict": "store"}])
+        self.assertEqual(self.record()["stored"], [])
 
     def test_outcomes_hold_a_convert_result_only(self):
         for over in ({"docs/guide.docx": {"rule": "source"}}, {"docs/guide.docx": {"outcome": "cited"}},
@@ -429,7 +431,7 @@ class SourceBinaries(unittest.TestCase):
 
     def test_a_tracked_image_is_cited_with_no_question(self):
         preview = body_of(self.apply(payload=self.payload()))
-        self.assertIn(f"- web/: cited, commit {self.commit}, 2 files", preview["text"])
+        self.assertIn(f"Cited in place: 4 files in {self.name()} at {self.commit}", preview["text"])
         self.assertEqual(preview["plan"]["flags"], [])
 
     def test_a_binary_with_no_commit_keeps_convert_or_leave_out(self):
@@ -453,13 +455,10 @@ class SourceBinaries(unittest.TestCase):
         rows = self.rows(plan["plan"])
         self.assertEqual(rows["web/assets/draft.png"]["outcome"], "left-out")
         self.assertEqual(rows["web/assets/logo.png"]["outcome"], "cited")
-        self.assertIn(f"- web/assets/logo.png: cited, read in place, changed since commit {self.commit}",
-                      plan["text"])
         body_of(self.apply("yes", payload=self.payload()))
         self.assertNotIn(self.DRAFT, self.sot_bytes())
-        manifest = (self.root / "sot/originals/2026-12-11-code-read/MANIFEST.tsv").read_text(encoding="utf-8")
-        self.assertIn("web/assets/draft.png\t" + hashlib.sha256(self.DRAFT).hexdigest()
-                      + "\tleft-out\t[Image left out: draft.png, not viewed]\tleave-out\t", manifest)
+        self.assertNotIn("draft.png", json.dumps(self.record()))  # left out: no copy and no verdict entry
+        self.assertIn("- draft.png: [Image left out: draft.png, not viewed]", plan["text"])
 
 
 class SmallRepo(unittest.TestCase):
@@ -489,7 +488,10 @@ class SmallRepo(unittest.TestCase):
         return run(self.root, "starter", "apply", *words, stdin=json.dumps(payload), env=env)
 
     def rows(self, plan: dict) -> dict:
-        return {row["source"]: row for note in plan["notes"] for row in note["originals"]}
+        return {row["source"]: row for row in plan["originals"]}
+
+    def record(self) -> dict:
+        return json.loads((self.root / "sot" / "starter.json").read_text(encoding="utf-8"))
 
     def manifest(self, note: str) -> dict:
         lines = (self.root / "sot" / "originals" / note / "MANIFEST.tsv").read_text(encoding="utf-8").splitlines()
@@ -514,7 +516,7 @@ class PreviewChecks(SmallRepo):
 
     def payload(self, **over) -> dict:
         data = {"paths": ["."], "date": "2026-12-11", "notes": [
-            {"slug": "guide", "title": "Guide", "kinds": ["document"], "sources": ["docs/guide.md"],
+            {"slug": "guide", "title": "Guide", "kinds": ["document"],
              "passages": [{"kind": "document", "who": "guide", "quote": "Run the sample."}]}]}
         data.update(over)
         return data
@@ -527,20 +529,19 @@ class PreviewChecks(SmallRepo):
         return {"GIT_CONFIG_GLOBAL": str(home / "empty"), "GIT_CONFIG_SYSTEM": os.devnull, "HOME": str(home)}
 
     def test_a_store_on_a_name_the_copy_refuses_is_cited_instead_and_the_yes_takes_it(self):
+        # ./ holds the root files only (2.0.0-alpha.19); docs/ has its own entry.
         payload = self.payload(verdicts=[{"path": "./", "verdict": "store", "reason": "every text, for the test"},
+                                         {"path": "docs/", "verdict": "store", "reason": "every text, for the test"},
                                          {"path": "docs/Meeting notes.docx", "verdict": "convert"}])
         text = body_of(self.apply(payload=payload))["text"]
+        self.assertIn("- ./: store, 2 files, every text, for the test", text)
         for rel in (".editorconfig", ".gitignore", "docs/old notes.md"):
             self.assertIn(f"- {rel}: store, cited instead: name cannot be copied", text)
-            self.assertIn(f"- {rel}: cited, cited instead: name cannot be copied; commit {self.commit}", text)
             self.assertNotIn(f"{rel}: stored as", text)
         self.assertIn("- docs/guide.md: stored as guide.md", text)
         self.assertIn("- docs/Meeting notes.docx: converted to Meeting-notes.md", text)
         body_of(self.apply("yes", payload=payload))
-        rows = self.manifest("2026-12-11-guide")
-        for rel in (".editorconfig", ".gitignore", "docs/old notes.md"):
-            self.assertEqual(rows[rel][1:], ["cited", f"cited instead: name cannot be copied; commit {self.commit}",
-                                             "store", "every text, for the test"], rel)
+        self.assertEqual([row["path"] for row in self.record()["stored"]], ["docs/Meeting notes.docx", "docs/guide.md"])
         self.assertEqual(self.stored(), ["2026-12-11-guide/Meeting-notes.md", "2026-12-11-guide/guide.md"])
 
     def test_a_missing_git_identity_shows_before_the_yes_and_the_yes_still_refuses(self):
@@ -571,7 +572,7 @@ class PeopleAnswers(SmallRepo):
 
     def payload(self, **over) -> dict:
         data = {"paths": ["docs"], "date": "2026-12-11", "verdicts": [{"path": "docs/", "verdict": "store", "reason": "documents a reader needs"}], "notes": [
-            {"slug": "network", "title": "Network", "kinds": ["document"], "sources": ["docs/net.md"],
+            {"slug": "network", "title": "Network", "kinds": ["document"],
              "passages": [{"kind": "document", "who": "network page", "quote": "The pool is 100.64.0.0/10, see "
                                                                                 "person@example.com."}]}]}
         data.update(over)
@@ -608,7 +609,7 @@ class SecretPlaces(SmallRepo):
     def test_a_secret_candidate_is_an_item_by_kind_and_line_never_the_value(self):
         payload = {"paths": ["docs"], "date": "2026-12-11", "verdicts": [
             {"path": "docs/", "verdict": "store", "reason": "documents a reader needs"}], "notes": [
-            {"slug": "ops", "title": "Ops", "kinds": ["document"], "sources": ["docs/ops.md"],
+            {"slug": "ops", "title": "Ops", "kinds": ["document"],
              "passages": [{"kind": "document", "who": "ops page", "quote": "**PR token:** may the pipeline use it."}]}]}
         raw = self.apply(payload=payload)
         preview = body_of(raw)
@@ -625,35 +626,35 @@ class FaithfulBytes(SmallRepo):
     NOTES = b"\xef\xbb\xbfLine one\r\nLine two\r\n"
     FILES = {"docs/notes.txt": NOTES, "docs/ops.md": f"# Ops\r\nDB_PASSWORD={SECRET}\r\n".encode()}
     PAYLOAD = {"paths": ["docs"], "date": "2026-12-11", "answers": {"1": "secret"}, "verdicts": [{"path": "docs/", "verdict": "store", "reason": "documents a reader needs"}], "notes": [
-        {"slug": "docs", "title": "Docs", "kinds": ["document"], "sources": ["docs/notes.txt"],
+        {"slug": "docs", "title": "Docs", "kinds": ["document"],
          "passages": [{"kind": "document", "who": "notes", "quote": "Line one"}]}]}
 
     def test_a_byte_order_mark_and_crlf_are_kept_and_the_manifest_hash_is_the_stored_file(self):
         body_of(self.apply("yes", payload=self.PAYLOAD))
         home = self.root / "sot/originals/2026-12-11-docs"
         self.assertEqual((home / "notes.txt").read_bytes(), self.NOTES)
-        rows = self.manifest("2026-12-11-docs")
-        self.assertEqual(rows["docs/notes.txt"], [hashlib.sha256((home / "notes.txt").read_bytes()).hexdigest(),
-                                                   "stored", "", "store", "documents a reader needs"])
+        rows = {row["path"]: row for row in self.record()["stored"]}
+        self.assertEqual(rows["docs/notes.txt"]["sha256"], hashlib.sha256((home / "notes.txt").read_bytes()).hexdigest())
         self.assertEqual((home / "ops.md").read_bytes(), b"# Ops\r\nDB_PASSWORD=[redacted: secret]\r\n")
-        self.assertEqual(rows["docs/ops.md"][1:3], ["stored", "redacted: secret 1"])
+        self.assertEqual(rows["docs/ops.md"]["copy"], "sot/originals/2026-12-11-docs/ops.md")
 
     def test_the_result_check_names_what_differs(self):
-        from crav1_2 import repo as repo_module  # noqa: PLC0415
+        from crav1_2 import add_to_sot as add_module  # noqa: PLC0415
         from crav1_2.errors import EngineError  # noqa: PLC0415
         from crav1_2.starter_apply import apply_word  # noqa: PLC0415
 
-        real = repo_module.rebuild_views
+        real = add_module.build_note
 
-        def tamper(root):
-            for name in ("notes.txt", "ops.md"):
-                path = root / "sot/originals/2026-12-11-docs" / name
-                path.write_bytes(path.read_bytes() + b"edited\n")
-            return real(root)
+        def tamper(*args, **kwargs):
+            built = real(*args, **kwargs)
+            built["originals"] = [(name, data + b"edited\n") for name, data in built["originals"]]
+            return built
 
-        with mock.patch.object(repo_module, "rebuild_views", tamper):
+        before = snapshot(self.root)
+        with mock.patch.object(add_module, "build_note", tamper):
             with self.assertRaises(EngineError) as caught:
                 apply_word(self.root, ["yes"], json.loads(json.dumps(self.PAYLOAD)))
+        self.assertEqual(snapshot(self.root), before)  # checked in memory: nothing was written
         message = caught.exception.message
         self.assertIn("Refused: the result check found an original that differs from its source: "
                       "sot/originals/2026-12-11-docs/notes.txt", message)
@@ -669,7 +670,7 @@ class StarterViews(SmallRepo):
         passages = [{"kind": "fact", "who": "facts page", "quote": line} for line in self.LINES]
         passages[-1]["label"] = "open"  # an open point is not a fact
         return {"paths": ["docs"], "date": "2026-12-11", "verdicts": [{"path": "docs/", "verdict": "store", "reason": "documents a reader needs"}], "notes": [
-            {"slug": "facts", "title": "Facts", "kinds": ["fact"], "sources": ["docs/facts.md"], "passages": passages}]}
+            {"slug": "facts", "title": "Facts", "kinds": ["fact"], "passages": passages}]}
 
     def links(self) -> list[str]:
         index = (self.root / "sot" / "index.md").read_text(encoding="utf-8").split("## Notes")[0]
@@ -700,7 +701,7 @@ class Untracked(SmallRepo):
 
     def payload(self, paths: list[str]) -> dict:
         return {"paths": paths, "date": "2026-12-11", "verdicts": [{"path": "docs/", "verdict": "store", "reason": "documents a reader needs"}], "notes": [
-            {"slug": "docs", "title": "Docs", "kinds": ["document"], "sources": ["docs/tracked.md"],
+            {"slug": "docs", "title": "Docs", "kinds": ["document"],
              "passages": [{"kind": "document", "who": "docs", "quote": "The sample runs nightly."}]}]}
 
     def test_an_untracked_file_is_listed_apart_and_never_stored(self):
@@ -741,16 +742,16 @@ class FinalNames(SmallRepo):
     FILES = {f"docs/{part}/README.md": f"# {part.upper()}\nPart {part} of the sample.\n".encode() for part in "abcd"}
     FILES.update({"guide/README.md": b"# Guide\nRead the guide.\n"})
 
-    def note(self, slug: str, sources: list[str], quote: str) -> dict:
-        return {"slug": slug, "title": slug.title(), "kinds": ["document"], "sources": sources,
+    def note(self, slug: str, quote: str) -> dict:
+        return {"slug": slug, "title": slug.title(), "kinds": ["document"],
                 "passages": [{"kind": "document", "who": slug, "quote": quote}]}
 
     def test_the_preview_shows_the_names_the_yes_writes_with_their_sources(self):
         payload = {"paths": ["docs", "guide"], "date": "2026-12-11", "verdicts": [
             {"path": "docs/", "verdict": "store", "reason": "the parts"},
             {"path": "guide/", "verdict": "store", "reason": "the guide"}], "notes": [
-            self.note("docs", ["docs/"], "Part a of the sample."),
-            self.note("guide", ["guide/"], "Read the guide.")]}
+            self.note("docs", "Part a of the sample."),
+            self.note("guide", "Read the guide.")]}
         text = body_of(self.apply(payload=payload))["text"]
         expected = {"docs/a/README.md": "README.md", "docs/b/README.md": "02-README.md",
                     "docs/c/README.md": "03-README.md", "docs/d/README.md": "04-README.md"}
@@ -760,9 +761,9 @@ class FinalNames(SmallRepo):
         done = body_of(self.apply("yes", payload=payload))
         self.assertEqual(self.stored(), sorted(["2026-12-11-docs/" + name for name in expected.values()]
                                                + ["2026-12-11-guide/README.md"]))
-        rows = self.manifest("2026-12-11-docs")
+        rows = {row["path"]: row["copy"] for row in self.record()["stored"]}
         for source, name in expected.items():
-            self.assertEqual(rows[source][1], "stored")
+            self.assertEqual(rows[source], f"sot/originals/2026-12-11-docs/{name}")
             stored = (self.root / "sot/originals/2026-12-11-docs" / name).read_bytes()
             self.assertEqual(stored, self.FILES[source])
             self.assertIn(f"- sot/originals/2026-12-11-docs/{name} from {source}\n", done["text"])

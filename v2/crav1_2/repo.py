@@ -190,7 +190,9 @@ def rebuild_views(repo: Path) -> dict:
     from crav1_2.view_run import views_on  # noqa: PLC0415  view_run reads this module lazily
 
     state = show_state(repo)
-    files = view_files(state, names_for(repo, state=state), views=views_on(repo))
+    from crav1_2.repos import for_views  # noqa: PLC0415  read once; citations become links (2.0.0-alpha.19)
+
+    files = view_files(state, names_for(repo, state=state), views=views_on(repo), repos=for_views(repo))
     for rel, text in files.items():
         guarded_write(repo, rel, text.encode("utf-8"))
     if not (repo / SOT_IGNORE).exists():

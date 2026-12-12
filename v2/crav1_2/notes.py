@@ -12,7 +12,8 @@ def _num(value: str) -> int:
     return int(match.group(1)) if match else 0
 
 
-def render_note(note: dict) -> str:
+def render_note(note: dict, repos: list[dict] | None = None) -> str:
+    """``repos``: the loaded client repo record (2.0.0-alpha.19), so a cited passage links to its source."""
     title = note.get("title") or note["note"]
     kinds = list(note.get("kinds") or [])
     date = note["date"]
@@ -44,7 +45,7 @@ def render_note(note: dict) -> str:
     lines.extend(["", "## Passages"])
     passages = sorted(note.get("passage_list") or [], key=lambda item: _num(item["id"]))
     for passage in passages:
-        lines.append(_passage(passage))
+        lines.append(_passage(passage, repos, f"sot/{note['note']}"))
     know = list(note.get("know") or [])
     if know:
         lines.append("")
@@ -72,13 +73,18 @@ def _and(kinds: list[str]) -> str:
     return " and ".join(kinds)
 
 
-def _passage(passage: dict) -> str:
+def _passage(passage: dict, repos: list[dict] | None = None, from_dir: str = "sot") -> str:
+    from crav1_2.citations import cite  # noqa: PLC0415
+
     quote = passage["quote"].replace("\n", " ")
     pid = passage["id"]
     # The quote is the passage's plain name, so it comes first and the code follows.
     head = f'<a id="{pid}"></a>"{quote}" ({pid})'
     bits = [head]
-    if passage.get("path"):
+    cited = cite(passage, repos, from_dir)
+    if cited and passage.get("path"):
+        bits.append(cited)  # a cited passage in a recorded repo (2.0.0-alpha.19)
+    elif passage.get("path"):
         loc = f"`{passage['path']}`"
         if passage.get("lines"):
             loc += f" {passage['lines']}"
@@ -88,6 +94,8 @@ def _passage(passage: dict) -> str:
         when = passage.get("when")
         bits.append(passage.get("kind", ""))
         bits.append(f"{who}, {when}" if when else who)
+        if cited:
+            bits.append(cited)  # the stored copy it quotes (2.0.0-alpha.19)
     if passage.get("label"):
         bits.append(passage["label"])
     if passage.get("verified") is True:
