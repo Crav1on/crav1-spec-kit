@@ -250,7 +250,11 @@ def place(repo: Path, staged: dict) -> dict:
             placement.write(rel, data)
         step = "views"
         state = staged["state"]
-        for rel, text in view_files(state, names_for(repo, state=state), views=views_on(repo)).items():
+        record = next((data for rel, data in staged["records"] if rel == "sot/repos.json"), None)
+        from crav1_2.repos import for_views, parse  # noqa: PLC0415
+
+        repos = parse(record.decode("utf-8")) if record is not None else for_views(repo)
+        for rel, text in view_files(state, names_for(repo, state=state), views=views_on(repo), repos=repos).items():
             data = text.encode("utf-8")
             if not (repo / rel).is_file() or (repo / rel).read_bytes() != data:
                 placement.write(rel, data)

@@ -23,7 +23,9 @@ def show_sot(repo: Path, words: list[str]) -> dict:
     names = names_for(repo, state=state)
     from crav1_2.view_run import views_on  # noqa: PLC0415
 
-    files = view_files(state, names, views=views_on(repo))
+    from crav1_2.repos import for_views  # noqa: PLC0415  read once; citations become links (2.0.0-alpha.19)
+
+    files = view_files(state, names, views=views_on(repo), repos=for_views(repo))
     if mode == "index":
         text = files["sot/index.md"]
     elif mode == "facts":
