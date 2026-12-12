@@ -220,9 +220,27 @@ def _apply_payload_card(inv: Invocation, payload: dict) -> None:
         raise EngineError("Refused: a number needs pick-some.")
 
 
+def build_note(repo: Path, words: list[str], payload: dict, *, verified: list[int], state: dict, run: str,
+               note_id: str) -> dict:
+    """The starter's note in memory (2.0.0-alpha.19): the same validation and events as a write, nothing written.
+    ``state`` is the fold of the log plus what the caller has staged; ``note_id`` is the id the plan showed.
+    Returns the validated events and the originals as (name, bytes)."""
+    inv = parse_invocation(words)
+    payload = _payload(payload)
+    prepared = _prepare(repo, inv, payload, verified, True, state=state, note_id=note_id)
+    prepared["added"] = datetime.now().astimezone().date().isoformat()
+    events, _markdown, _specs = _events_for(prepared, _selection(inv, prepared), run, state)
+    return {"events": events, "originals": list(prepared.get("_originals") or []), "note_id": prepared["note_id"]}
+
+
+def next_run(repo: Path, events: list[dict]) -> str:
+    return _next_run(repo, events)
+
+
 def _prepare(repo: Path, inv: Invocation, payload: dict, verified: list[int] | None = None,
-             secrets_checked: bool = False) -> dict:
-    state, _events = _state(repo)
+             secrets_checked: bool = False, *, state: dict | None = None, note_id: str | None = None) -> dict:
+    if state is None:
+        state, _events = _state(repo)
     folder = None
     if inv.from_sources:
         if payload.get("originals"):
@@ -337,7 +355,7 @@ def _prepare(repo: Path, inv: Invocation, payload: dict, verified: list[int] | N
     slug = payload.get("slug") or _slugify(title)
     if not isinstance(slug, str) or not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", slug):
         raise EngineError("Refused: the slug must be hyphen-only.")
-    note_id = existing["note"] if existing else _fresh_id(repo, state, str(date), slug)
+    note_id = existing["note"] if existing else note_id or _fresh_id(repo, state, str(date), slug)
     verified = [index for index, passage in enumerate(passages) if passage.get("verified") is True]
     fact_ids = _next_facts(state, len(verified))
     card = build_keep_card(fact_ids) if inv.this_session else None
@@ -479,6 +497,8 @@ def _extractor(raw: object, inv: Invocation, verified: list[int] | None = None,
                               "body).")
         for field in ("heading", "body"):
             problem = line_problem(block.get(field))
+            if problem == "empty" and field == "body":
+                continue  # an empty body was always allowed; a missing one names the problem
             if problem:
                 raise EngineError(f"Refused: the know block {number}{where} " + (
                     f"has no {field} (it needs heading and body)." if problem in ("missing", "empty")

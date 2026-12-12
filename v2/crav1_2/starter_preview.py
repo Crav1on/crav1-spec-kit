@@ -10,6 +10,7 @@ from crav1_2.starter_items import ANSWER_WORDS, SECRET_ITEM, SECRET_WORDS
 
 MAX_LISTED = 50  # lines per preview list, then "... and N more"
 MAX_SUMMARY = 100  # stored originals named in the yes summary
+MAX_CHANGED = 20  # changed lines in the preview (2.0.0-alpha.19)
 NOT_LEGAL = ("Not legal advice. Removing something after a push means rewriting history, so the check runs "
              "before anything is written.")
 
@@ -121,6 +122,16 @@ def preview_text(plan: dict) -> str:
             replaces = " (replaces the older one)" if item.get("replaces_plan") else ""
             lines.append(f"- {item['question']}: {item['chosen']} ({when}note {item['note']} passage "
                          f"{item['passage']}){replaces}")
+    already = plan.get("already") or {}
+    if already.get("decisions"):
+        lines += ["", f"Already recorded: {counted(already['decisions'], 'decision')}"]
+    if already.get("questions"):
+        lines += ["", f"Already open, not asked again: {counted(already['questions'], 'question')}"]
+    changes = plan.get("changes") or []
+    if changes:
+        lines += ["", "Lines the yes changes, as it writes them:"] + [f"- {line}" for line in changes[:MAX_CHANGED]]
+        if len(changes) > MAX_CHANGED:
+            lines.append(f"... and {len(changes) - MAX_CHANGED} more")
     unread = plan["unread"]
     if unread["files"]:
         lines += ["", f"Not checked, nothing is copied: {unread['secret']} secret and {unread['personal']} personal "
@@ -174,7 +185,7 @@ def preview_text(plan: dict) -> str:
     if plan["blockers"]:
         lines += ["", "Before the yes:"]
         lines += [f"- {item} Fix: set git user.name; do not use a speaker label or a placeholder."
-                  for item in plan["blockers"]]
+                  if "added_by" in item else f"- {item}" for item in plan["blockers"]]
     return "\n".join(lines) + "\n"
 
 
@@ -223,7 +234,8 @@ def public(plan: dict) -> dict:
                           for item in plan["decisions"]],
             "questions": plan["questions"], "unchanged": len(plan["unchanged"]), "gone": plan["gone"],
             "skipped": plan["skipped"], "blockers": plan["blockers"], "skipped_notes": plan["skipped_notes"],
-            "removed": plan["removed"], "unread": plan["unread"],
+            "removed": plan["removed"], "unread": plan["unread"], "changes": plan.get("changes") or [],
+            "already": plan.get("already") or {},
             "untracked": plan["untracked"], "untracked_more": plan["untracked_more"],
             "addresses": plan["addresses"], "addresses_redacted": plan["listed_redact"]["places"],
             "stored": plan["stored"], "load": plan["load"]}

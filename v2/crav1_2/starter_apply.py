@@ -56,9 +56,8 @@ from datetime import datetime
 from pathlib import Path
 
 from crav1_2.errors import EngineError
-from crav1_2.ids import new_id
-from crav1_2.ip_list import address_changes, address_items
-from crav1_2.paths import EVENT_LOGS, STAMP
+from crav1_2.ip_list import address_items
+from crav1_2.paths import EVENT_LOGS
 from crav1_2.redact import IpLists, load_ip_lists, redact_text
 from crav1_2.repos import REPOS, merged
 from crav1_2.repos import read as read_repos
@@ -69,7 +68,7 @@ from crav1_2.starter_record import read as read_record
 from crav1_2.starter_record import to_bytes as record_bytes
 from crav1_2.schema import KINDS
 from crav1_2.starter_check import span_of
-from crav1_2.starter_decisions import decision_events, event, plan_decisions
+from crav1_2.starter_decisions import plan_decisions
 from crav1_2.starter_items import Hidden, find_items, unanswered_secrets
 from crav1_2.starter_preview import preview_text, public, summary_text, two_pass_text
 from crav1_2.starter_scan import OUTSIDE, people_finds, scan
@@ -101,6 +100,7 @@ def apply_word(repo: Path, words: list[str], payload: dict | None) -> dict:
     if words == ["yes"]:
         return _write(repo, payload)
     plan = build_plan(repo, payload)
+    staged_preview(repo, plan)
     return {"wrote": False, "plan": public(plan), "text": preview_text(plan), "load": plan["load"]}
 
 
@@ -156,24 +156,29 @@ def build_plan(repo: Path, payload: dict) -> dict:
     _bind_repos(notes, found["repos"])
     # Notes own no files (2.0.0-alpha.19): a stored copy lives with the note that quotes it.
     _home(notes, rows)
-    notes, skipped_notes = _drop_unchanged(repo, notes, found["files"], decided, found["rerun"],
-                                           len(found["repos"]) > 1)
+    notes, skipped = _drop_unchanged(repo, notes, found["files"], decided, found["rerun"], len(found["repos"]) > 1)
+    skipped_notes = [note["slug"] for note in skipped]
+    state = _folded(repo)
     _note_ids(repo, notes, date)
     _final_names(notes)
     found_items = find_items(payload, _texts(notes, rows))
     downgraded = _downgrade(rows, decided, unanswered_secrets(found_items["items"]))
     _left_by_answer(rows, decided, found_items["items"])
     _locate_documents(notes)
-    addresses, listed = _addresses(payload, notes, rows, lists)
+    record_now = read_record(repo)
+    # Addresses are looked for in what was stored or quoted before too, so keep once is asked again on every
+    # rerun and an answer for a note skipped as unchanged still reaches the lists (2.0.0-alpha.19).
+    addresses, listed = _addresses(payload, notes, rows, lists, _kept_texts(repo, record_now, skipped, state, rows))
     pieces = [(row, piece) for row, piece, _label in _written(rows)]
     stored = {"files": len(pieces), "bytes": sum(row["size"] if piece is None else len(_text_of(row, piece).encode())
                                                  for row, piece in pieces)}
-    decisions, conflicts = plan_decisions(payload, notes, skipped_notes)
-    questions = [{"text": _one_line(item.get("text"), "a question"), "where": str(item.get("where") or "")}
-                 for item in payload.get("questions") or []] + conflicts
-    if skipped_notes and not notes:
-        questions = []
-    record_now = read_record(repo)
+    decisions, conflicts, already = plan_decisions(payload, notes, skipped, state)
+    asked = [{"text": _one_line(item.get("text"), "a question"), "where": str(item.get("where") or "")}
+             for item in payload.get("questions") or []] + conflicts
+    # A question already open in the log is not opened twice; the preview says how many.
+    open_now = {" ".join(str(rec.get("text")).split()).casefold() for rec in (state.get("questions") or {}).values()
+                if rec.get("status") == "open"}
+    questions = [item for item in asked if " ".join(item["text"].split()).casefold() not in open_now]
     plan = {
         "date": date, "commit": found["commit"], "notes": notes, "originals": rows,
         "repos": found["repos"], "record": merged(read_repos(repo), found["repos"]),
@@ -189,11 +194,60 @@ def build_plan(repo: Path, payload: dict) -> dict:
         "untracked": found.get("untracked") or [], "untracked_more": found.get("untracked_more", 0),
         "addresses": addresses, "listed_redact": listed, "ip_lists": lists,
         "verdicts": verdicts, "decided": decided, "skipped_notes": skipped_notes, "stored": stored,
+        "already": {"decisions": already, "questions": len(asked) - len(questions)},
         # The second stage: what the model reads to answer the items (2.0.0-alpha.18).
         "load": (["candidates.md"] if found_items["items"] else []) + (["addresses.md"] if addresses else []),
     }
     plan["starter_record"] = _new_record(plan, found)
+    plan["records"] = _records(repo, plan)
+    plan["changes"] = _changes(plan)
+    # The preview shows it before the yes; the yes refuses with the same words (2.0.0-alpha.19).
+    if any(row["outcome"] in ("stored", "converted") and not row.get("home") for row in rows):
+        plan["blockers"].append("A stored copy is written with a note: add a note that quotes it.")
     return plan
+
+
+MAX_CHANGED = 20  # changed lines the preview shows, then "... and N more"
+LINE_WIDTH = 120
+
+
+def _changes(plan: dict) -> list[str]:
+    """Each line the yes changes, as it will be written (2.0.0-alpha.19): an exact secret removed, a secret or a
+    personal item answered to be removed, an address on the redact list or answered redact. The removed value
+    never shows: its marker stands in its place, and whatever is kept on the line is shown by kind only."""
+    from crav1_2.redact import secret_spans  # noqa: PLC0415
+    from crav1_2.starter_scan import people_spans  # noqa: PLC0415
+
+    hidden = Hidden(plan)
+    texts = [(label, row["source"], piece, _text_of(row, piece), True) for row, piece, label in _written(plan["originals"])]
+    for note in plan["notes"]:
+        for number, passage in enumerate(note["passages"], 1):
+            if isinstance(passage, dict) and isinstance(passage.get("quote"), str):
+                texts.append((f"note {note['slug']} passage {number}", note["slug"], ("passage", number, "quote"),
+                              passage["quote"], False))
+        for number, block in enumerate(note["know"], 1):
+            for field in ("heading", "body"):
+                if isinstance(block, dict) and isinstance(block.get(field), str):
+                    texts.append((f"note {note['slug']} know {number}", note["slug"], ("know", number, field),
+                                  block[field], False))
+    out = []
+    for label, owner, piece, text, has_lines in texts:
+        key = (owner, piece) if has_lines else (owner, *piece)
+        clean = hidden.text(key, text)
+        if clean == text:
+            continue
+        before, after = text.splitlines(), clean.splitlines()
+        pairs = list(zip(before, after)) if len(before) == len(after) else [("", line) for line in after]
+        for number, (old, new) in enumerate(pairs, 1):
+            if old == new:
+                continue
+            spans = [(start, end, f"[{kind}]") for kind, start, end in people_spans(new)]
+            spans += [(item["start"], item["end"], f"[{item['kind']}]") for item in secret_spans(new)]
+            for start, end, marker in sorted(spans, reverse=True):
+                new = new[:start] + marker + new[end:]
+            where = f"{label} L{number}" if has_lines else label
+            out.append(f"{where}: {new if len(new) <= LINE_WIDTH else new[:LINE_WIDTH - 3] + '...'}")
+    return out
 
 
 def _cited_in_place(decided: list[dict], planned: list[dict]) -> list[dict]:
@@ -413,7 +467,7 @@ def _drop_unchanged(repo: Path, notes: list[dict], files: list[dict], decided: l
                  for item in note["passages"] if isinstance(item, dict) and item.get("path")}
         quotes = {str(item.get("quote") or "") for item in note["passages"] if isinstance(item, dict)}
         (kept if note["rows"] or cited & moved or not quotes <= known else skipped).append(note)
-    return kept, [note["slug"] for note in skipped]
+    return kept, skipped
 
 
 def _note_ids(repo: Path, notes: list[dict], date: str) -> None:
@@ -527,12 +581,44 @@ def _note_texts(notes: list[dict]):
                                                       if isinstance(block.get(key), str))
 
 
-def _addresses(payload: dict, notes: list[dict], rows: list[dict], lists: IpLists) -> tuple[list[dict], dict]:
+def _addresses(payload: dict, notes: list[dict], rows: list[dict], lists: IpLists,
+               kept: list[tuple[str, str, bool]]) -> tuple[list[dict], dict]:
     """The address items (2.0.0-alpha.17), answered in ``answers`` by their A numbers, and where redact-list
-    addresses are removed, in every text the yes writes. The rule and the answers are add-to-sot's too."""
+    addresses are removed, in every text the yes writes. ``kept`` is text stored or quoted by an earlier yes: its
+    addresses are items too, though nothing there is rewritten. The rule and the answers are add-to-sot's too."""
     texts = [(label, _text_of(row, piece), True) for row, piece, label in _written(rows)]
     texts += [(f"note {note['slug']} {kind} {number}", text, False) for note, number, kind, text in _note_texts(notes)]
-    return address_items(texts, lists, payload.get("answers") or {})
+    items, _listed = address_items(texts + kept, lists, payload.get("answers") or {})
+    return items, address_items(texts, lists, {})[1]
+
+
+def _kept_texts(repo: Path, record: dict | None, skipped: list[dict], state: dict,
+                rows: list[dict]) -> list[tuple[str, str, bool]]:
+    """What an earlier yes stored or quoted and this one does not write again: each stored copy (from the
+    starter's record, or every copy beside an alpha.18 manifest) and the passages of each note skipped as
+    unchanged, read from the log."""
+    from crav1_2.starter_decisions import existing_note  # noqa: PLC0415
+
+    again = {copy for row in rows for copy in row.get("copies") or []}
+    if record is not None:
+        copies = sorted({item["copy"] for item in record["stored"]})
+    else:
+        base = repo / "sot" / "originals"
+        copies = sorted(path.relative_to(repo).as_posix() for path in base.glob("*/*")
+                        if path.is_file() and path.name != "MANIFEST.tsv"
+                        and (path.parent / "MANIFEST.tsv").is_file()) if base.is_dir() else []
+    out = []
+    for rel in copies:
+        path = repo / rel
+        if rel not in again and path.is_file():
+            out.append((rel, path.read_bytes().decode("utf-8", errors="replace"), True))
+    for note in skipped:
+        rec = existing_note(state, note)
+        for number, passage in enumerate((rec or {}).get("passage_list") or [], 1):
+            out.append((f"note {rec['note']} passage {number}", str(passage.get("quote") or ""), False))
+        for number, block in enumerate((rec or {}).get("know") or [], 1):
+            out.append((f"note {rec['note']} know {number}", f"{block['heading']}\n{block['body']}", False))
+    return out
 
 
 def _texts(notes: list[dict], rows: list[dict]) -> list[dict]:
@@ -624,6 +710,7 @@ def _one_line(value: object, what: str) -> str:
 # Two-pass mode.
 def _two_pass(repo: Path, payload: dict) -> dict:
     plan = build_plan(repo, payload)
+    staged_preview(repo, plan)
     folder = Path(tempfile.mkdtemp(prefix="crav1-2-starter-"))
     (folder / "plan.json").write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     open_flags = [flag for flag in plan["flags"] if not flag["answer"]]
@@ -652,18 +739,13 @@ def _from_folder(folder: Path) -> dict:
 
 # The write.
 def _write(repo: Path, payload: dict) -> dict:
-    from crav1_2.add_to_sot import add_to_sot  # noqa: PLC0415  the existing note write path
-    from crav1_2.paths import guarded_write  # noqa: PLC0415
-    from crav1_2.repo import append_events, init_repo, read_events, rebuild_views  # noqa: PLC0415
-    from crav1_2.fold import fold_events  # noqa: PLC0415
+    from crav1_2.starter_write import place, stage  # noqa: PLC0415
 
     plan = build_plan(repo, payload)
-    if any(row["outcome"] in ("stored", "converted") and not row.get("home") for row in plan["originals"]):
-        raise EngineError("Refused: a stored copy is written with a note; add a note that quotes it.")
-    if plan["decisions"] and not plan["notes"]:
-        raise EngineError("Refused: a decision cites a passage; add its note to the plan.")
-    records = _records(repo, plan)
-    if not plan["notes"] and not plan["questions"] and not records:
+    from crav1_2.ip_list import address_changes  # noqa: PLC0415
+
+    if not (plan["notes"] or plan["questions"] or plan["records"] or plan["decisions"]
+            or address_changes(plan["addresses"])):
         return {"wrote": False, "text": preview_text(plan)}
     # An item in a file cited instead is not written, so it does not wait.
     waiting = [flag["id"] for flag in plan["flags"] if not flag["answer"] and flag.get("source") not in
@@ -673,78 +755,48 @@ def _write(repo: Path, payload: dict) -> dict:
                           "have no answer yet. Answer them, then say yes.")
     if plan["blockers"]:
         raise EngineError("Refused: " + plan["blockers"][0])  # before anything is written, as the preview said
-    before = _log_lines(repo)
-    if not (repo / STAMP).is_file():
-        init_repo(repo)
-    hidden = Hidden(plan)
-    written, checks, note_ids, passages_by_note, sources = [], [], {}, {}, []
-    renamed: list[str] = []
-    redacted: dict[str, int] = {}
-    for note in plan["notes"]:
-        originals = _note_originals(note, hidden, redacted)
-        note_payload = {
-            "title": note["title"], "date": plan["date"], "slug": note["slug"],
-            "extractor": {"passages": _clean_passages(note, hidden),
-                          "know": [hidden.block(block, {field: (note["slug"], "know", number, field)
-                                                        for field in ("heading", "body")})
-                                   for number, block in enumerate(note["know"], 1)]},
-            "originals": [{"name": name, "text": text} for name, text, *_rest in originals],
-        }
-        # The plan already applied the address rules and removed the secrets by place; add-to-sot does neither
-        # again, so a find answered not-secret stays as written.
-        result = add_to_sot(repo, list(note["kinds"]), note_payload, verified=_verified(repo, plan, note),
-                            addresses_checked=True, secrets_checked=True)
-        note_id = result["note_id"]
-        if note_id != note["id"]:
-            renamed.append(f"note {note_id} (planned {note['id']})")
-        note_ids[note["slug"]] = note_id
-        passages_by_note[note["slug"]] = result["events"][0]["data"].get("passage_list") or []
-        folder = f"sot/originals/{note_id}"
-        planned_paths = [f"{folder}/{name}" for name, *_rest in originals]
-        if sorted(result.get("paths") or []) != sorted(planned_paths):
-            renamed += sorted(set(result.get("paths") or []) ^ set(planned_paths))
-        written += planned_paths
-        for name, _text, planned, sha, source in originals:
-            checks.append((f"{folder}/{name}", planned.encode("utf-8"), sha))
-            sources.append((f"{folder}/{name}", source))
-    events = decision_events(plan, note_ids, passages_by_note, fold_events(read_events(repo)), hidden)
-    events += [event("question.opened", {"question": new_id("question"), "text": item["text"]})
-               for item in plan["questions"]]
-    policy = plan["policy"]
-    if policy:
-        wanted = {key: policy.get(key) for key in ("types", "mode", "hosted")}
-        current = fold_events(read_events(repo)).get("policy") or {}
-        # The latest policy wins; the same policy again is not a new line.
-        if any(current.get(key) != value for key, value in wanted.items()):
-            events.append(event("policy.set", wanted))
-    if plan["position"]:
-        events.append(plan["position"])
-    # The client repo record and the starter's own record (2.0.0-alpha.19), only when they change.
-    for rel, data in records:
-        guarded_write(repo, rel, data)
-    renamed_paths = [rel for rel, _data in records]
-    if events:
-        append_events(repo, events)
-    rebuild_views(repo)
-    if renamed:
-        raise EngineError("Refused: the result check found originals whose names differ from the plan: "
-                          + ", ".join(renamed))
-    problem = _result_problems(repo, checks)
-    if problem:
-        raise EngineError(problem)
-    # The project's lists change last, after every other check passed: a yes that stops leaves them as they were.
-    from crav1_2.ip_list import apply_changes  # noqa: PLC0415
+    # Everything is built and checked in memory first, then put in place with the log append last; a failure
+    # while placing undoes all of it (2.0.0-alpha.19).
+    staged = stage(repo, plan, notes_text=lambda plan, note, hidden, redacted:
+                   _note_payload(repo, plan, note, hidden, redacted))
+    placed = place(repo, staged)
+    appended = placed["lines_after"] - placed["lines_before"]
+    written = [rel for rel, _data in staged["files"]]
+    records = [rel for rel, _data in staged["records"]]
     from crav1_2.paths import SETTINGS  # noqa: PLC0415
 
-    added = apply_changes(repo, address_changes(plan["addresses"]))
-    # The lines this yes appended to the log, counted from the log (2.0.0-alpha.18): notes, facts, decisions,
-    # questions, the policy and the starting position alike.
-    appended = _log_lines(repo) - before
-    return {"wrote": True, "notes": list(note_ids.values()),
-            "paths": written + renamed_paths + ([SETTINGS] if added else []),
+    return {"wrote": True, "notes": list(staged["note_ids"].values()), "paths": written + records,
             "events": appended,
-            "text": summary_text({**plan, "records_written": renamed_paths}, note_ids, written, redacted, events,
-                                 sources, added, appended)}
+            "text": summary_text({**plan, "records_written": [rel for rel in records if rel != SETTINGS]},
+                                 staged["note_ids"], written, staged["redacted"], staged["events"],
+                                 staged["sources"], staged["added"], appended)}
+
+
+def _note_payload(repo: Path, plan: dict, note: dict, hidden: Hidden, redacted: dict) -> tuple[dict, list, list]:
+    """One planned note as the add-to-sot payload, its originals as written, and the passages verified."""
+    originals = _note_originals(note, hidden, redacted)
+    payload = {
+        "title": note["title"], "date": plan["date"], "slug": note["slug"],
+        "extractor": {"passages": _clean_passages(note, hidden),
+                      "know": [hidden.block(block, {field: (note["slug"], "know", number, field)
+                                                    for field in ("heading", "body")})
+                               for number, block in enumerate(note["know"], 1)]},
+        "originals": [{"name": name, "text": text} for name, text, *_rest in originals],
+    }
+    # The plan already applied the address rules and removed the secrets by place; add-to-sot does neither
+    # again, so a find answered not-secret stays as written.
+    return payload, originals, _verified(repo, plan, note)
+
+
+def staged_preview(repo: Path, plan: dict) -> None:
+    """The preview stages what the yes would write and drops it: the same checks, the same refusals
+    (2.0.0-alpha.19). A plan the yes would refuse for a blocker shows the blocker instead."""
+    if plan["blockers"]:
+        return
+    from crav1_2.starter_write import stage  # noqa: PLC0415
+
+    stage(repo, plan, notes_text=lambda plan, note, hidden, redacted: _note_payload(repo, plan, note, hidden,
+                                                                                     redacted))
 
 
 def _records(repo: Path, plan: dict) -> list[tuple[str, bytes]]:
@@ -754,14 +806,6 @@ def _records(repo: Path, plan: dict) -> list[tuple[str, bytes]]:
         if not (repo / rel).is_file() or (repo / rel).read_bytes() != data:
             out.append((rel, data))
     return out
-
-
-def _log_lines(repo: Path) -> int:
-    path = repo / EVENT_LOGS[0]
-    if not path.is_file():
-        return 0
-    with path.open("rb") as handle:
-        return sum(1 for line in handle if line.strip())
 
 
 def _verified(repo: Path, plan: dict, note: dict) -> list[int]:
@@ -826,23 +870,6 @@ def _note_originals(note: dict, hidden: Hidden, redacted: dict) -> list:
                     places.items(), key=lambda pair: (pair[0] != "personal data", pair[0])))
                 row["note"] = f"{row['note']}; {said}" if row["note"] else said
     return originals
-
-
-def _result_problems(repo: Path, checks: list[tuple[str, bytes, str | None]]) -> str | None:
-    """Every original re-read (2.0.0-alpha.17): unredacted, its SHA-256 is the source's; redacted, it is the plan's
-    text. None when all match, else the refusal naming the cause."""
-    import hashlib  # noqa: PLC0415
-
-    source, plan = [], []
-    for rel, want, sha in checks:
-        data = (repo / rel).read_bytes()
-        if sha is not None and hashlib.sha256(data).hexdigest() != sha:
-            source.append(rel)
-        elif sha is None and data != want:
-            plan.append(rel)
-    parts = ([f"from its source: {', '.join(source)}"] if source else []) + (
-        [f"from the plan: {', '.join(plan)}"] if plan else [])
-    return "Refused: the result check found an original that differs " + "; differs ".join(parts) if parts else None
 
 
 def _well_formed(text: str) -> bool:

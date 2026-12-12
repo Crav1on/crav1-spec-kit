@@ -639,21 +639,22 @@ class FaithfulBytes(SmallRepo):
         self.assertEqual(rows["docs/ops.md"]["copy"], "sot/originals/2026-12-11-docs/ops.md")
 
     def test_the_result_check_names_what_differs(self):
-        from crav1_2 import repo as repo_module  # noqa: PLC0415
+        from crav1_2 import add_to_sot as add_module  # noqa: PLC0415
         from crav1_2.errors import EngineError  # noqa: PLC0415
         from crav1_2.starter_apply import apply_word  # noqa: PLC0415
 
-        real = repo_module.rebuild_views
+        real = add_module.build_note
 
-        def tamper(root):
-            for name in ("notes.txt", "ops.md"):
-                path = root / "sot/originals/2026-12-11-docs" / name
-                path.write_bytes(path.read_bytes() + b"edited\n")
-            return real(root)
+        def tamper(*args, **kwargs):
+            built = real(*args, **kwargs)
+            built["originals"] = [(name, data + b"edited\n") for name, data in built["originals"]]
+            return built
 
-        with mock.patch.object(repo_module, "rebuild_views", tamper):
+        before = snapshot(self.root)
+        with mock.patch.object(add_module, "build_note", tamper):
             with self.assertRaises(EngineError) as caught:
                 apply_word(self.root, ["yes"], json.loads(json.dumps(self.PAYLOAD)))
+        self.assertEqual(snapshot(self.root), before)  # checked in memory: nothing was written
         message = caught.exception.message
         self.assertIn("Refused: the result check found an original that differs from its source: "
                       "sot/originals/2026-12-11-docs/notes.txt", message)

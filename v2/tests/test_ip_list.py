@@ -257,7 +257,9 @@ class StarterAddresses(Repo):
         self.assertNotIn("Added to the", done["text"])
         self.assertFalse(self.settings.exists())
         rerun = body_of(self.apply(payload=self.payload(quote="Again 8.8.4.4 here.")))
-        self.assertIn("A1. 8.8.4.4 at note network passage 1:", rerun["text"])
+        # Asked again, in the new passage and in the copy the first yes stored (2.0.0-alpha.19).
+        self.assertIn("A1. 8.8.4.4 at note network passage 1, sot/originals/2026-12-11-network/net.md L2:",
+                      rerun["text"])
 
     def test_redact_removes_the_whole_token_with_its_prefix_and_adds_it_to_the_redact_list(self):
         (self.root / "docs/net.md").write_text(NET + "The resolver range is 8.8.4.0/24.\n", encoding="utf-8")
@@ -297,7 +299,7 @@ class StarterAddresses(Repo):
         from crav1_2.starter_apply import apply_word
 
         payload = self.payload({"A1": "allow address", "1": "keep"})
-        with mock.patch("crav1_2.starter_apply._result_problems", return_value="Refused: the result check failed."):
+        with mock.patch("crav1_2.starter_write.result_problems", return_value="Refused: the result check failed."):
             with self.assertRaises(EngineError):
                 apply_word(self.root, ["yes"], payload)
         self.assertFalse(self.settings.exists())

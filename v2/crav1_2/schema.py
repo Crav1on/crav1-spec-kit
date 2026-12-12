@@ -697,8 +697,11 @@ def _passages(value: object, fail) -> list[dict]:
             fail(f"passage {pid} is repeated.")
         seen.add(pid)
         quote = item["quote"]
-        if not isinstance(quote, str) or quote.strip() == "" or "\n" in quote or "\r" in quote:
-            fail("a passage quote must be a single line.")
+        # Name the real problem (2.0.0-alpha.19), as add-to-sot and the starter do.
+        if not isinstance(quote, str) or quote.strip() == "":
+            fail(f"the quote of passage {pid} is empty.")
+        if "\n" in quote or "\r" in quote:
+            fail(f"the quote of passage {pid} has a line break.")
         cleaned = {"id": pid, "quote": quote}
         if "path" in item:
             cleaned["path"] = _rel_path(item["path"], "path", fail)
@@ -758,10 +761,14 @@ def _know(value: object, passages: list[dict] | None, fail) -> list[dict]:
         heading = block["heading"]
         body = block["body"]
         cites = block["cites"]
-        if not isinstance(heading, str) or heading.strip() == "" or "\n" in heading:
-            fail("a know-about heading must be a single line.")
-        if not isinstance(body, str) or "\n" in body or "\r" in body:
-            fail("a know-about body must be a single line.")
+        if not isinstance(heading, str) or heading.strip() == "":
+            fail("a know-about block has no heading (it needs heading and body).")
+        if "\n" in heading or "\r" in heading:
+            fail("a know-about heading has a line break.")
+        if not isinstance(body, str):
+            fail("a know-about block has no body (it needs heading and body).")
+        if "\n" in body or "\r" in body:
+            fail("a know-about body has a line break.")
         if not isinstance(cites, list) or any(not isinstance(cite, str) or not PASSAGE_ID.fullmatch(cite) for cite in cites):
             fail("know-about cites must be passage ids.")
         if known is not None and any(cite not in known for cite in cites):
