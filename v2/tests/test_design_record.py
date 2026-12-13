@@ -300,6 +300,7 @@ class Session(unittest.TestCase):
         if shutil.which("git"):
             subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
             subprocess.run(["git", "config", "user.name", "person A"], cwd=self.root, check=True)
+            subprocess.run(["git", "config", "user.email", "person-a@example.invalid"], cwd=self.root, check=True)
         self.ok("init")
         self.ok("design", "open", "sample-topic", "--text", END_STATE)
         self.design = self.lines()[0]["data"]["design"]
