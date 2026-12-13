@@ -1,6 +1,6 @@
 # Kit 2.0 parity ledger
 
-This ledger lists every function of kit 1.x as it stands on `main` at 1.217.0 and says where each one lives, or will live, in kit 2.0. It was seeded on 2026-12-02 from `.cursor/skills/crav1/`, the root `CHANGELOG.md`, and the `v2/` tree at 2.0.0-alpha.7 (unreleased). It was regrouped the same day into capabilities, with no row changed. The owner's 26 decisions of 2026-12-02 are applied to the capabilities and rows; see [Owner decisions (2026-12-02)](#owner-decisions-2026-12-02).
+This ledger lists every function of kit 1.x as it stands on `main` at 1.230.0 and says where each one lives, or will live, in kit 2.0, at 2.0.0-alpha.19. It was seeded on 2026-12-02 from `.cursor/skills/crav1/`, the root `CHANGELOG.md`, and the `v2/` tree at 2.0.0-alpha.7 (unreleased). It was regrouped the same day into capabilities, with no row changed. The owner's 26 decisions of 2026-12-02 are applied to the capabilities and rows; see [Owner decisions (2026-12-02)](#owner-decisions-2026-12-02). On 2026-12-13 it was brought up to 1.230.0 (the functions 1.218.0 to 1.230.0 added) and to 2.0.0-alpha.19 (the rows alpha.8 to alpha.19 prove marked `ported`).
 
 The ledger has two levels:
 
@@ -84,7 +84,11 @@ Decisions 11 and 19 keep the 1.x skill text and correct the 1.x reference page i
 
 ## Needs your call
 
-Nothing is open. A capability added later for a new 1.x function, or a row that needs an owner decision, is listed here with its question.
+A capability added later for a new 1.x function, or a row that needs an owner decision, is listed here with its question. Three are open, added for 1.220.0 to 1.230.0:
+
+- [C149](#c149-draft-a-reply-to-questions-asked-of-you) Draft a reply to questions asked of you (1.220.0). No capability drafts a reply for you: C054 drafts questions you send, and C023 links answers you receive. Keep it as its own capability, or fold it into C054 as the other direction of the same drafts?
+- [C150](#c150-guide-a-manual-task-step-by-step-with-checks) Guide a manual task step by step with checks (1.221.0, 1.222.0, 1.226.0). C097 covers only a live task's recorded yes. Keep guided manual steps as their own capability in the 2.0 walk, or fold them into C097?
+- [C151](#c151-maintain-the-kit-release-headings-skill-markers-and-session-reviews) Maintain the kit: release headings, skill markers and session reviews (1.221.0, 1.227.0, 1.229.0, 1.230.0). These are maintainer tools of the kit repo, not functions a project uses. Port them for 2.0, keep them as repo tooling outside this ledger, or drop them by decision?
 
 ## Capabilities
 
@@ -94,11 +98,11 @@ Nothing is open. A capability added later for a new 1.x function, or a row that 
 | --- | --- | --- | --- | --- | --- | ---: | --- |
 | C001 | Kit rules | **Keep specs as the source of truth.** Specs, not chat, hold the truth; the layout always includes `docs/system/`; output stays in English; no app scaffolding unless asked. | `crav1-docs` | `crav1-2-link-to-spec` | `not yet` | 7 | [rows](#c001-keep-specs-as-the-source-of-truth) |
 | C002 | Kit rules | **Offer the six starters and give next steps only from the workflow order.** Name only the six startup commands and run none by naming them, keep one written order of commands, and ask help before suggesting more than one step. | `crav1-docs`, `crav1-existing-to-specs` | `crav1-2-help`, `crav1-2-ready-check` | `not yet` | 14 | [rows](#c002-offer-the-six-starters-and-give-next-steps-only-from-the-workflow-order) |
-| C003 | Kit rules | **Ask few questions, on plain cards with one closing yes.** Never ask what is settled, take choice words, batch questions, confirm all writes once, and keep cards short with the recommended option first. | `crav1-docs` | `crav1_2/cards.py`, `crav1-2-link-to-spec`, `crav1_2/cli.py` and 4 more | `partial` | 25 | [rows](#c003-ask-few-questions-on-plain-cards-with-one-closing-yes) |
-| C004 | Kit rules | **End every run with one Next or Run next block.** One shared ending shape: Run next with a reason, Waiting lines, Uncommitted line, and the ready-check and walk blocks. | `crav1-docs` | `crav1_2/ending.py`, `crav1-2-ready-check`, `crav1_2/ready_check.py` and 2 more | `partial` | 22 | [rows](#c004-end-every-run-with-one-next-or-run-next-block) |
-| C005 | Kit rules | **Run kit scripts the same way on every host.** Pick the interpreter, force UTF-8, never pipe output, open other skills by file, and run only the scripts a skill names. | `crav1-docs` | `crav1-2-ready-check`, `crav1_2/paths.py`, `crav1-2-add-to-sot` | `partial` | 13 | [rows](#c005-run-kit-scripts-the-same-way-on-every-host) |
-| C006 | Kit rules | **Catch up by merging with nothing lost, never rebase or squash.** Pull with a merge, settle kit-file conflicts by rule, prove nothing was lost, and merge pull requests with a merge commit. | `crav1-finalize-commit`, `crav1-docs`, `crav1-build-walk` | `crav1-2-help` | `not yet` | 18 | [rows](#c006-catch-up-by-merging-with-nothing-lost-never-rebase-or-squash) |
-| C007 | Kit rules | **Find and read a pull request the same way in every PR skill.** Resolve which pull request from numbers, URLs or branches, read it read-only with `gh` or `az`, and never sign in or store a token. | `crav1-docs` | `crav1_2/ready_check.py` | `not yet` | 10 | [rows](#c007-find-and-read-a-pull-request-the-same-way-in-every-pr-skill) |
+| C003 | Kit rules | **Ask few questions, on plain cards with one closing yes.** Never ask what is settled, take choice words, batch questions, confirm all writes once, and keep cards short with the recommended option first. | `crav1-docs` | `crav1_2/cards.py`, `crav1-2-link-to-spec`, `crav1_2/cli.py` and 4 more | `partial` | 30 | [rows](#c003-ask-few-questions-on-plain-cards-with-one-closing-yes) |
+| C004 | Kit rules | **End every run with one Next or Run next block.** One shared ending shape: Run next with a reason, Waiting lines, Uncommitted line, and the ready-check and walk blocks. | `crav1-docs` | `crav1_2/ending.py`, `crav1-2-ready-check`, `crav1_2/ready_check.py` and 2 more | `partial` | 29 | [rows](#c004-end-every-run-with-one-next-or-run-next-block) |
+| C005 | Kit rules | **Run kit scripts the same way on every host.** Pick the interpreter, force UTF-8, never pipe output, open other skills by file, and run only the scripts a skill names. | `crav1-docs` | `crav1-2-ready-check`, `crav1_2/paths.py`, `crav1-2-add-to-sot` | `partial` | 17 | [rows](#c005-run-kit-scripts-the-same-way-on-every-host) |
+| C006 | Kit rules | **Catch up by merging with nothing lost, never rebase or squash.** Pull with a merge, settle kit-file conflicts by rule, prove nothing was lost, and merge pull requests with a merge commit. | `crav1-finalize-commit`, `crav1-docs`, `crav1-build-walk` | `crav1-2-help` | `not yet` | 19 | [rows](#c006-catch-up-by-merging-with-nothing-lost-never-rebase-or-squash) |
+| C007 | Kit rules | **Find and read a pull request the same way in every PR skill.** Resolve which pull request from numbers, URLs or branches, read it read-only with `gh` or `az`, and never sign in or store a token. | `crav1-docs` | `crav1_2/ready_check.py` | `not yet` | 11 | [rows](#c007-find-and-read-a-pull-request-the-same-way-in-every-pr-skill) |
 | C008 | Kit rules | **Explain the method, layout and first steps in the kit docs.** The method, walkthroughs, kit glossary, docs index, skills list, file layout and marks reference. | `crav1-docs` | `crav1_2/templates/spec.md`, `crav1-2-help`, `crav1_2/ready_check.py` and 1 more | `partial` | 21 | [rows](#c008-explain-the-method-layout-and-first-steps-in-the-kit-docs) |
 | C009 | Start a slice | **Turn one sentence into a small slice with questions.** Restate the spark, pick greenfield or brownfield, propose the smallest slice, and ask up to seven questions with assumptions and a branch prompt in one turn. | `crav1-spark-to-spec` | `crav1-2-link-to-spec` | `not yet` | 16 | [rows](#c009-turn-one-sentence-into-a-small-slice-with-questions) |
 | C010 | Start a slice | **Write the first spec and seed system notes for a spark.** Seed a thin `docs/system/`, write the spec by the fill rules, add the feature index row and picture, and end with the gaps left. | `crav1-spark-to-spec` | `crav1_2/templates/`, `crav1-2-scenarios`, `crav1_2/ending.py` | `not yet` | 24 | [rows](#c010-write-the-first-spec-and-seed-system-notes-for-a-spark) |
@@ -116,7 +120,7 @@ Nothing is open. A capability added later for a new 1.x function, or a row that 
 | C022 | Add new information | **Add a fact to a spec as a quoted, labelled line.** Quote new information word for word as `**New:**`, say what is already there, label inferred links, settle conflicting or newer sources, and check what it changes in the system notes and other specs. | `crav1-add-to-spec` | `crav1-2-link-to-spec` (item lines and finder rules, decision 1), `crav1-2-add-to-sot`, `crav1_2/paths.py` | `superseded by crav1-2-link-to-spec` | 17 | [rows](#c022-add-a-fact-to-a-spec-as-a-quoted-labelled-line) |
 | C023 | Add new information | **Link answers and asked marks to open questions.** Match an answer in new information to its open question as `Answered:`, record `Asked:` and `Pending:` marks, and list leftover open-state lines. | `crav1-add-to-spec`, `crav1-docs` | `crav1-2-link-to-spec`, `crav1-2-add-to-sot` | `not yet` | 13 | [rows](#c023-link-answers-and-asked-marks-to-open-questions) |
 | C024 | Add new information | **Take hand-offs from other skills into a spec.** Accept quotes handed over by read-environment, suggest-tests, Azure Boards sync and the meeting path, each with its own quote form. | `crav1-add-to-spec` | none yet | `not yet` | 6 | [rows](#c024-take-hand-offs-from-other-skills-into-a-spec) |
-| C025 | Add new information | **Sort a pile of notes, tickets and docs onto many specs.** Sort a later pile into belongs-here, already-there and fits-nothing, confirm the sort once, and update the glossary and picture. | `crav1-add-to-spec` | planned: `crav1-2-link-to-spec` finder proposes the spec per item (decision 2), `crav1-2-add-to-sot`, `crav1_2/quotes.py` | `folded into crav1-2-link-to-spec` | 11 | [rows](#c025-sort-a-pile-of-notes-tickets-and-docs-onto-many-specs) |
+| C025 | Add new information | **Sort a pile of notes, tickets and docs onto many specs.** Sort a later pile into belongs-here, already-there and fits-nothing, confirm the sort once, and update the glossary and picture. | `crav1-add-to-spec` | planned: `crav1-2-link-to-spec` finder proposes the spec per item (decision 2), `crav1-2-add-to-sot`, `crav1_2/quotes.py` | `folded into crav1-2-link-to-spec` | 12 | [rows](#c025-sort-a-pile-of-notes-tickets-and-docs-onto-many-specs) |
 | C026 | Add new information | **Turn meeting minutes or a transcript into spec items.** Extract items from minutes, a mail thread or a chat, match each to specs, and ask keep, later, leave or dismiss one by one. | `crav1-add-to-spec` | `crav1-2-add-to-sot` `meeting` plus `crav1-2-link-to-spec` cards (decision 3), `agents`, `crav1-2-ready-check` | `superseded by crav1-2-add-to-sot` | 20 | [rows](#c026-turn-meeting-minutes-or-a-transcript-into-spec-items) |
 | C027 | Add new information | **Bring a commit, branch or pull request onto specs.** Read a code change against its fork point, sort it onto specs, and write a code-change note without repeating commits already imported. | `crav1-add-to-spec` | planned: `code-change` kind in `crav1-2-add-to-sot` (decision 4) | `folded into crav1-2-add-to-sot` | 6 | [rows](#c027-bring-a-commit-branch-or-pull-request-onto-specs) |
 | C028 | Add new information | **Read a pull request and its threads into a PR note.** Write one note per pull request with its description, comment threads and a PR record of points, and take its candidate points into specs. | `crav1-add-to-spec`, `crav1-docs` | planned: `pr` kind and PR record events in `crav1-2-add-to-sot` (decision 4) | `folded into crav1-2-add-to-sot` | 20 | [rows](#c028-read-a-pull-request-and-its-threads-into-a-pr-note) |
@@ -125,19 +129,19 @@ Nothing is open. A capability added later for a new 1.x function, or a row that 
 | C031 | Add new information | **Check imported sources for personal data and secrets.** Redact secrets always; flag personal data under a transfer data policy rule and ask keep or redact. | `crav1-add-to-spec`, `crav1-docs`, `crav1-show-or-ask-open-questions`, `crav1-bundle-to-specs`, `crav1-review-pr` | `crav1_2/redact.py` (secrets always; data policy on by default, decision 6), `crav1-2-add-to-sot` | `partial` | 27 | [rows](#c031-check-imported-sources-for-personal-data-and-secrets) |
 | C032 | Add new information | **Keep one full note per input.** Write every input as a dated note under `docs/notes/` with `used_by`, `Full source:` links and generated indexes. | `crav1-add-to-spec`, `crav1-docs`, `crav1-bundle-to-specs`, `crav1-existing-to-specs`, `crav1-ideas-to-spec`, `crav1-spark-to-spec`, `crav1-tighten-spec` | `crav1-2-add-to-sot` notes in `sot/<date-slug>/note.md`, `crav1-2-link-to-spec`, `crav1_2/views.py` and 3 more; planned: `used_by`, `later_for`, `waiting_for` events (decision 7) | `superseded by crav1-2-add-to-sot` | 23 | [rows](#c032-keep-one-full-note-per-input) |
 | C033 | Add new information | **Mark research stale and clear it when it is updated.** Compare new information with `docs/research/`, mark a note stale after a yes, draft a revisit request, and clear or narrow the mark when the note is updated. | `crav1-add-to-spec`, `crav1-refresh-system-notes`, `crav1-docs`, `crav1-resolve-open-questions` | none yet | `not yet` | 18 | [rows](#c033-mark-research-stale-and-clear-it-when-it-is-updated) |
-| C034 | Add new information | **Track which branch and commit each spec was synced from.** Keep `Synced at` and Match `Branch:` lines merge-safe, report branch state and promotion, and sweep every open branch with new commits. | `crav1-add-to-spec`, `crav1-refresh-system-notes`, `crav1-docs` | `crav1_2/slice_read.py`, `crav1_2/branch_map.py`, `crav1_2/paths.py` | `not yet` | 18 | [rows](#c034-track-which-branch-and-commit-each-spec-was-synced-from) |
+| C034 | Add new information | **Track which branch and commit each spec was synced from.** Keep `Synced at` and Match `Branch:` lines merge-safe, report branch state and promotion, and sweep every open branch with new commits. | `crav1-add-to-spec`, `crav1-refresh-system-notes`, `crav1-docs`, `crav1-open-pr` | `crav1_2/slice_read.py`, `crav1_2/branch_map.py`, `crav1_2/paths.py` | `not yet` | 21 | [rows](#c034-track-which-branch-and-commit-each-spec-was-synced-from) |
 | C035 | Add new information | **Take in commits merged since the last sync.** After a merge, check each `Synced at` branch for newly merged commits and offer one take-in card. | `crav1-add-to-spec`, `crav1-update-specs-from-changes-and-prs`, `crav1-build-walk`, `crav1-merge-pr`, `crav1-pr-status`, `crav1-tighten-and-plan-ready-to-build` | none yet | `not yet` | 9 | [rows](#c035-take-in-commits-merged-since-the-last-sync) |
-| C036 | Add new information | **Report the state of a spec's branches.** Say which work branches and sub-branches are merged, gone, rewritten or reverted. | `crav1-help`, `crav1-merge-pr`, `crav1-tasks-ready-to-build`, `crav1-verify-build-against-spec`, `crav1-add-to-spec` | none yet | `not yet` | 9 | [rows](#c036-report-the-state-of-a-specs-branches) |
+| C036 | Add new information | **Report the state of a spec's branches.** Say which work branches and sub-branches are merged, gone, rewritten or reverted. | `crav1-help`, `crav1-merge-pr`, `crav1-tasks-ready-to-build`, `crav1-verify-build-against-spec`, `crav1-add-to-spec` | none yet | `not yet` | 10 | [rows](#c036-report-the-state-of-a-specs-branches) |
 | C037 | Add new information | **Migrate 1.x files to the merge-safe and month-folder formats.** One-time rewrites of older note, spec and PR-record formats, with a dry run and a nothing-lost check. | `crav1-add-to-spec` | planned: 1.x-to-2.0 move step (decision 8); the 1.x migrations are dropped | `not yet` | 6 | [rows](#c037-migrate-1x-files-to-the-merge-safe-and-month-folder-formats) |
-| C038 | Add new information | **End an add-to-spec run and restamp the walk.** Report what was written, name the next step, and restamp a walk when only Match or trace lines changed. | `crav1-add-to-spec` | `crav1_2/ending.py` | `not yet` | 6 | [rows](#c038-end-an-add-to-spec-run-and-restamp-the-walk) |
-| C039 | Specify | **Walk spec issues one at a time.** List sharp issues in the spec, walk them on cards or in a batch, patch only what the pick allows, and say when the spec is tight enough. | `crav1-tighten-spec` | `crav1-2-scenarios`, `crav1_2/lint.py`, `crav1_2/cards.py` and 1 more | `not yet` | 27 | [rows](#c039-walk-spec-issues-one-at-a-time) |
+| C038 | Add new information | **End an add-to-spec run and restamp the walk.** Report what was written, name the next step, and restamp a walk when only Match or trace lines changed. | `crav1-add-to-spec` | `crav1_2/ending.py` | `not yet` | 7 | [rows](#c038-end-an-add-to-spec-run-and-restamp-the-walk) |
+| C039 | Specify | **Walk spec issues one at a time.** List sharp issues in the spec, walk them on cards or in a batch, patch only what the pick allows, and say when the spec is tight enough. | `crav1-tighten-spec` | `crav1-2-scenarios`, `crav1_2/lint.py`, `crav1_2/cards.py` and 1 more | `not yet` | 28 | [rows](#c039-walk-spec-issues-one-at-a-time) |
 | C040 | Specify | **Check the spec against the committed code.** Read the code on the spec's repo and branch, and raise one issue per disagreement or gone branch. | `crav1-tighten-spec` | none yet | `not yet` | 14 | [rows](#c040-check-the-spec-against-the-committed-code) |
 | C041 | Specify | **Fix spec issues from a fixed catalog of patches.** Make a line testable, cut from v0, move to a constraint or ADR, add a missing path, keep, ask, or sync a diagram. | `crav1-tighten-spec` | `crav1-2-link-to-spec`, `crav1-2-scenarios` | `not yet` | 11 | [rows](#c041-fix-spec-issues-from-a-fixed-catalog-of-patches) |
 | C042 | Specify | **Tick acceptance boxes only from passing verify rows.** Tick a spec acceptance box only when a verify row proves it, and never from verify itself. | `crav1-tighten-spec`, `crav1-tighten-and-plan-ready-to-build`, `crav1-verify-build-against-spec` | `crav1-2-ready-check` | `not yet` | 5 | [rows](#c042-tick-acceptance-boxes-only-from-passing-verify-rows) |
 | C043 | Specify | **Walk open questions one card at a time.** List open questions, show one card with real options and keep open, and patch nothing until the user picks. | `crav1-resolve-open-questions` | `crav1-2-link-to-spec`, `crav1-2-ready-check`, `crav1_2/refs.py` | `not yet` | 22 | [rows](#c043-walk-open-questions-one-card-at-a-time) |
 | C044 | Specify | **Fold an answer into the right place in the spec.** Write a decision into requirements, constraints, an ADR or non-goals, fix what it makes stale, and recap each patch. | `crav1-resolve-open-questions` | `crav1-2-link-to-spec`, `crav1_2/paths.py` | `not yet` | 15 | [rows](#c044-fold-an-answer-into-the-right-place-in-the-spec) |
 | C045 | Specify | **Settle conflicting quotes.** Write a `**Conflict:**` line instead of overwriting, show both sides, and settle it keeping both sources. | `crav1-resolve-open-questions`, `crav1-add-to-spec` | `crav1-2-link-to-spec` | `not yet` | 7 | [rows](#c045-settle-conflicting-quotes) |
-| C046 | Specify | **Record a person's yes on an approval item.** Create approval items that hold tasks, record `Approved:` lines with source and quote after a yes, and clear them on a material change. | `crav1-record-approval`, `crav1-tasks-ready-to-build`, `crav1-build-tasks`, `crav1-plan-from-spec`, `crav1-add-to-spec`, `crav1-docs` | `crav1_2/slice_read.py` | `partial` | 36 | [rows](#c046-record-a-persons-yes-on-an-approval-item) |
+| C046 | Specify | **Record a person's yes on an approval item.** Create approval items that hold tasks, record `Approved:` lines with source and quote after a yes, and clear them on a material change. | `crav1-record-approval`, `crav1-tasks-ready-to-build`, `crav1-build-tasks`, `crav1-plan-from-spec`, `crav1-add-to-spec`, `crav1-docs` | `crav1_2/slice_read.py` | `partial` | 38 | [rows](#c046-record-a-persons-yes-on-an-approval-item) |
 | C047 | Specify | **Apply a filled-in playbook report back to the specs.** Read answers and changes from a filled report, sort new, settled and conflicting, confirm once, keep a copy under `docs/playbooks/`, also as the spec walk's first step. | `crav1-resolve-open-questions`, `crav1-tighten-and-plan-ready-to-build` | none yet | `not yet` | 29 | [rows](#c047-apply-a-filled-in-playbook-report-back-to-the-specs) |
 | C048 | Specify | **Keep the system picture current.** Add new parts and connections to the short description, diagram and connections list without rewriting, and offer a refresh when something changed. | `crav1-refresh-system-notes`, `crav1-add-to-spec`, `crav1-build-features`, `crav1-fix-bug`, `crav1-fix-build-gaps`, `crav1-read-environment` | planned: the 2.0 skills that own `docs/system/`, with the `crav1_2/paths.py` refusal lifted (decision 9) | `not yet` | 21 | [rows](#c048-keep-the-system-picture-current) |
 | C049 | Specify | **Suggest missing tests for one piece of code.** Read one area and its tests, suggest one check per real way to break it, and keep, leave or dismiss each into the spec. | `crav1-suggest-tests-for-code` | none yet | `not yet` | 22 | [rows](#c049-suggest-missing-tests-for-one-piece-of-code) |
@@ -147,11 +151,11 @@ Nothing is open. A capability added later for a new 1.x function, or a row that 
 | C053 | Open questions | **Show every open question and its marks.** List open questions per spec with asked, pending and answered marks, approval items and counts per person. | `crav1-show-or-ask-open-questions` | `crav1-2-ready-check`, `crav1-2-show-sot` | `not yet` | 14 | [rows](#c053-show-every-open-question-and-its-marks) |
 | C054 | Open questions | **Draft questions for a person as a mail, agenda or chat.** Gather every fitting question, draft it in the chosen form with no kit words, and record `Asked:` or `Pending:` after. | `crav1-show-or-ask-open-questions` | `crav1-2-link-to-spec`, `crav1_2/paths.py` | `not yet` | 33 | [rows](#c054-draft-questions-for-a-person-as-a-mail-agenda-or-chat) |
 | C055 | Open questions | **Draft a research request and track it.** Draft a self-contained research request for one question, mark it pending, and take the note back through add-to-spec. | `crav1-show-or-ask-open-questions`, `crav1-docs` | `crav1-2-add-to-sot` | `not yet` | 6 | [rows](#c055-draft-a-research-request-and-track-it) |
-| C056 | Design | **Run an architecture design session on a topic.** Open, resume, prepare, park and end a design topic, with a status screen that names who is waited on. | `crav1-design-architecture` | none yet | `not yet` | 16 | [rows](#c056-run-an-architecture-design-session-on-a-topic) |
-| C057 | Design | **Shape a design: rival designs, stages, goal changes and linked topics.** Fan out competing designs, split the end state into stages, change the goal with a log, and build a topic on a settled base. | `crav1-design-architecture` | none yet | `not yet` | 13 | [rows](#c057-shape-a-design-rival-designs-stages-goal-changes-and-linked-topics) |
-| C058 | Design | **Decide design questions one at a time and settle them as draft ADRs.** Read the facts, show options on decision cards, record questions and research, and settle a choice as a draft ADR and diagram. | `crav1-design-architecture` | none yet | `not yet` | 23 | [rows](#c058-decide-design-questions-one-at-a-time-and-settle-them-as-draft-adrs) |
+| C056 | Design | **Run an architecture design session on a topic.** Open, resume, prepare, park and end a design topic, with a status screen that names who is waited on. | `crav1-design-architecture` | none yet | `not yet` | 25 | [rows](#c056-run-an-architecture-design-session-on-a-topic) |
+| C057 | Design | **Shape a design: rival designs, stages, goal changes and linked topics.** Fan out competing designs, split the end state into stages, change the goal with a log, and build a topic on a settled base. | `crav1-design-architecture` | none yet | `not yet` | 14 | [rows](#c057-shape-a-design-rival-designs-stages-goal-changes-and-linked-topics) |
+| C058 | Design | **Decide design questions one at a time and settle them as draft ADRs.** Read the facts, show options on decision cards, record questions and research, and settle a choice as a draft ADR and diagram. | `crav1-design-architecture` | none yet | `not yet` | 27 | [rows](#c058-decide-design-questions-one-at-a-time-and-settle-them-as-draft-adrs) |
 | C059 | Design | **Go ahead with the chosen design.** Review the chosen design, then copy its end state, stages, questions and ADRs into the architecture spec and `docs/system/adr/`. | `crav1-design-architecture` | none yet | `not yet` | 7 | [rows](#c059-go-ahead-with-the-chosen-design) |
-| C060 | Design | **Keep a design on its own branch, committed and caught up.** Create and check the `design/<topic>` branch, merge the base in, commit the topic folder, and print the design ending. | `crav1-design-architecture` | none yet | `not yet` | 11 | [rows](#c060-keep-a-design-on-its-own-branch-committed-and-caught-up) |
+| C060 | Design | **Keep a design on its own branch, committed and caught up.** Create and check the `design/<topic>` branch, merge the base in, commit the topic folder, and print the design ending. | `crav1-design-architecture` | none yet | `not yet` | 13 | [rows](#c060-keep-a-design-on-its-own-branch-committed-and-caught-up) |
 | C061 | Design | **Review architecture with an independent critic.** Separate requirements, decisions and hunches, check ADRs and diagrams, and list numbered issues for tighten-spec. | `crav1-review-architecture` | `agents`, `crav1_2/scenarios.py` | `not yet` | 12 | [rows](#c061-review-architecture-with-an-independent-critic) |
 | C062 | Design | **Review security for the system, a spec or a change.** Read trust, data and attack surface, show numbered findings with a plain check, and write them after one confirm. | `crav1-review-security` | none yet | `not yet` | 24 | [rows](#c062-review-security-for-the-system-a-spec-or-a-change) |
 | C063 | Design | **Decide whether a slice needs a UI and describe its screens.** Say `no`, `unclear` or `yes` for a UI step, then write screens, states, UI checks and design tokens in Markdown, with an optional mock that must match. | `crav1-design-ui` | none yet | `not yet` | 23 | [rows](#c063-decide-whether-a-slice-needs-a-ui-and-describe-its-screens) |
@@ -161,60 +165,60 @@ Nothing is open. A capability added later for a new 1.x function, or a row that 
 | C067 | Design | **Model data automatically within a time and pass budget.** Run proposal passes under a budget, stop on stable, stall, cycle, time or passes, and never approve on its own. | `crav1-model-data` | none yet | `not yet` | 13 | [rows](#c067-model-data-automatically-within-a-time-and-pass-budget) |
 | C068 | Plan | **Check that a spec is ready to plan.** Stop without a primary user, v0 and non-goals or with blocking questions, list stale research, and refuse code. | `crav1-plan-from-spec` | `crav1-2-ready-check` | `not yet` | 10 | [rows](#c068-check-that-a-spec-is-ready-to-plan) |
 | C069 | Plan | **Plan around pieces that are already built.** Read the work branches without checkout, mark pieces already there, and offer finish, add a test or leave for each built piece. | `crav1-plan-from-spec` | none yet | `not yet` | 12 | [rows](#c069-plan-around-pieces-that-are-already-built) |
-| C070 | Plan | **Write `plan.md` and `tasks.md` with a trace, then recap.** Write constraints, approach, files, a requirements trace, risks and one task line per piece of work, then recap what was written and name the next step. | `crav1-plan-from-spec` | `crav1_2/slice_read.py`, `crav1-2-ready-check`, `crav1_2/branch_map.py` and 2 more | `not yet` | 23 | [rows](#c070-write-planmd-and-tasksmd-with-a-trace-then-recap) |
+| C070 | Plan | **Write `plan.md` and `tasks.md` with a trace, then recap.** Write constraints, approach, files, a requirements trace, risks and one task line per piece of work, then recap what was written and name the next step. | `crav1-plan-from-spec` | `crav1_2/slice_read.py`, `crav1-2-ready-check`, `crav1_2/branch_map.py` and 2 more | `not yet` | 25 | [rows](#c070-write-planmd-and-tasksmd-with-a-trace-then-recap) |
 | C071 | Plan | **Choose the checks each task needs.** Name the linter, pick verify kinds, add regression and security checks, and keep prod checks read-only. | `crav1-plan-from-spec` | none yet | `not yet` | 12 | [rows](#c071-choose-the-checks-each-task-needs) |
-| C072 | Plan | **Record dependencies between tasks and pull requests.** Write `(after:)` marks, find dependency and branch loops, and hold a task for a release. | `crav1-tasks-ready-to-build`, `crav1-plan-from-spec` | `crav1_2/ready_check.py`, `crav1_2/slice_read.py`, `crav1_2/branch_map.py` | `partial` | 22 | [rows](#c072-record-dependencies-between-tasks-and-pull-requests) |
-| C073 | Plan | **Say which tasks each open question holds.** Write one `Blocks:` line per kept-open question (tasks, none or whole slice) and treat a missing line as holding the slice. | `crav1-tasks-ready-to-build`, `crav1-plan-from-spec`, `crav1-resolve-open-questions`, `crav1-add-to-spec`, `crav1-docs` | `crav1_2/slice_read.py`, `crav1_2/holds.py`, `crav1_2/ready_check.py` and 2 more | `partial` | 27 | [rows](#c073-say-which-tasks-each-open-question-holds) |
-| C074 | Plan | **Review a plan with an independent reviewer.** Run the plan reviewer on spec, plan and tasks, list numbered issues, and stamp `Reviewed:` with the open count. | `crav1-review-plan` | `agents`, `crav1-2-ready-check`, `crav1_2/slice_read.py` | `not yet` | 22 | [rows](#c074-review-a-plan-with-an-independent-reviewer) |
-| C075 | Plan | **Walk plan findings one at a time.** List plan issues from the review and the checks, walk them on cards or in a batch, and patch only plan and tasks. | `crav1-tighten-plan` | `crav1-2-ready-check`, `crav1_2/ready_check.py`, `crav1_2/branch_map.py` | `not yet` | 40 | [rows](#c075-walk-plan-findings-one-at-a-time) |
+| C072 | Plan | **Record dependencies between tasks and pull requests.** Write `(after:)` marks, find dependency and branch loops, and hold a task for a release. | `crav1-tasks-ready-to-build`, `crav1-plan-from-spec` | `crav1_2/ready_check.py`, `crav1_2/slice_read.py`, `crav1_2/branch_map.py` | `partial` | 25 | [rows](#c072-record-dependencies-between-tasks-and-pull-requests) |
+| C073 | Plan | **Say which tasks each open question holds.** Write one `Blocks:` line per kept-open question (tasks, none or whole slice) and treat a missing line as holding the slice. | `crav1-tasks-ready-to-build`, `crav1-plan-from-spec`, `crav1-resolve-open-questions`, `crav1-add-to-spec`, `crav1-docs` | `crav1_2/slice_read.py`, `crav1_2/holds.py`, `crav1_2/ready_check.py` and 2 more | `partial` | 29 | [rows](#c073-say-which-tasks-each-open-question-holds) |
+| C074 | Plan | **Review a plan with an independent reviewer.** Run the plan reviewer on spec, plan and tasks, list numbered issues, and stamp `Reviewed:` with the open count. | `crav1-review-plan` | `agents`, `crav1-2-ready-check`, `crav1_2/slice_read.py` | `not yet` | 24 | [rows](#c074-review-a-plan-with-an-independent-reviewer) |
+| C075 | Plan | **Walk plan findings one at a time.** List plan issues from the review and the checks, walk them on cards or in a batch, and patch only plan and tasks. | `crav1-tighten-plan` | `crav1-2-ready-check`, `crav1_2/ready_check.py`, `crav1_2/branch_map.py` | `not yet` | 42 | [rows](#c075-walk-plan-findings-one-at-a-time) |
 | C076 | Plan | **Fix plan issues from a fixed catalog of patches.** Split tasks, add verify kinds, cases, regression, integration and security checks, fix the trace, loops and files, or send it to the spec. | `crav1-tighten-plan` | none yet | `not yet` | 15 | [rows](#c076-fix-plan-issues-from-a-fixed-catalog-of-patches) |
 | C077 | Spec walk | **Walk a spec to ready-to-build, one step at a time.** Start or resume the guided walk, run its start checks, and never start Build. | `crav1-tighten-and-plan-ready-to-build` | planned: new 2.0 walk skill that ends with `crav1-2-ready-check` (decision 12) | `not yet` | 12 | [rows](#c077-walk-a-spec-to-ready-to-build-one-step-at-a-time) |
 | C078 | Spec walk | **Run review, tighten, resolve, extras, UI and plan inside the walk.** Step through architecture review, tighten-spec, resolve, optional extras, the UI step, the plan, holds and plan review. | `crav1-tighten-and-plan-ready-to-build` | none yet | `not yet` | 24 | [rows](#c078-run-review-tighten-resolve-extras-ui-and-plan-inside-the-walk) |
 | C079 | Spec walk | **Send a plan finding back to the spec and continue.** Jump back from a spec-tagged plan finding to the skill that owns it, record it, and rerun what changed. | `crav1-tighten-and-plan-ready-to-build` | none yet | `not yet` | 10 | [rows](#c079-send-a-plan-finding-back-to-the-spec-and-continue) |
-| C080 | Spec walk | **Record each walk step and reopen only what changed.** Stamp each step with file versions, reopen only steps whose sections changed, and settle stamp-only conflicts. | `crav1-tighten-and-plan-ready-to-build` | `crav1_2/slice_read.py`; planned: walk step and reopen events from the new 2.0 walk skill (decision 13) | `partial` | 23 | [rows](#c080-record-each-walk-step-and-reopen-only-what-changed) |
+| C080 | Spec walk | **Record each walk step and reopen only what changed.** Stamp each step with file versions, reopen only steps whose sections changed, and settle stamp-only conflicts. | `crav1-tighten-and-plan-ready-to-build`, `crav1-tighten-plan` | `crav1_2/slice_read.py`; planned: walk step and reopen events from the new 2.0 walk skill (decision 13) | `partial` | 29 | [rows](#c080-record-each-walk-step-and-reopen-only-what-changed) |
 | C081 | Spec walk | **End the spec walk with the ready check.** Run the ready check inside the walk, record its result, and offer jump-back or waiting lines. | `crav1-tighten-and-plan-ready-to-build` | `crav1_2/ready_check.py`, `crav1-2-ready-check` | `partial` | 27 | [rows](#c081-end-the-spec-walk-with-the-ready-check) |
-| C082 | Ready check | **Check which tasks are ready to build and name the next step.** Run the ready check for one spec or all specs, then lead with catch-up steps, one block per ready branch, held tasks and waiting lines. | `crav1-tasks-ready-to-build` | `crav1-2-ready-check`, `crav1_2/ready_check.py`, `crav1_2/ending.py` | `partial` | 23 | [rows](#c082-check-which-tasks-are-ready-to-build-and-name-the-next-step) |
-| C083 | Ready check | **Decide each task's state and the ready result.** Sort every task into ready, waiting, blocked, needs verify or done, count them, and give ready, ready-partial or not-ready. | `crav1-tasks-ready-to-build` | `crav1_2/ready_check.py`, `crav1_2/slice_read.py` | `partial` | 19 | [rows](#c083-decide-each-tasks-state-and-the-ready-result) |
-| C084 | Ready check | **Know which pull requests must merge, and in what order.** Hold tasks that wait on a pull request, find its owner from the host, and list the merges in order. | `crav1-tasks-ready-to-build` | `crav1_2/ready_check.py`, `crav1_2/slice_read.py`; planned: merge and owner events from the 2.0 walk and PR skills, opt-in live lookup (decision 15) | `partial` | 13 | [rows](#c084-know-which-pull-requests-must-merge-and-in-what-order) |
-| C085 | Ready check | **Draw the build map of branches and waves.** Write `build-map.md` with tasks grouped onto branches in waves, a flowchart and overlap lines, and open it in the browser. | `crav1-tasks-ready-to-build` | `crav1_2/branch_map.py`; planned: map command that writes `build-map.md` on request (decision 16) | `partial` | 14 | [rows](#c085-draw-the-build-map-of-branches-and-waves) |
+| C082 | Ready check | **Check which tasks are ready to build and name the next step.** Run the ready check for one spec or all specs, then lead with catch-up steps, one block per ready branch, held tasks and waiting lines. | `crav1-tasks-ready-to-build` | `crav1-2-ready-check`, `crav1_2/ready_check.py`, `crav1_2/ending.py` | `partial` | 29 | [rows](#c082-check-which-tasks-are-ready-to-build-and-name-the-next-step) |
+| C083 | Ready check | **Decide each task's state and the ready result.** Sort every task into ready, waiting, blocked, needs verify or done, count them, and give ready, ready-partial or not-ready. | `crav1-tasks-ready-to-build` | `crav1_2/ready_check.py`, `crav1_2/slice_read.py` | `partial` | 20 | [rows](#c083-decide-each-tasks-state-and-the-ready-result) |
+| C084 | Ready check | **Know which pull requests must merge, and in what order.** Hold tasks that wait on a pull request, find its owner from the host, and list the merges in order. | `crav1-tasks-ready-to-build` | `crav1_2/ready_check.py`, `crav1_2/slice_read.py`; planned: merge and owner events from the 2.0 walk and PR skills, opt-in live lookup (decision 15) | `partial` | 16 | [rows](#c084-know-which-pull-requests-must-merge-and-in-what-order) |
+| C085 | Ready check | **Draw the build map of branches and waves.** Write `build-map.md` with tasks grouped onto branches in waves, a flowchart and overlap lines, and open it in the browser. | `crav1-tasks-ready-to-build` | `crav1_2/branch_map.py`; planned: map command that writes `build-map.md` on request (decision 16) | `partial` | 16 | [rows](#c085-draw-the-build-map-of-branches-and-waves) |
 | C086 | Build | **Pick a spec and the tasks to build, and set up the run.** Find the spec, list ready tasks in dependency order, take one task, a range or all tasks, and set the commit style and tool approvals once. | `crav1-build-tasks`, `crav1-docs` | `crav1-2-ready-check`, `crav1_2/ready_check.py` | `not yet` | 20 | [rows](#c086-pick-a-spec-and-the-tasks-to-build-and-set-up-the-run) |
-| C087 | Build | **Build each task in its own worker.** Implement, test, tick and commit one task per worker, return a status block, and handle needs-fix, needs-yes and blocked results. | `crav1-build-tasks` | none yet | `not yet` | 21 | [rows](#c087-build-each-task-in-its-own-worker) |
+| C087 | Build | **Build each task in its own worker.** Implement, test, tick and commit one task per worker, return a status block, and handle needs-fix, needs-yes and blocked results. | `crav1-build-tasks` | none yet | `not yet` | 22 | [rows](#c087-build-each-task-in-its-own-worker) |
 | C088 | Build | **Build several specs in a row on one board.** Queue ready specs, run each spec's tasks in order on its own branch, and handle each status with choice words. | `crav1-build-features` | planned: 2.0 branch run, one per spec branch (C096); build-tasks keeps one task or a range (decision 17) | `folded into the 2.0 branch run (C096)` | 23 | [rows](#c088-build-several-specs-in-a-row-on-one-board) |
 | C089 | Build | **Keep implementation code off base branches.** Offer a work branch before any code, stop on a base branch, and check before every edit and commit. | `crav1-create-feature-branch`, `crav1-build-tasks`, `crav1-build-features`, `crav1-docs` | none yet | `not yet` | 18 | [rows](#c089-keep-implementation-code-off-base-branches) |
 | C090 | Build | **Pick the right branch for each task.** Recommend a branch per task from the build map, check it out or create it, and record a different pick. | `crav1-create-feature-branch`, `crav1-build-tasks`, `crav1-build-features`, `crav1-build-walk` | `crav1_2/branch_map.py` | `not yet` | 18 | [rows](#c090-pick-the-right-branch-for-each-task) |
-| C091 | Build walk | **Walk one task or a whole branch, with choice words and resume.** Start the walk from a task, branch or no argument, read the state from files, and resume from the progress file. | `crav1-build-walk` | `crav1-2-ready-check`, `crav1_2/ready_check.py`, `crav1_2/slice_read.py` | `not yet` | 13 | [rows](#c091-walk-one-task-or-a-whole-branch-with-choice-words-and-resume) |
-| C092 | Build walk | **Keep the specs repo and code branch caught up during a walk.** Fetch before reading, catch up by merge never rebase, and settle and push the walk's files at the end. | `crav1-build-walk` | `crav1_2/slice_read.py` | `not yet` | 10 | [rows](#c092-keep-the-specs-repo-and-code-branch-caught-up-during-a-walk) |
-| C093 | Build walk | **Step the walk through commit, pull request, merge and tick.** Show one card per step, record each step in the progress file, and settle progress-file conflicts. | `crav1-build-walk` | none yet | `not yet` | 15 | [rows](#c093-step-the-walk-through-commit-pull-request-merge-and-tick) |
+| C091 | Build walk | **Walk one task or a whole branch, with choice words and resume.** Start the walk from a task, branch or no argument, read the state from files, and resume from the progress file. | `crav1-build-walk` | `crav1-2-ready-check`, `crav1_2/ready_check.py`, `crav1_2/slice_read.py` | `not yet` | 15 | [rows](#c091-walk-one-task-or-a-whole-branch-with-choice-words-and-resume) |
+| C092 | Build walk | **Keep the specs repo and code branch caught up during a walk.** Fetch before reading, catch up by merge never rebase, and settle and push the walk's files at the end. | `crav1-build-walk` | `crav1_2/slice_read.py` | `not yet` | 15 | [rows](#c092-keep-the-specs-repo-and-code-branch-caught-up-during-a-walk) |
+| C093 | Build walk | **Step the walk through commit, pull request, merge and tick.** Show one card per step, record each step in the progress file, and settle progress-file conflicts. | `crav1-build-walk` | none yet | `not yet` | 23 | [rows](#c093-step-the-walk-through-commit-pull-request-merge-and-tick) |
 | C094 | Build walk | **Build on another person's branch.** Detect another owner, offer switch or own, and comment instead of opening, merging or editing their pull request. | `crav1-build-walk` | none yet | `not yet` | 10 | [rows](#c094-build-on-another-persons-branch) |
-| C095 | Build walk | **Claim tasks so two people do not build the same one.** Write, warn on, release and prune claim lines in `claims.md`, and hold a claimed task in the ready check. | `crav1-build-walk`, `crav1-tasks-ready-to-build`, `crav1-tighten-and-plan-ready-to-build`, `crav1-plan-from-spec`, `crav1-merge-pr`, `crav1-tighten-plan` | `crav1_2/ready_check.py`; planned: claim events in `.crav1-2/events.jsonl`, `claims.md` as a view, `merge=union` (decision 18) | `partial` | 24 | [rows](#c095-claim-tasks-so-two-people-do-not-build-the-same-one) |
-| C096 | Build walk | **Run every open task on a branch in one go.** Plan, start, guard, record and resume a whole-branch run, stopping only at real stops and before the merge. | `crav1-build-walk` | `crav1_2/branch_map.py` | `not yet` | 16 | [rows](#c096-run-every-open-task-on-a-branch-in-one-go) |
+| C095 | Build walk | **Claim tasks so two people do not build the same one.** Write, warn on, release and prune claim lines in `claims.md`, and hold a claimed task in the ready check. | `crav1-build-walk`, `crav1-tasks-ready-to-build`, `crav1-tighten-and-plan-ready-to-build`, `crav1-plan-from-spec`, `crav1-merge-pr`, `crav1-tighten-plan` | `crav1_2/ready_check.py`; planned: claim events in `.crav1-2/events.jsonl`, `claims.md` as a view, `merge=union` (decision 18) | `partial` | 26 | [rows](#c095-claim-tasks-so-two-people-do-not-build-the-same-one) |
+| C096 | Build walk | **Run every open task on a branch in one go.** Plan, start, guard, record and resume a whole-branch run, stopping only at real stops and before the merge. | `crav1-build-walk` | `crav1_2/branch_map.py` | `not yet` | 17 | [rows](#c096-run-every-open-task-on-a-branch-in-one-go) |
 | C097 | Build walk | **Run a live task only after a recorded yes.** Dry-run a runs-live script, ask for the live yes, stamp it on the task, and hold it for an unapproved item. | `crav1-build-walk` | none yet | `not yet` | 5 | [rows](#c097-run-a-live-task-only-after-a-recorded-yes) |
-| C098 | Build walk | **End a walk with Run next and Waiting lines.** Print the script ending as-is, with one entry per ready branch and Waiting lines that name who and why. | `crav1-build-walk` | `crav1_2/ready_check.py`, `crav1_2/slice_read.py`, `crav1-2-ready-check` | `not yet` | 15 | [rows](#c098-end-a-walk-with-run-next-and-waiting-lines) |
-| C099 | Verify and fix | **Verify a build against its spec, task by task.** Classify each task with evidence a stranger could rerun, list acceptance with no task, write `verify.md`, and handle work verified on an unmerged branch. | `crav1-verify-build-against-spec` | `crav1_2/ready_check.py` | `not yet` | 24 | [rows](#c099-verify-a-build-against-its-spec-task-by-task) |
+| C098 | Build walk | **End a walk with Run next and Waiting lines.** Print the script ending as-is, with one entry per ready branch and Waiting lines that name who and why. | `crav1-build-walk` | `crav1_2/ready_check.py`, `crav1_2/slice_read.py`, `crav1-2-ready-check` | `not yet` | 22 | [rows](#c098-end-a-walk-with-run-next-and-waiting-lines) |
+| C099 | Verify and fix | **Verify a build against its spec, task by task.** Classify each task with evidence a stranger could rerun, list acceptance with no task, write `verify.md`, and handle work verified on an unmerged branch. | `crav1-verify-build-against-spec` | `crav1_2/ready_check.py` | `not yet` | 30 | [rows](#c099-verify-a-build-against-its-spec-task-by-task) |
 | C100 | Verify and fix | **Prepare the live host and test dependencies before verifying.** Refresh the live host, check test dependencies, and ask start, skip or stop for each missing one. | `crav1-verify-build-against-spec` | none yet | `not yet` | 10 | [rows](#c100-prepare-the-live-host-and-test-dependencies-before-verifying) |
-| C101 | Verify and fix | **Reply after verify with the next step.** Print the brief verify reply and name fix, build, plan, tighten, open-pr or nothing next. | `crav1-verify-build-against-spec` | `crav1-2-ready-check` | `not yet` | 10 | [rows](#c101-reply-after-verify-with-the-next-step) |
+| C101 | Verify and fix | **Reply after verify with the next step.** Print the brief verify reply and name fix, build, plan, tighten, open-pr or nothing next. | `crav1-verify-build-against-spec` | `crav1-2-ready-check` | `not yet` | 12 | [rows](#c101-reply-after-verify-with-the-next-step) |
 | C102 | Verify and fix | **Run an exploratory test of a built slice.** Use the slice in a careful pass and a random pass of the same length, record bugs as found, and write `explore.md`. | `crav1-run-exploratory-test` | none yet | `not yet` | 18 | [rows](#c102-run-an-exploratory-test-of-a-built-slice) |
 | C103 | Verify and fix | **Fix verify gaps one at a time with the smallest fix.** Queue failed and unverified rows from the verify report or a live site, fix the next one, rerun its evidence, and log it. | `crav1-fix-build-gaps` | none yet | `not yet` | 24 | [rows](#c103-fix-verify-gaps-one-at-a-time-with-the-smallest-fix) |
-| C104 | Verify and fix | **Classify a real bug and name its lane.** Take one named bug, decide whether it is a spec, plan, code or host-setting miss, and name the command for that lane without running it. | `crav1-fix-bug` | `crav1-2-add-to-sot` | `not yet` | 25 | [rows](#c104-classify-a-real-bug-and-name-its-lane) |
+| C104 | Verify and fix | **Classify a real bug and name its lane.** Take one named bug, decide whether it is a spec, plan, code or host-setting miss, and name the command for that lane without running it. | `crav1-fix-bug` | `crav1-2-add-to-sot` | `not yet` | 30 | [rows](#c104-classify-a-real-bug-and-name-its-lane) |
 | C105 | Commit and pull requests | **Draft a commit message in the house style.** Draft first, in the CRAV1 or git-log style, persist the style choice, then offer commit, copy, change or stop. | `crav1-finalize-commit` | none yet | `not yet` | 21 | [rows](#c105-draft-a-commit-message-in-the-house-style) |
-| C106 | Commit and pull requests | **Commit and push safely, then name the next step.** Commit staged files, guard base branches, push only on `commit-push`, check task state, and end with the right next step. | `crav1-finalize-commit` | none yet | `not yet` | 16 | [rows](#c106-commit-and-push-safely-then-name-the-next-step) |
-| C107 | Commit and pull requests | **Mention the work item in a commit message.** Find the work item for the slice and append `#<id>` or `AB#<id>` by remote, or offer to record one. | `crav1-finalize-commit` | none yet | `not yet` | 8 | [rows](#c107-mention-the-work-item-in-a-commit-message) |
+| C106 | Commit and pull requests | **Commit and push safely, then name the next step.** Commit staged files, guard base branches, push only on `commit-push`, check task state, and end with the right next step. | `crav1-finalize-commit` | none yet | `not yet` | 17 | [rows](#c106-commit-and-push-safely-then-name-the-next-step) |
+| C107 | Commit and pull requests | **Mention the work item in a commit message.** Find the work item for the slice and append `#<id>` or `AB#<id>` by remote, or offer to record one. | `crav1-finalize-commit` | none yet | `not yet` | 11 | [rows](#c107-mention-the-work-item-in-a-commit-message) |
 | C108 | Commit and pull requests | **Strip tool attribution trailers from commits.** Strip known tool trailers once, offer a commit-msg hook per repo, and list each tool's off switch. | `crav1-finalize-commit` | none yet | `not yet` | 9 | [rows](#c108-strip-tool-attribution-trailers-from-commits) |
-| C109 | Commit and pull requests | **Draft a pull request from the spec, tasks and verify report.** Pick the base, check the tree, and draft a title and body with tasks, verified line, risks and work item. | `crav1-open-pr` | none yet | `not yet` | 17 | [rows](#c109-draft-a-pull-request-from-the-spec-tasks-and-verify-report) |
+| C109 | Commit and pull requests | **Draft a pull request from the spec, tasks and verify report.** Pick the base, check the tree, and draft a title and body with tasks, verified line, risks and work item. | `crav1-open-pr` | none yet | `not yet` | 19 | [rows](#c109-draft-a-pull-request-from-the-spec-tasks-and-verify-report) |
 | C110 | Commit and pull requests | **Push and open the pull request, or update the existing one.** Push after a yes, open the pull request on GitHub or Azure DevOps, or update or comment on an existing one, never force-push. | `crav1-open-pr` | none yet | `not yet` | 22 | [rows](#c110-push-and-open-the-pull-request-or-update-the-existing-one) |
-| C111 | Commit and pull requests | **Read a pull request's threads and report where it stands.** Classify every point in every thread as done, agreed, declined, open or waiting, print the verdict and Ready line, and draft replies and status changes. | `crav1-pr-status` | none yet | `not yet` | 39 | [rows](#c111-read-a-pull-requests-threads-and-report-where-it-stands) |
+| C111 | Commit and pull requests | **Read a pull request's threads and report where it stands.** Classify every point in every thread as done, agreed, declined, open or waiting, print the verdict and Ready line, and draft replies and status changes. | `crav1-pr-status` | none yet | `not yet` | 44 | [rows](#c111-read-a-pull-requests-threads-and-report-where-it-stands) |
 | C112 | Commit and pull requests | **Pick and read a pull request to review.** Resolve the pull request, read it read-only from GitHub or Azure DevOps, find its spec repo, and handle branches, other repos and work outside the kit. | `crav1-review-pr` | none yet | `not yet` | 29 | [rows](#c112-pick-and-read-a-pull-request-to-review) |
 | C113 | Commit and pull requests | **Review a pull request against its spec, plan and verify report.** Check spec, plan, verify, body, linter and secrets, raise bugs, tests and questions, and give a verdict and lane per miss. | `crav1-review-pr` | none yet | `not yet` | 19 | [rows](#c113-review-a-pull-request-against-its-spec-plan-and-verify-report) |
 | C114 | Commit and pull requests | **Post a review and record what was posted.** Offer to post with a vote, compare the posted text with the draft, and keep the comment and kit record in the PR note. | `crav1-review-pr` | none yet | `not yet` | 23 | [rows](#c114-post-a-review-and-record-what-was-posted) |
-| C115 | Commit and pull requests | **Re-review only what changed since the last review.** Read commits since the recorded SHA, mark earlier points done or check it, and reply in the old threads. | `crav1-review-pr` | none yet | `not yet` | 7 | [rows](#c115-re-review-only-what-changed-since-the-last-review) |
-| C116 | Commit and pull requests | **Work review threads waiting on the author.** Plan fix, skip, pushback or decision per thread, commit each fix, and post replies only after a yes. | `crav1-review-pr` | none yet | `not yet` | 11 | [rows](#c116-work-review-threads-waiting-on-the-author) |
-| C117 | Commit and pull requests | **Merge a named pull request with a merge commit.** Merge only a named, open pull request whose required checks and PR record pass, on GitHub or Azure DevOps, never squash, rebase or bypass. | `crav1-merge-pr` | none yet | `not yet` | 28 | [rows](#c117-merge-a-named-pull-request-with-a-merge-commit) |
-| C118 | Commit and pull requests | **Tidy up after a merge.** Report the merge, fast-forward the local target, delete or keep the branch, update the PR record, prune claims and report the spec's branches. | `crav1-merge-pr` | none yet | `not yet` | 6 | [rows](#c118-tidy-up-after-a-merge) |
+| C115 | Commit and pull requests | **Re-review only what changed since the last review.** Read commits since the recorded SHA, mark earlier points done or check it, and reply in the old threads. | `crav1-review-pr` | none yet | `not yet` | 12 | [rows](#c115-re-review-only-what-changed-since-the-last-review) |
+| C116 | Commit and pull requests | **Work review threads waiting on the author.** Plan fix, skip, pushback or decision per thread, commit each fix, and post replies only after a yes. | `crav1-review-pr` | none yet | `not yet` | 13 | [rows](#c116-work-review-threads-waiting-on-the-author) |
+| C117 | Commit and pull requests | **Merge a named pull request with a merge commit.** Merge only a named, open pull request whose required checks and PR record pass, on GitHub or Azure DevOps, never squash, rebase or bypass. | `crav1-merge-pr` | none yet | `not yet` | 30 | [rows](#c117-merge-a-named-pull-request-with-a-merge-commit) |
+| C118 | Commit and pull requests | **Tidy up after a merge.** Report the merge, fast-forward the local target, delete or keep the branch, update the PR record, prune claims and report the spec's branches. | `crav1-merge-pr` | none yet | `not yet` | 10 | [rows](#c118-tidy-up-after-a-merge) |
 | C119 | Azure Boards | **Choose a Boards sync and find where work items go.** Pick one of five syncs by card or word, find the org and project, and record a work item home per repo. | `crav1-ado-sync`, `crav1-docs` | none yet | `not yet` | 11 | [rows](#c119-choose-a-boards-sync-and-find-where-work-items-go) |
 | C120 | Azure Boards | **Suggest Features from the specs, read-only.** List candidate Features per milestone or slice, with dates only when the docs state them. | `crav1-ado-sync` | none yet | `not yet` | 11 | [rows](#c120-suggest-features-from-the-specs-read-only) |
 | C121 | Azure Boards | **Push specs to Azure Boards as Features.** Preview each Feature from the spec's acceptance checks, create or update it on a yes, and record its id. | `crav1-ado-sync` | none yet | `not yet` | 13 | [rows](#c121-push-specs-to-azure-boards-as-features) |
 | C122 | Azure Boards | **Push tasks to Azure Boards as child items.** Create or update one child item per task under its Feature, set only New and done states, and record the ids. | `crav1-ado-sync` | none yet | `not yet` | 12 | [rows](#c122-push-tasks-to-azure-boards-as-child-items) |
-| C123 | Azure Boards | **Read Boards changes back into specs and tasks.** Show differences in tasks and Features since the push, keep or dismiss each, and post a reply comment on a yes. | `crav1-ado-sync` | none yet | `not yet` | 15 | [rows](#c123-read-boards-changes-back-into-specs-and-tasks) |
+| C123 | Azure Boards | **Read Boards changes back into specs and tasks.** Show differences in tasks and Features since the push, keep or dismiss each, and post a reply comment on a yes. | `crav1-ado-sync` | none yet | `not yet` | 16 | [rows](#c123-read-boards-changes-back-into-specs-and-tasks) |
 | C124 | Environments | **Read a cloud host's resources, list and show only.** Run only when the host is named, use the Azure, AWS or Google Cloud reader, stop on missing CLI or login, and never print secrets. | `crav1-read-environment` | none yet | `not yet` | 18 | [rows](#c124-read-a-cloud-hosts-resources-list-and-show-only) |
 | C125 | Environments | **Never read production data.** Stop on a prod word, read pre-prod, shared and prod-only resources for shape only after one yes, and never open production data. | `crav1-read-environment`, `crav1-docs` | none yet | `not yet` | 14 | [rows](#c125-never-read-production-data) |
 | C126 | Environments | **Mark which environment each resource belongs to.** Mark from names, groups, tags, marks lines and evidence, with whole-word environment tokens and prod-wins rules. | `crav1-read-environment`, `crav1-docs` | none yet | `not yet` | 17 | [rows](#c126-mark-which-environment-each-resource-belongs-to) |
@@ -224,7 +228,7 @@ Nothing is open. A capability added later for a new 1.x function, or a row that 
 | C130 | Environments | **Show how far a branch has been promoted through environments.** Read `promotion.md` to report which environments a branch has reached, with an optional check of the latest pipeline runs. | `crav1-docs`, `crav1-verify-build-against-spec`, `crav1-help`, `crav1-merge-pr`, `crav1-tasks-ready-to-build`, `crav1-add-to-spec` | none yet | `not yet` | 14 | [rows](#c130-show-how-far-a-branch-has-been-promoted-through-environments) |
 | C131 | Environments | **Change a repo host setting through a checked-in script.** Draft an idempotent `apply` and read-only `check` script for a branch policy or pipeline setting, apply it only on a yes, and call it done only when `check` is all ok. | `crav1-host-setup` | none yet | `not yet` | 30 | [rows](#c131-change-a-repo-host-setting-through-a-checked-in-script) |
 | C132 | Explain and look up | **Answer kit questions from the local docs with a source.** Explain a skill, a concept, two skills side by side, the skill list or what is new, from local docs only, with a `Source:` line. | `crav1-help`, `crav1-build-walk`, `crav1-glossary` | `crav1-2-help`; planned: 1.x-to-2.0 name table (decision 20) | `not yet` | 26 | [rows](#c132-answer-kit-questions-from-the-local-docs-with-a-source) |
-| C133 | Explain and look up | **Say where a slice is on its route and what runs next.** Read a slice's files to name its route step, task counts, branches and the next command, read-only. | `crav1-help` | `crav1-2-ready-check`, `crav1_2/ready_check.py`, `crav1-2-help` | `not yet` | 14 | [rows](#c133-say-where-a-slice-is-on-its-route-and-what-runs-next) |
+| C133 | Explain and look up | **Say where a slice is on its route and what runs next.** Read a slice's files to name its route step, task counts, branches and the next command, read-only. | `crav1-help` | `crav1-2-ready-check`, `crav1_2/ready_check.py`, `crav1-2-help` | `not yet` | 15 | [rows](#c133-say-where-a-slice-is-on-its-route-and-what-runs-next) |
 | C134 | Explain and look up | **Rank what to do next from the records.** List the top items for a person, spec, branch or pull request, each with its reason, age and command. | `crav1-help` | `crav1-2-todo` | `not yet` | 8 | [rows](#c134-rank-what-to-do-next-from-the-records) |
 | C135 | Explain and look up | **Answer what we know about one feature from all its docs.** Find one slice from a name or sentence and answer in fixed sections from spec, plan, tasks, notes and research, read-only. | `crav1-what-do-we-know-about-this` | planned: new 2.0 what-do-we-know skill over specs and `sot/`; `crav1-2-show-sot` stays a quick viewer (decision 21) | `not yet` | 32 | [rows](#c135-answer-what-we-know-about-one-feature-from-all-its-docs) |
 | C136 | Explain and look up | **Add live reads from Azure and Azure DevOps to an answer.** Read resource settings, recent changes, work items and pull requests read-only, with a production card and retry or skip. | `crav1-what-do-we-know-about-this` | planned: 2.0 read-environment (C124); what-do-we-know cites a saved read or runs "read live now" (decision 22) | `folded into the 2.0 read-environment (C124)` | 13 | [rows](#c136-add-live-reads-from-azure-and-azure-devops-to-an-answer) |
@@ -235,11 +239,14 @@ Nothing is open. A capability added later for a new 1.x function, or a row that 
 | C141 | Explain and look up | **Explain a file, function or diff in plain words.** Walk code in run order, give reasons only from code and docs, or teach the language, with a small flowchart, read-only. | `crav1-explain-this-code` | none yet | `not yet` | 17 | [rows](#c141-explain-a-file-function-or-diff-in-plain-words) |
 | C142 | Explain and look up | **List, look up and research glossary terms.** Show the glossary or one term with its source, research terms with no meaning (docs first, the web only for public terms), and never rewrite a row that has a meaning. | `crav1-glossary`, `crav1-add-to-spec`, `crav1-docs` | none yet | `not yet` | 38 | [rows](#c142-list-look-up-and-research-glossary-terms) |
 | C143 | Kit | **Install the kit for Cursor, Claude Code or Codex.** Project drop-in, user scope, Cursor plugin and Codex vendor tree, listed with `/crav1` after install. | `crav1-docs` | `install.py` | `partial` | 6 | [rows](#c143-install-the-kit-for-cursor-claude-code-or-codex) |
-| C144 | Kit | **Update the installed kit to a published release.** Overlay a release tag with a three-way merge, keep project files, run migrations, and commit once after a yes. | `crav1-update-kit`, `crav1-docs` | planned: 2.0 updater over `install.py` at user level, kit version pin; overlay dropped (decision 24) | `superseded by the 2.0 updater` | 33 | [rows](#c144-update-the-installed-kit-to-a-published-release) |
+| C144 | Kit | **Update the installed kit to a published release.** Overlay a release tag with a three-way merge, keep project files, run migrations, and commit once after a yes. | `crav1-update-kit`, `crav1-docs` | planned: 2.0 updater over `install.py` at user level, kit version pin; overlay dropped (decision 24) | `superseded by the 2.0 updater` | 37 | [rows](#c144-update-the-installed-kit-to-a-published-release) |
 | C145 | Kit | **Add or remove a vendor such as Codex.** Install or remove one vendor's kit files from the installed release and print its command prefix. | `crav1-update-kit` | planned: user-level vendors, Codex included, in `install.py` (decision 25) | `not yet` | 12 | [rows](#c145-add-or-remove-a-vendor-such-as-codex) |
 | C146 | Kit | **Turn early-access flags on and off.** List, turn on and turn off flags in a local, ignored file. | `crav1-update-kit` | planned: 2.0 early-access flags (decision 26) | `not yet` | 7 | [rows](#c146-turn-early-access-flags-on-and-off) |
-| C147 | Kit | **Install or remove kit 2.0 beside 1.x.** With the `kit2` flag, install kit 2.0 at user level, offer to remove it when the flag is off, and protect project data. | `crav1-update-kit` | `install.py`; the `kit2` flag and cards go at the 2.0 release (decision 26) | `partial` | 16 | [rows](#c147-install-or-remove-kit-20-beside-1x) |
+| C147 | Kit | **Install or remove kit 2.0 beside 1.x.** With the `kit2` flag, install kit 2.0 at user level, offer to remove it when the flag is off, and protect project data. | `crav1-update-kit` | `install.py`; the `kit2` flag and cards go at the 2.0 release (decision 26) | `partial` | 17 | [rows](#c147-install-or-remove-kit-20-beside-1x) |
 | C148 | Kit | **Try a kit change on a real project before release.** Maintainer dry run of a kit pull request or branch in a temp worktree, with one copyable report. | `crav1-update-kit` | planned: 2.0 PR dry run with a user-level install (decision 24) | `not yet` | 10 | [rows](#c148-try-a-kit-change-on-a-real-project-before-release) |
+| C149 | Add new information | **Draft a reply to questions asked of you.** Find questions in new information that are addressed to you, draft a reply from the specs and notes with their sources, shown only and never sent, or say what is missing. | `crav1-add-to-spec` | none yet | `not yet` | 3 | [rows](#c149-draft-a-reply-to-questions-asked-of-you) |
+| C150 | Build walk | **Guide a manual task step by step with checks.** Pause a walk at a manual, secret, host-setup or live task with a guided checklist, check each step read-only, explain a step on request, and tick the task on a later **Done?**. | `crav1-build-walk`, `crav1-plan-from-spec` | none yet | `not yet` | 8 | [rows](#c150-guide-a-manual-task-step-by-step-with-checks) |
+| C151 | Kit | **Maintain the kit: release headings, skill markers and session reviews.** Maintainer tools in the kit repo: one script for the changelog release headings with a lint check, the skill-files marker check, and an opt-in review of a kit session. | `crav1-session-review`, `crav1-docs` | none yet | `not yet` | 5 | [rows](#c151-maintain-the-kit-release-headings-skill-markers-and-session-reviews) |
 
 ## How to read a row
 
@@ -299,7 +306,7 @@ Name only the six startup commands and run none by naming them, keep one written
 
 Never ask what is settled, take choice words, batch questions, confirm all writes once, and keep cards short with the recommended option first.
 
-1.x skills: `crav1-docs`. Status: `partial`. 25 functions.
+1.x skills: `crav1-docs`. Status: `partial`. 30 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -328,12 +335,17 @@ Never ask what is settled, take choice words, batch questions, confirm all write
 | One question per card; no option that corrects itself mid-sentence | `crav1-docs` | `crav1-docs/reference/question-cards.md` · 1.190.0 | none yet | not yet |  |
 | Walk card rules: plain labels, `suggest` only for wording findings, `On yes:` only when it adds a fact | `crav1-docs` | `crav1-docs/reference/question-cards.md` · 1.196.0 | none yet | not yet | belongs to the tighten-and-plan walk, not in 2.0 |
 | `kit-lint.py` checks `Card:` blocks: brackets, options, Recommended first, two questions | `crav1-docs` | `crav1-docs/reference/question-cards.md` · 1.164.0 | `v2/crav1_2/cards.py` | not yet | partial: `card_problems` checks option count, words, impact, undo and fact only |
+| Card options name the destination, such as **Yes, write to tasks.md** | `crav1-docs` | `crav1-docs/reference/question-cards.md` · 1.220.0 | none yet | not yet | |
+| A confirm card, the closing yes included, always has a second option such as **Change something** or **Not now**; `kit-lint` fails a card with one option and a write or post card that does not say where it lands | `crav1-docs` | `crav1-docs/reference/question-cards.md` · 1.220.0 | none yet | not yet | |
+| Cards say outcomes: what each answer does and where it lands, never a script word; a card leads with keeping a promise a posted reply made; `kit-lint` checks those cards | `crav1-docs` | `crav1-docs/reference/question-cards.md` · 1.221.0 | none yet | not yet | review-pr fix card, fix-bug **Add as work?**, update-kit card |
+| A card that asks what you saw has no recommended option; `kit-lint` fails a "What did" card with one | `crav1-docs` | `crav1-docs/reference/question-cards.md` · 1.222.0 | none yet | not yet | |
+| When the questions tool is not available, every card a script prints opens with `Questions tool not available: reply yes, or type changes.` | `crav1-docs` | `crav1-docs/reference/question-cards.md` · 1.226.0 | none yet | not yet | |
 
 ### C004: End every run with one Next or Run next block
 
 One shared ending shape: Run next with a reason, Waiting lines, Uncommitted line, and the ready-check and walk blocks.
 
-1.x skills: `crav1-docs`. Status: `partial`. 22 functions.
+1.x skills: `crav1-docs`. Status: `partial`. 29 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -359,12 +371,19 @@ One shared ending shape: Run next with a reason, Waiting lines, Uncommitted line
 | Four pull-request skills never print a `Next:` line | `crav1-docs` | `crav1-docs/reference/run-ending.md` · 1.177.0 | none yet | not yet | no PR skills in 2.0 |
 | `--vendor codex` prints `$crav1-` in place of `/crav1-` | `crav1-docs` | `crav1-docs/reference/run-ending.md` · 1.201.0 | none yet | not yet | 2.0 skips Codex |
 | Ready-check reply names the build map and a `Zoom the map in your browser` label with `open-map` | `crav1-docs` | `crav1-docs/reference/run-ending.md` · 1.164.0 | none yet | not yet | 2.0 writes no build map |
+| Endings describe a commit by what it did, with the short hash in parentheses at the end | `crav1-docs` | `crav1-docs/reference/run-ending.md` · 1.218.0 | none yet | not yet | |
+| Every write or post line says what changes, where it lands and who sees it; chat-only text says `Shown here only, nothing is written`; a local commit says `not pushed` | `crav1-docs` | `crav1-docs/reference/write-destinations.md` · 1.220.0 | none yet | not yet | `destinations.py` in `crav1-finalize-commit` prints the wording |
+| The commit, verify, ready-check, build-walk and update-kit endings end with one `Written:` line listing every place the run wrote | `crav1-docs` | `crav1-docs/reference/run-ending.md` · 1.221.0 | none yet | not yet | |
+| Endings, cards and Waiting lines name a build pipeline by its name first, numbers in parentheses; with only a number the kit reads the name from Azure DevOps, read-only | `crav1-docs` | `crav1-docs/reference/run-ending.md` · 1.221.0 | none yet | not yet | |
+| One numbered Run next in the order to run it, each step with a one-line reason: blocking step first, then a step that frees held tasks, the work, plan housekeeping, commit and push; "Catch up first" marks only a blocking step | `crav1-docs` | `crav1-docs/reference/run-ending.md` · 1.222.0 | none yet | not yet | verify reply and walk endings |
+| A table in chat never has HTML line breaks in a cell; parts are joined with `; ` and a long row moves to a list; `kit-lint` fails one in the kit's text and printed endings | `crav1-docs` | `crav1-docs/reference/run-ending.md` · 1.222.0 | none yet | not yet | |
+| An ending never prints the same `Waiting:` line twice, in the ready checks and the build walk | `crav1-docs` | `crav1-docs/reference/run-ending.md` · 1.223.0 | none yet | not yet | |
 
 ### C005: Run kit scripts the same way on every host
 
 Pick the interpreter, force UTF-8, never pipe output, open other skills by file, and run only the scripts a skill names.
 
-1.x skills: `crav1-docs`. Status: `partial`. 13 functions.
+1.x skills: `crav1-docs`. Status: `partial`. 17 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -381,12 +400,16 @@ Pick the interpreter, force UTF-8, never pipe output, open other skills by file,
 | Open another kit skill by reading its sibling `SKILL.md` file, never by starting a slash command | `crav1-docs` | `crav1-docs/reference/open-skill-file.md` | none yet | not yet | 2.0 skills do not open each other |
 | A command-only refusal is never a reason to stop; follow the file instead | `crav1-docs` | `crav1-docs/reference/open-skill-file.md` · 1.134.0 | none yet | not yet |  |
 | A `Command:` line inside an opened skill is not started again; the opened skill prints no Run next of its own | `crav1-docs` | `crav1-docs/reference/open-skill-file.md` · 1.196.0 | none yet | not yet |  |
+| `--get <field>` prints one field, so no pipe is needed: `build_walk.py next`, `repo_sync.py status`, `verify_rows.py set`, `walk_progress.py readiness`, then `branch_run.py`, `repo_sync.py` and `pr_common.py` | `crav1-docs` | `crav1-docs/reference/running-scripts.md` · 1.218.0 | none yet | not yet | extended in 1.220.0 |
+| A script that only needs your yes exits 0 and says so in its JSON | `crav1-docs` | `crav1-docs/reference/running-scripts.md` · 1.218.0 | none yet | not yet | |
+| Set `MSYS_NO_PATHCONV=1` for a `rev:path` argument on Git Bash | `crav1-docs` | `crav1-docs/reference/running-scripts.md` · 1.218.0 | none yet | not yet | |
+| Long script output is capped and says how to see more; `kit-lint` flags a reference over 6 KB and a skill whose first reads are over 15 KB, and files already over may not grow | `crav1-docs` | `crav1-docs/reference/running-scripts.md` · 1.222.0 | none yet | not yet | |
 
 ### C006: Catch up by merging with nothing lost, never rebase or squash
 
 Pull with a merge, settle kit-file conflicts by rule, prove nothing was lost, and merge pull requests with a merge commit.
 
-1.x skills: `crav1-finalize-commit`, `crav1-docs`, `crav1-build-walk`. Status: `not yet`. 18 functions.
+1.x skills: `crav1-finalize-commit`, `crav1-docs`, `crav1-build-walk`. Status: `not yet`. 19 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -408,12 +431,13 @@ Pull with a merge, settle kit-file conflicts by rule, prove nothing was lost, an
 | One merge commit with `kit_merge.py commit` (`--cleanup=strip`); this run makes at most two commits | `crav1-finalize-commit` | `crav1-finalize-commit/scripts/kit_merge.py` · 1.123.0 | none yet | not yet | |
 | Ending `Merged <upstream> into <branch>. Nothing lost. Ready to push.` or `Up to date. Ready to push.` | `crav1-finalize-commit` | `crav1-finalize-commit/references/pull.md` · 1.123.0 | none yet | not yet | |
 | Kit merges use a merge commit and never squash | `crav1-finalize-commit` | `crav1-finalize-commit/SKILL.md` | `v2/skills/crav1-2-help/SKILL.md` | not yet | the 2.0 test only checks that the docs say so; 2.0 has no code that does it (nearest 2.0 test: `test_alpha5.py::Alpha5::test_skills_say_not_to_pipe_and_merges_use_a_merge_commit`); the test checks that the sentence and `merge commit` appear in the skill and docs; 2.0 has no commit code |
+| `kit_merge.py` stages and removes settled kit copies in batches of at most 80 paths | `crav1-finalize-commit` | `crav1-finalize-commit/scripts/kit_merge.py` · 1.220.1 | none yet | not yet | |
 
 ### C007: Find and read a pull request the same way in every PR skill
 
 Resolve which pull request from numbers, URLs or branches, read it read-only with `gh` or `az`, and never sign in or store a token.
 
-1.x skills: `crav1-docs`. Status: `not yet`. 10 functions.
+1.x skills: `crav1-docs`. Status: `not yet`. 11 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -427,6 +451,7 @@ Resolve which pull request from numbers, URLs or branches, read it read-only wit
 | PR skills only read `claims.md`; they never write, clear or commit it | `crav1-docs` | `crav1-docs/reference/pr-common.md` · 1.151.0 | `v2/crav1_2/ready_check.py` | not yet | partial: 2.0 ready check reads claims, tested by `test_own_claim_is_not_held`; PR skills are not in 2.0 |
 | `branch-check` deletes the source branch after merge unless another open PR uses it as base | `crav1-docs` | `crav1-docs/reference/pr-common.md` · 1.217.0 | none yet | not yet |  |
 | Never start a browser or device-code sign-in; never print or store a token; secrets and personal data redacted | `crav1-docs` | `crav1-docs/reference/pr-common.md` | none yet | not yet |  |
+| Every host lookup stops at its timeout (10 seconds for Azure CLI, 8 for GitHub CLI); after one lookup gets no answer the run uses the recorded state and says `Host not reached, used the recorded state.` | `crav1-docs` | `crav1-docs/reference/pr-common.md` · 1.222.0 | none yet | not yet | several tasks at once are answered from one pass |
 
 ### C008: Explain the method, layout and first steps in the kit docs
 
@@ -850,7 +875,7 @@ Accept quotes handed over by read-environment, suggest-tests, Azure Boards sync 
 
 Sort a later pile into belongs-here, already-there and fits-nothing, confirm the sort once, and update the glossary and picture.
 
-1.x skills: `crav1-add-to-spec`. Status: `folded into crav1-2-link-to-spec` (decision 2). 11 functions.
+1.x skills: `crav1-add-to-spec`. Status: `folded into crav1-2-link-to-spec` (decision 2). 12 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -865,6 +890,7 @@ Sort a later pile into belongs-here, already-there and fits-nothing, confirm the
 | Does-not-fit pile is listed and left alone; a request for a new spec points at spark, ideas, bundle or existing-to-specs and writes no folder | `crav1-add-to-spec` | `crav1-add-to-spec/references/dump-new-spec.md` | planned: `v2/skills/crav1-2-link-to-spec/` finder proposes the spec per item | not yet | decision 2: the "fits no spec" pile stays |
 | Dump glossary: create `glossary.md` only when `docs/system/` exists; append only new rows in sorted place; `to be researched` when undefined | `crav1-add-to-spec` | `crav1-add-to-spec/references/dump-landscape.md` · 1.84.0 | none yet | not yet | |
 | Dump picture update: add what the confirmed quotes add to the description, diagram and connections; never rewrite existing lines | `crav1-add-to-spec` | `crav1-add-to-spec/references/dump-landscape.md` | none yet | not yet | |
+| In the dump sort each kept fact says where it lands (Constraint, Note or Plan) in a Where column; a fix's design, cost and turned-down alternatives go to the full note or the plan's Approach, not Constraints | `crav1-add-to-spec` | `crav1-docs/reference/skills/crav1-add-to-spec.md` · 1.226.0 | none yet | not yet | |
 
 ### C026: Turn meeting minutes or a transcript into spec items
 
@@ -1150,7 +1176,7 @@ Compare new information with `docs/research/`, mark a note stale after a yes, dr
 
 Keep `Synced at` and Match `Branch:` lines merge-safe, report branch state and promotion, and sweep every open branch with new commits.
 
-1.x skills: `crav1-add-to-spec`, `crav1-refresh-system-notes`, `crav1-docs`. Status: `not yet`. 18 functions.
+1.x skills: `crav1-add-to-spec`, `crav1-refresh-system-notes`, `crav1-docs`, `crav1-open-pr`. Status: `not yet`. 21 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -1172,6 +1198,9 @@ Keep `Synced at` and Match `Branch:` lines merge-safe, report branch state and p
 | A one-slice read writes that slice's `Synced at: <repo> <branch>@<sha7>, <date>` line in `spec.md` and leaves `repos.md` alone | `crav1-refresh-system-notes` | `crav1-refresh-system-notes/SKILL.md` · 1.84.0 | none yet | not yet | |
 | A rewritten branch says `<branch>: branch rewritten since last read (was <sha>)` and measures drift from the fork point; never an error | `crav1-refresh-system-notes` | `crav1-refresh-system-notes/SKILL.md` | none yet | not yet | a repo other than the open one is read from `../<repo>` |
 | Never stamp a repo or slice that was not read; a consumer uses the older of the repo and slice line, none means unknown | `crav1-refresh-system-notes` | `crav1-refresh-system-notes/SKILL.md` · 1.84.0 | none yet | not yet | |
+| After a work commit and after a merge, one card asks **Add these N lines to the spec?** (**Yes, write them**, **Change something**, **Not now**); nothing is asked when there are none | `crav1-add-to-spec` | `crav1-docs/reference/write-at-source.md` · 1.219.0 | none yet | not yet | finalize-commit, merge-pr and the build walk's commit and merge steps |
+| `spec_lines.py` collects the lines from what the work touched: In the code paths not yet named, the `Synced at` stamp, the Match `Branch:` line and one Trace line; the kit only words them and writes on yes | `crav1-add-to-spec` | `crav1-add-to-spec/scripts/spec_lines.py` · 1.219.0 | none yet | not yet | |
+| `/crav1-open-pr` adds `- Branch: <head> (PR <n>)` for any work branch of the slice, `fix/...` included | `crav1-open-pr` | `crav1-open-pr/references/after.md` · 1.219.0 | none yet | not yet | `pr_common.py match-line` |
 
 ### C035: Take in commits merged since the last sync
 
@@ -1195,7 +1224,7 @@ After a merge, check each `Synced at` branch for newly merged commits and offer 
 
 Say which work branches and sub-branches are merged, gone, rewritten or reverted.
 
-1.x skills: `crav1-help`, `crav1-merge-pr`, `crav1-tasks-ready-to-build`, `crav1-verify-build-against-spec`, `crav1-add-to-spec`. Status: `not yet`. 9 functions.
+1.x skills: `crav1-help`, `crav1-merge-pr`, `crav1-tasks-ready-to-build`, `crav1-verify-build-against-spec`, `crav1-add-to-spec`. Status: `not yet`. 10 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -1208,6 +1237,7 @@ Say which work branches and sub-branches are merged, gone, rewritten or reverted
 | Sub-branches `(into <spec branch>)` and reverted merges reported | `crav1-tasks-ready-to-build` | `crav1-tasks-ready-to-build/references/sub-branches.md` · 1.68.0 | none yet | not yet | |
 | Branches line in the TL;DR for spec work branches: merged or not, own commits, deleted, rewritten, unknown | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/references/work-branches.md` · 1.64.0 | none yet | not yet | report only |
 | Sub-branches line and `merged, reverted on <base>` entries; done counts top-level branches only | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/references/sub-branches.md` · 1.68.0 | none yet | not yet | report only |
+| Merged state comes from git (a merge commit on the base, or the branch already in the base) or the host, never from the word "merged" in the spec; when git shows a merge the Match line does not say, a yes card marks that line merged | `crav1-tasks-ready-to-build` | `crav1-tighten-and-plan-ready-to-build/scripts/walk_progress.py` · 1.222.0 | none yet | not yet | |
 
 ### C037: Migrate 1.x files to the merge-safe and month-folder formats
 
@@ -1228,7 +1258,7 @@ One-time rewrites of older note, spec and PR-record formats, with a dry run and 
 
 Report what was written, name the next step, and restamp a walk when only Match or trace lines changed.
 
-1.x skills: `crav1-add-to-spec`. Status: `not yet`. 6 functions.
+1.x skills: `crav1-add-to-spec`. Status: `not yet`. 7 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -1238,12 +1268,13 @@ Report what was written, name the next step, and restamp a walk when only Match 
 | Walk restamp: when the spec has `walk-progress.md` and the change is only Match, In the code, Trace or Synced at, offer Restamp (Recommended) or Leave the stamps | `crav1-add-to-spec` | `crav1-add-to-spec/references/walk-restamp.md` · 1.148.0 | none yet | not yet | |
 | Restamp runs `walk_progress.py restamp-covered --yes`; headless takes Restamp; a reopening change leaves the walk to reopen its steps | `crav1-add-to-spec` | `crav1-add-to-spec/references/walk-restamp.md` · 1.148.0 | none yet | not yet | |
 | Stop report: target spec, source folder, note and date, transfer policy written, added and already there, open-question links, impact, research, glossary, picture lines | `crav1-add-to-spec` | `crav1-add-to-spec/references/stop.md` · 1.71.0 | none yet | not yet | |
+| After add-to-spec adds a spec line, its ending says plainly whether that line creates work | `crav1-add-to-spec` | `crav1-add-to-spec/scripts/ending.py` · 1.218.0 | none yet | not yet | |
 
 ### C039: Walk spec issues one at a time
 
 List sharp issues in the spec, walk them on cards or in a batch, patch only what the pick allows, and say when the spec is tight enough.
 
-1.x skills: `crav1-tighten-spec`. Status: `not yet`. 27 functions.
+1.x skills: `crav1-tighten-spec`. Status: `not yet`. 28 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -1274,6 +1305,7 @@ List sharp issues in the spec, walk them on cards or in a batch, patch only what
 | Tight-enough checklist: one primary user, v0 versus later explicit, non-goals, happy, fail and empty paths, every acceptance a yes/no check, open questions listed | `crav1-tighten-spec` | `crav1-tighten-spec/references/done.md` | none yet | not yet | |
 | Done with open questions left: Run next with reason `Open questions are still listed.` above `/crav1-resolve-open-questions <slug>`; never a `Next:` line | `crav1-tighten-spec` | `crav1-tighten-spec/references/done.md` · 1.196.0 | none yet | not yet | |
 | Done with none left: Run next with reason `The spec is tight enough to plan.` above `/crav1-plan-from-spec <slug>`; the spec reviewer is not named | `crav1-tighten-spec` | `crav1-tighten-spec/references/done.md` · 1.196.0 | none yet | not yet | |
+| Tighten-spec warns when the spec's pull request notes hold follow-ups not yet in the spec, and names the add-to-spec command | `crav1-tighten-spec` | `crav1-tighten-spec/references/pr-follow-ups.md` · 1.220.0 | none yet | not yet | |
 
 ### C040: Check the spec against the committed code
 
@@ -1407,7 +1439,7 @@ Write a `**Conflict:**` line instead of overwriting, show both sides, and settle
 
 Create approval items that hold tasks, record `Approved:` lines with source and quote after a yes, and clear them on a material change.
 
-1.x skills: `crav1-record-approval`, `crav1-tasks-ready-to-build`, `crav1-build-tasks`, `crav1-plan-from-spec`, `crav1-add-to-spec`, `crav1-docs`. Status: `partial`. 36 functions.
+1.x skills: `crav1-record-approval`, `crav1-tasks-ready-to-build`, `crav1-build-tasks`, `crav1-plan-from-spec`, `crav1-add-to-spec`, `crav1-docs`. Status: `partial`. 38 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -1447,6 +1479,8 @@ Create approval items that hold tasks, record `Approved:` lines with source and 
 | No `Holds:` line: hold the `T#` ids named in the item text that exist in `tasks.md` | `crav1-tasks-ready-to-build` | `crav1-tasks-ready-to-build/references/approval-holds.md` · 1.141.0 | `v2/crav1_2/slice_read.py` | ported (test_ready_check.py::Parity::test_waiting_on_an_approval) | |
 | `Holds: none`, and a `Holds:` that is neither tasks nor none, hold nothing | `crav1-tasks-ready-to-build` | `crav1-tasks-ready-to-build/references/approval-holds.md` · 1.141.0 | `v2/crav1_2/slice_read.py` | folded into crav1-2-ready-check | no test proves it |
 | A `Cleared:` mark on an item voids the `Approved:` lines above it | `crav1-tasks-ready-to-build` | `crav1-record-approval/references/line.md` · 1.211.0 | `v2/crav1_2/slice_read.py` | folded into crav1-2-ready-check | no test proves it |
+| Approval gates: a test-only, docs-only or chore-only change is an implied approval, said as `Approval implied: <kind> change (T<n>)` | `crav1-record-approval` | `crav1-docs/reference/gate-skip.md` · 1.219.0 | none yet | not yet | `gate_skip.py`; merge, verify, ready check and build walk |
+| Any other gated change gets one card, **Wait for the approval** or **Skip it, with a reason**; the reason is recorded in the spec Trace and on the merge line, and a recorded skip releases the hold on its tasks; never a silent skip | `crav1-record-approval` | `crav1-record-approval/scripts/gate_skip.py` · 1.219.0 | none yet | not yet | |
 
 ### C047: Apply a filled-in playbook report back to the specs
 
@@ -1713,7 +1747,7 @@ Draft a self-contained research request for one question, mark it pending, and t
 
 Open, resume, prepare, park and end a design topic, with a status screen that names who is waited on.
 
-1.x skills: `crav1-design-architecture`. Status: `not yet`. 16 functions.
+1.x skills: `crav1-design-architecture`. Status: `not yet`. 25 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -1733,12 +1767,21 @@ Open, resume, prepare, park and end a design topic, with a status screen that na
 | Status screen: Run next first, Waiting lines name each person once with the question date, about 120 characters | `crav1-design-architecture` | `crav1-design-architecture/references/session.md` · 1.201.1 | none yet | not yet | |
 | When every open decision waits on a person or research, Run next names the open-questions command and the proposal | `crav1-design-architecture` | `crav1-design-architecture/references/session.md` · 1.201.1 | none yet | not yet | |
 | `/crav1-explain-tech` lists design mentions read-only and calls them not decided | `crav1-design-architecture` | `crav1-design-architecture/SKILL.md` · 1.192.0 | none yet | not yet | Lives in another skill's section |
+| Every design-session result starts with one bold status line `**Design session <open\|parked\|ended>: <topic>** · design/<topic>` | `crav1-design-architecture` | `crav1-docs/reference/session-screen.md` · 1.227.0 | none yet | not yet | session output only; other output keeps Run next first |
+| Each fact once: Run next holds the one next action, the other commands follow under "Other commands" once each, and the next open decision is named once in `Decisions: <n> open, next: <decision>` | `crav1-design-architecture` | `crav1-docs/reference/session-screen.md` · 1.227.0 | none yet | not yet | |
+| `Last worked on: <decision> (<state>)` replaces `Step:`, left out when it is the next open decision or the checkpoint names it | `crav1-design-architecture` | `crav1-docs/reference/session-screen.md` · 1.227.0 | none yet | not yet | |
+| Waiting questions are shown in full, one heading per party with the date and one bullet per question | `crav1-design-architecture` | `crav1-docs/reference/session-screen.md` · 1.227.0 | none yet | not yet | |
+| `park` and `end` print the full session screen, starting with the status line | `crav1-design-architecture` | `crav1-design-architecture/references/session.md` · 1.227.0 | none yet | not yet | |
+| While a decision is open, `Other commands` lists only open questions and Park; Edit the proposal and Write stages still work when typed; when every decision is settled, Write stages and Review go-ahead stay | `crav1-design-architecture` | `crav1-design-architecture/references/session.md` · 1.228.0 | none yet | not yet | |
+| Run next on a parked screen and the parked ending is `/crav1-design-architecture <topic> reopen`, which opens it; the plain command and `resume` still change nothing | `crav1-design-architecture` | `crav1-docs/reference/session-screen.md` · 1.230.0 | none yet | not yet | |
+| The skill routes by word and opens only that path's reference file, and gives the exact usage of `note`, `add-decision` and `settle` with the `settle.json` keys | `crav1-design-architecture` | `crav1-design-architecture/SKILL.md` · 1.230.0 | none yet | not yet | |
+| With more than one open question, results print ``Waiting: <n> open questions, see `questions`.``; the status screen adds `Next waiting:`; one open question is shown in full | `crav1-design-architecture` | `crav1-design-architecture/references/session.md` · 1.230.0 | none yet | not yet | |
 
 ### C057: Shape a design: rival designs, stages, goal changes and linked topics
 
 Fan out competing designs, split the end state into stages, change the goal with a log, and build a topic on a settled base.
 
-1.x skills: `crav1-design-architecture`. Status: `not yet`. 13 functions.
+1.x skills: `crav1-design-architecture`. Status: `not yet`. 14 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -1755,12 +1798,13 @@ Fan out competing designs, split the end state into stages, change the goal with
 | A base decision cannot be changed from the linked topic; script refuses and offers `revisit` in the base topic | `crav1-design-architecture` | `crav1-design-architecture/references/flow.md` · 1.188.0 | none yet | not yet | Card words `send-revisit`, `keep-it` |
 | `resume` on a linked topic names decisions the base settled or reopened since the last run | `crav1-design-architecture` | `crav1-design-architecture/references/flow.md` · 1.188.0 | none yet | not yet | |
 | Linked topic's `go-ahead` waits until the base design pull request is merged; Waiting line names it; `--base-merged` after the user confirms | `crav1-design-architecture` | `crav1-design-architecture/references/go-ahead.md` · 1.188.0 | none yet | not yet | |
+| `settle` marks stages "needs another look" only when the end-state text or chosen option really differs; a context-only correction marks nothing; a stage move keeps saved stages' marks | `crav1-design-architecture` | `crav1-design-architecture/scripts/design_run.py` · 1.226.0 | none yet | not yet | |
 
 ### C058: Decide design questions one at a time and settle them as draft ADRs
 
 Read the facts, show options on decision cards, record questions and research, and settle a choice as a draft ADR and diagram.
 
-1.x skills: `crav1-design-architecture`. Status: `not yet`. 23 functions.
+1.x skills: `crav1-design-architecture`. Status: `not yet`. 27 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -1787,6 +1831,10 @@ Read the facts, show options on decision cards, record questions and research, a
 | `settle-preview` lists open decisions, recommends `one-by-one`, settles nothing; there is no settle batch | `crav1-design-architecture` | `crav1-design-architecture/references/flow.md` · 1.200.0 | none yet | not yet | Refuses when a decision names a person |
 | A requirement that shows up is named and routed to `/crav1-add-to-spec <slice> <text>`, never designed | `crav1-design-architecture` | `crav1-design-architecture/SKILL.md` · 1.200.0 | none yet | not yet | |
 | When a slice needs a UI design and an architecture design, `/crav1-design-ui` runs first | `crav1-design-architecture` | `crav1-design-architecture/SKILL.md` · 1.211.0 | none yet | not yet | |
+| A rename writes the new title into `questions.md`, the diagram heading and the session in one write; former titles are kept, so answering, asking or settling by an old title still finds the decision | `crav1-design-architecture` | `crav1-design-architecture/references/session.md` · 1.226.0 | none yet | not yet | |
+| After a decision the session does not recommend going on or stopping; it shows the session screen and waits; `discuss` with no text asks "What do you want to talk through?" | `crav1-design-architecture` | `crav1-design-architecture/references/flow.md` · 1.228.0 | none yet | not yet | |
+| `settle` takes a bare letter: an exact name or label wins first, a unique start only when nothing matches exactly, and an ambiguous choice is refused with the full labels | `crav1-design-architecture` | `crav1-design-architecture/scripts/design_run.py` · 1.230.0 | none yet | not yet | |
+| One draft ADR per decision: settling again rewrites it, a changed title renames the file and removes the old one (`adr_replaced`), and a settle that would overwrite another decision's ADR is refused | `crav1-design-architecture` | `crav1-design-architecture/scripts/design_run.py` · 1.230.0 | none yet | not yet | |
 
 ### C059: Go ahead with the chosen design
 
@@ -1808,7 +1856,7 @@ Review the chosen design, then copy its end state, stages, questions and ADRs in
 
 Create and check the `design/<topic>` branch, merge the base in, commit the topic folder, and print the design ending.
 
-1.x skills: `crav1-design-architecture`. Status: `not yet`. 11 functions.
+1.x skills: `crav1-design-architecture`. Status: `not yet`. 13 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -1823,6 +1871,8 @@ Create and check the `design/<topic>` branch, merge the base in, commit the topi
 | Ending script: `ending --topic --input state.json` prints Waiting lines, `Uncommitted: N files.`, routable commands | `crav1-design-architecture` | `crav1-design-architecture/references/inputs.md` · 1.189.0 | none yet | not yet | |
 | Ending after go-ahead names push then open PR, no planning step; after merge names `/crav1-tighten-spec <slug>` or `/crav1-plan-from-spec` | `crav1-design-architecture` | `crav1-design-architecture/SKILL.md` · 1.181.0 | none yet | not yet | |
 | Open design ending is a checkpoint plus status line and `Run next` with `/crav1-design-architecture <topic>`; no `Session ended` | `crav1-design-architecture` | `crav1-design-architecture/SKILL.md` · 1.200.0 | none yet | not yet | |
+| The design footer has its own open-status section, the step and Park on their own lines, and a Run next listing the same commands as the session screen | `crav1-design-architecture` | `crav1-design-architecture/references/session.md` · 1.226.0 | none yet | not yet | |
+| When a park or design commit leaves the branch ahead of its upstream, the screen and ending print one `Ahead:` line naming `git push` or `/crav1-finalize-commit commit-push` as optional; `commit` returns `ahead` | `crav1-design-architecture` | `crav1-design-architecture/references/session.md` · 1.230.0 | none yet | not yet | |
 
 ### C061: Review architecture with an independent critic
 
@@ -2068,7 +2118,7 @@ Read the work branches without checkout, mark pieces already there, and offer fi
 
 Write constraints, approach, files, a requirements trace, risks and one task line per piece of work, then recap what was written and name the next step.
 
-1.x skills: `crav1-plan-from-spec`. Status: `not yet`. 23 functions.
+1.x skills: `crav1-plan-from-spec`. Status: `not yet`. 25 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -2095,6 +2145,8 @@ Write constraints, approach, files, a requirements trace, risks and one task lin
 | Run next on a `spec/<slug>` branch: `Open the pull request, since this specify-only branch is not on the default branch yet:` above `/crav1-open-pr <slug>` | `crav1-plan-from-spec` | `crav1-plan-from-spec/references/recap.md` · 1.176.0 | none yet | not yet | |
 | Run next on any other branch: `Review the plan, which is written and not reviewed yet:` above `/crav1-review-plan <slug>`; with no linter, build is not named | `crav1-plan-from-spec` | `crav1-plan-from-spec/references/recap.md` · 1.176.0 | none yet | not yet | |
 | Uncommitted line is added when files changed and are not committed | `crav1-plan-from-spec` | `crav1-plan-from-spec/references/recap.md` | none yet | not yet | |
+| Plan Constraints and Risks name the spec line by its label or first words and say only what the plan does about it; the plan lint flags a plan line that copies most of a spec constraint | `crav1-plan-from-spec` | `crav1-plan-from-spec/references/write.md` · 1.226.0 | none yet | not yet | |
+| When an answered open question links a note, the plan reads only its How, Cost and Rollout sections and puts them under the matching task, which names the note; the plan lint names a linked note no task carries | `crav1-plan-from-spec` | `crav1-plan-from-spec/references/linked-notes.md` · 1.226.0 | none yet | not yet | `linked_notes.py` |
 
 ### C071: Choose the checks each task needs
 
@@ -2121,7 +2173,7 @@ Name the linter, pick verify kinds, add regression and security checks, and keep
 
 Write `(after:)` marks, find dependency and branch loops, and hold a task for a release.
 
-1.x skills: `crav1-tasks-ready-to-build`, `crav1-plan-from-spec`. Status: `partial`. 22 functions.
+1.x skills: `crav1-tasks-ready-to-build`, `crav1-plan-from-spec`. Status: `partial`. 25 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -2147,12 +2199,15 @@ Write `(after:)` marks, find dependency and branch loops, and hold a task for a 
 | Loop fix offer: `Recommended fix (say fix-loop)` and up to two `Other fix` lines in plain words (move tasks to the branch they wait for, or drop one wait; else `/crav1-tighten-plan`) | `crav1-tasks-ready-to-build` | `crav1-tasks-ready-to-build/references/loop-fix.md` · 1.161.0 | none yet | not yet | |
 | Loop fix card (picked fix first, `Leave it` last) and the `--yes` write of `(map:)` or `(after:)` marks in `tasks.md` | `crav1-tasks-ready-to-build` | `crav1-tasks-ready-to-build/references/loop-fix.md` · 1.161.0 | none yet | not yet | |
 | Release gate: `(after-release: <branch>)` or a manual prod task tied to a release Risk waits | `crav1-tasks-ready-to-build` | `crav1-tighten-and-plan-ready-to-build/references/readiness.md` · 1.197.0 | `v2/crav1_2/ready_check.py` | folded into crav1-2-ready-check | no test proves it |
+| Only an `(after: …)` mark or `after PR <n> merges` is a wait; a pull request named in a task's description is not | `crav1-tasks-ready-to-build` | `crav1-tighten-and-plan-ready-to-build/scripts/walk_progress.py` · 1.220.0 | none yet | not yet | |
+| The missing-mark check for `after PR N merges` skips a ticked task and a task whose own pull request is recorded merged; writing the marks leaves those lines alone | `crav1-plan-from-spec` | `crav1-plan-from-spec/scripts/plan_check.py` · 1.223.0 | none yet | not yet | |
+| The mark card names which done tasks were skipped and which pull requests already merged (`Done, so not checked: …`) | `crav1-plan-from-spec` | `crav1-plan-from-spec/scripts/plan_check.py` · 1.223.0 | none yet | not yet | |
 
 ### C073: Say which tasks each open question holds
 
 Write one `Blocks:` line per kept-open question (tasks, none or whole slice) and treat a missing line as holding the slice.
 
-1.x skills: `crav1-tasks-ready-to-build`, `crav1-plan-from-spec`, `crav1-resolve-open-questions`, `crav1-add-to-spec`, `crav1-docs`. Status: `partial`. 27 functions.
+1.x skills: `crav1-tasks-ready-to-build`, `crav1-plan-from-spec`, `crav1-resolve-open-questions`, `crav1-add-to-spec`, `crav1-docs`. Status: `partial`. 29 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -2183,12 +2238,14 @@ Write one `Blocks:` line per kept-open question (tasks, none or whole slice) and
 | Plan `## Risks` line "do not implement until resolved" blocks the slice when it matches no question | `crav1-tasks-ready-to-build` | `crav1-tasks-ready-to-build/references/risk-blocks.md` · 1.137.0 | `v2/crav1_2/slice_read.py` | folded into crav1-2-ready-check | only the random sweep may draw it; no named fixture; sweep draws that Risk line; default run is 6 seeds |
 | A Risk matches its question on the first sentence, a `(question: …)` tag, or the same `Blocks` tasks; any `Blocks:` line wins | `crav1-tasks-ready-to-build` | `crav1-tasks-ready-to-build/references/risk-blocks.md` · 1.137.0 | `v2/crav1_2/slice_read.py` | folded into crav1-2-ready-check | sweep does not generate a matching question |
 | `question_blocks.py <spec>` standalone: print the question holds as JSON, exit 2 on a missing file | `crav1-tasks-ready-to-build` | `crav1-tasks-ready-to-build/scripts/question_blocks.py` · 1.137.0 | none yet | not yet | engine reads the same marks but has no such command |
+| A hold on a task that does not exist is refused with a plain message | `crav1-tasks-ready-to-build` | `crav1-tasks-ready-to-build/scripts/question_blocks.py` · 1.219.0 | none yet | not yet | |
+| When add-to-spec adds an open question, it settles in the same run which tasks wait for the answer, `none` included; input saying work goes ahead gives `Blocks: none` | `crav1-add-to-spec` | `crav1-add-to-spec/references/added-questions.md` · 1.222.0 | none yet | not yet | |
 
 ### C074: Review a plan with an independent reviewer
 
 Run the plan reviewer on spec, plan and tasks, list numbered issues, and stamp `Reviewed:` with the open count.
 
-1.x skills: `crav1-review-plan`. Status: `not yet`. 22 functions.
+1.x skills: `crav1-review-plan`. Status: `not yet`. 24 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -2214,12 +2271,14 @@ Run the plan reviewer on spec, plan and tasks, list numbered issues, and stamp `
 | Tighten is not started in the same turn unless the user already asked | `crav1-review-plan` | `crav1-review-plan/SKILL.md` | none yet | not yet | |
 | When `## Linter` says none, Build commands are not named; the user decides to add one or go on without; nothing is installed | `crav1-review-plan` | `crav1-review-plan/SKILL.md` | none yet | not yet | |
 | Writes no code, answers no product question, does not run `/crav1-review-pr`, does not commit | `crav1-review-plan` | `crav1-review-plan/SKILL.md` | none yet | not yet | |
+| The plan review packet caps each spec section to the lines around the match and stays under 64 KB, with a section index instead of the text when it would be larger | `crav1-review-plan` | `crav1-tighten-and-plan-ready-to-build/references/steps.md` · 1.218.0 | none yet | not yet | |
+| The plan reviewer's reply ends with its findings, with no `Next:` line of its own; the review's Run next is the only one | `crav1-review-plan` | `crav1-review-plan/SKILL.md` · 1.223.0 | none yet | not yet | |
 
 ### C075: Walk plan findings one at a time
 
 List plan issues from the review and the checks, walk them on cards or in a batch, and patch only plan and tasks.
 
-1.x skills: `crav1-tighten-plan`. Status: `not yet`. 40 functions.
+1.x skills: `crav1-tighten-plan`. Status: `not yet`. 42 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -2263,6 +2322,8 @@ List plan issues from the review and the checks, walk them on cards or in a batc
 | Empty queue with no linter and no go-on: `Nothing needed now.` and no Build command named; nothing is installed | `crav1-tighten-plan` | `crav1-tighten-plan/references/issues.md` | none yet | not yet | |
 | Never edits `spec.md`, diagrams or ADRs; never writes application code; never resolves an open question by encoding an answer in a task | `crav1-tighten-plan` | `crav1-tighten-plan/SKILL.md` | none yet | not yet | |
 | Does not start implementation in the chat unless asked after the issues; does not run `/crav1-review-pr` | `crav1-tighten-plan` | `crav1-tighten-plan/SKILL.md` | none yet | not yet | |
+| The batch card's question names the findings (`apply both recommendations (P4 and P7)?`), options with capitalised labels, **Yes, apply both (Recommended)** first, then **Not now** | `crav1-tighten-plan` | `crav1-tighten-plan/scripts/batch_offer.py` · 1.223.0 | none yet | not yet | the meeting and tighten-spec batch cards use the same script |
+| For a plan fix that adds, removes or reorders tasks, each choice is tried on a copy of `tasks.md`; a choice that makes branches wait for each other is left out with one `Branch loop:` line, and the card keeps at least two options | `crav1-tighten-plan` | `crav1-tighten-plan/references/issues.md` · 1.225.0 | none yet | not yet | |
 
 ### C076: Fix plan issues from a fixed catalog of patches
 
@@ -2365,7 +2426,7 @@ Jump back from a spec-tagged plan finding to the skill that owns it, record it, 
 
 Stamp each step with file versions, reopen only steps whose sections changed, and settle stamp-only conflicts.
 
-1.x skills: `crav1-tighten-and-plan-ready-to-build`. Status: `partial`. 23 functions, 1 of them new by decision 13.
+1.x skills: `crav1-tighten-and-plan-ready-to-build`, `crav1-tighten-plan`. Status: `partial`. 29 functions, 1 of them new by decision 13.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -2392,6 +2453,12 @@ Stamp each step with file versions, reopen only steps whose sections changed, an
 | A broken `walk-progress.md` (an unknown line) is refused | `crav1-tighten-and-plan-ready-to-build` | `crav1-tighten-and-plan-ready-to-build/scripts/walk_progress.py` · 1.146.0 | `v2/crav1_2/slice_read.py` | ported (test_ready_check.py::Parity::test_broken_walk_progress_is_refused_by_both) | 1.x message is inside the 2.0 refusal |
 | `walk-progress.md` question ids written as `id@hash=a` are read | `crav1-tighten-and-plan-ready-to-build` | `crav1-tighten-and-plan-ready-to-build/references/progress.md` · 1.148.0 | `v2/crav1_2/slice_read.py` | ported (test_ready_check.py::Parity::test_walk_progress_question_ids_as_1x_writes_them) | 2.0 still reads the 1.x file; decision 13 records new walk steps as events |
 | Walk steps and reopen reasons are recorded as events in `.crav1-2/events.jsonl`, in place of hash stamps in `walk-progress.md` | none (new) | owner decision 13, 2026-12-02 | planned: walk step events from the new 2.0 walk skill | not yet (new by decision 13) | |
+| The tasks stamp ignores a `(live yes: …)` note, as it ignores a checkbox and `(PR n)`; one function owns what the stamp ignores | `crav1-tighten-and-plan-ready-to-build` | `crav1-tighten-and-plan-ready-to-build/scripts/walk_progress.py` · 1.218.0 | none yet | not yet | |
+| Tighten-plan refreshes the walk's tasks fingerprint when it finishes (`walk_progress.py tasks-stamp`); ticks and live-yes notes leave it, a real task change moves it | `crav1-tighten-plan` | `crav1-tighten-plan/references/issues.md` · 1.219.0 | none yet | not yet | |
+| The kit's own writes to `tasks.md` (guided-steps block, ticks, claim markers) do not reopen the plan review; a real edit to a task's text, order or size does, and the reason names the tasks | `crav1-tighten-and-plan-ready-to-build` | `crav1-tighten-and-plan-ready-to-build/scripts/walk_progress.py` · 1.222.0 | none yet | not yet | |
+| Every way out of a tighten-plan run that patched `plan.md` or `tasks.md`, a stop part-way included, refreshes both fingerprints of the walk's plan review step | `crav1-tighten-plan` | `crav1-tighten-and-plan-ready-to-build/scripts/walk_progress.py` · 1.225.0 | none yet | not yet | |
+| A `(PR n, merged)` or `merged` mark in the `Branches` paragraph of `tasks.md` is ignored by the fingerprint, as on task lines and Match `Branch:` lines | `crav1-tighten-and-plan-ready-to-build` | `crav1-tighten-and-plan-ready-to-build/scripts/walk_progress.py` · 1.225.0 | none yet | not yet | |
+| A reopened step's card recommends Redo only when something besides the reopen keeps the slice from being ready, or the walk saw something stale; otherwise it recommends keeping the step | `crav1-tighten-and-plan-ready-to-build` | `crav1-tighten-and-plan-ready-to-build/references/section-reopen.md` · 1.225.0 | none yet | not yet | |
 
 ### C081: End the spec walk with the ready check
 
@@ -2433,7 +2500,7 @@ Run the ready check inside the walk, record its result, and offer jump-back or w
 
 Run the ready check for one spec or all specs, then lead with catch-up steps, one block per ready branch, held tasks and waiting lines.
 
-1.x skills: `crav1-tasks-ready-to-build`. Status: `partial`. 23 functions.
+1.x skills: `crav1-tasks-ready-to-build`. Status: `partial`. 29 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -2460,12 +2527,18 @@ Run the ready check for one spec or all specs, then lead with catch-up steps, on
 | Shared ending builder `walk_ending.py --json` (also `--verify`) used by the ready check and the walks | `crav1-tasks-ready-to-build` | `crav1-tasks-ready-to-build/scripts/walk_ending.py` · 1.156.0 | `v2/crav1_2/ending.py` | not yet | partial: 2.0 has its own ending module, not this shape |
 | `run_ending.py guard`: check an ending against the Run next rules before printing | `crav1-tasks-ready-to-build` | `crav1-tasks-ready-to-build/scripts/run_ending.py` · 1.200.0 | none yet | not yet | |
 | Fetch wrapper `repo_sync.py status --repo <specs-repo>` | `crav1-tasks-ready-to-build` | `crav1-tasks-ready-to-build/scripts/repo_sync.py` · 1.151.0 | none yet | not yet | |
+| When the specs repo is behind only with other slices' commits, the ready check pulls them and says one line; a stopped ready check prints no counts row of zeros | `crav1-tasks-ready-to-build` | `crav1-tasks-ready-to-build/references/claims-and-sync.md` · 1.218.0 | none yet | not yet | |
+| A waiting line names the task's own pull request, or its branch with `(no pull request yet)`, and never a pull request already recorded as merged | `crav1-tasks-ready-to-build` | `crav1-tighten-and-plan-ready-to-build/scripts/walk_progress.py` · 1.220.0 | none yet | not yet | |
+| Held entries show the task id and a short title; the full text stays in `tasks.md`; plural verbs for several tasks | `crav1-tasks-ready-to-build` | `crav1-tighten-and-plan-ready-to-build/scripts/walk_progress.py` · 1.220.0 | none yet | not yet | |
+| The ready check lists a branch only when it has a task that can start; your own built branch with an open pull request is a Waiting line with its number | `crav1-tasks-ready-to-build` | `crav1-tighten-and-plan-ready-to-build/scripts/walk_progress.py` · 1.222.0 | none yet | not yet | |
+| Held lists only branches with nothing to run; a branch with a block in Run next shows its waiting tasks' reasons there, including an open question and who has it | `crav1-tasks-ready-to-build` | `crav1-tighten-and-plan-ready-to-build/references/readiness.md` · 1.223.0 | none yet | not yet | |
+| When the plan review reopens, Run next names the full walk `/crav1-tighten-and-plan-ready-to-build <slug>`, never standalone `/crav1-tighten-plan` | `crav1-tasks-ready-to-build` | `crav1-tighten-and-plan-ready-to-build/scripts/walk_progress.py` · 1.225.0 | none yet | not yet | |
 
 ### C083: Decide each task's state and the ready result
 
 Sort every task into ready, waiting, blocked, needs verify or done, count them, and give ready, ready-partial or not-ready.
 
-1.x skills: `crav1-tasks-ready-to-build`. Status: `partial`. 19 functions.
+1.x skills: `crav1-tasks-ready-to-build`. Status: `partial`. 20 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -2488,12 +2561,13 @@ Sort every task into ready, waiting, blocked, needs verify or done, count them, 
 | A `tasks.md` with no task lines is a problem and the result is not-ready | `crav1-tasks-ready-to-build` | `crav1-tasks-ready-to-build/references/rules.md` | `v2/crav1_2/ready_check.py` | ported (test_ready_check.py::Parity::test_tasks_file_without_task_lines) | |
 | A broken `walk-progress.md` is refused with the 1.x message | `crav1-tasks-ready-to-build` | `crav1-tighten-and-plan-ready-to-build/scripts/walk_progress.py` · 1.146.0 | `v2/crav1_2/slice_read.py` | ported (test_ready_check.py::Parity::test_broken_walk_progress_is_refused_by_both) | |
 | Broken `verify.md`, `claims.md` lines and a bad side file are read and reported, not fatal | `crav1-tasks-ready-to-build` | `crav1-tasks-ready-to-build/references/rules.md` | `v2/crav1_2/slice_read.py` | ported (test_ready_check.py::Parity::test_broken_side_files) | 2.0 lists the bad event log under Problem; a `spec.md`, `plan.md`, `tasks.md`, `verify.md`, `claims.md` that is not UTF-8 is refused (test_tasks_file_that_is_not_utf8_is_refused_by_both) |
+| A task line with two spaces after the checkbox is a task line | `crav1-tasks-ready-to-build` | `crav1-tasks-ready-to-build/scripts/task_state.py` · 1.219.0 | none yet | not yet | |
 
 ### C084: Know which pull requests must merge, and in what order
 
 Hold tasks that wait on a pull request, find its owner from the host, and list the merges in order.
 
-1.x skills: `crav1-tasks-ready-to-build`. Status: `partial`. 13 functions, 2 of them new by decision 15.
+1.x skills: `crav1-tasks-ready-to-build`. Status: `partial`. 16 functions, 2 of them new by decision 15.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -2510,12 +2584,15 @@ Hold tasks that wait on a pull request, find its owner from the host, and list t
 | Host not reached: reason and fix under Catch up first (`az login`, `az extension add --name azure-devops`), `host_unread`, `ask_first` | `crav1-tasks-ready-to-build` | `crav1-tasks-ready-to-build/references/pr-owner.md` · 1.179.0 | planned: 2.0 walk and PR skills, and the opt-in live lookup | not yet | decision 15 |
 | The walk and PR skills record a merged pull request and its owner as events; the ready check reads them and does no host lookup of its own | none (new) | owner decision 15, 2026-12-02 | planned: 2.0 walk and PR skills, read by `v2/crav1_2/ready_check.py` | not yet (new by decision 15) | |
 | Opt-in live host lookup for the ready check (`gh`, `az`), only when chosen: the live result shows in that run and is flagged when it differs from the recorded events; nothing is written | none (new) | owner decision 15, 2026-12-02 | planned: opt-in add-on to `v2/skills/crav1-2-ready-check/` | not yet (new by decision 15) | the ready check stays read-only |
+| A met wait (its pull request or branch already merged) does not hold the task, and the ready check offers on a yes card to clear the stale wait (`walk_progress.py clear-wait`) | `crav1-tasks-ready-to-build` | `crav1-tasks-ready-to-build/references/stale-waits.md` · 1.220.0 | none yet | not yet | |
+| An `(after: <branch>)` wait counts as merged without `--code-repo`; the repo is found on its own, and you are asked only when no repo has that branch | `crav1-tasks-ready-to-build` | `crav1-tighten-and-plan-ready-to-build/scripts/walk_progress.py` · 1.221.0 | none yet | not yet | |
+| A walk record's pull request comes only from its own fields (a `PR:` line or a step result), never a task title; asking the walk about one task holds it on an open pull request exactly as the ready check does, and a disagreement names the record | `crav1-tasks-ready-to-build` | `crav1-tighten-and-plan-ready-to-build/scripts/walk_progress.py` · 1.222.0 | none yet | not yet | |
 
 ### C085: Draw the build map of branches and waves
 
 Write `build-map.md` with tasks grouped onto branches in waves, a flowchart and overlap lines, and open it in the browser.
 
-1.x skills: `crav1-tasks-ready-to-build`. Status: `partial`. 14 functions.
+1.x skills: `crav1-tasks-ready-to-build`. Status: `partial`. 16 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -2533,6 +2610,8 @@ Write `build-map.md` with tasks grouped onto branches in waves, a flowchart and 
 | `Overlap:` line under a wave for two branches sharing a `(spec: …)` requirement or a backtick path | `crav1-tasks-ready-to-build` | `crav1-tasks-ready-to-build/references/build-map.md` · 1.140.0 | planned: map command over `v2/crav1_2/branch_map.py` | not yet | decision 16 |
 | `build_map.py` options: `--chat`, `--stdout`, `--root` with `--scope` for several slices | `crav1-tasks-ready-to-build` | `crav1-tasks-ready-to-build/scripts/build_map.py` · 1.140.0 | planned: map command over `v2/crav1_2/branch_map.py` | not yet | decision 16 |
 | `build_map.py --recommend T#`: the branch to build a task on, with `source:`, `from:`, `because:`, `checkout:` lines; checked in the task's code repo (repo prefix, Match `Branch: <repo>`, `Repo:` line, `--code-repo`) | `crav1-tasks-ready-to-build` | `crav1-tasks-ready-to-build/references/build-map.md` · 1.140.0 | planned: map command over `v2/crav1_2/branch_map.py` | not yet | decision 16; 2.0 has no branch naming yet (git-based; deliberate difference in the ready check) |
+| A build-map rewrite that changed only generated text is put back, so there is nothing to commit | `crav1-tasks-ready-to-build` | `crav1-tasks-ready-to-build/scripts/build_map.py` · 1.218.0 | none yet | not yet | |
+| When `build-map.md` exists, writing an `(after: PR N)` mark rebuilds it, and so do the plan-from-spec recap and the end of tighten-plan when a plan edit changed an `(after: …)` mark | `crav1-tasks-ready-to-build` | `crav1-tasks-ready-to-build/references/build-map.md` · 1.223.0 | none yet | not yet | |
 
 ### C086: Pick a spec and the tasks to build, and set up the run
 
@@ -2567,7 +2646,7 @@ Find the spec, list ready tasks in dependency order, take one task, a range or a
 
 Implement, test, tick and commit one task per worker, return a status block, and handle needs-fix, needs-yes and blocked results.
 
-1.x skills: `crav1-build-tasks`. Status: `not yet`. 21 functions.
+1.x skills: `crav1-build-tasks`. Status: `not yet`. 22 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -2592,6 +2671,7 @@ Implement, test, tick and commit one task per worker, return a status block, and
 | After one task: `T#` done or blocked, files changed, verify command and result, one labelled Run next entry | `crav1-build-tasks` | `crav1-build-tasks/branches/implement/BRANCH.md` · 1.176.0 | none yet | not yet | |
 | After the batch: TL;DR of done, blocked, not started, and commits; one sentence that the slice is demoable when all selected are done | `crav1-build-tasks` | `crav1-build-tasks/branches/several-tasks/BRANCH.md` | none yet | not yet | |
 | Ending names `/crav1-open-pr` with a reason, or the update-PR wording when a pull request is open; never runs it; the walk suppresses it | `crav1-build-tasks` | `crav1-build-tasks/SKILL.md` · 1.142.0 | none yet | not yet | |
+| `tick_only.py` answers `not-tick-only` with exit 0, as documented | `crav1-build-tasks` | `crav1-build-tasks/scripts/tick_only.py` · 1.220.0 | none yet | not yet | |
 
 ### C088: Build several specs in a row on one board
 
@@ -2683,7 +2763,7 @@ Recommend a branch per task from the build map, check it out or create it, and r
 
 Start the walk from a task, branch or no argument, read the state from files, and resume from the progress file.
 
-1.x skills: `crav1-build-walk`. Status: `not yet`. 13 functions.
+1.x skills: `crav1-build-walk`. Status: `not yet`. 15 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -2700,12 +2780,14 @@ Start the walk from a task, branch or no argument, read the state from files, an
 | `next --json` accepts task strings or `{id, title}` objects; `T3` and `3` are the same; bad input returns `{"ok": false, "code", "line"}` | `crav1-build-walk` | `crav1-build-walk/references/common.md` · 1.172.0 | none yet | not yet | |
 | Task name in labels is the first outcome sentence, at most 120 characters, without `fix/x from develop` or parenthesised marks | `crav1-build-walk` | `crav1-build-walk/references/common.md` · 1.201.1 | `v2/crav1_2/slice_read.py` | not yet | partial: 2.0 has `task_name` for display, rules not checked against the 1.x helper |
 | Cannot-start card for a named task (held, claimed, or not in `tasks.md`): `check-ready` or `stop` | `crav1-build-walk` | `crav1-build-walk/SKILL.md` · 1.186.0 | none yet | not yet | |
+| `walk_progress.py readiness --branch` gives what can start on that branch and a lead line about it alone | `crav1-build-walk` | `crav1-tighten-and-plan-ready-to-build/scripts/walk_progress.py` · 1.220.0 | none yet | not yet | |
+| A build walk starts with one command that reads only the spec folder and lists the reference files this run needs now, each with its first step, and the rest with when they are read | `crav1-build-walk` | `crav1-build-walk/scripts/build_walk.py` · 1.222.0 | none yet | not yet | |
 
 ### C092: Keep the specs repo and code branch caught up during a walk
 
 Fetch before reading, catch up by merge never rebase, and settle and push the walk's files at the end.
 
-1.x skills: `crav1-build-walk`. Status: `not yet`. 10 functions.
+1.x skills: `crav1-build-walk`. Status: `not yet`. 15 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -2719,12 +2801,17 @@ Fetch before reading, catch up by merge never rebase, and settle and push the wa
 | Settle-and-push card at the end or on `stop`: one yes commits the walk's files and pushes the specs repo | `crav1-build-walk` | `crav1-build-walk/references/sync.md` · 1.164.0 | none yet | not yet | |
 | Files the walk did not write are listed and left uncommitted (`repo_sync.py settle --written`) | `crav1-build-walk` | `crav1-build-walk/references/sync.md` · 1.151.0 | none yet | not yet | |
 | A behind specs repo is merged with origin first, a conflict stops and names files, never rebase | `crav1-build-walk` | `crav1-build-walk/references/sync.md` · 1.151.0 | none yet | not yet | |
+| When the specs repo is behind only with commits to other slices, the walk pulls them (`git pull --no-rebase`) and says one line of what came in; it stops only for changes to this slice | `crav1-build-walk` | `crav1-build-walk/references/sync.md` · 1.218.0 | none yet | not yet | |
+| `/crav1-build-walk merge-base <branch>` shows the incoming commits; one yes merges the base in with a merge commit, runs the plan's `Checks:` line (`skip-checks` leaves it out), stops before the push when a check fails, pushes, records the step and offers to switch back | `crav1-build-walk` | `crav1-build-walk/references/merge-base.md` · 1.218.0 | none yet | not yet | never a rebase |
+| A push rejected because of other slices' commits merges origin in, never a rebase, and pushes again | `crav1-build-walk` | `crav1-build-walk/references/branch-run.md` · 1.220.0 | none yet | not yet | |
+| `repo_sync.py code-behind --branch` compares the named branch | `crav1-build-walk` | `crav1-build-walk/scripts/repo_sync.py` · 1.220.0 | none yet | not yet | |
+| A walk branch behind its base merges the base in, never a rebase, before the walk opens its pull request, and checks again before the merge when the base moved | `crav1-build-walk` | `crav1-build-walk/references/merge-base.md` · 1.221.0 | none yet | not yet | |
 
 ### C093: Step the walk through commit, pull request, merge and tick
 
 Show one card per step, record each step in the progress file, and settle progress-file conflicts.
 
-1.x skills: `crav1-build-walk`. Status: `not yet`. 15 functions.
+1.x skills: `crav1-build-walk`. Status: `not yet`. 23 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -2743,6 +2830,14 @@ Show one card per step, record each step in the progress file, and settle progre
 | Recording a step commits `build-progress/<branch>.md` after yes, in the step's own commit when it has one | `crav1-build-walk` | `crav1-build-walk/references/progress.md` · 1.150.0 | none yet | not yet | |
 | `resolve-stamps` settles a progress-file merge conflict when every hunk is only hash lines | `crav1-build-walk` | `crav1-build-walk/references/progress.md` · 1.142.0 | none yet | not yet | |
 | Older progress files that record a second task only in the result are read the same way and fixed on the next write | `crav1-build-walk` | `crav1-build-walk/references/progress.md` · 1.184.0 | none yet | not yet | candidate to drop?: only for files written by old kits |
+| The pull request the walk opens inside a run shows its exact text before the post | `crav1-build-walk` | `crav1-build-walk/references/steps.md` · 1.220.0 | none yet | not yet | |
+| `next` offers the merge only when every task on the branch is built and a pull request exists | `crav1-build-walk` | `crav1-build-walk/scripts/build_walk.py` · 1.220.0 | none yet | not yet | |
+| On a branch with a build walk every ending names `/crav1-build-walk` for the merge step, never `/crav1-merge-pr`, so the walk records the merge and ticks verified tasks in one step; the ready check's **Merge your PR first** entry runs the walk | `crav1-build-walk` | `crav1-build-walk/references/steps.md` · 1.221.0 | none yet | not yet | |
+| One yes ticks a verified task everywhere: the box in `tasks.md`, its verify row, the counts, the tick-pending text, the gap line and the tick step in the walk record; the card names every file | `crav1-build-walk` | `crav1-build-walk/references/steps.md` · 1.222.0 | none yet | not yet | |
+| `record` refreshes the `## Run` section in place and keeps the header and every `- Step:` block | `crav1-build-walk` | `crav1-build-walk/references/progress.md` · 1.224.0 | none yet | not yet | |
+| The record commit holds only the progress file, this branch's status line in `walk-progress.md` and this task's verify row; other uncommitted or staged edits stay out | `crav1-build-walk` | `crav1-build-walk/references/progress.md` · 1.224.0 | none yet | not yet | |
+| The merge step waits for a required build that is still queued or running: `policy_wait.py` checks every 30 to 60 seconds up to 20 minutes (`--limit`), at most 9 minutes per call, and says one result naming the pipeline first | `crav1-build-walk` | `crav1-build-walk/references/policy-wait.md` · 1.224.0 | none yet | not yet | passed goes on to the merge card; failed stops with the run's link |
+| Recording a merge also writes `(PR n, merged)` on the spec's Match `Branch:` line and that branch's task lines, from the record alone; nothing in the `Branches` paragraph, a second run writes nothing, nothing reopens | `crav1-build-walk` | `crav1-build-walk/references/steps.md` · 1.225.0 | none yet | not yet | |
 
 ### C094: Build on another person's branch
 
@@ -2767,7 +2862,7 @@ Detect another owner, offer switch or own, and comment instead of opening, mergi
 
 Write, warn on, release and prune claim lines in `claims.md`, and hold a claimed task in the ready check.
 
-1.x skills: `crav1-build-walk`, `crav1-tasks-ready-to-build`, `crav1-tighten-and-plan-ready-to-build`, `crav1-plan-from-spec`, `crav1-merge-pr`, `crav1-tighten-plan`. Status: `partial`. 24 functions, 2 of them new by decision 18.
+1.x skills: `crav1-build-walk`, `crav1-tasks-ready-to-build`, `crav1-tighten-and-plan-ready-to-build`, `crav1-plan-from-spec`, `crav1-merge-pr`, `crav1-tighten-plan`. Status: `partial`. 26 functions, 2 of them new by decision 18.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -2795,12 +2890,14 @@ Write, warn on, release and prune claim lines in `claims.md`, and hold a claimed
 | A claimed `In progress:` task line in `tasks.md` is left unchanged; `claims.py preserve --before --after --root --write [--approved <T#>]` keeps it and says once which were kept | `crav1-tighten-plan` | `crav1-tighten-plan/SKILL.md` · 1.151.0 | planned: claim events in `.crav1-2/events.jsonl` | not yet | decision 18 |
 | Claims are events in `.crav1-2/events.jsonl`; `claims.md` is rendered from them as a view and is not the record | none (new) | owner decision 18, 2026-12-02 | planned: claim events in `.crav1-2/events.jsonl` | not yet (new by decision 18) | |
 | `.gitattributes` sets `merge=union` for `events.jsonl`, so merging develop into a branch keeps both sides' events, and two claims on one task are flagged | none (new) | owner decision 18, 2026-12-02 | planned: `.gitattributes` line written by the 2.0 install or first capture | not yet (new by decision 18) | which step writes the line is open |
+| A claim that is verified and only waits for its merge gets one short line instead of the over-3-days warning | `crav1-tasks-ready-to-build` | `crav1-tighten-and-plan-ready-to-build/scripts/walk_progress.py` · 1.220.0 | none yet | not yet | |
+| A claim older than three days whose branch walk waits for its merge, or was stopped before merge with its pull request open, is not called stale; the ready check says it waits for that pull request | `crav1-tasks-ready-to-build` | `crav1-tasks-ready-to-build/references/claims-and-sync.md` · 1.222.0 | none yet | not yet | |
 
 ### C096: Run every open task on a branch in one go
 
 Plan, start, guard, record and resume a whole-branch run, stopping only at real stops and before the merge.
 
-1.x skills: `crav1-build-walk`. Status: `not yet`. 16 functions.
+1.x skills: `crav1-build-walk`. Status: `not yet`. 17 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -2820,6 +2917,7 @@ Plan, start, guard, record and resume a whole-branch run, stopping only at real 
 | After the last task, open or update the pull request through the open-pr skill under the start yes | `crav1-build-walk` | `crav1-build-walk/references/branch-run.md` · 1.155.0 | none yet | not yet | |
 | `walk-progress.md` keeps one `- Branch run:` line per branch (`running`, `stopped at T#`, `stopped before merge`, `merged`) via `branch_run.py status` | `crav1-build-walk` | `crav1-build-walk/references/branch-run.md` · 1.155.0 | none yet | not yet | |
 | `branch_run.py ending` reads the progress file and prints `Before the merge:` notes from `--note` | `crav1-build-walk` | `crav1-build-walk/references/branch-run.md` · 1.176.0 | none yet | not yet | |
+| A late record does not turn a branch line that says `stopped before merge, PR open`, or `merged`, back into running; the branch's line goes in the same commit as the progress update | `crav1-build-walk` | `crav1-build-walk/scripts/branch_run.py` · 1.224.0 | none yet | not yet | |
 
 ### C097: Run a live task only after a recorded yes
 
@@ -2839,7 +2937,7 @@ Dry-run a runs-live script, ask for the live yes, stamp it on the task, and hold
 
 Print the script ending as-is, with one entry per ready branch and Waiting lines that name who and why.
 
-1.x skills: `crav1-build-walk`. Status: `not yet`. 15 functions.
+1.x skills: `crav1-build-walk`. Status: `not yet`. 22 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -2858,12 +2956,19 @@ Print the script ending as-is, with one entry per ready branch and Waiting lines
 | With no work branch left, Run next is `/crav1-verify-build-against-spec` | `crav1-build-walk` | `crav1-build-walk/references/steps.md` · 1.157.0 | none yet | not yet | |
 | Pausing prints `Paused at <step>.` then the settle card and the ending | `crav1-build-walk` | `crav1-build-walk/references/progress.md` · 1.142.0 | none yet | not yet | |
 | Walk prints its own ending and suppresses the step skill's Next, such as `/crav1-open-pr` after a commit | `crav1-build-walk` | `crav1-build-walk/references/common.md` · 1.142.0 | none yet | not yet | |
+| The lead line puts the verb with the task list (`PR 5 is open for T21 and T19`) | `crav1-build-walk` | `crav1-build-walk/references/ending.md` · 1.220.0 | none yet | not yet | |
+| The walk ending names where the run stands now, never an earlier task or old stop text; after a merge it names the tick; task text cut at 120 characters, each task once | `crav1-build-walk` | `crav1-build-walk/references/ending.md` · 1.221.0 | none yet | not yet | |
+| When the walk wrote files it did not commit (progress files, `Synced at`, the pull request note), one card offers to commit them | `crav1-build-walk` | `crav1-build-walk/references/ending.md` · 1.221.0 | none yet | not yet | |
+| An ending calls a task done only when it is ticked; a built and merged task waiting on its tick is named as waiting, with the check it waits on | `crav1-build-walk` | `crav1-build-walk/references/ending.md` · 1.221.0 | none yet | not yet | |
+| The walk's `Written:` line says from git whether the run's commits are pushed or local and which files are uncommitted, and lists every task the run ticked, manual tasks too | `crav1-build-walk` | `crav1-build-walk/references/ending.md` · 1.222.0 | none yet | not yet | |
+| `Written:` and `Uncommitted:` are read from each repo when the ending runs (`--code-repo` adds the code repo, `--written` only for what git cannot see), one short group per repo, the repo named first | `crav1-build-walk` | `crav1-tasks-ready-to-build/scripts/walk_ending.py` · 1.224.0 | none yet | not yet | |
+| A walk stopped before the merge states the pull request once (`Merge pull request N into <base>, after your yes:`) | `crav1-build-walk` | `crav1-build-walk/references/branch-run-merge.md` · 1.224.0 | none yet | not yet | |
 
 ### C099: Verify a build against its spec, task by task
 
 Classify each task with evidence a stranger could rerun, list acceptance with no task, write `verify.md`, and handle work verified on an unmerged branch.
 
-1.x skills: `crav1-verify-build-against-spec`. Status: `not yet`. 24 functions.
+1.x skills: `crav1-verify-build-against-spec`. Status: `not yet`. 30 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -2891,6 +2996,12 @@ Classify each task with evidence a stranger could rerun, list acceptance with no
 | Scoped verify: `verify_rows.py scope` returns `rerun` and `kept` rows by branch or tip movement and spec stamp | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/references/scoped-verify.md` · 1.172.0 | none yet | not yet | |
 | `verify_rows.py set` writes one row, recounts the TL;DR, records the tip under `## Row tips`; `--all-rows` moves the spec stamp | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/references/scoped-verify.md` · 1.172.0 | none yet | not yet | |
 | Hard rules: no new acceptance, no pass without evidence, no spec edit to match code, no app scaffold, no review-pr or fix-bug run | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/SKILL.md` | none yet | not yet | |
+| The verify Result line prints tick pending once, and the total counts each task once | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/references/tick-pending.md` · 1.218.0 | none yet | not yet | |
+| `verify_rows.py rerun --plan <file> --yes` writes a batch of rows at once and skips a header row; `rerun-unchanged` re-dates only rows whose inputs did not change | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/scripts/verify_rows.py` · 1.218.0 | none yet | not yet | |
+| Ticking a task, a `(PR n)` or `merged` note, or a new `Synced at` line does not make verify recheck every row; a real change names the line that moved it, and one card offers all rows or only the rows whose code moved | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/references/scoped-verify.md` · 1.221.0 | none yet | not yet | |
+| Verify loads only the reference files the run needs, from one first command | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/SKILL.md` · 1.222.0 | none yet | not yet | |
+| Verify reruns without a helper script: every `verify_rows.py` command takes `--get line`, and `plan --from-state` builds the rows from a small results file | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/scripts/verify_rows.py` · 1.222.0 | none yet | not yet | |
+| When spec, plan or tasks changed since the last verify, the reply groups the changed lines (branch lines, task lines, acceptance, other text) with counts and the rows each group touches; branch or task line changes only recommend checking those rows | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/references/scoped-verify.md` · 1.222.0 | none yet | not yet | |
 
 ### C100: Prepare the live host and test dependencies before verifying
 
@@ -2915,7 +3026,7 @@ Refresh the live host, check test dependencies, and ask start, skip or stop for 
 
 Print the brief verify reply and name fix, build, plan, tighten, open-pr or nothing next.
 
-1.x skills: `crav1-verify-build-against-spec`. Status: `not yet`. 10 functions.
+1.x skills: `crav1-verify-build-against-spec`. Status: `not yet`. 12 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -2929,6 +3040,8 @@ Print the brief verify reply and name fix, build, plan, tighten, open-pr or noth
 | Next step, all verified and a branch not merged: `/crav1-open-pr`, or update PR `<n>` | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/references/next-open-pr.md` · 1.168.0 | none yet | not yet | |
 | Next step, all verified and merged: `Nothing needed now.` | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/references/next-done.md` · 1.168.0 | none yet | not yet | |
 | When the build walk opened this skill, the reply has no Run next and the walk prints its own ending | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/references/next-walk.md` · 1.168.0 | none yet | not yet | |
+| The verify reply never offers verify again; the walk offers verify only when `verify.md` is behind | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/references/reply.md` · 1.222.0 | none yet | not yet | |
+| The result line puts verified first and words the rest plainly (`45 verified, 7 verified and waiting for their tick, 16 not implemented`) | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/scripts/verify_rows.py` · 1.222.0 | none yet | not yet | |
 
 ### C102: Run an exploratory test of a built slice
 
@@ -2994,7 +3107,7 @@ Queue failed and unverified rows from the verify report or a live site, fix the 
 
 Take one named bug, decide whether it is a spec, plan, code or host-setting miss, and name the command for that lane without running it.
 
-1.x skills: `crav1-fix-bug`. Status: `not yet`. 25 functions.
+1.x skills: `crav1-fix-bug`. Status: `not yet`. 30 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -3023,6 +3136,11 @@ Take one named bug, decide whether it is a spec, plan, code or host-setting miss
 | Run next for a plan miss: reason `the bug is a plan miss` above `/crav1-plan-from-spec` | `crav1-fix-bug` | `crav1-fix-bug/SKILL.md` · 1.122.0 | none yet | not yet | |
 | Run next for a code miss: reason `the bug is a code miss` above `/crav1-build-tasks` | `crav1-fix-bug` | `crav1-fix-bug/SKILL.md` · 1.122.0 | none yet | not yet | |
 | Run next for a host setting: reason `the bug is a host setting` above `/crav1-host-setup`; not a real bug ends with `Run next: nothing needed now.` | `crav1-fix-bug` | `crav1-fix-bug/SKILL.md` · 1.122.0 | none yet | not yet | |
+| Gap path: a gap or bug found mid-run gets a read-only check first (real gap, already covered by a task, working as designed, or not a kit or project issue) | `crav1-fix-bug` | `crav1-docs/reference/gap-path.md` · 1.218.0 | none yet | not yet | shared by the build walk and branch runs, add-to-spec, verify, fix-bug, review-pr and the ready check; `gap_path.py` |
+| Gap path: only a real gap gets the **Add as work?** card with a recommended size (small fix of one or two task rows, or a spec change of one acceptance line); on yes the kit writes the rows or the line and gives one Run next | `crav1-fix-bug` | `crav1-fix-bug/scripts/gap_path.py` · 1.218.0 | none yet | not yet | skills read `gap-path.md` only when a gap turns up |
+| Fix-bug looks once at `tasks.md`: a row that covers the fix goes to `/crav1-build-tasks <slug> T<n>`, a missing row gets small-fix rows, never "go run plan-from-spec" | `crav1-fix-bug` | `crav1-fix-bug/SKILL.md` · 1.218.0 | none yet | not yet | |
+| Root cause first: an inferred cause gets a read-only investigation (host and command-line reads, file checks, run history, pipeline trigger against changed paths) before any fix is offered | `crav1-fix-bug` | `crav1-fix-bug/references/root-cause.md` · 1.219.0 | none yet | not yet | `root_cause.py` |
+| Only a confirmed cause gets fix options and a recommendation; an unconfirmed cause names the missing evidence, proposes no fix, and never hands off to a fix skill | `crav1-fix-bug` | `crav1-fix-bug/scripts/root_cause.py` · 1.219.0 | none yet | not yet | |
 
 ### C105: Draft a commit message in the house style
 
@@ -3058,7 +3176,7 @@ Draft first, in the CRAV1 or git-log style, persist the style choice, then offer
 
 Commit staged files, guard base branches, push only on `commit-push`, check task state, and end with the right next step.
 
-1.x skills: `crav1-finalize-commit`. Status: `not yet`. 16 functions.
+1.x skills: `crav1-finalize-commit`. Status: `not yet`. 17 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -3078,12 +3196,13 @@ Commit staged files, guard base branches, push only on `commit-push`, check task
 | Ending Run next on a feature branch: `/crav1-open-pr`, or `/crav1-open-pr pr<n>` when a pull request is open | `crav1-finalize-commit` | `crav1-finalize-commit/references/commit.md` · 1.171.0 | none yet | not yet | |
 | `ending.py` builds the ending; a design branch owning the change gets a stay card, never a switch to default | `crav1-finalize-commit` | `crav1-finalize-commit/scripts/ending.py` · 1.200.0 | none yet | not yet | |
 | Writes only the persist rules, the trailer hook and its saved answer, never product files | `crav1-finalize-commit` | `crav1-finalize-commit/SKILL.md` | none yet | not yet | |
+| `ending.py --pushed` says the branch is in step with origin and has no push entry | `crav1-finalize-commit` | `crav1-finalize-commit/scripts/ending.py` · 1.218.0 | none yet | not yet | |
 
 ### C107: Mention the work item in a commit message
 
 Find the work item for the slice and append `#<id>` or `AB#<id>` by remote, or offer to record one.
 
-1.x skills: `crav1-finalize-commit`. Status: `not yet`. 8 functions.
+1.x skills: `crav1-finalize-commit`. Status: `not yet`. 11 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -3095,6 +3214,9 @@ Find the work item for the slice and append `#<id>` or `AB#<id>` by remote, or o
 | Work-item lines honour the `(ADO: org/project)` home of the code repo | `crav1-finalize-commit` | `crav1-finalize-commit/branches/message-only/references/work-item-mention.md` | none yet | not yet | |
 | No-mention hints after the blocks: optional-file hint on Azure Repos, no usable line, mixed remotes; a missing file never blocks | `crav1-finalize-commit` | `crav1-finalize-commit/branches/message-only/references/work-item-mention.md` | none yet | not yet | |
 | Work-item offer for new spec folders on Azure Repos: one optional card, an id typed writes `work-item.md`, skip writes nothing | `crav1-finalize-commit` | `crav1-finalize-commit/branches/message-only/references/work-item-offer.md` | none yet | not yet | read by the three spec-start skills, not by finalize-commit itself |
+| The work item mention follows Task, then Feature, then Spec: the Feature on every commit plus the task's own item; it asks only when ambiguous and remembers the answer (`Work item answer:` in the progress file) | `crav1-finalize-commit` | `crav1-finalize-commit/branches/message-only/references/work-item-mention.md` · 1.218.0 | none yet | not yet | |
+| `work_item_pick.py --remember` with `--task` saves the pick and uses it in the same call | `crav1-finalize-commit` | `crav1-finalize-commit/scripts/work_item_pick.py` · 1.220.0 | none yet | not yet | |
+| Commits in the specs repo mention the work item in the style `work-item.md` and the specs repo use (for example `AB#52`), never a guessed `#52`; a bare id with no clear host gets no mention | `crav1-finalize-commit` | `crav1-finalize-commit/references/commit.md` · 1.221.0 | none yet | not yet | |
 
 ### C108: Strip tool attribution trailers from commits
 
@@ -3118,7 +3240,7 @@ Strip known tool trailers once, offer a commit-msg hook per repo, and list each 
 
 Pick the base, check the tree, and draft a title and body with tasks, verified line, risks and work item.
 
-1.x skills: `crav1-open-pr`. Status: `not yet`. 17 functions.
+1.x skills: `crav1-open-pr`. Status: `not yet`. 19 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -3139,6 +3261,8 @@ Pick the base, check the tree, and draft a title and body with tasks, verified l
 | Draft shown first with base, head, remote, title, body; then a card with `push` first, `open`, `stop`; edits redraft and re-offer | `crav1-open-pr` | `crav1-open-pr/references/draft.md` · 1.0.0 | none yet | not yet | |
 | `open` offered only when the remote already has the head at the local commit (`git ls-remote`) | `crav1-open-pr` | `crav1-open-pr/references/draft.md` · 1.198.0 | none yet | not yet | |
 | Opened by the build walk: its yes already chose `push`, so no card here | `crav1-open-pr` | `crav1-open-pr/references/draft.md` · 1.198.0 | none yet | not yet | |
+| The pull request body lists only the risks that name a task on its branch, plus the walk's before-merge notes; the other risks are one line with a count, said in the chat | `crav1-open-pr` | `crav1-docs/reference/pr-common.md` · 1.218.0 | none yet | not yet | refined in 1.219.0 |
+| `pr_common.py fit` never treats a Risks line as a task line | `crav1-open-pr` | `crav1-open-pr/scripts/pr_common.py` · 1.219.0 | none yet | not yet | |
 
 ### C110: Push and open the pull request, or update the existing one
 
@@ -3175,7 +3299,7 @@ Push after a yes, open the pull request on GitHub or Azure DevOps, or update or 
 
 Classify every point in every thread as done, agreed, declined, open or waiting, print the verdict and Ready line, and draft replies and status changes.
 
-1.x skills: `crav1-pr-status`. Status: `not yet`. 39 functions.
+1.x skills: `crav1-pr-status`. Status: `not yet`. 44 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -3218,6 +3342,11 @@ Classify every point in every thread as done, agreed, declined, open or waiting,
 | Writes the PR note if none exists; old follow-ups note read as `migrated`; runs the notes index generator; no commit | `crav1-pr-status` | `crav1-pr-status/SKILL.md` · 1.97.0 | none yet | not yet | |
 | Errors: PR or repo mismatch stops naming both; unreadable host shows the record only, marked `from the record of <date>` | `crav1-pr-status` | `crav1-pr-status/references/output.md` · 1.97.0 | none yet | not yet | |
 | Hard rules: never posts, votes, approves or resolves without that thread's yes; no code edits; no rebase advice | `crav1-pr-status` | `crav1-pr-status/SKILL.md` · 1.97.0 | none yet | not yet | |
+| A review thread with no Point yet is offered on one card, **Add these N review threads to the PR record?**, in pr-status and merge-pr | `crav1-pr-status` | `crav1-pr-status/references/offers.md` · 1.219.0 | none yet | not yet | |
+| Points marked `to spec` get **Add these N points to the spec?**; on yes the kit writes them and tags each Point `in spec <slug> <date>` | `crav1-pr-status` | `crav1-pr-status/references/offers.md` · 1.219.0 | none yet | not yet | |
+| Pull request status replies show the exact text before a post | `crav1-pr-status` | `crav1-pr-status/references/offers.md` · 1.220.0 | none yet | not yet | |
+| A follow-up whose fix changes code is also tagged `to spec` on the same yes; the ending names `/crav1-add-to-spec pr<n> candidates` first and `/crav1-ado-sync` second | `crav1-pr-status` | `crav1-pr-status/references/classify.md` · 1.220.0 | none yet | not yet | |
+| A reply drafted for other people drops task ids, verify rows, ticks, specs commits and other kit bookkeeping, and keeps what was checked, run results, what changed and links; the check runs before the card | `crav1-pr-status` | `crav1-pr-status/scripts/plain_reply.py` · 1.221.0 | none yet | not yet | `kit-lint` checks the kit's own reply drafts |
 
 ### C112: Pick and read a pull request to review
 
@@ -3321,7 +3450,7 @@ Offer to post with a vote, compare the posted text with the draft, and keep the 
 
 Read commits since the recorded SHA, mark earlier points done or check it, and reply in the old threads.
 
-1.x skills: `crav1-review-pr`. Status: `not yet`. 7 functions.
+1.x skills: `crav1-review-pr`. Status: `not yet`. 12 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -3332,12 +3461,17 @@ Read commits since the recorded SHA, mark earlier points done or check it, and r
 | Re-review reply starts `Re-review at <sha>` with `### Since last time`, replies in the old open thread, never edits the old comment | `crav1-review-pr` | `crav1-review-pr/references/re-review.md` · 1.214.0 | none yet | not yet | |
 | A new finding matching a `not posted` Point stays out of the comment unless the user says to include it | `crav1-review-pr` | `crav1-review-pr/references/re-review.md` · 1.67.0 | none yet | not yet | |
 | `re_review.py` subcommands `sha`, `range`, `touched`, `size`, `points`, `plan`, `record`, `post-plan` | `crav1-review-pr` | `crav1-review-pr/scripts/re_review.py` · 1.214.0 | none yet | not yet | |
+| A re-review that finds no new problem and has no question posts no comment and only sets your vote (Approve, or Approve with suggestions for small nits); a still-open earlier finding leaves the vote | `crav1-review-pr` | `crav1-review-pr/references/re-review.md` · 1.221.0 | none yet | not yet | liking the author's reply is optional where the host allows |
+| The `- Reviewed:` line can end with `\| reviewer: <id>` (sign-in name, login, else git `user.email`); `re_review.py plan` and `record` take `--reviewer` | `crav1-review-pr` | `crav1-review-pr/references/re-review.md` · 1.228.0 | none yet | not yet | older lines without the field read as before |
+| Re-review only when the earlier review was by the same reviewer; another reviewer or no recorded reviewer gets a fresh full review | `crav1-review-pr` | `crav1-review-pr/scripts/re_review.py` · 1.228.0 | none yet | not yet | `full` still forces a full review |
+| A full review after another reviewer's says `Earlier review by another reviewer on <date>` once in chat; the postable block is a normal first-review block, with no `Re-review at` line and no `### Since last time` | `crav1-review-pr` | `crav1-review-pr/references/re-review.md` · 1.228.0 | none yet | not yet | |
+| A person is named only as the host shows them; a handle is added only for that same person, and the other reviewer's case says `another reviewer` | `crav1-review-pr` | `crav1-review-pr/references/re-review.md` · 1.228.0 | none yet | not yet | |
 
 ### C116: Work review threads waiting on the author
 
 Plan fix, skip, pushback or decision per thread, commit each fix, and post replies only after a yes.
 
-1.x skills: `crav1-review-pr`. Status: `not yet`. 11 functions.
+1.x skills: `crav1-review-pr`. Status: `not yet`. 13 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -3352,12 +3486,14 @@ Plan fix, skip, pushback or decision per thread, commit each fix, and post repli
 | `fix` note write: `## Fix record, <date>` and `- Fix:` lines; fixed Points become `done <sha>` | `crav1-review-pr` | `crav1-review-pr/references/fix.md` · 1.216.0 | none yet | not yet | `fix_review.py note --yes` |
 | `fix` push asks once after commits, never forces, a rejected push is fixed by merging the remote in | `crav1-review-pr` | `crav1-review-pr/references/fix.md` · 1.216.0 | none yet | not yet | |
 | `gh_threads.py` replies in a GitHub review thread, optionally resolves it, and posts an inline comment | `crav1-review-pr` | `crav1-review-pr/scripts/gh_threads.py` · 1.200.0 | none yet | not yet | |
+| In author mode, `fix_review.py suggest` counts a Point that is `agreed` and not yet `done` as waiting on you, on both the `--note` and `--threads` path; callers pass `--role` | `crav1-review-pr` | `crav1-review-pr/scripts/fix_review.py` · 1.228.0 | none yet | not yet | |
+| An agreed point that is also a spec or decision candidate makes Run next name `/crav1-add-to-spec pr<n> candidates` first, then `/crav1-review-pr fix pr<n>` | `crav1-review-pr` | `crav1-review-pr/references/fix.md` · 1.228.0 | none yet | not yet | named, never run |
 
 ### C117: Merge a named pull request with a merge commit
 
 Merge only a named, open pull request whose required checks and PR record pass, on GitHub or Azure DevOps, never squash, rebase or bypass.
 
-1.x skills: `crav1-merge-pr`. Status: `not yet`. 28 functions.
+1.x skills: `crav1-merge-pr`. Status: `not yet`. 30 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -3389,12 +3525,14 @@ Merge only a named, open pull request whose required checks and PR record pass, 
 | Failed merge: show the error and fallback, no retry with another strategy, no claim of a merge | `crav1-merge-pr` | `crav1-merge-pr/SKILL.md` · 1.0.0 | none yet | not yet | |
 | Fallback printout: GitHub commands and web UI steps, Azure DevOps PATCH bodies and web steps, never run | `crav1-merge-pr` | `crav1-merge-pr/references/fallback.md` · 1.0.0 | none yet | not yet | |
 | Auth notes: no `az login`, no token; `AZURE_DEVOPS_EXT_PAT` route for keyring crash and `TF400813` | `crav1-merge-pr` | `crav1-merge-pr/references/fallback.md` · 1.0.0 | none yet | not yet | |
+| An empty reviewer list is not a pass when a spec Constraint names an approver, and the run says so | `crav1-merge-pr` | `crav1-docs/reference/gate-skip.md` · 1.219.0 | none yet | not yet | |
+| `pr_common.py checks` reads Azure DevOps text safely when it comes as cp1252 | `crav1-merge-pr` | `crav1-open-pr/scripts/pr_common.py` · 1.219.0 | none yet | not yet | |
 
 ### C118: Tidy up after a merge
 
 Report the merge, fast-forward the local target, delete or keep the branch, update the PR record, prune claims and report the spec's branches.
 
-1.x skills: `crav1-merge-pr`. Status: `not yet`. 6 functions.
+1.x skills: `crav1-merge-pr`. Status: `not yet`. 10 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -3404,6 +3542,10 @@ Report the merge, fast-forward the local target, delete or keep the branch, upda
 | Ending carries one `Branch:` line: deleted, or kept and why | `crav1-merge-pr` | `crav1-merge-pr/references/after-merge.md` · 1.217.0 | none yet | not yet | |
 | Writes or reuses the PR note, sets `State: merged` and `Ready: merged`, runs the index generator, never commits; tracker-neutral, so no work-item links or PR title edits | `crav1-merge-pr` | `crav1-merge-pr/references/pr-record-gate.md` · 1.65.0 | none yet | not yet | |
 | When the build walk opened the skill, no own Run next; the walk prints the ending | `crav1-merge-pr` | `crav1-merge-pr/SKILL.md` · 1.142.0 | none yet | not yet | |
+| After a merge, `pipeline_run.py` checks that the pipeline started a run for the merge commit, matching by commit and queue time; a run not started yet or an unreadable host is never a failed check | `crav1-merge-pr` | `crav1-merge-pr/references/pipeline-run.md` · 1.218.0 | none yet | not yet | read-only, existing `az` login, never approves |
+| `pipeline_run.py watch` stops on a stage's display name; `approvals` says before any approval card when you are not on the stage's approver list | `crav1-merge-pr` | `crav1-merge-pr/scripts/pipeline_run.py` · 1.218.0 | none yet | not yet | |
+| `pipeline_run.py history` filters a run list by commit and/or queue time around the event, sorts by queue time and lists every match, for Azure Pipelines and GitHub Actions; the `--top 1` read is gone | `crav1-merge-pr` | `crav1-merge-pr/scripts/pipeline_run.py` · 1.219.0 | none yet | not yet | used by verify, fix-bug and the Promotion `pipeline-runs` check |
+| A merge of a walk branch made with `/crav1-merge-pr` is recorded in the walk itself, with no second question, and the ending points at the walk to tick the verified tasks | `crav1-merge-pr` | `crav1-merge-pr/references/walk-merge.md` · 1.221.0 | none yet | not yet | |
 
 ### C119: Choose a Boards sync and find where work items go
 
@@ -3492,7 +3634,7 @@ Create or update one child item per task under its Feature, set only New and don
 
 Show differences in tasks and Features since the push, keep or dismiss each, and post a reply comment on a yes.
 
-1.x skills: `crav1-ado-sync`. Status: `not yet`. 15 functions.
+1.x skills: `crav1-ado-sync`. Status: `not yet`. 16 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -3511,6 +3653,7 @@ Show differences in tasks and Features since the push, keep or dismiss each, and
 | An answer given during the run goes into the spec first, quoted `From the user <date>. Answer to the ADO question.`, before any comment | `crav1-ado-sync` | `crav1-ado-sync/branches/pull-spec-changes/BRANCH.md` · 1.31.0 | none yet | not yet | |
 | Reply comment `Post comment on Feature <id>: <text>` card; posted only on yes; no spec answer offers an open question with the `From ADO` label | `crav1-ado-sync` | `crav1-ado-sync/branches/pull-spec-changes/BRANCH.md` · 1.31.0 | none yet | not yet | |
 | Pull branches never create or update work items or write a field back, only post an accepted comment; ending is `Run next: nothing needed now.` plus an Uncommitted line when a file changed | `crav1-ado-sync` | `crav1-ado-sync/branches/pull-spec-changes/BRANCH.md` · 1.122.0 | none yet | not yet | |
+| Work item comments show the exact text before a post | `crav1-ado-sync` | `crav1-docs/reference/write-destinations.md` · 1.220.0 | none yet | not yet | |
 
 ### C124: Read a cloud host's resources, list and show only
 
@@ -3791,7 +3934,7 @@ Explain a skill, a concept, two skills side by side, the skill list or what is n
 
 Read a slice's files to name its route step, task counts, branches and the next command, read-only.
 
-1.x skills: `crav1-help`. Status: `not yet`. 14 functions.
+1.x skills: `crav1-help`. Status: `not yet`. 15 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -3809,6 +3952,7 @@ Read a slice's files to name its route step, task counts, branches and the next 
 | Before `tasks.md` exists, status ends with one Run next entry for the route's step | `crav1-help` | `crav1-help/references/status.md` | none yet | not yet |  |
 | Parked specs listed with date, reason and waiting-note count; retired specs and `Moved:` pointers skipped; names `un-park` | `crav1-help` | `crav1-help/references/modes.md` · 1.60.0 | none yet | not yet |  |
 | Notes saved for later (`later_for`) are counted as saved for later, never as waiting | `crav1-help` | `crav1-help/references/modes.md` · 1.195.0 | none yet | not yet |  |
+| Help quotes the readiness script's counts, never its own | `crav1-help` | `crav1-help/references/status.md` · 1.218.0 | none yet | not yet | |
 
 ### C134: Rank what to do next from the records
 
@@ -4094,7 +4238,7 @@ Project drop-in, user scope, Cursor plugin and Codex vendor tree, listed with `/
 
 Overlay a release tag with a three-way merge, keep project files, run migrations, and commit once after a yes.
 
-1.x skills: `crav1-update-kit`, `crav1-docs`. Status: `superseded by the 2.0 updater` (decision 24). 33 functions, 3 of them new by decision 24.
+1.x skills: `crav1-update-kit`, `crav1-docs`. Status: `superseded by the 2.0 updater` (decision 24). 37 functions, 3 of them new by decision 24.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -4131,6 +4275,10 @@ Overlay a release tag with a three-way merge, keep project files, run migrations
 | 2.0 updater: reruns `v2/install.py` from a published release tag at user level | none (new) | owner decision 24, 2026-12-02 | planned: 2.0 updater over `v2/install.py` | not yet (new by decision 24) | |
 | Kit version pin: the project repo keeps a small file naming the kit version it expects | none (new) | owner decision 24, 2026-12-02 | planned: kit version pin in the project repo | not yet (new by decision 24) | the only kit file in a 2.0 project |
 | The updater and the ready check warn when the installed kit differs from the project's version pin | none (new) | owner decision 24, 2026-12-02 | planned: 2.0 updater and `v2/skills/crav1-2-ready-check/` | not yet (new by decision 24) | the ready check only warns; it stays read-only |
+| `/crav1-update-kit` writes the always-on rule into one marked block of the project's `AGENTS.md`, or `.grok/rules/crav1.md` when the project has `.grok/`; text outside the block is never changed | `crav1-update-kit` | `crav1-update-kit/references/overlay.md` · 1.219.0 | none yet | not yet | `crav1.mdc` stays for the editor |
+| `update_kit.py` gives git at most 80 paths, or about 6,000 characters, per call (ignore check, stage, forced stage, unstage) | `crav1-update-kit` | `crav1-update-kit/scripts/update_kit.py` · 1.220.1 | none yet | not yet | Windows command-line limit |
+| A failed kit commit refuses with git's reason, says `Nothing was committed`, unstages what it staged and ends with the `Uncommitted:` line | `crav1-update-kit` | `crav1-update-kit/scripts/update_kit.py` · 1.220.1 | none yet | not yet | |
+| Plan and apply answers give counts; more than 40 changed paths go to a file; the ending says updated, not installed, when kit 2.0 was already there; `update_kit.py fetch --help` shows its own help | `crav1-update-kit` | `crav1-update-kit/SKILL.md` · 1.221.0 | none yet | not yet | |
 
 ### C145: Add or remove a vendor such as Codex
 
@@ -4173,7 +4321,7 @@ List, turn on and turn off flags in a local, ignored file.
 
 With the `kit2` flag, install kit 2.0 at user level, offer to remove it when the flag is off, and protect project data.
 
-1.x skills: `crav1-update-kit`. Status: `partial`. 16 functions.
+1.x skills: `crav1-update-kit`. Status: `partial`. 17 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -4193,6 +4341,7 @@ With the `kit2` flag, install kit 2.0 at user level, offer to remove it when the
 | `uninstall-kit2` dry-run deletes nothing | `crav1-update-kit` | `crav1-update-kit/references/flags.md` · 1.206.0 | `v2/install.py` | ported (test_install.py::Install::test_dry_run_uninstall_deletes_nothing) | |
 | Ending when only kit 2.0 changed says it was installed in the user folder and to reload; when nothing changed says `nothing needed now` | `crav1-update-kit` | `crav1-update-kit/SKILL.md` · 1.190.0 | none yet | not yet | |
 | Ending when repo kit and kit 2.0 are both current says nothing to do, with no reload line | `crav1-update-kit` | `crav1-update-kit/SKILL.md` · 1.210.0 | none yet | not yet | |
+| After an update the kit 2.0 line says `Now X; was Y` | `crav1-update-kit` | `crav1-update-kit/references/overlay.md` · 1.221.0 | none yet | not yet | |
 
 ### C148: Try a kit change on a real project before release
 
@@ -4212,6 +4361,49 @@ Maintainer dry run of a kit pull request or branch in a temp worktree, with one 
 | Dry run: one block between `===== COPY FROM HERE =====` and `===== COPY TO HERE =====`, saved in temp and copied to the clipboard when a tool is there | `crav1-update-kit` | `scripts/kit_dry_run.py` · 1.199.0 | planned: 2.0 PR dry run with a user-level install | not yet | decision 24 |
 | Dry run: never commits, pushes or fetches into the project; removes the worktree and temp folders in a finally block | `crav1-update-kit` | `scripts/kit_dry_run.py` · 1.199.0 | planned: 2.0 PR dry run with a user-level install | not yet | decision 24 |
 | PR dry run installs the kit PR branch at user level for a test, instead of overlaying the project | none (new) | owner decision 24, 2026-12-02 | planned: 2.0 PR dry run with a user-level install | not yet (new by decision 24) | how the released install is restored after the test is open |
+
+### C149: Draft a reply to questions asked of you
+
+Find questions in new information that are addressed to you, draft a reply from the specs and notes with their sources, shown only and never sent, or say what is missing.
+
+1.x skills: `crav1-add-to-spec`. Status: `not yet`. 3 functions.
+
+| Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
+| --- | --- | --- | --- | --- | --- |
+| `Asked of you:` add-to-spec finds questions in the source addressed to you and lists them in its ending | `crav1-add-to-spec` | `crav1-add-to-spec/references/asked-of-you.md` · 1.220.0 | none yet | not yet | `asked_of_you.py` |
+| Each question asked of you gets a card: draft a reply from the specs and notes with their sources, in the source's language, shown only and never sent; or skip it | `crav1-add-to-spec` | `crav1-add-to-spec/references/asked-of-you.md` · 1.220.0 | none yet | not yet | |
+| When the specs cannot answer a question asked of you, the run says what is missing and offers an ask draft | `crav1-add-to-spec` | `crav1-add-to-spec/references/asked-of-you.md` · 1.220.0 | none yet | not yet | |
+
+### C150: Guide a manual task step by step with checks
+
+Pause a walk at a manual, secret, host-setup or live task with a guided checklist, check each step read-only, explain a step on request, and tick the task on a later **Done?**.
+
+1.x skills: `crav1-build-walk`, `crav1-plan-from-spec`. Status: `not yet`. 8 functions.
+
+| Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
+| --- | --- | --- | --- | --- | --- |
+| A build walk that reaches a manual, secret, host-setup or live task pauses with a guided checklist instead of "do this yourself": setup, pre-check, action, wait, verify, resume, each with a what-and-why line and its own copy-ready block | `crav1-build-walk` | `crav1-build-walk/references/manual-step.md` · 1.221.0 | none yet | not yet | |
+| The kit runs a read-only check after each guided step and moves on only when it passes; a step with no check is confirmed by eye | `crav1-build-walk` | `crav1-build-walk/scripts/manual_step.py` · 1.221.0 | none yet | not yet | |
+| `how <n>` explains a guided step: how to open each tool it names, the folder, the commands in order, and what success and anything else look like, with the next action for each | `crav1-build-walk` | `crav1-build-walk/references/manual-step.md` · 1.221.0 | none yet | not yet | rewritten for beginners in 1.222.0 |
+| The walk can write a step-by-step script that asks before every step, show the whole checklist at once, or park the task as waiting on you and go on with the tasks that can start | `crav1-build-walk` | `crav1-build-walk/references/manual-step-write.md` · 1.221.0 | none yet | not yet | |
+| The plan writes the guided steps when it creates a manual task | `crav1-plan-from-spec` | `crav1-plan-from-spec/references/manual-steps.md` · 1.221.0 | none yet | not yet | |
+| On the next run the walk asks **Done?** first, runs the checks, records verify and ticks the task, or records it as done and waiting on a check that can only pass later; the yes records the steps it never ran with the tick, in one commit | `crav1-build-walk` | `crav1-build-walk/references/manual-step.md` · 1.221.0 | none yet | not yet | one commit added in 1.222.0 |
+| Every guided step but the last states its expected result (for a query, which rows and values pass; for an action, what success looks like) and what a different result means; a step without them is refused and `kit-lint` flags one | `crav1-build-walk` | `crav1-build-walk/scripts/manual_step.py` · 1.222.0 | none yet | not yet | |
+| A gate check comes before any setup or action, every command names who runs it (you, the kit or the host tool), a read-back check strips carriage returns, and a "no output" action is followed by a read-only verify step; the drafter and `kit-lint` refuse the rest | `crav1-build-walk` | `crav1-build-walk/references/manual-step-write.md` · 1.226.0 | none yet | not yet | |
+
+### C151: Maintain the kit: release headings, skill markers and session reviews
+
+Maintainer tools in the kit repo: one script for the changelog release headings with a lint check, the skill-files marker check, and an opt-in review of a kit session.
+
+1.x skills: `crav1-session-review`, `crav1-docs`. Status: `not yet`. 5 functions.
+
+| Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
+| --- | --- | --- | --- | --- | --- |
+| Maintainer session review (opt-in): a script turns a Claude Code session into a small anonymised digest of its kit-relevant parts, and a checklist skill reviews it against known issues and writes a short report | `crav1-session-review` | `maintainer/crav1-session-review/SKILL.md` · 1.221.0 | none yet | not yet | a plain install never installs it |
+| `session_digest.py` reads `--terms` with `utf-8-sig` and strips U+FEFF, skips a line with `=>` and an empty side with one warning, counts terms matched, and counts section headings against `--budget` | `crav1-session-review` | `maintainer/crav1-session-review/scripts/session_digest.py` · 1.230.0 | none yet | not yet | |
+| A skill's `Skill files:` marker and its script's version are bumped together; the skill-docs check fails a skill that changes its files without bumping the marker, or whose marker and script version differ | `crav1-docs` | `scripts/check-skill-docs-touched.py` · 1.227.0 | none yet | not yet | |
+| `scripts/changelog.py` owns the release headings of both changelogs: `add`, `edit`, `update --released`/`--unreleased` and `read`, keeping the rest of the file byte for byte; a refusal exits 2 without writing | `crav1-docs` | `scripts/changelog.py` · 1.229.0 | none yet | not yet | |
+| Kit lint runs `changelog.py check` on both lines and fails an `(unreleased)` version whose tag exists, an older dated version with no tag, a newest heading that differs from its plugin file, and an out-of-order, duplicate or malformed heading | `crav1-docs` | `scripts/changelog.py` · 1.229.0 | none yet | not yet | |
 
 ## Appendix A: per-skill summary
 
