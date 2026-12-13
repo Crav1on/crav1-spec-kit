@@ -25,6 +25,8 @@ A verify rerun checks again only the tasks whose branch or tip moved since the l
 
 On a base branch (`main`, `develop`, the `Merges into` branch, `release/*`) `/crav1-fix-build-gaps` edits no code: it first offers **Create fix/<slug> from <into> (Recommended)**, an existing branch, or stop (1.99.0). A typed branch name is that card's free-text answer, hint `Type a branch name` (1.130.0). A headless run stops unless it has `new-branch`.
 
+Since 1.222.0 verify starts with `verify_rows.py refs --root <spec folder>`, which reads only the spec folder and lists the reference files this spec needs (for example the work-branch rules only when tasks name a work branch, the UI checks only for a `verify: ui` task) and the ones it skips, so the run does not load rules it will not use. With a previous `verify.md`, `scope` repeats the same list.
+
 When `/crav1-build-walk` opened `/crav1-verify-build-against-spec`, the case line is not the Next line. The walk prints its one Next (1.142.0).
 
 ## Local test dependencies
@@ -89,3 +91,26 @@ Since 1.182.0 there is one wording for evidence that passed while the row is sti
 ## 1.198.0 changes
 
 When a test dependency is down, `/crav1-verify-build-against-spec` runs `scripts/dep_check.py containers --service <name>` first: a stopped docker or podman container, or a stopped podman machine, gets its start commands (`podman machine start`, `podman start <name>`), and an install is offered only when no runtime or container exists. The worker runs only the tests that do not need the dependency, then reports the blocker.
+
+## 1.218.0 changes
+
+The Result line counts tick pending once. `verify_rows.py rerun --file docs/specs/orders-api/verify.md --plan <file> --yes` writes several rows in one write, and `rerun-unchanged` re-dates only rows whose inputs did not change. The plan's `Checks:` line is the first test command. An acceptance line with no task offers the [gap and fix path](reference/gap-path.md) card.
+
+## 1.219.0 changes
+
+Verifying a UI screen that has no yes is an [approval gate](reference/gate-skip.md): implied, or skipped with a typed reason recorded in the spec Trace, runs the check; waiting keeps the row missing.
+A run list verify reads is never read from its first row: `scripts/pipeline_run.py history` filters runs by the commit and by queue time around the event, sorts them by queue time and lists every match. The Promotion check's `pipeline-runs` read lists the runs the same way instead of `--top 1`.
+
+## 1.221.0 changes
+
+Ticking a task, the kit's `(PR 71)` or `merged` note on a task line, and a new `Synced at:` line in `spec.md` no longer make the next verify check every row again. When a real change does, the reply names it, for example `Since the last verify, plan.md changed (`- Orders time out after 30 seconds.`), so every row is verified again.`, and one card lets you verify all rows again or only the rows whose code moved.
+
+## 1.222.0 changes
+
+When spec.md, plan.md or tasks.md changed, the reply now says what changed, grouped with counts and the rows each group touches, for example `Since the last verify: 1 Branch line (touches T1).` A change only to Branch lines or task lines recommends checking just those rows again; any other change recommends checking every row.
+
+The `Result:` line reads in plain words, verified first: `Result: 45 verified, 7 verified and waiting for their tick, 16 not implemented.`
+
+A full rerun needs no plan script: verify puts its results (status and evidence per task) in a small file and `verify_rows.py plan --file docs/specs/orders-api/verify.md --from-state results.json` turns them into the rows `rerun` writes in one write. Every `verify_rows.py` subcommand takes `--get line`.
+
+The reply's Run next is one numbered list in the order to run it, each step with its one-line reason: the work, then a plan note (`/crav1-tighten-plan`), then commit and push. The push step says the commit exists only on this machine until you push. `Catch up first:` marks only a step that blocks the others, and the reply never offers verify again.

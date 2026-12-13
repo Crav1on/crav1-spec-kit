@@ -3,3 +3,4 @@ __pycache__/
 scripts/mermaid/node_modules/
 
 .kit-build-1200.md
+.claude/worktrees/

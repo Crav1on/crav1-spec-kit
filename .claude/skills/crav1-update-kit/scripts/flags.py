@@ -340,8 +340,12 @@ def _version_at_least(current: str, target: str) -> bool:
         return current == target
 
 
-def _kit2_note(target: str, current: str, warn: bool) -> str:
-    note = f" Will install {target}; installed now {current}."
+def _kit2_note(target: str, current: str, warn: bool, done: bool = False) -> str:
+    """Future tense for a plan; after apply, what it is now and what it was (1.221.0)."""
+    if done:
+        note = f" Now {target}; was {current if current != 'none' else 'not installed'}."
+    else:
+        note = f" Will install {target}; installed now {current}."
     if warn:
         note += " A newer 2.0 may exist."
     return note
@@ -372,6 +376,10 @@ def _kit2_result(new_root: Path, home: Path, dry: bool, warn: bool = False) -> s
     count = len(payload.get("files") or [])
     note = _kit2_note(target, current, warn)
     if current != "none" and _version_at_least(current, target):
+        if not dry:
+            # 1.221.0: after apply, never a future-tense "Will install".
+            return f"Kit 2.0: current {current}. Now {current}; nothing to install." + (
+                " A newer 2.0 may exist." if warn else "")
         return f"Kit 2.0: current {current}.{note}"
     if dry:
         return f"Kit 2.0: dry-run {target}, {count} files.{note}"
@@ -390,7 +398,7 @@ def _kit2_result(new_root: Path, home: Path, dry: bool, warn: bool = False) -> s
         return line
     target = str(payload.get("version") or target)
     count = len(payload.get("files") or [])
-    note = _kit2_note(target, current, warn)
+    note = _kit2_note(target, current, warn, done=True)
     verb = "updated" if current != "none" else "installed"
     return f"Kit 2.0: {verb} {target} at user level, {count} files.{note}"
 

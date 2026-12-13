@@ -46,7 +46,8 @@ def _utf8_stdout() -> None:
 
 _utf8_stdout()
 
-TASK = re.compile(r"^\s*- \[( |x|X)\] T(\d+)\b[:.]?\s*(.*)$")
+# 1.219.0: one or more spaces after the checkbox (`- [ ]  T4` is a task line too).
+TASK = re.compile(r"^\s*- \[( |x|X)\][ \t]+T(\d+)\b[:.]?\s*(.*)$")
 AFTER = re.compile(r"\(after:\s*([^)]*)\)")
 # A wait on another pull request, with or without a task of its own (1.201.1).
 _AFTER_PR = re.compile(r"\bPR\s*(\d+)\b", re.I)

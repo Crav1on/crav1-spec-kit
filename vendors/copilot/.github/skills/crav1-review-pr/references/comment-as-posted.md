@@ -1,6 +1,6 @@
 # Comment as posted (1.67.0)
 
-The user often edits the paste-ready comment before posting it. So `/crav1-review-pr` keeps both texts in the PR note (1.97.0; before that, in a separate follow-ups note): the comment as drafted and the comment as posted. It compares them, and it marks drafted points that were left out without dropping them. Re-review then compares against what the reviewers actually saw. Examples use made-up names: the code repo `orders-api` on GitHub (`github.com/contoso/orders-api`), the source branch `feat/orders-retry`, pull request 42, the user Alex Doe.
+The user often edits the paste-ready comment before posting it. So `/crav1-review-pr` keeps both texts in the PR note (1.97.0): the comment as drafted and the comment as posted. It compares them, and it marks drafted points that were left out without dropping them. Re-review then compares against what the reviewers actually saw. Examples use made-up names: the code repo `orders-api` on GitHub (`github.com/contoso/orders-api`), the source branch `feat/orders-retry`, pull request 42, the user Alex Doe.
 
 ## What the PR note holds
 
@@ -94,10 +94,10 @@ Compared with the draft of 2026-10-19: 5 points as drafted, 1 changed, 1 not in 
 
 ## Re-review
 
-- Earlier points come from the newest `Comment as posted` section, after the record step has caught any edit. Comments and answers by other people on the host still count.
-- No posted section: read the host's review comments as before. When the host has none, nothing was posted, so the new comment is a first-review comment with no `### Since last time`. The kit record still goes through the points of the newest `Comment as drafted` section (fixed, partly fixed, still open, no longer relevant) under `compared with the draft; nothing posted was found`.
+- Earlier points come from the newest `Comment as posted` section, after the record step caught any edit, only when it is by the same reviewer as this run (the reviewer check in `references/re-review.md`, 1.228.0). Others' host comments and answers still count.
+- No posted section: read the host's review comments. When the host has none, nothing was posted: a first-review comment with no `### Since last time`. The kit record still goes through the newest `Comment as drafted` points (fixed, partly fixed, still open, no longer relevant) under `compared with the draft; nothing posted was found`.
 - `### Since last time` lists only points the reviewers saw.
-- A new finding that matches a Point tagged `not posted` is listed in the kit record with its mark and kept out of the new comment, unless the user says to include it.
+- A new finding matching a Point tagged `not posted` is listed in the kit record with its mark and kept out of the new comment, unless the user says to include it.
 
 ## Personal data and secrets
 

@@ -1,0 +1,383 @@
+"""Fold the 2.0.0-alpha.11 event types into state.
+
+Events arrive in true order (``crav1_2.order``). Each item is keyed by its id;
+labels come from the creating event and from ``item.renamed``. Derived states
+are never written as events:
+
+- a pull request merged more than once (seen in git, then confirmed by the
+  host) folds to one merge that keeps every ``seen`` value;
+- a claim past its ``until`` counts as gone (``active_claims``), with no
+  clean-up event;
+- a stage needs another look when a decision it reads changed its pick after
+  the stage's last settle; ``needs_look`` names them (2.0.0-alpha.16). A
+  rename changes the label only, and a wording-only replacement moves
+  nothing. A legacy decision (``D-0001``, link-to-spec) moves on
+  ``decision.recorded`` and ``decision.superseded`` as before. A real change
+  of the topic's end state marks every settled stage of it as well.
+"""
+
+from __future__ import annotations
+
+import copy
+from datetime import datetime, timezone
+
+from crav1_2.event_types import TYPES
+from crav1_2.ids import is_id
+
+STATE_KEYS = (
+    "slices", "tasks", "branches", "prs", "questions", "approvals",
+    "claims", "todos", "designs", "stages", "labels",
+)
+# Which state map holds an item of each id kind, for item.renamed.
+_MAP = {
+    "slice": "slices", "task": "tasks", "branch": "branches", "pr": "prs", "question": "questions",
+    "approval": "approvals", "claim": "claims", "todo": "todos", "design": "designs", "stage": "stages",
+    "decision": "decisions",
+}
+
+
+def empty() -> dict:
+    return {key: {} for key in STATE_KEYS}
+
+
+def handles(kind: str) -> bool:
+    return kind in TYPES
+
+
+def apply(state: dict, event: dict, index: int, moved: dict[str, int]) -> None:
+    """Apply one new-type event. ``moved`` collects when each decision last moved, by position."""
+    kind = event["type"]
+    data = copy.deepcopy(event["data"])
+    at = event["at"]
+    if kind == "slice.created":
+        state["slices"][data["slice"]] = {**data, "at": at}
+    elif kind == "item.renamed":
+        _rename(state, data["item"], data["label"], at)
+    elif kind == "task.created":
+        state["tasks"][data["task"]] = {
+            "task": data["task"], "slice": data["slice"], "label": data["label"],
+            "after_tasks": data.get("after_tasks", []), "links": [], "done": False,
+            "removed": None, "verify": None, "at": at,
+        }
+    elif kind.startswith("task.") or kind == "verify.recorded":
+        _task(state, kind, data, at)
+    elif kind == "branch.created":
+        state["branches"][data["branch"]] = {**data, "deleted": None, "at": at}
+    elif kind == "branch.deleted":
+        rec = state["branches"].setdefault(data["branch"], {"branch": data["branch"], "missing": True, "deleted": None})
+        rec["deleted"] = _seen_list(rec.get("deleted"), data["seen"], at)
+    elif kind == "pr.opened":
+        state["prs"][data["pr"]] = {**data, "state": "open", "merged": None, "closed": None, "at": at}
+    elif kind == "pr.merged":
+        rec = _pr(state, data["pr"])
+        merged = rec.get("merged") or {"commit": data["commit"], "on": data["on"], "seen": [], "at": at}
+        if data["seen"] not in merged["seen"]:
+            merged["seen"].append(data["seen"])
+        rec["merged"] = merged
+        rec["state"] = "merged"
+    elif kind == "pr.closed":
+        rec = _pr(state, data["pr"])
+        rec["closed"] = {key: data[key] for key in ("reason", "by", "seen") if key in data} | {"at": at}
+        if rec["state"] != "merged":
+            rec["state"] = "closed"
+    elif kind == "question.opened":
+        state["questions"][data["question"]] = {
+            **data, "status": "open", "matches": [], "answer": None, "refs": [], "at": at,
+        }
+        if data.get("design"):
+            _touch_design(state, data["design"], index)
+    elif kind == "question.answered":
+        rec = _question(state, data["question"])
+        rec.update(status="answered", answer=data["answer"], refs=data.get("refs", []), answered_at=at)
+    elif kind == "approval.requested":
+        state["approvals"][data["approval"]] = {**data, "recorded": None, "at": at}
+    elif kind == "approval.recorded":
+        rec = state["approvals"].setdefault(data["approval"], {"approval": data["approval"], "holds": [], "missing": True})
+        rec["recorded"] = {"role": data["role"], "at": at}
+    elif kind == "claim.taken":
+        rec = state["claims"].get(data["claim"])
+        if rec is None or rec.get("released"):
+            state["claims"][data["claim"]] = {**data, "released": None, "at": at}
+        else:
+            # Taking the same claim again renews it.
+            rec.update({key: data[key] for key in ("branch", "tasks", "owner", "until")})
+            rec["renewed_at"] = at
+    elif kind == "claim.released":
+        rec = state["claims"].setdefault(data["claim"], {"claim": data["claim"], "missing": True})
+        rec["released"] = {"why": data["why"], "at": at}
+    elif kind == "todo.added":
+        state["todos"][data["todo"]] = {**data, "closed": None, "at": at}
+    elif kind == "todo.closed":
+        rec = state["todos"].setdefault(data["todo"], {"todo": data["todo"], "missing": True})
+        rec["closed"] = {"why": data["why"], "at": at}
+    elif kind == "todo.reopened":
+        rec = state["todos"].setdefault(data["todo"], {"todo": data["todo"], "missing": True})
+        rec["closed"] = None
+    elif kind == "design.opened":
+        rec = state["designs"].get(data["design"])
+        if rec is None or rec.get("missing"):
+            state["designs"][data["design"]] = {**(rec or {}), **data, "at": at}
+            state["designs"][data["design"]].pop("missing", None)
+        elif data.get("end_state") and data["end_state"] != rec.get("end_state"):
+            # A later end state (2.0.0-alpha.13): the topic keeps its id, notes and decisions.
+            if rec.get("end_state") and not same_text(data["end_state"], rec["end_state"]):
+                # A real change reopens the topic's settled stages (2.0.0-alpha.16); case and spaces do not.
+                rec["end_state_moved"] = index
+            rec["end_state"] = data["end_state"]
+            rec["end_state_at"] = at
+        _touch_design(state, data["design"], index)
+    elif kind == "decision.made":
+        _made(state, data, at, index, moved)
+    elif kind == "note.captured":
+        rec = _touch_design(state, data["design"], index)
+        rec.setdefault("notes", []).append({"kind": data["kind"], "text": data["text"], "at": at, "position": index})
+    elif kind == "design.parked":
+        rec = _touch_design(state, data["design"], index)
+        rec["parked"] = {"where": data["where"], "at": at, "position": index}
+    elif kind == "design.went_ahead":
+        # The decisions that stood at this go-ahead are the accepted ones; a later new pick is a reversal.
+        rec = _touch_design(state, data["design"], index)
+        accepted = sorted(did for did, other in state["decisions"].items()
+                          if live(other) and other.get("design") == data["design"])
+        rec.setdefault("went_ahead", []).append({**data, "at": at, "position": index, "decisions": accepted})
+    elif kind == "policy.set":
+        # The latest policy wins (2.0.0-alpha.14); the log keeps the history.
+        state["policy"] = {**data, "at": at, "position": index}
+    elif kind == "stage.defined":
+        state["stages"][data["stage"]] = {**data, "settled": None, "at": at, "position": index}
+        _touch_design(state, data["design"], index)
+    elif kind == "stage.changed":
+        rec = state["stages"].setdefault(data["stage"], {"stage": data["stage"], "settled": None, "missing": True})
+        rec["reads"] = data["reads"]
+        # New reads need a new settle: the old one did not cover them (2.0.0-alpha.16).
+        rec["settled"] = None
+        if rec.get("design"):
+            _touch_design(state, rec["design"], index)
+    elif kind == "stage.settled":
+        rec = state["stages"].setdefault(data["stage"], {"stage": data["stage"], "reads": [], "missing": True})
+        rec["settled"] = {"at": at, "position": index}
+        if rec.get("design"):
+            _touch_design(state, rec["design"], index)
+
+
+def answer_by_id(state: dict, event: dict) -> None:
+    """``answer.matched`` with a question id: a match on that question, which stays open."""
+    data = event["data"]
+    rec = _question(state, data["question"])
+    rec["matches"].append({"note": data["note"], "passage": data["passage"], "at": event["at"]})
+
+
+def same_text(one: str, other: str) -> bool:
+    """Equal when case and spaces are ignored: ``Managed  gateway`` is ``managed gateway``."""
+    return " ".join(one.split()).casefold() == " ".join(other.split()).casefold()
+
+
+def decision_moved(event: dict, index: int, moved: dict[str, int]) -> None:
+    """A legacy (link-to-spec) decision moves on recorded and superseded, as before 2.0.0-alpha.16.
+
+    A ``decision.superseded`` whose ``by`` is a made decision moves nothing by
+    itself: the ``decision.made`` beside it moves the old one only when the
+    pick changed (``_made``).
+    """
+    kind = event["type"]
+    data = event["data"]
+    if kind == "decision.recorded" or (kind == "decision.superseded" and not is_id(data["by"], "decision")):
+        moved[data["decision"]] = index
+
+
+def note_swept(state: dict, event: dict, index: int) -> None:
+    """A this-session sweep note for one design marks that design's captured notes before it as swept."""
+    data = event["data"]
+    if event["type"] not in ("note.added", "note.extended") or not data.get("design"):
+        return
+    if (state["notes"].get(data["note"]) or {}).get("captured_from"):
+        _design(state, data["design"])["swept"] = index
+
+
+def superseded(rec: dict, by: str) -> None:
+    """``decision.superseded`` on a design decision: keep every replacement, so a clash stays visible."""
+    if by not in rec.setdefault("replaced_by", []):
+        rec["replaced_by"].append(by)
+
+
+def _design(state: dict, design: str) -> dict:
+    return state["designs"].setdefault(design, {"design": design, "missing": True})
+
+
+def _touch_design(state: dict, design: str, index: int) -> dict:
+    rec = _design(state, design)
+    rec["last"] = index
+    return rec
+
+
+def _made(state: dict, data: dict, at: str, index: int, moved: dict[str, int]) -> None:
+    """``decision.made``: one entry in the same decisions map link-to-spec uses, marked ``made``.
+
+    A replacement with a different pick moves the replaced decision; a wording-only one does not.
+    """
+    chosen = data["chosen"].strip().casefold()
+    rec = {
+        **data,
+        "made": True,
+        "over": [option for option in data["options"] if option.strip().casefold() != chosen],
+        "at": at,
+        "position": index,
+        "superseded_by": None,
+        "replaced_by": [],
+    }
+    old = state["decisions"].get(data["decision"]) or {}
+    if old.get("missing"):
+        rec["replaced_by"] = list(old.get("replaced_by") or ([old["superseded_by"]] if old.get("superseded_by") else []))
+    state["decisions"][data["decision"]] = rec
+    # An imported decision (2.0.0-alpha.14) has no design.
+    if data.get("design"):
+        _touch_design(state, data["design"], index)
+    if data.get("replaces"):
+        before = state["decisions"].get(data["replaces"]) or {}
+        # An unknown old pick (a line from another branch not folded yet) counts as a change.
+        if not before.get("chosen") or not same_text(before["chosen"], data["chosen"]):
+            moved[data["replaces"]] = index
+        target = state["decisions"].setdefault(
+            data["replaces"], {"decision": data["replaces"], "superseded_by": None, "at": at, "missing": True},
+        )
+        superseded(target, data["decision"])
+    if data.get("answers"):
+        question = _question(state, data["answers"])
+        question.update(status="answered", answer=data["chosen"], refs=[data["decision"]], answered_at=at)
+
+
+def live(rec: dict) -> bool:
+    """A design decision no other decision replaced."""
+    return bool(rec.get("made")) and not rec.get("replaced_by")
+
+
+def _designs_finish(state: dict) -> None:
+    """Derived, never written: which decision replaced which, and clashes between branches.
+
+    A clash is two live decisions that replace the same decision, whatever
+    their picks, or two live decisions on one design with the same question
+    and different picks. The fold picks neither: the replaced decision keeps
+    no ``superseded_by``.
+    """
+    decisions = state["decisions"]
+    for rec in state["designs"].values():
+        rec["clashes"] = []
+    in_clash: set[str] = set()
+    for rec in decisions.values():
+        if "replaced_by" not in rec:
+            continue
+        rec["clash"] = None
+        later = list(rec["replaced_by"])
+        standing = [other for other in later if live(decisions.get(other) or {})]
+        # Two live replacements clash even with the same pick: their why, question or options may differ.
+        if len(standing) >= 2:
+            rec["clash"] = standing
+            rec["superseded_by"] = None
+            in_clash.update(standing)
+            first = decisions[standing[0]]
+            question = rec.get("question") or first.get("question")
+            # A clash among imported decisions has no design to list it on; the replaced record keeps it.
+            if first.get("design"):
+                _design(state, first["design"])["clashes"].append({"question": question, "decisions": standing})
+        else:
+            rec["superseded_by"] = later[-1] if later else None
+    groups: dict[tuple, list[dict]] = {}
+    for rec in decisions.values():
+        # A decision with no design (imported, 2.0.0-alpha.14) is never in a design clash.
+        if live(rec) and rec["decision"] not in in_clash and rec.get("design"):
+            groups.setdefault((rec["design"], rec["question"].strip().casefold()), []).append(rec)
+    for (design, _question_key), recs in sorted(groups.items()):
+        if len({rec["chosen"].strip().casefold() for rec in recs}) < 2:
+            continue
+        recs.sort(key=lambda rec: rec.get("position", 0))
+        group = [rec["decision"] for rec in recs]
+        recs[0]["clash"] = group
+        _design(state, design)["clashes"].append({"question": recs[0]["question"], "decisions": group})
+
+
+def finish(state: dict, moved: dict[str, int]) -> None:
+    """Derived states: a stage's look state from the decisions it reads, and design clashes."""
+    _designs_finish(state)
+    legacy = state.get("legacy_ids") or {}
+    back = {new: old for old, new in legacy.items()}
+    for rec in state["stages"].values():
+        settled = rec.get("settled")
+        needs = []
+        end_state = False
+        if settled:
+            for decision in rec.get("reads", []):
+                when = max(moved.get(decision, -1), moved.get(back.get(decision, ""), -1), moved.get(legacy.get(decision, ""), -1))
+                if when > settled["position"]:
+                    needs.append(decision)
+            topic = state["designs"].get(rec.get("design") or "") or {}
+            end_state = topic.get("end_state_moved", -1) > settled["position"]
+        rec["needs_look"] = needs
+        rec["end_state_changed"] = end_state
+        rec["state"] = "open" if not settled else ("needs-look" if needs or end_state else "settled")
+
+
+def active_claims(state: dict, now: str | None = None) -> dict:
+    """Claims that hold now: not released, and ``until`` still ahead. A claim past its until is gone."""
+    moment = _utc(now) if now else datetime.now(timezone.utc)
+    out = {}
+    for cid, rec in state.get("claims", {}).items():
+        if rec.get("released") or not rec.get("until"):
+            continue
+        if _utc(rec["until"]) > moment:
+            out[cid] = rec
+    return out
+
+
+def _utc(text: str) -> datetime:
+    return datetime.fromisoformat(text[:-1] + "+00:00" if text.endswith("Z") else text)
+
+
+def _rename(state: dict, item: str, label: str, at: str) -> None:
+    """A new label only. A renamed decision does not move, so no stage reopens (2.0.0-alpha.16)."""
+    state["labels"][item] = label
+    kind = item.split("_", 1)[0] if "_" in item else None
+    target = _MAP.get(kind or "")
+    if target is None and item[:2] == "D-":
+        target = "decisions"
+    if target and item in state.get(target, {}):
+        state[target][item]["label"] = label
+        state[target][item]["renamed_at"] = at
+
+
+def _task(state: dict, kind: str, data: dict, at: str) -> None:
+    rec = state["tasks"].setdefault(data["task"], {
+        "task": data["task"], "after_tasks": [], "links": [], "done": False,
+        "removed": None, "verify": None, "missing": True,
+    })
+    if kind == "task.changed":
+        if "after_tasks" in data:
+            rec["after_tasks"] = data["after_tasks"]
+        if "links" in data:
+            rec["links"] = data["links"]
+    elif kind == "task.ticked":
+        rec["done"] = True
+        rec["ticked_at"] = at
+    elif kind == "task.unticked":
+        rec["done"] = False
+        rec["ticked_at"] = None
+    elif kind == "task.removed":
+        rec["removed"] = {"replaced_by": data.get("replaced_by"), "at": at}
+    elif kind == "verify.recorded":
+        rec["verify"] = {"result": data["result"], "how": data["how"], "at": at}
+
+
+def _pr(state: dict, pr: str) -> dict:
+    return state["prs"].setdefault(pr, {"pr": pr, "state": "open", "merged": None, "closed": None, "missing": True})
+
+
+def _question(state: dict, question: str) -> dict:
+    return state["questions"].setdefault(question, {
+        "question": question, "status": "open", "matches": [], "answer": None, "refs": [], "missing": True,
+    })
+
+
+def _seen_list(current: dict | None, seen: str, at: str) -> dict:
+    out = current or {"seen": [], "at": at}
+    if seen not in out["seen"]:
+        out["seen"].append(seen)
+    return out

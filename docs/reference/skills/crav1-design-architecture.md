@@ -8,7 +8,15 @@
 
 Work out an architecture change with the user, one decision at a time, in a sandbox until go-ahead.
 
-1.211.0: when a slice needs both a UI design and an architecture design, [`/crav1-design-ui`](crav1-design-ui.md) runs first.
+1.230.0: a parked screen's Run next is `reopen`, which opens the session; the plain command and `resume` leave it parked. The skill opens only the chosen path's reference (none for screen words) and gives the usage of `note`, `add-decision` and `settle`, so it never opens `design_run.py`. `settle` takes a bare label (`A` picks `A: Inline retry` over `A with overwrite`); an ambiguous choice lists the full labels. A re-settle rewrites the decision's one draft ADR, renamed when its title changed. More than one open question prints ``Waiting: <n> open questions, see `questions`.``, plus `Next waiting:` on the status screen. After a commit, an `Ahead:` line names `git push` or [`/crav1-finalize-commit`](crav1-finalize-commit.md) commit-push` when the branch is ahead of its upstream; the skill never pushes.
+
+1.228.0: the session steers less. After a decision it no longer recommends going on or stopping; it shows the session screen and waits. A `discuss` with no text asks "What do you want to talk through?" instead of showing a card of talking points. While a decision is open the screen lists fewer commands: Other commands has only open questions (when there are any) and Park; Edit the proposal and Write stages are not printed, but `proposal` and `stages` still work when typed. When every decision is settled, Write stages and Review go-ahead stay. Parked and ended screens are unchanged.
+
+1.227.0: every session result (status screen, open-session ending, park and end replies, questions and stages) comes from one renderer and starts with one bold status line, `**Design session <open|parked|ended>: <topic>** · design/<topic>`. Run next holds the one next action; the other commands follow once under `Other commands`, Park included while open. `Decisions: <n> open, next: <decision>` names the next decision once, `Last worked on: <decision> (<state>)` replaces Step, and each waiting question is a bullet in full. The shared rule is `crav1-docs/reference/session-screen.md`.
+
+1.226.0: `settle` marks the stages `needs another look` only when the end-state text or the chosen option really changed; a goal change, a revisit or a changed source only reopens the decision, and `stage` keeps the state of a name already saved. A rename in `change-goal` writes the new title in `questions.md`, the diagram heading and the session in the same write, keeps every former title in `Renamed from`, and every move matches them. An open design's `ending` is sections: the status with the step on its own line, then Run next with the screen's own next commands, Park included, and no reason line that repeats the checkpoint.
+
+1.211.0: when a slice needs both a UI design and an architecturedesign, [`/crav1-design-ui`](crav1-design-ui.md) runs first.
 
 [`/crav1-design-architecture`](crav1-design-architecture.md) (1.181.0, preview) decides how the landscape should change: systems and services and how they connect, environments, infrastructure and hosting, data flows, integrations, and deployment. It reads what the kit knows, shows two or three real options per decision with a reasoned recommendation first, folds in the user's own ideas as their own option, and records each settled choice as a draft ADR in a sandbox.
 
@@ -46,9 +54,9 @@ Exact words for bots and scripted runs (no `--flags`). A word in the invocation 
 | --- | --- | --- |
 | Which step | `resume` | Alias of the status screen. Same text as starting fresh, for the same files. Does not change the session. |
 | Which step | `next` | Open the guided card for the next decision. Cards appear only from this word. |
-| Which step | `park` | Park the session. Prints Session parked and the plain command to open it again. |
-| Which step | `end` | End the session. Prints Session ended and the plain command to open it again. |
-| Which step | `reopen` | Open an ended session again and print the status screen. |
+| Which step | `park` | Park the session. Prints the parked session screen; Run next is the reopen command, because the plain command leaves it parked. |
+| Which step | `end` | End the session. Prints the ended session screen; Run next is the reopen command. |
+| Which step | `reopen` | Open a parked or ended session again and print the status screen. |
 | Which step | `status` | Show open topics, designs, decisions, stages and questions. Writes nothing. |
 | Which step | `fan-out` | Start a competing design under the same goal, as a copy or from a blank start. |
 | Which step | `stage-it` | Suggest a split of the designed end state into stages that the user names and divides. |

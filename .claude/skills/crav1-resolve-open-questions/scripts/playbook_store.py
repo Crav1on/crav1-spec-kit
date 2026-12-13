@@ -60,6 +60,10 @@ PLAYBOOK_LINK_RE = re.compile(r"^Playbook: .*$", re.M)
 def fail(code: str, message: str, status: int = 1, **extra) -> None:
     payload = {"ok": False, "code": code, "message": message}
     payload.update(extra)
+    if code == "needs-yes":
+        # 1.218.0: needing the user's yes is an answer, not an error. Exit 0.
+        payload["needs_yes"] = True
+        status = 0
     json.dump(payload, sys.stdout)
     sys.stdout.write("\n")
     raise SystemExit(status)

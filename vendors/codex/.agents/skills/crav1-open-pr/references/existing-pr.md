@@ -11,7 +11,7 @@ When `pr_common.py resolve --ref <n>` names an open pull request that someone el
 When the open pull request already has a review comment and the user has a drafted reply, offer one card before posting. Use the same reply card as pr-status. Preview first. Post only after the yes. One thread, one card.
 
 Card: Post your reply in thread 195 and set it to resolved?
-- **Post and set resolved (Recommended)**: post the drafted reply, then resolve that thread.
+- **Post and set resolved (Recommended)**: post the drafted reply in thread 195 on the pull request (the team sees it), then resolve that thread.
 - **Leave it**: post nothing and leave the draft where it is.
 
 ## Find and read it
@@ -47,8 +47,9 @@ Show the pull request (`PR <n>`, title, author, URL) and what is new, then ask o
 
 Show the exact text in a fenced block, then one question card, as `crav1-docs/reference/question-cards.md` says.
 
-Card: Post this comment on PR 71?
-- **Post it (Recommended)** (`yes`): post the text exactly as shown. Why: it is the text you just read. Nothing is posted until that yes.
+Card: Post this comment on pull request 71?
+- **Post it on pull request 71 (Recommended)** (`yes`): post the text exactly as shown as a comment on pull request 71 (the team sees it). Why: it is the text you just read. Nothing is posted until that yes.
+- **Not now** (`stop`): post nothing; the draft is shown here only, nothing is written.
 
 Typed changes go in the card's free-text answer. Hint: `Type your changes, e.g. drop the second bullet`.
 

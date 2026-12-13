@@ -6,7 +6,7 @@ Read only when the pointer in `SKILL.md` sends you here. Moved word for word fro
 
 When the host returned a pull request URL, print that URL and `base` ← `head`.
 
-**PR number (1.75.0).** With that URL, add ` (PR <n>)` to the head's own Match `Branch:` line (replace an older `(PR …)`; on an old `; `-joined line, to the head's entry). When the head is `feat/<slug>` or `spec/<slug>` and is not listed, add `- Branch: <head> (PR <n>)` under `## Match` in sorted place (repo, then branch, 1.86.0), creating that heading at the end when missing. No spec: write nothing. Do not commit; say the file changed.
+**PR number (1.75.0).** With that URL, add ` (PR <n>)` to the head's own Match `Branch:` line (replace an older `(PR …)`; on an old `; `-joined line, to the head's entry). When the head is any work branch of the slice and is not listed, add `- Branch: <head> (PR <n>)` under `## Match` in sorted place (repo, then branch, 1.86.0), creating that heading at the end when missing. A work branch is any branch that is not a base branch (main, master, develop, the `Merges into` branch, `release/*`): `fix/...`, `feature/...` and every other name count, not only `feat/<slug>` and `spec/<slug>` (1.219.0). The slice is the one the draft's **Slug** rule found. The script does the write: `<interpreter> -X utf8 scripts/pr_common.py match-line --spec docs/specs/<slug>/spec.md --head <head> --pr <n> --yes` (add `--repo <name>` when the list uses repo prefixes, and `--protect <Merges into>`). Say its `line`. No spec, or no slice found: write nothing. Do not commit; say the file changed.
 
 One sentence: they can review when they want. Then Run next (1.171.0), never a `Next:` line, each label on its own line and each command alone in its code span:
 

@@ -1,0 +1,9 @@
+{
+  "host": "azure",
+  "remote": "https://contoso.visualstudio.com/Feed/_git/feed",
+  "runs": [
+    {"pipeline": {"name": "feed-ci"}, "status": "completed", "result": "failed", "_links": {"web": {"href": "https://dev.azure.com/contoso/Feed/_build/results?buildId=3201"}}},
+    {"pipeline": {"name": "feed-smoke"}, "status": "inProgress", "result": null, "_links": {"web": {"href": "https://dev.azure.com/contoso/Feed/_build/results?buildId=3202"}}},
+    {"pipeline": {"name": "feed-ci"}, "status": "completed", "result": "succeeded", "_links": {"web": {"href": "https://dev.azure.com/contoso/Feed/_build/results?buildId=3150"}}}
+  ]
+}

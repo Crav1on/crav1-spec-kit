@@ -14,6 +14,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from crav1_2.cards import card_problems
+from crav1_2.event_types import CREATES
 from crav1_2.fold import fold_events
 from crav1_2.refs import names_for
 from crav1_2.schema import DEC_ID, FACT_ID, ITEM_ID, must_on_assumption, origin_problem
@@ -46,7 +47,7 @@ def lint_events(events: list[dict], repo: Path | None = None) -> list[dict]:
             gaps.add(data["gap"])
         elif kind == "card.asked":
             cards.add(data["card"])
-        elif kind == "decision.recorded":
+        elif kind in ("decision.recorded", "decision.made"):
             decisions.add(data["decision"])
         elif kind == "assumption.recorded":
             assumptions.add(data["assumption"])
@@ -141,7 +142,23 @@ def lint_events(events: list[dict], repo: Path | None = None) -> list[dict]:
         elif kind in {"run.parked", "run.ended"}:
             for card in data["left"]:
                 if card not in cards:
-                    add("unresolved-id", f"{n(card)} is not a card.", event["run"])
+                    add("unresolved-id", f"{n(card)} is not a card.", event.get("run") or event["id"])
+    created: dict[str, str] = {}
+    for event in events:
+        made = CREATES.get(event["type"])
+        # Taking a claim again renews it; that is not a clash.
+        if not made or event["type"] == "claim.taken":
+            continue
+        item = event["data"][made[0]]
+        first = created.setdefault(item, event["id"])
+        if first != event["id"]:
+            add("id-clash", f"Item id {item} is created by two events ({first} and {event['id']}).", item)
+    for clash in state["disambiguated"]:
+        add(
+            "id-clash",
+            f"Event id {clash['from']} is used by two different lines; the second one reads as {clash['to']}.",
+            clash["from"],
+        )
     for note_id, note in state["notes"].items():
         ids = [item["id"] for item in note.get("passage_list") or []]
         if len(ids) != len(set(ids)):
@@ -186,6 +203,9 @@ def _pointer(add, notes: dict, data: dict, repo: Path | None, names) -> None:
     path = match.get("path")
     if not path or repo is None:
         return
+    if match.get("repo"):
+        _repo_pointer(add, fact, data, repo, match)
+        return
     file_path = _inside(repo, path)
     if file_path is None or not file_path.is_file():
         add("broken-pointer", f"{fact} passage file is missing.", data["fact"])
@@ -195,6 +215,36 @@ def _pointer(add, notes: dict, data: dict, repo: Path | None, names) -> None:
     except (OSError, UnicodeError):
         add("broken-pointer", f"{fact} passage file is not UTF-8 text.", data["fact"])
         return
+    if data["quote"] not in body:
+        add("broken-pointer", f"{fact} quote is not in the source.", data["fact"])
+
+
+def _repo_pointer(add, fact: str, data: dict, project: Path, match: dict) -> None:
+    """A passage cited in a recorded repo (2.0.0-alpha.19): read at its commit there, else in its checkout. A
+    repo the record does not hold, or a checkout that is not here, is not checked (another machine's clone)."""
+    import subprocess  # noqa: PLC0415
+
+    from crav1_2.repos import for_views  # noqa: PLC0415
+
+    entry = next((item for item in for_views(project) or [] if item["repo"] == match["repo"]), None)
+    if entry is None:
+        return
+    base = (project / entry["location"]) if not Path(entry["location"]).is_absolute() else Path(entry["location"])
+    if not base.is_dir():
+        return
+    if match.get("commit"):
+        done = subprocess.run(["git", "-C", str(base), "show", f"{match['commit']}:{match['path']}"],
+                              capture_output=True, check=False)
+        if done.returncode != 0:
+            add("broken-pointer", f"{fact} passage file is missing at its commit.", data["fact"])
+            return
+        body = done.stdout.decode("utf-8", errors="replace")
+    else:
+        file_path = base / match["path"]
+        if not file_path.is_file():
+            add("broken-pointer", f"{fact} passage file is missing.", data["fact"])
+            return
+        body = file_path.read_text(encoding="utf-8", errors="replace")
     if data["quote"] not in body:
         add("broken-pointer", f"{fact} quote is not in the source.", data["fact"])
 

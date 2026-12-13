@@ -2,6 +2,8 @@
 
 Read this when no branch is chosen, including when the user started from a ready-to-build report.
 
+First step: `scripts/build_walk.py next --json <file> --vendor codex` with `"mode": "grouping"`, then print its `ending`.
+
 Run `scripts/build_walk.py next --json <file> --vendor codex` with `"mode": "grouping"`. Pick the interpreter as `crav1-docs/reference/running-scripts.md` says. Each ready branch is one parallel piece of work. The ending prints one Run next entry per branch, and no `Next:` line (1.157.0). The line names each task as `T#` plus the short name, then the branch.
 
 ```text

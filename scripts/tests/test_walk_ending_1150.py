@@ -287,16 +287,19 @@ class SelfReopen(unittest.TestCase):
         self.assertIn("review-and-tighten-plan", steps)
         self.assertNotIn("tasks-ready-to-build", steps)
         self.assertIn("The plan was reopened for review", payload["because"])
-        self.assertIn("/crav1-tighten-plan", payload["because"])
-        self.assertNotIn("tasks-ready-to-build", payload["because"])
+        # 1.225.0: the walk owns the gate, so the because names it, not standalone tighten-plan.
+        self.assertIn("/crav1-tighten-and-plan-ready-to-build", payload["because"])
+        self.assertNotIn("/crav1-tighten-plan ", payload["because"])
         self.assertNotIn("Reopened:", payload["because"] or "")
         self.assertIsNone(payload["replaced"])
         self.assertNotIn("The earlier tasks-ready-to-build record is replaced.", payload["ending"])
         self.assertTrue(payload["ending"].startswith("Run next:"))
-        self.assertIn("/crav1-tighten-plan", payload["ending"])
+        self.assertIn("/crav1-tighten-and-plan-ready-to-build", payload["ending"])
+        self.assertNotIn("`/crav1-tighten-plan", payload["ending"])
         for held in payload["held_lines"]:
             self.assertIn(held, payload["ending"])
-        self.assertTrue(payload["recommend_jump"])
+        # 1.225.0: the reopen alone does not recommend Redo.
+        self.assertFalse(payload["recommend_jump"])
 
     def test_nothing_new_clear_path_is_unchanged(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -309,7 +312,7 @@ class SelfReopen(unittest.TestCase):
                 encoding="utf-8",
             )
             code, missing = run(["clear", "--root", str(root), "--step", "tasks-ready-to-build"])
-            self.assertEqual(code, 2)
+            self.assertEqual(code, 0)  # 1.218.0: needs-yes exits 0
             self.assertEqual(missing["code"], "needs-yes")
             cleared_plan = must([
                 "clear", "--root", str(root), "--step", "review-and-tighten-plan", "--card",

@@ -20,6 +20,7 @@ from crav1_2.holds import held_matches
 from crav1_2.intake import (
     drop_low_value,
     is_placeholder_name,
+    mail_report_text,
     resolve_source_file,
     stamp_mail_passages,
 )
@@ -46,13 +47,20 @@ from crav1_2.schema import (
 from crav1_2.sessions import write_session
 from crav1_2.ulid import ulid
 
-_WORDS = "Words: mail, chat, meeting, session, document, fact, from-sources, this-session, dry-run, verbose."
+_WORDS = ("Words: mail, chat, meeting, session, document, fact, from-sources, this-session, dry-run, verbose, "
+          "headless.")
 _SOURCE = {"mail", "chat", "meeting", "session", "document", "fact", "from-sources", "this-session"}
 _CARD = {"keep-all", "pick-some", "stop"}
 _PAYLOAD_KEYS = {
     "title", "date", "added_by", "at", "slug", "vendor", "session_id",
     "captured_from", "extractor", "originals", "from_sources", "source", "card",
     "picks", "compacted", "session_file", "home",
+    # this-session only: the design topic whose captured notes this sweep saves (2.0.0-alpha.13).
+    "design",
+    # The commit code was read at; passages may then cite a path and lines (2.0.0-alpha.14).
+    "read_commit",
+    # Answers to the address check, by item: {"A1": "allow address"} (2.0.0-alpha.17).
+    "ip_answers",
 }
 _FROM = re.compile(r"^docs/sources/([A-Za-z0-9][A-Za-z0-9._-]*)/?$")
 
@@ -64,10 +72,13 @@ class Invocation:
     this_session: bool = False
     dry_run: bool = False
     verbose: bool = False
+    # Nobody can answer in this run: public addresses are kept and the ending says so (2.0.0-alpha.17).
+    headless: bool = False
     card: str | None = None
     picks: list[int] = field(default_factory=list)
     run_pick: str | None = None
     source: str | None = None
+    read_commit: str | None = None
 
     def has_source(self) -> bool:
         return bool(self.kinds) or self.from_sources or self.this_session
@@ -91,6 +102,9 @@ def parse_invocation(words: list[str]) -> Invocation:
             continue
         if word == "verbose":
             inv.verbose = True
+            continue
+        if word == "headless":
+            inv.headless = True
             continue
         if word in _CARD:
             if inv.card and inv.card != word:
@@ -122,7 +136,18 @@ def parse_invocation(words: list[str]) -> Invocation:
     return inv
 
 
-def add_to_sot(repo: Path, words: list[str], payload: dict | None) -> dict:
+def add_to_sot(repo: Path, words: list[str], payload: dict | None, *, verified: list[int] | None = None,
+               addresses_checked: bool = False, secrets_checked: bool = False) -> dict:
+    """``verified``: indexes of extractor passages the caller has checked word for word against their source
+    (the starter, 2.0.0-alpha.17). Not a payload field: only an engine caller that ran the check can pass it.
+    Each verified passage gets one ``fact.cited``, as a this-session passage does.
+
+    ``addresses_checked``: the caller (the starter) already applied the address rule and its answers, so the
+    address check is not run again. Not a payload field.
+
+    ``secrets_checked``: the caller (the starter, 2.0.0-alpha.18) already removed the exact secrets and the ones a
+    reader confirmed, by place, from the passages, know blocks and originals; a find answered not-secret stays
+    as written. Not a payload field."""
     inv = parse_invocation(words)
     payload = _payload(payload)
     _apply_payload_card(inv, payload)
@@ -135,7 +160,11 @@ def add_to_sot(repo: Path, words: list[str], payload: dict | None) -> dict:
                 return _finish_parked(repo, parked, inv, payload)
             return _show_parked(parked)
         raise EngineError("Refused: this-session needs the extractor JSON.")
-    prepared = _prepare(repo, inv, payload)
+    prepared = _prepare(repo, inv, payload, verified, secrets_checked)
+    if not prepared.get("empty") and not addresses_checked:
+        waiting = _address_check(repo, inv, payload, prepared)
+        if waiting is not None and not inv.dry_run:
+            return waiting
     if inv.dry_run:
         return _preview(repo, prepared, inv)
     if not (repo / ".crav1-2" / "engine.json").is_file():
@@ -165,6 +194,10 @@ def _payload(payload: dict | None) -> dict:
         picks = payload["picks"]
         if not isinstance(picks, list) or any(type(item) is not int or item < 1 for item in picks):
             raise EngineError("Refused: picks must be a list of line numbers.")
+    answers = payload.get("ip_answers")
+    if answers is not None and (not isinstance(answers, dict)
+                                or any(not isinstance(value, str) for value in answers.values())):
+        raise EngineError('Refused: ip_answers maps an address item to its answer, for example {"A1": "keep once"}.')
     return payload
 
 
@@ -187,8 +220,27 @@ def _apply_payload_card(inv: Invocation, payload: dict) -> None:
         raise EngineError("Refused: a number needs pick-some.")
 
 
-def _prepare(repo: Path, inv: Invocation, payload: dict) -> dict:
-    state, _events = _state(repo)
+def build_note(repo: Path, words: list[str], payload: dict, *, verified: list[int], state: dict, run: str,
+               note_id: str) -> dict:
+    """The starter's note in memory (2.0.0-alpha.19): the same validation and events as a write, nothing written.
+    ``state`` is the fold of the log plus what the caller has staged; ``note_id`` is the id the plan showed.
+    Returns the validated events and the originals as (name, bytes)."""
+    inv = parse_invocation(words)
+    payload = _payload(payload)
+    prepared = _prepare(repo, inv, payload, verified, True, state=state, note_id=note_id)
+    prepared["added"] = datetime.now().astimezone().date().isoformat()
+    events, _markdown, _specs = _events_for(prepared, _selection(inv, prepared), run, state)
+    return {"events": events, "originals": list(prepared.get("_originals") or []), "note_id": prepared["note_id"]}
+
+
+def next_run(repo: Path, events: list[dict]) -> str:
+    return _next_run(repo, events)
+
+
+def _prepare(repo: Path, inv: Invocation, payload: dict, verified: list[int] | None = None,
+             secrets_checked: bool = False, *, state: dict | None = None, note_id: str | None = None) -> dict:
+    if state is None:
+        state, _events = _state(repo)
     folder = None
     if inv.from_sources:
         if payload.get("originals"):
@@ -221,7 +273,15 @@ def _prepare(repo: Path, inv: Invocation, payload: dict) -> dict:
         parse_at(at)
     except EngineError as exc:
         raise EngineError("Refused: at must be an ISO time with a numeric offset.") from exc
-    passages, know = _extractor(extractor, inv)
+    read_commit = payload.get("read_commit")
+    if read_commit is not None and (not isinstance(read_commit, str) or not re.fullmatch(r"[0-9a-f]{7,40}", read_commit)):
+        raise EngineError("Refused: read_commit must be a commit hash.")
+    inv.read_commit = read_commit
+    slug_word = payload.get("slug")
+    passages, know = _extractor(extractor, inv, verified,
+                                f" in note {slug_word}" if isinstance(slug_word, str) and slug_word else "")
+    # The mail parser looks quotes up before secret redaction changes them.
+    lookup = [str(passage.get("quote") or "") for passage in passages]
     redactions = list(title_kinds)
     if inv.from_sources:
         passages = _bind_sources(passages, folder or "", repo)
@@ -231,19 +291,27 @@ def _prepare(repo: Path, inv: Invocation, payload: dict) -> dict:
                 raise EngineError(
                     "Refused: a secret is in the source quote. from-sources does not copy or edit docs/sources."
                 )
-    else:
+    elif not secrets_checked:
         passages, more = _redact_passages(passages)
         redactions.extend(more)
-    know, more = _redact_know(know)
-    redactions.extend(more)
+    if not secrets_checked:
+        know, more = _redact_know(know)
+        redactions.extend(more)
     added_by = _added_by(repo, payload, passages)
     added = datetime.now().astimezone().date().isoformat()
-    originals, more = _originals(payload.get("originals") or [], repo)
+    originals, more = _originals(payload.get("originals") or [], repo, secrets_checked)
     redactions.extend(more)
     originals, more, source_display, mail_path = _attach_mail(repo, inv, payload, originals)
     redactions.extend(more)
+    mail = None
     if mail_path is not None:
-        passages = stamp_mail_passages(passages, mail_path.read_bytes(), str(date))
+        passages, kept, mail = stamp_mail_passages(passages, mail_path.read_bytes(), str(date), lookup)
+        if not passages:
+            raise EngineError("Refused: every passage was a signature, boilerplate, or an empty quote.")
+        know = [
+            {**block, "cites": [kept[cite] for cite in block["cites"] if cite in kept]}
+            for block in know
+        ]
     vendor = None
     captured = None
     session_id = None
@@ -263,6 +331,15 @@ def _prepare(repo: Path, inv: Invocation, payload: dict) -> dict:
             home=home,
             session_file=payload.get("session_file"),
         )
+    design = None
+    if payload.get("design") is not None:
+        from crav1_2.design import resolve  # noqa: PLC0415  the design word imports this module's neighbours
+
+        if not inv.this_session:
+            raise EngineError("Refused: design belongs to this-session.")
+        design = resolve(state, str(payload["design"]))
+        if design is None:
+            raise EngineError(f"Refused: there is no design topic {payload['design']}.")
     existing = _live_note(state, session_id) if inv.this_session else None
     if existing:
         passages, know = _drop_existing(existing, passages, know)
@@ -278,7 +355,7 @@ def _prepare(repo: Path, inv: Invocation, payload: dict) -> dict:
     slug = payload.get("slug") or _slugify(title)
     if not isinstance(slug, str) or not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", slug):
         raise EngineError("Refused: the slug must be hyphen-only.")
-    note_id = existing["note"] if existing else _fresh_id(repo, state, str(date), slug)
+    note_id = existing["note"] if existing else note_id or _fresh_id(repo, state, str(date), slug)
     verified = [index for index, passage in enumerate(passages) if passage.get("verified") is True]
     fact_ids = _next_facts(state, len(verified))
     card = build_keep_card(fact_ids) if inv.this_session else None
@@ -301,6 +378,8 @@ def _prepare(repo: Path, inv: Invocation, payload: dict) -> dict:
         "vendor": vendor,
         "captured_from": captured,
         "session_id": session_id,
+        "design": design,
+        "read_commit": read_commit,
         "quotes": quotes,
         "redactions": redaction_list,
         "passages": passages,
@@ -313,10 +392,85 @@ def _prepare(repo: Path, inv: Invocation, payload: dict) -> dict:
         "preamble": preamble,
         "_originals": originals,
         "source_display": source_display,
+        "mail": mail,
+        "mail_text": mail_report_text(mail),
     }
 
 
-def _extractor(raw: object, inv: Invocation) -> tuple[list[dict], list[dict]]:
+def _address_check(repo: Path, inv: Invocation, payload: dict, prepared: dict) -> dict | None:
+    """The address step (2.0.0-alpha.17), with the starter's shared rule (``redact``, ``ip_list``).
+
+    Redact-list addresses are replaced whole in what is written; allow-listed, private and never-flagged ones
+    stay. A public address on neither list is an item (A1 upward). With no answer for it, nothing is written
+    and the card lists the items, unless the run is ``headless``: then the addresses are kept and the ending
+    says so. Answers come in ``ip_answers``; the lists change only when the note is written.
+    """
+    from crav1_2.ip_list import address_changes, address_items, item_lines  # noqa: PLC0415
+    from crav1_2.redact import load_ip_lists, redact_addresses  # noqa: PLC0415
+
+    lists = load_ip_lists(repo)
+    texts = [("title", prepared["title"], False)]
+    texts += [(f"passage {number}", "\n".join(str(passage.get(key) or "") for key in ("quote", "answers")), False)
+              for number, passage in enumerate(prepared["passages"], 1)]
+    texts += [(f"know {number}", f"{block['heading']}\n{block['body']}", False)
+              for number, block in enumerate(prepared["know"], 1)]
+    for name, data in prepared.get("_originals") or []:
+        texts.append((name, data.decode("utf-8"), True))
+    answers = payload.get("ip_answers") or {}
+    items, _listed = address_items(texts, lists, answers)
+    unknown = sorted(set(map(str, answers)) - {item["id"] for item in items})
+    if unknown:
+        raise EngineError(f"Refused: ip_answers has no address item {unknown[0]}.")
+    waiting = [item for item in items if not item["answer"]]
+    also = frozenset(item["address"] for item in items if item["answer"] == "redact")
+    count = 0
+
+    def clean(text: str) -> str:
+        nonlocal count
+        text, found = redact_addresses(text, lists, also)
+        count += found
+        return text
+
+    passages = []
+    for passage in prepared["passages"]:
+        passage = dict(passage)
+        for key in ("quote", "answers"):
+            if isinstance(passage.get(key), str):
+                passage[key] = clean(passage[key])
+        passages.append(passage)
+    if count and inv.from_sources:
+        raise EngineError("Refused: an address to redact is in the source quote. from-sources does not copy or "
+                          "edit docs/sources; quote around it.")
+    prepared["passages"] = passages
+    if count and inv.this_session:  # the card shows the lines as they will be written
+        prepared["preamble"] = _preamble(passages, payload.get("compacted") is True)
+        prepared["why"] = _why(prepared["fact_ids"], [passages[index].get("quote")
+                                                      for index in prepared["verified_indexes"]])
+    prepared["title"] = clean(prepared["title"])
+    prepared["know"] = [{**block, "heading": clean(block["heading"]), "body": clean(block["body"])}
+                        for block in prepared["know"]]
+    prepared["_originals"] = [(name, clean(data.decode("utf-8")).encode("utf-8"))
+                              for name, data in prepared.get("_originals") or []]
+    prepared["ip_changes"] = [list(change) for change in address_changes(items)]
+    lines = []
+    if count:
+        lines.append(f"Addresses redacted: {count}.")
+    if waiting and inv.headless:
+        lines.append("Kept with no answer (headless run): " + ", ".join(item["address"] for item in waiting) + ".")
+    prepared["ip_lines"] = lines
+    if not waiting or inv.headless:
+        return None
+    text = "\n".join(["Check these addresses (kept unless you answer):", *item_lines(waiting),
+                      'Answer each in "ip_answers", for example {"A1": "keep once"}, and run again. '
+                      "Nothing was written."]) + "\n"
+    prepared["ip_card"] = text
+    return {"wrote": False, "dry_run": False, "note_id": prepared["note_id"], "note_markdown": "", "events": [],
+            "ending": None, "card": None, "card_text": text, "proposal": "", "parked": None,
+            "addresses": [{key: item[key] for key in ("id", "address", "places", "range")} for item in waiting]}
+
+
+def _extractor(raw: object, inv: Invocation, verified: list[int] | None = None,
+               where: str = "") -> tuple[list[dict], list[dict]]:
     if not isinstance(raw, dict):
         raise EngineError("Refused: the extractor JSON must be an object.")
     extra = set(raw) - {"title", "passages", "know"}
@@ -328,39 +482,79 @@ def _extractor(raw: object, inv: Invocation) -> tuple[list[dict], list[dict]]:
     if len(rows) > 500:
         raise EngineError("Refused: a note keeps at most 500 passages.")
     passages = []
-    for row in rows:
-        passages.append(_one_passage(row, inv))
+    for number, row in enumerate(rows, 1):
+        passages.append(_one_passage(row, inv, number, where))
+    for index in verified or []:
+        if type(index) is int and 0 <= index < len(passages):
+            passages[index]["verified"] = True
     passages, index_map = drop_low_value(passages)
     if not passages:
         raise EngineError("Refused: every passage was a signature, boilerplate, or an empty quote.")
     know = []
-    for block in raw.get("know") or []:
+    for number, block in enumerate(raw.get("know") or [], 1):
         if not isinstance(block, dict):
-            raise EngineError("Refused: a know-about block must be an object.")
-        heading = _line(block.get("heading"), "heading")
-        body = block.get("body")
-        if not isinstance(body, str) or "\n" in body or "\r" in body:
-            raise EngineError("Refused: a know-about body must be a single line.")
+            raise EngineError(f"Refused: the know block {number}{where} is not an object (it needs heading and "
+                              "body).")
+        for field in ("heading", "body"):
+            problem = line_problem(block.get(field))
+            if problem == "empty" and field == "body":
+                continue  # an empty body was always allowed; a missing one names the problem
+            if problem:
+                raise EngineError(f"Refused: the know block {number}{where} " + (
+                    f"has no {field} (it needs heading and body)." if problem in ("missing", "empty")
+                    else f"has a line break in its {field}."))
+        heading, body = block["heading"].strip(), block["body"]
         cites = block.get("cites") if "cites" in block else []
         if not isinstance(cites, list) or any(type(cite) is not int or cite < 0 or cite >= len(rows) for cite in cites):
-            raise EngineError("Refused: know-about cites are indexes into the passages.")
+            raise EngineError(f"Refused: the cites of know block {number}{where} are indexes into the passages.")
         cites = [index_map[cite] for cite in cites if cite in index_map]
-        if not heading:
-            raise EngineError("Refused: a know-about heading must be a single line.")
         know.append({"heading": heading, "body": body, "cites": list(cites)})
     return passages, know
 
 
-def _one_passage(row: object, inv: Invocation) -> dict:
+def line_problem(value: object) -> str | None:
+    """Why a value is not one line of text (2.0.0-alpha.19): ``missing``, ``empty``, ``line break``, or None."""
+    if value is None:
+        return "missing"
+    if not isinstance(value, str):
+        return "missing"
+    if value.strip() == "":
+        return "empty"
+    if "\n" in value or "\r" in value:
+        return "line break"
+    return None
+
+
+def quote_refusal(number: int, where: str, problem: str) -> str:
+    """The one message for a bad quote, shared with the starter's preview and yes (2.0.0-alpha.19)."""
+    said = {"missing": "has no quote", "empty": "is empty", "line break": "has a line break"}[problem]
+    return (f"Refused: the quote of passage {number}{where} {said}." if problem != "missing"
+            else f"Refused: passage {number}{where} has no quote.")
+
+
+def _one_passage(row: object, inv: Invocation, number: int = 1, where: str = "") -> dict:
     if not isinstance(row, dict):
-        raise EngineError("Refused: a passage must be an object.")
-    allowed = {"kind", "who", "when", "quote", "label", "answers", "path", "lines"}
+        raise EngineError(f"Refused: passage {number}{where} is not an object.")
+    allowed = {"kind", "who", "when", "quote", "label", "answers", "path", "lines", "repo", "commit", "copy",
+               "copy_lines"}
     extra = set(row) - allowed
     if extra:
         raise EngineError(f"Refused: unknown passage field {sorted(extra)[0]}.")
     quote = row.get("quote")
-    if not isinstance(quote, str) or quote.strip() == "" or "\n" in quote or "\r" in quote:
-        raise EngineError("Refused: a passage quote must be a single line.")
+    problem = line_problem(quote)
+    if problem:
+        raise EngineError(quote_refusal(number, where, problem))
+    if "repo" in row and "path" in row:
+        # A cited passage (2.0.0-alpha.19): a path in a recorded repo, its lines, and the commit read.
+        path, lines = row.get("path"), row.get("lines")
+        if not isinstance(path, str) or not path or path.startswith("/") or ".." in path.split("/"):
+            raise EngineError(f"Refused: passage {number}{where} cites a path inside its repo.")
+        if not isinstance(lines, str) or not re.fullmatch(r"L\d+-L\d+", lines):
+            raise EngineError(f"Refused: passage {number}{where} cites lines like L40-L42.")
+        out = {"quote": quote, "path": path, "lines": lines, "repo": str(row["repo"])}
+        if row.get("commit"):
+            out["commit"] = str(row["commit"])
+        return out
     if inv.from_sources:
         path = row.get("path")
         if not isinstance(path, str) or not path.startswith("docs/sources/") or ".." in path.split("/"):
@@ -369,6 +563,14 @@ def _one_passage(row: object, inv: Invocation) -> dict:
         if "lines" in row:
             passage["lines"] = row.get("lines")
         return passage
+    if inv.read_commit and "path" in row:
+        # A code fact (2.0.0-alpha.14): path and line span, read at the note's read_commit.
+        path, lines = row.get("path"), row.get("lines")
+        if not isinstance(path, str) or not path or path.startswith("/") or ".." in path.split("/"):
+            raise EngineError("Refused: a code passage cites a path inside the project.")
+        if not isinstance(lines, str) or not re.fullmatch(r"L\d+-L\d+", lines):
+            raise EngineError("Refused: a code passage cites lines like L40-L42.")
+        return {"quote": quote, "path": path, "lines": lines}
     kind = row.get("kind")
     if kind is None and len(inv.kinds) == 1:
         kind = inv.kinds[0]
@@ -378,6 +580,11 @@ def _one_passage(row: object, inv: Invocation) -> dict:
     if not who:
         raise EngineError("Refused: a passage needs a speaker.")
     passage = {"kind": kind, "who": who, "quote": quote}
+    if row.get("copy"):
+        # A stored document passage (2.0.0-alpha.19): the copy it quotes and the lines, set by the starter.
+        passage["copy"] = str(row["copy"])
+        if row.get("copy_lines"):
+            passage["copy_lines"] = str(row["copy_lines"])
     if "when" in row:
         problem = passage_when_problem(row["when"])
         if problem:
@@ -464,7 +671,7 @@ def _redact_know(know: list[dict]) -> tuple[list[dict], list[str]]:
     return cleaned, kinds
 
 
-def _originals(items: object, repo: Path) -> tuple[list[tuple[str, bytes]], list[str]]:
+def _originals(items: object, repo: Path, checked: bool = False) -> tuple[list[tuple[str, bytes]], list[str]]:
     if not isinstance(items, list):
         raise EngineError("Refused: originals must be a list.")
     loaded = []
@@ -477,8 +684,8 @@ def _originals(items: object, repo: Path) -> tuple[list[tuple[str, bytes]], list
         if extra:
             raise EngineError(f"Refused: unknown original field {sorted(extra)[0]}.")
         name = item["name"]
-        if not isinstance(name, str) or not FILE_NAME.fullmatch(name) or name == "note.md":
-            raise EngineError(f"Refused: {name} is not a file name kit 2.0 can copy.")
+        if not copy_name_ok(name):
+            raise EngineError(copy_name_refusal(name))
         if name in seen:
             raise EngineError(f"Refused: {name} is repeated.")
         seen.add(name)
@@ -495,10 +702,67 @@ def _originals(items: object, repo: Path) -> tuple[list[tuple[str, bytes]], list
             raise EngineError("Refused: an original needs from or text.")
         if len(data) > 50_000_000:
             raise EngineError(f"Refused: {name} is too large.")
-        data, found = redact_bytes(data)
-        kinds.extend(found)
-        loaded.append((name, data))
+        # No binary is stored (2.0.0-alpha.14): Word, spreadsheet, slide and PDF files become text, or are refused.
+        pieces = [(name, data)] if _is_text(data) or "from" not in item else _converted(repo, name, path)
+        for piece_name, piece in pieces:
+            if piece_name != name and (piece_name in seen or piece_name == "note.md"):
+                raise EngineError(f"Refused: {piece_name} is repeated.")
+            seen.add(piece_name)
+            if not checked or "text" not in item:
+                piece, found = redact_bytes(piece)
+                kinds.extend(found)
+            if not _is_text(piece):
+                raise EngineError(
+                    f"Refused: {name} is a binary. No binary is stored: convert it to text faithfully, "
+                    "or leave it out and give its name and a description in the note."
+                )
+            loaded.append((piece_name, piece))
     return loaded, kinds
+
+
+def copy_name_ok(name: object) -> bool:
+    """A flat name kit 2.0 can copy into sot/originals/. The starter's preview runs this same check."""
+    return isinstance(name, str) and FILE_NAME.fullmatch(name) is not None and name != "note.md"
+
+
+def copy_name_refusal(name: object) -> str:
+    return f"Refused: {name} is not a file name kit 2.0 can copy."
+
+
+def _converted(repo: Path, name: str, path: Path) -> list[tuple[str, bytes]]:
+    """A binary original as faithful text (the starter's convert), named after the original. Never the binary."""
+    import shutil  # noqa: PLC0415
+    import tempfile  # noqa: PLC0415
+
+    from crav1_2.starter_convert import SUFFIX, convert  # noqa: PLC0415  loaded only for a binary
+
+    folder = Path(tempfile.mkdtemp(prefix="crav1-2-convert-"))
+    try:
+        result = convert(repo, str(path), str(folder / (Path(name).stem + ".out")))
+        if not result["converted"]:
+            raise EngineError(
+                f"Refused: {name} is a binary with no faithful text form ({result.get('reason')}). No binary is "
+                "stored: leave it out and give its name and a description in the note."
+            )
+        pieces = []
+        for output in result["outputs"]:
+            out = Path(output)
+            stem = Path(name).stem if len(result["outputs"]) == 1 else out.stem.replace(".out", "", 1)
+            suffix = SUFFIX.get(result["kind"], ".txt")
+            pieces.append((f"{stem}{suffix}", out.read_bytes()))
+        return pieces
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def _is_text(data: bytes) -> bool:
+    if b"\x00" in data:
+        return False
+    try:
+        data.decode("utf-8")
+    except UnicodeError:
+        return False
+    return True
 
 
 def _added_by(repo: Path, payload: dict, passages: list[dict]) -> str:
@@ -539,6 +803,16 @@ def _added_by(repo: Path, payload: dict, passages: list[dict]) -> str:
     raise EngineError(
         "Refused: added_by is the person running the command. Pass it, or set git user.name. It must not be a speaker label."
     )
+
+
+def added_by_problem(repo: Path, passages: list[dict]) -> str | None:
+    """The refusal the added_by check would give with no added_by passed, or None. The starter's preview
+    runs this before the yes (2.0.0-alpha.17), so the one check decides both."""
+    try:
+        _added_by(repo, {}, passages)
+    except EngineError as exc:
+        return exc.message
+    return None
 
 
 def _same_speaker(name: str, speakers: set[str]) -> bool:
@@ -633,12 +907,17 @@ def _drop_existing(existing: dict, passages: list[dict], know: list[dict]) -> tu
     return shown, remapped
 
 
+def fresh_note_id(repo: Path, taken: set[str], date: str, slug: str) -> str:
+    """The id a new note gets, with ``taken`` ids besides the log's (the starter's plan, 2.0.0-alpha.19)."""
+    return _fresh_id(repo, {"notes": {key: {} for key in taken}}, date, slug)
+
+
 def _fresh_id(repo: Path, state: dict, date: str, slug: str) -> str:
     base = f"{date}-{slug}"
     candidate = base
     number = 2
     used = set(state["notes"])
-    while candidate in used or (repo / "sot" / candidate).exists():
+    while candidate in used or (repo / "sot" / candidate).exists() or (repo / "sot" / "originals" / candidate).exists():
         candidate = f"{base}-{number}"
         number += 1
         if number > 50:
@@ -704,12 +983,15 @@ def _preview(repo: Path, prepared: dict, inv: Invocation) -> dict:
         "note_id": prepared["note_id"],
         "note_markdown": markdown,
         "events": events,
-        "ending": render_ending(specs, None, _follow(repo, prepared, selected)),
+        "ending": _with_address_lines(render_ending(specs, None, _follow(repo, prepared, selected)),
+                                      prepared.get("ip_lines")),
         "card": prepared.get("card"),
-        "card_text": _card_text(prepared),
+        "card_text": _card_text(prepared) + (prepared.get("ip_card") or ""),
         "proposal": prepared.get("preamble") or "",
         "parked": None,
         "todo_candidates": _todo_candidates(selected, specs),
+        "mail": prepared.get("mail"),
+        "mail_text": prepared.get("mail_text") or "",
     }
 
 
@@ -792,10 +1074,16 @@ def _write(repo: Path, prepared: dict, inv: Invocation) -> dict:
     after = lint_events(existing + events, repo)
     if len(after) > len(before):
         raise EngineError("Refused: " + after[0]["message"])
+    changes = [tuple(change) for change in prepared.get("ip_changes") or []]
+    if changes:
+        from crav1_2.redact import read_settings  # noqa: PLC0415
+
+        read_settings(repo)  # a settings file the engine cannot read stops the run before the note is written
     append_events(repo, events)
     written = []
     for name, data in prepared.get("_originals") or []:
-        rel = f"sot/{prepared['note_id']}/{name}"
+        # New originals live in the originals home, text only (2.0.0-alpha.14). Older notes keep theirs.
+        rel = f"sot/originals/{prepared['note_id']}/{name}"
         from crav1_2.paths import guarded_write
 
         guarded_write(repo, rel, data)
@@ -803,21 +1091,33 @@ def _write(repo: Path, prepared: dict, inv: Invocation) -> dict:
     rebuild_views(repo)
     if inv.this_session and not prepared.get("_run"):
         write_session(repo, run, "ended", step="done", at=prepared["at"])
+    lines = list(prepared.get("ip_lines") or [])
+    if changes:
+        # The project's lists change only once the note is written (2.0.0-alpha.17).
+        from crav1_2.ip_list import added_lines, apply_changes  # noqa: PLC0415
+        from crav1_2.paths import SETTINGS  # noqa: PLC0415
+
+        added = apply_changes(repo, changes)
+        lines = added_lines(added) + lines
+        if added:
+            written.append(SETTINGS)
     return {
         "wrote": True,
         "dry_run": False,
         "note_id": prepared["note_id"],
         "note_markdown": markdown,
         "events": events,
-        "ending": render_ending(
+        "ending": _with_address_lines(render_ending(
             specs, prepared["note_id"], _follow(repo, prepared, selected), note_title=prepared.get("title")
-        ),
+        ), lines),
         "card": prepared.get("card"),
         "card_text": "",
         "proposal": "",
         "parked": None,
         "paths": written,
         "todo_candidates": _todo_candidates(selected, specs),
+        "mail": prepared.get("mail"),
+        "mail_text": prepared.get("mail_text") or "",
     }
 
 
@@ -844,6 +1144,7 @@ def _events_for(prepared: dict, selected: list[tuple[int, dict]], run: str, stat
                 numbers.append(int(match.group(1)))
         start = max(numbers, default=0) + 1
     assigned, mapping = _assign(selected, start)
+    located = {passage["id"]: passage.pop("_located") for passage in assigned if "_located" in passage}
     know = []
     for block in prepared.get("know") or []:
         cites = [mapping[index] for index in block.get("cites") or [] if index in mapping]
@@ -886,6 +1187,15 @@ def _events_for(prepared: dict, selected: list[tuple[int, dict]], run: str, stat
     else:
         event_data = note_body
         event_type = "note.added"
+    if prepared.get("design"):
+        # The sweep marks this design's captured notes as swept (2.0.0-alpha.13).
+        event_data["design"] = prepared["design"]
+    if prepared.get("read_commit"):
+        event_data["read_commit"] = prepared["read_commit"]
+    if located:
+        if prepared.get("extend"):
+            raise EngineError("Refused: a passage that points into a repo or a stored copy starts a new note.")
+        event_data["located"] = located
     # The rendered page is the full note. An extension folds onto the previous passages.
     render_source = dict(note_body)
     if prepared.get("extend"):
@@ -955,6 +1265,12 @@ def _assign(selected: list[tuple[int, dict]], start: int) -> tuple[list[dict], d
         pid = f"p-{number:03d}"
         number += 1
         body = {"id": pid, "quote": passage["quote"]}
+        # Where it points (2.0.0-alpha.19) goes in the note's located field, not on the passage.
+        where = {key: passage[key] for key in ("repo", "commit", "copy") if passage.get(key)}
+        if passage.get("copy_lines"):
+            where["lines"] = passage["copy_lines"]
+        if where:
+            body["_located"] = where
         for key in ("kind", "who", "when", "path", "lines", "label", "verified", "weak", "answers"):
             if key in passage and passage[key] is not None:
                 body[key] = passage[key]
@@ -1004,6 +1320,14 @@ def _folder(value: str | None) -> str | None:
     if not value:
         return None
     return value if str(value).endswith("/") else str(value) + "/"
+
+
+def _with_address_lines(ending: str, lines: list[str] | None) -> str:
+    """The ending with the address lines under it: what went to which list, how many were redacted, and the
+    one line a headless run gives for the addresses it kept (2.0.0-alpha.17)."""
+    if not lines:
+        return ending
+    return ending.rstrip("\n") + "\n\n" + "\n".join(lines) + "\n"
 
 
 def _card_text(prepared: dict) -> str:

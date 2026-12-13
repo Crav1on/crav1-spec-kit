@@ -1,0 +1,379 @@
+"""Event types added in 2.0.0-alpha.11, in six groups, checked from one table.
+
+Every item is named by its stable id (``crav1_2.ids``): ``task_<ULID>``,
+``branch_<ULID>`` and so on. Labels are plain fields; a new label is an
+``item.renamed`` event. Facts learned from outside (a merge, a deleted branch)
+carry ``seen``: git, host, walk, or user.
+
+Groups:
+1. branches and pull requests: branch.created, pr.opened, pr.merged, pr.closed, branch.deleted
+2. tasks and verify: task.created, task.changed, task.ticked, task.unticked, task.removed, verify.recorded
+3. identity: slice.created, item.renamed
+4. questions and approvals: question.opened, question.answered, approval.requested, approval.recorded
+   (``answer.matched`` gains a by-id form in ``crav1_2.schema``)
+5. claims and todos: claim.taken, claim.released, todo.added, todo.closed, todo.reopened (alpha.12)
+6. designs and stages: design.opened, stage.defined, stage.changed, stage.settled, and (2.0.0-alpha.13)
+   decision.made, note.captured, design.parked
+
+The table says, per type, each data key, what shape it has, and whether it is
+required. Shapes: ``id:<kind>`` (a 2.0 id of that kind), ``ref:<kind>`` (a 2.0
+id or a legacy counting id, such as D-0001 for a decision), ``ids:<kind>`` (a
+list of those, may be empty), ``refs`` (a list of any item ids), ``text``,
+``name`` (a branch name), ``slug``, ``number``, ``commit``, ``utc`` (a time in
+UTC with Z), ``date``, ``seen``, ``result``, ``task-or-null``, ``texts`` (a list
+of one-line texts, alpha.13), ``note-kind`` (concern or idea, alpha.13), and
+(alpha.14) ``source`` (a note id, ``#``, a passage id), ``types`` (one or more
+comma-separated words) and ``policy-mode`` (auto-accept or review).
+
+2.0.0-alpha.15 adds group 7, source changes: commit.created, repo.changed,
+scan.done, change.imported, change.linked and source.included, with the
+shapes ``commits``, ``names``, ``task-refs``, ``count`` (0 or more),
+``note-id``, ``content`` (a patch id), ``target`` (spec:, feature:, task:,
+or none), ``role`` (main or extra) and ``path``. scan.done and
+change.imported are written only by ``source apply yes`` (and the first
+scan.done by ``starter apply yes`` or ``source start yes``).
+
+2.0.0-alpha.13 adds the design session's types without a ``v`` bump and loosens
+``slice`` to optional on design.opened and question.opened. ``decision.made``
+is written only by an engine word (``ENGINE_WORD_ONLY``): ``design decide``,
+which still requires a design, and (2.0.0-alpha.14) ``starter apply``, which
+writes an imported decision with no design and the optional ``original_date``
+and ``source``. 2.0.0-alpha.14 adds ``policy.set``, the repo's personal-data
+policy; the latest one wins.
+
+2.0.0-alpha.16 adds ``design.went_ahead`` (shape ``paths``: relative paths),
+written only by ``design go-ahead``.
+"""
+
+from __future__ import annotations
+
+import re
+from datetime import datetime
+
+from crav1_2 import ids
+
+SEEN = ("git", "host", "walk", "user")
+RESULTS = ("verified", "failed", "unverified")
+UTC = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?Z$")
+COMMIT = re.compile(r"^[0-9a-f]{7,40}$")
+SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+BRANCH_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,200}$")
+
+R, O = True, False  # required, optional
+TYPES: dict[str, tuple[tuple[str, str, bool], ...]] = {
+    # 1. Branches and pull requests.
+    "branch.created": (("branch", "id:branch", R), ("name", "name", R), ("repo", "text", O),
+                       ("base", "name", R), ("slice", "id:slice", R), ("tasks", "ids:task", R)),
+    "pr.opened": (("pr", "id:pr", R), ("repo", "text", O), ("number", "number", R),
+                  ("branch", "id:branch", R), ("into", "name", R)),
+    "pr.merged": (("pr", "id:pr", R), ("commit", "commit", R), ("on", "utc", R), ("seen", "seen", R)),
+    "pr.closed": (("pr", "id:pr", R), ("reason", "text", R), ("by", "text", O), ("seen", "seen", O)),
+    "branch.deleted": (("branch", "id:branch", R), ("seen", "seen", R)),
+    # 2. Tasks and verify.
+    "task.created": (("task", "id:task", R), ("slice", "id:slice", R), ("label", "text", R),
+                     ("after_tasks", "ids:task", O)),
+    "task.changed": (("task", "id:task", R), ("after_tasks", "ids:task", O), ("links", "refs", O)),
+    "task.ticked": (("task", "id:task", R), ("seen", "seen", O)),
+    "task.unticked": (("task", "id:task", R), ("seen", "seen", O)),
+    "task.removed": (("task", "id:task", R), ("replaced_by", "task-or-null", O)),
+    "verify.recorded": (("task", "id:task", R), ("result", "result", R), ("how", "text", R)),
+    # 3. Identity.
+    "slice.created": (("slice", "id:slice", R), ("slug", "slug", R), ("label", "text", R)),
+    "item.renamed": (("item", "ref:any", R), ("label", "text", R)),
+    # 4. Questions and approvals.
+    # slice is optional since 2.0.0-alpha.13: a design question may have no slice yet. design and who are alpha.13.
+    "question.opened": (("question", "id:question", R), ("slice", "id:slice", O), ("text", "text", R),
+                        ("design", "id:design", O), ("who", "text", O)),
+    "question.answered": (("question", "id:question", R), ("answer", "text", R), ("refs", "refs", O)),
+    "approval.requested": (("approval", "id:approval", R), ("role", "text", R), ("holds", "ids:task", R),
+                           ("slice", "id:slice", O)),
+    "approval.recorded": (("approval", "id:approval", R), ("role", "text", R)),
+    # 5. Claims and todos.
+    "claim.taken": (("claim", "id:claim", R), ("branch", "id:branch", R), ("tasks", "ids:task", R),
+                    ("owner", "text", R), ("until", "utc", R)),
+    "claim.released": (("claim", "id:claim", R), ("why", "text", R)),
+    "todo.added": (("todo", "id:todo", R), ("slice", "id:slice", O), ("text", "text", R), ("remind", "date", O)),
+    "todo.closed": (("todo", "id:todo", R), ("why", "text", R)),
+    # The reverse of todo.closed, so a hand tick on a todo can be undone (2.0.0-alpha.12; added without a v bump).
+    "todo.reopened": (("todo", "id:todo", R),),
+    # 6. Designs and stages.
+    # slice is optional since 2.0.0-alpha.13; end_state is the one-line end state in the user's words.
+    "design.opened": (("design", "id:design", R), ("slice", "id:slice", O), ("topic", "text", R),
+                      ("end_state", "text", O)),
+    "stage.defined": (("stage", "id:stage", R), ("design", "id:design", R), ("label", "text", R),
+                      ("reads", "ids:decision", R)),
+    "stage.changed": (("stage", "id:stage", R), ("reads", "ids:decision", R)),
+    "stage.settled": (("stage", "id:stage", R),),
+    # The design session (2.0.0-alpha.13). The date of a decision is the event's at.
+    # An imported decision (2.0.0-alpha.14) has no design and may carry the date it was first made
+    # (original_date) and the note passage it came from (source).
+    "decision.made": (("decision", "id:decision", R), ("design", "id:design", O), ("question", "text", R),
+                      ("options", "texts", R), ("chosen", "text", R), ("why", "text", R), ("who", "text", O),
+                      ("replaces", "id:decision", O), ("answers", "id:question", O), ("no_alternative", "text", O),
+                      ("original_date", "date", O), ("source", "source", O)),
+    "note.captured": (("design", "id:design", R), ("kind", "note-kind", R), ("text", "text", R)),
+    "design.parked": (("design", "id:design", R), ("where", "text", R)),
+    # Go-ahead (2.0.0-alpha.16): the paths it wrote, the spec slug of --slice, and the findings the user accepted.
+    "design.went_ahead": (("design", "id:design", R), ("wrote", "paths", R), ("slice", "slug", O),
+                          ("accepted_findings", "texts", O)),
+    # The repo's personal-data policy (2.0.0-alpha.14). The latest event wins; the log keeps the history.
+    "policy.set": (("types", "types", R), ("mode", "policy-mode", R), ("hosted", "text", R)),
+    # 7. Source changes (2.0.0-alpha.15). A commit the kit made; the import skips it. content is its patch id.
+    "commit.created": (("commit", "commit", R), ("branch", "name", R), ("tasks", "task-refs", R),
+                       ("content", "content", O)),
+    # Commits the log does not name exist past the position. Imports nothing.
+    "repo.changed": (("repo", "text", R), ("branches", "names", R), ("head", "commit", R), ("unnamed", "number", O)),
+    # A confirmed import: the visible tips it covered (the repo position) and how many changes it imported.
+    "scan.done": (("repo", "text", R), ("covered", "commits", R), ("imported", "count", R)),
+    "change.imported": (("commit", "commit", R), ("note", "note-id", R), ("branch", "name", R),
+                        ("content", "content", O)),
+    # A confirmed link from a change (commit) or a hand-made branch (branch, no commit) to a spec, feature or task.
+    "change.linked": (("commit", "commit", O), ("branch", "name", O), ("to", "target", R), ("note", "note-id", O),
+                      ("role", "role", O)),
+    "source.included": (("path", "path", R),),
+}
+KEYS = {kind: tuple(key for key, _shape, _req in fields) for kind, fields in TYPES.items()}
+# The data key that holds the item a type creates, and its kind. The append command fills it when it is left out.
+CREATES = {
+    "branch.created": ("branch", "branch"),
+    "pr.opened": ("pr", "pr"),
+    "task.created": ("task", "task"),
+    "slice.created": ("slice", "slice"),
+    "question.opened": ("question", "question"),
+    "approval.requested": ("approval", "approval"),
+    "claim.taken": ("claim", "claim"),
+    "todo.added": ("todo", "todo"),
+    "design.opened": ("design", "design"),
+    "stage.defined": ("stage", "stage"),
+    "decision.made": ("decision", "decision"),
+}
+LIST_SHAPES = ("ids:", "refs", "task-refs", "names", "commits")
+# Types only an engine word writes, and that word; `append` refuses them (2.0.0-alpha.13, alpha.15).
+ENGINE_WORDS = {"decision.made": "design decide", "scan.done": "source apply yes",
+                "change.imported": "source apply yes", "design.went_ahead": "design go-ahead"}
+ENGINE_WORD_ONLY = tuple(ENGINE_WORDS)
+NOTE_ID = re.compile(r"^\d{4}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*$")
+CONTENT = re.compile(r"^[0-9a-f]{40}$")
+# A 2.0 task id, a 1.x task (T3) or a 1.x task of one spec (login/T3).
+TASK_REF = re.compile(r"^(?:[a-z0-9]+(?:-[a-z0-9]+)*/)?T\d+$")
+# What a change links to: a spec or feature slug, a task, or none (a hand-made branch with no spec yet).
+TARGET = re.compile(r"^(?:(?:spec|feature):[a-z0-9]+(?:-[a-z0-9]+)*|task:(?:[a-z0-9]+(?:-[a-z0-9]+)*/)?T\d+|none)$")
+ROLES = ("main", "extra")
+MAX_COVERED = 5000
+NOTE_KINDS = ("concern", "idea")
+POLICY_MODES = ("auto-accept", "review")
+# A note id, #, and a passage id: 2026-12-11-architecture-doc#p-003.
+SOURCE = re.compile(r"^\d{4}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*#p-\d{3,}$")
+# What an imported decision with one recorded option says (2.0.0-alpha.14).
+NOT_RECORDED = "alternatives not recorded in the source"
+MAX_TEXTS = 12
+# The one-line definition every decision refusal repeats, so the skill does not carry it twice.
+DECISION_RULE = ("A decision needs the question, at least two real options (or one option and why there was "
+                 "no alternative), the pick, which must be one of the options, and the why.")
+
+
+def shape_of(kind: str, key: str) -> str | None:
+    for name, shape, _req in TYPES.get(kind, ()):
+        if name == key:
+            return shape
+    return None
+
+
+def validate(kind: str, data: dict, fail) -> dict:
+    """Clean data for one of the types above, keys in table order. ``fail`` raises."""
+    if kind == "decision.made":
+        _decision_fields(data, fail)
+    out = {}
+    for key, shape, required in TYPES[kind]:
+        if key not in data:
+            if required:
+                fail(f"missing data field {key}.")
+            continue
+        out[key] = _check(key, shape, data[key], fail)
+    if kind == "task.changed" and "after_tasks" not in out and "links" not in out:
+        fail("task.changed needs after_tasks or links. A new label is item.renamed.")
+    if kind == "change.linked" and "commit" not in out and "branch" not in out:
+        fail("change.linked needs a commit, a branch, or both.")
+    if kind == "change.linked" and out["to"] == "none" and "commit" in out:
+        fail("to none is for a hand-made branch with no spec yet, not for a commit.")
+    if kind == "decision.made":
+        _decision_shape(out, fail)
+    return out
+
+
+def _decision_fields(data: dict, fail) -> None:
+    # design is optional since 2.0.0-alpha.14; the design decide word still requires it.
+    for key in ("question", "options", "chosen", "why"):
+        if key not in data or data[key] in (None, "", []):
+            fail(f"the decision has no {key}. {DECISION_RULE}")
+
+
+def _decision_shape(out: dict, fail) -> None:
+    options = out["options"]
+    if len(options) < 2 and "no_alternative" not in out:
+        fail(f"the decision has one option and no no_alternative. {DECISION_RULE}")
+    if out["chosen"].strip().casefold() not in {option.strip().casefold() for option in options}:
+        fail(f"the pick is not one of the options. {DECISION_RULE}")
+
+
+def _check(key: str, shape: str, value: object, fail) -> object:
+    if shape.startswith("id:"):
+        if not ids.is_id(value, shape[3:]):
+            fail(f"{key} must be a {shape[3:]} id like {shape[3:]}_<ULID>.")
+        return value
+    if shape == "ref:any":
+        if not ids.is_ref(value):
+            fail(f"{key} must be an item id.")
+        return value
+    if shape.startswith("ids:"):
+        kind = shape[4:]
+        if not isinstance(value, list):
+            fail(f"{key} must be a list.")
+        for item in value:
+            if not (ids.is_ref(item, kind) if kind == "decision" else ids.is_id(item, kind)):
+                fail(f"{key} must list {kind} ids.")
+        if len(set(value)) != len(value):
+            fail(f"{key} repeats an id.")
+        return list(value)
+    if shape == "refs":
+        if not isinstance(value, list) or any(not ids.is_ref(item) for item in value):
+            fail(f"{key} must list item ids.")
+        return list(value)
+    if shape == "text":
+        if not isinstance(value, str) or not value.strip() or "\n" in value or "\r" in value or "\x00" in value:
+            fail(f"{key} must be a single-line string.")
+        if len(value) > 8000:
+            fail(f"{key} is too long.")
+        return value
+    if shape == "name":
+        if not isinstance(value, str) or not BRANCH_NAME.fullmatch(value) or ".." in value:
+            fail(f"{key} must be a branch name.")
+        return value
+    if shape == "slug":
+        if not isinstance(value, str) or not SLUG.fullmatch(value):
+            fail(f"{key} must be a slug like feed-intake.")
+        return value
+    if shape == "number":
+        if type(value) is not int or value < 1:
+            fail(f"{key} must be a whole number above 0.")
+        return value
+    if shape == "commit":
+        if not isinstance(value, str) or not COMMIT.fullmatch(value):
+            fail(f"{key} must be a commit hash.")
+        return value
+    if shape == "utc":
+        if not isinstance(value, str) or not UTC.fullmatch(value):
+            fail(f"{key} must be a time in UTC with Z, like 2026-12-09T00:50:00Z.")
+        try:
+            datetime.fromisoformat(value[:-1])
+        except ValueError:
+            fail(f"{key} must be a time in UTC with Z, like 2026-12-09T00:50:00Z.")
+        return value
+    if shape == "date":
+        if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+            fail(f"{key} must be YYYY-MM-DD.")
+        try:
+            datetime.fromisoformat(value)
+        except ValueError:
+            fail(f"{key} must be YYYY-MM-DD.")
+        return value
+    if shape == "seen":
+        if value not in SEEN:
+            fail("seen must be git, host, walk, or user.")
+        return value
+    if shape == "result":
+        if value not in RESULTS:
+            fail("result must be verified, failed, or unverified.")
+        return value
+    if shape == "texts":
+        if not isinstance(value, list) or not value:
+            fail(f"{key} must be a list of one-line texts with at least one entry.")
+        if len(value) > MAX_TEXTS:
+            fail(f"{key} has more than {MAX_TEXTS} entries.")
+        for item in value:
+            _check(key, "text", item, fail)
+        if len({item.strip().casefold() for item in value}) != len(value):
+            fail(f"{key} repeats an entry.")
+        return list(value)
+    if shape == "note-kind":
+        if value == "check":
+            fail("a check is not a note. It is an open question with who and since when: "
+                 "append question.opened --design <id> --who <who> --text <the check> --by design.")
+        if value not in NOTE_KINDS:
+            fail("kind must be concern or idea.")
+        return value
+    if shape == "source":
+        if not isinstance(value, str) or not SOURCE.fullmatch(value):
+            fail(f"{key} must be a note id, #, and a passage id, like 2026-12-11-architecture-doc#p-003.")
+        return value
+    if shape == "policy-mode":
+        if value not in POLICY_MODES:
+            fail(f"{key} must be auto-accept or review.")
+        return value
+    if shape == "types":
+        _check(key, "text", value, fail)
+        parts = [part.strip() for part in value.split(",")]
+        if not parts or any(not part for part in parts):
+            fail(f"{key} must be one or more types, comma separated.")
+        return value
+    if shape == "task-or-null":
+        if value is not None and not ids.is_id(value, "task"):
+            fail(f"{key} must be a task id or null.")
+        return value
+    return _source_shape(key, shape, value, fail)
+
+
+def _source_shape(key: str, shape: str, value: object, fail) -> object:
+    """The shapes of the source-change types (2.0.0-alpha.15)."""
+    if shape == "paths":
+        # The files a go-ahead wrote (2.0.0-alpha.16): relative paths, one or more, no repeats.
+        if not isinstance(value, list) or not value or len(value) > MAX_COVERED:
+            fail(f"{key} must be a list of relative paths with at least one entry.")
+        for item in value:
+            _source_shape(key, "path", item, fail)
+        if len(set(value)) != len(value):
+            fail(f"{key} repeats an entry.")
+        return list(value)
+    if shape in ("commits", "names", "task-refs"):
+        if not isinstance(value, list) or (shape != "task-refs" and not value):
+            fail(f"{key} must be a list" + (" with at least one entry." if shape != "task-refs" else "."))
+        if len(value) > MAX_COVERED:
+            fail(f"{key} has more than {MAX_COVERED} entries.")
+        for item in value:
+            if shape == "task-refs":
+                if not (ids.is_id(item, "task") or (isinstance(item, str) and TASK_REF.fullmatch(item))):
+                    fail(f"{key} must list task ids, like task_<ULID>, T3 or login/T3.")
+            else:
+                _check(key, "commit" if shape == "commits" else "name", item, fail)
+        if len(set(value)) != len(value):
+            fail(f"{key} repeats an entry.")
+        return list(value)
+    if shape == "count":
+        if type(value) is not int or value < 0:
+            fail(f"{key} must be a whole number, 0 or more.")
+        return value
+    if shape == "note-id":
+        if not isinstance(value, str) or not NOTE_ID.fullmatch(value):
+            fail(f"{key} must be a note id like 2026-12-11-manual-7c0e2b8.")
+        return value
+    if shape == "content":
+        if not isinstance(value, str) or not CONTENT.fullmatch(value):
+            fail(f"{key} must be a 40-character patch id.")
+        return value
+    if shape == "target":
+        task = isinstance(value, str) and value.startswith("task:") and ids.is_id(value[5:], "task")
+        if not task and not (isinstance(value, str) and TARGET.fullmatch(value)):
+            fail(f"{key} must be spec:<slug>, feature:<slug>, task:<slug>/T<n>, task:<task id>, or none.")
+        return value
+    if shape == "role":
+        if value not in ROLES:
+            fail(f"{key} must be main or extra.")
+        return value
+    if shape == "path":
+        if not isinstance(value, str) or not value or "\\" in value or value.startswith("/") or "\n" in value:
+            fail(f"{key} must be a relative path.")
+        parts = value.rstrip("/").split("/")
+        if any(part in ("", ".", "..") for part in parts) or len(value) > 1000:
+            fail(f"{key} must be a relative path.")
+        return value
+    raise AssertionError(shape)

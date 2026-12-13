@@ -242,7 +242,7 @@ class AckStamps(unittest.TestCase):
         self.assertIn("walk_progress.py ack-stamps --root <spec-folder> --yes", warned["done_stamp_warning"])
         self.assertIn(WHEN, warned["done_stamp_warning"])
         code, preview = run(["ack-stamps", "--root", str(self.root)])
-        self.assertEqual(code, 2)
+        self.assertEqual(code, 0)  # 1.218.0: needs-yes exits 0
         self.assertEqual(preview["code"], "needs-yes")
         self.assertEqual(
             preview["lines"],

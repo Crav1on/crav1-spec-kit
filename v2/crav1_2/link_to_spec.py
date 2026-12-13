@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import json
 import re
-import tempfile
 from dataclasses import dataclass, field
 from datetime import timedelta
 from pathlib import Path
@@ -17,11 +16,12 @@ from pathlib import Path
 from crav1_2.cards import card_problems
 from crav1_2.ending import render_covered, render_held, render_settled
 from crav1_2.errors import EngineError
+from crav1_2.finder_input import build as build_finder_input
 from crav1_2.holds import held_matches
 from crav1_2.fold import fold_events
 from crav1_2.lines import line_has_mark, one_x_lines_unchanged
 from crav1_2.lint import lint_events
-from crav1_2.notes import render_note
+from crav1_2.measure import judgment_of, measured
 from crav1_2.refs import Names, code_of, names_for, short
 from crav1_2.repo import append_events, read_events, rebuild_views, require_init
 from crav1_2.schema import (
@@ -36,6 +36,7 @@ from crav1_2.schema import (
     validate_event,
 )
 from crav1_2.sessions import write_session
+from crav1_2.slice_parse import task_rows
 from crav1_2.spec_edit import (
     anchor_for,
     answered_block,
@@ -48,7 +49,6 @@ from crav1_2.spec_edit import (
     waits_line,
 )
 from crav1_2.ulid import ulid
-from crav1_2.views import render_decisions
 
 _WORDS = "Words: none, note-<id>, dry-run, resume, park."
 _NOTE = re.compile(r"^note-(\d{4}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*)$")
@@ -154,8 +154,14 @@ def parse_invocation(words: list[str]) -> Invocation:
 
 
 def link_to_spec(repo: Path, words: list[str], payload: dict | None) -> dict:
+    """One link-to-spec call. The result carries ``model_use`` next to ``wrote`` (crav1_2.measure)."""
     inv = parse_invocation(words)
     payload = _payload(payload)
+    result = _link(repo, inv, payload)
+    return measured(result, judgment_of(inv.answer, inv.picks, payload))
+
+
+def _link(repo: Path, inv: Invocation, payload: dict) -> dict:
     if inv.resume or (inv.answer and "finder" not in payload) or (inv.park and "finder" not in payload):
         return _continue(repo, inv)
     if not inv.slug:
@@ -222,13 +228,9 @@ def _packet(repo: Path, inv: Invocation) -> dict:
     notes = _select_notes(state, inv)
     if not notes:
         return _empty(inv.slug, inv.dry_run)
-    packet_notes = []
-    for note in notes:
-        packet_notes.append({"note": note["note"], "markdown": _note_text(repo, note)})
-    tasks = repo / "docs" / "specs" / inv.slug / "tasks.md"
-    tasks_text = tasks.read_text(encoding="utf-8") if tasks.is_file() else ""
-    decisions = render_decisions(state)
-    files = _finder_files(inv.slug, packet_notes, notes, spec_text, decisions, tasks_text)
+    plan_text = _slice_file(repo, inv.slug, "plan.md")
+    tasks_text = _slice_file(repo, inv.slug, "tasks.md")
+    finder = build_finder_input(inv.slug, notes, state, spec_text, plan_text, tasks_text)
     return {
         "wrote": False,
         "dry_run": inv.dry_run,
@@ -241,9 +243,24 @@ def _packet(repo: Path, inv: Invocation) -> dict:
         "parked": None,
         "session": None,
         "events": [],
-        "notes": [{"note": note["note"]} for note in packet_notes],
-        "finder_files": files,
+        "notes": [{"note": note["note"]} for note in notes],
+        "finder_input": finder,
     }
+
+
+def _slice_file(repo: Path, slug: str, name: str) -> str | None:
+    path = repo / "docs" / "specs" / slug / name
+    if not path.is_file():
+        return None
+    try:
+        return path.read_text(encoding="utf-8")
+    except (OSError, UnicodeError) as exc:
+        raise EngineError(f"Refused: {name} is not readable UTF-8.") from exc
+
+
+def _task_ids(repo: Path, slug: str) -> set[str] | None:
+    text = _slice_file(repo, slug, "tasks.md")
+    return None if text is None else {row.id for row in task_rows(text)}
 
 
 def _empty(slug: str, dry_run: bool = False) -> dict:
@@ -312,8 +329,9 @@ def _build_plan(repo: Path, inv: Invocation, payload: dict) -> dict:
         return ident, weak
 
     gaps = []
+    known_tasks = _task_ids(repo, inv.slug)
     for raw in rows:
-        gaps.append(_gap_from(raw, cite, ids, inv.slug))
+        gaps.append(_gap_from(raw, cite, ids, inv.slug, known_tasks))
     gaps = [gap for gap in gaps if not gap.get("covered")]
     answers = _answer_rows(state, inv.slug, allowed, cite)
     cards = _cards(gaps, answers, ids, names)
@@ -334,7 +352,7 @@ def _build_plan(repo: Path, inv: Invocation, payload: dict) -> dict:
     }
 
 
-def _gap_from(raw: object, cite, ids: "_Ids", spec: str) -> dict:
+def _gap_from(raw: object, cite, ids: "_Ids", spec: str, known_tasks: set[str] | None = None) -> dict:
     if not isinstance(raw, dict):
         raise EngineError("Refused: a finder item must be an object.")
     extra = set(raw) - _ITEM_KEYS
@@ -365,6 +383,10 @@ def _gap_from(raw: object, cite, ids: "_Ids", spec: str) -> dict:
         holds = [code_of(item) or item if isinstance(item, str) else item for item in holds]
     if not isinstance(holds, list) or any(not isinstance(item, str) or not re.fullmatch(r"T\d+", item) for item in holds):
         raise EngineError("Refused: holds must be a list of task ids like T12.")
+    unknown = [item for item in holds if known_tasks is None or item not in known_tasks]
+    if unknown:
+        where = "the slice has no tasks.md" if known_tasks is None else "tasks.md does not have it"
+        raise EngineError(f"Refused: holds names {unknown[0]}, but {where}.")
     file_name = raw.get("file") or "spec.md"
     if file_name not in {"spec.md", "plan.md"}:
         raise EngineError("Refused: a finder item writes spec.md or plan.md. Phase 1 adds no tasks.")
@@ -1251,109 +1273,6 @@ def _finder_note(value: object) -> str:
     if not NOTE_ID.fullmatch(note_id):
         raise EngineError("Refused: a finder item needs a note id.")
     return note_id
-
-
-_TOPIC_STOP = frozenset({
-    "about", "after", "again", "also", "been", "before", "could", "does",
-    "each", "from", "have", "into", "just", "like", "more", "most", "only",
-    "other", "over", "same", "should", "some", "such", "than", "that",
-    "their", "them", "then", "there", "these", "they", "this", "those",
-    "very", "what", "when", "where", "which", "with", "would", "your",
-})
-
-
-def _finder_files(
-    slug: str,
-    packet_notes: list[dict],
-    notes: list[dict],
-    spec_text: str,
-    decisions: str,
-    tasks_text: str,
-) -> dict:
-    """Write the four finder inputs beside the process and return their paths.
-
-    The path guard allows only the session JSON under ``.crav1-2/sessions/``,
-    so these files live in a temp folder. The reply names the paths and does
-    not carry the spec body.
-    """
-    folder = Path(tempfile.mkdtemp(prefix=f"crav1-2-finder-{slug}-"))
-    bodies = {
-        "notes": _with_newline("\n\n".join(row["markdown"].rstrip() for row in packet_notes)),
-        "spec": _with_newline(_narrow_spec(spec_text, notes)),
-        "decisions": _with_newline(decisions),
-        "tasks": _with_newline(tasks_text),
-    }
-    paths = {}
-    for name, body in bodies.items():
-        path = folder / f"{name}.md"
-        path.write_text(body, encoding="utf-8")
-        paths[name] = str(path)
-    return paths
-
-
-def _with_newline(text: str) -> str:
-    if not text:
-        return ""
-    return text if text.endswith("\n") else text + "\n"
-
-
-def _narrow_spec(text: str, notes: list[dict]) -> str:
-    """Keep sections that share the note's words, plus Open questions.
-
-    A section stays when it shares one word of five or more letters, or two
-    words of four or more, with the note title, a quote, or a know heading.
-    No match keeps the whole spec.
-    """
-    topics = _topics(notes)
-    pieces = re.split(r"(?m)^## ", text)
-    if not topics or len(pieces) < 2:
-        return text
-    kept = []
-    matched = False
-    for piece in pieces[1:]:
-        heading, _sep, body = piece.partition("\n")
-        title = heading.strip().lower()
-        hit = _section_hit(heading + "\n" + body, topics)
-        if title == "open questions" or hit:
-            kept.append("## " + piece.strip() + "\n")
-            if hit and title != "open questions":
-                matched = True
-    if not matched:
-        return text
-    out = pieces[0].rstrip() + "\n\n" + "\n".join(kept)
-    return out if out.endswith("\n") else out + "\n"
-
-
-def _topics(notes: list[dict]) -> set[str]:
-    chunks = []
-    for note in notes:
-        chunks.append(str(note.get("title") or ""))
-        for passage in note.get("passage_list") or []:
-            chunks.append(str(passage.get("quote") or ""))
-        for block in note.get("know") or []:
-            chunks.append(str(block.get("heading") or ""))
-    found = set()
-    for word in re.findall(r"[a-z0-9]+", " ".join(chunks).lower()):
-        if len(word) >= 4 and word not in _TOPIC_STOP:
-            found.add(word)
-    return found
-
-
-def _section_hit(text: str, topics: set[str]) -> bool:
-    shared = topics & set(re.findall(r"[a-z0-9]+", text.lower()))
-    if any(len(word) >= 5 for word in shared):
-        return True
-    return len(shared) >= 2
-
-
-def _note_text(repo: Path, note: dict) -> str:
-    path = repo / "sot" / note["note"] / "note.md"
-    if path.is_file():
-        try:
-            return path.read_text(encoding="utf-8")
-        except (OSError, UnicodeError):
-            pass
-    return render_note(note)
 
 
 def _state(repo: Path) -> tuple[dict, list[dict]]:

@@ -23,11 +23,15 @@ def _finish(lines: list[str]) -> str:
     return text
 
 
-def render_index(state: dict) -> str:
+def render_index(state: dict, views: bool = False) -> str:
+    """``views``: the caller says views are on (`view` has run), so the five generated views exist and are linked."""
     notes = list(state["notes"].values())
     notes.sort(key=lambda note: note["note"])
     notes.sort(key=lambda note: note["date"], reverse=True)
-    lines = ["# SoT index", "", BANNER, ""]
+    from crav1_2.sot_views import index_links
+
+    # Every view that exists is linked from the index (2.0.0-alpha.12, placement 3; 2.0.0-alpha.17).
+    lines = ["# SoT index", "", BANNER, "", *index_links(views), "## Notes", ""]
     if not notes:
         lines.append("(none)")
         return _finish(lines)
@@ -44,7 +48,10 @@ def _names(state: dict, names: Names | None) -> Names:
     return names if names is not None else names_for(state=state)
 
 
-def render_facts(state: dict, names: Names | None = None) -> str:
+def render_facts(state: dict, names: Names | None = None, repos: list[dict] | None = None) -> str:
+    """``repos``: the loaded client repo record (2.0.0-alpha.19), so a cited fact links to its source."""
+    from crav1_2.citations import cite, passage_of  # noqa: PLC0415
+
     facts = sorted(state["facts"].values(), key=lambda fact: _num(fact["fact"]))
     lines = ["# Facts", "", BANNER, ""]
     if not facts:
@@ -56,18 +63,22 @@ def render_facts(state: dict, names: Names | None = None) -> str:
         target = f"sot/{fact['note']}/note.md#{fact['passage']}"
         relative = f"{fact['note']}/note.md#{fact['passage']}"
         weak = f" · {fact['weak']}" if fact.get("weak") else ""
+        cited = cite(passage_of(state, fact["note"], fact["passage"]) or {}, repos, "sot")
         blocks.append(
             f'<a id="{fid}"></a>\n**{short(fact["quote"], fid)}** → [{target}]({relative}) "{fact["quote"]}"{weak}'
+            + (f" · cited: {cited}" if cited else "")
         )
     lines.append("\n\n".join(blocks))
     return _finish(lines)
 
 
-def render_decisions(state: dict, names: Names | None = None) -> str:
+def render_decisions(state: dict, names: Names | None = None, repos: list[dict] | None = None) -> str:
     names = _names(state, names)
-    decisions = sorted(state["decisions"].values(), key=lambda item: _num(item["decision"]))
+    # Link-to-spec decisions render as they always have; design decisions (2.0.0-alpha.13) are kept apart.
+    decisions = sorted((item for item in state["decisions"].values() if "replaced_by" not in item),
+                       key=lambda item: _num(item["decision"]))
     lines = ["# Decisions", "", DECISION_BANNER, ""]
-    if not decisions:
+    if not decisions and not any(item.get("made") for item in state["decisions"].values()):
         lines.append("(none)")
         return _finish(lines)
     blocks = []
@@ -93,6 +104,17 @@ def render_decisions(state: dict, names: Names | None = None) -> str:
         if decision.get("superseded_by"):
             body.append(f"Superseded by {names.short(decision['superseded_by'])}")
         blocks.append("\n".join(body))
+    # Design decisions (2.0.0-alpha.13) follow, oldest first, one short block each.
+    from crav1_2.design_views import decision_block  # noqa: PLC0415  design_views imports the fold helpers
+
+    made = sorted((item for item in state["decisions"].values() if item.get("made")),
+                  key=lambda item: (item.get("position", 0), item["decision"]))
+    from crav1_2.citations import cite, passage_of  # noqa: PLC0415
+
+    for item in made:
+        note, _sep, pid = str(item.get("source") or "").partition("#")
+        cited = cite(passage_of(state, note, pid) or {}, repos, "sot") if item.get("source") else None
+        blocks.append(decision_block(item, cited))
     lines.append("\n\n".join(blocks))
     return _finish(lines)
 
@@ -135,19 +157,23 @@ def _assumption_block(rows: list[dict], names: Names, *, closed: bool) -> str:
     return "\n\n".join(blocks)
 
 
-def view_files(state: dict, names: Names | None = None) -> dict[str, str]:
+def view_files(state: dict, names: Names | None = None, views: bool = False,
+               repos: list[dict] | None = None) -> dict[str, str]:
     """Repo-relative path to UTF-8 text, each ending in one LF.
 
     ``names`` adds plain names the log does not hold, such as task titles from
-    a spec's tasks.md. Without it, every name comes from the log.
+    a spec's tasks.md. Without it, every name comes from the log. ``views``:
+    views are on, so the index links the generated views too. ``repos``: the
+    client repo record the caller loaded once (2.0.0-alpha.19), so citations
+    become links; None renders them as plain text.
     """
     names = _names(state, names)
     files = {
-        "sot/index.md": render_index(state),
-        "sot/facts.md": render_facts(state, names),
-        "sot/decisions.md": render_decisions(state, names),
+        "sot/index.md": render_index(state, views),
+        "sot/facts.md": render_facts(state, names, repos),
+        "sot/decisions.md": render_decisions(state, names, repos),
         "sot/assumptions.md": render_assumptions(state, names),
     }
     for note_id in sorted(state["notes"]):
-        files[f"sot/{note_id}/note.md"] = render_note(state["notes"][note_id])
+        files[f"sot/{note_id}/note.md"] = render_note(state["notes"][note_id], repos)
     return files

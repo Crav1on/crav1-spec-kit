@@ -177,7 +177,7 @@ class WalkScripts(unittest.TestCase):
                 "record", "--root", str(root), "--step", "tighten-spec",
                 "--result", "done",
             ])
-        self.assertEqual(code, 2)
+        self.assertEqual(code, 0)  # 1.218.0: needs-yes exits 0
         self.assertEqual(payload["code"], "needs-yes")
         self.assertIn("shown and confirmed", payload["message"])
 

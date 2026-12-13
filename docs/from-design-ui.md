@@ -63,3 +63,7 @@ The plan covers only signed-off screens and stops when there are none ([From a s
 Run next, with the label `Record each screen's yes, since the screens are written and wait for sign-off:` above `/crav1-record-approval`. Once a screen has its yes, `/crav1-plan-from-spec` plans it. When files changed and are not committed: `Uncommitted: 3 files; commit with /crav1-finalize-commit when ready.`
 
 Reference page: [design-ui](reference/skills/crav1-design-ui.md)
+
+## 1.220.0 changes
+
+The closing yes card of `/crav1-design-ui` has at least two options, like every kit confirm card ([question cards](reference/question-cards.md)), and its write option names the files it writes.

@@ -1,0 +1,9 @@
+{
+  "host": "github",
+  "remote": "git@github.com:contoso/feed.git",
+  "runs": [
+    {"name": "Add the nightly import", "workflowName": "CI", "status": "completed", "conclusion": "success", "url": "https://github.com/contoso/feed/actions/runs/205"},
+    {"name": "Add the nightly import", "workflowName": "Preview", "status": "in_progress", "conclusion": "", "url": "https://github.com/contoso/feed/actions/runs/204"},
+    {"name": "Older run", "workflowName": "CI", "status": "completed", "conclusion": "failure", "url": "https://github.com/contoso/feed/actions/runs/180"}
+  ]
+}

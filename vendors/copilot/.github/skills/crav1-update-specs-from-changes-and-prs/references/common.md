@@ -23,7 +23,7 @@ Every subcommand and its arguments. This list is complete: do not run `--help`. 
 - `write-card --spec <spec.md> --line "<where>=<line>" [--line ...]`: the planned lines, then the write card. Writes nothing.
 - `read-line --head <sha> --push <n> --comment-time <token|none> --date <YYYY-MM-DD>`: the `Read: sweep` line. Writes nothing.
 
-A write without `--yes` prints `needs-yes` and exits 2. A budget stop exits 3.
+A write without `--yes` prints `needs-yes` (`needs_yes: true`) and exits 0 (1.218.0). A budget stop exits 3.
 
 ## Scope
 

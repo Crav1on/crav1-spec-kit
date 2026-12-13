@@ -103,7 +103,9 @@ class Lead(unittest.TestCase):
 
     def test_skill_prints_only_the_lead(self):
         self.assertIn("print only the JSON `lead`", read("crav1-build-walk/SKILL.md"))
-        self.assertIn("Print only that before `Run next:`", read("crav1-build-walk/references/common.md"))
+        # 1.222.0: the lead rule is in common.md's first step; the details moved to ending.md.
+        self.assertIn("print only `lead`", read("crav1-build-walk/references/common.md"))
+        self.assertIn("Print only that before `Run next:`", read("crav1-build-walk/references/ending.md"))
 
 
 class FullNames(unittest.TestCase):

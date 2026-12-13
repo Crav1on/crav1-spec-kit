@@ -1,0 +1,14 @@
+{
+  "host": "github",
+  "remote": "https://github.com/contoso/feed.git",
+  "checks": [
+    {"name": "unit", "state": "SUCCESS", "bucket": "pass", "link": "https://github.com/contoso/feed/actions/runs/101/job/1", "workflow": "CI"},
+    {"name": "lint", "state": "FAILURE", "bucket": "fail", "link": "https://github.com/contoso/feed/actions/runs/101/job/2", "workflow": "CI"},
+    {"name": "deploy-preview", "state": "IN_PROGRESS", "bucket": "pending", "link": "https://github.com/contoso/feed/actions/runs/102/job/3", "workflow": "Preview"},
+    {"name": "docs", "state": "SKIPPED", "bucket": "skipping", "link": "", "workflow": "Docs"}
+  ],
+  "required": [
+    {"name": "unit", "state": "SUCCESS", "bucket": "pass", "link": "https://github.com/contoso/feed/actions/runs/101/job/1", "workflow": "CI"},
+    {"name": "lint", "state": "FAILURE", "bucket": "fail", "link": "https://github.com/contoso/feed/actions/runs/101/job/2", "workflow": "CI"}
+  ]
+}

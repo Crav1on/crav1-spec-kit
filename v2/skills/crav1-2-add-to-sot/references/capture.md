@@ -4,19 +4,23 @@ Use this path for `mail`, `chat`, `meeting`, `session`, `document`, and `fact`. 
 
 A `fact` is the one sentence the user typed. Build the extractor JSON yourself: one passage, kind `fact`, speaker `user`, quote word for word.
 
-For every other kind, hand the raw text to `crav1-2-source-extractor-agent` and use the JSON it returns. Do not assign passage ids. The engine does.
+For every other kind, hand the source to `crav1-2-source-extractor-agent` and use the JSON it returns. Do not assign passage ids. The engine does.
 
-In this project's `sot/`, a quote stays word for word, including the names the source uses. Do not replace a name with person A, person B, or partner B. Do not write `[redacted: personal data]`. Remove only a secret value (a key, a token, or a password). The engine removes secret values and records the kind. The names in the example below are synthetic. A real source keeps its own names.
+For a mail file, run `mail-messages <path>` first. It is read-only. It prints one object per message: `n`, `who`, `when`, and `paragraphs`, the message's own words with headers, signatures, boilerplate, quoted history, and secret values already left out. Hand the extractor that `messages` list, not the raw mail.
+
+In this project's `sot/`, a quote stays word for word, including the names the source uses. Do not replace a name with person A, person B, or partner B. Do not write `[redacted: personal data]`. Remove only a secret value (a key, a token, or a password). The engine removes secret values and records the kind, and replaces a redact-list address (see Addresses). The names in the example below are synthetic. A real source keeps its own names.
 
 `date` is the source date. Leave it as the day the source is about. The engine sets the Added date from its own clock. Do not copy the source date into Added.
 
 `added_by` is the person running the command. Read `git config user.name` and pass that name, unless the user names a different person. Do not use a speaker's name. Do not pass a placeholder such as person A, person B, or partner B. Leave `added_by` unset when you cannot know it; the engine reads git. The engine refuses a placeholder and a name that matches a speaker. A placeholder is not recorded. The git name is used when it is a real name.
 
-A mail file is an original. Pass its path as `source`. A relative path is resolved under the project. An absolute path is used as given. If a relative path is not under the project, the engine stops and asks for a project path or an absolute path. It does not try another directory. The engine copies that file into the note and removes secret values. Do not skip the mail file, and do not leave the copy to the extractor. A `.eml` word on the command is the same path. Screenshots and other files still go in `originals`.
+A mail file is an original. Pass its path as `source`. A relative path is resolved under the project. An absolute path is used as given. If a relative path is not under the project, the engine stops and asks for a project path or an absolute path. It does not try another directory. The engine copies that file into the note's originals folder, `sot/originals/<note id>/`, and removes secret values. Do not skip the mail file, and do not leave the copy to the extractor. A `.eml` word on the command is the same path. Other files go in `originals`.
 
-A mail passage's `when` is the date and time that message was sent, `YYYY-MM-DD HH:MM`, plus a zone when the mail has one (`2026-11-24 15:57+01:00`). Each message keeps its own date. Do not copy the import date, or the thread's first date, onto every passage. Do not drop the day. A same-day chat may use `HH:MM`. When the mail file is passed, the engine sets `when` from the message that contains the quote.
+Originals are text only, and no binary is stored. The engine turns a Word, spreadsheet, slide or (with a PDF tool) PDF file into text and stores that. It refuses any other binary, such as a screenshot or a photo: leave it out, and name the file with a short description in a passage or a know block. The description carries no personal data and no location. Notes written before 2.0.0-alpha.14 keep their originals under `sot/<note id>/`.
 
-The engine drops a signature, a confidentiality boilerplate line, an empty quoted line, and a sign-off. Do not send those passages.
+Each message keeps its own date, and the engine sets it. A mail passage's `when` is the date and time of the message that holds the quote, `YYYY-MM-DD HH:MM`, plus a zone when the mail has one (`2026-11-24 15:57+01:00`). Leave `when` off mail passages; the engine's date wins over any value passed. A same-day chat may use `HH:MM`.
+
+The engine drops a quote that is only a signature, a sign-off, a boilerplate line, or an empty quoted line. A quote in a message with no date gets no time, and a quote the engine cannot find in the mail keeps the time it was given but is not checked; `mail_text` names both. Print `mail_text` after the ending when it is set.
 
 ## Passage fields
 
@@ -24,7 +28,7 @@ The engine drops a signature, a confidentiality boilerplate line, an empty quote
 | --- | --- | --- |
 | `kind` | passage | `mail`, `chat`, `meeting`, `session`, `document`, or `fact` |
 | `who` | passage | the speaker's name, one line |
-| `when` | passage | `HH:MM`, or `YYYY-MM-DD HH:MM`, with an optional zone (`+01:00` or `Z`) |
+| `when` | passage | `HH:MM`, or `YYYY-MM-DD HH:MM`, with an optional zone (`+01:00` or `Z`). The engine sets it on a mail passage |
 | `quote` | passage | one line, the source's words |
 | `label` | passage | `finding`, `answer`, `decision`, `open`, or `todo`. Session only |
 | `answers` | passage | the open question's words, one line, on an answer |
@@ -48,18 +52,22 @@ Stdin shape:
   "source": "inbox/thread.eml",
   "extractor": {
     "passages": [
-      {"kind": "mail", "who": "Jordan Example", "when": "2026-11-24 15:57+01:00", "quote": "The channel is agreed long term."}
+      {"kind": "mail", "who": "Jordan Example", "quote": "The channel is agreed long term."}
     ],
     "know": [
       {"heading": "Which options are realistic before go-live?", "body": "The channel is agreed long term.", "cites": [0]}
     ]
   },
   "originals": [
-    {"name": "screenshot-1.png", "from": "/path/to/screenshot-1.png"}
+    {"name": "minutes.docx", "from": "/path/to/minutes.docx"}
   ]
 }
 ```
 
 `cites` are indexes into `passages`, starting at 0. A passage quote is one line.
+
+## Addresses
+
+Before writing, the engine checks quotes, know blocks and originals for IP addresses against the project's allow list and redact list. A redact-list address becomes `[redacted: personal data]`, prefix length included. Allowed, private and documentation addresses stay. A public address on neither list stops the write: `wrote` is false, `addresses` is set, and `card_text` lists each as `A1`, `A2` with its place. Ask, then run again with the same JSON plus `"ip_answers": {"A1": "allow address"}`. Answers: `keep once`, `allow address`, `allow range <range>` (as shown), `redact`. The lists change only when the note is written. With `headless`, addresses are kept and the ending says so. Never edit `crav1-kit-settings.json`; `ip-list list` shows the lists.
 
 `dry-run` shows the note and the events and writes nothing. Say `add-to-sot mail dry-run` when those words were given.

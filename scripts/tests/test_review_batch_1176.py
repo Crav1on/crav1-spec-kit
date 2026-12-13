@@ -306,7 +306,7 @@ class LabelAboveCommand(unittest.TestCase):
         no_pr = br.ending({"slug": "orders-api", "branch": "feat/orders-cicd", "stop": "merge"})["ending"]
         self.assertIn("Open the pull request for feat/orders-cicd:\n`/crav1-open-pr`", no_pr)
         with_pr = br.ending({"slug": "orders-api", "branch": "feat/orders-cicd", "pr": 82, "stop": {"kind": "merge"}})["ending"]
-        self.assertIn("Merge PR 82 into develop, after your yes:\n`/crav1-build-walk orders-api feat/orders-cicd`", with_pr)
+        self.assertIn("Merge pull request 82 into develop, after your yes:\n`/crav1-build-walk orders-api feat/orders-cicd`", with_pr)
 
     def test_not_ready_next_has_no_next_line(self):
         we = load(WE, "walk_ending_1176_next")

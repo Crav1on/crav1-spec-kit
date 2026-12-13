@@ -118,7 +118,7 @@ class InsideWalk(unittest.TestCase):
         self.record("tighten-spec")
         (self.root / "spec.md").write_text("spec edited outside the walk\n", encoding="utf-8")
         code, payload = run(["cover", "--root", str(self.root)])
-        self.assertEqual(code, 2)
+        self.assertEqual(code, 0)  # 1.218.0: needs-yes exits 0
         self.assertEqual(payload["code"], "needs-yes")
         must(["cover", "--root", str(self.root), "--yes"])
         text = (self.root / "walk-progress.md").read_text(encoding="utf-8")
@@ -198,7 +198,7 @@ class InsideWalk(unittest.TestCase):
         self.record("tighten-spec")
         (self.root / "spec.md").write_text("spec from outside\n", encoding="utf-8")
         code, payload = run(["clear", "--root", str(self.root), "--step", "tighten-spec"])
-        self.assertEqual(code, 2)
+        self.assertEqual(code, 0)  # 1.218.0: needs-yes exits 0
         self.assertEqual(payload["code"], "needs-yes")
         code, payload = run([
             "clear", "--root", str(self.root), "--step", "review-architecture", "--yes",

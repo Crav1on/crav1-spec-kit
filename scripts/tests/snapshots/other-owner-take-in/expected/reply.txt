@@ -25,11 +25,6 @@ Run the whole branch:
 Run only T4, the first task that can start:
 `/crav1-build-walk other-owner-take-in T4`
 
-Held:
-- `feat/orders-fixes` (wave 2):
-  - A test of the 404 for an unknown order (T2) — verified on feat/orders-fixes, waits for PR 7 to merge
-  - A test of the order id guard (T3) — verified on feat/orders-fixes, waits for PR 7 to merge
-
 Merge these PRs, in this order:
 1. PR 7 (Person A's, you added T2 and T3, feat/orders-fixes): ticks T2 and T3.
 

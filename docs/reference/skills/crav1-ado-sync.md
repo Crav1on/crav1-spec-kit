@@ -8,6 +8,8 @@
 
 Keep specs and Azure Boards in step; asks suggest Features, push Features, push tasks, pull tasks, or pull spec changes.
 
+1.220.0: a comment on a work item shows its exact text first and says `Posts a comment on Azure Boards work item <id> (the team sees it).`
+
 **[`/crav1-ado-sync`](crav1-ado-sync.md)** opens with one question: suggest Features (read only), push Features, push tasks, pull task changes, or pull spec changes from Features. It skips the question when the message says which. Every write to Azure Boards still needs a yes. It replaces feature-candidates, specs-to-ado, tasks-to-ado, ado-to-tasks, and ado-to-specs; their rules are kept as branches.
 
 Suggest Features (was `/crav1-feature-candidates`): Lists Feature candidates from the landscape, the specs, research, sources, and open notes. Writes nothing unless the user asks for a file.

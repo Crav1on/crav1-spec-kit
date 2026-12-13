@@ -1,0 +1,133 @@
+# Part events and part states
+
+The walk record tracks parts, not only steps. Three event kinds are added to `.crav1-2/events.jsonl`. The log stays append-only and stays schema 1. An old log still loads. Since 2.0.0-alpha.11 an older engine skips an event type or a field it does not know, with one warning per run, and reads the rest (see [the events log](#the-events-log) below).
+
+| Kind | Data |
+| --- | --- |
+| `part.started` | `flow`, `spec`, `part` |
+| `part.finished` | `flow`, `spec`, `part`, `inputs`, `outputs` |
+| `part.reopened` | `flow`, `spec`, `part`, `reason`, optional `finding` |
+
+`inputs` and `outputs` map an input code (`spec:constraints`, `tasks:all`, `sot:all`) to its fingerprint when the part finished. `outputs` is never empty. `finding` is `{"part": ..., "what": <input code>}`.
+
+## Words that write
+
+- `part-finish <flow> <slug> <part>` appends one `part.finished` with the fingerprints of what the part reads and writes now.
+- `part-reopen <flow> <slug> <part> <what>` appends one `part.reopened` with the finding. `because <reason>` adds or replaces the reason.
+
+Both refuse an unknown flow, slice, or part, and need `init`. No skill runs them in this alpha. `part.started` has no word yet.
+
+## State
+
+A part's state on one spec comes from its events only, in the fold order (the `after` chain, then time and id; see below): `started`, `finished`, or `reopened`. A part with no event is "not run yet". `finished` keeps the fingerprints. `reopened` keeps the last finish's fingerprints and the reason. Two logs merged in any order fold to the same states. Two events written in the same second keep the order they were written in.
+
+`parts <slug>` prints each part of each shipped flow with its state. A part the log names but no shipped flow has is listed as a problem. The generated `sot/` pages do not change.
+
+## The events log
+
+Since 2.0.0-alpha.11 the log has these rules. There is one log per repo, `.crav1-2/events.jsonl`; slice and spec ids go in `data`.
+
+### One line
+
+```json
+{"v":1,"id":"01KC...","after":"01KB...","at":"2026-12-09T00:50:00Z","by":"walk","for":"person A","type":"task.ticked","data":{"task":"task_01KC..."}}
+```
+
+- `v` is the schema version. It stays 1 when a new event type or a new field is added. It goes up only when an existing type changes meaning or a key is removed, and an engine refuses a higher `v`.
+- `id` is the event's ULID. `after` is the id of the last event the writer saw (null for the first line). `at` is UTC with `Z`; views show local time.
+- `by` is the writing tool: engine, walk, chain, fuku, hand, or design (the design session, 2.0.0-alpha.13). `for` is the person, from git `user.name` in the repo (null when git has none).
+- Lines written by 2.0.0-alpha.10 and earlier have no `after` and no `for`, keep their `at` offset, and carry `run`. They load as they are; reading never rewrites the file.
+
+### Only the engine appends
+
+```text
+python -m crav1_2 append <type> --field value ... --by <writer>
+```
+
+Scripts, skills and the chain call this command; nothing else writes the file. The engine fills `id`, `after`, `at` and `for`, checks the line against the schema and appends it. An unknown type or field is refused with a plain message. A dashed field name reads as an underscore (`--after-tasks`); a list field takes commas; `--id <ULID>` sets the event id. A type that creates an item (`task.created`, `claim.taken`, ...) gets a new item id when the item field is left out. An event whose id is already in the log with the same content is a no-op; the same id with other content is refused. `append` with no type still reads JSON lines on stdin, and the engine's own words write through the same path.
+
+### Stable ids
+
+Every item gets an id when it is created: a ULID with a kind prefix, such as `task_01KC...`, `branch_`, `pr_`, `slice_`, `question_`, `claim_`, `todo_`, `design_`, `stage_`, `approval_` or `decision_`. Ids never count, so two branches cannot mint the same one. Events link items only by id; a label is a plain field, and a new label is an `item.renamed` event. Views show a short handle, such as `D-1JA6`. The counting ids of earlier alphas (`F-0001`, `G-0001`, `C-0001`, `D-0001`, `A-0001`, `I-0001`) map once, on read, to new ids that every machine computes the same way; the folded state lists them under `legacy_ids`. The lint reports `id-clash` when one event id has two different lines, or when two events create the same item.
+
+### Order
+
+The engine orders the log by the `after` chain, not by clock: an event always comes after the one it names. Only between events that did not see each other (two branches, or old lines with no `after`) does the order fall back to time in UTC, then id. `.crav1-2/.gitattributes` keeps `events.jsonl merge=union`, so a merge keeps both branches' lines, and the merged log folds to the same state in either line order. A line repeated by a merge is skipped.
+
+### Unknown types and fields
+
+A reader skips an event type it does not know, and drops a field it does not know, with one warning per run; it reads the rest. A writer refuses both.
+
+### Facts from outside
+
+A fact learned from outside carries `seen`: git, host, walk, or user. A fact recorded twice keeps every `seen` value: a merge seen in git and then confirmed by the pull request host folds to one merge with `seen` `git, host`.
+
+### Never rewritten
+
+The log is append-only. `.crav1-2/snapshot.json` is a cache of the folded state up to one event id (`upto`). It is gitignored by `.crav1-2/.gitignore`, refreshed by writers, and rebuilt when it is deleted; reads use it only when the log still starts with the bytes it covers, and no output depends on it. `python -m crav1_2 log` prints the log for people: true order, repeated lines skipped, local times. It writes nothing.
+
+### Event types added in 2.0.0-alpha.11
+
+| Group | Type | Data |
+| --- | --- | --- |
+| Branches and pull requests | `branch.created` | `branch`, `name`, `base`, `slice`, `tasks`, optional `repo` |
+| | `pr.opened` | `pr`, `number`, `branch`, `into`, optional `repo` |
+| | `pr.merged` | `pr`, `commit`, `on` (UTC), `seen` |
+| | `pr.closed` | `pr`, `reason`, optional `by`, `seen` |
+| | `branch.deleted` | `branch`, `seen` |
+| Tasks and verify | `task.created` | `task`, `slice`, `label`, optional `after_tasks` |
+| | `task.changed` | `task`, `after_tasks` or `links` (a label change is `item.renamed`) |
+| | `task.ticked`, `task.unticked` | `task`, optional `seen` |
+| | `task.removed` | `task`, optional `replaced_by` |
+| | `verify.recorded` | `task`, `result` (verified, failed, unverified), `how` |
+| Identity | `slice.created` | `slice`, `slug`, `label` |
+| | `item.renamed` | `item` (any item id), `label` |
+| Questions and approvals | `question.opened` | `question`, `text`, optional `slice` (required before 2.0.0-alpha.13), `design`, `who` |
+| | `answer.matched` | `question` (a question id), `note`, `passage`; the question stays open. The older form with the question's text and `spec` still loads. |
+| | `question.answered` | `question`, `answer`, optional `refs` |
+| | `approval.requested` | `approval`, `role`, `holds` (task ids), optional `slice` |
+| | `approval.recorded` | `approval`, `role` |
+| Claims and todos | `claim.taken` | `claim`, `branch`, `tasks`, `owner`, `until` (UTC) |
+| | `claim.released` | `claim`, `why` |
+| | `todo.added` | `todo`, `text`, optional `slice`, `remind` (a date) |
+| | `todo.closed` | `todo`, `why` |
+| | `todo.reopened` (2.0.0-alpha.12) | `todo` |
+| Designs and stages | `design.opened` | `design`, `topic`, optional `slice` (required before 2.0.0-alpha.13), `end_state` |
+| | `stage.defined` | `stage`, `design`, `label`, `reads` (decision ids) |
+| | `stage.changed` | `stage`, `reads` |
+| | `stage.settled` | `stage` |
+| | `decision.made` (2.0.0-alpha.13) | `decision`, `question`, `options` (one-line texts, 2 to 12), `chosen` (one of the options, case ignored), `why`, optional `design` (required before 2.0.0-alpha.14), `who`, `replaces` (a decision id), `answers` (a question id; closes it), `no_alternative` (required with one option), `original_date` (a date, 2.0.0-alpha.14), `source` (a note id, `#`, a passage id, like `2026-12-11-architecture-doc#p-003`, 2.0.0-alpha.14) |
+| | `note.captured` (2.0.0-alpha.13) | `design`, `kind` (concern or idea), `text` (the user's words, verbatim) |
+| | `design.parked` (2.0.0-alpha.13) | `design`, `where` (where we were, in the user's words) |
+| | `design.went_ahead` (2.0.0-alpha.16) | `design`, `wrote` (the relative paths go-ahead wrote, at least one), optional `slice` (the spec slug of `--slice`), `accepted_findings` (the findings the user accepted, in their words, up to 12) |
+| Policy | `policy.set` (2.0.0-alpha.14) | `types` (one or more, comma separated), `mode` (auto-accept or review), `hosted` (where the repo is hosted, in your words) |
+| Source changes (2.0.0-alpha.15) | `commit.created` | `commit`, `branch` (a branch name), `tasks` (task ids, `T3` or `login/T3`; may be empty), optional `content` (the commit's 40-character `git patch-id`) |
+| | `repo.changed` | `repo`, `branches` (names, at least one), `head` (a commit), optional `unnamed` (how many commits the log does not name) |
+| | `scan.done` | `repo`, `covered` (full commit hashes, at least one: the visible branch tips), `imported` (0 or more) |
+| | `change.imported` | `commit`, `note` (the SoT entry, a note id), `branch`, optional `content` (patch id) |
+| | `change.linked` | `to` (`spec:<slug>`, `feature:<slug>`, `task:<slug>/T<n>`, `task:<task id>`, or `none` for a branch only), and `commit`, `branch` or both; optional `note`, `role` (main or extra) |
+| | `source.included` | `path` (a relative file or folder path) |
+
+`decision.made` is written only by an engine word, `design decide` (which needs a design) or `starter apply yes`; `append` refuses it. A change is a new `decision.made` with `replaces`, appended together with `decision.superseded`, which now also takes `decision_<ULID>` ids. `note.added` and `note.extended` take an optional `design`: the topic whose captured notes an `add-to-sot this-session` sweep saved. `--design` on `append` takes the topic slug for its id. The session is in [design.md](design.md).
+
+Stages and go-ahead (2.0.0-alpha.16): `design stage <topic> --label "<name>" --reads <ids>` writes `stage.defined`, `design stage-change <stage> --reads <ids>` writes `stage.changed`, and `design stage-settle <stage>` writes `stage.settled`, each `by: design` and only when the user asks. `design go-ahead <topic>` is the one engine word that writes `design.went_ahead`; `append` refuses it. The decisions that stand at a go-ahead count as accepted, derived from the log, so a later new pick on one of them shows as a reversal at the next go-ahead review.
+
+Imported decisions (2.0.0-alpha.14): `starter apply yes` is the other engine word that writes `decision.made`, one per decision you confirmed, with no `design`, the date it was first made as `original_date` and the note passage it came from as `source`. A passage that records a pick with only one option gets `no_alternative`: `alternatives not recorded in the source`. A passage with a pick and no reason stays a fact; no decision is written for it. `sot/decisions.md` shows `decided <original_date> (imported <day>)` and a link to the source passage. A design-less decision is never in a design clash; a later decision replaces it with the normal `replaces`. `note.added` and `note.extended` take an optional `read_commit`: the commit the code a note cites was read at. `policy.set` stores the repo's personal-data policy; the latest one wins, and no policy file is written.
+
+Source changes (2.0.0-alpha.15): `/crav1-2-import-source-changes` reads these. A commit is kit work only when a `commit.created` names it; the engine writes one after each commit it makes (`design commit`, `import-1x yes`), in a record commit that holds only the log line, because a commit cannot hold its own hash. `source commit-created` writes one for any other kit commit. The repo position is the union of `covered` over every `scan.done`: each hash covers its ancestors. `scan.done` and `change.imported` are written only by `source apply yes` (the first `scan.done` also by `starter apply yes` or `source start yes`); `append` refuses them. Each imported change is one SoT note; `change.linked` with its `commit` and `note` links it, and `change.linked` with only a `branch` records which work a hand-made branch belongs to. Disagreements reuse `question.opened`. `repo.changed` imports nothing. Hashes in `commit`, `head` and `change.*` are the first 12 characters; `covered` keeps full hashes. Details: [import-source-changes.md](import-source-changes.md).
+
+The fold derives, and never writes:
+
+- a claim past its `until` is gone, with no clean-up event; taking the same claim again with a later `until` renews it;
+- a stage needs another look when a decision it reads changed its pick after its last settle, and the state names those decisions (2.0.0-alpha.16). A `decision.made` that replaces it with a different `chosen` (case and spaces ignored) is a change; a wording fix (same pick) and `item.renamed` are not. A legacy decision (`D-0001`, link-to-spec) changes on `decision.recorded` and `decision.superseded`, as before. A later `design.opened` whose `end_state` really differs reopens every settled stage of the topic. `stage.changed` needs a new `stage.settled`; until then the stage is open;
+- a design clash: two live `decision.made` (not replaced) that replace the same decision, also with the same pick, or two live `decision.made` on one design with the same question and different picks. The fold picks neither; the replaced decision keeps no `superseded_by`. The clash shows as one open question until a new decision names either clashing decision in `replaces`, and the engine supersedes the other in the same call.
+
+Branches (2.0.0-alpha.13): design lines are lines in the committed log, so they stay on their branch until it merges, like code. No branch is made for a topic and nothing is written to another branch. The union merge keeps both branches' lines, the order between them falls back to time, and a clash becomes an open question instead of the later one winning. The cost: another branch does not see these decisions until the merge, and an abandoned branch drops them unless they were saved first (`add-to-sot this-session`, or park and merge). `design commit <topic>` puts the log and the design views in one commit of their own, followed (2.0.0-alpha.15) by a record commit that holds only its `commit.created` line.
+
+An alpha.11 or alpha.12 engine skips the three new types and the new fields with its one warning, but refuses a whole log that holds a `design.opened` or `question.opened` without `slice`, or any line `by: design`, because it checks the required fields of types it knows and the writer of every line. An alpha.10 engine reads no log written since alpha.11: it refuses every event type and field it does not know.
+
+An alpha.13 or older engine refuses a whole log that holds a `decision.made` without `design` (an imported decision). It skips `policy.set` and the fields `read_commit`, `original_date` and `source` with its one warning. Update the engine before you read such a log.
+
+An alpha.14 or older engine skips the six source-change types with its one warning and reads the rest; it does not know a kit commit from a manual one.
+
+The generated views built from these events, hand edits in them, and the one-time import of 1.x record files are in [views.md](views.md) (2.0.0-alpha.12). Personal events go to `.crav1-2/events.local.jsonl`: the same line format, gitignored, folded with the main log, never committed.

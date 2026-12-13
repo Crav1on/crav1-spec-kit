@@ -54,6 +54,8 @@ Use the place they already named. If they named the bug and not the place, ask w
 
 Read only what they pointed at, plus the spec or the shipped behavior they said it breaks, when that file is already in front of you. Do not search the repo for a matching bug. Do not write files.
 
+**Cause only inferred (1.219.0).** Read `references/root-cause.md` only when nobody has shown the cause yet. Its read-only investigation comes first, and only a confirmed cause gets fix options, a recommendation and a lane's Run next.
+
 ```text
 Bug: <the name they gave, or one line from what they named>
 Seen: <verify | a report | production>
@@ -88,7 +90,7 @@ Options are yes and no. Do not run `/crav1-refresh-system-notes`. Do not start t
 
 ## Stop
 
-Do not edit code. Do not edit `spec.md`, `plan.md`, `tasks.md`, or `verify.md`. Do not open a pull request. Do not create an Azure Boards work item. Do not write `work-item.md`. Do not call Azure DevOps. Do not pass `--work-items`. Do not commit. Do not push.
+Do not edit code. Do not edit `spec.md`, `plan.md`, `tasks.md`, or `verify.md`, except the task rows the gap path writes after the user's yes (below). Do not open a pull request. Do not create an Azure Boards work item. Do not write `work-item.md`. Do not call Azure DevOps. Do not pass `--work-items`. Do not commit. Do not push.
 
 Do not run `/crav1-spark-to-spec`, `/crav1-ideas-to-spec`, `/crav1-bundle-to-specs`, `/crav1-tighten-spec`, `/crav1-plan-from-spec`, `/crav1-build-tasks`, `/crav1-fix-build-gaps`, `/crav1-verify-build-against-spec`, `/crav1-open-pr`, `/crav1-refresh-system-notes`, or `/crav1-finalize-commit`.
 
@@ -99,6 +101,7 @@ This skill does not run another kit skill. Do not open those skill files. A refu
 - No bug named in this turn: stop. Do not hunt.
 - Not a real bug: say where it stays and stop. Do not name a lane.
 - Name the lane for a real bug. Do not start that lane.
+- An unconfirmed cause gets no fix and no hand-off to a fix skill (`references/root-cause.md`).
 - No code edits. No spec edits. No pull request. No Azure Boards work item.
 - Not a stretch of verify. It is not a skill that runs because a repo is new. It is not started automatically.
 - When the bug changes how the parts connect, ask the picture question once. Do not run `/crav1-refresh-system-notes`.
@@ -106,8 +109,9 @@ This skill does not run another kit skill. Do not open those skill files. A refu
 One Run next for the lane this run picked. Do not list the other lanes. Do not run it.
 
 - Spec miss: the Run next reason "the bug is a spec miss" and the command alone in its code span `/crav1-tighten-spec`
-- Plan miss: the Run next reason "the bug is a plan miss" and the command alone in its code span `/crav1-plan-from-spec`
-- Code miss: the Run next reason "the bug is a code miss" and the command alone in its code span `/crav1-build-tasks`
+- Plan miss or code miss, with a spec folder (1.218.0): first one read-only look at `tasks.md` for a row that covers the fix, with the check step of [gap-path.md](../crav1-docs/reference/gap-path.md). Covered by an open `T<n>`: Run next `/crav1-build-tasks <slug> T<n>`. Not covered: that page's **Add as work?** card, small fix recommended; on yes the kit writes the rows and the Run next builds them. Never send a missing row to `/crav1-plan-from-spec`.
+- Plan miss with no spec folder: the Run next reason "the bug is a plan miss" and the command alone in its code span `/crav1-plan-from-spec`
+- Code miss with no spec folder: the Run next reason "the bug is a code miss" and the command alone in its code span `/crav1-build-tasks`
 - Host setting: the Run next reason "the bug is a host setting" and the command alone in its code span `/crav1-host-setup`
 - Not a real bug: `Run next: nothing needed now.`
 

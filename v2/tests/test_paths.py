@@ -108,6 +108,48 @@ class Guard(unittest.TestCase):
             guarded_write(self.root, "sot/2026-11-25-outbound-channel/note.md", b"**New:** no\n")
         self.assertEqual((self.root / ".crav1-2" / ".gitattributes").read_bytes(), GITATTRIBUTES)
 
+    def test_originals_home_takes_flat_text_files_only(self):
+        home = "sot/originals/2026-12-11-architecture-doc"
+        guarded_write(self.root, f"{home}/architecture.md", "# Architecture\n".encode())
+        guarded_write(self.root, f"{home}/MANIFEST.tsv", b"source\tsha256\toutcome\tnote\n")
+        self.assertEqual((self.root / home / "architecture.md").read_text(encoding="utf-8"), "# Architecture\n")
+        refused = {
+            f"{home}/note.md": b"# Note\n",
+            f"{home}/screenshot.png": b"\x89PNG\r\n\x1a\n\x00\x00",
+            f"{home}/latin.txt": b"caf\xe9\n",
+            "sot/originals/not-a-date/a.md": b"no\n",
+            "sot/originals/a.md": b"no\n",
+            "sot/originals": b"no\n",
+            f"{home}/sub/a.md": b"no\n",
+            f"{home}/.hidden": b"no\n",
+            f"{home}/../../../outside.md": b"no\n",
+        }
+        for rel, data in refused.items():
+            with self.assertRaises(PathGuardError, msg=rel):
+                guarded_write(self.root, rel, data)
+        self.assertEqual(sorted(path.name for path in (self.root / home).iterdir()), ["MANIFEST.tsv", "architecture.md"])
+        self.assertFalse((self.root.parent / "outside.md").exists())
+
+    def test_older_note_folders_still_take_originals(self):
+        png = b"\x89PNG\r\n\x1a\n\x00\x00"
+        guarded_write(self.root, "sot/2026-11-25-outbound-channel/screenshot-1.png", png)
+        self.assertEqual((self.root / "sot/2026-11-25-outbound-channel/screenshot-1.png").read_bytes(), png)
+
+    def test_originals_through_a_symlink_are_refused(self):
+        inside = self.root / "elsewhere"
+        inside.mkdir()
+        (self.root / "sot" / "originals").mkdir(parents=True, exist_ok=True)
+        (self.root / "sot" / "originals" / "2026-12-11-linked").symlink_to(inside, target_is_directory=True)
+        with self.assertRaises(PathGuardError):
+            guarded_write(self.root, "sot/originals/2026-12-11-linked/a.md", b"no\n")
+        self.assertEqual(list(inside.iterdir()), [])
+        outside = temp_dir()
+        self.addCleanup(lambda: __import__("shutil").rmtree(outside, ignore_errors=True))
+        (self.root / "sot" / "originals" / "2026-12-11-out").symlink_to(outside, target_is_directory=True)
+        with self.assertRaises(PathGuardError):
+            guarded_write(self.root, "sot/originals/2026-12-11-out/a.md", b"no\n")
+        self.assertEqual(list(outside.iterdir()), [])
+
     def test_symlink_escape_is_refused(self):
         outside = temp_dir()
         self.addCleanup(lambda: __import__("shutil").rmtree(outside, ignore_errors=True))

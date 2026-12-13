@@ -139,12 +139,14 @@ class TestPendingGoalInputs(Base):
 
 class TestCardLint(unittest.TestCase):
     def test_self_correction_and_two_questions(self):
-        hits = kl.card_hits("Pick one? Or wait?", [("Move it", "deploy on the old plan, no: on the new plan")])
+        hits = kl.card_hits("Pick one? Or wait?", [("Move it", "deploy on the old plan, no: on the new plan"),
+                                                    ("Leave it", "nothing changes on the plan")])
         self.assertTrue(any("two questions" in h for h in hits))
         self.assertTrue(any("corrects itself" in h for h in hits))
         for text in ("keep the queue, I mean the topic", "actually use the bus"):
-            self.assertTrue(any("corrects itself" in h for h in kl.card_hits("Pick?", [("A", text)])))
-        self.assertEqual(kl.card_hits("Pick one?", [("Keep it", "the queue stays as it is now")]), [])
+            self.assertTrue(any("corrects itself" in h for h in kl.card_hits("Pick?", [("A", text), ("B", "nothing changes at all")])))
+        self.assertEqual(kl.card_hits("Pick one?", [("Keep it", "the queue stays as it is now"),
+                                                    ("Drop it", "the queue is removed from the plan")]), [])
 
     def test_rule_is_in_the_cards_reference(self):
         text = (ROOT / "docs/reference/question-cards.md").read_text(encoding="utf-8")

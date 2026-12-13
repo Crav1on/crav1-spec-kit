@@ -96,7 +96,8 @@ class BatchOffer(unittest.TestCase):
         self.assertIn("| P11 | the empty list is already covered | add a test; keep as written | keep as written |", table)
         self.assertIn("- Tasks miss the 400 path (P4). Yes: add a test.", card)
         self.assertIn(
-            "Card: Tighten-plan batch: apply all 2 recommendations?\nOn yes: "
+            # 1.223.0: the question names the findings by code.
+            "Card: Tighten-plan batch: apply both recommendations (P4 and P11)?\nOn yes: "
             "Tasks miss the 400 path (P4): add a test; "
             "The empty list is already covered (P11): keep as written.",
             card,

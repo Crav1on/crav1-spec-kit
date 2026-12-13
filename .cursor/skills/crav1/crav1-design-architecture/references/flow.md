@@ -14,7 +14,7 @@ Prompt budget for one run: one framing card for a new or changed goal (its scope
 
 ## Step 0: Route
 
-The standard start is the status screen in `references/session.md`. `resume` is the same screen. `status` reads and stops; it shows each topic's links both ways (`builds on` and `built on by`). `next` continues at the first open or reopened decision. `park` first saves anything discussed but not yet in a script move with `note`, then runs `park` and prints `Session parked` with `/crav1-design-architecture <topic>`. `fan-out`, `stage-it`, `go-ahead`, `compare-topics` and `prepare` go to those steps.
+The standard start is the status screen in `references/session.md`. `resume` is the same screen. `status` reads and stops; it shows each topic's links both ways (`builds on` and `built on by`). `next` continues at the first open or reopened decision. `park` first saves anything discussed but not yet in a script move with `note`, then runs `park` and prints its parked session screen. `fan-out`, `stage-it`, `go-ahead`, `compare-topics` and `prepare` go to those steps.
 
 A different goal for a topic that already exists goes to Step 2a, `change-goal`; do not offer to recreate the topic. Idea text that builds on an existing topic, or `builds-on <base>`, goes to Step 2b. On `next` for a linked topic, read `resume --json` and name the decisions the base settled or reopened since the last run (`base_settled_since`, `base_reopened_since`) before the card. The status screen itself does not print those fields. A run without the user passes `--headless`; the script then refuses every move except status, resume, lean, note, compare, compare-topics, review and ending.
 
@@ -103,14 +103,14 @@ Index line every turn, titles only, in the decision order (`Order: N` on each de
 
 ## Step 4: Back-and-forth
 
-- `discuss` or plain chat: answer, adjust options or drivers, re-show only what changed. A `discuss` with no text never gets an open question back: show the two or three most likely talking points on a card instead.
+- `discuss` or plain chat: answer, adjust options or drivers, re-show only what changed. A `discuss` with no text asks one short question, 'What do you want to talk through?', and shows no card of talking points.
 - `ask-me`: at most 3 multiple-choice questions about this decision only, then re-show it.
 - `add-my-idea`: the idea becomes its own **Your idea** option.
 - A point that needs another decision first: say so, offer to move it up, move on only after a yes.
 
 ## Step 5: Settle a decision
 
-On `choose-*`, run `settle`. It writes a draft ADR from the ADR template in `designs/<name>/adr/` (status `draft`, every option shown under Considered options, the user's idea among them), marks the decision settled in `design.md`, updates the end state, adds the draft diagram (planned parts dashed and labelled `planned`), and refreshes `compare.md` when the topic has more than one design. A stage the change affects is marked `needs another look`. A revisit needs `--revisit-yes` after a separate yes. Recap: **Added / Changed / Still open**.
+On `choose-*`, run `settle`. It writes a draft ADR from the ADR template in `designs/<name>/adr/` (status `draft`, every option shown under Considered options, the user's idea among them), marks the decision settled in `design.md`, updates the end state, adds the draft diagram (planned parts dashed and labelled `planned`), and refreshes `compare.md` when the topic has more than one design. Stages get `needs another look` on real changes only. A revisit needs `--revisit-yes` after a separate yes. Recap: **Added / Changed / Still open**.
 
 One by one only. `settle-preview` shows the open decisions and a card whose recommended option is `one-by-one`. A yes on that card settles nothing. There is no settle batch. When the user asked for one at a time, or a listed decision has an open question that names a person, the preview refuses. An Other that is not a listed option is asked again and is not written. Nothing is settled until `settle` runs on a `choose-*` word.
 

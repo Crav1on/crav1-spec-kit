@@ -8,6 +8,8 @@
 
 Build or revise one data model from the project's specs, with a manual flow or an auto flow.
 
+1.220.0: the manual flow's closing yes for the spec link line has two options, **Yes, write the link to spec.md** and **Not now**.
+
 [`/crav1-model-data`](crav1-model-data.md) (1.118.0) is one skill with `manual-flow` and `auto-flow`. The same rules apply. A scope value is optional. Discovery explains which specs are in and out. Scope is not confirmed until the user says yes. Area and platform views both stay available and neither is the default. Selection comes from the docs. The existing model is judged against the business need first. A genuine tie is the user's choice. Manual flow confirms the business model before physical design. Auto flow, after a shown budget of 20 minutes and 5 shared correction passes, keeps every unconfirmed result a proposal, including conditional physical detail. The saved model is `docs/data-model/<model>/`. `Approved:` names the exact stage and revision. Review comments become proposed revisions. Spec edits, schema, and migration code are offered, not written.
 
 Both flows call `scripts/model_run.py` in this skill. That script is the state machine for discovery gates, worked examples, approval, drift, the auto budget, and the PDF review. It does not score candidates.

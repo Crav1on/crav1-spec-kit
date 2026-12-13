@@ -21,7 +21,11 @@ def show_sot(repo: Path, words: list[str]) -> dict:
     require_init(repo)
     state = fold_events(read_events(repo))
     names = names_for(repo, state=state)
-    files = view_files(state, names)
+    from crav1_2.view_run import views_on  # noqa: PLC0415
+
+    from crav1_2.repos import for_views  # noqa: PLC0415  read once; citations become links (2.0.0-alpha.19)
+
+    files = view_files(state, names, views=views_on(repo), repos=for_views(repo))
     if mode == "index":
         text = files["sot/index.md"]
     elif mode == "facts":
@@ -128,6 +132,16 @@ def _header_topic(topic: str, state: dict) -> str:
     return " ".join(parts)
 
 
+def _checkout(project: Path, name: str) -> Path | None:
+    from crav1_2.repos import for_views  # noqa: PLC0415
+
+    entry = next((item for item in for_views(project) or [] if item["repo"] == name), None)
+    if entry is None:
+        return None
+    base = Path(entry["location"]) if Path(entry["location"]).is_absolute() else project / entry["location"]
+    return base if base.is_dir() else None
+
+
 def _broken(repo: Path, state: dict, names: Names | None = None) -> list[str]:
     """Source files that no longer hold the quote, and note pointers that do not resolve."""
     names = names or names_for(state=state)
@@ -159,6 +173,13 @@ def _broken(repo: Path, state: dict, names: Names | None = None) -> list[str]:
             if not path:
                 continue
             file_path = repo / path
+            if passage.get("repo"):
+                # A passage cited in a recorded client repo (2.0.0-alpha.19) is read from that repo's checkout; a
+                # repo the record does not hold, or one not checked out here, is not checked.
+                base = _checkout(repo, passage["repo"])
+                if base is None:
+                    continue
+                file_path = base / path
             quote = passage.get("quote") or ""
             if not file_path.is_file():
                 problem = "file is missing"

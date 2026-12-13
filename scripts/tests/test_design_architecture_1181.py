@@ -511,7 +511,8 @@ class TestEndings(Base):
     def test_mid_design_parked(self):
         t = self.golden("parked", {"phase": "design", "parked": True, "reason": "Two of three decisions are settled; the topic is parked.",
                                    "waiting": "person A's answer on peak order volume, before the retry limits can be decided.", "uncommitted": 4})
-        self.assertIn("`/crav1-design-architecture orders-payment-retry`", t)
+        # 1.230.0: reopen opens a parked session; the plain command leaves it parked.
+        self.assertIn("`/crav1-design-architecture orders-payment-retry reopen`", t)
         self.assertNotIn("resume orders-payment-retry", t)
 
     def test_after_go_ahead_push_then_pr_and_no_planning(self):

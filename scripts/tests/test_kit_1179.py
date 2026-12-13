@@ -75,7 +75,7 @@ class WindowsAz(unittest.TestCase):
         with mock.patch.object(pc.shutil, "which", side_effect=which):
             self.assertEqual(pc._host_cli("azure"), WIN_AZ)
 
-    def test_no_prompt_utf8_detect_false_20_seconds(self):
+    def test_no_prompt_utf8_detect_false_10_seconds(self):
         with mock.patch.object(pc.shutil, "which", return_value="/usr/bin/az"), \
                 mock.patch.dict(os.environ, no_lookup_env(), clear=True), \
                 mock.patch.object(pc.subprocess, "run", return_value=proc('{"status": "active"}')) as run:
@@ -83,7 +83,7 @@ class WindowsAz(unittest.TestCase):
         cmd, kw = run.call_args[0][0], run.call_args[1]
         self.assertIs(kw["stdin"], subprocess.DEVNULL)
         self.assertEqual(kw["encoding"], "utf-8")
-        self.assertEqual(kw["timeout"], 20)
+        self.assertEqual(kw["timeout"], 10)  # 1.222.0: was 20
         self.assertEqual(kw["env"]["AZURE_EXTENSION_USE_DYNAMIC_INSTALL"], "no")
         self.assertEqual(cmd[cmd.index("--detect") + 1], "false")
         self.assertIn("https://dev.azure.com/contoso", cmd)
@@ -179,7 +179,7 @@ class HostNotReached(unittest.TestCase):
             root = ps.specs_repo(tmp)
             with host_fails("timeout", "no answer within 20 s"):
                 text = ps.ready(root)
-            self.assertIn("it did not answer within 20 s. Run the ready check again:\n`/crav1-tasks-ready-to-build ",
+            self.assertIn("it did not answer within 10 s. Run the ready check again:\n`/crav1-tasks-ready-to-build ",
                           text)
 
     def test_pr_author_says_host_unread(self):
@@ -354,7 +354,7 @@ class Docs(unittest.TestCase):
         text = (SK / "crav1-tasks-ready-to-build/references/pr-owner.md").read_text(encoding="utf-8")
         self.assertLess(text.index("## Repo first"), text.index("## Host not reached (1.179.0)"))
         self.assertLess(text.index("## Host not reached (1.179.0)"), text.index("## Owner"))
-        self.assertIn("20-second timeout", text)
+        self.assertIn("10-second timeout", text)  # 1.222.0: was 20
         self.assertIn("`host_unread`", text)
         self.assertIn("only in the `pr-author` and `code-repo` answers", text)
         self.assertNotIn("edit the file", text.lower())

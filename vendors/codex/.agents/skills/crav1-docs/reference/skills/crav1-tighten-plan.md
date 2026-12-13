@@ -10,6 +10,15 @@ writes: Writes only the picked plan issue in `plan.md` or `tasks.md`.
 leaves alone: Leaves `spec.md` and application code alone. Leaves a claimed `In progress:` task line in `tasks.md` unchanged.
 limits: a spec-tagged finding is not patched here.
 flow:
+- `plan_check.py lint --vendor codex` also flags a plan line that copies a spec constraint and a linked note whose build details no task carries.
+- The batch table gets a `Where` column when its rows carry `where`, and the printed card opens with `Questions tool not available: reply yes, or type changes.`
+- at every exit of a run that patched `plan.md` or `tasks.md`, a part-way stop included, `walk_progress.py tasks-stamp --root <spec-folder> --yes --vendor codex` refreshes both the Plan version and the Tasks version of the walk's review-and-tighten-plan step, so the run's own fixes never reopen it.
+- Before the own card of a fix that changes tasks, `plan_check.py loop-card --vendor codex` applies each choice to a candidate `tasks.md`, leaves out a choice that would make branches wait for each other, recommends the next best and adds one `Branch loop:` line (`references/task-cards.md`).
+- `plan_check.py order --tasks <candidate> --vendor codex` reads a candidate file.
+- the batch card's question names the findings: their codes (`apply all 3 recommendations (P1, P3 and P5)?`), or the name and code for one.
+- `batch` prints the options with capitalised labels, **Yes, apply all 3 (Recommended)** first and **Not now**; the reply words stay `yes` and `not now`.
+- when no plan `P#` remains and the run changed `tasks.md`, it refreshes the walk's tasks fingerprint with `walk_progress.py tasks-stamp --root <spec-folder> --yes --vendor codex` (skill `crav1-tighten-and-plan-ready-to-build`).
+- One function decides what a task stamp ignores: ticks and `(live yes: …)` notes leave it unchanged, and a real task change moves it.
 - the batch hint names the item, for example `Retry path (P1) keep`.
 - The card and the bullets say `Tasks miss the 400 path (P4)`, and the table Id column stays `P4`.
 - `reviewed --items <file>` writes the open count the script computes.
@@ -32,6 +41,8 @@ flow:
 - `plan_check.py order --vendor codex` also lists branches that wait for each other as a `Branch loop:` line with the fixes the ready check offers, in the same plain words.
 - Each is a candidate `P#` with the new `fix-loop` option.
 - The batch yes applies it with `walk_progress.py fix-loop --root <spec-folder> --pick <n> --yes --vendor codex`, which writes the `(map:)` marks or drops the one wait in `tasks.md` and rebuilds `build-map.md`.
+- the after-PR mark check skips done tasks: a ticked task, or a task whose own pull request is recorded merged, is never a candidate `P#`, and the `--yes` write leaves its line alone.
+- A `Done, so not checked:` line under the named lines says which pull requests already merged, and the card says it too.
 - a task line that says `after PR 87 merges` and has no `(after: PR 87)` is a candidate `P#`.
 - On yes, `plan_check.py after-pr --root <spec-folder> --yes --vendor codex` writes the mark.
 - `claims.py preserve --approved <T#>` keeps a claimed-line edit approved on a card.
@@ -40,4 +51,4 @@ runs by itself: Calls no skill.
 you run next: $crav1-ado-sync; $crav1-tasks-ready-to-build; $crav1-build-walk; $crav1-build-tasks; $crav1-build-features
 first: `$crav1-tighten-plan @docs/specs/<slug>/`
 walkthrough: from-spec-to-plan.md
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.217.0/docs/reference/skills/crav1-tighten-plan.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.230.0/docs/reference/skills/crav1-tighten-plan.md

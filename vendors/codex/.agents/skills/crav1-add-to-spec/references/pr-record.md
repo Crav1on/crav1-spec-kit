@@ -6,8 +6,8 @@ One pull request, one PR note, one record. The PR note (`docs/notes/YYYY-MM/YYYY
 
 ## Layout of the PR note
 
-1. Front matter, title, `Source date: … Imported: …`, then the header lines (`URL:`, `Author:`, `<target> <- <source>`). Older notes may also have `State on <date>: <state>` header lines; they stay as they are and are only read.
-2. `## PR record`, right after the header lines. Written when missing, by the first skill that needs it.
+1. Front matter, title, `Source date: … Imported: …`, then the header lines (`URL:`, `Author:`, `<target> <- <source>`). Older notes may also have `State on <date>: <state>` header lines; they stay and are only read.
+2. `## PR record`, right after the header lines. Written by the first skill that needs it.
 3. The history: dated sections, each verbatim and never rewritten. Only these headings start a history section: `## Description as of <date>`, `## PR updates as of <date>`, `## Comment as drafted, <date>`, `## Comment as posted, <date> (by <name>)[, edited]`, `## Replies as drafted, <date> (not posted)`, `## Review follow-ups, moved <date>`. The one change to a history section is that heading's state once a drafted reply is posted (1.199.0): `(thread 195 posted 2026-11-20)`, or `(not posted; thread 195 posted 2026-11-20)` when the section holds other threads; the words stay. A `## ` line inside a description is part of that description.
 
 A new history section goes in **sorted place by date**: before the first history section whose date is later, else at the end. Same date: after the ones already there.
@@ -22,7 +22,7 @@ One line per item, `- <Kind>: …`, fields split by ` | `. Kinds, in this order:
 | Point | `- Point: <anchor> \| <status> \| <owner> \| <tags or -> \| <text>` | point |
 | Read | `- Read: <name> \| <head short sha>, push <n>, newest comment <YYYY-MM-DDTHH:MMZ> \| <YYYY-MM-DD>` | person who ran `$crav1-pr-status` |
 | Ready | `- Ready: <yes \| no \| merged> \| <why> \| <YYYY-MM-DD> by <skill>` | pull request |
-| Reviewed | `- Reviewed: <full sha> \| <YYYY-MM-DD> \| <what this run covered>` | pull request (1.214.0) |
+| Reviewed | `- Reviewed: <full sha> \| <YYYY-MM-DD> \| <covered>[ \| reviewer: <id>]` | pull request (1.214.0; reviewer 1.228.0) |
 | State | `- State: <active \| draft \| merged \| abandoned \| closed> \| <YYYY-MM-DD>` | pull request |
 
 Examples:
@@ -69,10 +69,10 @@ These follow [merge-safe.md](merge-safe.md) so two people's runs rarely conflict
 
 | Skill | Writes |
 | --- | --- |
-| `$crav1-pr-status` | Every kind: classifies each Point, adds Points for new threads and for the description's Questions for reviewers (and Not in this PR on a yes, 1.98.0), sets `Order`, its own `Read`, `Ready` and `State`, and adds `## Replies as drafted` history. |
+| `$crav1-pr-status` | Every kind: classifies each Point, adds Points for new threads (on the **Add these N review threads to the PR record?** yes, 1.219.0) and for the description's Questions for reviewers (and Not in this PR on a yes, 1.98.0), sets `Order`, its own `Read`, `Ready` and `State`, and adds `## Replies as drafted` history. |
 | `$crav1-review-pr` | One Point per finding, follow-up and question of its review (`open`, `follow-up`, `waiting on <author>` with `asked`), `not posted <date>` tags, `done <sha>` on a re-review, `State`, the `- Reviewed:` line (the full SHA and what the run covered, 1.214.0), and the `## Comment as drafted` / `## Comment as posted` history. |
 | `$crav1-add-to-spec` | `pr<n> all`: a Point (`open`, `thread <id>`, `host <status>`) for each new thread and the `## PR updates as of` history; `in spec <slug>` when a point is taken into a spec (`pr<n> candidates` takes the `to spec` and `to decision` Points, 1.100.0); `answered <date>` when a comment answers a spec open question. |
-| `$crav1-merge-pr` | Reads `Ready` before the merge. After the merge: `State: merged` and `Ready: merged`. |
+| `$crav1-merge-pr` | Reads `Ready` before the merge. After the merge: `State: merged` and `Ready: merged`, with an approval gate's note on the `Ready: merged` line (1.219.0), and an `open` Point for each new thread on the card's yes (1.219.0). |
 
 ## Reading the record
 

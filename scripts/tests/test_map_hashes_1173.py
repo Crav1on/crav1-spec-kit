@@ -141,7 +141,9 @@ class FullHeldNames(unittest.TestCase):
         rows = [{"task": "T5", "bucket": "waiting", "reason": "waits on the open question"}]
         report = bm.report_by_branch(built, rows)
         held = "\n".join(report["held_lines"])
-        self.assertIn("T5 " + long_name, held)
+        # 1.220.0: held entries show the id and a short title (first clause,
+        # about 80 characters); the full text stays in tasks.md.
+        self.assertIn("READMEs describe the receipts table, malformed partner payloads and the retry (T5)", held)
         self.assertNotIn("...", held)
 
 
@@ -162,7 +164,8 @@ class MovedLabels(unittest.TestCase):
         entry = wp.not_ready_run("not-ready", "orders-api", [{"bucket": "reopened", "step": "review-and-tighten-plan"}],
                                  ["T1"], None, {}, None, None, {}, None, False)
         # 1.175.0: a reason sentence, then an action label above the command.
-        self.assertEqual(entry, ["A file this step covers changed after it was recorded, so T1 waits.\nFinish the reopened /crav1-tighten-plan step:\n`/crav1-tighten-plan orders-api`"])
+        # 1.225.0: the reopened plan review names the full walk.
+        self.assertEqual(entry, ["A file this step covers changed after it was recorded, so T1 waits.\nFinish the reopened plan review in the walk:\n`/crav1-tighten-and-plan-ready-to-build orders-api`"])
 
     def test_reopened_step_label_several_tasks(self):
         entry = wp.not_ready_run("not-ready", "orders-api", [{"bucket": "reopened", "step": "tighten-spec"}],

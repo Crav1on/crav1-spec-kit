@@ -162,3 +162,7 @@ A finding recorded before topics existed has an empty topic. The next `start` de
 At the walk start, each signed-off screen with a material change since its yes gets one line, for example `Orders list (S1) was signed off; the states changed since, so its yes is cleared on the next UI step.` See [Design the UI](from-design-ui.md).
 
 Since 1.212.0 `claims.py preserve --approved <T#>` keeps an approved edit, and a plan step not in English is not copied into Run next.
+
+## 1.219.0 changes
+
+When `/crav1-tighten-plan` finishes and it changed `tasks.md`, it refreshes the walk's tasks fingerprint (`walk_progress.py tasks-stamp --root <spec-folder> --yes`), so the walk does not reopen the review step for its own edit. Ticks and `(live yes: …)` notes never move the fingerprint; a real task change does. Task lines with two spaces after the checkbox (`- [ ]  T4`) are read as task lines everywhere.

@@ -35,7 +35,7 @@ from pathlib import Path
 
 from crav1_2.errors import EngineError
 from crav1_2.lines import line_has_mark
-from crav1_2.refs import ref, short
+from crav1_2.refs import CODE, ref, short, spec_names
 from crav1_2.schema import SPEC_SLUG
 
 KEYWORDS = ("Given", "When", "Then", "And", "But")
@@ -61,6 +61,7 @@ _LIMIT = re.compile(
     re.IGNORECASE,
 )
 _SEPARATOR = re.compile(r"^\|(?:\s*:?-{3,}:?\s*\|)+\s*$")
+_SPEC_REF = re.compile(r"AC\d+|C\d+|Q\d+|S\d+")
 
 
 @dataclass
@@ -70,14 +71,15 @@ class Scenario:
     line: int
     steps: list[tuple[str, str, int]] = field(default_factory=list)
     examples: dict | None = None
-    problems: list[tuple[str, str]] = field(default_factory=list)
+    # (code, message, line): each problem keeps the line it is on.
+    problems: list[tuple[str, str, int]] = field(default_factory=list)
 
     def as_dict(self) -> dict:
         return {
             "id": self.id,
             "name": self.name,
             "line": self.line,
-            "steps": [{"keyword": key, "text": text} for key, text, _line in self.steps],
+            "steps": [{"keyword": key, "text": text, "line": line} for key, text, line in self.steps],
             "examples": self.examples,
             # The parser does not look for a covering test. scenarios_without_tests
             # lists a scenario whose test is empty.
@@ -172,21 +174,28 @@ def parse_spec(text: str) -> dict:
                         current.examples["rows"].append(cells)
                     index += 1
                     continue
-                current.problems.append(("scenario-examples", "an example table has only table rows after Examples"))
+                current.problems.append(("scenario-examples", "an example table has only table rows after Examples", number))
                 index += 1
                 continue
             keyword = _keyword(stripped)
             if keyword:
-                current.steps.append((keyword, stripped[len(keyword):].strip(), number))
+                step = stripped[len(keyword):].strip()
+                current.steps.append((keyword, step, number))
+                if not step:
+                    current.problems.append(("scenario-keyword", f"line {number} has {keyword} and no step text", number))
             else:
-                first = stripped.split(" ", 1)[0].casefold()
+                word = stripped.split(" ", 1)[0]
+                first = word.casefold()
+                near = _near_keyword(word)
                 if first in FOREIGN:
-                    current.problems.append(("scenario-keyword", f"line {number} starts with {stripped.split(' ', 1)[0]}. Keywords stay English: Given, When, Then, And, But"))
+                    current.problems.append(("scenario-keyword", f"line {number} starts with {word}. Keywords stay English: Given, When, Then, And, But", number))
+                elif near:
+                    current.problems.append(("scenario-keyword", f"line {number} starts with {word}. Write {near}, capitalised, with no colon", number))
                 elif stripped.startswith("- "):
                     current = _close(current, scenarios)
                     continue
                 else:
-                    current.problems.append(("scenario-keyword", f"line {number} is not a Given, When, Then, And, or But step"))
+                    current.problems.append(("scenario-keyword", f"line {number} is not a Given, When, Then, And, or But step", number))
             index += 1
             continue
         if in_accept and _keyword(stripped) in {"Given", "When", "Then"}:
@@ -253,6 +262,15 @@ def _keyword(stripped: str) -> str | None:
     return None
 
 
+def _near_keyword(word: str) -> str | None:
+    """The keyword a malformed first word was meant to be: ``given``, ``Then:``, ``WHEN``."""
+    bare = word.rstrip(":,.").casefold()
+    for keyword in KEYWORDS:
+        if bare == keyword.casefold() and word != keyword:
+            return keyword
+    return None
+
+
 def _next_nonblank(lines: list[str], index: int) -> int | None:
     for probe in range(index + 1, len(lines)):
         if lines[probe].strip():
@@ -283,8 +301,15 @@ def ready_check_rows(text: str) -> list[dict]:
 # Lint ---------------------------------------------------------------------
 
 
-def lint_scenarios(text: str, spec: str | None = None) -> list[dict]:
-    parsed = parse_spec(text)
+def lint_scenarios(text: str, spec: str | None = None, parsed: dict | None = None) -> list[dict]:
+    """Scenario problems, each with its code, the scenario id when it has one, and its line.
+
+    A scenario needs an AC id that no other scenario or check uses, a name,
+    a Then step, and Given, When, and Then in that order. Every step starts
+    with an English keyword, capitalised, with text after it. A step that
+    names a spec id (AC, C, Q, or S) must name one the spec has.
+    """
+    parsed = parsed if parsed is not None else parse_spec(text)
     findings: list[dict] = []
 
     def add(code: str, message: str, ident: str | None, line: int) -> None:
@@ -309,10 +334,12 @@ def lint_scenarios(text: str, spec: str | None = None) -> list[dict]:
             add("scenario-name", f"{label} has no name after its id.", item.id, item.line)
         order = [key for key, _text, _line in item.steps if key in {"Given", "When", "Then"}]
         first = item.steps[0][0] if item.steps else None
-        if not order or first in {"And", "But"} or order != sorted(order, key=["Given", "When", "Then"].index) or set(order) != {"Given", "When", "Then"}:
+        if "Then" not in order:
+            add("scenario-then-missing", f"{label} has no Then step.", item.id, item.line)
+        elif first in {"And", "But"} or order != sorted(order, key=["Given", "When", "Then"].index) or set(order) != {"Given", "When", "Then"}:
             add("scenario-steps", f"{label} needs Given, When, and Then, in that order.", item.id, item.line)
-        for code, problem in item.problems:
-            add(code, f"{label}: {problem}.", item.id, item.line)
+        for code, problem, line in item.problems:
+            add(code, f"{label}: {problem}.", item.id, line)
         for _key, step, _line in item.steps:
             if _RULE.search(step):
                 add("scenario-rule", f"{label} says MUST. A MUST rule stays a plain statement, not a scenario.", item.id, item.line)
@@ -328,7 +355,41 @@ def lint_scenarios(text: str, spec: str | None = None) -> list[dict]:
             seen[row["id"]] = label
     for row in parsed["loose"]:
         add("scenario-id-missing", f"Step on line {row['line']} is not under a scenario heading with an AC id.", None, row["line"])
+    known = set(spec_names(text)) | set(seen)
+    for item in parsed["scenarios"]:
+        label = short(item.name, item.id) if item.id else (item.name or "A scenario")
+        for _key, step, line in item.steps:
+            for code in _step_refs(step):
+                if code not in known:
+                    add("scenario-ref-unknown", f"{label}: line {line} names {code}, which this spec does not have.", item.id, line)
+    findings.sort(key=lambda row: row["line"])
     return findings
+
+
+def _step_refs(step: str) -> list[str]:
+    """Spec ids a step names: scenarios, constraints, questions, screens. Tasks live in tasks.md."""
+    found = []
+    for match in CODE.finditer(step):
+        code = match.group(0)
+        if _SPEC_REF.fullmatch(code) and code not in found:
+            found.append(code)
+    return found
+
+
+def scenario_report(text: str, spec: str | None = None) -> dict:
+    """The parser's plain data and its problems, as short JSON and text. Reads only ``text``."""
+    parsed = parse_spec(text)
+    problems = lint_scenarios(text, spec, parsed)
+    rows = [item.as_dict() for item in parsed["scenarios"]]
+    lines = [f"{len(rows)} scenario{'s' if len(rows) != 1 else ''}, "
+             f"{len(problems)} problem{'s' if len(problems) != 1 else ''}."]
+    lines.extend(f"- line {row['line']}: {row['message']} ({row['code']})" for row in problems)
+    return {
+        "ok": not problems,
+        "scenarios": rows,
+        "problems": problems,
+        "text": "\n".join(lines) + "\n",
+    }
 
 
 def _lint_examples(item: Scenario, label: str, add) -> None:
@@ -739,18 +800,25 @@ def scenarios_without_tests(root: Path) -> dict:
 
     Reads ``spec.md`` through ``ready_check_rows``. A row whose ``test`` is
     empty is a scenario without a test. This build does not search the repo
-    for a test, so every parsed scenario is listed. It writes nothing.
+    for a test, so every parsed scenario is listed. ``problems`` are the
+    scenario lint findings for this spec (code, id, line, message). It
+    writes nothing.
     """
     spec = Path(root) / "spec.md"
     if not spec.is_file():
-        return {"checked": True, "reason": "", "scenarios": []}
+        return {"checked": True, "reason": "", "scenarios": [], "problems": []}
     try:
         text = spec.read_text(encoding="utf-8")
     except UnicodeDecodeError:
-        return {"checked": False, "reason": "spec.md is not UTF-8, so scenarios were not checked.", "scenarios": []}
+        return {"checked": False, "reason": "spec.md is not UTF-8, so scenarios were not checked.",
+                "scenarios": [], "problems": []}
     missing = []
     for row in ready_check_rows(text):
         if row.get("test"):
             continue
         missing.append({"id": row["id"], "title": (row.get("name") or "").strip()})
-    return {"checked": True, "reason": "", "scenarios": missing}
+    problems = [
+        {key: row[key] for key in ("code", "id", "line", "message") if key in row}
+        for row in lint_scenarios(text, Path(root).name)
+    ]
+    return {"checked": True, "reason": "", "scenarios": missing, "problems": problems}

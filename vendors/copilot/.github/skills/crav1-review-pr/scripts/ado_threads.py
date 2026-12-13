@@ -12,6 +12,8 @@
     ado_threads.py list        --pr N --brief  (one line per thread, 1.199.0)
     ado_threads.py set-point   --pr N --note <PR note> --thread T --status answered [--text T] [--yes]  (1.199.0)
     ado_threads.py since-last  --pr N --note <PR note> --who <name>      (against the recorded state)
+    ado_threads.py vote        --pr N --vote approve|approve-with-suggestions [--yes]  (no comment, 1.221.0)
+    ado_threads.py like        --pr N --thread T --comment C [--yes]   (like the author's reply, 1.221.0)
 
 This is the one way the kit reads and changes Azure DevOps pull requests:
 no `az rest`, no hand-made token or curl calls. Thread and comment dates
@@ -579,6 +581,40 @@ def cmd_set_status(args) -> dict:
             "line": f"Thread {args.thread} now shows {shown} on the host."}
 
 
+VOTE_WORDS = {"approve": "approve", "approve-with-suggestions": "approve-with-suggestions"}
+
+
+def cmd_vote(args) -> dict:
+    """1.221.0: a re-review with nothing new sets the vote and posts no comment."""
+    vote = VOTE_WORDS.get(args.vote)
+    if not vote:
+        return {"ok": False, "error": "vote", "line": "The vote is approve or approve-with-suggestions."}
+    command = ["repos", "pr", "set-vote", "--id", str(args.pr), "--vote", vote, "-o", "json"]
+    if args.org:
+        command += ["--org", args.org]
+    shown = vote.replace("-", " ")
+    if not args.yes:
+        return {"ok": True, "set": False, "vote": vote, "comment": None, "command": command,
+                "line": f"Preview only. Add --yes after the user's yes to set {shown} on pull request {args.pr}; no comment is posted."}
+    run_az(command)
+    return {"ok": True, "set": True, "vote": vote, "comment": None,
+            "line": f"Set {shown} on pull request {args.pr} (the team sees the vote). No comment was posted."}
+
+
+def cmd_like(args) -> dict:
+    """1.221.0: like the author's reply in a thread, where the host allows it."""
+    route = _route(args, "pullRequestCommentLikes", [f"threadId={args.thread}", f"commentId={args.comment}"])
+    if not args.yes:
+        return {"ok": True, "set": False, "route": route,
+                "line": f"Preview only. Add --yes to like comment {args.comment} in thread {args.thread} (the author sees it)."}
+    try:
+        run_az(route + ["--http-method", "POST"])
+    except RuntimeError as exc:
+        return {"ok": True, "set": False, "error": str(exc), "line": "The like could not be set; nothing else changes."}
+    return {"ok": True, "set": True,
+            "line": f"Liked the author's reply in thread {args.thread} (the author sees it)."}
+
+
 READ_RE = re.compile(r"^- Read: (?P<who>[^|]+?) \| (?P<head>[0-9a-f]{7,40}), push (?P<push>\d+), newest comment (?P<newest>\S+) \| (?P<date>\S+)\s*$")
 DESC_RE = re.compile(r"^## Description as of (?P<date>.+?)\s*$")
 HISTORY_RE = re.compile(r"^## (?:Description as of|PR updates as of|Comment as drafted|Comment as posted|Replies as drafted|Review follow-ups)")
@@ -711,7 +747,14 @@ def main(argv: list[str] | None = None) -> int:
     snc.add_argument("--note", required=True, help="the PR note; its Read line and saved description are the recorded state")
     snc.add_argument("--who", required=True, help="the name on your Read line")
     snc.add_argument("--from-dir", help="saved threads.json, iterations.json and pr.json instead of az")
-    for p in (lst, cmp_, pst, inl, prv, its, chg, sts, snc, rpl):
+    vot = sub.add_parser("vote", help="set approve or approve-with-suggestions, no comment (1.221.0)")
+    vot.add_argument("--vote", required=True, choices=sorted(VOTE_WORDS))
+    vot.add_argument("--yes", action="store_true")
+    lik = sub.add_parser("like", help="like the author's reply in a thread (1.221.0)")
+    lik.add_argument("--thread", required=True, type=int)
+    lik.add_argument("--comment", required=True, type=int)
+    lik.add_argument("--yes", action="store_true")
+    for p in (lst, cmp_, pst, inl, prv, its, chg, sts, snc, rpl, vot, lik):
         _common(p)
     args = parser.parse_args(argv)
     if args.cmd == "set-point":
@@ -723,7 +766,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         result = {"list": cmd_list, "compare": cmd_compare, "post": cmd_post, "inline": cmd_inline, "pr": cmd_pr,
                   "iterations": cmd_iterations, "changes": cmd_changes, "set-status": cmd_set_status, "reply": cmd_reply,
-                  "since-last": cmd_since_last}[args.cmd](args)
+                  "since-last": cmd_since_last, "vote": cmd_vote, "like": cmd_like}[args.cmd](args)
     except (OSError, RuntimeError, json.JSONDecodeError) as exc:
         result = {"ok": False, "error": args.cmd, "line": str(exc)}
     json.dump(result, sys.stdout, indent=2, ensure_ascii=False)

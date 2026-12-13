@@ -258,7 +258,7 @@ class OneHostLookup(unittest.TestCase):
     def test_docs_say_repo_first(self):
         text = (SK / "crav1-tasks-ready-to-build/references/pr-owner.md").read_text(encoding="utf-8")
         self.assertLess(text.index("## Repo first"), text.index("## Owner"))
-        self.assertIn("20-second timeout", text)
+        self.assertIn("10-second timeout", text)  # 1.222.0: was 20
 
 
 class RerunAfterAnswer(unittest.TestCase):

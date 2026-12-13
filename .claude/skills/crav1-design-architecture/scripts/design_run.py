@@ -51,7 +51,7 @@ INPUTS_DIR = "inputs"
 _ROOT: list = []
 _CMD: list = []
 # The kit version this skill's files last changed in. SKILL.md carries the same marker (1.190.0).
-SKILL_VERSION = "1.201.1"
+SKILL_VERSION = "1.230.0"
 SCRATCH_MOVES = {"ending", "lean", "settle", "stage", "compare", "compare-topics"}
 GOAL_KEYS = {"ask", "end_goal", "drivers", "constraints", "criteria", "decisions"}
 STATES = {"open", "leaning", "settled", "to-question", "to-research", "skipped", "reopened", "dropped"}
@@ -105,6 +105,14 @@ class Writer:
             return
         path.write_text(text, encoding="utf-8")
         self.written.append(str(path.resolve().relative_to(self.root)))
+
+    def remove(self, path: Path) -> None:
+        """Remove a sandbox file, under the same guard as write (1.230.0: a re-settled decision's old ADR name)."""
+        if not self.allowed(path):
+            raise Refused(f"refused: {path.name} is outside the design sandbox")
+        if path.is_file():
+            path.unlink()
+            self.written.append(str(path.resolve().relative_to(self.root)))
 
 
 # ---------------------------------------------------------------- formats
@@ -306,6 +314,32 @@ def render_stages(design: str, stages: list[dict]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _same_text(a: str, b: str) -> bool:
+    return " ".join((a or "").split()) == " ".join((b or "").split())
+
+
+def stage_change(end_before: str, end_after: str, option_before: str, option_after: str) -> bool:
+    """1.226.0: compare, then mark. Stages need another look only when the end-state
+    text or the chosen option actually differs from the saved one. A reopen alone
+    (change-goal, revisit, a changed source on resume) marks nothing; the settle that
+    follows compares and marks when the option or the end state really changed."""
+    if not _same_text(end_before, end_after):
+        return True
+    return bool(option_before) and option_before.strip().casefold() != (option_after or "").strip().casefold()
+
+
+def merge_stages(on_disk: list[dict], given: list[dict]) -> list[dict]:
+    """1.226.0: a stage move merges by stage name. A name already on disk keeps its
+    state (a `needs another look` mark stays); only a new name starts `open`. A state
+    given in the input still wins, so a mark can be cleared on purpose."""
+    saved = {s["name"].strip().casefold(): s.get("state", "open") for s in on_disk if s.get("name")}
+    out = []
+    for s in given:
+        state = s.get("state") or saved.get(str(s["name"]).strip().casefold()) or "open"
+        out.append(dict(s, state=state))
+    return out
+
+
 # ---------------------------------------------------------------- topic access
 class Topic:
     def __init__(self, root: Path, name: str):
@@ -376,15 +410,77 @@ class Topic:
         raise Refused("several designs in this topic; name one with --design")
 
 
+RENAMED_SEP = "; "
+
+
+def former_titles(dec: dict) -> list[str]:
+    """1.226.0: `Renamed from` is a list; a second rename appends, never overwrites."""
+    return [x.strip() for x in dec.get("Renamed from", "").split(RENAMED_SEP.strip()) if x.strip()]
+
+
+def add_former_title(dec: dict, old: str) -> None:
+    former = former_titles(dec)
+    if old.casefold() not in {x.casefold() for x in former}:
+        former.append(old)
+    dec["Renamed from"] = RENAMED_SEP.join(former)
+
+
 def find_decision(d: dict, title: str) -> dict:
+    """By current title first, then by a former title (1.226.0), so a file renamed
+    before this release, with the old title still in questions.md, still answers."""
     key = title.casefold().strip()
     for dec in d["decisions"]:
         if dec["title"].casefold() == key:
             return dec
+    former = [dec for dec in d["decisions"] if key in {x.casefold() for x in former_titles(dec)}]
+    if len(former) == 1:
+        return former[0]
     hits = [dec for dec in d["decisions"] if key in dec["title"].casefold()]
+    if not hits:
+        hits = [dec for dec in d["decisions"] if any(key in x.casefold() for x in former_titles(dec))]
     if len(hits) == 1:
         return hits[0]
     raise Refused(f"no single decision matches the words: {title}")
+
+
+def retitle_stored(t: "Topic", design: str, d: dict, w) -> None:
+    """1.226.0: after a rename, every stored place that names a decision by title
+    (questions.md `Decision:`, the diagram heading in diagrams.md, the session's
+    decision) gets the current title in the same write. Also repairs a file
+    renamed before this release, where only design.md had the new title."""
+    current = {dec["title"].casefold(): dec["title"] for dec in d["decisions"]}
+    old_to_new = {}
+    for dec in d["decisions"]:
+        for old in former_titles(dec):
+            if old.casefold() not in current:
+                old_to_new[old.casefold()] = dec["title"]
+    if not old_to_new:
+        return
+    qs = t.questions(design)
+    changed = False
+    for q in qs:
+        new = old_to_new.get(q.get("decision", "").casefold())
+        if new:
+            q["decision"], changed = new, True
+    if changed:
+        w.write(t.ddir(design) / "questions.md", render_questions(design, qs))
+    dp = t.ddir(design) / "diagrams.md"
+    if dp.is_file():
+        text = dp.read_text(encoding="utf-8")
+        lines = text.split("\n")
+        for i, line in enumerate(lines):
+            if line.startswith("## ") and line[3:].strip().casefold() in old_to_new:
+                lines[i] = "## " + old_to_new[line[3:].strip().casefold()]
+        if "\n".join(lines) != text:
+            w.write(dp, "\n".join(lines))
+    sp = session_path(t.root, t.name)
+    if sp.is_file():
+        sess = load_session(t.root, t.name)
+        new = old_to_new.get(str(sess.get("decision", "")).casefold())
+        if new:
+            saved = json.loads(sp.read_text(encoding="utf-8"))
+            saved["decision"] = new
+            w.write(sp, json.dumps(saved, indent=2) + "\n")
 
 
 def load_input(path: str | None) -> dict:
@@ -807,6 +903,27 @@ def cmd_switch_branch(a, root: Path) -> dict:
     return {"branch": branch, "switched": True, "line": f"Switched from {cur} to {branch}."}
 
 
+def ahead_line(root: Path) -> str:
+    """1.230.0: one line when this branch has commits its upstream does not.
+
+    The skill never pushes (a park commit or a design commit stays local); the
+    line says so and names the push as an optional step. No upstream, or not
+    ahead, is no line. Reads local refs only; never fetches."""
+    up = _git(root, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}")
+    if up is None or up.returncode != 0 or not up.stdout.strip():
+        return ""
+    count = _git(root, "rev-list", "--count", "@{u}..HEAD")
+    try:
+        n = int(count.stdout.strip()) if count is not None and count.returncode == 0 else 0
+    except ValueError:
+        n = 0
+    if n <= 0:
+        return ""
+    noun = "commit" if n == 1 else "commits"
+    return (f"Ahead: {current_branch(root) or 'this branch'} is {n} {noun} ahead of {up.stdout.strip()}, not pushed; "
+            "push when you want with `git push` or `/crav1-finalize-commit commit-push`.")
+
+
 def topic_dirty(root: Path, topic: str) -> list[str]:
     out = _git(root, "status", "--porcelain", "-uall", "--", (DESIGNS / topic).as_posix())
     if out is None or out.returncode != 0:
@@ -850,7 +967,11 @@ def cmd_commit(a, root: Path) -> dict:
     com = _git(root, "commit", "-m", msg) if add is not None and add.returncode == 0 else add
     if com is None or com.returncode != 0:
         raise Refused(f"could not commit: {((com.stderr or com.stdout) if com else '').strip()}")
-    return {"topic": topic, "committed": True, "paths": paths, "message": msg}
+    out = {"topic": topic, "committed": True, "paths": paths, "message": msg}
+    ahead = ahead_line(root)  # 1.230.0: the commit stays local; say so when the branch is ahead
+    if ahead:
+        out["ahead"] = ahead
+    return out
 
 
 def ensure_design_branch(root: Path, topic: str, base: str = "") -> dict:
@@ -965,7 +1086,7 @@ def cmd_create(a, root: Path) -> dict:
         _write_note(root, topic, "notes from the goal input", data["notes"], "other", w)
     save_session(root, topic, status="open", mode="session", step="frame")
     res = {"topic": topic, "design": name, "branch": f"design/{topic}", "branch_state": branch["branch_state"], "written": w.written,
-           "status_line": status_line(topic, "open", ""), "session": "open"}
+           "status_line": status_line(topic, "open"), "session": "open"}
     ensure_inputs(root, topic, w)
     if branch["branch_state"] == "already on it":
         _with_sync(res, a, root, topic)
@@ -1055,11 +1176,9 @@ def _resume_json(a, root: Path) -> dict:
             dec["Reopened"] = f"{', '.join(changed)} changed since the last save"
             reopened.append({"decision": dec["title"], "changed": changed})
     if reopened and not a.headless:
+        # 1.226.0: a changed source reopens the decision only; no end-state text
+        # or chosen option changed, so no stage is marked (stage_change).
         save_design(t, name, d, w)
-        for st in t.stages(name):
-            st["state"] = "needs another look"
-        if t.stages(name):
-            w.write(t.ddir(name) / "stages.md", render_stages(name, [dict(s, state="needs another look") for s in t.stages(name)]))
     ordered = goal_order(t.goal(), d)
     big = [x for x in ordered if not x.get("Detail")]
     detail = [x for x in ordered if x.get("Detail")]
@@ -1069,8 +1188,6 @@ def _resume_json(a, root: Path) -> dict:
         next((x["title"] for x in detail if x["State"] in ("open", "leaning")), None)
     stages = t.stages(name)
     stage_work = [s["name"] for s in stages if s.get("state") != "open" and s.get("state")]
-    if reopened:
-        stage_work = [s["name"] for s in stages]
     res = {"topic": t.name, "design": name, "reopened": reopened, "next_decision": nxt,
            "stages_needing_work": stage_work, "written": w.written}
     _with_sync(res, a, root, t.name)
@@ -1144,15 +1261,14 @@ def plain_command(topic: str, word: str = "") -> str:
     return f"/crav1-design-architecture {topic}"
 
 
-def status_line(topic: str, status: str = "open", step: str = "") -> str:
-    park = f"`{plain_command(topic, 'park')}`"
-    back = f"`{plain_command(topic)}`"
-    if status == "parked":
-        return f"Design session parked: {topic}. Open: {back}"
-    if status == "ended":
-        return f"Design session ended: {topic}. Reopen: `{plain_command(topic, 'reopen')}`"
-    extra = f" Step: {step}." if step else ""
-    return f"Design session open: {topic}.{extra} Park: {park}"
+def status_line(topic: str, status: str = "open") -> str:
+    """The one session status line (1.227.0, crav1-docs/reference/session-screen.md).
+
+    Bold, always the first line of a session result: state, topic and design
+    branch. Never a command and never the next decision. An empty status is a
+    topic whose state cannot be read (the switch card)."""
+    state = f" {status}" if status else ""
+    return f"**Design session{state}: {topic}** · `design/{topic}`"
 
 
 def _topics(root: Path) -> list[str]:
@@ -1195,7 +1311,6 @@ def _uncommitted_count(root: Path, topic: str) -> int:
 
 
 _OWNER_VERB = re.compile(r"^(.+?)\s+(?:decides|decide|has|knows|owns|answers|answer)\b", re.I)
-_WAIT_MAX = 120
 
 
 def design_branch_ref(root: Path, topic: str) -> str:
@@ -1218,6 +1333,18 @@ def design_branch_ref(root: Path, topic: str) -> str:
     return ""
 
 
+def _ref_session_status(root: Path, ref: str, topic: str) -> str:
+    """The saved session state on the topic's design branch, or "" when it cannot be read (1.227.0)."""
+    out = _git(root, "show", f"{ref}:{DESIGNS.as_posix()}/{topic}/session.json")
+    if out is None or out.returncode != 0:
+        return ""
+    try:
+        status = json.loads(out.stdout).get("status")
+    except (ValueError, AttributeError):
+        return ""
+    return status if status in ("open", "parked", "ended") else ""
+
+
 def _owner_name(raw: str) -> str:
     raw = re.split(r"\s*;\s*", (raw or "").strip(), maxsplit=1)[0].strip()
     found = _OWNER_VERB.match(raw)
@@ -1232,38 +1359,14 @@ def _question_view(item: dict) -> dict:
     return {"body": body.rstrip("."), "who": _owner_name(who_raw), "asked": (item.get("asked") or "").strip()}
 
 
-def _fit_line(prefix: str, bodies: list[str]) -> str:
-    bodies = [b for b in bodies if b] or ["an open question"]
-    text = f"{prefix}{'; '.join(bodies)}."
-    if len(text) <= _WAIT_MAX:
-        return text
-    room = _WAIT_MAX - len(prefix)
-    kept: list[str] = []
-    used = 0
-    for body in bodies:
-        extra = len(body) if not kept else 2 + len(body)
-        if used + extra > room:
-            break
-        kept.append(body)
-        used += extra
-    more = len(bodies) - len(kept)
-    if not kept:
-        text = f"{prefix}{bodies[0][: max(1, room - 1)].rstrip()}…"
-    else:
-        text = f"{prefix}{'; '.join(kept)}"
-        if more:
-            note = f" (+{more} more)"
-            if len(text) + len(note) <= _WAIT_MAX:
-                text += note
-    if len(text) > _WAIT_MAX:
-        text = text[: _WAIT_MAX - 1].rstrip() + "…"
-    if not text.endswith((".", "…")):
-        text += "."
-    return text
+def _wait_bullet(body: str) -> str:
+    body = body.strip() or "an open question"
+    return f"- {body}" if body.endswith((".", "?", "!")) else f"- {body}."
 
 
 def _waiting_lines(questions: list[dict]) -> list[str]:
-    """One line per person and recorded date. The name appears once (1.201.1)."""
+    """One heading per person and recorded date, the name once (1.201.1), then
+    each question as a bullet in full, never cut (1.227.0)."""
     groups: dict[tuple, list] = {}
     order: list[tuple] = []
     for item in (_question_view(q) for q in questions):
@@ -1274,8 +1377,21 @@ def _waiting_lines(questions: list[dict]) -> list[str]:
         groups[key].append(item["body"])
     lines = []
     for who, date in order:
-        prefix = f"Waiting: {who}" + (f", asked {date}" if date else "") + ": "
-        lines.append(_fit_line(prefix, groups[(who, date)]))
+        lines.append(f"Waiting: {who}" + (f", asked {date}" if date else "") + ":")
+        lines.extend(_wait_bullet(body) for body in groups[(who, date)])
+    return lines
+
+
+def _waiting_summary(questions: list[dict], with_next: bool) -> list[str]:
+    """1.230.0: more than one open question is a count, not the list; the list is
+    the `questions` word. The status screen adds the one next question."""
+    lines = [f"Waiting: {len(questions)} open questions, see `questions`."]
+    if with_next and questions:
+        item = _question_view(questions[0])
+        when = f", asked {item['asked']}" if item["asked"] else ""
+        body = item["body"].strip() or "an open question"
+        body = body if body.endswith((".", "?", "!")) else body + "."
+        lines.append(f"Next waiting: {item['who'] or 'someone not named'}{when}: {body}")
     return lines
 
 
@@ -1286,6 +1402,15 @@ def _live_decisions(root: Path, topic: str) -> list[dict]:
     except Refused:
         return []
     return [x for x in d.get("decisions") or [] if x.get("State") not in ("settled", "dropped")]
+
+
+def _all_decisions(root: Path, topic: str) -> list[dict]:
+    try:
+        t = Topic(root, topic)
+        d = t.design(t.current(None))
+    except Refused:
+        return []
+    return [x for x in d.get("decisions") or [] if x.get("State") != "dropped"]
 
 
 def _proposal_pages(root: Path, topic: str) -> list[str]:
@@ -1332,6 +1457,7 @@ def screen_facts(root: Path, topic: str) -> dict:
             cur = current_branch(root) or "this branch"
             facts["where"] = "other-branch"
             facts["branch"] = f"design/{topic}"
+            facts["status"] = _ref_session_status(root, ref, topic)
             facts["needs"] = f"{topic} is on its design branch."
             facts["reason"] = f"The {topic.replace('-', ' ')} topic is on design/{topic}, not on {cur}."
             facts["commands"] = [("Switch to the design branch", plain_command(topic))]
@@ -1360,52 +1486,81 @@ def screen_facts(root: Path, topic: str) -> dict:
     facts["next_decision"] = _next_open(root, topic)
     facts["questions"] = _open_questions(root, topic)
     facts["uncommitted"] = _uncommitted_count(root, topic)
+    facts["ahead"] = ahead_line(root)
     facts["proposals"] = _proposal_pages(root, topic)
     facts["step"] = sess.get("decision") or facts["next_decision"]
     facts["waits"] = _waiting_lines(facts["questions"])
     live = _live_decisions(root, topic)
+    every = _all_decisions(root, topic)
+    facts["decisions_open"] = len(live)
+    facts["decisions_total"] = len(every)
+    # 1.227.0: the decision last worked on (session.json) with its own state, so a
+    # settled one reads as settled. Left out when it is the next open decision.
+    facts["last"], facts["last_state"] = "", ""
+    stored = (sess.get("decision") or "").strip()
+    if stored and stored != facts["next_decision"]:
+        for dec in every:
+            if stored == dec.get("title") or stored in former_titles(dec):
+                if dec.get("title") != facts["next_decision"]:
+                    facts["last"], facts["last_state"] = dec["title"], dec.get("State") or "open"
+                break
     waiting_on_people = bool(live) and all(x.get("State") in ("to-question", "to-research") for x in live)
     facts["waiting_on_people"] = waiting_on_people
-    commands = []
     if status == "ended":
         facts["needs"] = "The session is ended."
         facts["reason"] = "The session is ended. Reopen it to work on it again."
-        commands = [("Reopen the topic", plain_command(topic, "reopen"))]
     elif waiting_on_people:
         facts["needs"] = "The open decisions are waiting on named people."
         parked = " The session is parked." if status == "parked" else ""
         facts["reason"] = "The open decisions are waiting on named people." + parked
-        commands = [
-            ("Ask the open questions", "/crav1-show-or-ask-open-questions"),
-            ("Edit the proposal", plain_command(topic, "proposal")),
-        ]
-        if status == "open":
-            commands.append(("Park", plain_command(topic, "park")))
     elif facts["next_decision"]:
         facts["needs"] = f"{facts['next_decision']} is still open."
         if status == "parked":
             facts["reason"] = f"The session is parked. The next open decision is {facts['next_decision']}."
         else:
             facts["reason"] = f"The next open decision is {facts['next_decision']}."
-        commands.append(("Next decision", plain_command(topic, "next")))
-        if facts["questions"]:
-            commands.append(("Show open questions", plain_command(topic, "questions")))
-        commands.append(("Edit the proposal", plain_command(topic, "proposal")))
-        commands.append(("Write stages", plain_command(topic, "stages")))
-        if status == "open":
-            commands.append(("Park", plain_command(topic, "park")))
     else:
         facts["needs"] = "Every decision is settled."
         facts["reason"] = "The session is parked." if status == "parked" else "Every decision is settled."
-        commands.append(("Write stages", plain_command(topic, "stages")))
-        commands.append(("Edit the proposal", plain_command(topic, "proposal")))
-        commands.append(("Review go-ahead", plain_command(topic, "go-ahead")))
-        if facts["questions"]:
-            commands.append(("Show open questions", plain_command(topic, "questions")))
-        if status == "open":
-            commands.append(("Park", plain_command(topic, "park")))
-    facts["commands"] = commands
+    facts["commands"] = session_commands(topic, status, bool(facts["next_decision"]), bool(facts["questions"]),
+                                         waiting_on_people)
     return facts
+
+
+def session_commands(topic: str, status: str = "open", next_open: bool = True, questions: bool = False,
+                     waiting_on_people: bool = False) -> list[tuple[str, str]]:
+    """The session's real next commands, as (label, command). One list for the
+    screen and the ending (1.226.0): the screen shows it, `ending` lists it.
+
+    1.228.0: an open session lists fewer commands. Edit the proposal is no
+    longer printed, and Write stages only once every decision is settled; the
+    words `proposal` and `stages` still work when typed. A parked session
+    keeps its 1.227.0 list."""
+    if status == "ended":
+        return [("Reopen the topic", plain_command(topic, "reopen"))]
+    parked = status == "parked"
+    commands: list[tuple[str, str]] = []
+    if waiting_on_people:
+        commands = [("Ask the open questions", "/crav1-show-or-ask-open-questions")]
+        if parked:
+            commands.append(("Edit the proposal", plain_command(topic, "proposal")))
+    elif next_open:
+        commands.append(("Next decision", plain_command(topic, "next")))
+        if questions:
+            commands.append(("Show open questions", plain_command(topic, "questions")))
+        if parked:
+            commands.append(("Edit the proposal", plain_command(topic, "proposal")))
+            commands.append(("Write stages", plain_command(topic, "stages")))
+    else:
+        commands.append(("Write stages", plain_command(topic, "stages")))
+        if parked:
+            commands.append(("Edit the proposal", plain_command(topic, "proposal")))
+        commands.append(("Review go-ahead", plain_command(topic, "go-ahead")))
+        if questions:
+            commands.append(("Show open questions", plain_command(topic, "questions")))
+    if status == "open":
+        commands.append(("Park", plain_command(topic, "park")))
+    return commands
 
 
 def _blocks(commands: list[tuple[str, str]], reason: str = "") -> str:
@@ -1415,44 +1570,101 @@ def _blocks(commands: list[tuple[str, str]], reason: str = "") -> str:
     return "\n".join(parts).rstrip() + "\n"
 
 
+def _command_lines(commands: list[tuple[str, str]]) -> list[str]:
+    out: list[str] = []
+    for label, command in commands:
+        out += [f"{label.rstrip(':')}:", f"`{command}`", ""]
+    return out
+
+
+def _decisions_line(facts: dict) -> str:
+    n = facts.get("decisions_open") or 0
+    nxt = facts.get("next_decision") or ""
+    if n:
+        return f"Decisions: {n} open, next: {nxt}" if nxt else f"Decisions: {n} open."
+    if facts.get("decisions_total"):
+        return "Decisions: every decision is settled."
+    return "Decisions: none yet."
+
+
+def session_screen(facts: dict, kind: str = "screen", checkpoint: str = "", content: list[str] | None = None,
+                   waiting: list[str] | None = None, uncommitted: str = "") -> str:
+    """The one renderer for every design-session result (1.227.0).
+
+    kind: `screen` (status screen, reopen, park and end replies), `ending` (the
+    open-session ending, a checkpoint first and only the status lines that
+    apply), or `list` (questions and stages: their content, then Back to the
+    session). Slot order and rules: crav1-docs/reference/session-screen.md.
+    Each command and each decision name is printed once.
+    """
+    topic = facts["topic"]
+    status = facts.get("status") or ""
+    lines = [status_line(topic, status), ""]
+    if kind == "list":
+        lines += list(content or []) + ["", "Run next:", "Back to the session:", f"`{plain_command(topic)}`"]
+        return "\n".join(lines) + "\n"
+    if checkpoint:
+        lines += [checkpoint, ""]
+    commands = list(facts.get("commands") or [])
+    if status == "parked":
+        # 1.230.0: the plain command (resume) leaves a parked session parked, so
+        # it would print this same screen again; reopen is what opens it.
+        first, rest = ("Open the session", plain_command(topic, "reopen")), commands
+    elif commands:
+        first, rest = commands[0], commands[1:]
+    else:
+        first, rest = ("Open the session", plain_command(topic)), []
+    lines += ["Run next:"] + _command_lines([first])
+    if rest:
+        lines += ["Other commands:"] + _command_lines(rest)
+    block: list[str] = []
+    if "decisions_open" in facts and (status != "ended" or facts.get("decisions_open")):
+        block.append(_decisions_line(facts))
+    last = facts.get("last") or ""
+    if last and status != "ended" and not (checkpoint and last in checkpoint):
+        block.append(f"Last worked on: {last} ({facts.get('last_state') or 'open'})")
+    waits = list(facts.get("waits") or [])
+    if len(facts.get("questions") or []) > 1:
+        waits = _waiting_summary(facts["questions"], with_next=kind == "screen")
+    block += waits or list(waiting or [])
+    if kind == "screen":
+        n = facts.get("uncommitted") or 0
+        block.append(uncommitted_count_line(n) if n else "Uncommitted: none.")
+        if facts.get("ahead"):
+            block.append(facts["ahead"])
+        pages = facts.get("proposals") or []
+        block.append("Proposal: " + ", ".join(pages) + "." if pages else "Proposal: none.")
+    else:
+        if uncommitted:
+            block.append(uncommitted)
+        if facts.get("ahead"):
+            block.append(facts["ahead"])
+        if facts.get("proposals"):
+            block.append("Proposal: " + ", ".join(facts["proposals"]) + ".")
+    lines += block
+    while lines and lines[-1] == "":
+        lines.pop()
+    return "\n".join(lines) + "\n"
+
+
 def screen_text(root: Path, topic: str) -> str:
-    """The one start (1.200.0). Fresh and resume both print this. Writes nothing."""
+    """The one start (1.200.0). Fresh and resume both print this. Writes nothing.
+
+    A topic's screen is a session result and starts with the status line
+    (1.227.0). No topic, or a topic that does not exist, is no session: Run
+    next stays first there."""
     facts = screen_facts(root, topic)
-    blocks = _blocks(facts["commands"], facts.get("reason") or "")
     if facts["where"] in ("none", "missing"):
+        blocks = _blocks(facts["commands"], facts.get("reason") or "")
         listed = ", ".join(facts["topics"]) if facts["topics"] else "none"
         where = "no topic yet" if facts["where"] == "none" else f"{facts['topic']} is not a topic yet"
         lines = [blocks.rstrip(), "", f"Where: {where}.", f"Topics: {listed}.", "", f"Needs doing: {facts['needs']}"]
         return "\n".join(lines) + "\n"
     if facts["where"] == "other-branch":
-        lines = [blocks.rstrip(), "", (facts.get("card") or "").rstrip(), "", f"Needs doing: {facts['needs']}"]
+        lines = [status_line(facts["topic"], facts.get("status") or ""), "", "Run next:"]
+        lines += _command_lines(facts["commands"]) + [(facts.get("card") or "").rstrip()]
         return "\n".join(lines) + "\n"
-    topic = facts["topic"]
-    step = facts["step"] if facts["where"] == "open" else ""
-    lines = [blocks.rstrip(), "", status_line(topic, facts["status"], step), ""]
-    if facts["where"] == "parked":
-        where = f"{topic} is parked."
-    elif facts["where"] == "ended":
-        where = f"{topic} is ended."
-    elif facts.get("waiting_on_people"):
-        where = "topic open. The open decisions are waiting on named people."
-    elif facts["next_decision"]:
-        where = f"topic open. Next decision: {facts['next_decision']}."
-    else:
-        where = "topic open. Every decision is settled."
-    lines.append(f"Where: {where}")
-    if facts["waits"]:
-        lines.extend(facts["waits"])
-    else:
-        lines.append("Waiting: nothing.")
-    n = facts["uncommitted"]
-    lines.append(uncommitted_count_line(n) if n else "Uncommitted: none.")
-    if facts["proposals"]:
-        lines.append("Proposal: " + ", ".join(facts["proposals"]) + ".")
-    else:
-        lines.append("Proposal: none.")
-    lines += ["", f"Needs doing: {facts['needs']}"]
-    return "\n".join(lines) + "\n"
+    return session_screen(facts, "screen")
 
 
 def uncommitted_count_line(n: int) -> str:
@@ -1473,7 +1685,7 @@ def cmd_next(a, root: Path) -> dict:
         raise Refused(f"{topic} is not a topic yet; the status screen offers how to start one")
     title = _next_open(root, topic)
     if not title:
-        return {"topic": topic, "next_decision": "", "status_line": status_line(topic, "open", ""),
+        return {"topic": topic, "next_decision": "", "status_line": status_line(topic, "open"),
                 "note": "Every decision is settled. The status screen offers stages, the proposal and go-ahead."}
     t = Topic(root, topic)
     name = t.current(None)
@@ -1484,7 +1696,7 @@ def cmd_next(a, root: Path) -> dict:
         save_design(t, name, d, w)
     save_session(root, topic, status="open", mode="guided", decision=title, step="next")
     return {"topic": topic, "design": name, "next_decision": title, "mode": "guided",
-            "status_line": status_line(topic, "open", title),
+            "status_line": status_line(topic, "open"),
             "note": "Show the decision card for this decision. Nothing is settled until a choose word."}
 
 
@@ -1492,15 +1704,8 @@ def cmd_questions(a, root: Path) -> str:
     topic = slugify(a.topic)
     qs = _open_questions(root, topic)
     save_session(root, topic, status="open", mode="session", step="questions")
-    lines = [status_line(topic, "open", ""), ""]
-    if not qs:
-        lines.append("No open questions.")
-    else:
-        lines.append("Open questions:")
-        for q in qs:
-            lines.append(f"- {q.get('text')}")
-    lines += ["", "Run next:", "These are the open questions.", "", "Back to the session:", f"`{plain_command(topic)}`"]
-    return "\n".join(lines) + "\n"
+    content = ["No open questions."] if not qs else ["Open questions:"] + [f"- {q.get('text')}" for q in qs]
+    return session_screen({"topic": topic, "status": "open"}, "list", content=content)
 
 
 def _shared_section(root: Path, topic: str) -> str:
@@ -1636,26 +1841,26 @@ def cmd_stages_list(a, root: Path) -> str:
     except Refused:
         parsed = []
     save_session(root, topic, status="open", mode="session", step="stages")
-    lines = [status_line(topic, "open", ""), ""]
     if not parsed:
-        lines.append("No stages yet. The user names and divides them.")
+        content = ["No stages yet. The user names and divides them."]
     else:
-        for i, st in enumerate(parsed, 1):
-            lines.append(f"{i}. {st.get('name')} — {st.get('reason', '')}")
-    lines += ["", "Run next:", "These are the stages.", "", "Back to the session:", f"`{plain_command(topic)}`"]
-    return "\n".join(lines) + "\n"
+        content = [f"{i}. {st.get('name')} — {st.get('reason', '')}" for i, st in enumerate(parsed, 1)]
+    return session_screen({"topic": topic, "status": "open"}, "list", content=content)
 
 
 def cmd_end(a, root: Path) -> str:
+    """End or close: the full session screen, ended (1.227.0)."""
     topic = slugify(a.topic)
     if not (root / DESIGNS / topic / "goal.md").is_file():
         raise Refused(f"{topic} is not a topic yet")
     save_session(root, topic, status="ended", mode="session", step="end")
-    return "\n".join(["Session ended", "", f"`{plain_command(topic)}`", ""]) 
+    return session_screen(screen_facts(root, topic), "screen")
 
 
 def cmd_reopen(a, root: Path) -> str:
-    """Open an ended session again and print the status screen (1.201.1)."""
+    """Open an ended or parked session again and print the status screen (1.201.1).
+
+    1.230.0: the parked screen's Run next names this word."""
     topic = slugify(a.topic)
     if not (root / DESIGNS / topic / "goal.md").is_file():
         if design_branch_ref(root, topic):
@@ -1679,7 +1884,8 @@ def cmd_park(a, root: Path) -> dict:
     w = Writer(root, t.name)
     save_design(t, name, d, w)
     save_session(root, t.name, status="parked", mode="session", step="park")
-    text = "\n".join(["Session parked", "", f"`{plain_command(t.name)}`", ""])
+    # 1.227.0: the park reply is the full session screen, parked.
+    text = session_screen(screen_facts(root, t.name), "screen")
     return {"topic": t.name, "design": name, "status": "parked", "written": w.written, "screen": text}
 
 
@@ -1769,15 +1975,39 @@ def match_driver(name: str, drivers: list[str]) -> str | None:
     return None
 
 
+_LABEL_END = re.compile(r"\s*[:—–]\s|\.\s|\s+-\s|\s+\(")
+
+
+def option_label(name: str) -> str:
+    """The option's label: its name up to the first `: `, ` — `, ` - `, `. ` or ` (` (1.230.0).
+    `A: Inline retry` has the label `A`; `A with overwrite: ...` has `A with overwrite`."""
+    found = _LABEL_END.search(name)
+    return (name[:found.start()] if found else name).strip()
+
+
 def match_option(chosen: str, options: list) -> str:
-    """A unique short prefix ('Your idea', 'A') selects the option. Exit 2 lists the names (1.200.0)."""
+    """Pick the option the user chose. Exit 2 lists the names (1.200.0).
+
+    1.230.0: an exact name or an exact label wins first (any case), so a bare
+    `A` picks `A: Inline retry` even when `A with overwrite` also starts with A.
+    Only with no exact match does a unique start ('Your idea') select it."""
     names = [str(o.get("name") if isinstance(o, dict) else o) for o in options]
     text = chosen.strip()
     if text in names:
         return text
-    hits = [name for name in names if name.casefold().startswith(text.casefold())] if text else []
+    fold = text.casefold()
+    for same in ([n for n in names if n.casefold() == fold], [n for n in names if option_label(n).casefold() == fold]):
+        if len(same) == 1:
+            return same[0]
+        if len(same) > 1:
+            raise Refused(f'chosen option "{text}" matches more than one option. Use one full label: '
+                          + "; ".join(f'"{n}"' for n in same))
+    hits = [name for name in names if name.casefold().startswith(fold)] if text else []
     if len(hits) == 1:
         return hits[0]
+    if len(hits) > 1:
+        raise Refused(f'chosen option "{text}" matches more than one option. Use one full label: '
+                      + "; ".join(f'"{n}"' for n in hits))
     raise Refused("chosen option does not match one option. Accepted: " + ", ".join(names))
 
 
@@ -1858,13 +2088,34 @@ def cmd_settle(a, root: Path) -> dict:
     if reverses and not a.revisit_yes:
         raise Refused(f"this choice reverses {reverses}; it is a revisit and needs a separate yes (--revisit-yes)")
     data["chosen"] = match_option(str(data.get("chosen") or ""), data.get("options") or [])
+    option_before = _saved_option(t, dec)
+    end_before = d["end_state"]
     w = Writer(root, t.name)
     deciders = data.get("deciders") or _git_user(root)
     slug = slugify(data.get("adr_slug") or data.get("adr_title") or dec["title"])
+    adr_rel = f"designs/{name}/adr/{slug}.md"
     adr_path = t.ddir(name) / "adr" / f"{slug}.md"
-    w.write(adr_path, _adr_text(data, dec["title"], deciders))
+    for other in d["decisions"]:
+        if other is not dec and other.get("Draft ADR") == adr_rel:
+            raise Refused(f"{adr_rel} is the draft ADR of {other['title']}; give this decision its own adr_title")
+    # 1.230.0: one draft ADR per decision. A re-settle rewrites the decision's
+    # draft ADR; when the title changed, the file takes the new name and the old
+    # name is removed, so go-ahead never copies an out-of-date draft as accepted.
+    old_rel = dec.get("Draft ADR") or ""
+    old_path = t.dir / old_rel if old_rel else None
+    text = _adr_text(data, dec["title"], deciders)
+    replaced = ""
+    if old_path and old_rel != adr_rel and old_path.is_file():
+        w.write(adr_path, text)
+        w.remove(old_path)
+        replaced = str(old_path.relative_to(root).as_posix())
+    else:
+        w.write(adr_path, text)
     dec["State"] = "settled"
-    dec["Draft ADR"] = f"designs/{name}/adr/{slug}.md"
+    dec["Draft ADR"] = adr_rel
+    duplicates = sorted(p.relative_to(root).as_posix() for p in _older_drafts(t, name, d, dec)) if old_rel else []
+    for rel in duplicates:
+        w.remove(root / rel)
     dec["Options shown"] = ", ".join(o["name"] for o in data["options"])
     dec.pop("Leaning", None)
     dec.pop("Reopened", None)
@@ -1874,8 +2125,8 @@ def cmd_settle(a, root: Path) -> dict:
         dec["Sources"] = ", ".join(f"{s}@{fhash(root / s)}" for s in data["sources"])
     if data.get("end_state"):
         d["end_state"] = data["end_state"]
-        if t.stages(name):
-            w.write(t.ddir(name) / "stages.md", render_stages(name, [dict(s, state="needs another look") for s in t.stages(name)]))
+    if t.stages(name) and stage_change(end_before, d["end_state"], option_before, data["chosen"]):
+        w.write(t.ddir(name) / "stages.md", render_stages(name, [dict(s, state="needs another look") for s in t.stages(name)]))
     for o in data["options"]:
         if o.get("yours"):
             idea = f"{o['name']}. (yours, on: {dec['title']})"
@@ -1890,7 +2141,45 @@ def cmd_settle(a, root: Path) -> dict:
         cur += f"\n{head}\n\n```mermaid\n{data['diagram'].strip()}\n```\n"
         w.write(dp, cur)
     refresh_compare(t, w, data.get("scores"))
-    return _with_linked({"design": name, "decision": dec["title"], "adr": str(adr_path.relative_to(root)), "written": w.written}, root, t.name)
+    res = {"design": name, "decision": dec["title"], "adr": str(adr_path.relative_to(root)), "written": w.written}
+    if replaced:
+        res["adr_replaced"] = replaced
+    if duplicates:
+        res["adr_duplicates_removed"] = duplicates
+    return _with_linked(res, root, t.name)
+
+
+def _draft_facts(path: Path) -> dict | None:
+    """The name, heading title and context of a draft ADR; None when the file is not `- Status: draft`."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+    if not re.search(r"^- Status: draft[ \t]*$", text, re.M):
+        return None
+    head = re.search(r"^# ADR NNNN: (.+?)[ \t]*$", text, re.M)
+    ctx = re.search(r"^## Context and problem statement[ \t]*\n(.*?)(?=^## |\Z)", text, re.S | re.M)
+    return {"slug": path.stem, "heading": head.group(1).strip() if head else None,
+            "context": ctx.group(1).strip() if ctx else None}
+
+
+def _tied(facts: dict, dec: dict) -> bool:
+    titles = [dec["title"]] + former_titles(dec)
+    return facts["slug"] in {slugify(x) for x in titles} or facts["heading"] in titles or facts["context"] in titles
+
+
+def _older_drafts(t: Topic, name: str, d: dict, dec: dict) -> list[Path]:
+    """1.230.0: unrecorded drafts of this decision left by a re-settle before 1.230.0.
+    Only this design's adr/ folder; a draft tied to another decision, or to none, stays."""
+    recorded = {(t.dir / x["Draft ADR"]).resolve() for x in d["decisions"] if x.get("Draft ADR")}
+    found = []
+    for p in sorted((t.ddir(name) / "adr").glob("*.md")):
+        if p.resolve() in recorded:
+            continue
+        facts = _draft_facts(p)
+        if facts and _tied(facts, dec) and not any(_tied(facts, o) for o in d["decisions"] if o is not dec):
+            found.append(p)
+    return found
 
 
 def _git_user(root: Path) -> str:
@@ -1943,6 +2232,7 @@ def cmd_answer(a, root: Path) -> dict:
     d = t.design(name)
     if hits[0].get("decision"):
         dec = find_decision(d, hits[0]["decision"])
+        hits[0]["decision"] = dec["title"]  # repairs a title left by an older rename (1.226.0)
         if dec["State"] in ("to-question", "to-research"):
             dec["State"] = "open"
     w = Writer(root, t.name)
@@ -1972,7 +2262,7 @@ def cmd_stage(a, root: Path) -> dict:
         if not st.get("name") or not st.get("reason"):
             raise Refused("every stage needs a name and a reason")
     w = Writer(root, t.name)
-    w.write(t.ddir(name) / "stages.md", render_stages(name, [dict(s, state=s.get("state", "open")) for s in stages]))
+    w.write(t.ddir(name) / "stages.md", render_stages(name, merge_stages(t.stages(name), stages)))
     return _with_sync({"design": name, "stages": [s["name"] for s in stages], "written": w.written}, a, root, t.name)
 
 
@@ -2297,7 +2587,7 @@ def cmd_change_goal(a, root: Path) -> dict:
                 dec["State"] = "reopened"
                 dec["Reopened"] = f"goal changed {today()}: {hits[title]}"
             if title in renames:
-                dec["Renamed from"] = title
+                add_former_title(dec, title)
                 dec["title"] = renames[title]
         have = {y["title"] for y in d["decisions"]}
         for x in new["decisions"]:
@@ -2305,8 +2595,10 @@ def cmd_change_goal(a, root: Path) -> dict:
                 d["decisions"].append({"title": x, "State": "open"})
         set_order(d["decisions"], new["decisions"])
         save_design(t, dn, d, w)
-        if hits and t.stages(dn):
-            w.write(t.ddir(dn) / "stages.md", render_stages(dn, [dict(s, state="needs another look") for s in t.stages(dn)]))
+        retitle_stored(t, dn, d, w)
+        # 1.226.0: a goal change reopens decisions but changes no end-state text
+        # and no chosen option, so it marks no stage (stage_change); the settle
+        # that follows marks them when the option or the end state really changes.
     if notes:
         _write_note(root, t.name, f"notes with the goal change: {a.reason.strip()}", notes, "other", w)
     refresh_compare(t, w)
@@ -2314,13 +2606,18 @@ def cmd_change_goal(a, root: Path) -> dict:
 
 
 # ---------------------------------------------------------------- linked topics (1.188.0)
-def _chosen_option(t: Topic, dec: dict) -> str:
+def _saved_option(t: Topic, dec: dict) -> str:
+    """The chosen option in the decision's saved draft ADR, or "" when none is saved."""
     p = t.dir / dec.get("Draft ADR", "")
     if dec.get("Draft ADR") and p.is_file():
         m = re.search(r'^Chosen option: "([^"]*)"', p.read_text(encoding="utf-8"), flags=re.M)
         if m:
             return m.group(1)
-    return "settled"
+    return ""
+
+
+def _chosen_option(t: Topic, dec: dict) -> str:
+    return _saved_option(t, dec) or "settled"
 
 
 def base_fixed(root: Path, base: str) -> list[str]:
@@ -2380,8 +2677,7 @@ def cmd_revisit(a, root: Path) -> dict:
         break
     if not hit:
         raise Refused(f"no single decision in the base topic {base} matches the words: {a.decision}")
-    if bt.stages(hit["design"]):
-        w.write(bt.ddir(hit["design"]) / "stages.md", render_stages(hit["design"], [dict(s, state="needs another look") for s in bt.stages(hit["design"])]))
+    # 1.226.0: a revisit only reopens; the stages are compared and marked at the next settle.
     return {"topic": t.name, "base": base, "revisit": hit, "base_branch": f"design/{base}",
             "ending": revisit_text(t.name, base, hit["decision"]), "written": w.written}
 
@@ -2453,17 +2749,34 @@ def ending(state: dict) -> str:
     dn = state.get("default_branch") or "main"
     waiting = [f"Waiting: {x}" for x in _as_list(state.get("waiting"))]
     lead = state.get("checkpoint") or state.get("reason") or ""
+    special = any(state.get(k) for k in ("routed_requirement", "research_topic", "builds_on"))
+    if phase == "design" and not special and (state.get("parked") or state.get("open")):
+        # 1.227.0: an open or parked session's ending is a session result: the
+        # one template (session_screen), status line first, then the checkpoint.
+        facts = dict(state.get("_facts") or {})
+        facts["topic"] = topic
+        if state.get("parked"):
+            facts["status"] = "parked"
+        else:
+            facts["status"] = "open"
+            facts["commands"] = facts.get("commands") or state.get("_screen_commands") or session_commands(topic, "open")
+        checkpoint = ""
+        if lead and not state.get("parked"):
+            checkpoint = lead if lead.lower().startswith("checkpoint") else f"Checkpoint: {lead}"
+        return session_screen(facts, "ending", checkpoint=checkpoint, waiting=waiting,
+                              uncommitted=_uncommitted(state.get("uncommitted"), topic))
     head: list[str] = []
+    shown_checkpoint = ""
     if lead and phase == "design" and not state.get("parked"):
         head.append(lead if lead.lower().startswith("checkpoint") else f"Checkpoint: {lead}")
+        shown_checkpoint = re.sub(r"(?i)^checkpoint:\s*", "", lead)
     if waiting and phase == "design":
         head += ([""] if head else []) + waiting
-    if phase == "design" and state.get("open") and not state.get("parked") and not state.get("routed_requirement"):
-        step = state.get("step") or ""
-        head += ([""] if head else []) + [status_line(topic, "open", step)]
 
     def block(reason: str, entries: list[tuple[str, str]]) -> list[str]:
-        out = ["Run next:", reason, ""]
+        # 1.226.0: no reason line when it only repeats the checkpoint.
+        same = shown_checkpoint and " ".join(reason.split()).rstrip(".") == " ".join(shown_checkpoint.split()).rstrip(".")
+        out = ["Run next:"] + ([] if same or not reason else [reason]) + [""]
         for label, command in entries:
             out += [label, f"`{command}`", ""]
         return out
@@ -2508,11 +2821,6 @@ def ending(state: dict) -> str:
                 raise Refused("a builds-on ending needs the idea text for the linked topic")
             reason = state.get("reason") or f"The next topic builds on {base}; commit {base} first, then start it."
             body = block(reason, [(f"Start the linked topic on top of {base}:", f"/crav1-design-architecture builds-on {base} {idea}")])
-        elif state.get("parked"):
-            body = ["Session parked.", ""] + block(state.get("reason") or "The topic is parked.", [("Open the session:", plain_command(topic))])
-        elif state.get("open"):
-            reason = state.get("reason") or "The end state is still being designed."
-            body = block(reason, [(f"Open the {words} session:", plain_command(topic))])
         else:
             body = ["Run next: nothing needed now."]
     if phase != "design":
@@ -2522,6 +2830,8 @@ def ending(state: dict) -> str:
             head = []
     unc = _uncommitted(state.get("uncommitted"), topic)
     tail = [unc] if unc else []
+    if head and head[-1] != "" and body:
+        head = head + [""]  # 1.226.0: a blank line between the status and Run next.
     parts = [ln for ln in head + body + tail if ln is not None]
     # Drop the trailing blank the block leaves, then one newline.
     while parts and parts[-1] == "":
@@ -2597,6 +2907,22 @@ def cmd_small_fix(a, root: Path) -> dict:
 
 def cmd_ending(a, root: Path) -> str:
     state = load_input(a.input) | {"topic": a.topic}
+    state.pop("_screen_commands", None)
+    state.pop("_facts", None)
+    special = ("routed_requirement", "research_topic", "builds_on")
+    if state.get("phase", "design") == "design" and not any(state.get(k) for k in special):
+        facts = screen_facts(root, slugify(a.topic))
+        if state.get("parked") and facts.get("where") in ("open", "parked"):
+            # 1.227.0: the parked ending is the parked session screen's slots.
+            facts["status"] = "parked"
+            facts["commands"] = session_commands(facts["topic"], "parked", bool(facts.get("next_decision")),
+                                                 bool(facts.get("questions")), bool(facts.get("waiting_on_people")))
+            state["_facts"] = facts
+        elif not state.get("parked") and facts.get("where") == "open" and facts.get("commands"):
+            # 1.226.0: a design ending with only a reason on an open topic is the open
+            # session's ending. 1.227.0: it prints the session template's slots.
+            state["open"] = True
+            state["_facts"] = facts
     if state.get("uncommitted") is True:
         if current_branch(root) is None:
             raise Refused("uncommitted takes a count of files; there is no git status to count here")

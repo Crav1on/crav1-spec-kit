@@ -38,7 +38,7 @@ Also save that read-only section as its own file next to the PR note, named afte
 
 ## Threads waiting on the author (1.216.0)
 
-When this run is a review, not the word `fix`, and open threads wait on the author (or you promised code in a thread), run `scripts/fix_review.py suggest`. Pick the interpreter as `crav1-docs/reference/running-scripts.md` says. When `suggest` is true, its label and command are the first Run next, before the commit lines. The command is `/crav1-review-pr fix` with the pull request number when `suggest` printed one. Do not run it. When `suggest` is false, do not name `fix`.
+When this run is a review, not the word `fix`, and open threads wait on the author (or you promised code in a thread, or in author mode a Point is `agreed` and not yet `done`, 1.228.0), run `scripts/fix_review.py suggest`. Pass `--role <author|reviewer>` from the mode this run picked. Pick the interpreter as `crav1-docs/reference/running-scripts.md` says. When `suggest` is true, its label and command are the first Run next, before the commit lines. When `suggest` returns `run_next`, print its two pairs in order (`/crav1-add-to-spec pr<n> candidates` first, then the `fix` command), each label on its own line above its command. The command is `/crav1-review-pr fix` with the pull request number when `suggest` printed one. Do not run it. When `suggest` is false, do not name `fix`.
 
 ## Posting
 

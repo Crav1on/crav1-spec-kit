@@ -279,7 +279,9 @@ class QuestionDrift(unittest.TestCase):
         ticked = must_json(TICK, ["--root", str(root), "T2", "--yes"])
         self.assertTrue(ticked["ticked"])
         self.assertFalse(ticked["worker"])
-        self.assertEqual(ticked["result"], "not-ready")
+        # 1.222.0: `result` is the tick's own outcome; the slice's is `slice_result`.
+        self.assertEqual(ticked["result"], "ticked")
+        self.assertEqual(ticked["slice_result"], "not-ready")
         self.assertIn("- [x] T2:", (root / "tasks.md").read_text(encoding="utf-8"))
 
 
@@ -396,7 +398,8 @@ The receipt lists the order id.
         ticked = must_json(TICK, ["--root", str(root), "T2", "--yes"])
         self.assertTrue(ticked["ticked"])
         self.assertFalse(ticked["worker"])
-        self.assertEqual(ticked["result"], "not-ready")
+        self.assertEqual(ticked["result"], "ticked")
+        self.assertEqual(ticked["slice_result"], "not-ready")
         self.assertIn("- [x] T2:", (root / "tasks.md").read_text(encoding="utf-8"))
 
     def test_parser_accepts_whole_slice_wording_and_the_skill_writes_the_mark(self):

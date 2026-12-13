@@ -9,7 +9,6 @@ from __future__ import annotations
 import json
 import os
 import random
-import shutil
 import subprocess
 import sys
 import unittest
@@ -591,30 +590,94 @@ class FinderShape(Repo):
         self.assertFalse(any(line.startswith("Next:") for line in dry["ending"].splitlines()))
         self.assertEqual(self.snapshot(), before)
 
-    def test_finder_inputs_are_files_and_the_spec_is_narrowed(self):
+    # 2.0.0-alpha.9 replaced the file-based finder input (finder_files) with a script result.
+    # The agent's output contract, from "Return one JSON object" to the end, is frozen.
+    CONTRACT_SHA = "86a362401dd8c241"
+
+    def test_finder_input_is_a_short_script_result(self):
         extra = "\n## Payroll calendar\n\nThe payroll calendar lists pay dates for the year.\n"
         self.spec_path().write_text(SPEC + extra, encoding="utf-8")
         packet = link_to_spec(self.root, [SLUG], {})
         self.assertTrue(packet["needs_finder"])
+        self.assertNotIn("finder_files", packet)
         self.assertNotIn("spec_markdown", packet)
-        self.assertNotIn("Payroll", json.dumps(packet))
-        files = packet["finder_files"]
-        self.addCleanup(lambda: shutil.rmtree(Path(files["spec"]).parent, ignore_errors=True))
-        spec = Path(files["spec"]).read_text(encoding="utf-8")
-        self.assertIn("## Constraints", spec)
-        self.assertIn("## Open questions", spec)
-        self.assertNotIn("Payroll", spec)
-        self.assertIn(QUOTE, Path(files["notes"]).read_text(encoding="utf-8"))
-        self.assertIn("T1", Path(files["tasks"]).read_text(encoding="utf-8"))
-        for key in ("notes", "spec", "decisions", "tasks"):
-            self.assertTrue(Path(files[key]).is_file(), key)
+        finder = packet["finder_input"]
+        blob = json.dumps(finder, ensure_ascii=False)
+        self.assertLess(len(blob), 4000)
+        self.assertNotIn("pay dates", blob)  # a section that shares no word is a title only
+
+        def strings(value):
+            if isinstance(value, str):
+                yield value
+            elif isinstance(value, dict):
+                for item in value.values():
+                    yield from strings(item)
+            elif isinstance(value, list):
+                for item in value:
+                    yield from strings(item)
+
+        self.assertFalse([text for text in strings(finder) if "\n" in text], "no file body, only single lines")
+        spec_lines = {line.strip() for line in (SPEC + extra).splitlines()}
+        for row in finder["candidates"]:
+            self.assertTrue(row["reason"])
+            if row["quote"] is not None:
+                self.assertIn(row["quote"], spec_lines, "a candidate quotes one spec line as it is")
+        self.assertEqual(finder["counts"]["passages"], 3)
+        self.assertEqual(finder["counts"]["open_tasks"], 1)
+        self.assertEqual([row["id"] for row in finder["open_tasks"]], ["T1"])
+        self.assertIn("Constraints", finder["sections"]["spec.md"])
+        self.assertIn("Risks", finder["sections"]["plan.md"])
+        self.assertEqual([q["kind"] for q in finder["open_questions"]], ["none", "none"])
+        quotes = [passage["quote"] for note in finder["notes"] for passage in note["passages"]]
+        self.assertIn(QUOTE, quotes)
+        answered = [row for row in finder["candidates"] if row["passage"] == "p-002"]
+        self.assertTrue(any(row["reason"].startswith("answers this open question") for row in answered))
+        silent = [row for row in finder["candidates"] if row["passage"] == "p-001"]
+        self.assertEqual(silent[0]["reason"], "no spec line shares its words")
+
+    def test_model_use_is_recorded_next_to_wrote(self):
+        packet = link_to_spec(self.root, [SLUG], {})
+        keys = list(packet)
+        self.assertEqual(keys[keys.index("wrote") + 1], "model_use")
+        use = packet["model_use"]
+        self.assertEqual(use["raw_files"], 0, "the link command hands the model no file")
+        self.assertEqual(use["echo"], 0)
+        self.assertEqual(use["judgment"], 0)
+        self.assertGreater(use["script_result"], 0)
+        self.assertEqual(use["estimate"], "characters / 4, rounded up")
+        body = {key: value for key, value in packet.items() if key != "model_use"}
+        self.assertEqual(use["script_result"], (len(json.dumps(body, ensure_ascii=False, separators=(",", ":"))) + 3) // 4)
+        finder = self.finder([self.silent(holds=[])])
+        shown = link_to_spec(self.root, [SLUG], finder)
+        self.assertEqual(shown["model_use"]["raw_files"], 0)
+        self.assertEqual(shown["model_use"]["judgment"],
+                         (len(json.dumps(finder["finder"], ensure_ascii=False, separators=(",", ":"))) + 3) // 4)
+        self.assertGreater(shown["model_use"]["echo"], 0)
+
+    def test_raw_files_counts_files_a_reply_hands_over(self):
+        from crav1_2.measure import measured
+        spec = self.spec_path()
+        old_style = measured({"wrote": False, "finder_files": {"spec": str(spec)}})
+        self.assertEqual(old_style["model_use"]["raw_files"], (len(spec.read_text(encoding="utf-8")) + 3) // 4)
+        self.assertGreater(old_style["model_use"]["raw_files"], 0)
+
+    def test_the_agent_contract_is_unchanged(self):
+        import hashlib
         agent = (V2 / "agents" / "crav1-2-gap-finder-agent.md").read_text(encoding="utf-8")
         read = (V2 / "skills" / "crav1-2-link-to-spec" / "references" / "read.md").read_text(encoding="utf-8")
+        tail = agent[agent.index("Return one JSON object and no other text."):]
+        self.assertEqual(hashlib.sha256(tail.encode("utf-8")).hexdigest()[:16], self.CONTRACT_SHA)
         self.assertIn("YYYY-MM-DD-slug", agent)
         self.assertIn("Do not write the `note-` prefix", agent)
-        self.assertIn("Read each path you are given", agent)
-        self.assertIn("finder_files.spec", read)
-        self.assertIn("Do not paste those files", read)
+        self.assertIn("`finder_input`", agent)
+        self.assertNotIn("Read each path", agent)
+        self.assertIn("finder_input", read)
+        self.assertNotIn("finder_files", read)
+
+    def test_holds_must_name_a_task_in_tasks_md(self):
+        with self.assertRaises(EngineError) as caught:
+            link_to_spec(self.root, [SLUG], self.finder([self.silent(holds=["T99"])]))
+        self.assertIn("holds names T99", str(caught.exception))
 
 
 def _fresh(root: Path, *words) -> dict:

@@ -7,11 +7,22 @@ as-is. It never adds, drops or rewrites a line, and never writes a second
 Next line.
 
 Commands:
-  order   --root <spec-folder>
+  order   --root <spec-folder> [--tasks <candidate>]
       Waves from the (after: ...) graph, the same sort the ready check uses.
+      --tasks reads a candidate tasks file instead of tasks.md (1.225.0).
+  loop-card --root <spec-folder> --items <file> --id <P#>
+      Before a changes_tasks fix's own card: each of the row's `choices`
+      (best first; `label`, `text`, `task_lines`, `drop_tasks`) is applied to
+      a candidate tasks.md, and a choice that makes a new branch loop is
+      dropped, with one `Branch loop:` line. JSON out. Any other row is not
+      checked (1.225.0). The save-time check is unchanged.
       A line that says `after PR N merges` and has no `(after: PR N)` is listed.
   after-pr --root <spec-folder> [--yes]
-      The same list. With --yes, writes `(after: PR N)` on those lines.
+      The same list. With --yes, writes `(after: PR N)` on those lines and
+      rebuilds an existing build-map.md. A ticked or merged task is skipped
+      and named on one `Done, so not checked:` line (1.223.0). recap and the
+      empty-queue queue also rebuild an existing build-map.md when the
+      (after:) marks differ from the committed tasks.md (1.223.0).
       (skill crav1-tasks-ready-to-build, scripts/task_order.py). Lists a
       loop, an after: that names no task, and a task line with no verify
       kind or no (spec: ...) mark. Branches that wait for each other are a
@@ -61,6 +72,7 @@ import argparse
 import importlib.util
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -110,6 +122,17 @@ def _build_map():
     return _load("crav1-tasks-ready-to-build", "build_map.py", "plan_check_build_map")
 
 
+def _loop_rows(root: Path, tasks_text: str) -> list[dict]:
+    """The build map's branch loops for this tasks text (the file on disk or a candidate)."""
+    try:
+        bm = _build_map()
+        built = bm.build(root.name, _read(root / "spec.md"), _read(root / "plan.md") if (root / "plan.md").is_file() else None,
+                         tasks_text, repo=None)
+    except PlanCheckError:
+        return []
+    return list(built.get("loops") or [])
+
+
 def branch_loop_lines(root: Path, tasks_text: str) -> list[str]:
     """Branches that wait for each other, with the fix the ready check offers (1.161.0).
 
@@ -117,14 +140,8 @@ def branch_loop_lines(root: Path, tasks_text: str) -> list[str]:
     between tasks. Each fix is one candidate plan issue, applied on the
     batch yes with walk_progress.py fix-loop.
     """
-    try:
-        bm = _build_map()
-        built = bm.build(root.name, _read(root / "spec.md"), _read(root / "plan.md") if (root / "plan.md").is_file() else None,
-                         tasks_text, repo=None)
-    except PlanCheckError:
-        return []
     lines: list[str] = []
-    for row in built.get("loops") or []:
+    for row in _loop_rows(root, tasks_text):
         lines.append("- Branch loop: " + row["line"][len("Loop: "):])
         fixes = row.get("fixes") or []
         if not fixes:
@@ -232,10 +249,12 @@ def line_problems(text: str) -> list[str]:
     return problems
 
 
-def order_lines(root: Path) -> list[str]:
-    text = _read(root / "tasks.md")
+def order_lines(root: Path, tasks: Path | None = None) -> list[str]:
+    """Order of tasks.md, or of a candidate tasks file with a fix's edits applied (1.225.0)."""
+    source = tasks if tasks is not None else root / "tasks.md"
+    text = _read(source)
     if not text.strip():
-        raise PlanCheckError(f"tasks.md not found: {root / 'tasks.md'}")
+        raise PlanCheckError(f"tasks.md not found: {source}")
     to = _task_order()
     tasks = to.parse(text)
     ids = {t["id"] for t in tasks}
@@ -263,17 +282,76 @@ def order_lines(root: Path) -> list[str]:
     inferred = [t["id"] for t in tasks if not t["recorded"] and t["deps"]]
     if inferred:
         lines.append("- Inferred from file order (no after: mark): " + ", ".join(f"T{i}" for i in inferred))
-    lines.extend(after_pr_lines(text))
+    spec_text = _read(root / "spec.md")
+    flagged = after_pr_lines(text, spec_text)
+    lines.extend(flagged)
+    skipped = after_pr_skipped(text, spec_text) if flagged else ""
+    if skipped:
+        # 1.223.0: the card that offers the mark says which pull requests already merged.
+        lines.append(skipped)
     return lines
 
 
-def after_pr_lines(text: str) -> list[str]:
-    """Task lines that say `after PR N merges` and do not carry `(after: PR N)` (1.201.1)."""
+_OWN_PR = re.compile(r"\(PR\s+(\d+)", re.I)
+
+
+def _own_pr(rest: str, spec_text: str) -> int | None:
+    """The task's own pull request: its `(PR n` mark, else its branch's Match line (1.223.0)."""
+    found = _OWN_PR.search(rest or "")
+    if found:
+        return int(found.group(1))
     to = _task_order()
+    for mark in to.BRANCH_MARK.finditer(rest or ""):
+        token = to.branch_token(mark.group(1))
+        for line in (spec_text or "").splitlines():
+            body = line.strip()
+            if body.startswith("- "):
+                body = body[2:].strip()
+            if not body.lower().startswith("branch:") or not to.pr_merged(body):
+                continue
+            if token and token in [part.strip("`.,;:") for part in body.split()]:
+                number = _OWN_PR.search(body)
+                if number:
+                    return int(number.group(1))
+    return None
+
+
+def _after_pr_done(text: str, spec_text: str) -> tuple[set[int], dict[int, int | None]]:
+    """Ticked tasks, and tasks whose own pull request is recorded merged (1.223.0).
+
+    Neither waits on anything any more, so the mark check skips them.
+    """
+    to = _task_order()
+    merged_ids = to.merged_ids(text, spec_text)
+    ticked: set[int] = set()
+    merged: dict[int, int | None] = {}
+    for line in text.splitlines():
+        match = TASK_LINE.match(line)
+        if not match:
+            continue
+        number = int(match.group(2))
+        if match.group(1) in ("x", "X"):
+            ticked.add(number)
+        elif number in merged_ids:
+            merged[number] = _own_pr(match.group(3), spec_text)
+    return ticked, merged
+
+
+def after_pr_lines(text: str, spec_text: str = "") -> list[str]:
+    """Task lines that say `after PR N merges` and do not carry `(after: PR N)` (1.201.1).
+
+    A ticked task, and a task whose own pull request is recorded merged, is
+    done: it is never listed (1.223.0).
+    """
+    to = _task_order()
+    ticked, merged = _after_pr_done(text, spec_text)
     found: list[str] = []
     for line in text.splitlines():
         match = TASK_LINE.match(line)
         if not match:
+            continue
+        number = int(match.group(2))
+        if number in ticked or number in merged:
             continue
         missing = to.missing_after_pr_marks(match.group(3))
         if not missing:
@@ -284,28 +362,116 @@ def after_pr_lines(text: str) -> list[str]:
     return found
 
 
+def _after_marks(text: str) -> dict[str, str]:
+    """Each task's waits: its `(after: ...)` mark and any `after PR N merges` prose (1.223.0)."""
+    to = _task_order()
+    marks: dict[str, str] = {}
+    for line in (text or "").splitlines():
+        match = TASK_LINE.match(line)
+        if not match:
+            continue
+        found = to.AFTER.search(match.group(3))
+        body = " ".join(found.group(1).split()).strip(" ,") if found else ""
+        prs = ",".join(str(n) for n in to.after_pr_numbers(match.group(3)))
+        if body or prs:
+            marks[match.group(2)] = f"{body}|{prs}"
+    return marks
+
+
+def _committed_tasks(root: Path) -> str | None:
+    """tasks.md as committed at HEAD, or None outside git or before its first commit."""
+    try:
+        proc = subprocess.run(["git", "-C", str(root), "show", "HEAD:./tasks.md"], capture_output=True,
+                              text=True, encoding="utf-8", errors="replace", check=False, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return proc.stdout if proc.returncode == 0 else None
+
+
+def refresh_map(root: Path, force: bool = False) -> str:
+    """Rebuild an existing build-map.md when the (after:) marks changed (1.223.0).
+
+    The marks are compared with the committed tasks.md, so a plan edit that
+    adds, drops or moves a wait rebuilds the map in the same run and the map
+    never shows a branch as ready with no wait. No build-map.md, nothing
+    written. Returns the one line to say, or "" when nothing changed.
+    """
+    if not (root / "build-map.md").is_file():
+        return ""
+    if not force:
+        committed = _committed_tasks(root)
+        if committed is not None and _after_marks(committed) == _after_marks(_read(root / "tasks.md")):
+            return ""
+    try:
+        _build_map().run_dir(root)
+    except Exception as exc:  # noqa: BLE001 - say the map is behind, never fail the plan step
+        return f"build-map.md was not rebuilt ({exc}); the next ready check rewrites it."
+    return "Rebuilt build-map.md: the (after:) marks in tasks.md changed."
+
+
+def after_pr_skipped(text: str, spec_text: str = "") -> str:
+    """One line naming the done tasks the check skipped and their merged pull requests (1.223.0).
+
+    Only tasks whose line still says `after PR N merges` without the mark,
+    so the line explains why they are not listed. Empty when there is none.
+    """
+    to = _task_order()
+    ticked, merged = _after_pr_done(text, spec_text)
+    parts: list[str] = []
+    for line in text.splitlines():
+        match = TASK_LINE.match(line)
+        if not match:
+            continue
+        number = int(match.group(2))
+        if not to.missing_after_pr_marks(match.group(3)):
+            continue
+        if number in merged:
+            pr = merged[number]
+            parts.append(f"T{number} (PR {pr} is merged)" if pr else f"T{number} (its pull request is merged)")
+        elif number in ticked:
+            parts.append(f"T{number} (ticked)")
+    if not parts:
+        return ""
+    return "Done, so not checked: " + ", ".join(parts) + "."
+
+
 def apply_after_pr(root: Path, yes: bool) -> str:
-    """Recommend `(after: PR N)` for prose waits. Write the mark only with yes (1.201.1)."""
+    """Recommend `(after: PR N)` for prose waits. Write the mark only with yes (1.201.1).
+
+    Done tasks are skipped, and one line names them with their merged pull
+    requests (1.223.0).
+    """
     path = root / "tasks.md"
     text = _read(path)
     if not text.strip():
         raise PlanCheckError(f"tasks.md not found: {path}")
-    report = after_pr_lines(text)
+    spec_text = _read(root / "spec.md")
+    report = after_pr_lines(text, spec_text)
+    skipped = after_pr_skipped(text, spec_text)
+    tail = (skipped + "\n") if skipped else ""
     if not report:
-        return "No task line says after PR N merges without the mark.\n"
+        return "No task line says after PR N merges without the mark.\n" + tail
     if not yes:
-        return "\n".join(report) + "\nNothing written.\n"
+        return "\n".join(report) + "\n" + tail + "Nothing written.\n"
     to = _task_order()
+    ticked, merged = _after_pr_done(text, spec_text)
     out: list[str] = []
     for line in text.splitlines(keepends=True):
         match = TASK_LINE.match(line)
-        if not match:
+        if not match or int(match.group(2)) in ticked or int(match.group(2)) in merged:
             out.append(line)
             continue
         missing = to.missing_after_pr_marks(match.group(3))
         out.append(to.add_after_pr_mark(line, missing) if missing else line)
     path.write_text("".join(out), encoding="utf-8")
-    return "\n".join(report) + "\nWrote the mark on tasks.md.\n"
+    done = "Wrote the mark on tasks.md.\n"
+    # 1.223.0: a new (after:) wait changes the map; rebuild it in the same run.
+    rebuilt = refresh_map(root, force=True)
+    if rebuilt.startswith("Rebuilt"):
+        done = "Wrote the mark on tasks.md and rebuilt build-map.md.\n"
+    elif rebuilt:
+        done += rebuilt + "\n"
+    return "\n".join(report) + "\n" + tail + done
 
 
 # ---------- recap (plan-from-spec After writing) ----------
@@ -466,7 +632,12 @@ def recap(root: Path, branch: str, facts: dict, uncommitted: int | None) -> str:
         if (root / "export/openspec" / name).is_file():
             written.append(f"{rel}/export/openspec/{name}")
     task_ids = [m.group(2) for m in map(TASK_LINE.match, tasks_text.splitlines()) if m]
+    map_line = refresh_map(root)
+    if map_line.startswith("Rebuilt"):
+        written.append(f"{rel}/build-map.md")
     out = ["Written: " + ", ".join(written)]
+    if map_line:
+        out.append(map_line)
     missing = untraced(spec, plan, tasks_text)
     out.append(f"Tasks: {len(task_ids)}. {ACCEPTANCE_HEAD}" + ("none" if not missing else "; ".join(missing) + ACCEPTANCE_NOTE))
     out += order_lines(root)
@@ -592,6 +763,10 @@ def queue(items: list[dict], root: Path | None, went_on: bool, uncommitted: int 
             named = linter_line(_read(root / "plan.md"))[1]
         if not remaining:
             out.append("No plan issues remain.")
+        # 1.223.0: the build-map refresh: a patch that moved a wait rebuilds the map now.
+        map_line = refresh_map(root) if root is not None else ""
+        if map_line:
+            out.append(map_line)
         out.append("")
         nxt = empty_queue_next(items, named, went_on, root.name if root is not None else None, uncommitted)
         out.append(nxt)
@@ -614,6 +789,85 @@ def _housekeeping(item: dict) -> bool:
 def _changes_tasks(item: dict) -> bool:
     """A finding whose fix adds, removes or reorders tasks (1.195.0)."""
     return str(item.get("changes_tasks", "")).lower() in ("true", "1", "yes")
+
+
+_TASK_ID = re.compile(r"^\s*-\s*\[[ xX]\]\s*T(\d+)\b")
+
+
+def candidate_tasks(text: str, task_lines: list | None, drop_tasks: list | None) -> str:
+    """tasks.md with one fix's task edits applied (1.225.0). Writes nothing.
+
+    A line in `task_lines` whose T# is already there replaces that line; a
+    new T# goes after the last task line. A T# in `drop_tasks` is removed.
+    """
+    lines = (text or "").split("\n")
+    drop = {str(item).strip().upper().lstrip("T") for item in drop_tasks or []}
+    new_lines: list[str] = []
+    for raw in task_lines or []:
+        line = str(raw).rstrip("\n")
+        match = _TASK_ID.match(line)
+        if not match:
+            continue
+        index = next((i for i, old in enumerate(lines)
+                      if (m := _TASK_ID.match(old)) and m.group(1) == match.group(1)), None)
+        if index is None:
+            new_lines.append(line)
+        else:
+            lines[index] = line
+    if new_lines:
+        last = max((i for i, old in enumerate(lines) if _TASK_ID.match(old)), default=len(lines) - 1)
+        lines[last + 1:last + 1] = new_lines
+    lines = [old for old in lines if not ((m := _TASK_ID.match(old)) and m.group(1) in drop)]
+    return "\n".join(lines)
+
+
+KEEP_CHOICE = {"id": "keep", "label": "Keep the tasks as they are",
+               "text": "Nothing is written to tasks.md; the finding stays open."}
+
+
+def loop_card(root: Path, item: dict) -> dict:
+    """Branch-loop check before a task-changing fix's own card (1.225.0).
+
+    Only a row with `changes_tasks` is checked; any other row returns
+    `checked: false` and costs nothing. Each of the row's `choices` (best
+    first, each with `task_lines` and/or `drop_tasks`) is applied to a
+    candidate tasks.md. A choice that makes a branch loop tasks.md does not
+    already have is dropped, the next best is recommended, and one
+    `Branch loop:` line says why. A card keeps at least two options. The
+    save-time check is unchanged.
+    """
+    choices = [dict(choice) for choice in item.get("choices") or [] if isinstance(choice, dict)]
+    if not _changes_tasks(item) or not choices:
+        return {"checked": False, "id": item.get("id"), "options": choices, "dropped": [], "branch_loop": None}
+    current = _read(root / "tasks.md")
+    before = {row.get("line") for row in _loop_rows(root, current)}
+    kept: list[dict] = []
+    dropped: list[dict] = []
+    for choice in choices:
+        candidate = candidate_tasks(current, choice.get("task_lines"), choice.get("drop_tasks"))
+        new = [row for row in _loop_rows(root, candidate) if row.get("line") not in before]
+        if new:
+            dropped.append({"label": choice.get("label"), "loop": str(new[0].get("line") or "")})
+        else:
+            kept.append(choice)
+    options = [{k: v for k, v in choice.items() if k in ("id", "label", "text")} for choice in kept]
+    for option in options:
+        option["label"] = re.sub(r"\s*\(Recommended\)\s*$", "", str(option.get("label") or ""))
+    if len(options) < 2 and not any(option.get("id") == "keep" for option in options):
+        options.append(dict(KEEP_CHOICE))
+    if len(options) < 2:
+        options.append({"id": "skip", "label": "Leave it for later",
+                        "text": "Nothing is written; the finding stays open for the next run."})
+    options[0]["label"] += " (Recommended)"
+    line = None
+    if dropped:
+        names = " and ".join(f"\"{entry['label']}\"" for entry in dropped)
+        loop = dropped[0]["loop"]
+        loop = loop[len("Loop: "):] if loop.startswith("Loop: ") else loop
+        line = (f"Branch loop: {names} would make branches wait for each other ({loop.rstrip('.')}), "
+                "so it is not offered.")
+    return {"checked": True, "id": item.get("id"), "options": options,
+            "dropped": [entry["label"] for entry in dropped], "branch_loop": line}
 
 
 def batch(items: list[dict], title: str) -> str:
@@ -698,6 +952,74 @@ def _risk_names(risks: str, tid: str) -> bool:
     return re.search(rf"\b{tid}\b", risks) is not None
 
 
+# 1.226.0: plan Risks and Constraints reference a spec line, they do not restate it.
+# A plan line is flagged when at least RESTATE_SHARE of its own words are in one
+# spec constraint. Quiet on short lines (fewer than RESTATE_MIN_WORDS words once a
+# short quote is taken out) and on a quote of at most RESTATE_QUOTE_WORDS words.
+RESTATE_SHARE = 0.6
+RESTATE_MIN_WORDS = 6
+RESTATE_QUOTE_WORDS = 6
+_RESTATE_STOP = frozenset(
+    "the and for with that this from into are was were has have had not but any all each its can may must "
+    "will shall should when then than only also more most per via one two our their them they who what which "
+    "where there here been being does did".split())
+_QUOTED = re.compile(r"'[^'\n]+'|\"[^\"\n]+\"|`[^`\n]+`|“[^”\n]+”|‘[^’\n]+’")
+
+
+def _content_words(text: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z0-9][a-z0-9-]*", text.lower()) if len(w) >= 3 and w not in _RESTATE_STOP}
+
+
+def _bullets(body: str) -> list[str]:
+    return [re.sub(r"^\s*[-*]\s+", "", ln).strip() for ln in body.splitlines() if re.match(r"^[-*]\s+\S", ln)]
+
+
+def _short_quotes_out(line: str) -> str:
+    def drop(m: re.Match) -> str:
+        return " " if len(m.group(0)[1:-1].split()) <= RESTATE_QUOTE_WORDS else m.group(0)
+    return _QUOTED.sub(drop, line)
+
+
+def linked_note_lines(root: Path) -> list[str]:
+    """1.226.0: a linked note's build details belong in its task (linked_notes.py check)."""
+    path = Path(__file__).resolve().parent / "linked_notes.py"
+    if not path.is_file():
+        return []
+    mod = _load_path(path, "linked_notes_lint")
+    lines = [line for line in mod.check(root) if not line.startswith("Linked notes:")]
+    return [f"{line} See skill `crav1-plan-from-spec` `references/linked-notes.md`." for line in lines]
+
+
+def _load_path(path: Path, alias: str):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(alias, path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def restated_lines(spec: str, plan: str) -> list[str]:
+    """Plan Risks and Constraints lines that copy a spec constraint (word overlap)."""
+    constraints = [(c, _content_words(c)) for c in _bullets(section(spec, "Constraints"))]
+    constraints = [(c, words) for c, words in constraints if len(words) >= RESTATE_MIN_WORDS]
+    if not constraints:
+        return []
+    out = []
+    for heading in ("Constraints", "Risks"):
+        for line in _bullets(section(plan, heading)):
+            words = _content_words(_short_quotes_out(line))
+            if len(words) < RESTATE_MIN_WORDS:
+                continue
+            for text, spec_words in constraints:
+                if len(words & spec_words) / len(words) >= RESTATE_SHARE:
+                    first = " ".join(text.split()[:4])
+                    out.append(f"Restates the spec: plan.md {heading} line \"{' '.join(line.split()[:6])} …\" copies "
+                               f"the spec constraint \"{first} …\". Name it as see '{first}' and say only what the "
+                               "plan does about it, such as which task holds it.")
+                    break
+    return out
+
+
 def lint_lines(root: Path) -> list[str]:
     """Prod verify rule (1.196.0, per item and target since 1.197.0). One line per problem, then a count."""
     tasks = _read(root / "tasks.md")
@@ -732,6 +1054,11 @@ def lint_lines(root: Path) -> list[str]:
                 if missing:
                     out.append(f"Prod write: {tid} is a manual prod task that writes to prod without "
                                + " and ".join(missing) + ". It needs an owner, the user's yes and a Risks line.")
+    spec_path = root / "spec.md"
+    if spec_path.is_file() and plan:
+        out.extend(restated_lines(spec_path.read_text(encoding="utf-8"), plan))
+    if spec_path.is_file():
+        out.extend(linked_note_lines(root))
     out.append(f"Lint: {len(out)} problem{'s' if len(out) != 1 else ''}.")
     return out
 
@@ -791,6 +1118,11 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("order")
     p.add_argument("--root", required=True)
+    p.add_argument("--tasks", help="a candidate tasks file instead of tasks.md (1.225.0)")
+    p = sub.add_parser("loop-card")
+    p.add_argument("--root", required=True)
+    p.add_argument("--items", required=True)
+    p.add_argument("--id", required=True, help="the changes_tasks P# whose own card is next")
     p = sub.add_parser("after-pr")
     p.add_argument("--root", required=True)
     p.add_argument("--yes", action="store_true")
@@ -819,7 +1151,12 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         if args.command == "order":
-            text = "\n".join(order_lines(_root(args.root))) + "\n"
+            text = "\n".join(order_lines(_root(args.root), Path(args.tasks) if args.tasks else None)) + "\n"
+        elif args.command == "loop-card":
+            rows = [row for row in _items(args.items) if str(row.get("id")) == args.id]
+            if not rows:
+                raise PlanCheckError(f"no {args.id} in the items file")
+            text = json.dumps(loop_card(_root(args.root), rows[0]), ensure_ascii=False) + "\n"
         elif args.command == "after-pr":
             text = apply_after_pr(_root(args.root), args.yes)
         elif args.command == "recap":

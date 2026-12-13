@@ -8,6 +8,14 @@
 
 Merge one named pull request with a merge commit.
 
+1.225.0: the same walk merge record (`build_walk.py merge-pr-record`) also writes `(PR <n>, merged)` on the spec's Match `Branch:` line for the merged branch and on each task line whose `(branch:)` or `(map:)` names it, from the record alone, so a merge made in another repo needs no git evidence. A task line that already has `(PR <n>)` becomes `(PR <n>, merged)`. Nothing is written in the `Branches` paragraph and no line is added; a second run writes nothing, and the stamp ignores both marks. The files stay uncommitted and the `line` names them.
+
+1.221.0: after a confirmed merge of a branch that has a walk, the merge is recorded in the walk itself (`build_walk.py merge-pr-record` in `crav1-build-walk`, `references/walk-merge.md`), with no second card: the `merge-pr` step in the branch's progress file and `merged` on its branch run line. Run next leads with the walk on that branch, which ticks the verified tasks. A merge made outside the walk needs no separate record step.
+
+1.221.0: a pipeline is named by its name first, with its numbers in parentheses, in every line, card and Waiting line, for example `contoso-api-cd (pipeline 7, run 359) for the merge (88c478c): running.` When only an id is known, `pipeline_run.py` reads the name from the host, read-only; a name it could not read says `pipeline name not read (pipeline 7, run 359)`.
+
+1.219.0: after the merge, one card **Add these N lines to the spec?** (`scripts/spec_lines.py` in `crav1-add-to-spec` collects In the code, Synced at, Match and Trace lines; the kit writes them on yes) and one card for review threads with no Point yet. Nothing is asked when a count is 0. Before the merge, the approval gate (`crav1-docs/reference/gate-skip.md`): a spec Constraint that names an approver is implied for a test-only, docs-only or chore-only change, or waits, or is skipped with a typed reason; an empty reviewer list is not a pass; the note goes on the `Ready: merged` line and in the spec Trace.
+
 1.217.0: the merge deletes the source branch: `gh pr merge --merge --delete-branch`, or `--delete-source-branch true` on the Azure DevOps complete call. `scripts/pr_common.py branch-check` keeps it when another open pull request uses it as its base, a base branch, `keep-branch`, or an unread list. The ending has one `Branch:` line: deleted, or kept and why.
 
 1.208.0: advice to merge the base in settles pristine kit copies with `kit_merge.py settle` and commits that merge with `kit_merge.py commit` (`git commit --no-edit --cleanup=strip`), as [`/crav1-finalize-commit`](crav1-finalize-commit.md) `references/pull.md` says.
@@ -62,7 +70,7 @@ Reads one named pull request, the open pull requests whose base is its source br
 
 In short: A merge commit on the host, the deletion of its source branch unless another open pull request uses it as its base, a fast-forward of the local default branch when the tree is clean, and the PR note with its PR record in the specs repo.
 
-Writes a merge commit on the host and deletes the source branch with it, unless another open pull request uses that branch as its base, and fast-forwards local default when the tree is clean after a confirmed two-parent merge. Then writes or reuses the PR note in the specs repo's `docs/notes/YYYY-MM/`, with its PR record's `State` and `Ready` lines set to merged (not committed).
+Writes a merge commit on the host and deletes the source branch with it, unless another open pull request uses that branch as its base, and fast-forwards local default when the tree is clean after a confirmed two-parent merge. Then writes or reuses the PR note in the specs repo's `docs/notes/YYYY-MM/`, with its PR record's `State` and `Ready` lines set to merged (not committed). On a card's yes, the spec lines the merge earned and an open Point per new review thread (not committed).
 
 ## Does not
 

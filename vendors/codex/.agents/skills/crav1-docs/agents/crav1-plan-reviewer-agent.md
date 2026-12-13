@@ -40,4 +40,4 @@ Respond with:
 
    `P6 — plan — ## Linter is missing. Say whether this repo has a linter or checker for the code the tasks will touch. Do not install one.`
 
-Do **not** bundle the whole review into one action. End with: run `$crav1-tighten-plan` for **plan** `P#`s; send **spec** `P#`s to tighten-spec / resolve-open-questions. Do not recommend a single global patch.
+Do **not** bundle the whole review into one action. Do not recommend a single global patch. End with the issues list itself: no `Next:` line, no Run next and no closing next-step sentence. The **plan** or **spec** tag on each `P#` already says where it goes; the parent prints the one Run next (1.223.0).

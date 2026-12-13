@@ -14,10 +14,17 @@ def dump_event(event: dict) -> str:
     return json.dumps(cleaned, ensure_ascii=False, separators=(",", ":"))
 
 
-def load_jsonl(text: str) -> list[dict]:
+def load_jsonl(text: str, *, strict: bool = False) -> list[dict]:
+    """Every event in the text, in file order. Reading never changes the file.
+
+    An unknown event type is skipped and an unknown field dropped, with one
+    warning per run (``schema.skipped_warning``). ``strict`` refuses them
+    instead: it is for input that is about to be appended.
+    """
     if text.startswith("\ufeff"):
         raise SchemaError("Refused: events.jsonl must be UTF-8 without a BOM.")
     events = []
+    skipped_after: dict[str, str | None] = {}
     for lineno, line in enumerate(text.splitlines(), 1):
         if not line.strip():
             continue
@@ -25,7 +32,18 @@ def load_jsonl(text: str) -> list[dict]:
             raw = json.loads(line)
         except json.JSONDecodeError as exc:
             raise SchemaError(f"Refused: line {lineno}: not a JSON object ({exc.msg}).") from exc
-        events.append(validate_event(raw, line=lineno))
+        event = validate_event(raw, line=lineno, strict=strict)
+        if event is None:
+            # Keep the chain whole: an event that came after a skipped one comes after what that one followed.
+            skipped_after[raw["id"]] = raw.get("after") if isinstance(raw.get("after"), str) else None
+            continue
+        events.append(event)
+    if skipped_after:
+        for event in events:
+            hops = 0
+            while event.get("after") in skipped_after and hops <= len(skipped_after):
+                event["after"] = skipped_after[event["after"]]
+                hops += 1
     return events
 
 

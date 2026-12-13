@@ -107,7 +107,9 @@ class StatusLineTests(unittest.TestCase):
 
     def test_cli_needs_yes(self):
         code, out = walk("branch-status", "--root", str(self.root), "--branch", "feat/orders-cicd", "--state", "merged")
-        self.assertNotEqual(code, 0)
+        # 1.218.0: needing a yes exits 0 and says so in the JSON.
+        self.assertEqual(code, 0)
+        self.assertTrue(out["needs_yes"])
         self.assertFalse((self.root / "walk-progress.md").exists())
         code, out = walk("branch-status", "--root", str(self.root), "--branch", "feat/orders-cicd", "--state", "merged", "--yes")
         self.assertEqual(code, 0, out)

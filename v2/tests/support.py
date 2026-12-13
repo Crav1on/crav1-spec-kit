@@ -27,6 +27,15 @@ def remove(path: Path) -> None:
     shutil.rmtree(path, ignore_errors=True)
 
 
+def snapshot(repo: Path) -> dict[str, bytes]:
+    """Every file under ``repo`` and its bytes, for read-only checks."""
+    out = {}
+    for path in repo.rglob("*"):
+        if path.is_file() and "__pycache__" not in path.parts:
+            out[path.relative_to(repo).as_posix()] = path.read_bytes()
+    return out
+
+
 def note_event(n: int = 1, **data_over) -> dict:
     passage = {
         "id": "p-001",

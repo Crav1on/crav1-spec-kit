@@ -6,24 +6,46 @@ import json
 import sys
 from pathlib import Path
 
+from crav1_2 import event_types, flows, parts, schema, snapshot, stamp
 from crav1_2.add_to_sot import add_to_sot, parse_invocation
+from crav1_2.design import design_word
+from crav1_2.ending import _check as check_ending
 from crav1_2.link_to_spec import link_to_spec
+from crav1_2.measure import measured
 from crav1_2.ready_check import evaluate
 from crav1_2.ready_compare import compare
 from crav1_2.errors import EngineError
 from crav1_2.events import load_jsonl
+from crav1_2.host_read import host_word
+from crav1_2.intake import resolve_source_file
 from crav1_2.lines import one_x_lines_unchanged, owned_mark_lines
+from crav1_2.mail_parse import mail_view
 from crav1_2.lint import lint_repo
-from crav1_2.repo import append_events, init_repo, rebuild_views, record_session, show_state
+from crav1_2.repo import (
+    append_events,
+    append_typed,
+    init_repo,
+    rebuild_views,
+    record_session,
+    require_init,
+    show_state,
+)
 from crav1_2.scenarios import scenarios_command, spec_template
 from crav1_2.schema import validate_event
 from crav1_2.show_sot import show_sot
 from crav1_2.todos import attach as attach_todos
 from crav1_2.todos import TODO_STDIN, todo_command
+from crav1_2 import hand_edits
+from crav1_2.hand_edits import hand_edits_word, undo_event
+from crav1_2.import_1x import import_word
+from crav1_2.view_run import refresh as view_refresh
+from crav1_2.view_run import view_word, views_on
 
 WORDS = (
     "init",
+    "stamp",
     "append",
+    "log",
     "show-state",
     "rebuild-views",
     "lint",
@@ -32,26 +54,68 @@ WORDS = (
     "session-park",
     "session-end",
     "add-to-sot",
+    "mail-messages",
     "show-sot",
     "link-to-spec",
     "scenarios",
     "spec-template",
     "todo",
     "ready-check",
+    "ci-status",
+    "pr-threads",
+    "flow",
+    "parts",
+    "part-finish",
+    "part-reopen",
+    "view",
+    "hand-edits",
+    "undo",
+    "import-1x",
+    "design",
+    "starter",
+    "source",
+    "ip-list",
+    "repos",
 )
+STARTER_WORDS = ("scan", "convert", "check", "apply")
+SOURCE_WORDS = ("scan", "apply", "start", "include", "signal", "commit-created")
 READY_WORDS = ("compare-1x", "user")
+FLOW_WORDS = ("show", "check", "plan")
+TEXT_COMMANDS = ("flow", "parts", "part-finish", "part-reopen")
+# Words that do not look at a project print no engine-stamp line.
+NO_STAMP_LINE = ("check-lines", "spec-template")
+# Words that never rebuild views at the end: they do not look at a project's log, or they just wrote the views.
+NO_REFRESH = ("check-lines", "spec-template", "stamp", "init", "view", "ip-list", "repos")
+# Words that do not read hand edits first: no project log, or they answer the hand-edit card themselves.
+NO_SCAN = ("check-lines", "spec-template", "stamp", "init", "hand-edits", "undo", "ip-list", "repos")
+# This run: the project, the `repo` word as typed, the command, and whether the stamp line was used.
+_RUN: dict = {}
 
 
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
+    _RUN.clear()
+    stamp.reset()
+    schema.reset_skipped()
     try:
-        return _main(argv)
+        code = _main(argv)
+        _refresh_views()
+        return code
     except EngineError as exc:
         print(exc.message, file=sys.stderr)
+        # A word that refreshed the stamp and then stopped still says so.
+        line, wrote = _stamp_line()
+        if line and wrote:
+            print(line, file=sys.stderr)
         return 2
     except json.JSONDecodeError as exc:
         print(f"Refused: not a JSON object ({exc.msg}).", file=sys.stderr)
         return 2
+    finally:
+        # Unknown event types and fields in the log: one warning per run.
+        warning = schema.skipped_warning()
+        if warning:
+            print(warning, file=sys.stderr)
 
 
 def _main(argv: list[str]) -> int:
@@ -59,7 +123,12 @@ def _main(argv: list[str]) -> int:
     if not argv or argv[0] in {"help"}:
         _usage()
         return 0 if argv and argv[0] == "help" else 2
-    if any(arg.startswith("-") for arg in argv):
+    # `append <type> --field value ... --by <writer>` is the one word that takes named fields.
+    typed_append = len(argv) >= 2 and argv[0] == "append" and not argv[1].startswith("-") and argv[1] != "repo"
+    # The design word takes the user's own words as --text, --where, and --reword values (2.0.0-alpha.13).
+    # starter convert --out and starter check --labels name a file (2.0.0-alpha.14).
+    named = typed_append or argv[0] in ("design", "starter")
+    if not named and any(arg.startswith("-") for arg in argv):
         print("Refused: options are words, not flags. " + _word_list(), file=sys.stderr)
         return 2
     command = argv[0]
@@ -69,6 +138,15 @@ def _main(argv: list[str]) -> int:
     if command == "check-lines":
         return _check_lines(argv[1:], plain=plain)
     args, repo = _take_repo(argv[1:])
+    _RUN.update(
+        repo=repo,
+        command=command,
+        repo_word=argv[-1] if len(argv) >= 3 and argv[-2] == "repo" else None,
+    )
+    _scan_hand_edits(repo)
+    if command == "stamp":
+        _emit(stamp.stamp_word(repo, args, _RUN["repo_word"]), plain=plain)
+        return 0
     if command == "init":
         if args:
             raise EngineError("Refused: init takes no other words.")
@@ -76,8 +154,21 @@ def _main(argv: list[str]) -> int:
         return 0
     if command == "append":
         if args:
-            raise EngineError("Refused: append reads JSON from stdin.")
-        _emit(append_events(repo, _stdin_events()), plain=plain)
+            kind, data, by, event_id = _typed_fields(args)
+            _emit(append_typed(repo, kind, _design_topic(repo, kind, data), by, event_id), plain=plain)
+            return 0
+        events = _stdin_events()
+        for event in events:
+            if event["type"] in event_types.ENGINE_WORD_ONLY:
+                raise EngineError(f"Refused: {event['type']} is written by its own engine word: "
+                                  f"{event_types.ENGINE_WORDS[event['type']]}.")
+        _emit(append_events(repo, events), plain=plain)
+        return 0
+    if command == "log":
+        if args:
+            raise EngineError("Refused: log takes no other words.")
+        require_init(repo)
+        _write_text(snapshot.log_text(repo))
         return 0
     if command == "show-state":
         if args:
@@ -89,11 +180,52 @@ def _main(argv: list[str]) -> int:
             raise EngineError("Refused: rebuild-views takes no other words.")
         _emit(rebuild_views(repo), plain=plain)
         return 0
+    if command == "view":
+        if args:
+            raise EngineError("Refused: view takes no other words.")
+        _emit(view_word(repo, hold=_RUN.get("hold"), force=_RUN.get("force")), plain=plain)
+        return 0
+    if command == "hand-edits":
+        _emit(hand_edits_word(repo, args), plain=plain)
+        return 0
+    if command == "import-1x":
+        _emit(import_word(repo, args), plain=plain)
+        return 0
+    if command == "design":
+        payload = _object_stdin("design decide") if args and args[0] == "decide" else None
+        _write_text(design_word(repo, args, payload))
+        return 0
+    if command == "starter":
+        _emit(_starter(repo, args), plain=plain)
+        return 0
+    if command == "source":
+        _emit(_source(repo, args), plain=plain)
+        return 0
+    if command == "ip-list":
+        from crav1_2.ip_list import ip_list_word  # noqa: PLC0415  loaded only for this word
+
+        _emit(ip_list_word(repo, args), plain=plain)
+        return 0
+    if command == "repos":
+        from crav1_2.repos import repos_word  # noqa: PLC0415  loaded only for this word (2.0.0-alpha.19)
+
+        _emit(repos_word(repo, args), plain=plain)
+        return 0
+    if command == "undo":
+        if len(args) != 1:
+            raise EngineError("Refused: undo takes one event id, as the hand-edit notice shows.")
+        _emit(undo_event(repo, args[0]), plain=plain)
+        return 0
     if command == "lint":
         if args:
             raise EngineError("Refused: lint takes no other words.")
         findings = lint_repo(repo)
-        _emit({"ok": not findings, "findings": findings}, plain=plain)
+        text = "".join(
+            f"- {row.get('spec') + ' ' if row.get('spec') else ''}"
+            f"{'line ' + str(row['line']) + ': ' if row.get('line') else ''}{row.get('message', '')} ({row.get('code', '')})\n"
+            for row in findings
+        ) or "No findings.\n"
+        _emit({"ok": not findings, "findings": findings, "text": text}, plain=plain)
         return 1 if findings else 0
     if command == "add-to-sot":
         parse_invocation(args)
@@ -102,11 +234,15 @@ def _main(argv: list[str]) -> int:
             payload = _compact_add(payload)
         _emit(_with_todos(repo, payload), plain=plain)
         return 0
+    if command == "mail-messages":
+        _emit(_mail_messages(args, repo), plain=plain)
+        return 0
     if command == "show-sot":
         _emit(show_sot(repo, args), plain=plain)
         return 0
     if command == "link-to-spec":
-        _emit(_with_todos(repo, link_to_spec(repo, args, _object_stdin("link-to-spec"))), plain=plain)
+        # model_use is counted again once reminders and the todo card are under the ending.
+        _emit(measured(_with_todos(repo, link_to_spec(repo, args, _object_stdin("link-to-spec")))), plain=plain)
         return 0
     if command == "todo":
         # Only these words read stdin. The others never wait on it, so a
@@ -124,11 +260,63 @@ def _main(argv: list[str]) -> int:
         return 0
     if command == "ready-check":
         return _ready_check(args, repo, plain)
-    status = {"session-open": "open", "session-park": "parked", "session-end": "ended"}[command]
+    if command in ("ci-status", "pr-threads"):
+        # Read-only. A host that cannot be read is a result, not a failure: exit 0.
+        _emit(host_word(repo, command, args), plain=plain)
+        return 0
+    if command in TEXT_COMMANDS:
+        return _flow_commands(command, args, repo)
+    status ={"session-open": "open", "session-park": "parked", "session-end": "ended"}[command]
     if len(args) != 1:
         raise EngineError(f"Refused: {command} takes a session id.")
     _emit(record_session(repo, args[0], status), plain=plain)
     return 0
+
+
+def _scan_hand_edits(repo: Path) -> None:
+    """At the start of every engine command: pick up hand edits in generated views (events file Q7).
+
+    Clear edits are recorded by hand with a one-line undo notice; unclear ones
+    put one card under the reply and keep their files as they are.
+    """
+    if _RUN.get("command") in NO_SCAN or not views_on(repo):
+        return
+    try:
+        found = hand_edits.scan(repo)
+        notices = hand_edits.record_clear(repo, found)
+    except (EngineError, OSError, ValueError) as exc:
+        message = getattr(exc, "message", None) or str(exc)
+        print(f"Hand edits not read: {message}", file=sys.stderr)
+        return
+    hold = hand_edits.files_with_unclear(found)
+    _RUN["hold"] = hold
+    _RUN["force"] = set(found["files"]) - hold
+    card = hand_edits.card(found)
+    if notices or card:
+        _RUN["hand"] = {"notices": notices, "card": card}
+
+
+def _hand_text() -> str:
+    hand = _RUN.get("hand") or {}
+    parts = list(hand.get("notices") or [])
+    if hand.get("card"):
+        parts.append(hand["card"]["text"].rstrip("\n"))
+    return "\n".join(parts)
+
+
+def _refresh_views() -> None:
+    """Every engine command ends by rebuilding the generated views that no longer match the log.
+
+    Only once views are on (``view`` has run). A view problem never fails the command it follows.
+    """
+    repo = _RUN.get("repo")
+    if repo is None or _RUN.get("command") in NO_REFRESH:
+        return
+    try:
+        view_refresh(repo, hold=_RUN.get("hold"), force=_RUN.get("force"))
+    except (EngineError, OSError, ValueError) as exc:
+        message = getattr(exc, "message", None) or str(exc)
+        print(f"Views not rebuilt: {message}", file=sys.stderr)
 
 
 def _ready_check(args: list[str], repo: Path, plain: bool) -> int:
@@ -152,6 +340,101 @@ def _ready_check(args: list[str], repo: Path, plain: bool) -> int:
     return 0
 
 
+def _mail_messages(args: list[str], repo: Path) -> dict:
+    """`mail-messages <file>`. Read-only: the mail split for the source extractor."""
+    if len(args) != 1:
+        raise EngineError("Refused: mail-messages takes one mail file, as in `mail-messages inbox/thread.eml`.")
+    path = resolve_source_file(repo, args[0])
+    result = mail_view(path.read_bytes(), args[0])
+    ending = (
+        "Run next:\n"
+        "Give `messages` to the source extractor, then capture the mail with its passages:\n"
+        f"`/crav1-2-add-to-sot mail {args[0]}`\n"
+    )
+    check_ending(ending)
+    result["ending"] = ending
+    return result
+
+
+def _flow_commands(command: str, args: list[str], repo: Path) -> int:
+    """flow show|check|plan, parts, part-finish, part-reopen. They print text; `plain` changes nothing."""
+    if command == "parts":
+        if len(args) != 1:
+            raise EngineError("Refused: parts takes one slug, as in `parts <slug>`.")
+        _write_text(parts.parts_view(repo, args[0])["text"])
+        return 0
+    if command == "part-finish":
+        if len(args) != 3:
+            raise EngineError("Refused: part-finish takes the flow, the slug, and the part, as in "
+                              "`part-finish tighten-and-plan <slug> tighten-constraints`.")
+        _write_text(parts.part_finish(repo, args[0], args[1], args[2])["text"])
+        return 0
+    if command == "part-reopen":
+        if len(args) < 3:
+            raise EngineError("Refused: part-reopen takes the flow, the slug, the part, and what the finding "
+                              "touched or `because <reason>`.")
+        _write_text(parts.part_reopen(repo, args[0], args[1], args[2:])["text"])
+        return 0
+    if not args or args[0] not in FLOW_WORDS:
+        raise EngineError("Refused: flow takes show, check, or plan. Words: " + ", ".join(FLOW_WORDS) + ".")
+    word, rest = args[0], args[1:]
+    if word == "show":
+        if len(rest) != 1:
+            raise EngineError("Refused: flow show takes one flow name. Flows: " + ", ".join(flows.flow_names()) + ".")
+        flow = flows.load_clean(rest[0], repo)
+        text = flows.show_text(flow) + "\n" + _flow_show_ending()
+        _write_text(text)
+        return 0
+    if word == "check":
+        if len(rest) != 1:
+            raise EngineError("Refused: flow check takes one flow name or one flow file path.")
+        flow, problems = flows.load(rest[0], repo)
+        text = flows.check_report(rest[0], flow, problems) + "\n" + _flow_check_ending(rest[0], problems)
+        _write_text(text)
+        return 1 if problems else 0
+    if len(rest) < 2:
+        raise EngineError("Refused: flow plan takes the flow and the slug, then optional "
+                          "`finding <part> <what>` or `changed <input> ...`.")
+    finding, changed = _plan_words(rest[2:])
+    _write_text(parts.plan(repo, rest[0], rest[1], finding, changed)["text"])
+    return 0
+
+
+def _plan_words(words: list[str]) -> tuple[list[str] | None, list[str] | None]:
+    finding = None
+    changed = None
+    current = None
+    for word in words:
+        if word in ("finding", "changed"):
+            if (word == "finding" and finding is not None) or (word == "changed" and changed is not None):
+                raise EngineError(f"Refused: say {word} once.")
+            current = word
+            if word == "finding":
+                finding = []
+            else:
+                changed = []
+            continue
+        if current is None:
+            raise EngineError("Refused: after the slug, say `finding <part> <what>` or `changed <input> ...`.")
+        (finding if current == "finding" else changed).append(word)
+    return finding, changed
+
+
+def _flow_show_ending() -> str:
+    text = "Run next:\nSee what would rerun on one slice:\n`/crav1-2-flow-plan <slug>`\n"
+    check_ending(text)
+    return text
+
+
+def _flow_check_ending(name: str, problems: list[str]) -> str:
+    if problems:
+        text = f"Run next:\nFix the flow file, then check it again:\n`/crav1-2-flow-plan check {name}`\n"
+    else:
+        text = "Run next: nothing needed; the flow has no problems.\n"
+    check_ending(text)
+    return text
+
+
 def _check_lines(args: list[str], plain: bool = False) -> int:
     if len(args) != 2:
         raise EngineError("Refused: check-lines takes the before file and the after file.")
@@ -162,6 +445,68 @@ def _check_lines(args: list[str], plain: bool = False) -> int:
     ok = unchanged and not marks
     _emit({"ok": ok, "unchanged": unchanged, "marks": marks}, plain=plain)
     return 0 if ok else 1
+
+
+def _starter(repo: Path, args: list[str]) -> dict:
+    """The starter words (2.0.0-alpha.14). scan, convert and check write nothing into the repo."""
+    word = args[0] if args else None
+    if word not in STARTER_WORDS:
+        raise EngineError("Refused: starter takes a word. Words: " + ", ".join(STARTER_WORDS) + ".")
+    rest = args[1:]
+    if word == "apply":
+        from crav1_2.starter_apply import apply_word  # noqa: PLC0415
+
+        payload = None if rest[:2] == ["yes", "from"] else _object_stdin("starter apply")
+        return apply_word(repo, rest, payload)
+    if word == "scan":
+        from crav1_2.starter_scan import scan  # noqa: PLC0415  loaded only for this word
+
+        return scan(repo, rest)
+    if word == "convert":
+        from crav1_2.starter_convert import convert  # noqa: PLC0415
+
+        out = None
+        if len(rest) == 3 and rest[1] == "--out":
+            out = rest[2]
+        elif len(rest) != 1 or rest[0].startswith("-"):
+            raise EngineError("Refused: starter convert <file> [--out <temp file>].")
+        return convert(repo, rest[0], out)
+    from crav1_2.starter_check import check, labels_file  # noqa: PLC0415
+
+    if rest and rest[0] == "--labels" and len(rest) == 3:
+        return check(repo, {"labels": [{"diagram": rest[2], "labels": labels_file(rest[1])}]})
+    if rest and rest[0] == "--svg" and len(rest) == 2:
+        return check(repo, {"svg": [rest[1]]})
+    if rest and rest[0] == "--docx" and len(rest) == 3:
+        return check(repo, {"docx": [{"source": rest[1], "converted": rest[2]}]})
+    if rest:
+        raise EngineError("Refused: starter check reads JSON from stdin, or takes --labels FILE DIAGRAM, "
+                          "--svg FILE or --docx DOCX MD.")
+    return check(repo, _object_stdin("starter check"))
+
+
+def _source(repo: Path, args: list[str]) -> dict:
+    """The source-change words (2.0.0-alpha.15). They ask nothing; scan writes nothing."""
+    word = args[0] if args else None
+    if word not in SOURCE_WORDS:
+        raise EngineError("Refused: source takes a word. Words: " + ", ".join(SOURCE_WORDS) + ".")
+    rest = args[1:]
+    from crav1_2 import source_apply  # noqa: PLC0415  loaded only for this word
+    from crav1_2.source_scan import scan  # noqa: PLC0415
+
+    if word == "scan":
+        if rest:
+            raise EngineError("Refused: source scan takes no other words.")
+        return scan(repo)
+    if word == "apply":
+        return source_apply.apply_word(repo, rest, _optional_stdin("source apply"))
+    if word == "start":
+        return source_apply.start_word(repo, rest)
+    if word == "include":
+        return source_apply.include_word(repo, rest)
+    if word == "signal":
+        return source_apply.signal_word(repo, rest)
+    return source_apply.commit_created_word(repo, rest)
 
 
 def _object_stdin(command: str) -> dict:
@@ -220,7 +565,75 @@ def _stdin_events() -> list[dict]:
         return [validate_event(raw)]
     if isinstance(raw, list):
         raise EngineError("Refused: append one JSON object per line, not a JSON array.")
-    return load_jsonl(text if text.endswith("\n") else text + "\n")
+    return load_jsonl(text if text.endswith("\n") else text + "\n", strict=True)
+
+
+def _typed_fields(args: list[str]) -> tuple[str, dict, str, str | None]:
+    """`<type> --field value ... --by <writer> [--id <event id>]` into the type, data, writer, and id.
+
+    Dashes in a field name read as underscores (`--after-tasks`). A list field
+    takes commas or the flag again; `--replaced-by none` is null; a number
+    field takes digits.
+    """
+    kind, rest = args[0], args[1:]
+    if kind not in event_types.TYPES and kind not in schema.DATA_KEYS:
+        raise EngineError(f"Refused: unknown event type {kind}. Types: {', '.join(sorted(schema.DATA_KEYS))}.")
+    if kind in event_types.ENGINE_WORD_ONLY:
+        raise EngineError(f"Refused: {kind} is written by its own engine word: {event_types.ENGINE_WORDS[kind]}.")
+    if kind not in event_types.TYPES:
+        raise EngineError(f"Refused: {kind} is written by its own engine word; append it as JSON on stdin.")
+    data: dict = {}
+    by = None
+    event_id = None
+    fields = event_types.KEYS[kind]
+    index = 0
+    while index < len(rest):
+        flag = rest[index]
+        if not flag.startswith("--") or index + 1 >= len(rest):
+            raise EngineError(f"Refused: write fields as --name value pairs, as in `append {kind} --by walk`.")
+        value = rest[index + 1]
+        index += 2
+        name = flag[2:].replace("-", "_")
+        if name == "by":
+            by = value
+            continue
+        if name == "id":
+            event_id = value
+            continue
+        if name not in fields:
+            raise EngineError(f"Refused: {kind} has no field --{flag[2:]}. Fields: {', '.join(fields)}.")
+        shape = event_types.shape_of(kind, name) or ""
+        if shape.startswith(event_types.LIST_SHAPES):
+            items = [item.strip() for item in value.split(",") if item.strip()]
+            data.setdefault(name, []).extend(items)
+        elif shape in ("number", "count"):
+            if not value.isdigit():
+                raise EngineError(f"Refused: --{flag[2:]} takes a number.")
+            data[name] = int(value)
+        elif shape == "task-or-null" and value == "none":
+            data[name] = None
+        else:
+            if name in data:
+                raise EngineError(f"Refused: say --{flag[2:]} once.")
+            data[name] = value
+    if by is None:
+        raise EngineError(f"Refused: append needs --by <writer>: {schema.WRITER_TEXT}.")
+    return kind, data, by, event_id
+
+
+def _design_topic(repo: Path, kind: str, data: dict) -> dict:
+    """``--design sample-topic``: a topic slug stands for its design id (2.0.0-alpha.13)."""
+    from crav1_2.design import resolve
+    from crav1_2.ids import is_id
+
+    value = data.get("design")
+    if event_types.shape_of(kind, "design") != "id:design" or not isinstance(value, str) or is_id(value):
+        return data
+    require_init(repo)
+    design = resolve(show_state(repo), value)
+    if design is None:
+        raise EngineError(f"Refused: there is no design topic {value}. Open it first: design open {value} --text ...")
+    return {**data, "design": design}
 
 
 def _take_repo(args: list[str]) -> tuple[list[str], Path]:
@@ -231,7 +644,62 @@ def _take_repo(args: list[str]) -> tuple[list[str], Path]:
     return args, Path.cwd()
 
 
+def _stamp_line() -> tuple[str | None, bool]:
+    """The one engine-stamp line for this run, and whether this run wrote the stamp.
+
+    Writers refresh (the write funnel did it; say so). A run that wrote
+    nothing warns once with the exact `stamp yes` command.
+    """
+    if _RUN.get("stamped") or _RUN.get("repo") is None or _RUN.get("command") in NO_STAMP_LINE:
+        return None, False
+    _RUN["stamped"] = True
+    repo = _RUN["repo"]
+    note = stamp.take(repo)
+    if note:
+        return stamp.note_line(note), note["kind"] == "refreshed"
+    if _RUN.get("command") == "stamp":
+        return None, False
+    return stamp.reader_line(repo, _RUN.get("repo_word")), False
+
+
+def _with_stamp(payload: dict) -> dict:
+    hand = _hand_text()
+    if hand:
+        payload = dict(payload)
+        payload["hand_edits"] = hand
+        for key in ("ending", "text"):
+            if isinstance(payload.get(key), str) and payload[key].strip():
+                payload[key] = payload[key].rstrip("\n") + "\n\n" + hand + "\n"
+                break
+        else:
+            payload["text"] = hand + "\n"
+    line, wrote = _stamp_line()
+    if not line:
+        return payload
+    out = dict(payload)
+    out["engine_stamp"] = line
+    if wrote and isinstance(out.get("wrote"), list) and stamp.STAMP not in out["wrote"]:
+        out["wrote"] = [*out["wrote"], stamp.STAMP]
+    ending = out.get("ending")
+    if isinstance(ending, str) and ending.strip():
+        out["ending"] = ending.rstrip("\n") + "\n\n" + line + "\n"
+    if "model_use" in out:
+        out = measured(out)
+    return out
+
+
+def _write_text(text: str) -> None:
+    hand = _hand_text()
+    if hand:
+        text = text.rstrip("\n") + "\n\n" + hand + "\n"
+    line, _wrote = _stamp_line()
+    if line:
+        text = text.rstrip("\n") + "\n\n" + line + "\n"
+    sys.stdout.write(text)
+
+
 def _emit(payload: dict, plain: bool = False) -> None:
+    payload = _with_stamp(payload)
     if plain:
         sys.stdout.write(_plain_text(payload))
         return
@@ -248,7 +716,8 @@ def _take_plain(argv: list[str]) -> tuple[bool, list[str]]:
             kept.append(arg)
             skip_next = False
             continue
-        if arg == "repo":
+        if arg == "repo" or arg.startswith("--"):
+            # The word after `repo`, or after an append field, is a value, never `plain`.
             kept.append(arg)
             skip_next = True
             continue
@@ -273,6 +742,9 @@ def _plain_text(payload: dict) -> str:
     ending = payload.get("ending")
     if isinstance(ending, str) and ending.strip():
         parts.append(ending.rstrip())
+    mail = payload.get("mail_text")
+    if isinstance(mail, str) and mail.strip():
+        parts.append(mail.rstrip())
     card = payload.get("card_text")
     if isinstance(card, str) and card.strip():
         parts.append(card.rstrip())
@@ -285,6 +757,9 @@ def _plain_text(payload: dict) -> str:
     note = payload.get("note_markdown")
     if isinstance(note, str) and note.strip():
         parts.append(note.rstrip())
+    stamp_line = payload.get("engine_stamp")
+    if isinstance(stamp_line, str) and stamp_line and stamp_line not in (ending or ""):
+        parts.append(stamp_line)
     if payload.get("wrote") is True and payload.get("note_id"):
         parts.append(f"Wrote note {payload['note_id']}.")
     elif payload.get("wrote") is False and not parts:
@@ -302,10 +777,54 @@ def _usage() -> None:
     print(
         "crav1-2 engine (alpha). Words: " + ", ".join(WORDS) + ".\n"
         "The project is the working directory. Add `repo <path>` at the end to point elsewhere.\n"
-        "append reads one JSON object, or one object per line, from stdin.\n"
+        "append <type> --field value ... --by <writer> appends one event; the engine fills id, after, at, and for. "
+        "Writers: engine, walk, chain, fuku, hand, design.\n"
+        "append with no type reads one JSON object, or one object per line, from stdin.\n"
+        "log prints the events log in true order, repeated lines skipped. It writes nothing.\n"
+        "view writes the generated views (docs/specs/<slug>/tasks.md, verify.md, status.md and sot/ lists) "
+        "from the log; a view whose body is unchanged is not written.\n"
+        "Every word first picks up hand edits in generated views: a tick or a new label is recorded by hand "
+        "with an undo line; other edits show one card. hand-edits record or hand-edits undo answers it. "
+        "undo <event id> appends the reverse event.\n"
+        "import-1x shows what the one-time import of the 1.x record files would write; import-1x yes appends "
+        "the events, removes the files and commits both in one commit, then records that commit in a record "
+        "commit.\n"
         "add-to-sot and link-to-spec read one JSON object from stdin. show-sot writes nothing.\n"
+        "mail-messages <file> is read-only: one object per message (who, when, own paragraphs) for the extractor.\n"
         "scenarios and todo read an optional JSON object from stdin. spec-template prints the 2.0 spec template.\n"
         "ready-check <slug> is read-only. compare-1x and user <name> are its optional words.\n"
+        "ci-status <pr> or ci-status branch <name>, and pr-threads <pr>, read the host through gh or az, "
+        "read-only. from-file <json> reads a recorded result instead.\n"
+        "flow show <name>, flow check <name|path>, flow plan <name> <slug> [finding <part> <what>] "
+        "[changed <input> ...], and parts <slug> are read-only and print text.\n"
+        "part-finish <flow> <slug> <part> and part-reopen <flow> <slug> <part> <what> [because <reason>] "
+        "append one event.\n"
+        "stamp shows the one-line engine-stamp change in .crav1-2/engine.json; stamp yes writes it. "
+        "A word that writes refreshes a stale stamp itself and says so; a word that writes nothing warns once.\n"
+        "design open <topic> [--text <end state>], design decide [--reword <decision>] (JSON on stdin), "
+        "design current-status <topic> (read-only), design park <topic> --where <words>, design commit <topic>: "
+        "the design session; it prints text.\n"
+        "starter scan <paths...> lists files, kinds, skips, duplicates, secret kinds and personal-data "
+        "candidates (never a value), read-only. starter convert <file> [--out <temp file>] turns Word, "
+        "spreadsheet, slide and (with a PDF tool) PDF files into text outside the repo. starter check reads "
+        "JSON from stdin (or --labels FILE DIAGRAM, --svg FILE, --docx DOCX MD) and checks quotes, converted "
+        "text, diagram labels, SVG safety, code citations, decisions and dates, read-only. starter apply reads "
+        "one JSON object with paths and prints the plan, writing nothing; starter apply yes writes the notes, "
+        "originals, manifests and imported decisions and never commits; starter apply two-pass leaves the "
+        "questions in a temp folder, and starter apply yes from <folder> finishes.\n"
+        "source scan lists committed changes made outside the kit since the last scan, read-only. source apply "
+        "reads an optional JSON object and prints the import plan, writing nothing; source apply yes writes one "
+        "SoT entry per manual change, its links, the disagreement questions and the new position, never edits a "
+        "spec and never commits. source start [yes], source include <path> [yes] and source signal [yes] record "
+        "the starting position, an include-list path and repo.changed. source commit-created [<commit>] "
+        "[tasks <ref>...] records a commit the kit made.\n"
+        "ip-list list prints the project's IP allow list and redact list (crav1-kit-settings.json), read-only. "
+        "ip-list add allow|redact <address> adds one address; ip-list add allow|redact range <address> adds the "
+        "range the engine works out (the whole private block, else the surrounding /24 or /64); ip-list remove "
+        "allow|redact <entry> removes one entry as listed. Never committed.\n"
+        "repos list prints the client repo record (sot/repos.json): repo, location, url, commit, read-only. "
+        "repos check validates it; repos remove <repo> removes one entry no passage cites. The starter's yes "
+        "writes each entry from what its scan read.\n"
         "plain prints text. verbose on add-to-sot keeps the note and the events. Do not pipe the output.",
         file=sys.stderr,
     )

@@ -414,7 +414,7 @@ class NoReopen(unittest.TestCase):
         self.assertIn("Constraints", payload["message"])
         (self.root / "spec.md").write_text(text.replace("MARK-match", "MARK-match edited"), encoding="utf-8")
         code, payload = run(["restamp-covered", "--root", str(self.root)])
-        self.assertEqual(code, 2)
+        self.assertEqual(code, 0)  # 1.218.0: needs-yes exits 0
         self.assertEqual(payload["code"], "needs-yes")
         self.assertIn("Reopen: none", payload["reopen_line"])
         stamped = must(["restamp-covered", "--root", str(self.root), "--yes"])

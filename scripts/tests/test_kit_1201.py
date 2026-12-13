@@ -207,7 +207,8 @@ class GoldenPlanApply(unittest.TestCase):
             self.assertIn(".crav1/kit.json", applied["touched"])
             applied["touched"].remove(".crav1/kit.json")
             self.assertEqual(applied.pop("repo_touched"), 8)
-            self.assertEqual(applied.pop("ending_args"), [])
+            # 1.221.0: the file count feeds the ending's Written: line.
+            self.assertEqual(applied.pop("ending_args"), ["--files", "8"])
             self.assertEqual(applied, want_apply)
             listed = json.loads((proj / ".crav1/kit.json").read_text(encoding="utf-8"))
             self.assertEqual(listed["vendors"], ["claude", "cursor"])

@@ -8,6 +8,14 @@
 
 Show where one pull request stands, point by point, and who owes the next step.
 
+1.228.0: in author mode a Point that is `agreed` and not yet `done` is waiting on you, so the first Run next names [`/crav1-review-pr`](crav1-review-pr.md) fix pr<n>` (`fix_review.py suggest` now counts it, with `--role` from the mode the run picked). When that point is also a spec or decision candidate, Run next names [`/crav1-add-to-spec`](crav1-add-to-spec.md) pr<n> candidates` first, labelled `Take the <topic> decision into the spec and plan:`, then the fix command, labelled `Then make the agreed change on the PR branch:`. Both are named, never run. Reviewer mode is unchanged.
+
+1.221.0: a drafted reply or message to other people is in plain words. Task ids such as T12, verify table rows, ticks, specs commits, walk or record state and kit commands are dropped; what was checked, pipeline or run results, what changed and links stay. `scripts/plain_reply.py check` runs before the card shows a draft, and `clean` gives the plain text. The review-pr fix replies and the build walk's push comment use the same check, and `kit-lint` checks the reply drafts in the kit.
+
+1.220.0: when a point becomes a follow-up and its fix changes code, the same yes also tags it `to spec` (`crav1-add-to-spec` `scripts/pr_points.py follow-up --changes-code`) and the run says so. Run next then names [`/crav1-add-to-spec`](crav1-add-to-spec.md) pr<n> candidates` first and [`/crav1-ado-sync`](crav1-ado-sync.md) second. A reply shows its exact text first and says where it lands; the `Written:` line lists every place the run changed.
+
+1.219.0: a review thread with no Point yet gets one card in the closing prompt, **Add these N review threads to the PR record?**, and `to spec` Points get **Add these N points to the spec?** On yes the kit writes them in the same run (`scripts/spec_lines.py` in `crav1-add-to-spec`), and each Point taken into the spec is tagged `in spec <slug> <date>`. `to decision` Points still go through [`/crav1-add-to-spec`](crav1-add-to-spec.md) pr<n> candidates`.
+
 1.216.0: when threads wait on the author, or the reviewer promised code in a thread, the first Run next names [`/crav1-review-pr`](crav1-review-pr.md) fix` and does not run it. `crav1-review-pr` `scripts/fix_review.py suggest` prints the line. This skill stays the thread-only check and does not commit the fixes.
 
 1.177.0: a bare number is resolved from the kit's records before this checkout's remote (`pr_common.py resolve`), and only the resolved host's CLI is named. The ending is Run next, the label above the command; nothing needed is `Run next: nothing needed now.`, never a `Next:` line.

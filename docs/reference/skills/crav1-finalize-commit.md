@@ -8,6 +8,14 @@
 
 Draft the commit message, then commit, copy, change, or stop.
 
+1.221.0: a specs-repo commit takes the work-item mention style from `work-item.md` and the specs repo, never a guessed bare `#N`: `work_item_pick.py --repo <specs repo>` uses a full token such as `AB#52` as written, gives a bare id the prefix of the specs repo's own remotes, and otherwise adds no mention.
+
+1.221.0: the ending ends with the shared `Written:` line for its commit, `Written: a local commit on feature/some-feature (not pushed, only you).`, or origin when the branch is already pushed; `scripts/ending.py --written <kind>:<target>` adds any other place the run wrote. The verify reply, the ready check and the build walk endings take the same `--written`.
+
+1.220.0: `scripts/destinations.py` is the one wording for where a write orpost lands and who sees it (`line`, `option`, `written`), as `crav1-docs/reference/write-destinations.md` says. `work_item_pick.py --remember` with `--task` saves the pick and returns the mention in one call.
+
+1.219.0: after a commit on a work branch of one slice, one card **Add these N lines to the spec?** (Yes, write them / Change something / Not now). `scripts/spec_lines.py` in `crav1-add-to-spec` collects the In the code, Synced at, Match and Trace lines from what the commit touched; the model only words them, and the kit writes them on yes. Nothing is asked when N is 0.
+
 1.208.0: installed kit copies that conflict, and both sides are pristine published releases, are settled by `scripts/kit_merge.py settle` to the newer release, including a file that release adds or deletes. The tree is checked against that release, `nothing_lost.py` runs, and the paths are staged. One line reports it. A hand-edited kit file is named and left. The merge commit is `scripts/kit_merge.py commit` (`git commit --no-edit --cleanup=strip`), so a `# Conflicts:` list is not kept. The same commands apply when open-pr or merge-pr says to merge the base in.
 
 1.207.0: `--walk` reads `walk-progress.md`. A reopened or unfinished spec walk prints `Resume the spec walk:` and [`/crav1-tighten-and-plan-ready-to-build`](crav1-tighten-and-plan-ready-to-build.md) <slug>`. Otherwise the build walk uses the working branch, never main or master unless that branch is checked out.

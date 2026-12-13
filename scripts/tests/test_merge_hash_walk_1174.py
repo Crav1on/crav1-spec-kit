@@ -203,7 +203,11 @@ class ResumeWalkFirst(unittest.TestCase):
             wp.set_branch_run(root, "feat/orders-cicd", "stopped before merge", "2026-11-16T10:00:00+01:00")
             # 1.175.0: offered only when the claim user is you.
             entries = wp.resume_walk_entries(root, "orders", user="person A")
-            self.assertEqual(entries, ["Continue the build walk on feat/orders-cicd:\n`/crav1-build-walk orders feat/orders-cicd`"])
+            # 1.222.0: T9 and T10, the branch's only tasks, are built and PR 82
+            # is open: nothing to build, so a Waiting line, not a Run next entry.
+            self.assertEqual(entries, [])
+            self.assertEqual(wp.own_walk_merge_waits(root, user="person A"),
+                             ["Waiting: feat/orders-cicd is built and waits for PR 82 to merge."])
 
     def test_merge_wait_and_merged_runs_are_not_offered(self):
         with tempfile.TemporaryDirectory() as tmp:

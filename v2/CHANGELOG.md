@@ -1,8 +1,403 @@
 # Changelog
 
-## 2.0.0-alpha.7 (unreleased)
+## 2.0.0-alpha.19 (2026-12-12)
 
-Phase 3: the engine owns slice state with a read-only ready check. Not released. No tag. This version follows the released 2.0.0-alpha.6 and keeps the alpha.7 number on purpose.
+The starter records the client repo, stores explanatory prose, links its citations, and writes all or nothing.
+
+What changes for you: the kit reads your code repo as an outside repo, whether the kit lives inside it or in its own repo beside it (`starter scan ../sample`); `sot/repos.json` records where it is and the commit imported, and `repos list` shows it. Notes hold knowledge and own no files. Research notes, design documents and READMEs that explain are stored; what is run, built or configured is cited. The yes either writes everything or nothing, the preview refuses what the yes would, and a rerun never drops a decision or an answer.
+
+**What happens**
+
+- Repo record and the two setups: `sot/repos.json` holds one entry per scanned repo, `repo` (a slug from the remote's last segment, else the folder; `-2` on a clash), `location` relative to the project root (`.` or `../sample`), `url` without credentials and the full `commit` read (none for a folder with no git). Engine word `repos list|check|remove <repo>`; there is no add. Each scanned path is read from its own repo root; the tracked files of a git repo beside the kit are cited with its commit, and nothing is written into it. Several repos can be scanned in one run, each verdict naming its `repo`.
+- Notes own no files and the starter's record: note `sources`, folder ownership, area notes, `read_commit` and per-note `MANIFEST.tsv` are gone from the write path. A cited passage gives `repo`, `path`, `lines` and `quote`; the engine copies the commit into the note. A stored copy is written with the note that quotes it, and a document passage points at the copy and its line. `sot/starter.json` keeps the verdicts as given, each stored copy with its source and hash, and per-file hashes for a folder with no git. `./` holds the root's own files only. The summary says `Cited in place: <n> files in <repo> at <commit>`.
+- Prose is stored: the skill's judge rule stores prose that explains the system and cites what is run, built, configured or compared against; when unsure about prose, store it.
+- Clickable citations: in `sot/facts.md`, `sot/decisions.md` and the note pages a citation is a permalink (GitHub, GitLab, Azure DevOps, Bitbucket; SSH remotes converted), a link relative to the page, a link to a stored copy, or plain text.
+- Atomic yes: everything is built and checked in memory, then placed with the event append last; a failure undoes every file and truncates the log, and the refusal says what was written and the log's line count before and after.
+- Preview parity and redacted text: the preview stages the same write as the yes and refuses with the same words. A bad quote or know block names its problem (`the quote of passage 3 in note <slug> is empty`, `has a line break`, `has no body`). The preview lists each line the yes changes as it writes it, the value never shown.
+- Rerun keeps decisions and answers: a decision whose note is unchanged is written against the note in the log, or the preview says `Already recorded`; addresses in earlier stored copies and passages are asked again, so `keep once` returns; a question already open is not opened twice.
+- Version numbers: a four-part number that is a version value (`Version="1.2.3.4"`, `<Version>`, `"version": ...`, after `version` or `v`) is not an address; a real one on the same line still is.
+- Counts: the dropped-finds line counts distinct cited files; the starter prints `1 note`, `1 file`, `1 passage`.
+- Owner branch: a new `owner.md` covers a run told to answer the yes itself; `two-pass.md` applies only when nobody can answer.
+
+**What stays**
+
+- One preview, one yes, never a commit. Verdict words, the store check, the IP lists and their four answers, `secret?` items and personal-data answers are unchanged. `redact_text`, `secret_kinds`, `secret_finds`, `redact_bytes` and the IP functions behave as before, except the version-number rule. The `.crav1-2` folder name stays behind `paths.PROJECT_DIR`.
+
+**Compatibility**
+
+- No event or schema break and no new event version. `sot/repos.json` and `sot/starter.json` are new script-owned files. The new optional passage fields `repo` and `commit` (and a stored document's copy and lines) are carried in one optional note field, `located`, because an alpha.18 reader refuses unknown passage keys but drops an unknown note field with its warning and reads the rest. An alpha.18 `sot/` (per-note `MANIFEST.tsv`, notes with `sources`, `read_commit`) is read on a rerun and never migrated; per-note manifests are no longer written. A plan with note `sources` is refused with a message. The version-number rule also applies in add-to-sot.
+
+**Tests**
+
+- New: `v2/tests/test_starter_repos.py`, `v2/tests/test_starter_record.py`, `v2/tests/test_starter_atomic.py`, `v2/tests/test_starter_paths.py`, `v2/tests/test_citations.py`. Updated: `v2/tests/test_starter_apply.py`, `test_starter_verdicts.py`, `test_starter_preview.py`, `test_starter_candidates.py`, `test_starter_skill.py`, `test_ip_list.py`, `test_import_source_changes.py`.
+
+## 2.0.0-alpha.18 (2026-12-12)
+
+A leaner, citation-first starter: the model judges, the scripts do the exact work.
+
+What changes for you: the starter no longer guesses what a file is from its name or folder. Every tracked file is cited in place by path, commit and SHA-256 unless you judge it worth storing, so doing nothing is safe. You give one verdict per folder, and per file only where one differs. Secrets and personal data are looked for only in what is written or quoted, and a suspected secret is yours to confirm.
+
+**What happens**
+
+- Citation-first and verdicts: the plan reads `verdicts`, a list of `{path, verdict, reason}` with `cite`, `store`, `convert` or `leave-out`; the most specific entry wins and a tracked file with none is cited. One check, shared by the preview and the yes, takes a store only for committed text of at most 200000 bytes with a name the copy takes; any other store is cited instead and the preview says why. A file with no commit to cite (outside the repo, or untracked and named in `paths`) keeps the alpha.17 defaults.
+- Inventory: `starter scan` groups what git tracks two folder levels below the root (root files as `./`, a group over 200 files split one level deeper) and prints one line per group with files, bytes, top extensions, text or binary, new or changed, the earlier verdict and candidate counts, at most 120 lines. The kind tables, the name rules for lock, minified and generated files, and the test-fixture skips are gone; dependency folders are skipped only when walking outside git.
+- Candidates only in written text: exact secret shapes are removed without a question (`Removed, always`); a heuristic hit in stored, converted or quoted text is a `secret?` item answered `secret`, `not-secret` or `leave-out`, removed at its exact place, and a stored file with an unanswered one is cited instead. Personal data keeps its answers and is found only in written text. Candidates in cited files are counted in one line, `Not checked, nothing is copied`.
+- Verdict table: the preview opens with one line per verdict, the files it holds and its reason, the files cited instead and why, `everything else: cite`, and `Stored: <n> files, <bytes>`. It returns `load` for the second stage: `candidates.md` or `addresses.md` when they have items.
+- Rerun reuse and no duplicates: `MANIFEST.tsv` records each row's verdict and reason; a rerun keeps the earlier verdicts, shows `(was: ...)` when one changes, and skips a note whose sources are all unchanged and whose passages are already in the log. With nothing new, the yes writes nothing.
+- `starter check` reads `L58` as `L58-L58`, and a code passage on one line is written as a span.
+- The yes reports `events` as the number of lines it appended to the log, counted from the log.
+
+**What stays**
+
+- One preview, one yes, never a commit. The IP allow list and redact list, `ip-list` and the four address answers are unchanged, applied to stored, converted and quoted text. `/crav1-2-add-to-sot` and its redaction are unchanged: `redact_text`, `secret_kinds`, `secret_finds`, `redact_bytes` and the IP functions behave as in alpha.17; the starter uses the new `redact_sure`, `secret_candidates` and `redact_spans` beside them. The `.crav1-2` folder name stays behind `paths.PROJECT_DIR`.
+
+**Compatibility**
+
+- No event or schema change and no new event version; an alpha.17 engine reads every log this one writes, and this one reads alpha.17 logs and manifests. `MANIFEST.tsv` gets two appended columns, `verdict` and `reason`; a four-column manifest still reads. `outcomes` holds only a convert's result: the `{"rule": "source"}` flip and the source-binary split are removed, and a tracked binary is cited by default. The scan's per-file `kind`, `secrets`, `people`, `source_binary` and `unclear` are replaced by `format`, `origin`, `committed`, `candidates` and the `inventory`. The skill's `code.md` and `people-data.md` are replaced by `judge.md`, `candidates.md` and `addresses.md`.
+
+**Tests**
+
+- `v2/tests/test_starter_inventory.py`, `v2/tests/test_starter_verdicts.py`, `v2/tests/test_starter_candidates.py`, `v2/tests/test_starter_preview.py`, `v2/tests/test_starter_apply.py`, `v2/tests/test_starter_tools.py`, `v2/tests/test_starter_skill.py`, `v2/tests/test_ip_list.py`.
+
+## 2.0.0-alpha.17 (2026-12-11)
+
+Starter fixes from a trial run on a real repo, and a shared IP allow list and redact list.
+
+What changes for you: the starter preview now shows what the yes will really do. Source files stay in place, false personal-data finds stop, the yes no longer refuses something the preview accepted, and stored files keep their bytes. IP addresses are kept by default; you decide once per address or range, and the starter and add-to-sot both follow your answer.
+
+**What happens**
+
+- Folder rule: under a folder a code note owns (`"sources": ["src/"]`), every text file that is not a document (a `.proto`, project or solution file, UI view, unit file, test fixture) is cited in place in the folder's one manifest row. Documents there keep their default.
+- The preview runs the yes's checks. A file whose name the copy refuses (`.editorconfig`, a space in the name) is cited in place, and forcing `stored` on it is refused by the preview. A converted file gets a flat name. A cited row always has a note. A missing or placeholder git `user.name` shows under `Before the yes:` and in the plan's `blockers`.
+- Personal data: example domains and git `index` lines are no longer flagged. A new answer, `not-personal`, keeps the text and is counted apart.
+- IP addresses (replaces the address part of the personal-data fix): never redacted by default. `crav1-kit-settings.json` in the 2.0 project folder, committed, holds `ip_allow` and `ip_redact` (sorted, one entry per line). `ip-list list`, `ip-list add allow|redact <address>`, `ip-list add allow|redact range <address>` and `ip-list remove allow|redact <entry>` keep it; a range is the whole private block, else the surrounding /24 or /64. In order: loopback, link-local, multicast, reserved, documentation (RFC 5737, RFC 3849) and allowed addresses are never shown; a redact-list address is redacted whole, prefix included; private, shared and unique-local ones are kept quietly; public ones are listed under `Check these addresses` (`A1` upward) with `keep once`, `allow address`, `allow range <range>` and `redact`. The starter changes the lists only on the yes, last. add-to-sot uses the same rule in `redact.py`: its address card is answered with `ip_answers`, `headless` keeps the addresses, and the lists change only when the note is written. An address before a full stop is now found.
+- Secrets: `token:`, `password =` and similar count only before something that looks like a value, so prose, Markdown, calls and shell substitutions stay. The preview lists each removed secret as `- <kind> at <place> L<line>`, never the value.
+- A stored original keeps its bytes, including a byte-order mark and CRLF line endings. The result check compares it with its source, or with the plan when something was redacted, and says which.
+- After the yes, `show-sot facts` lists each passage the engine found word for word. `sot/index.md` links only views that exist.
+- Untracked files are listed apart and never stored. A file named in `paths` is taken as asked.
+- Final names, including `02-README.md` on a clash, are fixed before the preview and shown with their sources. The write, the manifest and the summary use the same names.
+- `paths.PROJECT_DIR` names the 2.0 project folder once. The name is temporary; other modules still spell `.crav1-2` until the rename.
+
+**What stays**
+
+- One preview, one yes, no commit. Binary rules, the policy and the events are unchanged. The `decisions.md` wording, the output length and the summary counts are not changed in this alpha.
+
+**Compatibility**
+
+- No event or schema change: `fact.cited` is the existing type, and `v` stays 1. An alpha.16 engine reads every log this one writes and ignores the settings file. New words: `not-personal`, `ip-list`, `headless`, and the `ip_answers` field. `redact.py` is also used by add-to-sot and the import of source changes, so its rules apply there too; a commit subject keeps an address unless it is on the redact list. The scan's `untracked`, `secret_finds` and `addresses`, the plan's `blockers`, `addresses` and `addresses_redacted`, and the manifest's redaction note are additions.
+
+**Tests**
+
+- `v2/tests/test_starter_apply.py`, `v2/tests/test_starter_tools.py`, `v2/tests/test_redact.py`, `v2/tests/test_sot_views.py`, `v2/tests/test_ip_list.py`.
+
+## 2.0.0-alpha.16 (2026-12-11)
+
+Stages on request, and go-ahead.
+
+What changes for you: you can ask the session to divide a design into stages you name, and say go-ahead to copy a finished design into the spec and the decision records after one review.
+
+**What happens**
+
+- Stages exist only when you ask. Each lists the decisions it reads. A stage shows "needs another look" only when a decision it reads has a different pick after you settled it; renaming a decision no longer reopens a stage, and neither does a wording fix. A real change of the topic's end state (case and spaces ignored) reopens its settled stages too.
+- `design stage <topic> --label "<name>" --reads <decision ids>` defines a stage; it refuses a stage with no reads and a replaced decision (it names the live one). `design stage-change <stage> --reads <ids>` changes what it reads, and the stage is open until `design stage-settle <stage>` settles it again. `current-status` and `sot/designs.md` show a Stages section only when the topic has stages.
+- Go-ahead reviews the topic from the log (open questions, stages to look at, reversals, clashes, notes not yet swept), asks one card about the findings, then writes the topic into `docs/architecture/spec.md` under "Decided, not built yet", one decision record per live decision, and the still-open questions. It writes nothing under "Confirmed". A second go-ahead replaces the topic's block. A wording fix keeps its decision record; a new pick gets a new one and the old one is marked superseded. A new event `design.went_ahead` marks the topic as gone ahead; `current-status` and `sot/designs.md` say `went ahead <date>`.
+- The decision record template is `crav1_2/templates/adr.md`. Records go to `docs/system/adr/`, or `docs/specs/<slug>/adr/` with `--slice <slug>`, numbered after the ones already there.
+- Go-ahead does not commit, push, open a pull request, merge, tag or release. Its ending names pushing the branch, then opening its pull request, and no planning step.
+
+**What stays**
+
+- The session still never suggests staging or go-ahead. 1.x topics are not imported. Competing designs, goal files and linked topics are not part of 2.0 yet.
+
+**Compatibility**
+
+- `design.went_ahead` (`design`, `wrote`, optional `slice` and `accepted_findings`) is new; `append` refuses it. An alpha.15 or older engine skips it with its one warning and reads the rest. No existing type changed, so `v` stays 1.
+
+**Tests**
+
+- `v2/tests/test_design_stages.py`, `v2/tests/test_design_goahead.py`; `v2/tests/test_event_types.py` keeps the old rename case, now settled.
+
+## 2.0.0-alpha.15 (2026-12-11)
+
+Importing source changes: `/crav1-2-import-source-changes`, a manually started way to bring in work committed by hand, outside the kit, so it can be discussed, viewed and worked on together.
+
+What changes for you: you run one command. It shows the commits since the last scan that the kit did not make, where each one belongs and what it changed, and after your one yes records each one in the SoT and links it to its specs. It never edits a spec and never commits.
+
+**What happens**
+
+- What is imported: committed changes in the source, meaning the commits the event log does not name as kit work, with the files they changed. That covers code, build, test and CI/CD files, config and dependency files, documents in the source tree and product binaries, and committed generated files. Ignored, untracked and uncommitted files and the kit's own folders (`.crav1-2/`, `.crav1/`, `sot/`, `docs/specs/`, `docs/system/`, `docs/notes/`, `docs/sources/`, kit skill files) are left out. `source include <path>` adds a committed path the scan left out, as one `source.included` event that later scans use.
+- How it is stored: each manual change becomes one SoT note (`sot/<date>-manual-<commit>/`) through the add-to-sot write path, with the commit, author, date, branch and files changed, and `read_commit` set to the commit. No source file is copied. A binary is listed among the changed files like any other file, with no warning and no copy.
+- A commit is kit work only when a new `commit.created` event names it. Every other commit is manual, including kit work with no spec.
+- One position per repo: the visible branch tips in `scan.done`. Every visible branch is read, local and fetched remote, each commit once by hash, your unpushed commits and anyone's pushed ones. When history was rewritten, a commit with the same content (`git patch-id`) as recorded work is not imported again.
+- Where a change belongs: a feature, fix or bug branch names its spec; another branch uses a link recorded for it, else a guess from the files and the SoT that the skill confirms (the answer is recorded for the branch). A change is linked to every spec it touches, to the planned tasks that name its files, or to the spec with a note that a plan is missing. A change with no spec is recorded with the branch and the SoT that probably governs it, and the skill suggests a spec.
+- Disagreements with a spec open a `question.opened` that names the SoT entry and recommends that the implementation takes precedence; the choice and the warning are always shown.
+- `source apply` previews and writes nothing; `source apply yes` writes. `source signal` records `repo.changed` (commits the log does not name exist) and imports nothing. The scripts ask nothing, so a timer or flow can call them later.
+- New events, with these field names: `commit.created` (`commit`, `branch`, `tasks`, optional `content`), `repo.changed` (`repo`, `branches`, `head`, optional `unnamed`), `scan.done` (`repo`, `covered`, `imported`), `change.imported` (`commit`, `note`, `branch`, optional `content`), `change.linked` (`to`, and `commit`, `branch` or both, optional `note`, `role`), `source.included` (`path`). `append` refuses `scan.done` and `change.imported`.
+
+**What changed elsewhere**
+
+- The starter's first yes in a git repo also writes the starting position: one `scan.done` with the visible branch tips and `imported` 0. Its preview and summary say so. Nothing else in the starter changed.
+- `design commit` and `import-1x yes` now name their commit: after it, a record commit (`crav1-2: record kit commit <hash>`) holds only the `commit.created` line, because a commit cannot hold its own hash. `source commit-created` records any other kit commit.
+- A repo that started before this alpha runs `source start yes` once to record the position.
+
+**What stays**
+
+- Specs are never edited by the import. Pull requests for manual development, text added outside the source tree, hooks, a shared check command, editor extensions, timers, and the separate skill for pull request comments and bugs that need a fix come later.
+
+**Compatibility**
+
+- An alpha.14 or older engine skips the six new event types with its one warning and reads the rest. No existing type changed, so `v` stays 1.
+
+**Tests**
+
+- `v2/tests/test_import_source_changes.py`, `v2/tests/test_import_source_skill.py`, `v2/tests/test_event_types.py`; `v2/tests/test_design_branches.py` and `v2/tests/test_import_1x.py` expect the record commit.
+
+## 2.0.0-alpha.14 (2026-12-11)
+
+The starter: `/crav1-2-starter`, the way a repo that already has code and documents starts on kit 2.0.
+
+What changes for you: you run one command. It scans what is there, shows one preview, and after your one yes writes originals, notes, events, and one decision per imported decision you confirmed. It never commits.
+
+**What happens**
+
+- `starter scan` lists every file with its kind, hash, duplicates, skips and their reason, secret kinds and personal-data candidates by kind and place. It never prints a value. `starter convert` turns Word, spreadsheet, slide and (with a PDF tool) PDF files into text outside the repo. `starter check` checks quotes, converted text, diagram labels, SVG safety, code citations, decisions on one question and dates that read two ways.
+- `starter apply` prints the plan and writes nothing; `starter apply yes` writes it and refuses while a flagged item has no answer. Two-pass mode leaves the questions in the system temp folder for a run with nobody to answer. A rerun writes only what is new or changed, into a new dated folder.
+- Originals live in `sot/originals/<note id>/` with a `MANIFEST.tsv`. That folder takes UTF-8 text only: no binary is stored. Code is cited with the commit read (`read_commit` on the note), never copied.
+- A binary committed in the source is part of the work, as the owner decided on 2026-12-10. That covers an icon, image, font or other asset the product uses, and git tells it apart: it is tracked, unchanged, in the commit the scan reads. It is treated like code: read where it is, never copied into `sot/`, and cited in the manifest of the note that owns its folder by path, the commit read and its SHA-256. It is not converted, not left out, and no question is asked about it. A tracked PDF or Office file (Word, spreadsheet, slides, legacy Office, PDF, mail binary) is a document by default, as the owner decided on 2026-12-11: the preview lists it as a document, and the one yes can flip it to source (`{"rule": "source"}`), when it is cited in place like any source binary. A document binary keeps convert-or-leave-out. That is a tracked PDF or Office file not flipped to source, or any binary from outside the repo, untracked, or changed since the commit. Git-ignored files stay skipped. A cited file that is later removed is reported gone on a rerun.
+- An imported decision is a `decision.made` with no design, its `original_date` and its `source` passage. `sot/decisions.md` shows `decided <date> (imported <day>)` and links the passage. A pick with no recorded reason stays a fact.
+- The personal-data check flags what has a shape (email, phone, IBAN, card, IP address, ID-number shapes, birth dates) before anything is written; the skill places each and adds what has no shape. The repo's policy is one `policy.set` event; the latest wins.
+- The secret patterns now also cover connection strings, SAS tokens, VPN config secrets, common cloud and code-host tokens, signed JWTs and `.env` assignments. `add-to-sot` shares them.
+- `add-to-sot` puts a new note's originals in `sot/originals/<note id>/`, text only. A Word, spreadsheet, slide or PDF original is converted; any other binary is refused and left out with a description.
+
+**What stays**
+
+- Existing notes and their originals under `sot/<note id>/` are not moved, rewritten or checked again. `design decide` still needs a design. 1.x is unchanged. Tickets and pull requests come in as pasted or exported text; a direct host read comes later.
+
+**Compatibility**
+
+- An alpha.13 or older engine refuses a whole log that holds an imported decision (`decision.made` without `design`). It skips `policy.set` and the new fields `read_commit`, `original_date` and `source` with its one warning, so it reads such a log without them. Update every engine that reads the repo; the engine stamp brings a project's engine up to date.
+
+**Tests**
+
+- `v2/tests/test_paths.py`, `v2/tests/test_imported_decisions.py`, `v2/tests/test_redact.py`, `v2/tests/test_starter_tools.py`, `v2/tests/test_starter_apply.py`, `v2/tests/test_starter_skill.py`.
+
+## 2.0.0-alpha.13 (2026-12-10)
+
+A design session that is a talk with strict decisions: `/crav1-2-design`.
+
+What changes for you: you talk about a design topic and the session records only what you confirm. A decision needs the question, at least two options, your pick and the reason. The session does not recommend a next step; ask `current-status` when you want to see where you are.
+
+**What happens**
+
+- A decision is a new event `decision.made`. You confirm it (`yes`, `edit`, `not yet`) or type `decide`. A change is a new decision that replaces the old one; the old one is kept and shown as replaced.
+- Your own concerns and ideas are saved as notes in your words. A check becomes an open question with who and since when. The session never saves anything you did not say or confirm.
+- `current-status` prints decisions (with what changed), open questions and notes not yet swept. It has no Run next and never appears by itself.
+- `sot/designs.md` is the readable record, rebuilt from the log. `design park` saves where you were in your words and queues `add-to-sot this-session`.
+- Design events stay on the branch until it merges. Two branches that replaced the same decision show up as one open question. Design changes go in their own commit (`design commit`).
+- Two branches that replaced the same decision clash also when they made the same pick, since their reason or wording may differ; neither is shown as decided or reworded until a new decision settles it.
+
+**What stays**
+
+- 1.x `/crav1-design-architecture` is unchanged. Link-to-spec decisions (`decision.recorded`) are unchanged. Stages and go-ahead come in the next alpha. 1.x topics are not imported.
+
+**Compatibility**
+
+- `slice` is now optional on `design.opened` and `question.opened`. An alpha.11 or alpha.12 engine refuses a whole log that holds a slice-less design or question line, because it checks the required fields of types it knows.
+- The design session writes its lines as `by: design`, a new writer. An alpha.11 or alpha.12 engine also checks the writer when it reads, so it refuses a whole log that holds any line the design session wrote. Lines by a writer it knows with the new types (`decision.made`, `note.captured`, `design.parked`) or the new fields are skipped with its one warning.
+- An alpha.10 engine reads no log written since alpha.11: it refuses every event type and field it does not know.
+
+**Tests**
+
+- `v2/tests/test_design_record.py`, `v2/tests/test_design_status.py`, `v2/tests/test_design_branches.py`.
+
+## 2.0.0-alpha.12 (2026-12-09)
+
+Generated views, hand edits, and the one-time import.
+
+What changes for you: the files you read about build state are now built from `.crav1-2/events.jsonl`. `python -m crav1_2 view` writes them; after that every engine command keeps them up to date. You can still tick a box or change a label by hand: the engine records it and tells you how to undo it. A repo moving from 1.x turns its record files into events once, with `python -m crav1_2 import-1x`.
+
+**What happens**
+
+- Header: every generated file starts with `<!-- generated from .crav1-2/events.jsonl, edits are picked up. Rebuild: python -m crav1_2 view -->`, then a line naming the last event it was built from. A view whose body is unchanged is not written, so `view` twice changes nothing. A view never overwrites an authored file such as a 1.x `tasks.md`.
+- Per-spec views in `docs/specs/<slug>/`: `tasks.md` (checkbox lines with ids, then waits and branch per task), `verify.md`, and the new `status.md` (branches and pull requests with how sure a merge is, open and answered questions, approvals, claims). `spec.md` is authored only and links to `status.md`; the spec template drops its Open questions and Approval needed sections for that link. The spec fingerprint covers intent only, so a merge, a tick or a claim never moves it.
+- Repo-wide views under `sot/`: `build-map.md` (branches in waves), `claims.md` (claims that hold now), `todos.md` (team todos), `ready.md` (each task's state and why), linked from `sot/index.md`, which now opens with a Views line.
+- Breadcrumbs: cross-spec lists show `slice › feature › item`, for example `Feed intake › feed-intake › T3 Write the runbook`; `(no branch)` when a task has none. Built from ids and current labels, never stored; a rename updates every one; middle levels shorten first.
+- Commit or not: `init` writes `sot/.gitignore` (`claims.md`, `ready.md`, `build-map.md`) and adds the personal log to `.crav1-2/.gitignore` next to the snapshot cache. The other views are committed. A view a merge left with conflict markers is rebuilt from the merged log and the reply says so.
+- Hand edits: every engine command first compares the generated files with the log they were built from. A tick, an untick, or a new label on a line whose id still matches is appended `by: hand` with one notice line and `python -m crav1_2 undo <event id>`. Deleted, new, moved or merged lines and text that maps to nothing go on one card; the file waits until `hand-edits record` or `hand-edits undo`. Undo is a reverse event, never a rewrite. New event type `todo.reopened`, the reverse of `todo.closed`, added without a `v` bump.
+- Import: `import-1x` previews; `import-1x yes` reads `build-progress/<branch>.md`, `walk-progress.md`, `claims.md`, `.crav1/todos.md` and `.crav1/todos.local.md` (and a 1.x `tasks.md`, so events can name tasks by id), appends matching events through the engine, removes the files, writes the views, and commits those paths in one commit. Personal todos go to `.crav1-2/events.local.jsonl`, which folds with the main log and is never committed. Items already in the log are reused, so a second run is a no-op.
+- Fix: `import-1x` now records a merged pull request when git shows the merge commit's time in UTC with `Z` (it failed on Python 3.10).
+
+**What stays**
+
+- `sot/facts.md`, `decisions.md`, `assumptions.md` and the note pages keep their own banner and are still written by `rebuild-views` (and now also by `view`).
+- The 1.x-file readers (`ready-check`, `todo`, `link-to-spec`) still read the 1.x files; moving them onto the log is left for a later alpha. Their single-spec output is already clear about its spec, so it shows no breadcrumbs.
+- Walk step stamps in `walk-progress.md` have no 2.0 event and are not imported; 2.0 reruns parts by content fingerprint. A merged pull request whose merge commit git cannot show is reported, not recorded.
+
+**Tests**
+
+- `v2/tests/test_spec_views.py`: the three spec views with the header, `view` twice changes nothing, merge seen twice, answers, approvals, claims, renames, an authored `tasks.md` kept, and a spec fingerprint unchanged by a tick, a merge and a claim.
+- `v2/tests/test_crumbs.py`: task, todo and branch breadcrumbs, `(no branch)`, renames, shortening, no `|`.
+- `v2/tests/test_sot_views.py`: the four `sot/` views with the header, index links, waves, live claims only, todos and ready with breadcrumbs.
+- `v2/tests/test_view_commit.py`: what git ignores, rebuild after any command, and a conflicting view rebuilt from the log.
+- `v2/tests/test_hand_edits.py`: a hand tick recorded once with an undo line and undone by a reverse event; a label change; a log change that is not an edit; a deleted line raising one card, then record and undo; a new line; moved lines; a todo tick; plain output.
+- `v2/tests/test_import_1x.py`: a fixture repo with all four kinds of 1.x record file: preview writes nothing; `yes` writes matching events, keeps personal todos in the personal log, removes the files in one commit; a second run is a no-op.
+
+## 2.0.0-alpha.11 (2026-12-09)
+
+Events log layer.
+
+What changes for you: `.crav1-2/events.jsonl` becomes the one record that later views are built from. Only the engine writes it, through one command, `python -m crav1_2 append <type> --field value ... --by <writer>`. Every item gets a stable id, the log is ordered by what each writer saw instead of by clock, and a log from a newer engine still loads. Nothing you see in `sot/` or in a spec changes yet; the views that read the new events come in 2.0.0-alpha.12.
+
+**What happens**
+
+- Append: `append <type> --field value ... --by <writer>` writes one line. The engine fills the event `id`, `after`, `at` and `for` and checks the line; `--by` is engine, walk, chain, fuku, or hand. An unknown type, an unknown field, a misshaped id or a wrong writer is refused with a plain message. An event id already in the log with the same content is a no-op (before, a repeated id was refused); the same id with other content is refused. The engine's own words write through the same path, and `append` with no type still reads JSON lines on stdin.
+- Ids: items get a ULID with a kind prefix (`task_`, `branch_`, `pr_`, `slice_`, `question_`, `claim_`, `todo_`, `design_`, `stage_`, `approval_`, `decision_`), never a counting id. A creating type gets a new id when the item field is left out. Views can show a short handle such as `D-1JA6`. Counting ids from earlier alphas map once, on read, to new ids every machine computes the same; the state lists them under `legacy_ids`. The lint reports `id-clash` when one event id has two different lines or two events create the same item.
+- Order: every new line names in `after` the last event its writer saw. The fold follows that chain and falls back to UTC time and id only between events that did not see each other. `merge=union` stays in `.crav1-2/.gitattributes`; a log merged from two branches folds the same in either line order.
+- Tolerance: a reader skips an unknown event type or field with one warning per run and reads the rest; before, the whole log was refused. `v` stays 1 and goes up only when a type changes meaning or a key is removed.
+- Time: appended lines say `at` in UTC with `Z`; views show local time. Facts from outside carry `seen` (git, host, walk, user), and a fact recorded twice keeps every `seen` value.
+- Never rewritten: `.crav1-2/snapshot.json` caches the folded state up to one event id. `init` writes `.crav1-2/.gitignore` so the cache is never committed; writers refresh it, and deleting it changes no output. The new `log` word prints the log in true order with repeated lines skipped, and writes nothing.
+- Event types: 25 new types in six groups, with their fold: branches and pull requests (`branch.created`, `pr.opened`, `pr.merged`, `pr.closed`, `branch.deleted`); tasks and verify (`task.created`, `task.changed`, `task.ticked`, `task.unticked`, `task.removed`, `verify.recorded`); identity (`slice.created`, `item.renamed`); questions and approvals (`question.opened`, `question.answered`, `approval.requested`, `approval.recorded`, and `answer.matched` by question id); claims and todos (`claim.taken` with `until`, `claim.released`, `todo.added`, `todo.closed`); designs and stages (`design.opened`, `stage.defined`, `stage.changed`, `stage.settled`). A claim past its `until` counts as gone with no clean-up event. A stage needs another look when a decision it reads moved after its last settle, and the state names that decision; no event writes it. The 19 existing types keep working.
+
+**What stays**
+
+- Lines written by 2.0.0-alpha.10 and earlier (no `after`, no `for`, `at` with an offset, `run`, counting ids) load unchanged and are never rewritten.
+- The engine's existing words still mint their own counting ids for notes, facts, gaps, cards, decisions, assumptions and items; moving them to the new ids is left for a later alpha.
+- Not in this alpha: hand-edit detection, generated views (tasks, verify, status, the new `sot/` lists), breadcrumbs, and the one-time import of 1.x record files.
+
+**Tests**
+
+- `v2/tests/test_append.py`: `append task.ticked --task <id> --by walk` writes one full line; the next line names it in `after`; created items get ids; lists and numbers; seven refusals in plain words with nothing written; a repeated id changes nothing; stdin and typed appends share one path.
+- `v2/tests/test_ids.py`: prefixed ids for every kind, handles, the stable legacy mapping, and the id-clash lint.
+- `v2/tests/test_order.py`: the chain beats a wrong clock, the time-and-id fallback, two branches in either line order, a hand-made loop, and a real git union merge of two branches.
+- `v2/tests/test_tolerance.py`: an unknown future type and unknown fields load, warn once and fold the rest; a higher `v` and strict writes are refused.
+- `v2/tests/test_time.py`: UTC with `Z`, offsets ordered as UTC, old lines not rewritten, and the `seen` values.
+- `v2/tests/test_event_types.py`: a valid sample and refusals for every new type, and the fold of each group, including a merge seen twice, claim expiry and renewal, and a stage that needs another look.
+- `v2/tests/test_snapshot.py`: the cache is gitignored, rebuilt after deletion, used only while new lines chain on, and changes no output; `log` prints true order without repeats; an alpha.10-style log loads unchanged.
+
+## 2.0.0-alpha.10 (2026-12-05)
+
+Engine stamp refresh.
+
+What changes for you: `.crav1-2/engine.json` now says which engine last used the repo. Before, a project could keep an old stamp (2.0.0-alpha.3 while 2.0.0-alpha.7 ran), and a word that did rewrite it could write an older version over a newer one and change its line endings, so git warned about LF and CRLF. Now a word that writes brings a stale stamp up in the same run and says so in one line of its ending; a word that writes nothing warns once with the exact command. An older engine never touches the stamp.
+
+**What happens**
+
+- When the running engine is newer than the stamp, every word that writes into the repo changes the stamp's version value as part of that same run: event appends, add-to-sot keep, link-to-spec, the scenarios conversion, todo, the session words, `rebuild-views`, `part-finish`, and `part-reopen`. The ending adds one line, `Engine stamp: 2.0.0-alpha.3 to 2.0.0-alpha.10 (one line in .crav1-2/engine.json).`, and a word that returns a `wrote` list lists the stamp, so the change is visible before commit. JSON replies also carry the line as `engine_stamp`.
+- A run that writes nothing (the ready check, show-sot, show-state, lint, the flow words, a dry run) prints one warning line with the command, `python -m crav1_2 stamp yes`, once per run, after the `Run next:` block. It writes nothing.
+- New word `stamp`: shows the one-line change (`-` old line, `+` new line) and writes nothing. `stamp yes` writes it and says so. Equal versions: nothing needed. An older engine: the stamp stays and the reply says to install the newer engine.
+- When the running engine is older than the stamp, nothing writes the stamp, and the ending says an older engine ran. Equal versions print nothing.
+- Versions compare in semantic-versioning order, numbers as numbers: 2.0.0-alpha.10 is newer than 2.0.0-alpha.9, a release is newer than its alphas. `version_key` in `crav1_2/version.py` is that ordering.
+
+**Safe write**
+
+- Only the version value changes. Other fields, their order, and the file's layout stay byte for byte. The write goes through a temporary file and a rename.
+- Line endings: an existing stamp keeps its own (a CRLF file stays CRLF, an LF file stays LF). A new stamp from `init` follows the repo-root `.gitattributes` `eol` for that path, else the event log's endings, else the platform's. `git add` gives no LF/CRLF warning for the stamp and `git diff --check` stays clean, under `core.autocrlf`, under `eol=crlf`, and with no conversion.
+- A stamp the engine cannot read (not UTF-8, not JSON, no version) is refused with a plain message that names `git checkout -- .crav1-2/engine.json`. It is never overwritten, and a word that would write stops before it writes anything. A word that writes nothing warns instead.
+- The allowed-path rule is unchanged: `.crav1-2/engine.json` was already an allowed write, and it is the only write this adds.
+
+**Design choices**
+
+- The minimal version: the check sits in the four write funnels of `crav1_2/paths.py` (`guarded_write`, `guarded_append`, `guarded_convert`, `guarded_todo_append`), so "writers refresh, readers warn" follows from whether a run actually wrote, not from a per-word list. A todo in a repo with no stamp writes no stamp.
+- `append`, the session words, and `rebuild-views` used to rewrite the whole stamp on every run. That rewrite is gone: it could downgrade a newer stamp, dropped other fields, and always wrote LF.
+- The confirm option is the word `yes`, not `--yes`: the engine refuses dashed options.
+- A re-run of `init` on an existing stamp follows the same rule (refresh, never downgrade) instead of rewriting the file.
+- Left out on purpose: `.crav1-2/.gitattributes` keeps its fixed LF bytes, so under `core.autocrlf=true` git still warns about that one file on the first add. The event log is still appended with LF.
+
+**Tests**
+
+- `v2/tests/test_stamp.py`: a project stamped 2.0.0-alpha.3 with the engine at 2.0.0-alpha.10. Append, rebuild-views, add-to-sot keep, a session word, `part-finish`, and `init` again refresh and say so once; eight read-only runs warn once with the exact command and write nothing; `stamp` is dry until `yes`; `--yes` is refused; an older engine never writes and warns; equal versions are silent; the version order; CRLF and LF kept, a new file following `.gitattributes`, and git's own warnings and `git diff --check` checked in real repos; five malformed stamps refused and left untouched by five writers; the same events log folds the same with and without the stamp change, and two branches (one refreshes, one does not) merge the log and the stamp cleanly.
+
+## 2.0.0-alpha.9 (2026-12-05)
+
+Scripts before the LLM, parts 1 and 2.
+
+What changes for you: work a script can count or check is now done by the engine, and the model gets the engine's short result instead of the raw files. The link command's gap finder no longer reads `tasks.md`, the spec, or the notes; it reads one script result. Mail capture hands the extractor one short object per message instead of the raw mail, and the engine dates each passage and drops signatures itself. The scenario lint names each problem with its line, and the ready check shows those problems. Two new words read CI checks and review threads from GitHub or Azure DevOps.
+
+What stays read-only: the ready check, `mail-messages`, `ci-status`, `pr-threads`, `lint`, and the scenario listing write nothing. A host that cannot be read is reported in plain words and is never a failed check. add-to-sot and link-to-spec still write only after their usual card or yes.
+
+**One shared parser**
+
+- `crav1_2/slice_parse.py` reads task rows (checkbox, id, text, `(after: ...)`, `(PR n)` notes and the merge mark, `(verify: ...)`, `(branch: ...)`, `(map: ...)`), `## ` sections, the plan `Reviewed:` line, open questions with their `Blocks:` line, and pull-request numbers. Its output is plain data that prints as short JSON. The rules are the shared contract in `docs/slice-parse.md`.
+- Every engine reader now uses it: the ready check's readers, the release gate, the hold reader, add-to-sot's question list, task names, the flow part fingerprints, the section a link-to-spec write goes into, the `Waits on` insert, todos, and the branch map. Before, nine task-row patterns, six section cuts, three open-question readers, and six pull-request-number patterns did this work.
+- A pull-request number counts only from the record's own field: a task row's `(PR n)` note, or a walk record's `PR:` line and step results. A number in a title, a `Tasks:` line, or free text never counts.
+- Corrected readings, each with a test that names the old reading: two spaces after the box is a task; `Blocks: the whole slice` holds every open task; `(after: T1)` on an open row does not reopen a ticked T1; an answered question takes no answer and holds nothing; the engine's own `Blocks: T2 <!-- crav1-2:item ... -->` line holds T2, not the whole slice; an indented `Blocks:` line without a dash is read; `## Risks (from review)` is the risk section; a star bullet or a row in a code fence is not a task.
+- The parser reports a wait or a hold that names a task `tasks.md` does not have, and an open question with no `Blocks:` line.
+- Parity tests compare each replaced reader with a frozen copy of the old one on every existing fixture and 200 seeded sweep slices.
+
+**The gap finder gets a script result**
+
+- `link-to-spec` no longer writes the notes, a narrowed spec, the decisions view, and the whole `tasks.md` to temp files for the gap finder to read. The engine reads them with the shared parser and returns `finder_input`: counts, the note passages, the spec and plan section titles, the open questions with what they block, the open task ids and names, related decisions, and for each passage the spec lines that share its words, quoted, with the reason (or `no spec line shares its words`). No file body travels beyond those quoted lines. `finder_files` is gone.
+- The agent gets `finder_input` and no file. Its output contract is unchanged (a test freezes it), and so is the engine's check of its JSON. One check is added: `holds` must name a task that `tasks.md` has.
+- Each link-to-spec reply carries `model_use` next to `wrote`: `script_result` (the reply JSON), `raw_files` (files the reply hands the model to read; now 0), `echo` (text the skill prints as it is), and `judgment` (the finder JSON and card words that came back). A coarse estimate: characters / 4, rounded up (`crav1_2/measure.py`). The CLI counts again after reminders and the todo card are attached.
+
+**Mail capture uses the engine's one mail parser**
+
+- `crav1_2/mail_parse.py` is the one place that splits a mail file into messages, reads each message's date, and finds signature, sign-off, boilerplate, and quoted-history lines. CRLF and LF mails give the same result. add-to-sot's stamping and the new word use it; `intake.py` no longer parses mail itself.
+- New read-only word `mail-messages <file>`: one short object per message (`n`, `who`, `when`, `paragraphs`), with headers, signatures, boilerplate, quoted history, and secret values already left out. The add-to-sot skill gives the extractor this list instead of the raw mail, and no longer asks the model to set a mail `when` or to drop signatures.
+- A mail passage's `when` is always the date of the message that holds the quote; a value the extractor sent no longer survives. A quote found only in a signature or boilerplate block is dropped (a know-about cite on it goes with it).
+- Nothing is guessed. A quote in a message with no readable date gets no time. A quote the parser cannot find keeps the time it was given, marked not checked. Both are listed in the reply's `mail` report and in `mail_text`, which the skill prints after the ending. Before, a quote the parser missed kept the model's date silently.
+- A sign-off followed by a lowercase sentence (`Thanks, this works.`) is no longer dropped as a signature. A message that opens with `Thanks!` keeps the rest of its words. An Outlook `Sent:` date line is read.
+
+**Given/When/Then checks with their line**
+
+- The audit's "not checked" scenario stub was already gone: since 2.0.0-alpha.8 `crav1_2/scenarios.py` parses scenarios and the ready check lists those without a test. This build finishes that parser instead of adding a second one.
+- New findings: a scenario with no Then (`scenario-then-missing`), a step that names an id the spec does not have (`scenario-ref-unknown`; scenario, constraint, question, and screen ids), and a malformed keyword (`given`, `Then:`, a keyword with no text). The existing checks stay: missing and duplicate ids, Given, When, and Then in that order, a keyword in another language, a MUST inside a scenario, and the example table.
+- Every finding carries its own line (before, a keyword problem pointed at the heading), and findings are sorted by line. Each step keeps its line in the parsed data. `scenario_report` returns the scenarios and findings as plain data plus a short `text`. `lint` adds a `text` field. CRLF and LF specs give the same report.
+- The ready check lists the slice spec's scenario findings under `scenarios.problems` and in its text, next to the scenarios without a test. It still writes nothing, and the findings do not change its result.
+
+**CI status and review threads are script reads**
+
+- New read-only word `ci-status <pr>` (or `ci-status branch <name>`): each check's name, state, whether it is required, and its link. GitHub through `gh pr checks` and `gh run list`; Azure DevOps through `az repos pr policy list` and `az pipelines runs list`.
+- New read-only word `pr-threads <pr>`: each review thread's id, author, file and line, the first line of its body, and whether it is resolved. GitHub through a GraphQL query in `gh api graphql`; Azure DevOps through `az devops invoke` with `GET`.
+- The host comes from the pull-request URL or the git remote. Only those read subcommands run, as argument lists with no shell, under a timeout. When the host cannot be read, the reply says why in plain words (`read: host-unreadable`) and exits 0: that is never a failed check.
+- `from-file <json>` reads a recorded result instead of the host, so tests and offline runs need no network. Options stay words: it is `from-file`, not `--from-file`.
+- Both words write nothing and end with one `Run next:` block. They are not wired into the ready check, which still reads local files only.
+
+## 2.0.0-alpha.8 (2026-12-03)
+
+Phase 4, part 1: granular parts and the tighten-and-plan flow.
+
+**Granular steps**
+
+- A step is split into small parts. Each part has an id, a plain name, what it reads, and what it writes. Reads and writes are declared data in the flow file.
+- An input is a spec section by heading (`spec:Constraints`), a spec line or scenario by id (`spec-id:AC1`), a plan section, all task rows or one row, the open questions, the SoT notes, or the decisions.
+- The first parts are the ones that caused loops, not finer: tighten the goals and scope, tighten the acceptance checks, tighten the constraints, settle the open questions, plan the approach and risks, and cut the tasks.
+- A finding names the part and what it touched. The user does not pick the part by hand. A rerun of one part uses the same planner as a full run.
+
+**Reopen only what a change touches**
+
+- The rerun plan comes from the declared reads and writes. A part reruns when the finding names it, when it has not finished, when it was reopened, when something it reads changed since it last finished, or when an earlier rerun part writes something it reads. Every other part is skipped, with its reason.
+- Inputs are fingerprinted by content, never by file time. Touching a file, changing a section no part reads, and switching CRLF and LF rerun nothing.
+- One changed section reruns only its readers and what follows from their writes. Changing the constraints reruns three parts, not six.
+
+**Walk record by part**
+
+- New event kinds `part.started`, `part.finished` (with the fingerprints of what the part read and wrote), and `part.reopened` (with the reason and the finding). They are added to events schema 1. Old logs load as before, and the generated `sot/` pages do not change.
+- A part's state comes from its events only. Two logs merged in any order fold to the same states.
+- Every printed line names a part or an input plain name first, code in parentheses: `Tighten the constraints (tighten-constraints)`, `Constraints (spec:constraints)`.
+
+**Flows as executable YAML (D7)**
+
+- The flow file format, a loader, and a checker. The checker lists bad YAML with its line, an empty flow, an unknown input kind, a write no file owns, an unknown part in `after`, two writers with no order, and a cycle.
+- `crav1_2/flows/tighten-and-plan.yaml` is the first flow. The installer copies it with the engine.
+- The flow file is parsed by `crav1_2/flow_yaml.py`, a small YAML subset reader in the standard library. The engine had no YAML reader and adds no dependency. Anchors, tags, block text, and flow mappings are refused.
+- Engine words: `flow show <name>`, `flow check <name|path>`, `flow plan <name> <slug>` with `finding <part> <what>` or `changed <input> ...`, and `parts <slug>`. They print text and end with one `Run next:` block.
+- New skill `/crav1-2-flow-plan`, read-only, installed for Cursor and Claude Code. Codex stays skipped. The skill body picks a branch from the first word and loads only that branch's reference.
+- `docs/flows.md` is an index with one page each for the format, the planner, and the events.
+
+**Read-only**
+
+- Everything above is read-only, except `part-finish` and `part-reopen`. Each appends one event and refuses an unknown flow, slice, or part. They exist for the later parts. No skill runs them yet, and nothing writes `part.started` yet.
+- The engine does not write `spec.md`, `plan.md`, or `tasks.md`.
+
+**Left for parts 2 to 4**
+
+- The smoother question walks and less ceremony (part 2).
+- The what-have-I-missed gates (part 3).
+- Partial ready, in a later part. Nothing in this part stubs it.
+
+## 2.0.0-alpha.7 (2026-12-01)
+
+Phase 3: the engine owns slice state with a read-only ready check. This version follows the released 2.0.0-alpha.6 and keeps the alpha.7 number on purpose.
 
 - `python -m crav1_2 ready-check <slug>` reads a 1.x slice (`spec.md`, `plan.md`, `tasks.md`, `verify.md`, `claims.md`, `build-progress/`, `walk-progress.md`) and `.crav1-2/events.jsonl`. It says which tasks are ready, which wait and on what, and which open questions block. It writes nothing.
 - The rules are the 1.x ready check's, reimplemented in the engine and applied in the 1.x order: done and needs verify, no plan, question, risk, and approval holds, dependency order and cycles, claims, merge waits, same-branch pushed and verified work, branch loops, merge deadlocks, open pull request holds, walk starts, release gates, held dependents, the counts, and the result. No 1.x script is imported.
@@ -16,9 +411,9 @@ Phase 3: the engine owns slice state with a read-only ready check. Not released.
 - Seventeen synthetic contoso slices and a seeded random sweep check that 2.0 and 1.x give the same result.
 - `docs/parity-ledger.md` lists every 1.x function and where each lives in 2.0, grouped into capabilities. The owner reviews the Capabilities table and the Needs your call list; builds and tests work from the function rows, each under one capability. The owner's 26 decisions of 2026-12-02 are applied: 33 rows dropped with a reason, 24 new rows added as `not yet`, homes planned for the rest, and two 1.x reference page fixes queued. A row is `ported` only when a named 2.0 test proves it. Each 1.x release adds its new functions the same day, under an existing capability or a new one flagged in Needs your call. A function is dropped only by an owner decision. Docs only; no engine change.
 
-## 2.0.0-alpha.6 (unreleased)
+## 2.0.0-alpha.6 (2026-12-01)
 
-Phase 2, first build. Not released. No tag.
+Phase 2, first build.
 
 **Readable references**
 
@@ -51,9 +446,9 @@ Phase 2, first build. Not released. No tag.
 - A todo line with a field of the wrong type is skipped, so one bad line in the team file does not break a run. A close stamped before its add (clock skew) still counts. A todo path or a converted spec that goes through a symlink is refused.
 - The conversion keeps CRLF and every other line byte for byte. It removes a check's indented continuation lines with it, skips fenced text, and never reuses an id that a 2.0 line already holds. A todo auto-closes on approval only for a full 1.x `Approved:` line from the item's person.
 
-## 2.0.0-alpha.5 (unreleased)
+## 2.0.0-alpha.5 (2026-11-28)
 
-Session fixes on the alpha.4 engine. Not released. No tag.
+Session fixes on the alpha.4 engine.
 
 - `references/capture.md` has a passage field table: kind, who, when, quote, label, answers, path, lines, and the know and note fields.
 - A mail passage takes the date of the message that contains the quote. The import date and the thread's first date are not copied onto every passage. A quote in two messages, with two dates, is refused. The reply names the candidate dates.
@@ -66,9 +461,9 @@ Session fixes on the alpha.4 engine. Not released. No tag.
 - An `about-` header keeps an acronym the notes already use, and it keeps the case in the word. `about-api` is `# About API` when the notes say API.
 - Kit 2.0 merges never use squash. `/crav1-finalize-commit`, the build walk, and `/crav1-merge-pr` use a merge commit. The skills and the walkthroughs say so.
 
-## 2.0.0-alpha.4 (unreleased)
+## 2.0.0-alpha.4 (2026-11-27)
 
-`/crav1-2-add-to-sot` mail capture. Not released. No tag.
+`/crav1-2-add-to-sot` mail capture.
 
 - A passage time may be `HH:MM` or a date and time (`2026-11-24 15:57`), with an optional zone. `HH:MM` stays valid. The note shows the full value. A mail passage carries the day.
 - The Added line uses the date the note is written and the person running the command (`git config user.name`, or the name the skill passes). The source date stays on Date. `added_by` is never a speaker label.

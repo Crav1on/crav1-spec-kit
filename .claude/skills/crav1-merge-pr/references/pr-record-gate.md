@@ -14,8 +14,12 @@ Fetch the specs repo first (`git -C <specs repo> fetch --quiet`, read-only; 1.19
 - **`Ready: merged`:** the record says it is merged already; the host read in **Read it first** decides. When the host says open, say the record is wrong and go on as for `no`.
 - **Stale** (a push or a comment on the host is newer than the line's date, from **Read it first**): add `(stale since <date>)` to the line. A stale `no` still stops; a stale `yes` goes on with the note.
 
+## Approval gate (1.219.0)
+
+After the Ready line, for each spec this pull request carries, run `<interpreter> -X utf8 <skill crav1-record-approval>/scripts/gate_skip.py check --root docs/specs/<slug> --gate merge --task T<n> --pr <n> --reviewers <a,b | -> --code-repo <checkout> --from <target> --to <source>` with the pull request's tasks, its reviewers (`-` when it has none) and `--approved-by <name>` for each host approval. `result: none` says nothing. Any other result: read `crav1-docs/reference/gate-skip.md` and follow it. It covers the reviewer rule, including a spec Constraint that names an approver: an empty reviewer list is not a pass, and the `empty_reviewers` line is said as it is. **Wait for the approval** stops before **Show, then merge**; implied or a skip with a typed reason goes on. `anyway` does not answer this card.
+
 `anyway` in this turn skips only this gate: the line is shown with `Merging anyway, as asked.` and the run goes on. It never skips a required check, branch policy or review in **What must pass**. Headless or bot runs follow the same rule: without `anyway`, `Ready: no` stops.
 
 ## After the merge
 
-Where **After it merged** writes the PR note, write the record instead of a `State on <date>` header line: `- State: merged | <date>` and `- Ready: merged | <merge short sha> | <date> by merge-pr`, each replacing the existing line in place, or added in sorted place, as `references/pr-record.md` says. Add the `## PR record` section when the note has none. Points are left as they are.
+Where **After it merged** writes the PR note, write the record instead of a `State on <date>` header line: `- State: merged | <date>` and `- Ready: merged | <merge short sha> | <date> by merge-pr`, with the gate notes after the short sha when `gate_skip.py merge-line --root docs/specs/<slug> --task T<n> --pr <n>` prints any (`<merge short sha>; Approval implied: test-only change (T69)`, 1.219.0), each replacing the existing line in place, or added in sorted place, as `references/pr-record.md` says. Add the `## PR record` section when the note has none. Points are left as they are.

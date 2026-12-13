@@ -8,6 +8,11 @@ The author's side, and the case where the reviewer owes code they promised.
     fix_review.py note    --note <PR note> --threads <file> [--sha <id>=<sha>]... [--replied <id>]... [--date YYYY-MM-DD] [--yes]
     fix_review.py suggest --threads <file> | --note <PR note> [--you <name>] [--role author|reviewer] [--pr <n>] [--vendor codex]
 
+1.228.0: in author mode a Point that is `agreed` and not yet `done` is waiting
+on you on both suggest paths. When it is also a spec or decision candidate,
+suggest adds `run_next`: `/crav1-add-to-spec pr<n> candidates` first, then the
+fix command. Callers pass --role from the mode they picked.
+
 JSON on stdout. plan, reply and suggest write nothing. note writes the PR note
 only with --yes. A reply never contains the word rebase; catching the branch
 up is "merge develop into the branch". Posted text is kit-neutral.
@@ -242,6 +247,17 @@ def asks_code(text: str) -> bool:
     return bool(CODE_ASK.search(text) or TEST_ASK.search(text))
 
 
+def agreed_not_done(point: dict | None) -> bool:
+    """1.228.0: a Point that is `agreed` (also `agreed (code not checked)`) and not yet `done`."""
+    if not point:
+        return False
+    status = point["status"].strip().lower()
+    return status == "agreed" or status.startswith("agreed ")
+
+
+AGREED_WHY = "Agreed in the thread; the change is not in the code yet."
+
+
 def classify(thread: dict, points: list[dict], you: str, role: str, pr: str | None, vendor: str | None) -> dict:
     tid = str(thread.get("id") or "")
     status = str(thread.get("status") or "active").strip().lower()
@@ -249,7 +265,10 @@ def classify(thread: dict, points: list[dict], you: str, role: str, pr: str | No
     latest = comment_body(comments[-1]) if comments else ""
     point = matching_point(points, thread)
     owe = promised(thread, you)
-    mine = on_you(thread, you, role)
+    waiting = on_you(thread, you, role)
+    # 1.228.0: in author mode an agreed Point that is not done is on you, as in the pr-status mode table.
+    agreed = role == "author" and agreed_not_done(point)
+    mine = waiting or agreed
     needs_test = bool(TEST_ASK.search(latest) or any(
         TEST_ASK.search(comment_body(comment)) for comment in comments if is_you(comment_by(comment), you)
     ))
@@ -270,6 +289,21 @@ def classify(thread: dict, points: list[dict], you: str, role: str, pr: str | No
     }
     if not re.fullmatch(r"\d+", tid):
         base["why"] = "This thread has no numeric id."
+        return base
+    if owe and (status in CLOSED or not mine):
+        # 1.221.0: the plan would skip a thread where a posted reply of yours
+        # promised a change. That is a contradiction to fix, not a skip.
+        name = Path(str(thread.get("path") or "the change")).name
+        subject = f"fix thread {tid}: add a test for {name}" if needs_test else f"fix thread {tid}: update {name}"
+        base.update(action="fix", needs_test=needs_test, commit=True, commit_subject=subject, on_you=True,
+                    contradiction=True,
+                    why="Your posted reply promised this change, but the thread looks done; keep the promise.")
+        return base
+    if agreed and (status in CLOSED or not waiting):
+        name = Path(str(thread.get("path") or "the change")).name
+        subject = f"fix thread {tid}: add a test for {name}" if needs_test else f"fix thread {tid}: update {name}"
+        base.update(action="fix", needs_test=needs_test, commit=True, commit_subject=subject, on_you=True,
+                    agreed=True, why=AGREED_WHY)
         return base
     if status in CLOSED:
         base["why"] = "The thread is already closed."
@@ -318,6 +352,12 @@ def classify(thread: dict, points: list[dict], you: str, role: str, pr: str | No
         base.update(action="fix", needs_test=needs_test, commit=True, commit_subject=subject,
                     why="The thread asks for a code change, and it is waiting on you.")
         return base
+    if agreed:
+        name = Path(str(thread.get("path") or "the change")).name
+        subject = f"fix thread {tid}: add a test for {name}" if needs_test else f"fix thread {tid}: update {name}"
+        base.update(action="fix", needs_test=needs_test, commit=True, commit_subject=subject, agreed=True,
+                    why=AGREED_WHY)
+        return base
     base["why"] = "No code change was asked."
     return base
 
@@ -334,7 +374,26 @@ def table(rows: list[dict]) -> str:
     return "\n".join(lines)
 
 
+def plain_mod():
+    """skill crav1-pr-status scripts/plain_reply.py: replies in plain words (1.221.0)."""
+    import importlib.util
+    path = Path(__file__).resolve().parents[2] / "crav1-pr-status" / "scripts" / "plain_reply.py"
+    spec = importlib.util.spec_from_file_location("plain_reply_fr", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def reply_body(row: dict, sha: str | None, summary: str | None) -> str | None:
+    text = _reply_body(row, sha, summary)
+    if text is None:
+        return None
+    # 1.221.0: no task ids, verify rows, ticks or specs commits in a reply.
+    clean = plain_mod().plain(text)
+    return clean or text
+
+
+def _reply_body(row: dict, sha: str | None, summary: str | None) -> str | None:
     if row["action"] == "fix":
         short = short_sha(sha)
         if not short:
@@ -373,6 +432,44 @@ def apply_edit(text: str, edit: str | None) -> tuple[str, bool]:
     return text if text.endswith("\n") else text + "\n", False
 
 
+def plan_card(rows: list[dict], pr: str | None) -> dict:
+    """The yes card for the fix rows, worded by outcome (1.221.0).
+
+    It names what was asked and what was promised. When a posted reply
+    promised a change the threads would otherwise skip, it leads with that
+    fix and offers no way to follow the skip.
+    """
+    fixes = [row for row in rows if row["action"] == "fix"]
+    promised_rows = [row for row in fixes if row.get("contradiction")]
+    replies = [row for row in rows if row["action"] in ("fix", "pushback")]
+    place = f"pull request {pr}" if pr else "the pull request"
+    count = len(fixes)
+    changes = "1 change" if count == 1 else f"{count} changes"
+    if promised_rows:
+        threads = ", ".join(row["thread"] for row in promised_rows)
+        noun = "thread" if len(promised_rows) == 1 else "threads"
+        question = f"Your reply in {noun} {threads} on {place} promised a change that is not made yet. Make it now?"
+    elif count:
+        question = f"The reviewers on {place} asked for {changes}. Make {'it' if count == 1 else 'them'} and draft the replies?"
+    else:
+        question = f"No code change is asked on {place}. Draft the replies?"
+    options = []
+    if count:
+        options.append({"word": "yes", "label": f"Make {'the change' if count == 1 else f'the {count} changes'} and draft the "
+                        f"{'reply' if len(replies) == 1 else 'replies'} (Recommended)",
+                        "result": "one local commit per change on the pull request's branch (not pushed, only you); "
+                                  "the replies are shown before anything is posted"})
+        options.append({"word": "leave",
+                        "label": ("Leave it, the thread stays open with an unkept promise" if promised_rows
+                                  else "Leave it, the threads stay open"),
+                        "result": "nothing is committed or posted"})
+    else:
+        options.append({"word": "yes", "label": "Draft the replies (Recommended)",
+                        "result": "the replies are shown before anything is posted; no code changes"})
+    options.append({"word": "stop", "label": "Stop, nothing changes", "result": "nothing is committed, written or posted"})
+    return {"question": question, "options": options}
+
+
 def card_for(thread: str, pr: str | None) -> dict:
     place = f" on PR {pr}" if pr else ""
     lands = (
@@ -382,9 +479,9 @@ def card_for(thread: str, pr: str | None) -> dict:
     return {
         "question": f"Post this reply in thread {thread}?",
         "options": [
-            {"word": "yes", "label": "Post it (Recommended)",
+            {"word": "yes", "label": f"Post the reply in thread {thread} (Recommended)",
              "why": "It is the text you just read. Nothing is posted until that yes."},
-            {"word": "stop", "label": "Leave it"},
+            {"word": "stop", "label": "Leave it unposted, keep the draft"},
         ],
         "hint": "Type your changes, e.g. drop the second line",
         "lands": lands,
@@ -479,6 +576,8 @@ def cmd_plan(args) -> dict:
         "awaiting_yes": True,
         "rows": rows,
         "table": table(rows),
+        "card": plan_card(rows, pr),
+        "contradictions": [row["thread"] for row in rows if row.get("contradiction")],
         "push": {
             "now": False,
             "line": "Nothing is pushed until a yes. Say merge develop into the branch when the branch needs the target.",
@@ -513,6 +612,10 @@ def cmd_reply(args) -> dict:
     if body is None:
         return {"ok": False, "error": "sha", "line": "A fix reply names a 7 to 40 character sha."}
     body, applied = apply_edit(body, args.edit)
+    dropped = plain_mod().hits(body)
+    if dropped:
+        # 1.221.0: checked before the card shows the text.
+        body = plain_mod().plain(body) or body
     if REBASE_WORD.search(body) or BANNED.search(body):
         return {"ok": False, "error": "wording", "line": "The reply is not kit-neutral."}
     posted = card_for(row["thread"], pr)
@@ -521,6 +624,7 @@ def cmd_reply(args) -> dict:
         "thread": row["thread"],
         "action": row["action"],
         "text": body,
+        "kit_words_dropped": [hit["word"] for hit in dropped],
         "applied": applied if args.edit else None,
         "where": "reply",
         "never_edit_other": True,
@@ -584,7 +688,31 @@ def note_waiting(note: str, you: str, role: str) -> bool:
             return True
         if you and status == f"waiting on {you.lower()}":
             return True
+        if role == "author" and agreed_not_done(point):
+            return True
     return False
+
+
+def decision_topic(text: str) -> str:
+    """A short plain name for a decision: after a leading `Decision:`, cut at `;`, `:` or a
+    sentence end, at most 6 words (1.228.0)."""
+    body = re.sub(r"^\s*decision\s*:\s*", "", text or "", flags=re.I)
+    body = re.split(r"[;:]|[.?!](?:\s|$)", body, maxsplit=1)[0]
+    words = body.replace("`", "").split()[:6]
+    if words and words[-1].lower() == "decision":
+        words = words[:-1]
+    topic = " ".join(words).strip(" ,.")
+    if len(topic) > 1 and topic[0].isupper() and topic[1].islower():
+        topic = topic[0].lower() + topic[1:]
+    return topic or "open"
+
+
+def agreed_candidates(note: str, role: str) -> list[dict]:
+    """Author-mode agreed-not-done Points that are spec or decision candidates, in record order."""
+    if role != "author":
+        return []
+    return [point for point in points_of(note)
+            if agreed_not_done(point) and PC.candidate_state(point).get("candidate")]
 
 
 def cmd_suggest(args) -> dict:
@@ -605,6 +733,9 @@ def cmd_suggest(args) -> dict:
         pr = pr_number(args.pr or data.get("pr"))
         rows = plan_rows(data, note, you, role, pr, args.vendor)
         hit = [row for row in rows if row["on_you"] and row["action"] in ("fix", "pushback", "decision")]
+        # 1.228.0: an agreed Point with no matching thread still counts, from the note.
+        if not hit and note and note_waiting(note, you, role):
+            hit = [{"action": "fix"}]
     elif args.note:
         path = Path(args.note)
         if not path.is_file():
@@ -621,7 +752,7 @@ def cmd_suggest(args) -> dict:
     if pr:
         command += f" pr{pr}"
     label = "Threads are waiting on you."
-    return {
+    out = {
         "ok": True,
         "suggest": True,
         "label": label,
@@ -629,6 +760,17 @@ def cmd_suggest(args) -> dict:
         "rows": rows,
         "line": f"{label}\n`{command}`",
     }
+    # 1.228.0: an agreed Point that is also a spec or decision candidate goes into the spec first.
+    candidates = agreed_candidates(note, role)
+    if candidates:
+        spec_cmd = slash("crav1-add-to-spec", args.vendor) + (f" pr{pr} candidates" if pr else "")
+        topic = decision_topic(candidates[0].get("text") or "")
+        out["run_next"] = [
+            {"label": f"Take the {topic} decision into the spec and plan:", "command": spec_cmd},
+            {"label": "Then make the agreed change on the PR branch:", "command": command},
+        ]
+        out["line"] = "\n\n".join(f"{step['label']}\n`{step['command']}`" for step in out["run_next"])
+    return out
 
 
 def main(argv: list[str] | None = None) -> int:

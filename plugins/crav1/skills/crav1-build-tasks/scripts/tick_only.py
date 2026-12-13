@@ -12,7 +12,9 @@ The slice result does not matter. A not-ready result still ticks this row.
 That tick starts no worker and does not re-implement. It is not a way to
 build a task the ready check refuses. Without --yes this writes nothing.
 
-Prints JSON. worker is false. Standard library only.
+Prints JSON. worker is false. Standard library only. Exit 0 for a tick,
+a preview, and `not-tick-only` (a clean answer: the worker path, 1.220.0);
+exit 2 for no task, an already ticked row, or a usage error.
 """
 import json
 import re
@@ -23,7 +25,7 @@ sys.dont_write_bytecode = True
 
 from pathlib import Path
 
-TASK = re.compile(r"^(\s*- \[)( |x|X)(\] T(\d+)\b.*)$")
+TASK = re.compile(r"^(\s*- \[)( |x|X)(\][ \t]+T(\d+)\b.*)$")
 WALK = (
     Path(__file__).resolve().parents[2]
     / "crav1-tighten-and-plan-ready-to-build"
@@ -45,8 +47,17 @@ def _utf8_stdout():
 _utf8_stdout()
 
 
+# 1.222.0: `result` is what happened to the tick, and agrees with `ticked`.
+# The slice's own ready-check result, when read, is `slice_result`.
+RESULTS = {"ticked": "ticked", "needs-yes": "needs-yes", "already-ticked": "already-ticked"}
+
+
 def emit(payload, code):
     _utf8_stdout()
+    payload = dict(payload)
+    if "result" in payload and payload.get("code") in ("ticked", "needs-yes"):
+        payload["slice_result"] = payload.pop("result")
+    payload["result"] = "ticked" if payload.get("ticked") else RESULTS.get(payload.get("code"), "not-ready")
     sys.stdout.write(json.dumps(payload, ensure_ascii=False) + "\n")
     return code
 
@@ -183,13 +194,16 @@ def main(argv):
             "ok": False, "code": found["code"], "task": f"T{number}", "worker": False, "ticked": False,
         }, 2)
     if found["code"] == "not-tick-only":
+        # 1.220.0 (F8): a clean answer, not an error. The task follows the
+        # worker path, as SKILL.md says; exit 0.
         return emit({
-            "ok": False,
+            "ok": True,
             "code": "not-tick-only",
             "task": f"T{number}",
             "worker": False,
             "ticked": False,
-        }, 2)
+            "line": f"T{number} is not tick-only; it follows the worker path. Nothing is written.",
+        }, 0)
     report = readiness(root)
     if report is None:
         return emit({"ok": False, "code": "readiness", "worker": False, "ticked": False}, 2)
@@ -198,11 +212,12 @@ def main(argv):
         return emit({
             "ok": False,
             "code": "needs-yes",
+            "needs_yes": True,
             "task": f"T{number}",
             "result": result,
             "worker": False,
             "ticked": False,
-        }, 2)
+        }, 0)  # 1.218.0: needing a yes is an answer, not an error
     updated, changed = tick_text(tasks_text, number)
     if not changed:
         return emit({

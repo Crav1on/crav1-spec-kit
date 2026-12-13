@@ -12,7 +12,7 @@ These are the prompts. Batch the decision-changing questions into one of them.
 2. **Gaps.** One batch, only questions the docs do not answer and that could change the recommendation. Then record the recommendation.
 3. **Business model.** Show the business meaning, the worked examples, and the diagrams, including history and correction cases. Ask for approval of that stage and the current revision. On yes, `approve --stage business-model` with that revision and today's date. Do not record physical design before this approval succeeds.
 4. **Physical design.** Show what to build and why, the concise transition, and what is still conditional. Ask for approval of `physical-design` and that revision only. A business approval already on file is not this yes.
-5. **Write yes.** The script writes as you go. The closing yes is for the spec link line only, and only when you will add it. List the line. Requirement text stays out.
+5. **Write yes.** The script writes as you go. The closing yes is for the spec link line only, and only when you will add it. List the line. Its card has two options, **Yes, write the link to spec.md** and **Not now** (`crav1-docs/reference/question-cards.md`, **The closing yes**, 1.220.0). Requirement text stays out.
 
 A tie stops for the user. Record their choice with `user_chose` only after they pick. Do not pick for them.
 

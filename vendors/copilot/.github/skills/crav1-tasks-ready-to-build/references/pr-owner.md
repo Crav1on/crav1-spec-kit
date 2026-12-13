@@ -2,7 +2,7 @@
 
 ## Repo first (1.178.0)
 
-The repo question always comes first. Once the kit knows which code repo a pull request is in, one read-only lookup on that host (`gh` or `az`, only the one the repo names, run by its full path with no prompts; 20-second timeout for `az`, 8 seconds for `gh`, or `CRAV1_HOST_TIMEOUT`) gives both who opened it and whether it merged. The ready check records the owner as `PR author:` and a merge as a merge result in that same run. Ask who opened a pull request only when its repo is known, the host answered, and it still named no one. The order is repo, then host, then owner: the `--full` JSON says which comes first in `ask_first` (`code-repo`, `host`, `pr-author`, or null).
+The repo question always comes first. Once the kit knows which code repo a pull request is in, one read-only lookup on that host (`gh` or `az`, only the one the repo names, run by its full path with no prompts; 10-second timeout for `az` (1.222.0), 8 seconds for `gh`, or `CRAV1_HOST_TIMEOUT`) gives both who opened it and whether it merged. After one lookup gets no answer, the rest of the run uses the recorded state and the reply says `Host not reached, used the recorded state.` The ready check records the owner as `PR author:` and a merge as a merge result in that same run. Ask who opened a pull request only when its repo is known, the host answered, and it still named no one. The order is repo, then host, then owner: the `--full` JSON says which comes first in `ask_first` (`code-repo`, `host`, `pr-author`, or null).
 
 ## Code repo (1.177.2)
 

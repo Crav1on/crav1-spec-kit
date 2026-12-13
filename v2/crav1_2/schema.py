@@ -3,18 +3,36 @@
 Required fields are the phase-1 design. ``note.added`` also accepts optional
 ``title``, ``added_by``, ``added``, ``passage_list``, and ``know`` so a note page can be
 rebuilt from the log, plus ``vendor``, ``captured_from``, ``session_id``,
-``quotes``, and ``redactions`` for this-session. ``added`` is the date the note
+``quotes``, ``redactions``, (2.0.0-alpha.13) ``design`` for this-session and
+(2.0.0-alpha.14, also on ``note.extended``) ``read_commit``, the commit code was read at. ``added`` is the date the note
 was written. ``date`` stays the source date. ``note.extended`` appends
 passages to a note. ``answer.matched`` records an open-question match and does
 not close the question. ``note.read`` records that a note was read against one
-spec. Unknown fields are refused.
+spec. ``part.started``, ``part.finished``, and ``part.reopened`` (2.0.0-alpha.8)
+record the walk of one flow part on one spec; ``part.finished`` carries the
+content fingerprints of what the part read and wrote.
+
+Tolerance (2.0.0-alpha.11): ``v`` stays on every line. New event types are
+added without bumping ``v``. A reader skips an event type it does not know,
+and drops a field it does not know, with one warning per run
+(``skipped_warning``); it never refuses the log for them. A writer is strict:
+an unknown type or field is refused before anything is appended. ``v`` is
+bumped only when an existing type changes meaning or a key is removed, and a
+higher ``v`` is still refused.
+
+Envelope (2.0.0-alpha.11): ``v, id, after, at, by, for, type, data``. ``after``
+is the id of the last event the writer saw; ``for`` is the person (git
+``user.name``). Both are filled by the engine. ``run`` is kept for the session
+words and old lines. Lines written by 2.0.0-alpha.10 and earlier have no
+``after`` and no ``for``; they load as they are.
 """
 
 from __future__ import annotations
 
 import re
-from datetime import datetime
+from datetime import datetime, timezone
 
+from crav1_2 import event_types, ids
 from crav1_2.errors import SchemaError
 from crav1_2.ulid import is_ulid
 from crav1_2.version import SCHEMA
@@ -51,11 +69,46 @@ _WHEN_STAMP = re.compile(
 WHEN_PROBLEM = "a passage time must be HH:MM or YYYY-MM-DD HH:MM, with an optional zone."
 LINE_SPAN = re.compile(r"^L\d+-L\d+$")
 
-TOP_KEYS = ("v", "id", "at", "by", "run", "type", "data")
+TOP_KEYS = ("v", "id", "after", "at", "by", "for", "run", "type", "data")
+REQUIRED_KEYS = ("v", "id", "at", "by", "type", "data")
+# The writing tool. Lines from earlier alphas may also say user or a crav1-2 agent name.
+WRITERS = ("engine", "walk", "chain", "fuku", "hand", "design")
+WRITER_TEXT = "engine, walk, chain, fuku, hand, or design"
+# What a reader skipped this run: unknown types and unknown fields. One warning says it.
+_SKIPPED: dict[str, set] = {"types": set(), "fields": set()}
+
+
+def reset_skipped() -> None:
+    _SKIPPED["types"].clear()
+    _SKIPPED["fields"].clear()
+
+
+def skipped_warning() -> str | None:
+    """One line for everything this run skipped, then forget it. None when nothing was skipped."""
+    types = sorted(_SKIPPED["types"])
+    fields = sorted(_SKIPPED["fields"])
+    reset_skipped()
+    if not types and not fields:
+        return None
+    parts = []
+    if types:
+        parts.append("event types " + ", ".join(types))
+    if fields:
+        parts.append("fields " + ", ".join(fields))
+    return (
+        "Warning: the events log has " + " and ".join(parts)
+        + " that this engine does not know; it skipped them and read the rest. Update kit 2.0 to use them."
+    )
 NOTE_KEYS = (
     "note", "kinds", "date", "files", "from_sources", "passages",
     "title", "added_by", "added", "passage_list", "know",
     "vendor", "captured_from", "session_id", "quotes", "redactions",
+    # The design whose captured notes a this-session sweep saved (2.0.0-alpha.13).
+    "design",
+    # The commit the code was read at, for a note that cites code (2.0.0-alpha.14).
+    "read_commit",
+    # Where each passage points (2.0.0-alpha.19): repo and commit, or a stored copy and lines.
+    "located",
 )
 PASSAGE_KEYS = ("id", "kind", "who", "when", "quote", "path", "lines", "label", "verified", "weak", "answers")
 KNOW_KEYS = ("heading", "body", "cites", "inferred")
@@ -63,7 +116,7 @@ OPTION_KEYS = ("word", "impact", "undo")
 
 DATA_KEYS = {
     "note.added": NOTE_KEYS,
-    "note.extended": ("note", "passages", "passage_list", "files", "know"),
+    "note.extended": ("note", "passages", "passage_list", "files", "know", "design", "read_commit"),
     "answer.matched": ("note", "passage", "spec", "question"),
     "note.read": ("note", "spec"),
     "fact.cited": ("fact", "note", "passage", "quote", "weak"),
@@ -78,7 +131,26 @@ DATA_KEYS = {
     "item.unlinked": ("item", "reason"),
     "run.parked": ("step", "left"),
     "run.ended": ("step", "left"),
+    "part.started": ("flow", "spec", "part"),
+    "part.finished": ("flow", "spec", "part", "inputs", "outputs"),
+    "part.reopened": ("flow", "spec", "part", "reason", "finding"),
+    # 2.0.0-alpha.11: branches, pull requests, tasks, verify, identity, questions, approvals,
+    # claims, todos, designs, and stages (crav1_2.event_types).
+    **event_types.KEYS,
 }
+PART_KINDS = ("part.started", "part.finished", "part.reopened")
+FINDING_KEYS = ("part", "what")
+# An input code from a flow: spec:constraints, spec-id:AC1, tasks:T3, sot:all, ...
+INPUT_CODE = re.compile(
+    r"^(?:spec|plan):[a-z0-9]+(?:-[a-z0-9]+)*$"
+    r"|^spec-id:[A-Z]{1,3}\d+$"
+    r"|^tasks:(?:all|T\d+)$"
+    r"|^sot:(?:all|\d{4}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*)$"
+    r"|^decisions:(?:all|D-\d{4,})$"
+)
+# A content fingerprint: 16 hex characters of SHA-256, or absent.
+FINGERPRINT = re.compile(r"^(?:[0-9a-f]{16}|absent)$")
+MAX_INPUTS = 200
 
 
 def parse_at(value: str) -> datetime:
@@ -99,6 +171,28 @@ def parse_at(value: str) -> datetime:
 
 def now_iso() -> str:
     return datetime.now().astimezone().replace(microsecond=0).isoformat()
+
+
+def now_utc() -> str:
+    """The time an event is appended: UTC, seconds, with Z (2026-12-09T00:50:00Z)."""
+    return datetime.now(timezone.utc).replace(microsecond=0).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def utc_at(value: str) -> str:
+    """Any valid event time as UTC with Z. Views turn it back into local time."""
+    parsed = parse_at(value).astimezone(timezone.utc)
+    text = parsed.isoformat()
+    return text.removesuffix("+00:00") + "Z"
+
+
+# How a fact learned from outside was seen: in git, on the pull request host, by the walk, or from the user.
+SEEN = event_types.SEEN
+
+
+def seen_problem(value: object) -> str | None:
+    if value not in SEEN:
+        return "seen must be git, host, walk, or user."
+    return None
 
 
 def passage_when_problem(value: object) -> str | None:
@@ -160,7 +254,12 @@ def _order(data: dict, keys: tuple[str, ...]) -> dict:
     return {key: data[key] for key in keys if key in data}
 
 
-def validate_event(raw: object, line: int | None = None) -> dict:
+def validate_event(raw: object, line: int | None = None, *, strict: bool = True) -> dict | None:
+    """One clean event. ``strict`` (writing) refuses unknown types and fields.
+
+    A reader passes ``strict=False``: an unknown type returns None (skip the
+    line) and an unknown field is dropped; both are noted for the one warning.
+    """
     prefix = f"line {line}: " if line else ""
 
     def fail(message: str) -> None:
@@ -169,8 +268,8 @@ def validate_event(raw: object, line: int | None = None) -> dict:
     if not isinstance(raw, dict):
         fail("an event must be a JSON object.")
     extra = set(raw) - set(TOP_KEYS)
-    missing = [key for key in TOP_KEYS if key not in raw]
-    if extra:
+    missing = [key for key in REQUIRED_KEYS if key not in raw]
+    if extra and strict:
         fail(f"unknown field {sorted(extra)[0]}.")
     if missing:
         fail(f"missing field {missing[0]}.")
@@ -185,36 +284,51 @@ def validate_event(raw: object, line: int | None = None) -> dict:
     except SchemaError as exc:
         fail(exc.message.removeprefix("Refused: "))
     by = raw["by"]
-    if by not in {"user", "engine"} and not (isinstance(by, str) and BY_AGENT.fullmatch(by)):
-        fail("by must be user, engine, or a crav1-2 agent name.")
-    if not isinstance(raw["run"], str) or not RUN_ID.fullmatch(raw["run"]):
+    if by not in WRITERS and by != "user" and not (isinstance(by, str) and BY_AGENT.fullmatch(by)):
+        fail(f"by must be {WRITER_TEXT}.")
+    after = raw.get("after")
+    if after is not None and not is_ulid(after):
+        fail("after must be the id of an earlier event, or null.")
+    person = raw.get("for")
+    if person is not None and (not isinstance(person, str) or not person.strip() or "\n" in person or len(person) > 200):
+        fail("for must be a person's name on one line, or null.")
+    if "run" in raw and (not isinstance(raw["run"], str) or not RUN_ID.fullmatch(raw["run"])):
         fail("run must be a session id like s-0001.")
     kind = raw["type"]
     if kind not in DATA_KEYS:
-        fail(f"unknown event type {kind}.")
+        if strict or not isinstance(kind, str):
+            fail(f"unknown event type {kind}.")
+        _SKIPPED["types"].add(kind)
+        return None
+    for key in extra:
+        _SKIPPED["fields"].add(key)
     data = raw["data"]
     if not isinstance(data, dict):
         fail("data must be an object.")
-    cleaned = _validate_data(kind, data, fail)
-    return _order(
-        {
-            "v": SCHEMA,
-            "id": raw["id"],
-            "at": raw["at"],
-            "by": by,
-            "run": raw["run"],
-            "type": kind,
-            "data": cleaned,
-        },
-        TOP_KEYS,
-    )
+    cleaned = _validate_data(kind, data, fail, strict=strict)
+    out = {
+        "v": SCHEMA,
+        "id": raw["id"],
+        "at": raw["at"],
+        "by": by,
+        "type": kind,
+        "data": cleaned,
+    }
+    for key in ("after", "for", "run"):
+        if key in raw:
+            out[key] = raw[key]
+    return _order(out, TOP_KEYS)
 
 
-def _validate_data(kind: str, data: dict, fail) -> dict:
+def _validate_data(kind: str, data: dict, fail, *, strict: bool = True) -> dict:
     allowed = set(DATA_KEYS[kind])
     extra = set(data) - allowed
-    if extra:
+    if extra and strict:
         fail(f"unknown data field {sorted(extra)[0]}.")
+    if extra:
+        for key in extra:
+            _SKIPPED["fields"].add(f"{kind}.{key}")
+        data = {key: value for key, value in data.items() if key in allowed}
     if kind == "note.added":
         return _note(data, fail)
     if kind == "note.extended":
@@ -232,8 +346,9 @@ def _validate_data(kind: str, data: dict, fail) -> dict:
     if kind == "decision.recorded":
         return _decision(data, fail)
     if kind == "decision.superseded":
+        # A counting id (D-0001, link-to-spec) or a decision_<ULID> (design session, 2.0.0-alpha.13).
         return _order(
-            {"decision": _ident(data, "decision", DEC_ID, fail), "by": _ident(data, "by", DEC_ID, fail)},
+            {"decision": _decision_id(data, "decision", fail), "by": _decision_id(data, "by", fail)},
             DATA_KEYS[kind],
         )
     if kind == "assumption.recorded":
@@ -251,8 +366,57 @@ def _validate_data(kind: str, data: dict, fail) -> dict:
         )
     if kind in {"run.parked", "run.ended"}:
         return _run(data, fail)
+    if kind in PART_KINDS:
+        return _part(kind, data, fail)
+    if kind in event_types.TYPES:
+        return event_types.validate(kind, data, fail)
     fail(f"unknown event type {kind}.")
     return {}
+
+
+def _part(kind: str, data: dict, fail) -> dict:
+    """part.started, part.finished, and part.reopened. A part is named by flow, spec, and part id."""
+    cleaned: dict = {
+        "flow": _ident(data, "flow", HYPHEN_WORD, fail),
+        "spec": _ident(data, "spec", SPEC_SLUG, fail),
+        "part": _ident(data, "part", HYPHEN_WORD, fail),
+    }
+    if kind == "part.finished":
+        cleaned["inputs"] = _fingerprints(data, "inputs", fail)
+        cleaned["outputs"] = _fingerprints(data, "outputs", fail)
+        if not cleaned["outputs"]:
+            fail("outputs is empty. A part writes at least one input.")
+    if kind == "part.reopened":
+        cleaned["reason"] = _text(data, "reason", fail)
+        if "finding" in data:
+            finding = data["finding"]
+            if not isinstance(finding, dict) or set(finding) != set(FINDING_KEYS):
+                fail("finding needs a part and what it touched.")
+            part = finding["part"]
+            what = finding["what"]
+            if not isinstance(part, str) or not HYPHEN_WORD.fullmatch(part):
+                fail("finding part has the wrong id shape.")
+            if not isinstance(what, str) or not INPUT_CODE.fullmatch(what):
+                fail("finding what must be an input code such as spec:constraints.")
+            cleaned["finding"] = {"part": part, "what": what}
+    return _order(cleaned, DATA_KEYS[kind])
+
+
+def _fingerprints(data: dict, key: str, fail) -> dict:
+    value = _require(data, key, fail)
+    if not isinstance(value, dict):
+        fail(f"{key} must map input codes to fingerprints.")
+    if len(value) > MAX_INPUTS:
+        fail(f"{key} has too many inputs.")
+    out = {}
+    for code in sorted(value):
+        if not isinstance(code, str) or not INPUT_CODE.fullmatch(code):
+            fail(f"{key} has an input code with the wrong shape.")
+        print_ = value[code]
+        if not isinstance(print_, str) or not FINGERPRINT.fullmatch(print_):
+            fail(f"{key} has a fingerprint with the wrong shape.")
+        out[code] = print_
+    return out
 
 
 def _require(data: dict, key: str, fail) -> object:
@@ -275,6 +439,13 @@ def _text(data: dict, key: str, fail, *, empty: bool = False) -> str:
 def _ident(data: dict, key: str, pattern: re.Pattern[str], fail) -> str:
     value = _text(data, key, fail)
     if not pattern.fullmatch(value):
+        fail(f"{key} has the wrong id shape.")
+    return value
+
+
+def _decision_id(data: dict, key: str, fail) -> str:
+    value = _text(data, key, fail)
+    if not (DEC_ID.fullmatch(value) or ids.is_id(value, "decision")):
         fail(f"{key} has the wrong id shape.")
     return value
 
@@ -389,7 +560,60 @@ def _note(data: dict, fail) -> dict:
         ):
             fail("redactions must be access-key, private-key, secret, or token.")
         cleaned["redactions"] = list(redactions)
+    if "design" in data:
+        if not ids.is_id(data["design"], "design"):
+            fail("design must be a design id like design_<ULID>.")
+        cleaned["design"] = data["design"]
+    _read_commit(data, cleaned, fail)
+    if "located" in data:
+        cleaned["located"] = _located(data["located"], cleaned.get("passage_list"), fail)
     return _order(cleaned, NOTE_KEYS)
+
+
+LOCATED_COMMIT = re.compile(r"^[0-9a-f]{40}$")
+LOCATED_REPO = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+LOCATED_COPY = re.compile(r"^sot/originals/\d{4}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*/[^/]+$")
+
+
+def _located(value: object, passages: list[dict] | None, fail) -> dict:
+    """Where each passage points (2.0.0-alpha.19), by passage id: a cited passage's repo (an entry of
+    sot/repos.json) and the commit read, or a stored document's copy and its lines. A note field, not a passage
+    field, so an alpha.18 reader drops it with its warning and reads the rest of the line."""
+    if not isinstance(value, dict) or not value:
+        fail("located must map passage ids to where they point.")
+    known = {item["id"]: item for item in passages or []}
+    out = {}
+    for pid in sorted(value):
+        where = value[pid]
+        if pid not in known:
+            fail(f"located names {pid}, which is not in the passage list.")
+        if not isinstance(where, dict) or not where or set(where) - {"repo", "commit", "copy", "lines"}:
+            fail("a located entry holds repo and commit, or copy and lines.")
+        if "repo" in where:
+            if set(where) - {"repo", "commit"} or not known[pid].get("path"):
+                fail("a located repo belongs to a passage with a path, with an optional commit.")
+            if not isinstance(where["repo"], str) or not LOCATED_REPO.fullmatch(where["repo"]):
+                fail("a located repo is a repo name from sot/repos.json.")
+            if "commit" in where and (not isinstance(where["commit"], str)
+                                      or not LOCATED_COMMIT.fullmatch(where["commit"])):
+                fail("a located commit is 40 hex characters.")
+        else:
+            if set(where) - {"copy", "lines"} or "copy" not in where:
+                fail("a located copy names the stored copy, with optional lines.")
+            if not isinstance(where["copy"], str) or not LOCATED_COPY.fullmatch(where["copy"]):
+                fail("a located copy is sot/originals/<note id>/<file name>.")
+            if "lines" in where and (not isinstance(where["lines"], str) or not LINE_SPAN.fullmatch(where["lines"])):
+                fail("passage lines must look like L40-L42.")
+        out[pid] = dict(sorted(where.items()))
+    return out
+
+
+def _read_commit(data: dict, cleaned: dict, fail) -> None:
+    if "read_commit" in data:
+        value = data["read_commit"]
+        if not isinstance(value, str) or not event_types.COMMIT.fullmatch(value):
+            fail("read_commit must be a commit hash.")
+        cleaned["read_commit"] = value
 
 
 def _extended(data: dict, fail) -> dict:
@@ -410,6 +634,11 @@ def _extended(data: dict, fail) -> dict:
         cleaned["files"] = list(files)
     if "know" in data:
         cleaned["know"] = _know(data["know"], None, fail)
+    if "design" in data:
+        if not ids.is_id(data["design"], "design"):
+            fail("design must be a design id like design_<ULID>.")
+        cleaned["design"] = data["design"]
+    _read_commit(data, cleaned, fail)
     return _order(cleaned, DATA_KEYS["note.extended"])
 
 
@@ -424,6 +653,21 @@ def _note_read(data: dict, fail) -> dict:
 
 
 def _answer_matched(data: dict, fail) -> dict:
+    """A passage answers an open question; the question stays open.
+
+    Since 2.0.0-alpha.11 ``question`` is a question id (``question_<ULID>``)
+    and ``spec`` may be left out. The older form, with the question's text and
+    the spec slug, still loads.
+    """
+    if ids.is_id(data.get("question"), "question"):
+        cleaned = {
+            "note": _ident(data, "note", NOTE_ID, fail),
+            "passage": _ident(data, "passage", PASSAGE_ID, fail),
+            "question": data["question"],
+        }
+        if "spec" in data:
+            cleaned["spec"] = _ident(data, "spec", SPEC_SLUG, fail)
+        return _order(cleaned, DATA_KEYS["answer.matched"])
     return _order(
         {
             "note": _ident(data, "note", NOTE_ID, fail),
@@ -453,8 +697,11 @@ def _passages(value: object, fail) -> list[dict]:
             fail(f"passage {pid} is repeated.")
         seen.add(pid)
         quote = item["quote"]
-        if not isinstance(quote, str) or quote.strip() == "" or "\n" in quote or "\r" in quote:
-            fail("a passage quote must be a single line.")
+        # Name the real problem (2.0.0-alpha.19), as add-to-sot and the starter do.
+        if not isinstance(quote, str) or quote.strip() == "":
+            fail(f"the quote of passage {pid} is empty.")
+        if "\n" in quote or "\r" in quote:
+            fail(f"the quote of passage {pid} has a line break.")
         cleaned = {"id": pid, "quote": quote}
         if "path" in item:
             cleaned["path"] = _rel_path(item["path"], "path", fail)
@@ -514,10 +761,14 @@ def _know(value: object, passages: list[dict] | None, fail) -> list[dict]:
         heading = block["heading"]
         body = block["body"]
         cites = block["cites"]
-        if not isinstance(heading, str) or heading.strip() == "" or "\n" in heading:
-            fail("a know-about heading must be a single line.")
-        if not isinstance(body, str) or "\n" in body or "\r" in body:
-            fail("a know-about body must be a single line.")
+        if not isinstance(heading, str) or heading.strip() == "":
+            fail("a know-about block has no heading (it needs heading and body).")
+        if "\n" in heading or "\r" in heading:
+            fail("a know-about heading has a line break.")
+        if not isinstance(body, str):
+            fail("a know-about block has no body (it needs heading and body).")
+        if "\n" in body or "\r" in body:
+            fail("a know-about body has a line break.")
         if not isinstance(cites, list) or any(not isinstance(cite, str) or not PASSAGE_ID.fullmatch(cite) for cite in cites):
             fail("know-about cites must be passage ids.")
         if known is not None and any(cite not in known for cite in cites):

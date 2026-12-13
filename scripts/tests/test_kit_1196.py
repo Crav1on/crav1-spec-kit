@@ -279,7 +279,9 @@ class CardRules(unittest.TestCase):
         text = bo.offer("Tighten-plan batch", [{"id": "P1", "issue": "no 400 test", "options": "A add-regression; keep",
                                                 "recommendation": "A add-regression", "why": "the spec names a 400 reply"}])
         self.assertIn("- No 400 test (P1). Why: the spec names a 400 reply. Yes: add a regression test.", text)
-        self.assertIn("Card: Tighten-plan batch: apply the recommendation?\nOn yes: No 400 test (P1): add a regression test.", text)
+        # 1.223.0: one finding is named in the question too.
+        self.assertIn("Card: Tighten-plan batch: apply the recommendation for No 400 test (P1)?\n"
+                      "On yes: No 400 test (P1): add a regression test.", text)
         for bad in ("tick-from-verify", "park-risk", "add-regression", "| A ", " A add"):
             self.assertNotIn(bad, text)
 

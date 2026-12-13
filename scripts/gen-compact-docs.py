@@ -58,7 +58,8 @@ VERBATIM = (
     "reference/workflow.yaml",
     "reference/index.yaml",
 )
-DROP_DIRS = ("proposals", "specs", "system", "notes")
+# audits/ is a human page, same as notes: no skill reads it from the bundle.
+DROP_DIRS = ("proposals", "specs", "system", "notes", "audits")
 DROP_FILES = ("reference/skills.yaml", "reference/marks.yaml")
 # Research measured about 412k tokens a copy and estimated about 130k if
 # walkthroughs shrank to 30%. The behavior sentences are the facts, so they
@@ -69,7 +70,46 @@ DROP_FILES = ("reference/skills.yaml", "reference/marks.yaml")
 # sweep fixes measures 252,216, so the gate moves to 253k.
 # 1.216.0: 254k. The 1.215.0 sweep and the fix word together measure
 # 253,534, past the 253k gate, so the gate moves to 254k.
-TOKEN_BUDGET = 254_000
+# 1.218.0: 258k. The gap-and-fix path page, the merge-base and pipeline-run
+# rules, the --get and Git Bash lines in running-scripts.md, and one short
+# 1.218.0 section per changed walkthrough measure 257,172, so the gate moves
+# to 258k.
+# 1.219.0: 264k. The write-at-source and gate-skip pages, the root-cause
+# step and run-history rule for fix-bug, the always-on rule in install.md,
+# and one short 1.219.0 section per changed walkthrough measure 263,728, so
+# the gate moves to 264k.
+# 1.220.0 after merging 1.219.0: the 1.219.0 pages and the write-destinations
+# page, the one-option and destination card rules, the asked-of-you and
+# pull-request follow-up lines, and one short 1.220.0 section per changed
+# walkthrough together measure 268,087, so the gate moves to 269k.
+# 1.221.0: the guided manual steps, plain-words replies, the quiet re-review,
+# the verify stamp, outcome-worded cards, the Written: lines, the update-kit
+# fixes, and one short 1.221.0 section per changed walkthrough measure
+# 271,126, so the gate moves to 272k.
+# 1.221.0 follow-up: walk branches merge through the walk, the merge-pr walk
+# record, done means ticked, pipelines named first, the work-item mention
+# style and the base merge before the pull request add rule lines and
+# walkthrough bullets; with their changelog lines they measure 272,912, so
+# the gate moves to 274k.
+# 1.222.0 (run 1): a walk record's own pull request, merged state from git,
+# the one-yes tick, the plan-review stamp, ending facts from git, one ordered
+# Run next and the host timeouts add rule lines and one short 1.222.0
+# section per changed walkthrough; the gate moves to 276k.
+# 1.222.0 (run 3): the small session nits (observation cards, the verify
+# scope groups, Blocks: on added questions, plain chat tables) and the
+# 1.222.0 changelog section measure 278,159; the gate moves to 280k.
+# 1.224.0: the wait for a required build at the walk's merge step adds one
+# reference page, one walkthrough bullet and one changelog bullet; the gate
+# moves to 281k.
+# 1.226.0: the text-card fallback line in question-cards.md and the 1.226.0
+# changelog section; the gate moves to 282k.
+# 1.227.0: main at 1.226.0 measured 282,023 after the 2.0 alpha merges. The
+# shared session-screen page, its pointers and the 1.227.0 changelog section
+# measure 282,331; the gate moves to 283k.
+# 1.228.0: the review-pr reviewer check and the author-mode agreed points add
+# a changelog section and three short skills-reference lines; they measure
+# 283,028; the gate moves to 284k.
+TOKEN_BUDGET = 284_000
 TOKEN_RATIO = 0.60
 
 TOKEN = re.compile(r"\w+|[^\w\s]", re.UNICODE)
