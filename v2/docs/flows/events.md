@@ -58,6 +58,16 @@ The engine orders the log by the `after` chain, not by clock: an event always co
 
 A reader skips an event type it does not know, and drops a field it does not know, with one warning per run; it reads the rest. A writer refuses both.
 
+### Changes only add (decision G, 2.0.0-alpha.21)
+
+The event schema grows only by adding:
+
+- A change adds a new event type, or a new optional field on an existing type. Nothing else.
+- A field is never renamed, never removed, and never given a new meaning. A type is never renamed or removed either. When a meaning has to change, a new field or a new type carries it and the old one stays readable.
+- A new field is optional: an event without it means what it meant before the field existed.
+- Older readers skip what they do not know (see above), so an older engine still reads every log a newer one writes. `v` stays 1.
+- The schema is declared `v1 stable` at Gate A. From then on this rule is a promise, not a habit.
+
 ### Facts from outside
 
 A fact learned from outside carries `seen`: git, host, walk, or user. A fact recorded twice keeps every `seen` value: a merge seen in git and then confirmed by the pull request host folds to one merge with `seen` `git, host`.
