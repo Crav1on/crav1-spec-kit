@@ -1,6 +1,6 @@
 # CRAV1 kit 2.0 (alpha)
 
-This folder is the kit 2.0 skeleton on `main`, next to 1.x. 2.0.0-alpha.10 is the latest release. 2.0.0-alpha.4 through 2.0.0-alpha.10 are released. 2.0.0-alpha.1 through 2.0.0-alpha.3 stay unreleased. The 1.x doc check skips this folder so a 2.0 file is not treated as a 1.x workflow copy. A repo turns it on with `flags-on kit2`.
+This folder is the kit 2.0 skeleton on `main`, next to 1.x. The latest release is the newest dated heading in [CHANGELOG.md](CHANGELOG.md); every version from 2.0.0-alpha.4 on is released once its heading has a date, and 2.0.0-alpha.1 through 2.0.0-alpha.3 stay unreleased. The 1.x doc check skips this folder so a 2.0 file is not treated as a 1.x workflow copy. A repo turns it on with `flags-on kit2`.
 
 The engine is Python 3.10 or newer, standard library only. It appends `.crav1-2/events.jsonl`, folds that log into state, and rebuilds `sot/index.md`, `sot/facts.md`, `sot/decisions.md`, and `sot/assumptions.md`. A note page (`sot/<YYYY-MM-DD-slug>/note.md`) is rendered with passage anchors when the log carries the passage text. The engine does not commit.
 
