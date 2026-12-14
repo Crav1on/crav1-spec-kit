@@ -14,7 +14,7 @@ linked from sot/index.md, each with the generated header:
 Items in these cross-spec lists show as breadcrumbs (``crav1_2.crumbs``).
 claims.md, ready.md and build-map.md change with every claim and merge, so
 they are gitignored (``sot/.gitignore``) and rebuilt on every engine command;
-todos.md is committed. Personal todos (``.crav1-2/events.local.jsonl``) never
+todos.md is committed. Personal todos (the project folder's ``events.local.jsonl``) never
 show in a committed view.
 """
 

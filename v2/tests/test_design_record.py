@@ -16,6 +16,7 @@ from crav1_2 import event_types, schema
 from crav1_2.errors import SchemaError
 from crav1_2.events import load_jsonl
 from crav1_2.fold import fold_events
+from crav1_2.paths import PROJECT_DIR
 from crav1_2.schema import validate_event
 from crav1_2.ulid import encode
 from crav1_2.views import render_decisions
@@ -284,7 +285,7 @@ class Append(unittest.TestCase):
         out = run(self.root, "append", "question.opened", "--design", DESIGN, "--who", "platform owner",
                   "--text", "How long are access logs kept?", "--by", "design")
         self.assertEqual(out.returncode, 0, out.stderr)
-        lines = (self.root / ".crav1-2" / "events.jsonl").read_text(encoding="utf-8").splitlines()
+        lines = (self.root / PROJECT_DIR /"events.jsonl").read_text(encoding="utf-8").splitlines()
         self.assertEqual([json.loads(line)["by"] for line in lines], ["design", "design"])
 
 
@@ -317,7 +318,7 @@ class Session(unittest.TestCase):
         return out.stderr
 
     def lines(self) -> list[dict]:
-        text = (self.root / ".crav1-2" / "events.jsonl").read_text(encoding="utf-8")
+        text = (self.root / PROJECT_DIR /"events.jsonl").read_text(encoding="utf-8")
         return [json.loads(line) for line in text.splitlines()]
 
     def state(self) -> dict:

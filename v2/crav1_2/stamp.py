@@ -1,4 +1,4 @@
-"""The engine stamp: `.crav1-2/engine.json` says which engine version last used the repo (2.0.0-alpha.10).
+"""The engine stamp: `engine.json` in the project folder says which engine version last used the repo (2.0.0-alpha.10).
 
 Writers refresh, readers warn. Every guarded write into a project (the
 funnels in ``crav1_2.paths``) calls ``on_write`` first. When the running
@@ -22,9 +22,10 @@ import re
 from pathlib import Path
 
 from crav1_2.errors import EngineError
+from crav1_2.names import PROJECT_DIR
 from crav1_2.version import ENGINE, SCHEMA, version_key
 
-STAMP = ".crav1-2/engine.json"
+STAMP = f"{PROJECT_DIR}/engine.json"
 FIELD = "engine"
 SHOWN = f"`{STAMP}`"
 
@@ -70,7 +71,7 @@ def _refused(reason: str) -> EngineError:
 
 def read(repo: Path) -> dict | None:
     """The stamp as it is on disk, or None when there is none. A stamp it cannot read is refused."""
-    path = Path(repo) / ".crav1-2" / "engine.json"
+    path = Path(repo) / PROJECT_DIR / "engine.json"
     if not path.is_file():
         return None
     raw = path.read_bytes()
@@ -130,7 +131,7 @@ def _attr_eol(repo: Path) -> str | None:
 
 
 def _events_eol(repo: Path) -> str | None:
-    path = Path(repo) / ".crav1-2" / "events.jsonl"
+    path = Path(repo) / PROJECT_DIR / "events.jsonl"
     try:
         data = path.read_bytes()
     except OSError:
@@ -258,7 +259,7 @@ def stamp_word(repo: Path, args: list[str], repo_word: str | None = None) -> dic
     """`stamp [yes]`. Dry by default: shows the one-line change. `yes` writes it."""
     if args not in ([], ["yes"]):
         raise EngineError("Refused: stamp takes no words, or `yes` to write the change.")
-    if not (Path(repo) / ".crav1-2" / "engine.json").is_file():
+    if not (Path(repo) / PROJECT_DIR / "engine.json").is_file():
         raise EngineError("Refused: run init first.")
     current = read(repo)
     state = compare(current["version"])

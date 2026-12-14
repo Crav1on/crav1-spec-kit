@@ -12,6 +12,7 @@ from pathlib import Path
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
 from crav1_2.link_to_spec import link_to_spec
+from crav1_2.paths import PROJECT_DIR
 from crav1_2.repo import append_events
 from crav1_2.schema import validate_event
 from crav1_2.show_sot import _broken
@@ -328,7 +329,7 @@ class Alpha5(unittest.TestCase):
         self.assertIn("holds Name the window (T1)", covered["ending"])
         self.assertIn("`/crav1-2-link-to-spec weekly-file`", covered["ending"])
         self.assertFalse(covered["wrote"])
-        log = (self.root / ".crav1-2" / "events.jsonl").read_text(encoding="utf-8")
+        log = (self.root / PROJECT_DIR /"events.jsonl").read_text(encoding="utf-8")
         self.assertNotIn("note.read", log)
         (spec / "spec.md").write_text(
             f"# Weekly file\n\n## Open questions\n- {question}\n  - Blocks: none\n",
@@ -339,7 +340,7 @@ class Alpha5(unittest.TestCase):
             "finder": {"items": [{"status": "covered", "note": "2026-11-25-outbound-channel", "passages": ["p-001"]}]},
         })
         self.assertEqual(settled["ending"], "Run next: nothing needed; the spec already covers this note.\n")
-        self.assertIn("note.read", (self.root / ".crav1-2" / "events.jsonl").read_text(encoding="utf-8"))
+        self.assertIn("note.read", (self.root / PROJECT_DIR /"events.jsonl").read_text(encoding="utf-8"))
 
     def test_skills_say_not_to_pipe_and_merges_use_a_merge_commit(self):
         for name in ("crav1-2-add-to-sot", "crav1-2-show-sot", "crav1-2-link-to-spec", "crav1-2-help"):

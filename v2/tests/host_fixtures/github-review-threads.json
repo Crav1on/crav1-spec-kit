@@ -1,0 +1,25 @@
+{
+  "_sample": "Hand-written sample output in the shape gh prints for the reviewThreads GraphQL read; not recorded from a real host. Every name, id and URL is made up.",
+  "host": "github",
+  "remote": "https://github.com/sample-org/sample-repo.git",
+  "match": ["gh", "api", "graphql"],
+  "command": ["gh", "api", "graphql", "-f", "query=<reviewThreads query>", "-F", "owner=sample-org", "-F", "name=sample-repo", "-F", "number=41"],
+  "cases": {
+    "one-unresolved": {
+      "exit": 0,
+      "stdout": {"data": {"repository": {"pullRequest": {"reviewThreads": {"nodes": [
+        {"id": "PRRT_sample0001", "isResolved": false, "path": "src/sample/module.py", "line": 12, "originalLine": 12,
+         "comments": {"nodes": [{"author": {"login": "person-a"}, "body": "Please name the timeout.", "url": "https://github.com/sample-org/sample-repo/pull/41#discussion_r1001"}]}},
+        {"id": "PRRT_sample0002", "isResolved": true, "path": "README.md", "line": null, "originalLine": 3,
+         "comments": {"nodes": [{"author": {"login": "person-a"}, "body": "Typo in the heading.", "url": "https://github.com/sample-org/sample-repo/pull/41#discussion_r1002"}]}}
+      ]}}}}}
+    },
+    "all-resolved": {
+      "exit": 0,
+      "stdout": {"data": {"repository": {"pullRequest": {"reviewThreads": {"nodes": [
+        {"id": "PRRT_sample0001", "isResolved": true, "path": "src/sample/module.py", "line": 12, "originalLine": 12,
+         "comments": {"nodes": [{"author": {"login": "person-a"}, "body": "Please name the timeout.", "url": "https://github.com/sample-org/sample-repo/pull/41#discussion_r1001"}]}}
+      ]}}}}}
+    }
+  }
+}

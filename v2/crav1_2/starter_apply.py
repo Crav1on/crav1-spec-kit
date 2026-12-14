@@ -36,7 +36,7 @@ stored, a document binary converted, an image you cannot view left out.
   and whose passages are in the log already.
 - In a git repo with commits, the first ``starter apply yes`` also writes the
   starting position (2.0.0-alpha.15): one ``scan.done`` with the visible
-  branch tips, so ``/crav1-2-import-source-changes`` starts after it.
+  branch tips, so the import-source-changes skill starts after it.
 
 A question or a flag names a kind and a place, never the value.
 
@@ -57,6 +57,7 @@ from pathlib import Path
 
 from crav1_2.errors import EngineError
 from crav1_2.ip_list import address_items
+from crav1_2.names import TEMP_PREFIX
 from crav1_2.paths import EVENT_LOGS
 from crav1_2.redact import IpLists, load_ip_lists, redact_text
 from crav1_2.repos import REPOS, merged
@@ -917,7 +918,7 @@ def _one_line(value: object, what: str) -> str:
 def _two_pass(repo: Path, payload: dict) -> dict:
     plan = build_plan(repo, payload)
     staged_preview(repo, plan)
-    folder = Path(tempfile.mkdtemp(prefix="crav1-2-starter-"))
+    folder = Path(tempfile.mkdtemp(prefix=f"{TEMP_PREFIX}starter-"))
     (folder / "plan.json").write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     open_flags = [flag for flag in plan["flags"] if not flag["answer"]]
     open_addresses = [item for item in plan["addresses"] if not item["answer"]]

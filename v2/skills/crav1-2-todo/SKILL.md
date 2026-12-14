@@ -31,7 +31,7 @@ A todo may be named by its code (`td-ab12cd`) or by its readable form (`Ask part
 
 ## Engine
 
-Run `python -X utf8 -m crav1_2 todo` and the words, with `~/.crav1-2/engine` on `PYTHONPATH` (`v2` in this kit repo). The project is the working directory. Do not pipe or redirect the engine output. Read it directly.
+Run `python -X utf8 -m crav1_2 todo` and the words, with `~/{{PROJECT_DIR}}/engine` on `PYTHONPATH` (`v2` in this kit repo). The project is the working directory. Do not pipe or redirect the engine output. Read it directly.
 
 - `add` reads `{"text": "...", "remind": "2026-12-02", "spec": "<slug>", "task": "T3", "pr": 12, "approval": "<item words or code>"}` on stdin. Only `text` is needed. A task such as `(T3)` or a pull request such as `PR #12` in the text is picked up.
 - `close` reads `{"why": "..."}`, or `{}` when there is no reason.

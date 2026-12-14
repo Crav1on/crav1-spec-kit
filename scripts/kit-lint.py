@@ -1385,6 +1385,31 @@ def ledger_problems(kit):
     return out
 
 
+# Kit 2.0 names (2.0.0-alpha.21): engine code and the installer read the project folder, the skill
+# prefix, and the install paths from v2/crav1_2/names.py. The scan covers only engine code and
+# install.py, so CHANGELOG, the parity ledger, audits, docs, and skill folder names are outside it.
+OLD_NAME_SCOPE = ("v2/crav1_2/**/*.py", "v2/install.py")
+OLD_NAME_ALLOWED = ("v2/crav1_2/names.py",)  # the names themselves and the rename table
+_OLD_NAME = re.compile(r"\.crav1-2(?![\w-])|crav1-2-")
+
+
+def old_name_problems(kit):
+    """A literal old project folder name or skill prefix in engine code or install.py outside names.py."""
+    out = []
+    for pattern in OLD_NAME_SCOPE:
+        for path in sorted(glob.glob(os.path.join(kit, pattern), recursive=True)):
+            rel = os.path.relpath(path, kit).replace(os.sep, "/")
+            if rel in OLD_NAME_ALLOWED or "__pycache__" in rel:
+                continue
+            with open(path, encoding="utf-8") as handle:
+                for lineno, line in enumerate(handle, 1):
+                    match = _OLD_NAME.search(line)
+                    if match:
+                        out.append(f"{rel}:{lineno}: spells {match.group(0)!r}; read it from crav1_2/names.py "
+                                   "(2.0.0-alpha.21)")
+    return out
+
+
 def main(argv):
     kit = os.path.abspath(argv[1] if len(argv) > 1 else os.environ.get("KIT_DIR", "."))
     errs = []
@@ -1451,6 +1476,7 @@ def main(argv):
     errs.extend(chat_html_problems(kit))
     errs.extend(load_size_problems(kit))
     errs.extend(ledger_problems(kit))
+    errs.extend(old_name_problems(kit))
     for e in errs: print("FAIL  " + e)
     print(f"kit lint: {len(skills)} skills, {len(errs)} problem(s)")
     return 1 if errs else 0

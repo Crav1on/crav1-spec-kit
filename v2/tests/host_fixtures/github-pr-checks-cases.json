@@ -1,0 +1,30 @@
+{
+  "_sample": "Hand-written sample output in the shape gh prints for `gh pr checks --json`; not recorded from a real host. gh exits 1 when a check fails and 8 when one is pending, with the JSON on stdout. Every name and URL is made up.",
+  "host": "github",
+  "remote": "https://github.com/sample-org/sample-repo.git",
+  "match": ["gh", "pr", "checks"],
+  "command": ["gh", "pr", "checks", "41", "--json", "name,state,bucket,link,workflow"],
+  "cases": {
+    "all-green": {
+      "exit": 0,
+      "stdout": [
+        {"name": "unit", "state": "SUCCESS", "bucket": "pass", "link": "https://github.com/sample-org/sample-repo/actions/runs/9001/job/1", "workflow": "CI"},
+        {"name": "lint", "state": "SUCCESS", "bucket": "pass", "link": "https://github.com/sample-org/sample-repo/actions/runs/9001/job/2", "workflow": "CI"}
+      ]
+    },
+    "one-failing": {
+      "exit": 1,
+      "stdout": [
+        {"name": "unit", "state": "SUCCESS", "bucket": "pass", "link": "https://github.com/sample-org/sample-repo/actions/runs/9002/job/1", "workflow": "CI"},
+        {"name": "lint", "state": "FAILURE", "bucket": "fail", "link": "https://github.com/sample-org/sample-repo/actions/runs/9002/job/2", "workflow": "CI"}
+      ]
+    },
+    "one-pending": {
+      "exit": 8,
+      "stdout": [
+        {"name": "unit", "state": "SUCCESS", "bucket": "pass", "link": "https://github.com/sample-org/sample-repo/actions/runs/9003/job/1", "workflow": "CI"},
+        {"name": "lint", "state": "IN_PROGRESS", "bucket": "pending", "link": "https://github.com/sample-org/sample-repo/actions/runs/9003/job/2", "workflow": "CI"}
+      ]
+    }
+  }
+}

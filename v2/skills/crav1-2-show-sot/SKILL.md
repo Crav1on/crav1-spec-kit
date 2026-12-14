@@ -20,7 +20,7 @@ Read-only. This skill writes nothing and does not commit. The same words apply i
 
 A word in the invocation is taken. Do not ask. If the word is not one of these, run the engine anyway. It stops and lists the valid words. Print that list and stop. Do this in chat and in a headless run.
 
-Run `python -X utf8 -m crav1_2 show-sot` and the word. `PYTHONPATH` is `~/.crav1-2/engine`, or `v2` in this kit repo. The project is the working directory. Add `repo <path>` only when it is somewhere else.
+Run `python -X utf8 -m crav1_2 show-sot` and the word. `PYTHONPATH` is `~/{{PROJECT_DIR}}/engine`, or `v2` in this kit repo. The project is the working directory. Add `repo <path>` only when it is somewhere else.
 
 Do not pipe or redirect the engine output (`| head`, `| python -c`, `>`). Read it directly. `plain` prints the text instead of JSON.
 

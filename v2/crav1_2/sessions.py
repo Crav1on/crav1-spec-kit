@@ -1,11 +1,11 @@
-"""Session files under .crav1-2/sessions/. Status is open, parked, or ended."""
+"""Session files under the project folder's sessions/. Status is open, parked, or ended."""
 
 from __future__ import annotations
 
 import json
 
 from crav1_2.errors import EngineError
-from crav1_2.paths import guarded_write
+from crav1_2.paths import PROJECT_DIR, guarded_write
 from crav1_2.schema import RUN_ID, now_iso, parse_at
 
 
@@ -25,5 +25,5 @@ def write_session(repo, session_id: str, status: str, step: str = "", left: list
             raise EngineError("Refused: a session payload must be an object.")
         body["payload"] = payload
     encoded = (json.dumps(body, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
-    guarded_write(repo, f".crav1-2/sessions/{session_id}.json", encoded)
+    guarded_write(repo, f"{PROJECT_DIR}/sessions/{session_id}.json", encoded)
     return body

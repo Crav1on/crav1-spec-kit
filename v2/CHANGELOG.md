@@ -1,5 +1,32 @@
 # Changelog
 
+## 2.0.0-alpha.21 (2026-12-14)
+
+Every kit 2.0 name now lives in one module, guarded by a scratch-name test run and a lint; a read-only `swap-preview` shows what the later swap-over would rename; the event rule is written down; and hand-written host output for the GitHub and Azure DevOps write side is in the tests.
+
+What changes for you: nothing you see. The project folder is still `.crav1-2`, and the skill names and `/crav1-2-<x>` command words are unchanged. Installed skill text reads as before. `python -m crav1_2 swap-preview` (or `swap-preview plain`) lists the renames a later release will make and writes nothing.
+
+**What happens**
+
+- Names in one module: `v2/crav1_2/names.py` holds the project folder name, the skill prefix and command prefix, the plugin id, the engine package name (`crav1_2`, kept by decision C), the user-level install paths, and the rename table for the swap-over (`.crav1-2/` to `.crav1/`, `/crav1-2-<x>` to `/crav1-<x>`, plugin id to `crav1`). `paths.PROJECT_DIR` reads it, and every engine module and `v2/install.py` that spelled a name now reads it from there. One test-only environment variable, `CRAV1_2_PROJECT_DIR_FOR_TESTS`, changes the folder name for a test run; no skill sets it.
+- Scratch-name run and old-name lint: `python v2/tests/scratch_run.py` runs the whole engine suite with the folder named `.kit-scratch`, refuses to make a folder with today's name, and checks the run's temporary folders for one; CI runs it as its own step. `scripts/kit-lint.py` fails when engine code or `install.py` spells the old folder name or skill prefix outside `names.py`.
+- Skill and agent text: the skills no longer spell the project folder where the engine prints the path; where they must name it they use one token, `{{PROJECT_DIR}}`, that `install.py` fills with the real name when it installs the skills.
+- `swap-preview`: a new read-only engine word lists the project folder move, the skill folders and command words, the agent files, the install paths, the plugin id, and every `{{PROJECT_DIR}}` token it would fill. It writes nothing, needs no git identity and exits 0. JSON by default, text with `plain`, as the other words.
+- Event rule (decision G): `v2/docs/flows/events.md` says existing event types change only by adding new types and new optional fields; a field is never renamed, removed or given a new meaning; older readers skip unknown types; the schema is declared `v1 stable` at Gate A.
+- Host fixtures: hand-written sample output in `v2/tests/host_fixtures/` for `gh` (pull request create, view in each state, checks, review threads, merge with a merge commit, refused merges) and `az` (pull request create, show in each state, policy evaluations, threads, completion with a merge commit, refused completion). A replay helper stubs the host call; the read fixtures replay through the existing `ci-status` and `pr-threads` parsers.
+
+**What stays**
+
+- The project folder name `.crav1-2`, the skill folder names, the `/crav1-2-<x>` command words, the plugin id and the engine package. No file is renamed and no project is touched. Host reads still run only through `host_read.py`, as argument lists with timeouts.
+
+**Compatibility**
+
+- No new event version and no new event type. An alpha.20 engine reads every log this one writes. Generated view headers and `sot/.gitignore` keep their text. The installed `install.py` finds `names.py` under the installed engine.
+
+**Tests**
+
+- New: `v2/tests/test_names.py`, `test_swap_preview.py`, `test_host_fixtures.py` with the helper `host_replay.py`, the runner `scratch_run.py`, and `scripts/tests/test_old_name_lint.py`. Updated: tests that spelled the project folder now read it from `names.py`, the install test checks the token is filled, `test_host_read.py` leaves the replay fixtures to their own test, and the version checks in `test_install.py`, `test_cli.py` and `test_stamp.py`. The scratch run skips the one 1.x regression test in `test_onex_regression.py`, because the 1.x `update_kit.py` protects today's folder name by its literal.
+
 ## 2.0.0-alpha.20 (2026-12-14)
 
 The starter's fixes from two trials of alpha.19: reruns add to the notes they wrote, cited-instead passages keep their place, and prose about Bearer authentication stays.

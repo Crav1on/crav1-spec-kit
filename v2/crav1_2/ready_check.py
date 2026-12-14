@@ -2,7 +2,7 @@
 
 Reads docs/specs/<slug>/ as 1.x writes it (spec.md, plan.md, tasks.md,
 verify.md, claims.md, build-progress/, walk-progress.md) and the
-.crav1-2/events.jsonl log, and says which tasks are ready, which wait and
+project folder's events.jsonl log, and says which tasks are ready, which wait and
 on what, and which open questions block. It writes nothing, runs no git
 command except `git config user.name`, and asks no host.
 
@@ -22,6 +22,7 @@ from crav1_2 import slice_parse as sp
 from crav1_2 import slice_read as sr
 from crav1_2.ending import _check as _check_ending
 from crav1_2.errors import EngineError, SchemaError
+from crav1_2.names import COMMAND_PREFIX, PROJECT_DIR
 from crav1_2.repo import read_events
 from crav1_2.scenarios import scenarios_without_tests
 from crav1_2.schema import SPEC_SLUG
@@ -857,7 +858,7 @@ def _sot_answers(repo: Path, slug: str) -> tuple[list[dict], list[str]]:
     try:
         events = read_events(repo)
     except SchemaError as exc:
-        return [], [f"The event log (.crav1-2/events.jsonl) was not read: {exc.message}"]
+        return [], [f"The event log ({PROJECT_DIR}/events.jsonl) was not read: {exc.message}"]
     answers = [event["data"] for event in events if event["type"] == "answer.matched" and event["data"]["spec"] == slug]
     return answers, []
 
@@ -934,7 +935,7 @@ def evaluate(repo: Path, slug: str, user: str | None = None) -> dict:
         "user": user,
         "read": [f"docs/specs/{slug}/{name}" for name in READ_FILES if facts.text[name] is not None]
                 + [f"docs/specs/{slug}/build-progress/{path.name}" for path, _text in sr.progress_files(root)]
-                + ([".crav1-2/events.jsonl"] if (repo / ".crav1-2" / "events.jsonl").is_file() else []),
+                + ([f"{PROJECT_DIR}/events.jsonl"] if (repo / PROJECT_DIR / "events.jsonl").is_file() else []),
         "wrote": [],
     }
     out["run_next"] = ready_ending(out)
@@ -1016,7 +1017,7 @@ def render(out: dict) -> str:
             lines.append(f'- "{question["question"]}" holds {held}.{who}')
             for answer in question["answers_in_sot"]:
                 lines.append(f"  The SoT has an answer: note {answer['note']}, passage {answer['passage']}. "
-                             f"`/crav1-2-link-to-spec {out['slug']}` can close the question.")
+                             f"`{COMMAND_PREFIX}link-to-spec {out['slug']}` can close the question.")
     for warning in out["warnings"]:
         lines += ["", f"Warning: {warning}."]
     for problem in out["problems"]:
@@ -1050,7 +1051,7 @@ def ready_ending(out: dict) -> str:
     if answered:
         why = (f"The SoT already answers {len(answered)} blocking open question"
                f"{'s' if len(answered) > 1 else ''}. Close {'them' if len(answered) > 1 else 'it'} in the spec:")
-        command = f"/crav1-2-link-to-spec {slug}"
+        command = f"{COMMAND_PREFIX}link-to-spec {slug}"
     elif out["result"] == "not-ready" and out["questions"]:
         why = "An open question blocks tasks. Settle the open questions:"
         command = f"/crav1-resolve-open-questions {slug}"

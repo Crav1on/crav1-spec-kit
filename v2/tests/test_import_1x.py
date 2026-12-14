@@ -10,6 +10,7 @@ import unittest
 from pathlib import Path
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
+from crav1_2.paths import PROJECT_DIR
 from test_cli import run
 
 from support import temp_dir
@@ -106,7 +107,7 @@ class Import1x(unittest.TestCase):
         path.write_text(text, encoding="utf-8")
 
     def events(self, name="events.jsonl") -> list[dict]:
-        path = self.root / ".crav1-2" / name
+        path = self.root / PROJECT_DIR /name
         if not path.exists():
             return []
         return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
@@ -119,8 +120,8 @@ class Import1x(unittest.TestCase):
         self.assertIn("(Recommended)", text)
         self.assertIn("python -m crav1_2 import-1x yes", text)
         after = support.snapshot(self.root)
-        after.pop(".crav1-2/engine.json", None)
-        before.pop(".crav1-2/engine.json", None)
+        after.pop(f"{PROJECT_DIR}/engine.json", None)
+        before.pop(f"{PROJECT_DIR}/engine.json", None)
         self.assertEqual(before, after)
 
     def test_import_writes_events_removes_files_in_one_commit_and_is_idempotent(self):
@@ -144,27 +145,27 @@ class Import1x(unittest.TestCase):
         local = self.events("events.local.jsonl")
         self.assertEqual([event["data"].get("text") for event in local if event["type"] == "todo.added"],
                          ["Read the feed notes"])
-        self.assertNotIn("Read the feed notes", (self.root / ".crav1-2" / "events.jsonl").read_text(encoding="utf-8"))
+        self.assertNotIn("Read the feed notes", (self.root / PROJECT_DIR /"events.jsonl").read_text(encoding="utf-8"))
         # The files are gone, and one commit holds the removal and the events.
         for rel in ("docs/specs/feed-intake/build-progress/feat--feed-intake.md", "docs/specs/feed-intake/walk-progress.md",
                     "docs/specs/feed-intake/claims.md", ".crav1/todos.md", ".crav1/todos.local.md"):
             self.assertFalse((self.root / rel).exists(), rel)
         # 2.0.0-alpha.15: a record commit after it names the import commit (commit.created) and holds only the log.
         self.assertEqual(self.git("rev-list", "--count", f"{head}..HEAD").strip(), "2")
-        self.assertEqual(self.git("show", "--name-only", "--format=", "HEAD").split(), [".crav1-2/events.jsonl"])
+        self.assertEqual(self.git("show", "--name-only", "--format=", "HEAD").split(), [f"{PROJECT_DIR}/events.jsonl"])
         self.assertEqual(self.events()[-1]["type"], "commit.created")
         self.assertEqual(self.events()[-1]["data"]["commit"], self.git("rev-parse", "HEAD~1").strip()[:12])
         changed = self.git("show", "--name-status", "--format=", "HEAD~1")
         self.assertIn("D\tdocs/specs/feed-intake/claims.md", changed)
         self.assertIn("D\t.crav1/todos.md", changed)
-        self.assertIn(".crav1-2/events.jsonl", changed)
+        self.assertIn(f"{PROJECT_DIR}/events.jsonl", changed)
         self.assertNotIn("events.local.jsonl", changed)
         self.assertNotIn("sot/ready.md", changed)
         self.assertTrue(result["commit"])
         # No transition views under the old names; tasks.md is now a generated view.
         self.assertFalse((self.root / "docs/specs/feed-intake/build-progress").exists())
         tasks = (self.root / "docs/specs/feed-intake/tasks.md").read_text(encoding="utf-8")
-        self.assertTrue(tasks.startswith("<!-- generated from .crav1-2/events.jsonl"))
+        self.assertTrue(tasks.startswith(f"<!-- generated from {PROJECT_DIR}/events.jsonl"))
         self.assertIn("- [x] T2 Read the feed", tasks)
         status = (self.root / "docs/specs/feed-intake/status.md").read_text(encoding="utf-8")
         self.assertIn("merged", status)

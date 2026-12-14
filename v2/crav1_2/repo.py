@@ -15,20 +15,20 @@ from crav1_2.events import dump_event, load_jsonl
 from crav1_2.fold import fold_events
 from crav1_2.order import tip
 from crav1_2.generated import SOT_IGNORE, SOT_IGNORE_TEXT
-from crav1_2.paths import GITATTRIBUTES, guarded_append, guarded_view_write, guarded_write, locate
+from crav1_2.paths import PROJECT_DIR, GITATTRIBUTES, guarded_append, guarded_view_write, guarded_write, locate
 from crav1_2.refs import names_for
 from crav1_2.schema import utc_at, validate_event
 from crav1_2.sessions import write_session
 from crav1_2.version import ENGINE, SCHEMA
 from crav1_2.views import view_files
 
-EVENTS = ".crav1-2/events.jsonl"
-ATTR = ".crav1-2/.gitattributes"
-ENGINE_JSON = ".crav1-2/engine.json"
+EVENTS = f"{PROJECT_DIR}/events.jsonl"
+ATTR = f"{PROJECT_DIR}/.gitattributes"
+ENGINE_JSON = f"{PROJECT_DIR}/engine.json"
 
 
 def require_init(repo: Path) -> None:
-    if not (repo / ".crav1-2" / "engine.json").is_file():
+    if not (repo / PROJECT_DIR / "engine.json").is_file():
         raise EngineError("Refused: run init first.")
 
 
@@ -38,11 +38,11 @@ def init_repo(repo: Path) -> dict:
     locate(repo, ENGINE_JSON)
     # A stamp that cannot be read is refused before anything is written.
     existing = stamp.read(repo)
-    events = repo / ".crav1-2" / "events.jsonl"
+    events = repo / PROJECT_DIR / "events.jsonl"
     events.parent.mkdir(parents=True, exist_ok=True)
     if not events.exists():
         events.write_bytes(b"")
-    (repo / ".crav1-2" / "sessions").mkdir(parents=True, exist_ok=True)
+    (repo / PROJECT_DIR / "sessions").mkdir(parents=True, exist_ok=True)
     guarded_write(repo, ATTR, GITATTRIBUTES)
     # The snapshot cache is rebuildable and never committed; nor is the personal log.
     snapshot.ensure_ignore(repo)
@@ -58,14 +58,14 @@ def init_repo(repo: Path) -> dict:
 
 
 def read_events(repo: Path) -> list[dict]:
-    path = repo / ".crav1-2" / "events.jsonl"
+    path = repo / PROJECT_DIR / "events.jsonl"
     if not path.exists():
         return []
     locate(repo, EVENTS)
     return load_jsonl(path.read_text(encoding="utf-8"))
 
 
-LOCAL = ".crav1-2/events.local.jsonl"
+LOCAL = f"{PROJECT_DIR}/events.local.jsonl"
 
 
 def read_local_events(repo: Path) -> list[dict]:

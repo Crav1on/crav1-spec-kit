@@ -13,7 +13,7 @@ description: >-
 
 Ask nothing first. One preview, one yes. Never commit.
 
-Engine: `python -X utf8 -m crav1_2` with `~/.crav1-2/engine` on `PYTHONPATH` (in this kit repo, `v2`). Run `init` when `.crav1-2/engine.json` is missing. Do not pipe or redirect the engine output. Print its `text` as it is.
+Engine: `python -X utf8 -m crav1_2` with `~/{{PROJECT_DIR}}/engine` on `PYTHONPATH` (in this kit repo, `v2`). Run `init` when `{{PROJECT_DIR}}/engine.json` is missing. Do not pipe or redirect the engine output. Print its `text` as it is.
 
 Follow one path. Load a reference only on the line that applies:
 

@@ -49,6 +49,7 @@ from crav1_2.flows import (
 )
 from crav1_2.fold import fold_events, part_key
 from crav1_2.ready_check import slice_root
+from crav1_2.names import COMMAND_PREFIX, PROJECT_DIR
 from crav1_2.refs import names_for
 from crav1_2.repo import EVENTS, append_events, read_events, require_init
 from crav1_2.schema import now_iso, validate_event
@@ -537,7 +538,7 @@ def plan_ending(flow: dict, slug: str, rerun: list[dict]) -> str:
     if not rerun:
         text = (
             "Run next:\nNothing in this flow has to rerun. See which tasks are ready:\n"
-            f"`/crav1-2-ready-check {slug}`\n"
+            f"`{COMMAND_PREFIX}ready-check {slug}`\n"
         )
     else:
         first = rerun[0]
@@ -548,7 +549,7 @@ def plan_ending(flow: dict, slug: str, rerun: list[dict]) -> str:
                 f"`/{first['step']} {slug}`\n"
             )
         else:
-            text = f"Run next:\nRerun {shown} first, then check the plan again:\n`/crav1-2-flow-plan {slug}`\n"
+            text = f"Run next:\nRerun {shown} first, then check the plan again:\n`{COMMAND_PREFIX}flow-plan {slug}`\n"
     check_ending(text)
     return text
 
@@ -632,7 +633,7 @@ def parts_text(out: dict) -> str:
 
 
 def _parts_ending(slug: str) -> str:
-    text = f"Run next:\nSee which parts have to rerun and why:\n`/crav1-2-flow-plan {slug}`\n"
+    text = f"Run next:\nSee which parts have to rerun and why:\n`{COMMAND_PREFIX}flow-plan {slug}`\n"
     check_ending(text)
     return text
 
@@ -646,7 +647,7 @@ def _next_run(repo: Path, events: list[dict]) -> str:
         match = re.fullmatch(r"s-(\d+)", str(event.get("run") or ""))
         if match:
             nums.append(int(match.group(1)))
-    folder = repo / ".crav1-2" / "sessions"
+    folder = repo / PROJECT_DIR / "sessions"
     if folder.is_dir():
         for path in folder.glob("s-*.json"):
             match = re.fullmatch(r"s-(\d+)", path.stem)
@@ -689,7 +690,7 @@ def part_finish(repo: Path, flow_name: str, slug: str, part_word: str) -> dict:
     event = _event(repo, view.events, "part.finished", data)
     append_events(repo, [event])
     shown = show_part(part)
-    text = f"Run next:\nSee what still has to rerun:\n`/crav1-2-flow-plan {slug}`\n\nAlso recorded: {shown} finished on {slug}.\n"
+    text = f"Run next:\nSee what still has to rerun:\n`{COMMAND_PREFIX}flow-plan {slug}`\n\nAlso recorded: {shown} finished on {slug}.\n"
     check_ending(text)
     lines = [
         f"Part finished: {shown} on {slug} (kit 2.0 engine)",
@@ -737,7 +738,7 @@ def part_reopen(repo: Path, flow_name: str, slug: str, words: list[str]) -> dict
     event = _event(repo, view.events, "part.reopened", data)
     append_events(repo, [event])
     shown = show_part(part)
-    text = (f"Run next:\nSee what the reopened part takes with it:\n`/crav1-2-flow-plan {slug}`\n\n"
+    text = (f"Run next:\nSee what the reopened part takes with it:\n`{COMMAND_PREFIX}flow-plan {slug}`\n\n"
             f"Also recorded: {shown} reopened on {slug}.\n")
     check_ending(text)
     lines = [

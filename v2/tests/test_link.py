@@ -20,6 +20,7 @@ from crav1_2.errors import EngineError
 from crav1_2.fold import fold_events
 from crav1_2.lines import one_x_lines_unchanged, strip_owned
 from crav1_2.link_to_spec import _backed, link_to_spec
+from crav1_2.paths import PROJECT_DIR
 from crav1_2.repo import init_repo, append_events, read_events, rebuild_views
 from crav1_2.schema import origin_problem, validate_event
 
@@ -294,7 +295,7 @@ class WriteBack(Repo):
         ready = json.loads(after_ready.stdout)
         self.assertNotIn("error", ready)
         for rel, data in other.items():
-            if rel.startswith(("sot/", ".crav1-2/", "docs/specs/")) or rel.startswith(".git/"):
+            if rel.startswith(("sot/", f"{PROJECT_DIR}/", "docs/specs/")) or rel.startswith(".git/"):
                 continue
             self.assertEqual((self.root / rel).read_bytes(), data, rel)
 
@@ -391,7 +392,7 @@ class Cards(Repo):
         self.assertGreaterEqual(len(dry["cards"]), 2)
         self.assertTrue(any("These 2 open questions have answers in the SoT" in card for card in dry["cards"]))
         shown = link_to_spec(self.root, [SLUG], self.finder([self.silent(), self.low("The weekly file can wait.")]))
-        plan = json.loads((self.root / ".crav1-2" / "sessions" / f"{shown['session']}.json").read_text(encoding="utf-8"))
+        plan = json.loads((self.root / PROJECT_DIR /"sessions" / f"{shown['session']}.json").read_text(encoding="utf-8"))
         for card in plan["payload"]["plan"]["cards"]:
             self.assertEqual(card_problems(card["card"]), [])
             options = card["card"]["options"]
@@ -450,7 +451,7 @@ class Park(Repo):
         after_park = self.snapshot()
         for rel, data in before.items():
             self.assertEqual(after_park[rel], data, rel)
-        self.assertTrue((self.root / ".crav1-2" / "sessions" / f"{parked['session']}.json").is_file())
+        self.assertTrue((self.root / PROJECT_DIR /"sessions" / f"{parked['session']}.json").is_file())
         with self.assertRaises(EngineError) as caught:
             link_to_spec(self.root, ["add-pointer"], {})
         self.assertIn("parked", caught.exception.message)

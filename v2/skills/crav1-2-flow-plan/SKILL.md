@@ -24,7 +24,7 @@ Take the first word of the invocation. Do not ask which word it was. Load only t
 
 ## Every branch
 
-`PYTHONPATH` is `~/.crav1-2/engine`, or `v2` in this kit repo. The project is the working directory. Add `repo <path>` last only when it is somewhere else. The flow is `tighten-and-plan` unless the invocation names another.
+`PYTHONPATH` is `~/{{PROJECT_DIR}}/engine`, or `v2` in this kit repo. The project is the working directory. Add `repo <path>` last only when it is somewhere else. The flow is `tighten-and-plan` unless the invocation names another.
 
 Do not pipe or redirect the engine output (`| head`, `| python -c`, `>`). Read it directly.
 

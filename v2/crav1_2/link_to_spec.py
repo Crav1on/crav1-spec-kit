@@ -22,6 +22,7 @@ from crav1_2.fold import fold_events
 from crav1_2.lines import line_has_mark, one_x_lines_unchanged
 from crav1_2.lint import lint_events
 from crav1_2.measure import judgment_of, measured
+from crav1_2.names import PROJECT_DIR
 from crav1_2.refs import Names, code_of, names_for, short
 from crav1_2.repo import append_events, read_events, rebuild_views, require_init
 from crav1_2.schema import (
@@ -1300,7 +1301,7 @@ def _next_run(repo: Path, events: list[dict]) -> str:
         match = re.fullmatch(r"s-(\d+)", str(event.get("run") or ""))
         if match:
             nums.append(int(match.group(1)))
-    folder = repo / ".crav1-2" / "sessions"
+    folder = repo / PROJECT_DIR / "sessions"
     if folder.is_dir():
         for path in folder.glob("s-*.json"):
             match = re.fullmatch(r"s-(\d+)", path.stem)
@@ -1310,7 +1311,7 @@ def _next_run(repo: Path, events: list[dict]) -> str:
 
 
 def _load(repo: Path, status: str, run_pick: str | None, missing_ok: bool = False) -> dict | None:
-    folder = repo / ".crav1-2" / "sessions"
+    folder = repo / PROJECT_DIR / "sessions"
     if not folder.is_dir():
         if missing_ok:
             return None

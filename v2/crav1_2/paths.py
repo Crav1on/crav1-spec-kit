@@ -35,13 +35,14 @@ from __future__ import annotations
 import os
 import re
 
+from crav1_2 import names
 from crav1_2.errors import PathGuardError
 from crav1_2.lines import line_has_mark, one_x_lines_unchanged, owned_mark_lines
 from crav1_2.schema import FILE_NAME
 
-# The 2.0 project folder (2.0.0-alpha.17). The name is temporary and will be renamed. New code and this
-# module's own paths use this constant; other modules still spell the folder out until that rename.
-PROJECT_DIR = ".crav1-2"
+# The 2.0 project folder (2.0.0-alpha.17). Its name lives in crav1_2.names (2.0.0-alpha.21); other modules
+# import PROJECT_DIR from here or from names, never spell it out.
+PROJECT_DIR = names.PROJECT_DIR
 # The project's shared settings (2.0.0-alpha.17): committed, sorted JSON; the IP allow list and redact list.
 SETTINGS = f"{PROJECT_DIR}/crav1-kit-settings.json"
 GITATTRIBUTES = b"events.jsonl merge=union\n"

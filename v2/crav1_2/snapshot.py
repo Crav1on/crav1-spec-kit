@@ -1,9 +1,9 @@
 """Snapshot cache and the readable log (2.0.0-alpha.11).
 
 The events log is never rewritten. To keep reads fast, the engine keeps a
-cache next to it, ``.crav1-2/snapshot.json``: the folded state ``upto`` one
+cache next to it, ``snapshot.json`` in the project folder: the folded state ``upto`` one
 event id, plus how many bytes of the log it covers and their hash. The cache
-is gitignored (``.crav1-2/.gitignore``), never committed, and rebuildable:
+is gitignored (the project folder's ``.gitignore``), never committed, and rebuildable:
 delete it and the next write folds the whole log again. Output never depends
 on it.
 
@@ -28,26 +28,26 @@ from crav1_2.events import canonical, load_jsonl
 from crav1_2.fold import _dedup, fold_marked, fold_more
 from crav1_2.ids import handle
 from crav1_2.order import true_order
-from crav1_2.paths import guarded_write, locate
+from crav1_2.paths import PROJECT_DIR, guarded_write, locate
 from crav1_2.schema import parse_at
 from crav1_2.version import ENGINE
 
-SNAPSHOT = ".crav1-2/snapshot.json"
-IGNORE = ".crav1-2/.gitignore"
+SNAPSHOT = f"{PROJECT_DIR}/snapshot.json"
+IGNORE = f"{PROJECT_DIR}/.gitignore"
 # The snapshot cache and the personal events log (2.0.0-alpha.12) are never committed.
 IGNORE_TEXT = b"snapshot.json\nevents.local.jsonl\n"
 OLD_IGNORE_TEXTS = (b"snapshot.json\n",)
 
 
 def ensure_ignore(repo: Path) -> bool:
-    """Write .crav1-2/.gitignore when it is missing or is an older engine's text. True when written."""
+    """Write the project folder's .gitignore when it is missing or is an older engine's text. True when written."""
     path = repo / IGNORE
     if path.exists() and path.read_bytes() not in OLD_IGNORE_TEXTS:
         return False
     guarded_write(repo, IGNORE, IGNORE_TEXT)
     return True
-EVENTS = ".crav1-2/events.jsonl"
-LOCAL = ".crav1-2/events.local.jsonl"
+EVENTS = f"{PROJECT_DIR}/events.jsonl"
+LOCAL = f"{PROJECT_DIR}/events.local.jsonl"
 
 
 def _log_bytes(repo: Path) -> bytes:

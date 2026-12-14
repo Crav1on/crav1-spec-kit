@@ -1,10 +1,10 @@
-"""Engine version recorded in a project's .crav1-2/engine.json."""
+"""Engine version recorded in the project folder's engine.json."""
 
 from __future__ import annotations
 
 import re
 
-ENGINE = "2.0.0-alpha.20"
+ENGINE = "2.0.0-alpha.21"
 SCHEMA = 1
 MIN_1X = (1, 205, 0)
 

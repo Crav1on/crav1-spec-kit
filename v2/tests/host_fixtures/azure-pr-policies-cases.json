@@ -1,0 +1,39 @@
+{
+  "_sample": "Hand-written sample output in the shape `az repos pr policy list --output json` prints; not recorded from a real host. Every name and id is made up.",
+  "host": "azure",
+  "remote": "https://dev.azure.com/sample-org/sample-project/_git/sample-repo",
+  "match": ["az", "repos", "pr", "policy", "list"],
+  "command": ["az", "repos", "pr", "policy", "list", "--id", "41", "--detect", "false", "--output", "json"],
+  "cases": {
+    "approved": {
+      "exit": 0,
+      "stdout": [
+        {"evaluationId": "00000000-0000-4000-8000-000000000011", "status": "approved",
+         "configuration": {"isBlocking": true, "isEnabled": true, "type": {"displayName": "Build"}, "settings": {"displayName": "sample-ci"}},
+         "context": {"buildId": 5001}},
+        {"evaluationId": "00000000-0000-4000-8000-000000000012", "status": "approved",
+         "configuration": {"isBlocking": true, "isEnabled": true, "type": {"displayName": "Minimum number of reviewers"}, "settings": {}}}
+      ]
+    },
+    "rejected": {
+      "exit": 0,
+      "stdout": [
+        {"evaluationId": "00000000-0000-4000-8000-000000000011", "status": "rejected",
+         "configuration": {"isBlocking": true, "isEnabled": true, "type": {"displayName": "Build"}, "settings": {"displayName": "sample-ci"}},
+         "context": {"buildId": 5002}},
+        {"evaluationId": "00000000-0000-4000-8000-000000000012", "status": "approved",
+         "configuration": {"isBlocking": true, "isEnabled": true, "type": {"displayName": "Minimum number of reviewers"}, "settings": {}}}
+      ]
+    },
+    "running": {
+      "exit": 0,
+      "stdout": [
+        {"evaluationId": "00000000-0000-4000-8000-000000000011", "status": "running",
+         "configuration": {"isBlocking": true, "isEnabled": true, "type": {"displayName": "Build"}, "settings": {"displayName": "sample-ci"}},
+         "context": {"buildId": 5003}},
+        {"evaluationId": "00000000-0000-4000-8000-000000000012", "status": "approved",
+         "configuration": {"isBlocking": true, "isEnabled": true, "type": {"displayName": "Minimum number of reviewers"}, "settings": {}}}
+      ]
+    }
+  }
+}

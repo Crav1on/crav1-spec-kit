@@ -27,6 +27,7 @@ from crav1_2.parts import (
     plan,
     sections,
 )
+from crav1_2.paths import PROJECT_DIR
 from crav1_2.ready_check import evaluate
 from crav1_2.refs import bare_codes
 from crav1_2.repo import read_events, rebuild_views
@@ -291,7 +292,7 @@ class Events(unittest.TestCase):
     def test_new_kinds_append_fold_and_load(self):
         fx.finish_all(self.project, "partner-b-feed")
         part_reopen(self.project, FLOW, "partner-b-feed", ["plan-approach", "Risks"])
-        events = load_jsonl((self.project / ".crav1-2" / "events.jsonl").read_text(encoding="utf-8"))
+        events = load_jsonl((self.project / PROJECT_DIR /"events.jsonl").read_text(encoding="utf-8"))
         self.assertEqual([event["type"] for event in events], ["part.finished"] * 6 + ["part.reopened"])
         finished = events[0]["data"]
         self.assertEqual(list(finished), ["flow", "spec", "part", "inputs", "outputs"])
@@ -322,7 +323,7 @@ class Events(unittest.TestCase):
             "inputs": {"tasks:all": "0123456789abcdef"}, "outputs": {"tasks:all": "absent"},
         }))
         self.assertEqual(view_files(fold_events(old)), view_files(fold_events(old + [finished])))
-        log = self.project / ".crav1-2" / "events.jsonl"
+        log = self.project / PROJECT_DIR /"events.jsonl"
         log.write_text("".join(json.dumps(event) + "\n" for event in old), encoding="utf-8")
         first = rebuild_views(self.project)
         pages = {rel: (self.project / rel).read_bytes() for rel in first["wrote"]}

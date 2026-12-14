@@ -26,6 +26,7 @@ from crav1_2.intake import (
 )
 from crav1_2.fold import empty_state, fold_events
 from crav1_2.lint import lint_events
+from crav1_2.names import PROJECT_DIR, TEMP_PREFIX
 from crav1_2.notes import render_note
 from crav1_2.questions import match_answer, open_questions
 from crav1_2.quotes import annotate_quotes
@@ -167,7 +168,7 @@ def add_to_sot(repo: Path, words: list[str], payload: dict | None, *, verified: 
             return waiting
     if inv.dry_run:
         return _preview(repo, prepared, inv)
-    if not (repo / ".crav1-2" / "engine.json").is_file():
+    if not (repo / PROJECT_DIR / "engine.json").is_file():
         raise EngineError("Refused: run init first.")
     if inv.this_session and inv.card is None:
         return _park(repo, prepared)
@@ -743,7 +744,7 @@ def _converted(repo: Path, name: str, path: Path) -> list[tuple[str, bytes]]:
 
     from crav1_2.starter_convert import SUFFIX, convert  # noqa: PLC0415  loaded only for a binary
 
-    folder = Path(tempfile.mkdtemp(prefix="crav1-2-convert-"))
+    folder = Path(tempfile.mkdtemp(prefix=f"{TEMP_PREFIX}convert-"))
     try:
         result = convert(repo, str(path), str(folder / (Path(name).stem + ".out")))
         if not result["converted"]:
@@ -1361,7 +1362,7 @@ def _resume(repo: Path, inv: Invocation, payload: dict) -> dict:
 
 
 def _load_parked(repo: Path, run_pick: str | None) -> dict | None:
-    folder = repo / ".crav1-2" / "sessions"
+    folder = repo / PROJECT_DIR / "sessions"
     if not folder.is_dir():
         if run_pick:
             raise EngineError(f"Refused: {run_pick} is not a parked run.")
@@ -1390,7 +1391,7 @@ def _load_parked(repo: Path, run_pick: str | None) -> dict | None:
 
 
 def _end_parked(repo: Path, run_pick: str | None) -> None:
-    parked = _load_parked(repo, run_pick) if (repo / ".crav1-2" / "sessions").is_dir() else None
+    parked = _load_parked(repo, run_pick) if (repo / PROJECT_DIR / "sessions").is_dir() else None
     if parked is None and run_pick is None:
         return
     if parked is None:
@@ -1439,7 +1440,7 @@ def _empty_result(prepared: dict, *, dry_run: bool) -> dict:
 
 
 def _state(repo: Path) -> tuple[dict, list[dict]]:
-    if not (repo / ".crav1-2" / "engine.json").is_file():
+    if not (repo / PROJECT_DIR / "engine.json").is_file():
         return empty_state(), []
     events = read_events(repo)
     return fold_events(events), events
@@ -1451,7 +1452,7 @@ def _next_run(repo: Path, events: list[dict]) -> str:
         match = re.fullmatch(r"s-(\d+)", str(event.get("run") or ""))
         if match:
             nums.append(int(match.group(1)))
-    folder = repo / ".crav1-2" / "sessions"
+    folder = repo / PROJECT_DIR / "sessions"
     if folder.is_dir():
         for path in folder.glob("s-*.json"):
             match = re.fullmatch(r"s-(\d+)", path.stem)

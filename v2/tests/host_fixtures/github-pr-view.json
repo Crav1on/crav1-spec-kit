@@ -1,0 +1,52 @@
+{
+  "_sample": "Hand-written sample output in the shape gh prints for `gh pr view --json`; not recorded from a real host. Every name, id, commit and URL is made up.",
+  "host": "github",
+  "remote": "https://github.com/sample-org/sample-repo.git",
+  "match": ["gh", "pr", "view"],
+  "command": ["gh", "pr", "view", "41", "--json", "number,url,state,isDraft,mergeable,mergeStateStatus,headRefName,baseRefName,headRefOid,mergeCommit,mergedAt,closedAt,reviewDecision"],
+  "cases": {
+    "open-mergeable": {
+      "exit": 0,
+      "stdout": {"number": 41, "url": "https://github.com/sample-org/sample-repo/pull/41", "state": "OPEN", "isDraft": false,
+                 "mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN", "headRefName": "work/sample-change", "baseRefName": "main",
+                 "headRefOid": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678", "mergeCommit": null, "mergedAt": null, "closedAt": null,
+                 "reviewDecision": "APPROVED"}
+    },
+    "open-not-mergeable": {
+      "exit": 0,
+      "stdout": {"number": 41, "url": "https://github.com/sample-org/sample-repo/pull/41", "state": "OPEN", "isDraft": false,
+                 "mergeable": "CONFLICTING", "mergeStateStatus": "DIRTY", "headRefName": "work/sample-change", "baseRefName": "main",
+                 "headRefOid": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678", "mergeCommit": null, "mergedAt": null, "closedAt": null,
+                 "reviewDecision": "REVIEW_REQUIRED"}
+    },
+    "open-blocked": {
+      "exit": 0,
+      "stdout": {"number": 41, "url": "https://github.com/sample-org/sample-repo/pull/41", "state": "OPEN", "isDraft": false,
+                 "mergeable": "MERGEABLE", "mergeStateStatus": "BLOCKED", "headRefName": "work/sample-change", "baseRefName": "main",
+                 "headRefOid": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678", "mergeCommit": null, "mergedAt": null, "closedAt": null,
+                 "reviewDecision": "REVIEW_REQUIRED"}
+    },
+    "draft": {
+      "exit": 0,
+      "stdout": {"number": 41, "url": "https://github.com/sample-org/sample-repo/pull/41", "state": "OPEN", "isDraft": true,
+                 "mergeable": "MERGEABLE", "mergeStateStatus": "DRAFT", "headRefName": "work/sample-change", "baseRefName": "main",
+                 "headRefOid": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678", "mergeCommit": null, "mergedAt": null, "closedAt": null,
+                 "reviewDecision": ""}
+    },
+    "merged": {
+      "exit": 0,
+      "stdout": {"number": 41, "url": "https://github.com/sample-org/sample-repo/pull/41", "state": "MERGED", "isDraft": false,
+                 "mergeable": "UNKNOWN", "mergeStateStatus": "UNKNOWN", "headRefName": "work/sample-change", "baseRefName": "main",
+                 "headRefOid": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+                 "mergeCommit": {"oid": "f0e1d2c3b4a5968778695a4b3c2d1e0f98765432"},
+                 "mergedAt": "2026-12-14T10:15:00Z", "closedAt": "2026-12-14T10:15:00Z", "reviewDecision": "APPROVED"}
+    },
+    "closed": {
+      "exit": 0,
+      "stdout": {"number": 41, "url": "https://github.com/sample-org/sample-repo/pull/41", "state": "CLOSED", "isDraft": false,
+                 "mergeable": "UNKNOWN", "mergeStateStatus": "UNKNOWN", "headRefName": "work/sample-change", "baseRefName": "main",
+                 "headRefOid": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678", "mergeCommit": null, "mergedAt": null,
+                 "closedAt": "2026-12-14T10:20:00Z", "reviewDecision": ""}
+    }
+  }
+}

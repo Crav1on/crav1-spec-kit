@@ -6,6 +6,7 @@ import re
 import unittest
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
+from crav1_2.paths import PROJECT_DIR
 from test_cli import run
 from test_spec_views import FixtureRepo, body
 from test_append import lines
@@ -25,7 +26,7 @@ class HandEdits(FixtureRepo):
         self.path.write_text(text.replace(old, new), encoding="utf-8")
 
     def log_bytes(self) -> bytes:
-        return (self.root / ".crav1-2" / "events.jsonl").read_bytes()
+        return (self.root / PROJECT_DIR /"events.jsonl").read_bytes()
 
     def test_hand_tick_is_recorded_with_an_undo_notice(self):
         self.edit(f"- [ ] T1 Write the runbook <!-- {self.t1} -->", f"- [x] T1 Write the runbook <!-- {self.t1} -->")

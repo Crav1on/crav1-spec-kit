@@ -31,9 +31,9 @@ Read only the file for the word that was given:
 
 ## Engine
 
-Run `python -X utf8 -m crav1_2` with `~/.crav1-2/engine` on `PYTHONPATH`. In this kit repo, put `v2` on `PYTHONPATH` instead. The project is the working directory. Add `repo <path>` only when the project is somewhere else.
+Run `python -X utf8 -m crav1_2` with `~/{{PROJECT_DIR}}/engine` on `PYTHONPATH`. In this kit repo, put `v2` on `PYTHONPATH` instead. The project is the working directory. Add `repo <path>` only when the project is somewhere else.
 
-Run `init` once when `.crav1-2/engine.json` is missing. Then run `add-to-sot` and the words, with one JSON object on stdin.
+Run `init` once when the engine says `Refused: run init first.` Then run `add-to-sot` and the words, with one JSON object on stdin.
 
 Do not pipe or redirect the engine output (`| head`, `| python -c`, `>`). Read it directly. `plain` prints text instead of JSON. The default JSON is compact: it omits `note_markdown` and `events`. Pass `verbose` to keep them.
 

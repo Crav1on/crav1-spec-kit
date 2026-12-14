@@ -6,6 +6,7 @@ Text only: the plan is built in ``starter_apply``. Every line names a kind and a
 from __future__ import annotations
 
 from crav1_2.ip_list import item_lines
+from crav1_2.names import COMMAND_PREFIX
 from crav1_2.starter_items import ANSWER_WORDS, SECRET_ITEM, SECRET_WORDS
 
 MAX_LISTED = 50  # lines per preview list, then "... and N more"
@@ -186,14 +187,14 @@ def preview_text(plan: dict) -> str:
     if plan["duplicates"]:
         lines += ["", "Same bytes, stored once:"] + [f"- {path} = {same}" for path, same in plan["duplicates"]]
     if plan["handed"]:
-        lines += ["", "For /crav1-2-add-to-sot (mail, chat, minutes): " + ", ".join(plan["handed"])]
+        lines += ["", f"For {COMMAND_PREFIX}add-to-sot (mail, chat, minutes): " + ", ".join(plan["handed"])]
     if plan["unchanged"]:
         lines += ["", f"Unchanged since the last run: {_files(len(plan['unchanged']))}"]
     if plan["gone"]:
         lines += ["", "Gone since the last run: " + ", ".join(plan["gone"])]
     if plan["position"] and (plan["notes"] or plan["originals"]):
         count = len(plan["position"]["data"]["covered"])
-        lines += ["", f"Starting position for /crav1-2-import-source-changes: {count} branch tip"
+        lines += ["", f"Starting position for {COMMAND_PREFIX}import-source-changes: {count} branch tip"
                       f"{'s' if count != 1 else ''} (scan.done). Later imports start after it."]
     if plan["flags"]:
         policy = plan["policy"] or plan["policy_now"]
@@ -342,7 +343,7 @@ def summary_text(plan: dict, note_ids: dict, written: list[str], redacted: dict,
         lines.append(f"Rewrote for the redact list: {', '.join(rewritten)}")
     lines.append(f"Questions opened: {opened}")
     if any(event["type"] == "scan.done" for event in events):
-        lines.append("Starting position recorded for /crav1-2-import-source-changes.")
+        lines.append(f"Starting position recorded for {COMMAND_PREFIX}import-source-changes.")
     lines.append(f"Events appended to the log: {appended}")
     lines.append("Nothing is committed.")
     return "\n".join(lines) + "\n"

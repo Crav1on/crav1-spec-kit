@@ -9,6 +9,8 @@ import unittest
 
 from support import REPO, temp_dir
 
+from crav1_2 import names
+
 UPDATE = REPO / ".cursor/skills/crav1/crav1-update-kit/scripts/update_kit.py"
 GIT = ["git", "-c", "user.name=person A", "-c", "user.email=a@example.com", "-c", "init.defaultBranch=main"]
 
@@ -48,6 +50,8 @@ PLANTED = {
 
 
 class Regression(unittest.TestCase):
+    # The 1.x update_kit.py protects today's folder name by its literal; a scratch-name run cannot rename it.
+    @unittest.skipIf(names.PROJECT_DIR != names.DEFAULT_PROJECT_DIR, "1.x update_kit.py knows only today's folder name")
     def test_plan_apply_and_remove_leave_v2_bytes(self):
         self.assertTrue((REPO / "v2" / "crav1_2" / "__init__.py").is_file())
         base = temp_dir()

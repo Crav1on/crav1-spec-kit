@@ -25,6 +25,7 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 
 from crav1_2.errors import EngineError
+from crav1_2.names import TEMP_PREFIX
 from crav1_2.redact import redact_text, secret_kinds
 from crav1_2.starter_scan import file_format
 
@@ -186,7 +187,7 @@ def pdf_tool() -> str | None:
 
 def _out_path(repo: Path, source: Path, out: str | None, suffix: str) -> Path:
     if out is None:
-        return Path(tempfile.mkdtemp(prefix="crav1-2-starter-")) / (source.stem + suffix)
+        return Path(tempfile.mkdtemp(prefix=f"{TEMP_PREFIX}starter-")) / (source.stem + suffix)
     path = Path(out).expanduser().resolve()
     try:
         path.relative_to(repo.resolve())

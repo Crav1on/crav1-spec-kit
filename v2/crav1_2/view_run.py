@@ -13,12 +13,12 @@ from pathlib import Path
 
 from crav1_2 import generated as gen
 from crav1_2.order import tip
-from crav1_2.paths import guarded_view_write
+from crav1_2.paths import PROJECT_DIR, guarded_view_write
 
 
 def views_on(repo: Path) -> bool:
     """Views are on once `view` (or the import) has run and written sot/ready.md."""
-    return (repo / "sot" / "ready.md").is_file() and (repo / ".crav1-2" / "engine.json").is_file()
+    return (repo / "sot" / "ready.md").is_file() and (repo / PROJECT_DIR / "engine.json").is_file()
 
 
 def refresh(repo: Path, hold: set[str] | None = None, force: set[str] | None = None) -> dict:

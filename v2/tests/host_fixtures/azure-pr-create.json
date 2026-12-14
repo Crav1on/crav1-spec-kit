@@ -1,0 +1,30 @@
+{
+  "_sample": "Hand-written sample output in the shape `az repos pr create --output json` prints; not recorded from a real host. Every name, id, commit, email and URL is made up.",
+  "host": "azure",
+  "remote": "https://dev.azure.com/sample-org/sample-project/_git/sample-repo",
+  "match": ["az", "repos", "pr", "create"],
+  "command": ["az", "repos", "pr", "create", "--source-branch", "work/sample-change", "--target-branch", "main", "--title", "Sample change", "--detect", "false", "--output", "json"],
+  "cases": {
+    "created": {
+      "exit": 0,
+      "stdout": {
+        "pullRequestId": 41,
+        "codeReviewId": 41,
+        "status": "active",
+        "isDraft": false,
+        "title": "Sample change",
+        "sourceRefName": "refs/heads/work/sample-change",
+        "targetRefName": "refs/heads/main",
+        "mergeStatus": "queued",
+        "creationDate": "2026-12-14T09:00:00.000000+00:00",
+        "createdBy": {"displayName": "person A", "uniqueName": "person.a@example.com", "id": "00000000-0000-4000-8000-000000000001"},
+        "lastMergeSourceCommit": {"commitId": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"},
+        "lastMergeTargetCommit": {"commitId": "0f1e2d3c4b5a69788796a5b4c3d2e1f012345678"},
+        "repository": {"id": "00000000-0000-4000-8000-000000000002", "name": "sample-repo",
+                       "project": {"id": "00000000-0000-4000-8000-000000000003", "name": "sample-project"},
+                       "webUrl": "https://dev.azure.com/sample-org/sample-project/_git/sample-repo"},
+        "url": "https://dev.azure.com/sample-org/00000000-0000-4000-8000-000000000003/_apis/git/repositories/00000000-0000-4000-8000-000000000002/pullRequests/41"
+      }
+    }
+  }
+}

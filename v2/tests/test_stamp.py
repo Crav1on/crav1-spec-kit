@@ -21,6 +21,7 @@ import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
 from crav1_2 import stamp
 from crav1_2.errors import EngineError
 from crav1_2.fold import fold_events
+from crav1_2.paths import PROJECT_DIR
 from crav1_2.repo import init_repo, read_events
 from crav1_2.schema import utc_at
 from crav1_2.version import ENGINE, version_key
@@ -29,7 +30,7 @@ from support import V2, fact_event, note_event, remove, snapshot, temp_dir
 
 OLD = "2.0.0-alpha.3"
 NEWER = "9.0.0-alpha.1"
-STAMP = ".crav1-2/engine.json"
+STAMP = f"{PROJECT_DIR}/engine.json"
 COMMAND = "`python -m crav1_2 stamp yes`"
 
 
@@ -49,11 +50,11 @@ def stamp_text(version: str, eol: str = "\n") -> bytes:
 
 
 def set_stamp(repo: Path, version: str, eol: str = "\n") -> None:
-    (repo / ".crav1-2" / "engine.json").write_bytes(stamp_text(version, eol))
+    (repo / PROJECT_DIR /"engine.json").write_bytes(stamp_text(version, eol))
 
 
 def stamp_of(repo: Path) -> str:
-    return json.loads((repo / ".crav1-2" / "engine.json").read_text(encoding="utf-8"))["engine"]
+    return json.loads((repo / PROJECT_DIR /"engine.json").read_text(encoding="utf-8"))["engine"]
 
 
 def stamp_lines(text: str) -> list[str]:
@@ -92,7 +93,7 @@ def git(repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProce
 
 
 def stamp_warnings(stderr: str) -> list[str]:
-    """git's line-ending warnings about the stamp. `.crav1-2/.gitattributes` is fixed LF bytes and is not this change."""
+    """git's line-ending warnings about the stamp. The project folder's `.gitattributes` is fixed LF bytes and is not this change."""
     return [line for line in stderr.splitlines() if "will be replaced" in line and "engine.json" in line]
 
 
@@ -112,7 +113,7 @@ class Order(unittest.TestCase):
         self.assertEqual(stamp.compare(OLD), "stale")
         self.assertEqual(stamp.compare(NEWER), "older")
         self.assertEqual(stamp.compare(ENGINE), "same")
-        self.assertEqual(ENGINE, "2.0.0-alpha.20")
+        self.assertEqual(ENGINE, "2.0.0-alpha.21")
         self.assertEqual(stamp.compare("2.0.0-alpha.9"), "stale")
 
 
@@ -159,7 +160,7 @@ class Writers(unittest.TestCase):
         self.assertEqual(len(stamp_lines(out.stdout)), 1)
 
     def test_only_the_version_value_changes(self):
-        path = self.root / ".crav1-2" / "engine.json"
+        path = self.root / PROJECT_DIR /"engine.json"
         path.write_bytes(b'{\n  "note": "kept",\n  "engine": "2.0.0-alpha.3",\n  "schema": 1,\n  "extra": [1, 2]\n}\n')
         before = snapshot(self.root)
         out = run(self.root, "rebuild-views")
@@ -170,7 +171,7 @@ class Writers(unittest.TestCase):
             ('{\n  "note": "kept",\n  "engine": "' + ENGINE + '",\n  "schema": 1,\n  "extra": [1, 2]\n}\n').encode("utf-8"),
         )
         # The gitignored snapshot cache is not part of what a word writes into the repo.
-        changed = sorted(rel for rel in after if before.get(rel) != after[rel] and rel != ".crav1-2/snapshot.json")
+        changed = sorted(rel for rel in after if before.get(rel) != after[rel] and rel != f"{PROJECT_DIR}/snapshot.json")
         self.assertEqual(changed, sorted(json.loads(out.stdout)["wrote"]))
         # The allowed-path rule: the stamp is the one path this adds; views are the word's own.
         self.assertEqual([rel for rel in changed if not rel.startswith("sot/")], [STAMP])
@@ -192,7 +193,7 @@ class Writers(unittest.TestCase):
         self.assertEqual(snapshot(self.root), before)
 
     def test_init_again_refreshes_and_keeps_fields(self):
-        path = self.root / ".crav1-2" / "engine.json"
+        path = self.root / PROJECT_DIR /"engine.json"
         path.write_bytes(b'{"engine": "2.0.0-alpha.3", "schema": 1, "note": "kept"}\n')
         out = run(self.root, "init")
         self.assertEqual(out.returncode, 0, out.stderr)
@@ -306,7 +307,7 @@ class StampWord(unittest.TestCase):
         out = run(bare, "stamp")
         self.assertEqual(out.returncode, 2)
         self.assertIn("run init first", out.stderr)
-        self.assertFalse((bare / ".crav1-2").exists())
+        self.assertFalse((bare / PROJECT_DIR).exists())
 
 
 class OlderEngine(unittest.TestCase):
@@ -317,11 +318,11 @@ class OlderEngine(unittest.TestCase):
         set_stamp(self.root, NEWER)
 
     def test_never_writes_and_warns(self):
-        original = (self.root / ".crav1-2" / "engine.json").read_bytes()
+        original = (self.root / PROJECT_DIR /"engine.json").read_bytes()
         out = run(self.root, "append", stdin=events_text(note_event()))
         self.assertEqual(out.returncode, 0, out.stderr)
         self.assertEqual(len(read_events(self.root)), 1)
-        self.assertEqual((self.root / ".crav1-2" / "engine.json").read_bytes(), original)
+        self.assertEqual((self.root / PROJECT_DIR /"engine.json").read_bytes(), original)
         lines = stamp_lines(json.loads(out.stdout)["engine_stamp"])
         self.assertEqual(len(lines), 1)
         self.assertIn(NEWER, lines[0])
@@ -330,7 +331,7 @@ class OlderEngine(unittest.TestCase):
             with self.subTest(words=words):
                 out = run(self.root, *words)
                 self.assertEqual(out.returncode, 0, out.stderr)
-                self.assertEqual((self.root / ".crav1-2" / "engine.json").read_bytes(), original)
+                self.assertEqual((self.root / PROJECT_DIR /"engine.json").read_bytes(), original)
                 self.assertLessEqual(len(stamp_lines(out.stdout)), 1)
         self.assertIn("older", json.loads(run(self.root, "stamp", "yes").stdout)["ending"])
 
@@ -348,7 +349,7 @@ class Equal(unittest.TestCase):
     def test_equal_versions_are_silent(self):
         root = make_project(FINDING)
         self.addCleanup(remove, root)
-        original = (root / ".crav1-2" / "engine.json").read_bytes()
+        original = (root / PROJECT_DIR /"engine.json").read_bytes()
         for words, stdin in (
             (("append",), events_text(note_event())),
             (("rebuild-views",), None),
@@ -361,7 +362,7 @@ class Equal(unittest.TestCase):
                 out = run(root, *words, stdin=stdin)
                 self.assertEqual(out.returncode, 0, out.stderr)
                 self.assertEqual(stamp_lines(out.stdout + out.stderr), [])
-                self.assertEqual((root / ".crav1-2" / "engine.json").read_bytes(), original)
+                self.assertEqual((root / PROJECT_DIR /"engine.json").read_bytes(), original)
 
 
 class Malformed(unittest.TestCase):
@@ -373,7 +374,7 @@ class Malformed(unittest.TestCase):
                 root = temp_dir()
                 self.addCleanup(remove, root)
                 init_repo(root)
-                (root / ".crav1-2" / "engine.json").write_bytes(bad)
+                (root / PROJECT_DIR /"engine.json").write_bytes(bad)
                 before = snapshot(root)
                 for words, stdin in ((("append",), events_text(note_event())), (("rebuild-views",), None),
                                      (("stamp", "yes"), None), (("init",), None),
@@ -381,7 +382,7 @@ class Malformed(unittest.TestCase):
                     out = run(root, *words, stdin=stdin)
                     self.assertEqual(out.returncode, 2, (words, out.stdout))
                     self.assertIn("cannot be read", out.stderr)
-                    self.assertIn("git checkout -- .crav1-2/engine.json", out.stderr)
+                    self.assertIn(f"git checkout -- {PROJECT_DIR}/engine.json", out.stderr)
                     self.assertNotIn("Traceback", out.stderr)
                     self.assertEqual(snapshot(root), before, words)
                 reader = run(root, "show-sot", "plain")
@@ -397,7 +398,7 @@ class LineEndings(unittest.TestCase):
         self.addCleanup(remove, self.root)
 
     def raw(self) -> bytes:
-        return (self.root / ".crav1-2" / "engine.json").read_bytes()
+        return (self.root / PROJECT_DIR /"engine.json").read_bytes()
 
     def assert_only(self, data: bytes, eol: bytes) -> None:
         crlf = data.count(b"\r\n")
@@ -422,24 +423,24 @@ class LineEndings(unittest.TestCase):
 
     def test_new_file_follows_gitattributes(self):
         for line, eol in (("* text=auto eol=crlf\n", b"\r\n"), ("*.json text eol=lf\n", b"\n"),
-                          (".crav1-2/engine.json eol=crlf\n", b"\r\n"),
+                          (f"{PROJECT_DIR}/engine.json eol=crlf\n", b"\r\n"),
                           ("* eol=crlf\n*.json -text\n", None)):
             with self.subTest(line=line):
                 root = temp_dir()
                 self.addCleanup(remove, root)
                 (root / ".gitattributes").write_text(line, encoding="utf-8")
                 init_repo(root)
-                data = (root / ".crav1-2" / "engine.json").read_bytes()
+                data = (root / PROJECT_DIR /"engine.json").read_bytes()
                 self.assert_only(data, eol or os.linesep.encode())
                 self.assertEqual(json.loads(data)["engine"], ENGINE)
 
     def test_new_file_without_gitattributes_follows_the_event_log(self):
-        (self.root / ".crav1-2").mkdir()
-        (self.root / ".crav1-2" / "events.jsonl").write_bytes(b'{"a": 1}\r\n{"b": 2}\r\n')
+        (self.root / PROJECT_DIR).mkdir()
+        (self.root / PROJECT_DIR /"events.jsonl").write_bytes(b'{"a": 1}\r\n{"b": 2}\r\n')
         self.assertEqual(stamp.repo_eol(self.root), "\r\n")
-        (self.root / ".crav1-2" / "events.jsonl").write_bytes(b'{"a": 1}\n')
+        (self.root / PROJECT_DIR /"events.jsonl").write_bytes(b'{"a": 1}\n')
         self.assertEqual(stamp.repo_eol(self.root), "\n")
-        (self.root / ".crav1-2" / "events.jsonl").write_bytes(b"")
+        (self.root / PROJECT_DIR /"events.jsonl").write_bytes(b"")
         self.assertEqual(stamp.repo_eol(self.root), os.linesep)
 
     @unittest.skipUnless(shutil.which("git"), "git is not installed")
@@ -456,7 +457,7 @@ class LineEndings(unittest.TestCase):
                 if setup == "attr":
                     (root / ".gitattributes").write_text("*.json text eol=crlf\n", encoding="utf-8")
                 init_repo(root)
-                path = root / ".crav1-2" / "engine.json"
+                path = root / PROJECT_DIR /"engine.json"
                 self.assert_only(path.read_bytes(), b"\r\n" if setup == "attr" else os.linesep.encode())
                 path.write_bytes(stamp_text(OLD, eol))
                 added = git(root, "add", "-A")
@@ -488,7 +489,7 @@ class MergeAndFold(unittest.TestCase):
             out = run(root, "append", stdin=events_text(*events))
             self.assertEqual(out.returncode, 0, out.stderr)
         self.assertEqual(stamp_of(stale), ENGINE)
-        self.assertEqual((stale / ".crav1-2" / "events.jsonl").read_bytes(), (fresh / ".crav1-2" / "events.jsonl").read_bytes())
+        self.assertEqual((stale / PROJECT_DIR /"events.jsonl").read_bytes(), (fresh / PROJECT_DIR /"events.jsonl").read_bytes())
         self.assertEqual(fold_events(read_events(stale)), fold_events(read_events(fresh)))
         self.assertEqual(json.loads(run(stale, "show-state").stdout), json.loads(run(fresh, "show-state").stdout))
 
@@ -529,7 +530,7 @@ class InProcess(unittest.TestCase):
         root = temp_dir()
         self.addCleanup(remove, root)
         init_repo(root)
-        (root / ".crav1-2" / "engine.json").write_bytes(b"not json\n")
+        (root / PROJECT_DIR /"engine.json").write_bytes(b"not json\n")
         from crav1_2.repo import append_events
 
         with self.assertRaises(EngineError):

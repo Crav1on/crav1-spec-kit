@@ -10,6 +10,7 @@ import unittest
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
 from crav1_2 import ids, snapshot
 from crav1_2.fold import fold_events
+from crav1_2.paths import PROJECT_DIR
 from crav1_2.repo import append_events, init_repo, read_events
 from test_cli import run
 
@@ -21,11 +22,11 @@ class Cache(unittest.TestCase):
         self.root = temp_dir()
         self.addCleanup(lambda: shutil.rmtree(self.root, ignore_errors=True))
         init_repo(self.root)
-        self.cache = self.root / ".crav1-2" / "snapshot.json"
-        self.log = self.root / ".crav1-2" / "events.jsonl"
+        self.cache = self.root / PROJECT_DIR /"snapshot.json"
+        self.log = self.root / PROJECT_DIR /"events.jsonl"
 
     def test_cache_is_gitignored_and_rebuilt_after_a_write(self):
-        self.assertEqual((self.root / ".crav1-2" / ".gitignore").read_bytes(), b"snapshot.json\nevents.local.jsonl\n")
+        self.assertEqual((self.root / PROJECT_DIR /".gitignore").read_bytes(), b"snapshot.json\nevents.local.jsonl\n")
         append_events(self.root, [note_event(1)])
         self.assertTrue(self.cache.is_file())
         payload = json.loads(self.cache.read_text(encoding="utf-8"))
@@ -77,7 +78,7 @@ class Log(unittest.TestCase):
 
     def test_log_prints_chain_order_without_duplicates(self):
         append_events(self.root, [note_event(1), fact_event(2)])
-        log = self.root / ".crav1-2" / "events.jsonl"
+        log = self.root / PROJECT_DIR /"events.jsonl"
         first, second = log.read_text(encoding="utf-8").splitlines()
         # Lines out of file order, the first one repeated (a union merge can do both).
         log.write_text("\n".join([second, first, first]) + "\n", encoding="utf-8")
@@ -96,7 +97,7 @@ class Log(unittest.TestCase):
         self.assertEqual(run(self.root, "log", "all").returncode, 2)
 
     def test_old_alpha_logs_load_unchanged(self):
-        log = self.root / ".crav1-2" / "events.jsonl"
+        log = self.root / PROJECT_DIR /"events.jsonl"
         text = "".join(json.dumps(item) + "\n" for item in (note_event(1), fact_event(2)))
         log.write_text(text, encoding="utf-8")
         for word in ("show-state", "log", "lint"):
@@ -104,7 +105,7 @@ class Log(unittest.TestCase):
             self.assertIn(out.returncode, (0, 1), out.stderr)
         self.assertEqual(log.read_text(encoding="utf-8"), text)
         self.assertIn("F-0031", json.loads(run(self.root, "show-state").stdout)["facts"])
-        self.assertEqual(os.listdir(self.root / ".crav1-2").count("snapshot.json"), 0)
+        self.assertEqual(os.listdir(self.root / PROJECT_DIR).count("snapshot.json"), 0)
 
 
 if __name__ == "__main__":

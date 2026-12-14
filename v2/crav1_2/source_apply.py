@@ -30,6 +30,7 @@ from pathlib import Path
 from crav1_2 import event_types
 from crav1_2 import source_scan as ss
 from crav1_2.errors import EngineError
+from crav1_2.names import COMMAND_PREFIX, PROJECT_DIR
 from crav1_2.redact import load_ip_lists, redact_addresses
 
 KEYS = ("branches", "links", "disagreements", "skip", "summaries")
@@ -38,7 +39,7 @@ PERSONAL = "[redacted: personal data]"
 RECOMMENDED = "Recommended: the implementation takes precedence."
 WARNING = ("Warning: if the implementation takes precedence, the spec is out of date until you change it "
            "(/crav1-add-to-spec); if the spec takes precedence, the code must change. This import edits neither.")
-EVENTS = ".crav1-2/events.jsonl"
+EVENTS = f"{PROJECT_DIR}/events.jsonl"
 
 
 def _event(kind: str, data: dict) -> dict:
@@ -209,7 +210,7 @@ def _subject(text: str) -> tuple[str, list[str]]:
 # The preview.
 def preview_text(plan: dict) -> str:
     if not plan["position"]:
-        return ("No starting position yet, so nothing can be compared. Run /crav1-2-starter, or record the "
+        return (f"No starting position yet, so nothing can be compared. Run {COMMAND_PREFIX}starter, or record the "
                 "position now with `source start yes` (it imports nothing).\n")
     changes = plan["changes"]
     lines = ["Import of source changes. Nothing is written until you say yes.", ""]
@@ -301,7 +302,7 @@ def _write(repo: Path, plan: dict) -> dict:
     from crav1_2.repo import append_events, rebuild_views, require_init  # noqa: PLC0415
 
     if not plan["position"]:
-        raise EngineError("Refused: no starting position yet. Run /crav1-2-starter, or `source start yes`.")
+        raise EngineError(f"Refused: no starting position yet. Run {COMMAND_PREFIX}starter, or `source start yes`.")
     require_init(repo)
     if plan["waiting"]:
         ids = ", ".join(item["id"] for item in plan["waiting"])

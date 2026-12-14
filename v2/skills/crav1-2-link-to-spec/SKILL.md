@@ -31,9 +31,9 @@ Card words are `skip`, `close-all`, `pick-some`, `accept-all`, `change-some`, `a
 
 ## Engine
 
-Run `python -X utf8 -m crav1_2` with `~/.crav1-2/engine` on `PYTHONPATH`. In this kit repo, put `v2` on `PYTHONPATH` instead. The project is the working directory. Add `repo <path>` only when the project is somewhere else.
+Run `python -X utf8 -m crav1_2` with `~/{{PROJECT_DIR}}/engine` on `PYTHONPATH`. In this kit repo, put `v2` on `PYTHONPATH` instead. The project is the working directory. Add `repo <path>` only when the project is somewhere else.
 
-Run `init` once when `.crav1-2/engine.json` is missing. Then run `link-to-spec` and the words, with one JSON object on stdin. Send `{}` when there is no finder JSON yet.
+Run `init` once when the engine says `Refused: run init first.` Then run `link-to-spec` and the words, with one JSON object on stdin. Send `{}` when there is no finder JSON yet.
 
 Do not pipe or redirect the engine output (`| head`, `| python -c`, `>`). Read it directly. `plain` prints text instead of JSON.
 
