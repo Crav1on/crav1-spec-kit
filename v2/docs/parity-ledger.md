@@ -7,7 +7,7 @@ The ledger has two levels:
 - **Capabilities** are things a user can do with the kit, such as "walk a spec to ready-to-build" or "turn a meeting into spec items". The owner reviews the [Capabilities](#capabilities) table, the [owner decisions](#owner-decisions-2026-12-02) and the [Needs your call](#needs-your-call) list.
 - **Function rows** are the machine level: every choice word, branch, card, check, ending rule, write and script behaviour, one row each, under the capability it belongs to. Builds and tests work from the [function rows](#function-rows).
 
-Each of the 2,625 function rows sits under exactly one of the 148 capabilities: 2,601 rows for 1.x functions and 24 rows for new things the owner decisions add.
+Each of the 2,783 function rows sits under exactly one of the 151 capabilities: 2,759 rows for 1.x functions and 24 rows for new things the owner decisions add.
 
 ## The principle
 
@@ -103,7 +103,7 @@ One row question came up while the alpha.8 to alpha.19 work was checked:
 
 ## Capabilities
 
-148 capabilities over 2,625 function rows: 2,601 for 1.x functions and 24 new by decision. By capability status: not yet 119, partial 18, folded 7, superseded 4, dropped 0. By row status: ported 77, folded 25, superseded 35, dropped 33, not yet 2,455 (24 of them new by decision).
+151 capabilities over 2,783 function rows: 2,759 for 1.x functions and 24 new by decision. By capability status: not yet 89, partial 22, folded 7, superseded 4, carried 29, dropped 0. By row status: ported 91, folded 25, superseded 35, dropped 33, carried 578, not yet 2,021 (23 of them new by decision).
 
 Two columns tie each capability to the 2.0 full-path plan (revision of 2026-12-13):
 
@@ -4423,68 +4423,69 @@ Maintainer tools in the kit repo: one script for the changelog release headings 
 
 ## Appendix A: per-skill summary
 
-Counts per 1.x skill, by status, after the owner decisions of 2026-12-02. 49 skill folders, 2,601 functions, plus 24 new rows that the decisions add with no 1.x skill. The last column names the capabilities that hold the skill's rows.
+Counts per 1.x skill, by status, after the owner decisions of 2026-12-02 and the refresh of 2026-12-13. 50 skill folders (49 kit skills and the maintainer skill `crav1-session-review`), 2,759 functions, plus 24 new rows that the decisions add with no 1.x skill. The last column names the capabilities that hold the skill's rows.
 
-| 1.x skill | Functions | ported | folded | superseded | dropped | not yet | Capabilities |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| [crav1-add-to-spec](#crav1-add-to-spec) | 204 | 4 | 1 | 26 | 12 | 161 | C021, C022, C023, C024, C025, C026, C027, C028, C030, C031, C032, C033, C034, C035, C036, C037, C038, C045, C046, C048, C073, C130, C142 |
-| [crav1-ado-sync](#crav1-ado-sync) | 61 | 0 | 0 | 0 | 0 | 61 | C119, C120, C121, C122, C123 |
-| [crav1-build-features](#crav1-build-features) | 28 | 0 | 0 | 0 | 0 | 28 | C048, C088, C089, C090 |
-| [crav1-build-tasks](#crav1-build-tasks) | 51 | 0 | 0 | 0 | 0 | 51 | C046, C086, C087, C089, C090 |
-| [crav1-build-walk](#crav1-build-walk) | 98 | 0 | 0 | 0 | 0 | 98 | C006, C035, C090, C091, C092, C093, C094, C095, C096, C097, C098, C132 |
-| [crav1-bundle-to-specs](#crav1-bundle-to-specs) | 46 | 0 | 1 | 1 | 0 | 44 | C013, C014, C015, C030, C031, C032, C050 |
-| [crav1-create-feature-branch](#crav1-create-feature-branch) | 31 | 0 | 0 | 0 | 0 | 31 | C020, C089, C090 |
-| [crav1-design-architecture](#crav1-design-architecture) | 70 | 0 | 0 | 0 | 0 | 70 | C056, C057, C058, C059, C060 |
-| [crav1-design-ui](#crav1-design-ui) | 31 | 0 | 0 | 0 | 0 | 31 | C063, C064 |
-| [crav1-docs](#crav1-docs) | 157 | 22 | 6 | 0 | 2 | 127 | C001, C002, C003, C004, C005, C006, C007, C008, C023, C028, C030, C031, C032, C033, C034, C046, C055, C073, C086, C089, C119, C125, C126, C130, C142, C143, C144 |
-| [crav1-existing-to-specs](#crav1-existing-to-specs) | 78 | 0 | 0 | 1 | 0 | 77 | C002, C016, C017, C018, C019, C030, C032 |
-| [crav1-explain-existing-system](#crav1-explain-existing-system) | 16 | 0 | 0 | 0 | 0 | 16 | C139 |
-| [crav1-explain-tech](#crav1-explain-tech) | 24 | 0 | 0 | 0 | 0 | 24 | C140 |
-| [crav1-explain-this-code](#crav1-explain-this-code) | 17 | 0 | 0 | 0 | 0 | 17 | C141 |
-| [crav1-export-spec](#crav1-export-spec) | 14 | 0 | 0 | 0 | 1 | 13 | C050 |
-| [crav1-finalize-commit](#crav1-finalize-commit) | 68 | 0 | 0 | 0 | 0 | 68 | C006, C105, C106, C107, C108 |
-| [crav1-fix-bug](#crav1-fix-bug) | 26 | 0 | 0 | 0 | 0 | 26 | C048, C104 |
-| [crav1-fix-build-gaps](#crav1-fix-build-gaps) | 25 | 0 | 0 | 0 | 0 | 25 | C048, C103 |
-| [crav1-glossary](#crav1-glossary) | 37 | 0 | 0 | 0 | 0 | 37 | C132, C142 |
-| [crav1-help](#crav1-help) | 49 | 0 | 2 | 3 | 2 | 42 | C036, C130, C132, C133, C134 |
-| [crav1-host-setup](#crav1-host-setup) | 30 | 0 | 0 | 0 | 0 | 30 | C131 |
-| [crav1-ideas-to-spec](#crav1-ideas-to-spec) | 43 | 0 | 0 | 1 | 1 | 41 | C011, C012, C032, C050 |
-| [crav1-map-pipeline-environments](#crav1-map-pipeline-environments) | 36 | 0 | 0 | 0 | 0 | 36 | C129 |
-| [crav1-merge-pr](#crav1-merge-pr) | 40 | 0 | 0 | 0 | 0 | 40 | C035, C036, C095, C117, C118, C130 |
-| [crav1-model-data](#crav1-model-data) | 62 | 0 | 0 | 0 | 0 | 62 | C065, C066, C067 |
-| [crav1-open-pr](#crav1-open-pr) | 39 | 0 | 0 | 0 | 0 | 39 | C109, C110 |
-| [crav1-plan-from-spec](#crav1-plan-from-spec) | 83 | 0 | 0 | 0 | 0 | 83 | C046, C064, C068, C069, C070, C071, C072, C073, C095 |
-| [crav1-pr-status](#crav1-pr-status) | 40 | 0 | 0 | 0 | 0 | 40 | C035, C111 |
-| [crav1-read-environment](#crav1-read-environment) | 83 | 0 | 0 | 0 | 0 | 83 | C048, C124, C125, C126, C127, C128 |
-| [crav1-record-approval](#crav1-record-approval) | 24 | 0 | 0 | 0 | 0 | 24 | C046 |
-| [crav1-refresh-system-notes](#crav1-refresh-system-notes) | 22 | 0 | 0 | 0 | 0 | 22 | C033, C034, C048 |
-| [crav1-resolve-open-questions](#crav1-resolve-open-questions) | 67 | 0 | 0 | 1 | 0 | 66 | C033, C043, C044, C045, C047, C073 |
-| [crav1-retire-spec](#crav1-retire-spec) | 31 | 0 | 0 | 0 | 0 | 31 | C051, C052 |
-| [crav1-review-architecture](#crav1-review-architecture) | 12 | 0 | 0 | 0 | 0 | 12 | C061 |
-| [crav1-review-plan](#crav1-review-plan) | 22 | 0 | 0 | 0 | 0 | 22 | C074 |
-| [crav1-review-pr](#crav1-review-pr) | 90 | 0 | 0 | 0 | 0 | 90 | C031, C112, C113, C114, C115, C116 |
-| [crav1-review-security](#crav1-review-security) | 24 | 0 | 0 | 0 | 0 | 24 | C062 |
-| [crav1-run-exploratory-test](#crav1-run-exploratory-test) | 18 | 0 | 0 | 0 | 0 | 18 | C102 |
-| [crav1-show-or-ask-open-questions](#crav1-show-or-ask-open-questions) | 54 | 0 | 0 | 0 | 0 | 54 | C031, C053, C054, C055 |
-| [crav1-spark-to-spec](#crav1-spark-to-spec) | 41 | 0 | 0 | 1 | 0 | 40 | C009, C010, C032 |
-| [crav1-suggest-tests-for-code](#crav1-suggest-tests-for-code) | 22 | 0 | 0 | 0 | 0 | 22 | C049 |
-| [crav1-tasks-ready-to-build](#crav1-tasks-ready-to-build) | 110 | 37 | 14 | 0 | 1 | 58 | C036, C046, C072, C073, C082, C083, C084, C085, C095, C130 |
-| [crav1-tighten-and-plan-ready-to-build](#crav1-tighten-and-plan-ready-to-build) | 110 | 6 | 1 | 0 | 5 | 98 | C035, C042, C047, C077, C078, C079, C080, C081, C095 |
-| [crav1-tighten-plan](#crav1-tighten-plan) | 56 | 0 | 0 | 0 | 0 | 56 | C075, C076, C095 |
-| [crav1-tighten-spec](#crav1-tighten-spec) | 56 | 0 | 0 | 1 | 0 | 55 | C032, C039, C040, C041, C042 |
-| [crav1-update-kit](#crav1-update-kit) | 71 | 8 | 0 | 0 | 9 | 54 | C144, C145, C146, C147, C148 |
-| [crav1-update-specs-from-changes-and-prs](#crav1-update-specs-from-changes-and-prs) | 56 | 0 | 0 | 0 | 0 | 56 | C029, C035 |
-| [crav1-verify-build-against-spec](#crav1-verify-build-against-spec) | 50 | 0 | 0 | 0 | 0 | 50 | C036, C042, C099, C100, C101, C130 |
-| [crav1-what-do-we-know-about-this](#crav1-what-do-we-know-about-this) | 78 | 0 | 0 | 0 | 0 | 78 | C135, C136, C137, C138 |
-| Total, 1.x functions | 2601 | 77 | 25 | 35 | 33 | 2431 | 148 |
-| New by decision (no 1.x skill) | 24 | 0 | 0 | 0 | 0 | 24 | C030, C031, C037, C048, C077, C080, C084, C095, C132, C135, C136, C144, C145, C146, C148 |
-| Total, all rows | 2625 | 77 | 25 | 35 | 33 | 2455 | 148 |
+| 1.x skill | Functions | ported | folded | superseded | dropped | carried | not yet | Capabilities |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| [crav1-add-to-spec](#crav1-add-to-spec) | 212 | 9 | 1 | 26 | 12 | 2 | 162 | C021, C022, C023, C024, C025, C026, C027, C028, C030, C031, C032, C033, C034, C035, C036, C037, C038, C045, C046, C048, C073, C130, C142, C149 |
+| [crav1-ado-sync](#crav1-ado-sync) | 62 | 0 | 0 | 0 | 0 | 62 | 0 | C119, C120, C121, C122, C123 |
+| [crav1-build-features](#crav1-build-features) | 28 | 0 | 0 | 0 | 0 | 0 | 28 | C048, C088, C089, C090 |
+| [crav1-build-tasks](#crav1-build-tasks) | 52 | 0 | 0 | 0 | 0 | 0 | 52 | C046, C086, C087, C089, C090 |
+| [crav1-build-walk](#crav1-build-walk) | 128 | 0 | 0 | 0 | 0 | 0 | 128 | C006, C035, C090, C091, C092, C093, C094, C095, C096, C097, C098, C132, C150 |
+| [crav1-bundle-to-specs](#crav1-bundle-to-specs) | 46 | 0 | 1 | 1 | 0 | 1 | 43 | C013, C014, C015, C030, C031, C032, C050 |
+| [crav1-create-feature-branch](#crav1-create-feature-branch) | 31 | 0 | 0 | 0 | 0 | 0 | 31 | C020, C089, C090 |
+| [crav1-design-architecture](#crav1-design-architecture) | 86 | 5 | 0 | 0 | 0 | 0 | 81 | C056, C057, C058, C059, C060 |
+| [crav1-design-ui](#crav1-design-ui) | 31 | 0 | 0 | 0 | 0 | 31 | 0 | C063, C064 |
+| [crav1-docs](#crav1-docs) | 177 | 22 | 6 | 0 | 2 | 13 | 134 | C001, C002, C003, C004, C005, C006, C007, C008, C023, C028, C030, C031, C032, C033, C034, C046, C055, C073, C086, C089, C119, C125, C126, C130, C142, C143, C144, C151 |
+| [crav1-existing-to-specs](#crav1-existing-to-specs) | 78 | 0 | 0 | 1 | 0 | 0 | 77 | C002, C016, C017, C018, C019, C030, C032 |
+| [crav1-explain-existing-system](#crav1-explain-existing-system) | 16 | 0 | 0 | 0 | 0 | 0 | 16 | C139 |
+| [crav1-explain-tech](#crav1-explain-tech) | 24 | 0 | 0 | 0 | 0 | 24 | 0 | C140 |
+| [crav1-explain-this-code](#crav1-explain-this-code) | 17 | 0 | 0 | 0 | 0 | 17 | 0 | C141 |
+| [crav1-export-spec](#crav1-export-spec) | 14 | 0 | 0 | 0 | 1 | 13 | 0 | C050 |
+| [crav1-finalize-commit](#crav1-finalize-commit) | 73 | 0 | 0 | 0 | 0 | 0 | 73 | C006, C105, C106, C107, C108 |
+| [crav1-fix-bug](#crav1-fix-bug) | 31 | 0 | 0 | 0 | 0 | 0 | 31 | C048, C104 |
+| [crav1-fix-build-gaps](#crav1-fix-build-gaps) | 25 | 0 | 0 | 0 | 0 | 0 | 25 | C048, C103 |
+| [crav1-glossary](#crav1-glossary) | 37 | 0 | 0 | 0 | 0 | 36 | 1 | C132, C142 |
+| [crav1-help](#crav1-help) | 50 | 0 | 2 | 3 | 2 | 2 | 41 | C036, C130, C132, C133, C134 |
+| [crav1-host-setup](#crav1-host-setup) | 30 | 0 | 0 | 0 | 0 | 30 | 0 | C131 |
+| [crav1-ideas-to-spec](#crav1-ideas-to-spec) | 43 | 0 | 0 | 1 | 1 | 8 | 33 | C011, C012, C032, C050 |
+| [crav1-map-pipeline-environments](#crav1-map-pipeline-environments) | 36 | 0 | 0 | 0 | 0 | 36 | 0 | C129 |
+| [crav1-merge-pr](#crav1-merge-pr) | 46 | 0 | 0 | 0 | 0 | 2 | 44 | C035, C036, C095, C117, C118, C130 |
+| [crav1-model-data](#crav1-model-data) | 62 | 0 | 0 | 0 | 0 | 62 | 0 | C065, C066, C067 |
+| [crav1-open-pr](#crav1-open-pr) | 42 | 0 | 0 | 0 | 0 | 0 | 42 | C034, C109, C110 |
+| [crav1-plan-from-spec](#crav1-plan-from-spec) | 88 | 0 | 0 | 0 | 0 | 8 | 80 | C046, C064, C068, C069, C070, C071, C072, C073, C095, C150 |
+| [crav1-pr-status](#crav1-pr-status) | 45 | 0 | 0 | 0 | 0 | 0 | 45 | C035, C111 |
+| [crav1-read-environment](#crav1-read-environment) | 83 | 0 | 0 | 0 | 0 | 82 | 1 | C048, C124, C125, C126, C127, C128 |
+| [crav1-record-approval](#crav1-record-approval) | 26 | 0 | 0 | 0 | 0 | 0 | 26 | C046 |
+| [crav1-refresh-system-notes](#crav1-refresh-system-notes) | 22 | 0 | 0 | 0 | 0 | 0 | 22 | C033, C034, C048 |
+| [crav1-resolve-open-questions](#crav1-resolve-open-questions) | 67 | 0 | 0 | 1 | 0 | 19 | 47 | C033, C043, C044, C045, C047, C073 |
+| [crav1-retire-spec](#crav1-retire-spec) | 31 | 0 | 0 | 0 | 0 | 23 | 8 | C051, C052 |
+| [crav1-review-architecture](#crav1-review-architecture) | 12 | 0 | 0 | 0 | 0 | 0 | 12 | C061 |
+| [crav1-review-plan](#crav1-review-plan) | 24 | 0 | 0 | 0 | 0 | 0 | 24 | C074 |
+| [crav1-review-pr](#crav1-review-pr) | 97 | 0 | 0 | 0 | 0 | 0 | 97 | C031, C112, C113, C114, C115, C116 |
+| [crav1-review-security](#crav1-review-security) | 24 | 0 | 0 | 0 | 0 | 0 | 24 | C062 |
+| [crav1-run-exploratory-test](#crav1-run-exploratory-test) | 18 | 0 | 0 | 0 | 0 | 18 | 0 | C102 |
+| [crav1-session-review](#crav1-session-review) | 2 | 0 | 0 | 0 | 0 | 0 | 2 | C151 |
+| [crav1-show-or-ask-open-questions](#crav1-show-or-ask-open-questions) | 54 | 0 | 0 | 0 | 0 | 5 | 49 | C031, C053, C054, C055 |
+| [crav1-spark-to-spec](#crav1-spark-to-spec) | 41 | 0 | 0 | 1 | 0 | 0 | 40 | C009, C010, C032 |
+| [crav1-suggest-tests-for-code](#crav1-suggest-tests-for-code) | 22 | 0 | 0 | 0 | 0 | 22 | 0 | C049 |
+| [crav1-tasks-ready-to-build](#crav1-tasks-ready-to-build) | 127 | 37 | 14 | 0 | 1 | 2 | 73 | C036, C046, C072, C073, C082, C083, C084, C085, C095, C130 |
+| [crav1-tighten-and-plan-ready-to-build](#crav1-tighten-and-plan-ready-to-build) | 114 | 8 | 1 | 0 | 5 | 10 | 90 | C035, C042, C047, C077, C078, C079, C080, C081, C095 |
+| [crav1-tighten-plan](#crav1-tighten-plan) | 60 | 0 | 0 | 0 | 0 | 0 | 60 | C075, C076, C080, C095 |
+| [crav1-tighten-spec](#crav1-tighten-spec) | 57 | 0 | 0 | 1 | 0 | 0 | 56 | C032, C039, C040, C041, C042 |
+| [crav1-update-kit](#crav1-update-kit) | 76 | 8 | 0 | 0 | 9 | 0 | 59 | C144, C145, C146, C147, C148 |
+| [crav1-update-specs-from-changes-and-prs](#crav1-update-specs-from-changes-and-prs) | 56 | 1 | 0 | 0 | 0 | 0 | 55 | C029, C035 |
+| [crav1-verify-build-against-spec](#crav1-verify-build-against-spec) | 58 | 0 | 0 | 0 | 0 | 3 | 55 | C036, C042, C099, C100, C101, C130 |
+| [crav1-what-do-we-know-about-this](#crav1-what-do-we-know-about-this) | 78 | 0 | 0 | 0 | 0 | 47 | 31 | C135, C136, C137, C138 |
+| Total, 1.x functions | 2759 | 90 | 25 | 35 | 33 | 578 | 1998 | 151 |
+| New by decision (no 1.x skill) | 24 | 1 | 0 | 0 | 0 | 0 | 23 | C030, C031, C037, C048, C077, C080, C084, C095, C132, C135, C136, C144, C145, C146, C148 |
+| Total, all rows | 2783 | 91 | 25 | 35 | 33 | 578 | 2021 | 151 |
 
 ### crav1-add-to-spec
 
 Sorts new information (a fact, a dump, a mail or chat, a landed code change, a pull request, or a meeting) onto existing specs, writes quoted points and one full note per input after one confirmed sort, and reports whether the system notes, another spec or research has to change.
 
-Capabilities: [C021](#c021-pick-what-kind-of-new-information-to-add-and-route-it), [C022](#c022-add-a-fact-to-a-spec-as-a-quoted-labelled-line), [C023](#c023-link-answers-and-asked-marks-to-open-questions), [C024](#c024-take-hand-offs-from-other-skills-into-a-spec), [C025](#c025-sort-a-pile-of-notes-tickets-and-docs-onto-many-specs), [C026](#c026-turn-meeting-minutes-or-a-transcript-into-spec-items), [C027](#c027-bring-a-commit-branch-or-pull-request-onto-specs), [C028](#c028-read-a-pull-request-and-its-threads-into-a-pr-note), [C030](#c030-keep-an-imported-source-as-its-own-folder), [C031](#c031-check-imported-sources-for-personal-data-and-secrets), [C032](#c032-keep-one-full-note-per-input), [C033](#c033-mark-research-stale-and-clear-it-when-it-is-updated), [C034](#c034-track-which-branch-and-commit-each-spec-was-synced-from), [C035](#c035-take-in-commits-merged-since-the-last-sync), [C036](#c036-report-the-state-of-a-specs-branches), [C037](#c037-migrate-1x-files-to-the-merge-safe-and-month-folder-formats), [C038](#c038-end-an-add-to-spec-run-and-restamp-the-walk), [C045](#c045-settle-conflicting-quotes), [C046](#c046-record-a-persons-yes-on-an-approval-item), [C048](#c048-keep-the-system-picture-current), [C073](#c073-say-which-tasks-each-open-question-holds), [C130](#c130-show-how-far-a-branch-has-been-promoted-through-environments), [C142](#c142-list-look-up-and-research-glossary-terms).
+Capabilities: [C021](#c021-pick-what-kind-of-new-information-to-add-and-route-it), [C022](#c022-add-a-fact-to-a-spec-as-a-quoted-labelled-line), [C023](#c023-link-answers-and-asked-marks-to-open-questions), [C024](#c024-take-hand-offs-from-other-skills-into-a-spec), [C025](#c025-sort-a-pile-of-notes-tickets-and-docs-onto-many-specs), [C026](#c026-turn-meeting-minutes-or-a-transcript-into-spec-items), [C027](#c027-bring-a-commit-branch-or-pull-request-onto-specs), [C028](#c028-read-a-pull-request-and-its-threads-into-a-pr-note), [C030](#c030-keep-an-imported-source-as-its-own-folder), [C031](#c031-check-imported-sources-for-personal-data-and-secrets), [C032](#c032-keep-one-full-note-per-input), [C033](#c033-mark-research-stale-and-clear-it-when-it-is-updated), [C034](#c034-track-which-branch-and-commit-each-spec-was-synced-from), [C035](#c035-take-in-commits-merged-since-the-last-sync), [C036](#c036-report-the-state-of-a-specs-branches), [C037](#c037-migrate-1x-files-to-the-merge-safe-and-month-folder-formats), [C038](#c038-end-an-add-to-spec-run-and-restamp-the-walk), [C045](#c045-settle-conflicting-quotes), [C046](#c046-record-a-persons-yes-on-an-approval-item), [C048](#c048-keep-the-system-picture-current), [C073](#c073-say-which-tasks-each-open-question-holds), [C130](#c130-show-how-far-a-branch-has-been-promoted-through-environments), [C142](#c142-list-look-up-and-research-glossary-terms), [C149](#c149-draft-a-reply-to-questions-asked-of-you).
 
 ### crav1-ado-sync
 
@@ -4508,7 +4509,7 @@ Capabilities: [C046](#c046-record-a-persons-yes-on-an-approval-item), [C086](#c0
 
 Walks one work branch from build through verify, commit, pull request, base merge, pull request merge, tick, and the next task, or builds every open task on a named branch in one run that stops before the merge.
 
-Capabilities: [C006](#c006-catch-up-by-merging-with-nothing-lost-never-rebase-or-squash), [C035](#c035-take-in-commits-merged-since-the-last-sync), [C090](#c090-pick-the-right-branch-for-each-task), [C091](#c091-walk-one-task-or-a-whole-branch-with-choice-words-and-resume), [C092](#c092-keep-the-specs-repo-and-code-branch-caught-up-during-a-walk), [C093](#c093-step-the-walk-through-commit-pull-request-merge-and-tick), [C094](#c094-build-on-another-persons-branch), [C095](#c095-claim-tasks-so-two-people-do-not-build-the-same-one), [C096](#c096-run-every-open-task-on-a-branch-in-one-go), [C097](#c097-run-a-live-task-only-after-a-recorded-yes), [C098](#c098-end-a-walk-with-run-next-and-waiting-lines), [C132](#c132-answer-kit-questions-from-the-local-docs-with-a-source).
+Capabilities: [C006](#c006-catch-up-by-merging-with-nothing-lost-never-rebase-or-squash), [C035](#c035-take-in-commits-merged-since-the-last-sync), [C090](#c090-pick-the-right-branch-for-each-task), [C091](#c091-walk-one-task-or-a-whole-branch-with-choice-words-and-resume), [C092](#c092-keep-the-specs-repo-and-code-branch-caught-up-during-a-walk), [C093](#c093-step-the-walk-through-commit-pull-request-merge-and-tick), [C094](#c094-build-on-another-persons-branch), [C095](#c095-claim-tasks-so-two-people-do-not-build-the-same-one), [C096](#c096-run-every-open-task-on-a-branch-in-one-go), [C097](#c097-run-a-live-task-only-after-a-recorded-yes), [C098](#c098-end-a-walk-with-run-next-and-waiting-lines), [C132](#c132-answer-kit-questions-from-the-local-docs-with-a-source), [C150](#c150-guide-a-manual-task-step-by-step-with-checks).
 
 ### crav1-bundle-to-specs
 
@@ -4538,7 +4539,7 @@ Capabilities: [C063](#c063-decide-whether-a-slice-needs-a-ui-and-describe-its-sc
 
 Not a runnable skill: the bundled docs folder that holds the standing rules, run endings, question cards, script rules, shared pull-request steps, routes, concepts and install guides every kit skill follows.
 
-Capabilities: [C001](#c001-keep-specs-as-the-source-of-truth), [C002](#c002-offer-the-six-starters-and-give-next-steps-only-from-the-workflow-order), [C003](#c003-ask-few-questions-on-plain-cards-with-one-closing-yes), [C004](#c004-end-every-run-with-one-next-or-run-next-block), [C005](#c005-run-kit-scripts-the-same-way-on-every-host), [C006](#c006-catch-up-by-merging-with-nothing-lost-never-rebase-or-squash), [C007](#c007-find-and-read-a-pull-request-the-same-way-in-every-pr-skill), [C008](#c008-explain-the-method-layout-and-first-steps-in-the-kit-docs), [C023](#c023-link-answers-and-asked-marks-to-open-questions), [C028](#c028-read-a-pull-request-and-its-threads-into-a-pr-note), [C030](#c030-keep-an-imported-source-as-its-own-folder), [C031](#c031-check-imported-sources-for-personal-data-and-secrets), [C032](#c032-keep-one-full-note-per-input), [C033](#c033-mark-research-stale-and-clear-it-when-it-is-updated), [C034](#c034-track-which-branch-and-commit-each-spec-was-synced-from), [C046](#c046-record-a-persons-yes-on-an-approval-item), [C055](#c055-draft-a-research-request-and-track-it), [C073](#c073-say-which-tasks-each-open-question-holds), [C086](#c086-pick-a-spec-and-the-tasks-to-build-and-set-up-the-run), [C089](#c089-keep-implementation-code-off-base-branches), [C119](#c119-choose-a-boards-sync-and-find-where-work-items-go), [C125](#c125-never-read-production-data), [C126](#c126-mark-which-environment-each-resource-belongs-to), [C130](#c130-show-how-far-a-branch-has-been-promoted-through-environments), [C142](#c142-list-look-up-and-research-glossary-terms), [C143](#c143-install-the-kit-for-cursor-claude-code-or-codex), [C144](#c144-update-the-installed-kit-to-a-published-release).
+Capabilities: [C001](#c001-keep-specs-as-the-source-of-truth), [C002](#c002-offer-the-six-starters-and-give-next-steps-only-from-the-workflow-order), [C003](#c003-ask-few-questions-on-plain-cards-with-one-closing-yes), [C004](#c004-end-every-run-with-one-next-or-run-next-block), [C005](#c005-run-kit-scripts-the-same-way-on-every-host), [C006](#c006-catch-up-by-merging-with-nothing-lost-never-rebase-or-squash), [C007](#c007-find-and-read-a-pull-request-the-same-way-in-every-pr-skill), [C008](#c008-explain-the-method-layout-and-first-steps-in-the-kit-docs), [C023](#c023-link-answers-and-asked-marks-to-open-questions), [C028](#c028-read-a-pull-request-and-its-threads-into-a-pr-note), [C030](#c030-keep-an-imported-source-as-its-own-folder), [C031](#c031-check-imported-sources-for-personal-data-and-secrets), [C032](#c032-keep-one-full-note-per-input), [C033](#c033-mark-research-stale-and-clear-it-when-it-is-updated), [C034](#c034-track-which-branch-and-commit-each-spec-was-synced-from), [C046](#c046-record-a-persons-yes-on-an-approval-item), [C055](#c055-draft-a-research-request-and-track-it), [C073](#c073-say-which-tasks-each-open-question-holds), [C086](#c086-pick-a-spec-and-the-tasks-to-build-and-set-up-the-run), [C089](#c089-keep-implementation-code-off-base-branches), [C119](#c119-choose-a-boards-sync-and-find-where-work-items-go), [C125](#c125-never-read-production-data), [C126](#c126-mark-which-environment-each-resource-belongs-to), [C130](#c130-show-how-far-a-branch-has-been-promoted-through-environments), [C142](#c142-list-look-up-and-research-glossary-terms), [C143](#c143-install-the-kit-for-cursor-claude-code-or-codex), [C144](#c144-update-the-installed-kit-to-a-published-release), [C151](#c151-maintain-the-kit-release-headings-skill-markers-and-session-reviews).
 
 ### crav1-existing-to-specs
 
@@ -4634,13 +4635,13 @@ Capabilities: [C065](#c065-model-data-for-an-area-with-scope-gap-questions-and-s
 
 Pushes the change branch after an explicit yes and opens one pull request (GitHub or Azure DevOps), or on an existing PR offers a description update or a comment, and never commits or merges.
 
-Capabilities: [C109](#c109-draft-a-pull-request-from-the-spec-tasks-and-verify-report), [C110](#c110-push-and-open-the-pull-request-or-update-the-existing-one).
+Capabilities: [C034](#c034-track-which-branch-and-commit-each-spec-was-synced-from), [C109](#c109-draft-a-pull-request-from-the-spec-tasks-and-verify-report), [C110](#c110-push-and-open-the-pull-request-or-update-the-existing-one).
 
 ### crav1-plan-from-spec
 
 Turns an accepted spec into a file-level `plan.md` and an independently testable `tasks.md`, after a readiness gate, a UI gate and a built-pieces read, and prints a computed recap.
 
-Capabilities: [C046](#c046-record-a-persons-yes-on-an-approval-item), [C064](#c064-get-screens-signed-off-and-plan-only-signed-off-screens), [C068](#c068-check-that-a-spec-is-ready-to-plan), [C069](#c069-plan-around-pieces-that-are-already-built), [C070](#c070-write-planmd-and-tasksmd-with-a-trace-then-recap), [C071](#c071-choose-the-checks-each-task-needs), [C072](#c072-record-dependencies-between-tasks-and-pull-requests), [C073](#c073-say-which-tasks-each-open-question-holds), [C095](#c095-claim-tasks-so-two-people-do-not-build-the-same-one).
+Capabilities: [C046](#c046-record-a-persons-yes-on-an-approval-item), [C064](#c064-get-screens-signed-off-and-plan-only-signed-off-screens), [C068](#c068-check-that-a-spec-is-ready-to-plan), [C069](#c069-plan-around-pieces-that-are-already-built), [C070](#c070-write-planmd-and-tasksmd-with-a-trace-then-recap), [C071](#c071-choose-the-checks-each-task-needs), [C072](#c072-record-dependencies-between-tasks-and-pull-requests), [C073](#c073-say-which-tasks-each-open-question-holds), [C095](#c095-claim-tasks-so-two-people-do-not-build-the-same-one), [C150](#c150-guide-a-manual-task-step-by-step-with-checks).
 
 ### crav1-pr-status
 
@@ -4708,6 +4709,12 @@ After a slice is built, uses it once to learn it, then again with random-style a
 
 Capabilities: [C102](#c102-run-an-exploratory-test-of-a-built-slice).
 
+### crav1-session-review
+
+A maintainer skill in `maintainer/`, never installed by a plain install: a script turns a Claude Code session into a small anonymised digest of its kit-relevant parts, and a checklist reviews the digest against known issues and writes a short report (1.221.0).
+
+Capabilities: [C151](#c151-maintain-the-kit-release-headings-skill-markers-and-session-reviews).
+
 ### crav1-show-or-ask-open-questions
 
 Shows an overview of the open questions across the specs (read-only), or drafts them for a person, spec or topic as a mail, agenda, chat message, meeting questions or PR comment, then records who was asked; nothing is ever sent.
@@ -4742,7 +4749,7 @@ Capabilities: [C035](#c035-take-in-commits-merged-since-the-last-sync), [C042](#
 
 Walks `plan.md` and `tasks.md` issues one at a time (including `/crav1-review-plan` `P#` findings), offers resolutions and patches only the plan and tasks after a pick; spec findings are sent to the spec skills.
 
-Capabilities: [C075](#c075-walk-plan-findings-one-at-a-time), [C076](#c076-fix-plan-issues-from-a-fixed-catalog-of-patches), [C095](#c095-claim-tasks-so-two-people-do-not-build-the-same-one).
+Capabilities: [C075](#c075-walk-plan-findings-one-at-a-time), [C076](#c076-fix-plan-issues-from-a-fixed-catalog-of-patches), [C080](#c080-record-each-walk-step-and-reopen-only-what-changed), [C095](#c095-claim-tasks-so-two-people-do-not-build-the-same-one).
 
 ### crav1-tighten-spec
 
