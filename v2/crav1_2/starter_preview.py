@@ -157,6 +157,14 @@ def preview_text(plan: dict) -> str:
         shown = plan["listed_redact"]["places"]
         lines += ["", "Addresses on the redact list, removed: " + ", ".join(shown[:MAX_LISTED])
                   + (f" and {len(shown) - MAX_LISTED} more" if len(shown) > MAX_LISTED else "")]
+    if plan.get("rewrites"):
+        places = [place for item in plan["rewrites"] for place in item["places"]]
+        lines += ["", "Stored copies the yes rewrites (an address on the redact list, or answered redact, is "
+                      "removed; recorded as copy.redacted): " + ", ".join(places[:MAX_LISTED])
+                  + (f" and {len(places) - MAX_LISTED} more" if len(places) > MAX_LISTED else "")]
+    if plan.get("logged_redact"):
+        lines += ["", "Already in the log and not changed, though they hold an address on the redact list: "
+                  + ", ".join(plan["logged_redact"][:MAX_LISTED])]
     if plan.get("not_applied"):
         lines += ["", "Not applied:"] + [f"- {line}" for line in plan["not_applied"]]
     if plan["questions"]:
@@ -251,6 +259,9 @@ def public(plan: dict) -> dict:
                        **({"in_log": True, "adds": update_parts(note)} if note.get("existing") else {})}
                       for note in plan["notes"]],
             "not_applied": plan.get("not_applied") or [],
+            "rewrites": [{key: value for key, value in item.items() if not key.startswith("_")}
+                         for item in plan.get("rewrites") or []],
+            "logged_redact": plan.get("logged_redact") or [],
             "originals": [clean(row) for row in plan["originals"]],
             "flags": [clean(flag) for flag in plan["flags"]],
             "decisions": [{key: value for key, value in item.items() if key != "replaces_plan"}
@@ -316,6 +327,9 @@ def summary_text(plan: dict, note_ids: dict, written: list[str], redacted: dict,
     kept = len(plan["addresses"]) - sum(1 for item in plan["addresses"] if item["answer"] == "redact")
     if kept or gone:
         lines.append(f"Addresses checked: {kept} kept, {gone} redacted.")
+    rewritten = [event["data"]["copy"] for event in events if event["type"] == "copy.redacted"]
+    if rewritten:
+        lines.append(f"Rewrote for the redact list: {', '.join(rewritten)}")
     lines.append(f"Questions opened: {opened}")
     if any(event["type"] == "scan.done" for event in events):
         lines.append("Starting position recorded for /crav1-2-import-source-changes.")

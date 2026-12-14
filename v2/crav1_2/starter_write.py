@@ -84,12 +84,25 @@ def stage(repo: Path, plan: dict, *, notes_text, update_text=None) -> dict:
             files.append((f"{folder}/{name}", data))
             checks.append((f"{folder}/{name}", want.encode("utf-8"), sha))
             sources.append((f"{folder}/{name}", source))
+    rewrites = []
+    for item in plan.get("rewrites") or []:
+        # A copy stored earlier, rewritten for the redact list and recorded (2.0.0-alpha.20).
+        files.append((item["copy"], item["_data"]))
+        checks.append((item["copy"], item["_data"], None))
+        data = {"copy": item["copy"], "count": item["count"],
+                "why": "an address on the redact list, or answered redact, is removed"}
+        parts = item["copy"].split("/")
+        from crav1_2.event_types import NOTE_ID  # noqa: PLC0415
+
+        if len(parts) == 4 and parts[:2] == ["sot", "originals"] and NOTE_ID.fullmatch(parts[2]):
+            data["note"] = parts[2]
+        rewrites.append(event("copy.redacted", data))
     problem = result_problems({rel: data for rel, data in files}, checks)
     if problem:
         raise EngineError(problem)
     state = _fold(existing + pending)
     decisions = decision_events(plan, note_ids, passages, state, hidden)
-    extra = decisions + [event("question.opened", {"question": new_id("question"), "text": item["text"]})
+    extra = rewrites + decisions + [event("question.opened", {"question": new_id("question"), "text": item["text"]})
                          for item in plan["questions"]]
     policy = plan["policy"]
     if policy:

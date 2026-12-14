@@ -184,8 +184,8 @@ def build_plan(repo: Path, payload: dict) -> dict:
     _cite_instead(notes, rows)
     # Addresses are looked for in what was stored or quoted before too, so keep once is asked again on every
     # rerun and an answer for a note skipped as unchanged still reaches the lists (2.0.0-alpha.19).
-    addresses, listed = _addresses(payload, notes, rows, lists,
-                                   _kept_texts(repo, record_now, skipped + updates, state, rows))
+    kept_texts = _kept_texts(repo, record_now, skipped + updates, state, rows)
+    addresses, listed = _addresses(payload, notes, rows, lists, kept_texts)
     pieces = [(row, piece) for row, piece, _label in _written(rows)]
     stored = {"files": len(pieces), "bytes": sum(row["size"] if piece is None else len(_text_of(row, piece).encode())
                                                  for row, piece in pieces)}
@@ -219,13 +219,73 @@ def build_plan(repo: Path, payload: dict) -> dict:
         # The second stage: what the model reads to answer the items (2.0.0-alpha.18).
         "load": (["candidates.md"] if found_items["items"] else []) + (["addresses.md"] if addresses else []),
     }
+    # A copy stored earlier that holds an address on the redact list, or one answered redact now, is rewritten
+    # by the yes; a passage already in the log cannot be, and is listed (2.0.0-alpha.20).
+    plan["rewrites"], plan["logged_redact"] = _rewrites(kept_texts, lists, addresses)
     plan["starter_record"] = _new_record(plan, found)
     plan["records"] = _records(repo, plan)
     plan["changes"] = _changes(plan)
     # The preview shows it before the yes; the yes refuses with the same words (2.0.0-alpha.19).
     if any(row["outcome"] in ("stored", "converted") and not row.get("home") for row in rows):
         plan["blockers"].append("A stored copy is written with a note: add a note that quotes it.")
+    plan["blockers"] += _changed_quotes(repo, plan)
     return plan
+
+
+def _rewrites(kept: list[tuple[str, str, bool]], lists: IpLists,
+              addresses: list[dict]) -> tuple[list[dict], list[str]]:
+    """The stored copies the yes rewrites for the redact list, each with its places and new bytes, and the
+    passages in the log that hold such an address (they stay as written)."""
+    from crav1_2.redact import address_finds, redact_addresses  # noqa: PLC0415
+
+    also = frozenset(item["address"] for item in addresses if item["answer"] == "redact")
+    copies, logged = [], []
+    for label, text, has_lines in kept:
+        finds = [find for find in address_finds(text, lists)
+                 if find["verdict"] == "redact" or (find["verdict"] != "never" and find["address"] in also)]
+        if not finds:
+            continue
+        if not has_lines:
+            logged.append(label)
+            continue
+        new, count = redact_addresses(text, lists, also)
+        lines = sorted({find["line"] for find in finds})
+        copies.append({"copy": label, "count": count, "places": [f"{label} L{line}" for line in lines],
+                       "_data": new.encode("utf-8")})
+    return copies, logged
+
+
+def _changed_quotes(repo: Path, plan: dict) -> list[str]:
+    """A cited quote the yes would change, so it would no longer match its source, said in plain words before
+    the yes (2.0.0-alpha.20): the note and passage, the file and lines, and why."""
+    from crav1_2.redact import address_finds  # noqa: PLC0415
+
+    hidden = Hidden(plan)
+    out = []
+    for note in plan["notes"]:
+        facts = None
+        for number, passage in enumerate(_own_passages(note), 1):
+            if not isinstance(passage, dict) or not passage.get("path") or not isinstance(passage.get("quote"), str):
+                continue
+            quote = passage["quote"]
+            key = (note["slug"], "passage", number, "quote")
+            if hidden.text(key, quote) == quote:
+                continue
+            facts = _verified(repo, plan, note) if facts is None else facts
+            if number - 1 not in facts:
+                continue  # not a fact: nothing checks it against its source
+            why = [f"address {item['id']} ({item['address']}), answered redact" for item in plan["addresses"]
+                   if item["answer"] == "redact" and item["address"] in quote]
+            why += [f"an address on the project's redact list ({find['address']})"
+                    for find in address_finds(quote, plan["ip_lists"]) if find["verdict"] == "redact"]
+            why += [f"item {flag['id']} ({flag['kind']}), answered {flag['answer']}" for flag in plan["flags"]
+                    if flag.get("_key") == key and flag["answer"] in ("redact", "secret")]
+            why += [f"a {item['kind']} that is always removed" for item in plan["_sure"].get(key) or []]
+            out.append(f"Note {note['slug']} passage {number} quotes {passage['path']} {passage.get('lines') or ''}"
+                       .rstrip() + ", and that line holds " + ("; ".join(why) or "something the yes removes")
+                       + ". The yes would change the quote, so it would not match its source: quote around it, "
+                       "or cite other lines.")
+    return out
 
 
 MAX_CHANGED = 20  # changed lines the preview shows, then "... and N more"
@@ -871,7 +931,7 @@ def _write(repo: Path, payload: dict) -> dict:
     plan = build_plan(repo, payload)
     from crav1_2.ip_list import address_changes  # noqa: PLC0415
 
-    if not (plan["notes"] or plan["questions"] or plan["records"] or plan["decisions"]
+    if not (plan["notes"] or plan["questions"] or plan["records"] or plan["decisions"] or plan["rewrites"]
             or address_changes(plan["addresses"])):
         return {"wrote": False, "text": preview_text(plan)}
     # An item in a file cited instead is not written, so it does not wait.

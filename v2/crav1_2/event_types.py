@@ -42,7 +42,9 @@ and ``source``. 2.0.0-alpha.14 adds ``policy.set``, the repo's personal-data
 policy; the latest one wins.
 
 2.0.0-alpha.16 adds ``design.went_ahead`` (shape ``paths``: relative paths),
-written only by ``design go-ahead``.
+written only by ``design go-ahead``. 2.0.0-alpha.20 adds ``copy.redacted``,
+written only by ``starter apply yes`` when it rewrites a stored copy for the
+redact list; an older reader skips it with its warning.
 """
 
 from __future__ import annotations
@@ -131,6 +133,9 @@ TYPES: dict[str, tuple[tuple[str, str, bool], ...]] = {
     "change.linked": (("commit", "commit", O), ("branch", "name", O), ("to", "target", R), ("note", "note-id", O),
                       ("role", "role", O)),
     "source.included": (("path", "path", R),),
+    # 2.0.0-alpha.20: a stored copy rewritten because an address in it is on the redact list (or answered
+    # redact); count is how many addresses were replaced. Written only by starter apply yes.
+    "copy.redacted": (("copy", "path", R), ("note", "note-id", O), ("count", "number", R), ("why", "text", R)),
 }
 KEYS = {kind: tuple(key for key, _shape, _req in fields) for kind, fields in TYPES.items()}
 # The data key that holds the item a type creates, and its kind. The append command fills it when it is left out.
@@ -150,7 +155,8 @@ CREATES = {
 LIST_SHAPES = ("ids:", "refs", "task-refs", "names", "commits")
 # Types only an engine word writes, and that word; `append` refuses them (2.0.0-alpha.13, alpha.15).
 ENGINE_WORDS = {"decision.made": "design decide", "scan.done": "source apply yes",
-                "change.imported": "source apply yes", "design.went_ahead": "design go-ahead"}
+                "change.imported": "source apply yes", "design.went_ahead": "design go-ahead",
+                "copy.redacted": "starter apply yes"}
 ENGINE_WORD_ONLY = tuple(ENGINE_WORDS)
 NOTE_ID = re.compile(r"^\d{4}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*$")
 CONTENT = re.compile(r"^[0-9a-f]{40}$")
