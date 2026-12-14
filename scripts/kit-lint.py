@@ -1336,6 +1336,55 @@ def load_size_problems(kit, baseline=None):
     return out
 
 
+LEDGER = os.path.join("v2", "docs", "parity-ledger.md")
+LEDGER_PARTS = {"Part 0", "carried"} | {f"alpha.{n}" for n in range(20, 32)}
+_PORTED = re.compile(r"\|\s*ported \(([^)]*)\)\s*\|")
+_TEST_REF = re.compile(r"([\w.-]+\.py)::(\w+)::(\w+)")
+
+
+def ledger_problems(kit):
+    """Kit 2.0 parity ledger: one Part per capability, and every `ported` row names a real test.
+
+    The Part ids are the 2.0 full-path plan's (Part 0, alpha.20 to alpha.31, carried).
+    A ported row names `file::Class::test` under v2/tests/ (the ledger's rule "ported needs proof").
+    """
+    path = os.path.join(kit, LEDGER)
+    if not os.path.isfile(path):
+        return []
+    with open(path, encoding="utf-8") as handle:
+        lines = handle.read().split("\n")
+    out, header, tests = [], None, {}
+    for lineno, line in enumerate(lines, 1):
+        cells = [c.strip() for c in re.split(r"(?<!\\)\|", line)[1:-1]]
+        if cells[:2] == ["ID", "Area"]:
+            header = cells
+        elif header and cells and re.fullmatch(r"C\d{3}", cells[0]):
+            if "Part" not in header or len(cells) != len(header):
+                out.append(f"{LEDGER}:{lineno}: {cells[0]} has no Part column value")
+            elif cells[header.index("Part")].strip("`") not in LEDGER_PARTS:
+                out.append(f"{LEDGER}:{lineno}: {cells[0]} Part is {cells[header.index('Part')] or 'empty'}, "
+                           "not one Part id of the 2.0 plan")
+        elif header and not cells:
+            header = None
+        for ref in _PORTED.findall(line):
+            match = _TEST_REF.fullmatch(ref.strip())
+            if not match:
+                out.append(f"{LEDGER}:{lineno}: ported ({ref}) does not name file::Class::test")
+                continue
+            name, cls, test = match.groups()
+            if name not in tests:
+                test_path = os.path.join(kit, "v2", "tests", name)
+                tests[name] = None
+                if os.path.isfile(test_path):
+                    with open(test_path, encoding="utf-8") as handle:
+                        tests[name] = handle.read()
+            source = tests[name]
+            block = source and re.search(rf"^class {cls}\b.*?(?=^class |\Z)", source, re.M | re.S)
+            if not block or not re.search(rf"^    def {test}\(", block.group(0), re.M):
+                out.append(f"{LEDGER}:{lineno}: ported ({ref}) names no test under v2/tests/")
+    return out
+
+
 def main(argv):
     kit = os.path.abspath(argv[1] if len(argv) > 1 else os.environ.get("KIT_DIR", "."))
     errs = []
@@ -1401,6 +1450,7 @@ def main(argv):
     errs.extend(guided_step_problems(kit))
     errs.extend(chat_html_problems(kit))
     errs.extend(load_size_problems(kit))
+    errs.extend(ledger_problems(kit))
     for e in errs: print("FAIL  " + e)
     print(f"kit lint: {len(skills)} skills, {len(errs)} problem(s)")
     return 1 if errs else 0
