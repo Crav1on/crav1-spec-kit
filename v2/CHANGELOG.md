@@ -1,5 +1,34 @@
 # Changelog
 
+## 2.0.0-alpha.20 (2026-12-14)
+
+The starter's fixes from two trials of alpha.19: reruns add to the notes they wrote, cited-instead passages keep their place, and prose about Bearer authentication stays.
+
+What changes for you: run the starter again with changed know blocks, a changed verdict or a late answer, and the yes adds to the note it wrote before instead of planning a second one; nothing you give is dropped without a line saying so. A passage of a file cited instead still links and counts as a fact. "Bearer authentication" in prose is no longer removed. An address you add to the redact list later reaches the copies already stored. Links inside quotes work under `sot/`.
+
+**What happens**
+
+- Cited instead keeps its place: a document passage whose file ends up cited instead (a `secret?` item with no answer, or a store the check refused) keeps its repo, path, line and commit like any cited passage, so it links and gets its `fact.cited`.
+- Reruns apply or report: a note skipped as unchanged has its `know` blocks checked as a new note's are, so a malformed one is refused; a new or changed block is added to the note in the log with `note.extended` (a changed block replaces the earlier one of the same heading, field `know_replaced`). A file judged worth storing with no stored copy yet is planned again, so its `secret?` item is asked again and a late answer is written. An answer with no item in the plan is listed under `Not applied`.
+- Verdict changes: a plan note resolves to the note in the log of the same slug that holds its passages; a copy stored now (cite changed to store, or a late answer) is written into that note's folder, its passages point at the copy (field `located` on `note.extended`), and a passage with no fact yet gets one. A note whose cited or stored file changed is still a new note.
+- Bearer rule: in the shared `redact.py`, `Bearer` is a sure find only before a token-shaped value (16 characters or more, letters and digits); an ordinary word or a placeholder in capitals is prose; anything between is a `secret?` item in the starter. The same rule holds in add-to-sot.
+- Redact list on stored copies: when an address joins the redact list, or is answered `redact` on a rerun, the yes rewrites each copy stored earlier that holds it and records one `copy.redacted`; the preview lists the copies and lines first, and the passages already in the log, which stay. A cited quote the yes would change is refused before the yes in plain words: note and passage, file and lines, and the address or item.
+- Links in quotes: a relative Markdown link inside a quote renders as a link to the same target in the cited repo (a permalink at the commit read, or through the repo's location), else as its text; an image becomes its alt text. The log keeps the quote as written.
+- Small items: `judge.md` lists the note kinds (`fact` for a code-only note); `starter check` names a pick that is not one of its options, says a span past the end of the file with the line count, and exits 1 when it names a problem, and the preview's refusal names the decision; the verdict table lists a cited-instead file once; `Cited in place` follows one rule on every run; a stored copy no passage quotes or cites is reported; `sot/decisions.md` and `show-sot decisions` list decisions in one order; the skill's tree names `starter apply plain` and the preview ends with `Load next:`; a `stored as` line shows the full stored path; a long changed line is cut around its marker.
+- Tests for the unproven paths: the atomic yes failing at each step of a rerun that updates a note, stores a copy and rewrites one; `secret?` items and `keep once` on a second repo with the kit beside it.
+
+**What stays**
+
+- One preview, one yes, never a commit. Verdict words, the store check, the IP lists and their four answers, personal-data answers and the result check are unchanged. A changed stored file still goes into a new note. An alpha.19 `sot/repos.json` and `sot/starter.json` are read as they are and rewritten only by a yes that changes them. The project folder name stays behind `paths.PROJECT_DIR`.
+
+**Compatibility**
+
+- No new event version. New optional `note.extended` fields `know_replaced` and `located`, and a new event type `copy.redacted` written only by `starter apply yes`. An alpha.19 engine reads every log this one writes: it drops the two fields and skips the type with its one warning, so it shows a replaced know block beside its replacement and an older link for a re-pointed passage. `starter check` now exits 1 when `ok` is false. The Bearer change applies to add-to-sot too.
+
+**Tests**
+
+- New: `v2/tests/test_starter_alpha20.py`, `test_starter_bearer.py`, `test_starter_redact_later.py`, `test_starter_quote_links.py`, `test_starter_small.py`, `test_starter_unproven.py`. Updated: `test_starter_apply.py`, `test_starter_paths.py`, `test_starter_preview.py`, `test_starter_tools.py`, `test_event_types.py`, and the version checks in `test_install.py`, `test_cli.py` and `test_stamp.py`.
+
 ## 2.0.0-alpha.19 (2026-12-12)
 
 The starter records the client repo, stores explanatory prose, links its citations, and writes all or nothing.

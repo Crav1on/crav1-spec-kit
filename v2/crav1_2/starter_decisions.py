@@ -71,7 +71,13 @@ def plan_decisions(payload: dict, notes: list[dict], skipped: list[dict],
         trial.pop("note")
         trial.pop("passage")
         trial.pop("existing", None)
-        event_types.validate("decision.made", trial, _refuse)
+
+        def named(message: str, raw: dict = raw, slug: str = slug, number: int = number) -> None:
+            # The refusal names the decision and its pick (2.0.0-alpha.20).
+            raise EngineError(f"Refused: the decision \"{raw.get('question')}\" (note {slug} passage {number}, pick "
+                              f"\"{raw.get('chosen')}\"): {message}")
+
+        event_types.validate("decision.made", trial, named)
         out.append(item)
     kept, conflicts = [], []
     groups: dict[str, list[dict]] = {}
@@ -90,10 +96,6 @@ def plan_decisions(payload: dict, notes: list[dict], skipped: list[dict],
             newer["replaces_plan"] = older
         kept.extend(group)
     return kept, conflicts, already
-
-
-def _refuse(message: str) -> None:
-    raise EngineError(f"Refused: {message}")
 
 
 def event(kind: str, data: dict) -> dict:

@@ -50,7 +50,7 @@ def _names(state: dict, names: Names | None) -> Names:
 
 def render_facts(state: dict, names: Names | None = None, repos: list[dict] | None = None) -> str:
     """``repos``: the loaded client repo record (2.0.0-alpha.19), so a cited fact links to its source."""
-    from crav1_2.citations import cite, passage_of  # noqa: PLC0415
+    from crav1_2.citations import cite, passage_of, quote_links  # noqa: PLC0415
 
     facts = sorted(state["facts"].values(), key=lambda fact: _num(fact["fact"]))
     lines = ["# Facts", "", BANNER, ""]
@@ -63,9 +63,12 @@ def render_facts(state: dict, names: Names | None = None, repos: list[dict] | No
         target = f"sot/{fact['note']}/note.md#{fact['passage']}"
         relative = f"{fact['note']}/note.md#{fact['passage']}"
         weak = f" · {fact['weak']}" if fact.get("weak") else ""
-        cited = cite(passage_of(state, fact["note"], fact["passage"]) or {}, repos, "sot")
+        passage = passage_of(state, fact["note"], fact["passage"]) or {}
+        cited = cite(passage, repos, "sot")
+        quote = quote_links(fact["quote"], passage, repos, "sot")  # relative links point at the source (alpha.20)
         blocks.append(
-            f'<a id="{fid}"></a>\n**{short(fact["quote"], fid)}** → [{target}]({relative}) "{fact["quote"]}"{weak}'
+            f'<a id="{fid}"></a>\n**{short(quote_links(fact["quote"], {}, None, "sot"), fid)}** → '
+            f'[{target}]({relative}) "{quote}"{weak}'
             + (f" · cited: {cited}" if cited else "")
         )
     lines.append("\n\n".join(blocks))

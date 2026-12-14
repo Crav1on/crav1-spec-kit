@@ -27,7 +27,8 @@ then, only if it applies:
   a passage you read states a pick with its reason   -> references/decisions.md
   the run says to answer the yes yourself            -> references/owner.md
   nobody can answer and nobody is named to           -> references/two-pass.md
-preview -> starter apply (the JSON on stdin); read its load list:
+preview -> starter apply plain (the JSON on stdin): the text only, its last
+           lines say Load next; drop plain only to read one field
   items to answer (secrets, personal data)           -> references/candidates.md
   public addresses to check                          -> references/addresses.md
 yes     -> starter apply yes; then repos list and show-sot

@@ -160,7 +160,8 @@ class OneLineSpan(Repo):
             "quotes": [{"path": "docs/architecture.md", "lines": "L9999", "quote": "The app reads the contract."}],
             "code": [{"path": "src/Sample.App/Program.cs", "lines": "L9999", "commit": self.commit}]})
         self.assertEqual([problem["what"] for problem in result["problems"]],
-                         ["quote 1 is not at the cited lines", "the line span is outside the file"])
+                         ["quote 1: L9999-L9999 is past the end of the file, which has 2 lines",
+                          "the line span is outside the file"])
 
     def test_a_code_passage_on_one_line_is_written_as_a_span(self):
         payload = self.payload([], notes=[{"slug": "code-read", "title": "Code", "kinds": ["fact"],

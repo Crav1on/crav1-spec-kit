@@ -74,9 +74,10 @@ def _and(kinds: list[str]) -> str:
 
 
 def _passage(passage: dict, repos: list[dict] | None = None, from_dir: str = "sot") -> str:
-    from crav1_2.citations import cite  # noqa: PLC0415
+    from crav1_2.citations import cite, quote_links  # noqa: PLC0415
 
-    quote = passage["quote"].replace("\n", " ")
+    # A relative link copied from the source points at the cited source, or becomes its text (2.0.0-alpha.20).
+    quote = quote_links(passage["quote"], passage, repos, from_dir).replace("\n", " ")
     pid = passage["id"]
     # The quote is the passage's plain name, so it comes first and the code follows.
     head = f'<a id="{pid}"></a>"{quote}" ({pid})'

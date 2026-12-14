@@ -196,8 +196,10 @@ def _main(argv: list[str]) -> int:
         _write_text(design_word(repo, args, payload))
         return 0
     if command == "starter":
-        _emit(_starter(repo, args), plain=plain)
-        return 0
+        result = _starter(repo, args)
+        _emit(result, plain=plain)
+        # starter check exits 1 when it found a problem, as check-lines does (2.0.0-alpha.20).
+        return 1 if args and args[0] == "check" and result.get("ok") is False else 0
     if command == "source":
         _emit(_source(repo, args), plain=plain)
         return 0

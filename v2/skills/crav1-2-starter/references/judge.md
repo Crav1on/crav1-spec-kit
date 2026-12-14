@@ -30,11 +30,13 @@ A file no repo tracks (outside any git repo, or untracked and named in `paths`) 
 
 The fields:
 
+- **`kinds`**: one or more of `document`, `fact`, `meeting`, `mail`, `chat`, `session`. A note of stored or read documents is `document`; a note whose passages are all cited code or config is `fact`.
+
 - **A cited passage**: `{"repo": the repo name, "path": relative to the repo root, "lines": "L10-L14" or "L12", "quote": one line word for word}`. Leave `repo` out when one repo is scanned. No `kind` or `who`. The engine adds the commit read; never type one.
 - **A stored-document passage**: `{"kind": "document", "who": a name for the document, "quote": one line word for word}`. No `path`: the engine finds the quote in the stored copy and links it.
 - A passage with `kind` and a passage with `path` are different shapes. Never mix them.
 - **A `know` block**: `{"heading": one line, "body": one line, "cites": [passage indexes, counting from 0]}`. `cites` is optional; with none, the block is a guess and the engine marks it inferred.
 
-Before the preview, run `starter check` with `{"quotes": [{"path", "lines", "quote"}]}` for every cited passage; it takes `path`, `lines` and `quote`. For a repo beside the kit, put its location in front of the path (`../sample/src/...`). Fix or drop any quote it names.
+Before the preview, run `starter check` with `{"quotes": [{"path", "lines", "quote"}]}` for every cited passage; it takes `path`, `lines` and `quote`. For a repo beside the kit, put its location in front of the path (`../sample/src/...`). It exits 1 when it names a problem; fix or drop any quote it names.
 
 The preview opens with the repo lines, the verdict table and a `Stored:` line. When the stored count is larger than a reader needs, cite more.

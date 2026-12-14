@@ -102,8 +102,8 @@ class SameNames(Base):
                  "docs/c/README.md": "03-README.md", "docs/d/README.md": "04-README.md"}
         text = body_of(self.apply({**payload, "answers": {"1": "keep"}}))["text"]
         for source, name in names.items():
-            self.assertIn(f"- {source}: stored as {name}\n", text)
-        self.assertIn("- guide/README.md: stored as README.md\n", text)
+            self.assertIn(f"- {source}: stored as sot/originals/2026-12-12-parts/{name}\n", text)
+        self.assertIn("- guide/README.md: stored as sot/originals/2026-12-12-guide/README.md\n", text)
         # Left out at an answer: the others keep the names the preview showed.
         left = {**payload, "answers": {"1": "leave-out"}}
         body_of(self.apply(left, "yes"))

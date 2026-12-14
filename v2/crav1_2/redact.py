@@ -9,6 +9,9 @@ shapes, signed JWTs and .env style assignments). Every find maps to one of
 the four kinds in ``schema.REDACTION_KINDS``. A value is never printed.
 2.0.0-alpha.17: a word such as ``token:`` is a secret only before something
 that looks like a value, and ``secret_finds`` gives each find's kind and line.
+2.0.0-alpha.20: ``Bearer`` is a sure find only before a value that looks like
+a token (16 characters or more, letters and digits); before an ordinary word
+(``Bearer authentication``) it is prose; anything between is a candidate.
 
 IP addresses (2.0.0-alpha.17) follow the project's own lists in
 ``crav1-kit-settings.json`` (``load_ip_lists``), shared by the starter,
@@ -37,7 +40,13 @@ _PRIVATE_KEY = re.compile(
 _VPN_BLOCK = re.compile(r"<(key|secret|tls-auth|tls-crypt|tls-crypt-v2)>.*?</\1>", re.S)
 _ACCESS_KEY = re.compile(r"\b(?:AKIA|ASIA|AGPA|AIDA|AROA)[0-9A-Z]{16}\b")
 _GOOGLE_KEY = re.compile(r"\bAIza[0-9A-Za-z_-]{35}(?![0-9A-Za-z_-])")
-_BEARER = re.compile(r"\bBearer\s+[A-Za-z0-9._\-]{8,}")
+# A bearer token (2.0.0-alpha.20): the value must look like one, 16 characters or more with letters and digits.
+# "Bearer authentication" is prose. A value that is not an ordinary word but is not sure either is a candidate.
+_TOKEN_CHARS = r"[A-Za-z0-9._~+/\-]"
+_BEARER = re.compile(rf"\bBearer\s+(?={_TOKEN_CHARS}*\d)(?={_TOKEN_CHARS}*[A-Za-z]){_TOKEN_CHARS}{{16,}}=*")
+_BEARER_MAYBE = re.compile(rf"\b(Bearer[ \t]+)({_TOKEN_CHARS}{{8,}}=*)")
+# An ordinary word (authentication, Token-based) or a placeholder in capitals (YOUR_TOKEN) is not a value.
+_PLAIN_WORD = re.compile(r"(?:[A-Za-z][a-z]*(?:-[A-Za-z][a-z]*)*|[A-Z]+(?:_[A-Z]+)*)[.]*")
 _JWT = re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}")
 _TOKENS = re.compile(
     r"\b(?:xox[baprs]-[A-Za-z0-9-]{10,}"
@@ -109,6 +118,13 @@ def _assign(match: re.Match[str]) -> tuple[str, str] | None:
     return "secret", f"{match.group(1)}{separator}[redacted: secret]"
 
 
+def _bearer(match: re.Match[str]) -> tuple[str, str] | None:
+    """A bearer value that is neither sure nor an ordinary word: removed in add-to-sot, a candidate in the starter."""
+    if _PLAIN_WORD.fullmatch(match.group(2)):
+        return None
+    return "token", f"{match.group(1)}[redacted: token]"
+
+
 def _keep_head(kind: str):
     def decide(match: re.Match[str]) -> tuple[str, str] | None:
         if match.group(match.lastindex or 1).startswith(_DONE):
@@ -137,6 +153,7 @@ _STEPS = (
     (_IPSEC_PSK, _keep_head("secret")),
     (_ENV, _env),
     (_ASSIGN, _assign),
+    (_BEARER_MAYBE, _bearer),
 )
 
 

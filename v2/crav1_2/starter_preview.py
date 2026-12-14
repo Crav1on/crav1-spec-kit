@@ -60,7 +60,8 @@ def verdict_lines(plan: dict) -> list[str]:
     decided = plan["decided"]
     lines = []
     for entry in plan["verdicts"]:
-        held = [item for item in decided if item["by"] == entry["path"]]
+        # A file the verdict could not take is listed once, on its own line below (2.0.0-alpha.20).
+        held = [item for item in decided if item["by"] == entry["path"] and not item.get("fallback")]
         reason = f", {entry['reason']}" if entry["reason"] else ""
         lines.append(f"- {entry['path']}: {entry['verdict']}, {_files(len(held))}{reason}{_was(held, entry['verdict'])}")
     kept: dict[tuple[str, str], int] = {}
@@ -99,16 +100,26 @@ def preview_text(plan: dict) -> str:
     if plan["skipped_notes"]:
         lines.append(f"Unchanged, skipped: {counted(len(plan['skipped_notes']), 'note')} "
                      f"({', '.join(plan['skipped_notes'])})")
-    if not plan["notes"] and not plan["originals"]:
+    if not plan["notes"] and (not plan["originals"] or plan["rerun"] and all(row["outcome"] == "cited"
+                                                                             for row in plan["originals"])):
         lines.append("Nothing new since the last run." if plan["rerun"] else "Nothing to write.")
     homeless = [row for row in plan["originals"] if row["outcome"] in ("stored", "converted") and not row.get("home")]
     if homeless:
         lines.append("No note yet: a stored copy is written with the note that quotes it. Add a note. Planned:")
         lines += [f"- {row_text(row)}" for row in homeless]
+    unquoted = [row for row in plan["originals"] if row.get("unquoted") and row.get("home") and row.get("copies")]
+    if unquoted:
+        lines.append("Stored with the first note, though no passage quotes or cites it (add a passage that quotes it, "
+                     "or cite the file instead):")
+        lines += [f"- {row['source'] if row['inside'] else row['name']} with note {row['home']}" for row in unquoted]
     lines += cited_lines(plan)
     for note in plan["notes"]:
-        lines.append(f"Note {note.get('id') or plan['date'] + '-' + note['slug']}: {note['title']}, "
-                     f"{counted(len(note['passages']), 'passage')}")
+        if note.get("existing"):
+            lines.append(f"Note {note['existing']} (in the log; the yes adds to it): {note['title']}, "
+                         + ", ".join(update_parts(note)))
+        else:
+            lines.append(f"Note {note.get('id') or plan['date'] + '-' + note['slug']}: {note['title']}, "
+                         f"{counted(len(note['passages']), 'passage')}")
         for row in note["rows"]:
             lines.append(f"- {row_text(row)}")
     left = [row for row in plan["originals"] if row["outcome"] == "left-out"]
@@ -152,6 +163,16 @@ def preview_text(plan: dict) -> str:
         shown = plan["listed_redact"]["places"]
         lines += ["", "Addresses on the redact list, removed: " + ", ".join(shown[:MAX_LISTED])
                   + (f" and {len(shown) - MAX_LISTED} more" if len(shown) > MAX_LISTED else "")]
+    if plan.get("rewrites"):
+        places = [place for item in plan["rewrites"] for place in item["places"]]
+        lines += ["", "Stored copies the yes rewrites (an address on the redact list, or answered redact, is "
+                      "removed; recorded as copy.redacted): " + ", ".join(places[:MAX_LISTED])
+                  + (f" and {len(places) - MAX_LISTED} more" if len(places) > MAX_LISTED else "")]
+    if plan.get("logged_redact"):
+        lines += ["", "Already in the log and not changed, though they hold an address on the redact list: "
+                  + ", ".join(plan["logged_redact"][:MAX_LISTED])]
+    if plan.get("not_applied"):
+        lines += ["", "Not applied:"] + [f"- {line}" for line in plan["not_applied"]]
     if plan["questions"]:
         lines += ["", "Questions to open:"]
         lines += [f"- {item['text']}" + (f" ({item['where']})" if item["where"] else "") for item in plan["questions"]]
@@ -182,11 +203,28 @@ def preview_text(plan: dict) -> str:
             lines += ["", "No personal-data policy in the log yet: ask the one-time questions (types, auto-accept "
                           "or review, where the repo is hosted)."]
         lines += ["", NOT_LEGAL]
+    if plan.get("load"):
+        # The load list in the text too, so `plain` output is enough to go on (2.0.0-alpha.20).
+        lines += ["", "Load next: " + ", ".join(f"references/{name}" for name in plan["load"])]
     if plan["blockers"]:
         lines += ["", "Before the yes:"]
         lines += [f"- {item} Fix: set git user.name; do not use a speaker label or a placeholder."
                   if "added_by" in item else f"- {item}" for item in plan["blockers"]]
     return "\n".join(lines) + "\n"
+
+
+def update_parts(note: dict) -> list[str]:
+    """What the yes adds to a note already in the log (2.0.0-alpha.20)."""
+    replaced = len(note.get("know_replaced") or [])
+    added = len(note["know"]) - replaced
+    copies = sum(len(row.get("copies") or []) for row in note["rows"])
+    written = {copy for row in note["rows"] for copy in row.get("copies") or []}
+    pointed = sum(1 for passage in note["passages"] if isinstance(passage, dict) and passage.get("copy") in written)
+    parts = ([counted(replaced, "know block") + " replaced"] if replaced else []) + (
+        [counted(added, "know block") + " added"] if added > 0 else []) + (
+        [counted(copies, "stored copy").replace("copys", "copies")] if copies else []) + (
+        [counted(pointed, "passage") + " now pointing at the copy"] if pointed else [])
+    return parts or ["nothing new"]
 
 
 def item_line(flag: dict, downgraded: list[str] = ()) -> str:
@@ -204,7 +242,8 @@ def item_line(flag: dict, downgraded: list[str] = ()) -> str:
 def row_text(row: dict) -> str:
     source = row["source"] if row["inside"] else row["name"]
     if row["outcome"] == "stored":
-        return f"{source}: stored as {(row.get('final') or [row['name']])[0]}"
+        # The full stored path, so a numbered name (02-README.md) shows its folder too (2.0.0-alpha.20).
+        return f"{source}: stored as {(row.get('copies') or row.get('final') or [row['name']])[0]}"
     if row["outcome"] == "converted":
         return f"{source}: converted {row['note']}"
     if row["outcome"] == "cited":
@@ -226,8 +265,13 @@ def public(plan: dict) -> dict:
                       for item in plan.get("repos") or []],
             "verdicts": verdict_lines(plan) if plan.get("decided") else [],
             "notes": [{"note": note.get("id") or f"{plan['date']}-{note['slug']}", "title": note["title"],
-                       "passages": len(note["passages"]), "originals": [clean(row) for row in note["rows"]]}
+                       "passages": len(note["passages"]), "originals": [clean(row) for row in note["rows"]],
+                       **({"in_log": True, "adds": update_parts(note)} if note.get("existing") else {})}
                       for note in plan["notes"]],
+            "not_applied": plan.get("not_applied") or [],
+            "rewrites": [{key: value for key, value in item.items() if not key.startswith("_")}
+                         for item in plan.get("rewrites") or []],
+            "logged_redact": plan.get("logged_redact") or [],
             "originals": [clean(row) for row in plan["originals"]],
             "flags": [clean(flag) for flag in plan["flags"]],
             "decisions": [{key: value for key, value in item.items() if key != "replaces_plan"}
@@ -258,9 +302,14 @@ def summary_text(plan: dict, note_ids: dict, written: list[str], redacted: dict,
     left = [row for row in plan["originals"] if row["outcome"] == "left-out"]
     made = sum(1 for event in events if event["type"] == "decision.made")
     opened = sum(1 for event in events if event["type"] == "question.opened")
-    names = f" ({', '.join(note_ids.values())})" if note_ids else ""
-    lines = [f"Wrote {counted(len(note_ids), 'note')}{names}, {counted(len(written), 'file')} under sot/originals/, "
+    updated = {note["slug"] for note in plan["notes"] if note.get("existing")}
+    new_ids = [note_id for slug, note_id in note_ids.items() if slug not in updated]
+    names = f" ({', '.join(new_ids)})" if new_ids else ""
+    lines = [f"Wrote {counted(len(new_ids), 'note')}{names}, {counted(len(written), 'file')} under sot/originals/, "
              f"{counted(made, 'decision')}."]
+    if updated:
+        lines.append("Added to the note in the log: " + ", ".join(
+            f"{note['existing']} ({', '.join(update_parts(note))})" for note in plan["notes"] if note.get("existing")))
     # Each original by its final name and where it came from (2.0.0-alpha.17).
     stored = stored or []
     lines += [f"- {rel} from {source}" for rel, source in stored[:MAX_SUMMARY]]
@@ -288,6 +337,9 @@ def summary_text(plan: dict, note_ids: dict, written: list[str], redacted: dict,
     kept = len(plan["addresses"]) - sum(1 for item in plan["addresses"] if item["answer"] == "redact")
     if kept or gone:
         lines.append(f"Addresses checked: {kept} kept, {gone} redacted.")
+    rewritten = [event["data"]["copy"] for event in events if event["type"] == "copy.redacted"]
+    if rewritten:
+        lines.append(f"Rewrote for the redact list: {', '.join(rewritten)}")
     lines.append(f"Questions opened: {opened}")
     if any(event["type"] == "scan.done" for event in events):
         lines.append("Starting position recorded for /crav1-2-import-source-changes.")

@@ -77,6 +77,8 @@ SAMPLES = {
     "change.linked": {"commit": "7c0e2b8a1f00", "to": "spec:login", "note": "2026-12-11-manual-7c0e2b8a1f00",
                       "role": "main"},
     "source.included": {"path": "build/tools"},
+    "copy.redacted": {"copy": "sot/originals/2026-12-11-network/net.md", "note": "2026-12-11-network", "count": 1,
+                      "why": "an address on the redact list"},
 }
 
 
