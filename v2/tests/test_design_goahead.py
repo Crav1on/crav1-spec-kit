@@ -12,6 +12,7 @@ import unittest
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
 from crav1_2.ids import handle, new_id
+from crav1_2.paths import PROJECT_DIR
 from crav1_2.schema import validate_event
 from crav1_2.ulid import ulid
 from test_cli import snapshot
@@ -58,7 +59,7 @@ class GoAhead(Session):
                      "options": [chosen, other], "chosen": chosen, "why": "The other branch wants it.",
                      "replaces": replaces},
         })
-        with (self.root / ".crav1-2" / "events.jsonl").open("a", encoding="utf-8") as log:
+        with (self.root / PROJECT_DIR /"events.jsonl").open("a", encoding="utf-8") as log:
             log.write(json.dumps(event) + "\n")
 
     def test_34_review_lists_each_finding_from_the_log_and_a_clean_topic_none(self):
@@ -214,7 +215,7 @@ class GoAhead(Session):
         after = snapshot(self.root)
         changed = {rel for rel in set(before) | set(after) if before.get(rel) != after.get(rel)}
         wrote = set(self.lines()[-1]["data"]["wrote"])
-        allowed = wrote | {".crav1-2/events.jsonl", ".crav1-2/snapshot.json", "sot/designs.md"}
+        allowed = wrote | {f"{PROJECT_DIR}/events.jsonl", f"{PROJECT_DIR}/snapshot.json", "sot/designs.md"}
         self.assertTrue(changed <= allowed, changed - allowed)
         self.assertTrue(wrote <= changed)
         self.assertEqual((git("for-each-ref"), git("rev-parse", "HEAD")), (refs, head))

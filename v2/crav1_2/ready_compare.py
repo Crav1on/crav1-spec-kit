@@ -19,6 +19,7 @@ import tempfile
 from pathlib import Path
 
 from crav1_2.errors import EngineError
+from crav1_2.names import TEMP_PREFIX
 from crav1_2.ready_check import BUCKET_TITLE, BUCKETS, COUNT_KEYS, RESULT_WORDS, evaluate, git_user, render, slice_root
 
 ONE_X_SCRIPT = "crav1-tighten-and-plan-ready-to-build/scripts/walk_progress.py"
@@ -57,7 +58,7 @@ def run_one_x(repo: Path, slug: str, user: str | None, script: Path | None = Non
     if script is None:
         raise EngineError("Refused: the 1.x ready check (" + ONE_X_SCRIPT + ") is not installed in this project "
                           "or under ~/.claude/skills, so there is nothing to compare with.")
-    scratch = Path(tempfile.mkdtemp(prefix="crav1-2-ready-"))
+    scratch = Path(tempfile.mkdtemp(prefix=f"{TEMP_PREFIX}ready-"))
     try:
         copy = scratch / "docs" / "specs" / slug
         shutil.copytree(root, copy)

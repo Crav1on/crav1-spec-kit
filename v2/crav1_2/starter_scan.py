@@ -31,6 +31,7 @@ import subprocess
 from pathlib import Path
 
 from crav1_2.errors import EngineError
+from crav1_2.names import COMMAND_PREFIX
 from crav1_2.paths import PROJECT_DIR
 from crav1_2.redact import IpLists, check_addresses, load_ip_lists, secret_spans
 
@@ -808,6 +809,6 @@ def inventory_text(found: dict) -> str:
     if found["skipped"]:
         lines.append("Skipped: " + ", ".join(f"{row['path']} ({row['skip']})" for row in found["skipped"][:MAX_FINDS]))
     if found["to_add_to_sot"]:
-        lines.append("For /crav1-2-add-to-sot (mail, chat, minutes): " + ", ".join(found["to_add_to_sot"]))
+        lines.append(f"For {COMMAND_PREFIX}add-to-sot (mail, chat, minutes): " + ", ".join(found["to_add_to_sot"]))
     lines.append("Load: " + (", ".join(found["load"]) or "nothing"))
     return "\n".join(lines) + "\n"

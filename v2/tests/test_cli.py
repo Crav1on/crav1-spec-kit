@@ -8,7 +8,7 @@ import sys
 import unittest
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
-from crav1_2.paths import GITATTRIBUTES
+from crav1_2.paths import GITATTRIBUTES, PROJECT_DIR
 from support import V2, fact_event, note_event, temp_dir
 
 
@@ -39,25 +39,25 @@ class Cli(unittest.TestCase):
     def test_init_append_views_and_readonly(self):
         init = run(self.root, "init")
         self.assertEqual(init.returncode, 0, init.stderr)
-        self.assertEqual((self.root / ".crav1-2" / ".gitattributes").read_bytes(), GITATTRIBUTES)
-        engine = json.loads((self.root / ".crav1-2" / "engine.json").read_text(encoding="utf-8"))
+        self.assertEqual((self.root / PROJECT_DIR /".gitattributes").read_bytes(), GITATTRIBUTES)
+        engine = json.loads((self.root / PROJECT_DIR /"engine.json").read_text(encoding="utf-8"))
         self.assertEqual(engine["engine"], "2.0.0-alpha.20")
         self.assertEqual(engine["schema"], 1)
         bad = run(self.root, "append", stdin='{"v": 9}\n')
         self.assertEqual(bad.returncode, 2, bad.stderr)
-        self.assertEqual((self.root / ".crav1-2" / "events.jsonl").read_bytes(), b"")
+        self.assertEqual((self.root / PROJECT_DIR /"events.jsonl").read_bytes(), b"")
         event = note_event()
         event["data"]["passage_list"][0]["quote"] = "café — partner B says yes"
         event["data"]["passages"] = 1
         ok = run(self.root, "append", stdin=json.dumps(event, ensure_ascii=False) + "\n")
         self.assertEqual(ok.returncode, 0, ok.stderr)
-        self.assertIn("café".encode(), (self.root / ".crav1-2" / "events.jsonl").read_bytes())
+        self.assertIn("café".encode(), (self.root / PROJECT_DIR /"events.jsonl").read_bytes())
         # A repeated id with the same content is a no-op (2.0.0-alpha.11).
-        log_before = (self.root / ".crav1-2" / "events.jsonl").read_bytes()
+        log_before = (self.root / PROJECT_DIR /"events.jsonl").read_bytes()
         again = run(self.root, "append", stdin=json.dumps(event) + "\n")
         self.assertEqual(again.returncode, 0, again.stderr)
         self.assertEqual(json.loads(again.stdout)["appended"], 0)
-        self.assertEqual((self.root / ".crav1-2" / "events.jsonl").read_bytes(), log_before)
+        self.assertEqual((self.root / PROJECT_DIR /"events.jsonl").read_bytes(), log_before)
         clash = dict(event, data=dict(event["data"], title="Another title"))
         refused = run(self.root, "append", stdin=json.dumps(clash) + "\n")
         self.assertEqual(refused.returncode, 2)
@@ -76,7 +76,7 @@ class Cli(unittest.TestCase):
         self.assertTrue((self.root / "sot" / "index.md").is_file())
         session = run(self.root, "session-park", "s-0008")
         self.assertEqual(session.returncode, 0, session.stderr)
-        parked = json.loads((self.root / ".crav1-2" / "sessions" / "s-0008.json").read_text(encoding="utf-8"))
+        parked = json.loads((self.root / PROJECT_DIR /"sessions" / "s-0008.json").read_text(encoding="utf-8"))
         self.assertEqual(parked["status"], "parked")
         flagged = run(self.root, "--flag")
         self.assertEqual(flagged.returncode, 2)
@@ -87,10 +87,10 @@ class Cli(unittest.TestCase):
         event = fact_event()
         # fact without a note still appends; schema does not require the note yet
         run(self.root, "append", stdin=json.dumps(note_event()) + "\n" + json.dumps(event) + "\n")
-        before = (self.root / ".crav1-2" / "events.jsonl").read_bytes()
+        before = (self.root / PROJECT_DIR /"events.jsonl").read_bytes()
         again = run(self.root, "init")
         self.assertEqual(again.returncode, 0, again.stderr)
-        self.assertEqual((self.root / ".crav1-2" / "events.jsonl").read_bytes(), before)
+        self.assertEqual((self.root / PROJECT_DIR /"events.jsonl").read_bytes(), before)
 
 
 if __name__ == "__main__":

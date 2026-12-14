@@ -14,6 +14,7 @@ from pathlib import Path
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
 from crav1_2.events import load_jsonl
+from crav1_2.paths import PROJECT_DIR
 from test_add_show import run
 
 from support import temp_dir
@@ -80,7 +81,7 @@ class Repo(unittest.TestCase):
         git(self.root, "checkout", "-q", "-b", name, start)
 
     def events(self) -> list[dict]:
-        return load_jsonl((self.root / ".crav1-2" / "events.jsonl").read_text(encoding="utf-8"))
+        return load_jsonl((self.root / PROJECT_DIR /"events.jsonl").read_text(encoding="utf-8"))
 
     def of(self, kind: str) -> list[dict]:
         return [event["data"] for event in self.events() if event["type"] == kind]
@@ -131,7 +132,7 @@ class Scope(Repo):
         self.assertEqual(sorted(paths), ["assets/logo.png", "src/api_pb2.py"])
         left = {row["path"]: row["why"] for row in change["left_out"]}
         for path, why in {"build/out.txt": "ignored", "sot/hand.md": "kit file", ".crav1/todos.md": "kit file",
-                          ".crav1-2/events.jsonl": "kit file"}.items():
+                          f"{PROJECT_DIR}/events.jsonl": "kit file"}.items():
             self.assertEqual(left.pop(path), why, path)
         self.assertEqual(left, {})
         plan = self.plan()
@@ -350,7 +351,7 @@ class FirstRun(unittest.TestCase):
         self.assertIn("Starting position for /crav1-2-import-source-changes", json.loads(preview.stdout)["text"])
         out = run(self.root, "starter", "apply", "yes", stdin=json.dumps(payload))
         self.assertEqual(out.returncode, 0, out.stderr)
-        events = load_jsonl((self.root / ".crav1-2" / "events.jsonl").read_text(encoding="utf-8"))
+        events = load_jsonl((self.root / PROJECT_DIR /"events.jsonl").read_text(encoding="utf-8"))
         done = [event["data"] for event in events if event["type"] == "scan.done"]
         head = git(self.root, "rev-parse", "HEAD").strip()
         self.assertEqual(done, [{"repo": self.root.name, "covered": [head], "imported": 0}])

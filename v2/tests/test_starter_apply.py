@@ -19,7 +19,7 @@ import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
 import starter_fixtures as fx
 from crav1_2.events import load_jsonl
 from crav1_2.fold import fold_events
-from crav1_2.paths import EVENT_LOGS
+from crav1_2.paths import EVENT_LOGS, PROJECT_DIR
 from test_add_show import body_of, run
 
 from support import snapshot, temp_dir
@@ -105,11 +105,11 @@ class Starter(unittest.TestCase):
         return {"place": place, "answers": {flag["id"]: answer_for(flag) for flag in plan["flags"]}}
 
     def events(self) -> list[dict]:
-        return load_jsonl((self.root / ".crav1-2" / "events.jsonl").read_text(encoding="utf-8"))
+        return load_jsonl((self.root / PROJECT_DIR /"events.jsonl").read_text(encoding="utf-8"))
 
     def assert_no_values(self, *texts: str) -> None:
         blob = "".join(texts) + "".join(data.decode("utf-8", "replace") for rel, data in snapshot(self.root).items()
-                                        if rel.startswith(("sot/", ".crav1-2/")))
+                                        if rel.startswith(("sot/", f"{PROJECT_DIR}/")))
         for value in VALUES:
             self.assertNotIn(value, blob)
         self.assertNotIn(str(self.outside), blob)
@@ -692,7 +692,7 @@ class StarterViews(SmallRepo):
         self.assertEqual(run(self.root, "view").returncode, 0)
         self.assertEqual(len(self.links()), 8)
         # A log written before facts were cited for starter notes still folds.
-        events = [event for event in load_jsonl((self.root / ".crav1-2/events.jsonl").read_text(encoding="utf-8"))
+        events = [event for event in load_jsonl((self.root / PROJECT_DIR / "events.jsonl").read_text(encoding="utf-8"))
                   if event["type"] != "fact.cited"]
         self.assertEqual(fold_events(events)["facts"], {})
         self.assertIn("2026-12-11-facts", fold_events(events)["notes"])
@@ -794,7 +794,7 @@ class AddToSotOriginals(unittest.TestCase):
         home = self.root / "sot" / "originals" / written["note_id"]
         self.assertEqual([path.name for path in home.iterdir()], ["minutes.md"])
         self.assertEqual((home / "minutes.md").read_text(encoding="utf-8"), "# Minutes\n\nGateway stays managed.\n")
-        event = json.loads((self.root / ".crav1-2" / "events.jsonl").read_text(encoding="utf-8").splitlines()[-1])
+        event = json.loads((self.root / PROJECT_DIR /"events.jsonl").read_text(encoding="utf-8").splitlines()[-1])
         self.assertEqual(event["data"]["files"], ["minutes.md"])
 
     def test_an_old_note_still_renders_and_folds(self):
@@ -811,7 +811,7 @@ class AddToSotOriginals(unittest.TestCase):
         note = (folder / "note.md").read_text(encoding="utf-8")
         self.assertIn("Originals: screenshot-1.png", note)
         self.assertEqual((folder / "screenshot-1.png").read_bytes(), fx.PNG)
-        state = fold_events(load_jsonl((self.root / ".crav1-2" / "events.jsonl").read_text(encoding="utf-8")))
+        state = fold_events(load_jsonl((self.root / PROJECT_DIR /"events.jsonl").read_text(encoding="utf-8")))
         self.assertEqual(state["notes"]["2026-11-25-outbound-channel"]["files"], ["screenshot-1.png"])
 
 

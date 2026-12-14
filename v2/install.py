@@ -2,8 +2,9 @@
 """Install kit 2.0 next to 1.x, at user level. Words: install, uninstall, status, dry-run.
 
 --home is an internal test hook. It is not a user-facing option.
-The installer never writes a project's sot/ or .crav1-2/events.jsonl.
+The installer never writes a project's sot/ or the project folder's events.jsonl.
 Codex is skipped: 1.x installs Codex into the project .agents/skills/ tree.
+Every folder name, prefix, and install path comes from crav1_2/names.py (2.0.0-alpha.21).
 """
 
 from __future__ import annotations
@@ -16,15 +17,24 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+# The names module sits next to this file in the kit (v2/crav1_2/) and under engine/ once installed.
+_HERE = Path(__file__).resolve().parent
+for _root in (_HERE, _HERE / "engine"):
+    if (_root / "crav1_2" / "names.py").is_file():
+        if str(_root) not in sys.path:
+            sys.path.insert(0, str(_root))
+        break
+from crav1_2 import names  # noqa: E402
+
 ENGINE = "2.0.0-alpha.20"
 MIN_1X = (1, 205, 0)
 CODEX_NOTE = (
     "skipped: 1.x Codex install writes project .agents/skills/ and has no user-level skills path"
 )
 PROTECTED_EXACT = {
-    ".crav1-2/events.jsonl",
-    ".crav1-2/.gitattributes",
-    ".crav1-2/engine.json",
+    f"{names.PROJECT_DIR}/events.jsonl",
+    f"{names.PROJECT_DIR}/.gitattributes",
+    f"{names.PROJECT_DIR}/engine.json",
 }
 
 
@@ -39,7 +49,7 @@ def _utf8() -> None:
 
 def source_root() -> Path:
     here = Path(__file__).resolve().parent
-    if (here / "crav1_2" / "version.py").is_file() and (here / "skills" / "crav1-2-help" / "SKILL.md").is_file():
+    if (here / "crav1_2" / "version.py").is_file() and (here / "skills" / f"{names.SKILL_PREFIX}help" / "SKILL.md").is_file():
         return here
     raise SystemExit("Refused: run install from the kit v2/ directory.")
 
@@ -54,24 +64,24 @@ def payloads(root: Path) -> list[tuple[str, bytes]]:
     for path in sorted(engine_files):
         if "__pycache__" in path.parts:
             continue
-        rel = Path(".crav1-2") / "engine" / path.relative_to(root)
+        rel = Path(names.ENGINE_HOME) / path.relative_to(root)
         files.append((rel.as_posix(), path.read_bytes()))
-    files.append((".crav1-2/install.py", (root / "install.py").read_bytes()))
+    files.append((f"{names.USER_DIR}/install.py", (root / "install.py").read_bytes()))
     plugin = (root / "cursor-plugin" / "plugin.json").read_bytes()
-    files.append((".cursor/plugins/local/crav1-2/.cursor-plugin/plugin.json", plugin))
+    files.append((f"{names.CURSOR_PLUGIN}/.cursor-plugin/plugin.json", plugin))
     skills_root = root / "skills"
-    for skill in sorted(path for path in skills_root.iterdir() if path.is_dir() and path.name.startswith("crav1-2-")):
+    for skill in sorted(path for path in skills_root.iterdir() if path.is_dir() and path.name.startswith(names.SKILL_PREFIX)):
         for path in sorted(item for item in skill.rglob("*") if item.is_file()):
             rel = path.relative_to(skill).as_posix()
             data = path.read_bytes()
-            files.append((f".cursor/plugins/local/crav1-2/skills/{skill.name}/{rel}", data))
-            files.append((f".claude/skills/{skill.name}/{rel}", data))
+            files.append((f"{names.CURSOR_PLUGIN}/skills/{skill.name}/{rel}", data))
+            files.append((f"{names.CLAUDE_SKILLS}/{skill.name}/{rel}", data))
     agents = root / "agents"
     if agents.is_dir():
-        for path in sorted(agents.glob("crav1-2-*.md")):
+        for path in sorted(agents.glob(f"{names.SKILL_PREFIX}*.md")):
             data = path.read_bytes()
-            files.append((f".cursor/plugins/local/crav1-2/agents/{path.name}", data))
-            files.append((f".claude/agents/{path.name}", data))
+            files.append((f"{names.CURSOR_PLUGIN}/agents/{path.name}", data))
+            files.append((f"{names.CLAUDE_AGENTS}/{path.name}", data))
     return files
 
 
@@ -174,7 +184,7 @@ def _digest(data: bytes) -> str:
 
 
 def _record_path(home: Path) -> Path:
-    return home / ".crav1-2" / "installed.json"
+    return home / names.INSTALL_RECORD
 
 
 def _now() -> str:
@@ -185,7 +195,7 @@ def _protected(rel: str) -> bool:
     rel = rel.replace("\\", "/")
     if rel == "sot" or rel.startswith("sot/"):
         return True
-    if rel in PROTECTED_EXACT or rel.startswith(".crav1-2/sessions/"):
+    if rel in PROTECTED_EXACT or rel.startswith(f"{names.PROJECT_DIR}/sessions/"):
         return True
     return False
 
@@ -206,9 +216,9 @@ def _load_record(home: Path) -> dict | None:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
-        raise SystemExit("Refused: ~/.crav1-2/installed.json is not readable.") from exc
+        raise SystemExit(f"Refused: ~/{names.INSTALL_RECORD} is not readable.") from exc
     if not isinstance(data, dict) or not isinstance(data.get("files"), dict):
-        raise SystemExit("Refused: ~/.crav1-2/installed.json is not a file list.")
+        raise SystemExit(f"Refused: ~/{names.INSTALL_RECORD} is not a file list.")
     return data
 
 
@@ -250,9 +260,10 @@ def _prune(home: Path, rels: list[str]) -> None:
             except OSError:
                 break
             folder = parent
-    engine = home / ".crav1-2" / "engine"
-    crav = home / ".crav1-2"
-    for folder in (engine / "crav1_2" / "templates", engine / "crav1_2" / "flows", engine / "crav1_2", engine, crav):
+    engine = home / names.ENGINE_HOME
+    crav = home / names.USER_DIR
+    package = engine / names.ENGINE_PACKAGE
+    for folder in (package / "templates", package / "flows", package, engine, crav):
         if folder.is_dir() and not folder.is_symlink() and not any(folder.iterdir()):
             try:
                 folder.rmdir()

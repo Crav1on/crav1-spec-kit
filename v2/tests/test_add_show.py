@@ -12,6 +12,7 @@ from datetime import datetime
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
 from crav1_2.cards import build_keep_card, card_problems
+from crav1_2.paths import PROJECT_DIR
 from support import REPO, V2, temp_dir
 
 SPEC = """## Constraints
@@ -127,9 +128,9 @@ class Capture(unittest.TestCase):
         note_id = "2026-11-25-outbound-channel"
         self.assertEqual(written["note_id"], note_id)
         # The gitignored snapshot cache is not part of what a word writes into the repo.
-        diff = [rel for rel in changed(before, snapshot(self.root)) if rel != ".crav1-2/snapshot.json"]
+        diff = [rel for rel in changed(before, snapshot(self.root)) if rel != f"{PROJECT_DIR}/snapshot.json"]
         expected = [
-            ".crav1-2/events.jsonl",
+            f"{PROJECT_DIR}/events.jsonl",
             "sot/index.md",
             f"sot/{note_id}/note.md",
             # A new note's originals land in the originals home (2.0.0-alpha.14).
@@ -138,7 +139,7 @@ class Capture(unittest.TestCase):
         self.assertEqual(diff, sorted(expected))
         events = [
             json.loads(line)
-            for line in (self.root / ".crav1-2" / "events.jsonl").read_text(encoding="utf-8").splitlines()
+            for line in (self.root / PROJECT_DIR /"events.jsonl").read_text(encoding="utf-8").splitlines()
             if line.strip()
         ]
         self.assertEqual(len(events), 1)
@@ -157,7 +158,7 @@ class Capture(unittest.TestCase):
         self.assertIn(note_id, index)
         self.assertIn("session, chat", index)
         self.assertEqual((self.root / "sot" / "originals" / note_id / "session.md").read_bytes(), session.encode())
-        self.assertEqual(list((self.root / ".crav1-2" / "sessions").glob("*.json")), [])
+        self.assertEqual(list((self.root / PROJECT_DIR /"sessions").glob("*.json")), [])
         markdown = {
             rel: data
             for rel, data in snapshot(self.root).items()
@@ -200,7 +201,7 @@ class Capture(unittest.TestCase):
         names = sorted(path.name for path in (self.root / "sot" / note_id).iterdir())
         self.assertEqual(names, ["note.md"])
         self.assertEqual(source.read_bytes(), before_source)
-        event = json.loads((self.root / ".crav1-2" / "events.jsonl").read_text(encoding="utf-8").strip())
+        event = json.loads((self.root / PROJECT_DIR /"events.jsonl").read_text(encoding="utf-8").strip())
         self.assertEqual(event["data"]["from_sources"], "docs/sources/2026-11-25-outbound-channel/")
         self.assertEqual(event["data"]["files"], [])
 
@@ -349,7 +350,7 @@ class ThisSession(unittest.TestCase):
         self.assertIn("(Recommended)", parked["card_text"])
         self.assertIn("unverified", parked["proposal"])
         self.assertFalse((self.root / "sot").joinpath("2026-11-26-certificate-alert", "note.md").exists())
-        session = next((self.root / ".crav1-2" / "sessions").glob("s-*.json"))
+        session = next((self.root / PROJECT_DIR /"sessions").glob("s-*.json"))
         stored = json.loads(session.read_text(encoding="utf-8"))
         self.assertEqual(stored["status"], "parked")
         self.jsonl.unlink()
@@ -375,7 +376,7 @@ class ThisSession(unittest.TestCase):
         self.assertIn("Vendor: claude", note)
         events = [
             json.loads(line)
-            for line in (self.root / ".crav1-2" / "events.jsonl").read_text(encoding="utf-8").splitlines()
+            for line in (self.root / PROJECT_DIR /"events.jsonl").read_text(encoding="utf-8").splitlines()
             if line.strip()
         ]
         kinds = [event["type"] for event in events]
@@ -397,7 +398,7 @@ class ThisSession(unittest.TestCase):
         self.assertEqual(extended["note_id"], resumed["note_id"])
         more = [
             json.loads(line)
-            for line in (self.root / ".crav1-2" / "events.jsonl").read_text(encoding="utf-8").splitlines()
+            for line in (self.root / PROJECT_DIR /"events.jsonl").read_text(encoding="utf-8").splitlines()
             if line.strip()
         ]
         self.assertEqual(more[-1]["type"], "note.extended")
@@ -419,7 +420,7 @@ class ThisSession(unittest.TestCase):
         self.assertNotIn("· verified", note)
         self.assertNotIn("· unverified", note)
         self.assertIn("ai-summary", note)
-        events = (self.root / ".crav1-2" / "events.jsonl").read_text(encoding="utf-8")
+        events = (self.root / PROJECT_DIR /"events.jsonl").read_text(encoding="utf-8")
         self.assertIn("answer.matched", events)
         self.assertNotIn("fact.cited", events)
         self.assertEqual((self.root / "docs" / "specs" / "partner-b-feed" / "spec.md").read_bytes(), self.spec_bytes)
@@ -581,7 +582,7 @@ class MailCapture(unittest.TestCase):
         stored = {
             rel: data
             for rel, data in snapshot(self.root).items()
-            if rel.startswith("sot/") or rel.startswith(".crav1-2/")
+            if rel.startswith("sot/") or rel.startswith(f"{PROJECT_DIR}/")
         }
         blob = b"".join(stored.values())
         self.assertNotIn(b"supersecretvalue", blob)
@@ -590,7 +591,7 @@ class MailCapture(unittest.TestCase):
         self.assertEqual(spec.read_bytes(), before_spec)
         self.assertIn('`/crav1-add-to-spec partner-b-feed mail "inbox/thread.eml"`', written["ending"])
         self.assertEqual(written["ending"].count("Also recorded:"), 1)
-        event = json.loads((self.root / ".crav1-2" / "events.jsonl").read_text(encoding="utf-8").strip())
+        event = json.loads((self.root / PROJECT_DIR /"events.jsonl").read_text(encoding="utf-8").strip())
         self.assertEqual(event["data"]["added"], today)
         self.assertEqual(event["data"]["added_by"], "Alex Example")
         self.assertEqual(event["data"]["date"], "2026-11-24")

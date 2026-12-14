@@ -12,7 +12,7 @@ In a 2.0 repo four 1.x record files retire:
   started (a claim past its until is gone; a working session takes it again);
 - ``.crav1/todos.md`` (team) and ``.crav1/todos.local.md`` (personal) ->
   todo.added and todo.closed. Personal todos go to the gitignored
-  ``.crav1-2/events.local.jsonl``, never to the committed log.
+  ``events.local.jsonl`` in the project folder, never to the committed log.
 
 A 1.x ``tasks.md`` is read too (slice.created, task.created, task.ticked), so
 the events above can name tasks by id; it then becomes its generated view.
@@ -38,7 +38,7 @@ from crav1_2 import view_model as vm
 from crav1_2.errors import EngineError
 from crav1_2.generated import is_generated
 from crav1_2.ids import new_id
-from crav1_2.paths import guarded_remove
+from crav1_2.paths import PROJECT_DIR, guarded_remove
 
 TEAM = ".crav1/todos.md"
 PERSONAL = ".crav1/todos.local.md"
@@ -361,7 +361,7 @@ def import_word(repo: Path, words: list[str]) -> dict:
         guarded_remove(repo, rel)
         removed.append(rel)
     views = write_views(repo, view_state(repo), upto=log_tip(repo), replace_1x=set(run["authored"]))
-    paths = [".crav1-2/events.jsonl", ".crav1-2/.gitignore", ".crav1-2/engine.json", *removed,
+    paths = [f"{PROJECT_DIR}/events.jsonl", f"{PROJECT_DIR}/.gitignore", f"{PROJECT_DIR}/engine.json", *removed,
              *[rel for rel in views["wrote"] if not rel.startswith(("sot/claims", "sot/ready", "sot/build-map"))]]
     commit = _commit(repo, sorted(set(paths)))
     lines = [f"Imported {writer.count} event{'s' if writer.count != 1 else ''} "

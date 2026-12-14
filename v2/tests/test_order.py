@@ -11,7 +11,7 @@ import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
 from crav1_2.events import load_jsonl
 from crav1_2.fold import fold_events
 from crav1_2.order import tip, true_order
-from crav1_2.paths import GITATTRIBUTES
+from crav1_2.paths import GITATTRIBUTES, PROJECT_DIR
 from crav1_2.repo import append_events, init_repo, read_events
 from crav1_2.schema import validate_event
 
@@ -89,7 +89,7 @@ class Appends(unittest.TestCase):
 
     def test_init_keeps_the_union_merge_rule(self):
         self.assertEqual(GITATTRIBUTES, b"events.jsonl merge=union\n")
-        self.assertEqual((self.root / ".crav1-2" / ".gitattributes").read_bytes(), GITATTRIBUTES)
+        self.assertEqual((self.root / PROJECT_DIR /".gitattributes").read_bytes(), GITATTRIBUTES)
 
     @unittest.skipUnless(shutil.which("git"), "git is not installed")
     def test_union_merge_of_two_branches_folds_like_either_line_order(self):
@@ -106,7 +106,7 @@ class Appends(unittest.TestCase):
         _git(root, "commit", "-q", "-am", "right")
         merged = _git(root, "merge", "--no-edit", "feature/some-feature")
         self.assertEqual(merged.returncode, 0, merged.stdout + merged.stderr)
-        text = (root / ".crav1-2" / "events.jsonl").read_text(encoding="utf-8")
+        text = (root / PROJECT_DIR /"events.jsonl").read_text(encoding="utf-8")
         lines = text.splitlines()
         self.assertEqual(len(lines), 3)
         swapped = "\n".join([lines[0], lines[2], lines[1]]) + "\n"

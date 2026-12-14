@@ -20,6 +20,7 @@ from crav1_2.host_read import host_word
 from crav1_2.intake import resolve_source_file
 from crav1_2.lines import one_x_lines_unchanged, owned_mark_lines
 from crav1_2.mail_parse import mail_view
+from crav1_2.names import COMMAND_PREFIX, PROJECT_DIR
 from crav1_2.lint import lint_repo
 from crav1_2.repo import (
     append_events,
@@ -351,7 +352,7 @@ def _mail_messages(args: list[str], repo: Path) -> dict:
     ending = (
         "Run next:\n"
         "Give `messages` to the source extractor, then capture the mail with its passages:\n"
-        f"`/crav1-2-add-to-sot mail {args[0]}`\n"
+        f"`{COMMAND_PREFIX}add-to-sot mail {args[0]}`\n"
     )
     check_ending(ending)
     result["ending"] = ending
@@ -423,14 +424,14 @@ def _plan_words(words: list[str]) -> tuple[list[str] | None, list[str] | None]:
 
 
 def _flow_show_ending() -> str:
-    text = "Run next:\nSee what would rerun on one slice:\n`/crav1-2-flow-plan <slug>`\n"
+    text = f"Run next:\nSee what would rerun on one slice:\n`{COMMAND_PREFIX}flow-plan <slug>`\n"
     check_ending(text)
     return text
 
 
 def _flow_check_ending(name: str, problems: list[str]) -> str:
     if problems:
-        text = f"Run next:\nFix the flow file, then check it again:\n`/crav1-2-flow-plan check {name}`\n"
+        text = f"Run next:\nFix the flow file, then check it again:\n`{COMMAND_PREFIX}flow-plan check {name}`\n"
     else:
         text = "Run next: nothing needed; the flow has no problems.\n"
     check_ending(text)
@@ -801,7 +802,7 @@ def _usage() -> None:
         "[changed <input> ...], and parts <slug> are read-only and print text.\n"
         "part-finish <flow> <slug> <part> and part-reopen <flow> <slug> <part> <what> [because <reason>] "
         "append one event.\n"
-        "stamp shows the one-line engine-stamp change in .crav1-2/engine.json; stamp yes writes it. "
+        f"stamp shows the one-line engine-stamp change in {PROJECT_DIR}/engine.json; stamp yes writes it. "
         "A word that writes refreshes a stale stamp itself and says so; a word that writes nothing warns once.\n"
         "design open <topic> [--text <end state>], design decide [--reword <decision>] (JSON on stdin), "
         "design current-status <topic> (read-only), design park <topic> --where <words>, design commit <topic>: "

@@ -39,6 +39,7 @@ from crav1_2.errors import EngineError, SchemaError
 from crav1_2.event_types import DECISION_RULE
 from crav1_2.fold_types import live
 from crav1_2.ids import handle, is_id, new_id
+from crav1_2.names import COMMAND_PREFIX, PROJECT_DIR
 from crav1_2.schema import SCHEMA, now_utc, validate_event
 from crav1_2.ulid import ulid
 from crav1_2.view_model import day
@@ -47,8 +48,8 @@ SUBWORDS = ("open", "decide", "current-status", "park", "end", "commit", "stage"
             "go-ahead")
 FLAGS = {"open": ("text",), "decide": ("reword",), "current-status": (), "park": ("where",), "end": ("where",),
          "commit": (), "stage": ("label", "reads"), "stage-change": ("reads",), "stage-settle": ()}
-EVENTS = ".crav1-2/events.jsonl"
-ATTR = ".crav1-2/.gitattributes"
+EVENTS = f"{PROJECT_DIR}/events.jsonl"
+ATTR = f"{PROJECT_DIR}/.gitattributes"
 DESIGNS = "sot/designs.md"
 DECISIONS = "sot/decisions.md"
 DECIDE_KEYS = ("design", "question", "options", "chosen", "why", "who", "replaces", "answers", "no_alternative")
@@ -154,7 +155,7 @@ def _append(repo: Path, events: list[dict]) -> None:
 
 
 def _union_line(repo: Path) -> str:
-    """Add the union-merge rule for the log when .crav1-2/.gitattributes lacks it. One line when it did."""
+    """Add the union-merge rule for the log when the project folder's .gitattributes lacks it. One line when it did."""
     from crav1_2.paths import GITATTRIBUTES, guarded_write, has_union_line, union_line_added
 
     path = repo / ATTR
@@ -453,13 +454,13 @@ def park(repo: Path, topic: str, where: str) -> str:
     summary = (f"Summary: {len(dv.decided(state, design))} decided, {len(dv.open_items(state, design))} open, "
                f"{dv.plural(dv.unswept(rec), 'note')} not yet swept.")
     ending = ("Run next:\nSave what this session said; it saves only after a yes:\n"
-              "`/crav1-2-add-to-sot this-session`\n")
+              f"`{COMMAND_PREFIX}add-to-sot this-session`\n")
     check_ending(ending)
     return "\n".join([
         dv.status_line(rec, parked=True),
         f"Parked: \"{where}\" ({day(at)})",
         summary,
-        f"Come back with `/crav1-2-design {dv.slug(rec['topic'])}`.",
+        f"Come back with `{COMMAND_PREFIX}design {dv.slug(rec['topic'])}`.",
         "",
         ending,
     ])

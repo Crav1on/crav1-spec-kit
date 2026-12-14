@@ -10,6 +10,7 @@ import unittest
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
 from crav1_2 import ids
+from crav1_2.paths import PROJECT_DIR
 from crav1_2.repo import read_events
 from test_cli import run
 
@@ -17,7 +18,7 @@ from support import note_event, temp_dir
 
 
 def lines(root) -> list[dict]:
-    text = (root / ".crav1-2" / "events.jsonl").read_text(encoding="utf-8")
+    text = (root / PROJECT_DIR /"events.jsonl").read_text(encoding="utf-8")
     return [json.loads(line) for line in text.splitlines() if line.strip()]
 
 
@@ -91,11 +92,11 @@ class Append(unittest.TestCase):
         event_id = "01KC0000000000000000000000"
         first = self.append("task.ticked", "--task", task, "--id", event_id, "--by", "walk")
         self.assertEqual(first.returncode, 0, first.stderr)
-        before = (self.root / ".crav1-2" / "events.jsonl").read_bytes()
+        before = (self.root / PROJECT_DIR /"events.jsonl").read_bytes()
         again = self.append("task.ticked", "--task", task, "--id", event_id, "--by", "walk")
         self.assertEqual(again.returncode, 0, again.stderr)
         self.assertEqual(json.loads(again.stdout)["appended"], 0)
-        self.assertEqual((self.root / ".crav1-2" / "events.jsonl").read_bytes(), before)
+        self.assertEqual((self.root / PROJECT_DIR /"events.jsonl").read_bytes(), before)
         other = self.append("task.unticked", "--task", task, "--id", event_id, "--by", "walk")
         self.assertEqual(other.returncode, 2)
         self.assertIn("already used by a different event", other.stderr)

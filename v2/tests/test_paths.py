@@ -7,7 +7,7 @@ import unittest
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
 from crav1_2.errors import PathGuardError
 from crav1_2.lines import one_x_lines_unchanged, owned_mark_lines
-from crav1_2.paths import GITATTRIBUTES, guarded_append, guarded_write
+from crav1_2.paths import GITATTRIBUTES, PROJECT_DIR, guarded_append, guarded_write
 from crav1_2.repo import init_repo
 
 from support import temp_dir
@@ -72,7 +72,7 @@ class Guard(unittest.TestCase):
             "README.md",
             "docs/specs/partner-b-feed/notes.md",
             "sot/not-a-date/note.md",
-            ".crav1-2/secret.txt",
+            f"{PROJECT_DIR}/secret.txt",
         ):
             with self.assertRaises(PathGuardError, msg=rel):
                 guarded_write(self.root, rel, b"no\n")
@@ -96,9 +96,9 @@ class Guard(unittest.TestCase):
 
     def test_events_are_append_only_and_views_are_allowed(self):
         with self.assertRaises(PathGuardError):
-            guarded_write(self.root, ".crav1-2/events.jsonl", b'{"v":1}\n')
-        guarded_append(self.root, ".crav1-2/events.jsonl", '{"kept":true}\n'.encode())
-        self.assertEqual((self.root / ".crav1-2" / "events.jsonl").read_bytes(), b'{"kept":true}\n')
+            guarded_write(self.root, f"{PROJECT_DIR}/events.jsonl", b'{"v":1}\n')
+        guarded_append(self.root, f"{PROJECT_DIR}/events.jsonl", '{"kept":true}\n'.encode())
+        self.assertEqual((self.root / PROJECT_DIR /"events.jsonl").read_bytes(), b'{"kept":true}\n')
         guarded_write(self.root, "sot/index.md", b"# SoT index\n")
         guarded_write(self.root, "sot/2026-11-25-outbound-channel/note.md", "# Note\n".encode())
         png = b"\x89PNG\r\n\x1a\n\x00\x00"
@@ -106,7 +106,7 @@ class Guard(unittest.TestCase):
         self.assertEqual((self.root / "sot/2026-11-25-outbound-channel/screenshot-1.png").read_bytes(), png)
         with self.assertRaises(PathGuardError):
             guarded_write(self.root, "sot/2026-11-25-outbound-channel/note.md", b"**New:** no\n")
-        self.assertEqual((self.root / ".crav1-2" / ".gitattributes").read_bytes(), GITATTRIBUTES)
+        self.assertEqual((self.root / PROJECT_DIR /".gitattributes").read_bytes(), GITATTRIBUTES)
 
     def test_originals_home_takes_flat_text_files_only(self):
         home = "sot/originals/2026-12-11-architecture-doc"
@@ -153,11 +153,11 @@ class Guard(unittest.TestCase):
     def test_symlink_escape_is_refused(self):
         outside = temp_dir()
         self.addCleanup(lambda: __import__("shutil").rmtree(outside, ignore_errors=True))
-        link = self.root / ".crav1-2" / "sessions"
+        link = self.root / PROJECT_DIR /"sessions"
         link.rmdir()
         link.symlink_to(outside, target_is_directory=True)
         with self.assertRaises(PathGuardError):
-            guarded_write(self.root, ".crav1-2/sessions/s-0001.json", b"{}\n")
+            guarded_write(self.root, f"{PROJECT_DIR}/sessions/s-0001.json", b"{}\n")
         self.assertEqual(list(outside.iterdir()), [])
 
 

@@ -16,6 +16,7 @@ from pathlib import Path
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
 from crav1_2.ending import render_held
 from crav1_2.link_to_spec import link_to_spec
+from crav1_2.names import USER_DIR
 from crav1_2.refs import Names, bare_codes, code_of, names_for, ref, short, spec_names, task_names
 from crav1_2.repo import append_events, init_repo, read_events
 from crav1_2.schema import validate_event
@@ -240,7 +241,7 @@ class Scenarios(Project):
         from install import payloads
 
         listed = [rel for rel, _data in payloads(V2)]
-        self.assertIn(".crav1-2/engine/crav1_2/templates/spec.md", listed)
+        self.assertIn(f"{USER_DIR}/engine/crav1_2/templates/spec.md", listed)
         self.assertTrue(TEMPLATE.is_file())
 
     def test_parser_reads_ids_steps_and_keeps_english_keywords(self):

@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 
 from crav1_2.errors import EngineError
+from crav1_2.names import COMMAND_PREFIX
 from crav1_2.refs import ref, short
 from crav1_2.schema import SPEC_SLUG
 
@@ -37,7 +38,7 @@ def render_ending(
             f"The note holds an answer on {slug}.{extra}",
             "",
             "Link the answer into the spec:",
-            f"`/crav1-2-link-to-spec {slug}`",
+            f"`{COMMAND_PREFIX}link-to-spec {slug}`",
         ]
     elif follow:
         lines = ["Run next:", *follow]
@@ -165,7 +166,7 @@ def render_held(matches: list[dict]) -> str:
         link = "Link them into the spec:"
     lines = ["Run next:", lead, "", link]
     for slug in specs:
-        lines.append(f"`/crav1-2-link-to-spec {slug}`")
+        lines.append(f"`{COMMAND_PREFIX}link-to-spec {slug}`")
     text = "\n".join(lines) + "\n"
     _check(text)
     return text

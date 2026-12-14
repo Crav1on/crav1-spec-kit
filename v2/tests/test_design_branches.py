@@ -12,7 +12,7 @@ import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
 from crav1_2 import generated as gen
 from crav1_2.design_views import current_status, render_designs
 from crav1_2.fold import fold_events
-from crav1_2.paths import GITATTRIBUTES
+from crav1_2.paths import GITATTRIBUTES, PROJECT_DIR
 from test_cli import run
 from test_design_record import DESIGN, GATEWAY, Log, made, iid
 
@@ -49,7 +49,7 @@ class Project(unittest.TestCase):
         return self.ok("design", "decide", stdin=json.dumps(data), root=root)
 
     def lines(self, root: Path | None = None) -> list[dict]:
-        text = ((root or self.root) / ".crav1-2" / "events.jsonl").read_text(encoding="utf-8")
+        text = ((root or self.root) / PROJECT_DIR /"events.jsonl").read_text(encoding="utf-8")
         return [json.loads(line) for line in text.splitlines()]
 
     def decisions(self, root: Path | None = None) -> list[str]:
@@ -59,11 +59,11 @@ class Project(unittest.TestCase):
 class UnionLine(Project):
     def test_init_writes_the_union_line(self):
         self.ok("init")
-        self.assertEqual((self.root / ".crav1-2" / ".gitattributes").read_bytes(), GITATTRIBUTES)
+        self.assertEqual((self.root / PROJECT_DIR /".gitattributes").read_bytes(), GITATTRIBUTES)
 
     def test_design_open_adds_a_missing_line_and_keeps_the_rest(self):
         self.ok("init")
-        attr = self.root / ".crav1-2" / ".gitattributes"
+        attr = self.root / PROJECT_DIR /".gitattributes"
         attr.unlink()
         out = self.ok("design", "open", "sample-topic", "--text", END)
         self.assertIn("Added `events.jsonl merge=union`", out)
@@ -136,7 +136,7 @@ class Branches(Project):
         self.assertEqual(git(self.root, "checkout", "-q", "-b", name, "main").returncode, 0)
         self.decide(**fields)
         self.ok("design", "commit", "sample-topic")
-        self.assertEqual(git(self.root, "status", "--porcelain", "--", ".crav1-2/events.jsonl").stdout, "")
+        self.assertEqual(git(self.root, "status", "--porcelain", "--", f"{PROJECT_DIR}/events.jsonl").stdout, "")
 
     def merged_both_ways(self) -> tuple[Path, Path]:
         """Merge b into a here, and a into b in a clone. The log never conflicts; views are rebuilt."""
@@ -150,8 +150,8 @@ class Branches(Project):
         for root, theirs in ((self.root, "b"), (other, "origin/a")):
             git(root, "merge", "--no-edit", "-q", theirs)
             unmerged = git(root, "diff", "--name-only", "--diff-filter=U").stdout.split()
-            self.assertNotIn(".crav1-2/events.jsonl", unmerged)
-            log = (root / ".crav1-2" / "events.jsonl").read_text(encoding="utf-8")
+            self.assertNotIn(f"{PROJECT_DIR}/events.jsonl", unmerged)
+            log = (root / PROJECT_DIR /"events.jsonl").read_text(encoding="utf-8")
             self.assertFalse(gen.has_conflict(log))
             out = json.loads(self.ok("view", root=root))
             if "sot/designs.md" in unmerged:
@@ -267,13 +267,13 @@ class OwnCommit(Project):
         out = self.ok("design", "commit", "sample-topic")
         self.assertIn("design: sample-topic, 1 decision, 1 note", out)
         files = git(self.root, "show", "--name-only", "--format=", "HEAD~1").stdout.split()
-        self.assertEqual(sorted(files), [".crav1-2/events.jsonl", "sot/decisions.md", "sot/designs.md"])
+        self.assertEqual(sorted(files), [f"{PROJECT_DIR}/events.jsonl", "sot/decisions.md", "sot/designs.md"])
         self.assertEqual(git(self.root, "log", "-1", "--format=%s", "HEAD~1").stdout.strip(),
                          "design: sample-topic, 1 decision, 1 note")
         # 2.0.0-alpha.15: the kit names its commit (commit.created) in a record commit that holds only the log.
         design = git(self.root, "rev-parse", "HEAD~1").stdout.strip()
         self.assertEqual(git(self.root, "show", "--name-only", "--format=", "HEAD").stdout.split(),
-                         [".crav1-2/events.jsonl"])
+                         [f"{PROJECT_DIR}/events.jsonl"])
         self.assertEqual(git(self.root, "log", "-1", "--format=%s").stdout.strip(),
                          f"crav1-2: record kit commit {design[:12]}")
         record = self.lines()[-1]

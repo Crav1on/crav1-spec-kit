@@ -8,6 +8,7 @@ import unittest
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
 from crav1_2 import generated as gen
+from crav1_2.paths import PROJECT_DIR
 from test_cli import run
 from test_spec_views import FixtureRepo
 
@@ -20,16 +21,16 @@ class GitignoreSplit(FixtureRepo):
 
     def test_fast_churn_views_and_caches_are_ignored(self):
         self.view()
-        for rel in ("sot/claims.md", "sot/ready.md", "sot/build-map.md", ".crav1-2/snapshot.json",
-                    ".crav1-2/events.local.jsonl"):
+        for rel in ("sot/claims.md", "sot/ready.md", "sot/build-map.md", f"{PROJECT_DIR}/snapshot.json",
+                    f"{PROJECT_DIR}/events.local.jsonl"):
             self.assertTrue(self.ignored(rel), rel)
         for rel in ("docs/specs/feed-intake/tasks.md", "docs/specs/feed-intake/verify.md",
                     "docs/specs/feed-intake/status.md", "sot/todos.md", "sot/facts.md", "sot/decisions.md",
-                    "sot/assumptions.md", ".crav1-2/events.jsonl"):
+                    "sot/assumptions.md", f"{PROJECT_DIR}/events.jsonl"):
             self.assertFalse(self.ignored(rel), rel)
 
     def test_init_writes_both_ignore_files(self):
-        self.assertEqual((self.root / ".crav1-2" / ".gitignore").read_bytes(), b"snapshot.json\nevents.local.jsonl\n")
+        self.assertEqual((self.root / PROJECT_DIR /".gitignore").read_bytes(), b"snapshot.json\nevents.local.jsonl\n")
         self.assertEqual((self.root / "sot" / ".gitignore").read_bytes(), gen.SOT_IGNORE_TEXT)
 
 

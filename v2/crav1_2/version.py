@@ -1,4 +1,4 @@
-"""Engine version recorded in a project's .crav1-2/engine.json."""
+"""Engine version recorded in the project folder's engine.json."""
 
 from __future__ import annotations
 

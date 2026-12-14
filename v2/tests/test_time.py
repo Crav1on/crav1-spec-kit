@@ -9,6 +9,7 @@ import unittest
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
 from crav1_2.fold import fold_events
+from crav1_2.paths import PROJECT_DIR
 from crav1_2.repo import append_events, init_repo, read_events
 from crav1_2.schema import SEEN, now_utc, seen_problem, utc_at, validate_event
 
@@ -48,7 +49,7 @@ class Appended(unittest.TestCase):
         init_repo(self.root)
 
     def test_every_appended_line_is_utc_z_and_old_lines_are_not_rewritten(self):
-        log = self.root / ".crav1-2" / "events.jsonl"
+        log = self.root / PROJECT_DIR /"events.jsonl"
         old_line = json.dumps(note_event(1), ensure_ascii=False, separators=(",", ":")) + "\n"
         log.write_text(old_line, encoding="utf-8")
         append_events(self.root, [fact_event(2)])

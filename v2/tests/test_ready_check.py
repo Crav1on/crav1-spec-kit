@@ -17,6 +17,7 @@ from support import REPO, V2, remove, temp_dir, ulid_n
 
 import ready_fixtures as fx
 from crav1_2.cli import main as cli_main
+from crav1_2.paths import PROJECT_DIR
 from crav1_2.ready_check import evaluate
 from crav1_2.ready_compare import compare, find_one_x
 from crav1_2.scenarios import scenarios_without_tests
@@ -37,7 +38,7 @@ def make_project(fixture: dict) -> Path:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(blob)
     if fixture.get("events") or fixture.get("events_raw"):
-        log = project / ".crav1-2" / "events.jsonl"
+        log = project / PROJECT_DIR / "events.jsonl"
         log.parent.mkdir(parents=True, exist_ok=True)
         lines = []
         for n, event in enumerate(fixture.get("events") or [], 1):

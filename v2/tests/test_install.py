@@ -8,6 +8,7 @@ import sys
 import unittest
 
 from support import V2, temp_dir
+from crav1_2 import names
 
 INSTALL = V2 / "install.py"
 
@@ -33,7 +34,7 @@ class Install(unittest.TestCase):
     def test_no_1x_installs_and_round_trips(self):
         dry = run(self.home, "install", "dry-run")
         self.assertEqual(dry.returncode, 0, dry.stderr)
-        self.assertFalse((self.home / ".crav1-2").exists())
+        self.assertFalse((self.home / names.USER_DIR).exists())
         body = json.loads(dry.stdout)
         self.assertFalse(body["one_x"]["found"])
         self.assertIn("No installed 1.x", body["one_x"]["note"])
@@ -70,7 +71,7 @@ class Install(unittest.TestCase):
             claude_skill = self.home / ".claude" / "skills" / name / "SKILL.md"
             cursor_skill = self.home / ".cursor" / "plugins" / "local" / "crav1-2" / "skills" / name / "SKILL.md"
             self.assertEqual(claude_skill.read_bytes(), cursor_skill.read_bytes())
-        engine = self.home / ".crav1-2" / "engine"
+        engine = self.home / names.USER_DIR / "engine"
         probe = subprocess.run(
             [sys.executable, "-c", "import crav1_2; print(crav1_2.ENGINE)"],
             text=True,
@@ -97,7 +98,7 @@ class Install(unittest.TestCase):
         refused = run(self.home, "install")
         self.assertEqual(refused.returncode, 2)
         self.assertIn("1.205.0", refused.stderr)
-        self.assertFalse((self.home / ".crav1-2").exists())
+        self.assertFalse((self.home / names.USER_DIR).exists())
         self.assertFalse((self.home / ".claude" / "skills" / "crav1-2-help").exists())
         plugin.write_text(json.dumps({"name": "crav1", "version": "1.205.0"}) + "\n", encoding="utf-8")
         workflow = self.home / ".claude" / "skills" / "crav1-docs" / "reference" / "workflow.md"
@@ -116,31 +117,32 @@ class Install(unittest.TestCase):
         project = temp_dir()
         self.addCleanup(lambda: __import__("shutil").rmtree(project, ignore_errors=True))
         write(project / "sot" / "index.md", "project index\n")
-        write(project / ".crav1-2" / "events.jsonl", "project events\n")
+        write(project / names.PROJECT_DIR / "events.jsonl", "project events\n")
         before = {
             "sot/index.md": (project / "sot" / "index.md").read_bytes(),
-            ".crav1-2/events.jsonl": (project / ".crav1-2" / "events.jsonl").read_bytes(),
+            f"{names.PROJECT_DIR}/events.jsonl": (project / names.PROJECT_DIR / "events.jsonl").read_bytes(),
         }
         self.assertEqual(run(self.home, "install").returncode, 0)
         write(self.home / "sot" / "index.md", "home sot\n")
-        write(self.home / ".crav1-2" / "events.jsonl", "home events\n")
-        record = self.home / ".crav1-2" / "installed.json"
+        write(self.home / names.PROJECT_DIR / "events.jsonl", "home events\n")
+        record = self.home / names.USER_DIR / "installed.json"
         data = json.loads(record.read_text(encoding="utf-8"))
         data["files"]["sot/index.md"] = __import__("hashlib").sha256(b"home sot\n").hexdigest()
-        data["files"][".crav1-2/events.jsonl"] = __import__("hashlib").sha256(b"home events\n").hexdigest()
+        data["files"][f"{names.PROJECT_DIR}/events.jsonl"] = __import__("hashlib").sha256(b"home events\n").hexdigest()
         record.write_text(json.dumps(data), encoding="utf-8")
         removed = run(self.home, "uninstall")
         self.assertEqual(removed.returncode, 0, removed.stderr)
         kept = json.loads(removed.stdout)["kept"]
         self.assertTrue(any(item["path"] == "sot/index.md" and item["reason"] == "protected" for item in kept))
         self.assertEqual((self.home / "sot" / "index.md").read_text(encoding="utf-8"), "home sot\n")
-        self.assertEqual((self.home / ".crav1-2" / "events.jsonl").read_text(encoding="utf-8"), "home events\n")
+        self.assertEqual((self.home / names.PROJECT_DIR / "events.jsonl").read_text(encoding="utf-8"), "home events\n")
         self.assertEqual((project / "sot" / "index.md").read_bytes(), before["sot/index.md"])
-        self.assertEqual((project / ".crav1-2" / "events.jsonl").read_bytes(), before[".crav1-2/events.jsonl"])
+        self.assertEqual((project / names.PROJECT_DIR / "events.jsonl").read_bytes(),
+                         before[f"{names.PROJECT_DIR}/events.jsonl"])
 
     def test_the_flow_file_and_the_flow_plan_skill_are_listed_and_removed_safely(self):
         dry = json.loads(run(self.home, "install", "dry-run").stdout)
-        flow = ".crav1-2/engine/crav1_2/flows/tighten-and-plan.yaml"
+        flow = f"{names.USER_DIR}/engine/crav1_2/flows/tighten-and-plan.yaml"
         skill_files = ["SKILL.md", "references/plan.md", "references/show.md", "references/check.md",
                        "references/parts.md"]
         self.assertIn(flow, dry["files"])
@@ -151,7 +153,7 @@ class Install(unittest.TestCase):
         self.assertEqual(run(self.home, "install").returncode, 0)
         installed = self.home / flow
         self.assertEqual(installed.read_bytes(), (V2 / "crav1_2" / "flows" / "tighten-and-plan.yaml").read_bytes())
-        engine = self.home / ".crav1-2" / "engine"
+        engine = self.home / names.USER_DIR / "engine"
         checked = subprocess.run(
             [sys.executable, "-X", "utf8", "-m", "crav1_2", "flow", "check", "tighten-and-plan"],
             text=True, capture_output=True, cwd=self.home,

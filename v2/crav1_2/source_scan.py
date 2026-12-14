@@ -8,7 +8,7 @@ files they changed in the source tree. How it is stored is the business of
   CI/CD files, config and dependency files, documents and product binaries.
   A committed generated file is included. Left out: what git ignore rules
   match (a force-added file) unless a ``source.included`` path names it, and
-  kit folders (``.crav1-2/``, ``.crav1/``, ``sot/``, ``docs/specs/``,
+  kit folders (the 2.0 project folder, ``.crav1/``, ``sot/``, ``docs/specs/``,
   ``docs/system/``, ``docs/notes/``, ``docs/sources/`` and the kit's own
   skill files under ``.claude/``, ``.cursor/``, ``.codex/``, ``.agents/``).
   Untracked and uncommitted files are never read: only commits are.
@@ -39,8 +39,9 @@ import subprocess
 from pathlib import Path
 
 from crav1_2.errors import EngineError
+from crav1_2.names import COMMAND_PREFIX, PROJECT_DIR
 
-KIT_PREFIXES = (".crav1-2/", ".crav1/", "sot/", "docs/specs/", "docs/system/", "docs/notes/", "docs/sources/")
+KIT_PREFIXES = (f"{PROJECT_DIR}/", ".crav1/", "sot/", "docs/specs/", "docs/system/", "docs/notes/", "docs/sources/")
 AGENT_DIRS = (".claude/", ".cursor/", ".codex/", ".agents/")
 WORK_PREFIXES = ("feature/", "feat/", "fix/", "bug/", "bugfix/", "hotfix/")
 BASE_NAMES = {"main", "master", "develop", "dev", "trunk"}
@@ -262,7 +263,7 @@ def recorded(events: list[dict]) -> dict:
 
 
 def _events(repo: Path) -> list[dict]:
-    if not (repo / ".crav1-2" / "engine.json").is_file():
+    if not (repo / PROJECT_DIR / "engine.json").is_file():
         return []
     from crav1_2.repo import read_all_events  # noqa: PLC0415
 
@@ -360,7 +361,7 @@ def scan(repo: Path) -> dict:
     if not rec["scans"]:
         return {**base, "changes": [], "kit": [], "merges": [], "no_source": [], "rewritten": [], "gone": [],
                 "questions": [], "load": ["start.md"],
-                "text": "No starting position yet: run /crav1-2-starter, or `source start`, first.\n"}
+                "text": f"No starting position yet: run {COMMAND_PREFIX}starter, or `source start`, first.\n"}
     reachable = set(rev_list(repo, now))
     names = resolve(repo, rec["covered"] + list(rec["kit"]) + list(rec["imported"]))
     boundary = sorted({full for full in (names.get(sha) for sha in rec["covered"]) if full})

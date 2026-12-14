@@ -11,6 +11,7 @@ from crav1_2 import schema
 from crav1_2.errors import SchemaError
 from crav1_2.events import load_jsonl
 from crav1_2.fold import fold_events
+from crav1_2.paths import PROJECT_DIR
 from crav1_2.schema import validate_event
 from test_cli import run
 
@@ -86,7 +87,7 @@ class CommandLine(unittest.TestCase):
 
     def test_show_state_warns_once_and_writes_nothing(self):
         self.assertEqual(run(self.root, "init").returncode, 0)
-        log = self.root / ".crav1-2" / "events.jsonl"
+        log = self.root / PROJECT_DIR /"events.jsonl"
         log.write_text(_log() + json.dumps(_future(5)) + "\n", encoding="utf-8")
         before = log.read_bytes()
         result = run(self.root, "show-state")

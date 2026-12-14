@@ -37,6 +37,7 @@ from datetime import datetime, timezone
 
 from crav1_2 import event_types, ids
 from crav1_2.errors import SchemaError
+from crav1_2.names import SKILL_PREFIX
 from crav1_2.ulid import is_ulid
 from crav1_2.version import SCHEMA
 
@@ -63,7 +64,7 @@ RUN_ID = re.compile(r"^s-\d{4,}$")
 HYPHEN_WORD = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 FILE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,120}$")
 SPEC_SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
-BY_AGENT = re.compile(r"^crav1-2-[a-z0-9][a-z0-9-]*$")
+BY_AGENT = re.compile(rf"^{re.escape(SKILL_PREFIX)}[a-z0-9][a-z0-9-]*$")
 _WHEN_CLOCK = re.compile(r"^(\d{2}):(\d{2})$")
 # Date and time, optional zone: Z, +HH:MM, +HHMM, or a space before the offset.
 _WHEN_STAMP = re.compile(
@@ -74,7 +75,7 @@ LINE_SPAN = re.compile(r"^L\d+-L\d+$")
 
 TOP_KEYS = ("v", "id", "after", "at", "by", "for", "run", "type", "data")
 REQUIRED_KEYS = ("v", "id", "at", "by", "type", "data")
-# The writing tool. Lines from earlier alphas may also say user or a crav1-2 agent name.
+# The writing tool. Lines from earlier alphas may also say user or a kit 2.0 agent name (BY_AGENT).
 WRITERS = ("engine", "walk", "chain", "fuku", "hand", "design")
 WRITER_TEXT = "engine, walk, chain, fuku, hand, or design"
 # What a reader skipped this run: unknown types and unknown fields. One warning says it.

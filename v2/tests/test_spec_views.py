@@ -9,6 +9,7 @@ import unittest
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
 from crav1_2 import generated as gen
+from crav1_2.paths import PROJECT_DIR
 from crav1_2.spec_views import intent_text, spec_fingerprint
 from test_cli import run
 
@@ -91,7 +92,7 @@ class SpecViews(FixtureRepo):
             self.assertEqual(text.splitlines()[0], gen.HEADER)
             self.assertEqual(
                 gen.HEADER,
-                "<!-- generated from .crav1-2/events.jsonl, edits are picked up. Rebuild: python -m crav1_2 view -->",
+                f"<!-- generated from {PROJECT_DIR}/events.jsonl, edits are picked up. Rebuild: python -m crav1_2 view -->",
             )
         tasks = self.read("docs/specs/feed-intake/tasks.md")
         self.assertIn(f"- [ ] T1 Write the runbook <!-- {self.t1} -->", tasks)

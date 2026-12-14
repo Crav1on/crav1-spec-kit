@@ -21,6 +21,7 @@ import tempfile
 from pathlib import Path
 
 from crav1_2.errors import EngineError
+from crav1_2.names import TEMP_PREFIX
 from crav1_2.schema import FILE_NAME
 
 VERDICTS = ("cite", "store", "convert", "leave-out")
@@ -148,7 +149,7 @@ def citable(row: dict) -> bool:
 def convert_file(repo: Path, row: dict) -> dict:
     from crav1_2.starter_convert import SUFFIX, convert  # noqa: PLC0415
 
-    folder = Path(tempfile.mkdtemp(prefix="crav1-2-starter-"))
+    folder = Path(tempfile.mkdtemp(prefix=f"{TEMP_PREFIX}starter-"))
     result = convert(repo, row["_abs"], str(folder / (Path(row["path"]).stem + ".out")))
     if not result["converted"]:
         return {"outcome": "left-out", "reason": result.get("reason") or "not converted",
