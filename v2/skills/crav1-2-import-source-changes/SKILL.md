@@ -16,7 +16,7 @@ Started by hand. One preview, one yes. Never edit a spec. Never commit.
 
 **How it is stored:** one SoT entry per change, a note under `sot/` with the commit, author, date, branch and files changed. No source file is copied; the entry points at its commit.
 
-Engine: `python -X utf8 -m crav1_2` with `~/.crav1-2/engine` on `PYTHONPATH` (in this kit repo, `v2`). Do not pipe or redirect the engine output. Print its `text` as it is.
+Engine: `python -X utf8 -m crav1_2` with `~/{{PROJECT_DIR}}/engine` on `PYTHONPATH` (in this kit repo, `v2`). Do not pipe or redirect the engine output. Print its `text` as it is.
 
 ## 1. Pick the branch
 

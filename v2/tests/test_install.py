@@ -71,6 +71,11 @@ class Install(unittest.TestCase):
             claude_skill = self.home / ".claude" / "skills" / name / "SKILL.md"
             cursor_skill = self.home / ".cursor" / "plugins" / "local" / "crav1-2" / "skills" / name / "SKILL.md"
             self.assertEqual(claude_skill.read_bytes(), cursor_skill.read_bytes())
+            # Installed text names the real folder where the kit text carries the token (2.0.0-alpha.21).
+            source = (V2 / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
+            installed = claude_skill.read_text(encoding="utf-8")
+            self.assertNotIn(names.PROJECT_DIR_TOKEN, installed)
+            self.assertEqual(installed, source.replace(names.PROJECT_DIR_TOKEN, names.PROJECT_DIR))
         engine = self.home / names.USER_DIR / "engine"
         probe = subprocess.run(
             [sys.executable, "-c", "import crav1_2; print(crav1_2.ENGINE)"],
@@ -180,6 +185,29 @@ class Install(unittest.TestCase):
         self.assertTrue(json.loads(dry.stdout)["dry_run"])
         after = sorted(p.relative_to(self.home).as_posix() for p in self.home.rglob("*") if p.is_file())
         self.assertEqual(before, after)
+
+
+class SkillText(unittest.TestCase):
+    """Skill and agent text names the project folder only through the token (2.0.0-alpha.21)."""
+
+    def test_no_literal_project_folder_in_skill_or_agent_text(self):
+        literal = "." + "crav1-2"
+        files = [*(V2 / "skills").rglob("*.md"), *(V2 / "agents").glob("*.md"), V2 / "cursor-plugin" / "plugin.json"]
+        self.assertTrue(files)
+        for path in files:
+            with self.subTest(path=path.relative_to(V2).as_posix()):
+                self.assertNotIn(literal, path.read_text(encoding="utf-8"))
+
+    def test_every_token_is_filled_at_install(self):
+        sys.path.insert(0, str(V2))
+        import install  # noqa: PLC0415
+
+        payload = dict(install.payloads(V2))
+        tokened = [path for path in (V2 / "skills").rglob("*.md") if names.PROJECT_DIR_TOKEN in path.read_text("utf-8")]
+        self.assertTrue(tokened)
+        for rel, data in payload.items():
+            if rel.endswith(".md") and "/engine/" not in rel:
+                self.assertNotIn(names.PROJECT_DIR_TOKEN.encode("utf-8"), data, rel)
 
 
 if __name__ == "__main__":

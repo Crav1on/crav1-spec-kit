@@ -11,7 +11,7 @@ description: >-
 
 Read-only. This skill writes nothing, commits nothing, and runs no other skill. It does not write `build-map.md`, `tasks.md`, `plan.md`, or `verify.md`. `/crav1-tasks-ready-to-build` (1.x) still writes the build map and names the branches. The same words apply in Cursor, Claude Code, and Codex.
 
-The engine reads `docs/specs/<slug>/` as 1.x writes it (`spec.md`, `plan.md`, `tasks.md`, `verify.md`, `claims.md`, `build-progress/`, `walk-progress.md`) and `.crav1-2/events.jsonl`. It applies the 1.x ready rules in the 1.x order. An answer the SoT already matched to a blocking question is shown on that question; the question stays open.
+The engine reads `docs/specs/<slug>/` as 1.x writes it (`spec.md`, `plan.md`, `tasks.md`, `verify.md`, `claims.md`, `build-progress/`, `walk-progress.md`) and the project's event log (the engine prints its path on the `Source:` line). It applies the 1.x ready rules in the 1.x order. An answer the SoT already matched to a blocking question is shown on that question; the question stays open.
 
 ## Words
 
@@ -27,7 +27,7 @@ With no slug, stop and list the folders under `docs/specs/` that have a `tasks.m
 
 ## Run
 
-Run `python -X utf8 -m crav1_2 ready-check <slug> plain`, adding `compare-1x` or `user <name>` when the invocation has them. `PYTHONPATH` is `~/.crav1-2/engine`, or `v2` in this kit repo. The project is the working directory. Add `repo <path>` only when it is somewhere else.
+Run `python -X utf8 -m crav1_2 ready-check <slug> plain`, adding `compare-1x` or `user <name>` when the invocation has them. `PYTHONPATH` is `~/{{PROJECT_DIR}}/engine`, or `v2` in this kit repo. The project is the working directory. Add `repo <path>` only when it is somewhere else.
 
 Do not pipe or redirect the engine output (`| head`, `| python -c`, `>`). Read it directly.
 

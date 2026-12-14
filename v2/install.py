@@ -73,16 +73,25 @@ def payloads(root: Path) -> list[tuple[str, bytes]]:
     for skill in sorted(path for path in skills_root.iterdir() if path.is_dir() and path.name.startswith(names.SKILL_PREFIX)):
         for path in sorted(item for item in skill.rglob("*") if item.is_file()):
             rel = path.relative_to(skill).as_posix()
-            data = path.read_bytes()
+            data = filled(path)
             files.append((f"{names.CURSOR_PLUGIN}/skills/{skill.name}/{rel}", data))
             files.append((f"{names.CLAUDE_SKILLS}/{skill.name}/{rel}", data))
     agents = root / "agents"
     if agents.is_dir():
         for path in sorted(agents.glob(f"{names.SKILL_PREFIX}*.md")):
-            data = path.read_bytes()
+            data = filled(path)
             files.append((f"{names.CURSOR_PLUGIN}/agents/{path.name}", data))
             files.append((f"{names.CLAUDE_AGENTS}/{path.name}", data))
     return files
+
+
+def filled(path: Path) -> bytes:
+    """Skill or agent text with the project-folder token filled in (2.0.0-alpha.21); other files as they are."""
+    data = path.read_bytes()
+    token = names.PROJECT_DIR_TOKEN.encode("utf-8")
+    if path.suffix != ".md" or token not in data:
+        return data
+    return data.replace(token, names.PROJECT_DIR.encode("utf-8"))
 
 
 def _parse_version(value: str | None) -> tuple[int, int, int] | None:

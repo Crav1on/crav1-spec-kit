@@ -47,7 +47,7 @@ def main(argv: list[str]) -> int:
 
     os.mkdir = guarded_mkdir
     here = Path(__file__).resolve().parent
-    sys.path.insert(0, str(here))
+    sys.path[:0] = [str(here), str(here.parent)]
     from crav1_2 import names  # noqa: PLC0415  imported after the override is set
 
     if names.TEST_OVERRIDE != OVERRIDE or names.PROJECT_DIR != name:

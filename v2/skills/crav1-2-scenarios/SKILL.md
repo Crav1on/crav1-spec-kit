@@ -25,7 +25,7 @@ Take a word that is already in the invocation. Do not ask which word it was.
 
 ## Engine
 
-Run `python -X utf8 -m crav1_2 scenarios <spec-slug>` with `~/.crav1-2/engine` on `PYTHONPATH` (`v2` in this kit repo). The project is the working directory. Add `repo <path>` only when it is somewhere else. Do not pipe or redirect the engine output. Read it directly.
+Run `python -X utf8 -m crav1_2 scenarios <spec-slug>` with `~/{{PROJECT_DIR}}/engine` on `PYTHONPATH` (`v2` in this kit repo). The project is the working directory. Add `repo <path>` only when it is somewhere else. Do not pipe or redirect the engine output. Read it directly.
 
 1. Run it with `{}` on stdin. Print `text`: the scenarios, the plain statements that stay, the old behaviour checks, and any lint finding.
 2. When `needs_proposal` is false, print the `ending` and stop.

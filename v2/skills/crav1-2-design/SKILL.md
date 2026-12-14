@@ -10,7 +10,7 @@ description: >-
 
 Talk freely about one topic. The log is the memory: no session file, no queue.
 
-Engine: `python -X utf8 -m crav1_2` with `~/.crav1-2/engine` on `PYTHONPATH` (in this kit repo, `v2`). Print its text as it is; do not pipe it.
+Engine: `python -X utf8 -m crav1_2` with `~/{{PROJECT_DIR}}/engine` on `PYTHONPATH` (in this kit repo, `v2`). Print its text as it is; do not pipe it.
 
 ## Words
 
