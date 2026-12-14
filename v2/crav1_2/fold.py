@@ -186,6 +186,11 @@ def _apply(state: dict, event: dict) -> None:
         for name in data.get("files") or []:
             if name not in rec.setdefault("files", []):
                 rec["files"].append(name)
+        if data.get("know_replaced"):
+            # A changed know block replaces the earlier one with its heading (2.0.0-alpha.20).
+            gone = {" ".join(heading.split()).casefold() for heading in data["know_replaced"]}
+            rec["know"] = [block for block in rec.get("know") or []
+                           if " ".join(str(block.get("heading")).split()).casefold() not in gone]
         if data.get("know"):
             rec.setdefault("know", [])
             rec["know"].extend(copy.deepcopy(data["know"]))

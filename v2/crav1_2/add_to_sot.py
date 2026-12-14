@@ -490,8 +490,15 @@ def _extractor(raw: object, inv: Invocation, verified: list[int] | None = None,
     passages, index_map = drop_low_value(passages)
     if not passages:
         raise EngineError("Refused: every passage was a signature, boilerplate, or an empty quote.")
+    return passages, know_blocks(raw.get("know"), len(rows), index_map, where)
+
+
+def know_blocks(raw: object, count: int, index_map: dict[int, int] | None = None, where: str = "") -> list[dict]:
+    """The know blocks checked, as a new note's are (2.0.0-alpha.20, shared with the starter's rerun): heading
+    and body on one line each, cites as indexes into ``count`` passages, mapped through ``index_map``."""
+    index_map = index_map if index_map is not None else {index: index for index in range(count)}
     know = []
-    for number, block in enumerate(raw.get("know") or [], 1):
+    for number, block in enumerate(raw or [], 1):
         if not isinstance(block, dict):
             raise EngineError(f"Refused: the know block {number}{where} is not an object (it needs heading and "
                               "body).")
@@ -505,11 +512,11 @@ def _extractor(raw: object, inv: Invocation, verified: list[int] | None = None,
                     else f"has a line break in its {field}."))
         heading, body = block["heading"].strip(), block["body"]
         cites = block.get("cites") if "cites" in block else []
-        if not isinstance(cites, list) or any(type(cite) is not int or cite < 0 or cite >= len(rows) for cite in cites):
+        if not isinstance(cites, list) or any(type(cite) is not int or cite < 0 or cite >= count for cite in cites):
             raise EngineError(f"Refused: the cites of know block {number}{where} are indexes into the passages.")
         cites = [index_map[cite] for cite in cites if cite in index_map]
         know.append({"heading": heading, "body": body, "cites": list(cites)})
-    return passages, know
+    return know
 
 
 def line_problem(value: object) -> str | None:

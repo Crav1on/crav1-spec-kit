@@ -38,9 +38,10 @@ def _existing(repo: Path) -> list[dict]:
     return read_events(repo)
 
 
-def stage(repo: Path, plan: dict, *, notes_text) -> dict:
+def stage(repo: Path, plan: dict, *, notes_text, update_text=None) -> dict:
     """Everything the yes writes, built and validated in memory. ``notes_text`` is the starter's own helper that
-    turns a planned note into its payload and its originals (kept in starter_apply)."""
+    turns a planned note into its payload and its originals (kept in starter_apply); ``update_text`` builds the
+    addition to a note already in the log (2.0.0-alpha.20)."""
     from crav1_2.add_to_sot import build_note, next_run  # noqa: PLC0415
     from crav1_2.lint import lint_events  # noqa: PLC0415
     from crav1_2.schema import utc_at  # noqa: PLC0415
@@ -57,14 +58,22 @@ def stage(repo: Path, plan: dict, *, notes_text) -> dict:
     note_ids: dict[str, str] = {}
     passages: dict[str, list] = {}
     redacted: dict[str, int] = {}
+    from crav1_2.schema import validate_event  # noqa: PLC0415
+
     for note in plan["notes"]:
-        payload, originals, verified = notes_text(plan, note, hidden, redacted)
-        built = build_note(repo, list(note["kinds"]), payload, verified=verified,
-                           state=_fold(existing + pending), run=next_run(repo, existing + pending), note_id=note["id"])
+        if note.get("existing"):
+            built = update_text(plan, note, hidden, redacted, _fold(existing + pending))
+            originals = built["planned"]
+            built["events"] = [validate_event(item) for item in built["events"]]
+        else:
+            payload, originals, verified = notes_text(plan, note, hidden, redacted)
+            built = build_note(repo, list(note["kinds"]), payload, verified=verified,
+                               state=_fold(existing + pending), run=next_run(repo, existing + pending),
+                               note_id=note["id"])
         events = [{**item, "at": utc_at(item["at"])} for item in built["events"]]
         pending += events
         note_ids[note["slug"]] = built["note_id"]
-        passages[note["slug"]] = events[0]["data"].get("passage_list") or []
+        passages[note["slug"]] = built.get("passage_list") or events[0]["data"].get("passage_list") or []
         folder = f"sot/originals/{built['note_id']}"
         planned = {name: (want, sha, source) for name, _text, want, sha, source in originals}
         for name, data in built["originals"]:
@@ -90,8 +99,6 @@ def stage(repo: Path, plan: dict, *, notes_text) -> dict:
             extra.append(event("policy.set", wanted))
     if plan["position"] and (plan["notes"] or plan["records"]):
         extra.append(plan["position"])
-    from crav1_2.schema import validate_event  # noqa: PLC0415
-
     pending += [{**validate_event(item), "at": utc_at(item["at"])} for item in extra]
     before, after = lint_events(existing, repo), lint_events(existing + pending, repo)
     if len(after) > len(before):

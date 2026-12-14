@@ -58,5 +58,84 @@ class CitedInstead(SmallRepo):
         self.assertNotIn(SECRET, json.dumps(events_of(self.root)))
 
 
+GUIDE = "# Guide\nRun the sample.\nThe sample runs nightly.\n"
+
+
+class Reruns(SmallRepo):
+    """Bug 2: a rerun applies or reports a changed or malformed know block and a late secret? answer."""
+
+    FILES = {"docs/guide.md": GUIDE.encode(), "docs/ops.md": OPS.encode()}
+
+    def payload(self, know=None, **over) -> dict:
+        know = know if know is not None else [{"heading": "Running", "body": "One command runs it.", "cites": [0]}]
+        data = {"paths": ["docs"], "date": "2026-12-14",
+                "verdicts": [{"path": "docs/", "verdict": "store", "reason": "documents a reader needs"}],
+                "notes": [{"slug": "guide", "title": "Guide", "kinds": ["document"],
+                           "passages": [{"kind": "document", "who": "guide", "quote": "Run the sample."}],
+                           "know": know},
+                          {"slug": "ops", "title": "Ops", "kinds": ["document"],
+                           "passages": [{"kind": "document", "who": "ops page",
+                                         "quote": "The pipeline deploys nightly."}]}]}
+        data.update(over)
+        return data
+
+    def setUp(self):
+        super().setUp()
+        self.assertTrue(body_of(self.apply("yes", payload=self.payload()))["wrote"])
+        self.first = len(events_of(self.root))
+
+    def test_a_changed_know_block_replaces_the_earlier_one_in_the_same_note(self):
+        changed = self.payload(know=[{"heading": "Running", "body": "Two commands run it.", "cites": [0]}])
+        preview = body_of(self.apply(payload=changed))
+        self.assertIn("Note 2026-12-14-guide (in the log; the yes adds to it): Guide, 1 know block replaced",
+                      preview["text"])
+        self.assertNotIn("guide-2", preview["text"])
+        body_of(self.apply("yes", payload=changed))
+        added = events_of(self.root)[self.first:]
+        self.assertEqual([event["type"] for event in added], ["note.extended"])
+        self.assertEqual(added[0]["data"]["know_replaced"], ["Running"])
+        note = state_of(self.root)["notes"]["2026-12-14-guide"]
+        self.assertEqual([(block["heading"], block["body"], block["cites"]) for block in note["know"]],
+                         [("Running", "Two commands run it.", ["p-001"])])
+        page = (self.root / "sot" / "2026-12-14-guide" / "note.md").read_text(encoding="utf-8")
+        self.assertIn("Two commands run it.", page)
+        self.assertNotIn("One command runs it.", page)
+        # The same plan again writes nothing.
+        again = body_of(self.apply("yes", payload=changed))
+        self.assertFalse(again["wrote"])
+        self.assertEqual(len(events_of(self.root)), self.first + 1)
+
+    def test_a_new_know_block_is_added_and_a_malformed_one_is_refused(self):
+        more = self.payload(know=[{"heading": "Running", "body": "One command runs it.", "cites": [0]},
+                                  {"heading": "Schedule", "body": "Nightly."}])
+        self.assertIn("1 know block added", body_of(self.apply(payload=more))["text"])
+        broken = self.payload(know=[{"heading": "Running"}])
+        for words in ((), ("yes",)):
+            refused = self.apply(*words, payload=broken)
+            self.assertEqual(refused.returncode, 2)
+            self.assertIn("Refused: the know block 1 in note guide has no body (it needs heading and body).",
+                          refused.stderr)
+        self.assertEqual(len(events_of(self.root)), self.first)
+
+    def test_a_late_secret_answer_is_asked_again_and_written(self):
+        plain = body_of(self.apply(payload=self.payload()))
+        self.assertIn("1. secret? at docs/ops.md L3", plain["text"])
+        self.assertIn("no answer: the file is cited instead", plain["text"])
+        answered = self.payload(answers={"1": "secret"})
+        preview = body_of(self.apply(payload=answered))
+        self.assertIn("1. secret? at docs/ops.md L3", preview["text"])
+        self.assertIn("answer: secret", preview["text"])
+        body_of(self.apply("yes", payload=answered))
+        copies = [rel for rel in self.stored() if rel.endswith("/ops.md")]
+        self.assertEqual(len(copies), 1)
+        text = (self.root / "sot" / "originals" / copies[0]).read_text(encoding="utf-8")
+        self.assertIn("DB_PASSWORD=[redacted: secret]", text)
+        self.assertNotIn(SECRET, text)
+
+    def test_an_answer_with_no_item_is_said(self):
+        preview = body_of(self.apply(payload=self.payload(answers={"1": "secret", "7": "secret"})))
+        self.assertIn("Not applied:\n- answer 7: no item 7 in this plan; nothing is done with it", preview["text"])
+
+
 if __name__ == "__main__":
     unittest.main()

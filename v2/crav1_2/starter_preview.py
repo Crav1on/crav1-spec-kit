@@ -99,7 +99,8 @@ def preview_text(plan: dict) -> str:
     if plan["skipped_notes"]:
         lines.append(f"Unchanged, skipped: {counted(len(plan['skipped_notes']), 'note')} "
                      f"({', '.join(plan['skipped_notes'])})")
-    if not plan["notes"] and not plan["originals"]:
+    if not plan["notes"] and (not plan["originals"] or plan["rerun"] and all(row["outcome"] == "cited"
+                                                                             for row in plan["originals"])):
         lines.append("Nothing new since the last run." if plan["rerun"] else "Nothing to write.")
     homeless = [row for row in plan["originals"] if row["outcome"] in ("stored", "converted") and not row.get("home")]
     if homeless:
@@ -107,8 +108,12 @@ def preview_text(plan: dict) -> str:
         lines += [f"- {row_text(row)}" for row in homeless]
     lines += cited_lines(plan)
     for note in plan["notes"]:
-        lines.append(f"Note {note.get('id') or plan['date'] + '-' + note['slug']}: {note['title']}, "
-                     f"{counted(len(note['passages']), 'passage')}")
+        if note.get("existing"):
+            lines.append(f"Note {note['existing']} (in the log; the yes adds to it): {note['title']}, "
+                         + ", ".join(update_parts(note)))
+        else:
+            lines.append(f"Note {note.get('id') or plan['date'] + '-' + note['slug']}: {note['title']}, "
+                         f"{counted(len(note['passages']), 'passage')}")
         for row in note["rows"]:
             lines.append(f"- {row_text(row)}")
     left = [row for row in plan["originals"] if row["outcome"] == "left-out"]
@@ -152,6 +157,8 @@ def preview_text(plan: dict) -> str:
         shown = plan["listed_redact"]["places"]
         lines += ["", "Addresses on the redact list, removed: " + ", ".join(shown[:MAX_LISTED])
                   + (f" and {len(shown) - MAX_LISTED} more" if len(shown) > MAX_LISTED else "")]
+    if plan.get("not_applied"):
+        lines += ["", "Not applied:"] + [f"- {line}" for line in plan["not_applied"]]
     if plan["questions"]:
         lines += ["", "Questions to open:"]
         lines += [f"- {item['text']}" + (f" ({item['where']})" if item["where"] else "") for item in plan["questions"]]
@@ -187,6 +194,17 @@ def preview_text(plan: dict) -> str:
         lines += [f"- {item} Fix: set git user.name; do not use a speaker label or a placeholder."
                   if "added_by" in item else f"- {item}" for item in plan["blockers"]]
     return "\n".join(lines) + "\n"
+
+
+def update_parts(note: dict) -> list[str]:
+    """What the yes adds to a note already in the log (2.0.0-alpha.20)."""
+    replaced = len(note.get("know_replaced") or [])
+    added = len(note["know"]) - replaced
+    copies = sum(len(row.get("copies") or []) for row in note["rows"])
+    parts = ([counted(replaced, "know block") + " replaced"] if replaced else []) + (
+        [counted(added, "know block") + " added"] if added > 0 else []) + (
+        [counted(copies, "stored copy").replace("copys", "copies")] if copies else [])
+    return parts or ["nothing new"]
 
 
 def item_line(flag: dict, downgraded: list[str] = ()) -> str:
@@ -226,8 +244,10 @@ def public(plan: dict) -> dict:
                       for item in plan.get("repos") or []],
             "verdicts": verdict_lines(plan) if plan.get("decided") else [],
             "notes": [{"note": note.get("id") or f"{plan['date']}-{note['slug']}", "title": note["title"],
-                       "passages": len(note["passages"]), "originals": [clean(row) for row in note["rows"]]}
+                       "passages": len(note["passages"]), "originals": [clean(row) for row in note["rows"]],
+                       **({"in_log": True, "adds": update_parts(note)} if note.get("existing") else {})}
                       for note in plan["notes"]],
+            "not_applied": plan.get("not_applied") or [],
             "originals": [clean(row) for row in plan["originals"]],
             "flags": [clean(flag) for flag in plan["flags"]],
             "decisions": [{key: value for key, value in item.items() if key != "replaces_plan"}
@@ -258,9 +278,14 @@ def summary_text(plan: dict, note_ids: dict, written: list[str], redacted: dict,
     left = [row for row in plan["originals"] if row["outcome"] == "left-out"]
     made = sum(1 for event in events if event["type"] == "decision.made")
     opened = sum(1 for event in events if event["type"] == "question.opened")
-    names = f" ({', '.join(note_ids.values())})" if note_ids else ""
-    lines = [f"Wrote {counted(len(note_ids), 'note')}{names}, {counted(len(written), 'file')} under sot/originals/, "
+    updated = {note["slug"] for note in plan["notes"] if note.get("existing")}
+    new_ids = [note_id for slug, note_id in note_ids.items() if slug not in updated]
+    names = f" ({', '.join(new_ids)})" if new_ids else ""
+    lines = [f"Wrote {counted(len(new_ids), 'note')}{names}, {counted(len(written), 'file')} under sot/originals/, "
              f"{counted(made, 'decision')}."]
+    if updated:
+        lines.append("Added to the note in the log: " + ", ".join(
+            f"{note['existing']} ({', '.join(update_parts(note))})" for note in plan["notes"] if note.get("existing")))
     # Each original by its final name and where it came from (2.0.0-alpha.17).
     stored = stored or []
     lines += [f"- {rel} from {source}" for rel, source in stored[:MAX_SUMMARY]]
