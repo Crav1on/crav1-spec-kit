@@ -165,6 +165,7 @@ def build_plan(repo: Path, payload: dict) -> dict:
     downgraded = _downgrade(rows, decided, unanswered_secrets(found_items["items"]))
     _left_by_answer(rows, decided, found_items["items"])
     _locate_documents(notes)
+    _cite_instead(notes, rows)
     record_now = read_record(repo)
     # Addresses are looked for in what was stored or quoted before too, so keep once is asked again on every
     # rerun and an answer for a note skipped as unchanged still reaches the lists (2.0.0-alpha.19).
@@ -333,7 +334,7 @@ def _original(repo: Path, row: dict, verdict: str, reason: str, by: str, overrid
             "verdict": verdict, "reason": reason, "by": by, "binary": not row["text"], "format": row.get("format"),
             "committed": row.get("committed", False), "size": row["size"], "_abs": row["_abs"],
             "repo": row.get("repo"), "rel": row.get("rel"), "commit": row.get("commit"),
-            "citable": citable(row)}
+            "citable": citable(row), "text": row["text"], "_root": row.get("_root"), "state": row.get("state")}
     if row.get("candidates"):
         item["candidates"] = row["candidates"]
     can_cite = item["citable"]
@@ -508,6 +509,39 @@ def _locate_documents(notes: list[dict]) -> None:
                     line = text.count("\n", 0, text.index(quote)) + 1
                     passage.update(copy=copy, copy_lines=f"L{line}-L{line}")
                     break
+
+
+def _cite_instead(notes: list[dict], rows: list[dict]) -> None:
+    """A document passage whose file ends up cited instead (2.0.0-alpha.20) keeps its location like any cited
+    passage: the repo, the path, the line and the commit read, so it links and gets its fact. Only a file meant
+    to be stored is looked in: one cited by its verdict was never quoted as a document."""
+    instead = [row for row in rows if row["outcome"] == "cited" and row.get("fallback") and row.get("text")
+               and row.get("citable") and row.get("rel")]
+    if not instead:
+        return
+    for note in notes:
+        for number, passage in enumerate(note["passages"]):
+            if not isinstance(passage, dict) or passage.get("path") or passage.get("copy"):
+                continue
+            quote = passage.get("quote")
+            if not isinstance(quote, str) or not quote.strip() or "\n" in quote:
+                continue
+            for row in instead:
+                try:
+                    text = _text_of(row)
+                except (OSError, UnicodeError):
+                    continue
+                if quote not in text:
+                    continue
+                line = text.count("\n", 0, text.index(quote)) + 1
+                cited = {"repo": row["repo"], "path": row["rel"], "lines": f"L{line}-L{line}", "quote": quote}
+                if row.get("commit"):
+                    cited["commit"] = row["commit"]
+                if passage.get("label"):
+                    cited["label"] = passage["label"]  # read by the plan only: a decision or open point is no fact
+                note["passages"][number] = cited
+                note["roots"] = {**note.get("roots", {}), row["repo"]: row.get("_root")}
+                break
 
 
 def _logged_quotes(repo: Path) -> set[str]:
