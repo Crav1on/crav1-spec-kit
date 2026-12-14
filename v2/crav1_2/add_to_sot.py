@@ -942,6 +942,11 @@ def _slugify(title: str) -> str:
     return slug or "note"
 
 
+def next_facts(state: dict, count: int) -> list[str]:
+    """The next ``count`` fact ids after those in ``state`` (shared with the starter's rerun, 2.0.0-alpha.20)."""
+    return _next_facts(state, count)
+
+
 def _next_facts(state: dict, count: int) -> list[str]:
     nums = []
     for key in state["facts"]:

@@ -201,9 +201,12 @@ def update_parts(note: dict) -> list[str]:
     replaced = len(note.get("know_replaced") or [])
     added = len(note["know"]) - replaced
     copies = sum(len(row.get("copies") or []) for row in note["rows"])
+    written = {copy for row in note["rows"] for copy in row.get("copies") or []}
+    pointed = sum(1 for passage in note["passages"] if isinstance(passage, dict) and passage.get("copy") in written)
     parts = ([counted(replaced, "know block") + " replaced"] if replaced else []) + (
         [counted(added, "know block") + " added"] if added > 0 else []) + (
-        [counted(copies, "stored copy").replace("copys", "copies")] if copies else [])
+        [counted(copies, "stored copy").replace("copys", "copies")] if copies else []) + (
+        [counted(pointed, "passage") + " now pointing at the copy"] if pointed else [])
     return parts or ["nothing new"]
 
 

@@ -127,7 +127,9 @@ class Reruns(SmallRepo):
         self.assertIn("answer: secret", preview["text"])
         body_of(self.apply("yes", payload=answered))
         copies = [rel for rel in self.stored() if rel.endswith("/ops.md")]
-        self.assertEqual(len(copies), 1)
+        # The copy goes to the note already in the log (2.0.0-alpha.20 bug 3), not to a second ops note.
+        self.assertEqual(copies, ["2026-12-14-ops/ops.md"])
+        self.assertNotIn("note.added", [event["type"] for event in events_of(self.root)[self.first:]])
         text = (self.root / "sot" / "originals" / copies[0]).read_text(encoding="utf-8")
         self.assertIn("DB_PASSWORD=[redacted: secret]", text)
         self.assertNotIn(SECRET, text)
@@ -135,6 +137,45 @@ class Reruns(SmallRepo):
     def test_an_answer_with_no_item_is_said(self):
         preview = body_of(self.apply(payload=self.payload(answers={"1": "secret", "7": "secret"})))
         self.assertIn("Not applied:\n- answer 7: no item 7 in this plan; nothing is done with it", preview["text"])
+
+
+class VerdictChange(SmallRepo):
+    """Bug 3: a verdict change on a rerun adds the copy to the note that cites the file, never a duplicate."""
+
+    FILES = {"docs/guide.md": GUIDE.encode(), "src/app.py": b'print("ok")\n'}
+
+    def payload(self, verdicts=None) -> dict:
+        return {"paths": ["."], "date": "2026-12-14", "verdicts": verdicts or [],
+                "notes": [{"slug": "guide", "title": "Guide", "kinds": ["document"],
+                           "passages": [{"path": "docs/guide.md", "lines": "L2", "quote": "Run the sample."}],
+                           "know": [{"heading": "Running", "body": "One command runs it.", "cites": [0]}]}]}
+
+    def test_cite_to_store_adds_the_copy_to_the_note_and_points_its_passage_at_it(self):
+        body_of(self.apply("yes", payload=self.payload()))
+        first = len(events_of(self.root))
+        self.assertEqual(self.stored(), [])
+        store = self.payload([{"path": "docs/", "verdict": "store", "reason": "documents a reader needs"}])
+        preview = body_of(self.apply(payload=store))
+        self.assertIn("- docs/: store, 1 file, documents a reader needs", preview["text"])
+        self.assertIn("Note 2026-12-14-guide (in the log; the yes adds to it): Guide, 1 stored copy, 1 passage now "
+                      "pointing at the copy", preview["text"])
+        self.assertNotIn("guide-2", preview["text"])
+        done = body_of(self.apply("yes", payload=store))
+        self.assertIn("Added to the note in the log: 2026-12-14-guide", done["text"])
+        self.assertEqual(self.stored(), ["2026-12-14-guide/guide.md"])
+        added = events_of(self.root)[first:]
+        self.assertEqual([event["type"] for event in added], ["note.extended"])
+        self.assertEqual(added[0]["data"]["files"], ["guide.md"])
+        self.assertEqual(added[0]["data"]["located"],
+                         {"p-001": {"copy": "sot/originals/2026-12-14-guide/guide.md", "lines": "L2-L2"}})
+        [passage] = state_of(self.root)["notes"]["2026-12-14-guide"]["passage_list"]
+        self.assertEqual(passage["copy"], "sot/originals/2026-12-14-guide/guide.md")
+        page = (self.root / "sot" / "2026-12-14-guide" / "note.md").read_text(encoding="utf-8")
+        self.assertIn("Originals: guide.md", page)
+        self.assertEqual([row["path"] for row in self.record()["stored"]], ["docs/guide.md"])
+        again = body_of(self.apply("yes", payload=store))
+        self.assertFalse(again["wrote"])
+        self.assertEqual(len(events_of(self.root)), first + 1)
 
 
 if __name__ == "__main__":

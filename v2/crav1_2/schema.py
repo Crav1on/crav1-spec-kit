@@ -12,7 +12,8 @@ spec. ``part.started``, ``part.finished``, and ``part.reopened`` (2.0.0-alpha.8)
 record the walk of one flow part on one spec; ``part.finished`` carries the
 content fingerprints of what the part read and wrote. (2.0.0-alpha.20) The starter's rerun
 adds to a note it wrote with ``note.extended``: ``know_replaced`` names the headings of earlier know blocks a
-changed block replaces; an older reader drops the field with its warning and shows both blocks.
+changed block replaces; an older reader drops the field with its warning and shows both blocks. ``located`` on
+``note.extended`` points passages already in the note at a copy stored later; an older reader keeps the old link.
 
 Tolerance (2.0.0-alpha.11): ``v`` stays on every line. New event types are
 added without bumping ``v``. A reader skips an event type it does not know,
@@ -119,8 +120,9 @@ OPTION_KEYS = ("word", "impact", "undo")
 DATA_KEYS = {
     "note.added": NOTE_KEYS,
     "note.extended": ("note", "passages", "passage_list", "files", "know", "design", "read_commit",
-                      # 2.0.0-alpha.20: the starter's rerun replaces a changed know block by its heading.
-                      "know_replaced"),
+                      # 2.0.0-alpha.20: the starter's rerun replaces a changed know block by its heading, and
+                      # points passages already in the note at a copy stored later.
+                      "know_replaced", "located"),
     "answer.matched": ("note", "passage", "spec", "question"),
     "note.read": ("note", "spec"),
     "fact.cited": ("fact", "note", "passage", "quote", "weak"),
@@ -649,6 +651,15 @@ def _extended(data: dict, fail) -> dict:
                 or any(not isinstance(item, str) or not item.strip() or "\n" in item or "\r" in item for item in value)):
             fail("know_replaced must list the headings of earlier know blocks, each once.")
         cleaned["know_replaced"] = list(value)
+    if "located" in data:
+        # Passages already in the note, now found in a copy stored later: copy and lines only.
+        value = data["located"]
+        if not isinstance(value, dict) or not value or any(not isinstance(pid, str) or not PASSAGE_ID.fullmatch(pid)
+                                                           for pid in value):
+            fail("located must map passage ids to where they point.")
+        if any(not isinstance(where, dict) or "copy" not in where for where in value.values()):
+            fail("located on note.extended names a stored copy and lines.")
+        cleaned["located"] = _located(value, [{"id": pid} for pid in value], fail)
     return _order(cleaned, DATA_KEYS["note.extended"])
 
 

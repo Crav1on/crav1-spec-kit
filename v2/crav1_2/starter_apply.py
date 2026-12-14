@@ -170,13 +170,14 @@ def build_plan(repo: Path, payload: dict) -> dict:
     _home(notes, rows)
     notes, skipped = _drop_unchanged(repo, notes, found["files"], decided, found["rerun"], len(found["repos"]) > 1)
     state = _folded(repo)
-    # A note skipped as unchanged whose know blocks changed adds them to the note in the log (2.0.0-alpha.20).
+    # A note in the log is added to, never planned again (2.0.0-alpha.20): new or changed know blocks, and a copy
+    # stored now of a file it cites (a verdict changed, or a late answer). A changed source still starts a new note.
     changed = {row["path"] for row in found["files"] if row.get("state") in ("new", "changed")}
     notes, skipped, updates = _updates(notes, skipped, state, changed, len(found["repos"]) > 1, found["rerun"])
     notes += updates
     skipped_notes = [note["slug"] for note in skipped]
     _note_ids(repo, notes, date)
-    _final_names(notes)
+    _final_names(notes, repo)
     found_items = find_items(payload, _texts(notes, rows))
     _left_by_answer(rows, decided, found_items["items"])
     _locate_documents(notes)
@@ -473,6 +474,10 @@ def _home(notes: list[dict], rows: list[dict]) -> None:
         owner = next((note for note in notes for passage in note["passages"]
                       if isinstance(passage, dict) and not passage.get("path") and isinstance(passage.get("quote"), str)
                       and passage["quote"].strip() and any(passage["quote"] in text for text in texts)), None)
+        # Else the note that cites the file in place (2.0.0-alpha.20): a verdict changed from cite to store.
+        owner = owner or next((note for note in notes for passage in note["passages"]
+                               if isinstance(passage, dict) and passage.get("path") == row.get("rel")
+                               and passage.get("repo", row.get("repo")) == row.get("repo")), None)
         owner = owner or (notes[0] if notes else None)
         if owner is not None:
             owner["rows"].append(row)
@@ -527,7 +532,9 @@ def _locate_documents(notes: list[dict]) -> None:
               for (_row, piece, _label), copy in zip(_written([row]), row.get("copies") or [])]
     for note in notes:
         for passage in note["passages"]:
-            if not isinstance(passage, dict) or passage.get("path") or not isinstance(passage.get("quote"), str):
+            # A note in the log has a cited passage found in a copy stored now too (2.0.0-alpha.20).
+            if (not isinstance(passage, dict) or (passage.get("path") and not note.get("existing"))
+                    or not isinstance(passage.get("quote"), str)):
                 continue
             passage.pop("copy", None)
             passage.pop("copy_lines", None)
@@ -583,11 +590,15 @@ def _logged_quotes(repo: Path) -> set[str]:
     return {str(item.get("quote") or "") for rec in notes.values() for item in rec.get("passage_list") or []}
 
 
-def _final_names(notes: list[dict]) -> None:
+def _final_names(notes: list[dict], repo: Path | None = None) -> None:
     """The names the yes writes, numbered on a clash, one counter per note in write order (2.0.0-alpha.17). The
     preview, the manifest, the note's Originals line and the write all use these."""
     for note in notes:
         names: dict[str, int] = {}
+        if note.get("existing") and repo is not None:
+            # A copy added to a note in the log never takes the name of one already in its folder (2.0.0-alpha.20).
+            folder = repo / "sot" / "originals" / note["existing"]
+            names = {path.name: 1 for path in folder.iterdir() if path.is_file()} if folder.is_dir() else {}
         for row in note["rows"]:
             if row["outcome"] == "stored":
                 row["final"] = [_flat(row["name"], names)]
@@ -654,8 +665,9 @@ def _updates(kept: list[dict], skipped: list[dict], state: dict, changed: set[st
              rerun: bool) -> tuple[list[dict], list[dict], list[dict]]:
     """On a rerun (2.0.0-alpha.20) a plan note resolves to the note in the log of the same slug that holds all
     its passages. Its know blocks are checked as a new note's are, so a malformed one is refused, never dropped.
-    A new or changed block of a note skipped as unchanged is added to that note (a changed one, same heading,
-    replaces the earlier block). Returns the new notes, the notes skipped and the notes to add to."""
+    A new or changed block is added to that note (a changed one, same heading, replaces the earlier block), and
+    so is a copy stored now of a file it quotes or cites. A note whose cited or stored file changed is a new
+    note, as before. Returns the new notes, the notes skipped and the notes to add to."""
     from crav1_2.add_to_sot import know_blocks  # noqa: PLC0415  the one know check
     from crav1_2.starter_decisions import existing_note  # noqa: PLC0415
 
@@ -666,7 +678,10 @@ def _updates(kept: list[dict], skipped: list[dict], state: dict, changed: set[st
         is_kept = any(note is item for item in kept)
         blocks = know_blocks(note["know"], len(note["passages"]), where=f" in note {note['slug']}")
         rec = existing_note(state, note)
-        if rec is None or is_kept:
+        cited = {f"{item['repo']}:{item['path']}" if many else item["path"]
+                 for item in note["passages"] if isinstance(item, dict) and item.get("path")}
+        if rec is None or (is_kept and (cited & changed or any(row.get("state") in ("new", "changed")
+                                                               for row in note["rows"]))):
             (fresh_notes if is_kept else still).append(note)
             continue
         logged = {(_folded_words(block["heading"]), block["body"]) for block in rec.get("know") or []}
@@ -931,6 +946,17 @@ def _update_built(plan: dict, note: dict, hidden: Hidden, redacted: dict, state:
         know.append({"heading": clean["heading"].strip(), "body": clean["body"], "cites": cites,
                      "inferred": not cites})
     originals = _note_originals(note, hidden, redacted)
+    written = {f"sot/originals/{rec['note']}/{name}" for name, *_rest in originals}
+    located, facts = {}, []
+    has_fact = {fact.get("passage") for fact in (state.get("facts") or {}).values() if fact.get("note") == rec["note"]}
+    logged = {item["id"]: item for item in rec.get("passage_list") or []}
+    for passage in note["passages"]:
+        pid = by_quote.get(passage.get("quote")) if isinstance(passage, dict) else None
+        if pid is None or passage.get("copy") not in written or logged[pid].get("copy") == passage["copy"]:
+            continue
+        located[pid] = {"copy": passage["copy"], "lines": passage["copy_lines"]}
+        if pid not in has_fact and logged[pid].get("label") not in ("decision", "open", "todo"):
+            facts.append(pid)  # found word for word in the copy: a passage with no fact yet gets one
     data: dict = {"note": rec["note"], "passages": 0, "passage_list": []}
     if originals:
         data["files"] = [name for name, *_rest in originals]
@@ -938,7 +964,15 @@ def _update_built(plan: dict, note: dict, hidden: Hidden, redacted: dict, state:
         data["know"] = know
     if note.get("know_replaced"):
         data["know_replaced"] = list(note["know_replaced"])
-    return {"events": [event("note.extended", data)], "note_id": rec["note"],
+    if located:
+        data["located"] = located
+    events = [event("note.extended", data)]
+    from crav1_2.add_to_sot import next_facts  # noqa: PLC0415
+
+    for fact_id, pid in zip(next_facts(state, len(facts)), facts):
+        events.append(event("fact.cited", {"fact": fact_id, "note": rec["note"], "passage": pid,
+                                           "quote": logged[pid]["quote"], "weak": logged[pid].get("weak")}))
+    return {"events": events, "note_id": rec["note"],
             "originals": [(name, text.encode("utf-8")) for name, text, *_rest in originals],
             "planned": originals, "passage_list": rec.get("passage_list") or []}
 

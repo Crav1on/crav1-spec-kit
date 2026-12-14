@@ -186,6 +186,13 @@ def _apply(state: dict, event: dict) -> None:
         for name in data.get("files") or []:
             if name not in rec.setdefault("files", []):
                 rec["files"].append(name)
+        for passage in rec["passage_list"]:
+            # A passage already in the note, found in a copy stored later (2.0.0-alpha.20).
+            where = (data.get("located") or {}).get(passage.get("id"))
+            if where:
+                passage["copy"] = where["copy"]
+                if "lines" in where:
+                    passage["copy_lines"] = where["lines"]
         if data.get("know_replaced"):
             # A changed know block replaces the earlier one with its heading (2.0.0-alpha.20).
             gone = {" ".join(heading.split()).casefold() for heading in data["know_replaced"]}
