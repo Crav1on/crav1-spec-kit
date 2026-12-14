@@ -327,8 +327,25 @@ def _changes(plan: dict) -> list[str]:
             for start, end, marker in sorted(spans, reverse=True):
                 new = new[:start] + marker + new[end:]
             where = f"{label} L{number}" if has_lines else label
-            out.append(f"{where}: {new if len(new) <= LINE_WIDTH else new[:LINE_WIDTH - 3] + '...'}")
+            out.append(f"{where}: {clip(new)}")
     return out
+
+
+_MARKER = re.compile(r"\[[^\[\]\n]{1,60}\]")
+
+
+def clip(line: str, width: int = LINE_WIDTH) -> str:
+    """A long changed line cut to about ``width`` around its first marker, never inside one (2.0.0-alpha.20)."""
+    if len(line) <= width:
+        return line
+    markers = [match.span() for match in _MARKER.finditer(line)]
+    first = markers[0] if markers else (0, 0)
+    start = 0 if first[1] <= width - 3 else max(0, first[0] - width // 3)
+    end = start + width - (3 if start == 0 else 6)
+    for left, right in markers:
+        if left < end < right:
+            end = right  # the marker is shown whole
+    return ("..." if start else "") + line[start:end] + ("..." if end < len(line) else "")
 
 
 def _not_applied(payload: dict, items: list[dict], addresses: list[dict]) -> list[str]:
@@ -538,6 +555,8 @@ def _home(notes: list[dict], rows: list[dict]) -> None:
         owner = owner or next((note for note in notes for passage in note["passages"]
                                if isinstance(passage, dict) and passage.get("path") == row.get("rel")
                                and passage.get("repo", row.get("repo")) == row.get("repo")), None)
+        # No passage quotes or cites it: it goes with the first note, and the preview says so (2.0.0-alpha.20).
+        row["unquoted"] = owner is None
         owner = owner or (notes[0] if notes else None)
         if owner is not None:
             owner["rows"].append(row)

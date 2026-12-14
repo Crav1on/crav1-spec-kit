@@ -128,7 +128,7 @@ class Starter(unittest.TestCase):
         self.assertIn("- sketch.png: [Image left out: sketch.png, not viewed]", text)
         self.assertRegex(text, rf"Cited in place: 2 files in [a-z0-9-]+ at {self.commit}\n")
         self.assertNotIn("sha256", text)
-        self.assertIn("- handbook.md: stored as handbook.md", text)
+        self.assertIn("- handbook.md: stored as sot/originals/2026-12-11-architecture-doc/handbook.md", text)
         self.assertIn("Where does session state live?: a shared cache (decided 2025-03-04", text)
         kinds = [(flag["kind"], flag["where"], flag["recommend"]) for flag in result["plan"]["flags"]]
         self.assertIn(("phone", "docs/architecture.md L4", None), kinds)
@@ -136,7 +136,8 @@ class Starter(unittest.TestCase):
         self.assertIn("3. secret? at docs/architecture.md L5 (read the line: a credential or key that could work, "
                       "or not); no answer: the file is cited instead\n", text)
         answered = body_of(self.apply(payload=self.payload(answers={"3": "secret"})))["text"]
-        self.assertIn("- docs/architecture.md: stored as architecture.md", answered)
+        self.assertIn("- docs/architecture.md: stored as sot/originals/2026-12-11-architecture-doc/architecture.md",
+                      answered)
         self.assertIn("Not legal advice.", text)
         self.assertIn("No personal-data policy in the log yet", text)
         self.assert_no_values(raw.stdout, raw.stderr)
@@ -226,7 +227,7 @@ class Starter(unittest.TestCase):
                            "original_date": "2026-06-01"}],
         }
         preview = body_of(self.apply(payload=changed))["text"]
-        self.assertIn("- docs/architecture.md: stored as architecture.md", preview)
+        self.assertRegex(preview, r"- docs/architecture\.md: stored as sot/originals/[a-z0-9-]+/architecture\.md")
         self.assertNotIn("overview.docx", preview.split("Unchanged")[0])
         body_of(self.apply("yes", payload=changed))
         newer = self.root / "sot" / "originals" / "2026-12-11-architecture-doc-2"
@@ -534,11 +535,12 @@ class PreviewChecks(SmallRepo):
                                          {"path": "docs/", "verdict": "store", "reason": "every text, for the test"},
                                          {"path": "docs/Meeting notes.docx", "verdict": "convert"}])
         text = body_of(self.apply(payload=payload))["text"]
-        self.assertIn("- ./: store, 2 files, every text, for the test", text)
+        # Both root files are cited instead: each is listed once, on its own line (2.0.0-alpha.20).
+        self.assertIn("- ./: store, 0 files, every text, for the test", text)
         for rel in (".editorconfig", ".gitignore", "docs/old notes.md"):
             self.assertIn(f"- {rel}: store, cited instead: name cannot be copied", text)
             self.assertNotIn(f"{rel}: stored as", text)
-        self.assertIn("- docs/guide.md: stored as guide.md", text)
+        self.assertIn("- docs/guide.md: stored as sot/originals/2026-12-11-guide/guide.md", text)
         self.assertIn("- docs/Meeting notes.docx: converted to Meeting-notes.md", text)
         body_of(self.apply("yes", payload=payload))
         self.assertEqual([row["path"] for row in self.record()["stored"]], ["docs/Meeting notes.docx", "docs/guide.md"])
@@ -708,7 +710,7 @@ class Untracked(SmallRepo):
         self.write({"docs/draft.md": b"# Draft\n", "private/keep.md": b"# Kept out\n"})
         preview = body_of(self.apply(payload=self.payload(["."])))
         text = preview["text"]
-        self.assertIn("- docs/tracked.md: stored as tracked.md", text)
+        self.assertIn("- docs/tracked.md: stored as sot/originals/2026-12-11-docs/tracked.md", text)
         self.assertIn("Untracked files, not stored (add them to git and run again, or name the file in paths):\n"
                       "- docs/draft.md\n", text)
         self.assertEqual(text.count("docs/draft.md"), 1)
@@ -723,7 +725,7 @@ class Untracked(SmallRepo):
     def test_a_file_named_in_paths_is_taken_as_asked(self):
         self.write({"docs/draft.md": b"# Draft\n"})
         preview = body_of(self.apply(payload=self.payload(["docs", "docs/draft.md"])))
-        self.assertIn("- docs/draft.md: stored as draft.md", preview["text"])
+        self.assertIn("- docs/draft.md: stored as sot/originals/2026-12-11-docs/draft.md", preview["text"])
         self.assertEqual(preview["plan"]["untracked"], [])
 
     def test_outside_git_the_walk_lists_everything(self):
@@ -756,8 +758,9 @@ class FinalNames(SmallRepo):
         expected = {"docs/a/README.md": "README.md", "docs/b/README.md": "02-README.md",
                     "docs/c/README.md": "03-README.md", "docs/d/README.md": "04-README.md"}
         for source, name in expected.items():
-            self.assertIn(f"- {source}: stored as {name}\n", text)
-        self.assertIn("- guide/README.md: stored as README.md\n", text)  # one counter per note
+            self.assertIn(f"- {source}: stored as sot/originals/2026-12-11-docs/{name}\n", text)
+        # One counter per note; the full stored path shows the folder (2.0.0-alpha.20).
+        self.assertIn("- guide/README.md: stored as sot/originals/2026-12-11-guide/README.md\n", text)
         done = body_of(self.apply("yes", payload=payload))
         self.assertEqual(self.stored(), sorted(["2026-12-11-docs/" + name for name in expected.values()]
                                                + ["2026-12-11-guide/README.md"]))

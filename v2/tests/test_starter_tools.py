@@ -21,6 +21,12 @@ from test_add_show import body_of, run
 from support import temp_dir
 
 SECRET = "Ab3Xy9Qz" * 5
+
+
+def found_problems(result):
+    """starter check exits 1 when it finds a problem (2.0.0-alpha.20), with the same JSON."""
+    assert result.returncode == 1, result.stderr
+    return json.loads(result.stdout)
 ARCHITECTURE = (
     "# Architecture\n"
     "Session state lives in a shared cache.\n"
@@ -244,13 +250,13 @@ class Check(Fixture):
             ("docx", "the converted text differs at word 4")])
         labels = converted / "labels.txt"
         labels.write_text("Client\nGateway\nDatabase\n", encoding="utf-8")
-        missing = body_of(run(self.root, "starter", "check", "--labels", str(labels), "docs/flow.mmd"))
+        missing = found_problems(run(self.root, "starter", "check", "--labels", str(labels), "docs/flow.mmd"))
         self.assertEqual(missing["problems"][0]["what"], "1 of 3 labels are missing")
         svg = converted / "unsafe.svg"
         svg.write_text('<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">'
                        '<script>alert(1)</script><image xlink:href="https://example.test/x.png"/>'
                        '<rect onclick="x()"/></svg>', encoding="utf-8")
-        whats = {p["what"] for p in body_of(run(self.root, "starter", "check", "--svg", str(svg)))["problems"]}
+        whats = {p["what"] for p in found_problems(run(self.root, "starter", "check", "--svg", str(svg)))["problems"]}
         self.assertEqual(whats, {"has a script element", "links outside the file", "has an onclick handler"})
         clean = converted / "clean.svg"
         clean.write_text('<svg xmlns="http://www.w3.org/2000/svg"><rect id="a"/><use href="#a"/></svg>', encoding="utf-8")

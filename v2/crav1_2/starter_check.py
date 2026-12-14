@@ -60,9 +60,16 @@ def quotes(repo: Path, rows: list[dict]) -> list[dict]:
         where = f"{row.get('path')} {row.get('lines') or ''}".strip()
         body = _read(repo, str(row.get("path") or ""))
         quote = str(row.get("quote") or "")
+        cited = span_of(row.get("lines")) if row.get("lines") else None
+        count = len(body.splitlines()) if body is not None else 0
         if body is None:
             out.append({"check": "quote", "where": where, "what": "the source is not a readable text file"})
-        elif row.get("lines") and not (span_of(row["lines"]) and quote in span(body, span_of(row["lines"]))):
+        elif cited and int(cited.rsplit("L", 1)[1]) > count:
+            # A span past the end says so, with the line count (2.0.0-alpha.20).
+            out.append({"check": "quote", "where": where,
+                        "what": f"quote {index + 1}: {cited} is past the end of the file, which has "
+                                f"{count} line{'s' if count != 1 else ''}"})
+        elif row.get("lines") and not (cited and quote in span(body, cited)):
             out.append({"check": "quote", "where": where, "what": f"quote {index + 1} is not at the cited lines"})
         elif not quote or quote not in body:
             out.append({"check": "quote", "where": where, "what": f"quote {index + 1} is not in the source"})
@@ -159,9 +166,16 @@ def code(repo: Path, rows: list[dict]) -> list[dict]:
 
 def decisions(rows: list[dict]) -> list[dict]:
     groups: dict[str, list[dict]] = {}
+    out = []
     for row in rows:
         groups.setdefault(" ".join(str(row.get("question") or "").split()).casefold(), []).append(row)
-    out = []
+        # The pick is one of the options (2.0.0-alpha.20), the check the preview makes, named here first.
+        options = row.get("options")
+        if isinstance(options, list) and options and str(row.get("chosen") or "").strip().casefold() not in {
+                str(option).strip().casefold() for option in options}:
+            out.append({"check": "decisions", "where": str(row.get("source") or "?"),
+                        "what": f"the pick \"{row.get('chosen')}\" is not one of the options of \"{row.get('question')}\"",
+                        "question": row.get("question")})
     for key, group in groups.items():
         if len(group) < 2:
             continue

@@ -60,7 +60,8 @@ def verdict_lines(plan: dict) -> list[str]:
     decided = plan["decided"]
     lines = []
     for entry in plan["verdicts"]:
-        held = [item for item in decided if item["by"] == entry["path"]]
+        # A file the verdict could not take is listed once, on its own line below (2.0.0-alpha.20).
+        held = [item for item in decided if item["by"] == entry["path"] and not item.get("fallback")]
         reason = f", {entry['reason']}" if entry["reason"] else ""
         lines.append(f"- {entry['path']}: {entry['verdict']}, {_files(len(held))}{reason}{_was(held, entry['verdict'])}")
     kept: dict[tuple[str, str], int] = {}
@@ -106,6 +107,11 @@ def preview_text(plan: dict) -> str:
     if homeless:
         lines.append("No note yet: a stored copy is written with the note that quotes it. Add a note. Planned:")
         lines += [f"- {row_text(row)}" for row in homeless]
+    unquoted = [row for row in plan["originals"] if row.get("unquoted") and row.get("home") and row.get("copies")]
+    if unquoted:
+        lines.append("Stored with the first note, though no passage quotes or cites it (add a passage that quotes it, "
+                     "or cite the file instead):")
+        lines += [f"- {row['source'] if row['inside'] else row['name']} with note {row['home']}" for row in unquoted]
     lines += cited_lines(plan)
     for note in plan["notes"]:
         if note.get("existing"):
@@ -197,6 +203,9 @@ def preview_text(plan: dict) -> str:
             lines += ["", "No personal-data policy in the log yet: ask the one-time questions (types, auto-accept "
                           "or review, where the repo is hosted)."]
         lines += ["", NOT_LEGAL]
+    if plan.get("load"):
+        # The load list in the text too, so `plain` output is enough to go on (2.0.0-alpha.20).
+        lines += ["", "Load next: " + ", ".join(f"references/{name}" for name in plan["load"])]
     if plan["blockers"]:
         lines += ["", "Before the yes:"]
         lines += [f"- {item} Fix: set git user.name; do not use a speaker label or a placeholder."
@@ -233,7 +242,8 @@ def item_line(flag: dict, downgraded: list[str] = ()) -> str:
 def row_text(row: dict) -> str:
     source = row["source"] if row["inside"] else row["name"]
     if row["outcome"] == "stored":
-        return f"{source}: stored as {(row.get('final') or [row['name']])[0]}"
+        # The full stored path, so a numbered name (02-README.md) shows its folder too (2.0.0-alpha.20).
+        return f"{source}: stored as {(row.get('copies') or row.get('final') or [row['name']])[0]}"
     if row["outcome"] == "converted":
         return f"{source}: converted {row['note']}"
     if row["outcome"] == "cited":

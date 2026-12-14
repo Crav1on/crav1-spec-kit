@@ -116,6 +116,14 @@ def stage(repo: Path, plan: dict, *, notes_text, update_text=None) -> dict:
     before, after = lint_events(existing, repo), lint_events(existing + pending, repo)
     if len(after) > len(before):
         raise EngineError("Refused: " + after[0]["message"])
+    # The staged events chain as the append will chain them, so the views written before the append fold in the
+    # same order as every later read: the decisions list reads the same in sot/ and in show-sot (2.0.0-alpha.20).
+    from crav1_2.order import tip  # noqa: PLC0415
+
+    last = tip(existing)
+    for item in pending:
+        item["after"] = last
+        last = item["id"]
     records = list(plan["records"])
     settings, added = _settings(repo, plan)
     if settings is not None:
