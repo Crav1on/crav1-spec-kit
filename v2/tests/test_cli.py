@@ -41,7 +41,7 @@ class Cli(unittest.TestCase):
         self.assertEqual(init.returncode, 0, init.stderr)
         self.assertEqual((self.root / PROJECT_DIR /".gitattributes").read_bytes(), GITATTRIBUTES)
         engine = json.loads((self.root / PROJECT_DIR /"engine.json").read_text(encoding="utf-8"))
-        self.assertEqual(engine["engine"], "2.0.0-alpha.20")
+        self.assertEqual(engine["engine"], "2.0.0-alpha.21")
         self.assertEqual(engine["schema"], 1)
         bad = run(self.root, "append", stdin='{"v": 9}\n')
         self.assertEqual(bad.returncode, 2, bad.stderr)

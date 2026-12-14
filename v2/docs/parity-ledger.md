@@ -85,6 +85,10 @@ Decisions 11 and 19 keep the 1.x skill text and correct the 1.x reference page i
 - `crav1-docs/reference/skills/crav1-review-architecture.md`: take `/crav1-review-security` out of the `limits:` line and the "Optional next" line, so the page matches the skill ending (decision 11, C061).
 - `crav1-docs/reference/skills/crav1-read-environment.md`: the `writes:` line names only `docs/environments/marks.md`; `promotion.md` lines come from `/crav1-map-pipeline-environments` (decision 19, C128, C129).
 
+### Swap-over enablers (2.0.0-alpha.21)
+
+Decisions 8, 20 and 26 lead to the swap-over, when the 2.0 names replace the 1.x ones. 2.0.0-alpha.21 makes the names changeable and renames nothing; no row changes status. Every 2.0 name and the rename table live in `v2/crav1_2/names.py` (test: `test_names.py::NamesTest::test_rename_table`), and the read-only `swap-preview` word lists what the swap-over would rename (test: `test_swap_preview.py::SwapPreviewTest::test_lists_the_renames_and_writes_nothing`).
+
 ## Needs your call
 
 A capability added later for a new 1.x function, or a row that needs an owner decision, is listed here with its question. Three are open, added for 1.220.0 to 1.230.0:

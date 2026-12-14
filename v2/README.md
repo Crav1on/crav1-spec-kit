@@ -200,7 +200,7 @@ python v2/install.py --home /tmp/crav1-2-home uninstall
 
 `dry-run` prints the card and the proposed item and writes nothing. Drop `dry-run` to open the card, then send the card word (`add-pointer`, `skip`, and the rest) with `{}` on stdin. `add-to-sot this-session` records answers without closing questions. `link-to-spec` then offers `close-all`, `pick-some`, or `skip`.
 
-`append` reads one JSON object, or one object per line, from stdin. `rebuild-views` rewrites the generated pages. `stamp` shows the engine-stamp change and `stamp yes` writes it. `lint` checks ids, pointers, a single origin kind, MUST on an assumption item, and every spec's scenarios. `check-lines before after` reports whether a shared spec's 1.x lines changed. `ready-check <slug>` is the read-only phase 3 check. `mail-messages <file>` is the read-only mail split for the extractor. `ci-status` and `pr-threads` are read-only host reads. `spec-template` prints the 2.0 spec template. `scenarios <slug>` and `todo <word>` back the two phase 2 skills. `flow` and `parts` back `/crav1-2-flow-plan`.
+`append` reads one JSON object, or one object per line, from stdin. `rebuild-views` rewrites the generated pages. `stamp` shows the engine-stamp change and `stamp yes` writes it. `lint` checks ids, pointers, a single origin kind, MUST on an assumption item, and every spec's scenarios. `check-lines before after` reports whether a shared spec's 1.x lines changed. `ready-check <slug>` is the read-only phase 3 check. `mail-messages <file>` is the read-only mail split for the extractor. `ci-status` and `pr-threads` are read-only host reads. `spec-template` prints the 2.0 spec template. `scenarios <slug>` and `todo <word>` back the two phase 2 skills. `flow` and `parts` back `/crav1-2-flow-plan`. `swap-preview` lists what the later swap-over would rename (project folder, skills and command words, install paths, plugin id, `{{PROJECT_DIR}}` tokens) and writes nothing.
 
 User-level files:
 
@@ -208,6 +208,8 @@ User-level files:
 - Claude Code: `~/.claude/skills/crav1-2-*/` and `~/.claude/agents/crav1-2-*.md` (never `CLAUDE.md`)
 - Engine: `~/.crav1-2/engine/`
 - Record: `~/.crav1-2/installed.json`
+
+These names, the project folder `.crav1-2`, the skill prefix and the engine package all live in one module, `crav1_2/names.py` (2.0.0-alpha.21), with the rename table for the later swap-over; the engine and `install.py` read them from there, and kit lint fails on an old name spelled anywhere else in engine code. Skill text names the project folder as `{{PROJECT_DIR}}`, which install fills in.
 
 Codex is skipped. 1.x 1.204.0 installs Codex into the project `.agents/skills/` tree and has no matching user-level path.
 
@@ -219,6 +221,9 @@ From the repository root:
 
 ```bash
 python -m unittest discover -s v2/tests -v
+python v2/tests/scratch_run.py .kit-scratch
 ```
+
+The second line runs the same suite with the project folder named `.kit-scratch` (the test-only `CRAV1_2_PROJECT_DIR_FOR_TESTS`) and fails if anything makes a folder with today's name.
 
 The ready-check parity tests run the 1.x `walk_progress.py` from this checkout. `CRAV1_2_SWEEP=200 python -m unittest discover -s v2/tests -p test_ready_sweep.py` runs a longer random sweep; `CRAV1_2_SWEEP_FROM` sets the first seed.
