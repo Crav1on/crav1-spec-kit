@@ -113,6 +113,46 @@ def cite(passage: dict, repos: list[dict] | None, from_dir: str) -> str | None:
     return f"{passage['repo']}:{_label(path, lines)}"
 
 
+# An inline Markdown link or image: [text](target) or [text](target "title").
+_INLINE = re.compile(r"(!?)\[([^\]\n]*)\]\(\s*<?([^)\s>]*)>?(?:\s+\"[^\"\n]*\")?\s*\)")
+_ABSOLUTE = re.compile(r"^(?:[A-Za-z][A-Za-z0-9+.-]*:|//)")
+
+
+def quote_links(quote: str, passage: dict, repos: list[dict] | None, from_dir: str) -> str:
+    """A quote as rendered (2.0.0-alpha.20): a relative Markdown link copied from the source would break under
+    ``sot/``, so it points at the same target in the cited repo (a permalink at the commit read, or the repo's
+    location), and otherwise becomes its text. An absolute link stays; an image becomes its alt text. The quote
+    in the log is never changed."""
+    def one(match: re.Match[str]) -> str:
+        image, text, target = match.groups()
+        if _ABSOLUTE.match(target):
+            return match.group(0)
+        link = None if image else _source_target(target, passage, repos, from_dir)
+        return f"[{text}]({link})" if link else text
+
+    return _INLINE.sub(one, quote)
+
+
+def _source_target(target: str, passage: dict, repos: list[dict] | None, from_dir: str) -> str | None:
+    """Where a relative link in a cited passage's file points, as a link from ``from_dir``, or None."""
+    if not passage.get("repo") or not passage.get("path"):
+        return None
+    entry = next((item for item in repos or [] if item.get("repo") == passage["repo"]), None)
+    if entry is None:
+        return None
+    raw, _hash, fragment = target.partition("#")
+    path = posixpath.normpath(posixpath.join(posixpath.dirname(passage["path"]), raw)) if raw else passage["path"]
+    if path.startswith("../") or path in ("..", ".") or path.startswith("/"):
+        return None
+    if entry.get("url") and passage.get("commit"):
+        link = permalink(entry["url"], passage["commit"], path, None)
+        return link + (f"#{fragment}" if fragment and "#" not in link else "") if link else None
+    location = str(entry.get("location") or "")
+    if location and not location.startswith("/") and not re.match(r"^[A-Za-z]:", location):
+        return posixpath.relpath(posixpath.join(location, path), from_dir) + (f"#{fragment}" if fragment else "")
+    return None
+
+
 def passage_of(state: dict, note_id: str, pid: str) -> dict | None:
     note = (state.get("notes") or {}).get(note_id) or {}
     return next((item for item in note.get("passage_list") or [] if item.get("id") == pid), None)
