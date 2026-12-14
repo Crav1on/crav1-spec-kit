@@ -144,6 +144,8 @@ class Recorded(unittest.TestCase):
         before = snapshot(self.root)
         for name in sorted(FIXTURES.glob("*.json")):
             data = json.loads(name.read_text(encoding="utf-8"))
+            if "cases" in data:
+                continue  # replay fixtures (2.0.0-alpha.21), not recordings: test_host_fixtures.py replays them
             for word in ("ci-status", "pr-threads"):
                 if word == "pr-threads" and "threads" not in data and "error" not in data:
                     continue

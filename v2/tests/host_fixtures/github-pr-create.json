@@ -1,0 +1,19 @@
+{
+  "_sample": "Hand-written sample output in the shape gh prints; not recorded from a real host. Every name, id, commit and URL is made up.",
+  "host": "github",
+  "remote": "https://github.com/sample-org/sample-repo.git",
+  "match": ["gh", "pr", "create"],
+  "command": ["gh", "pr", "create", "--base", "main", "--head", "work/sample-change", "--title", "Sample change", "--body-file", "-"],
+  "cases": {
+    "created": {
+      "exit": 0,
+      "stdout": "https://github.com/sample-org/sample-repo/pull/41\n",
+      "stderr": ""
+    },
+    "already-exists": {
+      "exit": 1,
+      "stdout": "",
+      "stderr": "a pull request for branch \"work/sample-change\" into branch \"main\" already exists:\nhttps://github.com/sample-org/sample-repo/pull/41\n"
+    }
+  }
+}

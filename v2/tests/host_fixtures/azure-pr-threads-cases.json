@@ -1,0 +1,29 @@
+{
+  "_sample": "Hand-written sample output in the shape `az devops invoke --resource pullRequestThreads` prints; not recorded from a real host. Every name and id is made up.",
+  "host": "azure",
+  "remote": "https://dev.azure.com/sample-org/sample-project/_git/sample-repo",
+  "match": ["az", "devops", "invoke"],
+  "command": ["az", "devops", "invoke", "--area", "git", "--resource", "pullRequestThreads", "--route-parameters", "pullRequestId=41", "--http-method", "GET", "--api-version", "7.1", "--output", "json"],
+  "cases": {
+    "active-and-fixed": {
+      "exit": 0,
+      "stdout": {"count": 3, "value": [
+        {"id": 101, "status": "active", "isDeleted": false,
+         "threadContext": {"filePath": "/src/sample/module.py", "rightFileStart": {"line": 12, "offset": 1}},
+         "comments": [{"id": 1, "author": {"displayName": "person A"}, "content": "Please name the timeout.", "commentType": "text"}]},
+        {"id": 102, "status": "fixed", "isDeleted": false, "threadContext": null,
+         "comments": [{"id": 1, "author": {"displayName": "person A"}, "content": "Typo in the heading.", "commentType": "text"}]},
+        {"id": 103, "status": null, "isDeleted": false, "threadContext": null,
+         "comments": [{"id": 1, "author": {"displayName": "Sample Build Service"}, "content": "Policy status changed.", "commentType": "system"}]}
+      ]}
+    },
+    "all-fixed": {
+      "exit": 0,
+      "stdout": {"count": 1, "value": [
+        {"id": 101, "status": "fixed", "isDeleted": false,
+         "threadContext": {"filePath": "/src/sample/module.py", "rightFileStart": {"line": 12, "offset": 1}},
+         "comments": [{"id": 1, "author": {"displayName": "person A"}, "content": "Please name the timeout.", "commentType": "text"}]}
+      ]}
+    }
+  }
+}
