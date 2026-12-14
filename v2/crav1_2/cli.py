@@ -34,6 +34,7 @@ from crav1_2.repo import (
 from crav1_2.scenarios import scenarios_command, spec_template
 from crav1_2.schema import validate_event
 from crav1_2.show_sot import show_sot
+from crav1_2.swap_preview import swap_preview
 from crav1_2.todos import attach as attach_todos
 from crav1_2.todos import TODO_STDIN, todo_command
 from crav1_2 import hand_edits
@@ -77,6 +78,7 @@ WORDS = (
     "source",
     "ip-list",
     "repos",
+    "swap-preview",
 )
 STARTER_WORDS = ("scan", "convert", "check", "apply")
 SOURCE_WORDS = ("scan", "apply", "start", "include", "signal", "commit-created")
@@ -84,11 +86,11 @@ READY_WORDS = ("compare-1x", "user")
 FLOW_WORDS = ("show", "check", "plan")
 TEXT_COMMANDS = ("flow", "parts", "part-finish", "part-reopen")
 # Words that do not look at a project print no engine-stamp line.
-NO_STAMP_LINE = ("check-lines", "spec-template")
+NO_STAMP_LINE = ("check-lines", "spec-template", "swap-preview")
 # Words that never rebuild views at the end: they do not look at a project's log, or they just wrote the views.
-NO_REFRESH = ("check-lines", "spec-template", "stamp", "init", "view", "ip-list", "repos")
+NO_REFRESH = ("check-lines", "spec-template", "stamp", "init", "view", "ip-list", "repos", "swap-preview")
 # Words that do not read hand edits first: no project log, or they answer the hand-edit card themselves.
-NO_SCAN = ("check-lines", "spec-template", "stamp", "init", "hand-edits", "undo", "ip-list", "repos")
+NO_SCAN = ("check-lines", "spec-template", "stamp", "init", "hand-edits", "undo", "ip-list", "repos", "swap-preview")
 # This run: the project, the `repo` word as typed, the command, and whether the stamp line was used.
 _RUN: dict = {}
 
@@ -147,6 +149,10 @@ def _main(argv: list[str]) -> int:
     _scan_hand_edits(repo)
     if command == "stamp":
         _emit(stamp.stamp_word(repo, args, _RUN["repo_word"]), plain=plain)
+        return 0
+    if command == "swap-preview":
+        # Read-only: no hand-edit scan, no stamp line, no view refresh (2.0.0-alpha.21).
+        _emit(swap_preview(repo, args), plain=plain)
         return 0
     if command == "init":
         if args:
@@ -828,6 +834,8 @@ def _usage() -> None:
         "repos list prints the client repo record (sot/repos.json): repo, location, url, commit, read-only. "
         "repos check validates it; repos remove <repo> removes one entry no passage cites. The starter's yes "
         "writes each entry from what its scan read.\n"
+        "swap-preview lists what the later swap-over would rename (project folder, skills and command words, "
+        "install paths, plugin id, {{PROJECT_DIR}} tokens), read-only.\n"
         "plain prints text. verbose on add-to-sot keeps the note and the events. Do not pipe the output.",
         file=sys.stderr,
     )
