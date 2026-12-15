@@ -1,0 +1,19 @@
+{
+  "_sample": "Hand-written sample output in the shape `az repos pr update --status completed --squash false --delete-source-branch true --output json` prints (a merge commit, source branch deleted); not recorded from a real host. Every name, id, commit and URL is made up.",
+  "host": "azure",
+  "remote": "https://dev.azure.com/sample-org/sample-project/_git/sample-repo",
+  "match": ["az", "repos", "pr", "update"],
+  "command": ["az", "repos", "pr", "update", "--id", "41", "--status", "completed", "--squash", "false", "--delete-source-branch", "true", "--detect", "false", "--output", "json"],
+  "cases": {
+    "merge-commit-deleted": {
+      "exit": 0,
+      "stdout": {"pullRequestId": 41, "status": "completed", "isDraft": false, "mergeStatus": "succeeded",
+                 "sourceRefName": "refs/heads/work/sample-change", "targetRefName": "refs/heads/main",
+                 "lastMergeSourceCommit": {"commitId": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"},
+                 "lastMergeCommit": {"commitId": "1a2b3c4d5e6f708192a3b4c5d6e7f80912345678"},
+                 "closedDate": "2026-12-14T10:15:00.000000+00:00",
+                 "completionOptions": {"mergeStrategy": "noFastForward", "squashMerge": false, "deleteSourceBranch": true}},
+      "stderr": ""
+    }
+  }
+}

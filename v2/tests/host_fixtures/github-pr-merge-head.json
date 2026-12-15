@@ -1,0 +1,10 @@
+{
+  "_sample": "Hand-written sample output in the shape gh prints for `gh pr merge --merge --match-head-commit <sha>` when the head moved; not recorded from a real host. Every name and id is made up.",
+  "host": "github",
+  "remote": "https://github.com/sample-org/sample-repo.git",
+  "match": ["gh", "pr", "merge"],
+  "command": ["gh", "pr", "merge", "41", "--merge", "--match-head-commit", "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678", "--delete-branch", "--repo", "sample-org/sample-repo"],
+  "cases": {
+    "head-moved": {"exit": 1, "stdout": "", "stderr": "GraphQL: Head branch was modified. Review and try the merge again. (mergePullRequest)\n"}
+  }
+}

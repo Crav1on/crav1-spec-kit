@@ -1,0 +1,19 @@
+{
+  "_sample": "Hand-written sample output in the shape `az repos pr list --source-branch <branch> --status active --output json` prints; not recorded from a real host. Every name, id, commit and URL is made up.",
+  "host": "azure",
+  "remote": "https://dev.azure.com/sample-org/sample-project/_git/sample-repo",
+  "match": ["az", "repos", "pr", "list"],
+  "command": ["az", "repos", "pr", "list", "--source-branch", "work/sample-change", "--status", "active", "--detect", "false", "--output", "json", "--organization", "https://dev.azure.com/sample-org", "--project", "sample-project", "--repository", "sample-repo"],
+  "cases": {
+    "none": {"exit": 0, "stdout": [], "stderr": ""},
+    "one-active": {
+      "exit": 0,
+      "stdout": [{"pullRequestId": 41, "status": "active", "isDraft": false, "mergeStatus": "succeeded", "title": "Sample change",
+                  "sourceRefName": "refs/heads/work/sample-change", "targetRefName": "refs/heads/main",
+                  "lastMergeSourceCommit": {"commitId": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"},
+                  "repository": {"name": "sample-repo", "webUrl": "https://dev.azure.com/sample-org/sample-project/_git/sample-repo"}}],
+      "stderr": ""
+    },
+    "not-signed-in": {"exit": 1, "stdout": "", "stderr": "ERROR: Before you can run Azure DevOps commands, you need to run the login command (az login if using AAD/MSA identity else az devops login if using PAT token) to setup credentials.\n"}
+  }
+}

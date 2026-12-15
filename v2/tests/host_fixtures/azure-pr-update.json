@@ -1,0 +1,17 @@
+{
+  "_sample": "Hand-written sample output in the shape `az repos pr update --id <n> --title ... --description ... --output json` prints; not recorded from a real host. Every name, id, commit and URL is made up.",
+  "host": "azure",
+  "remote": "https://dev.azure.com/sample-org/sample-project/_git/sample-repo",
+  "match": ["az", "repos", "pr", "update"],
+  "command": ["az", "repos", "pr", "update", "--id", "41", "--title", "Sample change", "--description", "Sample body", "--detect", "false", "--output", "json"],
+  "cases": {
+    "updated": {
+      "exit": 0,
+      "stdout": {"pullRequestId": 41, "status": "active", "isDraft": false, "mergeStatus": "succeeded", "title": "Sample change",
+                 "sourceRefName": "refs/heads/work/sample-change", "targetRefName": "refs/heads/main",
+                 "lastMergeSourceCommit": {"commitId": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"},
+                 "repository": {"name": "sample-repo", "webUrl": "https://dev.azure.com/sample-org/sample-project/_git/sample-repo"}},
+      "stderr": ""
+    }
+  }
+}
