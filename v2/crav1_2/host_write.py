@@ -234,8 +234,8 @@ def _find(root: Path, host: str, where: dict, branch: str) -> dict:
                *_where(host, where), *_azure_repo(where)]
     rows = _json(host, _run(root, host, cmd))
     rows = rows.get("value") if isinstance(rows, dict) else rows
+    # The host lists by branch already (--head, --source-branch): one rule for finding it.
     rows = [_shape(host, row) for row in rows or [] if isinstance(row, dict)]
-    rows = [row for row in rows if row["branch"] in (branch, None, "")]
     return {"ok": True, "host": host, "found": bool(rows), **(rows[0] if rows else {})}
 
 

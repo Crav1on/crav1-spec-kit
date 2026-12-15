@@ -877,6 +877,10 @@ def _usage() -> None:
         "stages only the named files and appends commit.created. ship push <slug> pushes the work branch, never "
         "forced. ship catch-up <slug> merges the base branch in, never rebases. Each takes repo <name> from "
         "sot/repos.json; base branches and a detached head are refused.\n"
+        "ship pr <slug> title \"<text>\" body-file <path> [draft] opens the branch's pull request, or updates it "
+        "when one is open, and appends branch.created and pr.opened. ship merge <slug> merges with a merge "
+        "commit only, after every check is green, and appends pr.merged and branch.deleted. ship tidy <slug> "
+        "switches to the base branch, fast-forwards it and deletes the merged local branch.\n"
         "plain prints text. verbose on add-to-sot keeps the note and the events. Do not pipe the output.",
         file=sys.stderr,
     )

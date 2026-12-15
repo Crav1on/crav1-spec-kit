@@ -1,5 +1,7 @@
 """``ship``: the ship words, git side (2.0.0-alpha.22): branch, commit, push, catch-up.
 
+The host side (pr, merge, tidy) is ``crav1_2.ship_pr``; ``ship_word`` below dispatches both.
+
 Each word given without ``yes`` prints a short plain preview of exactly what it would do and writes
 nothing (no file, no commit, no push, no event). The same words with ``yes`` at the end do it. The owner's
 closing yes is the one approval, so no approval event is written. A refusal starts with ``Refused:`` and
@@ -35,10 +37,10 @@ from crav1_2.ending import _check as check_ending
 from crav1_2.errors import EngineError, PathGuardError
 from crav1_2.event_types import SLUG
 from crav1_2.ids import new_id
-from crav1_2.names import COMMAND_PREFIX, PROJECT_DIR
+from crav1_2.names import COMMAND_PREFIX, PLUGIN_ID, PROJECT_DIR
 from crav1_2.paths import normalize_rel
 
-WORDS = ("branch", "commit", "push", "catch-up")
+WORDS = ("branch", "commit", "push", "catch-up", "pr", "merge", "tidy")
 BASE_NAMES = ("main", "master", "develop")
 GIT_TIMEOUT = 60
 NET_TIMEOUT = 120
@@ -46,7 +48,8 @@ NET_TIMEOUT = 120
 REFUSED_GIT = ("--force", "--force-with-lease", "-f", "--no-verify", "-n", "--amend", "-D", "--squash",
                "rebase", "reset", "filter-branch", "replace")
 USAGE = ("ship branch <slug> [spec] | ship commit <slug> files <path>... message \"<text>\" [item <id>] "
-         "[tasks <task>...] | ship push <slug> | ship catch-up <slug>; each takes [repo <name>], "
+         "[tasks <task>...] | ship push <slug> | ship catch-up <slug> | ship pr <slug> title \"<text>\" "
+         "body-file <path> [draft] | ship merge <slug> | ship tidy <slug>; each takes [repo <name>], "
          "and yes at the end to do it")
 # Tool attribution lines (1.x finalize-commit, tool-trailers.md): a tool's Co-authored-by, "Generated with".
 _TOOL_MAIL = re.compile(
@@ -254,6 +257,10 @@ def ship_word(project: Path, args: list[str]) -> dict:
     if not rest:
         raise EngineError(f"Refused: ship {word} takes the slice slug next. Words: {USAGE}.")
     slug, rest = rest[0], rest[1:]
+    if word in ("pr", "merge", "tidy"):
+        from crav1_2.ship_pr import host_word  # noqa: PLC0415  the host side (ship_pr, host_write)
+
+        return host_word(project, word, slug, rest, name, yes)
     handler = {"branch": branch_word, "commit": commit_word, "push": push_word, "catch-up": catch_up_word}[word]
     return handler(project, slug, rest, name, yes)
 
@@ -447,7 +454,7 @@ def commit_record_only(project: Path, short: str) -> str | None:
     """Commit the one log line of a kit commit in a record commit that holds only the events log."""
     log = f"{PROJECT_DIR}/events.jsonl"
     git(project, "add", "--", log, check=True)
-    done = git(project, "commit", "-q", "--only", "-m", f"crav1-2: record kit commit {short}", "--", log)
+    done = git(project, "commit", "-q", "--only", "-m", f"{PLUGIN_ID}: record kit commit {short}", "--", log)
     if done.returncode != 0:
         raise EngineError(f"Refused: the record commit failed: {_first(done.stderr) or _first(done.stdout)}")
     return out(project, "rev-parse", "--short=12", "HEAD")
