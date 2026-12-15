@@ -79,6 +79,7 @@ WORDS = (
     "ip-list",
     "repos",
     "swap-preview",
+    "task-add",
 )
 STARTER_WORDS = ("scan", "convert", "check", "apply")
 SOURCE_WORDS = ("scan", "apply", "start", "include", "signal", "commit-created")
@@ -219,6 +220,11 @@ def _main(argv: list[str]) -> int:
         from crav1_2.repos import repos_word  # noqa: PLC0415  loaded only for this word (2.0.0-alpha.19)
 
         _emit(repos_word(repo, args), plain=plain)
+        return 0
+    if command == "task-add":
+        from crav1_2.task_add import task_add_word  # noqa: PLC0415  loaded only for this word (2.0.0-alpha.22)
+
+        _emit(task_add_word(repo, args), plain=plain)
         return 0
     if command == "undo":
         if len(args) != 1:
@@ -836,6 +842,8 @@ def _usage() -> None:
         "writes each entry from what its scan read.\n"
         "swap-preview lists what the later swap-over would rename (project folder, skills and command words, "
         "install paths, plugin id, {{PROJECT_DIR}} tokens), read-only.\n"
+        "task-add <slug> \"<label>\" [after <task>...] prints the task it would add; with yes at the end it "
+        "appends task.created (and slice.created for a new slice) and rebuilds the slice's tasks.md.\n"
         "plain prints text. verbose on add-to-sot keeps the note and the events. Do not pipe the output.",
         file=sys.stderr,
     )
