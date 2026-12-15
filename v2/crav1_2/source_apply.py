@@ -472,18 +472,24 @@ def signal_word(repo: Path, words: list[str]) -> dict:
 
 
 # Kit commits.
-def record_commit(repo: Path, commit: str = "HEAD", tasks: list[str] | None = None) -> dict:
-    """One commit.created for a commit the kit made. A commit already recorded is not recorded again."""
+def record_commit(repo: Path, commit: str = "HEAD", tasks: list[str] | None = None,
+                  source: Path | None = None) -> dict:
+    """One commit.created for a commit the kit made. A commit already recorded is not recorded again.
+
+    ``source`` is the git work tree that holds the commit when it is not the kit's own repo (a client repo
+    beside the kit, ``ship commit ... repo <name>``, 2.0.0-alpha.22); the line still goes into the kit's log.
+    """
     from crav1_2.repo import append_events, require_init  # noqa: PLC0415
 
     require_init(repo)
-    full = ss.resolve(repo, [commit]).get(commit)
+    where = source or repo
+    full = ss.resolve(where, [commit]).get(commit)
     if not full:
         raise EngineError(f"Refused: {commit} is not a commit here.")
     if ss._match(full, ss.recorded(ss._events(repo))["kit"]):
         return {"wrote": False, "commit": full[:ss.SHORT], "text": f"Commit {full[:ss.SHORT]} is already recorded.\n"}
-    data = {"commit": full[:ss.SHORT], "branch": ss.current_branch(repo), "tasks": list(tasks or [])}
-    content = ss.patch_ids(repo, [full]).get(full)
+    data = {"commit": full[:ss.SHORT], "branch": ss.current_branch(where), "tasks": list(tasks or [])}
+    content = ss.patch_ids(where, [full]).get(full)
     if content:
         data["content"] = content
     append_events(repo, [_event("commit.created", data)])
