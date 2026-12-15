@@ -1,0 +1,10 @@
+{
+  "_sample": "Hand-written sample output in the shape gh prints for `gh pr edit <number> --title ... --body-file -`; not recorded from a real host. Every name and URL is made up.",
+  "host": "github",
+  "remote": "https://github.com/sample-org/sample-repo.git",
+  "match": ["gh", "pr", "edit"],
+  "command": ["gh", "pr", "edit", "41", "--title", "Sample change", "--body-file", "-", "--repo", "sample-org/sample-repo"],
+  "cases": {
+    "updated": {"exit": 0, "stdout": "https://github.com/sample-org/sample-repo/pull/41\n", "stderr": ""}
+  }
+}

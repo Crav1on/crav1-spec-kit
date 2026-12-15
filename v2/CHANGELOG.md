@@ -1,5 +1,31 @@
 # Changelog
 
+## 2.0.0-alpha.22 (2026-12-15)
+
+The ship words: the engine now takes a change from edited files to a merged pull request (commit the named files, push, catch up by merging, open or update the pull request, merge it with a merge commit when every check is green, and tidy up), with a new `/crav1-2-ship` skill, and `task-add` lets tasks exist before the plan step does.
+
+What changes for you: `/crav1-2-ship commit`, `pr`, `merge` and `tasks` (with `push`, `catch-up` and `tidy`) do each step through the engine. You see a short preview of exactly what will happen and give one yes per write (commit, push, pull request, merge); the model drafts only the commit message and the pull request text. Base branches are refused, nothing is forced, rebased or squashed, and a host that cannot be reached writes nothing.
+
+**What happens**
+
+- Host write side: `v2/crav1_2/host_write.py` opens or updates a pull request on GitHub (`gh`) or Azure DevOps (`az`), finding the open one for the branch first so a re-run updates and never duplicates; reads its state (open, merged, closed, draft, mergeable, head commit); and merges it with a merge commit only, the checked head commit pinned, the source branch deleted through the host's own merge option. It builds on `host_read.py` (the same host lookup, timeouts and not-signed-in wording), runs only a short list of commands as argument lists with timeouts, and never runs `--force`, `--squash`, `--rebase`, `--admin`, `--auto` or a policy bypass; Azure DevOps completes with `--squash false`. A refused merge comes back with the host's reason and is never retried. New hand-written fixtures cover a pull request list, an edit, an update, a moved head and a completion that deletes the branch.
+- `task-add <slug> "<label>" [after <task>...]`: prints the task it would add and writes nothing; with `yes` it appends `task.created` (and `slice.created` first for a new slice) and rebuilds the slice's `tasks.md` from the log. `after` names tasks of the same slice by handle or id; an unknown task, a cycle, a repeated label and a bad slug are refused.
+- `ship branch`, `ship commit`, `ship push`, `ship catch-up`: a work branch (`feat/<slug>`, or `spec/<slug>` while specifying) with `branch.created`; a commit of only the named files with the repo's own identity, tool attribution lines stripped, the work item mention in the repo's form (`AB#<id>` on GitHub, `#<id>` on Azure DevOps) and `commit.created` through the same record function as `source commit-created`; a plain push that sets the upstream on the first push and is refused when the remote is ahead; and a catch-up that merges the base branch in, never rebases, and stops on a conflict with the files listed. Base branches (the default branch, `main`, `master`, `develop`, `release/*`) and a detached head are refused.
+- `ship pr`, `ship merge`, `ship tidy`: opens or updates the branch's pull request from a title and a body file and appends `branch.created` (when missing) and `pr.opened` once, with `repo` when the code is in a repo beside the kit; merges only after every check reads `pass` or `skipped` through the `ci-status` read (a pending, failing or cancelled check, a host that cannot be read, and a moved head refuse) and appends `pr.merged` and `branch.deleted`; then switches to the base branch, fast-forwards it and deletes the merged local branch only when git confirms it is merged.
+- The `/crav1-2-ship` skill: a decision tree on the first word (`commit`, `pr`, `merge`, `tasks`) that loads exactly one reference. The model drafts the commit message and the pull request title and body from the spec, the tasks and the verify report where they exist, asks "what have I missed" once before a pull request opens, offers a feature or spec branch, turns tasks said in chat into `task-add` calls, and asks one closing yes per write. It never runs `git`, `gh` or `az` itself. `/crav1-2-help` lists it and the two words.
+
+**What stays**
+
+- The project folder name `.crav1-2`, the skill names, the `/crav1-2-<x>` command words, the build-to-release chain and 1.x. Every ship word takes `repo <name>` from `sot/repos.json`; the specs and the log live where the kit lives in both setups. The ready check still reads merges from the log only (no live host lookup).
+
+**Compatibility**
+
+- No new event type and no new field: the new words write the existing `slice.created`, `task.created`, `branch.created`, `commit.created`, `pr.opened`, `pr.merged` and `branch.deleted`. An alpha.21 engine reads every log this one writes. `record_commit` takes an optional git root for a commit made in a repo beside the kit.
+
+**Tests**
+
+- New: `v2/tests/test_host_write.py`, `test_task_add.py`, `test_ship_git.py`, `test_ship_pr.py` (both setups and both hosts, temporary repos with a local bare remote, every host call replayed from a fixture), `test_ship_skill.py`, the helper `ship_support.py`, and `replay_many` in `host_replay.py`. Updated: the version checks in `test_install.py`, `test_cli.py` and `test_stamp.py`. The suite runs 741 tests (72 of them new), green, and the scratch-name run (`python v2/tests/scratch_run.py`) passes the same suite with the folder named `.kit-scratch`.
+
 ## 2.0.0-alpha.21 (2026-12-14)
 
 Every kit 2.0 name now lives in one module, guarded by a scratch-name test run and a lint; a read-only `swap-preview` shows what the later swap-over would rename; the event rule is written down; and hand-written host output for the GitHub and Azure DevOps write side is in the tests.

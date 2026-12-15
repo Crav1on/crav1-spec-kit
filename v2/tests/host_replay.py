@@ -53,6 +53,57 @@ class Replay:
         return subprocess.CompletedProcess(cmd, 1, "", "replay: no fixture for this call")
 
 
+class ReplayMany:
+    """Several fixture cases at once (2.0.0-alpha.22, the ship words).
+
+    ``pairs`` is a list of (fixture, case). A host call takes the first unused pair whose fixture ``match``
+    begins the command, else the last pair it matched; a call no pair matches fails, as in ``Replay``.
+    ``git remote`` answers the first fixture's remote; every other git command runs for real, so ship tests
+    work on temporary repos with a local bare remote. ``hosts`` collects every gh and az call.
+    """
+
+    def __init__(self, pairs: list[tuple[str, str]], real) -> None:
+        self.entries = []
+        for name, which in pairs:
+            data = fixture(name)
+            self.entries.append({"match": tuple(data["match"]), "case": data["cases"][which], "used": False,
+                                 "name": f"{name}:{which}"})
+        self.remote = fixture(pairs[0][0])["remote"] if pairs else ""
+        self.real = real
+        self.calls: list[tuple[list[str], dict]] = []
+        self.hosts: list[list[str]] = []
+
+    def __call__(self, cmd, **kwargs):
+        named = [Path(cmd[0]).name, *cmd[1:]]
+        if named[:2] == ["git", "remote"]:
+            self.calls.append((cmd, kwargs))
+            return subprocess.CompletedProcess(cmd, 0, "origin\n" if len(named) == 2 else self.remote + "\n", "")
+        if named[0] not in ("gh", "az"):
+            return self.real(cmd, **kwargs)
+        self.calls.append((cmd, kwargs))
+        self.hosts.append(named)
+        hits = [entry for entry in self.entries if tuple(named[:len(entry["match"])]) == entry["match"]]
+        fresh = [entry for entry in hits if not entry["used"]]
+        entry = fresh[0] if fresh else (hits[-1] if hits else None)
+        if entry is None:
+            return subprocess.CompletedProcess(cmd, 1, "", "replay: no fixture for this call")
+        entry["used"] = True
+        out = entry["case"].get("stdout", "")
+        text = out if isinstance(out, str) else json.dumps(out)
+        return subprocess.CompletedProcess(cmd, int(entry["case"].get("exit", 0)), text, entry["case"].get("stderr", ""))
+
+
+@contextmanager
+def replay_many(pairs: list[tuple[str, str]]):
+    """Run the block with gh and az answered from the fixture cases; git runs for real except ``git remote``."""
+    fake = ReplayMany(pairs, subprocess.run)
+    with mock.patch.object(host_read.subprocess, "run", fake), \
+            mock.patch.object(host_read.shutil, "which", lambda tool: f"/usr/bin/{tool}"), \
+            mock.patch.dict(os.environ, {"CRAV1_HOST_TIMEOUT": ""}, clear=False):
+        os.environ.pop("CRAV1_NO_HOST_LOOKUP", None)
+        yield fake
+
+
 @contextmanager
 def replay(name: str, which: str):
     """Run the block with host calls answered from one fixture case. Yields the stand-in (its ``calls``)."""

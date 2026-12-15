@@ -79,6 +79,8 @@ WORDS = (
     "ip-list",
     "repos",
     "swap-preview",
+    "task-add",
+    "ship",
 )
 STARTER_WORDS = ("scan", "convert", "check", "apply")
 SOURCE_WORDS = ("scan", "apply", "start", "include", "signal", "commit-created")
@@ -140,12 +142,12 @@ def _main(argv: list[str]) -> int:
         return 2
     if command == "check-lines":
         return _check_lines(argv[1:], plain=plain)
-    args, repo = _take_repo(argv[1:])
-    _RUN.update(
-        repo=repo,
-        command=command,
-        repo_word=argv[-1] if len(argv) >= 3 and argv[-2] == "repo" else None,
-    )
+    if command == "ship":
+        args, repo, repo_word = _ship_repo(argv[1:])
+    else:
+        args, repo = _take_repo(argv[1:])
+        repo_word = argv[-1] if len(argv) >= 3 and argv[-2] == "repo" else None
+    _RUN.update(repo=repo, command=command, repo_word=repo_word)
     _scan_hand_edits(repo)
     if command == "stamp":
         _emit(stamp.stamp_word(repo, args, _RUN["repo_word"]), plain=plain)
@@ -219,6 +221,16 @@ def _main(argv: list[str]) -> int:
         from crav1_2.repos import repos_word  # noqa: PLC0415  loaded only for this word (2.0.0-alpha.19)
 
         _emit(repos_word(repo, args), plain=plain)
+        return 0
+    if command == "ship":
+        from crav1_2.ship_git import ship_word  # noqa: PLC0415  loaded only for this word (2.0.0-alpha.22)
+
+        _emit(ship_word(repo, args), plain=plain)
+        return 0
+    if command == "task-add":
+        from crav1_2.task_add import task_add_word  # noqa: PLC0415  loaded only for this word (2.0.0-alpha.22)
+
+        _emit(task_add_word(repo, args), plain=plain)
         return 0
     if command == "undo":
         if len(args) != 1:
@@ -653,6 +665,27 @@ def _take_repo(args: list[str]) -> tuple[list[str], Path]:
     return args, Path.cwd()
 
 
+def _ship_repo(args: list[str]) -> tuple[list[str], Path, str | None]:
+    """``ship`` words: ``repo <name>`` names a client repo from sot/repos.json; ``repo <path>`` last is the project.
+
+    Said twice, the last is the project path and the other the name. Said once at the end, it is a name when
+    the project here lists that name, else the project path, as for every other word (2.0.0-alpha.22).
+    """
+    count = args.count("repo")
+    if count >= 2 and len(args) >= 2 and args[-2] == "repo":
+        return args[:-2], Path(args[-1]), args[-1]
+    if count == 1 and len(args) >= 2 and args[-2] == "repo":
+        from crav1_2.repos import read as read_repos  # noqa: PLC0415
+
+        try:
+            named = {item["repo"] for item in read_repos(Path.cwd())}
+        except EngineError:
+            named = set()
+        if args[-1] not in named:
+            return args[:-2], Path(args[-1]), args[-1]
+    return args, Path.cwd(), None
+
+
 def _stamp_line() -> tuple[str | None, bool]:
     """The one engine-stamp line for this run, and whether this run wrote the stamp.
 
@@ -836,6 +869,18 @@ def _usage() -> None:
         "writes each entry from what its scan read.\n"
         "swap-preview lists what the later swap-over would rename (project folder, skills and command words, "
         "install paths, plugin id, {{PROJECT_DIR}} tokens), read-only.\n"
+        "task-add <slug> \"<label>\" [after <task>...] prints the task it would add; with yes at the end it "
+        "appends task.created (and slice.created for a new slice) and rebuilds the slice's tasks.md.\n"
+        "ship branch|commit|push|catch-up <slug> ... prints exactly what it would do and writes nothing; with yes "
+        "at the end it does it. ship branch <slug> [spec] makes feat/<slug> (or spec/<slug>) and appends "
+        "branch.created. ship commit <slug> files <path>... message \"<text>\" [item <id>] [tasks <task>...] "
+        "stages only the named files and appends commit.created. ship push <slug> pushes the work branch, never "
+        "forced. ship catch-up <slug> merges the base branch in, never rebases. Each takes repo <name> from "
+        "sot/repos.json; base branches and a detached head are refused.\n"
+        "ship pr <slug> title \"<text>\" body-file <path> [draft] opens the branch's pull request, or updates it "
+        "when one is open, and appends branch.created and pr.opened. ship merge <slug> merges with a merge "
+        "commit only, after every check is green, and appends pr.merged and branch.deleted. ship tidy <slug> "
+        "switches to the base branch, fast-forwards it and deletes the merged local branch.\n"
         "plain prints text. verbose on add-to-sot keeps the note and the events. Do not pipe the output.",
         file=sys.stderr,
     )
