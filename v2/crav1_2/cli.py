@@ -81,7 +81,10 @@ WORDS = (
     "swap-preview",
     "task-add",
     "ship",
+    "claim",
 )
+# Words that take `repo <name>` from sot/repos.json as the ship words do (2.0.0-alpha.23: claim).
+SHIP_LIKE = ("ship", "claim")
 STARTER_WORDS = ("scan", "convert", "check", "apply")
 SOURCE_WORDS = ("scan", "apply", "start", "include", "signal", "commit-created")
 READY_WORDS = ("compare-1x", "user")
@@ -142,7 +145,7 @@ def _main(argv: list[str]) -> int:
         return 2
     if command == "check-lines":
         return _check_lines(argv[1:], plain=plain)
-    if command == "ship":
+    if command in SHIP_LIKE:
         args, repo, repo_word = _ship_repo(argv[1:])
     else:
         args, repo = _take_repo(argv[1:])
@@ -226,6 +229,11 @@ def _main(argv: list[str]) -> int:
         from crav1_2.ship_git import ship_word  # noqa: PLC0415  loaded only for this word (2.0.0-alpha.22)
 
         _emit(ship_word(repo, args), plain=plain)
+        return 0
+    if command == "claim":
+        from crav1_2.claims import claim_word  # noqa: PLC0415  loaded only for this word (2.0.0-alpha.23)
+
+        _emit(claim_word(repo, args), plain=plain)
         return 0
     if command == "task-add":
         from crav1_2.task_add import task_add_word  # noqa: PLC0415  loaded only for this word (2.0.0-alpha.22)
@@ -881,6 +889,9 @@ def _usage() -> None:
         "when one is open, and appends branch.created and pr.opened. ship merge <slug> merges with a merge "
         "commit only, after every check is green, and appends pr.merged and branch.deleted. ship tidy <slug> "
         "switches to the base branch, fast-forwards it and deletes the merged local branch.\n"
+        "claim take <slug> branch <name> [tasks <T>...] [hours <N>], claim release <slug> branch <name> "
+        "[why \"<text>\"] and claim prune <slug> print what they would append; with yes at the end they append "
+        "claim.taken or claim.released. claim list <slug> shows the active claims, read-only.\n"
         "plain prints text. verbose on add-to-sot keeps the note and the events. Do not pipe the output.",
         file=sys.stderr,
     )
