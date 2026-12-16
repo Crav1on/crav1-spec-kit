@@ -45,6 +45,11 @@ policy; the latest one wins.
 written only by ``design go-ahead``. 2.0.0-alpha.20 adds ``copy.redacted``,
 written only by ``starter apply yes`` when it rewrites a stored copy for the
 redact list; an older reader skips it with its warning.
+
+2.0.0-alpha.23 adds one optional field and no type (decision N with decision G: existing types change only by
+adding): ``handover`` (shape ``handover``: the worker's five-field block, checked by ``crav1_2.handover``) on
+``commit.created`` (a build task's final commit, ``ship commit ... handover-file``) and on ``verify.recorded``
+(``build stop``). ``v`` stays 1; an older reader drops the field with its one warning and reads the rest.
 """
 
 from __future__ import annotations
@@ -78,7 +83,9 @@ TYPES: dict[str, tuple[tuple[str, str, bool], ...]] = {
     "task.ticked": (("task", "id:task", R), ("seen", "seen", O)),
     "task.unticked": (("task", "id:task", R), ("seen", "seen", O)),
     "task.removed": (("task", "id:task", R), ("replaced_by", "task-or-null", O)),
-    "verify.recorded": (("task", "id:task", R), ("result", "result", R), ("how", "text", R)),
+    # handover (2.0.0-alpha.23, decision N): the worker's checked five-field block, on build stop.
+    "verify.recorded": (("task", "id:task", R), ("result", "result", R), ("how", "text", R),
+                        ("handover", "handover", O)),
     # 3. Identity.
     "slice.created": (("slice", "id:slice", R), ("slug", "slug", R), ("label", "text", R)),
     "item.renamed": (("item", "ref:any", R), ("label", "text", R)),
@@ -121,8 +128,9 @@ TYPES: dict[str, tuple[tuple[str, str, bool], ...]] = {
     # The repo's personal-data policy (2.0.0-alpha.14). The latest event wins; the log keeps the history.
     "policy.set": (("types", "types", R), ("mode", "policy-mode", R), ("hosted", "text", R)),
     # 7. Source changes (2.0.0-alpha.15). A commit the kit made; the import skips it. content is its patch id.
+    # handover (2.0.0-alpha.23, decision N): the worker's checked five-field block on a task's final commit.
     "commit.created": (("commit", "commit", R), ("branch", "name", R), ("tasks", "task-refs", R),
-                       ("content", "content", O)),
+                       ("content", "content", O), ("handover", "handover", O)),
     # Commits the log does not name exist past the position. Imports nothing.
     "repo.changed": (("repo", "text", R), ("branches", "names", R), ("head", "commit", R), ("unnamed", "number", O)),
     # A confirmed import: the visible tips it covered (the repo position) and how many changes it imported.
@@ -370,6 +378,14 @@ def _source_shape(key: str, shape: str, value: object, fail) -> object:
         task = isinstance(value, str) and value.startswith("task:") and ids.is_id(value[5:], "task")
         if not task and not (isinstance(value, str) and TARGET.fullmatch(value)):
             fail(f"{key} must be spec:<slug>, feature:<slug>, task:<slug>/T<n>, task:<task id>, or none.")
+        return value
+    if shape == "handover":
+        # The five-field block (2.0.0-alpha.23): the one check, in crav1_2.handover.
+        from crav1_2.handover import problem  # noqa: PLC0415
+
+        found = problem(value)
+        if found:
+            fail(f"{key}: {found}")
         return value
     if shape == "role":
         if value not in ROLES:

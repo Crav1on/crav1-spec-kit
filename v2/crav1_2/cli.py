@@ -82,9 +82,10 @@ WORDS = (
     "task-add",
     "ship",
     "claim",
+    "build",
 )
-# Words that take `repo <name>` from sot/repos.json as the ship words do (2.0.0-alpha.23: claim).
-SHIP_LIKE = ("ship", "claim")
+# Words that take `repo <name>` from sot/repos.json as the ship words do (2.0.0-alpha.23: claim, build).
+SHIP_LIKE = ("ship", "claim", "build")
 STARTER_WORDS = ("scan", "convert", "check", "apply")
 SOURCE_WORDS = ("scan", "apply", "start", "include", "signal", "commit-created")
 READY_WORDS = ("compare-1x", "user")
@@ -235,6 +236,13 @@ def _main(argv: list[str]) -> int:
 
         _emit(claim_word(repo, args), plain=plain)
         return 0
+    if command == "build":
+        from crav1_2.build_plan import build_word  # noqa: PLC0415  loaded only for this word (2.0.0-alpha.23)
+
+        result = build_word(repo, args)
+        _emit(result, plain=plain)
+        # build handover check exits 1 when the block has a problem, as check-lines does.
+        return 1 if result.get("ok") is False else 0
     if command == "task-add":
         from crav1_2.task_add import task_add_word  # noqa: PLC0415  loaded only for this word (2.0.0-alpha.22)
 
@@ -892,6 +900,11 @@ def _usage() -> None:
         "claim take <slug> branch <name> [tasks <T>...] [hours <N>], claim release <slug> branch <name> "
         "[why \"<text>\"] and claim prune <slug> print what they would append; with yes at the end they append "
         "claim.taken or claim.released. claim list <slug> shows the active claims, read-only.\n"
+        "build handover check <path> checks a worker's five-field handover; build handover show <slug> <T>... "
+        "(or branch <name>) prints only the handovers those tasks depend on; both read-only. build stop <slug> "
+        "<T> reason <word> handover-file <path> appends verify.recorded with the handover; build split <slug> "
+        "<T> into \"<label>\" \"<label>\"... replaces a task that overran. ship commit takes handover-file "
+        "<path> with one task.\n"
         "plain prints text. verbose on add-to-sot keeps the note and the events. Do not pipe the output.",
         file=sys.stderr,
     )

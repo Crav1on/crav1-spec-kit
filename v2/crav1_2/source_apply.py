@@ -473,11 +473,12 @@ def signal_word(repo: Path, words: list[str]) -> dict:
 
 # Kit commits.
 def record_commit(repo: Path, commit: str = "HEAD", tasks: list[str] | None = None,
-                  source: Path | None = None) -> dict:
+                  source: Path | None = None, handover: str | None = None) -> dict:
     """One commit.created for a commit the kit made. A commit already recorded is not recorded again.
 
     ``source`` is the git work tree that holds the commit when it is not the kit's own repo (a client repo
     beside the kit, ``ship commit ... repo <name>``, 2.0.0-alpha.22); the line still goes into the kit's log.
+    ``handover`` is a build task's checked five-field block (``ship commit ... handover-file``, 2.0.0-alpha.23).
     """
     from crav1_2.repo import append_events, require_init  # noqa: PLC0415
 
@@ -492,6 +493,8 @@ def record_commit(repo: Path, commit: str = "HEAD", tasks: list[str] | None = No
     content = ss.patch_ids(where, [full]).get(full)
     if content:
         data["content"] = content
+    if handover:
+        data["handover"] = handover
     append_events(repo, [_event("commit.created", data)])
     return {"wrote": True, "commit": data["commit"],
             "text": f"Recorded kit commit {data['commit']} on {data['branch']}. The line goes in with a later "
