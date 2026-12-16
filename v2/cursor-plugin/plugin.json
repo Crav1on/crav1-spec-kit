@@ -1,7 +1,7 @@
 {
   "name": "crav1-2",
-  "version": "2.0.0-alpha.22",
-  "description": "CRAV1 kit 2.0 alpha. add-to-sot (including this-session), show-sot, link-to-spec, scenarios, todo, a read-only ready-check, a read-only flow-plan, a talk-first design session with stages on request and go-ahead, a starter for repos that already have code and documents, an import of source changes committed outside the kit, and ship (commit named files, push, catch up by merging, open or update the pull request, merge it with a merge commit when every check is green, tidy up). Not a release.",
+  "version": "2.0.0-alpha.23",
+  "description": "CRAV1 kit 2.0 alpha. add-to-sot (including this-session), show-sot, link-to-spec, scenarios, todo, a read-only ready-check, a read-only flow-plan, a talk-first design session with stages on request and go-ahead, a starter for repos that already have code and documents, an import of source changes committed outside the kit, and ship (commit named files, push, catch up by merging, open or update the pull request, merge it with a merge commit when every check is green, tidy up), and build (one task or a whole branch, each task in a fresh worker; optional launch on the build machine). Not a release.",
   "author": {
     "name": "Crav1"
   },

@@ -906,7 +906,8 @@ def _usage() -> None:
         "<T> into \"<label>\" \"<label>\"... replaces a task that overran. ship commit takes handover-file "
         "<path> with one task.\n"
         "build next <slug> [branch <name> | task <T> | range <T1>-<T3>] says which branch to build next and "
-        "which of its tasks can be built now, with a Waiting line for each task that cannot; build map <slug> "
+        "which of its tasks can be built now, with a Waiting line for each task that cannot (with "
+        "CRAV1_CONTEXT_TOKENS set, one Context line, and a task too big for that context waits); build map <slug> "
         "prints the slice's build map with claims and each task's unit status. Both read the log only.\n"
         "build brief <slug> [branch <name>] [task <T> | range <T1>-<T3>] prints the lean brief the launcher "
         "would get, read-only. build launch with the same words (optional; the default is the walk in this "
@@ -915,7 +916,9 @@ def _usage() -> None:
         "build status <slug> [branch <name>] says how a launched run is doing, read-only. build result <slug> "
         "[branch <name>] [no-run] records the pull request (pr.opened) and releases your claim with the result "
         "and the checks in its why. build tick <slug> [<T>...] ticks tasks whose pull request is recorded merged "
-        "and clears finished claims. No build word writes to a host.\n"
+        "and clears finished claims. build live <slug> <T> mark appends approval.requested (role live) so the "
+        "task waits for the live yes; build live <slug> <T> approve appends approval.recorded after the dry run "
+        "was shown. No build word writes to a host.\n"
         "plain prints text. verbose on add-to-sot keeps the note and the events. Do not pipe the output.",
         file=sys.stderr,
     )

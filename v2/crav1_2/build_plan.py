@@ -5,12 +5,15 @@
   ``view_model.task_state``, except that a task waiting only on **built** tasks of its own branch is ready too
   (ticks come after the merge). Built tasks wait for the merge; a stopped task is offered again with its resume
   line; a task stopped for ``overrun`` waits to be split. A branch another person started, or claimed, waits.
+  With ``CRAV1_CONTEXT_TOKENS`` set (``crav1_2.context_floor``) it prints one Context line, and a task whose
+  starting input is over a quarter of that waits as too big for this setup.
 - ``build map <slug>`` (read-only): the slice's build map with, per branch, the claim holder, each task's unit
   status and the latest recorded run line.
 - ``build handover check|show`` (``crav1_2.handover``), ``build stop`` and ``build split``
   (``crav1_2.build_units``): the handover and the units (decision N).
 - ``build brief`` and ``build launch`` (``crav1_2.build_run``): the lean brief and the optional launch.
 - ``build status``, ``build result`` and ``build tick`` (``crav1_2.build_results``): runs and results.
+- ``build live <slug> <T> mark|approve`` (``crav1_2.build_live``): run a live task only after a recorded yes.
 
 Every word takes ``repo <name>`` from ``sot/repos.json`` as the ship words do, and a write word takes ``yes`` at
 the end; without it, it prints exactly what it would do and writes nothing. The read-only words never take yes.
@@ -21,6 +24,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from crav1_2 import claims as cl
+from crav1_2 import context_floor
 from crav1_2 import handover as ho
 from crav1_2 import ship_git as sg
 from crav1_2 import view_model as vm
@@ -30,14 +34,15 @@ from crav1_2.event_types import BRANCH_NAME
 from crav1_2.fold_types import active_claims
 from crav1_2.names import COMMAND_PREFIX
 
-WORDS = ("next", "map", "handover", "stop", "split", "brief", "launch", "status", "result", "tick")
+WORDS = ("next", "map", "handover", "stop", "split", "brief", "launch", "status", "result", "tick", "live")
 READ_ONLY = ("next", "map", "handover", "brief", "status")
 USAGE = ("build next <slug> [branch <name> | task <T> | range <T1>-<T3>] | build map <slug> | "
          "build handover check <path> | build handover show <slug> <T>...|branch <name> | "
          "build stop <slug> <T> reason <word> handover-file <path> | build split <slug> <T> into \"<label>\" "
          "\"<label>\"... | build brief|launch <slug> [branch <name>] [task <T> | range <T1>-<T3>] | "
          "build status <slug> [branch <name>] | build result <slug> [branch <name>] [no-run] | "
-         "build tick <slug> [<T>...]; each takes [repo <name>], and the writes yes at the end")
+         "build tick <slug> [<T>...] | build live <slug> <T> mark|approve; each takes [repo <name>], and the "
+         "writes yes at the end")
 TEXT_CUT = 120
 
 
@@ -68,6 +73,10 @@ def build_word(project: Path, args: list[str]) -> dict:
         from crav1_2 import build_run  # noqa: PLC0415
 
         return {"brief": build_run.brief_word, "launch": build_run.launch_word}[word](project, rest, name, yes)
+    if word == "live":
+        from crav1_2.build_live import live_word  # noqa: PLC0415
+
+        return live_word(project, rest, name, yes)
     from crav1_2 import build_results  # noqa: PLC0415
 
     return {"status": build_results.status_word, "result": build_results.result_word,
@@ -136,6 +145,7 @@ def plan_next(project: Path, slug: str, rest: list[str], name: str | None, word:
             return placed[task_id].get("name")
         return status[task_id].get("branch") or None
 
+    usable = context_floor.usable_context()
     ready, built, waiting = [], [], []
     for task in tasks:
         tid = task["task"]
@@ -154,6 +164,11 @@ def plan_next(project: Path, slug: str, rest: list[str], name: str | None, word:
         if why:
             waiting.append({**row, "why": why})
             continue
+        if usable is not None:
+            estimate = _input_tokens(state, latest, handles, slug, tid)
+            if context_floor.too_big(estimate, usable):
+                waiting.append({**row, "why": context_floor.too_big_why(estimate, usable)})
+                continue
         if unit["word"] == "stopped":
             row["resume"] = "resume: " + _cut(ho.first_left(unit["handover"]))
         row["new"] = tid not in placed
@@ -175,7 +190,21 @@ def plan_next(project: Path, slug: str, rest: list[str], name: str | None, word:
             entry["new_tasks"].append(row["task"])
     return {"slug": slug, "slice": slice_rec["slice"], "state": state, "root": root, "repo": repo_name,
             "base": base, "caller": caller, "branches": branches, "built": built, "waiting": waiting,
-            "handles": handles, "statuses": status}
+            "handles": handles, "statuses": status, "context": usable}
+
+
+def _input_tokens(state: dict, latest: dict, handles: dict, slug: str, task_id: str) -> int:
+    """A worker's starting input for the task: its label, the brief template and its handovers (as shown)."""
+    from crav1_2.build_run import TEMPLATE  # noqa: PLC0415
+
+    shown = ho.show_text(state, latest, handles, slug, [task_id])[0]
+    return context_floor.starting_input(vm.label(state, task_id), TEMPLATE, shown)
+
+
+def starting_tokens(project: Path, state: dict, slug: str, task_id: str) -> int:
+    """The estimate ``build next`` compares with the usable context, for one task. Reads the log only."""
+    return _input_tokens(state, ho.latest_handovers(cl.ordered_events(project)), vm.task_handles(state), slug,
+                         task_id)
 
 
 def _suggest(slug: str, label: str, used: set[str]) -> str:
@@ -202,6 +231,10 @@ def _waits(state, task, tid, here, status, branch_of, handles, held_claims, call
                 "\"<label>\" \"<label>\"`")
     holds = [item for item in (state.get("approvals") or {}).values()
              if tid in (item.get("holds") or []) and not item.get("recorded")]
+    if any(item.get("role") == "live" for item in holds):
+        from crav1_2.build_live import waiting_line  # noqa: PLC0415
+
+        return waiting_line(slug, handles.get(tid, tid))
     if holds:
         return "held for approval by " + ", ".join(item.get("role", "") for item in holds)
     tasks = state.get("tasks") or {}
@@ -272,6 +305,11 @@ def next_word(project: Path, rest: list[str], name: str | None) -> dict:
         raise EngineError(f"Refused: build next takes the slice slug. Words: {USAGE}.")
     plan = plan_next(project, rest[0], rest[1:], name)
     lines = []
+    note = context_floor.note()
+    if note:
+        lines.append(note)
+    elif plan["context"] is not None:
+        lines.append(context_floor.context_line(plan["context"]))
     for entry in plan["branches"]:
         state = "recorded" if entry["recorded"] else "new"
         lines.append(f"Ready to build on {entry['name']} ({state} branch):")
@@ -284,7 +322,7 @@ def next_word(project: Path, rest: list[str], name: str | None) -> dict:
     if plan["built"]:
         lines.append("Built, waiting for the merge:")
         lines += [f"- {row['handle']} {row['label']} on {row['branch']}" for row in plan["built"]]
-    return {"wrote": False, "slug": plan["slug"],
+    return {"wrote": False, "slug": plan["slug"], "context": plan["context"],
             "branches": [{"name": entry["name"], "recorded": entry["recorded"], "repo": entry["repo"],
                           "tasks": [{key: row[key] for key in ("task", "handle", "label", "resume") if key in row}
                                     for row in entry["tasks"]],

@@ -1,0 +1,41 @@
+---
+name: crav1-2-build
+description: >-
+  Builds the tasks of a slice: one task, or every open task of a branch,
+  each in a fresh crav1-2-build-task-agent worker, with one status line per
+  task. Optional: the same walk on the build machine through the launcher,
+  and its result. Use when the user runs /crav1-2-build with task, branch,
+  launch or result. The engine decides the order; the worker builds.
+---
+
+# Build
+
+Usage: `/crav1-2-build <word> <slug> [branch|task|range]`.
+
+The engine decides what can be built, in which order, and records every step. A fresh worker builds each task. You, the walk, run the engine words, start the workers, and keep one line per task. Never run `git`, `gh`, `az` or the launcher yourself. Never edit a file the engine writes: the events log, `tasks.md`, `status.md`, `verify.md`, the `sot/` views.
+
+Engine: `python -X utf8 -m crav1_2` with `~/{{PROJECT_DIR}}/engine` on `PYTHONPATH` (in this kit repo, `v2`). Print its text as it is, with at most one lead sentence. Do not pipe or redirect the engine output.
+
+## First word
+
+Read exactly one reference for the first word, then follow it. Read nothing else.
+
+| First word | Read |
+| --- | --- |
+| `task` | `references/task.md` |
+| `branch` | `references/branch.md` |
+| `launch` | `references/launch.md` |
+| `result` | `references/result.md` |
+
+Any other first word, or none: ask which of `task`, `branch`, `launch` or `result` they mean, and read nothing yet.
+
+## Every word
+
+- **The walk never builds a task in its own chat.** It starts the `crav1-2-build-task-agent` worker through the host's sub-agent facility, one fresh worker per task, and keeps one line per task: `T3 built (abc1234)`, `T4 stopped: needs_fix`. Pass the worker only: the slug, the task id and handle, the branch, the repo name, the text `build handover show <slug> <T>` printed, and the resume word. Never your chat, never the spec text. Do not read the worker's own file.
+- **No sub-agents here.** On a host with no way to start a sub-agent, say so in plain words, build nothing, and offer `launch`.
+- **Slice.** The slug follows the word. With no slug, take it from the branch name (`feat/<slug>`); otherwise ask for it once.
+- **Two setups.** When the code lives in a repo beside the kit, add `repo <name>` (a name `repos list` prints) to every engine call and pass it to the worker. Specs and the log stay where the kit lives, in the path the engine prints.
+- **Preview, then one yes.** A write word without `yes` writes nothing and prints what it would do. Show that, then ask one closing question: **Yes, do it (Recommended)**, **Change**, **Stop**. Where the host has no cards, the choice words are `yes`, `change`, `stop`. On yes, run the same words with `yes` at the end. Read-only words (`build next`, `build map`, `build status`, `claim list`, `build handover show`) take no yes.
+- **Refused.** A line that starts with `Refused:` stops the step. Print it and do what it names next. Never work around it.
+- **Never compact.** A worker that runs out of room stops with `overrun`; the fix is `build split`, never a shorter context.
+- **Ending.** The engine ends with `Run next:` and, for `build next`, `Waiting:` lines. Print them as they are. Do not run the command it names.
