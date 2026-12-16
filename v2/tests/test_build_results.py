@@ -150,6 +150,18 @@ class Results(BuildCase):
         self.assertFalse(self.call(build_word, "tick", SLUG, "yes")["wrote"])
         self.assertIn("Nothing to tick", self.call(build_word, "tick", SLUG)["text"])
 
+    def test_tick_reads_every_record_of_the_branch_name(self):
+        """A launch records the same name twice; the pull request on the newer record merges the older's tasks."""
+        self.ok_in(self.project, "task-add", SLUG, "Archive old rows", "yes")
+        self.word(QUEUED, "launch", SLUG, "branch", self.branch, "task", "T4", "yes")
+        self.word(GH_DONE, "result", SLUG, "yes")
+        opened = self.of("pr.opened")[0]
+        self.assertEqual(opened["branch"], self.of("branch.created")[-1]["branch"])  # the newer record
+        self.as_person("tester", [raw("pr.merged", {"pr": opened["pr"], "commit": "b" * 40,
+                                                    "on": "2026-12-01T12:00:00Z", "seen": "host"})])
+        out = self.call(build_word, "tick", SLUG, "yes")
+        self.assertEqual(sorted(out["ticked"]), sorted(self.task(handle) for handle in ("T1", "T2", "T3", "T4")))
+
     def test_command_line_refusal_without_a_launcher_run(self):
         before = self.log_bytes()
         message = self.cli_refused("build", "result", SLUG, "branch", "feat/missing", "yes")

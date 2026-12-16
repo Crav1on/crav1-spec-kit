@@ -249,22 +249,17 @@ def tick_word(project: Path, rest: list[str], name: str | None, yes: bool) -> di
         raise EngineError(f"Refused: {slug} has no tasks yet.")
     handles = vm.task_handles(state)
     prs = vm.branch_prs(state)
-    branches = [rec for rec in (state.get("branches") or {}).values() if rec.get("slice") == slice_rec["slice"]]
 
     def merged_for(task: str) -> dict | None:
-        for rec in branches:
-            if task in (rec.get("tasks") or []):
-                for pr in prs.get(rec["branch"], []):
-                    if pr.get("merged"):
-                        return pr
-        return None
+        # Every record of the task's branch name counts: a launch may record the same name a second time.
+        return cl.merged_branch(state, cl.task_branch_ids(state, task))
 
     tasks = state.get("tasks") or {}
     if rest[1:]:
         named = sg.task_refs(state, slice_rec, rest[1:], slug)
         for task in named:
             if merged_for(task) is None:
-                mine = [pr for rec in branches if task in (rec.get("tasks") or []) for pr in prs.get(rec["branch"], [])]
+                mine = [pr for bid in sorted(cl.task_branch_ids(state, task)) for pr in prs.get(bid, [])]
                 said = (f"its pull request {mine[-1].get('number')} is {vm.pr_state(mine[-1])}" if mine
                         else "the log shows no pull request for its branch")
                 raise EngineError(f"Refused: {handles.get(task, task)} is not merged: {said}. A task is ticked after "

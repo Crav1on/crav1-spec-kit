@@ -116,12 +116,20 @@ def merged_branch(state: dict, ids: set[str]) -> dict | None:
 
 
 def task_done(state: dict, task_id: str) -> bool:
-    """Ticked, or on a branch whose pull request is merged."""
+    """Ticked, or on a branch whose pull request is merged (any record of that branch name counts)."""
     task = (state.get("tasks") or {}).get(task_id) or {}
     if task.get("done"):
         return True
-    ids = {rec["branch"] for rec in (state.get("branches") or {}).values() if task_id in (rec.get("tasks") or [])}
-    return merged_branch(state, ids) is not None
+    return merged_branch(state, task_branch_ids(state, task_id)) is not None
+
+
+def task_branch_ids(state: dict, task_id: str) -> set[str]:
+    """Every branch id of every branch name a record lists the task on (a name may be recorded twice)."""
+    ids: set[str] = set()
+    for rec in (state.get("branches") or {}).values():
+        if task_id in (rec.get("tasks") or []):
+            ids |= group_ids(state, rec.get("name"), rec.get("repo")) if rec.get("name") else {rec["branch"]}
+    return ids
 
 
 def claim_positions(events: list[dict]) -> dict[str, int]:
