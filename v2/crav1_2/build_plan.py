@@ -10,6 +10,7 @@
 - ``build handover check|show`` (``crav1_2.handover``), ``build stop`` and ``build split``
   (``crav1_2.build_units``): the handover and the units (decision N).
 - ``build brief`` and ``build launch`` (``crav1_2.build_run``): the lean brief and the optional launch.
+- ``build status``, ``build result`` and ``build tick`` (``crav1_2.build_results``): runs and results.
 
 Every word takes ``repo <name>`` from ``sot/repos.json`` as the ship words do, and a write word takes ``yes`` at
 the end; without it, it prints exactly what it would do and writes nothing. The read-only words never take yes.
@@ -29,13 +30,14 @@ from crav1_2.event_types import BRANCH_NAME
 from crav1_2.fold_types import active_claims
 from crav1_2.names import COMMAND_PREFIX
 
-WORDS = ("next", "map", "handover", "stop", "split", "brief", "launch")
-READ_ONLY = ("next", "map", "handover", "brief")
+WORDS = ("next", "map", "handover", "stop", "split", "brief", "launch", "status", "result", "tick")
+READ_ONLY = ("next", "map", "handover", "brief", "status")
 USAGE = ("build next <slug> [branch <name> | task <T> | range <T1>-<T3>] | build map <slug> | "
          "build handover check <path> | build handover show <slug> <T>...|branch <name> | "
          "build stop <slug> <T> reason <word> handover-file <path> | build split <slug> <T> into \"<label>\" "
-         "\"<label>\"... | build brief|launch <slug> [branch <name>] [task <T> | range <T1>-<T3>]; each takes "
-         "[repo <name>], and the writes yes at the end")
+         "\"<label>\"... | build brief|launch <slug> [branch <name>] [task <T> | range <T1>-<T3>] | "
+         "build status <slug> [branch <name>] | build result <slug> [branch <name>] [no-run] | "
+         "build tick <slug> [<T>...]; each takes [repo <name>], and the writes yes at the end")
 TEXT_CUT = 120
 
 

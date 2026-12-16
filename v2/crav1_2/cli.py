@@ -912,6 +912,10 @@ def _usage() -> None:
         "would get, read-only. build launch with the same words (optional; the default is the walk in this "
         "session) prints the brief and the exact launcher command; with yes it runs the launcher (set by "
         "CRAV1_RUN_LAUNCHER, default crav1-run) with a fixed timeout, then appends branch.created and claim.taken.\n"
+        "build status <slug> [branch <name>] says how a launched run is doing, read-only. build result <slug> "
+        "[branch <name>] [no-run] records the pull request (pr.opened) and releases your claim with the result "
+        "and the checks in its why. build tick <slug> [<T>...] ticks tasks whose pull request is recorded merged "
+        "and clears finished claims. No build word writes to a host.\n"
         "plain prints text. verbose on add-to-sot keeps the note and the events. Do not pipe the output.",
         file=sys.stderr,
     )
