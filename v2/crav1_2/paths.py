@@ -86,6 +86,8 @@ ORIGINALS = "sot/originals/"
 MANIFEST = "MANIFEST.tsv"
 # A slice's folder (2.0.0-alpha.24): new code names a spec file through spec_rel, never by spelling the path.
 SPECS_DIR = "docs/specs"
+# The 1.x promotion lines (read-only here): which branch deploys to which environment (2.0.0-alpha.24 reads it).
+PROMOTION = "docs/environments/promotion.md"
 
 
 def spec_rel(slug: str, name: str = "spec.md") -> str:

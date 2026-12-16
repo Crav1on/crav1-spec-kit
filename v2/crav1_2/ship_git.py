@@ -42,7 +42,7 @@ from crav1_2.ids import new_id
 from crav1_2.names import COMMAND_PREFIX, PLUGIN_ID, PROJECT_DIR
 from crav1_2.paths import normalize_rel
 
-WORDS = ("branch", "commit", "push", "catch-up", "pr", "merge", "tidy")
+WORDS = ("branch", "commit", "push", "catch-up", "pr", "merge", "tidy", "release")
 BASE_NAMES = ("main", "master", "develop")
 GIT_TIMEOUT = 60
 NET_TIMEOUT = 120
@@ -51,7 +51,8 @@ REFUSED_GIT = ("--force", "--force-with-lease", "-f", "--no-verify", "-n", "--am
                "rebase", "reset", "filter-branch", "replace")
 USAGE = ("ship branch <slug> [spec] | ship commit <slug> files <path>... message \"<text>\" [item <id>] "
          "[tasks <task>...] [handover-file <path>] | ship push <slug> | ship catch-up <slug> | ship pr <slug> title \"<text>\" "
-         "body-file <path> [draft] | ship merge <slug> | ship tidy <slug>; each takes [repo <name>], "
+         "body-file <path> [draft] | ship merge <slug> | ship tidy <slug> | ship release [<source>] [into <target>] "
+         "[draft]; each takes [repo <name>], "
          "and yes at the end to do it")
 # Tool attribution lines (1.x finalize-commit, tool-trailers.md): a tool's Co-authored-by, "Generated with".
 _TOOL_MAIL = re.compile(
@@ -256,6 +257,10 @@ def ship_word(project: Path, args: list[str]) -> dict:
     yes = bool(rest) and rest[-1] == "yes"
     if yes:
         rest = rest[:-1]
+    if word == "release":
+        from crav1_2.ship_release import release_word  # noqa: PLC0415  branches, not a slice (2.0.0-alpha.24)
+
+        return release_word(project, rest, name, yes)
     if not rest:
         raise EngineError(f"Refused: ship {word} takes the slice slug next. Words: {USAGE}.")
     slug, rest = rest[0], rest[1:]

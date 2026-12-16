@@ -50,6 +50,8 @@ redact list; an older reader skips it with its warning.
 adding): ``handover`` (shape ``handover``: the worker's five-field block, checked by ``crav1_2.handover``) on
 ``commit.created`` (a build task's final commit, ``ship commit ... handover-file``) and on ``verify.recorded``
 (``build stop``). ``v`` stays 1; an older reader drops the field with its one warning and reads the rest.
+
+2.0.0-alpha.24 adds the optional ``release`` (shape ``true``) on ``pr.opened``, written by ``ship release``.
 """
 
 from __future__ import annotations
@@ -71,8 +73,9 @@ TYPES: dict[str, tuple[tuple[str, str, bool], ...]] = {
     # 1. Branches and pull requests.
     "branch.created": (("branch", "id:branch", R), ("name", "name", R), ("repo", "text", O),
                        ("base", "name", R), ("slice", "id:slice", R), ("tasks", "ids:task", R)),
+    # release (2.0.0-alpha.24, decision K): true on a release pull request (ship release); additive only.
     "pr.opened": (("pr", "id:pr", R), ("repo", "text", O), ("number", "number", R),
-                  ("branch", "id:branch", R), ("into", "name", R)),
+                  ("branch", "id:branch", R), ("into", "name", R), ("release", "true", O)),
     "pr.merged": (("pr", "id:pr", R), ("commit", "commit", R), ("on", "utc", R), ("seen", "seen", R)),
     "pr.closed": (("pr", "id:pr", R), ("reason", "text", R), ("by", "text", O), ("seen", "seen", O)),
     "branch.deleted": (("branch", "id:branch", R), ("seen", "seen", R)),
@@ -262,6 +265,10 @@ def _check(key: str, shape: str, value: object, fail) -> object:
     if shape == "name":
         if not isinstance(value, str) or not BRANCH_NAME.fullmatch(value) or ".." in value:
             fail(f"{key} must be a branch name.")
+        return value
+    if shape == "true":
+        if value is not True:
+            fail(f"{key} must be true when it is given.")
         return value
     if shape == "slug":
         if not isinstance(value, str) or not SLUG.fullmatch(value):
