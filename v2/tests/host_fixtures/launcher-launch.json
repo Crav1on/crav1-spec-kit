@@ -1,0 +1,30 @@
+{
+  "_sample": "Hand-written sample output in the shape crav1-run prints; not recorded from a real machine. Every name is made up.",
+  "host": "launcher",
+  "remote": "https://github.com/sample-org/sample-repo.git",
+  "match": ["crav1-run", "launch"],
+  "command": ["crav1-run", "launch", "--brief", "<temporary brief file>", "--timeout-min", "120"],
+  "cases": {
+    "queued": {
+      "exit": 0,
+      "stdout": "Queued the run.\n{\"ok\": true, \"run_id\": \"20261201-120000-sample\", \"state\": \"queued\", \"repo\": \"sample-org/sample-repo\", \"branch\": \"feat/feed-intake\"}\n",
+      "stderr": ""
+    },
+    "queued-again": {
+      "exit": 0,
+      "stdout": "{\"ok\": true, \"run_id\": \"20261201-130000-sample\", \"state\": \"queued\", \"repo\": \"sample-org/sample-repo\", \"branch\": \"feat/feed-intake\"}\n",
+      "stderr": ""
+    },
+    "check-failed": {
+      "exit": 10,
+      "stdout": "{\"ok\": false, \"error\": \"the brief names no branch the repo has\"}\n",
+      "stderr": ""
+    },
+    "refused": {
+      "exit": 40,
+      "stdout": "",
+      "stderr": "refused by policy: the sample profile does not allow this repo\n"
+    },
+    "not-json": {"exit": 0, "stdout": "queued, probably\n", "stderr": ""}
+  }
+}
