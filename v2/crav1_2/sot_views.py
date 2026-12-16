@@ -4,7 +4,8 @@ One file per kind, next to facts.md, decisions.md and assumptions.md, each
 linked from sot/index.md, each with the generated header:
 
 - ``build-map.md``: per slice, branches in waves; a branch waits for the
-  branches that hold the tasks its own tasks wait on.
+  branches that hold the tasks its own tasks wait on; an active claim on a
+  branch names its holder (2.0.0-alpha.23).
 - ``claims.md``: claims that hold now (a claim past its until is gone).
 - ``todos.md``: team todos, open first, as checkbox lines with ids.
 - ``ready.md``: every task's state and why, across slices.
@@ -42,14 +43,23 @@ def item_line(item: str, checked: bool, prefix: str, label: str, suffix: str = "
     return f"- [{'x' if checked else ' '}] {prefix}{label}{suffix} <!-- {item} -->"
 
 
-def render_build_map(state: dict) -> str:
+def render_build_map(state: dict, now: str | None = None, only: str | None = None, extra=None) -> str:
+    """Per slice, branches in waves. Since 2.0.0-alpha.23 a branch line also names its active claim holder.
+
+    ``only`` keeps one slice (by slug); ``extra(branch record)`` adds text to a branch line (``build map``).
+    """
     crumbs = Crumbs(state)
     handles = crumbs.handles
     tasks = state.get("tasks") or {}
     owner = vm.task_branch(state)
     prs = vm.branch_prs(state)
+    holders: dict[str, list[dict]] = {}
+    for claim in sorted(active_claims(state, now).values(), key=lambda rec: (rec.get("at", ""), rec["claim"])):
+        holders.setdefault(claim.get("branch"), []).append(claim)
     lines = ["# Build map", ""]
     slices = vm.slices_by_slug(state)
+    if only is not None:
+        slices = {slug: rec for slug, rec in slices.items() if slug == only}
     if not slices:
         return "\n".join(lines + ["(none)"]) + "\n"
     for slug, rec in sorted(slices.items()):
@@ -80,6 +90,10 @@ def render_build_map(state: dict) -> str:
             mine = prs.get(bid) or []
             if mine:
                 text += f" · pull request {mine[-1].get('number')} {vm.pr_state(mine[-1])}"
+            for claim in holders.get(bid, []):
+                text += f" · claimed by {claim.get('owner')} until {claim.get('until')}"
+            if extra is not None:
+                text += extra(branch)
             lines.append(f"- {text}")
         lines.append("")
     return "\n".join(lines).rstrip("\n") + "\n"
@@ -169,7 +183,7 @@ def sot_bodies(state: dict, now: str | None = None) -> dict[str, str]:
     from crav1_2.design_views import render_designs
 
     return {
-        "sot/build-map.md": render_build_map(state),
+        "sot/build-map.md": render_build_map(state, now),
         "sot/claims.md": render_claims(state, now),
         "sot/todos.md": render_todos(state),
         "sot/ready.md": render_ready(state, now),

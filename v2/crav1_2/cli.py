@@ -905,6 +905,9 @@ def _usage() -> None:
         "<T> reason <word> handover-file <path> appends verify.recorded with the handover; build split <slug> "
         "<T> into \"<label>\" \"<label>\"... replaces a task that overran. ship commit takes handover-file "
         "<path> with one task.\n"
+        "build next <slug> [branch <name> | task <T> | range <T1>-<T3>] says which branch to build next and "
+        "which of its tasks can be built now, with a Waiting line for each task that cannot; build map <slug> "
+        "prints the slice's build map with claims and each task's unit status. Both read the log only.\n"
         "plain prints text. verbose on add-to-sot keeps the note and the events. Do not pipe the output.",
         file=sys.stderr,
     )
