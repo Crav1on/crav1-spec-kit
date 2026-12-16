@@ -19,6 +19,9 @@ from unittest import mock
 from crav1_2 import host_read
 
 FIXTURES = Path(__file__).resolve().parent / "host_fixtures"
+# The tools a fixture may answer: the hosts, and (2.0.0-alpha.23) the build launcher, matched by its command
+# name, so a launcher set through CRAV1_RUN_LAUNCHER as a full path is answered too.
+HOST_TOOLS = ("gh", "az", "crav1-run")
 
 
 def fixture(name: str) -> dict:
@@ -59,7 +62,7 @@ class ReplayMany:
     ``pairs`` is a list of (fixture, case). A host call takes the first unused pair whose fixture ``match``
     begins the command, else the last pair it matched; a call no pair matches fails, as in ``Replay``.
     ``git remote`` answers the first fixture's remote; every other git command runs for real, so ship tests
-    work on temporary repos with a local bare remote. ``hosts`` collects every gh and az call.
+    work on temporary repos with a local bare remote. ``hosts`` collects every gh, az and launcher call.
     """
 
     def __init__(self, pairs: list[tuple[str, str]], real) -> None:
@@ -78,7 +81,7 @@ class ReplayMany:
         if named[:2] == ["git", "remote"]:
             self.calls.append((cmd, kwargs))
             return subprocess.CompletedProcess(cmd, 0, "origin\n" if len(named) == 2 else self.remote + "\n", "")
-        if named[0] not in ("gh", "az"):
+        if named[0] not in HOST_TOOLS:
             return self.real(cmd, **kwargs)
         self.calls.append((cmd, kwargs))
         self.hosts.append(named)

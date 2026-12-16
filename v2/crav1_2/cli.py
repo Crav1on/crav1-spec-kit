@@ -81,7 +81,11 @@ WORDS = (
     "swap-preview",
     "task-add",
     "ship",
+    "claim",
+    "build",
 )
+# Words that take `repo <name>` from sot/repos.json as the ship words do (2.0.0-alpha.23: claim, build).
+SHIP_LIKE = ("ship", "claim", "build")
 STARTER_WORDS = ("scan", "convert", "check", "apply")
 SOURCE_WORDS = ("scan", "apply", "start", "include", "signal", "commit-created")
 READY_WORDS = ("compare-1x", "user")
@@ -142,7 +146,7 @@ def _main(argv: list[str]) -> int:
         return 2
     if command == "check-lines":
         return _check_lines(argv[1:], plain=plain)
-    if command == "ship":
+    if command in SHIP_LIKE:
         args, repo, repo_word = _ship_repo(argv[1:])
     else:
         args, repo = _take_repo(argv[1:])
@@ -227,6 +231,18 @@ def _main(argv: list[str]) -> int:
 
         _emit(ship_word(repo, args), plain=plain)
         return 0
+    if command == "claim":
+        from crav1_2.claims import claim_word  # noqa: PLC0415  loaded only for this word (2.0.0-alpha.23)
+
+        _emit(claim_word(repo, args), plain=plain)
+        return 0
+    if command == "build":
+        from crav1_2.build_plan import build_word  # noqa: PLC0415  loaded only for this word (2.0.0-alpha.23)
+
+        result = build_word(repo, args)
+        _emit(result, plain=plain)
+        # build handover check exits 1 when the block has a problem, as check-lines does.
+        return 1 if result.get("ok") is False else 0
     if command == "task-add":
         from crav1_2.task_add import task_add_word  # noqa: PLC0415  loaded only for this word (2.0.0-alpha.22)
 
@@ -881,6 +897,25 @@ def _usage() -> None:
         "when one is open, and appends branch.created and pr.opened. ship merge <slug> merges with a merge "
         "commit only, after every check is green, and appends pr.merged and branch.deleted. ship tidy <slug> "
         "switches to the base branch, fast-forwards it and deletes the merged local branch.\n"
+        "claim take <slug> branch <name> [tasks <T>...] [hours <N>], claim release <slug> branch <name> "
+        "[why \"<text>\"] and claim prune <slug> print what they would append; with yes at the end they append "
+        "claim.taken or claim.released. claim list <slug> shows the active claims, read-only.\n"
+        "build handover check <path> checks a worker's five-field handover; build handover show <slug> <T>... "
+        "(or branch <name>) prints only the handovers those tasks depend on; both read-only. build stop <slug> "
+        "<T> reason <word> handover-file <path> appends verify.recorded with the handover; build split <slug> "
+        "<T> into \"<label>\" \"<label>\"... replaces a task that overran. ship commit takes handover-file "
+        "<path> with one task.\n"
+        "build next <slug> [branch <name> | task <T> | range <T1>-<T3>] says which branch to build next and "
+        "which of its tasks can be built now, with a Waiting line for each task that cannot; build map <slug> "
+        "prints the slice's build map with claims and each task's unit status. Both read the log only.\n"
+        "build brief <slug> [branch <name>] [task <T> | range <T1>-<T3>] prints the lean brief the launcher "
+        "would get, read-only. build launch with the same words (optional; the default is the walk in this "
+        "session) prints the brief and the exact launcher command; with yes it runs the launcher (set by "
+        "CRAV1_RUN_LAUNCHER, default crav1-run) with a fixed timeout, then appends branch.created and claim.taken.\n"
+        "build status <slug> [branch <name>] says how a launched run is doing, read-only. build result <slug> "
+        "[branch <name>] [no-run] records the pull request (pr.opened) and releases your claim with the result "
+        "and the checks in its why. build tick <slug> [<T>...] ticks tasks whose pull request is recorded merged "
+        "and clears finished claims. No build word writes to a host.\n"
         "plain prints text. verbose on add-to-sot keeps the note and the events. Do not pipe the output.",
         file=sys.stderr,
     )

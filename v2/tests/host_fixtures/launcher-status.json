@@ -1,0 +1,41 @@
+{
+  "_sample": "Hand-written sample output in the shape crav1-run prints; not recorded from a real machine. Every name is made up.",
+  "host": "launcher",
+  "remote": "https://github.com/sample-org/sample-repo.git",
+  "match": ["crav1-run", "status"],
+  "command": ["crav1-run", "status"],
+  "cases": {
+    "running": {
+      "exit": 0,
+      "stdout": {"active": [{"run_id": "20261201-120000-sample", "state": "running", "repo": "sample-org/sample-repo", "branch": "feat/feed-intake", "summary_line": "building T2"}],
+                 "recent": [{"run_id": "20261130-090000-sample", "state": "succeeded", "repo": "sample-org/sample-repo", "branch": "feat/other-work"}]},
+      "stderr": ""
+    },
+    "succeeded": {
+      "exit": 0,
+      "stdout": {"active": [],
+                 "recent": [{"run_id": "20261201-120000-sample", "state": "succeeded", "repo": "sample-org/sample-repo", "branch": "feat/feed-intake", "summary_line": "built T1 and T2", "pr_url": "https://github.com/sample-org/sample-repo/pull/41"},
+                            {"run_id": "20261130-090000-sample", "state": "failed", "repo": "sample-org/sample-repo", "branch": "feat/feed-intake"},
+                            {"run_id": "20261201-110000-sample", "state": "succeeded", "repo": "sample-org/another-repo", "branch": "feat/feed-intake"}]},
+      "stderr": ""
+    },
+    "failed": {
+      "exit": 0,
+      "stdout": {"active": [], "recent": [{"run_id": "20261201-120000-sample", "state": "failed", "repo": "sample-org/sample-repo", "branch": "feat/feed-intake", "summary_line": "T2 tests fail"}]},
+      "stderr": ""
+    },
+    "timed-out": {"exit": 0, "stdout": {"active": [], "recent": [{"run_id": "20261201-120000-sample", "state": "timed_out", "repo": "sample-org/sample-repo", "branch": "feat/feed-intake"}]}, "stderr": ""},
+    "cost-capped": {"exit": 0, "stdout": {"active": [], "recent": [{"run_id": "20261201-120000-sample", "state": "cost_capped", "repo": "sample-org/sample-repo", "branch": "feat/feed-intake"}]}, "stderr": ""},
+    "limit-reached": {"exit": 0, "stdout": {"active": [], "recent": [{"run_id": "20261201-120000-sample", "state": "limit_reached", "repo": "sample-org/sample-repo", "branch": "feat/feed-intake"}]}, "stderr": ""},
+    "cancelled": {"exit": 0, "stdout": {"active": [], "recent": [{"run_id": "20261201-120000-sample", "state": "cancelled", "repo": "sample-org/sample-repo", "branch": "feat/feed-intake"}]}, "stderr": ""},
+    "lost": {"exit": 0, "stdout": {"active": [], "recent": [{"run_id": "20261201-120000-sample", "state": "lost", "repo": "sample-org/sample-repo", "branch": "feat/feed-intake"}]}, "stderr": ""},
+    "queued": {"exit": 0, "stdout": {"active": [{"run_id": "20261201-120000-sample", "state": "queued", "repo": "sample-org/sample-repo", "branch": "feat/feed-intake"}], "recent": []}, "stderr": ""},
+    "not-pushed": {
+      "exit": 0,
+      "stdout": {"active": [], "recent": [{"run_id": "20261201-120000-sample", "state": "succeeded_not_pushed", "repo": "sample-org/sample-repo", "branch": "feat/feed-intake", "next": "publish", "next_command": "crav1-run publish 20261201-120000-sample"}]},
+      "stderr": ""
+    },
+    "none": {"exit": 0, "stdout": {"active": [], "recent": []}, "stderr": ""},
+    "broken": {"exit": 0, "stdout": "status unavailable\n", "stderr": ""}
+  }
+}

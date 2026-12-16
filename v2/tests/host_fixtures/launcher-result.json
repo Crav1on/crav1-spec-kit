@@ -1,0 +1,19 @@
+{
+  "_sample": "Hand-written sample output in the shape crav1-run prints; not recorded from a real machine. Every name is made up.",
+  "host": "launcher",
+  "remote": "https://github.com/sample-org/sample-repo.git",
+  "match": ["crav1-run", "result"],
+  "command": ["crav1-run", "result", "20261201-120000-sample"],
+  "cases": {
+    "succeeded": {
+      "exit": 0,
+      "stdout": {"run_id": "20261201-120000-sample", "state": "succeeded", "summary_line": "built T1 and T2; tests pass", "pr_url": "https://github.com/sample-org/sample-repo/pull/41"},
+      "stderr": ""
+    },
+    "failed": {
+      "exit": 0,
+      "stdout": {"run_id": "20261201-120000-sample", "state": "failed", "summary_line": "T2 tests fail: the sample parser rejects an empty row"},
+      "stderr": ""
+    }
+  }
+}

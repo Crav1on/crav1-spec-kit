@@ -12,7 +12,9 @@ says what to do next; every result ends with the engine's ``Run next:`` naming t
 - ``ship commit <slug> files <path>... message "<text>" [item <id>] [tasks <task>...]``: stages only the
   named files and commits them with the repo's own identity; strips tool attribution lines; adds the work
   item mention in the repo's form (``AB#<id>`` on GitHub, ``#<id>`` on Azure DevOps); appends
-  ``commit.created`` through ``source_apply.record_commit`` so the source-change import skips it.
+  ``commit.created`` through ``source_apply.record_commit`` so the source-change import skips it. With
+  ``handover-file <path>`` (2.0.0-alpha.23, one task named, the file outside every repo) the checked
+  five-field handover goes on that ``commit.created``.
 - ``ship push <slug>``: a plain push of the current branch, the upstream set on the first push. Refused on
   a base branch and when the remote branch has commits this one lacks (the next step is catch-up).
 - ``ship catch-up <slug>``: brings the base branch in by merging, never rebasing or squashing (C006).
@@ -48,7 +50,7 @@ NET_TIMEOUT = 120
 REFUSED_GIT = ("--force", "--force-with-lease", "-f", "--no-verify", "-n", "--amend", "-D", "--squash",
                "rebase", "reset", "filter-branch", "replace")
 USAGE = ("ship branch <slug> [spec] | ship commit <slug> files <path>... message \"<text>\" [item <id>] "
-         "[tasks <task>...] | ship push <slug> | ship catch-up <slug> | ship pr <slug> title \"<text>\" "
+         "[tasks <task>...] [handover-file <path>] | ship push <slug> | ship catch-up <slug> | ship pr <slug> title \"<text>\" "
          "body-file <path> [draft] | ship merge <slug> | ship tidy <slug>; each takes [repo <name>], "
          "and yes at the end to do it")
 # Tool attribution lines (1.x finalize-commit, tool-trailers.md): a tool's Co-authored-by, "Generated with".
@@ -342,19 +344,19 @@ def mention(root: Path, item: str) -> str:
 
 
 def _commit_words(rest: list[str]) -> dict:
-    keys = {"files": [], "message": None, "item": None, "tasks": []}
+    keys = {"files": [], "message": None, "item": None, "tasks": [], "handover-file": None}
     current_key = None
     for word in rest:
         if word in ("files", "tasks") and not keys[word]:
             current_key = word
             continue
-        if word in ("message", "item") and keys[word] is None and current_key != (word + "-value"):
+        if word in ("message", "item", "handover-file") and keys[word] is None and current_key != (word + "-value"):
             current_key = word + "-value"
             continue
         if current_key in ("files", "tasks"):
             keys[current_key].extend(part for part in word.split(",") if part) if current_key == "tasks" \
                 else keys[current_key].append(word)
-        elif current_key in ("message-value", "item-value"):
+        elif current_key in ("message-value", "item-value", "handover-file-value"):
             key = current_key[:-6]
             if keys[key] is not None:
                 raise EngineError(f"Refused: say {key} once, with its text in quotes.")
@@ -416,18 +418,26 @@ def commit_word(project: Path, slug: str, rest: list[str], name: str | None, yes
         message = message + ("\n" if "\n" in message else "\n\n") + mention(root, keys["item"])
     if not message.strip():
         raise EngineError("Refused: the message is empty once tool lines are taken out.")
-    same_repo = root.resolve() == Path(out(project, "rev-parse", "--show-toplevel") or project).resolve()
+    kit_top = Path(out(project, "rev-parse", "--show-toplevel") or project)
+    same_repo = root.resolve() == kit_top.resolve()
+    handover, warnings = _handover(keys["handover-file"], tasks, files, [root, kit_top, Path(project)])
     lines = [f"Branch: {branch}{' in repo ' + repo_name if repo_name else ''}.", "Files (only these are staged):"]
     lines += [f"- {rel}" for rel in files]
     lines += ["Message:", *("    " + line for line in message.split("\n"))]
     if dropped:
         lines.append("Taken out of the message (tool lines): " + "; ".join(dropped))
+    if handover:
+        lines += ["Handover (stored on commit.created):", *("    " + line for line in handover.split("\n"))]
+        lines += warnings
     lines.append("Appends commit.created" + (" and commits that one log line in a record commit." if same_repo
                                              else "; the kit's log line goes in with a later kit commit."))
     if not yes:
-        return {"wrote": False, "branch": branch, "files": files, "message": message,
-                "text": "Would commit:\n" + "\n".join(lines) + "\nWrote nothing.\n",
-                "ending": preview_ending(slug, "commit")}
+        result = {"wrote": False, "branch": branch, "files": files, "message": message,
+                  "text": "Would commit:\n" + "\n".join(lines) + "\nWrote nothing.\n",
+                  "ending": preview_ending(slug, "commit")}
+        if handover:
+            result.update(handover=handover, warnings=warnings)
+        return result
     git(root, "add", "--", *files, check=True)
     done = git(root, "commit", "-q", "--only", "-F", "-", "--", *files, stdin=message + "\n")
     if done.returncode != 0:
@@ -435,19 +445,41 @@ def commit_word(project: Path, slug: str, rest: list[str], name: str | None, yes
                           "Nothing was recorded.")
     commit = out(root, "rev-parse", "HEAD")
     if same_repo:
-        made = record_commit(project, commit, tasks)
+        made = record_commit(project, commit, tasks, handover=handover)
         record = None
         if made["wrote"]:
             record = commit_record_only(project, made["commit"])
     else:
-        made = record_commit(project, commit, tasks, source=root)
+        made = record_commit(project, commit, tasks, source=root, handover=handover)
         record = None
     text = f"Committed {commit[:12]} on {branch}: {len(files)} file{'s' if len(files) != 1 else ''}. "
-    text += "Appended commit.created"
+    text += "Appended commit.created" + (" with the handover" if handover else "")
     text += f", in record commit {record}.\n" if record else ".\n"
-    return {"wrote": True, "commit": commit, "branch": branch, "files": files, "record_commit": record,
-            "appended": ["commit.created"] if made["wrote"] else [], "text": text,
-            "ending": ending("Push the branch:", "push", slug)}
+    result = {"wrote": True, "commit": commit, "branch": branch, "files": files, "record_commit": record,
+              "appended": ["commit.created"] if made["wrote"] else [], "text": text,
+              "ending": ending("Push the branch:", "push", slug)}
+    if handover:
+        result["text"] += "".join(line + "\n" for line in warnings)
+        result.update(handover=handover, warnings=warnings)
+    return result
+
+
+def _handover(raw: str | None, tasks: list[str], files: list[str], roots: list[Path]) -> tuple[str | None, list[str]]:
+    """The checked handover block from a file outside every repo, and warning lines (2.0.0-alpha.23)."""
+    if raw is None:
+        return None, []
+    from crav1_2 import handover as ho  # noqa: PLC0415
+
+    if len(tasks) != 1:
+        raise EngineError("Refused: a handover belongs to one task. Name exactly one: tasks <task> handover-file "
+                          "<path>.")
+    path, text = ho.read_file(raw)
+    ho.outside_repos(path, roots, raw)
+    block = ho.check(text)
+    missing = [name for name in ho.named_files(block)
+               if not any(rel == name or rel.endswith("/" + name) or name.endswith("/" + rel) for rel in files)]
+    warnings = [f"Warning: done: names {name}, which is not among the committed files." for name in missing]
+    return block, warnings
 
 
 def commit_record_only(project: Path, short: str) -> str | None:

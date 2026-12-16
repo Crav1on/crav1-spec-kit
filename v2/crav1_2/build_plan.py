@@ -1,0 +1,335 @@
+"""``build``: the build walk's engine words (2.0.0-alpha.23). ``build_word`` dispatches every sub-word.
+
+- ``build next <slug> [branch <name> | task <T> | range <T1>-<T3>]`` (read-only, offline): which branch to
+  build next and which of its tasks can be built now (C086, C090, C098, C094). A ready task is ready by
+  ``view_model.task_state``, except that a task waiting only on **built** tasks of its own branch is ready too
+  (ticks come after the merge). Built tasks wait for the merge; a stopped task is offered again with its resume
+  line; a task stopped for ``overrun`` waits to be split. A branch another person started, or claimed, waits.
+- ``build map <slug>`` (read-only): the slice's build map with, per branch, the claim holder, each task's unit
+  status and the latest recorded run line.
+- ``build handover check|show`` (``crav1_2.handover``), ``build stop`` and ``build split``
+  (``crav1_2.build_units``): the handover and the units (decision N).
+- ``build brief`` and ``build launch`` (``crav1_2.build_run``): the lean brief and the optional launch.
+- ``build status``, ``build result`` and ``build tick`` (``crav1_2.build_results``): runs and results.
+
+Every word takes ``repo <name>`` from ``sot/repos.json`` as the ship words do, and a write word takes ``yes`` at
+the end; without it, it prints exactly what it would do and writes nothing. The read-only words never take yes.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from crav1_2 import claims as cl
+from crav1_2 import handover as ho
+from crav1_2 import ship_git as sg
+from crav1_2 import view_model as vm
+from crav1_2.ending import _check as check_ending
+from crav1_2.errors import EngineError
+from crav1_2.event_types import BRANCH_NAME
+from crav1_2.fold_types import active_claims
+from crav1_2.names import COMMAND_PREFIX
+
+WORDS = ("next", "map", "handover", "stop", "split", "brief", "launch", "status", "result", "tick")
+READ_ONLY = ("next", "map", "handover", "brief", "status")
+USAGE = ("build next <slug> [branch <name> | task <T> | range <T1>-<T3>] | build map <slug> | "
+         "build handover check <path> | build handover show <slug> <T>...|branch <name> | "
+         "build stop <slug> <T> reason <word> handover-file <path> | build split <slug> <T> into \"<label>\" "
+         "\"<label>\"... | build brief|launch <slug> [branch <name>] [task <T> | range <T1>-<T3>] | "
+         "build status <slug> [branch <name>] | build result <slug> [branch <name>] [no-run] | "
+         "build tick <slug> [<T>...]; each takes [repo <name>], and the writes yes at the end")
+TEXT_CUT = 120
+
+
+def build_word(project: Path, args: list[str]) -> dict:
+    words = list(args)
+    if not words or words[0] not in WORDS:
+        raise EngineError(f"Refused: build takes a word: {', '.join(WORDS)}. Words: {USAGE}.")
+    word, rest = words[0], words[1:]
+    rest, name = sg.take_repo(rest)
+    yes = bool(rest) and rest[-1] == "yes"
+    if yes:
+        if word in READ_ONLY:
+            raise EngineError(f"Refused: build {word} only reads; it takes no yes.")
+        rest = rest[:-1]
+    if word == "next":
+        return next_word(project, rest, name)
+    if word == "map":
+        return map_word(project, rest, name)
+    if word == "handover":
+        from crav1_2.handover import handover_word  # noqa: PLC0415
+
+        return handover_word(project, rest, name)
+    if word in ("stop", "split"):
+        from crav1_2 import build_units  # noqa: PLC0415
+
+        return {"stop": build_units.stop_word, "split": build_units.split_word}[word](project, rest, name, yes)
+    if word in ("brief", "launch"):
+        from crav1_2 import build_run  # noqa: PLC0415
+
+        return {"brief": build_run.brief_word, "launch": build_run.launch_word}[word](project, rest, name, yes)
+    from crav1_2 import build_results  # noqa: PLC0415
+
+    return {"status": build_results.status_word, "result": build_results.result_word,
+            "tick": build_results.tick_word}[word](project, rest, name, yes)
+
+
+# The plan ------------------------------------------------------------------------
+
+
+def _pick_words(rest: list[str], word: str) -> dict:
+    """``branch <name>`` and one of ``task <T>`` or ``range <T1>-<T3>``, each once."""
+    out: dict = {}
+    words = list(rest)
+    while words:
+        key = words.pop(0)
+        if key not in ("branch", "task", "range") or key in out or not words:
+            raise EngineError(f"Refused: build {word} takes the slug, then optional branch <name> and task <T> or "
+                              f"range <T1>-<T3>. Got {key}.")
+        out[key] = words.pop(0)
+    if "task" in out and "range" in out:
+        raise EngineError("Refused: say task <T> or range <T1>-<T3>, not both.")
+    return out
+
+
+def _cut(text: str) -> str:
+    text = " ".join(str(text).split())
+    return text if len(text) <= TEXT_CUT else text[:TEXT_CUT - 1] + "…"
+
+
+def plan_next(project: Path, slug: str, rest: list[str], name: str | None, word: str = "next") -> dict:
+    """What ``build next`` says, as data: ready branches, built tasks and waiting tasks. Reads the log only."""
+    opts = _pick_words(rest, word)
+    state, slice_rec = sg.slice_of(project, slug)
+    root, repo_name = sg.code_root(project, name)
+    caller = cl.me(project)
+    if not slice_rec:
+        raise EngineError(f"Refused: {slug} has no tasks yet. Add one: `task-add {slug} \"<label>\"`.")
+    events = cl.ordered_events(project)
+    latest = ho.latest_handovers(events)
+    handles = vm.task_handles(state)
+    started_by = cl.writers(events, "branch.created", "branch")
+    held_claims = active_claims(state)
+    all_tasks = vm.slice_tasks(state, slice_rec["slice"])
+    tasks = [task for task in all_tasks if not task.get("removed")]
+    base = sg.default_branch(root, sg.remote(root))
+    placed: dict[str, dict] = {}
+    for rec in sorted((state.get("branches") or {}).values(), key=lambda rec: (rec.get("at", ""), rec["branch"])):
+        if rec.get("slice") == slice_rec["slice"] and not rec.get("deleted") and not rec.get("missing"):
+            for task in rec.get("tasks") or []:
+                placed[task] = rec
+    status = {task["task"]: ho.unit_status(state, task["task"], latest) for task in all_tasks}
+    recorded = {rec.get("name") for rec in (state.get("branches") or {}).values() if not rec.get("deleted")}
+    pick = opts.get("branch")
+    if pick is not None:
+        if not BRANCH_NAME.fullmatch(pick) or ".." in pick or sg.is_base(pick, base):
+            raise EngineError(f"Refused: {pick} is not a work branch name (a base branch, or not a branch name).")
+    else:
+        first = next((task for task in tasks if task["task"] not in placed and status[task["task"]]["word"] not in
+                      ("done", "built")), None)
+        pick = f"feat/{slug}"
+        if pick in recorded and first is not None:
+            pick = _suggest(slug, vm.label(state, first["task"]), set(recorded))
+
+    def branch_of(task_id: str) -> str | None:
+        if task_id in placed:
+            return placed[task_id].get("name")
+        return status[task_id].get("branch") or None
+
+    ready, built, waiting = [], [], []
+    for task in tasks:
+        tid = task["task"]
+        handle = handles.get(tid, tid)
+        label = _cut(vm.label(state, tid))
+        here = branch_of(tid) or pick
+        unit = status[tid]
+        row = {"task": tid, "handle": handle, "label": label, "branch": here}
+        if unit["word"] == "done":
+            continue
+        if unit["word"] == "built":
+            built.append({**row, "why": "built, waiting for the merge", "commit": unit.get("commit")})
+            continue
+        why = _waits(state, task, tid, here, status, branch_of, handles, held_claims, caller, placed, started_by,
+                     slug)
+        if why:
+            waiting.append({**row, "why": why})
+            continue
+        if unit["word"] == "stopped":
+            row["resume"] = "resume: " + _cut(ho.first_left(unit["handover"]))
+        row["new"] = tid not in placed
+        ready.append(row)
+    chosen = _narrow(opts, all_tasks, handles, ready, built, waiting, slug)
+    if chosen is not None:
+        ready = [row for row in ready if row["task"] in chosen]
+    if "branch" in opts:
+        ready = [row for row in ready if row["branch"] == opts["branch"]]
+    branches: list[dict] = []
+    for row in ready:
+        entry = next((item for item in branches if item["name"] == row["branch"]), None)
+        if entry is None:
+            entry = {"name": row["branch"], "repo": repo_name, "tasks": [], "new_tasks": [],
+                     "recorded": bool(cl.branch_group(state, row["branch"], repo_name, slice_rec["slice"]))}
+            branches.append(entry)
+        entry["tasks"].append(row)
+        if row["new"]:
+            entry["new_tasks"].append(row["task"])
+    return {"slug": slug, "slice": slice_rec["slice"], "state": state, "root": root, "repo": repo_name,
+            "base": base, "caller": caller, "branches": branches, "built": built, "waiting": waiting,
+            "handles": handles, "statuses": status}
+
+
+def _suggest(slug: str, label: str, used: set[str]) -> str:
+    """Another branch of the same slice. branch_map.suggest already gives feat/<slug>-<words>."""
+    from crav1_2.branch_map import suggest  # noqa: PLC0415
+
+    name = suggest(slug, label, used)
+    return name if name.startswith("feat/") else f"feat/{name}"
+
+
+def _waits(state, task, tid, here, status, branch_of, handles, held_claims, caller, placed, started_by, slug):
+    """Why the task cannot be built now, or None. The first reason that holds, each task once."""
+    rec = placed.get(tid)
+    if rec is not None:
+        writer = started_by.get(rec["branch"])
+        if writer and writer != caller:
+            return f"started by {writer} on {rec.get('name')}"
+    for claim in sorted(held_claims.values(), key=lambda item: (item.get("at", ""), item["claim"])):
+        if tid in (claim.get("tasks") or []) and claim.get("owner") != caller:
+            return f"claimed by {claim.get('owner')} until {claim.get('until')}"
+    unit = status[tid]
+    if unit["word"] == "stopped" and unit.get("reason") == "overrun":
+        return (f"too big for the last worker: split it: `build split {slug} {handles.get(tid, tid)} into "
+                "\"<label>\" \"<label>\"`")
+    holds = [item for item in (state.get("approvals") or {}).values()
+             if tid in (item.get("holds") or []) and not item.get("recorded")]
+    if holds:
+        return "held for approval by " + ", ".join(item.get("role", "") for item in holds)
+    tasks = state.get("tasks") or {}
+    for dep in task.get("after_tasks") or []:
+        if cl.task_done(state, dep) or (tasks.get(dep) or {}).get("done"):
+            continue
+        other = branch_of(dep)
+        if status.get(dep, {}).get("word") == "built" and other == here:
+            continue
+        if other and other != here:
+            return f"waits for branch {other} to merge ({handles.get(dep, dep)})"
+        return f"waits on {handles.get(dep, dep)}"
+    return None
+
+
+def _narrow(opts, all_tasks, handles, ready, built, waiting, slug) -> set[str] | None:
+    """The task ids ``task <T>`` or ``range <T1>-<T3>`` name, refusing one that is not ready."""
+    if "task" not in opts and "range" not in opts:
+        return None
+    order = [task["task"] for task in all_tasks]
+    by_handle = {handles.get(tid, tid): tid for tid in order}
+    by_handle.update({tid: tid for tid in order})
+    if "task" in opts:
+        if opts["task"] not in by_handle:
+            raise EngineError(f"Refused: {opts['task']} is not a task of {slug}.")
+        named = [by_handle[opts["task"]]]
+    else:
+        ends = opts["range"].split("-")
+        if len(ends) != 2 or ends[0] not in by_handle or ends[1] not in by_handle:
+            raise EngineError(f"Refused: range takes two tasks of {slug}, as in range T1-T3.")
+        first, last = order.index(by_handle[ends[0]]), order.index(by_handle[ends[1]])
+        if first > last:
+            raise EngineError("Refused: the range runs backwards; give the earlier task first, as in range T1-T3.")
+        named = order[first:last + 1]
+    ok = {row["task"] for row in ready}
+    why = {row["task"]: row["why"] for row in built + waiting}
+    for tid in named:
+        task = next(item for item in all_tasks if item["task"] == tid)
+        if task.get("removed"):
+            if "task" in opts:
+                raise EngineError(f"Refused: {handles.get(tid, tid)} is removed.")
+            continue
+        if tid not in ok:
+            raise EngineError(f"Refused: {handles.get(tid, tid)} is not ready: {why.get(tid, 'done')}.")
+    return set(named)
+
+
+def ending_lines(plan: dict) -> str:
+    """Run next: one entry per ready branch (the walk first, then the optional launch), then the Waiting lines."""
+    slug = plan["slug"]
+    lines = []
+    for entry in plan["branches"]:
+        lines.append(f"Walk {entry['name']} in this session, one fresh worker per task:\n"
+                     f"`{COMMAND_PREFIX}build branch {slug} {entry['name']}`")
+        lines.append(f"Or run the same walk on the build machine (optional):\n"
+                     f"`build launch {slug} branch {entry['name']}`")
+    if not lines:
+        lines.append(f"Nothing can be built now; see the map:\n`build map {slug}`")
+    text = "Run next:\n" + "\n".join(lines) + "\n"
+    for row in plan["waiting"]:
+        text += f"Waiting: {row['handle']} {row['label']}: {row['why']}\n"
+    check_ending(text)
+    return text
+
+
+def next_word(project: Path, rest: list[str], name: str | None) -> dict:
+    if not rest:
+        raise EngineError(f"Refused: build next takes the slice slug. Words: {USAGE}.")
+    plan = plan_next(project, rest[0], rest[1:], name)
+    lines = []
+    for entry in plan["branches"]:
+        state = "recorded" if entry["recorded"] else "new"
+        lines.append(f"Ready to build on {entry['name']} ({state} branch):")
+        for row in entry["tasks"]:
+            extra = f" ({row['resume']})" if row.get("resume") else ""
+            place = " (not on a branch yet)" if row["new"] and entry["recorded"] else ""
+            lines.append(f"- {row['handle']} {row['label']}{place}{extra}")
+    if not plan["branches"]:
+        lines.append("Nothing is ready to build now.")
+    if plan["built"]:
+        lines.append("Built, waiting for the merge:")
+        lines += [f"- {row['handle']} {row['label']} on {row['branch']}" for row in plan["built"]]
+    return {"wrote": False, "slug": plan["slug"],
+            "branches": [{"name": entry["name"], "recorded": entry["recorded"], "repo": entry["repo"],
+                          "tasks": [{key: row[key] for key in ("task", "handle", "label", "resume") if key in row}
+                                    for row in entry["tasks"]],
+                          "new_tasks": entry["new_tasks"]} for entry in plan["branches"]],
+            "built": [{key: row[key] for key in ("task", "handle", "branch", "why")} for row in plan["built"]],
+            "waiting": [{key: row[key] for key in ("task", "handle", "why")} for row in plan["waiting"]],
+            "text": "\n".join(lines) + "\n", "ending": ending_lines(plan)}
+
+
+# The map -------------------------------------------------------------------------
+
+
+def run_line(state: dict, ids: set[str]) -> str | None:
+    """The latest recorded run on the branch: the why of its last released claim that says built or stopped."""
+    found = None
+    for rec in (state.get("claims") or {}).values():
+        released = rec.get("released") or {}
+        why = released.get("why") or ""
+        if rec.get("branch") in ids and why.startswith(("built:", "stopped:")):
+            if found is None or released.get("at", "") >= found[0]:
+                found = (released.get("at", ""), why)
+    return found[1] if found else None
+
+
+def map_word(project: Path, rest: list[str], name: str | None) -> dict:
+    from crav1_2.sot_views import render_build_map  # noqa: PLC0415
+
+    if len(rest) != 1:
+        raise EngineError("Refused: build map takes the slice slug, then optional repo <name>.")
+    slug = rest[0]
+    state, slice_rec = sg.slice_of(project, slug)
+    if name:
+        sg.code_root(project, name)
+    events = cl.ordered_events(project)
+    latest = ho.latest_handovers(events)
+    handles = vm.task_handles(state)
+
+    def extra(branch: dict) -> str:
+        units = [f"{handles.get(task, task)} {ho.unit_status(state, task, latest)['text']}"
+                 for task in branch.get("tasks") or []
+                 if not ((state.get("tasks") or {}).get(task) or {}).get("removed")]
+        text = (" · " + ", ".join(units)) if units else ""
+        run = run_line(state, cl.group_ids(state, branch.get("name"), branch.get("repo")))
+        return text + (f" · last run: {run}" if run else "")
+
+    body = render_build_map(state, only=slug, extra=extra) if slice_rec else f"# Build map\n\n{slug} has no tasks yet.\n"
+    end = cl.run_next([("See what can be built now:", f"build next {slug}")])
+    return {"wrote": False, "slug": slug, "text": body, "ending": end}
