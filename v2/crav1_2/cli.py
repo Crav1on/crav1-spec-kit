@@ -930,8 +930,10 @@ def _usage() -> None:
         "unverified, stopped, not built, waiting), what changed since the last verify row and the acceptance with "
         "no task; verify next <slug> gives the result and one next step; both read-only. verify record <slug> <T> "
         "verified|failed|unverified how \"<text>\" appends verify.recorded (how names a command or a file, at most "
-        "300 characters); it takes yes at the end. verify deps <slug> says whether each test dependency is "
-        "running (podman first, then docker), read-only.\n"
+        "300 characters). verify tick-acceptance <slug> ticks a spec.md acceptance box only from a passing verify "
+        "row (a file edit, no event). verify deps <slug> says whether each test dependency is running; verify fix "
+        "<slug> [<T>] prints the fix queue and its rules; verify bug <slug> \"<bug>\" names the bug's lane; all "
+        "three read-only. Writes take yes at the end.\n"
         "plain prints text. verbose on add-to-sot keeps the note and the events. Do not pipe the output.",
         file=sys.stderr,
     )

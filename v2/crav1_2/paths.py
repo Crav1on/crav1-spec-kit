@@ -408,6 +408,38 @@ def guarded_convert(
     return text
 
 
+_BOX_OPEN = re.compile(r"^- \[ \] ")
+
+
+def guarded_tick(repo, rel: str, before: str, *, ticks: list[int], span: tuple[int, int]) -> str:
+    """Tick acceptance checkboxes in a spec.md: ``- [ ]`` becomes ``- [x]`` on the listed lines (2.0.0-alpha.24).
+
+    The one change: three bytes on each listed line inside the acceptance section. The file must still be the
+    text the preview read; every other byte, line ending included, stays as it is.
+    """
+    rel, path = locate(repo, rel)
+    if classify(rel) != "spec" or not rel.endswith("/spec.md"):
+        raise PathGuardError(f"Refused: {rel} is not a spec.md.")
+    _no_symlink(repo, rel)
+    if not path.is_file():
+        raise PathGuardError(f"Refused: {rel} does not exist.")
+    current = path.read_bytes().decode("utf-8")
+    if current != before:
+        raise PathGuardError(f"Refused: {rel} changed since the preview was shown.")
+    pieces = re.findall(r"[^\n]*\n|[^\n]+$", before)
+    start, end = span
+    if not ticks:
+        raise PathGuardError("Refused: no acceptance box to tick.")
+    for index in ticks:
+        if not start < index < end or index >= len(pieces) or not _BOX_OPEN.match(pieces[index]):
+            raise PathGuardError(f"Refused: {rel} line {index + 1} is not an open acceptance box.")
+    out = [("- [x] " + piece[6:]) if index in ticks else piece for index, piece in enumerate(pieces)]
+    text = "".join(out)
+    _stamp_first(repo)
+    atomic_write(path, text.encode("utf-8"))
+    return text
+
+
 TODO_FILES = {".crav1/todos.md": "team", ".crav1/todos.local.md": "personal"}
 TODO_RULES = {
     ".crav1/.gitignore": {"todos.local.md", "!todos.md", "!.gitattributes", "!.gitignore"},

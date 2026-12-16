@@ -31,11 +31,12 @@ from crav1_2.errors import EngineError
 from crav1_2.names import COMMAND_PREFIX
 from crav1_2.paths import spec_rel
 
-WORDS = ("show", "record", "next", "deps")
-READ_ONLY = ("show", "next", "deps")
+WORDS = ("show", "record", "next", "deps", "tick-acceptance", "fix", "bug")
+READ_ONLY = ("show", "next", "deps", "fix", "bug")
 USAGE = ("verify show <slug> [branch <name>] [full] | verify record <slug> <T> verified|failed|unverified how "
-         "\"<text>\" | verify next <slug> | verify deps <slug>; each takes [repo <name>], and the writes yes at the "
-         "end")
+         "\"<text>\" | verify next <slug> | verify tick-acceptance <slug> | verify deps <slug> | "
+         "verify fix <slug> [<T>] | verify bug <slug> \"<bug>\" [seen verify|report|production] "
+         "[shipping yes|no] [breaks \"<text>\"]; each takes [repo <name>], and the writes yes at the end")
 RESULTS = ("verified", "failed", "unverified")
 HOW_MAX = 300
 LINE_CUT = 120
@@ -71,9 +72,15 @@ def verify_word(project: Path, args: list[str]) -> dict:
         return record_word(project, rest, name, yes)
     if word == "next":
         return next_word(project, rest, name)
-    from crav1_2.verify_deps import deps_word  # noqa: PLC0415  loaded only for this word
+    if word == "tick-acceptance":
+        return tick_acceptance_word(project, rest, name, yes)
+    if word == "deps":
+        from crav1_2.verify_deps import deps_word  # noqa: PLC0415  loaded only for this word
 
-    return deps_word(project, rest, name)
+        return deps_word(project, rest, name)
+    from crav1_2 import verify_fix  # noqa: PLC0415  loaded only for these words
+
+    return {"fix": verify_fix.fix_word, "bug": verify_fix.bug_word}[word](project, rest, name)
 
 
 # Reading -------------------------------------------------------------------------
@@ -455,3 +462,69 @@ def _build_steps(project: Path, slug: str, name: str | None) -> list[tuple[str, 
     steps = [(f"Build {entry['name']}, one fresh worker per task:",
               f"{COMMAND_PREFIX}build branch {slug} {entry['name']}") for entry in plan["branches"]]
     return steps or [("Nothing can be built now; see the map:", f"build map {slug}")]
+
+
+# Acceptance ticks (C042) -----------------------------------------------------------
+
+
+def acceptance_plan(project: Path, slug: str, name: str | None) -> dict:
+    """Which acceptance items a passing verify row proves, which stay open and why. Reads only."""
+    found = read(project, slug, name)
+    spec = found["spec"]
+    if spec is None:
+        raise EngineError(f"Refused: {slug} has no spec.md, so it has no acceptance boxes.")
+    passing: dict[str, list[str]] = {}
+    failing: dict[str, list[str]] = {}
+    for row in found["rows"]:
+        if not row["row"] or row["status"] not in (VERIFIED, FAILED):
+            continue
+        refs = named_items(row["row"]["how"]) | named_items(row["label"])
+        for ref in refs:
+            (passing if row["status"] == VERIFIED else failing).setdefault(ref, []).append(row["handle"])
+    tick, proven, still = [], [], []
+    for item in spec["items"]:
+        if item["kind"] == "line":
+            continue
+        if item["id"] in failing:
+            still.append({**item, "why": f"{', '.join(failing[item['id']])} failed"})
+        elif item["id"] in passing:
+            if item["kind"] == "scenario":
+                proven.append({**item, "by": passing[item["id"]]})
+            elif not item["checked"]:
+                tick.append({**item, "by": passing[item["id"]]})
+        elif not item["checked"]:
+            still.append({**item, "why": "no passing verify row names it"})
+    return {"spec": spec, "tick": tick, "proven": proven, "open": still}
+
+
+def tick_acceptance_word(project: Path, rest: list[str], name: str | None, yes: bool) -> dict:
+    from crav1_2.paths import guarded_tick  # noqa: PLC0415
+
+    if len(rest) != 1:
+        raise EngineError("Refused: verify tick-acceptance takes the slice slug, then optional repo <name>.")
+    slug = rest[0]
+    plan = acceptance_plan(project, slug, name)
+    lines = []
+    for item in plan["tick"]:
+        lines.append(cut(f"tick {item['id']} {item['text']} (proven by {', '.join(item['by'])})"))
+    for item in plan["proven"]:
+        lines.append(cut(f"proven {item['id']} {item['text']} (scenario, no box; proven by {', '.join(item['by'])})"))
+    for item in plan["open"]:
+        lines.append(cut(f"open {item['id']} {item['text']}: {item['why']}"
+                         + (" (scenario, no box)" if item["kind"] == "scenario" else "")))
+    body = "".join(f"- {line}\n" for line in lines) or "- no acceptance items to tick or report\n"
+    after = cl.run_next([("Get the result and the next step in one reply:", f"verify next {slug}")])
+    rel = plan["spec"]["rel"]
+    if not plan["tick"]:
+        return {"wrote": False, "ticked": [], "text": f"Nothing to tick in {rel}:\n{body}", "ending": after}
+    ids = [item["id"] for item in plan["tick"]]
+    if not yes:
+        return {"wrote": False, "ticked": [], "would_tick": ids,
+                "text": f"Would tick {', '.join(ids)} in {rel} (a file edit; no event):\n{body}Wrote nothing.\n",
+                "ending": cl.run_next([("Say yes to do exactly this; the skill adds yes to the same words:",
+                                        f"verify tick-acceptance {slug}")])}
+    guarded_tick(project, rel, plan["spec"]["text"], ticks=[item["index"] for item in plan["tick"]],
+                 span=plan["spec"]["span"])
+    return {"wrote": True, "ticked": ids, "appended": [],
+            "text": f"Ticked {', '.join(ids)} in {rel}. A file edit of the spec: no event is appended.\n{body}",
+            "ending": after}
