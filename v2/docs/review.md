@@ -1,0 +1,63 @@
+# Review: read a pull request, review it, post after a yes (2.0.0-alpha.24)
+
+`/crav1-2-review-pr` reviews a pull request against the spec, the tasks and the verify report. The engine reads the host and git and records what was posted; the model reviews and drafts the words. Nothing reaches the host without your one yes.
+
+## The words
+
+Every word takes the pull request as `123`, `pr82`, `PR 82`, `#82`, a GitHub or Azure DevOps pull request URL, or `<repo> <n>`, and `repo <name>` from `sot/repos.json` as the ship words do. JSON by default, `plain` for text.
+
+| Word | What it does | Writes |
+| --- | --- | --- |
+| `review pick <pr> [full]` | Finds the pull request and says its state and head; prints the re-review plan (below). | nothing |
+| `review read <pr>` | State, checks (`ci-status`), threads (`pr-threads`), commits, changed files, the capped diff, the slice files and the verify rows of the branch's tasks; secrets by path and kind. | nothing |
+| `review areas <pr>` | The change split into review areas by top folder, with the spec, task and verify lines for each, and the fixed check list. | nothing |
+| `review threads <pr> [as-reviewer\|as-author] [since-last]` | Each thread's status, the verdict and `Ready:` lines, reply drafts. | nothing |
+| `review fix-plan <pr>` | One fix, skip, pushback or decision row per thread waiting on the author; asks "Apply this fix plan?". | nothing |
+| `review draft <pr> findings-file <path> [kind re-review]` | The paste-ready review block and its verdict. | nothing |
+| `review record <pr>` | The reviews recorded for the pull request, newest last. | nothing |
+| `review post <pr> body-file <path> [verdict <v>] [kind review\|re-review] [yes]` | Without `yes`: the exact text and the vote. With `yes`: one comment on the host, then `review.posted`. | the host comment, `review.posted` |
+| `review posted <pr> verdict <v> [kind review\|re-review\|reply] [yes]` | Records a review you posted yourself. Nothing is sent to the host. | `review.posted` |
+
+## Pick and read
+
+`review pick` never picks the newest pull request: with no reference it asks which one. A branch name is not a pull request. A URL or `<repo> <n>` must match this remote or a `sot/repos.json` entry; otherwise it stops and names both. The pull request must be open (a draft counts); a merged or closed one stops and is never reopened. When the host CLI is not signed in, it says which one and stops; it never tries the other host.
+
+`review read` reads the diff with git from the refs already on disk (`git diff <base>...<head>`); the engine never fetches. When a ref is missing it names the fetch that brings it. The patch is capped at 400 lines, then `N more lines: git diff <base>...<head> -- <path>`. The slice comes from the head branch's `branch.created` record; with no `plan.md` it says **no plan exists yet: the review checks against the tasks and the change**. A secret in an added line is a blocker finding that names the path and the kind, never the value.
+
+## Areas (decision N)
+
+`review areas` groups the changed files by top folder (root files form one area; at most 8, the rest in `other`) and lists, per area, the spec, task and verify lines that name its files or the branch's tasks. Every review also walks the fixed checks: spec and tasks, tests, secrets, and merge order (other open branches of the slice, else "the kit has none"). Each area is a unit a later rework can hand to one fresh reviewer worker that returns a handover, followed by a final pass over the handovers. That rework is not built in this alpha: the model reviews the areas one at a time.
+
+## Threads
+
+Each thread gets one status: **open**, **waiting on <name>**, **needs <name>** (a question), **agreed** (resolved, no commit proves it), **done <sha>**, **declined** (won't fix or by design on Azure DevOps). `done` is never guessed: it needs a commit after the last recorded review that changed the lines around the thread's anchor (`git log -L` on its file). With no anchor a resolved thread stays agreed with "changed, check it". Flags: `resolved, code unchanged` and `done, thread still active`. The `Ready:` line is `yes`, `no` with its reasons (open threads, agreed not done, draft, conflicts, failing check) or `merged`. Reply drafts are first person and are never posted. The mode is `as-reviewer` or `as-author` when you say it; otherwise it is guessed from whether the head branch is checked out, and said so. `since-last` shows only what changed since the last recorded review's head, or "Nothing new since your last review". A host that cannot be read shows the recorded state only, with its date.
+
+## Draft and verdicts
+
+The findings file sits outside the repository, at most 120 lines, one finding per line: `blocker:`, `bug:`, `test:` or `question:`, then an optional `<path>:<line>` and the text; `opening:` sets the opening line. The block: the opening line, `Verdict:`, then Blockers, Bugs, Tests to add and Questions, each item two lines with a link to the file and line on the head commit (GitHub and Azure DevOps link forms). Any blocker or bug is **Changes needed**; only tests or a question is **Approve with comments**; nothing is **Approve** with one plain line. First person, no praise, no table, and the block never names the kit or a lane. A re-review starts `Re-review at <sha>` with `Since last time`.
+
+## Posting after a yes
+
+The skill asks one question before anything is posted: **post**, **I'll post it myself**, **do not post**. `review post ... yes` posts one comment: on GitHub `gh pr review` with the vote that follows the verdict (request changes, comment, approve; never reject), or `gh pr comment` on your own pull request, which it says; on Azure DevOps one new thread (`az devops invoke`, POST to pull request threads only), with the vote left to you on the host. No inline threads. When the host returns the posted text, it is compared with the draft and the counts are printed (as drafted, changed, not in posted, added). A failed post appends nothing and is not retried by another route. Only the review block is posted, never the kit record.
+
+## The `review.posted` event
+
+`review.posted`: `pr`, `number`, `head` (the head commit reviewed), `reviewer` (the signed-in GitHub login, else git `user.name`), `verdict` (`approve`, `approve-with-comments`, `changes-needed`), `kind` (`review`, `re-review`, `reply`), optional `repo`. Only `review post` and `review posted` write it. The fold keeps a list per pull request. An alpha.23 engine skips the type with its one warning and reads the rest. No pull request note file is written: the log is the record.
+
+## Re-review
+
+`review pick` prints the re-review plan when the last `review.posted` for the pull request was yours: the commits since that head and the files they touched, and "Re-review reads only these". It is a full review, with the reason, when there is no recorded review, the recorded head is not an ancestor of the current head, half the files or more changed, or `full` was given. Another reviewer's last review gives a full review and "Earlier review by another reviewer on <date>".
+
+## The fix plan
+
+`review fix-plan` proposes from the thread status: open or agreed and not done is **fix**, declined is **skip**, a question is **decision**; you can change any row (for example to **pushback**). The fixes are ordinary commits on the pull request's head branch through `ship commit`, one per fixed thread, with a test when one was asked, never on a base branch; then one `ship push`. Reply drafts name the fixing commit (fix) or none (pushback). A decision row stays an open question and edits no spec.
+
+## Not built in this release
+
+- Replying inside a thread and setting a thread's status: the fix plan drafts the replies, you post them, and `review posted ... kind reply` records them.
+- The vote as a separate call on Azure DevOps, inline review threads, a branch review without a pull request, pipeline test results for a pull request outside the kit, and the after-merge system-notes refresh.
+- One reviewer worker per area (the later rework above).
+
+## Two setups
+
+With the kit inside the source repo, every word works in that repo. With the kit in its own repo beside the code, add `repo <name>`: git and the host calls run in the code repo, while the specs and the log stay where the kit lives, and `review.posted` carries `repo`.

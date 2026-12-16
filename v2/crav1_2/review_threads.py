@@ -189,9 +189,11 @@ def threads_word(project: Path, number: int, name: str | None, rest: list[str]) 
         if not found["since"]:
             lines.append("No review recorded for it yet; everything is new.")
         else:
-            changed = sg.out(ctx["root"], "log", "--format=%h %s", f"{found['since']}..{found['head']}").splitlines() \
+            changed = sg.out(ctx["root"], "log", "--format=%h %s", f"{found['since']}..{found['head']}",
+                             *rv.NOT_KIT).splitlines() \
                 if found["head"] else []
-            touched = set(sg.out(ctx["root"], "diff", "--name-only", f"{found['since']}..{found['head']}").splitlines()) \
+            touched = set(sg.out(ctx["root"], "diff", "--name-only", f"{found['since']}..{found['head']}",
+                                     *rv.NOT_KIT).splitlines()) \
                 if found["head"] and changed else set()
             if not changed:
                 lines.append("Nothing new since your last review.")

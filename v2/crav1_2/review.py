@@ -30,7 +30,7 @@ from crav1_2 import ship_git as sg
 from crav1_2 import view_model as vm
 from crav1_2.ending import _check as check_ending
 from crav1_2.errors import EngineError
-from crav1_2.names import COMMAND_PREFIX
+from crav1_2.names import COMMAND_PREFIX, PROJECT_DIR
 from crav1_2.paths import spec_rel
 
 WORDS = ("pick", "read", "areas", "threads", "fix-plan", "draft", "record", "post", "posted")
@@ -45,6 +45,8 @@ ROOT_AREA = "(root)"
 NO_PLAN = "no plan exists yet: the review checks against the tasks and the change"
 _REF = re.compile(r"^(?:pr)?#?(\d{1,9})$", re.I)
 CHECKS = ("spec and tasks", "tests", "secrets", "merge order")
+# The kit's own record (the event log and its record commits) is never part of the change under review.
+NOT_KIT = ("--", ".", f":(exclude){PROJECT_DIR}")
 
 
 def review_word(project: Path, args: list[str]) -> dict:
@@ -208,7 +210,7 @@ def refs(ctx: dict) -> dict:
 
 def changed_files(root: Path, base: str, head: str) -> list[dict]:
     rows = []
-    for line in sg.out(root, "diff", "--numstat", f"{base}...{head}").splitlines():
+    for line in sg.out(root, "diff", "--numstat", f"{base}...{head}", *NOT_KIT).splitlines():
         parts = line.split("\t")
         if len(parts) == 3:
             added, removed, path = parts
@@ -221,7 +223,7 @@ def patch(root: Path, base: str, head: str) -> dict:
     """The patch capped at PATCH_CAP lines, the files it cut, and the secrets in the added lines (kind and path)."""
     from crav1_2.redact import secret_kinds  # noqa: PLC0415
 
-    lines = sg.out(root, "diff", f"{base}...{head}").splitlines()
+    lines = sg.out(root, "diff", f"{base}...{head}", *NOT_KIT).splitlines()
     shown, cut_files, secrets, path = lines[:PATCH_CAP], [], [], None
     for index, line in enumerate(lines):
         if line.startswith("+++ "):
@@ -328,7 +330,7 @@ def read_word(project: Path, number: int, name: str | None, rest: list[str]) -> 
     lines.append("Threads: " + (threads["text"].strip() if threads["read"] == "ok"
                                 else f"not read ({threads['reason']})."))
     found = patch(root, base, head) if base and head else {"lines": [], "more": 0, "cut_files": [], "secrets": []}
-    commits = sg.out(root, "log", "--format=%h %s", f"{base}..{head}").splitlines() if base and head else []
+    commits = sg.out(root, "log", "--format=%h %s", f"{base}..{head}", *NOT_KIT).splitlines() if base and head else []
     lines.append(f"Commits ({len(commits)}):")
     lines += [f"- {line}" for line in commits]
     lines.append(f"Files ({len(ctx['files'])}):")

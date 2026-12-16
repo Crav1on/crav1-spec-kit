@@ -135,6 +135,8 @@ New writers of existing types (2.0.0-alpha.23, the build walk): `claim take` wri
 
 New writer of an existing type (2.0.0-alpha.24, verify): `verify record` writes `verify.recorded` (`task`, `result`, `how`; no `handover`). No new type and no new field; an alpha.23 engine reads every log it writes. `verify tick-acceptance` edits `spec.md` and appends nothing. Details: [../verify.md](../verify.md).
 
+Review and release (2.0.0-alpha.24): one new type and one optional field (decision G: existing types change only by adding). `review.posted` (`pr`, `number`, `head`, `reviewer`, `verdict` of `approve`, `approve-with-comments` or `changes-needed`, `kind` of `review`, `re-review` or `reply`, optional `repo`) is written only by `review post yes` (after the one comment is posted) and `review posted yes` (a review you posted yourself); `append` refuses it. The fold keeps a list per pull request; a re-review compares against the reviewer's latest one. `pr.opened` gains the optional `release` (`true`), written by `ship release yes`, which also writes `branch.created` for the source when it has no record. An alpha.23 engine skips `review.posted` and the `release` field with its one warning and reads the rest. Details: [../review.md](../review.md) and [../ship.md](../ship.md).
+
 The fold derives, and never writes:
 
 - a claim past its `until` is gone, with no clean-up event; taking the same claim again with a later `until` renews it;

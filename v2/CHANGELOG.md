@@ -1,5 +1,35 @@
 # Changelog
 
+## 2.0.0-alpha.24 (2026-12-16)
+
+Verify, review and release: the back half of the path (tasks, build, verify, review, merge) now runs on 2.0 alone. A new `/crav1-2-verify` skill checks a built slice task by task against its spec, a new `/crav1-2-review-pr` skill reviews a pull request and posts only after your yes, and `ship release` opens the release pull request.
+
+What changes for you: `/crav1-2-verify <slug>` checks each built task in a fresh worker, records each result as a verify row, ticks acceptance boxes only from passing rows, fixes gaps one at a time and names the lane of a bug you name. `/crav1-2-review-pr <pr>` picks and reads a pull request, reviews it against the spec, the tasks and the verify report, drafts the review block, and asks one question before anything is posted: post, I'll post it myself, or do not post. `rereview` reads only what changed since your last review, and `fix` works the threads waiting on you. `/crav1-2-ship release` opens or updates the release pull request (for example `develop` into `main`) with a body built from the record.
+
+**What happens**
+
+- Verify rows (run 1, `v2/crav1_2/verify.py`): `verify show|record|next <slug>` give each task's status (verified, failed, claimed done unverified, stopped, not built, waiting), what changed since the last verify row and the acceptance no task names; `verify record` appends `verify.recorded`; the generated `verify.md` shows each task's last result, how and day.
+- Test dependencies (run 1, `verify_deps.py`): `verify deps <slug>` says whether each test dependency is running (podman first, then docker), reading the test configuration and `[tool.*]` sections; a dependency that is down gets start, skip or stop.
+- Acceptance ticks, the fix queue and the bug lane (run 1, `verify.py`, `verify_fix.py`): `verify tick-acceptance` ticks a spec box only from a passing verify row; `verify fix` prints the fix queue one gap at a time with the smallest-fix rules; `verify bug` names the lane of one bug and starts nothing.
+- The `/crav1-2-verify` skill (run 1): a decision tree on `verify`, `fix` and `bug`, one fresh worker per task with a checked five-field handover.
+- `ship release` (run 2, `ship_release.py`, decision K): the pair comes from the repo's promotion lines (the 1.x file, read only): the branch of the environment just below the last one is released into the branch of the last one. With no single pair it asks one plain question and writes nothing. The preview shows the commits, the recorded pull requests merged into the source and their tasks, the title and the body; with yes it opens the release pull request or updates the open one, never a duplicate, and appends `pr.opened` with `release: true` (and `branch.created` for the source when it has no record).
+- Reading a pull request (run 2, `review.py`): `review pick` takes `123`, `pr82`, `PR 82`, `#82`, a URL or `<repo> <n>`, never picks the newest, and refuses a branch name, another repo, a pull request that is not open and a host that is not signed in. `review read` reads the state, the checks, the threads, the diff from the refs on disk (capped at 400 lines; the engine never fetches), the slice files and the verify rows, says "no plan exists yet" when the slice has no plan, and names a secret by path and kind only. `review areas` splits the change by top folder (at most 8) with the spec, task and verify lines per area and the fixed check list.
+- Threads (run 2, `review_threads.py`): `review threads` gives each thread one status (open, waiting on, needs, agreed, done with its commit, declined), the threads waiting on you first, flags, a `Ready:` line with its reasons and first-person reply drafts; done is never guessed. `since-last` shows only what changed since the last recorded review. `review fix-plan` gives one fix, skip, pushback or decision row per thread waiting on the author and asks before anything is applied.
+- The review record, the draft and posting (run 2, `review_post.py`): `review draft` turns a findings file into the paste-ready block (Blockers, Bugs, Tests to add, Questions, with links on the head commit) and its verdict; `review post` shows the exact text and vote, and with yes posts one comment (`gh pr review` with the vote, never reject; a plain comment on your own pull request; one Azure DevOps thread), compares the read-back text and appends `review.posted`; a failed post records nothing and is not retried. `review posted` records a review you posted yourself; `review record` lists them. `review pick` prints the re-review plan for the same reviewer (the commits and files since that head), else a full review with the reason.
+- The `/crav1-2-review-pr` skill (run 2): a decision tree on `review`, `rereview` and `fix`, one reference each; nothing is posted without a yes, and the review never edits code, specs, tasks or `verify.md`. The ship skill gains `release`. `/crav1-2-help` lists both.
+
+**What stays**
+
+- The project folder name `.crav1-2`, the skill names, the `/crav1-2-<x>` command words, the build-to-release chain and 1.x (the 1.x verify, fix, bug and review skills and their scripts are unchanged). Replying inside a thread, setting a thread's status, the vote as a separate call, inline threads and the pull request note file are not built: you post the drafted replies and `review posted ... kind reply` records them. The one new host write is the review comment, behind the write allow list. Every new word takes `repo <name>` from `sot/repos.json`; the specs and the log live where the kit lives in both setups.
+
+**Compatibility**
+
+- One new event type, `review.posted` (`pr`, `number`, `head`, `reviewer`, `verdict`, `kind`, optional `repo`), and one optional field, `release` on `pr.opened`. `v` stays 1. An alpha.23 engine skips the new type and the new field with its one warning and reads the rest. The `pr-threads` rows gain `declined`.
+
+**Tests**
+
+- New in run 1: `v2/tests/test_verify.py`, `test_verify_deps.py`, `test_verify_fix.py`, `test_verify_skill.py`. New in run 2: `test_ship_release.py`, `test_review.py`, `test_review_threads.py`, `test_review_post.py`, `test_review_skill.py`, with hand-written fixtures for a review, a comment, the signed-in login, an author, an Azure DevOps thread and a signed-out read. Both setups, temporary repos with a local bare remote, every host call replayed. Updated: the version checks in `test_install.py`, `test_cli.py` and `test_stamp.py`, the event samples and the fixture list. The suite and the scratch-name run (`python v2/tests/scratch_run.py`) are green.
+
 ## 2.0.0-alpha.23 (2026-12-16)
 
 The build walk: the engine now plans which tasks can be built and in which order, records who builds them, and keeps a short handover per task, and a new `/crav1-2-build` skill builds each task in a fresh `crav1-2-build-task-agent` worker on your own computer, with an optional run on the build machine.

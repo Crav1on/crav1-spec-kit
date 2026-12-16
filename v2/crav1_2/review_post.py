@@ -135,10 +135,10 @@ def rereview_plan(project: Path, ctx: dict, full: bool) -> dict:
         return {"mode": "full", "reason": "the recorded head is not an ancestor", "reviewer": me,
                 "lines": [f"Full review: your last review's head {since[:12]} is not an ancestor of {str(head)[:12]} "
                           "(rewritten or not fetched)."]}
-    commits = sg.out(root, "log", "--format=%h %s", f"{since}..{head}").splitlines()
-    files = sg.out(root, "diff", "--name-only", f"{since}..{head}").splitlines()
+    commits = sg.out(root, "log", "--format=%h %s", f"{since}..{head}", *rv.NOT_KIT).splitlines()
+    files = sg.out(root, "diff", "--name-only", f"{since}..{head}", *rv.NOT_KIT).splitlines()
     base = rv.refs(ctx)["base"]
-    total = len(sg.out(root, "diff", "--name-only", f"{base}...{head}").splitlines()) if base else 0
+    total = len(sg.out(root, "diff", "--name-only", f"{base}...{head}", *rv.NOT_KIT).splitlines()) if base else 0
     if total and len(files) * 2 >= total:
         return {"mode": "full", "reason": "half the files or more changed", "reviewer": me,
                 "lines": [f"Full review: {len(files)} of {total} files changed since your last review."]}

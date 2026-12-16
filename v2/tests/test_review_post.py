@@ -182,6 +182,10 @@ class GitHubInside(ReviewCase):
         self.assertEqual(out["rereview"]["reason"], "no recorded review")
         self.record(self.first)
         fixup = self.fixup()
+        # The kit's own record commit (the events log) is never part of the change under review.
+        write(self.code, {f"{PROJECT_DIR}/record-sample.txt": "a kit record line\n"})
+        commit_files(self.code, "record kit commit", f"{PROJECT_DIR}/record-sample.txt")
+        git(self.code, "push", "-q", "origin", BRANCH)
         out, _ = self.review(["open"], "pick", "41")
         plan = out["rereview"]
         self.assertEqual(plan["mode"], "re-review")
