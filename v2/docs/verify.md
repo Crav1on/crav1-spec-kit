@@ -1,0 +1,61 @@
+# Verify: check a built slice against its spec (2.0.0-alpha.24)
+
+`/crav1-2-verify` checks a built slice task by task against its spec. The engine reads the log, says each task's status and records every verify row. A fresh worker checks each task, or fixes each gap. The skill runs the engine words, starts the workers, and keeps one line per task. It never runs `git`, `gh`, `az`, `podman` or `docker` itself and never edits a file the engine writes.
+
+## Preview, then yes
+
+A write word given without `yes` prints a short plain preview of exactly what it would do and writes nothing: no file, no event, no host write. The same words with `yes` at the end do it. Your one closing yes per write is the approval, so no `approval.*` event is written for it. A refusal starts with `Refused:` and says what to do next. Every result ends with the engine's `Run next:`. Read-only words never take `yes`. Results are short JSON; `plain` prints text. Every word takes `repo <name>` from `sot/repos.json`.
+
+## The words
+
+| Word | Reads or writes | What it does |
+| --- | --- | --- |
+| `verify show <slug> [branch <name>] [full]` | reads | Each task in dependency order with its status, the TL;DR counts, what changed since the last verify row, the acceptance with no task, and rows dropped for removed tasks. `full` prints the whole table. |
+| `verify record <slug> <T> verified\|failed\|unverified how "<text>"` | appends `verify.recorded` | One verify row. A repeat of the latest row appends nothing. It never ticks a task and never edits `spec.md`. |
+| `verify next <slug>` | reads | The Result line and one `Run next:`, then `Waiting:` lines. |
+| `verify deps <slug>` | reads | Each test dependency and whether it is running. |
+| `verify tick-acceptance <slug>` | edits `spec.md` | Ticks an acceptance box only from a passing verify row. A file edit: no event. |
+| `verify fix <slug> [<T>]` | reads | The fix queue, one item, its evidence, the branch and the rules. |
+| `verify bug <slug> "<bug>" [seen ...] [shipping ...] [breaks "..."]` | reads | One named bug's lane. |
+
+## Status words
+
+- **verified** and **failed**: the latest verify row says so and is newer than the task's last build commit.
+- **claimed done, unverified**: built (a commit with a handover whose `left` is none) or ticked, with no newer verify row that says verified or failed.
+- **stopped: <reason>**: `build stop` recorded it. Its `verify.recorded` row (`how` starts with `stopped:`) is a stop, never a verify result.
+- **not built**: not started.
+- **waiting**: a task it waits on is not built.
+
+A task downstream of a failed task keeps its own status and says `depends on T7 (failed)`. The generated `verify.md` shows the same words, the unit status and the TL;DR counts. It is built from the log alone; the acceptance with no task comes from `spec.md`, so `verify show` lists it.
+
+## Evidence
+
+The `how` of a row is evidence a stranger could rerun: it names a command (in a code span, or starting with one such as `python3` or `make`) or a file, and is at most 300 characters. `verified` is refused for a task that is not built. A task verified on its unmerged branch names the branch and the commit in `how`.
+
+## Dependencies first
+
+`verify deps` reads the repository's own files: the compose files (`compose.yaml`, `compose.yml`, `docker-compose.yml`, `docker-compose.yaml`) for service names and host ports, and `.env.example` for `<NAME>_PORT` lines. It asks **podman** first and **docker** second (each found on the `PATH`, never assumed) with `ps -a --format json` and a 10-second timeout, and reads both output shapes. States: `running`, `stopped`, `no-container`, `no-runtime`. With no runtime it checks the port with a local connect to 127.0.0.1 (1-second timeout). A task label that names an address gets its health command (`curl -fsS <address>`) for you to run or confirm. The engine starts, stops and refreshes nothing. When one is down, a `BLOCKER:` line comes first and the skill asks once per dependency: `start`, `skip` or `stop`. A test skipped for a missing dependency goes under `Skipped tests` with the date in the reply, never to verified.
+
+## Acceptance ticks
+
+The acceptance items are the checkbox lines (`- [ ]`) under the spec's acceptance heading, `A<n>` by their place or their own `AC<n>`, and the scenario headings `### AC<n>:`. A box is ticked only when a passing verify row names the item (in its `how` or in the task's label). A failed row or no row keeps it open, with the reason. A scenario has no box: it is reported proven or open and never rewritten. The tick goes through the path guard and changes only `[ ]` to `[x]` on those lines.
+
+## The fix queue
+
+`verify fix` orders the queue the inner-loop way: failed, then claimed done unverified, then stopped. Not built tasks go to build, and acceptance with no task goes to the plan. It refuses a base branch. The rules: the smallest fix only, never edit `spec.md`, never weaken the failing check, no unrelated refactor; rerun the row's evidence once before and quote the failure; rerun the same evidence and the repository tests after, in the same turn; commit with `ship commit`; `verify record` the new result; tick only after the merge (`build tick`). One item per turn unless one cause covers several rows. There is no `fix-log.md`: the handover and the verify row carry the before and the after.
+
+## The bug lane
+
+`verify bug` classifies one bug you name (it does not go hunting) and prints `Bug`, `Seen`, `Breaks`, `Lane`, `Why`. With no `seen` it asks one question: verify, a report, or production. Lanes: a spec miss or an outside defect with no spec goes to **Specify** (the spec skill arrives in a later release); a plan miss goes to **Plan** (the plan step arrives later); a verify miss or a broken implementation goes to **Build** (`/crav1-2-build branch <slug>`). A verify failure on work not shipping yet stays in the fix queue. A host setting stays with host setup. Not real bugs: a design gap before build, an unfinished task, a one-off flaky check. It starts nothing and writes nothing.
+
+## Fresh workers
+
+Verify and fix run one fresh worker per task (decision N). The worker gets the slug, the task, the branch and the handovers `build handover show` prints for it; it reads the spec, plan, tasks and previous `verify.md` only as far as the task needs, runs the task's evidence, writes nothing to the log, and returns a status and the five-field handover, whose `checked` names the evidence and the result. The skill checks each handover with `build handover check` and records the batch with `verify record ... yes` after one yes. The handover is not stored on the verify row; `how` carries the evidence.
+
+## Events
+
+Only `verify record` appends: one `verify.recorded` (`task`, `result`, `how`). No new event type and no new field: an alpha.23 engine reads every log these words write.
+
+## Two setups
+
+The kit inside the source repo, or the kit in its own repo beside the code repo. With the code beside the kit, every word takes `repo <name>` from `sot/repos.json`: `verify deps` reads that repo's files and `verify fix` checks that repo's branch. Specs and the log stay where the kit lives.
