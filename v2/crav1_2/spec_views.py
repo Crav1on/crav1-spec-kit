@@ -65,17 +65,25 @@ def render_verify(state: dict, slice_rec: dict) -> str:
     """Each task's last verify result, and since 2.0.0-alpha.24 its status word, dependency note and unit status.
 
     The status words come from the log the view was built from (``state["log_events"]``, which ``view_state``
-    and the hand-edit base attach). The acceptance items live in spec.md, not in the log, so ``verify show``
-    lists them; a view built from the log alone stays the same bytes on every machine.
+    and the hand-edit base attach). The acceptance items no open task names come from the slice's spec.md
+    (``state["acceptance"]``, which ``view_state`` reads and the hand-edit base reuses) and are listed after the
+    TL;DR as ``verify show`` lists them; a slice with no spec.md gets no such line. The same log and the same
+    spec.md give the same bytes on every machine.
     """
-    from crav1_2.verify import counts_line, task_rows  # noqa: PLC0415
+    from crav1_2.verify import counts_line, no_task, no_task_line, task_rows  # noqa: PLC0415
 
     lines = [f"# Verify: {vm.label(state, slice_rec['slice'])}", ""]
     rows = task_rows(state, slice_rec["slice"], state.get("log_events") or [])
+    missing = no_task((state.get("acceptance") or {}).get(slice_rec.get("slug")), state, rows)
     if not rows:
         lines.append("(none)")
+        if missing:
+            lines += ["", no_task_line(missing)]
         return "\n".join(lines) + "\n"
-    lines += [counts_line(rows), "", VERIFY_COLUMNS, "| --- | --- | --- | --- | --- | --- |"]
+    lines.append(counts_line(rows))
+    if missing:
+        lines += ["", no_task_line(missing)]
+    lines += ["", VERIFY_COLUMNS, "| --- | --- | --- | --- | --- | --- |"]
     for row in rows:
         verify = (state.get("tasks") or {}).get(row["task"], {}).get("verify") or {}
         name = f"{row['handle']} {row['label']}"

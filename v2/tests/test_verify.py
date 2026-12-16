@@ -267,6 +267,62 @@ class View(VerifyCase):
         self.assertNotIn("hand_edits", out)
         self.assertIn("| Status | Unit |", rel.read_text(encoding="utf-8"))
 
+    def view_text(self) -> str:
+        return (self.project / spec_rel(SLUG, "verify.md")).read_text(encoding="utf-8")
+
+    def no_task_lines(self, text: str) -> list[str]:
+        return [line for line in text.splitlines() if line.startswith("Acceptance with no task:")]
+
+    def test_verify_md_lists_the_acceptance_with_no_task_as_verify_show_does(self):
+        (self.project / spec_rel(SLUG)).write_text(SPEC, encoding="utf-8")
+        self.ok_in(self.project, "task-add", SLUG, "Count the rows (A2)", "yes")
+        self.ok_in(self.project, "view")
+        text = self.view_text()
+        shown = self.no_task_lines(self.verify("show", SLUG)["text"])
+        self.assertEqual(shown, ["Acceptance with no task: A1 A nightly file is imported; A3 An empty file is "
+                                 "reported; AC4 The import is reported."])
+        self.assertEqual(self.no_task_lines(text), shown)
+        lines = text.splitlines()
+        at = lines.index(shown[0])
+        self.assertTrue(lines[at - 2].startswith("TL;DR: "))
+        self.assertEqual(lines[at + 2], "| Task | Result | How | Date | Status | Unit |")
+        self.assertNotIn("Next:", text)
+        # Rebuilt twice, the same bytes.
+        again = self.ok_in(self.project, "view")
+        self.assertNotIn(spec_rel(SLUG, "verify.md"), again["wrote"])
+        self.assertEqual(self.view_text(), text)
+        # Every item named by a task: no line, in the view or in verify show.
+        self.ok_in(self.project, "task-add", SLUG, "Cover A1, A3 and AC4", "yes")
+        self.ok_in(self.project, "view")
+        self.assertEqual(self.no_task_lines(self.view_text()), [])
+        self.assertEqual(self.no_task_lines(self.verify("show", SLUG)["text"]), [])
+
+    def test_no_spec_md_keeps_the_view_as_it_was(self):
+        self.ok_in(self.project, "view")
+        lines = self.view_text().splitlines()
+        self.assertEqual(self.no_task_lines("\n".join(lines)), [])
+        at = next(index for index, line in enumerate(lines) if line.startswith("TL;DR: "))
+        self.assertEqual(lines[at + 1:at + 3], ["", "| Task | Result | How | Date | Status | Unit |"])
+
+    def test_the_acceptance_line_is_never_a_hand_edit(self):
+        self.ok_in(self.project, "view")
+        (self.project / spec_rel(SLUG)).write_text(SPEC, encoding="utf-8")
+        out = self.ok("verify", "show", SLUG)  # the first command after spec.md is written
+        self.assertNotIn("hand_edits", out)
+        self.assertEqual(len(self.no_task_lines(self.view_text())), 1)
+        one = self.build("T1")
+        self.record("T1", "verified", self.proof("T1", one))
+        out = self.ok("verify", "show", SLUG)
+        self.assertNotIn("hand_edits", out)
+        # spec.md changes after the view was written: rebuilt, not a hand edit.
+        (self.project / spec_rel(SLUG)).write_text(SPEC.replace("The rows are counted", "The rows add up"),
+                                                   encoding="utf-8")
+        out = self.ok("verify", "show", SLUG)
+        self.assertNotIn("hand_edits", out)
+        self.assertIn("A2 The rows add up", self.view_text())
+        self.assertEqual(self.no_task_lines(self.view_text()),
+                         self.no_task_lines(self.verify("show", SLUG)["text"]))
+
 
 class ShowBeside(Show):
     beside = True

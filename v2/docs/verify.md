@@ -26,7 +26,7 @@ A write word given without `yes` prints a short plain preview of exactly what it
 - **not built**: not started.
 - **waiting**: a task it waits on is not built.
 
-A task downstream of a failed task keeps its own status and says `depends on T7 (failed)`. The generated `verify.md` shows the same words, the unit status and the TL;DR counts. It is built from the log alone; the acceptance with no task comes from `spec.md`, so `verify show` lists it.
+A task downstream of a failed task keeps its own status and says `depends on T7 (failed)`. The generated `verify.md` shows the same words, the unit status and the TL;DR counts, and, after the counts, the same `Acceptance with no task:` line `verify show` prints. The statuses come from the log and the acceptance items from the slice's `spec.md`, so the same log and the same `spec.md` give the same bytes on every machine. A slice with no `spec.md` gets no such line. A `spec.md` edit rebuilds the line; it is never read as a hand edit.
 
 ## Evidence
 

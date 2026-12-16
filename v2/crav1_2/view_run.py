@@ -109,8 +109,13 @@ def view_word(repo: Path, hold: set[str] | None = None, force: set[str] | None =
 
 
 def view_state(repo: Path) -> dict:
-    """The folded state, plus which items came from the personal log (they stay out of committed views)."""
+    """The folded state, plus which items came from the personal log (they stay out of committed views).
+
+    Since 2.0.0-alpha.24 it also carries the log in true order and each slice's spec.md acceptance items
+    (``acceptance``), which verify.md reads.
+    """
     from crav1_2.repo import read_local_events, show_state
+    from crav1_2.verify import acceptance_by_slug
 
     state = show_state(repo)
     state["personal_items"] = sorted({
@@ -118,6 +123,7 @@ def view_state(repo: Path) -> dict:
         if isinstance(value, str) and value.startswith("todo_")
     })
     state["log_events"] = ordered_log(repo)
+    state["acceptance"] = acceptance_by_slug(repo, state)
     return state
 
 

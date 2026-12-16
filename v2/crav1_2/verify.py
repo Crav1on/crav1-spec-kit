@@ -266,6 +266,26 @@ def no_task(spec: dict | None, state: dict, rows: list[dict]) -> list[dict]:
     return [item for item in spec["items"] if item["id"] not in named]
 
 
+NO_TASK = "Acceptance with no task: "
+
+
+def no_task_line(items: list[dict]) -> str:
+    """The one line ``verify show`` and the generated verify.md print for the acceptance with no task."""
+    return NO_TASK + "; ".join(cut(f"{item['id']} {item['text']}", 80) for item in items) + "."
+
+
+def acceptance_by_slug(project: Path, state: dict) -> dict[str, dict | None]:
+    """slug -> its spec.md acceptance items (None: no spec.md or not UTF-8), for the verify.md view."""
+    out: dict[str, dict | None] = {}
+    for slug in vm.slices_by_slug(state):
+        try:
+            spec = acceptance(project, slug)
+        except (EngineError, OSError):
+            spec = None
+        out[slug] = {"items": spec["items"]} if spec else None
+    return out
+
+
 def read(project: Path, slug: str, name: str | None) -> dict:
     """Everything verify show and verify next say, as data."""
     state, slice_rec = sg.slice_of(project, slug)
@@ -329,8 +349,7 @@ def show_word(project: Path, rest: list[str], name: str | None) -> dict:
     if found["spec"] is None:
         lines.append("Acceptance: the slice has no spec.md, so no acceptance items are read.")
     elif found["no_task"]:
-        lines.append("Acceptance with no task: " + "; ".join(cut(f"{item['id']} {item['text']}", 80)
-                                                            for item in found["no_task"]) + ".")
+        lines.append(no_task_line(found["no_task"]))
     if found["dropped"]:
         lines.append("Rows dropped from the counts (the task is no longer in the slice): "
                      + ", ".join(found["dropped"]) + ".")
