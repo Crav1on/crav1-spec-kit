@@ -84,6 +84,13 @@ SESSION_FILE = re.compile(rf"^{re.escape(PROJECT_DIR)}/sessions/(s-\d{{4,}})\.js
 # The originals home (2.0.0-alpha.14): text only, one flat folder per note id, one manifest each.
 ORIGINALS = "sot/originals/"
 MANIFEST = "MANIFEST.tsv"
+# A slice's folder (2.0.0-alpha.24): new code names a spec file through spec_rel, never by spelling the path.
+SPECS_DIR = "docs/specs"
+
+
+def spec_rel(slug: str, name: str = "spec.md") -> str:
+    """The project-relative path of one file in a slice's spec folder."""
+    return f"{SPECS_DIR}/{slug}/{name}"
 
 
 def has_union_line(text: bytes) -> bool:

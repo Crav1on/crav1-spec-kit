@@ -56,19 +56,33 @@ def render_tasks(state: dict, slice_rec: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+# The verify.md columns since 2.0.0-alpha.24. A verify.md without them was built by an older engine: the
+# hand-edit scan leaves it to the rebuild instead of reading the new columns as a hand edit.
+VERIFY_COLUMNS = "| Task | Result | How | Date | Status | Unit |"
+
+
 def render_verify(state: dict, slice_rec: dict) -> str:
-    handles = vm.task_handles(state)
-    tasks = [task for task in vm.slice_tasks(state, slice_rec["slice"]) if not task.get("removed")]
+    """Each task's last verify result, and since 2.0.0-alpha.24 its status word, dependency note and unit status.
+
+    The status words come from the log the view was built from (``state["log_events"]``, which ``view_state``
+    and the hand-edit base attach). The acceptance items live in spec.md, not in the log, so ``verify show``
+    lists them; a view built from the log alone stays the same bytes on every machine.
+    """
+    from crav1_2.verify import counts_line, task_rows  # noqa: PLC0415
+
     lines = [f"# Verify: {vm.label(state, slice_rec['slice'])}", ""]
-    if not tasks:
+    rows = task_rows(state, slice_rec["slice"], state.get("log_events") or [])
+    if not rows:
         lines.append("(none)")
         return "\n".join(lines) + "\n"
-    lines += ["| Task | Result | How | Date |", "| --- | --- | --- | --- |"]
-    for task in tasks:
-        verify = task.get("verify") or {}
-        name = f"{handles[task['task']]} {vm.label(state, task['task'])}"
+    lines += [counts_line(rows), "", VERIFY_COLUMNS, "| --- | --- | --- | --- | --- | --- |"]
+    for row in rows:
+        verify = (state.get("tasks") or {}).get(row["task"], {}).get("verify") or {}
+        name = f"{row['handle']} {row['label']}"
+        status = "; ".join([row["text"], *row["notes"]])
         lines.append(
-            f"| {_cell(name)} | {verify.get('result', 'not yet')} | {_cell(verify.get('how', ''))} | {vm.day(verify.get('at'))} |"
+            f"| {_cell(name)} | {verify.get('result', 'not yet')} | {_cell(verify.get('how', ''))} | "
+            f"{vm.day(verify.get('at'))} | {_cell(status)} | {_cell(row['unit']['text'])} |"
         )
     return "\n".join(lines) + "\n"
 

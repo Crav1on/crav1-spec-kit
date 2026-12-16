@@ -28,7 +28,7 @@ from crav1_2 import generated as gen
 from crav1_2 import view_model as vm
 from crav1_2.errors import EngineError
 from crav1_2.ids import handle, kind_of
-from crav1_2.spec_views import TASK_LINE
+from crav1_2.spec_views import TASK_LINE, VERIFY_COLUMNS
 
 BOX = re.compile(r"^- \[[ xX]\] ")
 ID_COMMENT = re.compile(r"<!-- [a-z]+_[0-9A-HJKMNP-TV-Z]{26} -->")
@@ -140,6 +140,8 @@ def base_state(repo: Path, upto: str | None, current: dict) -> dict:
         return current
     state = fold_events(ordered[: ids.index(upto) + 1])
     state["personal_items"] = current.get("personal_items", [])
+    # verify.md shows unit statuses, which read the log itself (2.0.0-alpha.24).
+    state["log_events"] = ordered[: ids.index(upto) + 1]
     return state
 
 
@@ -164,6 +166,8 @@ def scan(repo: Path) -> dict:
         if not gen.is_generated(text) or gen.has_conflict(text):
             continue
         upto, body = gen.split(text)
+        if rel.endswith("/verify.md") and VERIFY_COLUMNS not in body:
+            continue  # built by an older engine: the rebuild replaces it (2.0.0-alpha.24)
         if upto not in bases:
             bases[upto] = base_state(repo, upto, current)
         base = bases[upto]

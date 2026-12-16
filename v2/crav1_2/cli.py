@@ -83,9 +83,11 @@ WORDS = (
     "ship",
     "claim",
     "build",
+    "verify",
 )
-# Words that take `repo <name>` from sot/repos.json as the ship words do (2.0.0-alpha.23: claim, build).
-SHIP_LIKE = ("ship", "claim", "build")
+# Words that take `repo <name>` from sot/repos.json as the ship words do (2.0.0-alpha.23: claim, build;
+# 2.0.0-alpha.24: verify).
+SHIP_LIKE = ("ship", "claim", "build", "verify")
 STARTER_WORDS = ("scan", "convert", "check", "apply")
 SOURCE_WORDS = ("scan", "apply", "start", "include", "signal", "commit-created")
 READY_WORDS = ("compare-1x", "user")
@@ -243,6 +245,11 @@ def _main(argv: list[str]) -> int:
         _emit(result, plain=plain)
         # build handover check exits 1 when the block has a problem, as check-lines does.
         return 1 if result.get("ok") is False else 0
+    if command == "verify":
+        from crav1_2.verify import verify_word  # noqa: PLC0415  loaded only for this word (2.0.0-alpha.24)
+
+        _emit(verify_word(repo, args), plain=plain)
+        return 0
     if command == "task-add":
         from crav1_2.task_add import task_add_word  # noqa: PLC0415  loaded only for this word (2.0.0-alpha.22)
 
@@ -919,6 +926,11 @@ def _usage() -> None:
         "and clears finished claims. build live <slug> <T> mark appends approval.requested (role live) so the "
         "task waits for the live yes; build live <slug> <T> approve appends approval.recorded after the dry run "
         "was shown. No build word writes to a host.\n"
+        "verify show <slug> [branch <name>] [full] gives each task's status (verified, failed, claimed done, "
+        "unverified, stopped, not built, waiting), what changed since the last verify row and the acceptance with "
+        "no task; verify next <slug> gives the result and one next step; both read-only. verify record <slug> <T> "
+        "verified|failed|unverified how \"<text>\" appends verify.recorded (how names a command or a file, at most "
+        "300 characters); it takes yes at the end.\n"
         "plain prints text. verbose on add-to-sot keeps the note and the events. Do not pipe the output.",
         file=sys.stderr,
     )
