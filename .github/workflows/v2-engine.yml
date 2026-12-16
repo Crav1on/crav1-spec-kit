@@ -24,6 +24,9 @@ jobs:
         python-version: ["3.10", "3.12"]
     steps:
       - uses: actions/checkout@v4
+      # The old-reader tests unpack the alpha.22 engine from its tag; they skip only when it cannot be fetched.
+      - name: Fetch the alpha.22 tag for the old-reader tests
+        run: git fetch --depth=1 origin +refs/tags/v2.0.0-alpha.22:refs/tags/v2.0.0-alpha.22 || echo "tag not fetched; the old-reader tests skip"
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}

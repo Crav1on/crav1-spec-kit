@@ -915,7 +915,9 @@ def _usage() -> None:
         "build status <slug> [branch <name>] says how a launched run is doing, read-only. build result <slug> "
         "[branch <name>] [no-run] records the pull request (pr.opened) and releases your claim with the result "
         "and the checks in its why. build tick <slug> [<T>...] ticks tasks whose pull request is recorded merged "
-        "and clears finished claims. No build word writes to a host.\n"
+        "and clears finished claims. build live <slug> <T> mark appends approval.requested (role live) so the "
+        "task waits for the live yes; build live <slug> <T> approve appends approval.recorded after the dry run "
+        "was shown. No build word writes to a host.\n"
         "plain prints text. verbose on add-to-sot keeps the note and the events. Do not pipe the output.",
         file=sys.stderr,
     )

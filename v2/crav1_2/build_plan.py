@@ -11,6 +11,7 @@
   (``crav1_2.build_units``): the handover and the units (decision N).
 - ``build brief`` and ``build launch`` (``crav1_2.build_run``): the lean brief and the optional launch.
 - ``build status``, ``build result`` and ``build tick`` (``crav1_2.build_results``): runs and results.
+- ``build live <slug> <T> mark|approve`` (``crav1_2.build_live``): run a live task only after a recorded yes.
 
 Every word takes ``repo <name>`` from ``sot/repos.json`` as the ship words do, and a write word takes ``yes`` at
 the end; without it, it prints exactly what it would do and writes nothing. The read-only words never take yes.
@@ -30,14 +31,15 @@ from crav1_2.event_types import BRANCH_NAME
 from crav1_2.fold_types import active_claims
 from crav1_2.names import COMMAND_PREFIX
 
-WORDS = ("next", "map", "handover", "stop", "split", "brief", "launch", "status", "result", "tick")
+WORDS = ("next", "map", "handover", "stop", "split", "brief", "launch", "status", "result", "tick", "live")
 READ_ONLY = ("next", "map", "handover", "brief", "status")
 USAGE = ("build next <slug> [branch <name> | task <T> | range <T1>-<T3>] | build map <slug> | "
          "build handover check <path> | build handover show <slug> <T>...|branch <name> | "
          "build stop <slug> <T> reason <word> handover-file <path> | build split <slug> <T> into \"<label>\" "
          "\"<label>\"... | build brief|launch <slug> [branch <name>] [task <T> | range <T1>-<T3>] | "
          "build status <slug> [branch <name>] | build result <slug> [branch <name>] [no-run] | "
-         "build tick <slug> [<T>...]; each takes [repo <name>], and the writes yes at the end")
+         "build tick <slug> [<T>...] | build live <slug> <T> mark|approve; each takes [repo <name>], and the "
+         "writes yes at the end")
 TEXT_CUT = 120
 
 
@@ -68,6 +70,10 @@ def build_word(project: Path, args: list[str]) -> dict:
         from crav1_2 import build_run  # noqa: PLC0415
 
         return {"brief": build_run.brief_word, "launch": build_run.launch_word}[word](project, rest, name, yes)
+    if word == "live":
+        from crav1_2.build_live import live_word  # noqa: PLC0415
+
+        return live_word(project, rest, name, yes)
     from crav1_2 import build_results  # noqa: PLC0415
 
     return {"status": build_results.status_word, "result": build_results.result_word,
@@ -202,6 +208,10 @@ def _waits(state, task, tid, here, status, branch_of, handles, held_claims, call
                 "\"<label>\" \"<label>\"`")
     holds = [item for item in (state.get("approvals") or {}).values()
              if tid in (item.get("holds") or []) and not item.get("recorded")]
+    if any(item.get("role") == "live" for item in holds):
+        from crav1_2.build_live import waiting_line  # noqa: PLC0415
+
+        return waiting_line(slug, handles.get(tid, tid))
     if holds:
         return "held for approval by " + ", ".join(item.get("role", "") for item in holds)
     tasks = state.get("tasks") or {}
