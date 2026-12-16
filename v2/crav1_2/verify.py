@@ -31,10 +31,11 @@ from crav1_2.errors import EngineError
 from crav1_2.names import COMMAND_PREFIX
 from crav1_2.paths import spec_rel
 
-WORDS = ("show", "record", "next")
-READ_ONLY = ("show", "next")
+WORDS = ("show", "record", "next", "deps")
+READ_ONLY = ("show", "next", "deps")
 USAGE = ("verify show <slug> [branch <name>] [full] | verify record <slug> <T> verified|failed|unverified how "
-         "\"<text>\" | verify next <slug>; each takes [repo <name>], and the writes yes at the end")
+         "\"<text>\" | verify next <slug> | verify deps <slug>; each takes [repo <name>], and the writes yes at the "
+         "end")
 RESULTS = ("verified", "failed", "unverified")
 HOW_MAX = 300
 LINE_CUT = 120
@@ -68,7 +69,11 @@ def verify_word(project: Path, args: list[str]) -> dict:
         return show_word(project, rest, name)
     if word == "record":
         return record_word(project, rest, name, yes)
-    return next_word(project, rest, name)
+    if word == "next":
+        return next_word(project, rest, name)
+    from crav1_2.verify_deps import deps_word  # noqa: PLC0415  loaded only for this word
+
+    return deps_word(project, rest, name)
 
 
 # Reading -------------------------------------------------------------------------
