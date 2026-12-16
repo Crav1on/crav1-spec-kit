@@ -944,7 +944,11 @@ def _usage() -> None:
         "three read-only. Writes take yes at the end.\n"
         "review pick|read|areas <pr> (123, pr82, PR 82, #82, a pull request URL, or <repo> <n>) reads an open pull "
         "request: its state, checks, threads, the diff from the refs on disk, the slice's spec, plan, tasks and "
-        "verify rows, and the review areas by top folder; all read-only.\n"
+        "verify rows, and the review areas by top folder; all read-only. review threads <pr> [as-reviewer|as-author] "
+        "[since-last] and review fix-plan <pr> say where it stands and what waits on the author; review draft <pr> "
+        "findings-file <path> prints the review block; review record <pr> lists the posted reviews; all read-only. "
+        "review post <pr> body-file <path> [verdict <v>] [kind review|re-review] posts one review comment and "
+        "review posted <pr> verdict <v> [kind ...] records one posted by hand; both append review.posted after yes.\n"
         "plain prints text. verbose on add-to-sot keeps the note and the events. Do not pipe the output.",
         file=sys.stderr,
     )
