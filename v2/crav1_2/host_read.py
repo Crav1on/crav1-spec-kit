@@ -2,8 +2,8 @@
 
 ``ci-status`` lists the checks on a pull request or a branch: name, state,
 required or not, and link. ``pr-threads`` lists a pull request's review
-threads: id, author, file and line, the first line of the body, and whether
-the thread is resolved. Neither word writes a file.
+threads: id, author, file and line, the first line of the body, whether
+the thread is resolved, and (2.0.0-alpha.24) whether it was declined. Neither word writes a file.
 
 The host is GitHub or Azure DevOps, read through the CLI the kit already
 uses there: ``gh`` or ``az``. The host comes from a pull-request URL, or else
@@ -88,6 +88,7 @@ _GH_THREADS = (
     " comments(first: 1) { nodes { author { login } body url } } } } } } }"
 )
 _AZ_RESOLVED = {"fixed", "wontfix", "closed", "bydesign"}
+_AZ_DECLINED = {"wontfix", "bydesign"}
 _AZ_STATUS = {0: "unknown", 1: "active", 2: "fixed", 3: "wontFix", 4: "closed", 5: "byDesign", 6: "pending"}
 
 
@@ -457,6 +458,7 @@ def _threads(host: str, raw: dict) -> list[dict]:
                 "line": node.get("line") or node.get("originalLine") or None,
                 "first_line": _first_line(first.get("body")),
                 "resolved": bool(node.get("isResolved")),
+                "declined": False,
             })
     else:
         threads = data.get("value") if isinstance(data, dict) else data
@@ -478,6 +480,8 @@ def _threads(host: str, raw: dict) -> list[dict]:
                 "line": start.get("line") or None,
                 "first_line": _first_line(comments[0].get("content")),
                 "resolved": status.casefold() in _AZ_RESOLVED,
+                # 2.0.0-alpha.24: closed as won't fix or by design (review threads says declined).
+                "declined": status.casefold() in _AZ_DECLINED,
             })
     rows.sort(key=lambda row: row["resolved"])
     return rows

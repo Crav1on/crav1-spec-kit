@@ -33,7 +33,7 @@ from crav1_2.errors import EngineError
 from crav1_2.names import COMMAND_PREFIX
 from crav1_2.paths import spec_rel
 
-WORDS = ("pick", "read", "areas")
+WORDS = ("pick", "read", "areas", "threads", "fix-plan")
 READ_ONLY = ("pick", "read", "areas", "threads", "fix-plan", "draft", "record")
 USAGE = ("review pick|read|areas|threads|fix-plan|record <pr> | review draft <pr> findings-file <path> | "
          "review post <pr> body-file <path> [verdict <v>] [kind review|re-review] | review posted <pr> "
