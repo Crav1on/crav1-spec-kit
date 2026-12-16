@@ -3,8 +3,8 @@ name: crav1-2-help
 description: >-
   Alpha help for kit 2.0. Use when someone asks what this crav1-2 install
   can do. Names add-to-sot, show-sot, link-to-spec, scenarios, todo,
-  ready-check, flow-plan, design, starter, import-source-changes, ship, and
-  build. Writes nothing.
+  ready-check, flow-plan, design, starter, import-source-changes, ship,
+  build, and verify. Writes nothing.
 ---
 
 # crav1-2 help (alpha)
@@ -26,6 +26,10 @@ This install is an alpha. It is not a release. It writes nothing from this skill
 - `/crav1-2-build` builds the tasks of a slice. `task` builds one task and `branch` builds every open task of a branch, one after another, each in a fresh `crav1-2-build-task-agent` worker that returns one status line and a short handover; the walk never builds a task in its own chat. `launch` (optional) runs the same walk on the build machine and `result` records what it made. Each write shows a preview and waits for your one yes.
 
 Two engine words sit under it. `claim take|release|prune|list <slug>` records who builds which tasks of a branch. `build next|map|handover|stop|split|brief|launch|status|result|tick|live <slug>` plans, records and finishes the walk; `build live <slug> <T> mark|approve` holds a live task until its yes is recorded. Each write word prints what it would do and writes nothing until `yes` is the last word.
+
+- `/crav1-2-verify` checks a built slice task by task against its spec. `verify` (or a bare slug) checks the test dependencies first, then each task in a fresh worker, records each result as a verify row, ticks acceptance boxes only from passing rows, and ends with one next step. `fix` takes the fix queue one gap at a time, each in a fresh worker with the smallest fix. `bug` names the lane of one bug you name and starts nothing. Each write shows a preview and waits for your one yes.
+
+One engine word sits under it. `verify show|record|next|deps|tick-acceptance|fix|bug <slug>`: `show`, `next`, `deps`, `fix` and `bug` only read; `record` appends `verify.recorded`; `tick-acceptance` ticks a spec's box from a passing row (a file edit, no event).
 
 Two engine words sit under `/crav1-2-ship`. `task-add <slug> "<label>" [after <task>...]` adds one task to a slice (and the slice itself when it is new) and rebuilds its `tasks.md`. `ship branch|commit|push|catch-up|pr|merge|tidy <slug>` does one ship step. Each prints what it would do and writes nothing; the same words with `yes` at the end do it. `repo <name>` picks a code repo from `repos list`.
 
