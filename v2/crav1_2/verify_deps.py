@@ -2,7 +2,14 @@
 
 - **Local dependencies.** The repository's own files name them: the compose files (``compose.yaml``,
   ``compose.yml``, ``docker-compose.yml``, ``docker-compose.yaml``: service names and host ports) and
-  ``.env.example`` (a ``<NAME>_PORT=<number>`` line). For each, a container is looked for with **podman** first
+  ``.env.example`` (a ``<NAME>_PORT=<number>`` line), then the test configuration: every ``[tool.*]`` table of
+  ``pyproject.toml``, ``pytest.ini``, ``tox.ini``, the ``[tool:pytest]`` section of ``setup.cfg``, and a plain
+  ``.ini``, ``.cfg`` or ``.toml`` file at the root that the README or the test docs name. There a local
+  ``host:port`` (``localhost``, ``127.0.0.1``, ``::1`` or a compose service; also inside a URL, whose user name
+  and password are never printed) or a ``port = <number>`` key next to a service or host name is a dependency,
+  named by its service or tool, else by its host and port. A small line reader of the plain table and key form
+  reads them (no ``tomllib``); what it cannot read is skipped. A remote address is not a local dependency, and a
+  name or port already found is listed once. For each, a container is looked for with **podman** first
   and **docker** second, each found with ``shutil.which`` and run as an argument list with a 10-second timeout:
   ``<runtime> ps -a --format json`` (podman prints one JSON array, docker one object a line; both are read).
   States: ``running``, ``stopped``, ``no-container``, ``no-runtime``. With no runtime, the port is checked with
@@ -37,6 +44,18 @@ LOCAL = "127.0.0.1"
 RUNNING, STOPPED, NO_CONTAINER, NO_RUNTIME = "running", "stopped", "no-container", "no-runtime"
 _ENV_PORT = re.compile(r"^\s*(?:export\s+)?([A-Za-z][A-Za-z0-9]*)_PORT\s*=\s*['\"]?(\d{1,5})['\"]?\s*$")
 _ADDRESS = re.compile(r"https?://[^\s`'\")]+")
+# The test configuration (2.0.0-alpha.24): which sections of each file are read; any other file reads them all.
+CONFIG_FILES = ("pyproject.toml", "pytest.ini", "tox.ini", "setup.cfg")
+CONFIG_SECTIONS = {"pyproject.toml": lambda section: section.startswith("tool."),
+                   "setup.cfg": lambda section: section == "tool:pytest"}
+TEST_DOCS = ("README.md", "README.rst", "README.txt", "README", "TESTING.md", "CONTRIBUTING.md",
+             "docs/testing.md", "tests/README.md")
+LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1", "[::1]")
+_SECTION = re.compile(r"^\[\[?\s*([^\[\]]+?)\s*\]\]?\s*(?:#.*)?$")
+_KEY = re.compile(r"^([A-Za-z0-9_.\"'-]+)\s*[=:]\s*(.*)$")
+_HOST_PORT = re.compile(r"(?:([A-Za-z][A-Za-z0-9+.-]*)://)?(?:[^\s/@'\"]+@)?"
+                        r"(\[[0-9A-Fa-f:]+\]|[A-Za-z0-9_][A-Za-z0-9_.-]*):(\d{1,5})(?!\d)")
+_DOCUMENTED = re.compile(r"(?<![\w./-])([A-Za-z0-9_][\w.-]*\.(?:ini|cfg|toml))(?![\w/-])")
 
 
 # Reading the repository's files -----------------------------------------------------
@@ -96,6 +115,63 @@ def compose_services(text: str) -> list[dict]:
     return out
 
 
+def _read(path: Path) -> str | None:
+    try:
+        return path.read_bytes().decode("utf-8", errors="replace") if path.is_file() else None
+    except OSError:
+        return None
+
+
+def documented_files(root: Path) -> list[str]:
+    """Plain ``.ini``, ``.cfg`` or ``.toml`` files at the root that the README or the test docs name."""
+    out: list[str] = []
+    for doc in TEST_DOCS:
+        for name in _DOCUMENTED.findall(_read(root / doc) or ""):
+            if name not in out and name not in CONFIG_FILES and (root / name).is_file():
+                out.append(name)
+    return out
+
+
+def _sections(text: str, keep) -> list[tuple[str, list[str]]]:
+    """(section, lines) for each section ``keep(section)`` accepts; plain table and key form only."""
+    out: list[tuple[str, list[str]]] = [("", [])]
+    for raw in text.replace("\r\n", "\n").split("\n"):
+        line = raw.strip()
+        if not line or line.startswith(("#", ";")):
+            continue
+        header = _SECTION.match(line)
+        if header:
+            out.append((header.group(1).strip().replace('"', "").replace("'", ""), []))
+        else:
+            out[-1][1].append(line)
+    return [(name, lines) for name, lines in out if keep(name)]
+
+
+def config_services(text: str, keep, local: set[str]) -> list[dict]:
+    """Local host-and-port pairs a configuration file names: ``host:port`` (also in a URL, never its user name or
+    password) and a ``port = <number>`` key next to a service or host name. Remote addresses are left out."""
+    out: list[dict] = []
+    for section, lines in _sections(text, keep):
+        keys: dict[str, str] = {}
+        for line in lines:
+            key = _KEY.match(line)
+            if key:
+                keys.setdefault(key.group(1).strip("\"'").lower(), key.group(2).strip().strip("\"',"))
+            for scheme, host, port in _HOST_PORT.findall(line):
+                if host.lower() in local and 0 < int(port) < 65536:
+                    scheme = scheme.split("+", 1)[0].lower()
+                    name = host.lower() if host.lower() in local - set(LOCAL_HOSTS) else (
+                        scheme if scheme and scheme not in ("http", "https") else f"{host}:{port}")
+                    out.append({"name": name, "ports": [int(port)], "container": None})
+        port, host = keys.get("port", ""), keys.get("host", "")
+        service = keys.get("service") or keys.get("name")
+        if port.isdigit() and 0 < int(port) < 65536 and (host.lower() in local or (not host and service)):
+            tool = section.split(".")[1] if section.startswith("tool.") and "." in section else ""
+            name = service or tool or f"{host}:{port}"
+            out.append({"name": name, "ports": [int(port)], "container": None})
+    return out
+
+
 def dependencies(root: Path) -> list[dict]:
     """Every dependency the repository's own files name: name, where it is named, host ports, container name."""
     out: list[dict] = []
@@ -116,6 +192,18 @@ def dependencies(root: Path) -> list[dict]:
                 if name not in seen:
                     seen.add(name)
                     out.append({"name": name, "ports": [int(match.group(2))], "container": None, "file": ENV_FILE})
+    # pyproject.toml [tool.*] tables and the test configuration (2.0.0-alpha.24). Same name or port: listed once.
+    local = set(LOCAL_HOSTS) | {dep["name"].lower() for dep in out if dep["file"] in COMPOSE_FILES}
+    ports = {port for dep in out for port in dep["ports"]}
+    for name in (*CONFIG_FILES, *documented_files(root)):
+        text = _read(root / name)
+        if text is None:
+            continue
+        for dep in config_services(text, CONFIG_SECTIONS.get(name, lambda _section: True), local):
+            if dep["name"] not in seen and not set(dep["ports"]) & ports:
+                seen.add(dep["name"])
+                ports.update(dep["ports"])
+                out.append({**dep, "file": name})
     return out
 
 

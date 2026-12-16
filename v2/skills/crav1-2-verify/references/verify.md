@@ -4,7 +4,7 @@
 
 ## 1. Dependencies first
 
-`verify deps <slug>` (read-only) finds what the tests need (compose files, `.env.example`) and says whether each is `running`, `stopped`, `no-container` or `no-runtime`; it asks podman first, then docker. A `BLOCKER:` line comes first when one is down. Ask once per dependency that is down, with the choice words:
+`verify deps <slug>` (read-only) finds what the tests need (compose files, `.env.example`, `pyproject.toml` `[tool.*]` tables, `pytest.ini`, `tox.ini`, `setup.cfg`, a test settings file the README names) and says whether each is `running`, `stopped`, `no-container` or `no-runtime`; it asks podman first, then docker. A `BLOCKER:` line comes first when one is down. Ask once per dependency that is down, with the choice words:
 
 - **start**: start it as the engine's line shows, then run `verify deps <slug>` again.
 - **skip**: the user's choice. A test skipped for that dependency goes under `Skipped tests` with today's date in your reply, never to verified.

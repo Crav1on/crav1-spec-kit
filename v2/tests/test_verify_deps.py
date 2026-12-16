@@ -31,6 +31,20 @@ COMPOSE = """services:
     ports:
       - 127.0.0.1:56379:6379/tcp
 """
+PYPROJECT = """[project]
+name = "sample-project"
+urls = { home = "http://localhost:59999" }
+
+[tool.pytest.ini_options]
+addopts = "-q"
+env = [
+    "SAMPLE_URL=http://localhost:58080/health",
+]
+
+[tool.sample-search]
+host = "127.0.0.1"
+port = 59200
+"""
 FAKE = """#!{python}
 import json, os, sys, time
 name = os.path.basename(sys.argv[0])
@@ -172,6 +186,64 @@ class Deps(BuildCase):
         out = self.deps()
         self.assertIn("Live: T4 names https://example.com/health", out["text"])
         self.assertIn("`curl -fsS https://example.com/health`", out["text"])
+
+    def test_a_tool_section_names_a_local_port(self):
+        write(self.code, {"pyproject.toml": PYPROJECT})
+        self.runtime("podman", podman_json("running", None))
+        out = self.deps()
+        self.assertEqual([(row["name"], row["file"], row["ports"]) for row in out["dependencies"]],
+                         [("localhost:58080", "pyproject.toml", [58080]), ("sample-search", "pyproject.toml", [59200])])
+        self.assertIn("localhost:58080 (pyproject.toml, port 58080): no-container (podman)", out["text"])
+        self.assertNotIn("59999", out["text"])  # [project] is not a [tool.*] table
+        self.assertTrue(out["text"].startswith("BLOCKER: localhost:58080, sample-search are not running"))
+        self.assertIn("start it as the repository's docs say", out["text"])
+
+    def test_pytest_ini_tox_ini_setup_cfg_and_a_documented_file(self):
+        write(self.code, {
+            "pytest.ini": "[pytest]\naddopts = -q -p no:cacheprovider\nenv =\n    CACHE_URL=redis://localhost:56380/0\n",
+            "tox.ini": "[testenv]\nsetenv =\n    DATABASE_URL = postgresql+psycopg://sample:s3cret@127.0.0.1:55433/sample\n",
+            "setup.cfg": "[metadata]\nurl = http://localhost:58082\n\n[tool:pytest]\nbase_url = http://localhost:58081\n",
+            "README.md": "Tests read `test-settings.ini`; see also config/other.ini.\n",
+            "test-settings.ini": "[search]\nhost = localhost\nport = 59201\n",
+            "config/other.ini": "[x]\nurl = http://localhost:58083\n",
+        })
+        self.runtime("docker", docker_json("running", None))
+        out = self.deps()
+        self.assertEqual([(row["name"], row["file"], row["ports"]) for row in out["dependencies"]],
+                         [("redis", "pytest.ini", [56380]), ("postgresql", "tox.ini", [55433]),
+                          ("localhost:58081", "setup.cfg", [58081]), ("localhost:59201", "test-settings.ini", [59201])])
+        self.assertEqual(out["runtime"], "docker")
+        for secret in ("s3cret", "sample:", "psycopg", "58082", "58083"):
+            self.assertNotIn(secret, out["text"])
+        self.assertIn("postgresql (tox.ini, port 55433): no-container (docker)", out["text"])
+
+    def test_a_compose_service_named_again_is_listed_once(self):
+        self.compose()
+        write(self.code, {"pyproject.toml": "[tool.sample]\ndb_url = \"postgresql://db:5432/sample\"\n"
+                                            "cache = \"localhost:56379\"\nsearch = \"localhost:59202\"\n"})
+        self.runtime("podman", podman_json("running", "running"))
+        out = self.deps()
+        self.assertEqual([row["name"] for row in out["dependencies"]], ["db", "cache", "localhost:59202"])
+
+    def test_a_remote_address_is_not_a_local_dependency(self):
+        write(self.code, {"tox.ini": "[testenv]\nsetenv =\n    DB = postgresql://sample:pw@db.example.com:5432/x\n"
+                                     "    API = http://203.0.113.7:8080\n",
+                          "pyproject.toml": "[tool.sample]\nhost = \"db.example.com\"\nport = 5432\n"})
+        self.runtime("podman", podman_json("running", None))
+        out = self.deps()
+        self.assertEqual(out["dependencies"], [])
+        self.assertIn("No dependency files", out["text"])
+        self.assertNotIn("pw", out["text"])
+
+    def test_an_odd_or_unreadable_file_is_skipped(self):
+        (self.code / "pyproject.toml").write_bytes(b"\xff\xfe[tool.x\n port = = \n\x00[[tool.\n= localhost:\n")
+        (self.code / "setup.cfg").write_bytes(b"[tool:pytest\nurl: localhost:99999\n")
+        (self.code / "pytest.ini").mkdir()
+        write(self.code, {"README.md": "See `missing.toml` and `tox.ini`.\n"})
+        self.runtime("podman", podman_json("running", None))
+        out = self.deps()
+        self.assertEqual(out["dependencies"], [])
+        self.assertIn("No dependency files", out["text"])
 
     def test_read_only(self):
         self.compose()
