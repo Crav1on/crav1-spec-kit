@@ -307,6 +307,18 @@ def show_word(project: Path, rest: list[str], name: str | None) -> dict:
     if not words:
         raise EngineError("Refused: name the tasks to show the handovers for: build handover show <slug> T3.")
     asked = sg.task_refs(state, slice_rec, words, slug)
+    text, shown, hidden = show_text(state, latest, handles, slug, asked)
+    return {"wrote": False, "tasks": [handles.get(task, task) for task in asked], "shown": len(shown),
+            "not_shown": hidden, "text": text,
+            "ending": run_next([("Give each worker only its own handovers, then build the task:",
+                                 f"build next {slug}")])}
+
+
+def show_text(state: dict, latest: dict, handles: dict, slug: str, asked: list[str]) -> tuple[str, set, list]:
+    """What ``build handover show`` prints for these tasks, capped at ``SHOW_BYTES``; the shown and hidden ones.
+
+    ``build next`` measures a task's starting input with the same text (``crav1_2.context_floor``).
+    """
     blocks: list[str] = []
     size = 0
     hidden: list[str] = []
@@ -336,7 +348,4 @@ def show_word(project: Path, rest: list[str], name: str | None) -> dict:
     if hidden:
         text += (f"\n{len(hidden)} older handovers not shown ({', '.join(hidden)}): "
                  f"`build handover show {slug} {' '.join(handles.get(t, t) for t in asked)}` for the rest\n")
-    return {"wrote": False, "tasks": [handles.get(task, task) for task in asked], "shown": len(shown),
-            "not_shown": hidden, "text": text,
-            "ending": run_next([("Give each worker only its own handovers, then build the task:",
-                                 f"build next {slug}")])}
+    return text, shown, hidden

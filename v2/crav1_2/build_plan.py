@@ -5,6 +5,8 @@
   ``view_model.task_state``, except that a task waiting only on **built** tasks of its own branch is ready too
   (ticks come after the merge). Built tasks wait for the merge; a stopped task is offered again with its resume
   line; a task stopped for ``overrun`` waits to be split. A branch another person started, or claimed, waits.
+  With ``CRAV1_CONTEXT_TOKENS`` set (``crav1_2.context_floor``) it prints one Context line, and a task whose
+  starting input is over a quarter of that waits as too big for this setup.
 - ``build map <slug>`` (read-only): the slice's build map with, per branch, the claim holder, each task's unit
   status and the latest recorded run line.
 - ``build handover check|show`` (``crav1_2.handover``), ``build stop`` and ``build split``
@@ -22,6 +24,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from crav1_2 import claims as cl
+from crav1_2 import context_floor
 from crav1_2 import handover as ho
 from crav1_2 import ship_git as sg
 from crav1_2 import view_model as vm
@@ -142,6 +145,7 @@ def plan_next(project: Path, slug: str, rest: list[str], name: str | None, word:
             return placed[task_id].get("name")
         return status[task_id].get("branch") or None
 
+    usable = context_floor.usable_context()
     ready, built, waiting = [], [], []
     for task in tasks:
         tid = task["task"]
@@ -160,6 +164,11 @@ def plan_next(project: Path, slug: str, rest: list[str], name: str | None, word:
         if why:
             waiting.append({**row, "why": why})
             continue
+        if usable is not None:
+            estimate = _input_tokens(state, latest, handles, slug, tid)
+            if context_floor.too_big(estimate, usable):
+                waiting.append({**row, "why": context_floor.too_big_why(estimate, usable)})
+                continue
         if unit["word"] == "stopped":
             row["resume"] = "resume: " + _cut(ho.first_left(unit["handover"]))
         row["new"] = tid not in placed
@@ -181,7 +190,21 @@ def plan_next(project: Path, slug: str, rest: list[str], name: str | None, word:
             entry["new_tasks"].append(row["task"])
     return {"slug": slug, "slice": slice_rec["slice"], "state": state, "root": root, "repo": repo_name,
             "base": base, "caller": caller, "branches": branches, "built": built, "waiting": waiting,
-            "handles": handles, "statuses": status}
+            "handles": handles, "statuses": status, "context": usable}
+
+
+def _input_tokens(state: dict, latest: dict, handles: dict, slug: str, task_id: str) -> int:
+    """A worker's starting input for the task: its label, the brief template and its handovers (as shown)."""
+    from crav1_2.build_run import TEMPLATE  # noqa: PLC0415
+
+    shown = ho.show_text(state, latest, handles, slug, [task_id])[0]
+    return context_floor.starting_input(vm.label(state, task_id), TEMPLATE, shown)
+
+
+def starting_tokens(project: Path, state: dict, slug: str, task_id: str) -> int:
+    """The estimate ``build next`` compares with the usable context, for one task. Reads the log only."""
+    return _input_tokens(state, ho.latest_handovers(cl.ordered_events(project)), vm.task_handles(state), slug,
+                         task_id)
 
 
 def _suggest(slug: str, label: str, used: set[str]) -> str:
@@ -282,6 +305,11 @@ def next_word(project: Path, rest: list[str], name: str | None) -> dict:
         raise EngineError(f"Refused: build next takes the slice slug. Words: {USAGE}.")
     plan = plan_next(project, rest[0], rest[1:], name)
     lines = []
+    note = context_floor.note()
+    if note:
+        lines.append(note)
+    elif plan["context"] is not None:
+        lines.append(context_floor.context_line(plan["context"]))
     for entry in plan["branches"]:
         state = "recorded" if entry["recorded"] else "new"
         lines.append(f"Ready to build on {entry['name']} ({state} branch):")
@@ -294,7 +322,7 @@ def next_word(project: Path, rest: list[str], name: str | None) -> dict:
     if plan["built"]:
         lines.append("Built, waiting for the merge:")
         lines += [f"- {row['handle']} {row['label']} on {row['branch']}" for row in plan["built"]]
-    return {"wrote": False, "slug": plan["slug"],
+    return {"wrote": False, "slug": plan["slug"], "context": plan["context"],
             "branches": [{"name": entry["name"], "recorded": entry["recorded"], "repo": entry["repo"],
                           "tasks": [{key: row[key] for key in ("task", "handle", "label", "resume") if key in row}
                                     for row in entry["tasks"]],
