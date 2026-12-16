@@ -84,6 +84,13 @@ SESSION_FILE = re.compile(rf"^{re.escape(PROJECT_DIR)}/sessions/(s-\d{{4,}})\.js
 # The originals home (2.0.0-alpha.14): text only, one flat folder per note id, one manifest each.
 ORIGINALS = "sot/originals/"
 MANIFEST = "MANIFEST.tsv"
+# A slice's folder (2.0.0-alpha.24): new code names a spec file through spec_rel, never by spelling the path.
+SPECS_DIR = "docs/specs"
+
+
+def spec_rel(slug: str, name: str = "spec.md") -> str:
+    """The project-relative path of one file in a slice's spec folder."""
+    return f"{SPECS_DIR}/{slug}/{name}"
 
 
 def has_union_line(text: bytes) -> bool:
@@ -395,6 +402,38 @@ def guarded_convert(
         if out and not out[-1].endswith("\n"):
             out[-1] += newline
         out.extend(added)
+    text = "".join(out)
+    _stamp_first(repo)
+    atomic_write(path, text.encode("utf-8"))
+    return text
+
+
+_BOX_OPEN = re.compile(r"^- \[ \] ")
+
+
+def guarded_tick(repo, rel: str, before: str, *, ticks: list[int], span: tuple[int, int]) -> str:
+    """Tick acceptance checkboxes in a spec.md: ``- [ ]`` becomes ``- [x]`` on the listed lines (2.0.0-alpha.24).
+
+    The one change: three bytes on each listed line inside the acceptance section. The file must still be the
+    text the preview read; every other byte, line ending included, stays as it is.
+    """
+    rel, path = locate(repo, rel)
+    if classify(rel) != "spec" or not rel.endswith("/spec.md"):
+        raise PathGuardError(f"Refused: {rel} is not a spec.md.")
+    _no_symlink(repo, rel)
+    if not path.is_file():
+        raise PathGuardError(f"Refused: {rel} does not exist.")
+    current = path.read_bytes().decode("utf-8")
+    if current != before:
+        raise PathGuardError(f"Refused: {rel} changed since the preview was shown.")
+    pieces = re.findall(r"[^\n]*\n|[^\n]+$", before)
+    start, end = span
+    if not ticks:
+        raise PathGuardError("Refused: no acceptance box to tick.")
+    for index in ticks:
+        if not start < index < end or index >= len(pieces) or not _BOX_OPEN.match(pieces[index]):
+            raise PathGuardError(f"Refused: {rel} line {index + 1} is not an open acceptance box.")
+    out = [("- [x] " + piece[6:]) if index in ticks else piece for index, piece in enumerate(pieces)]
     text = "".join(out)
     _stamp_first(repo)
     atomic_write(path, text.encode("utf-8"))

@@ -109,15 +109,36 @@ def view_word(repo: Path, hold: set[str] | None = None, force: set[str] | None =
 
 
 def view_state(repo: Path) -> dict:
-    """The folded state, plus which items came from the personal log (they stay out of committed views)."""
+    """The folded state, plus which items came from the personal log (they stay out of committed views).
+
+    Since 2.0.0-alpha.24 it also carries the log in true order and each slice's spec.md acceptance items
+    (``acceptance``), which verify.md reads.
+    """
     from crav1_2.repo import read_local_events, show_state
+    from crav1_2.verify import acceptance_by_slug
 
     state = show_state(repo)
     state["personal_items"] = sorted({
         value for event in read_local_events(repo) for value in (event.get("data") or {}).values()
         if isinstance(value, str) and value.startswith("todo_")
     })
+    state["log_events"] = ordered_log(repo)
+    state["acceptance"] = acceptance_by_slug(repo, state)
     return state
+
+
+def ordered_log(repo: Path, upto: str | None = None) -> list[dict]:
+    """The log in true order, each id once, up to and including ``upto`` (2.0.0-alpha.24: verify.md reads it)."""
+    from crav1_2.fold import _dedup
+    from crav1_2.order import true_order
+    from crav1_2.repo import read_all_events
+
+    ordered = true_order(_dedup(read_all_events(repo))[0])
+    if upto is not None:
+        ids = [event["id"] for event in ordered]
+        if upto in ids:
+            ordered = ordered[: ids.index(upto) + 1]
+    return ordered
 
 
 def _sot_pages(repo: Path, state: dict) -> list[str]:

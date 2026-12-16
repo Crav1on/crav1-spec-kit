@@ -107,7 +107,7 @@ One row question came up while the alpha.8 to alpha.19 work was checked:
 
 ## Capabilities
 
-151 capabilities over 2,783 function rows: 2,759 for 1.x functions and 24 new by decision. By capability status: not yet 72, partial 39, folded 7, superseded 4, carried 29, dropped 0. By row status: ported 140, folded 25, superseded 35, dropped 33, carried 578, not yet 1,972 (22 of them new by decision).
+151 capabilities over 2,783 function rows: 2,759 for 1.x functions and 24 new by decision. By capability status: not yet 66, partial 45, folded 7, superseded 4, carried 29, dropped 0. By row status: ported 184, folded 25, superseded 35, dropped 33, carried 578, not yet 1,928 (22 of them new by decision).
 
 Two columns tie each capability to the 2.0 full-path plan (revision of 2026-12-13):
 
@@ -157,7 +157,7 @@ Two columns tie each capability to the 2.0 full-path plan (revision of 2026-12-1
 | C039 | Specify | **Walk spec issues one at a time.** List sharp issues in the spec, walk them on cards or in a batch, patch only what the pick allows, and say when the spec is tight enough. | `crav1-tighten-spec` | `crav1-2-scenarios`, `crav1_2/lint.py`, `crav1_2/cards.py` and 1 more | `not yet` | alpha.26 | no | 28 | [rows](#c039-walk-spec-issues-one-at-a-time) |
 | C040 | Specify | **Check the spec against the committed code.** Read the code on the spec's repo and branch, and raise one issue per disagreement or gone branch. | `crav1-tighten-spec` | none yet | `not yet` | alpha.26 | no | 14 | [rows](#c040-check-the-spec-against-the-committed-code) |
 | C041 | Specify | **Fix spec issues from a fixed catalog of patches.** Make a line testable, cut from v0, move to a constraint or ADR, add a missing path, keep, ask, or sync a diagram. | `crav1-tighten-spec` | `crav1-2-link-to-spec`, `crav1-2-scenarios` | `not yet` | alpha.26 | no | 11 | [rows](#c041-fix-spec-issues-from-a-fixed-catalog-of-patches) |
-| C042 | Specify | **Tick acceptance boxes only from passing verify rows.** Tick a spec acceptance box only when a verify row proves it, and never from verify itself. | `crav1-tighten-spec`, `crav1-tighten-and-plan-ready-to-build`, `crav1-verify-build-against-spec` | `crav1-2-ready-check` | `not yet` | alpha.24 | no | 5 | [rows](#c042-tick-acceptance-boxes-only-from-passing-verify-rows) |
+| C042 | Specify | **Tick acceptance boxes only from passing verify rows.** Tick a spec acceptance box only when a verify row proves it, and never from verify itself. | `crav1-tighten-spec`, `crav1-tighten-and-plan-ready-to-build`, `crav1-verify-build-against-spec` | `crav1_2/verify.py` (`verify tick-acceptance`), `crav1-2-verify` | `partial` | alpha.24 | no | 5 | [rows](#c042-tick-acceptance-boxes-only-from-passing-verify-rows) |
 | C043 | Specify | **Walk open questions one card at a time.** List open questions, show one card with real options and keep open, and patch nothing until the user picks. | `crav1-resolve-open-questions` | `crav1-2-link-to-spec`, `crav1-2-ready-check`, `crav1_2/refs.py` | `not yet` | alpha.26 | no | 22 | [rows](#c043-walk-open-questions-one-card-at-a-time) |
 | C044 | Specify | **Fold an answer into the right place in the spec.** Write a decision into requirements, constraints, an ADR or non-goals, fix what it makes stale, and recap each patch. | `crav1-resolve-open-questions` | `crav1-2-link-to-spec`, `crav1_2/paths.py` | `not yet` | alpha.26 | no | 15 | [rows](#c044-fold-an-answer-into-the-right-place-in-the-spec) |
 | C045 | Specify | **Settle conflicting quotes.** Write a `**Conflict:**` line instead of overwriting, show both sides, and settle it keeping both sources. | `crav1-resolve-open-questions`, `crav1-add-to-spec` | `crav1-2-link-to-spec` | `not yet` | alpha.26 | no | 7 | [rows](#c045-settle-conflicting-quotes) |
@@ -214,12 +214,12 @@ Two columns tie each capability to the 2.0 full-path plan (revision of 2026-12-1
 | C096 | Build walk | **Run every open task on a branch in one go.** Plan, start, guard, record and resume a whole-branch run, stopping only at real stops and before the merge. | `crav1-build-walk` | `crav1-2-build`, `crav1_2/build_plan.py`, `crav1_2/claims.py`, `crav1_2/branch_map.py` | `partial` | alpha.23 | reads and writes | 17 | [rows](#c096-run-every-open-task-on-a-branch-in-one-go) |
 | C097 | Build walk | **Run a live task only after a recorded yes.** Dry-run a runs-live script, ask for the live yes, stamp it on the task, and hold it for an unapproved item. | `crav1-build-walk` | `crav1_2/build_live.py`, `crav1-2-build` | `partial` | alpha.23 | no | 5 | [rows](#c097-run-a-live-task-only-after-a-recorded-yes) |
 | C098 | Build walk | **End a walk with Run next and Waiting lines.** Print the script ending as-is, with one entry per ready branch and Waiting lines that name who and why. | `crav1-build-walk` | `crav1_2/build_plan.py`, `crav1-2-build`, `crav1_2/ready_check.py`, `crav1_2/slice_read.py`, `crav1-2-ready-check` | `partial` | alpha.23 | reads | 22 | [rows](#c098-end-a-walk-with-run-next-and-waiting-lines) |
-| C099 | Verify and fix | **Verify a build against its spec, task by task.** Classify each task with evidence a stranger could rerun, list acceptance with no task, write `verify.md`, and handle work verified on an unmerged branch. | `crav1-verify-build-against-spec` | `crav1_2/ready_check.py` | `not yet` | alpha.24 | reads and writes | 30 | [rows](#c099-verify-a-build-against-its-spec-task-by-task) |
-| C100 | Verify and fix | **Prepare the live host and test dependencies before verifying.** Refresh the live host, check test dependencies, and ask start, skip or stop for each missing one. | `crav1-verify-build-against-spec` | none yet | `not yet` | alpha.24 | no | 10 | [rows](#c100-prepare-the-live-host-and-test-dependencies-before-verifying) |
-| C101 | Verify and fix | **Reply after verify with the next step.** Print the brief verify reply and name fix, build, plan, tighten, open-pr or nothing next. | `crav1-verify-build-against-spec` | `crav1-2-ready-check` | `not yet` | alpha.24 | reads | 12 | [rows](#c101-reply-after-verify-with-the-next-step) |
+| C099 | Verify and fix | **Verify a build against its spec, task by task.** Classify each task with evidence a stranger could rerun, list acceptance with no task, write `verify.md`, and handle work verified on an unmerged branch. | `crav1-verify-build-against-spec` | `crav1_2/verify.py`, `crav1_2/spec_views.py`, `crav1-2-verify` | `partial` | alpha.24 | reads and writes | 30 | [rows](#c099-verify-a-build-against-its-spec-task-by-task) |
+| C100 | Verify and fix | **Prepare the live host and test dependencies before verifying.** Refresh the live host, check test dependencies, and ask start, skip or stop for each missing one. | `crav1-verify-build-against-spec` | `crav1_2/verify_deps.py`, `crav1-2-verify` | `partial` | alpha.24 | no | 10 | [rows](#c100-prepare-the-live-host-and-test-dependencies-before-verifying) |
+| C101 | Verify and fix | **Reply after verify with the next step.** Print the brief verify reply and name fix, build, plan, tighten, open-pr or nothing next. | `crav1-verify-build-against-spec` | `crav1_2/verify.py` (`verify next`) | `partial` | alpha.24 | reads | 12 | [rows](#c101-reply-after-verify-with-the-next-step) |
 | C102 | Verify and fix | **Run an exploratory test of a built slice.** Use the slice in a careful pass and a random pass of the same length, record bugs as found, and write `explore.md`. | `crav1-run-exploratory-test` | none yet | `carried` | carried | no | 18 | [rows](#c102-run-an-exploratory-test-of-a-built-slice) |
-| C103 | Verify and fix | **Fix verify gaps one at a time with the smallest fix.** Queue failed and unverified rows from the verify report or a live site, fix the next one, rerun its evidence, and log it. | `crav1-fix-build-gaps` | none yet | `not yet` | alpha.24 | no | 24 | [rows](#c103-fix-verify-gaps-one-at-a-time-with-the-smallest-fix) |
-| C104 | Verify and fix | **Classify a real bug and name its lane.** Take one named bug, decide whether it is a spec, plan, code or host-setting miss, and name the command for that lane without running it. | `crav1-fix-bug` | `crav1-2-add-to-sot` | `not yet` | alpha.24 | no | 30 | [rows](#c104-classify-a-real-bug-and-name-its-lane) |
+| C103 | Verify and fix | **Fix verify gaps one at a time with the smallest fix.** Queue failed and unverified rows from the verify report or a live site, fix the next one, rerun its evidence, and log it. | `crav1-fix-build-gaps` | `crav1_2/verify_fix.py` (`verify fix`), `crav1-2-verify` | `partial` | alpha.24 | no | 24 | [rows](#c103-fix-verify-gaps-one-at-a-time-with-the-smallest-fix) |
+| C104 | Verify and fix | **Classify a real bug and name its lane.** Take one named bug, decide whether it is a spec, plan, code or host-setting miss, and name the command for that lane without running it. | `crav1-fix-bug` | `crav1_2/verify_fix.py` (`verify bug`), `crav1-2-verify` | `partial` | alpha.24 | no | 30 | [rows](#c104-classify-a-real-bug-and-name-its-lane) |
 | C105 | Commit and pull requests | **Draft a commit message in the house style.** Draft first, in the CRAV1 or git-log style, persist the style choice, then offer commit, copy, change or stop. | `crav1-finalize-commit` | `crav1-2-ship` | `not yet` | alpha.22 | no | 21 | [rows](#c105-draft-a-commit-message-in-the-house-style) |
 | C106 | Commit and pull requests | **Commit and push safely, then name the next step.** Commit staged files, guard base branches, push only on `commit-push`, check task state, and end with the right next step. | `crav1-finalize-commit` | `crav1_2/ship_git.py` | `partial` | alpha.22 | reads | 17 | [rows](#c106-commit-and-push-safely-then-name-the-next-step) |
 | C107 | Commit and pull requests | **Mention the work item in a commit message.** Find the work item for the slice and append `#<id>` or `AB#<id>` by remote, or offer to record one. | `crav1-finalize-commit` | `crav1_2/ship_git.py` | `partial` | alpha.22 | reads and writes | 11 | [rows](#c107-mention-the-work-item-in-a-commit-message) |
@@ -1374,15 +1374,15 @@ Make a line testable, cut from v0, move to a constraint or ADR, add a missing pa
 
 Tick a spec acceptance box only when a verify row proves it, and never from verify itself.
 
-1.x skills: `crav1-tighten-spec`, `crav1-tighten-and-plan-ready-to-build`, `crav1-verify-build-against-spec`. Status: `not yet`. 5 functions.
+1.x skills: `crav1-tighten-spec`, `crav1-tighten-and-plan-ready-to-build`, `crav1-verify-build-against-spec`. Status: `partial`. 5 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
 | At the start: `tickable --write` ticks acceptance items a passing verify row proves, with no card for clear evidence | `crav1-tighten-and-plan-ready-to-build` | `crav1-tighten-and-plan-ready-to-build/references/steps.md` · 1.196.0 | none yet | not yet | failing or evidence-less rows go to tighten-spec as issues |
 | Clear acceptance ticks need no card: `walk_progress.py tickable --root <spec-folder> --write` ticks items whose verify row passed on the base, with evidence, and prints one `Ticked N acceptance items from verify` line | `crav1-tighten-spec` | `crav1-tighten-spec/SKILL.md` · 1.196.0 | none yet | not yet | |
 | `tickable` adds `recheck item N (verify A#)` to the verify note of a later open task that touches the evidence files; only failing or unmatched rows become carded issues | `crav1-tighten-spec` | `crav1-tighten-spec/SKILL.md` · 1.196.0 | none yet | not yet | |
-| A spec acceptance box is ticked only through `tick-from-verify`; `/crav1-verify-build-against-spec` only reports it open | `crav1-tighten-spec` | `crav1-tighten-spec/SKILL.md` · 1.195.0 | `v2/skills/crav1-2-ready-check/SKILL.md` | not yet | partial: the 2.0 ready check lists scenarios with no test and writes nothing |
-| Never tick an acceptance box in `spec.md`; report it and let `/crav1-tighten-spec` tick through `tick-from-verify` | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/references/tick-pending.md` · 1.195.0 | none yet | not yet | |
+| A spec acceptance box is ticked only through `tick-from-verify`; `/crav1-verify-build-against-spec` only reports it open | `crav1-tighten-spec` | `crav1-tighten-spec/SKILL.md` · 1.195.0 | `v2/crav1_2/verify.py` (`verify tick-acceptance`) | ported (test_verify_fix.py::Acceptance::test_ticks_only_from_a_passing_row_naming_the_item) | 2.0: one word ticks a box, through the path guard, only from a passing verify row; verify record never ticks |
+| Never tick an acceptance box in `spec.md`; report it and let `/crav1-tighten-spec` tick through `tick-from-verify` | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/references/tick-pending.md` · 1.195.0 | `v2/crav1_2/verify.py` | ported (test_verify.py::Record::test_preview_writes_nothing_then_yes_appends_one_row_and_a_repeat_appends_nothing) | 2.0: verify record and verify show never tick; `verify tick-acceptance` is the one word |
 
 ### C043: Walk open questions one card at a time
 
@@ -2988,38 +2988,38 @@ Print the script ending as-is, with one entry per ready branch and Waiting lines
 
 Classify each task with evidence a stranger could rerun, list acceptance with no task, write `verify.md`, and handle work verified on an unmerged branch.
 
-1.x skills: `crav1-verify-build-against-spec`. Status: `not yet`. 30 functions.
+1.x skills: `crav1-verify-build-against-spec`. Status: `partial`. 30 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
 | Find the spec by @-mention or `resolve_spec.py`; several matches list and stop; no match lists nearest slugs; no recency pick | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/SKILL.md` | none yet | not yet | |
 | Read only `spec.md`, `plan.md`, `tasks.md`, the previous `verify.md`, a named reference, and the tests the plan names | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/SKILL.md` · 1.168.0 | none yet | not yet | |
-| Choice word `full` shows the TL;DR and Tasks overview in chat; the brief reply is the default | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/SKILL.md` · 1.168.0 | none yet | not yet | |
-| Classify each task in dependency order under `Tasks — overview (dependency order)` | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/SKILL.md` · 1.103.0 | `v2/crav1_2/ready_check.py` | not yet | partial: 2.0 orders tasks for the ready check, but verify classification is not done |
-| A task downstream of a failed task keeps its status and starts its Verify cell with `depends on T7 (failed)` | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/SKILL.md` | none yet | not yet | |
-| Status `Implemented, verified`: row `[x]` and evidence ran and passed | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/SKILL.md` | none yet | not yet | |
+| Choice word `full` shows the TL;DR and Tasks overview in chat; the brief reply is the default | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/SKILL.md` · 1.168.0 | `v2/crav1_2/verify.py` (`verify show ... full`) | ported (test_verify.py::Show::test_tldr_lines_full_table_and_branch) | |
+| Classify each task in dependency order under `Tasks — overview (dependency order)` | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/SKILL.md` · 1.103.0 | `v2/crav1_2/verify.py` (`verify show`) | ported (test_verify.py::Show::test_each_status_word) | 2.0 words: verified, failed, claimed done unverified, stopped, not built, waiting |
+| A task downstream of a failed task keeps its status and starts its Verify cell with `depends on T7 (failed)` | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/SKILL.md` | `v2/crav1_2/verify.py` | ported (test_verify.py::Show::test_a_downstream_task_keeps_its_status_and_names_the_failed_one) | |
+| Status `Implemented, verified`: row `[x]` and evidence ran and passed | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/SKILL.md` | `v2/crav1_2/verify.py` | ported (test_verify.py::Show::test_each_status_word) | 2.0: `verified`, from the latest verify row |
 | Status `Implemented, verified, tick pending`: evidence passed, row still `[ ]`, on an unmerged branch or recorded merged; the open box is a Gap | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/references/tick-pending.md` · 1.136.0 | none yet | not yet | one wording since 1.182.0; the old `on branch` wording is still read |
-| Status `Implemented, verify failed`: ticked or code exists but verify ran and failed | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/SKILL.md` | none yet | not yet | |
-| Status `Not implemented`: still `[ ]` and neither tick-pending case | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/SKILL.md` | none yet | not yet | |
+| Status `Implemented, verify failed`: ticked or code exists but verify ran and failed | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/SKILL.md` | `v2/crav1_2/verify.py` | ported (test_verify.py::Show::test_each_status_word) | 2.0: `failed` |
+| Status `Not implemented`: still `[ ]` and neither tick-pending case | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/SKILL.md` | `v2/crav1_2/verify.py` | ported (test_verify.py::Show::test_each_status_word) | 2.0: `not built`, or `waiting` when a task it waits on is not built |
 | Status `Claimed done, unverified`, including a ticked task whose `(branch: X)` is not checked out | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/SKILL.md` | none yet | not yet | |
-| Results `pass`, `fail`, `untested`, `missing`; evidence must be something a stranger could rerun | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/SKILL.md` | none yet | not yet | |
-| Acceptance lines with no `T#` stay in the matrix as `missing` and are listed in the TL;DR | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/SKILL.md` | none yet | not yet | |
+| Results `pass`, `fail`, `untested`, `missing`; evidence must be something a stranger could rerun | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/SKILL.md` | `v2/crav1_2/verify.py` (`verify record`) | ported (test_verify.py::Record::test_refusals) | 2.0 results: verified, failed, unverified; `how` names a command or a file, at most 300 characters |
+| Acceptance lines with no `T#` stay in the matrix as `missing` and are listed in the TL;DR | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/SKILL.md` | `v2/crav1_2/verify.py` (`verify show`) | ported (test_verify.py::Show::test_changes_since_the_last_row_acceptance_with_no_task_and_dropped_rows) | 2.0 lists them as "Acceptance with no task" in `verify show` and in the generated `verify.md` |
 | Read an EARS or BDD export too; `spec.md` wins | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/SKILL.md` | none yet | not yet | |
 | `(verify: ui — <named check>)` tasks: open the written line in `ui/experience.md`, mark pass, fail, or untested; no screenshot | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/references/ui-checks.md` · 1.211.0 | none yet | not yet | |
 | A UI check whose screen has no recorded yes is `missing`, not a failure | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/references/ui-checks.md` · 1.211.0 | none yet | not yet | |
 | Host-setup task is verified only when the script's `check` prints `ok` for every setting; verify never runs `apply` | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/references/host-setup-task.md` · 1.115.0 | none yet | not yet | |
-| Verified on an unmerged branch: write the branch, commit and pull request in the evidence; an after-merge check is pending, not failed | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/references/tick-pending.md` · 1.176.0 | none yet | not yet | |
-| Tick offer is a labelled Run next step `verify_rows.py tick`; the tick waits for a yes; verify never ticks by itself | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/references/tick-pending.md` · 1.180.0 | none yet | not yet | |
+| Verified on an unmerged branch: write the branch, commit and pull request in the evidence; an after-merge check is pending, not failed | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/references/tick-pending.md` · 1.176.0 | `v2/crav1_2/verify.py` (`verify record`) | ported (test_verify.py::Record::test_refusals) | 2.0: `how` must name the branch and the commit; the pull request number is not required |
+| Tick offer is a labelled Run next step `verify_rows.py tick`; the tick waits for a yes; verify never ticks by itself | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/references/tick-pending.md` · 1.180.0 | `v2/crav1_2/verify.py`, `v2/crav1_2/build_results.py` | ported (test_verify.py::Record::test_preview_writes_nothing_then_yes_appends_one_row_and_a_repeat_appends_nothing) | 2.0: verify never ticks; `build tick` ticks after the merge |
 | `verify.md` section order: TL;DR, Tasks overview, Acceptance details, Commands run, Skipped tests, Gaps | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/assets/verify.md` | none yet | not yet | |
-| TL;DR counts and id lists for each status plus `Acceptance with no task`; no `Next:` line in `verify.md` | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/assets/verify.md` · 1.169.0 | none yet | not yet | |
-| A `verify.md` row for a `T#` that `tasks.md` no longer has is dropped and the reply names it | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/SKILL.md` · 1.167.0 | none yet | not yet | |
+| TL;DR counts and id lists for each status plus `Acceptance with no task`; no `Next:` line in `verify.md` | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/assets/verify.md` · 1.169.0 | `v2/crav1_2/spec_views.py` (`verify.md`) | ported (test_verify.py::View::test_verify_md_lists_the_acceptance_with_no_task_as_verify_show_does) | the acceptance with no task is the same line as in `verify show` |
+| A `verify.md` row for a `T#` that `tasks.md` no longer has is dropped and the reply names it | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/SKILL.md` · 1.167.0 | `v2/crav1_2/verify.py` | ported (test_verify.py::Show::test_changes_since_the_last_row_acceptance_with_no_task_and_dropped_rows) | |
 | Scoped verify: `verify_rows.py scope` returns `rerun` and `kept` rows by branch or tip movement and spec stamp | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/references/scoped-verify.md` · 1.172.0 | none yet | not yet | |
 | `verify_rows.py set` writes one row, recounts the TL;DR, records the tip under `## Row tips`; `--all-rows` moves the spec stamp | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/references/scoped-verify.md` · 1.172.0 | none yet | not yet | |
 | Hard rules: no new acceptance, no pass without evidence, no spec edit to match code, no app scaffold, no review-pr or fix-bug run | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/SKILL.md` | none yet | not yet | |
 | The verify Result line prints tick pending once, and the total counts each task once | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/references/tick-pending.md` · 1.218.0 | none yet | not yet | |
 | `verify_rows.py rerun --plan <file> --yes` writes a batch of rows at once and skips a header row; `rerun-unchanged` re-dates only rows whose inputs did not change | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/scripts/verify_rows.py` · 1.218.0 | none yet | not yet | |
 | Ticking a task, a `(PR n)` or `merged` note, or a new `Synced at` line does not make verify recheck every row; a real change names the line that moved it, and one card offers all rows or only the rows whose code moved | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/references/scoped-verify.md` · 1.221.0 | none yet | not yet | |
-| Verify loads only the reference files the run needs, from one first command | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/SKILL.md` · 1.222.0 | none yet | not yet | |
+| Verify loads only the reference files the run needs, from one first command | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/SKILL.md` · 1.222.0 | `v2/skills/crav1-2-verify/` | ported (test_verify_skill.py::SkillText::test_sizes_and_the_load_size_check) | |
 | Verify reruns without a helper script: every `verify_rows.py` command takes `--get line`, and `plan --from-state` builds the rows from a small results file | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/scripts/verify_rows.py` · 1.222.0 | none yet | not yet | |
 | When spec, plan or tasks changed since the last verify, the reply groups the changed lines (branch lines, task lines, acceptance, other text) with counts and the rows each group touches; branch or task line changes only recommend checking those rows | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/references/scoped-verify.md` · 1.222.0 | none yet | not yet | |
 
@@ -3027,16 +3027,16 @@ Classify each task with evidence a stranger could rerun, list acceptance with no
 
 Refresh the live host, check test dependencies, and ask start, skip or stop for each missing one.
 
-1.x skills: `crav1-verify-build-against-spec`. Status: `not yet`. 10 functions.
+1.x skills: `crav1-verify-build-against-spec`. Status: `partial`. 10 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
 | Live-host refresh before live evidence: when to refresh, documented restart, health wait, current port | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/references/live-host.md` | none yet | not yet | |
 | Cannot refresh the host: mark `untested` or `claimed done, unverified` and wait for `ready` or `stop` | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/references/live-host.md` | none yet | not yet | |
 | Record the refresh and health command under `Commands run` | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/references/live-host.md` | none yet | not yet | |
-| Local dependency preflight: detect what tests need from config and compose files, check each is running | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/references/test-dependencies.md` | none yet | not yet | |
-| `dep_check.py containers --service <name>` looks for docker or podman containers first (`running`, `stopped`, `no-container`, `no-runtime`) | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/scripts/dep_check.py` · 1.198.0 | none yet | not yet | |
-| Dependency down: ask `start`, `skip`, or `stop` once per dependency; a failed start asks again | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/references/test-dependencies.md` | none yet | not yet | |
+| Local dependency preflight: detect what tests need from config and compose files, check each is running | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/references/test-dependencies.md` | `v2/crav1_2/verify_deps.py` (`verify deps`) | ported (test_verify_deps.py::Deps::test_the_four_states_for_each_runtime) | 2.0 reads the compose files, `.env.example`, the `pyproject.toml` `[tool.*]` tables and the test configuration (`pytest.ini`, `tox.ini`, `setup.cfg` `[tool:pytest]`, a documented root `.ini`, `.cfg` or `.toml` file) |
+| `dep_check.py containers --service <name>` looks for docker or podman containers first (`running`, `stopped`, `no-container`, `no-runtime`) | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/scripts/dep_check.py` · 1.198.0 | `v2/crav1_2/verify_deps.py` | ported (test_verify_deps.py::Deps::test_the_four_states_for_each_runtime) | 2.0 asks podman first, then docker; with no runtime it checks the local port |
+| Dependency down: ask `start`, `skip`, or `stop` once per dependency; a failed start asks again | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/references/test-dependencies.md` | `v2/crav1_2/verify_deps.py`, `v2/skills/crav1-2-verify/` | ported (test_verify_skill.py::SkillText::test_each_word_follows_the_plan) | the engine ends with the three choice words; the skill asks once per dependency and checks again after start |
 | A worker runs only the tests that do not need the missing dependency and never waits on a full run | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/references/test-dependencies.md` · 1.198.0 | none yet | not yet | |
 | Headless two-pass questions file and a `BLOCKER:` line at the top of the summary | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/references/test-dependencies.md` | none yet | not yet | |
 | A test skipped for a missing dependency blocks `verified` unless the user chose skip; then `Skipped tests` lists it with the date | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/references/test-dependencies.md` | none yet | not yet | |
@@ -3046,22 +3046,22 @@ Refresh the live host, check test dependencies, and ask start, skip or stop for 
 
 Print the brief verify reply and name fix, build, plan, tighten, open-pr or nothing next.
 
-1.x skills: `crav1-verify-build-against-spec`. Status: `not yet`. 12 functions.
+1.x skills: `crav1-verify-build-against-spec`. Status: `partial`. 12 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
 | Brief chat reply from `walk_ending.py --verify <state file>`: Result line, changed-since-last-verify lines, Run next, report path | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/references/reply.md` · 1.168.0 | none yet | not yet | |
 | Reply state fields: `steps`, `plan_notes`, `waiting`, `full`, `walk` | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/references/reply.md` · 1.168.0 | none yet | not yet | |
 | `**Catch up first**` block for an uncommitted `verify.md` or a plan note, with commit and push entries | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/references/reply.md` · 1.168.0 | none yet | not yet | |
-| Next step, inner-loop ids remain: `Fix T6:` with `/crav1-fix-build-gaps <slug> T6`, several ids walk in order | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/references/next-fix.md` · 1.168.0 | none yet | not yet | |
-| Next step, only not-implemented tasks remain: one `/crav1-build-walk <slug> T#` per ready branch | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/references/next-build.md` · 1.168.0 | `v2/skills/crav1-2-ready-check/` | not yet | partial: 2.0 ready check names what can start, not as a verify next step |
+| Next step, inner-loop ids remain: `Fix T6:` with `/crav1-fix-build-gaps <slug> T6`, several ids walk in order | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/references/next-fix.md` · 1.168.0 | `v2/crav1_2/verify.py` (`verify next`) | ported (test_verify.py::Next::test_each_state_and_the_order) | 2.0 names `/crav1-2-verify fix <slug> T6` |
+| Next step, only not-implemented tasks remain: one `/crav1-build-walk <slug> T#` per ready branch | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/references/next-build.md` · 1.168.0 | `v2/crav1_2/verify.py` (`verify next`) | ported (test_verify.py::Next::test_each_state_and_the_order) | 2.0 names one `/crav1-2-build branch <slug> <branch>` per ready branch |
 | Next step, acceptance with no task: `Plan a task for A3:` with `/crav1-plan-from-spec <slug>` | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/references/next-plan.md` · 1.168.0 | none yet | not yet | |
 | Next step, acceptance that should not stay: `/crav1-tighten-spec <slug>`, never a hand edit | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/references/next-tighten.md` · 1.168.0 | none yet | not yet | |
-| Next step, all verified and a branch not merged: `/crav1-open-pr`, or update PR `<n>` | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/references/next-open-pr.md` · 1.168.0 | none yet | not yet | |
-| Next step, all verified and merged: `Nothing needed now.` | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/references/next-done.md` · 1.168.0 | none yet | not yet | |
+| Next step, all verified and a branch not merged: `/crav1-open-pr`, or update PR `<n>` | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/references/next-open-pr.md` · 1.168.0 | `v2/crav1_2/verify.py` (`verify next`) | ported (test_verify.py::Next::test_each_state_and_the_order) | 2.0 names `/crav1-2-ship pr <slug>`, which opens or updates the pull request |
+| Next step, all verified and merged: `Nothing needed now.` | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/references/next-done.md` · 1.168.0 | `v2/crav1_2/verify.py` (`verify next`) | ported (test_verify.py::Next::test_each_state_and_the_order) | |
 | When the build walk opened this skill, the reply has no Run next and the walk prints its own ending | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/references/next-walk.md` · 1.168.0 | none yet | not yet | |
-| The verify reply never offers verify again; the walk offers verify only when `verify.md` is behind | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/references/reply.md` · 1.222.0 | none yet | not yet | |
-| The result line puts verified first and words the rest plainly (`45 verified, 7 verified and waiting for their tick, 16 not implemented`) | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/scripts/verify_rows.py` · 1.222.0 | none yet | not yet | |
+| The verify reply never offers verify again; the walk offers verify only when `verify.md` is behind | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/references/reply.md` · 1.222.0 | `v2/crav1_2/verify.py` (`verify next`) | ported (test_verify.py::Next::test_each_state_and_the_order) | |
+| The result line puts verified first and words the rest plainly (`45 verified, 7 verified and waiting for their tick, 16 not implemented`) | `crav1-verify-build-against-spec` | `crav1-verify-build-against-spec/scripts/verify_rows.py` · 1.222.0 | `v2/crav1_2/verify.py` (`verify next`) | ported (test_verify.py::Next::test_each_state_and_the_order) | |
 
 ### C102: Run an exploratory test of a built slice
 
@@ -3094,7 +3094,7 @@ Use the slice in a careful pass and a random pass of the same length, record bug
 
 Queue failed and unverified rows from the verify report or a live site, fix the next one, rerun its evidence, and log it.
 
-1.x skills: `crav1-fix-build-gaps`. Status: `not yet`. 24 functions.
+1.x skills: `crav1-fix-build-gaps`. Status: `partial`. 24 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -3102,17 +3102,17 @@ Queue failed and unverified rows from the verify report or a live site, fix the 
 | Choice words `verify-gaps` and `live-gaps` answer the question; a headless run with none stops and names them | `crav1-fix-build-gaps` | `crav1-fix-build-gaps/SKILL.md` | none yet | not yet | |
 | The question is skipped when the message names a `Gap` id, `T#`, "from verify", a URL, a port, or "live" | `crav1-fix-build-gaps` | `crav1-fix-build-gaps/SKILL.md` | none yet | not yet | |
 | `verify.md` missing and no live gap named: stop with Run next `Check the build against the spec:` and the verify command | `crav1-fix-build-gaps` | `crav1-fix-build-gaps/branches/verify-gaps/BRANCH.md` | none yet | not yet | |
-| Inner-loop queue order: verify failed, then claimed done unverified, then wiring `G#` | `crav1-fix-build-gaps` | `crav1-fix-build-gaps/branches/verify-gaps/BRANCH.md` | none yet | not yet | |
-| Not in the queue: `Not implemented` goes to `/crav1-build-tasks`, acceptance with no task goes to plan or tighten-spec | `crav1-fix-build-gaps` | `crav1-fix-build-gaps/branches/verify-gaps/BRANCH.md` | none yet | not yet | |
-| A named `T#`, `A#` or `G#` is taken if inner-loop; a not-implemented or no-task id stops and points elsewhere | `crav1-fix-build-gaps` | `crav1-fix-build-gaps/branches/verify-gaps/BRANCH.md` | none yet | not yet | |
-| Omitting the Gap takes the next queue item and lists the rest as `F2`, `F3` | `crav1-fix-build-gaps` | `crav1-fix-build-gaps/branches/verify-gaps/BRANCH.md` | none yet | not yet | |
+| Inner-loop queue order: verify failed, then claimed done unverified, then wiring `G#` | `crav1-fix-build-gaps` | `crav1-fix-build-gaps/branches/verify-gaps/BRANCH.md` | `v2/crav1_2/verify_fix.py` (`verify fix`) | ported (test_verify_fix.py::Fix::test_queue_order_and_exclusions) | 2.0: failed, claimed done unverified, then stopped (no wiring gaps in 2.0) |
+| Not in the queue: `Not implemented` goes to `/crav1-build-tasks`, acceptance with no task goes to plan or tighten-spec | `crav1-fix-build-gaps` | `crav1-fix-build-gaps/branches/verify-gaps/BRANCH.md` | `v2/crav1_2/verify_fix.py` | ported (test_verify_fix.py::Fix::test_queue_order_and_exclusions) | 2.0: not built goes to build, acceptance with no task to the plan step |
+| A named `T#`, `A#` or `G#` is taken if inner-loop; a not-implemented or no-task id stops and points elsewhere | `crav1-fix-build-gaps` | `crav1-fix-build-gaps/branches/verify-gaps/BRANCH.md` | `v2/crav1_2/verify_fix.py` | ported (test_verify_fix.py::Fix::test_a_named_task_inside_and_outside_the_queue) | 2.0 takes a task (`T#`); `A#` and `G#` ids are not taken |
+| Omitting the Gap takes the next queue item and lists the rest as `F2`, `F3` | `crav1-fix-build-gaps` | `crav1-fix-build-gaps/branches/verify-gaps/BRANCH.md` | `v2/crav1_2/verify_fix.py` | ported (test_verify_fix.py::Fix::test_queue_order_and_exclusions) | |
 | Queue is rebuilt each turn minus rows fixed in `fix-log.md` whose evidence reran green; one cause behind several rows is one item | `crav1-fix-build-gaps` | `crav1-fix-build-gaps/branches/verify-gaps/BRANCH.md` | none yet | not yet | |
 | Stop conditions: behaviour not in the spec, a non-goal or rejected ADR, playbook-only workspace, empty queue | `crav1-fix-build-gaps` | `crav1-fix-build-gaps/branches/verify-gaps/BRANCH.md` | none yet | not yet | |
-| Confirm the before-state: rerun that row's evidence once and quote the failure | `crav1-fix-build-gaps` | `crav1-fix-build-gaps/branches/verify-gaps/BRANCH.md` | none yet | not yet | |
+| Confirm the before-state: rerun that row's evidence once and quote the failure | `crav1-fix-build-gaps` | `crav1-fix-build-gaps/branches/verify-gaps/BRANCH.md` | `v2/crav1_2/verify_fix.py`, `v2/skills/crav1-2-verify/references/fix.md` | ported (test_verify_fix.py::Fix::test_queue_order_and_exclusions) | the engine prints the rule and the evidence; the fresh worker reruns it |
 | Choice word `new-branch` creates `fix/<slug>` from the into branch when on a base or other branch | `crav1-fix-build-gaps` | `crav1-fix-build-gaps/SKILL.md` · 1.99.0 | none yet | not yet | |
 | Branch card on a base branch: `Create fix/<slug> from <into>`, `Use an existing branch`, `Stop`; other branch adds `Stay on <current>`; headless stops | `crav1-fix-build-gaps` | `crav1-fix-build-gaps/branches/verify-gaps/BRANCH.md` · 1.99.0 | none yet | not yet | |
-| Smallest fix only: product code for a failed row, tests that cover existing acceptance, inner-loop wiring | `crav1-fix-build-gaps` | `crav1-fix-build-gaps/branches/verify-gaps/BRANCH.md` | none yet | not yet | |
-| Do not edit `spec.md`, weaken the failing check, refactor unrelated files, or add endpoints the spec lacks | `crav1-fix-build-gaps` | `crav1-fix-build-gaps/branches/verify-gaps/BRANCH.md` | none yet | not yet | |
+| Smallest fix only: product code for a failed row, tests that cover existing acceptance, inner-loop wiring | `crav1-fix-build-gaps` | `crav1-fix-build-gaps/branches/verify-gaps/BRANCH.md` | `v2/crav1_2/verify_fix.py`, `v2/skills/crav1-2-verify/references/fix.md` | ported (test_verify_fix.py::Fix::test_queue_order_and_exclusions) | |
+| Do not edit `spec.md`, weaken the failing check, refactor unrelated files, or add endpoints the spec lacks | `crav1-fix-build-gaps` | `crav1-fix-build-gaps/branches/verify-gaps/BRANCH.md` | `v2/crav1_2/verify_fix.py`, `v2/skills/crav1-2-verify/references/fix.md` | ported (test_verify_fix.py::Fix::test_queue_order_and_exclusions) | |
 | Verify the fix in the same turn: live-host refresh, dependency preflight, rerun the same evidence, rerun repo tests | `crav1-fix-build-gaps` | `crav1-fix-build-gaps/branches/verify-gaps/BRANCH.md` | none yet | not yet | |
 | Tick `tasks.md` `[x]` only when that task's stated verify now passes | `crav1-fix-build-gaps` | `crav1-fix-build-gaps/branches/verify-gaps/BRANCH.md` | none yet | not yet | |
 | Write or append a dated `fix-log.md` entry: TL;DR, source, gap, before, after, tests, remaining | `crav1-fix-build-gaps` | `crav1-fix-build-gaps/branches/verify-gaps/assets/fix-log.md` | none yet | not yet | |
@@ -3127,30 +3127,30 @@ Queue failed and unverified rows from the verify report or a live site, fix the 
 
 Take one named bug, decide whether it is a spec, plan, code or host-setting miss, and name the command for that lane without running it.
 
-1.x skills: `crav1-fix-bug`. Status: `not yet`. 30 functions.
+1.x skills: `crav1-fix-bug`. Status: `partial`. 30 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
-| Runs only when this turn names one real bug; with none named it stops and never goes hunting (no scan of the repo, `verify.md`, issues, tickets or production) | `crav1-fix-bug` | `crav1-fix-bug/SKILL.md` · 1.7.0 | none yet | not yet | |
+| Runs only when this turn names one real bug; with none named it stops and never goes hunting (no scan of the repo, `verify.md`, issues, tickets or production) | `crav1-fix-bug` | `crav1-fix-bug/SKILL.md` · 1.7.0 | `v2/crav1_2/verify_fix.py` (`verify bug`) | ported (test_verify_fix.py::Bug::test_the_missing_seen_question_and_no_bug_text) | |
 | Never picks a bug for the user and never asks them to choose from bugs it found | `crav1-fix-bug` | `crav1-fix-bug/SKILL.md` · 1.7.0 | none yet | not yet | |
 | Not started automatically: spark, ideas, bundle, existing, specify, plan and verify do not run it, and other skills do not run it | `crav1-fix-bug` | `crav1-fix-bug/SKILL.md` · 1.7.0 | none yet | not yet | |
 | A real bug is a verify failure on work that is already shipping, or a defect from outside (a report or production) | `crav1-fix-bug` | `crav1-fix-bug/SKILL.md` · 1.7.0 | none yet | not yet | |
 | Work counts as shipping when the user says it shipped, it is in production, or the failure is on the default branch after the change merged | `crav1-fix-bug` | `crav1-fix-bug/SKILL.md` · 1.7.0 | none yet | not yet | |
-| Not a real bug: a design gap found before Build stays in the spec, and an unfinished task stays that task; it says where and stops with no lane | `crav1-fix-bug` | `crav1-fix-bug/SKILL.md` · 1.7.0 | none yet | not yet | |
-| A one-off flaky check is a note, unless the user says it keeps blocking ship, in which case it is a real bug | `crav1-fix-bug` | `crav1-fix-bug/SKILL.md` · 1.7.0 | none yet | not yet | |
-| A missing or wrong host setting (branch policy, required build, reviewers, approval, variable group) stays with host setup; points at `/crav1-host-setup` and does not run it | `crav1-fix-bug` | `crav1-fix-bug/SKILL.md` | none yet | not yet | |
-| A verify failure on work not shipping yet stays in the inner loop; points at `/crav1-fix-build-gaps` and does not run it | `crav1-fix-bug` | `crav1-fix-bug/SKILL.md` · 1.7.0 | none yet | not yet | |
+| Not a real bug: a design gap found before Build stays in the spec, and an unfinished task stays that task; it says where and stops with no lane | `crav1-fix-bug` | `crav1-fix-bug/SKILL.md` · 1.7.0 | `v2/crav1_2/verify_fix.py` | ported (test_verify_fix.py::Bug::test_not_a_real_bug_and_the_fix_queue) | |
+| A one-off flaky check is a note, unless the user says it keeps blocking ship, in which case it is a real bug | `crav1-fix-bug` | `crav1-fix-bug/SKILL.md` · 1.7.0 | `v2/crav1_2/verify_fix.py` | ported (test_verify_fix.py::Bug::test_not_a_real_bug_and_the_fix_queue) | |
+| A missing or wrong host setting (branch policy, required build, reviewers, approval, variable group) stays with host setup; points at `/crav1-host-setup` and does not run it | `crav1-fix-bug` | `crav1-fix-bug/SKILL.md` | `v2/crav1_2/verify_fix.py` | ported (test_verify_fix.py::Bug::test_the_block_for_each_lane) | 2.0 names host setup (no 2.0 host-setup skill yet) |
+| A verify failure on work not shipping yet stays in the inner loop; points at `/crav1-fix-build-gaps` and does not run it | `crav1-fix-bug` | `crav1-fix-bug/SKILL.md` · 1.7.0 | `v2/crav1_2/verify_fix.py` | ported (test_verify_fix.py::Bug::test_not_a_real_bug_and_the_fix_queue) | 2.0 points at `/crav1-2-verify fix <slug>` |
 | Where it was seen is one of verify, a report, or production; the place the user already named is used | `crav1-fix-bug` | `crav1-fix-bug/SKILL.md` · 1.7.0 | `v2/skills/crav1-2-add-to-sot/` | not yet | partial: add-to-sot can capture a report as a note, but records no place or lane |
-| Bug named but place not: one options-only question (verify, a report, production), stops until picked, never guessed | `crav1-fix-bug` | `crav1-fix-bug/SKILL.md` · 1.7.0 | none yet | not yet | |
+| Bug named but place not: one options-only question (verify, a report, production), stops until picked, never guessed | `crav1-fix-bug` | `crav1-fix-bug/SKILL.md` · 1.7.0 | `v2/crav1_2/verify_fix.py` | ported (test_verify_fix.py::Bug::test_the_missing_seen_question_and_no_bug_text) | |
 | Reads only what the user pointed at plus the spec or shipped behaviour already in front of them; no repo search for a matching bug; writes no files | `crav1-fix-bug` | `crav1-fix-bug/SKILL.md` · 1.7.0 | none yet | not yet | |
-| Output block `Bug / Seen / Breaks / Lane / Why`, one line each | `crav1-fix-bug` | `crav1-fix-bug/SKILL.md` · 1.7.0 | none yet | not yet | |
-| Lane: a spec miss (spec silent or disagreeing with shipping behaviour) goes to Specify | `crav1-fix-bug` | `crav1-fix-bug/SKILL.md` · 1.7.0 | none yet | not yet | |
-| Lane: a plan miss (plan never named the file or check) goes to Plan | `crav1-fix-bug` | `crav1-fix-bug/SKILL.md` · 1.7.0 | none yet | not yet | |
-| Lane: a verify miss, or a broken implementation against a spec and plan that are right, goes to Build | `crav1-fix-bug` | `crav1-fix-bug/SKILL.md` · 1.7.0 | none yet | not yet | |
-| An outside defect with no spec saying what shipping must do goes to Specify; no spec text is invented and no slug is created | `crav1-fix-bug` | `crav1-fix-bug/SKILL.md` · 1.7.0 | none yet | not yet | |
+| Output block `Bug / Seen / Breaks / Lane / Why`, one line each | `crav1-fix-bug` | `crav1-fix-bug/SKILL.md` · 1.7.0 | `v2/crav1_2/verify_fix.py` | ported (test_verify_fix.py::Bug::test_the_block_for_each_lane) | |
+| Lane: a spec miss (spec silent or disagreeing with shipping behaviour) goes to Specify | `crav1-fix-bug` | `crav1-fix-bug/SKILL.md` · 1.7.0 | `v2/crav1_2/verify_fix.py` | ported (test_verify_fix.py::Bug::test_the_block_for_each_lane) | 2.0 reads the lane from the user's words; the spec skill arrives later |
+| Lane: a plan miss (plan never named the file or check) goes to Plan | `crav1-fix-bug` | `crav1-fix-bug/SKILL.md` · 1.7.0 | `v2/crav1_2/verify_fix.py` | ported (test_verify_fix.py::Bug::test_the_block_for_each_lane) | the plan step arrives later |
+| Lane: a verify miss, or a broken implementation against a spec and plan that are right, goes to Build | `crav1-fix-bug` | `crav1-fix-bug/SKILL.md` · 1.7.0 | `v2/crav1_2/verify_fix.py` | ported (test_verify_fix.py::Bug::test_the_block_for_each_lane) | |
+| An outside defect with no spec saying what shipping must do goes to Specify; no spec text is invented and no slug is created | `crav1-fix-bug` | `crav1-fix-bug/SKILL.md` · 1.7.0 | `v2/crav1_2/verify_fix.py` | ported (test_verify_fix.py::Bug::test_an_outside_defect_with_no_spec_starts_in_specify) | |
 | No spec in front of it: `Breaks` is the shipped behaviour in the user's words and no `spec.md` is written | `crav1-fix-bug` | `crav1-fix-bug/SKILL.md` · 1.7.0 | none yet | not yet | |
-| Names the lane but does not start it and does not run the command that lane would use | `crav1-fix-bug` | `crav1-fix-bug/SKILL.md` · 1.7.0 | none yet | not yet | |
-| Writes nothing: no code, `spec.md`, `plan.md`, `tasks.md`, `verify.md`, pull request, Azure Boards work item, `work-item.md`, commit or push | `crav1-fix-bug` | `crav1-fix-bug/SKILL.md` · 1.7.0 | none yet | not yet | |
+| Names the lane but does not start it and does not run the command that lane would use | `crav1-fix-bug` | `crav1-fix-bug/SKILL.md` · 1.7.0 | `v2/crav1_2/verify_fix.py`, `v2/skills/crav1-2-verify/references/bug.md` | ported (test_verify_fix.py::Bug::test_the_block_for_each_lane) | |
+| Writes nothing: no code, `spec.md`, `plan.md`, `tasks.md`, `verify.md`, pull request, Azure Boards work item, `work-item.md`, commit or push | `crav1-fix-bug` | `crav1-fix-bug/SKILL.md` · 1.7.0 | `v2/crav1_2/verify_fix.py` | ported (test_verify_fix.py::Bug::test_the_block_for_each_lane) | the test checks the log and both trees are unchanged |
 | Runs no other kit skill and does not open their files; a refusal because a skill is command-only is expected | `crav1-fix-bug` | `crav1-fix-bug/SKILL.md` · 1.134.0 | none yet | not yet | |
 | Run next for a spec miss: reason `the bug is a spec miss` above `/crav1-tighten-spec` | `crav1-fix-bug` | `crav1-fix-bug/SKILL.md` · 1.122.0 | none yet | not yet | |
 | Run next for a plan miss: reason `the bug is a plan miss` above `/crav1-plan-from-spec` | `crav1-fix-bug` | `crav1-fix-bug/SKILL.md` · 1.122.0 | none yet | not yet | |
@@ -4427,7 +4427,7 @@ Maintainer tools in the kit repo: one script for the changelog release headings 
 
 ## Appendix A: per-skill summary
 
-Counts per 1.x skill, by status, after the owner decisions of 2026-12-02, the refresh of 2026-12-13, the alpha.22 marks of 2026-12-15 and the alpha.23 marks of 2026-12-16. 50 skill folders (49 kit skills and the maintainer skill `crav1-session-review`), 2,759 functions, plus 24 new rows that the decisions add with no 1.x skill. The last column names the capabilities that hold the skill's rows.
+Counts per 1.x skill, by status, after the owner decisions of 2026-12-02, the refresh of 2026-12-13, the alpha.22 marks of 2026-12-15, the alpha.23 marks of 2026-12-16 and the alpha.24 run 1 marks (verify) of 2026-12-16. 50 skill folders (49 kit skills and the maintainer skill `crav1-session-review`), 2,759 functions, plus 24 new rows that the decisions add with no 1.x skill. The last column names the capabilities that hold the skill's rows.
 
 | 1.x skill | Functions | ported | folded | superseded | dropped | carried | not yet | Capabilities |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
@@ -4447,8 +4447,8 @@ Counts per 1.x skill, by status, after the owner decisions of 2026-12-02, the re
 | [crav1-explain-this-code](#crav1-explain-this-code) | 17 | 0 | 0 | 0 | 0 | 17 | 0 | C141 |
 | [crav1-export-spec](#crav1-export-spec) | 14 | 0 | 0 | 0 | 1 | 13 | 0 | C050 |
 | [crav1-finalize-commit](#crav1-finalize-commit) | 73 | 6 | 0 | 0 | 0 | 0 | 67 | C006, C105, C106, C107, C108 |
-| [crav1-fix-bug](#crav1-fix-bug) | 31 | 0 | 0 | 0 | 0 | 0 | 31 | C048, C104 |
-| [crav1-fix-build-gaps](#crav1-fix-build-gaps) | 25 | 0 | 0 | 0 | 0 | 0 | 25 | C048, C103 |
+| [crav1-fix-bug](#crav1-fix-bug) | 31 | 13 | 0 | 0 | 0 | 0 | 18 | C048, C104 |
+| [crav1-fix-build-gaps](#crav1-fix-build-gaps) | 25 | 7 | 0 | 0 | 0 | 0 | 18 | C048, C103 |
 | [crav1-glossary](#crav1-glossary) | 37 | 0 | 0 | 0 | 0 | 36 | 1 | C132, C142 |
 | [crav1-help](#crav1-help) | 50 | 0 | 2 | 3 | 2 | 2 | 41 | C036, C130, C132, C133, C134 |
 | [crav1-host-setup](#crav1-host-setup) | 30 | 0 | 0 | 0 | 0 | 30 | 0 | C131 |
@@ -4476,14 +4476,14 @@ Counts per 1.x skill, by status, after the owner decisions of 2026-12-02, the re
 | [crav1-tasks-ready-to-build](#crav1-tasks-ready-to-build) | 127 | 37 | 14 | 0 | 1 | 2 | 73 | C036, C046, C072, C073, C082, C083, C084, C085, C095, C130 |
 | [crav1-tighten-and-plan-ready-to-build](#crav1-tighten-and-plan-ready-to-build) | 114 | 8 | 1 | 0 | 5 | 10 | 90 | C035, C042, C047, C077, C078, C079, C080, C081, C095 |
 | [crav1-tighten-plan](#crav1-tighten-plan) | 60 | 0 | 0 | 0 | 0 | 0 | 60 | C075, C076, C080, C095 |
-| [crav1-tighten-spec](#crav1-tighten-spec) | 57 | 0 | 0 | 1 | 0 | 0 | 56 | C032, C039, C040, C041, C042 |
+| [crav1-tighten-spec](#crav1-tighten-spec) | 57 | 1 | 0 | 1 | 0 | 0 | 55 | C032, C039, C040, C041, C042 |
 | [crav1-update-kit](#crav1-update-kit) | 76 | 8 | 0 | 0 | 9 | 0 | 59 | C144, C145, C146, C147, C148 |
 | [crav1-update-specs-from-changes-and-prs](#crav1-update-specs-from-changes-and-prs) | 56 | 1 | 0 | 0 | 0 | 0 | 55 | C029, C035 |
-| [crav1-verify-build-against-spec](#crav1-verify-build-against-spec) | 58 | 0 | 0 | 0 | 0 | 3 | 55 | C036, C042, C099, C100, C101, C130 |
+| [crav1-verify-build-against-spec](#crav1-verify-build-against-spec) | 58 | 23 | 0 | 0 | 0 | 3 | 32 | C036, C042, C099, C100, C101, C130 |
 | [crav1-what-do-we-know-about-this](#crav1-what-do-we-know-about-this) | 78 | 0 | 0 | 0 | 0 | 47 | 31 | C135, C136, C137, C138 |
-| Total, 1.x functions | 2759 | 138 | 25 | 35 | 33 | 578 | 1950 | 151 |
+| Total, 1.x functions | 2759 | 182 | 25 | 35 | 33 | 578 | 1906 | 151 |
 | New by decision (no 1.x skill) | 24 | 2 | 0 | 0 | 0 | 0 | 22 | C030, C031, C037, C048, C077, C080, C084, C095, C132, C135, C136, C144, C145, C146, C148 |
-| Total, all rows | 2783 | 140 | 25 | 35 | 33 | 578 | 1972 | 151 |
+| Total, all rows | 2783 | 184 | 25 | 35 | 33 | 578 | 1928 | 151 |
 
 ### crav1-add-to-spec
 
