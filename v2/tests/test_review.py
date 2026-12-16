@@ -126,7 +126,9 @@ class GitHubInside(ReviewCase):
         out, hosts = self.review(["draft"], "pick", "41")
         self.assertTrue(out["draft"])
         self.assertIn("a draft", out["text"])
-        self.assertEqual(len(hosts), 1)
+        # Reads only: the pull request, and on GitHub the signed-in login for the re-review plan.
+        self.assertLessEqual(len(hosts), 2)
+        self.assertFalse([named for named in hosts if named[:3] in (["gh", "pr", "review"], ["gh", "pr", "comment"])])
 
     def test_read_both_hosts_and_the_repo_diff(self):
         before, files = self.log_bytes(), (tree(self.project), tree(self.code))

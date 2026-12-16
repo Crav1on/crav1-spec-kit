@@ -3,8 +3,10 @@
 One function per host action ``ship`` needs, each returning a small dict and never raising on a host
 problem: ``find_pr`` (the open pull request for a branch), ``open_or_update`` (find first, so a re-run
 updates and never duplicates; open when none; draft or ready), ``pr_state`` (open, merged, closed, draft,
-mergeable, head commit) and ``merge`` (a merge commit only, with the checked head commit pinned, and the
-source branch deleted through the host's own option on the merge).
+mergeable, head commit, author) and ``merge`` (a merge commit only, with the checked head commit pinned, and the
+source branch deleted through the host's own option on the merge). 2.0.0-alpha.24 adds ``post_comment``: one
+review comment (``gh pr review`` with the vote, ``gh pr comment`` on your own pull request, or one new Azure DevOps
+thread through ``az devops invoke`` with POST to pullRequestThreads only); never a reject, never retried.
 
 It builds on ``host_read``: the same host lookup (``host_of`` and the remote rules), the same timeouts,
 the same "not signed in" and "host unreadable" wording. Commands run only as argument lists, never through
@@ -37,15 +39,22 @@ WRITE = (
     ("az", "repos", "pr", "show"),
     ("az", "repos", "pr", "create"),
     ("az", "repos", "pr", "update"),
+    # 2.0.0-alpha.24, review post: one review comment. gh pr review carries the vote; gh pr comment is the form
+    # on your own pull request; on Azure DevOps one new thread (POST to pullRequestThreads only, checked below).
+    ("gh", "pr", "review"),
+    ("gh", "pr", "comment"),
+    ("az", "devops", "invoke"),
 )
 # Flags that never appear in a command here: no force, no squash, no rebase, no bypass, no auto-merge.
 REFUSED = ("--force", "--force-with-lease", "--squash", "--rebase", "--admin", "--auto", "--auto-complete",
            "--bypass-policy", "--bypass-policy-reason", "--no-verify", "--disable-auto", "-s", "-r", "-f")
-GH_FIELDS = "number,url,state,isDraft,mergeable,mergeStateStatus,headRefName,baseRefName,headRefOid,mergeCommit"
+GH_FIELDS = ("number,url,state,isDraft,mergeable,mergeStateStatus,headRefName,baseRefName,headRefOid,mergeCommit,"
+             "author")
 _PR_URL = re.compile(r"https?://\S+/pull(?:request)?/(\d+)")
 # gh's hint to merge later with auto-merge; ship never offers it, so it is left out of the reason.
 _AUTO_HINT = re.compile(r"--auto\b")
 _ALREADY = re.compile(r"already exists", re.I)
+_COMMENT_URL = re.compile(r"https?://\S+#issuecomment-\d+")
 _HEAD_MOVED = re.compile(r"head (?:branch|commit|sha)[^.\n]*(?:modified|changed|moved|match)", re.I)
 
 
@@ -56,6 +65,11 @@ def check_command(cmd: list[str]) -> list[str]:
     named = [Path(cmd[0]).name.removesuffix(".exe").removesuffix(".cmd").removesuffix(".bat"), *cmd[1:]]
     if not any(tuple(named[:len(prefix)]) == prefix for prefix in WRITE):
         raise EngineError("Refused: only the ship host commands run here.")
+    if named[:3] == ["az", "devops", "invoke"]:
+        method = named[named.index("--http-method") + 1:][:1] if "--http-method" in named else []
+        resource = named[named.index("--resource") + 1:][:1] if "--resource" in named else []
+        if method != ["POST"] or resource != ["pullRequestThreads"] or "--in-file" not in named:
+            raise EngineError("Refused: az devops invoke runs here only to post one pull request thread.")
     for at, part in enumerate(named):
         flag = part.split("=", 1)[0]
         if flag not in REFUSED:
@@ -170,6 +184,7 @@ def _shape(host: str, raw: dict) -> dict:
             "blocked": str(raw.get("mergeStateStatus") or "").upper() in ("BLOCKED", "DIRTY", "BEHIND"),
             "branch": raw.get("headRefName"), "base": raw.get("baseRefName"), "head": raw.get("headRefOid"),
             "merge_commit": (raw.get("mergeCommit") or {}).get("oid"),
+            "author": (raw.get("author") or {}).get("login"),
         }
     status = str(raw.get("status") or "").lower()
     merge = str(raw.get("mergeStatus") or "").lower()
@@ -185,6 +200,7 @@ def _shape(host: str, raw: dict) -> dict:
         "branch": _ref(raw.get("sourceRefName")), "base": _ref(raw.get("targetRefName")),
         "head": (raw.get("lastMergeSourceCommit") or {}).get("commitId"),
         "merge_commit": (raw.get("lastMergeCommit") or {}).get("commitId") if status == "completed" else None,
+        "author": (raw.get("createdBy") or {}).get("displayName"),
     }
 
 
@@ -224,6 +240,64 @@ def open_or_update(root: Path, branch: str, base: str, title: str, body: str, dr
 def merge(root: Path, number: int, head: str, delete_branch: bool = True) -> dict:
     """Merge with a merge commit, the checked head pinned. ``merged: false`` with the host's reason when refused."""
     return _guarded(root, _merge, number, head, delete_branch)
+
+
+def post_comment(root: Path, number: int, body: str, vote: str) -> dict:
+    """Post one review comment (2.0.0-alpha.24). ``vote``: request-changes, comment or approve; never reject.
+
+    GitHub: ``gh pr review`` with the vote, or ``gh pr comment`` when ``vote`` is ``comment-only`` (your own pull
+    request). Azure DevOps: one new thread through ``az devops invoke`` (POST); the vote there is a separate call
+    that is not made here. Returns ``posted`` and, when the host returns it, the posted text. Never retried.
+    """
+    return _guarded(root, _post, number, body, vote)
+
+
+VOTES = {"request-changes": "--request-changes", "comment": "--comment", "approve": "--approve"}
+
+
+def _post(root: Path, host: str, where: dict, number: int, body: str, vote: str) -> dict:
+    import os  # noqa: PLC0415
+    import tempfile  # noqa: PLC0415
+
+    if vote not in (*VOTES, "comment-only"):
+        raise EngineError(f"Refused: {vote} is not a vote here. Votes: {', '.join(VOTES)}; never reject.")
+    if host == "github":
+        cmd = (["gh", "pr", "comment", str(number), "--body-file", "-"] if vote == "comment-only"
+               else ["gh", "pr", "review", str(number), VOTES[vote], "--body-file", "-"])
+        proc = _run(root, host, [*cmd, *_where(host, where)], stdin_text=body)
+        if proc.returncode != 0:
+            refused = _refused(host, proc)
+            return {"ok": True, "host": host, "posted": False, "reason": refused["reason"]}
+        return {"ok": True, "host": host, "posted": True, "text": None, "url": (_PR_URL.search(proc.stdout or "")
+                                                                                 or _COMMENT_URL.search(proc.stdout or "")
+                                                                                 or [None])[0]}
+    folder = tempfile.mkdtemp(prefix="review-post-")
+    path = os.path.join(folder, "thread.json")
+    try:
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump({"comments": [{"parentCommentId": 0, "content": body, "commentType": 1}], "status": 1}, handle)
+        route = [f"pullRequestId={number}"]
+        if where.get("project"):
+            route.append(f"project={where['project']}")
+        if where.get("repo"):
+            route.append(f"repositoryId={where['repo']}")
+        org = ["--org", f"https://dev.azure.com/{where['org']}"] if where.get("org") else []
+        cmd = ["az", "devops", "invoke", "--area", "git", "--resource", "pullRequestThreads", "--route-parameters",
+               *route, "--http-method", "POST", "--in-file", path, "--api-version", "7.1", "--output", "json", *org]
+        proc = _run(root, host, cmd)
+    finally:
+        try:
+            os.remove(path)
+            os.rmdir(folder)
+        except OSError:
+            pass
+    if proc.returncode != 0:
+        refused = _refused(host, proc)
+        return {"ok": True, "host": host, "posted": False, "reason": refused["reason"]}
+    raw = _json(host, proc)
+    comments = (raw or {}).get("comments") if isinstance(raw, dict) else None
+    text = comments[0].get("content") if comments and isinstance(comments[0], dict) else None
+    return {"ok": True, "host": host, "posted": True, "text": text, "url": None}
 
 
 def _find(root: Path, host: str, where: dict, branch: str) -> dict:

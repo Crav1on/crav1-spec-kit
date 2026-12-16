@@ -33,7 +33,7 @@ from crav1_2.errors import EngineError
 from crav1_2.names import COMMAND_PREFIX
 from crav1_2.paths import spec_rel
 
-WORDS = ("pick", "read", "areas", "threads", "fix-plan")
+WORDS = ("pick", "read", "areas", "threads", "fix-plan", "draft", "record", "post", "posted")
 READ_ONLY = ("pick", "read", "areas", "threads", "fix-plan", "draft", "record")
 USAGE = ("review pick|read|areas|threads|fix-plan|record <pr> | review draft <pr> findings-file <path> | "
          "review post <pr> body-file <path> [verdict <v>] [kind review|re-review] | review posted <pr> "
@@ -300,9 +300,8 @@ def pick_word(project: Path, number: int, name: str | None, rest: list[str]) -> 
            "draft": ctx["pr"]["draft"], "head": ctx["pr"].get("head"), "branch": ctx["pr"].get("branch"),
            "base": ctx["pr"].get("base")}
     plan = _rereview(project, ctx, full)
-    if plan is not None:
-        out["rereview"] = plan
-        lines += plan["lines"]
+    out["rereview"] = plan
+    lines += plan["lines"]
     out["text"] = "\n".join(lines) + "\n"
     word = "rereview" if plan and plan.get("mode") == "re-review" else "review"
     out["ending"] = ending("Read it, then review it against the spec, the tasks and the verify report:", word,
@@ -310,12 +309,10 @@ def pick_word(project: Path, number: int, name: str | None, rest: list[str]) -> 
     return out
 
 
-def _rereview(project: Path, ctx: dict, full: bool) -> dict | None:
-    """The re-review plan (C115), from the review record; None until the record words exist."""
-    try:
-        from crav1_2.review_post import rereview_plan  # noqa: PLC0415
-    except ImportError:
-        return None
+def _rereview(project: Path, ctx: dict, full: bool) -> dict:
+    """The re-review plan (C115), from the review record."""
+    from crav1_2.review_post import rereview_plan  # noqa: PLC0415
+
     return rereview_plan(project, ctx, full)
 
 

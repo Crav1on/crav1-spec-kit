@@ -1,0 +1,24 @@
+{
+  "_sample": "Hand-written sample output in the shape gh prints for `gh pr review` and `gh pr comment`; not recorded from a real host. Every name and URL is made up.",
+  "host": "github",
+  "remote": "https://github.com/sample-org/sample-repo.git",
+  "match": ["gh", "pr", "review"],
+  "command": ["gh", "pr", "review", "41", "--request-changes", "--body-file", "-", "--repo", "sample-org/sample-repo"],
+  "cases": {
+    "posted": {
+      "exit": 0,
+      "stdout": "",
+      "stderr": "- Requested changes to pull request sample-org/sample-repo#41\n"
+    },
+    "own-pull-request": {
+      "exit": 1,
+      "stdout": "",
+      "stderr": "failed to create review: GraphQL: Review Can not request changes on your own pull request (addPullRequestReview)\n"
+    },
+    "not-signed-in": {
+      "exit": 4,
+      "stdout": "",
+      "stderr": "To get started with GitHub CLI, please run:  gh auth login\n"
+    }
+  }
+}

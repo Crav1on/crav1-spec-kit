@@ -80,6 +80,10 @@ def apply(state: dict, event: dict, index: int, moved: dict[str, int]) -> None:
         rec["closed"] = {key: data[key] for key in ("reason", "by", "seen") if key in data} | {"at": at}
         if rec["state"] != "merged":
             rec["state"] = "closed"
+    elif kind == "review.posted":
+        # A list per pull request, oldest first (2.0.0-alpha.24).
+        rec = _pr(state, data["pr"])
+        rec.setdefault("reviews", []).append({**data, "at": at})
     elif kind == "question.opened":
         state["questions"][data["question"]] = {
             **data, "status": "open", "matches": [], "answer": None, "refs": [], "at": at,

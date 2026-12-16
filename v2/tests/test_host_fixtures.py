@@ -24,6 +24,9 @@ WRITE_SIDE = (
     "github-pr-create.json", "github-pr-view.json", "github-pr-checks-cases.json", "github-review-threads.json",
     "github-pr-merge.json", "azure-pr-create.json", "azure-pr-show.json", "azure-pr-policies-cases.json",
     "azure-pr-threads-cases.json", "azure-pr-complete.json",
+    # 2.0.0-alpha.24: the review words.
+    "github-pr-view-signed-out.json", "azure-pr-show-signed-out.json", "github-pr-review.json",
+    "github-pr-comment.json", "github-viewer.json", "github-pr-author.json", "azure-pr-thread-create.json",
 )
 # The fields ship will read, per fixture and stdout shape.
 GH_VIEW_FIELDS = ("number", "url", "state", "isDraft", "mergeable", "mergeStateStatus", "headRefName", "baseRefName",

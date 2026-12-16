@@ -92,6 +92,25 @@ _AZ_DECLINED = {"wontfix", "bydesign"}
 _AZ_STATUS = {0: "unknown", 1: "active", 2: "fixed", 3: "wontFix", 4: "closed", 5: "byDesign", 6: "pending"}
 
 
+_GH_VIEWER = "query { viewer { login } }"
+
+
+def signed_in(repo: Path) -> str | None:
+    """The signed-in GitHub login (2.0.0-alpha.24, review post), read with the read-only graphql call; else None.
+
+    Azure DevOps is not asked: the review record names the git user there.
+    """
+    try:
+        host, _place = _host(repo, {}, None)
+        if host != "github":
+            return None
+        raw = _call(host, ["gh", "api", "graphql", "-f", f"query={_GH_VIEWER}"], repo)
+    except (Unreadable, EngineError):
+        return None
+    login = (((raw or {}).get("data") or {}).get("viewer") or {}).get("login") if isinstance(raw, dict) else None
+    return login if isinstance(login, str) and login.strip() else None
+
+
 class Unreadable(Exception):
     """The host could not be read. ``code`` is a short word; the message is plain."""
 

@@ -1,0 +1,21 @@
+{
+  "_sample": "Hand-written sample output in the shape `az devops invoke --resource pullRequestThreads --http-method POST` prints; not recorded from a real host. Every name and id is made up.",
+  "host": "azure",
+  "remote": "https://dev.azure.com/sample-org/sample-project/_git/sample-repo",
+  "match": ["az", "devops", "invoke"],
+  "command": ["az", "devops", "invoke", "--area", "git", "--resource", "pullRequestThreads", "--route-parameters", "pullRequestId=41", "--http-method", "POST", "--in-file", "<thread.json>", "--api-version", "7.1", "--output", "json"],
+  "cases": {
+    "posted": {
+      "exit": 0,
+      "stdout": {"id": 201, "status": "active", "isDeleted": false,
+                 "comments": [{"id": 1, "parentCommentId": 0, "author": {"displayName": "person B"},
+                               "content": "I read the change at a1b2c3d4e5f6.\n\nVerdict: Changes needed\n\nBugs\n- The timeout is not named.\n  edited on the host",
+                               "commentType": "text"}]}
+    },
+    "failed": {
+      "exit": 1,
+      "stdout": "",
+      "stderr": "ERROR: TF401027: You need the Git 'PullRequestContribute' permission to perform this action.\n"
+    }
+  }
+}
