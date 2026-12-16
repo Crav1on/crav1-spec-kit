@@ -3,8 +3,8 @@ name: crav1-2-help
 description: >-
   Alpha help for kit 2.0. Use when someone asks what this crav1-2 install
   can do. Names add-to-sot, show-sot, link-to-spec, scenarios, todo,
-  ready-check, flow-plan, design, starter, import-source-changes, and ship.
-  Writes nothing.
+  ready-check, flow-plan, design, starter, import-source-changes, ship, and
+  build. Writes nothing.
 ---
 
 # crav1-2 help (alpha)
@@ -23,7 +23,11 @@ This install is an alpha. It is not a release. It writes nothing from this skill
 - `/crav1-2-import-source-changes` imports committed changes made in the source outside the kit (commits the log does not name as kit work) and records each one as an SoT entry that points at its commit, with the author, date, branch and files changed. It links each entry to the specs it belongs to and flags disagreements as open questions. One preview, one yes. It never edits a spec and does not commit.
 - `/crav1-2-ship` takes a change from edited files to a merged pull request. `commit` commits only the files you name (`push` and `catch-up` go with it), `pr` opens or updates the pull request, `merge` merges it with a merge commit once every check is green (`tidy` goes with it), and `tasks` adds tasks you say in chat. You draft only the words; the engine does the exact work. Each write shows a preview and waits for your one yes.
 
-Two engine words sit under it. `task-add <slug> "<label>" [after <task>...]` adds one task to a slice (and the slice itself when it is new) and rebuilds its `tasks.md`. `ship branch|commit|push|catch-up|pr|merge|tidy <slug>` does one ship step. Each prints what it would do and writes nothing; the same words with `yes` at the end do it. `repo <name>` picks a code repo from `repos list`.
+- `/crav1-2-build` builds the tasks of a slice. `task` builds one task and `branch` builds every open task of a branch, one after another, each in a fresh `crav1-2-build-task-agent` worker that returns one status line and a short handover; the walk never builds a task in its own chat. `launch` (optional) runs the same walk on the build machine and `result` records what it made. Each write shows a preview and waits for your one yes.
+
+Two engine words sit under it. `claim take|release|prune|list <slug>` records who builds which tasks of a branch. `build next|map|handover|stop|split|brief|launch|status|result|tick|live <slug>` plans, records and finishes the walk; `build live <slug> <T> mark|approve` holds a live task until its yes is recorded. Each write word prints what it would do and writes nothing until `yes` is the last word.
+
+Two engine words sit under `/crav1-2-ship`. `task-add <slug> "<label>" [after <task>...]` adds one task to a slice (and the slice itself when it is new) and rebuilds its `tasks.md`. `ship branch|commit|push|catch-up|pr|merge|tidy <slug>` does one ship step. Each prints what it would do and writes nothing; the same words with `yes` at the end do it. `repo <name>` picks a code repo from `repos list`.
 
 Every card and ending names a coded item by its plain name first and its code after it, for example `Add login page (T3) waits on Approval from person A (C2)`. Type the code, or the whole readable form, as input.
 
