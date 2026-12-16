@@ -93,14 +93,12 @@ def promotion_pair(project: Path, names: set[str]) -> tuple[str, str] | None:
 
 
 def _names(root: Path, repo_name: str | None) -> set[str]:
-    from crav1_2.host_read import host_of  # noqa: PLC0415
+    from crav1_2.host_read import _remote_url, host_of  # noqa: PLC0415
 
     names = {repo_name} if repo_name else {root.name}
-    remote_name = sg.remote(root)
-    if remote_name:
-        found = host_of(sg.out(root, "remote", "get-url", remote_name)).get("repo")
-        if found:
-            names.add(found)
+    found = host_of(_remote_url(root)).get("repo")
+    if found:
+        names.add(found)
     return names
 
 

@@ -84,10 +84,11 @@ WORDS = (
     "claim",
     "build",
     "verify",
+    "review",
 )
 # Words that take `repo <name>` from sot/repos.json as the ship words do (2.0.0-alpha.23: claim, build;
-# 2.0.0-alpha.24: verify).
-SHIP_LIKE = ("ship", "claim", "build", "verify")
+# 2.0.0-alpha.24: verify, review).
+SHIP_LIKE = ("ship", "claim", "build", "verify", "review")
 STARTER_WORDS = ("scan", "convert", "check", "apply")
 SOURCE_WORDS = ("scan", "apply", "start", "include", "signal", "commit-created")
 READY_WORDS = ("compare-1x", "user")
@@ -249,6 +250,11 @@ def _main(argv: list[str]) -> int:
         from crav1_2.verify import verify_word  # noqa: PLC0415  loaded only for this word (2.0.0-alpha.24)
 
         _emit(verify_word(repo, args), plain=plain)
+        return 0
+    if command == "review":
+        from crav1_2.review import review_word  # noqa: PLC0415  loaded only for this word (2.0.0-alpha.24)
+
+        _emit(review_word(repo, args), plain=plain)
         return 0
     if command == "task-add":
         from crav1_2.task_add import task_add_word  # noqa: PLC0415  loaded only for this word (2.0.0-alpha.22)
@@ -936,6 +942,9 @@ def _usage() -> None:
         "row (a file edit, no event). verify deps <slug> says whether each test dependency is running; verify fix "
         "<slug> [<T>] prints the fix queue and its rules; verify bug <slug> \"<bug>\" names the bug's lane; all "
         "three read-only. Writes take yes at the end.\n"
+        "review pick|read|areas <pr> (123, pr82, PR 82, #82, a pull request URL, or <repo> <n>) reads an open pull "
+        "request: its state, checks, threads, the diff from the refs on disk, the slice's spec, plan, tasks and "
+        "verify rows, and the review areas by top folder; all read-only.\n"
         "plain prints text. verbose on add-to-sot keeps the note and the events. Do not pipe the output.",
         file=sys.stderr,
     )

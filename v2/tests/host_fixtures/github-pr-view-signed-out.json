@@ -1,0 +1,14 @@
+{
+  "_sample": "Hand-written sample output in the shape gh prints for `gh pr view` when gh is not signed in; not recorded from a real host. Every name is made up.",
+  "host": "github",
+  "remote": "https://github.com/sample-org/sample-repo.git",
+  "match": ["gh", "pr", "view"],
+  "command": ["gh", "pr", "view", "41", "--json", "number,url,state,isDraft,mergeable,mergeStateStatus,headRefName,baseRefName,headRefOid,mergeCommit"],
+  "cases": {
+    "not-signed-in": {
+      "exit": 4,
+      "stdout": "",
+      "stderr": "To get started with GitHub CLI, please run:  gh auth login\n"
+    }
+  }
+}
