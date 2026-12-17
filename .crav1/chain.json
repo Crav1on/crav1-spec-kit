@@ -14,7 +14,8 @@
     "before-pr": [
       "customer-data-scan",
       "kit-dry-run",
-      "stack-check"
+      "stack-check",
+      "brief-check"
     ],
     "on-merge": [
       {
