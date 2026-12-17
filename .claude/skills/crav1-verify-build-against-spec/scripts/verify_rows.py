@@ -964,7 +964,7 @@ def tick(verify_path: Path, task: str, merged: bool, yes: bool, when: str | None
     if state.get("verify_first"):
         entry = f"Verify {task}, recorded merged on the host, before it is ticked:\n`/crav1-verify-build-against-spec {slug}`"
         return {"ok": True, "offer": False, "state": state["state"], "task": task, "run_next": entry, "line": entry}
-    command = f"verify_rows.py tick --file docs/specs/{slug}/verify.md --task {task} --merged yes --yes"
+    command = task_state_mod().tick_command(slug, task)
     import datetime as _dt
     when = when or _dt.date.today().isoformat()
     root = verify_path.parent

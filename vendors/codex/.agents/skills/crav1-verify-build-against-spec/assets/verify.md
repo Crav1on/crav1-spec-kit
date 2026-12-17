@@ -23,7 +23,7 @@ Date:
 
 Sorted: verified, then tick pending, then verify failed, then not implemented, then unverified.
 
-<!-- Tick pending (1.136.0, 1.180.0): the tick is a labelled Run next step, never a line after the ending: `Tick T2 in tasks.md, recorded merged and verified:` above `verify_rows.py tick --file <spec-folder>/verify.md --task T2 --merged yes --yes`. Verify does not tick without a yes. The open checkbox stays a Gap. -->
+<!-- Tick pending (1.136.0, 1.180.0): the tick is a labelled Run next step, never a line after the ending: `Tick T2 in tasks.md, recorded merged and verified:` above `<interpreter> -X utf8 <skill crav1-verify-build-against-spec>/scripts/verify_rows.py tick --file docs/specs/<slug>/verify.md --task T2 --merged yes` (no `--yes`; the skill adds it only after the card's yes). Verify does not tick without a yes. The open checkbox stays a Gap. -->
 
 | T# | Title | Status | Verify |
 | --- | --- | --- | --- |

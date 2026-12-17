@@ -2,6 +2,16 @@
 
 Notable changes to **CRAV1 Spec Kit** (`crav1`). Version matches `plugins/crav1/.cursor-plugin/plugin.json`.
 
+## 1.230.1 (2026-12-17)
+
+A fix to the tick offer. A patch release: the tick still waits for its yes card, and the printed command now runs as written.
+
+- **The tick command runs as printed.** The Run next tick offer from `verify_rows.py tick` and from finalize-commit's `task_state.py commit-check` named only the bare script (`verify_rows.py tick ...`), which fails unless the script is on the path. It now prints the form in `crav1-docs/reference/running-scripts.md`: `<interpreter> -X utf8 <skill crav1-verify-build-against-spec>/scripts/verify_rows.py tick --file docs/specs/<slug>/verify.md --task <T#> --merged yes`. Both come from one helper, `task_state.tick_command`.
+- **The offer no longer carries `--yes`.** The printed command used to end in `--yes`, so running it as printed wrote the tick without the card that names the files. Run as printed, it now shows the offer and its card and writes nothing; the skill runs the same command with `--yes` only after the card's yes (1.180.0). The label still says `tasks.md` while `--file` names `verify.md`; the script writes both, as before.
+- **Docs.** `tick-pending.md`, the `verify.md` template comment and the verify skill reference quote the same form.
+
+Tests: `scripts/tests/test_kit_1230_1.py`.
+
 ## 1.230.0 (2026-12-11)
 
 Seven fixes from a maintainer review of one real `/crav1-design-architecture <topic>` session (resume from parked, settle, add-decision, commit, park). A minor release because the design session behaves differently: the parked screen names a different command, settle and the waiting lines change, and the session now says when a commit is not pushed.
