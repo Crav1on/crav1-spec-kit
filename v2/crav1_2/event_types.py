@@ -6,7 +6,8 @@ Every item is named by its stable id (``crav1_2.ids``): ``task_<ULID>``,
 carry ``seen``: git, host, walk, or user.
 
 Groups:
-1. branches and pull requests: branch.created, pr.opened, pr.merged, pr.closed, branch.deleted
+1. branches and pull requests: branch.created, pr.opened, pr.merged, pr.closed, branch.deleted, and (2.0.0-alpha.24)
+   review.posted
 2. tasks and verify: task.created, task.changed, task.ticked, task.unticked, task.removed, verify.recorded
 3. identity: slice.created, item.renamed
 4. questions and approvals: question.opened, question.answered, approval.requested, approval.recorded
@@ -50,6 +51,10 @@ redact list; an older reader skips it with its warning.
 adding): ``handover`` (shape ``handover``: the worker's five-field block, checked by ``crav1_2.handover``) on
 ``commit.created`` (a build task's final commit, ``ship commit ... handover-file``) and on ``verify.recorded``
 (``build stop``). ``v`` stays 1; an older reader drops the field with its one warning and reads the rest.
+
+2.0.0-alpha.24 adds the optional ``release`` (shape ``true``) on ``pr.opened``, written by ``ship release``, and
+one type, ``review.posted`` (shapes ``verdict`` and ``review-kind``), written by ``review post`` and ``review
+posted``. An older reader skips the type with its one warning.
 """
 
 from __future__ import annotations
@@ -61,6 +66,8 @@ from crav1_2 import ids
 
 SEEN = ("git", "host", "walk", "user")
 RESULTS = ("verified", "failed", "unverified")
+VERDICTS = ("approve", "approve-with-comments", "changes-needed")
+REVIEW_KINDS = ("review", "re-review", "reply")
 UTC = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?Z$")
 COMMIT = re.compile(r"^[0-9a-f]{7,40}$")
 SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
@@ -71,10 +78,15 @@ TYPES: dict[str, tuple[tuple[str, str, bool], ...]] = {
     # 1. Branches and pull requests.
     "branch.created": (("branch", "id:branch", R), ("name", "name", R), ("repo", "text", O),
                        ("base", "name", R), ("slice", "id:slice", R), ("tasks", "ids:task", R)),
+    # release (2.0.0-alpha.24, decision K): true on a release pull request (ship release); additive only.
     "pr.opened": (("pr", "id:pr", R), ("repo", "text", O), ("number", "number", R),
-                  ("branch", "id:branch", R), ("into", "name", R)),
+                  ("branch", "id:branch", R), ("into", "name", R), ("release", "true", O)),
     "pr.merged": (("pr", "id:pr", R), ("commit", "commit", R), ("on", "utc", R), ("seen", "seen", R)),
     "pr.closed": (("pr", "id:pr", R), ("reason", "text", R), ("by", "text", O), ("seen", "seen", O)),
+    # A review the user posted, or posted by hand and recorded (2.0.0-alpha.24, C114): the head it read, who, the
+    # verdict and the kind. A re-review compares against the reviewer's latest one (C115). A new type; v stays 1.
+    "review.posted": (("pr", "id:pr", R), ("repo", "text", O), ("number", "number", R), ("head", "commit", R),
+                      ("reviewer", "text", R), ("verdict", "verdict", R), ("kind", "review-kind", R)),
     "branch.deleted": (("branch", "id:branch", R), ("seen", "seen", R)),
     # 2. Tasks and verify.
     "task.created": (("task", "id:task", R), ("slice", "id:slice", R), ("label", "text", R),
@@ -164,7 +176,7 @@ LIST_SHAPES = ("ids:", "refs", "task-refs", "names", "commits")
 # Types only an engine word writes, and that word; `append` refuses them (2.0.0-alpha.13, alpha.15).
 ENGINE_WORDS = {"decision.made": "design decide", "scan.done": "source apply yes",
                 "change.imported": "source apply yes", "design.went_ahead": "design go-ahead",
-                "copy.redacted": "starter apply yes"}
+                "copy.redacted": "starter apply yes", "review.posted": "review post or review posted"}
 ENGINE_WORD_ONLY = tuple(ENGINE_WORDS)
 NOTE_ID = re.compile(r"^\d{4}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*$")
 CONTENT = re.compile(r"^[0-9a-f]{40}$")
@@ -262,6 +274,18 @@ def _check(key: str, shape: str, value: object, fail) -> object:
     if shape == "name":
         if not isinstance(value, str) or not BRANCH_NAME.fullmatch(value) or ".." in value:
             fail(f"{key} must be a branch name.")
+        return value
+    if shape == "verdict":
+        if value not in VERDICTS:
+            fail(f"{key} must be one of: {', '.join(VERDICTS)}.")
+        return value
+    if shape == "review-kind":
+        if value not in REVIEW_KINDS:
+            fail(f"{key} must be one of: {', '.join(REVIEW_KINDS)}.")
+        return value
+    if shape == "true":
+        if value is not True:
+            fail(f"{key} must be true when it is given.")
         return value
     if shape == "slug":
         if not isinstance(value, str) or not SLUG.fullmatch(value):

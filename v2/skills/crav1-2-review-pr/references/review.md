@@ -1,0 +1,41 @@
+# review
+
+1. `review pick <pr>`: the pull request, its state and head. A merged or closed one stops; it is never reopened. When it prints a re-review plan, say so and follow `rereview` instead.
+2. `review read <pr>`: the checks, the threads, the commits, the changed files, the capped diff, the slice files and the verify rows of the branch's tasks. When a ref is missing it names the fetch; say it and stop until the user fetches. A secret line (`Finding (blocker): a secret ...`) is a blocker; never repeat its value.
+3. `review threads <pr> as-reviewer`: where the pull request stands, and the threads waiting on you.
+4. `review areas <pr>`: the areas and the check list every review walks (spec and tasks, tests, secrets, merge order).
+
+## Review each area
+
+For each area, read its files in the diff and the spec, task and verify lines the engine printed for it. Check:
+
+- **Spec and tasks.** Does the change do what the tasks and the acceptance checks say, and nothing they do not? When the engine says "no plan exists yet", say so in your opening line: the review checks against the tasks and the change.
+- **Tests.** Is each changed behaviour covered by a test? Name the test to add.
+- **Secrets.** Any secret the engine found is a blocker.
+- **Merge order.** Other open branches of the slice the engine named.
+
+Keep only real findings. No praise, no table, first person.
+
+## Draft and post
+
+Write the findings to a temporary file outside the repository, one per line, at most 120 lines:
+
+```text
+opening: I read the change against T1 and T2.
+blocker: src/app/store.py:42 The password is written to the log.
+bug: src/app/feed.py:10 The retry count ignores the setting.
+test: tests/test_feed.py:1 Add a test for the late file.
+question: Should the default stay at thirty seconds?
+```
+
+Run `review draft <pr> findings-file <path>`. Show the verdict and the block. Save the block to a temporary file outside the repository. Then ask one question, nothing posted yet:
+
+- **post (Recommended)**: posts exactly this block and the vote.
+- **I'll post it myself**: you paste it; say "posted" when it is up.
+- **do not post**: nothing is posted or recorded.
+
+Where the host has no cards, the choice words are `post`, `myself`, `stop`.
+
+- On **post**: `review post <pr> body-file <path> yes`. It prints what it compared with the posted text.
+- On **myself**: wait for "posted", then `review posted <pr> verdict <verdict> yes`.
+- On **do not post**: stop.

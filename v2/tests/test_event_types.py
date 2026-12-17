@@ -39,6 +39,9 @@ SAMPLES = {
     "pr.merged": {"pr": PR, "commit": "1a2b3c4d", "on": "2026-12-09T00:50:00Z", "seen": "git"},
     "pr.closed": {"pr": PR, "reason": "replaced by another pull request"},
     "branch.deleted": {"branch": BRANCH, "seen": "host"},
+    # 2.0.0-alpha.24: a posted review.
+    "review.posted": {"pr": PR, "number": 87, "head": "1a2b3c4d", "reviewer": "person A",
+                      "verdict": "approve-with-comments", "kind": "review"},
     "task.created": {"task": TASK, "slice": SLICE, "label": "Write the runbook", "after_tasks": []},
     "task.changed": {"task": TASK, "after_tasks": [TASK2]},
     "task.ticked": {"task": TASK},

@@ -1,0 +1,11 @@
+{
+  "_sample": "Hand-written sample output in the shape gh prints for the viewer login GraphQL read; not recorded from a real host. Every name is made up.",
+  "host": "github",
+  "remote": "https://github.com/sample-org/sample-repo.git",
+  "match": ["gh", "api", "graphql"],
+  "command": ["gh", "api", "graphql", "-f", "query=query { viewer { login } }"],
+  "cases": {
+    "person-a": {"exit": 0, "stdout": {"data": {"viewer": {"login": "person-a"}}}},
+    "person-b": {"exit": 0, "stdout": {"data": {"viewer": {"login": "person-b"}}}}
+  }
+}

@@ -1,4 +1,4 @@
-# Ship: from edited files to a merged pull request (2.0.0-alpha.22)
+# Ship: from edited files to a merged pull request (2.0.0-alpha.22; release, 2.0.0-alpha.24)
 
 `/crav1-2-ship` takes a change from "files edited" to "merged pull request". The engine does the exact work: git, the host, the log. The model drafts only the words: the commit message, the pull request title and body, task labels. The skill never runs `git`, `gh` or `az` itself and never edits a file the engine writes.
 
@@ -18,8 +18,15 @@ Every word below, given without `yes`, prints a short plain preview of exactly w
 | `ship pr <slug> title "<text>" body-file <path> [draft]` | Finds the pull request by branch on the repo's host; opens it when there is none, updates its title and body when there is one. A re-run never opens a second one. | `branch.created` (when the branch has no record), `pr.opened` (once per pull request) |
 | `ship merge <slug>` | Reads the checks through the `ci-status` read; merges the slice's open pull request with a merge commit, the checked head commit pinned. The host deletes the source branch. | `pr.merged` (`seen: host`), `branch.deleted` when the host deleted the branch |
 | `ship tidy <slug>` | Switches to the base branch, fast-forwards it from the remote, and deletes the merged local branch. | nothing |
+| `ship release [<source>] [into <target>] [draft]` (2.0.0-alpha.24) | Opens the release pull request from one long-lived branch into the next, or updates the open one. No slug. | `branch.created` (the source, when it has no record), `pr.opened` with `release: true` |
 
-The skill's first words map onto these: `commit` (with `push` and `catch-up`), `pr`, `merge` (with `tidy`), and `tasks`.
+The skill's first words map onto these: `commit` (with `push` and `catch-up`), `pr` and `release`, `merge` (with `tidy`), and `tasks`.
+
+## ship release (decision K)
+
+The pair comes from the repo's promotion lines, the 1.x file `docs/environments/promotion.md`, read only (2.0 writes no promotion lines yet): lines for the repo (its name, or `*`), plain branches only (a pattern such as `release/*` and a tag line are not release pairs). The source is the branch of the environment just below the last one, the target the branch of the last one: with `develop` for dev and test and `main` for prod, `develop` is released into `main`. When the file is missing or gives no single pair and the words do not name both branches, the engine asks one plain question, "Which branch is released into which? Say `ship release <source> into <target>`.", and writes nothing. Named branches are used as given; when they differ from the promotion lines, the preview says so.
+
+The preview shows the commits the target lacks, the pull requests the log records as merged into the source since the target last moved (matched to the merge commits `git log <target>..<source> --merges` shows), the title `Release <source> into <target>`, and the body: one line per merged pull request (`#<n> <branch>: <task handles>`), then the tasks, then a "nothing recorded" line for each merge the log does not know. It makes no host call. With `yes` it refuses a branch that does not exist, the same branch twice, a source with nothing the target lacks, and a source with no branch record and no recorded merge; it finds an open pull request from the source (one rule), refuses one that goes into another base, and updates it or opens one: never a duplicate. The body goes to the host as `ship pr` sends it. `pr.opened` carries the new optional field `release: true`, once per pull request; a re-run that updates appends nothing.
 
 ## What is refused, and why
 

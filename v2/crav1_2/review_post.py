@@ -1,0 +1,369 @@
+"""The review record, the draft, posting, and re-review (2.0.0-alpha.24; C113, C114, C115).
+
+- ``review draft <pr> findings-file <path> [kind re-review]`` (read-only): checks the findings file (outside the
+  repository, at most 120 lines; one finding per line, ``blocker:``, ``bug:``, ``test:`` or ``question:``, then
+  an optional ``<path>:<line>`` and the text; ``opening:`` sets the opening line) and prints the paste-ready
+  review block: Blockers, Bugs, Tests to add, Questions, each item two lines with a link to the file and line on
+  the head commit where the host's link form is known. A blocker or a bug is **Changes needed**; only tests or a
+  question is **Approve with comments**; nothing is **Approve** with one plain line. First person, no praise, no
+  table; the block never names the kit or a lane. A re-review starts ``Re-review at <sha>`` with ``Since last time``.
+- ``review record <pr>`` (read-only): every ``review.posted`` for the pull request, newest last.
+- ``review post <pr> body-file <path> [verdict <v>] [kind review|re-review] [yes]``: without yes the exact text
+  and the vote, nothing posted; with yes one comment through ``host_write.post_comment`` (the vote follows the
+  verdict, never reject; your own pull request on GitHub is a plain comment, and said so), the posted text compared
+  with the draft when the host returns it, then one ``review.posted``. A failed post appends nothing and is not
+  retried by another route.
+- ``review posted <pr> verdict <v> [kind review|re-review|reply] [yes]``: records a review posted by hand. Nothing
+  is sent to the host.
+- ``rereview_plan`` is what ``review pick`` prints when the last review was by the same reviewer: the commits and
+  files since that head, read only these; else a full review with the reason.
+
+Replying inside a thread is not built: the fix plan drafts replies, you post them, ``review posted ... kind reply``
+records them.
+"""
+
+from __future__ import annotations
+
+import difflib
+import re
+from pathlib import Path
+
+from crav1_2 import host_read, host_write
+from crav1_2 import review as rv
+from crav1_2 import ship_git as sg
+from crav1_2.errors import EngineError
+from crav1_2.event_types import REVIEW_KINDS, VERDICTS
+from crav1_2.ids import new_id
+
+MAX_LINES = 120
+SECTIONS = (("blocker", "Blockers"), ("bug", "Bugs"), ("test", "Tests to add"), ("question", "Questions"))
+VERDICT_TEXT = {"changes-needed": "Changes needed", "approve-with-comments": "Approve with comments",
+                "approve": "Approve"}
+VOTE = {"changes-needed": "request-changes", "approve-with-comments": "comment", "approve": "approve"}
+_LINE = re.compile(r"^(blocker|bug|test|question)\s*:\s*(?:(\S+?):(\d+)\s+)?(.+)$", re.I)
+_VERDICT_LINE = re.compile(r"^Verdict:\s*(Changes needed|Approve with comments|Approve)\s*$", re.M)
+
+
+def post_words(project: Path, word: str, number: int, name: str | None, rest: list[str], yes: bool) -> dict:
+    handler = {"draft": draft_word, "record": record_word, "post": post_word, "posted": posted_word}[word]
+    return handler(project, number, name, rest, yes)
+
+
+def _keys(rest: list[str], allowed: tuple[str, ...], flags: tuple[str, ...] = ()) -> dict:
+    out, words = {}, list(rest)
+    while words:
+        word = words.pop(0)
+        if word in flags:
+            out[word] = True
+        elif word in allowed and words and word not in out:
+            out[word] = words.pop(0)
+        else:
+            raise EngineError(f"Refused: the words take {', '.join(allowed + flags) or 'nothing more'}. Got {word}.")
+    return out
+
+
+def _outside(project: Path, root: Path, raw: str, what: str) -> str:
+    """The text of a file outside every repository here (it is never committed)."""
+    path = Path(raw).expanduser()
+    path = path if path.is_absolute() else Path.cwd() / path
+    if not path.is_file():
+        raise EngineError(f"Refused: {raw} is not a file.")
+    tops = {Path(project).resolve(), Path(root).resolve()}
+    kit_top = sg.out(project, "rev-parse", "--show-toplevel")
+    if kit_top:
+        tops.add(Path(kit_top).resolve())
+    for top in tops:
+        try:
+            path.resolve().relative_to(top)
+        except ValueError:
+            continue
+        raise EngineError(f"Refused: {raw} is inside the repo {top.name}; the {what} is never committed. Write it to "
+                          "a temporary folder outside the repo.")
+    try:
+        return path.read_bytes().decode("utf-8-sig").replace("\r\n", "\n")
+    except UnicodeError as exc:
+        raise EngineError(f"Refused: {raw} is not UTF-8 text.") from exc
+
+
+def reviewer(root: Path) -> str:
+    """The signed-in host login, else git user.name."""
+    login = host_read.signed_in(root)
+    return login or sg.out(root, "config", "user.name") or "unknown"
+
+
+def reviews(state: dict, number: int, repo_name: str | None) -> list[dict]:
+    """The folded review.posted records of this pull request, oldest first."""
+    out = []
+    for rec in (state.get("prs") or {}).values():
+        for item in rec.get("reviews") or []:
+            if item.get("number") == number and item.get("repo") == repo_name:
+                out.append(item)
+    return sorted(out, key=lambda item: item.get("at", ""))
+
+
+def _pr_id(state: dict, number: int, repo_name: str | None) -> str:
+    for rec in (state.get("prs") or {}).values():
+        if rec.get("number") == number and rec.get("repo") == repo_name and not rec.get("missing"):
+            return rec["pr"]
+    found = reviews(state, number, repo_name)
+    return found[-1]["pr"] if found else new_id("pr")
+
+
+# Re-review -----------------------------------------------------------------------
+
+
+def rereview_plan(project: Path, ctx: dict, full: bool) -> dict:
+    from crav1_2.repo import show_state  # noqa: PLC0415
+
+    state = show_state(project)
+    root = ctx["root"]
+    found = reviews(state, ctx["number"], ctx["repo"])
+    me = reviewer(root)
+    head = rv.refs(ctx)["head_sha"] or ctx["pr"].get("head")
+    if not found:
+        return {"mode": "full", "reason": "no recorded review", "reviewer": me,
+                "lines": ["Full review: no recorded review for it."]}
+    last = found[-1]
+    if last.get("reviewer") != me:
+        return {"mode": "full", "reason": "another reviewer", "reviewer": me,
+                "lines": [f"Earlier review by another reviewer on {str(last.get('at'))[:10]}.",
+                          "Full review: the last review is not yours."]}
+    if full:
+        return {"mode": "full", "reason": "full was given", "reviewer": me, "lines": ["Full review: full was given."]}
+    since = last["head"]
+    if not head or sg.git(root, "merge-base", "--is-ancestor", since, head).returncode != 0:
+        return {"mode": "full", "reason": "the recorded head is not an ancestor", "reviewer": me,
+                "lines": [f"Full review: your last review's head {since[:12]} is not an ancestor of {str(head)[:12]} "
+                          "(rewritten or not fetched)."]}
+    commits = sg.out(root, "log", "--format=%h %s", f"{since}..{head}", *rv.NOT_KIT).splitlines()
+    files = sg.out(root, "diff", "--name-only", f"{since}..{head}", *rv.NOT_KIT).splitlines()
+    base = rv.refs(ctx)["base"]
+    total = len(sg.out(root, "diff", "--name-only", f"{base}...{head}", *rv.NOT_KIT).splitlines()) if base else 0
+    if total and len(files) * 2 >= total:
+        return {"mode": "full", "reason": "half the files or more changed", "reviewer": me,
+                "lines": [f"Full review: {len(files)} of {total} files changed since your last review."]}
+    lines = [f"Re-review since your last review at {since[:12]} ({str(last.get('at'))[:10]}, {last['verdict']}):",
+             f"Commits ({len(commits)}):", *(f"- {line}" for line in commits), f"Files ({len(files)}):",
+             *(f"- {path}" for path in files), "Re-review reads only these."]
+    if not commits:
+        lines = [f"Nothing new since your last review at {since[:12]}."]
+    return {"mode": "re-review", "since": since, "head": head, "commits": commits, "files": files, "reviewer": me,
+            "lines": lines}
+
+
+# Draft ---------------------------------------------------------------------------
+
+
+def parse_findings(text: str) -> dict:
+    lines = text.split("\n")
+    if len([line for line in lines if line.strip()]) > MAX_LINES:
+        raise EngineError(f"Refused: the findings file has more than {MAX_LINES} lines. Keep the findings short.")
+    out = {key: [] for key, _ in SECTIONS}
+    opening = None
+    for number, line in enumerate(lines, 1):
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.lower().startswith("opening:"):
+            opening = line.split(":", 1)[1].strip()
+            continue
+        match = _LINE.match(line)
+        if not match:
+            raise EngineError(f"Refused: findings line {number} is not `blocker:`, `bug:`, `test:`, `question:` or "
+                              "`opening:`, then optional <path>:<line> and the text.")
+        out[match.group(1).lower()].append({"path": match.group(2), "line": int(match.group(3)) if match.group(3)
+                                            else None, "text": match.group(4).strip()})
+    return {"items": out, "opening": opening}
+
+
+def verdict_of(items: dict) -> str:
+    if items["blocker"] or items["bug"]:
+        return "changes-needed"
+    if items["test"] or items["question"]:
+        return "approve-with-comments"
+    return "approve"
+
+
+def link(place: dict, head: str, path: str, line: int | None) -> str:
+    path = path.lstrip("/")
+    if place.get("host") == "github" and place.get("owner"):
+        return f"https://github.com/{place['owner']}/{place['repo']}/blob/{head}/{path}" + (f"#L{line}" if line
+                                                                                               else "")
+    if place.get("host") == "azure" and place.get("org"):
+        return (f"https://dev.azure.com/{place['org']}/{place['project']}/_git/{place['repo']}?path=/{path}"
+                f"&version=GC{head}" + (f"&line={line}" if line else ""))
+    return f"{path}:{line}" if line else path
+
+
+def block(found: dict, head: str, place: dict, since: dict | None = None) -> tuple[str, str]:
+    items = found["items"]
+    verdict = verdict_of(items)
+    lines = []
+    if since is not None:
+        lines += [f"Re-review at {head[:12]}", "", "Since last time:"]
+        lines += [f"- {line}" for line in since.get("commits") or []] or ["- no new commits"]
+        lines.append("")
+    lines.append(found["opening"] or f"I read the change at {head[:12]}.")
+    lines += ["", f"Verdict: {VERDICT_TEXT[verdict]}"]
+    if not any(items.values()):
+        lines += ["", "I have nothing to add."]
+    for key, title in SECTIONS:
+        if not items[key]:
+            continue
+        lines += ["", title]
+        for item in items[key]:
+            lines.append(f"- {item['text']}")
+            lines.append("  " + (link(place, head, item["path"], item["line"]) if item["path"] else "the whole change"))
+    return "\n".join(lines) + "\n", verdict
+
+
+def draft_word(project: Path, number: int, name: str | None, rest: list[str], yes: bool) -> dict:
+    keys = _keys(rest, ("findings-file", "kind"))
+    if "findings-file" not in keys:
+        raise EngineError("Refused: review draft needs the findings: findings-file <path>, written outside the repo.")
+    kind = keys.get("kind", "review")
+    if kind not in ("review", "re-review"):
+        raise EngineError("Refused: review draft takes kind review or re-review.")
+    ctx = rv.open_pr(project, number, name)
+    found = parse_findings(_outside(project, ctx["root"], keys["findings-file"], "findings file"))
+    head = rv.refs(ctx)["head_sha"] or ctx["pr"].get("head") or ""
+    since = rereview_plan(project, ctx, False) if kind == "re-review" else None
+    text, verdict = block(found, head, rv._remote_place(ctx["root"]), since)
+    return {"wrote": False, "number": number, "verdict": verdict, "block": text, "head": head,
+            "text": f"Verdict: {VERDICT_TEXT[verdict]}. The review block (paste-ready; nothing is posted):\n\n" + text,
+            "ending": rv.ending("Save the block outside the repo, then post it after one yes, or post it yourself:",
+                                "post", number, ctx["repo"]).replace(f"`review post {number}",
+                                                                     f"`review post {number} body-file <path>")}
+
+
+# Record --------------------------------------------------------------------------
+
+
+def record_word(project: Path, number: int, name: str | None, rest: list[str], yes: bool) -> dict:
+    from crav1_2.repo import require_init, show_state  # noqa: PLC0415
+
+    if rest:
+        raise EngineError(f"Refused: review record takes the pull request only. Got {rest[0]}.")
+    require_init(project)
+    _root, repo_name = sg.code_root(project, name)
+    found = reviews(show_state(project), number, repo_name)
+    lines = [f"Reviews recorded for pull request {number}: {len(found)}."]
+    lines += [f"- {str(item.get('at'))[:10]} {item['kind']} by {item['reviewer']}: {item['verdict']} at "
+              f"{item['head'][:12]}" for item in found]
+    return {"wrote": False, "number": number, "reviews": found, "text": "\n".join(lines) + "\n",
+            "ending": rv.ending("Pick it again to see what a re-review reads:", "pick", number, repo_name)}
+
+
+# Post ----------------------------------------------------------------------------
+
+
+def _verdict(keys: dict, body: str | None) -> str:
+    if "verdict" in keys:
+        if keys["verdict"] not in VERDICTS:
+            raise EngineError(f"Refused: verdict is one of {', '.join(VERDICTS)}.")
+        return keys["verdict"]
+    match = _VERDICT_LINE.search(body or "")
+    if not match:
+        raise EngineError(f"Refused: name the verdict: verdict {'|'.join(VERDICTS)}.")
+    return {text: key for key, text in VERDICT_TEXT.items()}[match.group(1)]
+
+
+def compare(draft: str, posted: str) -> dict:
+    counts = {"as drafted": 0, "changed": 0, "not in posted": 0, "added": 0}
+    one, two = draft.strip().split("\n"), posted.strip().split("\n")
+    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(a=one, b=two, autojunk=False).get_opcodes():
+        if tag == "equal":
+            counts["as drafted"] += i2 - i1
+        elif tag == "replace":
+            counts["changed"] += min(i2 - i1, j2 - j1)
+            counts["not in posted"] += max(0, (i2 - i1) - (j2 - j1))
+            counts["added"] += max(0, (j2 - j1) - (i2 - i1))
+        elif tag == "delete":
+            counts["not in posted"] += i2 - i1
+        else:
+            counts["added"] += j2 - j1
+    return counts
+
+
+def _event(state: dict, number: int, repo_name: str | None, head: str, who: str, verdict: str, kind: str) -> dict:
+    data = {"pr": _pr_id(state, number, repo_name), "number": number, "head": head, "reviewer": who,
+            "verdict": verdict, "kind": kind}
+    if repo_name:
+        data["repo"] = repo_name
+    return sg.event("review.posted", data)
+
+
+def post_word(project: Path, number: int, name: str | None, rest: list[str], yes: bool) -> dict:
+    from crav1_2.repo import append_events, show_state  # noqa: PLC0415
+
+    keys = _keys(rest, ("body-file", "verdict", "kind"))
+    if "body-file" not in keys:
+        raise EngineError("Refused: review post needs the review block: body-file <path>, outside the repo "
+                          "(`review draft` prints it).")
+    kind = keys.get("kind", "review")
+    if kind not in ("review", "re-review"):
+        raise EngineError("Refused: review post takes kind review or re-review; a thread reply is posted by you and "
+                          "recorded with `review posted ... kind reply`.")
+    ctx = rv.open_pr(project, number, name)
+    root = ctx["root"]
+    body = _outside(project, root, keys["body-file"], "review block")
+    if not body.strip():
+        raise EngineError(f"Refused: {keys['body-file']} is empty.")
+    verdict = _verdict(keys, body)
+    head = ctx["pr"].get("head") or rv.refs(ctx)["head_sha"]
+    who = reviewer(root)
+    own = ctx["host"] == "github" and bool(ctx["pr"].get("author")) and ctx["pr"].get("author") == who
+    vote = "comment-only" if own else VOTE[verdict]
+    said = ("your own pull request: posted as a plain comment, with no vote" if own
+            else ("the vote is not set here on Azure DevOps (a separate call, not built); set it on the host"
+                  if ctx["host"] == "azure" else f"vote: {VOTE[verdict]}"))
+    where = f" in repo {ctx['repo']}" if ctx["repo"] else ""
+    lines = [f"Would post one comment on pull request {number}{where} ({said}), verdict {VERDICT_TEXT[verdict]}, "
+             f"kind {kind}, head {str(head)[:12]}, then append review.posted. Exactly this text:", "", body.rstrip("\n")]
+    if not yes:
+        return {"wrote": False, "number": number, "verdict": verdict, "vote": vote, "own": own, "body": body,
+                "text": "\n".join(lines) + "\n\nPosted nothing. Wrote nothing.\n",
+                "ending": rv.ending("Say yes to post exactly this; the skill adds yes to the same words:", "post",
+                                    number, ctx["repo"]).replace(f"`review post {number}",
+                                                                 f"`review post {number} body-file <path>")}
+    done = host_write.post_comment(root, number, body, vote)
+    if not done.get("ok"):
+        raise rv._unreachable(done, "Nothing was posted or recorded.")
+    if not done.get("posted"):
+        raise EngineError(f"Refused: the host did not take the review: {done.get('reason')}. Nothing was recorded, "
+                          "and it is not retried by another route. Post it yourself, then `review posted`.")
+    state = show_state(project)
+    append_events(project, [_event(state, number, ctx["repo"], head, who, verdict, kind)])
+    text = [f"Posted the review on pull request {number}{where} ({said}). Appended review.posted."]
+    counts = None
+    if done.get("text") is not None:
+        counts = compare(body, done["text"])
+        text.append("Read back: " + ", ".join(f"{value} {key}" for key, value in counts.items()) + ".")
+    else:
+        text.append("The host did not return the posted text, so it was not compared.")
+    return {"wrote": True, "number": number, "verdict": verdict, "vote": vote, "own": own, "compared": counts,
+            "appended": ["review.posted"], "text": "\n".join(text) + "\n",
+            "ending": rv.ending("See where the pull request stands:", "threads", number, ctx["repo"])}
+
+
+def posted_word(project: Path, number: int, name: str | None, rest: list[str], yes: bool) -> dict:
+    from crav1_2.repo import append_events, show_state  # noqa: PLC0415
+
+    keys = _keys(rest, ("verdict", "kind"))
+    verdict = _verdict(keys, None)
+    kind = keys.get("kind", "review")
+    if kind not in REVIEW_KINDS:
+        raise EngineError(f"Refused: kind is one of {', '.join(REVIEW_KINDS)}.")
+    ctx = rv.open_pr(project, number, name)
+    head = ctx["pr"].get("head") or rv.refs(ctx)["head_sha"]
+    who = reviewer(ctx["root"])
+    text = (f"Would record a {kind} you posted yourself on pull request {number}: verdict {verdict}, head "
+            f"{str(head)[:12]}, reviewer {who}. Appends review.posted; nothing is sent to the host.")
+    if not yes:
+        return {"wrote": False, "number": number, "text": text + " Wrote nothing.\n",
+                "ending": rv.ending("Say yes to record exactly this; the skill adds yes to the same words:", "posted",
+                                    number, ctx["repo"])}
+    append_events(project, [_event(show_state(project), number, ctx["repo"], head, who, verdict, kind)])
+    return {"wrote": True, "number": number, "appended": ["review.posted"],
+            "text": f"Recorded the {kind} on pull request {number}. Appended review.posted.\n",
+            "ending": rv.ending("See where the pull request stands:", "threads", number, ctx["repo"])}

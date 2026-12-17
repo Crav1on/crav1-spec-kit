@@ -84,10 +84,11 @@ WORDS = (
     "claim",
     "build",
     "verify",
+    "review",
 )
 # Words that take `repo <name>` from sot/repos.json as the ship words do (2.0.0-alpha.23: claim, build;
-# 2.0.0-alpha.24: verify).
-SHIP_LIKE = ("ship", "claim", "build", "verify")
+# 2.0.0-alpha.24: verify, review).
+SHIP_LIKE = ("ship", "claim", "build", "verify", "review")
 STARTER_WORDS = ("scan", "convert", "check", "apply")
 SOURCE_WORDS = ("scan", "apply", "start", "include", "signal", "commit-created")
 READY_WORDS = ("compare-1x", "user")
@@ -249,6 +250,11 @@ def _main(argv: list[str]) -> int:
         from crav1_2.verify import verify_word  # noqa: PLC0415  loaded only for this word (2.0.0-alpha.24)
 
         _emit(verify_word(repo, args), plain=plain)
+        return 0
+    if command == "review":
+        from crav1_2.review import review_word  # noqa: PLC0415  loaded only for this word (2.0.0-alpha.24)
+
+        _emit(review_word(repo, args), plain=plain)
         return 0
     if command == "task-add":
         from crav1_2.task_add import task_add_word  # noqa: PLC0415  loaded only for this word (2.0.0-alpha.22)
@@ -903,7 +909,9 @@ def _usage() -> None:
         "ship pr <slug> title \"<text>\" body-file <path> [draft] opens the branch's pull request, or updates it "
         "when one is open, and appends branch.created and pr.opened. ship merge <slug> merges with a merge "
         "commit only, after every check is green, and appends pr.merged and branch.deleted. ship tidy <slug> "
-        "switches to the base branch, fast-forwards it and deletes the merged local branch.\n"
+        "switches to the base branch, fast-forwards it and deletes the merged local branch. ship release "
+        "[<source>] [into <target>] [draft] opens or updates the release pull request (develop into main, from "
+        "the promotion lines) with a body from the record, and appends pr.opened with release true.\n"
         "claim take <slug> branch <name> [tasks <T>...] [hours <N>], claim release <slug> branch <name> "
         "[why \"<text>\"] and claim prune <slug> print what they would append; with yes at the end they append "
         "claim.taken or claim.released. claim list <slug> shows the active claims, read-only.\n"
@@ -934,6 +942,13 @@ def _usage() -> None:
         "row (a file edit, no event). verify deps <slug> says whether each test dependency is running; verify fix "
         "<slug> [<T>] prints the fix queue and its rules; verify bug <slug> \"<bug>\" names the bug's lane; all "
         "three read-only. Writes take yes at the end.\n"
+        "review pick|read|areas <pr> (123, pr82, PR 82, #82, a pull request URL, or <repo> <n>) reads an open pull "
+        "request: its state, checks, threads, the diff from the refs on disk, the slice's spec, plan, tasks and "
+        "verify rows, and the review areas by top folder; all read-only. review threads <pr> [as-reviewer|as-author] "
+        "[since-last] and review fix-plan <pr> say where it stands and what waits on the author; review draft <pr> "
+        "findings-file <path> prints the review block; review record <pr> lists the posted reviews; all read-only. "
+        "review post <pr> body-file <path> [verdict <v>] [kind review|re-review] posts one review comment and "
+        "review posted <pr> verdict <v> [kind ...] records one posted by hand; both append review.posted after yes.\n"
         "plain prints text. verbose on add-to-sot keeps the note and the events. Do not pipe the output.",
         file=sys.stderr,
     )

@@ -3,9 +3,9 @@ name: crav1-2-ship
 description: >-
   Ships a change: commits the named files, pushes, catches up by merging,
   opens or updates the pull request, merges it with a merge commit when every
-  check is green, and tidies up. Use when the user runs /crav1-2-ship with
-  commit, pr, merge or tasks (push and catch-up go with commit, tidy with
-  merge). The engine does the exact work; you draft only the words.
+  check is green, tidies up, and opens the release pull request. Use when
+  the user runs /crav1-2-ship with commit, pr, release, merge or tasks (push
+  and catch-up go with commit, tidy with merge). The engine does the exact work; you draft only the words.
 ---
 
 # Ship
@@ -21,11 +21,11 @@ Read exactly one reference for the first word, then follow it. Read nothing else
 | First word | Read |
 | --- | --- |
 | `commit`, `push`, `catch-up` | `references/commit.md` |
-| `pr` | `references/pr.md` |
+| `pr`, `release` | `references/pr.md` |
 | `merge`, `tidy` | `references/merge.md` |
 | `tasks` | `references/tasks.md` |
 
-Any other first word, or none: ask which of `commit`, `pr`, `merge` or `tasks` they mean, and read nothing yet.
+Any other first word, or none: ask which of `commit`, `pr`, `release`, `merge` or `tasks` they mean, and read nothing yet.
 
 ## Every word
 

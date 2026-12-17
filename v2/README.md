@@ -144,6 +144,10 @@ Builds the tasks of a slice (2.0.0-alpha.23). `task` builds one task and `branch
 
 Checks a built slice task by task against its spec (2.0.0-alpha.24). `verify` (or a bare slug) runs `verify deps` first (podman, then docker; a dependency that is down gets `start`, `skip` or `stop`), then one fresh worker per task, which runs the task's evidence and returns a status and a five-field handover; the skill records each row with `verify record` after one yes for the batch, ticks acceptance boxes only from passing rows (`verify tick-acceptance`), and replies with `verify next`. `fix` takes the fix queue (failed, claimed done unverified, stopped) one gap at a time, each in a fresh worker with the smallest fix. `bug` names the lane of one bug you name and starts nothing. Status words: verified, failed, claimed done unverified, stopped, not built, waiting. Only `verify record` appends (`verify.recorded`); nothing writes to a host. Details: [docs/verify.md](docs/verify.md).
 
+## /crav1-2-review-pr
+
+Reviews a pull request (2.0.0-alpha.24). `review` (or a bare pull request) picks it, reads its state, checks, threads and the diff from the refs on disk, reviews each area against the spec, the tasks and the verify report (and says when no plan exists yet), drafts the review block, and asks one question before anything is posted: post, I'll post it myself, or do not post. `rereview` reads only the commits and files since your last recorded review. `fix` works the threads waiting on you as the author, one `ship commit` per thread; you post the drafted replies. Engine word: `review pick|read|areas|threads|fix-plan|draft|record|post|posted <pr>`; only `post` and `posted` write, each appending `review.posted` after `yes`. `ship release [<source>] [into <target>]` opens or updates the release pull request (for example `develop` into `main`, from the promotion lines) with a body from the record. Details: [docs/review.md](docs/review.md), [docs/ship.md](docs/ship.md).
+
 ## CI status and review threads
 
 Two read-only engine words read the host, so the model never opens a CI log or a pull-request page:

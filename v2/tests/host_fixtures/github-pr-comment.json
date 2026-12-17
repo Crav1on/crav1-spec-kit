@@ -1,0 +1,14 @@
+{
+  "_sample": "Hand-written sample output in the shape gh prints for `gh pr comment`; not recorded from a real host. Every name and URL is made up.",
+  "host": "github",
+  "remote": "https://github.com/sample-org/sample-repo.git",
+  "match": ["gh", "pr", "comment"],
+  "command": ["gh", "pr", "comment", "41", "--body-file", "-", "--repo", "sample-org/sample-repo"],
+  "cases": {
+    "posted": {
+      "exit": 0,
+      "stdout": "https://github.com/sample-org/sample-repo/pull/41#issuecomment-1001\n",
+      "stderr": ""
+    }
+  }
+}
