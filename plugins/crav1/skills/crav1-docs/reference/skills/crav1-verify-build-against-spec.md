@@ -23,7 +23,7 @@ flow:
 - When the stamp did move, `verify_rows.py scope` names the line that moved it (`moved_by`, read from git since the commit that wrote the stamp) and its card offers the full rerun or a scoped rerun of only the rows whose code moved.
 - a task with `(verify: ui — …)` is checked against its written line in `ui/experience.md`, the id in `(spec: ui/experience.md S1-C1)`, by looking at the running screen.
 - No screenshot or pixel comparison against the mock or a Salt block; the mock under `ui/mock/` is not evidence.
-- the tick offer for a task recorded merged sits inside Run next, label above `verify_rows.py tick --file <spec-folder>/verify.md --task <T#> --merged yes`, never after the ending; the tick is written only after a yes.
+- the tick offer for a task recorded merged sits inside Run next, label above `<interpreter> -X utf8 <skill crav1-verify-build-against-spec>/scripts/verify_rows.py tick --file docs/specs/<slug>/verify.md --task <T#> --merged yes` (no `--yes`, since 1.230.1), never after the ending; the tick is written only after a yes.
 - `verify_rows.py set` keeps CRLF files CRLF and re-sorts a count line only when its ids change.
 - a rerun verifies again only the rows whose branch or tip moved since the last verify, or every row when spec.md, plan.md or tasks.md changed (`scripts/verify_rows.py scope`), and the reply says which rows were kept (`Kept from the last verify: T1, T3 (branch and tip unchanged).`).
 - `verify_rows.py set --task T# --status <status> --evidence <evidence> --branch <b> --tip <sha> --yes` writes one row, recounts the TL;DR and records the tip under `## Row tips`.
@@ -64,4 +64,4 @@ runs by itself: Calls no skill.
 you run next: /crav1-fix-build-gaps; /crav1-finalize-commit
 first: `/crav1-verify-build-against-spec @docs/specs/<slug>/`
 walkthrough: from-verify.md
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.230.0/docs/reference/skills/crav1-verify-build-against-spec.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.230.1/docs/reference/skills/crav1-verify-build-against-spec.md

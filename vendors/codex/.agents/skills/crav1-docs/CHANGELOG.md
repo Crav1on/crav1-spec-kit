@@ -2,6 +2,16 @@
 
 Notable changes to **CRAV1 Spec Kit** (`crav1`). Version matches `plugins/crav1/.cursor-plugin/plugin.json`.
 
+## 1.230.1 (2026-12-17)
+
+A fix to the tick offer. A patch release: the tick still waits for its yes card, and the printed command now runs as written.
+
+- **The tick command runs as printed.** The Run next tick offer from `verify_rows.py tick` and from finalize-commit's `task_state.py commit-check` named only the bare script (`verify_rows.py tick ...`), which fails unless the script is on the path. It now prints the form in `crav1-docs/reference/running-scripts.md`: `<interpreter> -X utf8 <skill crav1-verify-build-against-spec>/scripts/verify_rows.py tick --file docs/specs/<slug>/verify.md --task <T#> --merged yes`. Both come from one helper, `task_state.tick_command`.
+- **The offer no longer carries `--yes`.** The printed command used to end in `--yes`, so running it as printed wrote the tick without the card that names the files. Run as printed, it now shows the offer and its card and writes nothing; the skill runs the same command with `--yes` only after the card's yes (1.180.0). The label still says `tasks.md` while `--file` names `verify.md`; the script writes both, as before.
+- **Docs.** `tick-pending.md`, the `verify.md` template comment and the verify skill reference quote the same form.
+
+Tests: `scripts/tests/test_kit_1230_1.py`.
+
 ## 1.230.0 (2026-12-11)
 
 Seven fixes from a maintainer review of one real `$crav1-design-architecture <topic>` session (resume from parked, settle, add-decision, commit, park). A minor release because the design session behaves differently: the parked screen names a different command, settle and the waiting lines change, and the session now says when a commit is not pushed.
@@ -219,18 +229,5 @@ Fixes from a review of a real session on 1.217.0, and one clear path for a gap o
 - **Commits in text.** Endings describe a commit by what it did, with the short hash in parentheses at the end, for example `Merged base into the branch (88c478c).`
 
 Tests: `scripts/tests/test_kit_1218.py`.
-
-## 1.217.0 (2026-12-01)
-
-`$crav1-merge-pr` deletes the source branch after it merges a pull request, unless another open pull request uses that branch as its base.
-
-- **Still a merge commit.** The merge is a regular merge commit, never squash and never rebase. A branch that is behind still gets the same advice: merge develop into the branch (or the base into the branch), never a rebase.
-- **Then the branch goes.** On GitHub the merge is `gh pr merge --merge --delete-branch`. On Azure DevOps the complete call is `az repos pr update ... --status completed --squash false --delete-source-branch true`. The old rule, no branch delete unless you asked, is gone.
-- **A stacked base stays.** Before the merge, `scripts/pr_common.py branch-check` reads the open pull requests whose base is the source branch. When one exists, for example `feature/some-feature` is the base of another open pull request in the contoso repo, the branch is kept: no `--delete-branch` on GitHub, `--delete-source-branch false` on Azure DevOps. A base branch (main, master, develop, `release/*`, the `Merges into` branch) is kept too, and so is a branch when you say `keep-branch` or when the open pull requests could not be read.
-- **The ending says what happened.** The run ends with one `Branch:` line: which branch was deleted, or why it was kept, for example `Branch: kept feature/some-feature, because PR 12 (feature/next-step) is still open and uses it as its base.` When the host did not delete a branch it should have, the line says so and gives the command to delete it by hand.
-- **The build walk.** Its merge card says the merge also deletes the branch, and its ending repeats the `Branch:` line. `$crav1-open-pr` and `$crav1-review-pr` still never merge.
-- **A deleted branch still counts as merged.** The claims prune and the merged-since-sync check after the merge take `--merged <branch>=<merge commit>`, so a claim on the deleted branch still clears and the take-in card still shows.
-
-Tests: `scripts/tests/test_kit_1217.py`.
 
 The newest 15 releases are above. The full changelog is https://github.com/Crav1on/crav1-spec-kit/blob/main/CHANGELOG.md.

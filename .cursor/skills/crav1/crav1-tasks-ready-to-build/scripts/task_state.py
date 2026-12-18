@@ -479,8 +479,19 @@ def commit_check(root) -> dict:
         run_next = f"Verify {', '.join(verify_first)}, recorded merged on the host:\n`/crav1-verify-build-against-spec {slug}`"
     else:
         run_next = (f"Tick {joined} in tasks.md, recorded merged and verified:\n"
-                    f"`verify_rows.py tick --file docs/specs/{slug}/verify.md --task {pending[0]} --merged yes --yes`")
+                    f"`{tick_command(slug, pending[0])}`")
     return {"ok": True, "tick_pending": pending, "recommend": "commit", "stop": False, "run_next": run_next, "line": line}
+
+
+def tick_command(slug: str, task: str) -> str:
+    """The one printed form of the tick offer (1.230.1).
+
+    It runs as written, in the form `crav1-docs/reference/running-scripts.md`
+    gives, and has no `--yes`: run like this, `tick` prints the offer and
+    its card and writes nothing. The skill adds `--yes` only after the yes.
+    """
+    return (f"<interpreter> -X utf8 <skill crav1-verify-build-against-spec>/scripts/verify_rows.py tick "
+            f"--file docs/specs/{slug}/verify.md --task {task} --merged yes")
 
 
 # A task that takes the base into its branch (1.186.0). The mark is
