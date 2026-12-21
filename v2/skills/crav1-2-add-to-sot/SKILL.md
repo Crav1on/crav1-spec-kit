@@ -21,12 +21,15 @@ Take a word that is already in the invocation. Do not ask which word it was. Rea
 | --- | --- |
 | `from-mail`, `from-chat`, `from-meeting`, `from-session`, `from-document`, `add-fact` | `references/capture.md` |
 | `this-session` | `references/this-session.md` |
+| `pick-word` | This section: the script picks the word |
 | `import-repo` | `references/import-repo.md`, and follow only it |
 | `import-changes` | `references/import-changes.md`, and follow only it |
 
 The capture words are the note's kinds: `from-mail` records `mail`, `add-fact` records `fact`, and each `from-` word records the kind it names. Several capture words are still one note. `dry-run` stays on the same path and is passed through to the engine. In a headless run, pass `headless` too: nobody can answer a card.
 
-With no word, or a word that is not in this table, run `python -X utf8 -m crav1_2 words card add-to-sot plain`, print its text, and stop. Do this in chat and in a headless run. Do not guess a word.
+With no word, the script picks it. Do not pick it yourself and do not ask. Run `add-to-sot pick-word <source>` with what the user gave: a file, a folder, or a pull request URL or number, or the pasted text as `{"text": ...}` on stdin. It writes nothing and returns `word` and `reason`. An `.eml` file or mail headers are `from-mail`. Timestamped speaker lines are `from-chat`. Meeting notes or a transcript are `from-meeting`. This session is `from-session`. A document file type is `from-document`. One sentence is `add-fact`. A pull request URL or number is `from-pr`. A repo folder is `import-repo`. Then follow the row for that word. A capture run with no word does the same pick itself. Its preview and its ending carry the line `Captured as <word> (picked from the input).` Print it as it is.
+
+When the input does not plainly show one word, the engine returns `card_text`: the words card. Print it once and stop. Do not show it a second time. Do this in chat and in a headless run. With a word that is not in this table, run `python -X utf8 -m crav1_2 words card add-to-sot plain`, print its text, and stop.
 
 ## Engine
 

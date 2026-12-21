@@ -22,6 +22,8 @@ __all__ = [
     "is_low_value_quote",
     "is_placeholder_name",
     "mail_report_text",
+    "pick_word",
+    "pick_line",
     "resolve_source_file",
     "stamp_mail_passages",
 ]
@@ -196,3 +198,157 @@ def _choose(hits: list[Hit], given: object, note_date: str) -> Hit:
 def _short(text: str) -> str:
     text = " ".join(text.split())
     return text if len(text) <= _SHORT else text[: _SHORT - 1] + "…"
+
+
+# The word pick (2.0.0-alpha.29, decision 30): the script picks the capture word the input plainly shows.
+_PR_URL = re.compile(
+    r"^https?://(?:[^/\s]+/[^/\s]+/[^/\s]+/pull/\d+"  # a GitHub pull request
+    r"|dev\.azure\.com/[^\s]+/_git/[^/\s]+/pullrequest/\d+"  # an Azure DevOps pull request
+    r"|[^/\s]+\.visualstudio\.com/[^\s]+/_git/[^/\s]+/pullrequest/\d+)/?(?:[?#]\S*)?$",
+    re.IGNORECASE,
+)
+_PR_NUMBER = re.compile(r"^(?:#|!|pr-?)?(\d{1,7})$", re.IGNORECASE)
+_SESSION_WORDS = {"this session", "this-session", "this chat"}
+_MAIL_FILES = {".eml", ".mbox", ".msg"}
+_MEETING_FILES = {".vtt", ".srt"}
+_SESSION_FILES = {".jsonl"}
+DOCUMENT_FILES = {".md", ".txt", ".pdf", ".docx", ".doc", ".odt", ".rtf", ".html", ".htm", ".pptx", ".ppt",
+                  ".xlsx", ".xls", ".csv", ".adoc", ".rst"}
+_TEXT_FILES = {".md", ".txt", ".adoc", ".rst", ""}
+_MAIL_HEADER = re.compile(r"^(From|To|Cc|Subject|Date|Message-ID|Sent):[ \t]*\S", re.IGNORECASE | re.MULTILINE)
+# Timestamped speaker lines: [10:42] Name: text, 2026-11-25 10:42 Name: text, 25/11/2026, 10:42 - Name: text.
+_CHAT_LINE = re.compile(
+    r"^\[?(?:\d{4}-\d{2}-\d{2}[ T,]+|\d{1,2}[./]\d{1,2}[./]\d{2,4},?[ \t]+)?\d{1,2}:\d{2}(?::\d{2})?(?:[ \t]?[AaPp][Mm])?"
+    r"\]?[ \t]*(?:-[ \t]*)?[^:\n]{1,40}:[ \t]+\S",
+    re.MULTILINE,
+)
+_MEETING_HEAD = re.compile(r"^(?:#+[ \t]*)?(?:attendees|participants|present|agenda|minutes|action items)\b",
+                           re.IGNORECASE | re.MULTILINE)
+_CUE = re.compile(r"^\d{2}:\d{2}(?::\d{2})?[.,]\d{3} --> \d{2}:\d{2}", re.MULTILINE)
+_SENTENCE_END = re.compile(r"[.!?](?:\s|$)")
+
+
+def pick_word(source: object, payload: dict | None = None, repo: Path | None = None) -> tuple[str | None, str]:
+    """The capture word the input plainly shows, and why: (word, reason), or (None, why not).
+
+    ``source`` is what the user named (a file, a folder, a pull request URL or number, or None); ``payload`` is
+    the add-to-sot JSON (``source``, ``originals``, ``extractor``) or ``{"text": ...}``. Every signal must agree:
+    two different words, or none, is not plain, and the caller shows the words card once.
+    """
+    payload = payload if isinstance(payload, dict) else {}
+    found: list[tuple[str, str]] = []
+    for value in (source, payload.get("source")):
+        if isinstance(value, str) and value.strip():
+            hit = _pick_source(value.strip(), repo)
+            if hit:
+                found.append(hit)
+    for item in payload.get("originals") or []:
+        if not isinstance(item, dict):
+            continue
+        hit = None
+        if isinstance(item.get("text"), str):
+            hit = _pick_text(item["text"], str(item.get("name") or ""))
+        if hit is None and isinstance(item.get("name"), str):
+            hit = _pick_suffix(item["name"])
+        if hit:
+            found.append(hit)
+    if isinstance(payload.get("text"), str) and payload["text"].strip():
+        hit = _pick_text(payload["text"], "") or _one_sentence(payload["text"])
+        if hit:
+            found.append(hit)
+    if not found:
+        hit = _pick_passages(payload.get("extractor"))
+        if hit:
+            found.append(hit)
+    picked = {word for word, _reason in found}
+    if len(picked) == 1:
+        return found[0]
+    if not found:
+        return None, "the input does not show which word it is"
+    return None, "the input shows more than one word (" + ", ".join(sorted(picked)) + ")"
+
+
+def pick_line(word: str) -> str:
+    """The one line a preview and an ending carry when the script picked the word."""
+    return f"Captured as {word} (picked from the input)."
+
+
+def _pick_source(value: str, repo: Path | None) -> tuple[str, str] | None:
+    if _PR_URL.match(value):
+        return "from-pr", "a pull request URL"
+    if _PR_NUMBER.fullmatch(value):
+        return "from-pr", "a pull request number"
+    if value.casefold() in _SESSION_WORDS:
+        return "from-session", "this session"
+    path = Path(value).expanduser()
+    if not path.is_absolute() and repo is not None:
+        path = repo / path
+    try:
+        is_dir = path.is_dir()
+        is_file = path.is_file()
+    except OSError:
+        is_dir = is_file = False
+    if is_dir:
+        return "import-repo", "a repo folder"
+    suffix = Path(value).suffix.lower()
+    if is_file and suffix in _TEXT_FILES:
+        try:
+            text = path.read_bytes()[:200_000].decode("utf-8", errors="replace")
+        except OSError:
+            text = ""
+        hit = _pick_text(text, value)
+        if hit:
+            return hit
+    return _pick_suffix(value)
+
+
+def _pick_suffix(name: str) -> tuple[str, str] | None:
+    suffix = Path(name).suffix.lower()
+    if suffix in _MAIL_FILES:
+        return "from-mail", f"a {suffix} mail file"
+    if suffix in _MEETING_FILES:
+        return "from-meeting", f"a {suffix} transcript"
+    if suffix in _SESSION_FILES:
+        return "from-session", f"a {suffix} session export"
+    if suffix in DOCUMENT_FILES:
+        return "from-document", f"a {suffix} document"
+    return None
+
+
+def _pick_text(text: str, name: str) -> tuple[str, str] | None:
+    head = "\n".join(text.splitlines()[:40])
+    headers = {match.group(1).lower() for match in _MAIL_HEADER.finditer(head)}
+    if "from" in headers and len(headers) >= 2:
+        return "from-mail", "mail headers"
+    if text.lstrip().startswith("WEBVTT") or len(_CUE.findall(text)) >= 2 or _MEETING_HEAD.search(text):
+        return "from-meeting", "meeting notes or a transcript"
+    if len(_CHAT_LINE.findall(text)) >= 2:
+        return "from-chat", "timestamped speaker lines"
+    return None
+
+
+def _one_sentence(text: str) -> tuple[str, str] | None:
+    line = text.strip()
+    if "\n" in line or len(line) > 300 or len(line.split()) < 3:
+        return None
+    ends = _SENTENCE_END.findall(line)
+    if len(ends) > 1 or (ends and not _SENTENCE_END.search(line[-1:] + " ")):
+        return None
+    return "add-fact", "one sentence"
+
+
+def _pick_passages(extractor: object) -> tuple[str, str] | None:
+    if not isinstance(extractor, dict) or not isinstance(extractor.get("passages"), list):
+        return None
+    rows = [row for row in extractor["passages"] if isinstance(row, dict)]
+    if not rows:
+        return None
+    kinds = {row.get("kind") for row in rows}
+    from crav1_2.words import WORD_OF_KIND  # noqa: PLC0415  the words table imports names only
+
+    if len(kinds) == 1 and next(iter(kinds)) in WORD_OF_KIND:
+        kind = next(iter(kinds))
+        return WORD_OF_KIND[kind], f"every passage is kind {kind}"
+    if len(rows) == 1 and kinds == {None} and isinstance(rows[0].get("quote"), str):
+        return _one_sentence(rows[0]["quote"])
+    return None

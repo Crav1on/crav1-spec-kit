@@ -14,7 +14,7 @@ This install is an alpha. It is not a release. It writes nothing from this skill
 Print the list below as it is. It comes from the words table: `python -X utf8 -m crav1_2 words list plain` prints the same list. A skill run with no word prints its own card from the same table: `words card <skill>`.
 
 <!-- words list: start -->
-- `/crav1-2-add-to-sot`: Capture one source as one note in the Source of Truth, or import a repo and its changes. Words: `from-mail <file.eml>`, `from-chat`, `from-meeting`, `from-session`, `from-document`, `add-fact`, `this-session`, `import-repo [<paths>]`, `import-changes`.
+- `/crav1-2-add-to-sot`: Capture one source as one note in the Source of Truth, or import a repo and its changes. Words: `from-mail <file.eml>`, `from-chat`, `from-meeting`, `from-session`, `from-document`, `add-fact`, `this-session`, `pick-word [<source>]`, `import-repo [<paths>]`, `import-changes`.
 - `/crav1-2-spec`: Work on one spec: link notes into it and turn old checks into scenarios. Words: `link-notes <slug>`, `add-scenarios <slug>`.
 - `/crav1-2-walk`: Walk one spec toward a build: which tasks are ready, what would rerun, and its task list. Words: `ready-check <slug>`, `look-ahead <slug>`, `edit-task <slug>`.
 - `/crav1-2-design`: A talk-first design session on one topic that saves only what you confirm. Words: `decide-question`, `current-status`, `park-topic`, `end-session`, `go-ahead`.

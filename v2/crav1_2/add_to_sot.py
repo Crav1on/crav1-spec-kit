@@ -21,6 +21,8 @@ from crav1_2.intake import (
     drop_low_value,
     is_placeholder_name,
     mail_report_text,
+    pick_line,
+    pick_word,
     resolve_source_file,
     stamp_mail_passages,
 )
@@ -80,6 +82,10 @@ class Invocation:
     run_pick: str | None = None
     source: str | None = None
     read_commit: str | None = None
+    # A pull request URL given with no word: only the word pick reads it (2.0.0-alpha.29).
+    pick_source: str | None = None
+    # The word the script picked from the input, and why (2.0.0-alpha.29, decision 30).
+    picked: tuple[str, str] | None = None
 
     def has_source(self) -> bool:
         return bool(self.kinds) or self.this_session
@@ -121,11 +127,14 @@ def parse_invocation(words: list[str]) -> Invocation:
                 raise EngineError("Refused: the mail file is given twice and they differ.")
             inv.source = word
             continue
+        if isinstance(word, str) and re.match(r"https?://", word):
+            inv.pick_source = word
+            continue
         raise EngineError(f"Refused: unknown word {word}. {_WORDS}")
     if inv.picks and inv.card != "pick-some":
         raise EngineError("Refused: a number needs pick-some.")
-    if not inv.has_source() and not inv.card:
-        raise EngineError(f"Refused: a source word is missing. {_WORDS}")
+    # No capture word is not refused (2.0.0-alpha.29): the script picks the word the input plainly shows,
+    # or shows the words card once.
     if inv.card and inv.has_source() and not inv.this_session:
         raise EngineError("Refused: keep-all, pick-some, and stop belong to this-session.")
     return inv
@@ -146,6 +155,10 @@ def add_to_sot(repo: Path, words: list[str], payload: dict | None, *, verified: 
     inv = parse_invocation(words)
     payload = _payload(payload)
     _apply_payload_card(inv, payload)
+    if not inv.has_source() and not inv.card:
+        unclear = _pick(repo, inv, payload)
+        if unclear is not None:
+            return unclear
     if not inv.has_source():
         return _resume(repo, inv, payload)
     if inv.this_session and "extractor" not in payload:
@@ -213,6 +226,53 @@ def _apply_payload_card(inv: Invocation, payload: dict) -> None:
         inv.picks = picks
     if inv.picks and inv.card != "pick-some":
         raise EngineError("Refused: a number needs pick-some.")
+
+
+def _pick(repo: Path, inv: Invocation, payload: dict) -> dict | None:
+    """No capture word: the script picks the word the input plainly shows (2.0.0-alpha.29, decision 30).
+
+    A capture word sets the note's kind and the run goes on; the preview and the ending say the pick. A word
+    with its own path (a pull request, a repo) names its command and writes nothing. When nothing is plain, the
+    words card is shown once and nothing is written."""
+    from crav1_2 import words as wt  # noqa: PLC0415  the words table
+
+    word, reason = pick_word(inv.pick_source or inv.source, payload, repo)
+    if word in KIND_WORDS:
+        inv.kinds = [KIND_WORDS[word]]
+        inv.picked = (word, reason)
+        return None
+    result = {"wrote": False, "dry_run": inv.dry_run, "note_id": None, "note_markdown": "", "events": [],
+              "ending": None, "card": None, "card_text": "", "proposal": "", "parked": None,
+              "picked": None, "picked_reason": reason}
+    row = wt.word("add-to-sot", word) if word else None
+    if row is None or not row.built:
+        result["card_text"] = wt.card_text("add-to-sot")
+        return result
+    source = inv.pick_source or inv.source or payload.get("source") or ""
+    result["picked"] = word
+    result["ending"] = wt.run_next(f"The input is {reason}; it goes through its own word.", "add-to-sot", word,
+                                   str(source))
+    return result
+
+
+def pick_word_command(repo: Path, args: list[str], payload: dict | None) -> dict:
+    """``add-to-sot pick-word [<source>]``, with an optional JSON object (``text``, ``source``, ``originals``,
+    ``extractor``). Reads only: the word the input plainly shows and why, or the words card once."""
+    from crav1_2 import words as wt  # noqa: PLC0415  the words table
+
+    if len(args) > 1:
+        raise EngineError("Refused: pick-word takes one source at most: a file, a folder, or a pull request.")
+    payload = payload or {}
+    if not isinstance(payload, dict):
+        raise EngineError("Refused: pick-word reads one JSON object.")
+    extra = set(payload) - {"text", "source", "originals", "extractor"}
+    if extra:
+        raise EngineError(f"Refused: pick-word has no field {sorted(extra)[0]}. Fields: text, source, originals, "
+                          "extractor.")
+    word, reason = pick_word(args[0] if args else None, payload, repo)
+    if word is None:
+        return {"wrote": False, "word": None, "reason": reason, "card_text": wt.card_text("add-to-sot")}
+    return {"wrote": False, "word": word, "reason": reason, "text": f"{word}: {reason}.\n"}
 
 
 def build_note(repo: Path, words: list[str], payload: dict, *, verified: list[int], state: dict, run: str,
@@ -370,6 +430,7 @@ def _prepare(repo: Path, inv: Invocation, payload: dict, verified: list[int] | N
         "source_display": source_display,
         "mail": mail,
         "mail_text": mail_report_text(mail),
+        "picked": inv.picked[0] if inv.picked else None,
     }
 
 
@@ -928,7 +989,7 @@ def _preview(repo: Path, prepared: dict, inv: Invocation) -> dict:
         "note_markdown": markdown,
         "events": events,
         "ending": _with_address_lines(render_ending(specs, None, _follow(repo, prepared, selected)),
-                                      prepared.get("ip_lines")),
+                                      _pick_lines(prepared) + list(prepared.get("ip_lines") or [])),
         "card": prepared.get("card"),
         "card_text": _card_text(prepared) + (prepared.get("ip_card") or ""),
         "proposal": prepared.get("preamble") or "",
@@ -936,6 +997,7 @@ def _preview(repo: Path, prepared: dict, inv: Invocation) -> dict:
         "todo_candidates": _todo_candidates(selected, specs),
         "mail": prepared.get("mail"),
         "mail_text": prepared.get("mail_text") or "",
+        "picked": prepared.get("picked"),
     }
 
 
@@ -1036,7 +1098,7 @@ def _write(repo: Path, prepared: dict, inv: Invocation) -> dict:
     rebuild_views(repo)
     if inv.this_session and not prepared.get("_run"):
         write_session(repo, run, "ended", step="done", at=prepared["at"])
-    lines = list(prepared.get("ip_lines") or [])
+    lines = _pick_lines(prepared) + list(prepared.get("ip_lines") or [])
     if changes:
         # The project's lists change only once the note is written (2.0.0-alpha.17).
         from crav1_2.ip_list import added_lines, apply_changes  # noqa: PLC0415
@@ -1063,6 +1125,7 @@ def _write(repo: Path, prepared: dict, inv: Invocation) -> dict:
         "todo_candidates": _todo_candidates(selected, specs),
         "mail": prepared.get("mail"),
         "mail_text": prepared.get("mail_text") or "",
+        "picked": prepared.get("picked"),
     }
 
 
@@ -1273,6 +1336,11 @@ def _with_address_lines(ending: str, lines: list[str] | None) -> str:
     if not lines:
         return ending
     return ending.rstrip("\n") + "\n\n" + "\n".join(lines) + "\n"
+
+
+def _pick_lines(prepared: dict) -> list[str]:
+    """The line that says the script picked the word (2.0.0-alpha.29), when it did."""
+    return [pick_line(prepared["picked"])] if prepared.get("picked") else []
 
 
 def _card_text(prepared: dict) -> str:
