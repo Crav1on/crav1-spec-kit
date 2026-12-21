@@ -2,7 +2,7 @@
 
 `/crav1-2-walk ready-check <slug>` is the read-only kit 2.0 ready check for one 1.x slice, optionally with `compare-1x`. It says which tasks are ready, which wait and on what, and which open questions block. It writes nothing.
 
-Read-only. This word writes nothing, commits nothing, and runs no other skill. It does not write `build-map.md`, `tasks.md`, `plan.md`, or `verify.md`. `/crav1-tasks-ready-to-build` (1.x) still writes the build map and names the branches. The same words apply in Cursor, Claude Code, and Codex.
+Read-only. This word writes nothing, commits nothing, and runs no other skill. It does not write `build-map.md`, `tasks.md`, `plan.md`, or `verify.md`. The 1.x ready check still writes the build map and names the branches. The same words apply in Cursor, Claude Code, and Codex.
 
 The engine reads `crav1/specs/<slug>/`, laid out as 1.x writes it (`spec.md`, `plan.md`, `tasks.md`, `verify.md`, `claims.md`, `build-progress/`, `walk-progress.md`) and the project's event log (the engine prints its path on the `Source:` line). It applies the 1.x ready rules in the 1.x order. An answer the SoT already matched to a blocking question is shown on that question; the question stays open.
 

@@ -32,7 +32,7 @@ class HandEdits(FixtureRepo):
 
     def test_hand_tick_is_recorded_with_an_undo_notice(self):
         self.edit(f"- [ ] T1 Write the runbook <!-- {self.t1} -->", f"- [x] T1 Write the runbook <!-- {self.t1} -->")
-        out = run(self.root, "show-state")
+        out = run(self.root, "todo", "reminders")
         self.assertEqual(out.returncode, 0, out.stderr)
         payload = body(out)
         notice = payload["hand_edits"]
@@ -42,7 +42,7 @@ class HandEdits(FixtureRepo):
         last = lines(self.root)[-1]
         self.assertEqual((last["type"], last["by"], last["id"]), ("task.ticked", "hand", undo))
         # A second command finds nothing new to record.
-        again = body(run(self.root, "show-state"))
+        again = body(run(self.root, "todo", "reminders"))
         self.assertNotIn("hand_edits", again)
         self.assertEqual(lines(self.root)[-1]["id"], undo)
         before = self.log_bytes()
@@ -56,7 +56,7 @@ class HandEdits(FixtureRepo):
 
     def test_label_change_is_item_renamed(self):
         self.edit("T2 Read the feed <!--", "T2 Read the hourly feed <!--")
-        payload = body(run(self.root, "show-state"))
+        payload = body(run(self.root, "todo", "reminders"))
         self.assertIn('renamed to "Read the hourly feed"', payload["hand_edits"])
         last = lines(self.root)[-1]
         self.assertEqual(last["type"], "item.renamed")
@@ -69,7 +69,7 @@ class HandEdits(FixtureRepo):
         self.path.write_text(self.path.read_text(encoding="utf-8"), encoding="utf-8")
         self.add("task.ticked", "--task", self.t2, "--by", "walk")
         count = len(lines(self.root))
-        payload = body(run(self.root, "show-state"))
+        payload = body(run(self.root, "todo", "reminders"))
         self.assertNotIn("hand_edits", payload)
         self.assertEqual(len(lines(self.root)), count)
 
@@ -77,7 +77,7 @@ class HandEdits(FixtureRepo):
         self.edit(f"- [ ] T2 Read the feed <!-- {self.t2} -->\n", "")
         edited = self.read(TASKS)
         count = len(lines(self.root))
-        payload = body(run(self.root, "show-state"))
+        payload = body(run(self.root, "todo", "reminders"))
         text = payload["hand_edits"]
         self.assertEqual(text.count("What should happen to them?"), 1)
         self.assertIn("deleted line", text)
@@ -102,7 +102,7 @@ class HandEdits(FixtureRepo):
 
     def test_new_line_without_id_is_unclear_and_record_creates_the_task(self):
         self.edit(f"<!-- {self.t3} -->\n", f"<!-- {self.t3} -->\n- [ ] Write the release note\n")
-        payload = body(run(self.root, "show-state"))
+        payload = body(run(self.root, "todo", "reminders"))
         self.assertIn("new line without an id", payload["hand_edits"])
         run(self.root, "hand-edits", "record")
         created = [line for line in lines(self.root) if line["type"] == "task.created"]
@@ -115,7 +115,7 @@ class HandEdits(FixtureRepo):
         one = f"- [ ] T1 Write the runbook <!-- {self.t1} -->\n"
         two = f"- [ ] T2 Read the feed <!-- {self.t2} -->\n"
         self.path.write_text(text.replace(one + two, two + one), encoding="utf-8")
-        payload = body(run(self.root, "show-state"))
+        payload = body(run(self.root, "todo", "reminders"))
         self.assertIn("moved lines", payload["hand_edits"])
 
     def test_todos_are_no_view_to_edit(self):
@@ -129,7 +129,7 @@ class HandEdits(FixtureRepo):
 
     def test_plain_output_shows_the_notice(self):
         self.edit(f"- [ ] T1 Write", "- [x] T1 Write")
-        out = run(self.root, "show-state", "plain")
+        out = run(self.root, "todo", "reminders", "plain")
         self.assertIn("ticked (by hand)", out.stdout)
         self.assertNotIn("{", out.stdout.splitlines()[0])
 

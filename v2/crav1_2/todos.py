@@ -46,10 +46,11 @@ import subprocess
 from datetime import date
 from pathlib import Path
 
+from crav1_2 import words as wt  # the words table (2.0.0-alpha.27)
 from crav1_2 import slice_parse as sp
 from crav1_2.errors import EngineError
 from crav1_2.intake import is_placeholder_name
-from crav1_2.names import COMMAND_PREFIX, SKILL_PREFIX, SPECS_DIR
+from crav1_2.names import SKILL_PREFIX, SPECS_DIR
 from crav1_2.paths import (
     ONE_X_TODOS,
     TODO_FILES,
@@ -562,7 +563,7 @@ def reminder_lines(todos: dict[str, dict], today: date) -> list[str]:
         note = "due today" if late == 0 else f"due {todo['remind']}, {late} days ago" if late > 1 else f"due {todo['remind']}, 1 day ago"
         lines.append(f"- {short(todo['text'], todo['id'], 10)} · {note} · {todo['scope']}")
     if len(rows) > _REMINDER_CAP:
-        lines.append(f"- {len(rows) - _REMINDER_CAP} more: `{COMMAND_PREFIX}todo list`")
+        lines.append(f"- {len(rows) - _REMINDER_CAP} more: `{wt.command('misc', 'list-todos')}`")
     return lines
 
 
@@ -585,7 +586,7 @@ def list_text(repo: Path, todos: dict[str, dict], scope: str | None, today: date
                 bits.append(f"spec {todo['spec']}")
             lines.append(" · ".join(bits))
             if looks_like_work(todo):
-                lines.append(f"  This reads like real work. Make it spec or plan work: `{COMMAND_PREFIX}todo move {todo['id']}`")
+                lines.append(f"  This reads like real work. Make it spec or plan work: `{wt.command('misc', 'move-todo', todo['id'])}`")
         for todo in done_rows:
             lines.append(f"- {ref(todo['text'], todo['id'])} · done: {todo['why']}")
     reminders = reminder_lines(todos, today)
@@ -637,10 +638,10 @@ def pickup_offer(todos: dict[str, dict], candidates: list[dict]) -> dict | None:
     card = {
         "question": f"Add {count} {noun} from this run to your personal list?",
         "options": [
-            {"word": "add-all", "impact": "Add every listed todo to your personal list, which only you see.", "undo": f"Close one with {COMMAND_PREFIX}todo close."},
-            {"word": "add-team", "impact": "Add them to the team list, which is committed. A person's or customer's name is refused.", "undo": f"Close one with {COMMAND_PREFIX}todo close."},
+            {"word": "add-all", "impact": "Add every listed todo to your personal list, which only you see.", "undo": f"Close one with {wt.command('misc', 'close-todo')}."},
+            {"word": "add-team", "impact": "Add them to the team list, which is committed. A person's or customer's name is refused.", "undo": f"Close one with {wt.command('misc', 'close-todo')}."},
             {"word": "pick-some", "impact": "Add only the numbered todos to your personal list.", "undo": "Run the pickup again for one you left out."},
-            {"word": "skip", "impact": "Add nothing.", "undo": f"Add one later with {COMMAND_PREFIX}todo add."},
+            {"word": "skip", "impact": "Add nothing.", "undo": f"Add one later with {wt.command('misc', 'add-todo')}."},
         ],
         "recommended": "add-all",
         "why": "an auto-captured todo is personal until you choose the team list",
@@ -750,12 +751,12 @@ def _target(rest: list[str], todos: dict[str, dict]) -> tuple[str, list[str]]:
     for index, word in enumerate(rest):
         if _ID.fullmatch(word):
             if word not in todos:
-                raise EngineError(f"Refused: no todo has the code {word}. Run `{COMMAND_PREFIX}todo list`.")
+                raise EngineError(f"Refused: no todo has the code {word}. Run `{wt.command('misc', 'list-todos')}`.")
             return word, rest[:index] + rest[index + 1:]
     found = code_of(" ".join(rest))
     if found and found in todos:
         return found, []
-    raise EngineError(f"Refused: name the todo by its code, for example td-ab12cd. Run `{COMMAND_PREFIX}todo list`.")
+    raise EngineError(f"Refused: name the todo by its code, for example td-ab12cd. Run `{wt.command('misc', 'list-todos')}`.")
 
 
 def _record_done(repo: Path, at: str) -> list[dict]:
@@ -822,8 +823,8 @@ def _move(repo: Path, todo: dict, rest: list[str], at: str) -> dict:
         card = {
             "question": f"Make {shown} real work?",
             "options": [
-                {"word": "to-spec", "impact": "Close the todo as moved and name the add-to-spec command for its text.", "undo": f"{COMMAND_PREFIX}todo reopen {ident}"},
-                {"word": "to-plan", "impact": "Close the todo as moved and name the plan command for its spec.", "undo": f"{COMMAND_PREFIX}todo reopen {ident}"},
+                {"word": "to-spec", "impact": "Close the todo as moved and name the command that captures its text for the spec.", "undo": wt.command("misc", "reopen-todo", ident)},
+                {"word": "to-plan", "impact": "Close the todo as moved and name the plan command for its spec.", "undo": wt.command("misc", "reopen-todo", ident)},
                 {"word": "keep-todo", "impact": "Keep it as a todo and write nothing.", "undo": "Nothing to undo."},
             ],
             "recommended": None,
@@ -845,9 +846,10 @@ def _move(repo: Path, todo: dict, rest: list[str], at: str) -> dict:
     _append(repo, todo, "move", {"to": target, "spec": slug}, at)
     safe = todo["text"].replace('"', "'")
     if target == "spec":
-        lead, command = "Put it into the spec as new information:", f'`/crav1-add-to-spec {slug} fact "{safe}"`'
+        lead = f"Put it into the spec as new information: capture it as a fact, then link it with `{wt.one_x('crav1-add-to-spec', slug)}`:"
+        command = f'`{wt.command("add-to-sot", "add-fact")} "{safe}"`'
     else:
-        lead, command = "Plan it as work on that spec:", f"`/crav1-plan-from-spec {slug}`"
+        lead, command = "Plan it as work on that spec:", f"`{wt.one_x('crav1-plan-from-spec', slug)}`"
     ending = "\n".join(["Run next:", lead, command, "", f"Also recorded: {shown} moved to the {target} of {slug}."]) + "\n"
     return {"wrote": True, "card_text": "", "ending": ending}
 

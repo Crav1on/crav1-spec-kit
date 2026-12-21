@@ -104,6 +104,8 @@ def swap_preview(repo: Path, args: list[str]) -> dict:
         "wrote": False,
         "word": "swap-preview",
         "renames": [{"what": what, "from": old, "to": new} for what, old, new in names.RENAMES],
+        # Retired skills folded into a final skill and word (2.0.0-alpha.27): no folder to rename, only the word.
+        "folds": [{"from": old, "to": new} for what, old, new in names.RENAMES if what == "fold"],
         "project": project,
         "skills": [{"from": name, "to": _new(name)} for name in skills],
         "commands": [{"from": "/" + name, "to": _new("/" + name)} for name in skills],
@@ -148,6 +150,9 @@ def _text(out: dict, kit: bool) -> str:
             lines += [f"  {row['from']} -> {row['to']}" for row in out["agents"]]
     else:
         lines.append(f"Skill folders and command words: {names.COMMAND_PREFIX}<x> -> /{names.NEW_SKILL_PREFIX}<x>")
+    if out["folds"]:
+        lines.append(f"Folded into a final skill (no folder left to rename): {len(out['folds'])}")
+        lines += [f"  {row['from']} -> {row['to']}" for row in out["folds"]]
     lines.append("Install paths:")
     lines += [f"  {row['from']} -> {row['to']}" for row in out["install"]]
     lines.append(f"Plugin id: {out['plugin']['from']} -> {out['plugin']['to']}")

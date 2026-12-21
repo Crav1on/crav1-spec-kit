@@ -104,7 +104,7 @@ class FreshSlice(unittest.TestCase):
         self.assertEqual(rerun_ids(out), fx.ORDER)
         self.assertEqual(out["skipped"], [])
         self.assertTrue(all(row["reason"] == "it has not finished on this spec yet" for row in out["rerun"]))
-        self.assertIn("`/crav1-tighten-spec contoso-fresh`", out["text"])
+        self.assertIn("`/crav1-2-spec contoso-fresh`", out["text"])
         self.assertEqual(snapshot(self.project), before)
 
     def test_writes_need_init(self):
@@ -131,7 +131,7 @@ class ChangedSection(unittest.TestCase):
         self.assertEqual(out["rerun"], [])
         self.assertEqual([row["part"] for row in out["skipped"]], fx.ORDER)
         self.assertIn("Rerun: none.", out["text"])
-        self.assertIn("`/crav1-2-ready-check contoso-changed`", out["text"])
+        self.assertIn("`/crav1-2-walk ready-check contoso-changed`", out["text"])
 
     def test_one_changed_section_reruns_its_readers_and_their_downstream(self):
         fx.edit(self.project, self.slug, "spec.md", "under 20 MB", "under 10 MB")

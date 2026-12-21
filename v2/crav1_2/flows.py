@@ -19,6 +19,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from crav1_2 import words as wt  # the words table (2.0.0-alpha.27)
 from crav1_2.errors import EngineError
 from crav1_2.flow_yaml import FlowYamlError, parse
 from crav1_2.refs import ref
@@ -534,7 +535,7 @@ def show_text(flow: dict) -> str:
             by_id = {item["id"]: item for item in flow["parts"]}
             lines.append("   After: " + ", ".join(show_part(by_id[pid]) for pid in part["after"] if pid in by_id))
         if part["step"]:
-            lines.append(f"   Done today by: `/{part['step']}`")
+            lines.append(f"   Done today by: `/{part['step']}` (1.x); in 2.0: `{wt.one_x(part['step'])}`")
     lines += ["", "Wrote nothing."]
     return "\n".join(lines) + "\n"
 

@@ -33,6 +33,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from crav1_2 import words as wt  # the words table (2.0.0-alpha.27)
 from crav1_2.errors import EngineError
 from crav1_2.lines import line_has_mark
 from crav1_2.names import SPECS_DIR
@@ -539,7 +540,7 @@ def scenarios_command(repo: Path, words: list[str], payload: dict | None) -> dic
     ending = "\n".join([
         "Run next:",
         "The acceptance checks are scenarios now. Read the spec through once:",
-        f"`/crav1-tighten-spec {slug}`",
+        f"`{wt.one_x('crav1-tighten-spec', slug)}`",
         "",
         f"Also recorded: scenarios {shown} on {slug}.",
     ]) + "\n"

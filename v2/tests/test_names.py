@@ -48,6 +48,12 @@ class NamesTest(unittest.TestCase):
         self.assertEqual(table["plugin id"], (names.PLUGIN_ID, "crav1"))
         # Decision C: the Python package keeps its name.
         self.assertEqual(table["engine package"], ("crav1_2", "crav1_2"))
+        # 2.0.0-alpha.27: one fold row per retired skill, to its final skill and word.
+        folds = [(old, new) for what, old, new in names.RENAMES if what == "fold"]
+        self.assertEqual(len(folds), 8)
+        self.assertIn((names.COMMAND_PREFIX + "starter", "/crav1-add-to-sot import-repo"), folds)
+        self.assertIn((names.COMMAND_PREFIX + "ready-check", "/crav1-walk ready-check"), folds)
+        self.assertIn((names.COMMAND_PREFIX + "todo", "/crav1-misc"), folds)
 
     def test_fill_replaces_the_token(self):
         self.assertEqual(names.fill("Read {{PROJECT_DIR}}/events.jsonl."), f"Read {names.PROJECT_DIR}/events.jsonl.")

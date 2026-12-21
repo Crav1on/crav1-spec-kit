@@ -264,12 +264,21 @@ def run_next(why: str, name: str, text: str | None = None, *args: str) -> str:
 
 
 def one_x(old: str, *args: str) -> str:
-    """The 2.0 command for a 1.x command (``/crav1-tighten-spec`` or ``crav1-tighten-spec``) with its words."""
+    """The 2.0 command for a 1.x command (the 1.x skill name, with or without its slash) with its words."""
     key = old if old.startswith("/") else "/" + old
     if key not in ONE_X:
         raise EngineError(f"Refused: {key} has no 2.0 skill in the words table.")
     name, text = ONE_X[key]
     return command(name, text, *args)
+
+
+def run_next_1x(why: str, old: str, *args: str) -> str:
+    """One ``Run next:`` ending for the 2.0 step of a 1.x command; never the 1.x command itself."""
+    key = old if old.startswith("/") else "/" + old
+    if key not in ONE_X:
+        raise EngineError(f"Refused: {key} has no 2.0 skill in the words table.")
+    name, text = ONE_X[key]
+    return run_next(why, name, text, *args)
 
 
 def built_to_final(old: str, *args: str) -> str:

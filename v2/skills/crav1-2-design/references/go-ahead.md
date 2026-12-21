@@ -2,7 +2,7 @@
 
 Only when the user says go-ahead. Never offer it.
 
-1. Run `design go-ahead <topic> review` and print it. Then review in the spirit of `/crav1-review-architecture` against the end state it prints: gaps (environments, hosting, data flows, integrations, deployment), conflicts with what is already documented, missing decisions. Add your findings after the engine's. Write nothing.
+1. Run `design go-ahead <topic> review` and print it. Then review in the spirit of an architecture review against the end state it prints: gaps (environments, hosting, data flows, integrations, deployment), conflicts with what is already documented, missing decisions. Add your findings after the engine's. Write nothing.
 2. No findings at all: go to 3. Otherwise ask one card:
 
    What should happen with these findings?

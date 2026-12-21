@@ -129,6 +129,52 @@ class WordsTableTest(unittest.TestCase):
             with self.subTest(old=old):
                 self.assertTrue(words.one_x(old).startswith(names.command(skill)))
 
+    def test_no_engine_string_names_a_1x_command(self):
+        # Only the 1.x map itself, the read-only 1.x paths and the slice parser's own constants spell one.
+        allowed = {"names.py": ("LEGACY_",), "words.py": ('    "/crav1-',), "slice_read.py": ("_JUMP_OPEN",),
+                   "paths.py": ("OLD_SETTINGS",)}
+        one_x = re.compile(r"/crav1-(?!2-)[a-z]")
+        found = []
+        for path in sorted((V2 / "crav1_2").rglob("*.py")):
+            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                if not one_x.search(line) or line.strip().startswith("#"):
+                    continue
+                if any(line.startswith(mark) or mark in line for mark in allowed.get(path.name, ())):
+                    continue
+                found.append(f"{path.name}:{number}")
+        self.assertEqual(found, [])
+        # A command word the engine prints names a shipped skill and, when one follows, one of its built words.
+        prefixed = re.compile(r"\{COMMAND_PREFIX\}([a-z-]+)(?: ([a-z][a-z-]*))?")
+        for path in sorted((V2 / "crav1_2").rglob("*.py")):
+            for skill, word in prefixed.findall(path.read_text(encoding="utf-8")):
+                with self.subTest(file=path.name, skill=skill, word=word):
+                    self.assertIn(skill, words.shipped())
+                    if word:
+                        self.assertTrue(words.word(skill, word).built)
+
+    def test_show_sot_writes_nothing_with_views_on(self):
+        from support import note_event, remove, snapshot, temp_dir  # noqa: PLC0415
+        from crav1_2.repo import append_events, init_repo  # noqa: PLC0415
+        from crav1_2.view_run import views_on  # noqa: PLC0415
+
+        root = temp_dir()
+        self.addCleanup(lambda: remove(root))
+        subprocess.run(["git", "init", "-q", str(root)], check=True, capture_output=True)
+        init_repo(root)
+        append_events(root, [note_event(1)])
+        env = {**os.environ, "PYTHONPATH": str(V2)}
+        shown = subprocess.run([sys.executable, "-X", "utf8", "-m", "crav1_2", "view"], cwd=root, env=env,
+                               capture_output=True, text=True, timeout=120)
+        self.assertEqual(shown.returncode, 0, shown.stderr)
+        self.assertTrue(views_on(root))
+        append_events(root, [note_event(2)])  # the views are behind the log now; a refresh would write them
+        before = snapshot(root)
+        for args in (["show-sot"], ["show-sot", "facts"], ["show-state"]):
+            done = subprocess.run([sys.executable, "-X", "utf8", "-m", "crav1_2", *args], cwd=root, env=env,
+                                  capture_output=True, text=True, timeout=120)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertEqual(snapshot(root), before, args)
+
     def test_reminder_text_is_exact(self):
         self.assertEqual(words.REMINDER, "A feature is the capability the product gains, and a spec is the "
                                          "document that describes it.")

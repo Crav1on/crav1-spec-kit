@@ -6,10 +6,10 @@ import re
 from pathlib import Path
 
 from crav1_2.errors import EngineError
-from crav1_2.names import COMMAND_PREFIX, SPECS_DIR
+from crav1_2.names import SPECS_DIR
 from crav1_2.refs import ref, short
 from crav1_2.schema import SPEC_SLUG
-from crav1_2.words import KIND_WORDS
+from crav1_2.words import KIND_WORDS, command, one_x
 
 # The add-to-sot capture word and the 1.x kind word it matches (2.0.0-alpha.27 words). 1.x has no session or
 # document word: a session is a chat, a document is a dump.
@@ -41,7 +41,7 @@ def render_ending(
             f"The note holds an answer on {slug}.{extra}",
             "",
             "Link the answer into the spec:",
-            f"`{COMMAND_PREFIX}link-to-spec {slug}`",
+            f"`{command('spec', 'link-notes', slug)}`",
         ]
     elif follow:
         lines = ["Run next:", *follow]
@@ -115,11 +115,8 @@ def _one_x_word(kinds: list[str]) -> str:
 
 
 def _command(word: str, slug: str | None, source: str | None) -> str:
-    shown = slug or "<spec-slug>"
-    if source:
-        safe = source.replace('"', "'")
-        return f'`/crav1-add-to-spec {shown} {word} "{safe}"`'
-    return f"`/crav1-add-to-spec {shown} {word}`"
+    """The 2.0 step for the 1.x add-to-spec with this source: link the note into the spec (2.0.0-alpha.27)."""
+    return f"`{one_x('crav1-add-to-spec', slug or '<spec-slug>')}`"
 
 
 def _question(word: str, slugs: list[str]) -> str:
@@ -169,7 +166,7 @@ def render_held(matches: list[dict]) -> str:
         link = "Link them into the spec:"
     lines = ["Run next:", lead, "", link]
     for slug in specs:
-        lines.append(f"`{COMMAND_PREFIX}link-to-spec {slug}`")
+        lines.append(f"`{command('spec', 'link-notes', slug)}`")
     text = "\n".join(lines) + "\n"
     _check(text)
     return text

@@ -40,7 +40,7 @@ When this is the first kit 2.0 command in the session, run `todo reminders` firs
 
 Print the engine's `ending` first when it is present. It already starts with `Run next:`. Print `mail_text` after it when it is set. Do not add a `Next:` line. Do not add a second step. Do not ask a card about writing the event or the index. Do not tell the user to edit a file.
 
-When that ending names `/crav1-add-to-spec`, print the command and stop. Do not run it. It is a suggestion until kit 2.0 and 1.x split.
+When that ending names `/crav1-2-spec link-notes`, print the command and stop. Do not run it.
 
 A quote in `crav1/sot/` keeps the source's words, including people's names. Do not relabel a person as person A, person B, or partner B. Do not write `[redacted: personal data]` yourself. Only a secret value is removed, and the engine does that. The one exception: the engine replaces an IP address on the project's redact list by `[redacted: personal data]`. Those labels are for kit examples. They are not a reason to rename people in this project.
 

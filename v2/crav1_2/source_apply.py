@@ -27,10 +27,11 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from crav1_2 import words as wt  # the words table (2.0.0-alpha.27)
 from crav1_2 import event_types
 from crav1_2 import source_scan as ss
 from crav1_2.errors import EngineError
-from crav1_2.names import COMMAND_PREFIX, PROJECT_DIR, SOT_DIR
+from crav1_2.names import PROJECT_DIR, SOT_DIR
 from crav1_2.redact import redact_addresses
 from crav1_2.settings import load_ip_lists
 
@@ -39,7 +40,8 @@ ANSWERS = ("implementation", "spec", "open")
 PERSONAL = "[redacted: personal data]"
 RECOMMENDED = "Recommended: the implementation takes precedence."
 WARNING = ("Warning: if the implementation takes precedence, the spec is out of date until you change it "
-           "(/crav1-add-to-spec); if the spec takes precedence, the code must change. This import edits neither.")
+           f"({wt.one_x('crav1-add-to-spec', '<slug>')}); if the spec takes precedence, the code must change. "
+           "This import edits neither.")
 EVENTS = f"{PROJECT_DIR}/events.jsonl"
 
 
@@ -211,7 +213,7 @@ def _subject(text: str) -> tuple[str, list[str]]:
 # The preview.
 def preview_text(plan: dict) -> str:
     if not plan["position"]:
-        return (f"No starting position yet, so nothing can be compared. Run {COMMAND_PREFIX}starter, or record the "
+        return (f"No starting position yet, so nothing can be compared. Run {wt.built_to_final('starter')}, or record the "
                 "position now with `source start yes` (it imports nothing).\n")
     changes = plan["changes"]
     lines = ["Import of source changes. Nothing is written until you say yes.", ""]
@@ -280,7 +282,7 @@ def _change_lines(number: int, change: dict) -> list[str]:
         if info["governing"]:
             lines.append("   SoT that probably governs it: " + "; ".join(
                 f"{item['label']} ({item['ref']})" for item in info["governing"]))
-        lines.append("   Suggest: create a feature or spec from that SoT, with links (/crav1-spark-to-spec).")
+        lines.append(f"   Suggest: create a feature or spec from that SoT, with links ({wt.one_x('crav1-spark-to-spec')}).")
     if change.get("summary"):
         lines.append(f"   Summary (inferred): {change['summary']}")
     lines.append(f"   SoT entry: {SOT_DIR}/{_note_id(change)}/note.md, pointing at commit {change['commit']}; "
@@ -303,7 +305,7 @@ def _write(repo: Path, plan: dict) -> dict:
     from crav1_2.repo import append_events, rebuild_views, require_init  # noqa: PLC0415
 
     if not plan["position"]:
-        raise EngineError(f"Refused: no starting position yet. Run {COMMAND_PREFIX}starter, or `source start yes`.")
+        raise EngineError(f"Refused: no starting position yet. Run {wt.built_to_final('starter')}, or `source start yes`.")
     require_init(repo)
     if plan["waiting"]:
         ids = ", ".join(item["id"] for item in plan["waiting"])

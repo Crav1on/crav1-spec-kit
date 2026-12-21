@@ -138,4 +138,7 @@ RENAMES = (
     ("skill prefix", SKILL_PREFIX, NEW_SKILL_PREFIX),
     ("plugin id", PLUGIN_ID, NEW_PLUGIN_ID),
     ("engine package", ENGINE_PACKAGE, ENGINE_PACKAGE),
+    # One row per skill folded into a final skill and word (2.0.0-alpha.27); its folder is gone already.
+    *(("fold", COMMAND_PREFIX + old, "/" + NEW_SKILL_PREFIX + " ".join(part for part in (skill, word) if part))
+      for old, skill, word in FOLDS),
 )

@@ -20,7 +20,7 @@ from crav1_2.host_read import host_word
 from crav1_2.intake import resolve_source_file
 from crav1_2.lines import one_x_lines_unchanged, owned_mark_lines
 from crav1_2.mail_parse import mail_view
-from crav1_2.names import COMMAND_PREFIX, PROJECT_DIR, SOT_DIR, SPECS_DIR, VIEWS_DIR
+from crav1_2.names import PROJECT_DIR, SOT_DIR, SPECS_DIR, VIEWS_DIR
 from crav1_2.paths import OLD_SETTINGS, REPOS_JSON, SETTINGS
 from crav1_2.lint import lint_repo
 from crav1_2.repo import (
@@ -100,11 +100,12 @@ TEXT_COMMANDS = ("flow", "parts", "part-finish", "part-reopen")
 # Words that do not look at a project print no engine-stamp line.
 NO_STAMP_LINE = ("check-lines", "spec-template", "swap-preview", "words")
 # Words that never rebuild views at the end: they do not look at a project's log, or they just wrote the views.
+# show-sot and show-state only read (A10 D4, 2.0.0-alpha.27): with views on they still write nothing.
 NO_REFRESH = ("check-lines", "spec-template", "stamp", "init", "view", "ip-list", "settings", "repos", "swap-preview",
-              "words")
+              "words", "show-sot", "show-state")
 # Words that do not read hand edits first: no project log, or they answer the hand-edit card themselves.
 NO_SCAN = ("check-lines", "spec-template", "stamp", "init", "hand-edits", "undo", "ip-list", "settings", "repos",
-           "swap-preview", "words")
+           "swap-preview", "words", "show-sot", "show-state")
 # This run: the project, the `repo` word as typed, the command, and whether the stamp line was used.
 _RUN: dict = {}
 
@@ -487,14 +488,14 @@ def _plan_words(words: list[str]) -> tuple[list[str] | None, list[str] | None]:
 
 
 def _flow_show_ending() -> str:
-    text = f"Run next:\nSee what would rerun on one slice:\n`{COMMAND_PREFIX}flow-plan <slug>`\n"
+    text = f"Run next:\nSee what would rerun on one slice:\n`{words.command('walk', 'look-ahead', '<slug>')}`\n"
     check_ending(text)
     return text
 
 
 def _flow_check_ending(name: str, problems: list[str]) -> str:
     if problems:
-        text = f"Run next:\nFix the flow file, then check it again:\n`{COMMAND_PREFIX}flow-plan check {name}`\n"
+        text = f"Run next:\nFix the flow file, then check it again:\n`{words.command('walk', 'look-ahead', 'check', name)}`\n"
     else:
         text = "Run next: nothing needed; the flow has no problems.\n"
     check_ending(text)

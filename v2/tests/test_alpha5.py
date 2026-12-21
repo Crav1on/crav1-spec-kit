@@ -327,7 +327,7 @@ class Alpha5(unittest.TestCase):
         })
         self.assertNotIn("nothing needed", covered["ending"])
         self.assertIn("holds Name the window (T1)", covered["ending"])
-        self.assertIn("`/crav1-2-link-to-spec weekly-file`", covered["ending"])
+        self.assertIn("`/crav1-2-spec link-notes weekly-file`", covered["ending"])
         self.assertFalse(covered["wrote"])
         log = (self.root / PROJECT_DIR /"events.jsonl").read_text(encoding="utf-8")
         self.assertNotIn("note.read", log)

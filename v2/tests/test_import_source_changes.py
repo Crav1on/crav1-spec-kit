@@ -354,7 +354,7 @@ class FirstRun(unittest.TestCase):
                                                                "quote": "The app keeps sessions short."}]}]}
         preview = run(self.root, "starter", "apply", stdin=json.dumps(payload))
         self.assertEqual(preview.returncode, 0, preview.stderr)
-        self.assertIn("Starting position for /crav1-2-import-source-changes", json.loads(preview.stdout)["text"])
+        self.assertIn("Starting position for /crav1-2-add-to-sot import-changes", json.loads(preview.stdout)["text"])
         out = run(self.root, "starter", "apply", "yes", stdin=json.dumps(payload))
         self.assertEqual(out.returncode, 0, out.stderr)
         events = load_jsonl((self.root / PROJECT_DIR /"events.jsonl").read_text(encoding="utf-8"))
