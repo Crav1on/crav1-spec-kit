@@ -36,7 +36,7 @@ class GitHubInside(ShipCase):
         write(self.code, {"src/app.py": "print('change')\n"})
         self.ok("commit", SLUG, "files", "src/app.py", "message", "Sample change", "and-push", "yes")
         self.body = self.tmp / "body.md"
-        self.body.write_text("Tasks: T1.\n\nThe change.\n", encoding="utf-8")
+        self.body.write_text("The change adds the nightly import feature.\n", encoding="utf-8")  # plain words only
 
     def ship(self, pairs, *words):
         with replay_many(pairs) as fake:

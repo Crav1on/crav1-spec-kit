@@ -145,15 +145,15 @@ def record(state: dict, root: Path, repo_name: str | None, source_ref: str, targ
 
 
 def body(state: dict, found: dict) -> str:
-    handles = vm.task_handles(state)
+    """The release body (2.0.0-alpha.28: plain; no task handles, no kit words): the pull requests that go in, what
+    each feature changes by its plain label, and the merges with nothing recorded."""
     lines = ["Pull requests merged into the source since the target last moved:"]
-    lines += [f"- #{pr['number']} {pr['branch']}: {', '.join(pr['handles']) or 'no tasks recorded'}"
-              for pr in found["prs"]] or ["- none recorded"]
-    lines += ["", "Tasks:"]
-    lines += [f"- {handles.get(task, task)} {vm.label(state, task)}" for task in found["tasks"]] or ["- none recorded"]
+    lines += [f"- #{pr['number']} {pr['branch']}" for pr in found["prs"]] or ["- none recorded"]
+    lines += ["", "What changes:"]
+    lines += [f"- {vm.label(state, task)}" for task in found["tasks"]] or ["- none recorded"]
     if found["loose"]:
-        lines += ["", "Merges the kit has nothing recorded for:"]
-        lines += [f"- {sha[:12]} {subject}: nothing recorded" for sha, subject in found["loose"]]
+        lines += ["", "Merges with nothing recorded:"]
+        lines += [f"- {sha[:12]} {subject}" for sha, subject in found["loose"]]
     return "\n".join(lines) + "\n"
 
 
@@ -190,6 +190,10 @@ def release_word(project: Path, rest: list[str], name: str | None, yes: bool) ->
                           "needs at least one recorded merge. Merge work through `ship merge <slug>` first.")
     title = f"Release {source} into {target}"
     text_body = body(state, found)
+    from crav1_2.review_post import check_plain  # noqa: PLC0415  the shared posted-text check (2.0.0-alpha.28)
+
+    check_plain(title, "the release pull request title")
+    check_plain(text_body, "the release pull request body")
     where = f" in repo {repo_name}" if repo_name else ""
     appends = ([] if branch_rec else ["branch.created"]) + ["pr.opened (release: true, once per pull request)"]
     lines = [f"Release {source} into {target}{where}: {len(found['commits'])} commit"

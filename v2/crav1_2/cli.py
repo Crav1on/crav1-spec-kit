@@ -801,10 +801,15 @@ def _emit(payload: dict, plain: bool = False) -> None:
 
 
 def _take_plain(argv: list[str]) -> tuple[bool, list[str]]:
-    """`plain` is a word. It is not a dashed flag, and it is not a repo path."""
+    """`plain` is a word. It is not a dashed flag, and it is not a repo path.
+
+    `review plain` (2.0.0-alpha.28, the posted-text check) keeps its first `plain`: there it is the sub-word.
+    """
     kept = []
     plain = False
     skip_next = False
+    if argv[:2] == ["review", "plain"]:
+        kept, argv = argv[:2], argv[2:]
     for arg in argv:
         if skip_next:
             kept.append(arg)

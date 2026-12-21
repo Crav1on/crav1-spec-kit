@@ -1,11 +1,15 @@
 """``ship``: the ship words, host side (2.0.0-alpha.22): pr, merge, tidy.
 
-- ``ship pr <slug> title "<text>" body-file <path> [draft]``: finds the pull request for the current
+- ``ship pr <slug> title "<text>" [body-file <path>] [draft]``: finds the pull request for the current
   branch the same way every time (by branch, on the repo's host; C007), opens it when there is none and
   updates its title and body when there is one, so a re-run never duplicates. Appends ``branch.created``
   when the branch has no record yet, and ``pr.opened`` (with ``repo`` when the work is in a repo from
-  the client repo record) once per pull request. The engine never writes the title or the body; the skill drafts
-  them. Refused from a base branch, into a base the remote does not have, and before the branch is pushed.
+  the client repo record) once per pull request. From 2.0.0-alpha.28 the engine builds the body (``pr_body``):
+  plain words about the feature, the skill's few lines from the optional ``body-file``, and what changes by plain
+  label; no task handles, no verify line. Title and body pass the shared posted-text check
+  (``review_post.check_plain``). A failed or stopped task stays out of the body; the pull request still opens as a
+  normal one and the user is told. Another person's open pull request is never rewritten. Refused from a base
+  branch, into a base the remote does not have, and before the branch is pushed.
 - ``ship merge <slug> [pr <n>] [keep-branch] [merge-anyway] [on-branch] [for-release]`` (2.0.0-alpha.28): the
   pull request named with ``pr <n>``, or the only open one; with two or more open it lists them and asks, never
   picking the newest. A changes-needed in a reviewer's latest review.posted blocks until ``merge-anyway`` with its
@@ -68,9 +72,27 @@ def _pr_words(rest: list[str]) -> tuple[str, str, bool]:
             raise EngineError("Refused: ship pr takes title \"<text>\" and body-file <path>, then optional draft.")
     if not title or not title.strip() or "\n" in title:
         raise EngineError("Refused: ship pr needs a one-line title: title \"<text>\".")
-    if not body_file:
-        raise EngineError("Refused: ship pr needs the body in a file: body-file <path>. The skill drafts it.")
     return " ".join(title.split()), body_file, draft
+
+
+def pr_body(title: str, about: str | None, changes: list[str]) -> str:
+    """The pull request body the engine builds (2.0.0-alpha.28): plain words about the feature, no task handles,
+    no verify line, no kit bookkeeping. ``about`` is the few lines the skill drafted (a body-file), when any."""
+    lines = ["## About this feature", "", (about or title).strip()]
+    if changes:
+        lines += ["", "## What changes", "", *(f"- {label}" for label in changes)]
+    return "\n".join(lines) + "\n"
+
+
+def _branch_rows(project: Path, state: dict, slice_rec: dict | None, branch: str) -> list[dict]:
+    """The verify rows of the tasks recorded on this branch (read only)."""
+    if not slice_rec:
+        return []
+    from crav1_2 import claims as cl  # noqa: PLC0415
+    from crav1_2 import verify as vf  # noqa: PLC0415
+
+    return [row for row in vf.task_rows(state, slice_rec["slice"], cl.ordered_events(project))
+            if row.get("branch") == branch]
 
 
 def _body(project: Path, raw: str) -> str:
@@ -100,11 +122,26 @@ def _open_tasks(state: dict, slice_rec: dict | None) -> list[str]:
 def pr_word(project: Path, slug: str, rest: list[str], name: str | None, yes: bool) -> dict:
     from crav1_2.repo import append_events  # noqa: PLC0415
 
+    from crav1_2.review_post import check_plain  # noqa: PLC0415  the shared posted-text check
+
     title, body_file, draft = _pr_words(rest)
-    body = _body(project, body_file)
+    about = _body(project, body_file) if body_file else None
     state, slice_rec = sg.slice_of(project, slug)
     root, repo_name = sg.code_root(project, name)
     branch, default, remote_name = sg.work_branch(root, "pr")
+    # 2.0.0-alpha.28: the engine builds the body. A task that is built goes in by its plain label; a task that
+    # failed or stopped stays out of the body, the pull request still opens as a normal one, and the user is told.
+    rows = _branch_rows(project, state, slice_rec, branch)
+    done_rows = [row for row in rows if row["status"] in ("verified", "claimed done, unverified")]
+    open_rows = [row for row in rows if row not in done_rows]
+    body = pr_body(title, about, [row["label"] for row in done_rows])
+    check_plain(title, "the pull request title")
+    check_plain(body, "the pull request body")
+    told = [f"{row['handle']} {row['label']}: {row['text']}. It is left out of the body." for row in open_rows]
+    if told:
+        told.append("The pull request opens as a normal one, not a draft. Suggestions: fix a failed task with "
+                    f"`{wt.command('build', 'fix-item', slug)}`, build what is left with "
+                    f"`{wt.command('build', 'build-branch', slug)}`, then run the same words again to update it.")
     record = sg.branch_record(state, branch, repo_name)
     into = record["base"] if record else default
     if remote_name is None:
@@ -125,17 +162,25 @@ def pr_word(project: Path, slug: str, rest: list[str], name: str | None, yes: bo
     appends = (([] if slice_rec else ["slice.created"]) + ([] if record else ["branch.created"])
                + ["pr.opened (once per pull request)"])
     where = f" in repo {repo_name}" if repo_name else ""
+    # A read only: say whether the yes would open or update. The yes finds it again, by the same rule.
+    found = host_write.find_pr(root, branch)
+    if not found.get("ok"):
+        raise _unreachable(found, "Nothing was opened or recorded.")
+    if found["found"] and found.get("author"):
+        me = host_read.signed_in(root)
+        if me and me != found["author"]:
+            raise EngineError(f"Refused: pull request {found['number']} for {branch} was opened by {found['author']}; "
+                              "another person's pull request is never rewritten. Nothing was changed. Comment on it, "
+                              "or ask them to update it.")
+    told_text = "".join(f"Told: {line}\n" for line in told)
     if not yes:
-        # A read only: say whether the yes would open or update. The yes finds it again, by the same rule.
-        found = host_write.find_pr(root, branch)
-        if not found.get("ok"):
-            raise _unreachable(found, "Nothing was opened or recorded.")
         action = f"update pull request {found['number']}" if found["found"] else \
             f"open a {'draft ' if draft else ''}pull request"
-        return {"wrote": False, "branch": branch, "into": into, "action": action.split()[0],
-                "text": f"Would {action} from {branch} into {into}{where}, title \"{title}\", body from "
-                        f"{body_file} ({len(body.splitlines())} lines). Would append {', '.join(appends)}. "
-                        "Wrote nothing.\n",
+        return {"wrote": False, "branch": branch, "into": into, "action": action.split()[0], "body": body,
+                "told": told,
+                "text": f"Would {action} from {branch} into {into}{where}, title \"{title}\", with this body "
+                        f"({len(body.splitlines())} lines, plain):\n\n{body}\nWould append {', '.join(appends)}. "
+                        "Wrote nothing.\n" + told_text,
                 "ending": sg.preview_ending(slug, "pr")}
     done = host_write.open_or_update(root, branch, into, title, body, draft)
     if not done.get("ok"):
@@ -163,9 +208,9 @@ def pr_word(project: Path, slug: str, rest: list[str], name: str | None, yes: bo
         appended = [event["type"] for event in events]
     link = f" {done['url']}" if done.get("url") else ""
     return {"wrote": True, "action": done["action"], "number": done["number"], "url": done.get("url"),
-            "branch": branch, "into": into, "appended": appended,
+            "branch": branch, "into": into, "appended": appended, "draft": bool(done.get("draft")), "told": told,
             "text": f"{done['action'].capitalize()} pull request {done['number']}{link} from {branch} into {into}"
-                    f"{where}. Appended {', '.join(appended) if appended else 'nothing new'}.\n",
+                    f"{where}. Appended {', '.join(appended) if appended else 'nothing new'}.\n" + told_text,
             "ending": sg.ending("When every check is green, merge it with a merge commit:", "merge", slug)}
 
 

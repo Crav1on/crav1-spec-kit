@@ -9,6 +9,6 @@ You are the pull request's author, working the threads waiting on you.
    - **decision**: name it as an open question for the user; edit no spec.
    - **skip**: nothing.
 3. Push once at the end with `commit <slug> and-push` after one yes.
-4. Show the drafted replies. The user posts them inside the threads (thread replies are not posted by the engine), then records them with `review posted <pr> verdict <verdict> kind reply yes`.
+4. Check each drafted reply with `review plain` (the reply on stdin): replies are read outside the kit, so they say "feature" and name no kit word, task handle or kit path. Reword any reply it refuses. Show the drafted replies. The user posts them inside the threads (thread replies are not posted by the engine), then records them with `review posted <pr> verdict <verdict> kind reply yes`.
 
 Never resolve a thread for the user, and never post a reply yourself.

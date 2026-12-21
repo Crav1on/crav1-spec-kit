@@ -34,11 +34,11 @@ from crav1_2.errors import EngineError
 from crav1_2.names import PROJECT_DIR
 from crav1_2.paths import REPOS_JSON, spec_rel
 
-WORDS = ("pick", "read", "areas", "threads", "fix-plan", "draft", "record", "post", "posted")
-READ_ONLY = ("pick", "read", "areas", "threads", "fix-plan", "draft", "record")
+WORDS = ("pick", "read", "areas", "threads", "fix-plan", "draft", "record", "post", "posted", "plain")
+READ_ONLY = ("pick", "read", "areas", "threads", "fix-plan", "draft", "record", "plain")
 USAGE = ("review pick|read|areas|threads|fix-plan|record <pr> | review draft <pr> findings-file <path> | "
          "review post <pr> body-file <path> [verdict <v>] [kind review|re-review] | review posted <pr> "
-         "[verdict <v>] [kind review|re-review|reply]; <pr> is 123, pr82, PR 82, #82, a pull request URL or "
+         "[verdict <v>] [kind review|re-review|reply] | review plain (the text on stdin); <pr> is 123, pr82, PR 82, #82, a pull request URL or "
          "<repo> <n>; each takes [repo <name>], and post and posted take yes at the end")
 PATCH_CAP = 400
 MAX_AREAS = 8
@@ -55,6 +55,15 @@ def review_word(project: Path, args: list[str]) -> dict:
     if not words or words[0] not in WORDS:
         raise EngineError(f"Refused: review takes a word: {', '.join(WORDS)}. Words: {USAGE}.")
     word, rest = words[0], words[1:]
+    if word == "plain":
+        # 2.0.0-alpha.28: the shared posted-text check, on text read from stdin. Every outside write runs it.
+        import sys  # noqa: PLC0415
+
+        from crav1_2.review_post import plain_word  # noqa: PLC0415
+
+        if rest:
+            raise EngineError("Refused: review plain takes the text on stdin and no other words.")
+        return plain_word(sys.stdin.read())
     rest, name = sg.take_repo(rest)
     yes = bool(rest) and rest[-1] == "yes"
     if yes:

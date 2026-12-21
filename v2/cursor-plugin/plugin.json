@@ -1,6 +1,6 @@
 {
   "name": "crav1-2",
-  "version": "2.0.0-alpha.27",
+  "version": "2.0.0-alpha.28",
   "description": "CRAV1 kit 2.0 alpha. add-to-sot (one source as one note, this-session, import-repo for repos that already have code and documents, import-changes for source changes committed outside the kit), spec (link-notes, add-scenarios), walk (a read-only ready-check, a read-only look-ahead, edit-task), what-do-we-know (read-only answers from the SoT), misc (todos with reminders), help, a talk-first design session with stages on request and go-ahead, commit (the named files, in the commit style from settings, with or without a spec, then and-push; refused on main, master and develop), and ship (make the work branch, catch up by merging, open or update the pull request, merge it with a merge commit when every check is green, tidy up), and build (one task or a whole branch, each task in a fresh worker; optional launch on the build machine; gaps fixed one at a time and a named bug's lane), and verify (each task checked in a fresh worker against the spec, acceptance boxes ticked only from passing rows), review-pr (pick and read a pull request, review it against the spec, the tasks and the verify report, post only after a yes, re-review only what changed, work the threads waiting on the author), and ship release (the release pull request from the promotion lines). Not a release.",
   "author": {
     "name": "Crav1"

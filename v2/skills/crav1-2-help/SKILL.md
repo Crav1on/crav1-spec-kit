@@ -37,7 +37,7 @@ Print the list below as it is. It comes from the words table: `python -X utf8 -m
 
 `verify show|record|next|deps|tick-acceptance|fix|bug <slug>`: `show`, `next`, `deps`, `fix` and `bug` only read; `record` appends `verify.recorded`; `tick-acceptance` ticks a spec's box from a passing row (a file edit, no event).
 
-`review pick|read|areas|threads|fix-plan|draft|record|post|posted <pr>`: all but `post` and `posted` only read; `post` posts one review comment and `posted` records one you posted, each appending `review.posted` after `yes`.
+`review pick|read|areas|threads|fix-plan|draft|record|post|posted <pr>`: all but `post` and `posted` only read; `post` posts one review comment and `posted` records one you posted, each appending `review.posted` after `yes`. `review plain` checks text on stdin before it goes outside the kit: plain words, no kit word, task handle, kit id or kit path; every pull request, release body, review and reply passes it.
 
 `task-add <slug> "<label>" [after <task>...]` adds one task to a slice (and the slice itself when it is new) and rebuilds its `tasks.md`. `ship branch|catch-up|pr|merge|tidy <slug>` does one ship step, and `ship release [<source>] [into <target>]` the release pull request. `commit [<slug>] files <path>... message "<text>" [and-push]` commits the named files (no spec needed; `main`, `master`, `develop` and `release/*` refused) and pushes with `and-push`. Each write word prints what it would do and writes nothing; the same words with `yes` at the end do it. `repo <name>` picks a code repo from `repos list`.
 
