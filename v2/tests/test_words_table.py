@@ -44,8 +44,11 @@ class WordsTableTest(unittest.TestCase):
     def test_the_roster_is_thirteen_skills(self):
         self.assertEqual(words.SKILL_NAMES, ("add-to-sot", "spec", "walk", "design", "build", "verify", "ship",
                                              "commit", "review", "review-pr", "what-do-we-know", "help", "misc"))
-        self.assertEqual({row.skill for row in words.WORDS if not row.final},
-                         {"build", "verify", "ship", "review-pr", "design"})
+        # 2.0.0-alpha.28: every word is final; ship commit and push moved to the commit skill.
+        self.assertEqual([row for row in words.WORDS if not row.final], [])
+        self.assertEqual([row.word for row in words.rows("ship")],
+                         ["new-branch", "catch-up", "open-pr", "release-pr", "merge-pr", "tidy-up"])
+        self.assertEqual([row.word for row in words.rows("commit")], ["and-push"])
         self.assertTrue(all(row.skill in words.SKILL_NAMES for row in words.WORDS))
         self.assertFalse(names.SKILL_PREFIX in (V2 / "crav1_2" / "words.py").read_text(encoding="utf-8"))
 
@@ -62,19 +65,19 @@ class WordsTableTest(unittest.TestCase):
                 built = {row.word for row in words.rows(name, built_only=True)}
                 self.assertEqual(built - listed, set(), f"{folder.name}: built words its SKILL.md does not list")
             checked += 1
-        self.assertEqual(checked, 11)
+        self.assertEqual(checked, 12)  # the commit skill ships from 2.0.0-alpha.28
 
     def test_the_skill_folders_are_the_shipped_roster(self):
         folders = sorted(path.name for path in SKILLS.iterdir() if path.is_dir())
         self.assertEqual(folders, sorted(names.SKILL_PREFIX + name for name in words.shipped()))
-        self.assertEqual(len(folders), 11)
+        self.assertEqual(len(folders), 12)
         for name in words.shipped():
             if name == "help":
                 continue
             text = (SKILLS / (names.SKILL_PREFIX + name) / "SKILL.md").read_text(encoding="utf-8")
             with self.subTest(skill=name):
                 self.assertIn(f"`python -X utf8 -m crav1_2 words card {name} plain`", text)
-                if words.rows(name) and words.rows(name)[0].final:
+                if words.rows(name):
                     # A word already in the invocation answers its question; the skill does not ask for it.
                     self.assertIn("Do not ask", text)
 
@@ -84,9 +87,7 @@ class WordsTableTest(unittest.TestCase):
         self.assertEqual(block, words.list_text())
 
     def test_words_are_two_words_joined_by_a_hyphen(self):
-        for row in words.WORDS:
-            if not row.final:
-                continue  # build, verify, ship, review-pr and design: renamed in 2.0.0-alpha.28
+        for row in words.WORDS:  # no exemption since 2.0.0-alpha.28
             with self.subTest(skill=row.skill, word=row.word):
                 self.assertRegex(row.word, _TWO)
 
@@ -105,7 +106,8 @@ class WordsTableTest(unittest.TestCase):
         spec = cards.no_word_card("spec")
         self.assertIn("link-notes", spec)
         self.assertNotIn("new-spec", spec)  # planned for 2.0.0-alpha.31, not built
-        self.assertIn("2.0.0-alpha.28", cards.no_word_card("commit"))
+        self.assertIn("`and-push [<slug>]`", cards.no_word_card("commit"))
+        self.assertIn("2.0.0-alpha.33", cards.no_word_card("review"))
         shown = run("words", "card", "misc", "plain")
         self.assertEqual(shown.returncode, 0, shown.stderr)
         self.assertEqual(shown.stdout, words.card_text("misc"))

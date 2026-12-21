@@ -28,14 +28,13 @@ from crav1_2 import handover as ho
 from crav1_2 import ship_git as sg
 from crav1_2 import view_model as vm
 from crav1_2.errors import EngineError
-from crav1_2.names import COMMAND_PREFIX
 from crav1_2.paths import spec_rel
 
 WORDS = ("show", "record", "next", "deps", "tick-acceptance", "fix", "bug")
 READ_ONLY = ("show", "next", "deps", "fix", "bug")
 USAGE = ("verify show <slug> [branch <name>] [full] | verify record <slug> <T> verified|failed|unverified how "
          "\"<text>\" | verify next <slug> | verify tick-acceptance <slug> | verify deps <slug> | "
-         "verify fix <slug> [<T>] | verify bug <slug> \"<bug>\" [seen verify|report|production] "
+         "verify fix <slug> [<T>] | verify bug <slug> \"<bug>\" [seen verify|report|production|ci] "
          "[shipping yes|no] [breaks \"<text>\"]; each takes [repo <name>], and the writes yes at the end")
 RESULTS = ("verified", "failed", "unverified")
 HOW_MAX = 300
@@ -394,7 +393,7 @@ def record_word(project: Path, rest: list[str], name: str | None, yes: bool) -> 
     unit = ho.unit_status(state, task, ho.latest_handovers(events))
     if result == VERIFIED and unit["word"] == "not started":
         raise EngineError(f"Refused: {handle} is not built, so there is nothing to verify. Build it first: "
-                          f"`{COMMAND_PREFIX}build task {slug} {handle}`.")
+                          f"`{sg.wt.command('build', 'build-task', slug, handle)}`.")
     if result == VERIFIED and unit["word"] == "built" and unit.get("branch"):
         missing = [word for word in (unit["branch"], unit["commit"][:7]) if word not in how]
         if missing:
@@ -453,11 +452,11 @@ def next_word(project: Path, rest: list[str], name: str | None) -> dict:
     if fix:
         first = fix[0]
         steps.append((f"Fix {first['handle']} ({first['text']}), one gap at a time:",
-                      f"{COMMAND_PREFIX}verify fix {slug} {first['handle']}"))
+                      sg.wt.command("build", "fix-item", slug, first["handle"])))
     elif of(NOT_BUILT, WAITING, STOPPED):
         steps = _build_steps(project, slug, name)
     elif tick:
-        steps.append(("Everything is verified; open the pull request, or update it:", f"{COMMAND_PREFIX}ship pr {slug}"))
+        steps.append(("Everything is verified; open the pull request, or update it:", sg.command_for("pr", slug)))
     if steps:
         ending = cl.run_next(steps)
     else:
@@ -479,7 +478,7 @@ def _build_steps(project: Path, slug: str, name: str | None) -> list[tuple[str, 
     except EngineError:
         plan = {"branches": []}
     steps = [(f"Build {entry['name']}, one fresh worker per task:",
-              f"{COMMAND_PREFIX}build branch {slug} {entry['name']}") for entry in plan["branches"]]
+              sg.wt.command("build", "build-branch", slug, entry["name"])) for entry in plan["branches"]]
     return steps or [("Nothing can be built now; see the map:", f"build map {slug}")]
 
 

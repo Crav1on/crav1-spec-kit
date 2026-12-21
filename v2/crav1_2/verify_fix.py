@@ -1,11 +1,14 @@
 """``verify fix`` and ``verify bug`` (2.0.0-alpha.24; C103, C104). Both read-only: they write nothing.
 
+From 2.0.0-alpha.28 the user types them as the build skill's ``fix-item`` and ``fix-bug``, routed here unchanged;
+``seen ci`` (or the option word ``seen-in-ci``) is new.
+
 - ``verify fix <slug> [<T>]``: the fix queue in inner-loop order (verify failed, then claimed done unverified,
   then stopped). Not in the queue: a task not built (it goes to ``build``) and acceptance with no task (it goes
   to the plan). It prints one item, its latest verify row, the branch to fix on (a base branch is refused) and
-  the rules; the fix itself is a fresh worker's, committed with ``ship commit`` and recorded with
+  the rules; the fix itself is a fresh worker's, committed with ``commit`` and recorded with
   ``verify record``. No ``fix-log.md``: the handover and the verify row carry the before and the after.
-- ``verify bug <slug> "<bug>" [seen verify|report|production] [shipping yes|no] [breaks "<text>"]``: classifies
+- ``verify bug <slug> "<bug>" [seen verify|report|production|ci] [shipping yes|no] [breaks "<text>"]``: classifies
   one bug the user named and names its lane (Specify, Plan, Build), or says it is not a real bug, or that it
   stays in the fix queue or with host setup. It never starts the lane.
 """
@@ -20,10 +23,11 @@ from crav1_2 import ship_git as sg
 from crav1_2 import verify as vf
 from crav1_2 import words
 from crav1_2.errors import EngineError
-from crav1_2.names import COMMAND_PREFIX
 
 QUEUE = (vf.FAILED, vf.CLAIMED, vf.STOPPED)
-SEEN = ("verify", "report", "production")
+# Where a bug was seen. ci (2.0.0-alpha.28): a failing check on the pull request; it is classified as the others
+# are, with no lane of its own yet (2.0.0-alpha.37).
+SEEN = ("verify", "report", "production", "ci")
 RULES = (
     "Smallest fix only. Never edit spec.md, never weaken the failing check, no unrelated refactor.",
     "Before: rerun this row's evidence once and quote the failure.",
@@ -42,11 +46,11 @@ def _branch(project: Path, slug: str, name: str | None) -> str:
     root, _repo_name = sg.code_root(project, name)
     here = sg.current(root)
     if here is None:
-        raise EngineError(f"Refused: the head is detached. Fix on a work branch: `{COMMAND_PREFIX}ship branch {slug}` "
+        raise EngineError(f"Refused: the head is detached. Fix on a work branch: `{sg.command_for('branch', slug)}` "
                           f"or fix/{slug}.")
     if sg.is_base(here, sg.default_branch(root, sg.remote(root))):
         raise EngineError(f"Refused: {here} is a base branch; a fix is never made there. Make a work branch: "
-                          f"`{COMMAND_PREFIX}ship branch {slug}`, or fix/{slug}.")
+                          f"`{sg.command_for('branch', slug)}`, or fix/{slug}.")
     return here
 
 
@@ -65,7 +69,7 @@ def fix_word(project: Path, rest: list[str], name: str | None) -> dict:
         if row not in items:
             if row["status"] in (vf.NOT_BUILT, vf.WAITING):
                 where = (f"{row['handle']} is {row['status']}: it goes to build, not to the fix queue.",
-                         cl.run_next([("Build it, one fresh worker per task:", f"{COMMAND_PREFIX}build branch {slug}")]))
+                         cl.run_next([("Build it, one fresh worker per task:", words.command("build", "build-branch", slug))]))
             else:
                 where = (f"{row['handle']} is verified: nothing to fix.", after_next)
             return {"wrote": False, "slug": slug, "item": None, "queue": [item["handle"] for item in items],
@@ -97,7 +101,7 @@ def fix_word(project: Path, rest: list[str], name: str | None) -> dict:
     if len(items) > 1:
         lines.append("Also in the queue: " + "; ".join(f"F{number} {other['handle']} ({other['text']})"
                                                       for number, other in enumerate(items[1:], 2)) + ".")
-    ending = cl.run_next([("Fix it in a fresh worker, commit with ship commit, then record the new result:",
+    ending = cl.run_next([("Fix it in a fresh worker, commit with the commit word, then record the new result:",
                            f"verify record {slug} {item['handle']} verified|failed how \"<the same evidence>\"")])
     return {"wrote": False, "slug": slug, "item": item["handle"], "branch": branch,
             "queue": [other["handle"] for other in items], "text": "\n".join(lines) + "\n", "ending": ending}
@@ -129,10 +133,15 @@ def _bug_words(rest: list[str]) -> dict:
                           "It classifies one bug you name; it does not go hunting for bugs.")
     while words:
         key = words.pop(0)
-        if key not in ("seen", "shipping", "breaks") or out[key] is not None or not words:
-            raise EngineError("Refused: after the bug: seen verify|report|production, shipping yes|no, "
-                              f"breaks \"<text>\", each once. Got {key}.")
-        value = words.pop(0)
+        if key.startswith("seen-in-"):  # the build fix-bug option word (2.0.0-alpha.28): seen-in-ci
+            key, value = "seen", key[len("seen-in-"):]
+            if out["seen"] is not None:
+                raise EngineError("Refused: say where it was seen once.")
+        else:
+            if key not in ("seen", "shipping", "breaks") or out[key] is not None or not words:
+                raise EngineError(f"Refused: after the bug: seen {'|'.join(SEEN)}, shipping yes|no, "
+                                  f"breaks \"<text>\", each once. Got {key}.")
+            value = words.pop(0)
         if key == "seen" and value not in SEEN:
             raise EngineError(f"Refused: seen is one of {', '.join(SEEN)}.")
         if key == "shipping" and value not in ("yes", "no"):
@@ -155,7 +164,7 @@ def classify(bug: dict, rows: list[dict], has_spec: bool) -> tuple[str, str, str
         return ("not a real bug", "a one-off flaky check is a note, unless you say it keeps blocking.", nothing)
     if seen == "verify" and bug["shipping"] != "yes":
         return ("fix queue", "a verify failure on work that is not shipping yet stays in the fix queue.",
-                cl.run_next([("Take it from the fix queue, one gap at a time:", f"{COMMAND_PREFIX}verify fix {slug}")]))
+                cl.run_next([("Take it from the fix queue, one gap at a time:", words.command("build", "fix-item", slug))]))
     named = {f"T{number}" for number in _TASK.findall(text)}
     unfinished = [row["handle"] for row in rows if row["handle"] in named and row["status"] in
                   (vf.NOT_BUILT, vf.WAITING, vf.STOPPED)]
@@ -177,7 +186,7 @@ def classify(bug: dict, rows: list[dict], has_spec: bool) -> tuple[str, str, str
                 "Run next: the plan step (it arrives in a later release).\n")
     return ("Build", "a verify miss or a broken implementation against a right spec and plan.",
             cl.run_next([("Fix it in the build lane, one fresh worker per task:",
-                          f"{COMMAND_PREFIX}build branch {slug}")]))
+                          words.command("build", "build-branch", slug))]))
 
 
 def bug_word(project: Path, rest: list[str], name: str | None) -> dict:
@@ -188,11 +197,11 @@ def bug_word(project: Path, rest: list[str], name: str | None) -> dict:
         sg.code_root(project, name)
     if bug["seen"] is None:
         question = (f"Where was it seen? Choose one: verify (a verify row failed), report (someone reported it), "
-                    f"production (it happens in production).")
+                    f"production (it happens in production), ci (a check failed on the pull request).")
         return {"wrote": False, "slug": slug, "bug": bug["bug"], "question": question, "options": list(SEEN),
                 "text": f"Bug: {bug['bug']}\n{question}\n",
                 "ending": cl.run_next([("Answer with one word; the skill adds it to the same words:",
-                                        f"verify bug {slug} \"{bug['bug']}\" seen verify|report|production")])}
+                                        f"verify bug {slug} \"{bug['bug']}\" seen {'|'.join(SEEN)}")])}
     rows = []
     if slice_rec:
         rows = vf.task_rows(state, slice_rec["slice"], cl.ordered_events(project))

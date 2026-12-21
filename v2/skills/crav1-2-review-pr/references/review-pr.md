@@ -1,6 +1,6 @@
-# review
+# review-pr
 
-1. `review pick <pr>`: the pull request, its state and head. A merged or closed one stops; it is never reopened. When it prints a re-review plan, say so and follow `rereview` instead.
+1. `review pick <pr>`: the pull request, its state and head. A merged or closed one stops; it is never reopened. When it prints a re-review plan, say so and follow `re-review` instead.
 2. `review read <pr>`: the checks, the threads, the commits, the changed files, the capped diff, the slice files and the verify rows of the branch's tasks. When a ref is missing it names the fetch; say it and stop until the user fetches. A secret line (`Finding (blocker): a secret ...`) is a blocker; never repeat its value.
 3. `review threads <pr> as-reviewer`: where the pull request stands, and the threads waiting on you.
 4. `review areas <pr>`: the areas and the check list every review walks (spec and tasks, tests, secrets, merge order).
@@ -28,7 +28,7 @@ test: tests/test_feed.py:1 Add a test for the late file.
 question: Should the default stay at thirty seconds?
 ```
 
-Run `review draft <pr> findings-file <path>`. Show the verdict and the block. Save the block to a temporary file outside the repository. Then ask one question, nothing posted yet:
+Write the findings in plain words: the review is read outside the kit, so it says "feature" and names no kit word, task handle or kit path; `review post` refuses a block that does. Run `review draft <pr> findings-file <path>`. Show the verdict and the block. Save the block to a temporary file outside the repository. Then ask one question, nothing posted yet:
 
 - **post (Recommended)**: posts exactly this block and the vote.
 - **I'll post it myself**: you paste it; say "posted" when it is up.

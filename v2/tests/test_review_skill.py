@@ -19,7 +19,8 @@ from test_ship_skill import kit_lint
 
 SKILL = V2 / "skills" / f"{names.SKILL_PREFIX}review-pr"
 SHIP = V2 / "skills" / f"{names.SKILL_PREFIX}ship"
-WORDS = ["review", "rereview", "fix"]
+# 2.0.0-alpha.28: the final words; pr-status is new.
+WORDS = ["review-pr", "re-review", "pr-status", "answer-threads"]
 REFERENCES = sorted(f"{word}.md" for word in WORDS)
 
 
@@ -39,7 +40,8 @@ class SkillText(unittest.TestCase):
         self.assertEqual(sorted(path.name for path in (SKILL / "references").iterdir()), REFERENCES)
         for word in WORDS:
             self.assertIn(f"| `{word}` | `references/{word}.md` |", text)
-        self.assertIn("A bare pull request means `review`.", text)
+        self.assertIn("A bare pull request means `review-pr`.", text)
+        self.assertIn("`re-review` takes `full-review`", text)
         self.assertIn("Never pick the newest pull request yourself.", text)
         self.assertEqual(sorted(path.name for path in SKILL.iterdir()), ["SKILL.md", "references"])
 
@@ -63,7 +65,7 @@ class SkillText(unittest.TestCase):
     def test_nothing_is_posted_without_a_yes(self):
         files = texts()
         self.assertIn("**Nothing is posted without a yes.**", files["SKILL.md"])
-        for name in ("references/review.md", "references/rereview.md"):
+        for name in ("references/review-pr.md", "references/re-review.md"):
             with self.subTest(file=name):
                 text = files[name]
                 self.assertIn("nothing posted yet", text)
@@ -76,16 +78,20 @@ class SkillText(unittest.TestCase):
 
     def test_each_word_follows_the_plan(self):
         files = texts()
-        review = files["references/review.md"]
+        review = files["references/review-pr.md"]
         for needle in ("`review pick <pr>`", "`review read <pr>`", "`review threads <pr> as-reviewer`",
                        "`review areas <pr>`", "no plan exists yet", "`review draft <pr> findings-file <path>`",
                        "outside the repository"):
             self.assertIn(needle, review)
-        rereview = files["references/rereview.md"]
-        for needle in ("Re-review reads only these", "since-last", "kind re-review", "Re-review at <sha>"):
+        rereview = files["references/re-review.md"]
+        for needle in ("Re-review reads only these", "since-last", "kind re-review", "Re-review at <sha>",
+                       "`full-review`", "`review pick <pr> full`"):
             self.assertIn(needle, rereview)
-        fix = files["references/fix.md"]
-        for needle in ("`review fix-plan <pr>`", "Apply this fix plan?", "`ship commit <slug>", "`ship push <slug>`",
+        status = files["references/pr-status.md"]
+        for needle in ("reads and writes nothing", "`review threads <pr>`", "`answer-threads`", "seen-in-ci"):
+            self.assertIn(needle, status)
+        fix = files["references/answer-threads.md"]
+        for needle in ("`review fix-plan <pr>`", "Apply this fix plan?", "`commit <slug> files", "`commit <slug> and-push`",
                        "one commit per thread", "Never on a base branch", "kind reply"):
             self.assertIn(needle, fix)
         self.assertIn("A later rework hands one area to one fresh reviewer worker", files["SKILL.md"])
@@ -102,7 +108,7 @@ class SkillText(unittest.TestCase):
 class ShipSkillRelease(unittest.TestCase):
     def test_the_ship_skill_names_release(self):
         text = (SHIP / "SKILL.md").read_text(encoding="utf-8")
-        self.assertIn("| `pr`, `release` | `references/pr.md` |", text)
+        self.assertIn("| `open-pr`, `release-pr` | `references/pr.md` |", text)
         pr = (SHIP / "references" / "pr.md").read_text(encoding="utf-8")
         self.assertLessEqual(len(pr.encode("utf-8")), 6 * 1024)
         for needle in ("## release", "promotion lines", "Which branch is released into which?",

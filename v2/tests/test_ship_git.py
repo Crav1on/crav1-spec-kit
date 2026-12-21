@@ -26,12 +26,17 @@ class Inside(ShipCase):
         self.assertEqual(made[0].get("repo"), "sample-code" if self.beside else None)
         self.assertEqual(len(self.of("slice.created")), 1)
         self.assertIn("already exists", self.refused("ship", "branch", SLUG, "yes"))
+        # from-branch (2.0.0-alpha.28): a branch stacked on another work branch records that branch as its base.
+        stacked = self.ok("ship", "branch", "stacked-part", "from-branch", f"feat/{SLUG}", "yes")
+        self.assertEqual((stacked["branch"], stacked["base"]), ("feat/stacked-part", f"feat/{SLUG}"))
+        self.assertEqual(self.of("branch.created")[-1]["base"], f"feat/{SLUG}")
+        self.assertIn("not a branch name", self.refused("ship", "branch", "other", "from-branch", "a..b"))
 
     def test_commit_stages_only_the_named_files(self):
         write(self.code, {"src/app.py": "print('one')\n", "README.md": "Changed\n", "src/new.py": "x = 1\n",
                           "src/staged.py": "y = 2\n"})
         git(self.code, "add", "src/staged.py")
-        out = self.ok("ship", "commit", SLUG, "files", "src/app.py", "src/new.py", "message", "Add the import",
+        out = self.ok("commit", SLUG, "files", "src/app.py", "src/new.py", "message", "Add the import",
                       "yes")
         self.assertTrue(out["wrote"])
         files = git(self.code, "show", "--name-only", "--format=", out["commit"]).split()
@@ -49,14 +54,14 @@ class Inside(ShipCase):
             self.assertTrue(out["record_commit"])
             self.assertEqual(git(self.code, "status", "--porcelain", "--", ".").count("events.jsonl"), 0)
         self.assertTrue(out["ending"].startswith("Run next:"))
-        self.assertIn("ship push", out["ending"])
-        self.assertIn("no change", self.refused("ship", "commit", SLUG, "files", "src/app.py", "message", "Again",
+        self.assertIn("commit and-push", out["ending"])
+        self.assertIn("no change", self.refused("commit", SLUG, "files", "src/app.py", "message", "Again",
                                                  "yes"))
 
     def test_trailers_are_stripped_and_a_person_stays(self):
         write(self.code, {"src/app.py": "print('two')\n"})
         message = "Add the import\n\nWhy it is needed.\n\n" + TOOL_LINES + "Co-authored-by: person A <person.a@example.com>"
-        out = self.ok("ship", "commit", SLUG, "files", "src/app.py", "message", message, "item", "AB#52", "yes")
+        out = self.ok("commit", SLUG, "files", "src/app.py", "message", message, "item", "AB#52", "yes")
         body = git(self.code, "log", "-1", "--format=%B", out["commit"])
         self.assertNotIn("cursoragent", body)
         self.assertNotIn("Generated with", body)
@@ -66,22 +71,22 @@ class Inside(ShipCase):
 
     def test_refusals(self):
         write(self.code, {"src/app.py": "print('three')\n"})
-        self.assertIn("outside", self.refused("ship", "commit", SLUG, "files", "../x.py", "message", "M", "yes"))
-        self.assertIn("folder", self.refused("ship", "commit", SLUG, "files", "src", "message", "M", "yes"))
-        self.assertIn("message", self.refused("ship", "commit", SLUG, "files", "src/app.py", "yes"))
+        self.assertIn("outside", self.refused("commit", SLUG, "files", "../x.py", "message", "M", "yes"))
+        self.assertIn("folder", self.refused("commit", SLUG, "files", "src", "message", "M", "yes"))
+        self.assertIn("message", self.refused("commit", SLUG, "files", "src/app.py", "yes"))
         git(self.code, "switch", "-q", "main")
-        self.assertIn("base branch", self.refused("ship", "commit", SLUG, "files", "src/app.py", "message", "M",
+        self.assertIn("base branch", self.refused("commit", SLUG, "files", "src/app.py", "message", "M",
                                                   "yes"))
-        self.assertIn("base branch", self.refused("ship", "push", SLUG, "yes"))
+        self.assertIn("base branch", self.refused("commit", SLUG, "and-push", "yes"))
         git(self.code, "switch", "-q", "--detach", "HEAD")
-        self.assertIn("detached", self.refused("ship", "commit", SLUG, "files", "src/app.py", "message", "M", "yes"))
+        self.assertIn("detached", self.refused("commit", SLUG, "files", "src/app.py", "message", "M", "yes"))
         self.assertEqual(self.of("commit.created"), [])
 
     def test_previews_write_nothing(self):
         write(self.code, {"src/app.py": "print('four')\n"})
         before_tree, before_log = tree(self.code), self.log_bytes()
         head = git(self.code, "rev-parse", "HEAD")
-        for words in (("ship", "commit", SLUG, "files", "src/app.py", "message", "M"), ("ship", "push", SLUG),
+        for words in (("commit", SLUG, "files", "src/app.py", "message", "M"), ("commit", SLUG, "and-push"),
                       ("ship", "branch", "other-slice")):
             out = self.ok(*words)
             self.assertFalse(out["wrote"])
@@ -90,18 +95,18 @@ class Inside(ShipCase):
         self.assertEqual(self.log_bytes(), before_log)
         self.assertEqual(git(self.code, "rev-parse", "HEAD"), head)
         self.assertEqual(git(self.remote, "branch", "--list", f"feat/{SLUG}").strip(), "")
-        self.ok("ship", "commit", SLUG, "files", "src/app.py", "message", "M", "yes")
+        self.ok("commit", SLUG, "files", "src/app.py", "message", "M", "yes")
         before_tree, before_log = tree(self.code), self.log_bytes()
         out = self.ok("ship", "catch-up", SLUG)
         self.assertFalse(out["wrote"])
         self.assertEqual((tree(self.code), self.log_bytes()), (before_tree, before_log))
 
-    def test_push_sets_the_upstream_and_refuses_a_remote_ahead(self):
+    def test_push_sets_the_upstream_and_catches_up_a_remote_ahead(self):
         write(self.code, {"src/app.py": "print('five')\n"})
-        self.ok("ship", "commit", SLUG, "files", "src/app.py", "message", "Five", "yes")
-        preview = self.ok("ship", "push", SLUG)
+        self.ok("commit", SLUG, "files", "src/app.py", "message", "Five", "yes")
+        preview = self.ok("commit", SLUG, "and-push")
         self.assertTrue(preview["first"])
-        out = self.ok("ship", "push", SLUG, "yes")
+        out = self.ok("commit", SLUG, "and-push", "yes")
         self.assertTrue(out["wrote"])
         self.assertEqual(git(self.code, "rev-parse", "--abbrev-ref", "@{u}").strip(), f"origin/feat/{SLUG}")
         self.assertEqual(git(self.remote, "rev-parse", f"feat/{SLUG}"), git(self.code, "rev-parse", "HEAD"))
@@ -113,16 +118,19 @@ class Inside(ShipCase):
         git(other, "commit", "-q", "-m", "Other")
         git(other, "push", "-q", "origin", f"feat/{SLUG}")
         write(self.code, {"src/app.py": "print('six')\n"})
-        self.ok("ship", "commit", SLUG, "files", "src/app.py", "message", "Six", "yes")
-        self.assertIn("catch-up", self.refused("ship", "push", SLUG, "yes"))
-        # Catch-up merges the remote's copy of the branch in, then the push goes through.
-        merged = self.ok("ship", "catch-up", SLUG, "yes")
-        self.assertIn(f"origin/feat/{SLUG}", merged["merged"])
-        self.ok("ship", "push", SLUG, "yes")
+        self.ok("commit", SLUG, "files", "src/app.py", "message", "Six", "yes")
+        # 2.0.0-alpha.28: the push catches up first (merges the remote's copy of the branch in), then pushes.
+        preview = self.ok("commit", SLUG, "and-push")
+        self.assertTrue(preview["behind"])
+        self.assertIn("Would catch up first", preview["text"])
+        pushed = self.ok("commit", SLUG, "and-push", "yes")
+        self.assertIn(f"origin/feat/{SLUG}", pushed["merged"])
+        self.assertTrue(pushed["pushed"])
+        self.assertEqual(git(self.remote, "rev-parse", f"feat/{SLUG}"), git(self.code, "rev-parse", "HEAD"))
 
     def test_catch_up_merges_and_stops_on_a_conflict(self):
         write(self.code, {"src/app.py": "print('mine')\n"})
-        self.ok("ship", "commit", SLUG, "files", "src/app.py", "message", "Mine", "yes")
+        self.ok("commit", SLUG, "files", "src/app.py", "message", "Mine", "yes")
         other = self.clone()
         write(other, {"README.md": "Base moved\n"})
         git(other, "commit", "-q", "-am", "Base moved")
@@ -151,12 +159,12 @@ class Beside(Inside):
     def test_the_kit_repo_is_untouched_by_the_code_commit(self):
         kit_head = git(self.project, "rev-parse", "HEAD")
         write(self.code, {"src/app.py": "print('beside')\n"})
-        out = self.ok("ship", "commit", SLUG, "files", "src/app.py", "message", "Beside", "yes")
+        out = self.ok("commit", SLUG, "files", "src/app.py", "message", "Beside", "yes")
         self.assertIsNone(out["record_commit"])
         self.assertEqual(git(self.project, "rev-parse", "HEAD"), kit_head)
         self.assertEqual(self.of("commit.created")[0]["commit"], out["commit"][:12])
         # A name that is not in the SoT repos.json, said with the project path last.
-        stderr = self.refused_in("ship", "push", SLUG, "repo", "unknown-repo", "repo", str(self.project))
+        stderr = self.refused_in("commit", SLUG, "and-push", "repo", "unknown-repo", "repo", str(self.project))
         self.assertIn("no repo unknown-repo", stderr)
 
     def refused_in(self, *args: str) -> str:

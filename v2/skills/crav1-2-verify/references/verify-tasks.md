@@ -1,6 +1,6 @@
-# verify: check a built slice task by task
+# verify-tasks: check a built slice task by task
 
-`/crav1-2-verify verify <slug>` (or `/crav1-2-verify <slug>`). One fresh worker per task.
+`/crav1-2-verify verify-tasks <slug>` (or `/crav1-2-verify <slug>`). One fresh worker per task.
 
 ## 1. Dependencies first
 

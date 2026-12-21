@@ -18,11 +18,13 @@ from host_replay import replay_many
 from ship_support import CODE, SLUG, ShipCase, git, write
 
 GH_OPEN = [("github-pr-list", "none"), ("github-pr-create", "created")]
+# 2.0.0-alpha.28: the merge lists the open pull requests into the branch (none here), so the branch is deleted.
 GH_GREEN = [("github-pr-view", "open-mergeable"), ("github-pr-checks-cases", "all-green"),
-            ("github-pr-view", "open-mergeable"), ("github-pr-merge", "merge-commit"), ("github-pr-view", "merged")]
+            ("github-pr-view", "open-mergeable"), ("github-pr-merge", "merge-commit"), ("github-pr-view", "merged"),
+            ("github-pr-list-base", "none")]
 AZ_OPEN = [("azure-pr-list", "none"), ("azure-pr-create", "created")]
 AZ_GREEN = [("azure-pr-show", "active"), ("azure-pr-policies-cases", "approved"), ("azure-pr-show", "active"),
-            ("azure-pr-complete-delete", "merge-commit-deleted")]
+            ("azure-pr-complete-delete", "merge-commit-deleted"), ("azure-pr-list", "none")]
 
 
 class GitHubInside(ShipCase):
@@ -32,10 +34,9 @@ class GitHubInside(ShipCase):
     def setUp(self):
         super().setUp()
         write(self.code, {"src/app.py": "print('change')\n"})
-        self.ok("ship", "commit", SLUG, "files", "src/app.py", "message", "Sample change", "yes")
-        self.ok("ship", "push", SLUG, "yes")
+        self.ok("commit", SLUG, "files", "src/app.py", "message", "Sample change", "and-push", "yes")
         self.body = self.tmp / "body.md"
-        self.body.write_text("Tasks: T1.\n\nThe change.\n", encoding="utf-8")
+        self.body.write_text("The change adds the nightly import feature.\n", encoding="utf-8")  # plain words only
 
     def ship(self, pairs, *words):
         with replay_many(pairs) as fake:
@@ -91,7 +92,7 @@ class GitHubInside(ShipCase):
         self.assertIn("not signed in", self.refused([(self.OPEN[0][0], "not-signed-in")], "pr", SLUG, "title", "T",
                                                      "body-file", str(self.body), "yes"))
         write(self.code, {"src/app.py": "print('unpushed')\n"})
-        self.ok("ship", "commit", SLUG, "files", "src/app.py", "message", "Unpushed", "yes")
+        self.ok("commit", SLUG, "files", "src/app.py", "message", "Unpushed", "yes")
         self.assertIn("not pushed", self.refused(self.OPEN, "pr", SLUG, "title", "T", "body-file", str(self.body),
                                                  "yes"))
         git(self.code, "switch", "-q", "main")
@@ -131,7 +132,7 @@ class GitHubInside(ShipCase):
             self.assertIn("--match-head-commit", merge[0])
         else:
             self.assertEqual(merge[0][merge[0].index("--squash") + 1], "false")
-        self.assertIn("ship tidy", out["ending"])
+        self.assertIn("ship tidy-up", out["ending"])
         self.assertIn("no open pull request", self.refused(self.GREEN, "merge", SLUG, "yes"))
 
     def test_a_refused_merge_appends_nothing(self):

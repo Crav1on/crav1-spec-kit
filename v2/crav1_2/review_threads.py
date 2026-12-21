@@ -269,7 +269,7 @@ def fix_plan_word(project: Path, number: int, name: str | None, rest: list[str])
     lines = [rv._head_line(ctx), f"Fix plan ({len(rows)} row{'s' if len(rows) != 1 else ''}):"]
     lines += [f"- {item['kind']}: {item['place']}: {item['text']} ({item['why']})" for item in rows] or \
         ["- nothing waits on the author"]
-    lines += [f"Fixes are ordinary commits on {branch} (`ship commit`), one per fixed thread, a test when one was "
+    lines += [f"Fixes are ordinary commits on {branch} (`commit`), one per fixed thread, a test when one was "
               "asked, never on a base branch. A fix reply names its commit; a pushback reply names none; a decision "
               "row stays an open question and edits no spec. You post the replies; `review posted ... kind reply` "
               "records them.", "Apply this fix plan?"]

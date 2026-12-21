@@ -14,7 +14,7 @@ from crav1_2 import names
 from test_install import run
 
 SKILL = V2 / "skills" / f"{names.SKILL_PREFIX}ship"
-REFERENCES = ["commit.md", "merge.md", "pr.md"]
+REFERENCES = ["branch.md", "merge.md", "pr.md"]  # commit.md moved to the commit skill (2.0.0-alpha.28)
 
 
 def kit_lint():
@@ -32,8 +32,10 @@ class SkillText(unittest.TestCase):
         present = sorted(path.name for path in (SKILL / "references").iterdir())
         self.assertEqual(named, REFERENCES)
         self.assertEqual(present, REFERENCES)
-        for word in ("commit", "branch", "push", "catch-up", "pr", "merge", "tidy"):
-            self.assertRegex(text, rf"`{word}`")
+        for word in ("new-branch", "catch-up", "open-pr", "merge-pr", "tidy-up", "release-pr", "from-branch",
+                     "keep-branch", "merge-anyway", "on-branch", "for-release"):
+            self.assertRegex(text, rf"`{word}[` ]")
+        self.assertIn("Do not ask which word it was.", text)
         self.assertEqual(sorted(path.name for path in SKILL.iterdir()), ["SKILL.md", "references"])
 
     def test_sizes_and_the_load_size_check(self):
@@ -63,7 +65,8 @@ class SkillText(unittest.TestCase):
         text = (V2 / "skills" / f"{names.SKILL_PREFIX}help" / "SKILL.md").read_text(encoding="utf-8")
         self.assertIn(f"`{names.COMMAND_PREFIX}ship`", text)
         self.assertIn("`task-add <slug>", text)
-        self.assertIn("`ship branch|commit|push|catch-up|pr|merge|tidy <slug>`", text)
+        self.assertIn("`ship branch|catch-up|pr|merge|tidy <slug>`", text)
+        self.assertIn("`commit [<slug>] files <path>... message \"<text>\" [and-push]`", text)
 
 
 class Install(unittest.TestCase):

@@ -23,7 +23,6 @@ from crav1_2 import claims as cl
 from crav1_2 import ship_git as sg
 from crav1_2 import view_model as vm
 from crav1_2.errors import EngineError
-from crav1_2.names import COMMAND_PREFIX
 
 ACTIVE = ("queued", "preparing", "running", "publishing")
 STOPPED = ("failed", "timed_out", "cost_capped", "limit_reached", "cancelled", "lost")
@@ -217,7 +216,7 @@ def result_word(project: Path, rest: list[str], name: str | None, yes: bool) -> 
     told = f"The {run_text}. Result: {why}."
     if good and not pr:
         told += (" The run ended well but no pull request exists yet; the chain opens it, or open it yourself: "
-                 f"`{COMMAND_PREFIX}ship pr {slug}`.")
+                 f"`{sg.command_for('pr', slug)}`.")
     if not events:
         return {"wrote": False, "slug": slug, "branch": branch, "why": why,
                 "text": told + " Nothing new to record: the log already has it.\n",
@@ -229,7 +228,7 @@ def result_word(project: Path, rest: list[str], name: str | None, yes: bool) -> 
                                         f"build result {slug} branch {branch}" + (" no-run" if "no-run" in flags
                                                                                   else ""))])}
     append_events(project, events, host_root=root)
-    after = (("When every check is green, merge it with a merge commit:", f"{COMMAND_PREFIX}ship merge {slug}")
+    after = (("When every check is green, merge it with a merge commit:", sg.command_for("merge", slug))
              if pr else ("Resume the walk on the same branch:", f"build next {slug} branch {branch}"))
     return {"wrote": True, "slug": slug, "branch": branch, "why": why, "appended": kinds,
             "text": told + f" Appended {', '.join(kinds)}.\n", "ending": cl.run_next([after])}
@@ -262,7 +261,7 @@ def tick_word(project: Path, rest: list[str], name: str | None, yes: bool) -> di
                 said = (f"its pull request {mine[-1].get('number')} is {vm.pr_state(mine[-1])}" if mine
                         else "the log shows no pull request for its branch")
                 raise EngineError(f"Refused: {handles.get(task, task)} is not merged: {said}. A task is ticked after "
-                                  f"its pull request merges: `{COMMAND_PREFIX}ship merge {slug}`.")
+                                  f"its pull request merges: `{sg.command_for('merge', slug)}`.")
     else:
         named = [task["task"] for task in vm.slice_tasks(state, slice_rec["slice"]) if merged_for(task["task"])]
     ticking = [task for task in named if not (tasks.get(task) or {}).get("done")

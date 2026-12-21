@@ -91,7 +91,7 @@ class AgentText(unittest.TestCase):
 
     def test_never_pushes_merges_ticks_or_edits_the_log(self):
         body = text()
-        for word in ("ship push", "ship pr", "ship merge", "ship tidy", "build tick", "build result",
+        for word in ("ship push", "and-push", "ship pr", "ship merge", "ship tidy", "build tick", "build result",
                      "build launch", "claim take", "git push", "--force"):
             self.assertNotIn(word, body)
         for found in re.finditer(r"\b(push|merge|tick|edit)\w*", body, re.IGNORECASE):

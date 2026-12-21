@@ -480,8 +480,8 @@ def record_commit(repo: Path, commit: str = "HEAD", tasks: list[str] | None = No
     """One commit.created for a commit the kit made. A commit already recorded is not recorded again.
 
     ``source`` is the git work tree that holds the commit when it is not the kit's own repo (a client repo
-    beside the kit, ``ship commit ... repo <name>``, 2.0.0-alpha.22); the line still goes into the kit's log.
-    ``handover`` is a build task's checked five-field block (``ship commit ... handover-file``, 2.0.0-alpha.23).
+    beside the kit, ``commit ... repo <name>``, 2.0.0-alpha.22); the line still goes into the kit's log.
+    ``handover`` is a build task's checked five-field block (``commit ... handover-file``, 2.0.0-alpha.23).
     """
     from crav1_2.repo import append_events, require_init  # noqa: PLC0415
 

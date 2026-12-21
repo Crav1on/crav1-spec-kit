@@ -192,7 +192,7 @@ class GitHubInside(ReviewCase):
         self.assertEqual(plan["files"], ["src/sample/module.py"])
         self.assertEqual([line.split()[0] for line in plan["commits"]], [fixup[:7]])
         self.assertIn("Re-review reads only these.", out["text"])
-        self.assertIn("review-pr rereview 41", out["ending"])
+        self.assertIn("review-pr re-review 41", out["ending"])
         out, _ = self.review(["open"], "pick", "41", "full")
         self.assertEqual(out["rereview"]["reason"], "full was given")
         self.fixup(("tests/test_module.py", "notes.txt"))

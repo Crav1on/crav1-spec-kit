@@ -1,6 +1,6 @@
 # Verify: check a built slice against its spec (2.0.0-alpha.24)
 
-`/crav1-2-verify` checks a built slice task by task against its spec. The engine reads the log, says each task's status and records every verify row. A fresh worker checks each task, or fixes each gap. The skill runs the engine words, starts the workers, and keeps one line per task. It never runs `git`, `gh`, `az`, `podman` or `docker` itself and never edits a file the engine writes.
+`/crav1-2-verify verify-tasks` (or `/crav1-2-verify <slug>`) checks a built slice task by task against its spec. The engine reads the log, says each task's status and records every verify row. A fresh worker checks each task. Fixing gaps and naming a bug's lane are `/crav1-2-build fix-item` and `fix-bug` from 2.0.0-alpha.28, over the same engine words. The skill runs the engine words, starts the workers, and keeps one line per task. It never runs `git`, `gh`, `az`, `podman` or `docker` itself and never edits a file the engine writes.
 
 ## Preview, then yes
 
@@ -15,8 +15,8 @@ A write word given without `yes` prints a short plain preview of exactly what it
 | `verify next <slug>` | reads | The Result line and one `Run next:`, then `Waiting:` lines. |
 | `verify deps <slug>` | reads | Each test dependency and whether it is running. |
 | `verify tick-acceptance <slug>` | edits `spec.md` | Ticks an acceptance box only from a passing verify row. A file edit: no event. |
-| `verify fix <slug> [<T>]` | reads | The fix queue, one item, its evidence, the branch and the rules. |
-| `verify bug <slug> "<bug>" [seen ...] [shipping ...] [breaks "..."]` | reads | One named bug's lane. |
+| `verify fix <slug> [<T>]` | reads | The fix queue, one item, its evidence, the branch and the rules. The skill word is `/crav1-2-build fix-item` (2.0.0-alpha.28). |
+| `verify bug <slug> "<bug>" [seen ...] [shipping ...] [breaks "..."]` | reads | One named bug's lane. The skill word is `/crav1-2-build fix-bug`; `seen ci` (or `seen-in-ci`) is new in 2.0.0-alpha.28. |
 
 ## Status words
 
@@ -46,7 +46,7 @@ The acceptance items are the checkbox lines (`- [ ]`) under the spec's acceptanc
 
 ## The bug lane
 
-`verify bug` classifies one bug you name (it does not go hunting) and prints `Bug`, `Seen`, `Breaks`, `Lane`, `Why`. With no `seen` it asks one question: verify, a report, or production. Lanes: a spec miss or an outside defect with no spec goes to **Specify** (the spec skill arrives in a later release); a plan miss goes to **Plan** (the plan step arrives later); a verify miss or a broken implementation goes to **Build** (`/crav1-2-build branch <slug>`). A verify failure on work not shipping yet stays in the fix queue. A host setting stays with host setup. Not real bugs: a design gap before build, an unfinished task, a one-off flaky check. It starts nothing and writes nothing.
+`verify bug` classifies one bug you name (it does not go hunting) and prints `Bug`, `Seen`, `Breaks`, `Lane`, `Why`. With no `seen` it asks one question: verify, a report, production, or ci (a failing check on the pull request; 2.0.0-alpha.28, classified as the others are until its own lane in alpha.37). Lanes: a spec miss or an outside defect with no spec goes to **Specify** (the spec skill arrives in a later release); a plan miss goes to **Plan** (the plan step arrives later); a verify miss or a broken implementation goes to **Build** (`/crav1-2-build branch <slug>`). A verify failure on work not shipping yet stays in the fix queue. A host setting stays with host setup. Not real bugs: a design gap before build, an unfinished task, a one-off flaky check. It starts nothing and writes nothing.
 
 ## Fresh workers
 

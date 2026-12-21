@@ -83,6 +83,7 @@ WORDS = (
     "swap-preview",
     "task-add",
     "ship",
+    "commit",
     "claim",
     "build",
     "verify",
@@ -90,8 +91,8 @@ WORDS = (
     "words",
 )
 # Words that take `repo <name>` from the client repo record as the ship words do (2.0.0-alpha.23: claim, build;
-# 2.0.0-alpha.24: verify, review).
-SHIP_LIKE = ("ship", "claim", "build", "verify", "review")
+# 2.0.0-alpha.24: verify, review; 2.0.0-alpha.28: commit).
+SHIP_LIKE = ("ship", "commit", "claim", "build", "verify", "review")
 STARTER_WORDS = ("scan", "convert", "check", "apply")
 SOURCE_WORDS = ("scan", "apply", "start", "include", "signal", "commit-created")
 READY_WORDS = ("compare-1x", "user")
@@ -250,6 +251,11 @@ def _main(argv: list[str]) -> int:
         from crav1_2.ship_git import ship_word  # noqa: PLC0415  loaded only for this word (2.0.0-alpha.22)
 
         _emit(ship_word(repo, args), plain=plain)
+        return 0
+    if command == "commit":
+        from crav1_2.ship_git import commit_command  # noqa: PLC0415  loaded only for this word (2.0.0-alpha.28)
+
+        _emit(commit_command(repo, args), plain=plain)
         return 0
     if command == "claim":
         from crav1_2.claims import claim_word  # noqa: PLC0415  loaded only for this word (2.0.0-alpha.23)
@@ -795,10 +801,15 @@ def _emit(payload: dict, plain: bool = False) -> None:
 
 
 def _take_plain(argv: list[str]) -> tuple[bool, list[str]]:
-    """`plain` is a word. It is not a dashed flag, and it is not a repo path."""
+    """`plain` is a word. It is not a dashed flag, and it is not a repo path.
+
+    `review plain` (2.0.0-alpha.28, the posted-text check) keeps its first `plain`: there it is the sub-word.
+    """
     kept = []
     plain = False
     skip_next = False
+    if argv[:2] == ["review", "plain"]:
+        kept, argv = argv[:2], argv[2:]
     for arg in argv:
         if skip_next:
             kept.append(arg)
@@ -921,12 +932,14 @@ def _usage() -> None:
         "install paths, plugin id, {{PROJECT_DIR}} tokens), read-only.\n"
         "task-add <slug> \"<label>\" [after <task>...] prints the task it would add; with yes at the end it "
         "appends task.created (and slice.created for a new slice) and rebuilds the slice's tasks.md.\n"
-        "ship branch|commit|push|catch-up <slug> ... prints exactly what it would do and writes nothing; with yes "
-        "at the end it does it. ship branch <slug> [spec] makes feat/<slug> (or spec/<slug>) and appends "
-        "branch.created. ship commit <slug> files <path>... message \"<text>\" [item <id>] [tasks <task>...] "
-        "stages only the named files and appends commit.created. ship push <slug> pushes the work branch, never "
-        "forced. ship catch-up <slug> merges the base branch in, never rebases. Each takes repo <name> from "
-        f"{REPOS_JSON}; base branches and a detached head are refused.\n"
+        "ship branch|catch-up <slug> ... and commit ... print exactly what they would do and write nothing; with "
+        "yes at the end they do it. ship branch <slug> [spec] [from-branch <name>] makes feat/<slug> (or "
+        "spec/<slug>) and appends branch.created. commit [<slug>] files <path>... message \"<text>\" [item <id>] "
+        "[tasks <task>...] [and-push] stages only the named files, in the commit style from settings, and appends "
+        "commit.created; it needs no spec, refuses main, master, develop and release/*, and refuses a task commit "
+        "on spec/<slug>. commit [<slug>] and-push pushes the work branch, never forced. ship catch-up <slug> "
+        f"merges the base branch in, never rebases. Each takes repo <name> from {REPOS_JSON}; base branches and a "
+        "detached head are refused.\n"
         "ship pr <slug> title \"<text>\" body-file <path> [draft] opens the branch's pull request, or updates it "
         "when one is open, and appends branch.created and pr.opened. ship merge <slug> merges with a merge "
         "commit only, after every check is green, and appends pr.merged and branch.deleted. ship tidy <slug> "
@@ -939,7 +952,7 @@ def _usage() -> None:
         "build handover check <path> checks a worker's five-field handover; build handover show <slug> <T>... "
         "(or branch <name>) prints only the handovers those tasks depend on; both read-only. build stop <slug> "
         "<T> reason <word> handover-file <path> appends verify.recorded with the handover; build split <slug> "
-        "<T> into \"<label>\" \"<label>\"... replaces a task that overran. ship commit takes handover-file "
+        "<T> into \"<label>\" \"<label>\"... replaces a task that overran. commit takes handover-file "
         "<path> with one task.\n"
         "build next <slug> [branch <name> | task <T> | range <T1>-<T3>] says which branch to build next and "
         "which of its tasks can be built now, with a Waiting line for each task that cannot (with "

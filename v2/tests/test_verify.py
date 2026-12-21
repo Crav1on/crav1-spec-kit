@@ -14,7 +14,7 @@ from crav1_2 import event_types, schema
 from crav1_2.build_plan import build_word
 from crav1_2.names import COMMAND_PREFIX
 from crav1_2.paths import spec_rel
-from crav1_2.ship_git import ship_word
+from crav1_2.ship_git import commit_command
 from crav1_2.verify import verify_word
 
 SPEC = """# Feed intake
@@ -39,7 +39,7 @@ class VerifyCase(BuildCase):
         """Build one task as the worker does; the short hash of its commit."""
         self.builds = getattr(self, "builds", 0) + 1
         write(self.code, {f"src/{handle.lower()}.py": f"print('{handle} {self.builds}')\n"})
-        self.call(ship_word, "commit", SLUG, "files", f"src/{handle.lower()}.py", "message", f"Build {handle}",
+        self.call(commit_command,SLUG, "files", f"src/{handle.lower()}.py", "message", f"Build {handle}",
                   "tasks", handle, "handover-file", self.handover_file(text, f"{handle}.md"), "yes")
         return self.head()
 
@@ -204,25 +204,25 @@ class Next(VerifyCase):
     def test_each_state_and_the_order(self):
         out = self.next()
         self.assertEqual(out["text"], "Result: 2 not built (T1, T2); 1 waiting (T3).\n")
-        self.assertIn(f"`{COMMAND_PREFIX}build branch {SLUG} {self.branch}`", out["ending"])
+        self.assertIn(f"`{COMMAND_PREFIX}build build-branch {SLUG} {self.branch}`", out["ending"])
         self.assertIn("Waiting: T3 Report the import result: waits on T2 (not built)", out["ending"])
         one = self.build("T1")
         out = self.next()
         self.assertIn(f"Fix T1 (claimed done, unverified)", out["ending"])
-        self.assertIn(f"`{COMMAND_PREFIX}verify fix {SLUG} T1`", out["ending"])
+        self.assertIn(f"`{COMMAND_PREFIX}build fix-item {SLUG} T1`", out["ending"])
         two = self.build("T2")
         self.record("T2", "failed", self.proof("T2", two))
-        self.assertIn(f"`{COMMAND_PREFIX}verify fix {SLUG} T1`", self.next()["ending"])  # first in the order
+        self.assertIn(f"`{COMMAND_PREFIX}build fix-item {SLUG} T1`", self.next()["ending"])  # first in the order
         self.record("T1", "verified", self.proof("T1", one))
         out = self.next()
-        self.assertIn(f"`{COMMAND_PREFIX}verify fix {SLUG} T2`", out["ending"])
+        self.assertIn(f"`{COMMAND_PREFIX}build fix-item {SLUG} T2`", out["ending"])
         self.assertTrue(out["text"].startswith("Result: 1 verified (T1); 1 waiting for their tick"))
         self.record("T2", "verified", self.proof("T2", two))
-        self.assertIn(f"`{COMMAND_PREFIX}build branch {SLUG} {self.branch}`", self.next()["ending"])
+        self.assertIn(f"`{COMMAND_PREFIX}build build-branch {SLUG} {self.branch}`", self.next()["ending"])
         three = self.build("T3")
         self.record("T3", "verified", self.proof("T3", three))
         out = self.next()
-        self.assertIn(f"`{COMMAND_PREFIX}ship pr {SLUG}`", out["ending"])
+        self.assertIn(f"`{COMMAND_PREFIX}ship open-pr {SLUG}`", out["ending"])
         self.assertIn("Waiting: T1 Add the nightly import: verified, ticked after its pull request merges",
                       out["ending"])
         branch = self.state()["branches"]

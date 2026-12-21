@@ -5,8 +5,9 @@ Every skill folder, every word a ``SKILL.md`` lists, every no-word card, the hel
 (``walk``); the command is built through ``crav1_2.names.command``, so no prefix is spelled here.
 
 A row is one word of one final skill: its option words, a one-line description, the engine call it
-runs, ``built`` (the alpha that built it, or None while it is planned) and ``final`` (False only for
-the five skills that 2.0.0-alpha.28 renames: build, verify, ship, review-pr and design).
+runs, ``built`` (the alpha that built it, or None while it is planned) and ``final``. 2.0.0-alpha.28 gives
+build, verify, ship, review-pr and design their final words; the engine sub-words they run stay, and the
+``engine`` column records which one each skill word runs.
 
 Two maps sit beside the table. ``ONE_X`` turns a 1.x command into its 2.0 skill and word; a 1.x step
 with no built 2.0 word yet names the final skill alone, with the spec. ``BUILT_TO_FINAL``
@@ -22,9 +23,6 @@ from crav1_2.errors import EngineError
 
 # Read from 2.0.0-alpha.31 on: the one sentence that keeps the two words apart.
 REMINDER = "A feature is the capability the product gains, and a spec is the document that describes it."
-
-# The five skills 2.0.0-alpha.28 renames; their words are not final yet.
-NOT_FINAL = ("build", "verify", "ship", "review-pr", "design")
 
 
 class Skill(NamedTuple):
@@ -49,10 +47,13 @@ SKILLS = (
     Skill("spec", "Work on one spec: link notes into it and turn old checks into scenarios."),
     Skill("walk", "Walk one spec toward a build: which tasks are ready, what would rerun, and its task list."),
     Skill("design", "A talk-first design session on one topic that saves only what you confirm."),
-    Skill("build", "Build the tasks of a spec, each in a fresh worker."),
-    Skill("verify", "Verify a built spec task by task, fix its gaps, and name the lane of a bug."),
-    Skill("ship", "Commit, push, open and merge the pull request, and open the release pull request."),
-    Skill("commit", "Commit kit work.", arrives="2.0.0-alpha.28"),
+    Skill("build", "Build the tasks of a spec, each in a fresh worker; fix its verify gaps and name the lane of a "
+                   "bug."),
+    Skill("verify", "Verify a built spec task by task and record each row."),
+    Skill("ship", "Make the work branch, catch it up, open and merge the pull request, and open the release pull "
+                  "request."),
+    Skill("commit", "Commit the files you name in the house style, with or without a spec; refused on main, master "
+                    "and develop."),
     Skill("review", "Review kit work.", arrives="2.0.0-alpha.33"),
     Skill("review-pr", "Review a pull request against the spec, the tasks and the verify report."),
     Skill("what-do-we-know", "Read the Source of Truth and answer what we know. Writes nothing."),
@@ -69,9 +70,13 @@ WORD_OF_KIND = {kind: word for word, kind in KIND_WORDS.items()}
 _LISTS = ("team-list", "personal-list")
 
 
+# Where a bug was seen, as the fix-bug option words (2.0.0-alpha.28; ci is new).
+SEEN_WORDS = ("seen-in-verify", "seen-in-ci", "seen-in-report", "seen-in-production")
+
+
 def _row(skill: str, word: str, args: str, options: tuple[str, ...], description: str, engine: str,
-         built: str | None) -> Word:
-    return Word(skill, word, args, options, description, engine, built, skill not in NOT_FINAL)
+         built: str | None, *, final: bool = True) -> Word:
+    return Word(skill, word, args, options, description, engine, built, final)
 
 
 A = "2.0.0-alpha."
@@ -112,44 +117,54 @@ WORDS = (
          "flow plan|show|check, parts <slug>", A + "8"),
     _row("walk", "edit-task", "<slug>", ("after",), "Add the tasks you say in chat to a spec's task list.",
          'task-add <slug> "<label>" [after <T>...]', A + "22"),
-    # design (renamed in 2.0.0-alpha.28).
-    _row("design", "decide", "", (), "Record one decision after your yes.", "design decide <topic>", A + "11"),
+    # design (final words in 2.0.0-alpha.28; the engine sub-words stay decide and park).
+    _row("design", "decide-question", "", (), "Record one decision after your yes.", "design decide <topic>",
+         A + "11"),
     _row("design", "current-status", "", (), "Where the design session stands.", "design current-status <topic>",
          A + "13"),
-    _row("design", "park", "", (), "Save where the session was and stop.", "design park <topic>", A + "11"),
-    _row("design", "end", "", (), "End the session; same as park.", "design park <topic>", A + "11"),
+    _row("design", "park-topic", "", (), "Save where the session was and stop.", "design park <topic>", A + "11"),
+    _row("design", "end-session", "", (), "End the session; same as park-topic.", "design park <topic>", A + "11"),
     _row("design", "go-ahead", "", (), "Copy the design into the architecture spec after one review.",
          "design go-ahead <topic>", A + "13"),
-    # build (renamed in 2.0.0-alpha.28).
-    _row("build", "task", "<slug> <T>", (), "Build one task in a fresh worker.", "build next|handover <slug>", A + "23"),
-    _row("build", "branch", "<slug> [<branch>]", (), "Build every open task of a branch, one worker each.",
+    # build (final words in 2.0.0-alpha.28). fix-item and fix-bug route over the verify fix and bug reads.
+    _row("build", "build-task", "<slug> <T>", (), "Build one task in a fresh worker.", "build next|handover <slug>",
+         A + "23"),
+    _row("build", "build-branch", "<slug> [<branch>]", (), "Build every open task of a branch, one worker each.",
          "build next|map <slug>", A + "23"),
-    _row("build", "launch", "<slug>", (), "Run the same walk on the build machine.", "build launch <slug>", A + "23"),
-    _row("build", "result", "<slug>", (), "Record what the build machine made.", "build result <slug>", A + "23"),
-    # verify (renamed in 2.0.0-alpha.28).
-    _row("verify", "verify", "<slug>", (), "Verify each task in a fresh worker and record each row.",
+    _row("build", "launch-build", "<slug>", (), "Run the same walk on the build machine.", "build launch <slug>",
+         A + "23"),
+    _row("build", "launch-result", "<slug>", (), "Record what the build machine made.", "build result <slug>",
+         A + "23"),
+    _row("build", "fix-item", "<slug> [<T>]", (), "Take the fix queue one gap at a time.", "verify fix <slug>",
+         A + "24"),
+    _row("build", "fix-bug", "<slug> \"<bug>\"", SEEN_WORDS, "Name the lane of one bug. Starts nothing.",
+         "verify bug <slug>", A + "24"),
+    # verify (final words in 2.0.0-alpha.28).
+    _row("verify", "verify-tasks", "<slug>", (), "Verify each task in a fresh worker and record each row.",
          "verify next|record <slug>", A + "24"),
-    _row("verify", "fix", "<slug> [<T>]", (), "Take the fix queue one gap at a time.", "verify fix <slug>", A + "24"),
-    _row("verify", "bug", "<slug>", (), "Name the lane of one bug. Starts nothing.", "verify bug <slug>", A + "24"),
-    # ship (renamed in 2.0.0-alpha.28).
-    _row("ship", "commit", "<slug>", (), "Commit only the files you name.", "ship commit <slug>", A + "22"),
-    _row("ship", "branch", "<slug>", ("spec",), "Make the work branch for a spec.", "ship branch <slug>", A + "22"),
-    _row("ship", "push", "<slug>", (), "Push the work branch.", "ship push <slug>", A + "22"),
+    # ship (final words in 2.0.0-alpha.28).
+    _row("ship", "new-branch", "<slug>", ("from-branch",), "Make the work branch for a spec.", "ship branch <slug>",
+         A + "22"),
     _row("ship", "catch-up", "<slug>", (), "Catch the branch up by merging its base in.", "ship catch-up <slug>",
          A + "22"),
-    _row("ship", "pr", "<slug>", (), "Open or update the pull request.", "ship pr <slug>", A + "22"),
-    _row("ship", "release", "[<source>] [into <target>]", (), "Open or update the release pull request.",
+    _row("ship", "open-pr", "<slug>", (), "Open or update the pull request.", "ship pr <slug>", A + "22"),
+    _row("ship", "release-pr", "[<source>] [into <target>]", (), "Open or update the release pull request.",
          "ship release", A + "22"),
-    _row("ship", "merge", "<slug>", (), "Merge with a merge commit once every check is green.", "ship merge <slug>",
-         A + "22"),
-    _row("ship", "tidy", "<slug>", (), "Tidy up after the merge.", "ship tidy <slug>", A + "22"),
-    # review-pr (renamed in 2.0.0-alpha.28).
-    _row("review-pr", "review", "<pr>", (), "Review a pull request and post the review after one yes.",
+    _row("ship", "merge-pr", "<slug>", ("keep-branch", "merge-anyway", "on-branch", "for-release"),
+         "Merge with a merge commit once every check is green.", "ship merge <slug>", A + "22"),
+    _row("ship", "tidy-up", "<slug>", (), "Tidy up after the merge.", "ship tidy <slug>", A + "22"),
+    # commit (2.0.0-alpha.28): with no word it commits the files you name; and-push pushes after.
+    _row("commit", "and-push", "[<slug>]", (), "Commit the files you name, then push the branch; it catches up "
+         "first.", "commit [<slug>] ... and-push", A + "28"),
+    # review-pr (final words in 2.0.0-alpha.28).
+    _row("review-pr", "review-pr", "<pr>", (), "Review a pull request and post the review after one yes.",
          "review pick|read|areas|draft|post <pr>", A + "24"),
-    _row("review-pr", "rereview", "<pr>", (), "Review only what changed since your last review.",
-         "review read <pr>", A + "24"),
-    _row("review-pr", "fix", "<pr>", (), "Work the threads waiting on you as the author.", "review fix-plan <pr>",
-         A + "24"),
+    _row("review-pr", "re-review", "<pr>", ("full-review",), "Review only what changed since your last review.",
+         "review pick|read|draft|post <pr>", A + "24"),
+    _row("review-pr", "pr-status", "<pr>", (), "Where the pull request stands: its checks and threads. Writes "
+         "nothing.", "review threads <pr>", A + "24"),
+    _row("review-pr", "answer-threads", "<pr>", (), "Work the threads waiting on you as the author.",
+         "review fix-plan <pr>", A + "24"),
     # what-do-we-know: reads only.
     _row("what-do-we-know", "show-sot", "", (), "The Source of Truth index, newest first.", "show-sot", A + "1"),
     _row("what-do-we-know", "show-facts", "", (), "Cited facts and their quotes.", "show-sot facts", A + "1"),
@@ -191,17 +206,17 @@ ONE_X = {
     "/crav1-plan-from-spec": ("walk", None),
     "/crav1-review-plan": ("walk", None),
     "/crav1-tighten-plan": ("walk", None),
-    "/crav1-build-walk": ("build", "task"),
-    "/crav1-build-tasks": ("build", "task"),
-    "/crav1-build-features": ("build", "branch"),
-    "/crav1-verify-build-against-spec": ("verify", "verify"),
-    "/crav1-fix-build-gaps": ("verify", "fix"),
-    "/crav1-fix-bug": ("verify", "bug"),
-    "/crav1-finalize-commit": ("ship", "commit"),
-    "/crav1-open-pr": ("ship", "pr"),
-    "/crav1-merge-pr": ("ship", "merge"),
-    "/crav1-pr-status": ("review-pr", "review"),
-    "/crav1-review-pr": ("review-pr", "review"),
+    "/crav1-build-walk": ("build", "build-task"),
+    "/crav1-build-tasks": ("build", "build-task"),
+    "/crav1-build-features": ("build", "build-branch"),
+    "/crav1-verify-build-against-spec": ("verify", "verify-tasks"),
+    "/crav1-fix-build-gaps": ("build", "fix-item"),
+    "/crav1-fix-bug": ("build", "fix-bug"),
+    "/crav1-finalize-commit": ("commit", None),
+    "/crav1-open-pr": ("ship", "open-pr"),
+    "/crav1-merge-pr": ("ship", "merge-pr"),
+    "/crav1-pr-status": ("review-pr", "pr-status"),
+    "/crav1-review-pr": ("review-pr", "review-pr"),
     "/crav1-review-architecture": ("design", None),
     "/crav1-design-ui": ("design", None),
     "/crav1-help": ("help", None),

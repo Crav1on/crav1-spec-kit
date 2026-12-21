@@ -12,11 +12,11 @@ The walk runs on your own computer, in the session you already have.
 
 1. `build next <slug>` says which branch to build and which of its tasks are ready, in order.
 2. `claim take <slug> branch <name>` records that you are building them; one yes.
-3. One start yes for the whole branch (or one task with `/crav1-2-build task`).
+3. One start yes for the whole branch (`/crav1-2-build build-branch`), or one task with `/crav1-2-build build-task`. From 2.0.0-alpha.28 the skill words are `build-task`, `build-branch`, `launch-build`, `launch-result`, and `fix-item` and `fix-bug`, which route over the verify fix and bug reads (`fix-bug` takes `seen-in-ci`, `seen-in-verify`, `seen-in-report`, `seen-in-production`).
 4. For each task: `build handover show <slug> <T>` prints only the handovers that task depends on; the walk starts one fresh worker with the slug, the task, the branch, the repo name, that text and a resume word. Nothing else: never the walk's chat, never the spec text. The worker builds, checks, commits with `ship commit ... handover-file <path> yes`, and returns one status block. The walk keeps one line (`T3 built (abc1234)`, `T4 stopped: needs_fix`) and runs `build next` again, so the order and the waits stay the engine's.
 5. After the last task: push and pull request through `/crav1-2-ship`, each with its own yes, then `build result <slug> branch <name> no-run`. After the merge, `build tick <slug>`.
 
-The walk never builds a task in its own chat. On a host with no sub-agents it builds nothing and offers `launch`.
+The walk never builds a task in its own chat. On a host with no sub-agents it builds nothing and offers `launch-build`. A finished branch is pushed with `/crav1-2-commit and-push`, the one push path, which catches up first, then the pull request opens with `/crav1-2-ship open-pr`: a task that failed stays out of its body, and the pull request still opens as a normal one, never a draft, with the user told.
 
 ## The handover
 
@@ -61,7 +61,7 @@ Never compact mid-task: a worker that runs out of room stops with `overrun`, and
 | `build tick <slug> [<T>...]` | Ticks tasks whose pull request is recorded merged; clears finished claims. | `task.ticked`, `claim.released` |
 | `build live <slug> <T> mark` | Marks a task that runs live: it is held until its live yes is recorded. | `approval.requested` (role `live`) |
 | `build live <slug> <T> approve` | Records the live yes, after the dry run was shown. | `approval.recorded` (role `live`) |
-| `ship commit ... handover-file <path>` | A task's final commit with its handover (one task). | `commit.created` with `handover` |
+| `commit ... handover-file <path>` (was `ship commit`) | A task's final commit with its handover (one task); refused on a base branch and on `spec/<slug>`. | `commit.created` with `handover` |
 
 No build word writes to a host.
 

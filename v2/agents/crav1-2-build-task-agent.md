@@ -35,9 +35,9 @@ Read only what the task needs: small reads, a named range or a search, never a w
 
 Write the handover (below) to a file **outside the repository**, for example in the system's temporary folder. Then commit once, as the last step:
 
-`ship commit <slug> files <path>... message "<text>" tasks <T> handover-file <path> yes`
+`commit <slug> files <path>... message "<text>" tasks <T> handover-file <path> yes`
 
-Name the files one by one; the engine refuses a base branch. Earlier commits for the same task use the same word without `handover-file`. No menu: the walk's start yes covers the commits of this task.
+Name the files one by one; the engine refuses a base branch, and a task commit on a spec branch (`spec/<slug>`). Earlier commits for the same task use the same word without `handover-file`. No menu: the walk's start yes covers the commits of this task.
 
 - A live step whose yes is not on record: `STATUS: needs_yes`, not blocked.
 - A live step the user already said yes to, but the assistant's permission check refused: `STATUS: permission_refused` with the exact command. Do not work around it.

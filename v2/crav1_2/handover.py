@@ -244,7 +244,7 @@ def check_word(raw: str) -> dict:
     count = len(_lines(text))
     return {"wrote": False, "ok": True, "lines": count, "text": f"ok, {count} lines\n",
             "ending": run_next([("Give it to the word that records the unit (the commit or the stop):",
-                                 f"ship commit <slug> ... handover-file {raw}")])}
+                                 f"commit <slug> ... handover-file {raw}")])}
 
 
 def _depends(state: dict, task_id: str) -> list[str]:

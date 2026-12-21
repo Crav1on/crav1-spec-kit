@@ -11,6 +11,7 @@ import subprocess
 import unittest
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
+from crav1_2 import names
 from crav1_2.ids import handle, new_id
 from crav1_2.paths import PROJECT_DIR
 from crav1_2.schema import validate_event
@@ -98,8 +99,11 @@ class GoAhead(Session):
         (self.root / SPEC).write_text(original, encoding="utf-8")
         out = self.ok("design", "go-ahead", "sample-topic")
         self.assertIn("Run next:", out)
-        self.assertIn("`git push -u origin HEAD`", out)
-        self.assertLess(out.index("git push"), out.index("gh pr create"))
+        # 2.0.0-alpha.28: one push path, through the commit word; never a raw git push or gh call.
+        self.assertIn(f"`{names.COMMAND_PREFIX}commit and-push`", out)
+        self.assertLess(out.index("commit and-push"), out.index(f"{names.COMMAND_PREFIX}ship open-pr"))
+        self.assertNotIn("git push", out)
+        self.assertNotIn("gh pr create", out)
         self.assertNotIn("plan-from-spec", out)
         spec = self.read(SPEC)
         confirmed = spec[spec.index("## Confirmed"):spec.index("## Decided")]

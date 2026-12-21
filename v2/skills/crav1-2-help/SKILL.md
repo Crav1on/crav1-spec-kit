@@ -2,7 +2,7 @@
 name: crav1-2-help
 description: >-
   Alpha help for kit 2.0. Use when someone asks what this crav1-2 install
-  can do. Names add-to-sot, spec, walk, design, build, verify, ship,
+  can do. Names add-to-sot, spec, walk, design, build, verify, ship, commit,
   review-pr, what-do-we-know, help and misc, with their words, from the
   words table. Writes nothing.
 ---
@@ -17,13 +17,13 @@ Print the list below as it is. It comes from the words table: `python -X utf8 -m
 - `/crav1-2-add-to-sot`: Capture one source as one note in the Source of Truth, or import a repo and its changes. Words: `from-mail <file.eml>`, `from-chat`, `from-meeting`, `from-session`, `from-document`, `add-fact`, `this-session`, `import-repo [<paths>]`, `import-changes`.
 - `/crav1-2-spec`: Work on one spec: link notes into it and turn old checks into scenarios. Words: `link-notes <slug>`, `add-scenarios <slug>`.
 - `/crav1-2-walk`: Walk one spec toward a build: which tasks are ready, what would rerun, and its task list. Words: `ready-check <slug>`, `look-ahead <slug>`, `edit-task <slug>`.
-- `/crav1-2-design`: A talk-first design session on one topic that saves only what you confirm. Words: `decide`, `current-status`, `park`, `end`, `go-ahead`.
-- `/crav1-2-build`: Build the tasks of a spec, each in a fresh worker. Words: `task <slug> <T>`, `branch <slug> [<branch>]`, `launch <slug>`, `result <slug>`.
-- `/crav1-2-verify`: Verify a built spec task by task, fix its gaps, and name the lane of a bug. Words: `verify <slug>`, `fix <slug> [<T>]`, `bug <slug>`.
-- `/crav1-2-ship`: Commit, push, open and merge the pull request, and open the release pull request. Words: `commit <slug>`, `branch <slug>`, `push <slug>`, `catch-up <slug>`, `pr <slug>`, `release [<source>] [into <target>]`, `merge <slug>`, `tidy <slug>`.
-- `/crav1-2-commit` arrives in 2.0.0-alpha.28.
+- `/crav1-2-design`: A talk-first design session on one topic that saves only what you confirm. Words: `decide-question`, `current-status`, `park-topic`, `end-session`, `go-ahead`.
+- `/crav1-2-build`: Build the tasks of a spec, each in a fresh worker; fix its verify gaps and name the lane of a bug. Words: `build-task <slug> <T>`, `build-branch <slug> [<branch>]`, `launch-build <slug>`, `launch-result <slug>`, `fix-item <slug> [<T>]`, `fix-bug <slug> "<bug>"`.
+- `/crav1-2-verify`: Verify a built spec task by task and record each row. Words: `verify-tasks <slug>`.
+- `/crav1-2-ship`: Make the work branch, catch it up, open and merge the pull request, and open the release pull request. Words: `new-branch <slug>`, `catch-up <slug>`, `open-pr <slug>`, `release-pr [<source>] [into <target>]`, `merge-pr <slug>`, `tidy-up <slug>`.
+- `/crav1-2-commit`: Commit the files you name in the house style, with or without a spec; refused on main, master and develop. Words: `and-push [<slug>]`.
 - `/crav1-2-review` arrives in 2.0.0-alpha.33.
-- `/crav1-2-review-pr`: Review a pull request against the spec, the tasks and the verify report. Words: `review <pr>`, `rereview <pr>`, `fix <pr>`.
+- `/crav1-2-review-pr`: Review a pull request against the spec, the tasks and the verify report. Words: `review-pr <pr>`, `re-review <pr>`, `pr-status <pr>`, `answer-threads <pr>`.
 - `/crav1-2-what-do-we-know`: Read the Source of Truth and answer what we know. Writes nothing. Words: `show-sot`, `show-facts`, `show-decisions`, `show-assumptions`, `known-about <topic>`.
 - `/crav1-2-help`: What this install can do, from this table. Writes nothing.
 - `/crav1-2-misc`: Team and personal todos with reminders. Words: `add-todo`, `list-todos`, `show-reminders [<date>]`, `close-todo <code>`, `reopen-todo <code>`, `set-reminder <code> <date>`, `move-todo <code>`, `sweep-done`, `pickup-todos`, `convert-todos`.
@@ -37,9 +37,9 @@ Print the list below as it is. It comes from the words table: `python -X utf8 -m
 
 `verify show|record|next|deps|tick-acceptance|fix|bug <slug>`: `show`, `next`, `deps`, `fix` and `bug` only read; `record` appends `verify.recorded`; `tick-acceptance` ticks a spec's box from a passing row (a file edit, no event).
 
-`review pick|read|areas|threads|fix-plan|draft|record|post|posted <pr>`: all but `post` and `posted` only read; `post` posts one review comment and `posted` records one you posted, each appending `review.posted` after `yes`.
+`review pick|read|areas|threads|fix-plan|draft|record|post|posted <pr>`: all but `post` and `posted` only read; `post` posts one review comment and `posted` records one you posted, each appending `review.posted` after `yes`. `review plain` checks text on stdin before it goes outside the kit: plain words, no kit word, task handle, kit id or kit path; every pull request, release body, review and reply passes it.
 
-`task-add <slug> "<label>" [after <task>...]` adds one task to a slice (and the slice itself when it is new) and rebuilds its `tasks.md`. `ship branch|commit|push|catch-up|pr|merge|tidy <slug>` does one ship step, and `ship release [<source>] [into <target>]` the release pull request. Each write word prints what it would do and writes nothing; the same words with `yes` at the end do it. `repo <name>` picks a code repo from `repos list`.
+`task-add <slug> "<label>" [after <task>...]` adds one task to a slice (and the slice itself when it is new) and rebuilds its `tasks.md`. `ship branch|catch-up|pr|merge|tidy <slug>` does one ship step, and `ship release [<source>] [into <target>]` the release pull request. `commit [<slug>] files <path>... message "<text>" [and-push]` commits the named files (no spec needed; `main`, `master`, `develop` and `release/*` refused) and pushes with `and-push`. Each write word prints what it would do and writes nothing; the same words with `yes` at the end do it. `repo <name>` picks a code repo from `repos list`.
 
 ## Every skill
 
@@ -51,4 +51,4 @@ At the start of a session, run `todo reminders` and print its `text` when it is 
 
 Do not pipe or redirect the engine output (`| head`, `| python -c`, `>`). Read it directly. `plain` prints text. `verbose` on add-to-sot keeps the full JSON.
 
-Kit 2.0 merges never use squash. `/crav1-2-ship merge` and the build walk use a merge commit.
+Kit 2.0 merges never use squash. `/crav1-2-ship merge-pr` and the build walk use a merge commit.

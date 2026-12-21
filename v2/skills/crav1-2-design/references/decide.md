@@ -1,6 +1,6 @@
 # Decide
 
-Offer only on the user's clear pick, or when the user types `decide`. Fill the fields from the user's words:
+Offer only on the user's clear pick, or when the user types `decide-question`. Fill the fields from the user's words:
 
 ```text
 **Design session open: <topic>**

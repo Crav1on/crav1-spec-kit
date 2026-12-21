@@ -2,6 +2,8 @@
 
 `/crav1-2-review-pr` reviews a pull request against the spec, the tasks and the verify report. The engine reads the host and git and records what was posted; the model reviews and drafts the words. Nothing reaches the host without your one yes.
 
+From 2.0.0-alpha.28 the skill words are `review-pr`, `re-review` (with `full-review`), `pr-status` and `answer-threads`; the engine words below stay. Everything posted is plain: `review post` runs the shared check, `review plain` (text on stdin), which refuses kit words, task handles such as `T3`, ids such as `task_...` and kit paths. Drafted replies go through `review plain` before you see them. A changes-needed review now blocks `ship merge` until `merge-anyway`.
+
 ## The words
 
 Every word takes the pull request as `123`, `pr82`, `PR 82`, `#82`, a GitHub or Azure DevOps pull request URL, or `<repo> <n>`, and `repo <name>` from `.crav1-2/repos.json` as the ship words do. JSON by default, `plain` for text.

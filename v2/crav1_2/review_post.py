@@ -44,6 +44,76 @@ _LINE = re.compile(r"^(blocker|bug|test|question)\s*:\s*(?:(\S+?):(\d+)\s+)?(.+)
 _VERDICT_LINE = re.compile(r"^Verdict:\s*(Changes needed|Approve with comments|Approve)\s*$", re.M)
 
 
+# The shared posted-text check (2.0.0-alpha.28) --------------------------------------------------------
+# Everything written outside the kit (a pull request title and body, a release body, a review, a reply) is plain:
+# it says "feature", and names no kit word, task handle, kit id or kit path. One check for every outside write.
+
+# Command words of the table that are plain English compounds, so they stay allowed in outside text.
+PLAIN_COMPOUNDS = ("catch-up", "go-ahead", "tidy-up", "current-status")
+# Kit words that are not ordinary English. Single-word skill names (build, design, review...) are ordinary English
+# and stay allowed; a skill command (with its prefix) never is.
+KIT_TERMS = ("spec", "specs", "SoT", "Source of Truth", "handover", "handovers", "slice", "slices")
+_HANDLE = re.compile(r"(?<![\w/#-])T\d{1,4}(?![\w-])")
+_KIT_ID = re.compile(r"\b(?:task|slice|branch|pr|claim|note|todo|design|question|decision|approval|stage|copy)_"
+                     r"[0-9A-Za-z]+\b")
+
+
+def _kit_words() -> list[str]:
+    from crav1_2 import words as wt  # noqa: PLC0415
+
+    found = [row.word for row in wt.WORDS if row.word not in PLAIN_COMPOUNDS]
+    found += [name for name in wt.SKILL_NAMES if "-" in name and name not in PLAIN_COMPOUNDS]
+    return sorted(set(found), key=lambda word: (-len(word), word))
+
+
+def _kit_paths() -> list[str]:
+    from crav1_2 import names  # noqa: PLC0415
+
+    return sorted({f"{names.PROJECT_DIR}/", f"{names.NEW_PROJECT_DIR}/", f"{names.SOT_DIR}/", f"{names.VIEWS_DIR}/",
+                   f"{names.SPECS_DIR}/", f"{names.DESIGN_DIR}/", names.SKILL_PREFIX, "/" + names.NEW_SKILL_PREFIX},
+                  key=lambda path: (-len(path), path))
+
+
+def plain_problems(text: str) -> list[str]:
+    """Each kit word, task handle, kit id or kit path in outside text, one line each: ``line <n>: <what> <found>``."""
+    problems = []
+    terms = [re.compile(rf"(?<![\w-]){re.escape(term)}(?![\w-])", 0 if term[0].isupper() else re.I)
+             for term in KIT_TERMS]
+    words = [re.compile(rf"(?<![\w/-]){re.escape(word)}(?![\w-])", re.I) for word in _kit_words()]
+    paths = _kit_paths()
+    for number, line in enumerate(str(text).split("\n"), 1):
+        hits = []
+        hits += [f"kit path {path}" for path in paths if path in line]
+        hits += [f"kit id {match.group(0)}" for match in _KIT_ID.finditer(line)]
+        hits += [f"task handle {match.group(0)}" for match in _HANDLE.finditer(line)]
+        hits += [f"kit word {match.group(0)}" for pattern in terms + words for match in pattern.finditer(line)]
+        seen = []
+        for hit in hits:
+            if hit not in seen:
+                seen.append(hit)
+        problems += [f"line {number}: {hit}" for hit in seen]
+    return problems
+
+
+def check_plain(text: str, what: str) -> None:
+    """Refuse outside text that is not plain. ``what`` names it in the refusal (the pull request body...)."""
+    problems = plain_problems(text)
+    if problems:
+        raise EngineError(f"Refused: {what} is written outside the kit and must be plain: it says feature and names no "
+                          "kit word, task handle, kit id or kit path. Found:\n" + "\n".join(f"- {line}" for line in
+                                                                                           problems[:20])
+                          + "\nReword those lines, then run the same words again. Nothing was posted.")
+
+
+def plain_word(text: str) -> dict:
+    """``review plain`` (2.0.0-alpha.28): the shared check on text read from stdin. Reads only."""
+    problems = plain_problems(text)
+    if problems:
+        check_plain(text, "this text")
+    return {"wrote": False, "ok": True, "lines": len(text.split("\n")),
+            "text": "Plain: no kit word, task handle, kit id or kit path. It can be posted outside the kit.\n"}
+
+
 def post_words(project: Path, word: str, number: int, name: str | None, rest: list[str], yes: bool) -> dict:
     handler = {"draft": draft_word, "record": record_word, "post": post_word, "posted": posted_word}[word]
     return handler(project, number, name, rest, yes)
@@ -315,6 +385,7 @@ def post_word(project: Path, number: int, name: str | None, rest: list[str], yes
     body = _outside(project, root, keys["body-file"], "review block")
     if not body.strip():
         raise EngineError(f"Refused: {keys['body-file']} is empty.")
+    check_plain(body, "the review")  # 2.0.0-alpha.28: before the preview too, so nothing unplain is ever shown as ready
     verdict = _verdict(keys, body)
     head = ctx["pr"].get("head") or rv.refs(ctx)["head_sha"]
     who = reviewer(root)
@@ -349,7 +420,7 @@ def post_word(project: Path, number: int, name: str | None, rest: list[str], yes
         text.append("The host did not return the posted text, so it was not compared.")
     return {"wrote": True, "number": number, "verdict": verdict, "vote": vote, "own": own, "compared": counts,
             "appended": ["review.posted"], "text": "\n".join(text) + "\n",
-            "ending": rv.ending("See where the pull request stands:", "threads", number, ctx["repo"])}
+            "ending": rv.ending("See where the pull request stands:", "status", number, ctx["repo"])}
 
 
 def posted_word(project: Path, number: int, name: str | None, rest: list[str], yes: bool) -> dict:
@@ -372,4 +443,4 @@ def posted_word(project: Path, number: int, name: str | None, rest: list[str], y
     append_events(project, [_event(show_state(project), number, ctx["repo"], head, who, verdict, kind)])
     return {"wrote": True, "number": number, "appended": ["review.posted"],
             "text": f"Recorded the {kind} on pull request {number}. Appended review.posted.\n",
-            "ending": rv.ending("See where the pull request stands:", "threads", number, ctx["repo"])}
+            "ending": rv.ending("See where the pull request stands:", "status", number, ctx["repo"])}
