@@ -1,7 +1,7 @@
-"""Repo-wide generated views under sot/ (2.0.0-alpha.12, placement 3).
+"""Repo-wide generated views in the content root's views folder (2.0.0-alpha.12, placement 3; moved out of the
+SoT in 2.0.0-alpha.25).
 
-One file per kind, next to facts.md, decisions.md and assumptions.md, each
-linked from sot/index.md, each with the generated header:
+One file per kind, each linked from the SoT index, each with the generated header:
 
 - ``build-map.md``: per slice, branches in waves; a branch waits for the
   branches that hold the tasks its own tasks wait on; an active claim on a
@@ -14,14 +14,18 @@ linked from sot/index.md, each with the generated header:
 
 Items in these cross-spec lists show as breadcrumbs (``crav1_2.crumbs``).
 claims.md, ready.md and build-map.md change with every claim and merge, so
-they are gitignored (``sot/.gitignore``) and rebuilt on every engine command;
+they are gitignored (the views folder's ``.gitignore``) and rebuilt on every engine command;
 todos.md is committed. Personal todos (the project folder's ``events.local.jsonl``) never
 show in a committed view.
 """
 
 from __future__ import annotations
 
+import posixpath
+
 from crav1_2 import view_model as vm
+from crav1_2.names import SOT_DIR
+from crav1_2.paths import view_rel
 from crav1_2.crumbs import Crumbs
 from crav1_2.fold_types import active_claims
 from crav1_2.ids import handle
@@ -183,12 +187,12 @@ def sot_bodies(state: dict, now: str | None = None) -> dict[str, str]:
     from crav1_2.design_views import render_designs
 
     return {
-        "sot/build-map.md": render_build_map(state, now),
-        "sot/claims.md": render_claims(state, now),
-        "sot/todos.md": render_todos(state),
-        "sot/ready.md": render_ready(state, now),
+        view_rel("build-map.md"): render_build_map(state, now),
+        view_rel("claims.md"): render_claims(state, now),
+        view_rel("todos.md"): render_todos(state),
+        view_rel("ready.md"): render_ready(state, now),
         # The design session record (2.0.0-alpha.13): committed, one section per topic.
-        "sot/designs.md": render_designs(state),
+        view_rel("designs.md"): render_designs(state),
     }
 
 
@@ -197,7 +201,12 @@ ALWAYS = ("facts.md", "decisions.md", "assumptions.md")
 
 
 def index_links(views: bool = False) -> list[str]:
-    """The Views lines sot/index.md shows: the three pages written with every note, and the five generated
-    views only when views are on (2.0.0-alpha.17), so every link resolves."""
+    """The Views lines the SoT index shows: the three pages written with every note, and the five generated
+    views only when views are on (2.0.0-alpha.17), so every link resolves. The generated views sit in the views
+    folder (2.0.0-alpha.25), so their links lead out of the SoT folder."""
     shown = [(rel, title) for rel, title in LINKS if views or rel in ALWAYS]
-    return ["## Views", "", " · ".join(f"[{title}]({rel})" for rel, title in shown), ""]
+    return ["## Views", "", " · ".join(f"[{title}]({_index_link(rel)})" for rel, title in shown), ""]
+
+
+def _index_link(name: str) -> str:
+    return name if name in ALWAYS else posixpath.relpath(view_rel(name), SOT_DIR)

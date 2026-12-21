@@ -5,6 +5,7 @@ from __future__ import annotations
 import unittest
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
+from crav1_2 import names
 from crav1_2.lint import lint_events
 from crav1_2.schema import validate_event
 
@@ -74,12 +75,14 @@ class Lint(unittest.TestCase):
     def test_pointer_finds_a_quote_in_a_source_file(self):
         root = temp_dir()
         self.addCleanup(lambda: __import__("shutil").rmtree(root, ignore_errors=True))
-        source = root / "docs" / "sources" / "2026-11-25-outbound-channel" / "README.md"
+        # A note read from a 1.x source folder points at the file there.
+        folder = f"{names.LEGACY_1X_SOURCES}/2026-11-25-outbound-channel"
+        source = root / folder / "README.md"
         source.parent.mkdir(parents=True)
         source.write_text("line\nThe feed stays on the current channel.\n", encoding="utf-8")
-        note = note_event(from_sources="docs/sources/2026-11-25-outbound-channel/", passage_list=[{
+        note = note_event(from_sources=f"{folder}/", passage_list=[{
             "id": "p-017",
-            "path": "docs/sources/2026-11-25-outbound-channel/README.md",
+            "path": f"{folder}/README.md",
             "lines": "L2-L2",
             "quote": "The feed stays on the current channel.",
         }])

@@ -28,6 +28,7 @@ from crav1_2 import generated as gen
 from crav1_2 import view_model as vm
 from crav1_2.errors import EngineError
 from crav1_2.ids import handle, kind_of
+from crav1_2.paths import SPECS_DIR, view_rel
 from crav1_2.spec_views import TASK_LINE, VERIFY_COLUMNS
 
 BOX = re.compile(r"^- \[[ xX]\] ")
@@ -277,14 +278,14 @@ def record_unclear(repo: Path, found: dict) -> list[str]:
                 lines.append(f"Closed the todo {_name(state, row['item'])} (by hand).")
         elif row["kind"] == "new" and row.get("label"):
             label = re.sub(r"^T\d+\s+", "", row["label"]).strip()
-            match = re.fullmatch(r"docs/specs/([a-z0-9-]+)/tasks\.md", row["file"])
+            match = re.fullmatch(rf"{re.escape(SPECS_DIR)}/([a-z0-9-]+)/tasks\.md", row["file"])
             if match and match.group(1) in slices:
                 out = append_typed(repo, "task.created", {"slice": slices[match.group(1)]["slice"], "label": label},
                                    "hand")
                 if row.get("checked"):
                     append_typed(repo, "task.ticked", {"task": out["item"], "seen": "user"}, "hand")
                 lines.append(f"Added the task \"{label}\" (by hand).")
-            elif row["file"] == "sot/todos.md":
+            elif row["file"] == view_rel("todos.md"):
                 append_typed(repo, "todo.added", {"text": label}, "hand")
                 lines.append(f"Added the todo \"{label}\" (by hand).")
         else:

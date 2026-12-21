@@ -20,7 +20,7 @@ says what to do next; every result ends with the engine's ``Run next:`` naming t
 - ``ship catch-up <slug>``: brings the base branch in by merging, never rebasing or squashing (C006).
   Refused with a dirty tree; stops on a conflict and lists the files.
 
-Every word takes ``repo <name>`` from ``sot/repos.json``: the git work happens in that repo, while the
+Every word takes ``repo <name>`` from the client repo record: the git work happens in that repo, while the
 specs and the log stay where the kit lives. Without it the work happens in the kit's own repo. git runs
 only as argument lists, never through a shell, each with a timeout; there is no force, no ``--no-verify``,
 no amend and no rebase anywhere.
@@ -110,7 +110,7 @@ def take_repo(words: list[str]) -> tuple[list[str], str | None]:
         return words, None
     at = words.index("repo")
     if at + 1 >= len(words):
-        raise EngineError("Refused: repo takes a name from sot/repos.json, as in `repo sample-repo`.")
+        raise EngineError(f"Refused: repo takes a name from {repos_record.REPOS}, as in `repo sample-repo`.")
     name = words[at + 1]
     rest = words[:at] + words[at + 2:]
     if "repo" in rest:

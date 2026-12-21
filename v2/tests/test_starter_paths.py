@@ -9,6 +9,8 @@ import shutil
 import unittest
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
+import starter_fixtures as fx
+from crav1_2.paths import STARTER_JSON, note_rel
 from crav1_2.redact import IpLists, address_finds
 from test_add_show import body_of, run
 from test_starter_repos import make_repo
@@ -36,7 +38,7 @@ class Base(unittest.TestCase):
         return run(self.root, "starter", "apply", *words, stdin=json.dumps(payload))
 
     def record(self) -> dict:
-        return json.loads((self.root / "sot" / "starter.json").read_text(encoding="utf-8"))
+        return json.loads((self.root / STARTER_JSON).read_text(encoding="utf-8"))
 
 
 class SuspectedSecret(Base):
@@ -51,7 +53,7 @@ class SuspectedSecret(Base):
         return data
 
     def copy(self) -> bytes:
-        return (self.root / "sot/originals/2026-12-12-ops/ops.md").read_bytes()
+        return (self.root / note_rel("2026-12-12-ops", "ops.md")).read_bytes()
 
     def test_secret_removes_it_at_its_place_and_nothing_else_changes(self):
         preview = body_of(self.apply(self.payload()))
@@ -70,7 +72,7 @@ class SuspectedSecret(Base):
         preview = body_of(self.apply(self.payload(answers={"1": "leave-out"})))
         self.assertIn("ops.md: a text file left out at your answer", preview["text"])
         body_of(self.apply(self.payload(answers={"1": "leave-out"}), "yes"))
-        self.assertFalse((self.root / "sot/originals").exists())
+        self.assertEqual(fx.stored_copies(self.root), [])
         self.assertEqual(self.record()["stored"], [])
 
     def test_unanswered_the_file_is_cited_instead_and_the_yes_succeeds(self):
@@ -102,19 +104,22 @@ class SameNames(Base):
                  "docs/c/README.md": "03-README.md", "docs/d/README.md": "04-README.md"}
         text = body_of(self.apply({**payload, "answers": {"1": "keep"}}))["text"]
         for source, name in names.items():
-            self.assertIn(f"- {source}: stored as sot/originals/2026-12-12-parts/{name}\n", text)
-        self.assertIn("- guide/README.md: stored as sot/originals/2026-12-12-guide/README.md\n", text)
+            self.assertIn(f"- {source}: stored as {note_rel('2026-12-12-parts', name)}\n", text)
+        self.assertIn(f"- guide/README.md: stored as {note_rel('2026-12-12-guide', 'README.md')}\n", text)
         # Left out at an answer: the others keep the names the preview showed.
         left = {**payload, "answers": {"1": "leave-out"}}
         body_of(self.apply(left, "yes"))
-        home = self.root / "sot/originals/2026-12-12-parts"
-        self.assertEqual(sorted(path.name for path in home.iterdir()), ["02-README.md", "04-README.md", "README.md"])
-        self.assertEqual((self.root / "sot/originals/2026-12-12-guide/README.md").read_text(), READMES["guide/README.md"])
+        # The copies sit flat in the note's own folder, beside note.md (2.0.0-alpha.25).
+        home = (self.root / note_rel("2026-12-12-parts")).parent
+        self.assertEqual(sorted(path.name for path in home.iterdir()),
+                         ["02-README.md", "04-README.md", "README.md", "note.md"])
+        self.assertEqual((self.root / note_rel("2026-12-12-guide", "README.md")).read_text(),
+                         READMES["guide/README.md"])
         copies = {row["path"]: row["copy"] for row in self.record()["stored"]}
-        self.assertEqual(copies, {"docs/a/README.md": "sot/originals/2026-12-12-parts/README.md",
-                                  "docs/b/README.md": "sot/originals/2026-12-12-parts/02-README.md",
-                                  "docs/d/README.md": "sot/originals/2026-12-12-parts/04-README.md",
-                                  "guide/README.md": "sot/originals/2026-12-12-guide/README.md"})
+        self.assertEqual(copies, {"docs/a/README.md": note_rel("2026-12-12-parts", "README.md"),
+                                  "docs/b/README.md": note_rel("2026-12-12-parts", "02-README.md"),
+                                  "docs/d/README.md": note_rel("2026-12-12-parts", "04-README.md"),
+                                  "guide/README.md": note_rel("2026-12-12-guide", "README.md")})
 
 
 class Versions(Base):

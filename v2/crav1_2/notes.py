@@ -1,9 +1,10 @@
-"""Render sot/<date-slug>/note.md from a folded note."""
+"""Render a note folder's note.md (``<content root>/sot/<date-slug>/note.md``) from a folded note."""
 
 from __future__ import annotations
 
 import re
 
+from crav1_2.names import SOT_DIR
 from crav1_2.refs import short
 
 
@@ -45,7 +46,7 @@ def render_note(note: dict, repos: list[dict] | None = None) -> str:
     lines.extend(["", "## Passages"])
     passages = sorted(note.get("passage_list") or [], key=lambda item: _num(item["id"]))
     for passage in passages:
-        lines.append(_passage(passage, repos, f"sot/{note['note']}"))
+        lines.append(_passage(passage, repos, f"{SOT_DIR}/{note['note']}"))
     know = list(note.get("know") or [])
     if know:
         lines.append("")
@@ -73,7 +74,7 @@ def _and(kinds: list[str]) -> str:
     return " and ".join(kinds)
 
 
-def _passage(passage: dict, repos: list[dict] | None = None, from_dir: str = "sot") -> str:
+def _passage(passage: dict, repos: list[dict] | None = None, from_dir: str = SOT_DIR) -> str:
     from crav1_2.citations import cite, quote_links  # noqa: PLC0415
 
     # A relative link copied from the source points at the cited source, or becomes its text (2.0.0-alpha.20).

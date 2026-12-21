@@ -49,7 +49,7 @@ from crav1_2.flows import (
 )
 from crav1_2.fold import fold_events, part_key
 from crav1_2.ready_check import slice_root
-from crav1_2.names import COMMAND_PREFIX, PROJECT_DIR
+from crav1_2.names import COMMAND_PREFIX, PROJECT_DIR, SPECS_DIR
 from crav1_2.refs import names_for
 from crav1_2.repo import EVENTS, append_events, read_events, require_init
 from crav1_2.schema import now_iso, validate_event
@@ -212,7 +212,7 @@ class SliceView:
             text = path.read_bytes().decode("utf-8")
         except UnicodeDecodeError as exc:
             raise EngineError(f"Refused: {name} is not UTF-8 (byte {exc.start}), so the plan stops.") from exc
-        self.read.append(f"docs/specs/{self.slug}/{name}")
+        self.read.append(f"{SPECS_DIR}/{self.slug}/{name}")
         return text
 
     def aliases(self, kind: str) -> dict[str, str]:

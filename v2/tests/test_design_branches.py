@@ -16,7 +16,9 @@ from crav1_2.paths import GITATTRIBUTES, PROJECT_DIR
 from test_cli import run
 from test_design_record import DESIGN, GATEWAY, Log, made, iid
 
-from support import temp_dir
+from support import SOT, VIEWS, temp_dir
+
+DESIGNS = f"{VIEWS}/designs.md"
 
 HAS_GIT = shutil.which("git") is not None
 END = "The gateway fails over without losing requests."
@@ -154,8 +156,8 @@ class Branches(Project):
             log = (root / PROJECT_DIR /"events.jsonl").read_text(encoding="utf-8")
             self.assertFalse(gen.has_conflict(log))
             out = json.loads(self.ok("view", root=root))
-            if "sot/designs.md" in unmerged:
-                self.assertIn("sot/designs.md", out["rebuilt_after_merge"])
+            if DESIGNS in unmerged:
+                self.assertIn(DESIGNS, out["rebuilt_after_merge"])
         return self.root, other
 
     def test_two_branches_merge_to_the_same_state_and_bytes(self):
@@ -164,12 +166,12 @@ class Branches(Project):
         self.branch("b", question="Log retention", options=["30 days", "90 days"], chosen="90 days",
                     why="Audit asks for a quarter.")
         one, two = self.merged_both_ways()
-        self.assertEqual((one / "sot" / "designs.md").read_bytes(), (two / "sot" / "designs.md").read_bytes())
+        self.assertEqual((one / DESIGNS).read_bytes(), (two / DESIGNS).read_bytes())
         state_one = json.loads(self.ok("show-state", root=one))
         state_two = json.loads(self.ok("show-state", root=two))
         for key in ("designs", "decisions", "questions"):
             self.assertEqual(state_one[key], state_two[key])
-        text = (one / "sot" / "designs.md").read_text(encoding="utf-8")
+        text = (one / DESIGNS).read_text(encoding="utf-8")
         self.assertIn("**Resilience level**", text)
         self.assertIn("**Log retention**", text)
 
@@ -189,7 +191,7 @@ class Branches(Project):
         self.assertIn("Open questions (1)", status)
         self.assertNotIn("Decided", status)
         self.assertIn(line, self.ok("design", "open", "sample-topic", root=one))
-        designs = (one / "sot" / "designs.md").read_text(encoding="utf-8")
+        designs = (one / DESIGNS).read_text(encoding="utf-8")
         self.assertIn("### Open\n- " + line, designs)
         self.assertNotIn(f"**{GATEWAY}**", designs)
         # Naming either clashing decision settles it; the engine supersedes the other in the same call.
@@ -201,7 +203,7 @@ class Branches(Project):
         status = self.ok("design", "current-status", "sample-topic", root=one)
         self.assertNotIn("clash", status)
         self.assertIn(f"- {GATEWAY}: self-hosted gateway", status)
-        self.assertNotIn("clash", (one / "sot" / "designs.md").read_text(encoding="utf-8"))
+        self.assertNotIn("clash", (one / DESIGNS).read_text(encoding="utf-8"))
 
     def test_two_replacements_with_the_same_pick_clash_too(self):
         # Brief part 1.4: two live replacements of one decision clash whatever their picks.
@@ -223,7 +225,7 @@ class Branches(Project):
             recap = self.ok("design", "open", "sample-topic", root=root)
             self.assertIn(line, recap)
             self.assertIn("Decided since the start: 0", recap)
-            designs = (root / "sot" / "designs.md").read_text(encoding="utf-8")
+            designs = (root / DESIGNS).read_text(encoding="utf-8")
             self.assertIn("### Open\n- " + line, designs)
             self.assertNotIn(f"**{GATEWAY}**", designs)
             self.assertNotIn("reworded", designs)
@@ -236,19 +238,19 @@ class Branches(Project):
             status = self.ok("design", "current-status", "sample-topic", root=root)
             self.assertNotIn("clash", status)
             self.assertIn(f"- {GATEWAY}: self-hosted gateway", status)
-            self.assertNotIn("clash", (root / "sot" / "designs.md").read_text(encoding="utf-8"))
+            self.assertNotIn("clash", (root / DESIGNS).read_text(encoding="utf-8"))
 
     def design(self, state: dict) -> str:
         return next(iter(state["designs"]))
 
     def test_a_designs_md_with_conflict_markers_is_rebuilt_from_the_log(self):
-        path = self.root / "sot" / "designs.md"
+        path = self.root / DESIGNS
         clean = path.read_text(encoding="utf-8")
         lines = clean.splitlines()
         path.write_text("\n".join([lines[0], lines[1], "<<<<<<< HEAD", *lines[2:], "=======", "# Designs",
                                    ">>>>>>> feat/other"]) + "\n", encoding="utf-8")
         result = json.loads(self.ok("view"))
-        self.assertIn("sot/designs.md", result["rebuilt_after_merge"])
+        self.assertIn(DESIGNS, result["rebuilt_after_merge"])
         self.assertEqual(path.read_text(encoding="utf-8"), clean)
 
 
@@ -267,7 +269,7 @@ class OwnCommit(Project):
         out = self.ok("design", "commit", "sample-topic")
         self.assertIn("design: sample-topic, 1 decision, 1 note", out)
         files = git(self.root, "show", "--name-only", "--format=", "HEAD~1").stdout.split()
-        self.assertEqual(sorted(files), [f"{PROJECT_DIR}/events.jsonl", "sot/decisions.md", "sot/designs.md"])
+        self.assertEqual(sorted(files), sorted([f"{PROJECT_DIR}/events.jsonl", f"{SOT}/decisions.md", DESIGNS]))
         self.assertEqual(git(self.root, "log", "-1", "--format=%s", "HEAD~1").stdout.strip(),
                          "design: sample-topic, 1 decision, 1 note")
         # 2.0.0-alpha.15: the kit names its commit (commit.created) in a record commit that holds only the log.
@@ -294,7 +296,7 @@ class OwnCommit(Project):
         out = self.ok("design", "commit", "sample-topic")
         self.assertIn("Not a git work tree", out)
         self.assertEqual(self.lines(), before)
-        self.assertFalse((self.root / "sot" / "designs.md").exists())
+        self.assertFalse((self.root / DESIGNS).exists())
 
 
 if __name__ == "__main__":

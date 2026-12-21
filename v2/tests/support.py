@@ -12,7 +12,17 @@ REPO = V2.parent
 if str(V2) not in sys.path:
     sys.path.insert(0, str(V2))
 
+from crav1_2 import names as _names  # noqa: E402
 from crav1_2.ulid import encode  # noqa: E402
+
+# The content root and its parts (2.0.0-alpha.25), read from the engine so the scratch run can move them. Tests
+# name a content path through these, never by spelling it.
+CONTENT = _names.CONTENT_ROOT
+SOT = _names.SOT_DIR
+SYSTEM = _names.SYSTEM_DIR
+VIEWS = _names.VIEWS_DIR
+SPECS = _names.SPECS_DIR
+DESIGN = _names.DESIGN_DIR
 
 
 def ulid_n(n: int) -> str:

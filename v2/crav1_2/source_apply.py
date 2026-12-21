@@ -30,7 +30,7 @@ from pathlib import Path
 from crav1_2 import event_types
 from crav1_2 import source_scan as ss
 from crav1_2.errors import EngineError
-from crav1_2.names import COMMAND_PREFIX, PROJECT_DIR
+from crav1_2.names import COMMAND_PREFIX, PROJECT_DIR, SOT_DIR
 from crav1_2.redact import load_ip_lists, redact_addresses
 
 KEYS = ("branches", "links", "disagreements", "skip", "summaries")
@@ -282,7 +282,7 @@ def _change_lines(number: int, change: dict) -> list[str]:
         lines.append("   Suggest: create a feature or spec from that SoT, with links (/crav1-spark-to-spec).")
     if change.get("summary"):
         lines.append(f"   Summary (inferred): {change['summary']}")
-    lines.append(f"   SoT entry: sot/{_note_id(change)}/note.md, pointing at commit {change['commit']}; "
+    lines.append(f"   SoT entry: {SOT_DIR}/{_note_id(change)}/note.md, pointing at commit {change['commit']}; "
                  "no file is copied.")
     return lines
 

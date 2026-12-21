@@ -1,9 +1,10 @@
-"""Generated sot/ pages. A pure function of the fold: no clocks, no edit-in-place."""
+"""Generated SoT pages (the rollups and the notes under the content root's sot folder). A pure function of the fold: no clocks, no edit-in-place."""
 
 from __future__ import annotations
 
 import re
 
+from crav1_2.names import SOT_DIR
 from crav1_2.notes import render_note
 from crav1_2.refs import Names, clean_name, fallback, names_for, short
 
@@ -60,14 +61,14 @@ def render_facts(state: dict, names: Names | None = None, repos: list[dict] | No
     blocks = []
     for fact in facts:
         fid = fact["fact"]
-        target = f"sot/{fact['note']}/note.md#{fact['passage']}"
+        target = f"{SOT_DIR}/{fact['note']}/note.md#{fact['passage']}"
         relative = f"{fact['note']}/note.md#{fact['passage']}"
         weak = f" · {fact['weak']}" if fact.get("weak") else ""
         passage = passage_of(state, fact["note"], fact["passage"]) or {}
-        cited = cite(passage, repos, "sot")
-        quote = quote_links(fact["quote"], passage, repos, "sot")  # relative links point at the source (alpha.20)
+        cited = cite(passage, repos, SOT_DIR)
+        quote = quote_links(fact["quote"], passage, repos, SOT_DIR)  # relative links point at the source (alpha.20)
         blocks.append(
-            f'<a id="{fid}"></a>\n**{short(quote_links(fact["quote"], {}, None, "sot"), fid)}** → '
+            f'<a id="{fid}"></a>\n**{short(quote_links(fact["quote"], {}, None, SOT_DIR), fid)}** → '
             f'[{target}]({relative}) "{quote}"{weak}'
             + (f" · cited: {cited}" if cited else "")
         )
@@ -116,7 +117,7 @@ def render_decisions(state: dict, names: Names | None = None, repos: list[dict] 
 
     for item in made:
         note, _sep, pid = str(item.get("source") or "").partition("#")
-        cited = cite(passage_of(state, note, pid) or {}, repos, "sot") if item.get("source") else None
+        cited = cite(passage_of(state, note, pid) or {}, repos, SOT_DIR) if item.get("source") else None
         blocks.append(decision_block(item, cited))
     lines.append("\n\n".join(blocks))
     return _finish(lines)
@@ -172,11 +173,11 @@ def view_files(state: dict, names: Names | None = None, views: bool = False,
     """
     names = _names(state, names)
     files = {
-        "sot/index.md": render_index(state, views),
-        "sot/facts.md": render_facts(state, names, repos),
-        "sot/decisions.md": render_decisions(state, names, repos),
-        "sot/assumptions.md": render_assumptions(state, names),
+        f"{SOT_DIR}/index.md": render_index(state, views),
+        f"{SOT_DIR}/facts.md": render_facts(state, names, repos),
+        f"{SOT_DIR}/decisions.md": render_decisions(state, names, repos),
+        f"{SOT_DIR}/assumptions.md": render_assumptions(state, names),
     }
     for note_id in sorted(state["notes"]):
-        files[f"sot/{note_id}/note.md"] = render_note(state["notes"][note_id], repos)
+        files[f"{SOT_DIR}/{note_id}/note.md"] = render_note(state["notes"][note_id], repos)
     return files

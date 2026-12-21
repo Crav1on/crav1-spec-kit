@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import unittest
 
-from support import remove, snapshot, temp_dir
+from support import SPECS, remove, snapshot, temp_dir
 
 from crav1_2.events import load_jsonl
 from crav1_2.paths import PROJECT_DIR
@@ -58,7 +58,7 @@ class TaskAdd(unittest.TestCase):
         self.assertEqual(events[0]["data"]["label"], "feed intake")
         self.assertEqual(events[1]["data"]["slice"], events[0]["data"]["slice"])
         self.assertEqual(events[1]["data"]["label"], "Add the nightly import")
-        tasks = (self.root / "docs/specs/feed-intake/tasks.md").read_text(encoding="utf-8")
+        tasks = (self.root / SPECS / "feed-intake" / "tasks.md").read_text(encoding="utf-8")
         self.assertIn("- [ ] T1 Add the nightly import <!-- task_", tasks)
 
     def test_two_tasks_with_after_and_the_view_matches_a_rebuild(self):
@@ -70,8 +70,8 @@ class TaskAdd(unittest.TestCase):
         self.assertEqual(len([e for e in self.events() if e["type"] == "slice.created"]), 1)
         self.assertEqual(created[1]["after_tasks"], [created[0]["task"]])
         self.assertEqual(created[2]["after_tasks"], [created[0]["task"], created[1]["task"]])
-        text = (self.root / "docs/specs/feed-intake/tasks.md").read_text(encoding="utf-8")
-        body = bodies(view_state(self.root))["docs/specs/feed-intake/tasks.md"]
+        text = (self.root / SPECS / "feed-intake" / "tasks.md").read_text(encoding="utf-8")
+        body = bodies(view_state(self.root))[f"{SPECS}/feed-intake/tasks.md"]
         self.assertIn(body.rstrip("\n"), text)
         self.assertIn("| T3 | T1, T2 |", text)
 

@@ -26,7 +26,7 @@ from crav1_2.intake import (
 )
 from crav1_2.fold import empty_state, fold_events
 from crav1_2.lint import lint_events
-from crav1_2.names import PROJECT_DIR, TEMP_PREFIX
+from crav1_2.names import LEGACY_1X_SOURCES, PROJECT_DIR, SOT_DIR, TEMP_PREFIX
 from crav1_2.notes import render_note
 from crav1_2.questions import match_answer, open_questions
 from crav1_2.quotes import annotate_quotes
@@ -63,7 +63,8 @@ _PAYLOAD_KEYS = {
     # Answers to the address check, by item: {"A1": "allow address"} (2.0.0-alpha.17).
     "ip_answers",
 }
-_FROM = re.compile(r"^docs/sources/([A-Za-z0-9][A-Za-z0-9._-]*)/?$")
+# from-sources reads a 1.x source folder, read-only (names.LEGACY_1X_SOURCES).
+_FROM = re.compile(rf"^{re.escape(LEGACY_1X_SOURCES)}/([A-Za-z0-9][A-Za-z0-9._-]*)/?$")
 
 
 @dataclass
@@ -248,10 +249,10 @@ def _prepare(repo: Path, inv: Invocation, payload: dict, verified: list[int] | N
             raise EngineError("Refused: from-sources copies nothing.")
         raw_folder = payload.get("from_sources")
         if not isinstance(raw_folder, str) or not _FROM.fullmatch(raw_folder):
-            raise EngineError("Refused: from-sources points at docs/sources/<folder>/.")
+            raise EngineError(f"Refused: from-sources points at {LEGACY_1X_SOURCES}/<folder>/.")
         folder = raw_folder if raw_folder.endswith("/") else raw_folder + "/"
         if not (repo / folder.rstrip("/")).is_dir():
-            raise EngineError("Refused: that docs/sources folder does not exist.")
+            raise EngineError(f"Refused: that {LEGACY_1X_SOURCES} folder does not exist.")
     elif payload.get("from_sources"):
         raise EngineError("Refused: from_sources was set without the from-sources word.")
     extractor = payload.get("extractor")
@@ -290,7 +291,7 @@ def _prepare(repo: Path, inv: Invocation, payload: dict, verified: list[int] | N
             _text, found = redact_text(passage["quote"])
             if found:
                 raise EngineError(
-                    "Refused: a secret is in the source quote. from-sources does not copy or edit docs/sources."
+                    f"Refused: a secret is in the source quote. from-sources does not copy or edit {LEGACY_1X_SOURCES}."
                 )
     elif not secrets_checked:
         passages, more = _redact_passages(passages)
@@ -441,7 +442,7 @@ def _address_check(repo: Path, inv: Invocation, payload: dict, prepared: dict) -
         passages.append(passage)
     if count and inv.from_sources:
         raise EngineError("Refused: an address to redact is in the source quote. from-sources does not copy or "
-                          "edit docs/sources; quote around it.")
+                          f"edit {LEGACY_1X_SOURCES}; quote around it.")
     prepared["passages"] = passages
     if count and inv.this_session:  # the card shows the lines as they will be written
         prepared["preamble"] = _preamble(passages, payload.get("compacted") is True)
@@ -565,7 +566,7 @@ def _one_passage(row: object, inv: Invocation, number: int = 1, where: str = "")
         return out
     if inv.from_sources:
         path = row.get("path")
-        if not isinstance(path, str) or not path.startswith("docs/sources/") or ".." in path.split("/"):
+        if not isinstance(path, str) or not path.startswith(LEGACY_1X_SOURCES + "/") or ".." in path.split("/"):
             raise EngineError("Refused: a from-sources passage points at a file under that folder.")
         passage = {"quote": quote, "path": path}
         if "lines" in row:
@@ -729,7 +730,7 @@ def _originals(items: object, repo: Path, checked: bool = False) -> tuple[list[t
 
 
 def copy_name_ok(name: object) -> bool:
-    """A flat name kit 2.0 can copy into sot/originals/. The starter's preview runs this same check."""
+    """A flat name kit 2.0 can copy into a note folder beside note.md. The starter's preview runs this same check."""
     return isinstance(name, str) and FILE_NAME.fullmatch(name) is not None and name != "note.md"
 
 
@@ -925,7 +926,7 @@ def _fresh_id(repo: Path, state: dict, date: str, slug: str) -> str:
     candidate = base
     number = 2
     used = set(state["notes"])
-    while candidate in used or (repo / "sot" / candidate).exists() or (repo / "sot" / "originals" / candidate).exists():
+    while candidate in used or (repo / SOT_DIR / candidate).exists():
         candidate = f"{base}-{number}"
         number += 1
         if number > 50:
@@ -1095,9 +1096,10 @@ def _write(repo: Path, prepared: dict, inv: Invocation) -> dict:
     append_events(repo, events)
     written = []
     for name, data in prepared.get("_originals") or []:
-        # New originals live in the originals home, text only (2.0.0-alpha.14). Older notes keep theirs.
-        rel = f"sot/originals/{prepared['note_id']}/{name}"
-        from crav1_2.paths import guarded_write
+        # Redacted text copies sit flat in the note's own folder, beside note.md (2.0.0-alpha.25).
+        from crav1_2.paths import guarded_write, note_rel
+
+        rel = note_rel(prepared["note_id"], name)
 
         guarded_write(repo, rel, data)
         written.append(rel)

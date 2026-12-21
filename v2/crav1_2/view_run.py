@@ -13,12 +13,12 @@ from pathlib import Path
 
 from crav1_2 import generated as gen
 from crav1_2.order import tip
-from crav1_2.paths import PROJECT_DIR, guarded_view_write
+from crav1_2.paths import PROJECT_DIR, guarded_view_write, view_rel
 
 
 def views_on(repo: Path) -> bool:
-    """Views are on once `view` (or the import) has run and written sot/ready.md."""
-    return (repo / "sot" / "ready.md").is_file() and (repo / PROJECT_DIR / "engine.json").is_file()
+    """Views are on once `view` (or the import) has run and written the ready view."""
+    return (repo / view_rel("ready.md")).is_file() and (repo / PROJECT_DIR / "engine.json").is_file()
 
 
 def refresh(repo: Path, hold: set[str] | None = None, force: set[str] | None = None) -> dict:
@@ -53,7 +53,7 @@ def write_views(repo: Path, state: dict, *, upto: str | None, hold: set[str] | N
     ``force``: paths rewritten even when the body is the same (a recorded
     hand edit moves their upto line). ``replace_1x``: authored tasks.md files
     the import turns into views. ``only``: write just these views
-    (``design commit`` writes sot/designs.md even when views are off).
+    (``design commit`` writes the designs view even when views are off).
     """
     hold = hold or set()
     force = force or set()
@@ -142,7 +142,7 @@ def ordered_log(repo: Path, upto: str | None = None) -> list[dict]:
 
 
 def _sot_pages(repo: Path, state: dict) -> list[str]:
-    """The older sot/ pages (index, facts, decisions, assumptions, notes), written when they change."""
+    """The older SoT pages (index, facts, decisions, assumptions, notes), written when they change."""
     from crav1_2.paths import guarded_write
     from crav1_2.refs import names_for
     from crav1_2.views import view_files

@@ -5,6 +5,7 @@ from __future__ import annotations
 import unittest
 
 from build_support import OPEN_ITEMS, SAMPLE, SLUG, BuildCase, raw, write
+from support import SPECS
 
 from crav1_2 import handover
 from crav1_2 import view_model as vm
@@ -90,7 +91,7 @@ class Units(BuildCase):
         word, why = vm.task_state(state, state["tasks"][old_t2], vm.task_handles(state))
         self.assertEqual((word, why), ("removed", "replaced by T4"))
         # The tasks view rebuilds from the log with the new tasks in it.
-        view = (self.project / "docs" / "specs" / SLUG / "tasks.md").read_text(encoding="utf-8")
+        view = (self.project / SPECS / SLUG / "tasks.md").read_text(encoding="utf-8")
         self.assertIn("Check the body rows", view)
         self.ok_in(self.project, "rebuild-views")
 

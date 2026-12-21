@@ -11,6 +11,7 @@ import unittest
 from pathlib import Path
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
+from crav1_2.paths import note_rel, sot_rel
 from crav1_2.schema import KINDS
 from crav1_2.starter_check import check
 from test_add_show import body_of, run
@@ -90,7 +91,7 @@ class PreviewLines(SmallRepo):
         preview = body_of(self.apply(payload=self.payload()))["text"]
         self.assertIn("Stored with the first note, though no passage quotes or cites it (add a passage that quotes "
                       "it, or cite the file instead):\n- docs/extra.md with note guide\n", preview)
-        self.assertIn("- docs/extra.md: stored as sot/originals/2026-12-14-guide/extra.md\n", preview)
+        self.assertIn(f"- docs/extra.md: stored as {note_rel('2026-12-14-guide', 'extra.md')}\n", preview)
         self.assertNotIn("- docs/guide.md with note guide", preview)
 
     def test_a_changed_line_is_cut_around_its_marker(self):
@@ -116,7 +117,7 @@ class DecisionOrder(SmallRepo):
                                   "options": ["option a", "option b"], "chosen": "option a", "why": f"reason {n}"}
                                  for n in range(1, 9)]}
         body_of(self.apply("yes", payload=payload))
-        written = (self.root / "sot" / "decisions.md").read_text(encoding="utf-8")
+        written = (self.root / sot_rel("decisions.md")).read_text(encoding="utf-8")
         shown = body_of(run(self.root, "show-sot", "decisions"))["text"]
         order = re.findall(r"Question \d\?", written)
         self.assertEqual(len(order), 8)

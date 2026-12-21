@@ -1,15 +1,15 @@
-"""The starter's own record, ``sot/starter.json`` (2.0.0-alpha.19).
+"""The starter's own record, ``starter.json`` in the content root's SoT folder (2.0.0-alpha.19).
 
 Notes own no files. What the starter needs on a rerun lives here, written only by the yes, read by the model
 only through the engine (the scan prints ``was:`` from it):
 
 - ``verdicts``: each verdict entry as given, ``{repo, path, verdict, reason}``, a folder or a file;
-- ``stored``: each stored or converted file, ``{repo, path, sha256, copy}`` (``copy`` is the stored copy under
-  ``sot/originals/``); a file in no repo has no ``repo`` and its ``path`` is its name;
+- ``stored``: each stored or converted file, ``{repo, path, sha256, copy}`` (``copy`` is the flat stored copy in
+  its note folder, 2.0.0-alpha.25); a file in no repo has no ``repo`` and its ``path`` is its name;
 - ``files``: for a repo with no git only, ``{repo, path, sha256}`` per file the scan listed, so a rerun can say new,
-  changed, unchanged and gone. A git repo needs none: the rerun compares the commit in ``sot/repos.json``.
+  changed, unchanged and gone. A git repo needs none: the rerun compares the commit in the client repo record.
 
-Same format rules and guard as ``sot/repos.json``: sorted keys, one entry per line, UTF-8, LF, one trailing newline;
+Same format rules and guard as the client repo record: sorted keys, one entry per line, UTF-8, LF, one trailing newline;
 a file that fails ``validate`` is a refusal, never a silent rewrite.
 """
 
@@ -20,9 +20,11 @@ import re
 from pathlib import Path
 
 from crav1_2.errors import EngineError
+from crav1_2.names import SOT_DIR
 from crav1_2.repos import NAME, lines_json
+from crav1_2.schema import LOCATED_COPY
 
-STARTER = "sot/starter.json"
+STARTER = f"{SOT_DIR}/starter.json"
 VERDICTS = ("cite", "store", "convert", "leave-out")
 KEYS = {
     "verdicts": ({"path", "verdict", "reason"}, {"repo"}),
@@ -30,7 +32,8 @@ KEYS = {
     "files": ({"repo", "path", "sha256"}, set()),
 }
 _SHA = re.compile(r"^[0-9a-f]{64}$")
-_COPY = re.compile(r"^sot/originals/\d{4}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*/[^/]+$")
+# The same rule as a located copy in a note event: flat in its note folder, never the note itself.
+_COPY = LOCATED_COPY
 
 
 def empty() -> dict:
@@ -76,7 +79,7 @@ def validate(data: object) -> str | None:
             if key in ("stored", "files") and (not isinstance(row["sha256"], str) or not _SHA.fullmatch(row["sha256"])):
                 return f"{where} has a sha256 that is not 64 hex characters."
             if key == "stored" and (not isinstance(row["copy"], str) or not _COPY.fullmatch(row["copy"])):
-                return f"{where} has a copy that is not sot/originals/<note id>/<file name>."
+                return f"{where} has a copy that is not {SOT_DIR}/<note id>/<file name>."
             mark = _order(row)
             if mark in seen:
                 return f"{where} is repeated."

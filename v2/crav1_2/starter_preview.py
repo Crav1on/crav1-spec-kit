@@ -6,7 +6,7 @@ Text only: the plan is built in ``starter_apply``. Every line names a kind and a
 from __future__ import annotations
 
 from crav1_2.ip_list import item_lines
-from crav1_2.names import COMMAND_PREFIX
+from crav1_2.names import COMMAND_PREFIX, SOT_DIR
 from crav1_2.starter_items import ANSWER_WORDS, SECRET_ITEM, SECRET_WORDS
 
 MAX_LISTED = 50  # lines per preview list, then "... and N more"
@@ -92,9 +92,9 @@ def verdict_lines(plan: dict) -> list[str]:
 def preview_text(plan: dict) -> str:
     lines = ["Starter plan. Nothing is written until you answer and say yes.", ""]
     if plan.get("repos"):
-        from crav1_2.repos import planned_lines  # noqa: PLC0415
+        from crav1_2.repos import REPOS, planned_lines  # noqa: PLC0415
 
-        lines += ["Repos (sot/repos.json):"] + planned_lines(plan["repos"]) + [""]
+        lines += [f"Repos ({REPOS}):"] + planned_lines(plan["repos"]) + [""]
     if plan.get("decided"):
         lines += ["Verdicts:"] + verdict_lines(plan)
         lines += [f"Stored: {_files(plan['stored']['files'])}, {_size(plan['stored']['bytes'])}", ""]
@@ -306,7 +306,8 @@ def summary_text(plan: dict, note_ids: dict, written: list[str], redacted: dict,
     updated = {note["slug"] for note in plan["notes"] if note.get("existing")}
     new_ids = [note_id for slug, note_id in note_ids.items() if slug not in updated]
     names = f" ({', '.join(new_ids)})" if new_ids else ""
-    lines = [f"Wrote {counted(len(new_ids), 'note')}{names}, {counted(len(written), 'file')} under sot/originals/, "
+    lines = [f"Wrote {counted(len(new_ids), 'note')}{names}, {counted(len(written), 'file')} in the note folders "
+             f"under {SOT_DIR}/, "
              f"{counted(made, 'decision')}."]
     if updated:
         lines.append("Added to the note in the log: " + ", ".join(

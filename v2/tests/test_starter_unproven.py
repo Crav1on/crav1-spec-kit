@@ -13,7 +13,7 @@ from unittest import mock
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
 from crav1_2.errors import EngineError
-from crav1_2.paths import EVENT_LOGS, SETTINGS
+from crav1_2.paths import EVENT_LOGS, SETTINGS, note_rel
 from test_add_show import body_of, run
 from test_starter_repos import CODE, QUOTE, git, make_repo
 
@@ -87,10 +87,10 @@ class RerunAllOrNothing(unittest.TestCase):
         added = [json.loads(line)["type"] for line in
                  (self.root / EVENT_LOGS[0]).read_text(encoding="utf-8").splitlines()[lines:]]
         self.assertEqual(sorted(set(added)), ["copy.redacted", "note.extended"])
-        copy = (self.root / "sot/originals/2026-12-14-ops/ops.md").read_text(encoding="utf-8")
+        copy = (self.root / note_rel("2026-12-14-ops", "ops.md")).read_text(encoding="utf-8")
         self.assertNotIn(EDGE, copy)
         self.assertNotIn(SECRET, copy)
-        self.assertTrue((self.root / "sot/originals/2026-12-14-code-read/Program.cs").is_file())
+        self.assertTrue((self.root / note_rel("2026-12-14-code-read", "Program.cs")).is_file())
 
 
 class SecondRepoBeside(unittest.TestCase):
@@ -134,7 +134,8 @@ class SecondRepoBeside(unittest.TestCase):
         self.assertIn("no answer: the file is cited instead", preview["text"])
         self.assertEqual(preview["plan"]["addresses"], [])  # nothing of the file is written, so nothing is asked
         body_of(self.apply(self.payload(), "yes"))
-        self.assertFalse((self.kit / "sot/originals/2026-12-14-ops").exists())
+        folder = (self.kit / note_rel("2026-12-14-ops")).parent
+        self.assertEqual(sorted(path.name for path in folder.iterdir()) if folder.is_dir() else [], ["note.md"])
         # A rerun asks the secret? item of the file cited instead again; answered, its address is asked too.
         again = body_of(self.apply(self.payload()))
         self.assertIn("1. secret? at other:docs/ops.md L3", again["text"])
@@ -143,7 +144,7 @@ class SecondRepoBeside(unittest.TestCase):
         self.assertEqual((address["id"], address["address"], address["places"]), ("A1", EDGE, ["other:docs/ops.md L4"]))
         done = body_of(self.apply(self.payload({"1": "secret", "A1": "keep once"}), "yes"))
         self.assertIn("Added to the note in the log: 2026-12-14-ops", done["text"])
-        copy = (self.kit / "sot/originals/2026-12-14-ops/ops.md").read_text(encoding="utf-8")
+        copy = (self.kit / note_rel("2026-12-14-ops", "ops.md")).read_text(encoding="utf-8")
         self.assertIn("DB_PASSWORD=[redacted: secret]", copy)
         self.assertIn(EDGE, copy)  # kept once, at the answer
         self.assertNotIn(EDGE, (self.kit / SETTINGS).read_text(encoding="utf-8")
@@ -151,7 +152,7 @@ class SecondRepoBeside(unittest.TestCase):
         # Keep once comes back on the next run, at the stored copy.
         later = body_of(self.apply(self.payload({"1": "secret"})))
         self.assertEqual([(item["id"], item["places"]) for item in later["plan"]["addresses"]],
-                         [("A1", ["sot/originals/2026-12-14-ops/ops.md L4"])])
+                         [("A1", [f"{note_rel('2026-12-14-ops', 'ops.md')} L4"])])
         # Nothing is written into either source repo.
         self.assertEqual((snapshot(self.sample), snapshot(self.other)), before)
         self.assertEqual(git(self.other, "status", "--porcelain"), "")

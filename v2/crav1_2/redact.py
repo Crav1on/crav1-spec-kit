@@ -1,6 +1,6 @@
 """Secret redaction. Remove the secret value, keep the kind.
 
-Names and other personal data stay as written. A project's sot/ does not anonymise.
+Names and other personal data stay as written. A project's SoT does not anonymise.
 There is no anonymise switch. A secret is never a choice.
 
 One pattern set, shared by add-to-sot and the starter (2.0.0-alpha.14 adds

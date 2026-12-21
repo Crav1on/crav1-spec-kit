@@ -66,8 +66,8 @@ def _tokens(root: Path | None) -> list[dict]:
 
 def _generated(repo: Path) -> list[str]:
     """Generated views whose first line names the project folder; the swap-over rebuilds them."""
-    places = list((repo / "sot").glob("*.md")) if (repo / "sot").is_dir() else []
-    specs = repo / "docs" / "specs"
+    places = [path for folder in (names.SOT_DIR, names.VIEWS_DIR) for path in (repo / folder).glob("*.md")]
+    specs = repo / names.SPECS_DIR
     if specs.is_dir():
         places += [path for path in specs.glob("*/*.md") if path.name in ("tasks.md", "verify.md", "status.md")]
     out = []

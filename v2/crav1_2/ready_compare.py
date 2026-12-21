@@ -1,8 +1,9 @@
 """Compare the 2.0 ready check with the 1.x one for the same slice.
 
 The 1.x check (walk_progress.py readiness, from the installed 1.x kit) runs
-as its own process on a temporary copy of docs/specs/<slug>/, with host
-lookups off, so nothing in the project changes. 2.0 does not import it.
+as its own process on a temporary copy of the slice's spec folder, laid out
+where 1.x reads it (``names.LEGACY_1X_SPECS``), with host lookups off, so
+nothing in the project changes. 2.0 does not import it.
 Both results are printed, then every difference in plain words: the task's
 plain name first, its id in parentheses.
 """
@@ -19,7 +20,7 @@ import tempfile
 from pathlib import Path
 
 from crav1_2.errors import EngineError
-from crav1_2.names import TEMP_PREFIX
+from crav1_2.names import LEGACY_1X_SPECS, SPECS_DIR, TEMP_PREFIX
 from crav1_2.ready_check import BUCKET_TITLE, BUCKETS, COUNT_KEYS, RESULT_WORDS, evaluate, git_user, render, slice_root
 
 ONE_X_SCRIPT = "crav1-tighten-and-plan-ready-to-build/scripts/walk_progress.py"
@@ -60,7 +61,7 @@ def run_one_x(repo: Path, slug: str, user: str | None, script: Path | None = Non
                           "or under ~/.claude/skills, so there is nothing to compare with.")
     scratch = Path(tempfile.mkdtemp(prefix=f"{TEMP_PREFIX}ready-"))
     try:
-        copy = scratch / "docs" / "specs" / slug
+        copy = scratch / LEGACY_1X_SPECS / slug
         shutil.copytree(root, copy)
         cmd = [sys.executable, "-X", "utf8", str(script), "readiness", "--root", str(copy), "--full", "--skip-sync"]
         if user:
@@ -185,7 +186,7 @@ def compare(repo: Path, slug: str, user: str | None = None, script: Path | None 
     try:
         two_out = evaluate(repo, slug, user)
     except EngineError as exc:
-        if exc.message.startswith("Refused: there is no docs/specs/") or exc.message.startswith("Refused: the slug"):
+        if exc.message.startswith(f"Refused: there is no {SPECS_DIR}/") or exc.message.startswith("Refused: the slug"):
             raise
         two_out = {"ok": False, "message": exc.message}
     one_raw = run_one_x(repo, slug, user, script)
@@ -242,7 +243,7 @@ def render_compare(out: dict, names: dict[str, str]) -> str:
         lines.append("None. 2.0 and 1.x give the same result for every task, the same counts, and the same blocking questions.")
     else:
         lines += [f"- {item}" for item in out["differences"]]
-    lines += ["", f"1.x ran on a temporary copy of docs/specs/{out['slug']}/ with host lookups off. Wrote nothing."]
+    lines += ["", f"1.x ran on a temporary copy of {SPECS_DIR}/{out['slug']}/ with host lookups off. Wrote nothing."]
     if out["same"] and two.get("ok"):
         ending = two["run_next"]
     else:

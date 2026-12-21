@@ -11,11 +11,11 @@ from unittest import mock
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
 from crav1_2.errors import EngineError
-from crav1_2.paths import EVENT_LOGS, SETTINGS
+from crav1_2.paths import EVENT_LOGS, SETTINGS, note_rel
 from test_add_show import body_of, run
 from test_starter_repos import CODE, QUOTE, make_repo
 
-from support import snapshot, temp_dir
+from support import CONTENT, snapshot, temp_dir
 
 SECRET = "Zq7Kw2Lp" * 5
 DOC = f"# Ops\nThe service restarts nightly.\nDB_PASSWORD={SECRET}\nThe edge host is 8.8.4.4 today.\n"
@@ -95,14 +95,14 @@ class AllOrNothing(Base):
         from crav1_2.starter_apply import apply_word  # noqa: PLC0415
 
         shutil.rmtree(self.root / PROJECT_DIR)
-        shutil.rmtree(self.root / "sot")
+        shutil.rmtree(self.root / CONTENT)
         before = self.tree()
         with mock.patch.object(starter_write, "append_events", side_effect=OSError("log locked")):
             with self.assertRaises(EngineError):
                 apply_word(self.root, ["yes"], self.payload())
         self.assertEqual(self.tree(), before)
         self.assertFalse((self.root / PROJECT_DIR).exists())
-        self.assertFalse((self.root / "sot").exists())
+        self.assertFalse((self.root / CONTENT).exists())
 
 
 class SameRefusals(Base):
@@ -153,7 +153,7 @@ class NothingDropped(Base):
         again = body_of(self.apply(self.payload(answers={"1": "secret"})))
         self.assertIn("Unchanged, skipped: 2 notes", again["text"])
         self.assertIn("Already recorded: 1 decision", again["text"])
-        self.assertIn("A1. 8.8.4.4 at sot/originals/2026-12-12-ops/ops.md L4", again["text"])
+        self.assertIn(f"A1. 8.8.4.4 at {note_rel('2026-12-12-ops', 'ops.md')} L4", again["text"])
         answered = self.payload(answers={"1": "secret", "A1": "allow address"})
         body_of(self.apply(answered, "yes"))
         self.assertEqual(len([event for event in self.events() if event["type"] == "decision.made"]), 1)

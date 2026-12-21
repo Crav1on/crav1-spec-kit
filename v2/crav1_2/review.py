@@ -4,7 +4,7 @@
 
 - ``review pick <pr>``: takes ``123``, ``pr82``, ``PR 82``, ``#82``, a GitHub or Azure DevOps pull request URL, or
   ``<repo> <n>``. No reference refuses and asks which one; it never picks the newest, and a branch name is not a
-  pull request. A URL or ``<repo> <n>`` must match this remote or a ``sot/repos.json`` entry. The pull request
+  pull request. A URL or ``<repo> <n>`` must match this remote or an entry of the client repo record. The pull request
   must be open (a draft counts); any other state stops and is named, never reopened. A host that is not signed in
   stops and names the CLI; it never falls back to the other host.
 - ``review read <pr>``: the state, the checks (``ci-status``), the threads (``pr-threads``), and the diff read
@@ -15,7 +15,7 @@
   task and verify lines that mention its files or the branch's tasks, and the fixed check list every review
   walks. Each area is a unit a later rework can hand to one fresh reviewer worker (decision N); none starts here.
 
-Every word takes ``repo <name>`` from ``sot/repos.json`` as the ship words do: the git and host work happen in
+Every word takes ``repo <name>`` from the client repo record as the ship words do: the git and host work happen in
 that repo, the specs and the log stay where the kit lives.
 """
 

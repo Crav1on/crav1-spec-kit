@@ -1,5 +1,5 @@
-"""The client repo record, sot/repos.json (2.0.0-alpha.19), and the two setups: the kit inside the source repo,
-and the kit in its own repo reading a sibling checkout. Every repo is built in the test."""
+"""The client repo record, repos.json in the SoT (2.0.0-alpha.19), and the two setups: the kit inside the source
+repo, and the kit in its own repo reading a sibling checkout. Every repo is built in the test."""
 
 from __future__ import annotations
 
@@ -10,11 +10,11 @@ import unittest
 from pathlib import Path
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
-from crav1_2.paths import EVENT_LOGS, PROJECT_DIR
+from crav1_2.paths import EVENT_LOGS, PROJECT_DIR, REPOS_JSON
 from crav1_2.repos import clean_url, plan_entries, slug, validate
 from test_add_show import body_of, run
 
-from support import snapshot, temp_dir
+from support import CONTENT, SOT, snapshot, temp_dir
 
 CODE = 'public static class Program { }\n'
 QUOTE = "public static class Program { }"
@@ -57,7 +57,7 @@ class Setups(unittest.TestCase):
         return run(root, "starter", "apply", *words, stdin=json.dumps(payload))
 
     def record(self, root: Path) -> dict:
-        return json.loads((root / "sot" / "repos.json").read_text(encoding="utf-8"))
+        return json.loads((root / REPOS_JSON).read_text(encoding="utf-8"))
 
     def test_setup_one_the_kit_inside_the_source_repo(self):
         root = self.parent / "sample"
@@ -67,15 +67,15 @@ class Setups(unittest.TestCase):
         self.assertEqual(scan["repos"][0]["entry"], {"repo": "sample", "location": ".", "commit": commit})
         self.assertIn("- sample: ., commit " + commit[:12] + " (new)", scan["text"])
         preview = body_of(self.apply(root, {"paths": ["."], "date": "2026-12-12", "notes": [code_note()]}))
-        self.assertIn("Repos (sot/repos.json):", preview["text"])
-        self.assertFalse((root / "sot" / "repos.json").exists())
+        self.assertIn(f"Repos ({REPOS_JSON}):", preview["text"])
+        self.assertFalse((root / REPOS_JSON).exists())
         body_of(self.apply(root, {"paths": ["."], "date": "2026-12-12", "notes": [code_note()]}, "yes"))
         self.assertEqual(self.record(root), {"v": 1, "repos": [{"commit": commit, "location": ".", "repo": "sample"}]})
-        text = (root / "sot" / "repos.json").read_text(encoding="utf-8")
+        text = (root / REPOS_JSON).read_text(encoding="utf-8")
         self.assertEqual(text, '{\n  "repos": [\n    {"commit": "' + commit + '", "location": ".", "repo": "sample"}\n'
                                '  ],\n  "v": 1\n}\n')
         rerun = body_of(run(root, "starter", "scan", "."))["text"]
-        self.assertIn(f"Skipped: {PROJECT_DIR}/ (kit record), sot/ (kit record)\n", rerun)  # its cache is no skip row
+        self.assertIn(f"Skipped: {PROJECT_DIR}/ (kit record), {CONTENT}/ (kit record)\n", rerun)  # its cache is no skip row
         listed = run(root, "repos", "list", "plain")
         self.assertEqual(listed.returncode, 0, listed.stderr)
         self.assertIn(f"sample  .  -  {commit}", listed.stdout)
@@ -86,7 +86,7 @@ class Setups(unittest.TestCase):
 
     def test_setup_two_the_kit_in_its_own_repo_reads_a_sibling_checkout(self):
         sample = self.parent / "sample"
-        commit = make_repo(sample, {"src/Sample.App/Program.cs": CODE, "docs/architecture.md": "# Architecture\n"})
+        commit = make_repo(sample, {"src/Sample.App/Program.cs": CODE, "docs/app-architecture.md": "# Architecture\n"})
         kit = self.parent / "kit"
         make_repo(kit, {"README.md": "kit\n"})
         self.assertEqual(run(kit, "init").returncode, 0)
@@ -103,7 +103,9 @@ class Setups(unittest.TestCase):
         state = json.loads(run(kit, "show-sot", "facts").stdout)["text"]
         self.assertIn(QUOTE, state)
         self.assertNotIn("Broken pointers", state)  # read from the sibling checkout, not the kit repo
-        self.assertIn("(../../sample/src/Sample.App/Program.cs#L1)", state)
+        # facts.md sits in the SoT folder: one step up per folder to the kit repo, one more to its parent.
+        up = "../" * (len(SOT.split("/")) + 1)
+        self.assertIn(f"({up}sample/src/Sample.App/Program.cs#L1)", state)
 
     def test_a_remote_with_credentials_is_stored_without_them(self):
         root = self.parent / "svc"
@@ -159,7 +161,7 @@ class Setups(unittest.TestCase):
         body_of(self.apply(root, payload, "yes"))
         self.assertIn("is ok", run(root, "repos", "check", "plain").stdout)
         broken = '{"v": 1, "repos": [{"repo": "Sample App", "location": "."}]}\n'
-        (root / "sot" / "repos.json").write_text(broken, encoding="utf-8")
+        (root / REPOS_JSON).write_text(broken, encoding="utf-8")
         checked = run(root, "repos", "check", "plain")
         self.assertIn("entry 1 (Sample App) needs a repo name that is a lowercase slug.", checked.stdout)
         before = snapshot(root)
@@ -178,20 +180,6 @@ class Setups(unittest.TestCase):
         self.assertNotEqual(refused.returncode, 0)
         self.assertIn("1 note passage cite sample (2026-12-12-code-read#p-001)", refused.stderr)
         self.assertNotEqual(run(root, "repos", "remove", "other").returncode, 0)
-
-    def test_an_alpha_18_project_without_the_record_gets_it_on_the_next_yes(self):
-        root = self.parent / "sample"
-        commit = make_repo(root, {"src/Sample.App/Program.cs": CODE})
-        self.assertEqual(run(root, "init").returncode, 0)
-        manifest = root / "sot" / "originals" / "2026-12-01-code-read" / "MANIFEST.tsv"
-        manifest.parent.mkdir(parents=True)
-        manifest.write_text("source\tsha256\toutcome\tnote\tverdict\treason\nsrc/\t-\tcited\tcommit "
-                            f"{commit[:12]}\tcite\t\n", encoding="utf-8")
-        old = manifest.read_bytes()
-        self.assertEqual(run(root, "repos", "list", "plain").stdout.strip(), "No repos recorded yet.")
-        body_of(self.apply(root, {"paths": ["."], "date": "2026-12-12", "notes": [code_note()]}, "yes"))
-        self.assertEqual(self.record(root)["repos"][0]["commit"], commit)
-        self.assertEqual(manifest.read_bytes(), old)  # an alpha.18 manifest is never rewritten
 
 
 class Units(unittest.TestCase):

@@ -17,6 +17,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from crav1_2.names import SPECS_DIR
+
 CODE_TEXT = (
     r"AC\d+|T\d+|C\d+|Q\d+|S\d+|[FGCDAI]-\d{4,}|p-\d{3,}|td-[a-z0-9]{6}|s-\d{4,}"
     r"|\d{4}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*"
@@ -221,7 +223,7 @@ class Names:
         only when every spec that has it gives it the same name, or when
         ``spec`` picks one spec.
         """
-        root = repo / "docs" / "specs"
+        root = repo / SPECS_DIR
         if not root.is_dir():
             return self
         folders = [root / spec] if spec else sorted(path for path in root.iterdir() if path.is_dir())

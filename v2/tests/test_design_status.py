@@ -1,4 +1,4 @@
-"""current-status, sot/designs.md and the decisions page for design decisions (2.0.0-alpha.13)."""
+"""current-status, the designs view and the decisions page for design decisions (2.0.0-alpha.13)."""
 
 from __future__ import annotations
 
@@ -11,7 +11,9 @@ from crav1_2 import generated as gen
 from crav1_2.views import render_decisions
 from test_design_record import GATEWAY, Session
 
-from support import ulid_n
+from support import SOT, VIEWS, ulid_n
+
+DESIGNS = f"{VIEWS}/designs.md"
 
 RETENTION = "How long must gateway access logs be kept before deletion?"
 CONCERN = "I worry the failover test will be skipped when the release is late."
@@ -92,13 +94,13 @@ class Picture(Session):
                 stdin=json.dumps({"design": "sample-topic", "why": "Access logs must stay in the region."}))
         out = self.status()
         self.assertRegex(out, rf"- {GATEWAY}: self-hosted gateway \(reworded \d{{4}}-\d\d-\d\d\)")
-        self.assertIn(", reworded): self-hosted gateway", self.read("sot/designs.md"))
+        self.assertIn(", reworded): self-hosted gateway", self.read(DESIGNS))
 
     def read(self, rel: str) -> str:
         return (self.root / rel).read_text(encoding="utf-8")
 
     def test_designs_md_is_the_generated_record(self):
-        text = self.read("sot/designs.md")
+        text = self.read(DESIGNS)
         lines = text.splitlines()
         self.assertEqual(lines[0], gen.HEADER)
         self.assertEqual(lines[1], f"<!-- upto {self.lines()[-1]['id']} -->")
@@ -114,22 +116,23 @@ class Picture(Session):
         self.assertRegex(text, rf"- Q-\w{{4}} {re.escape(RETENTION)} \(platform owner, asked \d{{4}}-\d\d-\d\d\)")
         self.assertRegex(text, rf'- \d{{4}}-\d\d-\d\d concern: "{re.escape(CONCERN)}"')
         # Written once: a second view changes nothing.
-        before = (self.root / "sot" / "designs.md").read_bytes()
+        before = (self.root / DESIGNS).read_bytes()
         result = json.loads(self.ok("view"))
-        self.assertNotIn("sot/designs.md", result["wrote"])
-        self.assertEqual((self.root / "sot" / "designs.md").read_bytes(), before)
-        self.assertIn("[Designs](designs.md)", self.read("sot/index.md"))
-        self.assertNotIn("designs.md", self.read("sot/.gitignore"))
+        self.assertNotIn(DESIGNS, result["wrote"])
+        self.assertEqual((self.root / DESIGNS).read_bytes(), before)
+        # The SoT index links the views folder from its own folder.
+        self.assertIn("[Designs](../views/designs.md)", self.read(f"{SOT}/index.md"))
+        self.assertNotIn("designs.md", self.read(f"{VIEWS}/.gitignore"))
 
     def test_empty_sections_are_left_out(self):
         self.ok("design", "open", "empty-topic", "--text", "Nothing decided yet.")
-        text = self.read("sot/designs.md")
-        section = text.split("## empty-topic", 1)[1].split("## sample-topic", 1)[0]
+        text = self.read(DESIGNS)
+        section =text.split("## empty-topic", 1)[1].split("## sample-topic", 1)[0]
         self.assertEqual(section, "\n\nState: open.\n\n")
         self.assertLess(text.index("## empty-topic"), text.index("## sample-topic"))
 
 
-# sot/decisions.md for test_views' legacy log, as the alpha.12 views.py renders it.
+# The SoT decisions page for test_views' legacy log, as the alpha.12 views.py renders it.
 LEGACY_DECISIONS = (
     "# Decisions\n\nGenerated from the event log. Do not edit. Entries are never edited, only superseded.\n\n"
     '<a id="D-0005"></a>\n**T12 waits for the answer (D-0005)** · 2026-11-25T12:04:40+01:00 · chosen '

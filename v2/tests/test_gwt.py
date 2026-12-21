@@ -15,7 +15,7 @@ import subprocess
 import sys
 import unittest
 
-from support import V2, remove, snapshot, temp_dir
+from support import SPECS, V2, remove, snapshot, temp_dir
 
 from crav1_2.ready_check import evaluate
 from crav1_2.scenarios import parse_spec, scenario_report, scenarios_without_tests
@@ -138,7 +138,7 @@ class Hooks(unittest.TestCase):
     def setUp(self):
         self.root = temp_dir()
         self.addCleanup(lambda: remove(self.root))
-        self.slice = self.root / "docs" / "specs" / "contoso-feed"
+        self.slice = self.root / SPECS / "contoso-feed"
         self.slice.mkdir(parents=True)
         (self.slice / "tasks.md").write_text("- [ ] T1: Add the nightly import\n", encoding="utf-8")
 

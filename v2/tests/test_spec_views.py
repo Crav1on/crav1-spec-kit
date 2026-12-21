@@ -13,7 +13,9 @@ from crav1_2.paths import PROJECT_DIR
 from crav1_2.spec_views import intent_text, spec_fingerprint
 from test_cli import run
 
-from support import temp_dir
+from support import SPECS, temp_dir
+
+FEED = f"{SPECS}/feed-intake"
 
 SPEC = """# Feed intake
 
@@ -54,7 +56,7 @@ class FixtureRepo(unittest.TestCase):
             subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
             subprocess.run(["git", "config", "user.name", "person A"], cwd=self.root, check=True)
         self.assertEqual(run(self.root, "init").returncode, 0)
-        spec_dir = self.root / "docs" / "specs" / "feed-intake"
+        spec_dir = self.root / FEED
         spec_dir.mkdir(parents=True)
         (spec_dir / "spec.md").write_text(SPEC, encoding="utf-8")
         self.slice = self.add("slice.created", "--slug", "feed-intake", "--label", "Feed intake", "--by", "engine")
@@ -86,7 +88,7 @@ class SpecViews(FixtureRepo):
     def test_view_writes_three_spec_views_with_the_header(self):
         result = self.view()
         for name in ("tasks.md", "verify.md", "status.md"):
-            rel = f"docs/specs/feed-intake/{name}"
+            rel = f"{FEED}/{name}"
             self.assertIn(rel, result["wrote"])
             text = self.read(rel)
             self.assertEqual(text.splitlines()[0], gen.HEADER)
@@ -94,11 +96,11 @@ class SpecViews(FixtureRepo):
                 gen.HEADER,
                 f"<!-- generated from {PROJECT_DIR}/events.jsonl, edits are picked up. Rebuild: python -m crav1_2 view -->",
             )
-        tasks = self.read("docs/specs/feed-intake/tasks.md")
+        tasks = self.read(f"{FEED}/tasks.md")
         self.assertIn(f"- [ ] T1 Write the runbook <!-- {self.t1} -->", tasks)
         self.assertIn("| T2 | T1 | feat/feed-intake |", tasks)
         self.assertIn("| T3 | T2 | (no branch) |", tasks)
-        status = self.read("docs/specs/feed-intake/status.md")
+        status = self.read(f"{FEED}/status.md")
         self.assertIn("| feat/feed-intake | T1, T2 | none | no pull request yet |", status)
         self.assertIn("Which feed format comes first?", status)
 
@@ -121,7 +123,7 @@ class SpecViews(FixtureRepo):
         self.add("claim.taken", "--branch", self.branch, "--tasks", self.t2, "--owner", "person A",
                  "--until", "2026-12-10T12:00:00Z", "--by", "walk")
         self.view()
-        status = self.read("docs/specs/feed-intake/status.md")
+        status = self.read(f"{FEED}/status.md")
         self.assertIn("| 87 into main | merged 2026-12-08 (seen in git, confirmed by the pull request host) |", status)
         self.assertIn("  - Answer: The daily file first.", status)
         self.assertIn("product owner: waiting · holds T3", status)
@@ -130,17 +132,17 @@ class SpecViews(FixtureRepo):
     def test_verify_view_shows_results(self):
         self.add("verify.recorded", "--task", self.t1, "--result", "verified", "--how", "ran the runbook", "--by", "walk")
         self.view()
-        verify = self.read("docs/specs/feed-intake/verify.md")
+        verify = self.read(f"{FEED}/verify.md")
         self.assertIn("| T1 Write the runbook | verified | ran the runbook |", verify)
         self.assertIn("| T2 Read the feed | not yet |", verify)
 
     def test_rename_moves_the_label_in_every_view(self):
         self.add("item.renamed", "--item", self.t1, "--label", "Write the feed runbook", "--by", "engine")
         self.view()
-        self.assertIn("T1 Write the feed runbook", self.read("docs/specs/feed-intake/tasks.md"))
+        self.assertIn("T1 Write the feed runbook", self.read(f"{FEED}/tasks.md"))
 
     def test_spec_fingerprint_ignores_tick_merge_and_claim(self):
-        spec = self.root / "docs" / "specs" / "feed-intake" / "spec.md"
+        spec = self.root / FEED /"spec.md"
         self.view()
         before_bytes = spec.read_bytes()
         before = spec_fingerprint(spec.read_text(encoding="utf-8"))
@@ -155,10 +157,10 @@ class SpecViews(FixtureRepo):
         self.assertEqual(spec_fingerprint(spec.read_text(encoding="utf-8")), before)
 
     def test_authored_tasks_md_is_kept(self):
-        tasks = self.root / "docs" / "specs" / "feed-intake" / "tasks.md"
+        tasks = self.root / FEED /"tasks.md"
         tasks.write_text("# Tasks\n\n- [ ] T1 Write the runbook\n", encoding="utf-8")
         result = self.view()
-        self.assertIn("docs/specs/feed-intake/tasks.md", result["kept_authored"])
+        self.assertIn(f"{FEED}/tasks.md", result["kept_authored"])
         self.assertEqual(tasks.read_text(encoding="utf-8"), "# Tasks\n\n- [ ] T1 Write the runbook\n")
 
 

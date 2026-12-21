@@ -13,12 +13,12 @@ import unittest
 from pathlib import Path
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
-from crav1_2.paths import EVENT_LOGS
+from crav1_2.paths import EVENT_LOGS, NOTE_SLUG, STARTER_JSON
 from crav1_2.starter_check import check
 from crav1_2.starter_verdict import STORE_MAX_BYTES
 from test_add_show import body_of, run
 
-from support import temp_dir
+from support import SOT, temp_dir
 
 VALUE = "Q7" * 10
 
@@ -32,7 +32,7 @@ class Repo(unittest.TestCase):
         "src/Sample.App/Program.cs": b"class Program {}\n",
         "src/Sample.App/Sample.App.csproj": b"<Project/>\n",
         "tests/Sample.Tests/Recorded/output-01.txt": b"recorded output\n",
-        "docs/architecture.md": b"# Architecture\nThe app reads the contract.\n",
+        "docs/arch.md": b"# Architecture\nThe app reads the contract.\n",
         "docs/decisions.md": b"# Decisions\nWe chose the contract first.\n",
         "sample.sln": b"\xef\xbb\xbfMicrosoft Visual Studio Solution File\r\n",
         "README.md": b"# Sample\n",
@@ -63,12 +63,13 @@ class Repo(unittest.TestCase):
         return run(self.root, "starter", "apply", *words, stdin=json.dumps(payload))
 
     def originals(self) -> list[Path]:
-        return sorted(path for path in (self.root / "sot" / "originals").rglob("*")
-                      if path.is_file() and path.name != "MANIFEST.tsv")
+        """Every stored copy: a file flat in a note folder, beside note.md."""
+        return sorted(path for path in (self.root / SOT).glob("*/*")
+                      if path.is_file() and NOTE_SLUG.fullmatch(path.parent.name) and path.name != "note.md")
 
     def outcomes(self) -> dict:
         """What the yes wrote per planned file: stored when the starter's record holds a copy, else cited."""
-        record = json.loads((self.root / "sot" / "starter.json").read_text(encoding="utf-8"))
+        record = json.loads((self.root / STARTER_JSON).read_text(encoding="utf-8"))
         return {row["path"]: "stored" for row in record["stored"]}
 
     def log_lines(self) -> int:
@@ -84,7 +85,7 @@ class Table(Repo):
         preview = body_of(self.apply(payload=self.payload(self.VERDICTS)))
         text = preview["text"]
         block = text.split("Verdicts:\n", 1)[1].split("\n\n", 1)[0]
-        size = len(self.FILES["docs/architecture.md"]) + len(self.FILES["docs/decisions.md"])
+        size = len(self.FILES["docs/arch.md"]) + len(self.FILES["docs/decisions.md"])
         self.assertEqual(block.splitlines(), [
             "- docs/: store, 2 files, architecture and decisions",
             "- src/: cite, 2 files, product source",
@@ -127,7 +128,7 @@ class Events(Repo):
     def test_events_is_the_number_of_lines_appended_to_the_log(self):
         before = self.log_lines()
         payload = self.payload([{"path": "docs/", "verdict": "store", "reason": "documents"}],
-                               questions=[{"text": "Is the contract versioned?", "where": "docs/architecture.md"}])
+                               questions=[{"text": "Is the contract versioned?", "where": "docs/arch.md"}])
         done = body_of(self.apply("yes", payload=payload))
         self.assertEqual(done["events"], self.log_lines() - before)
         self.assertGreater(done["events"], 2)  # a note, a fact, a question and the starting position
@@ -153,11 +154,11 @@ class Load(Repo):
 class OneLineSpan(Repo):
     def test_starter_check_takes_one_line_as_a_span_of_one(self):
         result = check(self.root, {
-            "quotes": [{"path": "docs/architecture.md", "lines": "L2", "quote": "The app reads the contract."}],
+            "quotes": [{"path": "docs/arch.md", "lines": "L2","quote": "The app reads the contract."}],
             "code": [{"path": "src/Sample.App/Program.cs", "lines": "L1", "commit": self.commit}]})
         self.assertTrue(result["ok"], result["problems"])
         result = check(self.root, {
-            "quotes": [{"path": "docs/architecture.md", "lines": "L9999", "quote": "The app reads the contract."}],
+            "quotes": [{"path": "docs/arch.md", "lines": "L9999", "quote": "The app reads the contract."}],
             "code": [{"path": "src/Sample.App/Program.cs", "lines": "L9999", "commit": self.commit}]})
         self.assertEqual([problem["what"] for problem in result["problems"]],
                          ["quote 1: L9999-L9999 is past the end of the file, which has 2 lines",

@@ -6,7 +6,7 @@ deeper folder beats a shallower one. A tracked file with no entry, and no earlie
 
 - ``cite``: read in place at the commit read (2.0.0-alpha.19: nothing per file is recorded for it). Always
   possible for a tracked file.
-- ``store``: a text original under ``sot/originals/``, only when ``store_problem`` finds nothing; otherwise the
+- ``store``: a flat redacted text copy in the note's own folder, only when ``store_problem`` finds nothing; otherwise the
   file is cited and the preview says why.
 - ``convert``: a document binary converted to text (``starter_convert``), or the model's own text in ``outcomes``.
 - ``leave-out``: nothing written; listed in the preview with its reason.

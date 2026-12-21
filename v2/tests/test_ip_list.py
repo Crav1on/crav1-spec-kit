@@ -12,7 +12,7 @@ from unittest import mock
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
 from crav1_2.errors import EngineError, PathGuardError
-from crav1_2.paths import PROJECT_DIR, SETTINGS, guarded_write
+from crav1_2.paths import PROJECT_DIR, SETTINGS, guarded_write, note_rel
 from crav1_2.redact import IpLists, check_addresses, load_ip_lists, range_for, redact_addresses, verdict
 from test_add_show import body_of, run
 
@@ -214,7 +214,7 @@ class StarterAddresses(Repo):
         return run(self.root, "starter", "apply", *words, stdin=json.dumps(payload))
 
     def stored(self) -> str:
-        return (self.root / "sot/originals/2026-12-11-network/net.md").read_text(encoding="utf-8")
+        return (self.root / note_rel("2026-12-11-network", "net.md")).read_text(encoding="utf-8")
 
     def test_a_public_address_is_kept_and_shown_with_the_four_answers_and_the_preview_writes_no_settings(self):
         preview = body_of(self.apply(payload=self.payload()))
@@ -258,7 +258,7 @@ class StarterAddresses(Repo):
         self.assertFalse(self.settings.exists())
         rerun = body_of(self.apply(payload=self.payload(quote="Again 8.8.4.4 here.")))
         # Asked again, in the new passage and in the copy the first yes stored (2.0.0-alpha.19).
-        self.assertIn("A1. 8.8.4.4 at note network passage 1, sot/originals/2026-12-11-network/net.md L2:",
+        self.assertIn(f"A1. 8.8.4.4 at note network passage 1, {note_rel('2026-12-11-network', 'net.md')} L2:",
                       rerun["text"])
 
     def test_redact_removes_the_whole_token_with_its_prefix_and_adds_it_to_the_redact_list(self):
@@ -277,7 +277,7 @@ class StarterAddresses(Repo):
         self.assertEqual(self.lists(), {"ip_allow": [], "ip_redact": ["8.8.4.0", "8.8.4.4"]})
         self.assertIn("Added to the redact list: 8.8.4.0, 8.8.4.4", done["text"])
         self.assertIn("Addresses checked: 0 kept, 2 redacted.", done["text"])
-        note = next((self.root / "sot").glob("2026-12-11-network/note.md")).read_text(encoding="utf-8")
+        note = (self.root / note_rel("2026-12-11-network")).read_text(encoding="utf-8")
         self.assertNotIn("8.8.4.4", note)
 
     def test_a_redact_list_address_is_removed_without_a_question(self):

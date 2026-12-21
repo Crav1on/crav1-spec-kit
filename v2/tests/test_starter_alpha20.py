@@ -12,7 +12,8 @@ import unittest
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
 from crav1_2.events import load_jsonl
 from crav1_2.fold import fold_events
-from crav1_2.paths import EVENT_LOGS
+from crav1_2.paths import EVENT_LOGS, NOTE_SLUG, STARTER_JSON, note_rel
+from support import SOT
 from test_add_show import body_of
 from test_starter_apply import SECRET, SmallRepo, git
 
@@ -25,6 +26,19 @@ def events_of(root) -> list[dict]:
 
 def state_of(root) -> dict:
     return fold_events(events_of(root))
+
+
+def stored_copies(root) -> list[str]:
+    """Every stored copy as ``<note id>/<file>``: a file flat in a note folder, beside note.md (2.0.0-alpha.25)."""
+    base = root / SOT
+    if not base.is_dir():
+        return []
+    return sorted(path.relative_to(base).as_posix() for path in base.glob("*/*")
+                  if path.is_file() and NOTE_SLUG.fullmatch(path.parent.name) and path.name != "note.md")
+
+
+def record_of(root) -> dict:
+    return json.loads((root / STARTER_JSON).read_text(encoding="utf-8"))
 
 
 class CitedInstead(SmallRepo):
@@ -42,7 +56,7 @@ class CitedInstead(SmallRepo):
         self.assertIn("docs/ops.md: store, cited instead: 1 secret? item with no answer", preview["text"])
         done = body_of(self.apply("yes", payload=self.PAYLOAD))
         self.assertTrue(done["wrote"])
-        self.assertEqual(self.stored(), [])
+        self.assertEqual(stored_copies(self.root), [])
         state = state_of(self.root)
         [note] = state["notes"].values()
         [passage] = note["passage_list"]
@@ -97,7 +111,7 @@ class Reruns(SmallRepo):
         note = state_of(self.root)["notes"]["2026-12-14-guide"]
         self.assertEqual([(block["heading"], block["body"], block["cites"]) for block in note["know"]],
                          [("Running", "Two commands run it.", ["p-001"])])
-        page = (self.root / "sot" / "2026-12-14-guide" / "note.md").read_text(encoding="utf-8")
+        page = (self.root / note_rel("2026-12-14-guide")).read_text(encoding="utf-8")
         self.assertIn("Two commands run it.", page)
         self.assertNotIn("One command runs it.", page)
         # The same plan again writes nothing.
@@ -126,11 +140,11 @@ class Reruns(SmallRepo):
         self.assertIn("1. secret? at docs/ops.md L3", preview["text"])
         self.assertIn("answer: secret", preview["text"])
         body_of(self.apply("yes", payload=answered))
-        copies = [rel for rel in self.stored() if rel.endswith("/ops.md")]
+        copies = [rel for rel in stored_copies(self.root) if rel.endswith("/ops.md")]
         # The copy goes to the note already in the log (2.0.0-alpha.20 bug 3), not to a second ops note.
         self.assertEqual(copies, ["2026-12-14-ops/ops.md"])
         self.assertNotIn("note.added", [event["type"] for event in events_of(self.root)[self.first:]])
-        text = (self.root / "sot" / "originals" / copies[0]).read_text(encoding="utf-8")
+        text = (self.root / SOT / copies[0]).read_text(encoding="utf-8")
         self.assertIn("DB_PASSWORD=[redacted: secret]", text)
         self.assertNotIn(SECRET, text)
 
@@ -153,7 +167,7 @@ class VerdictChange(SmallRepo):
     def test_cite_to_store_adds_the_copy_to_the_note_and_points_its_passage_at_it(self):
         body_of(self.apply("yes", payload=self.payload()))
         first = len(events_of(self.root))
-        self.assertEqual(self.stored(), [])
+        self.assertEqual(stored_copies(self.root), [])
         store = self.payload([{"path": "docs/", "verdict": "store", "reason": "documents a reader needs"}])
         preview = body_of(self.apply(payload=store))
         self.assertIn("- docs/: store, 1 file, documents a reader needs", preview["text"])
@@ -162,17 +176,18 @@ class VerdictChange(SmallRepo):
         self.assertNotIn("guide-2", preview["text"])
         done = body_of(self.apply("yes", payload=store))
         self.assertIn("Added to the note in the log: 2026-12-14-guide", done["text"])
-        self.assertEqual(self.stored(), ["2026-12-14-guide/guide.md"])
+        self.assertEqual(stored_copies(self.root), ["2026-12-14-guide/guide.md"])
+        copy = note_rel("2026-12-14-guide", "guide.md")
         added = events_of(self.root)[first:]
         self.assertEqual([event["type"] for event in added], ["note.extended"])
         self.assertEqual(added[0]["data"]["files"], ["guide.md"])
-        self.assertEqual(added[0]["data"]["located"],
-                         {"p-001": {"copy": "sot/originals/2026-12-14-guide/guide.md", "lines": "L2-L2"}})
+        self.assertEqual(added[0]["data"]["located"], {"p-001": {"copy": copy, "lines": "L2-L2"}})
         [passage] = state_of(self.root)["notes"]["2026-12-14-guide"]["passage_list"]
-        self.assertEqual(passage["copy"], "sot/originals/2026-12-14-guide/guide.md")
-        page = (self.root / "sot" / "2026-12-14-guide" / "note.md").read_text(encoding="utf-8")
+        self.assertEqual(passage["copy"], copy)
+        page = (self.root / note_rel("2026-12-14-guide")).read_text(encoding="utf-8")
         self.assertIn("Originals: guide.md", page)
-        self.assertEqual([row["path"] for row in self.record()["stored"]], ["docs/guide.md"])
+        self.assertEqual([(row["path"], row["copy"]) for row in record_of(self.root)["stored"]],
+                         [("docs/guide.md", copy)])
         again = body_of(self.apply("yes", payload=store))
         self.assertFalse(again["wrote"])
         self.assertEqual(len(events_of(self.root)), first + 1)

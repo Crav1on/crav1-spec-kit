@@ -37,7 +37,7 @@ from datetime import datetime, timezone
 
 from crav1_2 import event_types, ids
 from crav1_2.errors import SchemaError
-from crav1_2.names import SKILL_PREFIX
+from crav1_2.names import SKILL_PREFIX, SOT_DIR
 from crav1_2.ulid import is_ulid
 from crav1_2.version import SCHEMA
 
@@ -579,12 +579,14 @@ def _note(data: dict, fail) -> dict:
 
 LOCATED_COMMIT = re.compile(r"^[0-9a-f]{40}$")
 LOCATED_REPO = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
-LOCATED_COPY = re.compile(r"^sot/originals/\d{4}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*/[^/]+$")
+# A stored copy sits flat in its note folder (2.0.0-alpha.25): <content root>/sot/<note id>/<file name>, never
+# the note itself and never under an originals/ folder.
+LOCATED_COPY = re.compile(rf"^{re.escape(SOT_DIR)}/\d{{4}}-\d{{2}}-\d{{2}}-[a-z0-9]+(?:-[a-z0-9]+)*/(?!note\.md$)[^/]+$")
 
 
 def _located(value: object, passages: list[dict] | None, fail) -> dict:
     """Where each passage points (2.0.0-alpha.19), by passage id: a cited passage's repo (an entry of
-    sot/repos.json) and the commit read, or a stored document's copy and its lines. A note field, not a passage
+    the client repo record) and the commit read, or a stored document's copy and its lines. A note field, not a passage
     field, so an alpha.18 reader drops it with its warning and reads the rest of the line."""
     if not isinstance(value, dict) or not value:
         fail("located must map passage ids to where they point.")
@@ -600,7 +602,7 @@ def _located(value: object, passages: list[dict] | None, fail) -> dict:
             if set(where) - {"repo", "commit"} or not known[pid].get("path"):
                 fail("a located repo belongs to a passage with a path, with an optional commit.")
             if not isinstance(where["repo"], str) or not LOCATED_REPO.fullmatch(where["repo"]):
-                fail("a located repo is a repo name from sot/repos.json.")
+                fail(f"a located repo is a repo name from {SOT_DIR}/repos.json.")
             if "commit" in where and (not isinstance(where["commit"], str)
                                       or not LOCATED_COMMIT.fullmatch(where["commit"])):
                 fail("a located commit is 40 hex characters.")
@@ -608,7 +610,7 @@ def _located(value: object, passages: list[dict] | None, fail) -> dict:
             if set(where) - {"copy", "lines"} or "copy" not in where:
                 fail("a located copy names the stored copy, with optional lines.")
             if not isinstance(where["copy"], str) or not LOCATED_COPY.fullmatch(where["copy"]):
-                fail("a located copy is sot/originals/<note id>/<file name>.")
+                fail(f"a located copy is {SOT_DIR}/<note id>/<file name>.")
             if "lines" in where and (not isinstance(where["lines"], str) or not LINE_SPAN.fullmatch(where["lines"])):
                 fail("passage lines must look like L40-L42.")
         out[pid] = dict(sorted(where.items()))

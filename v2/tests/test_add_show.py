@@ -12,8 +12,9 @@ from datetime import datetime
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
 from crav1_2.cards import build_keep_card, card_problems
-from crav1_2.paths import PROJECT_DIR
-from support import REPO, V2, temp_dir
+from crav1_2.names import LEGACY_1X_SOURCES
+from crav1_2.paths import PROJECT_DIR, note_rel, sot_rel
+from support import REPO, SOT, SPECS, V2, temp_dir
 
 SPEC = """## Constraints
 - The feed to partner B runs over the existing secure channel.
@@ -131,10 +132,10 @@ class Capture(unittest.TestCase):
         diff = [rel for rel in changed(before, snapshot(self.root)) if rel != f"{PROJECT_DIR}/snapshot.json"]
         expected = [
             f"{PROJECT_DIR}/events.jsonl",
-            "sot/index.md",
-            f"sot/{note_id}/note.md",
-            # A new note's originals land in the originals home (2.0.0-alpha.14).
-            f"sot/originals/{note_id}/session.md",
+            sot_rel("index.md"),
+            note_rel(note_id),
+            # A new note's originals sit flat in its own folder, beside note.md (2.0.0-alpha.25).
+            note_rel(note_id, "session.md"),
         ]
         self.assertEqual(diff, sorted(expected))
         events = [
@@ -148,21 +149,21 @@ class Capture(unittest.TestCase):
         self.assertEqual(events[0]["data"]["passages"], 2)
         self.assertEqual(len(events[0]["data"]["know"]), 1)
         self.assertIsNone(events[0]["data"]["from_sources"])
-        note = (self.root / "sot" / note_id / "note.md").read_text(encoding="utf-8")
+        note = (self.root / SOT / note_id / "note.md").read_text(encoding="utf-8")
         self.assertIn("## Know about this", note)
         self.assertIn("Cites: The outbound channel is agreed long… (p-001), Not in this slice (p-002)", note)
         self.assertIn("## Passages", note)
         self.assertIn('<a id="p-001"></a>', note)
         self.assertIn('<a id="p-002"></a>', note)
-        index = (self.root / "sot" / "index.md").read_text(encoding="utf-8")
+        index = (self.root / SOT / "index.md").read_text(encoding="utf-8")
         self.assertIn(note_id, index)
         self.assertIn("session, chat", index)
-        self.assertEqual((self.root / "sot" / "originals" / note_id / "session.md").read_bytes(), session.encode())
+        self.assertEqual((self.root / note_rel(note_id, "session.md")).read_bytes(), session.encode())
         self.assertEqual(list((self.root / PROJECT_DIR /"sessions").glob("*.json")), [])
         markdown = {
             rel: data
             for rel, data in snapshot(self.root).items()
-            if rel in {"sot/index.md", "sot/facts.md", "sot/decisions.md", "sot/assumptions.md"}
+            if rel in {sot_rel(name) for name in ("index.md", "facts.md", "decisions.md", "assumptions.md")}
             or rel.endswith("/note.md")
         }
         for rel in markdown:
@@ -174,7 +175,8 @@ class Capture(unittest.TestCase):
             self.assertEqual(after[rel], data, rel)
 
     def test_from_sources_writes_a_thin_note_and_copies_nothing(self):
-        folder = self.root / "docs" / "sources" / "2026-11-25-outbound-channel"
+        sources = f"{LEGACY_1X_SOURCES}/2026-11-25-outbound-channel"
+        folder = self.root / sources
         folder.mkdir(parents=True)
         source = folder / "README.md"
         source.write_text("Intro\nThe feed stays on the current channel.\n", encoding="utf-8")
@@ -184,10 +186,10 @@ class Capture(unittest.TestCase):
             "date": "2026-11-25",
             "slug": "outbound-channel",
             "at": "2026-11-25T11:41:00+01:00",
-            "from_sources": "docs/sources/2026-11-25-outbound-channel/",
+            "from_sources": f"{sources}/",
             "extractor": {
                 "passages": [{
-                    "path": "docs/sources/2026-11-25-outbound-channel/README.md",
+                    "path": f"{sources}/README.md",
                     "quote": "The feed stays on the current channel.",
                 }]
             },
@@ -195,14 +197,14 @@ class Capture(unittest.TestCase):
         result = run(self.root, "add-to-sot", "from-sources", stdin=json.dumps(payload))
         written = body_of(result)
         note_id = written["note_id"]
-        note = (self.root / "sot" / note_id / "note.md").read_text(encoding="utf-8")
-        self.assertIn("`docs/sources/2026-11-25-outbound-channel/README.md` L2-L2", note)
+        note = (self.root / SOT / note_id / "note.md").read_text(encoding="utf-8")
+        self.assertIn(f"`{sources}/README.md` L2-L2", note)
         self.assertIn("The feed stays on the current channel.", note)
-        names = sorted(path.name for path in (self.root / "sot" / note_id).iterdir())
+        names = sorted(path.name for path in (self.root / SOT / note_id).iterdir())
         self.assertEqual(names, ["note.md"])
         self.assertEqual(source.read_bytes(), before_source)
         event = json.loads((self.root / PROJECT_DIR /"events.jsonl").read_text(encoding="utf-8").strip())
-        self.assertEqual(event["data"]["from_sources"], "docs/sources/2026-11-25-outbound-channel/")
+        self.assertEqual(event["data"]["from_sources"], f"{sources}/")
         self.assertEqual(event["data"]["files"], [])
 
     def test_missing_word_stops_and_lists_the_words(self):
@@ -257,7 +259,7 @@ class Capture(unittest.TestCase):
         result = body_of(run(self.root, "add-to-sot", "document", stdin=json.dumps(payload)))
         blob = b"".join(snapshot(self.root).values())
         self.assertNotIn(b"supersecretvalue", blob)
-        note = (self.root / "sot" / result["note_id"] / "note.md").read_text(encoding="utf-8")
+        note = (self.root / SOT / result["note_id"] / "note.md").read_text(encoding="utf-8")
         self.assertIn("[redacted: secret]", note)
         self.assertIn("Redactions: secret", note)
 
@@ -299,7 +301,7 @@ class ThisSession(unittest.TestCase):
         self.addCleanup(lambda: shutil.rmtree(self.home, ignore_errors=True))
         init(self.root)
         git_identity(self.root)
-        spec = self.root / "docs" / "specs" / "partner-b-feed" / "spec.md"
+        spec = self.root / SPECS / "partner-b-feed" / "spec.md"
         spec.parent.mkdir(parents=True)
         spec.write_text(SPEC, encoding="utf-8")
         self.spec_bytes = spec.read_bytes()
@@ -349,7 +351,7 @@ class ThisSession(unittest.TestCase):
         self.assertTrue(parked["card"]["facts"])
         self.assertIn("(Recommended)", parked["card_text"])
         self.assertIn("unverified", parked["proposal"])
-        self.assertFalse((self.root / "sot").joinpath("2026-11-26-certificate-alert", "note.md").exists())
+        self.assertFalse((self.root / note_rel("2026-11-26-certificate-alert")).exists())
         session = next((self.root / PROJECT_DIR /"sessions").glob("s-*.json"))
         stored = json.loads(session.read_text(encoding="utf-8"))
         self.assertEqual(stored["status"], "parked")
@@ -366,7 +368,7 @@ class ThisSession(unittest.TestCase):
         self.assertIn("`/crav1-2-link-to-spec partner-b-feed`", resumed["ending"])
         self.assertNotRegex(resumed["ending"], r"(?m)^Next:")
         self.assertEqual(resumed["ending"].count("Also recorded:"), 1)
-        note = (self.root / "sot" / resumed["note_id"] / "note.md").read_text(encoding="utf-8")
+        note = (self.root / SOT / resumed["note_id"] / "note.md").read_text(encoding="utf-8")
         self.assertIn("Quotes: checked against the session file.", note)
         self.assertIn("· verified", note)
         self.assertIn("· unverified", note)
@@ -386,7 +388,7 @@ class ThisSession(unittest.TestCase):
         matched = next(event for event in events if event["type"] == "answer.matched")
         self.assertEqual(matched["data"]["question"], QUESTION)
         self.assertEqual(matched["data"]["spec"], "partner-b-feed")
-        self.assertEqual((self.root / "docs" / "specs" / "partner-b-feed" / "spec.md").read_bytes(), self.spec_bytes)
+        self.assertEqual((self.root / SPECS / "partner-b-feed" / "spec.md").read_bytes(), self.spec_bytes)
         self.assertNotIn(b"Answered:", self.spec_bytes)
         ended = json.loads(session.read_text(encoding="utf-8"))
         self.assertEqual(ended["status"], "ended")
@@ -403,7 +405,7 @@ class ThisSession(unittest.TestCase):
         ]
         self.assertEqual(more[-1]["type"], "note.extended")
         self.assertEqual(more[-1]["data"]["passages"], 1)
-        text = (self.root / "sot" / resumed["note_id"] / "note.md").read_text(encoding="utf-8")
+        text = (self.root / SOT / resumed["note_id"] / "note.md").read_text(encoding="utf-8")
         self.assertEqual(text.count(ANSWER), 1)
         self.assertIn("Person A still owes the expiry owner.", text)
         self.assertIn('<a id="p-004"></a>', text)
@@ -415,7 +417,7 @@ class ThisSession(unittest.TestCase):
         self.assertNotIn("facts", result["card"])
         self.assertIn("Missing fact", result["card_text"] if result["card_text"] else "Missing fact: " + result["card"]["missing_fact"])
         self.assertNotIn("(Recommended)", result.get("card_text") or "")
-        note = (self.root / "sot" / result["note_id"] / "note.md").read_text(encoding="utf-8")
+        note = (self.root / SOT / result["note_id"] / "note.md").read_text(encoding="utf-8")
         self.assertIn("Quotes: not checked against a file.", note)
         self.assertNotIn("· verified", note)
         self.assertNotIn("· unverified", note)
@@ -423,7 +425,7 @@ class ThisSession(unittest.TestCase):
         events = (self.root / PROJECT_DIR /"events.jsonl").read_text(encoding="utf-8")
         self.assertIn("answer.matched", events)
         self.assertNotIn("fact.cited", events)
-        self.assertEqual((self.root / "docs" / "specs" / "partner-b-feed" / "spec.md").read_bytes(), self.spec_bytes)
+        self.assertEqual((self.root / SPECS / "partner-b-feed" / "spec.md").read_bytes(), self.spec_bytes)
 
     def test_codex_session_file_verifies_a_quote(self):
         quote = "Person A keeps the feed on the current channel."
@@ -439,7 +441,7 @@ class ThisSession(unittest.TestCase):
             "extractor": {"passages": [{"kind": "session", "who": "user", "label": "finding", "quote": quote}]},
         }
         result = body_of(run(self.root, "add-to-sot", "this-session", "keep-all", stdin=json.dumps(payload)))
-        note = (self.root / "sot" / result["note_id"] / "note.md").read_text(encoding="utf-8")
+        note = (self.root / SOT / result["note_id"] / "note.md").read_text(encoding="utf-8")
         self.assertIn("Quotes: checked against the session file.", note)
         self.assertIn("· verified", note)
 
@@ -467,7 +469,7 @@ class ThisSession(unittest.TestCase):
             "2",
             stdin=json.dumps(self._payload()),
         ))
-        note = (self.root / "sot" / result["note_id"] / "note.md").read_text(encoding="utf-8")
+        note = (self.root / SOT / result["note_id"] / "note.md").read_text(encoding="utf-8")
         self.assertIn(ANSWER, note)
         self.assertNotIn(FINDING, note)
         self.assertNotIn(ASSISTANT, note)
@@ -520,7 +522,7 @@ class MailCapture(unittest.TestCase):
         self.quote = "Jordan Example <jordan@example.com> said the channel is agreed."
 
     def _spec(self, slug):
-        path = self.root / "docs" / "specs" / slug / "spec.md"
+        path = self.root / SPECS / slug / "spec.md"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("## Constraints\n- The channel stays.\n", encoding="utf-8")
         return path
@@ -561,11 +563,11 @@ class MailCapture(unittest.TestCase):
         self.assertIn('`/crav1-add-to-spec partner-b-feed mail "inbox/thread.eml"`', dry["ending"])
         self.assertNotIn("Pick one:", dry["ending"])
         self.assertNotRegex(dry["ending"], r"(?m)^Next:")
-        self.assertFalse((self.root / "sot").exists() and any((self.root / "sot").rglob("thread.eml")))
+        self.assertFalse((self.root / SOT).exists() and any((self.root / SOT).rglob("thread.eml")))
         written = body_of(run(self.root, "add-to-sot", "mail", stdin=json.dumps(self._payload())))
         self.assertTrue(written["wrote"])
         self.assertEqual(written["note_id"], "2026-11-24-outbound-channel")
-        note = (self.root / "sot" / written["note_id"] / "note.md").read_text(encoding="utf-8")
+        note = (self.root / SOT / written["note_id"] / "note.md").read_text(encoding="utf-8")
         self.assertIn("Date: 2026-11-24 · Added: %s by Alex Example" % today, note)
         if today != "2026-11-24":
             self.assertNotIn("Added: 2026-11-24 by", note)
@@ -574,7 +576,7 @@ class MailCapture(unittest.TestCase):
         self.assertIn(self.quote, note)
         self.assertIn("Originals: thread.eml", note)
         self.assertNotIn("[redacted: personal data]", note)
-        copied = (self.root / "sot" / "originals" / written["note_id"] / "thread.eml").read_text(encoding="utf-8")
+        copied = (self.root / note_rel(written["note_id"], "thread.eml")).read_text(encoding="utf-8")
         self.assertIn("Jordan Example", copied)
         self.assertIn("jordan@example.com", copied)
         self.assertNotIn("supersecretvalue", copied)
@@ -582,7 +584,7 @@ class MailCapture(unittest.TestCase):
         stored = {
             rel: data
             for rel, data in snapshot(self.root).items()
-            if rel.startswith("sot/") or rel.startswith(f"{PROJECT_DIR}/")
+            if rel.startswith(f"{SOT}/") or rel.startswith(f"{PROJECT_DIR}/")
         }
         blob = b"".join(stored.values())
         self.assertNotIn(b"supersecretvalue", blob)
@@ -604,7 +606,7 @@ class MailCapture(unittest.TestCase):
         written = body_of(run(
             self.root, "add-to-sot", "mail", "inbox/thread.eml", stdin=json.dumps(payload),
         ))
-        copied = self.root / "sot" / "originals" / written["note_id"] / "thread.eml"
+        copied = self.root / note_rel(written["note_id"], "thread.eml")
         self.assertTrue(copied.is_file())
         self.assertNotIn("supersecretvalue", copied.read_text(encoding="utf-8"))
         self.assertIn('mail "inbox/thread.eml"', written["ending"])
@@ -624,7 +626,7 @@ class MailCapture(unittest.TestCase):
         named = body_of(run(
             self.root, "add-to-sot", "mail", stdin=json.dumps(self._payload(added_by="Sam Example")),
         ))
-        note = (self.root / "sot" / named["note_id"] / "note.md").read_text(encoding="utf-8")
+        note = (self.root / SOT / named["note_id"] / "note.md").read_text(encoding="utf-8")
         self.assertIn("by Sam Example", note)
         self.assertNotIn("by Jordan Example", note)
         self.assertNotIn("by Alex Example", note)
@@ -665,7 +667,7 @@ class MailCapture(unittest.TestCase):
         )
         self.assertEqual(refused.returncode, 2, refused.stderr)
         self.assertIn("git user.name", refused.stderr)
-        self.assertFalse((root / "sot").exists() and any((root / "sot").rglob("note.md")))
+        self.assertFalse((root / SOT).exists() and any((root / SOT).rglob("note.md")))
 
     def test_run_next_asks_when_the_spec_is_not_clear(self):
         self._spec("gateway-options")
@@ -707,7 +709,7 @@ class MailCapture(unittest.TestCase):
         written = body_of(run(self.root, "add-to-sot", "fact", stdin=json.dumps(payload)))
         self.assertIn("`/crav1-add-to-spec partner-b-feed fact`", written["ending"])
         self.assertNotIn(".eml", written["ending"])
-        note = (self.root / "sot" / written["note_id"] / "note.md").read_text(encoding="utf-8")
+        note = (self.root / SOT / written["note_id"] / "note.md").read_text(encoding="utf-8")
         self.assertIn("Jordan Example keeps the channel", note)
 
     def test_instructions_keep_names_and_do_not_run_the_suggestion(self):

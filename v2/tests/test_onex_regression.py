@@ -7,7 +7,7 @@ import subprocess
 import sys
 import unittest
 
-from support import REPO, temp_dir
+from support import REPO, SOT, SPECS, VIEWS, temp_dir
 
 from crav1_2 import names
 
@@ -44,8 +44,10 @@ PLANTED = {
     ".cursor/agents/crav1-2-review.md": "two agent\n",
     ".crav1-2/events.jsonl": "kit 2 events\n",
     ".crav1-2/engine.json": '{"engine": "2.0.0-alpha.1", "schema": 1}\n',
-    "sot/index.md": "source of truth\n",
-    "sot/2026-11-25-outbound-channel/note.md": "note\n",
+    f"{SOT}/index.md": "source of truth\n",
+    f"{SOT}/2026-11-25-outbound-channel/note.md": "note\n",
+    f"{VIEWS}/build-map.md": "build map\n",
+    f"{SPECS}/sample-feed/spec.md": "spec\n",
 }
 
 
@@ -66,9 +68,9 @@ class Regression(unittest.TestCase):
         write(root / ".crav1/kit.json", json.dumps({"schema": 1, "vendors": ["cursor"]}, indent=2) + "\n")
         git_init(root)
         write(root / ".cursor/rules/crav1.mdc", "rule new\n")
-        write(root / "sot/index.md", "source of truth, dirty\n")
+        write(root / SOT / "index.md", "source of truth, dirty\n")
         before = {rel: (root / rel).read_bytes() for rel in PLANTED}
-        before["sot/index.md"] = (root / "sot/index.md").read_bytes()
+        before[f"{SOT}/index.md"] = (root / SOT / "index.md").read_bytes()
         plan = run_kit([
             "plan", "--list-unchanged", "--old", str(old), "--new", str(new),
             "--to-version", "1.205.0", "--root", str(root),

@@ -13,7 +13,7 @@ from crav1_2.lint import lint_events
 from crav1_2.schema import validate_event
 from crav1_2.ulid import encode
 
-from support import note_event, ulid_n
+from support import SOT, SYSTEM, note_event, ulid_n
 
 
 def iid(kind: str, n: int) -> str:
@@ -67,7 +67,7 @@ SAMPLES = {
                       "options": ["Object store", "Database"], "chosen": "Object store", "why": "Files arrive whole."},
     "note.captured": {"design": DESIGN, "kind": "idea", "text": "Keep the raw files for a week."},
     "design.parked": {"design": DESIGN, "where": "Store is picked; retention is next."},
-    "design.went_ahead": {"design": DESIGN, "wrote": ["docs/architecture/spec.md", "docs/system/adr/0001-store.md"],
+    "design.went_ahead": {"design": DESIGN, "wrote": [f"{SYSTEM}/adr/0001-store.md", f"{SYSTEM}/architecture.md"],
                           "slice": "feed-intake", "accepted_findings": ["The retention question stays open."]},
     "policy.set": {"types": "email, phone", "mode": "review", "hosted": "a private host the team runs"},
     # Source changes (2.0.0-alpha.15).
@@ -80,7 +80,7 @@ SAMPLES = {
     "change.linked": {"commit": "7c0e2b8a1f00", "to": "spec:login", "note": "2026-12-11-manual-7c0e2b8a1f00",
                       "role": "main"},
     "source.included": {"path": "build/tools"},
-    "copy.redacted": {"copy": "sot/originals/2026-12-11-network/net.md", "note": "2026-12-11-network", "count": 1,
+    "copy.redacted": {"copy": f"{SOT}/2026-12-11-network/net.md", "note": "2026-12-11-network", "count": 1,
                       "why": "an address on the redact list"},
 }
 

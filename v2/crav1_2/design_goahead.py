@@ -5,8 +5,8 @@
   decision an earlier go-ahead accepted, clashes, notes not yet swept).
 - ``design go-ahead <topic> [--slice <slug>] [--accept-findings "<words>"]...``
   writes, and only when the log shows no findings or the user accepted them:
-  the topic's block under ``## Decided, not built yet`` in
-  docs/architecture/spec.md (never under ``## Confirmed``), its still-open
+  the topic's block under ``## Decided, not built yet`` in the architecture
+  page (``paths.ARCH_SPEC``, under the system notes; never under ``## Confirmed``), its still-open
   questions under ``## Open questions``, one decision record (ADR) per live
   decision, and one ``design.went_ahead`` event.
 
@@ -29,9 +29,16 @@ from crav1_2.errors import EngineError, PathGuardError, SchemaError
 from crav1_2.event_types import SLUG
 from crav1_2.fold_types import same_text
 from crav1_2.ids import handle
-from crav1_2.paths import ARCH_SPEC, guarded_goahead_write
+from crav1_2.paths import ARCH_SPEC, guarded_goahead_write, spec_dir, spec_rel, system_rel, view_rel
 from crav1_2.schema import now_utc, validate_event
 from crav1_2.view_model import day
+
+# The design session record the ADRs and the architecture page link to (a generated view, 2.0.0-alpha.25 place).
+DESIGNS = view_rel("designs.md")
+
+
+def _rel(target: str, start: str) -> str:
+    return os.path.relpath(target, start).replace(os.sep, "/")
 
 DECIDED = "## Decided, not built yet"
 OPEN_Q = "## Open questions"
@@ -152,9 +159,9 @@ def go_ahead(repo: Path, design: str, slice_slug: str | None, accepted: list[str
         raise EngineError(f"Refused: the log shows {dv.plural(len(found), 'finding')} for {name} and none is "
                           f"accepted. Nothing is written.\n{listed}\nFix them first, or say which you accept: "
                           "--accept-findings \"<the user's words>\".")
-    if slice_slug and not (repo / "docs" / "specs" / slice_slug).is_dir():
-        raise EngineError(f"Refused: there is no spec folder docs/specs/{slice_slug}/. Nothing is written.")
-    folder = f"docs/specs/{slice_slug}/adr" if slice_slug else "docs/system/adr"
+    if slice_slug and not (repo / spec_dir(slice_slug)).is_dir():
+        raise EngineError(f"Refused: there is no spec folder {spec_dir(slice_slug)}/. Nothing is written.")
+    folder = spec_rel(slice_slug, "adr") if slice_slug else system_rel("adr")
     at = now_utc()
     # Check the event before any file is written, so a refusal writes nothing.
     data = {"design": design, "wrote": [ARCH_SPEC]}
@@ -286,7 +293,7 @@ def _adr_text(row: dict, rec: dict, number: str, path: str, older: list[dict], e
     return Template(TEMPLATE.read_text(encoding="utf-8")).substitute(
         number=number, title=row["question"], date=day(row["at"]), deciders=row.get("who") or "not recorded",
         handle=handle(row["decision"]), decision=row["decision"], topic=topic,
-        designed_in=os.path.relpath("sot/designs.md", folder).replace(os.sep, "/") + f"#{topic}",
+        designs=DESIGNS, designed_in=os.path.relpath(DESIGNS, folder).replace(os.sep, "/") + f"#{topic}",
         question=row["question"], options="\n".join(options), chosen=row["chosen"], why=dv._sentence(row["why"]),
         more=" ".join(more),
     )
@@ -296,10 +303,11 @@ def _spec_text(text: str, state: dict, design: str, rec: dict, records: list[tup
     """The architecture spec with the topic's block under Decided, not built yet, and its open questions."""
     topic = dv.slug(rec["topic"])
     head = f"### {topic} (design topic)"
-    block = [head, "", f"Designed in: [sot/designs.md#{topic}](../../sot/designs.md#{topic})"]
+    here = ARCH_SPEC.rsplit("/", 1)[0]
+    block = [head, "", f"Designed in: [{DESIGNS}#{topic}]({_rel(DESIGNS, here)}#{topic})"]
     if records:
         block.append("Decision records: " + ", ".join(
-            f"[ADR {number}]({os.path.relpath(path, 'docs/architecture').replace(os.sep, '/')})"
+            f"[ADR {number}]({_rel(path, here)})"
             for number, path in sorted(records)))
     block += ["", rec.get("end_state") or "End state not recorded."]
     staged = dv.stages(state, design)

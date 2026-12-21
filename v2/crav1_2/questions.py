@@ -9,6 +9,7 @@ import re
 from pathlib import Path
 
 from crav1_2 import slice_parse as sp
+from crav1_2.names import SPECS_DIR
 from crav1_2.schema import SPEC_SLUG
 
 _STOP = {
@@ -20,7 +21,7 @@ _STOP = {
 
 
 def open_questions(repo: Path) -> list[dict]:
-    root = repo / "docs" / "specs"
+    root = repo / SPECS_DIR
     if not root.is_dir():
         return []
     found = []

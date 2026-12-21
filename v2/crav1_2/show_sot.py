@@ -1,4 +1,4 @@
-"""Read-only view of sot/. Writes nothing."""
+"""Read-only view of the Source of Truth. Writes nothing."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 
 from crav1_2.errors import EngineError
+from crav1_2.paths import note_rel, sot_rel
 from crav1_2.fold import fold_events
 from crav1_2.refs import Names, names_for, ref, short
 from crav1_2.repo import read_events, require_init
@@ -27,13 +28,9 @@ def show_sot(repo: Path, words: list[str]) -> dict:
 
     files = view_files(state, names, views=views_on(repo), repos=for_views(repo))
     if mode == "index":
-        text = files["sot/index.md"]
-    elif mode == "facts":
-        text = files["sot/facts.md"]
-    elif mode == "decisions":
-        text = files["sot/decisions.md"]
-    elif mode == "assumptions":
-        text = files["sot/assumptions.md"]
+        text = files[sot_rel("index.md")]
+    elif mode in ("facts", "decisions", "assumptions"):
+        text = files[sot_rel(f"{mode}.md")]
     else:
         text = _about(state, topic or "", names)
     broken = _broken(repo, state, names)
@@ -150,7 +147,7 @@ def _broken(repo: Path, state: dict, names: Names | None = None) -> list[str]:
     for note in sorted(notes.values(), key=lambda item: item["note"]):
         ids = {item["id"] for item in note.get("passage_list") or []}
         shown = names.short(note["note"])
-        page = repo / "sot" / note["note"] / "note.md"
+        page = repo / note_rel(note["note"])
         if not page.is_file():
             lines.append(f"- {shown}: note file is missing")
         else:

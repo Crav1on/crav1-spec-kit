@@ -15,6 +15,7 @@ import unittest
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
 from crav1_2.intake import stamp_mail_passages
 from crav1_2.mail_parse import format_when, mail_view, read_messages, split_body
+from crav1_2.paths import note_rel
 
 import mail_fixtures as fx
 from support import V2, snapshot, temp_dir
@@ -209,7 +210,7 @@ class MailCaptureUsesTheParser(unittest.TestCase):
         self.assertNotIn("when", stored)
         self.assertEqual(result["mail"]["undated"][0]["message"], 9)
         self.assertEqual(result["mail"]["undated"][0]["why"], "the message has no Date header")
-        note = (self.root / "sot" / result["note_id"] / "note.md").read_text(encoding="utf-8")
+        note = (self.root / note_rel(result["note_id"])).read_text(encoding="utf-8")
         self.assertNotIn("2026-11-20 08:00", note)
         self.assertNotIn("2026-11-28", note.split("Added:", 1)[1].split("\n", 1)[1])
 

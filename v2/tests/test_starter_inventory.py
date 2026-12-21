@@ -12,6 +12,8 @@ import unittest
 from pathlib import Path
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
+from crav1_2 import repos, starter_record
+from crav1_2.paths import REPOS_JSON, STARTER_JSON, note_rel
 from crav1_2.starter_scan import MAX_GROUPS, scan
 from test_add_show import body_of, run
 
@@ -52,7 +54,7 @@ class Groups(Repo):
         "src/Sample.App/Views/Main.axaml": b"<Window/>\n",
         "src/Sample.App/Views/Other.axaml": b"<Window/>\n",
         "tests/Sample.Tests/Recorded/output-01.txt": b"recorded output\n",
-        "docs/architecture.md": b"# Architecture\nThe app reads the contract.\n",
+        "docs/app-architecture.md": b"# Architecture\nThe app reads the contract.\n",
         "sample.sln": b"\xef\xbb\xbfMicrosoft Visual Studio Solution File, Format Version 12.00\r\n",
         ".editorconfig": b"root = true\n",
         "README.md": b"# Sample\n",
@@ -78,7 +80,7 @@ class Groups(Repo):
     def test_tracked_files_are_plain_rows_with_no_kind_word(self):
         rows = {row["path"]: row for row in scan(self.root, ["."], full=True)["files"]}
         for rel in ("src/Sample.App/Sample.App.csproj", "sample.sln", "tests/Sample.Tests/Recorded/output-01.txt",
-                    "docs/architecture.md", ".editorconfig"):
+                    "docs/app-architecture.md", ".editorconfig"):
             row = rows[rel]
             self.assertEqual((row["origin"], row["committed"], row["text"], row["skip"]), ("tracked", True, True, None))
             self.assertNotIn("kind", row, rel)
@@ -127,15 +129,20 @@ class Rerun(Repo):
     FILES = {"docs/a.md": b"# A\n", "docs/b.md": b"# B\n", "src/app.py": b"print('ok')\n"}
 
     def test_a_rerun_marks_new_changed_unchanged_and_carries_was(self):
-        commit = git(self.root, "rev-parse", "--short=12", "HEAD").strip()
-        folder = self.root / "sot" / "originals" / "2026-12-11-docs"
-        folder.mkdir(parents=True)
-        sha = hashlib.sha256(b"# A\n").hexdigest()
-        (folder / "MANIFEST.tsv").write_text(
-            "source\tsha256\toutcome\tnote\tverdict\treason\n"
-            f"docs/a.md\t{sha}\tstored\t\tstore\tarchitecture notes\n"
-            f"docs/b.md\t{'0' * 64}\tstored\t\tstore\tarchitecture notes\n"
-            f"src/\t-\tcited\tcommit {commit}\tcite\tproduct source\n", encoding="utf-8")
+        # The client repo record and the starter's record as an earlier yes left them (2.0.0-alpha.19): the
+        # commit it read, the verdicts it was given, and the two files it stored, b.md under an older hash.
+        commit = git(self.root, "rev-parse", "HEAD").strip()
+        name = scan(self.root, ["."])["repos"][0]["entry"]["repo"]
+        (self.root / REPOS_JSON).parent.mkdir(parents=True)
+        (self.root / REPOS_JSON).write_bytes(repos.to_bytes([{"commit": commit, "location": ".", "repo": name}]))
+        stored = [{"copy": note_rel("2026-12-11-docs", "a.md"), "path": "docs/a.md", "repo": name,
+                   "sha256": hashlib.sha256(b"# A\n").hexdigest()},
+                  {"copy": note_rel("2026-12-11-docs", "b.md"), "path": "docs/b.md", "repo": name, "sha256": "0" * 64}]
+        verdicts = [{"path": "docs/a.md", "reason": "architecture notes", "repo": name, "verdict": "store"},
+                    {"path": "docs/b.md", "reason": "architecture notes", "repo": name, "verdict": "store"},
+                    {"path": "src/", "reason": "product source", "repo": name, "verdict": "cite"}]
+        (self.root / STARTER_JSON).write_bytes(starter_record.to_bytes(
+            {**starter_record.empty(), "stored": stored, "verdicts": verdicts}))
         self.write({"docs/c.md": b"# C\n", "src/app.py": b"print('changed')\n"})
         git(self.root, "add", "-A", "docs", "src")
         git(self.root, "commit", "-qm", "more")
@@ -153,16 +160,6 @@ class Rerun(Repo):
         self.assertIn("rerun.md", result["load"])
         self.assertIn("Since the last run: 1 new, 2 changed, 1 unchanged, 0 gone.", result["text"])
         self.assertIn("new 1, changed 1  was: store", result["text"])
-
-    def test_an_alpha17_manifest_with_four_columns_still_reads(self):
-        folder = self.root / "sot" / "originals" / "2026-12-11-docs"
-        folder.mkdir(parents=True)
-        (folder / "MANIFEST.tsv").write_text(
-            "source\tsha256\toutcome\tnote\n"
-            f"docs/a.md\t{hashlib.sha256(b'# A' + bytes([10])).hexdigest()}\tstored\t\n", encoding="utf-8")
-        rows = {row["path"]: row for row in scan(self.root, ["docs"], full=True)["files"]}
-        self.assertEqual(rows["docs/a.md"]["state"], "unchanged")
-        self.assertEqual(rows["docs/a.md"]["was"], {"verdict": "store", "reason": ""})
 
 
 class OutsideGit(unittest.TestCase):

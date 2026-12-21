@@ -1,22 +1,34 @@
-"""Writes stay inside the phase-1 path list.
+"""Writes stay inside the kit 2.0 path list.
+
+Every human-readable path sits under the content root (2.0.0-alpha.25), whose
+parts are named in ``crav1_2.names``; below, ``<root>`` is that folder
+(``crav1`` today).
 
 Allowed: the event log, its merge rule, engine.json, the project settings
-(crav1-kit-settings.json, 2.0.0-alpha.17, checked by ``redact``), session files, the four
-generated sot/ pages, notes and their older originals under
-sot/<YYYY-MM-DD-slug>/, originals under sot/originals/<YYYY-MM-DD-slug>/
-(2.0.0-alpha.14: one flat file name each, UTF-8 text only, no note.md, plus
-one MANIFEST.tsv), and a 2.0 item edit of an existing
-docs/specs/<slug>/{spec,plan,tasks}.md.
+(crav1-kit-settings.json, 2.0.0-alpha.17, checked by ``redact``), session files;
+under ``<root>/sot/``: a note folder ``<YYYY-MM-DD-slug>/`` holding note.md and
+flat secret-redacted text copies of its sources (one flat file name each,
+UTF-8 text only), ``system/`` (authored files plus the generated repos and
+security pages), ``ai-notes/``, the rollup pages (index, facts, decisions,
+assumptions, environments) and the two script-owned records (repos.json,
+starter.json); under ``<root>/views/``: the generated work-state dashboards
+and their .gitignore; under ``<root>/specs/<slug>/``: a 2.0 item edit of an
+existing spec, plan or tasks file, the generated per-spec views, and files
+under manual/, adr/ and ui/; under ``<root>/design/<topic>/``: files under
+reviews/ and exports/.
 
-Refused: .crav1/, .cursor/, .claude/, docs/notes/, docs/sources/, docs/system/,
-the repo-root .gitattributes, sot/originals/ itself and any other path under
-it, a binary or non-UTF-8 original in sot/originals/, a path with a symlink
-on it under sot/originals/, any other path, a path that escapes the project,
-a 1.x mark, and a change to a 1.x line.
+Refused: .crav1/, .cursor/, .claude/, the 1.x and pre-alpha.25 content folders
+(the 1.x docs folders and the old SoT folder at the project root, all spelled in
+``names.REFUSED_CONTENT``), any path with an
+``originals`` folder on it, the repo-root .gitattributes, a binary or
+non-UTF-8 copy in a note folder, a path with a symlink on it to a copy, any
+other path, a path that escapes the project, a 1.x mark, and a change to a
+1.x line.
 
 Go-ahead (2.0.0-alpha.16) writes through ``guarded_goahead_write`` only:
-docs/architecture/spec.md (never its ## Confirmed section) and numbered
-decision records under docs/system/adr/ or docs/specs/<slug>/adr/.
+``<root>/sot/system/architecture.md`` (never its ## Confirmed section) and
+numbered decision records under ``<root>/sot/system/adr/`` or
+``<root>/specs/<slug>/adr/``.
 
 Todos are the one exception under .crav1/: ``guarded_todo_append`` appends to
 .crav1/todos.md (team, committed) and .crav1/todos.local.md (personal,
@@ -43,6 +55,55 @@ from crav1_2.schema import FILE_NAME
 # The 2.0 project folder (2.0.0-alpha.17). Its name lives in crav1_2.names (2.0.0-alpha.21); other modules
 # import PROJECT_DIR from here or from names, never spell it out.
 PROJECT_DIR = names.PROJECT_DIR
+# The content root and its parts (2.0.0-alpha.25), read from crav1_2.names; other modules name a content path
+# through these and the helpers below, never by spelling it.
+CONTENT_ROOT = names.CONTENT_ROOT
+SOT_DIR = names.SOT_DIR
+SYSTEM_DIR = names.SYSTEM_DIR
+AI_NOTES_DIR = names.AI_NOTES_DIR
+VIEWS_DIR = names.VIEWS_DIR
+SPECS_DIR = names.SPECS_DIR
+DESIGN_DIR = names.DESIGN_DIR
+
+
+def sot_rel(name: str) -> str:
+    """A path under the Source of Truth: a rollup page, a record, or ``<note id>/<file>``."""
+    return f"{SOT_DIR}/{name}"
+
+
+def note_rel(note_id: str, name: str = "note.md") -> str:
+    """A file in one note folder: the note itself or a flat redacted copy of one of its sources."""
+    return f"{SOT_DIR}/{note_id}/{name}"
+
+
+def view_rel(name: str) -> str:
+    """One generated work-state dashboard."""
+    return f"{VIEWS_DIR}/{name}"
+
+
+def system_rel(name: str) -> str:
+    """A path under the system notes: architecture.md, glossary.md, adr/<file>, ..."""
+    return f"{SYSTEM_DIR}/{name}"
+
+
+def spec_rel(slug: str, name: str = "spec.md") -> str:
+    """The project-relative path of one file in a slice's spec folder."""
+    return f"{SPECS_DIR}/{slug}/{name}"
+
+
+def spec_dir(slug: str = "") -> str:
+    """A slice's spec folder, or the folder that holds every slice's folder."""
+    return f"{SPECS_DIR}/{slug}" if slug else SPECS_DIR
+
+
+# The SoT rollup pages and the generated dashboards (2.0.0-alpha.25 placement). environments.md and features.md
+# have no writer yet; the guard already takes them so the later alphas only add the writer.
+SOT_ROLLUPS = ("index.md", "facts.md", "decisions.md", "assumptions.md", "environments.md")
+VIEW_PAGES = ("build-map.md", "claims.md", "todos.md", "ready.md", "designs.md", "features.md")
+# The client repo record (2.0.0-alpha.19) and the starter's own record: script-owned, validated on every write.
+# They stay under the SoT until alpha.26 moves them into the project folder.
+REPOS_JSON = sot_rel("repos.json")
+STARTER_JSON = sot_rel("starter.json")
 # The project's shared settings (2.0.0-alpha.17): committed, sorted JSON; the IP allow list and redact list.
 SETTINGS = f"{PROJECT_DIR}/crav1-kit-settings.json"
 GITATTRIBUTES = b"events.jsonl merge=union\n"
@@ -59,40 +120,28 @@ EXACT = {
     # Personal events: same line format, gitignored, never committed (2.0.0-alpha.12).
     f"{PROJECT_DIR}/events.local.jsonl",
     SETTINGS,
-    "sot/index.md",
-    "sot/facts.md",
-    "sot/decisions.md",
-    "sot/assumptions.md",
-    # Repo-wide generated views and the rule that keeps the fast-churn ones out of git (2.0.0-alpha.12).
-    "sot/build-map.md",
-    "sot/claims.md",
-    "sot/todos.md",
-    "sot/ready.md",
-    "sot/.gitignore",
-    # The design session record (2.0.0-alpha.13).
-    "sot/designs.md",
-    # The client repo record (2.0.0-alpha.19): script-owned, validated on every write.
-    "sot/repos.json",
+    *(sot_rel(name) for name in SOT_ROLLUPS),
+    # Repo-wide generated views and the rule that keeps the fast-churn ones out of git (2.0.0-alpha.12),
+    # the design session record among them (2.0.0-alpha.13).
+    *(view_rel(name) for name in VIEW_PAGES),
+    view_rel(".gitignore"),
+    REPOS_JSON,
     # The starter's own record (2.0.0-alpha.19): verdicts, stored copies, hashes for a repo with no git.
-    "sot/starter.json",
+    STARTER_JSON,
 }
 NOTE_SLUG = re.compile(r"^\d{4}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*$")
-SPEC_FILE = re.compile(r"^docs/specs/([a-z0-9]+(?:-[a-z0-9]+)*)/(spec|plan|tasks)\.md$")
+_SLUG = r"[a-z0-9]+(?:-[a-z0-9]+)*"
+_SPECS = re.escape(SPECS_DIR)
+SPEC_FILE = re.compile(rf"^{_SPECS}/({_SLUG})/(spec|plan|tasks)\.md$")
 # Generated per-spec views that are not 1.x files (2.0.0-alpha.12). tasks.md is both: see guarded_view_write.
-VIEW_FILE = re.compile(r"^docs/specs/([a-z0-9]+(?:-[a-z0-9]+)*)/(verify|status)\.md$")
+VIEW_FILE = re.compile(rf"^{_SPECS}/({_SLUG})/(verify|status|work-item)\.md$")
+# A spec folder's own parts (2.0.0-alpha.25): the manual, its decision records, the UI files.
+SPEC_PART = re.compile(rf"^{_SPECS}/({_SLUG})/(manual|adr|ui)/[^/]+(?:/[^/]+)*$")
+# The design sandbox (2.0.0-alpha.25): one folder per topic, reviews and exports.
+DESIGN_FILE = re.compile(rf"^{re.escape(DESIGN_DIR)}/({_SLUG})/(reviews|exports)/[^/]+(?:/[^/]+)*$")
 SESSION_FILE = re.compile(rf"^{re.escape(PROJECT_DIR)}/sessions/(s-\d{{4,}})\.json$")
-# The originals home (2.0.0-alpha.14): text only, one flat folder per note id, one manifest each.
-ORIGINALS = "sot/originals/"
-MANIFEST = "MANIFEST.tsv"
-# A slice's folder (2.0.0-alpha.24): new code names a spec file through spec_rel, never by spelling the path.
-SPECS_DIR = "docs/specs"
 # The 1.x promotion lines (read-only here): which branch deploys to which environment (2.0.0-alpha.24 reads it).
-PROMOTION = "docs/environments/promotion.md"
-
-
-def spec_rel(slug: str, name: str = "spec.md") -> str:
-    """The project-relative path of one file in a slice's spec folder."""
-    return f"{SPECS_DIR}/{slug}/{name}"
+PROMOTION = names.LEGACY_1X_PROMOTION
 
 
 def has_union_line(text: bytes) -> bool:
@@ -122,11 +171,17 @@ def normalize_rel(rel: str) -> str:
     return "/".join(parts)
 
 
+_HOST_FOLDERS = (".crav1", ".cursor", ".claude")
+
+
 def _forbidden(rel: str) -> bool:
-    if rel in {".gitattributes", ".crav1", ".cursor", ".claude", "docs/notes", "docs/sources", "docs/system"}:
+    """A host folder, a 1.x or pre-alpha.25 content folder, or a path with an ``originals`` folder on it."""
+    if rel == ".gitattributes":
         return True
-    prefixes = (".crav1/", ".cursor/", ".claude/", "docs/notes/", "docs/sources/", "docs/system/")
-    return rel.startswith(prefixes)
+    for folder in _HOST_FOLDERS + names.REFUSED_CONTENT:
+        if rel == folder or rel.startswith(folder + "/"):
+            return True
+    return names.REFUSED_SEGMENT in rel.split("/")[:-1]
 
 
 def classify(rel: str) -> str:
@@ -139,21 +194,28 @@ def classify(rel: str) -> str:
         raise PathGuardError(f"Refused: {rel} is not a kit 2.0 path.")
     if _forbidden(rel):
         raise PathGuardError(f"Refused: {rel} is not a kit 2.0 path.")
-    if rel.startswith(ORIGINALS):
-        slug, sep, name = rel[len(ORIGINALS) :].partition("/")
-        if sep and NOTE_SLUG.fullmatch(slug) and FILE_NAME.fullmatch(name) and name != "note.md":
-            return "original"
-        raise PathGuardError(f"Refused: {rel} is not sot/originals/<date-slug>/<file name>.")
-    if rel.startswith("sot/"):
-        rest = rel[len("sot/") :]
-        slug, sep, tail = rest.partition("/")
-        if sep and NOTE_SLUG.fullmatch(slug) and tail and not tail.endswith("/"):
-            return "note"
+    if rel.startswith(SOT_DIR + "/"):
+        first, sep, tail = rel[len(SOT_DIR) + 1 :].partition("/")
+        if sep and tail and first == "system":
+            return "system"
+        if sep and tail and first == "ai-notes":
+            return "ai-note"
+        if sep and NOTE_SLUG.fullmatch(first):
+            if tail == "note.md":
+                return "note"
+            # A flat secret-redacted text copy of one of the note's sources (2.0.0-alpha.25: no originals/ folder).
+            if FILE_NAME.fullmatch(tail):
+                return "copy"
+            raise PathGuardError(f"Refused: {rel} is not {SOT_DIR}/<date-slug>/<file name>.")
         raise PathGuardError(f"Refused: {rel} is outside the paths kit 2.0 writes.")
     if SPEC_FILE.fullmatch(rel):
         return "spec"
     if VIEW_FILE.fullmatch(rel):
         return "view"
+    if SPEC_PART.fullmatch(rel):
+        return "spec-part"
+    if DESIGN_FILE.fullmatch(rel):
+        return "design"
     raise PathGuardError(f"Refused: {rel} is outside the paths kit 2.0 writes.")
 
 
@@ -215,19 +277,16 @@ def guarded_write(repo, rel: str, data: bytes) -> None:
     if rel in EVENT_LOGS:
         raise PathGuardError(f"Refused: {rel.rsplit('/', 1)[-1]} is append-only.")
     kind = classify(rel)
-    if kind == "original":
+    if kind == "copy":
         _no_symlink(repo, rel)
-    # Older originals under a note folder are copied unchanged, including screenshots.
-    # The originals home takes UTF-8 text only (2.0.0-alpha.14), kept as it is.
-    original = kind == "original" or (kind == "note" and not rel.endswith("/note.md"))
-    text = ""
-    if not original or kind == "original":
-        if b"\x00" in data:
-            raise PathGuardError(f"Refused: {rel} is not UTF-8 text.")
-        try:
-            text = data.decode("utf-8")
-        except UnicodeError as exc:
-            raise PathGuardError(f"Refused: {rel} is not UTF-8 text.") from exc
+    # A note folder's flat copies are UTF-8 text only (2.0.0-alpha.14 rule, 2.0.0-alpha.25 place), kept as they are.
+    copy = kind == "copy"
+    if b"\x00" in data:
+        raise PathGuardError(f"Refused: {rel} is not UTF-8 text.")
+    try:
+        text = data.decode("utf-8")
+    except UnicodeError as exc:
+        raise PathGuardError(f"Refused: {rel} is not UTF-8 text.") from exc
     if rel == EVENT_ATTRIBUTES:
         old = path.read_bytes() if path.exists() else None
         # The one change allowed to a file that lacks the rule: the rule added at its end (2.0.0-alpha.13).
@@ -242,13 +301,13 @@ def guarded_write(repo, rel: str, data: bytes) -> None:
         problem = settings_problem(text)
         if problem:
             raise PathGuardError(f"Refused: {rel} {problem}")
-    elif rel == "sot/repos.json":
+    elif rel == REPOS_JSON:
         from crav1_2.repos import problem  # noqa: PLC0415  the one reader decides what the record may hold
 
         found = problem(text)
         if found:
             raise PathGuardError(f"Refused: {rel} {found}")
-    elif rel == "sot/starter.json":
+    elif rel == STARTER_JSON:
         from crav1_2.starter_record import problem as record_problem  # noqa: PLC0415
 
         found = record_problem(text)
@@ -262,16 +321,18 @@ def guarded_write(repo, rel: str, data: bytes) -> None:
             raise PathGuardError(f"Refused: {rel} would change a 1.x line.")
         if owned_mark_lines(text):
             raise PathGuardError(f"Refused: {rel} would write a 1.x mark.")
-    elif not original:
+    elif not copy:
         _marks(text, rel)
     if rel != STAMP:
         _stamp_first(repo)
     atomic_write(path, data)
 
 
-ARCH_SPEC = "docs/architecture/spec.md"
-# The decision records go-ahead writes (2.0.0-alpha.16): numbered, one file name each.
-ADR_FILE = re.compile(r"^(?:docs/system|docs/specs/[a-z0-9]+(?:-[a-z0-9]+)*)/adr/\d{4}-[a-z0-9]+(?:-[a-z0-9]+)*\.md$")
+# The architecture page go-ahead writes (2.0.0-alpha.16; under the system notes since 2.0.0-alpha.25).
+ARCH_SPEC = system_rel("architecture.md")
+# The decision records go-ahead writes (2.0.0-alpha.16): numbered, one file name each, in the system notes or in
+# one spec folder.
+ADR_FILE = re.compile(rf"^(?:{re.escape(SYSTEM_DIR)}|{_SPECS}/{_SLUG})/adr/\d{{4}}-{_SLUG}\.md$")
 _CONFIRMED = re.compile(r"^## Confirmed[ \t]*$(.*?)(?=^## |\Z)", re.S | re.M)
 
 
@@ -325,9 +386,9 @@ def guarded_view_write(repo, rel: str, data: bytes, *, replace_1x: bool = False)
     _no_symlink(repo, rel)
     if rel == SOT_IGNORE:
         if data != SOT_IGNORE_TEXT:
-            raise PathGuardError("Refused: sot/.gitignore must list the fast-churn views.")
+            raise PathGuardError(f"Refused: {SOT_IGNORE} must list the fast-churn views.")
     else:
-        spec = re.fullmatch(r"docs/specs/[a-z0-9]+(?:-[a-z0-9]+)*/([a-z]+\.md)", rel)
+        spec = re.fullmatch(rf"{_SPECS}/{_SLUG}/([a-z]+\.md)", rel)
         if not (rel in SOT_VIEWS or (spec and spec.group(1) in SPEC_VIEWS)):
             raise PathGuardError(f"Refused: {rel} is not a generated view.")
         try:
@@ -508,7 +569,7 @@ def _write_all(fd: int, data: bytes) -> None:
 
 
 ONE_X_RECORDS = re.compile(
-    r"^(?:docs/specs/[a-z0-9]+(?:-[a-z0-9]+)*/(?:build-progress/[^/]+\.md|walk-progress\.md|claims\.md)"
+    rf"^(?:{_SPECS}/{_SLUG}/(?:build-progress/[^/]+\.md|walk-progress\.md|claims\.md)"
     r"|\.crav1/todos\.md|\.crav1/todos\.local\.md)$"
 )
 

@@ -1,4 +1,4 @@
-"""Read-only readers for a 1.x slice folder (docs/specs/<slug>/).
+"""Read-only readers for a slice folder in the 1.x layout (``<content root>/specs/<slug>/``).
 
 Each reader takes the text 1.x writes and returns plain data. Nothing here
 writes a file, calls git, or asks a host. The rules mirror the 1.x ready

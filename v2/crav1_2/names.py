@@ -1,17 +1,18 @@
-"""Every kit 2.0 name in one place (2.0.0-alpha.21).
+"""Every kit 2.0 name in one place (2.0.0-alpha.21, content root 2.0.0-alpha.25).
 
-The project folder, the skill prefix, the engine package, the user-level
-install paths, and the rename table for the later swap-over live here. Other
-modules read them from this module, directly or through ``crav1_2.paths``;
-``scripts/kit-lint.py`` fails when engine code or ``v2/install.py`` spells an
-old name anywhere else.
+The project folder, the content root and its parts, the read-only 1.x paths,
+the skill prefix, the engine package, the user-level install paths, and the
+rename table for the later swap-over live here. Other modules read them from
+this module, directly or through ``crav1_2.paths``; ``scripts/kit-lint.py``
+fails when engine code or ``v2/install.py`` spells an old name anywhere else,
+or when engine code, skills, agents or tests spell an old content path.
 
-This release renames nothing: the names below are the names in use today.
-
-Test-only override: ``CRAV1_2_PROJECT_DIR_FOR_TESTS`` sets the project folder
+Test-only overrides: ``CRAV1_2_PROJECT_DIR_FOR_TESTS`` sets the project folder
 name (and the user-level folder, which shares it) for a test run, for example
-``.kit-scratch``. No skill sets it and no user should; it exists so the test
-suite can prove that nothing spells the folder outside this module.
+``.kit-scratch``; ``CRAV1_2_CONTENT_ROOT_FOR_TESTS`` sets the content root, for
+example ``kit-scratch-content``. No skill sets them and no user should; they
+exist so the test suite can prove that nothing spells either folder outside
+this module.
 """
 
 from __future__ import annotations
@@ -25,6 +26,14 @@ _FOLDER = re.compile(r"^\.[a-z0-9][a-z0-9-]*$")
 # Names the override may never take: the 1.x folder and the host folders the path guard refuses.
 _REFUSED = {".crav1", ".cursor", ".claude", ".git", ".github", ".agents"}
 
+# The content root (2.0.0-alpha.25, Folder Decisions 1-3): every human-readable path the engine reads or writes
+# sits in this one visible folder at the project root. Test-only override, same rules as the project folder's.
+DEFAULT_CONTENT_ROOT = "crav1"
+CONTENT_ROOT_OVERRIDE = "CRAV1_2_CONTENT_ROOT_FOR_TESTS"
+_ROOT = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+# Names the content-root override may never take: the old content folders and the kit repo's own folders.
+_REFUSED_ROOTS = {"docs", "sot", "v2", "scripts", "plugins", "vendors", "maintainer"}
+
 
 def _project_dir() -> str:
     value = os.environ.get(TEST_OVERRIDE, "")
@@ -32,6 +41,16 @@ def _project_dir() -> str:
         return DEFAULT_PROJECT_DIR
     if not _FOLDER.fullmatch(value) or value in _REFUSED:
         raise ValueError(f"{TEST_OVERRIDE}={value!r} is not a usable test folder name (for example .kit-scratch).")
+    return value
+
+
+def _content_root() -> str:
+    value = os.environ.get(CONTENT_ROOT_OVERRIDE, "")
+    if not value:
+        return DEFAULT_CONTENT_ROOT
+    if not _ROOT.fullmatch(value) or value in _REFUSED_ROOTS:
+        raise ValueError(f"{CONTENT_ROOT_OVERRIDE}={value!r} is not a usable test content root (for example "
+                         "kit-scratch-content).")
     return value
 
 
@@ -50,6 +69,31 @@ TEMP_PREFIX = PLUGIN_ID + "-"
 ENGINE_PACKAGE = "crav1_2"
 # The token skill and agent text uses where it must name the project folder; install fills it.
 PROJECT_DIR_TOKEN = "{{PROJECT_DIR}}"
+
+# The content root and its four parts (2.0.0-alpha.25). Engine code names a content path through these (or the
+# helpers in crav1_2.paths), never by spelling it.
+CONTENT_ROOT = _content_root()
+# Source of Truth, Markdown only: <YYYY-MM-DD-slug>/ notes with flat redacted copies, system/, ai-notes/, rollups.
+SOT_DIR = f"{CONTENT_ROOT}/sot"
+SYSTEM_DIR = f"{SOT_DIR}/system"
+AI_NOTES_DIR = f"{SOT_DIR}/ai-notes"
+# Generated live work-state dashboards.
+VIEWS_DIR = f"{CONTENT_ROOT}/views"
+# One folder per spec: spec, plan, manual/, adr/, ui/ and the per-spec generated views.
+SPECS_DIR = f"{CONTENT_ROOT}/specs"
+# The design sandbox: one folder per topic with reviews/ and exports/.
+DESIGN_DIR = f"{CONTENT_ROOT}/design"
+
+# Read-only 1.x paths, each spelled once here. The engine never writes them.
+LEGACY_1X_SPECS = "docs/specs"  # compare-1x runs the 1.x script on a scratch copy laid out like this (until alpha.34)
+LEGACY_1X_PROMOTION = "docs/environments/promotion.md"  # which branch deploys where (until alpha.30)
+LEGACY_1X_SOURCES = "docs/sources"  # add-to-sot from-sources and the import read the 1.x source folders
+LEGACY_1X_NOTES = "docs/notes"
+LEGACY_1X = (LEGACY_1X_SPECS, LEGACY_1X_PROMOTION, LEGACY_1X_SOURCES, LEGACY_1X_NOTES)
+# Content folders kit 2.0 never writes: the 1.x docs folders and the pre-alpha.25 root sot/ (the path guard refuses).
+REFUSED_CONTENT = ("docs/system", "docs/specs", "docs/architecture", "docs/notes", "docs/sources", "sot")
+# A path segment the guard refuses anywhere: stored copies sit flat in their note folder (2.0.0-alpha.25).
+REFUSED_SEGMENT = "originals"
 
 # User-level install paths, relative to your home folder.
 CURSOR_PLUGIN = f".cursor/plugins/local/{PLUGIN_ID}"

@@ -4,7 +4,12 @@ from __future__ import annotations
 
 import io
 import zipfile
+from pathlib import Path
 from xml.sax.saxutils import escape
+
+import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
+from crav1_2.event_types import NOTE_ID
+from support import SOT
 
 W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 S_NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
@@ -12,6 +17,16 @@ R_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 P_NS = "http://schemas.openxmlformats.org/package/2006/relationships"
 A_NS = "http://schemas.openxmlformats.org/drawingml/2006/main"
 PNG = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00"
+
+
+def stored_copies(root: Path) -> list[str]:
+    """Every stored copy as ``<note id>/<file>``: the files flat in a note folder under the SoT, beside its
+    note.md (2.0.0-alpha.25)."""
+    base = root / SOT
+    if not base.is_dir():
+        return []
+    return sorted(path.relative_to(base).as_posix() for path in base.glob("*/*")
+                  if path.is_file() and path.name != "note.md" and NOTE_ID.fullmatch(path.parent.name))
 
 
 def _zip(files: dict[str, str]) -> bytes:

@@ -20,7 +20,7 @@ from crav1_2.ending import _check as check_ending
 from crav1_2.errors import EngineError
 from crav1_2.event_types import SLUG
 from crav1_2.ids import new_id
-from crav1_2.names import COMMAND_PREFIX
+from crav1_2.names import COMMAND_PREFIX, SPECS_DIR
 
 USAGE = 'task-add <slug> "<label>" [after <task>...] [yes]'
 
@@ -136,7 +136,7 @@ def task_add_word(repo: Path, args: list[str]) -> dict:
         check_ending(ending)
         return {"wrote": False, "slug": slug, "task": what,
                 "text": f"Would add to {slug}: {what}. Would append {first}task.created, then rebuild "
-                        f"docs/specs/{slug}/tasks.md. Wrote nothing.\n",
+                        f"{SPECS_DIR}/{slug}/tasks.md. Wrote nothing.\n",
                 "ending": ending}
     append_events(repo, found["events"])
     wrote = _view(repo, slug)
@@ -153,5 +153,5 @@ def _view(repo: Path, slug: str) -> list[str]:
     """Rebuild only this slice's tasks.md from the log, views on or off."""
     from crav1_2.view_run import log_tip, view_state, write_views  # noqa: PLC0415
 
-    rel = f"docs/specs/{slug}/tasks.md"
+    rel = f"{SPECS_DIR}/{slug}/tasks.md"
     return write_views(repo, view_state(repo), upto=log_tip(repo), only={rel})["wrote"]

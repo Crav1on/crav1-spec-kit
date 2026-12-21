@@ -1,4 +1,4 @@
-"""Clickable citations in the sot/ views (2.0.0-alpha.19).
+"""Clickable citations in the SoT pages (2.0.0-alpha.19).
 
 A cited passage renders as a Markdown link when one can be formed, else as plain text:
 
@@ -8,7 +8,7 @@ A cited passage renders as a Markdown link when one can be formed, else as plain
 3. a stored document: a relative link to the stored copy and its line;
 4. otherwise plain ``<repo>:<path>:L10-L14``.
 
-Pure: the caller loads ``sot/repos.json`` once (``repos.for_views``) and passes the entries. Nothing here reads a
+Pure: the caller loads the client repo record once (``repos.for_views``) and passes the entries. Nothing here reads a
 file or the network, and a missing or invalid record gives plain text, never an error. A passage written before
 2.0.0-alpha.19 (no repo, no copy) has no citation here and renders as it always did.
 """
@@ -92,8 +92,8 @@ def _relative(target: str, from_dir: str, lines: str | None) -> str:
 
 def cite(passage: dict, repos: list[dict] | None, from_dir: str) -> str | None:
     """The citation of one passage as Markdown, or None when it has none (a passage from before 2.0.0-alpha.19).
-    ``from_dir`` is the folder of the file being rendered, relative to the project root (``sot`` for
-    ``sot/facts.md``)."""
+    ``from_dir`` is the folder of the file being rendered, relative to the project root (``names.SOT_DIR``
+    for the facts page)."""
     if passage.get("copy"):
         lines = passage.get("copy_lines")
         name = passage["copy"].rsplit("/", 1)[-1]
@@ -120,7 +120,7 @@ _ABSOLUTE = re.compile(r"^(?:[A-Za-z][A-Za-z0-9+.-]*:|//)")
 
 def quote_links(quote: str, passage: dict, repos: list[dict] | None, from_dir: str) -> str:
     """A quote as rendered (2.0.0-alpha.20): a relative Markdown link copied from the source would break under
-    ``sot/``, so it points at the same target in the cited repo (a permalink at the commit read, or the repo's
+    the SoT folder, so it points at the same target in the cited repo (a permalink at the commit read, or the repo's
     location), and otherwise becomes its text. An absolute link stays; an image becomes its alt text. The quote
     in the log is never changed."""
     def one(match: re.Match[str]) -> str:

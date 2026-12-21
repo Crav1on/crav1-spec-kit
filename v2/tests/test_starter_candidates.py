@@ -11,11 +11,11 @@ import unittest
 from pathlib import Path
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
-from crav1_2.paths import EVENT_LOGS
+from crav1_2.paths import EVENT_LOGS, NOTE_SLUG, STARTER_JSON, note_rel
 from crav1_2.redact import redact_spans, redact_sure, redact_text, secret_candidates, secret_finds, secret_kinds
 from test_add_show import body_of, run
 
-from support import snapshot, temp_dir
+from support import SOT, snapshot, temp_dir
 
 KEY = "AKIA" + "A" * 16
 VALUE = "Q7" * 10  # twenty characters that look like a value
@@ -66,7 +66,16 @@ class Repo(unittest.TestCase):
         return {flag["where"]: flag for flag in plan["flags"]}
 
     def stored(self) -> bytes:
-        return (self.root / "sot/originals/2026-12-12-ops/ops.md").read_bytes()
+        return (self.root / note_rel("2026-12-12-ops", "ops.md")).read_bytes()
+
+    def copies(self) -> list[str]:
+        """Every stored copy: a file in a note folder other than the note itself."""
+        out = []
+        for rel in snapshot(self.root):
+            folder, _sep, name = rel.removeprefix(SOT + "/").partition("/")
+            if rel.startswith(SOT + "/") and NOTE_SLUG.fullmatch(folder) and name != "note.md":
+                out.append(rel)
+        return out
 
 
 class InCitedFiles(Repo):
@@ -80,8 +89,8 @@ class InCitedFiles(Repo):
                       preview["text"])
         self.assertNotIn("Removed, always", preview["text"])
         self.assertTrue(body_of(self.apply("yes", payload=self.payload(store=False)))["wrote"])
-        self.assertFalse([rel for rel in snapshot(self.root) if rel.startswith("sot/originals/")
-                          and not rel.endswith("MANIFEST.tsv")])
+        self.assertTrue((self.root / note_rel("2026-12-12-ops")).is_file())
+        self.assertEqual(self.copies(), [])
 
 
 class InStoredFiles(Repo):
@@ -116,15 +125,16 @@ class InStoredFiles(Repo):
         self.assertTrue(body_of(done)["wrote"])
         blob = raw.stdout + raw.stderr + done.stdout + done.stderr + json.dumps(preview["plan"])
         blob += "".join(data.decode("utf-8", "replace") for rel, data in snapshot(self.root).items()
-                        if rel.startswith(("sot/", EVENT_LOGS[0].split("/")[0] + "/")))
+                        if rel.startswith((SOT + "/", EVENT_LOGS[0].split("/")[0] + "/")))
         for value in (KEY, VALUE):
             self.assertNotIn(value, blob)
 
     def test_an_unanswered_candidate_cites_the_file_instead_and_the_yes_succeeds(self):
         done = body_of(self.apply("yes", payload=self.payload()))
         self.assertTrue(done["wrote"])
-        self.assertFalse((self.root / "sot/originals/2026-12-12-ops/ops.md").exists())
-        record = (self.root / "sot/starter.json").read_text(encoding="utf-8")
+        self.assertFalse((self.root / note_rel("2026-12-12-ops", "ops.md")).exists())
+        self.assertEqual(self.copies(), [])
+        record = (self.root / STARTER_JSON).read_text(encoding="utf-8")
         self.assertNotIn('"stored": [\n', record)  # no copy recorded: the file stays cited
         self.assertIn('"path": "docs/ops.md", "reason": "the ops page"', record)
         self.assertIn("Cited instead, a secret? item had no answer: docs/ops.md", done["text"])
@@ -140,7 +150,7 @@ class InStoredFiles(Repo):
         self.assertEqual(refused.returncode, 2)  # a passage cannot be cited instead: it waits for the answer
         self.assertIn("have no answer yet", refused.stderr)
         body_of(self.apply("yes", payload={**payload, "answers": {"1": "secret"}}))
-        note = (self.root / "sot/2026-12-12-ops/note.md").read_text(encoding="utf-8")
+        note = (self.root / note_rel("2026-12-12-ops")).read_text(encoding="utf-8")
         self.assertIn("api_key=[redacted: secret]", note)
         self.assertNotIn(VALUE, note)
 
@@ -185,9 +195,9 @@ class SharedRedaction(unittest.TestCase):
                    "extractor": {"passages": [{"kind": "document", "who": "ops page", "quote": f"api_key={VALUE}"}]},
                    "originals": [{"name": "ops.md", "text": f"api_key={VALUE}\nkey {KEY}\n"}]}
         written = body_of(run(root, "add-to-sot", "document", stdin=json.dumps(payload)))
-        stored = (root / "sot/originals" / written["note_id"] / "ops.md").read_text(encoding="utf-8")
+        stored = (root / note_rel(written["note_id"], "ops.md")).read_text(encoding="utf-8")
         self.assertEqual(stored, "api_key=[redacted: secret]\nkey [redacted: access-key]\n")
-        note = (root / "sot" / written["note_id"] / "note.md").read_text(encoding="utf-8")
+        note = (root / note_rel(written["note_id"])).read_text(encoding="utf-8")
         self.assertIn("api_key=[redacted: secret]", note)
 
 

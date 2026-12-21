@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 
 from crav1_2.errors import EngineError
-from crav1_2.names import COMMAND_PREFIX
+from crav1_2.names import COMMAND_PREFIX, SPECS_DIR
 from crav1_2.refs import ref, short
 from crav1_2.schema import SPEC_SLUG
 
@@ -75,7 +75,7 @@ def capture_follow(
 
 
 def project_specs(repo: Path) -> list[str]:
-    root = repo / "docs" / "specs"
+    root = repo / SPECS_DIR
     if not root.is_dir():
         return []
     found = []

@@ -24,7 +24,7 @@ from crav1_2.paths import PROJECT_DIR
 from crav1_2.repo import init_repo, append_events, read_events, rebuild_views
 from crav1_2.schema import origin_problem, validate_event
 
-from support import REPO, V2, note_event, remove, temp_dir, ulid_n
+from support import REPO, SOT, SPECS, V2, VIEWS, note_event, remove, temp_dir, ulid_n
 
 
 BLOCKS = REPO / ".cursor/skills/crav1/crav1-tasks-ready-to-build/scripts/question_blocks.py"
@@ -131,7 +131,7 @@ class Repo(unittest.TestCase):
         self.root = temp_dir()
         self.addCleanup(lambda: remove(self.root))
         init_repo(self.root)
-        folder = self.root / "docs" / "specs" / SLUG
+        folder = self.root / SPECS / SLUG
         folder.mkdir(parents=True)
         (folder / "spec.md").write_text(SPEC, encoding="utf-8")
         (folder / "plan.md").write_text(PLAN_MD, encoding="utf-8")
@@ -145,10 +145,10 @@ class Repo(unittest.TestCase):
         ])
 
     def spec_path(self):
-        return self.root / "docs" / "specs" / SLUG / "spec.md"
+        return self.root / SPECS / SLUG / "spec.md"
 
     def tasks_path(self):
-        return self.root / "docs" / "specs" / SLUG / "tasks.md"
+        return self.root / SPECS / SLUG / "tasks.md"
 
     def finder(self, items):
         return {"at": "2026-11-26T13:31:00+01:00", "finder": {"items": items}}
@@ -241,7 +241,7 @@ class WriteBack(Repo):
         _git(self.root, "config", "user.email", "person-a@example.test")
         _git(self.root, "config", "user.name", "Person A")
         _git(self.root, "config", "commit.gpgsign", "false")
-        _git(self.root, "add", "readme.md", "docs")
+        _git(self.root, "add", "readme.md", SPECS)
         _git(self.root, "commit", "-m", "spec")
         before_q, before_body = _questions(spec_dir)
         before_lint = _lint(spec_dir)
@@ -264,7 +264,7 @@ class WriteBack(Repo):
         self.assertIn("[asm: A-", after)
         self.assertIn("[dec: D-", after)
         self.assertIn("Answered:", after)
-        self.assertIn("Full source: sot/facts.md#F-", after)
+        self.assertIn(f"Full source: {SOT}/facts.md#F-", after)
         self.assertNotIn("**New:**", after)
         self.assertNotIn("\nNext:", "\n" + result["ending"])
         for line in after.splitlines():
@@ -295,7 +295,7 @@ class WriteBack(Repo):
         ready = json.loads(after_ready.stdout)
         self.assertNotIn("error", ready)
         for rel, data in other.items():
-            if rel.startswith(("sot/", f"{PROJECT_DIR}/", "docs/specs/")) or rel.startswith(".git/"):
+            if rel.startswith((f"{SOT}/", f"{VIEWS}/", f"{PROJECT_DIR}/", f"{SPECS}/")) or rel.startswith(".git/"):
                 continue
             self.assertEqual((self.root / rel).read_bytes(), data, rel)
 
@@ -494,14 +494,21 @@ class Park(Repo):
 class Views(Repo):
     def test_check_9_sot_rebuilds_from_the_log(self):
         self.drive([self.silent(), self.low("The weekly file can wait.")], ["add-pointer", "accept-all", "close-all"])
-        sot = self.root / "sot"
-        before = {path.relative_to(sot).as_posix(): path.read_bytes() for path in sot.rglob("*.md")}
+        # The SoT pages and the generated dashboards both rebuild from the log alone.
+        folders = (self.root / SOT, self.root / VIEWS)
+
+        def pages():
+            return {path.relative_to(self.root).as_posix(): path.read_bytes()
+                    for folder in folders for path in folder.rglob("*.md")}
+
+        before = pages()
         self.assertTrue(before)
-        for path in sot.rglob("*.md"):
-            path.unlink()
+        self.assertTrue(any(rel.startswith(f"{SOT}/") for rel in before))
+        for folder in folders:
+            for path in folder.rglob("*.md"):
+                path.unlink()
         rebuild_views(self.root)
-        after = {path.relative_to(sot).as_posix(): path.read_bytes() for path in sot.rglob("*.md")}
-        self.assertEqual(before, after)
+        self.assertEqual(before, pages())
 
     def test_two_streams_fold_the_same_in_any_order(self):
         self.drive([self.silent(holds=[])], ["add-pointer", "close-all"])
@@ -545,7 +552,7 @@ class Guard(Repo):
             link_to_spec(self.root, [SLUG, "none", f"note-{NOTE}"], {})
         with self.assertRaises(EngineError):
             link_to_spec(self.root, [SLUG, "resume", "park"], self.finder([self.silent()]))
-        other = self.root / "docs" / "specs" / "weekly-file"
+        other = self.root / SPECS / "weekly-file"
         other.mkdir(parents=True)
         (other / "spec.md").write_text("# Weekly file\n\n## Constraints\n- The window is unnamed.\n", encoding="utf-8")
         covered = link_to_spec(self.root, ["weekly-file"], {
@@ -573,7 +580,7 @@ class FinderShape(Repo):
         self.assertIn("a finder item needs a note id", caught.exception.message)
 
     def test_covered_dry_run_returns_an_ending(self):
-        other = self.root / "docs" / "specs" / "weekly-file"
+        other = self.root / SPECS / "weekly-file"
         other.mkdir(parents=True)
         (other / "spec.md").write_text("# Weekly file\n\n## Constraints\n- The window is unnamed.\n", encoding="utf-8")
         before = self.snapshot()

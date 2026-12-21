@@ -2,7 +2,7 @@
 
 ``stage`` builds everything the yes writes in memory and checks it: each note through the add-to-sot validation
 and event builder, the stored copies and their result check, the decisions, questions, policy and starting
-position, ``sot/repos.json``, ``sot/starter.json``, the IP lists and the views. The preview runs the same
+position, the client repo record, the starter's record, the IP lists and the views. The preview runs the same
 ``stage``, so it refuses with the yes's own message. Nothing touches the repo until every check passed.
 
 ``place`` then puts it in place, the event append last. If anything fails while placing, everything placed is
@@ -18,7 +18,7 @@ import os
 from pathlib import Path
 
 from crav1_2.errors import EngineError
-from crav1_2.paths import EVENT_LOGS, PROJECT_DIR, STAMP, guarded_write, locate
+from crav1_2.paths import CONTENT_ROOT, EVENT_LOGS, PROJECT_DIR, REPOS_JSON, SOT_DIR, STAMP, guarded_write, locate
 from crav1_2.repo import append_events
 
 STEPS = ("init", "copies", "records", "settings", "views", "events")
@@ -74,7 +74,8 @@ def stage(repo: Path, plan: dict, *, notes_text, update_text=None) -> dict:
         pending += events
         note_ids[note["slug"]] = built["note_id"]
         passages[note["slug"]] = built.get("passage_list") or events[0]["data"].get("passage_list") or []
-        folder = f"sot/originals/{built['note_id']}"
+        # Redacted copies sit flat in the note's own folder, beside note.md (2.0.0-alpha.25: no originals/ folder).
+        folder = f"{SOT_DIR}/{built['note_id']}"
         planned = {name: (want, sha, source) for name, _text, want, sha, source in originals}
         for name, data in built["originals"]:
             if name not in planned:
@@ -91,11 +92,11 @@ def stage(repo: Path, plan: dict, *, notes_text, update_text=None) -> dict:
         checks.append((item["copy"], item["_data"], None))
         data = {"copy": item["copy"], "count": item["count"],
                 "why": "an address on the redact list, or answered redact, is removed"}
-        parts = item["copy"].split("/")
         from crav1_2.event_types import NOTE_ID  # noqa: PLC0415
 
-        if len(parts) == 4 and parts[:2] == ["sot", "originals"] and NOTE_ID.fullmatch(parts[2]):
-            data["note"] = parts[2]
+        parts = item["copy"][len(SOT_DIR) + 1 :].split("/") if item["copy"].startswith(SOT_DIR + "/") else []
+        if len(parts) == 2 and NOTE_ID.fullmatch(parts[0]):
+            data["note"] = parts[0]
         rewrites.append(event("copy.redacted", data))
     problem = result_problems({rel: data for rel, data in files}, checks)
     if problem:
@@ -117,7 +118,7 @@ def stage(repo: Path, plan: dict, *, notes_text, update_text=None) -> dict:
     if len(after) > len(before):
         raise EngineError("Refused: " + after[0]["message"])
     # The staged events chain as the append will chain them, so the views written before the append fold in the
-    # same order as every later read: the decisions list reads the same in sot/ and in show-sot (2.0.0-alpha.20).
+    # same order as every later read: the decisions list reads the same in the SoT and in show-sot (2.0.0-alpha.20).
     from crav1_2.order import tip  # noqa: PLC0415
 
     last = tip(existing)
@@ -173,7 +174,7 @@ class Placement:
         self.repo = repo
         self.done: list[tuple[str, bytes | None]] = []
         self.project = _tree(repo / PROJECT_DIR)
-        self.sot = {rel for rel in _tree(repo / "sot", keep=False)}
+        self.content = {rel for rel in _tree(repo / CONTENT_ROOT, keep=False)}
         self.dirs = _dirs(repo)
         self.log = repo / EVENT_LOGS[0]
         self.log_bytes = self.log.stat().st_size if self.log.is_file() else None
@@ -211,9 +212,9 @@ class Placement:
             if not (base / rel).exists():
                 (base / rel).parent.mkdir(parents=True, exist_ok=True)
                 (base / rel).write_bytes(data)
-        for rel in _tree(self.repo / "sot", keep=False):
-            if rel not in self.sot:
-                (self.repo / "sot" / rel).unlink()
+        for rel in _tree(self.repo / CONTENT_ROOT, keep=False):
+            if rel not in self.content:
+                (self.repo / CONTENT_ROOT / rel).unlink()
         if self.log_bytes is None:
             if self.log.is_file() and "events.jsonl" not in self.project:
                 self.log.unlink()
@@ -242,7 +243,7 @@ def _tree(base: Path, keep: bool = True) -> dict:
 
 def _dirs(repo: Path) -> set[Path]:
     out = set()
-    for base in (repo / PROJECT_DIR, repo / "sot"):
+    for base in (repo / PROJECT_DIR, repo / CONTENT_ROOT):
         if base.is_dir():
             out.add(base)
             out |= {Path(folder) / name for folder, names, _files in os.walk(base) for name in names}
@@ -278,7 +279,7 @@ def place(repo: Path, staged: dict) -> dict:
             placement.write(rel, data)
         step = "views"
         state = staged["state"]
-        record = next((data for rel, data in staged["records"] if rel == "sot/repos.json"), None)
+        record = next((data for rel, data in staged["records"] if rel == REPOS_JSON), None)
         from crav1_2.repos import for_views, parse  # noqa: PLC0415
 
         repos = parse(record.decode("utf-8")) if record is not None else for_views(repo)

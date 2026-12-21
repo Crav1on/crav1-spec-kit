@@ -16,7 +16,7 @@ from unittest import mock
 
 from build_support import SLUG, BuildCase, raw, write
 from host_replay import replay_many
-from support import remove
+from support import SPECS, remove
 
 from crav1_2 import build_run
 from crav1_2.build_plan import build_word
@@ -46,7 +46,7 @@ class Run(BuildCase):
         return message
 
     def test_the_brief_is_lean(self):
-        spec = self.project / "docs" / "specs" / SLUG / "spec.md"
+        spec = self.project / SPECS / SLUG / "spec.md"
         spec.parent.mkdir(parents=True, exist_ok=True)
         spec.write_text("# Spec\n\nThe import keeps every row the sample source sends.\n", encoding="utf-8")
         before, files = self.log_bytes(), self.trees()

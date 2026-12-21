@@ -11,14 +11,15 @@ on, never to decide what it means), duplicates, and how many candidates
 (secrets, personal data, public addresses) its text holds, never the values.
 After an earlier yes each file is new, changed or unchanged and carries the
 earlier verdict (``was``), and a source that is no longer there is gone: from
-the starter's record (``sot/starter.json``, 2.0.0-alpha.19) and the commit in
-``sot/repos.json``, or, in an alpha.18 project, from its per-note manifests,
-which are read and never rewritten. Each path is read from its own repo root.
+the starter's record (2.0.0-alpha.19) and the commit in the client repo
+record. Each path is read from its own repo root. (The alpha.18 per-note
+manifests are not read since 2.0.0-alpha.25: kit 2.0 was never released with
+them.)
 
 The files are grouped by folder, two levels below the root (``src/Sample.App/``),
 root files as ``./``, and a group over 200 files split one level deeper. The
 groups are the inventory the model judges: what each folder is, and whether a
-reader of ``sot/`` needs its words. Tracked files are cited unless judged.
+reader of the SoT needs its words. Tracked files are cited unless judged.
 Standard library only.
 """
 
@@ -32,7 +33,7 @@ from pathlib import Path
 
 from crav1_2.errors import EngineError
 from crav1_2.names import COMMAND_PREFIX
-from crav1_2.paths import PROJECT_DIR
+from crav1_2.paths import CONTENT_ROOT, PROJECT_DIR
 from crav1_2.redact import IpLists, check_addresses, load_ip_lists, secret_spans
 
 MAX_READ = 5_000_000
@@ -42,10 +43,10 @@ MAX_FILES = 300  # file rows in the printed JSON form; the plan reads them all
 GROUP_DEPTH = 2
 GROUP_SPLIT = 200
 TOP_EXT = 5
-# The manifest note of a source from outside the repo starts with this; its path is never recorded.
+# The plan note of a source from outside the repo starts with this; its path is never recorded.
 OUTSIDE = "outside the repo"
 OUTSIDE_GROUP = "(outside the repo)"
-KIT_RECORDS = ("sot/", f"{PROJECT_DIR}/", ".git/")
+KIT_RECORDS = (f"{CONTENT_ROOT}/", f"{PROJECT_DIR}/", ".git/")
 
 # Format facts, not meaning (2.0.0-alpha.18): what a binary can be converted from or viewed as, and which text
 # files are mail or chat to hand to add-to-sot.
@@ -82,8 +83,6 @@ _ID_NUMBER = re.compile(r"(?<![\w-])(?:(?:19|20)?\d{6}[-+]\d{4}|\d{3}-\d{2}-\d{4
 _BIRTH = re.compile(r"(?i)\b(?:born|birth\s?date|date of birth|dob|birthday)\b[^\n]{0,20}?"
                     r"(?:\d{4}-\d{2}-\d{2}|\d{1,2}[./-]\d{1,2}[./-]\d{2,4})")
 _DATE_LIKE = re.compile(r"^\d{4}[-./]\d{2}[-./]\d{2}$")
-# Verdict words by the outcome an alpha.17 manifest recorded, for a row with no verdict column.
-VERDICT_OF = {"stored": "store", "cited": "cite", "converted": "convert", "left-out": "leave-out"}
 
 
 def _luhn(digits: str) -> bool:
@@ -349,48 +348,6 @@ def _roots(project: Path, targets: list[str]) -> tuple[list[dict], list[tuple[st
     return roots, loose
 
 
-def read_manifests(repo: Path) -> list[dict]:
-    """Every row of every earlier manifest, oldest folder first. An alpha.17 manifest has four columns; the
-    verdict and reason columns (2.0.0-alpha.18) read as "" there."""
-    rows = []
-    base = repo / "sot" / "originals"
-    if not base.is_dir():
-        return rows
-    for folder in sorted(path for path in base.iterdir() if path.is_dir() and not path.is_symlink()):
-        manifest = folder / "MANIFEST.tsv"
-        if not manifest.is_file():
-            continue
-        lines = manifest.read_text(encoding="utf-8").splitlines()
-        for line in lines[1:]:
-            cells = line.split("\t") + [""] * 6
-            if len(line.split("\t")) >= 3:
-                rows.append({"folder": folder.name, "source": cells[0], "sha256": cells[1], "outcome": cells[2],
-                             "note": cells[3], "verdict": cells[4], "reason": cells[5]})
-    return rows
-
-
-def earlier_verdicts(manifests: list[dict]) -> tuple[dict[str, dict], list[tuple[str, dict]]]:
-    """The last recorded verdict per file and per cited folder, as ``{"verdict", "reason"}`` (2.0.0-alpha.18). A
-    row from an alpha.17 manifest gives the verdict its outcome stands for."""
-    files: dict[str, dict] = {}
-    folders: dict[str, dict] = {}
-    for row in manifests:
-        if row["note"].startswith(OUTSIDE):
-            continue
-        was = {"verdict": row["verdict"] or VERDICT_OF.get(row["outcome"], "cite"), "reason": row["reason"]}
-        (folders if row["source"].endswith("/") else files)[row["source"]] = was
-    return files, sorted(folders.items(), key=lambda pair: -len(pair[0]))
-
-
-def was_of(path: str, earlier: tuple[dict[str, dict], list[tuple[str, dict]]]) -> dict | None:
-    files, folders = earlier
-    if path in files:
-        return files[path]
-    from crav1_2.starter_verdict import covers  # noqa: PLC0415
-
-    return next((was for folder, was in folders if covers(folder, path)), None)
-
-
 def scan(repo: Path, targets: list[str], *, keep_abs: bool = False, full: bool = False) -> dict:
     """The inventory. ``keep_abs`` (starter apply only, never printed) keeps every row and where an outside file
     is; ``full`` keeps every row in the result. The printed form lists the groups and the rows worth a look."""
@@ -456,15 +413,10 @@ def scan(repo: Path, targets: list[str], *, keep_abs: bool = False, full: bool =
     from crav1_2.starter_record import read as read_record  # noqa: PLC0415
 
     record = read_record(repo)
-    # An alpha.18 project has per-note manifests and no record: they are read as they are, never rewritten.
-    manifests = read_manifests(repo) if record is None else []
     _duplicates(rows)
-    if record is not None:
-        gone = record_states(rows, record, current, planned, many)
-    else:
-        gone = _states(repo, rows, manifests)
+    gone = record_states(rows, record, current, planned, many) if record is not None else []
     found = _summary(repo, rows, sorted(skipped.values(), key=lambda row: row["path"]), gone,
-                     record is not None or bool(manifests), keep_abs or full, keep_abs)
+                     record is not None, keep_abs or full, keep_abs)
     found["commit"] = next((plan["entry"]["commit"][:12] for plan in planned if plan["entry"].get("commit")), None)
     found["repos"] = [{key: value for key, value in plan.items() if keep_abs or not key.startswith("_")}
                       for plan in planned]
@@ -478,7 +430,7 @@ def scan(repo: Path, targets: list[str], *, keep_abs: bool = False, full: bool =
 
 
 def _kit_record(project: Path, root: Path | None, path: Path) -> str | None:
-    """The kit's own folder a path is in (the project folder, ``sot/``, ``.git/``), as the project or repo shows
+    """The kit's own folder a path is in (the project folder, the content root, ``.git/``), as the project or repo shows
     it, or None. The kit's records are never part of a scan, wherever the kit lives (2.0.0-alpha.19)."""
     inside = _rel(project, path)
     if inside is not None and inside.startswith(KIT_RECORDS):
@@ -545,39 +497,6 @@ def _duplicates(rows: list[dict]) -> None:
             owner.setdefault("also_at", []).append(row["path"])
 
 
-def _states(repo: Path, rows: list[dict], manifests: list[dict]) -> list[str]:
-    if not manifests:
-        return []
-    shas = {row["sha256"] for row in manifests}
-    by_source = {row["source"]: row for row in manifests}
-    cited = [row for row in manifests if row["outcome"] == "cited" and row["source"].endswith("/")]
-    earlier = earlier_verdicts(manifests)
-    present = {row["path"] for row in rows}
-    for row in rows:
-        if row.get("_folded"):
-            continue
-        was = was_of(row["path"], earlier) if row["inside"] else None
-        if was:
-            row["was"] = was
-        if row["sha256"] in shas:
-            row["state"] = "unchanged"
-            continue
-        from crav1_2.starter_verdict import covers  # noqa: PLC0415
-
-        home = next((item for item in reversed(cited) if covers(item["source"], row["path"])), None)
-        if home is not None and row["inside"]:
-            row["state"] = _code_state(repo, row["path"], home)
-        elif row["path"] in by_source:
-            row["state"] = "changed"
-        else:
-            row["state"] = "new"
-    # A file from outside the repo has only its name in the manifest, so it is never reported gone.
-    # A cited folder is read again at each commit; a cited file can be gone.
-    return [source for source, item in sorted(by_source.items())
-            if not (item["outcome"] == "cited" and source.endswith("/")) and not item["note"].startswith(OUTSIDE)
-            and source not in present and not (repo / source).exists()]
-
-
 def since(root: Path, commit: str) -> dict[str, str] | None:
     """What changed in a git repo since ``commit``, working tree included: path to A (added), M (changed) or D
     (deleted). None when the commit is not there any more (history rewritten): then every file is changed."""
@@ -593,7 +512,7 @@ def since(root: Path, commit: str) -> dict[str, str] | None:
 def record_states(rows: list[dict], record: dict, current: list[dict], planned: list[dict], many: bool) -> list[str]:
     """Each file new, changed or unchanged since the last yes, from the starter's record (2.0.0-alpha.19), and
     the earlier verdict (``was``) from its recorded entries: the most specific wins, ``./`` holds root files only.
-    A git repo compares the commit recorded in sot/repos.json with the working tree; a repo with no git compares
+    A git repo compares the commit recorded in the client repo record with the working tree; a repo with no git compares
     content hashes; a stored file also compares its own hash. Returns what is gone."""
     from crav1_2.starter_record import verdicts_of  # noqa: PLC0415
     from crav1_2.starter_verdict import entry_for  # noqa: PLC0415
@@ -643,18 +562,6 @@ def record_states(rows: list[dict], record: dict, current: list[dict], planned: 
         old = stored.get((None, row["path"]))
         row["state"] = "new" if old is None else "unchanged" if old == row["sha256"] else "changed"
     return gone
-
-
-def _code_state(repo: Path, path: str, home: dict) -> str:
-    commit = home["note"].removeprefix("commit ").split(";")[0].strip()
-    if not re.fullmatch(r"[0-9a-f]{7,40}", commit):
-        return "changed"
-    if _git(repo, "cat-file", "-e", f"{commit}:{path}") is None:
-        return "new"
-    changed = _git(repo, "diff", "--name-only", commit, "--", path)
-    if changed is None:
-        return "changed"
-    return "changed" if changed.strip() else "unchanged"
 
 
 def group_of(row: dict, depth: int = GROUP_DEPTH) -> str:
@@ -793,9 +700,9 @@ def inventory_text(found: dict) -> str:
     lines = [f"Inventory{at}: {total} file{'s' if total != 1 else ''} in {len(groups)} group"
              f"{'s' if len(groups) != 1 else ''}. Tracked files are cited unless judged."]
     if found.get("repos"):
-        from crav1_2.repos import planned_lines  # noqa: PLC0415
+        from crav1_2.repos import REPOS, planned_lines  # noqa: PLC0415
 
-        lines += ["Repos the yes records in sot/repos.json (see `repos list`):"] + planned_lines(found["repos"])
+        lines += [f"Repos the yes records in {REPOS} (see `repos list`):"] + planned_lines(found["repos"])
     lines += [group_line(group) for group in groups[:MAX_GROUPS]]
     if len(groups) > MAX_GROUPS:
         lines.append(f"... and {len(groups) - MAX_GROUPS} more groups (cited unless judged)")

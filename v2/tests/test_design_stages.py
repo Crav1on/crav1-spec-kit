@@ -12,6 +12,8 @@ from crav1_2.fold import fold_events
 from crav1_2.ids import handle
 from test_design_record import D1, D2, DESIGN, Log, Session, iid, made
 
+from support import VIEWS
+
 STAGE = iid("stage", 1)
 STAGE2 = iid("stage", 2)
 D3 = iid("decision", 3)
@@ -171,7 +173,7 @@ class Words(Session):
 
     def test_33_the_stages_section_shows_only_when_stages_exist(self):
         self.assertFalse(any(line.startswith("Stages") for line in self.status()))
-        designs = (self.root / "sot" / "designs.md").read_text(encoding="utf-8")
+        designs = (self.root / VIEWS / "designs.md").read_text(encoding="utf-8")
         self.assertNotIn("### Stages", designs)
         one = self.define()
         two = self.define("Gateway in production", f"{handle(self.gateway)},{handle(self.retention)}")
@@ -185,7 +187,7 @@ class Words(Session):
         status = self.status()
         at = status.index("Stages (2)")
         self.assertEqual(status[at + 1:at + 3], [first, second])
-        designs = (self.root / "sot" / "designs.md").read_text(encoding="utf-8").splitlines()
+        designs = (self.root / VIEWS / "designs.md").read_text(encoding="utf-8").splitlines()
         at = designs.index("### Stages")
         self.assertEqual(designs[at + 1:at + 3], [first, second])
 
