@@ -83,9 +83,9 @@ The log is append-only. `.crav1-2/snapshot.json` is a cache of the folded state 
 | Group | Type | Data |
 | --- | --- | --- |
 | Branches and pull requests | `branch.created` | `branch`, `name`, `base`, `slice`, `tasks`, optional `repo` |
-| | `pr.opened` | `pr`, `number`, `branch`, `into`, optional `repo` |
-| | `pr.merged` | `pr`, `commit`, `on` (UTC), `seen` |
-| | `pr.closed` | `pr`, `reason`, optional `by`, `seen` |
+| | `pr.opened` | `pr`, `number`, `branch`, `into`, optional `repo`, `release` (2.0.0-alpha.24), `login` (2.0.0-alpha.26) |
+| | `pr.merged` | `pr`, `commit`, `on` (UTC), `seen`, optional `login` (2.0.0-alpha.26) |
+| | `pr.closed` | `pr`, `reason`, optional `by`, `seen`, `login` (2.0.0-alpha.26) |
 | | `branch.deleted` | `branch`, `seen` |
 | Tasks and verify | `task.created` | `task`, `slice`, `label`, optional `after_tasks` |
 | | `task.changed` | `task`, `after_tasks` or `links` (a label change is `item.renamed`) |
@@ -99,8 +99,8 @@ The log is append-only. `.crav1-2/snapshot.json` is a cache of the folded state 
 | | `question.answered` | `question`, `answer`, optional `refs` |
 | | `approval.requested` | `approval`, `role`, `holds` (task ids), optional `slice` |
 | | `approval.recorded` | `approval`, `role` |
-| Claims and todos | `claim.taken` | `claim`, `branch`, `tasks`, `owner`, `until` (UTC) |
-| | `claim.released` | `claim`, `why` |
+| Claims and todos | `claim.taken` | `claim`, `branch`, `tasks`, `owner`, `until` (UTC), optional `login` (2.0.0-alpha.26) |
+| | `claim.released` | `claim`, `why`, optional `login` (2.0.0-alpha.26) |
 | | `todo.added` | `todo`, `text`, optional `slice`, `remind` (a date) |
 | | `todo.closed` | `todo`, `why` |
 | | `todo.reopened` (2.0.0-alpha.12) | `todo` |
