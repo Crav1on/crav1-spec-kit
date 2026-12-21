@@ -16,8 +16,7 @@ from crav1_2 import cards, names, words
 SKILLS = V2 / "skills"
 _TWO = re.compile(r"^[a-z]+-[a-z]+$")
 # Folders that a later commit of this alpha moves into their final words; emptied before the alpha ends.
-_NOT_MOVED_YET = {"add-to-sot", "ship", "starter", "import-source-changes", "link-to-spec", "scenarios",
-                  "ready-check", "flow-plan", "show-sot", "todo"}
+_NOT_MOVED_YET = {"add-to-sot"}
 
 
 def skill_md_words(text: str) -> set[str]:
@@ -68,6 +67,22 @@ class WordsTableTest(unittest.TestCase):
                 self.assertEqual(built - listed, set(), f"{folder.name}: built words its SKILL.md does not list")
             checked += 1
         self.assertGreaterEqual(checked, 4)
+
+    def test_the_skill_folders_are_the_shipped_roster(self):
+        folders = sorted(path.name for path in SKILLS.iterdir() if path.is_dir())
+        self.assertEqual(folders, sorted(names.SKILL_PREFIX + name for name in words.shipped()))
+        self.assertEqual(len(folders), 11)
+        for name in words.shipped():
+            if name == "help" or name in _NOT_MOVED_YET:
+                continue
+            text = (SKILLS / (names.SKILL_PREFIX + name) / "SKILL.md").read_text(encoding="utf-8")
+            with self.subTest(skill=name):
+                self.assertIn(f"`python -X utf8 -m crav1_2 words card {name} plain`", text)
+
+    def test_help_lists_the_table(self):
+        text = (SKILLS / (names.SKILL_PREFIX + "help") / "SKILL.md").read_text(encoding="utf-8")
+        block = text.split("<!-- words list: start -->\n", 1)[1].split("<!-- words list: end -->", 1)[0]
+        self.assertEqual(block, words.list_text())
 
     def test_words_are_two_words_joined_by_a_hyphen(self):
         for row in words.WORDS:

@@ -1,23 +1,16 @@
----
-name: crav1-2-ready-check
-description: >-
-  Read-only kit 2.0 ready check for one 1.x slice. Use when the user runs
-  /crav1-2-ready-check with a spec slug, optionally compare-1x. Says which
-  tasks are ready, which wait and on what, and which open questions block.
-  Writes nothing.
----
+# ready-check
 
-# Ready check (kit 2.0, read-only)
+`/crav1-2-walk ready-check <slug>` is the read-only kit 2.0 ready check for one 1.x slice, optionally with `compare-1x`. It says which tasks are ready, which wait and on what, and which open questions block. It writes nothing.
 
-Read-only. This skill writes nothing, commits nothing, and runs no other skill. It does not write `build-map.md`, `tasks.md`, `plan.md`, or `verify.md`. `/crav1-tasks-ready-to-build` (1.x) still writes the build map and names the branches. The same words apply in Cursor, Claude Code, and Codex.
+Read-only. This word writes nothing, commits nothing, and runs no other skill. It does not write `build-map.md`, `tasks.md`, `plan.md`, or `verify.md`. `/crav1-tasks-ready-to-build` (1.x) still writes the build map and names the branches. The same words apply in Cursor, Claude Code, and Codex.
 
 The engine reads `crav1/specs/<slug>/`, laid out as 1.x writes it (`spec.md`, `plan.md`, `tasks.md`, `verify.md`, `claims.md`, `build-progress/`, `walk-progress.md`) and the project's event log (the engine prints its path on the `Source:` line). It applies the 1.x ready rules in the 1.x order. An answer the SoT already matched to a blocking question is shown on that question; the question stays open.
 
-## Words
+## Option words
 
 Take a word that is already in the invocation. Do not ask which word it was.
 
-| Word | Meaning |
+| Option | Meaning |
 | --- | --- |
 | `<slug>` | the slice folder under `crav1/specs/`, required |
 | `compare-1x` | also run the installed 1.x ready check on a temporary copy of the slice, host lookups off, and list every difference |

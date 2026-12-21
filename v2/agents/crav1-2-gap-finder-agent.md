@@ -2,8 +2,8 @@
 name: crav1-2-gap-finder-agent
 description: >-
   Compare unread SoT notes with one 1.x spec and return gap JSON. Use from
-  /crav1-2-link-to-spec. Do not write files. Do not assign ids. Do not close
-  questions.
+  /crav1-2-spec link-notes. Do not write files. Do not assign ids. Do not
+  close questions.
 tools: Read, Grep, Glob
 readonly: true
 ---

@@ -48,7 +48,7 @@ class SwapPreviewTest(unittest.TestCase):
         self.assertTrue(body["project"]["present"])
         self.assertIn(f"{names.PROJECT_DIR}/events.jsonl", body["project"]["files"])
         self.assertIn({"from": names.SKILL_PREFIX + "help", "to": "crav1-help"}, body["skills"])
-        self.assertIn({"from": names.COMMAND_PREFIX + "todo", "to": "/crav1-todo"}, body["commands"])
+        self.assertIn({"from": names.COMMAND_PREFIX + "walk", "to": "/crav1-walk"}, body["commands"])
         self.assertIn({"from": names.SKILL_PREFIX + "gap-finder-agent.md", "to": "crav1-gap-finder-agent.md"},
                       body["agents"])
         self.assertEqual(body["plugin"], {"from": "crav1-2", "to": "crav1"})

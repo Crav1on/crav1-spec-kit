@@ -1,36 +1,27 @@
----
-name: crav1-2-starter
-description: >-
-  Start kit 2.0 in a repo that already has code and documents. Use when the
-  user runs /crav1-2-starter, optionally with paths. Scans, shows one preview,
-  and after one yes writes notes, events, imported decisions and the
-  originals you judged worth storing. Code and files are cited in place, at
-  the commit read, unless judged worth storing. Asks nothing first.
-  Does not commit.
----
+# import-repo
 
-# Starter
+`/crav1-2-add-to-sot import-repo [<paths>]` starts kit 2.0 in a repo that already has code and documents. It scans, shows one preview, and after one yes writes notes, events, imported decisions and the copies you judged worth storing. Code and files are cited in place, at the commit read, unless judged worth storing.
 
 Ask nothing first. One preview, one yes. Never commit.
 
 Engine: `python -X utf8 -m crav1_2` with `~/{{PROJECT_DIR}}/engine` on `PYTHONPATH` (in this kit repo, `v2`). Run `init` when `{{PROJECT_DIR}}/engine.json` is missing. Do not pipe or redirect the engine output. Print its `text` as it is.
 
-Follow one path. Load a reference only on the line that applies:
+Follow one path. Load a reference only on the line that applies. The engine's load list names a file without its prefix: `judge.md` is the tree's `import-repo-judge.md`, and every name it lists takes the same `import-repo-` prefix.
 
 ```
 scan    -> starter scan <paths> (default .); read the inventory, its repo lines and load list
-judge   -> references/judge.md                         (always, after the scan)
+judge   -> references/import-repo-judge.md             (always, after the scan)
 then, only if it applies:
-  you will store, convert or quote a document        -> references/documents.md
-  a document binary is in play (Office, PDF, image)  -> references/binaries.md
-  the scan says Since the last run                   -> references/rerun.md
-  a passage you read states a pick with its reason   -> references/decisions.md
-  the run says to answer the yes yourself            -> references/owner.md
-  nobody can answer and nobody is named to           -> references/two-pass.md
+  you will store, convert or quote a document        -> references/import-repo-documents.md
+  a document binary is in play (Office, PDF, image)  -> references/import-repo-binaries.md
+  the scan says Since the last run                   -> references/import-repo-rerun.md
+  a passage you read states a pick with its reason   -> references/import-repo-decisions.md
+  the run says to answer the yes yourself            -> references/import-repo-owner.md
+  nobody can answer and nobody is named to           -> references/import-repo-two-pass.md
 preview -> starter apply plain (the JSON on stdin): the text only, its last
            lines say Load next; drop plain only to read one field
-  items to answer (secrets, personal data)           -> references/candidates.md
-  public addresses to check                          -> references/addresses.md
+  items to answer (secrets, personal data)           -> references/import-repo-candidates.md
+  public addresses to check                          -> references/import-repo-addresses.md
 yes     -> starter apply yes; then repos list and show-sot
 ```
 
@@ -54,4 +45,4 @@ Print the preview. Ask one card: **Write this plan?** `yes (Recommended)` writes
 
 On yes, run `starter apply yes` with the same JSON plus `answers`. Print its summary.
 
-End with one line: `Next: /crav1-2-show-sot`.
+End with one line: `Next: /crav1-2-what-do-we-know show-sot`.

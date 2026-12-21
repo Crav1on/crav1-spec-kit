@@ -1,21 +1,14 @@
----
-name: crav1-2-scenarios
-description: >-
-  Check a spec's acceptance scenarios and offer to turn old 1.x acceptance
-  checks into Given/When/Then scenarios. Use when the user runs
-  /crav1-2-scenarios with a spec slug, dry-run, convert-all, pick-some, or
-  skip. Writes spec.md only after the card's yes. Does not commit.
----
+# add-scenarios
 
-# Scenarios
+`/crav1-2-spec add-scenarios <slug>` checks a spec's acceptance scenarios and offers to turn old 1.x acceptance checks into Given/When/Then scenarios. Writes spec.md only after the card's yes. Does not commit.
 
-Behaviour checks in a 2.0 spec are Given/When/Then scenarios with stable ids (`AC1`, `AC2`, …). MUST rules and non-functional limits stay plain bullets. This skill lists a spec's scenarios, runs the scenario lint, and offers one card that converts old 1.x acceptance checks into scenarios. It writes only after that card's yes. It does not commit.
+Behaviour checks in a 2.0 spec are Given/When/Then scenarios with stable ids (`AC1`, `AC2`, …). MUST rules and non-functional limits stay plain bullets. This word lists a spec's scenarios, runs the scenario lint, and offers one card that converts old 1.x acceptance checks into scenarios. It writes only after that card's yes. It does not commit.
 
-## Words
+## Option words
 
 Take a word that is already in the invocation. Do not ask which word it was.
 
-| Word | Meaning |
+| Option | Meaning |
 | --- | --- |
 | `<spec-slug>` | the spec under `crav1/specs/<spec-slug>/` |
 | `dry-run` | show the card and the proposed scenarios, write nothing |
@@ -41,4 +34,4 @@ Print the engine's `ending` when it is present. It starts with `Run next:` and h
 
 `python -X utf8 -m crav1_2 spec-template` prints the 2.0 spec template. `python -X utf8 -m crav1_2 lint` includes the scenario lint: a duplicate id, a missing id, a missing Then, steps out of order, a malformed or non-English step keyword, a step that names an id the spec does not have, a MUST inside a scenario, and an example table that does not match its steps. Each finding carries its line.
 
-`/crav1-2-ready-check <slug>` lists the slice's scenarios without a test and the same scenario findings. It writes nothing.
+`/crav1-2-walk ready-check <slug>` lists the slice's scenarios without a test and the same scenario findings. It writes nothing.

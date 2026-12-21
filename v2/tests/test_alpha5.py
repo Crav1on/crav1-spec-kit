@@ -343,7 +343,7 @@ class Alpha5(unittest.TestCase):
         self.assertIn("note.read", (self.root / PROJECT_DIR /"events.jsonl").read_text(encoding="utf-8"))
 
     def test_skills_say_not_to_pipe_and_merges_use_a_merge_commit(self):
-        for name in ("crav1-2-add-to-sot", "crav1-2-show-sot", "crav1-2-link-to-spec", "crav1-2-help"):
+        for name in ("crav1-2-add-to-sot", "crav1-2-what-do-we-know", "crav1-2-spec", "crav1-2-help"):
             text = (V2 / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
             self.assertIn("Do not pipe or redirect the engine output", text, name)
         sentence = "Kit 2.0 merges never use squash."

@@ -23,6 +23,8 @@ Engine: `python -X utf8 -m crav1_2` with `~/{{PROJECT_DIR}}/engine` on `PYTHONPA
 | `go-ahead` | read `references/go-ahead.md` |
 | the user asks for stages ("stage it") | `design stage <topic> --label "<the user's name>" --reads D-XXXX,D-YYYY`; `design stage-change ST-XXXX --reads ...`; `design stage-settle ST-XXXX` when the user accepts it |
 
+With no topic and no word, run `python -X utf8 -m crav1_2 words card design plain`, print its text, and ask for the topic.
+
 ## Every reply
 
 - First line while the session is open: `**Design session open: <topic>**`.

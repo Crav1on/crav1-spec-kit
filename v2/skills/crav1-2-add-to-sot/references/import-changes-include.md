@@ -6,4 +6,4 @@ Run `source include <path>`. It checks that something at that path is committed 
 
 A named path still adds committed files only, never untracked ones. Later scans use it, for everyone, once the log is pushed. Commits already covered by the position are not read again.
 
-End with one line: `Next: /crav1-2-import-source-changes`.
+End with one line: `Next: /crav1-2-add-to-sot import-changes`.

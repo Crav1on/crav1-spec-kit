@@ -26,7 +26,7 @@ Read exactly one reference for the first word, then follow it. Read nothing else
 | `fix` | `references/fix.md` |
 | `bug` | `references/bug.md` |
 
-A bare slug means `verify`. Any other first word, or none: ask which of `verify`, `fix` or `bug` they mean, and read nothing yet.
+A bare slug means `verify`. Any other first word, or none: run `python -X utf8 -m crav1_2 words card verify plain` (it lists `verify`, `fix` and `bug`), print its text, and read nothing yet.
 
 ## Every word
 

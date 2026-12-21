@@ -4,13 +4,13 @@ description: >-
   Ships a change: commits the named files, pushes, catches up by merging,
   opens or updates the pull request, merges it with a merge commit when every
   check is green, tidies up, and opens the release pull request. Use when
-  the user runs /crav1-2-ship with commit, pr, release, merge or tasks (push
+  the user runs /crav1-2-ship with commit, pr, release or merge (branch, push
   and catch-up go with commit, tidy with merge). The engine does the exact work; you draft only the words.
 ---
 
 # Ship
 
-The engine does every exact step: git, the host (`gh` or `az`), and the log. You draft only the words: the commit message, the pull request title and body, and task labels. Never run `git`, `gh` or `az` yourself. Never edit a file the engine writes: the events log, `tasks.md`, `status.md`, `verify.md`.
+The engine does every exact step: git, the host (`gh` or `az`), and the log. You draft only the words: the commit message and the pull request title and body. Tasks said in chat go through `/crav1-2-walk edit-task <slug>`. Never run `git`, `gh` or `az` yourself. Never edit a file the engine writes: the events log, `tasks.md`, `status.md`, `verify.md`.
 
 Engine: `python -X utf8 -m crav1_2` with `~/{{PROJECT_DIR}}/engine` on `PYTHONPATH` (in this kit repo, `v2`). Print its text as it is, with at most one lead sentence. Do not pipe or redirect the engine output.
 
@@ -20,12 +20,11 @@ Read exactly one reference for the first word, then follow it. Read nothing else
 
 | First word | Read |
 | --- | --- |
-| `commit`, `push`, `catch-up` | `references/commit.md` |
+| `commit`, `branch`, `push`, `catch-up` | `references/commit.md` |
 | `pr`, `release` | `references/pr.md` |
 | `merge`, `tidy` | `references/merge.md` |
-| `tasks` | `references/tasks.md` |
 
-Any other first word, or none: ask which of `commit`, `pr`, `release`, `merge` or `tasks` they mean, and read nothing yet.
+Any other first word, or none: run `python -X utf8 -m crav1_2 words card ship plain`, print its text, and read nothing yet.
 
 ## Every word
 

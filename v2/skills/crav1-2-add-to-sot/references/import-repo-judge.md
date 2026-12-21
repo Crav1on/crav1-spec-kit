@@ -15,7 +15,7 @@ Record verdicts in `verdicts`:
 ```
 
 - A path ending in `/` is a folder and holds its whole subtree; `./` holds the files directly in the root only; any other path is one file. The most specific entry wins.
-- The words are `cite` (read in place), `store` (a text copy flat in its note's folder under `crav1/sot/`), `convert` (a document binary as text; `binaries.md`) and `leave-out` (nothing written; listed with its reason).
+- The words are `cite` (read in place), `store` (a text copy flat in its note's folder under `crav1/sot/`), `convert` (a document binary as text; `import-repo-binaries.md`) and `leave-out` (nothing written; listed with its reason).
 - A reason says what the files are for, in a few words. It never quotes a file and never holds a value: it goes into the starter's record.
 - A tracked file with no entry is cited. Doing nothing is safe.
 - With more than one repo scanned, give each entry `repo`, the name the scan printed. Paths are relative to that repo's root.

@@ -3,8 +3,9 @@ name: crav1-2-add-to-sot
 description: >-
   Capture one source as one note under crav1/sot/. Use when the user runs
   /crav1-2-add-to-sot with mail, chat, meeting, session, document, fact,
-  from-sources, this-session, or dry-run. Kind words combine. Writes the
-  note and the event log. Does not commit.
+  from-sources, this-session, or dry-run, or with import-repo to start kit
+  2.0 in a repo or import-changes to import changes made outside the kit.
+  Kind words combine. Writes the note and the event log. Does not commit.
 ---
 
 # Add to SoT
@@ -25,6 +26,8 @@ Read only the file for the word that was given:
 
 - `this-session`: `references/this-session.md`
 - `from-sources`: `references/from-sources.md`
+- `import-repo`: `references/import-repo.md`, and follow only it
+- `import-changes`: `references/import-changes.md`, and follow only it
 - any other kind word: `references/capture.md`
 
 `dry-run` stays on that same path and is passed through to the engine.
@@ -37,7 +40,7 @@ Run `init` once when the engine says `Refused: run init first.` Then run `add-to
 
 Do not pipe or redirect the engine output (`| head`, `| python -c`, `>`). Read it directly. `plain` prints text instead of JSON. The default JSON is compact: it omits `note_markdown` and `events`. Pass `verbose` to keep them.
 
-When this is the first kit 2.0 command in the session, run `todo reminders` first and print its `text` when it is not empty. The ending may carry reminders and one todo pickup card. Print them as they are. When the user answers that card, follow skill `crav1-2-todo`.
+When this is the first kit 2.0 command in the session, run `todo reminders` first and print its `text` when it is not empty. The ending may carry reminders and one todo pickup card. Print them as they are. When the user answers that card, follow skill `crav1-2-misc` (`pickup-todos`).
 
 Print the engine's `ending` first when it is present. It already starts with `Run next:`. Print `mail_text` after it when it is set. Do not add a `Next:` line. Do not add a second step. Do not ask a card about writing the event or the index. Do not tell the user to edit a file.
 

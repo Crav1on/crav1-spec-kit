@@ -1,20 +1,12 @@
----
-name: crav1-2-flow-plan
-description: >-
-  Read-only kit 2.0 rerun plan for one slice. Use when the user runs
-  /crav1-2-flow-plan with a spec slug (optionally finding <part> <what> or
-  changed <input> ...), or with show, check, or parts. Says which parts of the
-  tighten-and-plan flow must rerun and which are skipped, each with a reason.
-  Writes nothing.
----
+# look-ahead
 
-# Flow plan (kit 2.0, read-only)
+`/crav1-2-walk look-ahead <slug>` is the read-only kit 2.0 rerun plan for one slice (optionally `finding <part> <what>` or `changed <input> ...`), or `look-ahead show`, `look-ahead check`, or `look-ahead parts <slug>`. It says which parts of the tighten-and-plan flow must rerun and which are skipped, each with a reason. It writes nothing.
 
-Read-only. This skill writes nothing, commits nothing, and runs no other skill. It does not write `spec.md`, `plan.md`, or `tasks.md`. The same words apply in Cursor, Claude Code, and Codex.
+Read-only. This word writes nothing, commits nothing, and runs no other skill. It does not write `spec.md`, `plan.md`, or `tasks.md`. The same words apply in Cursor, Claude Code, and Codex.
 
 ## Pick the branch
 
-Take the first word of the invocation. Do not ask which word it was. Load only the reference for that branch. Do not load the others.
+Take the word after `look-ahead`. Do not ask which word it was. Load only the reference for that branch. Do not load the others.
 
 - `show` → read `references/show.md`.
 - `check` → read `references/check.md`.

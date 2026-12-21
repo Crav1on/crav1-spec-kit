@@ -45,7 +45,7 @@ class SkillText(unittest.TestCase):
         self.assertEqual(present, REFERENCES)
         for word in WORDS:
             self.assertIn(f"| `{word}` | `references/{word}.md` |", text)
-        self.assertIn("Any other first word, or none: ask which of `task`, `branch`, `launch` or `result`", text)
+        self.assertIn("Any other first word, or none: run `python -X utf8 -m crav1_2 words card build plain` (it lists `task`, `branch`, `launch` and `result`)", text)
         self.assertIn(f"`{names.COMMAND_PREFIX}build <word> <slug> [branch|task|range]`", text)
         self.assertEqual(sorted(path.name for path in SKILL.iterdir()), ["SKILL.md", "references"])
 

@@ -1,14 +1,6 @@
----
-name: crav1-2-import-source-changes
-description: >-
-  Imports committed changes made in the source outside the kit, such as code,
-  build, test and CI/CD files, config and dependency files, documents in the
-  source tree and product binaries, and records each one as an entry in the
-  SoT that points at its commit. Links the entries to specs and flags
-  disagreements as questions.
----
+# import-changes
 
-# Import source changes
+`/crav1-2-add-to-sot import-changes` imports committed changes made in the source outside the kit, such as code, build, test and CI/CD files, config and dependency files, documents in the source tree and product binaries, and records each one as an entry in the SoT that points at its commit. It links the entries to specs and flags disagreements as questions.
 
 Started by hand. One preview, one yes. Never edit a spec. Never commit.
 
@@ -18,15 +10,17 @@ Started by hand. One preview, one yes. Never edit a spec. Never commit.
 
 Engine: `python -X utf8 -m crav1_2` with `~/{{PROJECT_DIR}}/engine` on `PYTHONPATH` (in this kit repo, `v2`). Do not pipe or redirect the engine output. Print its `text` as it is.
 
+Every branch below is a file in `references/` with the `import-changes-` prefix: `compare.md` is `references/import-changes-compare.md`. The engine's `load` list names them without the prefix.
+
 ## 1. Pick the branch
 
-- The user names a file or folder to add: load `include.md` from `references/` and follow only it.
-- The user wants only a check, or a timer or flow runs this: load `signal.md` from `references/` and follow only it.
+- The user names a file or folder to add: load `include.md` and follow only it.
+- The user wants only a check, or a timer or flow runs this: load `signal.md` and follow only it.
 - Otherwise, import: go on.
 
 ## 2. Plan
 
-Run `source apply` with nothing on stdin. It writes nothing. Load only the branches its `load` list names, from `references/`:
+Run `source apply` with nothing on stdin. It writes nothing. Load only the branches its `load` list names:
 
 - `start.md`: no starting position yet
 - `guess.md`: a branch not named feature, fix or bug, with no recorded link
@@ -45,4 +39,4 @@ Ask one card: **Import these changes?** `yes (Recommended)` writes them; `change
 
 On yes, run `source apply yes` with the same JSON. It refuses while a guess has no answer. Print its text.
 
-End with one line: `Next: /crav1-2-show-sot`.
+End with one line: `Next: /crav1-2-what-do-we-know show-sot`.

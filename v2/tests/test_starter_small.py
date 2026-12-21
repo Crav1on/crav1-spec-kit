@@ -18,18 +18,18 @@ from test_add_show import body_of, run
 from test_starter_alpha20 import OPS
 from test_starter_apply import SmallRepo
 
-SKILL = Path(__file__).resolve().parents[1] / "skills" / "crav1-2-starter"
+SKILL = Path(__file__).resolve().parents[1] / "skills" / "crav1-2-add-to-sot"
 
 
 class SkillText(unittest.TestCase):
     def test_judge_lists_the_kinds_and_the_kind_of_a_code_only_note(self):
-        judge = (SKILL / "references" / "judge.md").read_text(encoding="utf-8")
+        judge = (SKILL / "references" / "import-repo-judge.md").read_text(encoding="utf-8")
         for kind in KINDS:
             self.assertIn(f"`{kind}`", judge)
         self.assertIn("a note whose passages are all cited code or config is `fact`", judge)
 
     def test_the_tree_names_plain(self):
-        self.assertIn("starter apply plain", (SKILL / "SKILL.md").read_text(encoding="utf-8"))
+        self.assertIn("starter apply plain", (SKILL / "references" / "import-repo.md").read_text(encoding="utf-8"))
 
 
 class Checks(SmallRepo):
