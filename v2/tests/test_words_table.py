@@ -1,0 +1,127 @@
+"""The words table (2.0.0-alpha.27): one table for every skill, word, card and ending."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import sys
+import unittest
+
+from support import V2
+
+from crav1_2 import cards, names, words
+
+SKILLS = V2 / "skills"
+_TWO = re.compile(r"^[a-z]+-[a-z]+$")
+# Folders that a later commit of this alpha moves into their final words; emptied before the alpha ends.
+_NOT_MOVED_YET = {"add-to-sot", "ship", "starter", "import-source-changes", "link-to-spec", "scenarios",
+                  "ready-check", "flow-plan", "show-sot", "todo"}
+
+
+def skill_md_words(text: str) -> set[str]:
+    """The first-column words of the words table in a SKILL.md (`## Words` or `## First word`)."""
+    found: set[str] = set()
+    section = re.search(r"^## (?:Words|First word)\s*$(.*?)(?=^## |\Z)", text, re.M | re.S)
+    if not section:
+        return found
+    for line in section.group(1).splitlines():
+        if not line.startswith("|") or set(line) <= set("|- "):
+            continue
+        first = line.split("|")[1]
+        for code in re.findall(r"`([^`]+)`", first):
+            token = code.split()[0]
+            if not token.startswith(("/", "<", "(")):
+                found.add(token)
+    return found
+
+
+def run(*args):
+    env = {**os.environ, "PYTHONPATH": str(V2)}
+    return subprocess.run([sys.executable, "-X", "utf8", "-m", "crav1_2", *args], text=True, capture_output=True,
+                          env=env, timeout=120, cwd=V2)
+
+
+class WordsTableTest(unittest.TestCase):
+    def test_the_roster_is_thirteen_skills(self):
+        self.assertEqual(words.SKILL_NAMES, ("add-to-sot", "spec", "walk", "design", "build", "verify", "ship",
+                                             "commit", "review", "review-pr", "what-do-we-know", "help", "misc"))
+        self.assertEqual({row.skill for row in words.WORDS if not row.final},
+                         {"build", "verify", "ship", "review-pr", "design"})
+        self.assertTrue(all(row.skill in words.SKILL_NAMES for row in words.WORDS))
+        self.assertFalse(names.SKILL_PREFIX in (V2 / "crav1_2" / "words.py").read_text(encoding="utf-8"))
+
+    def test_every_skill_md_word_is_in_the_table(self):
+        checked = 0
+        for folder in sorted(SKILLS.iterdir()):
+            name = folder.name[len(names.SKILL_PREFIX):]
+            if name in _NOT_MOVED_YET:
+                continue
+            self.assertIn(name, words.shipped(), f"{folder.name} is not a skill of the words table")
+            listed = skill_md_words((folder / "SKILL.md").read_text(encoding="utf-8"))
+            table = {row.word for row in words.rows(name)}
+            options = {option for row in words.rows(name) for option in row.options}
+            with self.subTest(skill=name):
+                self.assertEqual(listed - table - options, set(), f"{folder.name}: SKILL.md words not in the table")
+                built = {row.word for row in words.rows(name, built_only=True)}
+                self.assertEqual(built - listed, set(), f"{folder.name}: built words its SKILL.md does not list")
+            checked += 1
+        self.assertGreaterEqual(checked, 4)
+
+    def test_words_are_two_words_joined_by_a_hyphen(self):
+        for row in words.WORDS:
+            if not row.final:
+                continue  # build, verify, ship, review-pr and design: renamed in 2.0.0-alpha.28
+            with self.subTest(skill=row.skill, word=row.word):
+                self.assertRegex(row.word, _TWO)
+
+    def test_words_unique_per_skill(self):
+        for name in words.SKILL_NAMES:
+            listed = [row.word for row in words.rows(name)]
+            self.assertEqual(len(listed), len(set(listed)), name)
+            options = [option for row in words.rows(name) for option in row.options]
+            self.assertFalse(set(listed) & set(options), f"{name}: an option word is also a word")
+
+    def test_no_word_card_comes_from_the_table(self):
+        card = cards.no_word_card("walk")
+        self.assertEqual(card, words.card_text("walk"))
+        for row in words.rows("walk", built_only=True):
+            self.assertIn(f"`{row.word}", card)
+        spec = cards.no_word_card("spec")
+        self.assertIn("link-notes", spec)
+        self.assertNotIn("new-spec", spec)  # planned for 2.0.0-alpha.31, not built
+        self.assertIn("2.0.0-alpha.28", cards.no_word_card("commit"))
+        shown = run("words", "card", "misc", "plain")
+        self.assertEqual(shown.returncode, 0, shown.stderr)
+        self.assertEqual(shown.stdout, words.card_text("misc"))
+        listed = run("words", "list", "plain")
+        self.assertEqual(listed.stdout, words.list_text())
+        bad = run("words", "card", "nothing")
+        self.assertEqual(bad.returncode, 2)
+        self.assertIn("Refused: no skill is named nothing", bad.stderr)
+
+    def test_run_next_names_only_built_words(self):
+        out = json.loads(run("words", "run-next", "walk", "ready-check", "demo").stdout)
+        self.assertEqual(out["command"], names.command("walk") + " ready-check demo")
+        self.assertTrue(out["ending"].startswith("Run next:\n"))
+        self.assertIn("not built yet", run("words", "run-next", "spec", "new-spec").stderr)
+        self.assertEqual(words.one_x("/crav1-tasks-ready-to-build", "demo"), names.command("walk") + " ready-check demo")
+        self.assertEqual(words.one_x("crav1-tighten-spec", "demo"), names.command("spec") + " demo")
+        self.assertEqual(words.built_to_final("starter"), names.command("add-to-sot") + " import-repo")
+        for old, (skill, word) in words.BUILT_TO_FINAL.items():
+            with self.subTest(old=old):
+                self.assertIn(skill, words.shipped())
+                if word is not None:
+                    self.assertTrue(words.word(skill, word).built)
+        for old, (skill, word) in words.ONE_X.items():
+            with self.subTest(old=old):
+                self.assertTrue(words.one_x(old).startswith(names.command(skill)))
+
+    def test_reminder_text_is_exact(self):
+        self.assertEqual(words.REMINDER, "A feature is the capability the product gains, and a spec is the "
+                                         "document that describes it.")
+
+
+if __name__ == "__main__":
+    unittest.main()

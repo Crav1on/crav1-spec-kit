@@ -87,6 +87,7 @@ WORDS = (
     "build",
     "verify",
     "review",
+    "words",
 )
 # Words that take `repo <name>` from the client repo record as the ship words do (2.0.0-alpha.23: claim, build;
 # 2.0.0-alpha.24: verify, review).
@@ -97,12 +98,13 @@ READY_WORDS = ("compare-1x", "user")
 FLOW_WORDS = ("show", "check", "plan")
 TEXT_COMMANDS = ("flow", "parts", "part-finish", "part-reopen")
 # Words that do not look at a project print no engine-stamp line.
-NO_STAMP_LINE = ("check-lines", "spec-template", "swap-preview")
+NO_STAMP_LINE = ("check-lines", "spec-template", "swap-preview", "words")
 # Words that never rebuild views at the end: they do not look at a project's log, or they just wrote the views.
-NO_REFRESH = ("check-lines", "spec-template", "stamp", "init", "view", "ip-list", "settings", "repos", "swap-preview")
+NO_REFRESH = ("check-lines", "spec-template", "stamp", "init", "view", "ip-list", "settings", "repos", "swap-preview",
+              "words")
 # Words that do not read hand edits first: no project log, or they answer the hand-edit card themselves.
 NO_SCAN = ("check-lines", "spec-template", "stamp", "init", "hand-edits", "undo", "ip-list", "settings", "repos",
-           "swap-preview")
+           "swap-preview", "words")
 # This run: the project, the `repo` word as typed, the command, and whether the stamp line was used.
 _RUN: dict = {}
 
@@ -165,6 +167,12 @@ def _main(argv: list[str]) -> int:
     if command == "swap-preview":
         # Read-only: no hand-edit scan, no stamp line, no view refresh (2.0.0-alpha.21).
         _emit(swap_preview(repo, args), plain=plain)
+        return 0
+    if command == "words":
+        # The words table (2.0.0-alpha.27): read-only, no project needed.
+        from crav1_2.words import words_word  # noqa: PLC0415  loaded only for this word
+
+        _emit(words_word(args), plain=plain)
         return 0
     if command == "init":
         if args:

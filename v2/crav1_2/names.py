@@ -113,6 +113,20 @@ def fill(text: str) -> str:
     return text.replace(PROJECT_DIR_TOKEN, PROJECT_DIR)
 
 
+# Skills an earlier alpha built that fold into a final skill and word (2.0.0-alpha.27): (old skill, final skill,
+# word). The words table (crav1_2.words) reads it as its built-to-final map; a word of None is the skill alone.
+FOLDS = (
+    ("starter", "add-to-sot", "import-repo"),
+    ("import-source-changes", "add-to-sot", "import-changes"),
+    ("link-to-spec", "spec", "link-notes"),
+    ("scenarios", "spec", "add-scenarios"),
+    ("ready-check", "walk", "ready-check"),
+    ("flow-plan", "walk", "look-ahead"),
+    ("show-sot", "what-do-we-know", "show-sot"),
+    ("todo", "misc", None),
+)
+
+
 # The swap-over rename table: (what, old, new). The swap-over script reads it; nothing here applies it.
 # Decision C: the Python package crav1_2 is not renamed.
 NEW_PROJECT_DIR = ".crav1"

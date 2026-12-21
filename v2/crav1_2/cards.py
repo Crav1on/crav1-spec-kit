@@ -112,3 +112,10 @@ def format_card(card: dict, *, why: str, preamble: str) -> str:
     if not recommended:
         lines.append("Missing fact: " + card["missing_fact"])
     return "\n".join(lines) + "\n"
+
+
+def no_word_card(skill: str) -> str:
+    """The card a skill shows when it is run with no word: its built words, from the words table (2.0.0-alpha.27)."""
+    from crav1_2.words import card_text  # noqa: PLC0415  the table imports nothing from here
+
+    return card_text(skill)
