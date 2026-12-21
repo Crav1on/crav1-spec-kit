@@ -1,5 +1,34 @@
 # Changelog
 
+## 2.0.0-alpha.25 (2026-12-21)
+
+Folder shape I, the content root: every human-readable path the 2.0 engine reads or writes now sits in one visible folder at the project root, `crav1/`, instead of `docs/` and a root `sot/` (Folder Decisions 1 to 3). The machine side (the event log, sessions, settings) stays in the project folder.
+
+What changes for you: the Source of Truth is `crav1/sot/`, the generated dashboards are `crav1/views/`, each spec has its folder in `crav1/specs/<slug>/`, and the design sandbox is `crav1/design/<topic>/`. A note's stored copies sit flat in the note's own folder beside the note; there is no `originals/` folder and no `MANIFEST.tsv` any more. Kit 2.0 has not been released, so nothing maps the old alpha paths: a project that ran an earlier alpha moves its folders once by hand (or starts again), and 2.0.0 carries no legacy path mapping.
+
+**What happens**
+
+- One place for the names (`v2/crav1_2/names.py`): `CONTENT_ROOT` (`crav1`, with the test-only override `CRAV1_2_CONTENT_ROOT_FOR_TESTS` beside the project folder's), and from it `SOT_DIR` (`crav1/sot`), `SYSTEM_DIR` (`crav1/sot/system`), `AI_NOTES_DIR` (`crav1/sot/ai-notes`), `VIEWS_DIR` (`crav1/views`), `SPECS_DIR` (`crav1/specs`) and `DESIGN_DIR` (`crav1/design`). The read-only 1.x paths are spelled once as `LEGACY_1X` constants: the 1.x spec layout the compare-1x scratch copy uses (until alpha.34), the promotion lines (until alpha.30), and the 1.x source and note folders. `crav1_2/paths.py` reads them all and adds `sot_rel`, `note_rel`, `view_rel`, `system_rel`, `spec_rel` and `spec_dir`.
+- The path guard (`paths.classify`) allows exactly: a note folder `crav1/sot/<YYYY-MM-DD-slug>/` with `note.md` and flat secret-redacted text copies; `crav1/sot/system/` (authored files plus the generated `repos.md` and `security.md`); `crav1/sot/ai-notes/`; the rollups `index.md`, `facts.md`, `decisions.md`, `assumptions.md` and `environments.md`; the dashboards `build-map.md`, `claims.md`, `todos.md`, `ready.md`, `designs.md` and `features.md` in `crav1/views/`; `crav1/specs/<slug>/` (the spec, plan and tasks edits as before, the generated `tasks.md`, `verify.md`, `status.md` and `work-item.md`, and `manual/`, `adr/`, `ui/`); and `crav1/design/<topic>/reviews/` and `exports/`. It refuses the 1.x and pre-alpha.25 content folders (`docs/system/`, `docs/specs/`, `docs/architecture/`, `docs/notes/`, `docs/sources/`, a root `sot/`) and any path with an `originals` folder on it. Design go-ahead writes `crav1/sot/system/architecture.md` and decision records in `crav1/sot/system/adr/` or `crav1/specs/<slug>/adr/`.
+- Stored copies: add-to-sot and the starter write each secret-redacted text copy flat into its note's folder, and the note event's `located` copy and the starter's record name that path (`schema.LOCATED_COPY`). `ORIGINALS`, `MANIFEST.tsv` and the `sot/originals/` branch of the guard are gone, and so is the alpha.18 manifest reader: a starter rerun reads the starter's record only.
+- Every engine module names its paths through `names` or `paths`: the views, the SoT pages and their citations (links from a SoT page now climb one level more), show-sot, the design session and go-ahead, add-to-sot, the starter, source import (`KIT_PREFIXES` leaves the content root and the old content folders out), link-to-spec, questions, holds, refs, review, verify, the ending, task add, the 1.x import (it reads the 1.x record files from `crav1/specs/<slug>/`), the ready check and compare-1x, and swap-preview. The client repo record and the starter's record stay in `crav1/sot/` until alpha.26 moves them into the project folder.
+- The installer protects `crav1/` instead of a root `sot/`. The 2.0 skill and agent text names the new paths.
+- Kit lint (`scripts/kit-lint.py`) gains a content-root check: engine code, `v2/install.py`, the 2.0 skills and agents, and the 2.0 tests never spell `docs/specs`, `docs/system`, `docs/architecture`, a root `sot/` or `sot/originals` outside `names.py`.
+- The scratch run (`v2/tests/scratch_run.py`) also moves the content root (`kit-scratch-content`) and fails when anything makes a `crav1/` content folder.
+
+**What stays**
+
+- The project folder name `.crav1-2`, the skill names, the `/crav1-2-<x>` command words, the event log and its format, and 1.x (its skills and scripts are unchanged and keep `docs/`). The unified `settings.json`, the move of `repos.json` and `starter.json` into the project folder, JSONL todos and the required `for` land in alpha.26. The full reconciled parity ledger and its test land in a separate doc change.
+
+**Compatibility**
+
+- No new event type and no new event field; `v` stays 1. A `located` copy and a starter record copy now name `crav1/sot/<note id>/<file>`; an earlier alpha's `sot/originals/...` copy no longer validates, by the owner decision of 2026-12-21 (no runtime legacy path map before 2.0.0).
+
+**Tests**
+
+- `v2/tests/test_content_root.py`: every content helper resolves under the content root and follows the override; the guard allows the new layout and refuses the old folders, a root `sot/` and any `originals` folder; the starter and a capture write redacted copies flat in the note folder.
+- `scripts/tests/test_old_name_lint.py` covers the content-root lint. Every existing 2.0 test fixture names content paths through `support` (`SOT`, `VIEWS`, `SPECS`, `SYSTEM`, `DESIGN`), so the scratch run moves them all.
+
 ## 2.0.0-alpha.24 (2026-12-16)
 
 Verify, review and release: the back half of the path (tasks, build, verify, review, merge) now runs on 2.0 alone. A new `/crav1-2-verify` skill checks a built slice task by task against its spec, a new `/crav1-2-review-pr` skill reviews a pull request and posts only after your yes, and `ship release` opens the release pull request.
