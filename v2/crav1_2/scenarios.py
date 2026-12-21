@@ -35,6 +35,7 @@ from pathlib import Path
 
 from crav1_2.errors import EngineError
 from crav1_2.lines import line_has_mark
+from crav1_2.names import SPECS_DIR
 from crav1_2.refs import CODE, ref, short, spec_names
 from crav1_2.schema import SPEC_SLUG
 
@@ -421,7 +422,7 @@ def _lint_examples(item: Scenario, label: str, add) -> None:
 
 
 def lint_repo_specs(repo: Path) -> list[dict]:
-    root = repo / "docs" / "specs"
+    root = repo / SPECS_DIR
     if not root.is_dir():
         return []
     findings = []
@@ -477,7 +478,7 @@ def spec_hash(text: str) -> str:
 
 def scenarios_command(repo: Path, words: list[str], payload: dict | None) -> dict:
     slug, dry_run, answer, picks = _parse_words(words)
-    rel = f"docs/specs/{slug}/spec.md"
+    rel = f"{SPECS_DIR}/{slug}/spec.md"
     path = repo / rel
     if not path.is_file():
         raise EngineError(f"Refused: {rel} does not exist.")

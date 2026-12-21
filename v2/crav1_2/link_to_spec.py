@@ -22,7 +22,7 @@ from crav1_2.fold import fold_events
 from crav1_2.lines import line_has_mark, one_x_lines_unchanged
 from crav1_2.lint import lint_events
 from crav1_2.measure import judgment_of, measured
-from crav1_2.names import PROJECT_DIR
+from crav1_2.names import PROJECT_DIR, SOT_DIR, SPECS_DIR
 from crav1_2.refs import Names, code_of, names_for, short
 from crav1_2.repo import append_events, read_events, rebuild_views, require_init
 from crav1_2.schema import (
@@ -250,7 +250,7 @@ def _packet(repo: Path, inv: Invocation) -> dict:
 
 
 def _slice_file(repo: Path, slug: str, name: str) -> str | None:
-    path = repo / "docs" / "specs" / slug / name
+    path = repo / SPECS_DIR / slug / name
     if not path.is_file():
         return None
     try:
@@ -661,7 +661,7 @@ def _preview_lines(gap: dict, word: str | None) -> list[dict]:
 def _item_preview(gap: dict, word: str) -> dict:
     origin = "asm" if word == "accept-all" else "src"
     return {
-        "file": f"docs/specs/{gap['spec']}/{gap['file']}" if "spec" in gap else gap["file"],
+        "file": f"{SPECS_DIR}/{gap['spec']}/{gap['file']}" if "spec" in gap else gap["file"],
         "origin": origin,
         "text": gap["text"],
         "section": "Open questions" if word in _ASK else gap["section"],
@@ -977,7 +977,7 @@ def _apply_answers(card, answers, word, ids, plan, extras, written, text_of, put
         sentence = _sentence(answer)
         weak = _fact_weak(plan, answer["fact"])
         lines = answered_block(sentence, "dec", [decision], weak, item, anchor_for(answer["fact"]))
-        rel = f"docs/specs/{plan['spec']}/spec.md"
+        rel = f"{SPECS_DIR}/{plan['spec']}/spec.md"
         put(rel, insert_under_question(text_of(rel), answer["question"], lines))
         extras.append(("item.linked", {
             "item": item,
@@ -996,7 +996,7 @@ def _write_bullet(gap, item, origin, refs, section, file_name, blocks, plan, wri
     weak = gap.get("weak") if origin == "src" else None
     anchor = anchor_for(gap["facts"][0]) if origin == "asm" and gap.get("facts") else anchor_for(refs[0])
     block_lines = bullet_block(prose, origin, refs, weak, item, blocks=blocks, anchor=anchor)
-    rel = f"docs/specs/{plan['spec']}/{file_name}"
+    rel = f"{SPECS_DIR}/{plan['spec']}/{file_name}"
     put(rel, insert_sorted(text_of(rel), section, block_lines, sort_key(prose)))
     extras_item = {
         "item": item,
@@ -1022,7 +1022,7 @@ def _write_question(gap, item, origin, refs, plan, written, text_of, put) -> Non
 def _write_see_also(gap, item, plan, written, text_of, put) -> None:
     anchor = anchor_for(gap["facts"][0])
     line = see_also_line(anchor, "src", gap["facts"], gap.get("weak"), item)
-    rel = f"docs/specs/{plan['spec']}/spec.md"
+    rel = f"{SPECS_DIR}/{plan['spec']}/spec.md"
     put(rel, insert_under_question(text_of(rel), gap["question"], [line]))
     gap.setdefault("_items", []).append({
         "item": item,
@@ -1040,7 +1040,7 @@ def _write_waits(plan, task, decision, ids, written, text_of, put, extras, name:
     item = ids.take("I")
     shown = short(name, decision)
     line = waits_line(shown, item)
-    rel = f"docs/specs/{plan['spec']}/tasks.md"
+    rel = f"{SPECS_DIR}/{plan['spec']}/tasks.md"
     try:
         current = text_of(rel)
     except EngineError:
@@ -1183,7 +1183,7 @@ def _recorded(built: dict, spec: str) -> str | None:
 
 def _sentence(answer: dict) -> str:
     quote = answer["quote"].replace('"', "'")
-    source = f"sot/{answer['note']}/note.md#{answer['passage']}"
+    source = f"{SOT_DIR}/{answer['note']}/note.md#{answer['passage']}"
     return f'Answered: {answer["date"]}, {answer["who"]}, {answer["kind"]}: "{quote}" Source: {source}'
 
 
@@ -1197,13 +1197,13 @@ def _fact_weak(plan: dict, fact: str) -> str | None:
 def _spec_text(repo: Path, slug: str | None) -> str:
     if not slug:
         raise EngineError(f"Refused: a spec slug is missing. {_WORDS}")
-    path = repo / "docs" / "specs" / slug / "spec.md"
+    path = repo / SPECS_DIR / slug / "spec.md"
     if not path.is_file():
-        raise EngineError(f"Refused: docs/specs/{slug}/spec.md does not exist.")
+        raise EngineError(f"Refused: {SPECS_DIR}/{slug}/spec.md does not exist.")
     try:
         return path.read_text(encoding="utf-8")
     except (OSError, UnicodeError) as exc:
-        raise EngineError(f"Refused: docs/specs/{slug}/spec.md is not UTF-8 text.") from exc
+        raise EngineError(f"Refused: {SPECS_DIR}/{slug}/spec.md is not UTF-8 text.") from exc
 
 
 def _select_notes(state: dict, inv: Invocation) -> list[dict]:

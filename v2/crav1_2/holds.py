@@ -9,6 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from crav1_2 import slice_parse as sp
+from crav1_2.names import SPECS_DIR
 from crav1_2.questions import match_answer
 from crav1_2.refs import task_names
 from crav1_2.schema import SPEC_SLUG
@@ -33,7 +34,7 @@ def questions_holding_tasks(spec_text: str, tasks_text: str | None) -> list[dict
 
 def held_matches(repo: Path, passages: list[dict]) -> list[dict]:
     """Hold rows the passages speak to. Each row is spec, question, and tasks."""
-    root = repo / "docs" / "specs"
+    root = repo / SPECS_DIR
     if not root.is_dir() or not passages:
         return []
     blob = " ".join(

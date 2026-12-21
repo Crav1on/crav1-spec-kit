@@ -11,7 +11,7 @@ from crav1_2.repo import init_repo, rebuild_views
 from crav1_2.schema import validate_event
 from crav1_2.views import view_files
 
-from support import fact_event, note_event, temp_dir, ulid_n
+from support import SOT, fact_event, note_event, temp_dir, ulid_n
 
 
 def _events() -> list[dict]:
@@ -94,21 +94,21 @@ def _events() -> list[dict]:
 class Render(unittest.TestCase):
     def test_anchors_index_order_and_superseded(self):
         files = view_files(fold_events(_events()))
-        note = files["sot/2026-11-25-outbound-channel/note.md"]
+        note = files[f"{SOT}/2026-11-25-outbound-channel/note.md"]
         self.assertIn('<a id="p-001"></a>"Agreed long term, likely before go-live, not in this slice." (p-001) · chat · person A, 09:12', note)
         self.assertIn("Date: 2026-11-25 · Added: 2026-11-25 by person A", note)
         self.assertIn('<a id="p-017"></a>"Not in this slice." (p-017) · session · person A', note)
         self.assertIn("## Know about this", note)
         self.assertIn("### Which options are realistic before go-live?", note)
         self.assertLess(
-            files["sot/index.md"].index("2026-11-26-gateway"),
-            files["sot/index.md"].index("2026-11-25-outbound-channel"),
+            files[f"{SOT}/index.md"].index("2026-11-26-gateway"),
+            files[f"{SOT}/index.md"].index("2026-11-25-outbound-channel"),
         )
-        self.assertIn('**café — partner B says yes (F-0031)** → [sot/2026-11-25-outbound-channel/note.md#p-001]', files["sot/facts.md"])
-        self.assertIn("café — partner B says yes", files["sot/facts.md"])
-        self.assertRegex(files["sot/decisions.md"], r"Superseded by \S.* \(D-0005\)")
-        self.assertIn("## Closed", files["sot/assumptions.md"])
-        self.assertRegex(files["sot/assumptions.md"], r"closed by \S.* \(D-0005\)")
+        self.assertIn(f'**café — partner B says yes (F-0031)** → [{SOT}/2026-11-25-outbound-channel/note.md#p-001]', files[f"{SOT}/facts.md"])
+        self.assertIn("café — partner B says yes", files[f"{SOT}/facts.md"])
+        self.assertRegex(files[f"{SOT}/decisions.md"], r"Superseded by \S.* \(D-0005\)")
+        self.assertIn("## Closed", files[f"{SOT}/assumptions.md"])
+        self.assertRegex(files[f"{SOT}/assumptions.md"], r"closed by \S.* \(D-0005\)")
         self.assertNotIn("\r\n", note)
 
     def test_thin_note_anchor(self):
@@ -142,7 +142,7 @@ class Render(unittest.TestCase):
         rebuild_views(root)
         first = _snapshot(root)
         for rel in list(first):
-            if rel.startswith("sot/"):
+            if rel.startswith(f"{SOT}/"):
                 (root / rel).unlink()
         rebuild_views(root)
         self.assertEqual(first, _snapshot(root))
@@ -152,7 +152,7 @@ class Render(unittest.TestCase):
 
 def _snapshot(root) -> dict[str, bytes]:
     out = {}
-    for path in (root / "sot").rglob("*"):
+    for path in (root / SOT).rglob("*"):
         if path.is_file():
             out[path.relative_to(root).as_posix()] = path.read_bytes()
     return out

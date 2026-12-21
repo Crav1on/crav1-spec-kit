@@ -1,6 +1,6 @@
 # Generated views, hand edits, and the 1.x import
 
-Since 2.0.0-alpha.12 the files people read about build state are views of `.crav1-2/events.jsonl`.
+Since 2.0.0-alpha.12 the files people read about build state are views of `.crav1-2/events.jsonl`. Since 2.0.0-alpha.25 the repo-wide dashboards live in `crav1/views/`, out of the SoT.
 
 - **Generated**: rebuilt by a script from the log, deterministic. The same log gives the same bytes.
 - **Authored**: prose the kit (model) or you write, which is itself the record: `spec.md`, `plan.md`.
@@ -22,7 +22,7 @@ A view never overwrites an authored file. A 1.x `tasks.md` stays as it is, and t
 
 ## Per-spec views
 
-In place in `docs/specs/<slug>/`:
+In place in `crav1/specs/<slug>/`:
 
 | File | Shows |
 | --- | --- |
@@ -36,23 +36,23 @@ Inside a spec's own views the short form (`T3 Write the runbook`) is enough. Com
 
 ## Repo-wide views
 
-One file per kind under `sot/`, next to `facts.md`, `decisions.md` and `assumptions.md`, each linked from `sot/index.md` once it exists. Since 2.0.0-alpha.17 the index links `facts.md`, `decisions.md` and `assumptions.md` always and the five below only when views are on (`view` has run), so every link resolves; `view` rewrites the index with all eight:
+One file per kind in `crav1/views/`, each linked from `crav1/sot/index.md` (as `../views/<page>`) once it exists. Since 2.0.0-alpha.17 the index links `facts.md`, `decisions.md` and `assumptions.md` always and the five below only when views are on (`view` has run), so every link resolves; `view` rewrites the index with all eight:
 
 | File | Shows | Committed |
 | --- | --- | --- |
-| `sot/todos.md` | Team todos, open then closed, as checkbox lines | yes |
-| `sot/build-map.md` | Per slice, branches in waves; a branch waits for the branches that hold what its tasks wait on | no |
-| `sot/claims.md` | Claims that hold now; a claim past its until is gone | no |
-| `sot/ready.md` | Every task's state and why | no |
-| `sot/designs.md` (2.0.0-alpha.13) | Per design topic, sorted by slug: its state and park line, what is decided (oldest first; a replaced decision only as the "was" of its replacement), what is open (questions with who and when, and any clash), and the notes in the user's words. Empty sections are left out. Since 2.0.0-alpha.16: a `### Stages` section when the topic has stages, one line each (`Stage 1, Gateway in test (ST-NT2W): settled`, or `needs another look:` and the decisions whose pick changed after the settle), and `went ahead <date>` in the state line after a go-ahead. | yes |
+| `crav1/views/todos.md` | Team todos, open then closed, as checkbox lines | yes |
+| `crav1/views/build-map.md` | Per slice, branches in waves; a branch waits for the branches that hold what its tasks wait on | no |
+| `crav1/views/claims.md` | Claims that hold now; a claim past its until is gone | no |
+| `crav1/views/ready.md` | Every task's state and why | no |
+| `crav1/views/designs.md` (2.0.0-alpha.13) | Per design topic, sorted by slug: its state and park line, what is decided (oldest first; a replaced decision only as the "was" of its replacement), what is open (questions with who and when, and any clash), and the notes in the user's words. Empty sections are left out. Since 2.0.0-alpha.16: a `### Stages` section when the topic has stages, one line each (`Stage 1, Gateway in test (ST-NT2W): settled`, or `needs another look:` and the decisions whose pick changed after the settle), and `went ahead <date>` in the state line after a go-ahead. | yes |
 
-`sot/decisions.md` also shows each design decision as one short block (question, chosen, over, why, date) after the link-to-spec decisions, which render as before. `design commit <topic>` writes `sot/designs.md` even when views are off, then commits it with the log.
+`crav1/sot/decisions.md` also shows each design decision as one short block (question, chosen, over, why, date) after the link-to-spec decisions, which render as before. `design commit <topic>` writes `crav1/views/designs.md` even when views are off, then commits it with the log.
 
-Since 2.0.0-alpha.19 a passage cited in a client repo or a stored copy shows as a link in `sot/facts.md`, `sot/decisions.md` and the note pages: a permalink, a relative link, or plain text when none can be formed ([starter.md](starter.md#clickable-citations-200-alpha19)). Each writer reads `sot/repos.json` once and passes it to the render.
+Since 2.0.0-alpha.19 a passage cited in a client repo or a stored copy shows as a link in `crav1/sot/facts.md`, `decisions.md` and the note pages: a permalink, a relative link, or plain text when none can be formed ([starter.md](starter.md#clickable-citations-200-alpha19)). Each writer reads `crav1/sot/repos.json` once and passes it to the render.
 
 ## Breadcrumbs
 
-Where context is not already clear (cross-spec lists such as `sot/ready.md`, `sot/claims.md`, `sot/todos.md`), an item shows as `slice › feature › item`:
+Where context is not already clear (cross-spec lists such as `ready.md`, `claims.md`, `todos.md` in `crav1/views/`), an item shows as `slice › feature › item`:
 
 ```text
 Feed intake › feed-intake › T3 Write the runbook
@@ -64,7 +64,7 @@ The feature is the task's branch without the `feat/` prefix, or `(no branch)`. A
 
 | Committed | Not committed (gitignored, rebuilt on every command) |
 | --- | --- |
-| `docs/specs/<slug>/tasks.md`, `verify.md`, `status.md`; `sot/facts.md`, `decisions.md`, `assumptions.md`, `todos.md`, `designs.md`; `.crav1-2/events.jsonl` | `sot/claims.md`, `sot/ready.md`, `sot/build-map.md` (`sot/.gitignore`); `.crav1-2/snapshot.json` and `.crav1-2/events.local.jsonl` (`.crav1-2/.gitignore`) |
+| `crav1/specs/<slug>/tasks.md`, `verify.md`, `status.md`; `crav1/sot/facts.md`, `decisions.md`, `assumptions.md`; `crav1/views/todos.md`, `designs.md`; `.crav1-2/events.jsonl` | `crav1/views/claims.md`, `ready.md`, `build-map.md` (`crav1/views/.gitignore`); `.crav1-2/snapshot.json` and `.crav1-2/events.local.jsonl` (`.crav1-2/.gitignore`) |
 
 `init` writes both `.gitignore` files. A merge conflict in a committed view is never resolved by hand: the log merges by union, and the next engine command (or `view`) rebuilds the view from the merged log and says so.
 
@@ -77,7 +77,7 @@ At the start of every engine command, each generated file is compared with the v
   - a new label on a line whose id still matches (`item.renamed`).
 
   ```text
-  Recorded your edit in `docs/specs/feed-intake/tasks.md`: T1 Write the runbook ticked (by hand). Undo: `python -m crav1_2 undo 01KC...`
+  Recorded your edit in `crav1/specs/feed-intake/tasks.md`: T1 Write the runbook ticked (by hand). Undo: `python -m crav1_2 undo 01KC...`
   ```
 
 - **Unclear edits** go on one card, and the file stays as it is until you answer: deleted lines, new lines without an id, moved or merged lines, and text that maps to nothing.
@@ -94,10 +94,10 @@ The gitignored views depend on the clock (a claim expires), so they are rebuilt 
 
 | 1.x file | Events |
 | --- | --- |
-| `docs/specs/<slug>/tasks.md` (authored) | `slice.created`, `task.created` with waits, `task.ticked`; the file then becomes its view |
-| `docs/specs/<slug>/build-progress/<branch>.md` | `branch.created`, `pr.opened`, `pr.merged` (when git shows the merge commit, `seen: git`), `task.ticked` for built tasks, `verify.recorded` for verified ones |
-| `docs/specs/<slug>/walk-progress.md` | `question.opened` for each question the resolve step kept open. The step stamps are not carried over: 2.0 reruns parts by content fingerprint. |
-| `docs/specs/<slug>/claims.md` | `claim.taken`, until the day after it started |
+| `crav1/specs/<slug>/tasks.md` (authored) | `slice.created`, `task.created` with waits, `task.ticked`; the file then becomes its view |
+| `crav1/specs/<slug>/build-progress/<branch>.md` | `branch.created`, `pr.opened`, `pr.merged` (when git shows the merge commit, `seen: git`), `task.ticked` for built tasks, `verify.recorded` for verified ones |
+| `crav1/specs/<slug>/walk-progress.md` | `question.opened` for each question the resolve step kept open. The step stamps are not carried over: 2.0 reruns parts by content fingerprint. |
+| `crav1/specs/<slug>/claims.md` | `claim.taken`, until the day after it started |
 | `.crav1/todos.md` | `todo.added`, `todo.closed` |
 | `.crav1/todos.local.md` | the same, in the gitignored `.crav1-2/events.local.jsonl` |
 

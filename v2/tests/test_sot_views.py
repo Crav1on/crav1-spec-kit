@@ -1,4 +1,4 @@
-"""Repo-wide generated views under sot/: build map, claims, todos, ready, linked from the index."""
+"""Repo-wide generated views in the views folder: build map, claims, todos, ready, linked from the SoT index."""
 
 from __future__ import annotations
 
@@ -10,23 +10,32 @@ from crav1_2 import generated as gen
 from test_add_show import run
 from test_spec_views import FixtureRepo
 
+from support import SOT, VIEWS
+
+INDEX = f"{SOT}/index.md"
+# The SoT index links its own rollups as siblings and the views folder from its own folder.
+VIEW_LINK = "../views/"
+
 
 class SotViews(FixtureRepo):
     def test_view_writes_the_four_sot_views_with_the_header(self):
         result = self.view()
-        for rel in ("sot/build-map.md", "sot/claims.md", "sot/todos.md", "sot/ready.md"):
+        for name in ("build-map.md", "claims.md", "todos.md", "ready.md"):
+            rel = f"{VIEWS}/{name}"
             self.assertIn(rel, result["wrote"])
             self.assertEqual(self.read(rel).splitlines()[0], gen.HEADER)
-        index = self.read("sot/index.md")
-        for rel in ("facts.md", "decisions.md", "assumptions.md", "build-map.md", "claims.md", "todos.md", "ready.md",
-                    "designs.md"):
+            self.assertFalse((self.root / SOT / name).exists(), name)
+        index = self.read(INDEX)
+        for rel in ("facts.md", "decisions.md", "assumptions.md"):
             self.assertIn(f"]({rel})", index)
+        for rel in ("build-map.md", "claims.md", "todos.md", "ready.md", "designs.md"):
+            self.assertIn(f"]({VIEW_LINK}{rel})", index)
         self.assert_links_resolve()
 
     def assert_links_resolve(self) -> list[str]:
-        links = re.findall(r"\]\(([\w.-]+\.md)\)", self.read("sot/index.md").split("## Notes")[0])
+        links = re.findall(r"\]\(([\w./-]+\.md)\)", self.read(INDEX).split("## Notes")[0])
         for rel in links:
-            self.assertTrue((self.root / "sot" / rel).is_file(), rel)
+            self.assertTrue((self.root / SOT / rel).resolve().is_file(), rel)
         return links
 
     def test_before_view_the_index_links_only_views_that_exist(self):
@@ -41,12 +50,12 @@ class SotViews(FixtureRepo):
         from crav1_2.fold import empty_state  # noqa: PLC0415
         from crav1_2.views import render_index  # noqa: PLC0415
 
-        self.assertNotIn("](ready.md)", render_index(empty_state()))
-        self.assertIn("](ready.md)", render_index(empty_state(), views=True))
+        self.assertNotIn("ready.md)", render_index(empty_state()))
+        self.assertIn(f"]({VIEW_LINK}ready.md)", render_index(empty_state(), views=True))
 
     def test_ready_uses_breadcrumbs(self):
         self.view()
-        ready = self.read("sot/ready.md")
+        ready = self.read(f"{VIEWS}/ready.md")
         self.assertIn("| Feed intake › feed-intake › T1 Write the runbook | ready |", ready)
         self.assertIn("| Feed intake › feed-intake › T2 Read the feed | waiting | waits on T1 |", ready)
         self.assertIn("| Feed intake › (no branch) › T3 Alert on a late feed | waiting | waits on T2 |", ready)
@@ -56,7 +65,7 @@ class SotViews(FixtureRepo):
                          "--tasks", self.t3, "--by", "walk")
         self.assertTrue(later)
         self.view()
-        build = self.read("sot/build-map.md")
+        build = self.read(f"{VIEWS}/build-map.md")
         self.assertIn("- Wave 1: feat/feed-intake (T1, T2)", build)
         self.assertIn("- Wave 2: feat/feed-alerts (T3) · Waits for: feat/feed-intake", build)
 
@@ -68,12 +77,12 @@ class SotViews(FixtureRepo):
         todo = self.add("todo.added", "--slice", self.slice, "--text", "Ask person A about the feed",
                         "--remind", "2026-12-12", "--by", "engine")
         self.view()
-        claims = self.read("sot/claims.md")
+        claims = self.read(f"{VIEWS}/claims.md")
         self.assertIn("- Feed intake › feed-intake › T1 Write the runbook · person A · until 2999-12-10T12:00:00Z", claims)
         self.assertNotIn("person B", claims)
-        todos = self.read("sot/todos.md")
+        todos = self.read(f"{VIEWS}/todos.md")
         self.assertIn(f"- [ ] Feed intake › Ask person A about the feed · remind 2026-12-12 <!-- {todo} -->", todos)
-        self.assertIn("feed-intake › T1 Write the runbook | claimed | person A until", self.read("sot/ready.md"))
+        self.assertIn("feed-intake › T1 Write the runbook | claimed | person A until", self.read(f"{VIEWS}/ready.md"))
 
 
 if __name__ == "__main__":

@@ -15,7 +15,7 @@
 - ``build status``, ``build result`` and ``build tick`` (``crav1_2.build_results``): runs and results.
 - ``build live <slug> <T> mark|approve`` (``crav1_2.build_live``): run a live task only after a recorded yes.
 
-Every word takes ``repo <name>`` from ``sot/repos.json`` as the ship words do, and a write word takes ``yes`` at
+Every word takes ``repo <name>`` from the client repo record as the ship words do, and a write word takes ``yes`` at
 the end; without it, it prints exactly what it would do and writes nothing. The read-only words never take yes.
 """
 

@@ -8,8 +8,8 @@ files they changed in the source tree. How it is stored is the business of
   CI/CD files, config and dependency files, documents and product binaries.
   A committed generated file is included. Left out: what git ignore rules
   match (a force-added file) unless a ``source.included`` path names it, and
-  kit folders (the 2.0 project folder, ``.crav1/``, ``sot/``, ``docs/specs/``,
-  ``docs/system/``, ``docs/notes/``, ``docs/sources/`` and the kit's own
+  kit folders (the 2.0 project folder, the content root, ``.crav1/``, the 1.x
+  and pre-alpha.25 content folders in ``names.REFUSED_CONTENT`` and the kit's own
   skill files under ``.claude/``, ``.cursor/``, ``.codex/``, ``.agents/``).
   Untracked and uncommitted files are never read: only commits are.
 - **Manual or kit.** A commit is kit work only when a ``commit.created``
@@ -39,9 +39,11 @@ import subprocess
 from pathlib import Path
 
 from crav1_2.errors import EngineError
-from crav1_2.names import COMMAND_PREFIX, PROJECT_DIR
+from crav1_2.names import COMMAND_PREFIX, CONTENT_ROOT, PROJECT_DIR, REFUSED_CONTENT, SPECS_DIR
 
-KIT_PREFIXES = (f"{PROJECT_DIR}/", ".crav1/", "sot/", "docs/specs/", "docs/system/", "docs/notes/", "docs/sources/")
+# The project folder, the content root (2.0.0-alpha.25), the 1.x project folder, and the 1.x and pre-alpha.25
+# content folders, each spelled once in crav1_2.names.
+KIT_PREFIXES = (f"{PROJECT_DIR}/", f"{CONTENT_ROOT}/", ".crav1/", *(f"{folder}/" for folder in REFUSED_CONTENT))
 AGENT_DIRS = (".claude/", ".cursor/", ".codex/", ".agents/")
 WORK_PREFIXES = ("feature/", "feat/", "fix/", "bug/", "bugfix/", "hotfix/")
 BASE_NAMES = {"main", "master", "develop", "dev", "trunk"}
@@ -286,11 +288,11 @@ def _match(full: str, names: dict[str, object]) -> str | None:
 
 # Specs.
 def specs(repo: Path, rec: dict) -> dict[str, dict]:
-    """Every spec folder under docs/specs/, and slice slugs from the log, with the paths their text names."""
+    """Every spec folder under the content root, and slice slugs from the log, with the paths their text names."""
     from crav1_2.slice_read import parse_tasks  # noqa: PLC0415
 
     out: dict[str, dict] = {}
-    base = repo / "docs" / "specs"
+    base = repo / SPECS_DIR
     folders = sorted(path for path in base.iterdir() if path.is_dir()) if base.is_dir() else []
     for folder in folders:
         texts = {name: _read(folder / name) for name in ("spec.md", "plan.md", "tasks.md")}

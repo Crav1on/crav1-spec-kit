@@ -2,7 +2,7 @@
 
 ## What have I missed
 
-Before a pull request opens, ask this once. Read what exists for the slice: `docs/specs/<slug>/spec.md`, `docs/specs/<slug>/tasks.md` and `docs/specs/<slug>/verify.md`. Then name, in one short list, what looks missing: a task with no tick, a task with no verify result, an open question, an acceptance check nothing covers. Ask: "Anything else this pull request should say or do first?"
+Before a pull request opens, ask this once. Read what exists for the slice: `crav1/specs/<slug>/spec.md`, `crav1/specs/<slug>/tasks.md` and `crav1/specs/<slug>/verify.md`. Then name, in one short list, what looks missing: a task with no tick, a task with no verify result, an open question, an acceptance check nothing covers. Ask: "Anything else this pull request should say or do first?"
 
 When there is no spec for the slice yet, say so plainly: "There is no spec for <slug> yet. The pull request names its tasks and the change." Then ask the same question once.
 
@@ -11,7 +11,7 @@ Do not ask again on a re-run that only updates the pull request.
 ## Draft the words
 
 - **Title:** one line, at most 72 characters, saying what the change does.
-- **Body:** what changes and why, in a few short lines; the tasks it does (`T1 Add the nightly import`, from `tasks.md`); a `Verified:` line from `verify.md` when it has results, else `Verified: not yet`; risks, when there are any; the work item mention (`AB#<id>` on GitHub, `#<id>` on Azure DevOps) when `docs/specs/<slug>/work-item.md` names one.
+- **Body:** what changes and why, in a few short lines; the tasks it does (`T1 Add the nightly import`, from `tasks.md`); a `Verified:` line from `verify.md` when it has results, else `Verified: not yet`; risks, when there are any; the work item mention (`AB#<id>` on GitHub, `#<id>` on Azure DevOps) when `crav1/specs/<slug>/work-item.md` names one.
 - There is no plan yet, so name the tasks and the change. Never invent a result.
 
 Write the body to a temporary file outside the repo, then preview:

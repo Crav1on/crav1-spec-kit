@@ -33,7 +33,7 @@ from crav1_2.refs import bare_codes
 from crav1_2.repo import read_events, rebuild_views
 from crav1_2.schema import validate_event
 from crav1_2.views import view_files
-from support import V2, fact_event, note_event, remove, ulid_n
+from support import SPECS, V2, fact_event, note_event, remove, ulid_n
 
 import flow_fixtures as fx
 import ready_fixtures
@@ -152,7 +152,7 @@ class ChangedSection(unittest.TestCase):
         self.assertIn("Acceptance checks (spec:acceptance-checks)", out["rerun"][0]["reason"])
 
     def test_touching_the_file_or_another_section_reruns_nothing(self):
-        path = self.project / "docs" / "specs" / self.slug / "spec.md"
+        path = self.project / SPECS / self.slug / "spec.md"
         stat = path.stat()
         os.utime(path, (stat.st_atime + 3600, stat.st_mtime + 3600))
         self.assertEqual(plan(self.project, FLOW, self.slug)["rerun"], [])
@@ -160,7 +160,7 @@ class ChangedSection(unittest.TestCase):
         self.assertEqual(plan(self.project, FLOW, self.slug)["rerun"], [])
 
     def test_crlf_and_lf_give_the_same_fingerprint(self):
-        path = self.project / "docs" / "specs" / self.slug / "spec.md"
+        path = self.project / SPECS / self.slug / "spec.md"
         path.write_bytes(path.read_bytes().replace(b"\n", b"\r\n"))
         self.assertEqual(plan(self.project, FLOW, self.slug)["rerun"], [])
 

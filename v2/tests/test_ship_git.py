@@ -155,7 +155,7 @@ class Beside(Inside):
         self.assertIsNone(out["record_commit"])
         self.assertEqual(git(self.project, "rev-parse", "HEAD"), kit_head)
         self.assertEqual(self.of("commit.created")[0]["commit"], out["commit"][:12])
-        # A name that is not in sot/repos.json, said with the project path last.
+        # A name that is not in the SoT repos.json, said with the project path last.
         stderr = self.refused_in("ship", "push", SLUG, "repo", "unknown-repo", "repo", str(self.project))
         self.assertIn("no repo unknown-repo", stderr)
 

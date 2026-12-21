@@ -1,7 +1,7 @@
 """Temporary repos for the claim and build tests (2.0.0-alpha.23), in both setups.
 
 The same two setups as the ship tests (``ship_support``): the kit inside the source repo, or the kit in its own
-repo beside the code repo (``repo sample-code`` from ``sot/repos.json``). Three tasks are added (T3 after T2)
+repo beside the code repo (``repo sample-code`` from the SoT ``repos.json``). Three tasks are added (T3 after T2)
 before ``ship branch`` records ``feat/<slug>`` with them. Every remote is a local bare repo; nothing reaches a
 network. The engine words run in this process, so host and launcher calls can be replayed.
 """

@@ -1,4 +1,5 @@
-"""Per-spec generated views in docs/specs/<slug>/ (2.0.0-alpha.12, placements 1 and 2).
+"""Per-spec generated views in each spec folder, ``<content root>/specs/<slug>/`` (2.0.0-alpha.12, placements 1
+and 2; content root 2.0.0-alpha.25).
 
 - ``tasks.md``: one checkbox line per task, with its id in a comment, then
   each task's waits and branch. A tick or a new label on a task line is picked
@@ -21,6 +22,7 @@ import re
 
 from crav1_2 import view_model as vm
 from crav1_2.ids import handle
+from crav1_2.names import SPECS_DIR
 
 STATUS_LINK = "Status: [status.md](status.md) (generated: branches, pull requests, open questions, approvals, claims)"
 TASK_LINE = re.compile(r"^- \[(?P<box>[ xX])\] (?P<rest>.*?)\s*<!-- (?P<id>[a-z]+_[0-9A-HJKMNP-TV-Z]{26}) -->\s*$")
@@ -163,11 +165,11 @@ RENDER = {"tasks.md": render_tasks, "verify.md": render_verify, "status.md": ren
 
 
 def spec_bodies(state: dict) -> dict[str, str]:
-    """docs/specs/<slug>/<view> -> body (no header) for every slice in the log."""
+    """<content root>/specs/<slug>/<view> -> body (no header) for every slice in the log."""
     out = {}
     for slug, rec in sorted(vm.slices_by_slug(state).items()):
         for name, render in RENDER.items():
-            out[f"docs/specs/{slug}/{name}"] = render(state, rec)
+            out[f"{SPECS_DIR}/{slug}/{name}"] = render(state, rec)
     return out
 
 

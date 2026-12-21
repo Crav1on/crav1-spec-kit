@@ -1,6 +1,6 @@
 # Binaries
 
-A binary git tracks (an icon, a PDF, an Office file) is cited by default, like any tracked file. Convert one only when a reader of `sot/` needs its words: give it the verdict `convert` with a one-line reason. When unsure, cite it. No binary is ever stored.
+A binary git tracks (an icon, a PDF, an Office file) is cited by default, like any tracked file. Convert one only when a reader of `crav1/sot/` needs its words: give it the verdict `convert` with a one-line reason. When unsure, cite it. No binary is ever stored.
 
 The engine converts Word, spreadsheets (one CSV per sheet), slides, and PDF text when a PDF tool is installed. A tracked file it cannot convert is cited instead, and the verdict table says why.
 

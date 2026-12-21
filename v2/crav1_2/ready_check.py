@@ -1,6 +1,6 @@
 """Read-only ready check for one 1.x slice (2.0.0-alpha.7).
 
-Reads docs/specs/<slug>/ as 1.x writes it (spec.md, plan.md, tasks.md,
+Reads the slice's spec folder (``<content root>/specs/<slug>/``) laid out as 1.x writes it (spec.md, plan.md, tasks.md,
 verify.md, claims.md, build-progress/, walk-progress.md) and the
 project folder's events.jsonl log, and says which tasks are ready, which wait and
 on what, and which open questions block. It writes nothing, runs no git
@@ -22,7 +22,7 @@ from crav1_2 import slice_parse as sp
 from crav1_2 import slice_read as sr
 from crav1_2.ending import _check as _check_ending
 from crav1_2.errors import EngineError, SchemaError
-from crav1_2.names import COMMAND_PREFIX, PROJECT_DIR
+from crav1_2.names import COMMAND_PREFIX, PROJECT_DIR, SPECS_DIR
 from crav1_2.repo import read_events
 from crav1_2.scenarios import scenarios_without_tests
 from crav1_2.schema import SPEC_SLUG
@@ -41,10 +41,10 @@ NOT_CHECKED = {
 
 def slice_root(repo: Path, slug: str) -> Path:
     if not isinstance(slug, str) or not SPEC_SLUG.fullmatch(slug):
-        raise EngineError("Refused: the slug is lowercase words with hyphens, as in docs/specs/<slug>/.")
-    root = repo / "docs" / "specs" / slug
+        raise EngineError(f"Refused: the slug is lowercase words with hyphens, as in {SPECS_DIR}/<slug>/.")
+    root = repo / SPECS_DIR / slug
     if not root.is_dir():
-        raise EngineError(f"Refused: there is no docs/specs/{slug}/ folder.")
+        raise EngineError(f"Refused: there is no {SPECS_DIR}/{slug}/ folder.")
     return root
 
 
@@ -933,8 +933,8 @@ def evaluate(repo: Path, slug: str, user: str | None = None) -> dict:
         "not_checked": not_checked,
         "scenarios": scenarios_without_tests(root),
         "user": user,
-        "read": [f"docs/specs/{slug}/{name}" for name in READ_FILES if facts.text[name] is not None]
-                + [f"docs/specs/{slug}/build-progress/{path.name}" for path, _text in sr.progress_files(root)]
+        "read": [f"{SPECS_DIR}/{slug}/{name}" for name in READ_FILES if facts.text[name] is not None]
+                + [f"{SPECS_DIR}/{slug}/build-progress/{path.name}" for path, _text in sr.progress_files(root)]
                 + ([f"{PROJECT_DIR}/events.jsonl"] if (repo / PROJECT_DIR / "events.jsonl").is_file() else []),
         "wrote": [],
     }

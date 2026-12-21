@@ -1,4 +1,4 @@
-"""The starter's verdicts (2.0.0-alpha.18): citation-first, the mechanical store check, manifest columns, reruns.
+"""The starter's verdicts (2.0.0-alpha.18): citation-first, the mechanical store check, the record, reruns.
 
 Every fixture is built here in a temporary git repo with a commit; no file is committed to the kit.
 """
@@ -14,11 +14,14 @@ from pathlib import Path
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
 import starter_fixtures as fx
-from crav1_2.paths import EVENT_LOGS
+from crav1_2.paths import EVENT_LOGS, STARTER_JSON, note_rel
 from crav1_2.starter_verdict import STORE_MAX_BYTES
 from test_add_show import body_of, run
 
-from support import snapshot, temp_dir
+from support import CONTENT, snapshot, temp_dir
+
+# The client's own architecture page: a source the scan reads, never a kit content path.
+ARCH = "docs/app-architecture.md"
 
 PROTO = "src/Sample.Contracts/proto/sample/v1/sample.proto"
 SLN = b"\xef\xbb\xbfMicrosoft Visual Studio Solution File, Format Version 12.00\r\n"
@@ -38,7 +41,7 @@ class Repo(unittest.TestCase):
         "src/Sample.App/Program.cs": b"class Program {}\n",
         "sample.sln": SLN,
         ".editorconfig": b"root = true\n",
-        "docs/architecture.md": b"# Architecture\nThe app reads the contract.\n",
+        ARCH: b"# Architecture\nThe app reads the contract.\n",
         "docs/decisions/one.md": b"# One\nWe chose the contract first.\n",
         "docs/drafts/scratch.md": b"# Scratch\nNot for readers.\n",
         **FIXTURES,
@@ -77,12 +80,10 @@ class Repo(unittest.TestCase):
         return run(self.root, "starter", "apply", *words, stdin=json.dumps(payload))
 
     def stored(self) -> list[str]:
-        base = self.root / "sot" / "originals"
-        return sorted(path.relative_to(base).as_posix() for path in base.rglob("*")
-                      if path.is_file() and path.name != "MANIFEST.tsv")
+        return fx.stored_copies(self.root)
 
     def record(self) -> dict:
-        return json.loads((self.root / "sot" / "starter.json").read_text(encoding="utf-8"))
+        return json.loads((self.root / STARTER_JSON).read_text(encoding="utf-8"))
 
     def verdict_block(self, text: str) -> str:
         return text.split("Verdicts:\n", 1)[1].split("\nStored: ", 1)[0]
@@ -98,11 +99,11 @@ class CitationFirst(Repo):
         self.assertEqual(self.stored(), [])
         # Notes own no files (2.0.0-alpha.19): nothing per file is recorded for a cited git file.
         self.assertEqual(self.record(), {"files": [], "stored": [], "v": 1, "verdicts": []})
-        self.assertFalse((self.root / "sot" / "originals").exists())
         # The contract, the project, the unit file, the solution with its byte-order mark, the editor settings
         # and the twenty recorded outputs are all read in place: nothing is copied.
         for data in self.FILES.values():
-            self.assertNotIn(data, [value for rel, value in snapshot(self.root).items() if rel.startswith("sot/")])
+            self.assertNotIn(data, [value for rel, value in snapshot(self.root).items()
+                                    if rel.startswith(f"{CONTENT}/")])
 
     def test_a_folder_store_with_a_file_cite_and_the_most_specific_entry_wins(self):
         verdicts = [{"path": "docs/", "verdict": "store", "reason": "architecture and decisions"},
@@ -115,12 +116,12 @@ class CitationFirst(Repo):
             "- docs/decisions/one.md: cite, 1 file",
             f"- everything else: cite, {len(self.FILES) - 3} files"])
         body_of(self.apply("yes", payload=self.payload(verdicts)))
-        self.assertEqual(self.stored(), ["2026-12-12-architecture/architecture.md"])
-        stored = (self.root / "sot/originals/2026-12-12-architecture/architecture.md").read_bytes()
-        self.assertEqual(stored, self.FILES["docs/architecture.md"])
+        self.assertEqual(self.stored(), ["2026-12-12-architecture/app-architecture.md"])
+        stored = (self.root / note_rel("2026-12-12-architecture", "app-architecture.md")).read_bytes()
+        self.assertEqual(stored, self.FILES[ARCH])
         record = self.record()
-        self.assertEqual(record["stored"], [{"copy": "sot/originals/2026-12-12-architecture/architecture.md",
-                                             "path": "docs/architecture.md", "repo": record["verdicts"][0]["repo"],
+        self.assertEqual(record["stored"], [{"copy": note_rel("2026-12-12-architecture", "app-architecture.md"),
+                                             "path": ARCH, "repo": record["verdicts"][0]["repo"],
                                              "sha256": hashlib.sha256(stored).hexdigest()}])
         self.assertEqual([(row["path"], row["verdict"], row["reason"]) for row in record["verdicts"]], [
             ("docs/", "store", "architecture and decisions"), ("docs/decisions/one.md", "cite", ""),
@@ -161,7 +162,7 @@ class StoreChecks(Repo):
         done = body_of(self.apply("yes", payload=self.payload(verdicts)))
         self.assertTrue(done["wrote"])
         self.assertEqual([rel.split("/", 1)[1] for rel in self.stored()],
-                         ["architecture.md", "one.md", "scratch.md"])
+                         ["app-architecture.md", "one.md", "scratch.md"])
         self.assertNotIn("docs/large.md", [row["path"] for row in self.record()["stored"]])
         self.assertIn(f"- docs/large.md: store, cited instead: over the {STORE_MAX_BYTES}-byte store limit",
                       done["text"] + block)
@@ -216,7 +217,7 @@ class Reruns(Repo):
 
     def test_a_changed_file_starts_from_its_earlier_verdict(self):
         body_of(self.apply("yes", payload=self.payload(self.VERDICTS)))
-        self.write({"docs/architecture.md": b"# Architecture\nThe app reads the contract twice.\n"})
+        self.write({ARCH: b"# Architecture\nThe app reads the contract twice.\n"})
         git(self.root, "commit", "-qam", "newer")
         payload = self.payload(notes=[{"slug": "architecture", "title": "Architecture", "kinds": ["document"],
                                        "passages": [
@@ -224,23 +225,10 @@ class Reruns(Repo):
                                             "quote": "The app reads the contract twice."}]}])
         preview = body_of(self.apply(payload=payload))
         decided = {item["source"]: item for item in preview["plan"]["originals"]}
-        self.assertEqual((decided["docs/architecture.md"]["verdict"], decided["docs/architecture.md"]["outcome"]),
-                         ("store", "stored"))
+        self.assertEqual((decided[ARCH]["verdict"], decided[ARCH]["outcome"]), ("store", "stored"))
         self.assertIn("- kept from the last run: store, 3 files, architecture and decisions", preview["text"])
         body_of(self.apply("yes", payload=payload))
-        self.assertIn("2026-12-12-architecture-2/architecture.md", self.stored())
-
-    def test_an_alpha17_manifest_with_four_columns_still_reads(self):
-        folder = self.root / "sot" / "originals" / "2026-12-11-architecture"
-        folder.mkdir(parents=True)
-        sha = hashlib.sha256(self.FILES["docs/architecture.md"]).hexdigest()
-        (folder / "MANIFEST.tsv").write_text("source\tsha256\toutcome\tnote\n"
-                                             f"docs/architecture.md\t{sha}\tstored\t\n"
-                                             f"src/\t-\tcited\tcommit {self.commit}\n", encoding="utf-8")
-        preview = body_of(self.apply(payload=self.payload()))
-        self.assertIn("Unchanged since the last run: ", preview["text"])
-        self.assertIn("- kept from the last run: store, 1 file", preview["text"])
-        self.assertNotIn("docs/architecture.md: stored", preview["text"])
+        self.assertIn("2026-12-12-architecture-2/app-architecture.md", self.stored())
 
 
 if __name__ == "__main__":

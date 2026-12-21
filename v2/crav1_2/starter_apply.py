@@ -16,11 +16,11 @@ stored, a document binary converted, an image you cannot view left out.
 
 - ``starter apply`` prints the full plan and writes nothing (as ``import-1x``).
 - ``starter apply yes`` refuses while a flagged item has no answer. It writes
-  each note through the add-to-sot write path, its stored copies into
-  ``sot/originals/<note id>/`` (flat names, a numbered prefix on a clash, never
-  a binary), one ``decision.made`` per confirmed decision, the questions and
-  the policy, the client repo record (``sot/repos.json``) and the starter's
-  own record (``sot/starter.json``), then the views. It then re-reads each
+  each note through the add-to-sot write path, its stored copies flat in the
+  note's own folder beside note.md (``<content root>/sot/<note id>/``, flat
+  names, a numbered prefix on a clash, never a binary; 2.0.0-alpha.25), one
+  ``decision.made`` per confirmed decision, the questions and the policy, the
+  client repo record and the starter's own record, then the views. It then re-reads each
   copy and prints the summary. It never commits.
 - Notes own no files (2.0.0-alpha.19). A note holds knowledge: passages, know
   blocks, decisions. A cited passage names its repo, path and lines; the engine
@@ -30,8 +30,7 @@ stored, a document binary converted, an image you cannot view left out.
 - ``starter apply two-pass`` writes the plan and the question list to a new
   folder in the system temp folder and stops; ``starter apply yes from
   <folder>`` reads the answers there and finishes.
-- A rerun scans against the starter's record (an alpha.18 project's manifests
-  are read, never rewritten), reuses earlier verdicts, writes only new or
+- A rerun scans against the starter's record, reuses earlier verdicts, writes only new or
   changed copies, and skips a note whose cited files and copies are unchanged
   and whose passages are in the log already.
 - In a git repo with commits, the first ``starter apply yes`` also writes the
@@ -58,7 +57,7 @@ from pathlib import Path
 from crav1_2.errors import EngineError
 from crav1_2.ip_list import address_items
 from crav1_2.names import TEMP_PREFIX
-from crav1_2.paths import EVENT_LOGS
+from crav1_2.paths import EVENT_LOGS, note_rel
 from crav1_2.redact import IpLists, load_ip_lists, redact_text
 from crav1_2.repos import REPOS, merged
 from crav1_2.repos import read as read_repos
@@ -373,10 +372,6 @@ def _new_record(plan: dict, found: dict) -> dict:
     now = plan["record_now"] or empty_record()
     given = [{"repo": item["repo"], "path": item["rel"], "verdict": item["verdict"], "reason": item["reason"]}
              for item in plan["verdicts"]]
-    if plan["record_now"] is None:
-        # An alpha.18 project: a verdict its manifests kept, other than cite, becomes the file's own entry.
-        given += [{"repo": item["repo"], "path": item["rel"], "verdict": item["verdict"], "reason": item["reason"]}
-                  for item in plan["decided"] if item["by"] == "was" and item["verdict"] != "cite" and item["rel"]]
     stored = [{"repo": row.get("repo"), "path": row.get("rel") or row["name"], "sha256": row["sha256"],
                "copy": copy} for note in plan["notes"] for row in note["rows"] for copy in row.get("copies") or []]
     again = {(item["repo"], item["path"]) for item in stored}
@@ -672,12 +667,12 @@ def _logged_quotes(repo: Path) -> set[str]:
 
 def _final_names(notes: list[dict], repo: Path | None = None) -> None:
     """The names the yes writes, numbered on a clash, one counter per note in write order (2.0.0-alpha.17). The
-    preview, the manifest, the note's Originals line and the write all use these."""
+    preview, the starter's record, the note's Originals line and the write all use these."""
     for note in notes:
         names: dict[str, int] = {}
         if note.get("existing") and repo is not None:
             # A copy added to a note in the log never takes the name of one already in its folder (2.0.0-alpha.20).
-            folder = repo / "sot" / "originals" / note["existing"]
+            folder = (repo / note_rel(note["existing"])).parent
             names = {path.name: 1 for path in folder.iterdir() if path.is_file()} if folder.is_dir() else {}
         for row in note["rows"]:
             if row["outcome"] == "stored":
@@ -692,7 +687,7 @@ def _final_names(notes: list[dict], repo: Path | None = None) -> None:
                     from crav1_2.add_to_sot import copy_name_refusal  # noqa: PLC0415
 
                     raise EngineError(copy_name_refusal(name))
-            row["copies"] = [f"sot/originals/{note['id']}/{name}" for name in row.get("final") or []]
+            row["copies"] = [note_rel(note["id"], name) for name in row.get("final") or []]
 
 
 def _flat(name: str, names: dict[str, int]) -> str:
@@ -798,18 +793,11 @@ def _addresses(payload: dict, notes: list[dict], rows: list[dict], lists: IpList
 def _kept_texts(repo: Path, record: dict | None, skipped: list[dict], state: dict,
                 rows: list[dict]) -> list[tuple[str, str, bool]]:
     """What an earlier yes stored or quoted and this one does not write again: each stored copy (from the
-    starter's record, or every copy beside an alpha.18 manifest) and the passages of each note skipped as
-    unchanged, read from the log."""
+    starter's record) and the passages of each note skipped as unchanged, read from the log."""
     from crav1_2.starter_decisions import existing_note  # noqa: PLC0415
 
     again = {copy for row in rows for copy in row.get("copies") or []}
-    if record is not None:
-        copies = sorted({item["copy"] for item in record["stored"]})
-    else:
-        base = repo / "sot" / "originals"
-        copies = sorted(path.relative_to(repo).as_posix() for path in base.glob("*/*")
-                        if path.is_file() and path.name != "MANIFEST.tsv"
-                        and (path.parent / "MANIFEST.tsv").is_file()) if base.is_dir() else []
+    copies = sorted({item["copy"] for item in record["stored"]}) if record is not None else []
     out = []
     for rel in copies:
         path = repo / rel
@@ -1026,7 +1014,7 @@ def _update_built(plan: dict, note: dict, hidden: Hidden, redacted: dict, state:
         know.append({"heading": clean["heading"].strip(), "body": clean["body"], "cites": cites,
                      "inferred": not cites})
     originals = _note_originals(note, hidden, redacted)
-    written = {f"sot/originals/{rec['note']}/{name}" for name, *_rest in originals}
+    written = {note_rel(rec["note"], name) for name, *_rest in originals}
     located, facts = {}, []
     has_fact = {fact.get("passage") for fact in (state.get("facts") or {}).values() if fact.get("note") == rec["note"]}
     logged = {item["id"]: item for item in rec.get("passage_list") or []}

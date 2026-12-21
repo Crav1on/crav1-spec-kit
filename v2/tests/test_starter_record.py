@@ -1,5 +1,5 @@
-"""Notes own no files (2.0.0-alpha.19): the starter's own record, sot/starter.json, and reruns by commit or by
-content hash. Every repo is built in the test."""
+"""Notes own no files (2.0.0-alpha.19): the starter's own record, starter.json in the SoT, and reruns by commit
+or by content hash. Every repo is built in the test."""
 
 from __future__ import annotations
 
@@ -9,7 +9,8 @@ import unittest
 from pathlib import Path
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
-from crav1_2.paths import EVENT_LOGS
+import starter_fixtures as fx
+from crav1_2.paths import EVENT_LOGS, REPOS_JSON, STARTER_JSON, note_rel
 from test_add_show import body_of, run
 from test_starter_repos import CODE, QUOTE, git, make_repo
 
@@ -35,7 +36,7 @@ class Record(unittest.TestCase):
         return run(root or self.root, "starter", "apply", *words, stdin=json.dumps(payload))
 
     def record(self, root: Path | None = None) -> dict:
-        return json.loads(((root or self.root) / "sot" / "starter.json").read_text(encoding="utf-8"))
+        return json.loads(((root or self.root) / STARTER_JSON).read_text(encoding="utf-8"))
 
     def test_no_verdicts_cites_everything_and_needs_no_note(self):
         payload = {"paths": ["."], "date": "2026-12-12"}
@@ -44,9 +45,9 @@ class Record(unittest.TestCase):
         done = body_of(self.apply(payload, "yes"))
         self.assertTrue(done["wrote"])
         self.assertIn(f"Cited in place: 4 files in sample at {self.commit[:12]}", done["text"])
-        self.assertIn("Recorded: sot/repos.json, sot/starter.json", done["text"])
+        self.assertIn(f"Recorded: {REPOS_JSON}, {STARTER_JSON}", done["text"])
         self.assertEqual(self.record(), {"files": [], "stored": [], "v": 1, "verdicts": []})
-        self.assertFalse((self.root / "sot" / "originals").exists())
+        self.assertEqual(fx.stored_copies(self.root), [])
         # The same run again writes nothing.
         before = snapshot(self.root)
         again = body_of(self.apply(payload, "yes"))
@@ -79,7 +80,7 @@ class Record(unittest.TestCase):
         self.assertIn("- ./: store, 1 file, root documents", preview)  # README.md only, never every path
         self.assertIn("- tests/: cite, 1 file, recorded outputs", preview)
         body_of(self.apply(payload, "yes"))
-        self.assertEqual(self.record()["stored"][0]["copy"], "sot/originals/2026-12-12-overview/README.md")
+        self.assertEqual(self.record()["stored"][0]["copy"], note_rel("2026-12-12-overview", "README.md"))
         # The rerun keeps each verdict where it was given: tests/ has its own was:, the root its own.
         scan = body_of(run(self.root, "starter", "scan", "."))
         groups = {group["path"]: group for group in scan["inventory"]}
@@ -107,7 +108,7 @@ class Record(unittest.TestCase):
         self.assertEqual(changed, ["src/Sample.App/Program.cs"])
         body_of(self.apply({"paths": ["."], "date": "2026-12-12"}, "yes"))
         new = git(self.root, "rev-parse", "HEAD").strip()
-        repos = json.loads((self.root / "sot" / "repos.json").read_text(encoding="utf-8"))
+        repos = json.loads((self.root / REPOS_JSON).read_text(encoding="utf-8"))
         self.assertEqual(repos["repos"][0]["commit"], new)
 
     def test_a_folder_with_no_git_compares_content_hashes(self):
@@ -126,25 +127,6 @@ class Record(unittest.TestCase):
         scan = body_of(run(kit, "starter", "scan", "../handbook"))
         self.assertIn("Since the last run: 0 new, 1 changed, 1 unchanged, 0 gone.", scan["text"])
         self.assertEqual([row["path"] for row in scan["files"] if row.get("state") == "changed"], ["ops/stop.md"])
-
-    def test_an_alpha_18_manifest_is_read_on_a_rerun_and_never_rewritten(self):
-        folder = self.root / "sot" / "originals" / "2026-12-01-overview"
-        folder.mkdir(parents=True)
-        (folder / "README.md").write_text(FILES["README.md"], encoding="utf-8")
-        import hashlib  # noqa: PLC0415
-
-        sha = hashlib.sha256(FILES["README.md"].encode()).hexdigest()
-        manifest = (f"source\tsha256\toutcome\tnote\tverdict\treason\nREADME.md\t{sha}\tstored\t\tstore\troot docs\n"
-                    f"./\t-\tcited\tcommit {self.commit[:12]}\tcite\t\n")
-        (folder / "MANIFEST.tsv").write_text(manifest, encoding="utf-8")
-        preview = body_of(self.apply({"paths": ["."], "date": "2026-12-12"}))
-        self.assertIn("- kept from the last run: store, 1 file, root docs", preview["text"])
-        # ./ is the root files only: src/ and tests/ are new to the alpha.18 record, not unchanged.
-        self.assertIn("Unchanged since the last run: 1 file", preview["text"])
-        body_of(self.apply({"paths": ["."], "date": "2026-12-12"}, "yes"))
-        self.assertEqual((folder / "MANIFEST.tsv").read_text(encoding="utf-8"), manifest)
-        self.assertEqual(self.record()["verdicts"],
-                         [{"path": "README.md", "reason": "root docs", "repo": "sample", "verdict": "store"}])
 
 
 if __name__ == "__main__":

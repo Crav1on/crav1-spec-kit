@@ -1,12 +1,14 @@
 """Synthetic 1.x slices for the ready-check parity tests.
 
 Generic names only: contoso-*, person A, person B, person C. Each fixture is
-{"slug": ..., "files": {relative path under docs/specs/<slug>/: text},
+{"slug": ..., "files": {relative path under the slice's spec folder: text},
 "events": [event, ...] (optional), "expect": {...}}. `expect` pins a few
 facts so a fixture cannot pass by both checks being empty.
 """
 
 from __future__ import annotations
+
+from support import SPECS
 
 PLAN_OK = "# Plan\n\nReviewed: 2026-11-20, P# open: 0\n\n## Approach\n\n1. Build the slice (T1, T2, T3, T4)\n"
 SPEC_PLAIN = "# Contoso slice\n\n## Requirements\n\n- R1 The slice works.\n"
@@ -32,10 +34,10 @@ ALL_READY = {
     "expect": {"result": "ready", "buckets": {"T1": "done", "T2": "ready", "T3": "ready", "T4": "waits-in-order"}},
 }
 
-PUSHED_WAITING = """# Build progress
+PUSHED_WAITING = f"""# Build progress
 
 Walk: build-walk
-Slice: docs/specs/contoso-merge-wait/
+Slice: {SPECS}/contoso-merge-wait/
 Branch: feat/contoso-feed-store
 Owner: self
 Tasks: Store the feed once (T1)
@@ -153,10 +155,10 @@ WHOLE_SLICE = {
     "expect": {"result": "not-ready", "buckets": {"T2": "blocked", "T3": "blocked"}},
 }
 
-PUSHED_VERIFIED = """# Build progress
+PUSHED_VERIFIED = f"""# Build progress
 
 Walk: build-walk
-Slice: docs/specs/contoso-same-branch/
+Slice: {SPECS}/contoso-same-branch/
 Branch: feat/contoso-store
 Owner: self
 Tasks: Store a retried order once (T5)
@@ -196,10 +198,10 @@ SAME_BRANCH = {
     "expect": {"result": "ready-partial", "buckets": {"T5": "waiting", "T6": "ready", "T7": "waiting"}},
 }
 
-MERGED_PROGRESS = """# Build progress
+MERGED_PROGRESS = f"""# Build progress
 
 Walk: build-walk
-Slice: docs/specs/contoso-merged-outside/
+Slice: {SPECS}/contoso-merged-outside/
 Branch: feat/contoso-feed
 Owner: self
 Tasks: Store the feed (T1)

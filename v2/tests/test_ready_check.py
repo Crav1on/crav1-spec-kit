@@ -13,7 +13,7 @@ import subprocess
 import sys
 import unittest
 
-from support import REPO, V2, remove, temp_dir, ulid_n
+from support import REPO, SPECS, V2, remove, temp_dir, ulid_n
 
 import ready_fixtures as fx
 from crav1_2.cli import main as cli_main
@@ -28,7 +28,7 @@ USER = "person A"
 
 def make_project(fixture: dict) -> Path:
     project = temp_dir()
-    root = project / "docs" / "specs" / fixture["slug"]
+    root = project / SPECS / fixture["slug"]
     for rel, text in fixture["files"].items():
         path = root / rel
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -194,7 +194,7 @@ class ReadOnly(unittest.TestCase):
 
     def test_build_progress_that_is_not_utf8_is_a_problem(self):
         # 1.x stops on this file (a difference left on purpose); 2.0 skips it and says so.
-        bad = self.project / "docs/specs/contoso-question/build-progress/feat--contoso-x.md"
+        bad = self.project / SPECS / "contoso-question" / "build-progress" / "feat--contoso-x.md"
         bad.parent.mkdir(parents=True)
         bad.write_bytes(b"Branch: feat/contoso-x\n\xff\xfe\n")
         out = evaluate(self.project, "contoso-question", USER)
@@ -214,7 +214,7 @@ class ReadOnly(unittest.TestCase):
         self.assertIn("words, not flags", flag.stderr)
         missing = run("ready-check", "contoso-nothing-here")
         self.assertEqual(missing.returncode, 2)
-        self.assertIn("no docs/specs/contoso-nothing-here/", missing.stderr)
+        self.assertIn(f"no {SPECS}/contoso-nothing-here/", missing.stderr)
         two = run("ready-check", "contoso-question", "contoso-other")
         self.assertEqual(two.returncode, 2)
 
@@ -282,7 +282,7 @@ class ScenarioHook(unittest.TestCase):
             "problems": [],
             "not_checked": ["Whether the host merged a pull request the slice waits on (2.0 reads local files only)."],
             "scenarios": {"checked": True, "reason": "", "scenarios": [{"id": "AC1", "title": "Person A signs in"}]},
-            "read": ["docs/specs/contoso-feed/spec.md"],
+            "read": [f"{SPECS}/contoso-feed/spec.md"],
             "run_next": "Run next:\nnothing\n",
         })
         self.assertIn("Scenarios without a test", text)

@@ -18,7 +18,10 @@ from crav1_2.ulid import ulid
 from test_cli import snapshot
 from test_design_record import GATEWAY, Session
 
-SPEC = "docs/architecture/spec.md"
+from support import SPECS, SYSTEM, VIEWS
+
+SPEC = f"{SYSTEM}/architecture.md"
+ADR = f"{SYSTEM}/adr"
 RETENTION = "Log retention"
 REGION = "Which region pair does the failover use?"
 DAY = r"\d{4}-\d\d-\d\d"
@@ -41,7 +44,7 @@ class GoAhead(Session):
     def review(self) -> str:
         return self.ok("design", "go-ahead", "sample-topic", "review")
 
-    def adrs(self, folder: str = "docs/system/adr") -> list[str]:
+    def adrs(self, folder: str = ADR) -> list[str]:
         base = self.root / folder
         return sorted(path.name for path in base.iterdir()) if base.is_dir() else []
 
@@ -88,7 +91,7 @@ class GoAhead(Session):
         self.assertEqual(snapshot(self.root), before)
 
     def test_35_the_block_goes_under_decided_never_confirmed_and_a_second_run_replaces_it(self):
-        (self.root / "docs" / "architecture").mkdir(parents=True)
+        (self.root / SYSTEM).mkdir(parents=True)
         original = ("# Architecture\n\n## Confirmed\n\n- The service runs in one region.\n\n"
                     "## Decided, not built yet\n\nApproved designs that are not built yet.\n\n"
                     "## Open questions\n\n- Who owns the runbook? (platform owner)\n")
@@ -103,8 +106,9 @@ class GoAhead(Session):
         self.assertEqual(confirmed, "## Confirmed\n\n- The service runs in one region.\n\n")
         decided = spec[spec.index("## Decided, not built yet"):spec.index("## Open questions")]
         self.assertIn("Approved designs that are not built yet.\n\n### sample-topic (design topic)\n", decided)
-        self.assertIn("Designed in: [sot/designs.md#sample-topic](../../sot/designs.md#sample-topic)", decided)
-        self.assertIn("[ADR 0001](../system/adr/0001-where-the-api-gateway-runs.md)", decided)
+        # Links are relative to the architecture page's own folder, the system notes.
+        self.assertIn(f"Designed in: [{VIEWS}/designs.md#sample-topic](../../views/designs.md#sample-topic)", decided)
+        self.assertIn("[ADR 0001](adr/0001-where-the-api-gateway-runs.md)", decided)
         self.assertIn("fails over without losing requests.", decided)
         self.ok("design", "open", "sample-topic", "--text", "The gateway fails over across two regions.")
         self.ok("design", "go-ahead", "sample-topic")
@@ -115,7 +119,7 @@ class GoAhead(Session):
         self.assertTrue(spec.endswith("- Who owns the runbook? (platform owner)\n"))
 
     def test_35_a_block_under_confirmed_is_refused_and_nothing_is_written(self):
-        (self.root / "docs" / "architecture").mkdir(parents=True)
+        (self.root / SYSTEM).mkdir(parents=True)
         (self.root / SPEC).write_text("# Architecture\n\n## Confirmed\n\n### sample-topic (design topic)\n\nOld.\n",
                                       encoding="utf-8")
         before = snapshot(self.root)
@@ -123,18 +127,18 @@ class GoAhead(Session):
         self.assertEqual(snapshot(self.root), before)
 
     def test_36_one_adr_per_live_decision_numbering_supersede_and_reword(self):
-        folder = self.root / "docs" / "system" / "adr"
+        folder = self.root / ADR
         folder.mkdir(parents=True)
         (folder / "0007-older-record.md").write_text("# ADR 0007: Older record\n\n- Status: accepted\n",
                                                      encoding="utf-8")
         self.ok("design", "go-ahead", "sample-topic")
         self.assertEqual(self.adrs(), ["0007-older-record.md", "0008-where-the-api-gateway-runs.md",
                                        "0009-log-retention.md"])
-        adr = self.read("docs/system/adr/0009-log-retention.md")
+        adr = self.read(f"{ADR}/0009-log-retention.md")
         self.assertIn("# ADR 0009: Log retention\n\n- Status: accepted\n", adr)
         self.assertIn("- Deciders: security owner", adr)
         self.assertIn(f"- Decision: {handle(self.retention)} (`{self.retention}`)", adr)
-        self.assertIn("- Designed in: [sot/designs.md#sample-topic](../../../sot/designs.md#sample-topic)", adr)
+        self.assertIn(f"- Designed in: [{VIEWS}/designs.md#sample-topic](../../../views/designs.md#sample-topic)", adr)
         self.assertIn('Chosen option: "90 days", because the security owner asks for 90 days.', adr)
         # A wording fix keeps its ADR; a new pick gets a new one and supersedes the old.
         self.ok("design", "decide", "--reword", handle(self.retention),
@@ -143,24 +147,28 @@ class GoAhead(Session):
         out = self.ok("design", "go-ahead", "sample-topic", "--accept-findings", "Accept the gateway reversal.")
         self.assertEqual(self.adrs(), ["0007-older-record.md", "0008-where-the-api-gateway-runs.md",
                                        "0009-log-retention.md", "0010-where-the-api-gateway-runs.md"])
-        old = self.read("docs/system/adr/0008-where-the-api-gateway-runs.md")
+        old = self.read(f"{ADR}/0008-where-the-api-gateway-runs.md")
         self.assertIn("- Status: superseded by [ADR 0010](0010-where-the-api-gateway-runs.md)\n", old)
-        new = self.read("docs/system/adr/0010-where-the-api-gateway-runs.md")
+        new = self.read(f"{ADR}/0010-where-the-api-gateway-runs.md")
         self.assertIn(f"- Decision: {handle(newer)}", new)
         self.assertIn("Supersedes [ADR 0008](0008-where-the-api-gateway-runs.md).", new)
-        self.assertIn("- Status: accepted", self.read("docs/system/adr/0009-log-retention.md"))
+        self.assertIn("- Status: accepted", self.read(f"{ADR}/0009-log-retention.md"))
         self.assertIn("marked superseded by ADR 0010", out)
         spec = self.read(SPEC)
-        self.assertIn("[ADR 0009](../system/adr/0009-log-retention.md), "
-                      "[ADR 0010](../system/adr/0010-where-the-api-gateway-runs.md)", spec)
+        self.assertIn("[ADR 0009](adr/0009-log-retention.md), "
+                      "[ADR 0010](adr/0010-where-the-api-gateway-runs.md)", spec)
         self.assertNotIn("0008", spec)
 
     def test_36_with_slice_the_records_go_to_the_spec_folder(self):
-        (self.root / "docs" / "specs" / "feed-intake").mkdir(parents=True)
-        self.assertIn("no spec folder", self.no("design", "go-ahead", "sample-topic", "--slice", "other-spec"))
+        (self.root / SPECS / "feed-intake").mkdir(parents=True)
+        self.assertIn(f"no spec folder {SPECS}/other-spec/",
+                      self.no("design", "go-ahead", "sample-topic", "--slice", "other-spec"))
         self.ok("design", "go-ahead", "sample-topic", "--slice", "feed-intake")
-        self.assertEqual(self.adrs("docs/specs/feed-intake/adr"),
+        self.assertEqual(self.adrs(f"{SPECS}/feed-intake/adr"),
                          ["0001-where-the-api-gateway-runs.md", "0002-log-retention.md"])
+        self.assertIn("- Designed in: [" + VIEWS + "/designs.md#sample-topic](../../../views/designs.md#sample-topic)",
+                      self.read(f"{SPECS}/feed-intake/adr/0002-log-retention.md"))
+        self.assertIn("[ADR 0001](../../specs/feed-intake/adr/0001-where-the-api-gateway-runs.md)", self.read(SPEC))
         self.assertEqual(self.adrs(), [])
         self.assertEqual(self.lines()[-1]["data"]["slice"], "feed-intake")
 
@@ -187,12 +195,12 @@ class GoAhead(Session):
         self.ok("design", "go-ahead", "sample-topic")
         event = self.lines()[-1]
         self.assertEqual((event["type"], event["by"]), ("design.went_ahead", "design"))
-        self.assertEqual(event["data"]["wrote"], [SPEC, "docs/system/adr/0001-where-the-api-gateway-runs.md",
-                                                  "docs/system/adr/0002-log-retention.md"])
+        self.assertEqual(event["data"]["wrote"], sorted([SPEC, f"{ADR}/0001-where-the-api-gateway-runs.md",
+                                                         f"{ADR}/0002-log-retention.md"]))
         self.assertNotIn("accepted_findings", event["data"])
         status = self.ok("design", "current-status", "sample-topic")
         self.assertRegex(status, rf"\nWent ahead {DAY}\.\n")
-        self.assertRegex(self.read("sot/designs.md"), rf"\nState: open, went ahead {DAY}\.\n")
+        self.assertRegex(self.read(f"{VIEWS}/designs.md"),rf"\nState: open, went ahead {DAY}\.\n")
         self.assertIn("written by its own engine word: design go-ahead",
                       self.no("append", "design.went_ahead", "--design", self.design, "--by", "design"))
         newer = self.replace(self.gateway, "Self-hosted gateway", "Managed gateway", "Logs must stay in the region.")
@@ -215,7 +223,7 @@ class GoAhead(Session):
         after = snapshot(self.root)
         changed = {rel for rel in set(before) | set(after) if before.get(rel) != after.get(rel)}
         wrote = set(self.lines()[-1]["data"]["wrote"])
-        allowed = wrote | {f"{PROJECT_DIR}/events.jsonl", f"{PROJECT_DIR}/snapshot.json", "sot/designs.md"}
+        allowed = wrote | {f"{PROJECT_DIR}/events.jsonl", f"{PROJECT_DIR}/snapshot.json", f"{VIEWS}/designs.md"}
         self.assertTrue(changed <= allowed, changed - allowed)
         self.assertTrue(wrote <= changed)
         self.assertEqual((git("for-each-ref"), git("rev-parse", "HEAD")), (refs, head))

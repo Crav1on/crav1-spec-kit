@@ -1,6 +1,6 @@
 """``claim``: who builds which tasks of a branch, as ``claim.taken`` and ``claim.released`` events (C095, C094).
 
-The claims live in the log only; the project's ``sot/claims.md`` stays the generated view (decision 18). The
+The claims live in the log only; the project's claims view (``views/claims.md``) stays the generated view (decision 18). The
 log is merged by union (``.gitattributes`` from ``init``), so two claims taken on two branches both load.
 
 - ``claim take <slug> branch <name> [tasks <T>...] [hours <N>] [yes]``: one ``claim.taken`` for the caller (git
@@ -13,7 +13,7 @@ log is merged by union (``.gitattributes`` from ``init``), so two claims taken o
 - ``claim list <slug>``: read-only. Active claims, a warning for a claim held more than three days, and a double
   claim (two owners on one task, as a union merge can leave) flagged; the earlier one stands.
 
-Every word takes ``repo <name>`` from ``sot/repos.json`` as the ship words do. The shared log readers the build
+Every word takes ``repo <name>`` from the client repo record as the ship words do. The shared log readers the build
 words use (the caller, the events in true order, every live record of one branch name) live here too.
 """
 

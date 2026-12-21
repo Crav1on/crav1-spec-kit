@@ -12,7 +12,8 @@ from unittest import mock
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
 import starter_fixtures as fx
-from crav1_2 import starter_convert
+from crav1_2 import repos, starter_convert, starter_record
+from crav1_2.paths import REPOS_JSON, STARTER_JSON, note_rel
 from crav1_2.redact import IpLists, address_finds, check_addresses
 from crav1_2.starter_check import check
 from crav1_2.starter_scan import people_finds, people_spans, scan
@@ -21,6 +22,8 @@ from test_add_show import body_of, run
 from support import temp_dir
 
 SECRET = "Ab3Xy9Qz" * 5
+# The client's own architecture page: a source the scan reads, never a kit content path.
+ARCH = "docs/app-architecture.md"
 
 
 def found_problems(result):
@@ -52,7 +55,7 @@ class Fixture(unittest.TestCase):
         git(self.root, "config", "user.name", "tester")
         git(self.root, "config", "user.email", "tester@example.test")
         files = {
-            "docs/architecture.md": ARCHITECTURE.encode(),
+            ARCH: ARCHITECTURE.encode(),
             "docs/copy-of-architecture.md": ARCHITECTURE.encode(),
             "docs/flow.mmd": b"flowchart LR\n  Client --> Gateway\n",
             "docs/design.docx": fx.docx(["The gateway runs managed."], heading="Design"),
@@ -81,12 +84,12 @@ class Scan(Fixture):
     def test_rows_hold_facts_hashes_and_no_kind(self):
         result = body_of(run(self.root, "starter", "scan", "."))
         rows = {row["path"]: row for row in scan(self.root, ["."], full=True)["files"]}
-        arch = rows["docs/architecture.md"]
+        arch = rows[ARCH]
         self.assertNotIn("kind", arch)
         self.assertNotIn("format", arch)
         self.assertEqual(arch["sha256"], hashlib.sha256(ARCHITECTURE.encode()).hexdigest())
         self.assertTrue(arch["text"])
-        self.assertEqual(rows["docs/copy-of-architecture.md"]["duplicate_of"], "docs/architecture.md")
+        self.assertEqual(rows["docs/copy-of-architecture.md"]["duplicate_of"], ARCH)
         self.assertEqual(arch["also_at"], ["docs/copy-of-architecture.md"])
         self.assertEqual(rows["docs/design.docx"]["format"], "word")
         self.assertTrue(rows["docs/design.docx"]["convertible"])
@@ -107,7 +110,7 @@ class Scan(Fixture):
         result = body_of(raw)
         rows = {row["path"]: row for row in scan(self.root, ["."], full=True)["files"]}
         self.assertEqual(rows["src/app.py"]["candidates"], {"secret": 1})
-        self.assertEqual(rows["docs/architecture.md"]["candidates"], {"personal": 6, "address": 1})
+        self.assertEqual(rows[ARCH]["candidates"], {"personal": 6, "address": 1})
         self.assertEqual(rows["tests/fixtures/sample.json"]["candidates"], {"personal": 1})
         docs = next(group for group in result["inventory"] if group["path"] == "docs/")
         self.assertEqual(docs["candidates"], {"secret": 0, "personal": 12, "address": 2})
@@ -142,28 +145,30 @@ class Scan(Fixture):
         self.assertEqual(tokens, ["203.5.6.7/24"])
         self.assertEqual(people_spans("Range 203.5.6.7/24 here."), [])
 
-    def test_a_manifest_marks_new_changed_unchanged_and_gone(self):
-        folder = self.root / "sot" / "originals" / "2026-12-11-architecture-doc"
-        folder.mkdir(parents=True)
-        sha = hashlib.sha256(ARCHITECTURE.encode()).hexdigest()
-        commit = git(self.root, "rev-parse", "--short", "HEAD").strip()
-        (folder / "MANIFEST.tsv").write_text(
-            "source\tsha256\toutcome\tnote\n"
-            f"docs/architecture.md\t{sha}\tstored\t\n"
-            f"docs/flow.mmd\t{'0' * 64}\tstored\t\n"
-            f"docs/removed.md\t{'1' * 64}\tstored\t\n"
-            f"scan-0042.pdf\t{'2' * 64}\tleft-out\toutside the repo; a photo of a handwritten sheet\n"
-            f"src/\t-\tcited\tcommit {commit}\n",
-            encoding="utf-8",
-        )
+    def test_the_record_marks_new_changed_unchanged_and_gone(self):
+        # The client repo record and the starter's record as an earlier yes left them (2.0.0-alpha.19): it read
+        # a commit that still held docs/removed.md and stored two docs files, flow.mmd under an older hash.
+        (self.root / "docs" / "removed.md").write_text("# Removed\n", encoding="utf-8")
+        git(self.root, "add", "docs/removed.md")
+        git(self.root, "commit", "-qm", "removed later")
+        commit = git(self.root, "rev-parse", "HEAD").strip()
+        name = scan(self.root, ["."])["repos"][0]["entry"]["repo"]
+        (self.root / REPOS_JSON).parent.mkdir(parents=True)
+        (self.root / REPOS_JSON).write_bytes(repos.to_bytes([{"commit": commit, "location": ".", "repo": name}]))
+        note = "2026-12-11-architecture-doc"
+        stored = [{"copy": note_rel(note, "app-architecture.md"), "path": ARCH, "repo": name,
+                   "sha256": hashlib.sha256(ARCHITECTURE.encode()).hexdigest()},
+                  {"copy": note_rel(note, "flow.mmd"), "path": "docs/flow.mmd", "repo": name, "sha256": "0" * 64}]
+        (self.root / STARTER_JSON).write_bytes(starter_record.to_bytes({**starter_record.empty(), "stored": stored}))
+        git(self.root, "rm", "-q", "docs/removed.md")
         (self.root / "src" / "app.py").write_text("print('changed')\n", encoding="utf-8")
         (self.root / "src" / "new.py").write_text("print('new')\n", encoding="utf-8")
         git(self.root, "add", "src/new.py")  # tracked, not committed; an untracked file is listed apart
         result = scan(self.root, ["docs", "src"], full=True)
         rows = self.files(result)
-        self.assertEqual(rows["docs/architecture.md"]["state"], "unchanged")
-        self.assertEqual(rows["docs/flow.mmd"]["state"], "changed")
-        self.assertEqual(rows["docs/design.docx"]["state"], "new")
+        self.assertEqual(rows[ARCH]["state"], "unchanged")
+        self.assertEqual(rows["docs/flow.mmd"]["state"], "changed")  # its stored hash differs
+        self.assertEqual(rows["docs/design.docx"]["state"], "unchanged")  # cited, and the same since the commit
         self.assertEqual(rows["src/app.py"]["state"], "changed")
         self.assertEqual(rows["src/new.py"]["state"], "new")
         self.assertEqual(result["gone"], ["docs/removed.md"])
@@ -239,9 +244,9 @@ class Check(Fixture):
         bad = converted / "bad.md"
         bad.write_text("# Design\n\nThe gateway runs self-hosted.\n", encoding="utf-8")
         result = check(self.root, {
-            "quotes": [{"path": "docs/architecture.md", "lines": "L2-L2", "quote": "Session state lives in a shared cache."},
-                       {"path": "docs/architecture.md", "lines": "L1-L1", "quote": "Session state lives"},
-                       {"path": "docs/architecture.md", "quote": "Not in the file."}],
+            "quotes": [{"path": ARCH, "lines": "L2-L2", "quote": "Session state lives in a shared cache."},
+                       {"path": ARCH, "lines": "L1-L1", "quote": "Session state lives"},
+                       {"path": ARCH, "quote": "Not in the file."}],
             "docx": [{"source": "docs/design.docx", "converted": str(good)},
                      {"source": "docs/design.docx", "converted": str(bad)}],
         })

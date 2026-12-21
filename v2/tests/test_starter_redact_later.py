@@ -8,12 +8,14 @@ import json
 import unittest
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
+from crav1_2.paths import note_rel
 from test_add_show import body_of
 from test_starter_alpha20 import events_of
 from test_starter_apply import SmallRepo
 
 EDGE = "203.5.6.7"  # the public address the alpha.17 address tests use; a documentation address is never flagged
 NET = f"# Network\nThe edge is {EDGE} today.\nRead the edge notes.\n"
+COPY = note_rel("2026-12-14-network", "net.md")  # the stored copy, flat in its note folder
 
 
 class RedactListLater(SmallRepo):
@@ -37,29 +39,29 @@ class RedactListLater(SmallRepo):
 
     def test_a_stored_copy_is_rewritten_when_its_address_joins_the_redact_list(self):
         body_of(self.apply("yes", payload=self.payload(answers={"A1": "keep once"})))
-        copy = self.root / "sot/originals/2026-12-14-network/net.md"
+        copy = self.root / COPY
         self.assertIn(EDGE, copy.read_text(encoding="utf-8"))
         first = len(events_of(self.root))
         self.settings([EDGE])
         preview = body_of(self.apply(payload=self.payload()))
         self.assertIn("Stored copies the yes rewrites (an address on the redact list, or answered redact, is removed; "
-                      "recorded as copy.redacted): sot/originals/2026-12-14-network/net.md L2", preview["text"])
+                      f"recorded as copy.redacted): {COPY} L2", preview["text"])
         self.assertIn(EDGE, copy.read_text(encoding="utf-8"))  # the preview writes nothing
         done = body_of(self.apply("yes", payload=self.payload()))
-        self.assertIn("Rewrote for the redact list: sot/originals/2026-12-14-network/net.md", done["text"])
+        self.assertIn(f"Rewrote for the redact list: {COPY}", done["text"])
         self.assertEqual(copy.read_text(encoding="utf-8"),
                          "# Network\nThe edge is [redacted: personal data] today.\nRead the edge notes.\n")
         [event] = events_of(self.root)[first:]
         self.assertEqual((event["type"], event["data"]["copy"], event["data"]["note"], event["data"]["count"]),
-                         ("copy.redacted", "sot/originals/2026-12-14-network/net.md", "2026-12-14-network", 1))
+                         ("copy.redacted", COPY, "2026-12-14-network", 1))
         self.assertFalse(body_of(self.apply("yes", payload=self.payload()))["wrote"])
 
     def test_an_answer_redact_on_a_rerun_reaches_the_stored_copy(self):
         body_of(self.apply("yes", payload=self.payload(answers={"A1": "keep once"})))
         preview = body_of(self.apply(payload=self.payload(answers={"A1": "redact"})))
-        self.assertIn("sot/originals/2026-12-14-network/net.md L2", preview["text"])
+        self.assertIn(f"{COPY} L2", preview["text"])
         body_of(self.apply("yes", payload=self.payload(answers={"A1": "redact"})))
-        copy = self.root / "sot/originals/2026-12-14-network/net.md"
+        copy = self.root / COPY
         self.assertNotIn(EDGE, copy.read_text(encoding="utf-8"))
 
     def test_a_cited_quote_holding_a_redact_list_address_is_refused_in_plain_words(self):

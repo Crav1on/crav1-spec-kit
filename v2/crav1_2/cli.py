@@ -20,7 +20,7 @@ from crav1_2.host_read import host_word
 from crav1_2.intake import resolve_source_file
 from crav1_2.lines import one_x_lines_unchanged, owned_mark_lines
 from crav1_2.mail_parse import mail_view
-from crav1_2.names import COMMAND_PREFIX, PROJECT_DIR
+from crav1_2.names import COMMAND_PREFIX, PROJECT_DIR, SOT_DIR, SPECS_DIR, VIEWS_DIR
 from crav1_2.lint import lint_repo
 from crav1_2.repo import (
     append_events,
@@ -86,7 +86,7 @@ WORDS = (
     "verify",
     "review",
 )
-# Words that take `repo <name>` from sot/repos.json as the ship words do (2.0.0-alpha.23: claim, build;
+# Words that take `repo <name>` from the client repo record as the ship words do (2.0.0-alpha.23: claim, build;
 # 2.0.0-alpha.24: verify, review).
 SHIP_LIKE = ("ship", "claim", "build", "verify", "review")
 STARTER_WORDS = ("scan", "convert", "check", "apply")
@@ -695,7 +695,7 @@ def _take_repo(args: list[str]) -> tuple[list[str], Path]:
 
 
 def _ship_repo(args: list[str]) -> tuple[list[str], Path, str | None]:
-    """``ship`` words: ``repo <name>`` names a client repo from sot/repos.json; ``repo <path>`` last is the project.
+    """``ship`` words: ``repo <name>`` names a client repo from the client repo record; ``repo <path>`` last is the project.
 
     Said twice, the last is the project path and the other the name. Said once at the end, it is a name when
     the project here lists that name, else the project path, as for every other word (2.0.0-alpha.22).
@@ -852,7 +852,8 @@ def _usage() -> None:
         "Writers: engine, walk, chain, fuku, hand, design.\n"
         "append with no type reads one JSON object, or one object per line, from stdin.\n"
         "log prints the events log in true order, repeated lines skipped. It writes nothing.\n"
-        "view writes the generated views (docs/specs/<slug>/tasks.md, verify.md, status.md and sot/ lists) "
+        f"view writes the generated views ({SPECS_DIR}/<slug>/tasks.md, verify.md, status.md and the lists in "
+        f"{VIEWS_DIR}/) "
         "from the log; a view whose body is unchanged is not written.\n"
         "Every word first picks up hand edits in generated views: a tick or a new label is recorded by hand "
         "with an undo line; other edits show one card. hand-edits record or hand-edits undo answers it. "
@@ -881,7 +882,7 @@ def _usage() -> None:
         "JSON from stdin (or --labels FILE DIAGRAM, --svg FILE, --docx DOCX MD) and checks quotes, converted "
         "text, diagram labels, SVG safety, code citations, decisions and dates, read-only. starter apply reads "
         "one JSON object with paths and prints the plan, writing nothing; starter apply yes writes the notes, "
-        "originals, manifests and imported decisions and never commits; starter apply two-pass leaves the "
+        "stored copies and imported decisions and never commits; starter apply two-pass leaves the "
         "questions in a temp folder, and starter apply yes from <folder> finishes.\n"
         "source scan lists committed changes made outside the kit since the last scan, read-only. source apply "
         "reads an optional JSON object and prints the import plan, writing nothing; source apply yes writes one "
@@ -893,7 +894,7 @@ def _usage() -> None:
         "ip-list add allow|redact <address> adds one address; ip-list add allow|redact range <address> adds the "
         "range the engine works out (the whole private block, else the surrounding /24 or /64); ip-list remove "
         "allow|redact <entry> removes one entry as listed. Never committed.\n"
-        "repos list prints the client repo record (sot/repos.json): repo, location, url, commit, read-only. "
+        f"repos list prints the client repo record ({SOT_DIR}/repos.json): repo, location, url, commit, read-only. "
         "repos check validates it; repos remove <repo> removes one entry no passage cites. The starter's yes "
         "writes each entry from what its scan read.\n"
         "swap-preview lists what the later swap-over would rename (project folder, skills and command words, "
@@ -905,7 +906,7 @@ def _usage() -> None:
         "branch.created. ship commit <slug> files <path>... message \"<text>\" [item <id>] [tasks <task>...] "
         "stages only the named files and appends commit.created. ship push <slug> pushes the work branch, never "
         "forced. ship catch-up <slug> merges the base branch in, never rebases. Each takes repo <name> from "
-        "sot/repos.json; base branches and a detached head are refused.\n"
+        f"{SOT_DIR}/repos.json; base branches and a detached head are refused.\n"
         "ship pr <slug> title \"<text>\" body-file <path> [draft] opens the branch's pull request, or updates it "
         "when one is open, and appends branch.created and pr.opened. ship merge <slug> merges with a merge "
         "commit only, after every check is green, and appends pr.merged and branch.deleted. ship tidy <slug> "

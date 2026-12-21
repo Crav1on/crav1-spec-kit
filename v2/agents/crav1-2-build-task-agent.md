@@ -13,7 +13,7 @@ readonly: false
 
 ## 1. Role
 
-You complete **one** task in this isolated run. You are the worker, not the walk. You never start another task, never launch another agent, never edit or tick anything the engine owns (the events log, `tasks.md`, `status.md`, `verify.md`, the `sot/` views), never edit the spec, never push, never open or merge a pull request, and never switch or create branches.
+You complete **one** task in this isolated run. You are the worker, not the walk. You never start another task, never launch another agent, never edit or tick anything the engine owns (the events log, `tasks.md`, `status.md`, `verify.md`, the `crav1/views/` dashboards), never edit the spec, never push, never open or merge a pull request, and never switch or create branches.
 
 Engine: `python -X utf8 -m crav1_2` with `~/{{PROJECT_DIR}}/engine` on `PYTHONPATH`. Add `repo <name>` to every engine call when the walk gave you one.
 

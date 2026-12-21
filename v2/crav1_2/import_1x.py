@@ -1,14 +1,15 @@
 """`import-1x`: the one-time import of the 1.x record files (2.0.0-alpha.12, placement 5).
 
-In a 2.0 repo four 1.x record files retire:
+In a 2.0 repo four 1.x record files retire. They are read from each spec
+folder under the content root (``<content root>/specs/<slug>/``, 2.0.0-alpha.25):
 
-- ``docs/specs/<slug>/build-progress/<branch>.md`` -> branch.created, pr.opened,
+- ``<slug>/build-progress/<branch>.md`` -> branch.created, pr.opened,
   pr.merged (when git shows the merge commit), task.ticked for built tasks,
   verify.recorded for tasks a verify step passed;
-- ``docs/specs/<slug>/walk-progress.md`` -> question.opened for each question
+- ``<slug>/walk-progress.md`` -> question.opened for each question
   the resolve step kept open (the step stamps themselves have no 2.0 event:
   2.0 reruns parts by content fingerprint);
-- ``docs/specs/<slug>/claims.md`` -> claim.taken, held until the day after it
+- ``<slug>/claims.md`` -> claim.taken, held until the day after it
   started (a claim past its until is gone; a working session takes it again);
 - ``.crav1/todos.md`` (team) and ``.crav1/todos.local.md`` (personal) ->
   todo.added and todo.closed. Personal todos go to the gitignored
@@ -36,9 +37,9 @@ from crav1_2 import slice_read as sr
 from crav1_2 import todos as todos_1x
 from crav1_2 import view_model as vm
 from crav1_2.errors import EngineError
-from crav1_2.generated import is_generated
+from crav1_2.generated import FAST_CHURN, is_generated
 from crav1_2.ids import new_id
-from crav1_2.paths import PROJECT_DIR, guarded_remove
+from crav1_2.paths import PROJECT_DIR, SPECS_DIR, guarded_remove
 
 TEAM = ".crav1/todos.md"
 PERSONAL = ".crav1/todos.local.md"
@@ -107,14 +108,14 @@ def _merge_commit(repo: Path, number: int) -> tuple[str, str] | None:
 def record_files(repo: Path) -> list[str]:
     """Every 1.x record file present, repo-relative."""
     found = []
-    specs = repo / "docs" / "specs"
+    specs = repo / SPECS_DIR
     for folder in sorted(path for path in specs.iterdir() if path.is_dir()) if specs.is_dir() else []:
         slug = folder.name
         for path in sorted((folder / "build-progress").glob("*.md")) if (folder / "build-progress").is_dir() else []:
-            found.append(f"docs/specs/{slug}/build-progress/{path.name}")
+            found.append(f"{SPECS_DIR}/{slug}/build-progress/{path.name}")
         for name in ("walk-progress.md", "claims.md"):
             if (folder / name).is_file():
-                found.append(f"docs/specs/{slug}/{name}")
+                found.append(f"{SPECS_DIR}/{slug}/{name}")
     for rel in (TEAM, PERSONAL):
         if (repo / rel).is_file():
             found.append(rel)
@@ -123,11 +124,11 @@ def record_files(repo: Path) -> list[str]:
 
 def _authored_tasks(repo: Path) -> list[str]:
     out = []
-    specs = repo / "docs" / "specs"
+    specs = repo / SPECS_DIR
     for folder in sorted(path for path in specs.iterdir() if path.is_dir()) if specs.is_dir() else []:
         path = folder / "tasks.md"
         if path.is_file() and not is_generated(path.read_text(encoding="utf-8", errors="replace")):
-            out.append(f"docs/specs/{folder.name}/tasks.md")
+            out.append(f"{SPECS_DIR}/{folder.name}/tasks.md")
     return out
 
 
@@ -140,14 +141,15 @@ def _run(repo: Path, write: bool) -> dict:
     if not files and not authored:
         return {"files": [], "authored": [], "writer": writer, "kept": kept, "notes": notes}
     state = _state(repo)
-    slugs = sorted({rel.split("/")[2] for rel in files + authored if rel.startswith("docs/specs/")})
+    slugs = sorted({rel[len(SPECS_DIR) + 1 :].split("/")[0] for rel in files + authored
+                    if rel.startswith(SPECS_DIR + "/")})
     slice_of: dict[str, str] = {}
     task_of: dict[tuple[str, str], str] = {}
     for slug in slugs:
         slice_of[slug] = _slice(repo, state, slug, writer)
         for number, task in enumerate(vm.slice_tasks(state, slice_of[slug]), 1):
             task_of[(slug, f"T{number}")] = task["task"]
-        rel = f"docs/specs/{slug}/tasks.md"
+        rel = f"{SPECS_DIR}/{slug}/tasks.md"
         if rel in authored:
             _tasks(repo, slug, slice_of[slug], state, task_of, writer)
     branch_of = {rec.get("name"): rec["branch"] for rec in (state.get("branches") or {}).values()}
@@ -173,7 +175,7 @@ def _slice(repo: Path, state: dict, slug: str, writer: _Writer) -> str:
     existing = vm.slices_by_slug(state).get(slug)
     if existing:
         return existing["slice"]
-    spec = repo / "docs" / "specs" / slug / "spec.md"
+    spec = repo / SPECS_DIR / slug / "spec.md"
     title = None
     if spec.is_file():
         match = _TITLE.search(spec.read_text(encoding="utf-8", errors="replace"))
@@ -183,7 +185,7 @@ def _slice(repo: Path, state: dict, slug: str, writer: _Writer) -> str:
 
 
 def _tasks(repo, slug, slice_id, state, task_of, writer) -> None:
-    rows = sr.parse_tasks((repo / "docs" / "specs" / slug / "tasks.md").read_text(encoding="utf-8"))
+    rows = sr.parse_tasks((repo / SPECS_DIR / slug / "tasks.md").read_text(encoding="utf-8"))
     done = {task: rec for task, rec in (state.get("tasks") or {}).items()}
     for row in rows:
         key = (slug, f"T{row['id']}")
@@ -362,7 +364,7 @@ def import_word(repo: Path, words: list[str]) -> dict:
         removed.append(rel)
     views = write_views(repo, view_state(repo), upto=log_tip(repo), replace_1x=set(run["authored"]))
     paths = [f"{PROJECT_DIR}/events.jsonl", f"{PROJECT_DIR}/.gitignore", f"{PROJECT_DIR}/engine.json", *removed,
-             *[rel for rel in views["wrote"] if not rel.startswith(("sot/claims", "sot/ready", "sot/build-map"))]]
+             *[rel for rel in views["wrote"] if rel not in FAST_CHURN]]
     commit = _commit(repo, sorted(set(paths)))
     lines = [f"Imported {writer.count} event{'s' if writer.count != 1 else ''} "
              f"({writer.local} to the personal log) and removed {len(removed)} 1.x file"

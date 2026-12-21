@@ -8,10 +8,12 @@ import unittest
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
 from crav1_2.paths import PROJECT_DIR
 from test_cli import run
-from test_spec_views import FixtureRepo, body
+from test_spec_views import FEED, FixtureRepo, body
 from test_append import lines
 
-TASKS = "docs/specs/feed-intake/tasks.md"
+from support import VIEWS
+
+TASKS = f"{FEED}/tasks.md"
 
 
 class HandEdits(FixtureRepo):
@@ -118,7 +120,7 @@ class HandEdits(FixtureRepo):
 
     def test_todo_tick_closes_the_todo(self):
         todo = self.add("todo.added", "--slice", self.slice, "--text", "Ask person A about the feed", "--by", "engine")
-        todos = self.root / "sot" / "todos.md"
+        todos = self.root / VIEWS / "todos.md"
         text = todos.read_text(encoding="utf-8")
         todos.write_text(text.replace(f"- [ ] Feed intake › Ask person A about the feed <!-- {todo} -->",
                                       f"- [x] Feed intake › Ask person A about the feed <!-- {todo} -->"),

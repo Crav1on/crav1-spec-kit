@@ -13,14 +13,14 @@ import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
 from crav1_2.paths import PROJECT_DIR
 from test_cli import run
 
-from support import temp_dir
+from support import SPECS, VIEWS, temp_dir
 
 SPEC = "# Feed intake\n\n## Problem\n\nThe feed arrives late.\n"
 TASKS = "# Tasks\n\n- [x] T1: Write the runbook\n- [ ] T2: Read the feed (after: T1)\n- [ ] T3: Alert on a late feed (after: T2)\n"
-PROGRESS = """# Build progress
+PROGRESS = f"""# Build progress
 
 Walk: build-walk
-Slice: docs/specs/feed-intake/
+Slice: {SPECS}/feed-intake/
 Branch: feat/feed-intake
 Owner: self
 Tasks: Write the runbook (T1), Read the feed (T2)
@@ -74,7 +74,7 @@ class Import1x(unittest.TestCase):
         self.git("config", "user.name", "person A")
         self.git("config", "user.email", "person-a@example.invalid")
         self.assertEqual(run(self.root, "init").returncode, 0)
-        spec = self.root / "docs" / "specs" / "feed-intake"
+        spec = self.root / SPECS / "feed-intake"
         self.write(spec / "spec.md", SPEC)
         self.write(spec / "tasks.md", TASKS)
         self.write(spec / "build-progress" / "feat--feed-intake.md", PROGRESS)
@@ -147,8 +147,8 @@ class Import1x(unittest.TestCase):
                          ["Read the feed notes"])
         self.assertNotIn("Read the feed notes", (self.root / PROJECT_DIR /"events.jsonl").read_text(encoding="utf-8"))
         # The files are gone, and one commit holds the removal and the events.
-        for rel in ("docs/specs/feed-intake/build-progress/feat--feed-intake.md", "docs/specs/feed-intake/walk-progress.md",
-                    "docs/specs/feed-intake/claims.md", ".crav1/todos.md", ".crav1/todos.local.md"):
+        for rel in (f"{SPECS}/feed-intake/build-progress/feat--feed-intake.md", f"{SPECS}/feed-intake/walk-progress.md",
+                    f"{SPECS}/feed-intake/claims.md", ".crav1/todos.md", ".crav1/todos.local.md"):
             self.assertFalse((self.root / rel).exists(), rel)
         # 2.0.0-alpha.15: a record commit after it names the import commit (commit.created) and holds only the log.
         self.assertEqual(self.git("rev-list", "--count", f"{head}..HEAD").strip(), "2")
@@ -156,22 +156,22 @@ class Import1x(unittest.TestCase):
         self.assertEqual(self.events()[-1]["type"], "commit.created")
         self.assertEqual(self.events()[-1]["data"]["commit"], self.git("rev-parse", "HEAD~1").strip()[:12])
         changed = self.git("show", "--name-status", "--format=", "HEAD~1")
-        self.assertIn("D\tdocs/specs/feed-intake/claims.md", changed)
+        self.assertIn(f"D\t{SPECS}/feed-intake/claims.md", changed)
         self.assertIn("D\t.crav1/todos.md", changed)
         self.assertIn(f"{PROJECT_DIR}/events.jsonl", changed)
         self.assertNotIn("events.local.jsonl", changed)
-        self.assertNotIn("sot/ready.md", changed)
+        self.assertNotIn(f"{VIEWS}/ready.md", changed)
         self.assertTrue(result["commit"])
         # No transition views under the old names; tasks.md is now a generated view.
-        self.assertFalse((self.root / "docs/specs/feed-intake/build-progress").exists())
-        tasks = (self.root / "docs/specs/feed-intake/tasks.md").read_text(encoding="utf-8")
+        self.assertFalse((self.root / SPECS / "feed-intake" / "build-progress").exists())
+        tasks = (self.root / SPECS / "feed-intake" / "tasks.md").read_text(encoding="utf-8")
         self.assertTrue(tasks.startswith(f"<!-- generated from {PROJECT_DIR}/events.jsonl"))
         self.assertIn("- [x] T2 Read the feed", tasks)
-        status = (self.root / "docs/specs/feed-intake/status.md").read_text(encoding="utf-8")
+        status = (self.root / SPECS / "feed-intake" / "status.md").read_text(encoding="utf-8")
         self.assertIn("merged", status)
         self.assertIn("Which feed format comes first?", status)
         # The personal todo folds in, but never shows in the committed todos view.
-        self.assertNotIn("Read the feed notes", (self.root / "sot/todos.md").read_text(encoding="utf-8"))
+        self.assertNotIn("Read the feed notes", (self.root / VIEWS / "todos.md").read_text(encoding="utf-8"))
         state = json.loads(run(self.root, "show-state").stdout)
         self.assertIn("Read the feed notes", [rec.get("text") for rec in state["todos"].values()])
         # A second run finds nothing to do.

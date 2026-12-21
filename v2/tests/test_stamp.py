@@ -26,7 +26,7 @@ from crav1_2.repo import init_repo, read_events
 from crav1_2.schema import utc_at
 from crav1_2.version import ENGINE, version_key
 from flow_fixtures import FINDING, make_project
-from support import V2, fact_event, note_event, remove, snapshot, temp_dir
+from support import SOT, V2, fact_event, note_event, remove, snapshot, temp_dir
 
 OLD = "2.0.0-alpha.3"
 NEWER = "9.0.0-alpha.1"
@@ -113,7 +113,7 @@ class Order(unittest.TestCase):
         self.assertEqual(stamp.compare(OLD), "stale")
         self.assertEqual(stamp.compare(NEWER), "older")
         self.assertEqual(stamp.compare(ENGINE), "same")
-        self.assertEqual(ENGINE, "2.0.0-alpha.24")
+        self.assertEqual(ENGINE, "2.0.0-alpha.25")
         self.assertEqual(stamp.compare("2.0.0-alpha.9"), "stale")
 
 
@@ -174,7 +174,7 @@ class Writers(unittest.TestCase):
         changed = sorted(rel for rel in after if before.get(rel) != after[rel] and rel != f"{PROJECT_DIR}/snapshot.json")
         self.assertEqual(changed, sorted(json.loads(out.stdout)["wrote"]))
         # The allowed-path rule: the stamp is the one path this adds; views are the word's own.
-        self.assertEqual([rel for rel in changed if not rel.startswith("sot/")], [STAMP])
+        self.assertEqual([rel for rel in changed if not rel.startswith(f"{SOT}/")], [STAMP])
 
     def test_flow_part_event_refreshes(self):
         project = make_project(FINDING)

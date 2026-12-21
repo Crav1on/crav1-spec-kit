@@ -17,7 +17,9 @@ from crav1_2.events import load_jsonl
 from crav1_2.paths import PROJECT_DIR
 from test_add_show import run
 
-from support import temp_dir
+from support import SOT, SPECS, temp_dir
+
+from crav1_2 import names
 
 PNG = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00"
 LOGIN_SPEC = "# Login\n\nThe form lives in `src/login/`.\n"
@@ -43,8 +45,8 @@ class Repo(unittest.TestCase):
         git(self.root, "config", "commit.gpgsign", "false")
         self.ok("init")
         self.write({"src/app.py": "print('app')\n", ".gitignore": "build/\nlocal.txt\n",
-                    "docs/specs/login/spec.md": LOGIN_SPEC, "docs/specs/login/tasks.md": LOGIN_TASKS,
-                    "docs/specs/billing/spec.md": BILLING_SPEC})
+                    f"{SPECS}/login/spec.md": LOGIN_SPEC, f"{SPECS}/login/tasks.md": LOGIN_TASKS,
+                    f"{SPECS}/billing/spec.md": BILLING_SPEC})
         self.commit("base")
         self.ok("source", "start", "yes")
 
@@ -123,16 +125,18 @@ class Scope(Repo):
     def test_ignored_untracked_and_kit_files_are_left_out_and_generated_and_binary_files_are_in(self):
         self.write({"local.txt": "never committed\n", "scratch.py": "untracked\n"})
         (self.root / "scratch.py").unlink()
+        # The content root and every old content folder (1.x docs folders, the pre-alpha.25 SoT) are kit folders.
+        kit_files = {f"{SOT}/hand.md": "kit\n", **{f"{folder}/hand.md": "kit\n" for folder in names.REFUSED_CONTENT}}
         sha = self.commit("Mixed", {"src/api_pb2.py": "# generated\n", "assets/logo.png": PNG,
-                                    "build/out.txt": "built\n", "sot/hand.md": "kit\n",
-                                    ".crav1/todos.md": "- kit\n"}, force=("build/out.txt",))
+                                    "build/out.txt": "built\n", ".crav1/todos.md": "- kit\n", **kit_files},
+                          force=("build/out.txt",))
         (self.root / "untracked.py").write_text("not committed\n", encoding="utf-8")
         change = self.change(self.plan(), sha)
         paths = [row["path"] for row in change["files"]]
         self.assertEqual(sorted(paths), ["assets/logo.png", "src/api_pb2.py"])
         left = {row["path"]: row["why"] for row in change["left_out"]}
-        for path, why in {"build/out.txt": "ignored", "sot/hand.md": "kit file", ".crav1/todos.md": "kit file",
-                          f"{PROJECT_DIR}/events.jsonl": "kit file"}.items():
+        for path, why in {"build/out.txt": "ignored", ".crav1/todos.md": "kit file",
+                          f"{PROJECT_DIR}/events.jsonl": "kit file", **dict.fromkeys(kit_files, "kit file")}.items():
             self.assertEqual(left.pop(path), why, path)
         self.assertEqual(left, {})
         plan = self.plan()
@@ -141,15 +145,15 @@ class Scope(Repo):
         self.assertNotIn("local.txt", plan["text"])
         result = self.apply_yes()
         note = result["notes"][0]
-        page = (self.root / "sot" / note / "note.md").read_text(encoding="utf-8")
+        page = (self.root / SOT / note / "note.md").read_text(encoding="utf-8")
         self.assertIn("added: assets/logo.png", page)
         # The binary is listed like any other file and never copied.
-        copies = [path for path in (self.root / "sot").rglob("*") if path.is_file() and path.read_bytes() == PNG]
+        copies = [path for path in (self.root / SOT).rglob("*") if path.is_file() and path.read_bytes() == PNG]
         self.assertEqual(copies, [])
-        self.assertFalse((self.root / "sot" / "originals").exists())
+        self.assertFalse(any(path.name == names.REFUSED_SEGMENT for path in (self.root / SOT).rglob("*")))
 
     def test_a_commit_with_only_kit_files_imports_nothing(self):
-        sha = self.commit("Notes by hand", {"docs/specs/login/plan.md": "# Plan\n"})
+        sha = self.commit("Notes by hand", {f"{SPECS}/login/plan.md": "# Plan\n"})
         plan = self.plan()
         self.assertEqual(plan["plan"]["changes"], [])
         self.assertEqual(plan["plan"]["no_source"][0]["commit"], sha[:12])
@@ -157,7 +161,9 @@ class Scope(Repo):
     def test_the_include_list_adds_a_committed_path_on_later_scans(self):
         self.commit("Tool", {"build/tools/run.sh": "echo run\n"}, force=("build/tools/run.sh",))
         self.assertIn("committed files only", self.refused("source", "include", "build/missing"))
-        self.assertIn("kit folder", self.refused("source", "include", "sot/x.md"))
+        self.assertIn("kit folder", self.refused("source", "include", f"{SOT}/x.md"))
+        for folder in names.REFUSED_CONTENT:
+            self.assertIn("kit folder", self.refused("source", "include", f"{folder}/x.md"))
         preview = self.ok("source", "include", "build/tools")
         self.assertFalse(preview["wrote"])
         self.assertEqual(self.of("source.included"), [])
@@ -268,9 +274,9 @@ class PreviewAndYes(Repo):
         self.branch("feature/login")
         sha = self.commit("Form posts to the old endpoint", {"src/login/form.py": "post('/v1')\n"})
         head = git(self.root, "rev-parse", "HEAD").strip()
-        specs = {rel: (self.root / rel).read_bytes() for rel in ("docs/specs/login/spec.md",
-                                                                 "docs/specs/login/tasks.md",
-                                                                 "docs/specs/billing/spec.md")}
+        specs = {rel: (self.root / rel).read_bytes() for rel in (f"{SPECS}/login/spec.md",
+                                                                 f"{SPECS}/login/tasks.md",
+                                                                 f"{SPECS}/billing/spec.md")}
         before = support.snapshot(self.root)
         payload = {"disagreements": [{"commit": sha[:12], "spec": "login", "text": "The spec says /v2.",
                                       "answer": "implementation"}],
@@ -285,7 +291,7 @@ class PreviewAndYes(Repo):
         self.assertTrue(result["wrote"])
         note = result["notes"][0]
         self.assertTrue(note.endswith(f"-manual-{sha[:12]}"))
-        page = (self.root / "sot" / note / "note.md").read_text(encoding="utf-8")
+        page = (self.root / SOT / note / "note.md").read_text(encoding="utf-8")
         self.assertIn(f"Commit {sha[:12]} by tester on branch feature/login", page)
         self.assertIn("added: src/login/form.py", page)
         self.assertIn("Posts the login form.", page)

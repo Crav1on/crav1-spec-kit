@@ -22,7 +22,7 @@ from crav1_2.repo import append_events, init_repo, read_events
 from crav1_2.schema import validate_event
 from crav1_2.show_sot import show_sot
 
-from support import V2, note_event, remove, temp_dir, ulid_n
+from support import SOT, SPECS, V2, note_event, remove, temp_dir, ulid_n
 
 SLUG = "contoso-portal"
 NOTE = "2026-11-25-outbound-channel"
@@ -78,14 +78,14 @@ class Project(unittest.TestCase):
         self.root = temp_dir()
         self.addCleanup(lambda: remove(self.root))
         init_repo(self.root)
-        folder = self.root / "docs" / "specs" / SLUG
+        folder = self.root / SPECS / SLUG
         folder.mkdir(parents=True)
         (folder / "spec.md").write_text(SPEC, encoding="utf-8")
         (folder / "tasks.md").write_text(TASKS, encoding="utf-8")
         (folder / "plan.md").write_text("# Plan\n\n## Approach\n\n1. Keep the feed. (T1)\n", encoding="utf-8")
 
     def spec_path(self):
-        return self.root / "docs" / "specs" / SLUG / "spec.md"
+        return self.root / SPECS / SLUG / "spec.md"
 
 
 class ReadableRefs(Project):
@@ -124,7 +124,7 @@ class ReadableRefs(Project):
         self.assertEqual(Names().refs([]), "none")
 
     def test_same_task_code_in_two_specs_keeps_each_name(self):
-        other = self.root / "docs" / "specs" / "partner-b-feed"
+        other = self.root / SPECS / "partner-b-feed"
         other.mkdir(parents=True)
         (other / "tasks.md").write_text("# Tasks\n\n- [ ] T1 Send the weekly file\n", encoding="utf-8")
         names = names_for(self.root)
@@ -167,7 +167,7 @@ class ReadableRefs(Project):
         self.assertTrue(done["wrote"])
         self.assertEqual(bare_codes(done["ending"]), [], done["ending"])
         self.assertRegex(done["ending"], r"Also recorded: items .+ \(I-0001\)")
-        tasks = (self.root / "docs" / "specs" / SLUG / "tasks.md").read_text(encoding="utf-8")
+        tasks = (self.root / SPECS / SLUG / "tasks.md").read_text(encoding="utf-8")
         self.assertRegex(tasks, r"Waits on: Can partner B's static address be… \(D-\d{4}\)")
         for word in ("none", "facts", "decisions", "assumptions", "about-partner"):
             text = show_sot(self.root, [word])["text"]
@@ -175,7 +175,7 @@ class ReadableRefs(Project):
         decisions = show_sot(self.root, ["decisions"])["text"]
         self.assertIn("Affects:", decisions)
         self.assertIn("Add login page (T3)", decisions)
-        note = (self.root / "sot" / NOTE / "note.md").read_text(encoding="utf-8")
+        note = (self.root / SOT / NOTE / "note.md").read_text(encoding="utf-8")
         self.assertIn(f'"{QUOTE}" (p-001)', note)
 
     def test_add_to_sot_ending_and_keep_card(self):
@@ -542,7 +542,7 @@ class Todos(Project):
         approval = self.todo("add", stdin={"text": "Chase the go-live sign-off", "spec": SLUG, "approval": "Go-live of the contoso portal (C2)"})
         listing = self.todo("list")
         self.assertNotIn("done:", listing["text"])
-        tasks = self.root / "docs" / "specs" / SLUG / "tasks.md"
+        tasks = self.root / SPECS / SLUG / "tasks.md"
         tasks.write_text(TASKS.replace("- [ ] T3", "- [x] T3"), encoding="utf-8")
         git(self.root, "add", "-A")
         git(self.root, "commit", "-q", "-m", "work")

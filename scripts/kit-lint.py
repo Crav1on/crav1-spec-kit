@@ -1410,6 +1410,34 @@ def old_name_problems(kit):
     return out
 
 
+# Kit 2.0 content root (2.0.0-alpha.25): every human-readable path the engine reads or writes sits under one
+# visible folder named in v2/crav1_2/names.py. Engine code, the installer, 2.0 skills and agents, and the 2.0
+# tests never spell an old content path: the 1.x docs folders the engine used before, a root sot/ folder, or
+# the retired sot/originals/ home. Read-only 1.x paths are spelled once, as LEGACY_1X constants in names.py.
+CONTENT_ROOT_SCOPE = ("v2/crav1_2/**/*.py", "v2/crav1_2/**/*.md", "v2/install.py", "v2/skills/**/*.md",
+                      "v2/agents/**/*.md", "v2/tests/**/*.py")
+CONTENT_ROOT_ALLOWED = ("v2/crav1_2/names.py",)
+# A root sot/ is "sot/" with no path, word, dot or hyphen in front of it: crav1/sot/ and add-to-sot/ pass.
+_OLD_CONTENT = re.compile(r"docs/specs|docs/system|docs/architecture|sot/originals|(?<![\w./-])sot/")
+
+
+def content_root_problems(kit):
+    """An old content path in engine code, the installer, 2.0 skills and agents, or 2.0 tests outside names.py."""
+    out = []
+    for pattern in CONTENT_ROOT_SCOPE:
+        for path in sorted(glob.glob(os.path.join(kit, pattern), recursive=True)):
+            rel = os.path.relpath(path, kit).replace(os.sep, "/")
+            if rel in CONTENT_ROOT_ALLOWED or "__pycache__" in rel:
+                continue
+            with open(path, encoding="utf-8") as handle:
+                for lineno, line in enumerate(handle, 1):
+                    match = _OLD_CONTENT.search(line)
+                    if match:
+                        out.append(f"{rel}:{lineno}: spells {match.group(0)!r}; name content paths through "
+                                   "crav1_2/names.py or crav1_2/paths.py (2.0.0-alpha.25)")
+    return out
+
+
 def main(argv):
     kit = os.path.abspath(argv[1] if len(argv) > 1 else os.environ.get("KIT_DIR", "."))
     errs = []
@@ -1477,6 +1505,7 @@ def main(argv):
     errs.extend(load_size_problems(kit))
     errs.extend(ledger_problems(kit))
     errs.extend(old_name_problems(kit))
+    errs.extend(content_root_problems(kit))
     for e in errs: print("FAIL  " + e)
     print(f"kit lint: {len(skills)} skills, {len(errs)} problem(s)")
     return 1 if errs else 0

@@ -15,7 +15,7 @@
 
 Verify rows are the existing ``verify.recorded`` events; ``build stop`` writes one whose ``how`` starts with
 ``stopped:``, and verify reads that as **stopped**, never as a verify result. No word here writes to a host, and
-no word here ticks a task. Every word takes ``repo <name>`` from ``sot/repos.json`` as the ship words do.
+no word here ticks a task. Every word takes ``repo <name>`` from the client repo record as the ship words do.
 """
 
 from __future__ import annotations

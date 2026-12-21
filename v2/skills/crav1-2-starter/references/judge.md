@@ -1,6 +1,6 @@
 # Judge
 
-The scan lists what each repo tracks, grouped by folder, with counts, sizes and extensions. It judges nothing. You decide what each folder is for and whether a reader of `sot/` needs its words. The engine cites, hashes and stores; it never guesses what a file means.
+The scan lists what each repo tracks, grouped by folder, with counts, sizes and extensions. It judges nothing. You decide what each folder is for and whether a reader of `crav1/sot/` needs its words. The engine cites, hashes and stores; it never guesses what a file means.
 
 Open only what you will quote or store. The group lines are enough to judge most folders.
 
@@ -15,7 +15,7 @@ Record verdicts in `verdicts`:
 ```
 
 - A path ending in `/` is a folder and holds its whole subtree; `./` holds the files directly in the root only; any other path is one file. The most specific entry wins.
-- The words are `cite` (read in place), `store` (a text copy under `sot/originals/`), `convert` (a document binary as text; `binaries.md`) and `leave-out` (nothing written; listed with its reason).
+- The words are `cite` (read in place), `store` (a text copy flat in its note's folder under `crav1/sot/`), `convert` (a document binary as text; `binaries.md`) and `leave-out` (nothing written; listed with its reason).
 - A reason says what the files are for, in a few words. It never quotes a file and never holds a value: it goes into the starter's record.
 - A tracked file with no entry is cited. Doing nothing is safe.
 - With more than one repo scanned, give each entry `repo`, the name the scan printed. Paths are relative to that repo's root.
@@ -24,7 +24,7 @@ The engine checks every `store` the same way at the preview and the yes: committ
 
 A file no repo tracks (outside any git repo, or untracked and named in `paths`) has nothing to cite. It is taken as asked: text stored, a document binary converted, an image you cannot view left out. You may give it `leave-out`.
 
-**The repos.** Each path is read from its own repo, whether the kit lives inside it or beside it (`starter scan ../sample`). The scan prints each repo's name, location and commit; the yes records them. Run `repos list` to read the record. Never open or edit `sot/repos.json` or `sot/starter.json`; the engine owns both.
+**The repos.** Each path is read from its own repo, whether the kit lives inside it or beside it (`starter scan ../sample`). The scan prints each repo's name, location and commit; the yes records them. Run `repos list` to read the record. Never open or edit `crav1/sot/repos.json` or `crav1/sot/starter.json`; the engine owns both.
 
 **Where it goes.** One note per thing a reader would look up. A note holds knowledge: passages, `know` blocks and the decisions its passages state. It owns no files. A repo with nothing to say needs no note: its files are cited all the same, and the verdict table shows them. A stored copy is written with the note that quotes it. Write a passage only for a line you would defend word for word. Write anything you inferred as a guess, never as a passage. A decision needs a stated pick and a stated reason; otherwise it is a fact.
 

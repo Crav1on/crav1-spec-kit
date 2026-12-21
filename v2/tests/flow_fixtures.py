@@ -1,14 +1,14 @@
 """Synthetic slices for the flow and rerun-plan tests.
 
 Generic names only: contoso, person A, partner B. Each slice is
-{"slug": ..., "files": {name under docs/specs/<slug>/: text}}.
+{"slug": ..., "files": {name under the slice's spec folder: text}}.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from support import temp_dir
+from support import SPECS, temp_dir
 
 SPEC = """# Contoso order feed
 
@@ -81,7 +81,7 @@ def make_project(*slices: dict, init: bool = True) -> Path:
 
     project = temp_dir()
     for item in slices:
-        root = project / "docs" / "specs" / item["slug"]
+        root = project / SPECS / item["slug"]
         root.mkdir(parents=True, exist_ok=True)
         for name, text in item["files"].items():
             (root / name).write_bytes(text.encode("utf-8"))
@@ -98,7 +98,7 @@ def finish_all(project: Path, slug: str) -> None:
 
 
 def edit(project: Path, slug: str, name: str, old: str, new: str) -> None:
-    path = project / "docs" / "specs" / slug / name
+    path = project / SPECS / slug / name
     text = path.read_bytes().decode("utf-8")
     if old not in text:
         raise AssertionError(f"{old!r} is not in {name}")

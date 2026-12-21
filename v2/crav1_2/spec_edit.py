@@ -10,6 +10,7 @@ import re
 
 from crav1_2 import slice_parse as sp
 from crav1_2.errors import EngineError
+from crav1_2.names import SOT_DIR
 
 _COMMENT = re.compile(r"<!--.*?-->")
 _TAG = re.compile(r"\[(src|dec|asm):[^\]]*\]")
@@ -57,10 +58,10 @@ def waits_line(decision: str, item: str) -> str:
 
 def anchor_for(ref: str) -> str:
     if ref.startswith("D-"):
-        return f"sot/decisions.md#{ref}"
+        return f"{SOT_DIR}/decisions.md#{ref}"
     if ref.startswith("A-"):
-        return f"sot/assumptions.md#{ref}"
-    return f"sot/facts.md#{ref}"
+        return f"{SOT_DIR}/assumptions.md#{ref}"
+    return f"{SOT_DIR}/facts.md#{ref}"
 
 
 def insert_sorted(text: str, section: str, block: list[str], key: str) -> str:

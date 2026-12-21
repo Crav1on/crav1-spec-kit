@@ -12,11 +12,12 @@ from unittest import mock
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
 from crav1_2.citations import cite, permalink, web_url
+from crav1_2.paths import REPOS_JSON, note_rel
 from crav1_2.views import render_facts
 from test_add_show import body_of, run
 from test_starter_repos import CODE, QUOTE, make_repo
 
-from support import temp_dir
+from support import SOT, temp_dir
 
 C = "0123456789abcdef0123456789abcdef01234567"
 PASSAGE = {"id": "p-001", "quote": QUOTE, "path": "src/Sample.App/Program.cs", "lines": "L10-L14",
@@ -42,30 +43,34 @@ class Links(unittest.TestCase):
 
     def test_a_citation_per_kind_of_record(self):
         github = entry(url="https://github.com/org/sample", commit=C)
-        self.assertEqual(cite(PASSAGE, github, "sot"),
+        self.assertEqual(cite(PASSAGE, github, SOT),
                          f"[src/Sample.App/Program.cs:L10-L14](https://github.com/org/sample/blob/{C}/"
                          "src/Sample.App/Program.cs#L10-L14)")
-        # A local repo, relative to sot/facts.md: the kit beside it, and the kit inside it.
-        self.assertEqual(cite(PASSAGE, entry(), "sot"),
-                         "[src/Sample.App/Program.cs:L10-L14](../../sample/src/Sample.App/Program.cs#L10)")
-        self.assertEqual(cite(PASSAGE, [{"repo": "sample", "location": "."}], "sot"),
-                         "[src/Sample.App/Program.cs:L10-L14](../src/Sample.App/Program.cs#L10)")
-        self.assertEqual(cite(PASSAGE, [{"repo": "sample", "location": "."}], "sot/2026-12-12-code-read"),
+        # A local repo, relative to the SoT's facts.md (two folders below the project root since 2.0.0-alpha.25):
+        # the kit beside it, and the kit inside it.
+        self.assertEqual(SOT.count("/"), 1)
+        self.assertEqual(cite(PASSAGE, entry(), SOT),
+                         "[src/Sample.App/Program.cs:L10-L14](../../../sample/src/Sample.App/Program.cs#L10)")
+        self.assertEqual(cite(PASSAGE, [{"repo": "sample", "location": "."}], SOT),
                          "[src/Sample.App/Program.cs:L10-L14](../../src/Sample.App/Program.cs#L10)")
+        self.assertEqual(cite(PASSAGE, [{"repo": "sample", "location": "."}], f"{SOT}/2026-12-12-code-read"),
+                         "[src/Sample.App/Program.cs:L10-L14](../../../src/Sample.App/Program.cs#L10)")
         # A repo with no git: no commit on the passage, a local link.
         no_git = {key: value for key, value in PASSAGE.items() if key != "commit"}
-        self.assertEqual(cite(no_git, entry(url="https://github.com/org/sample"), "sot"),
-                         "[src/Sample.App/Program.cs:L10-L14](../../sample/src/Sample.App/Program.cs#L10)")
-        self.assertEqual(cite(PASSAGE, entry(url="https://git.example.com/org/sample"), "sot"),
+        self.assertEqual(cite(no_git, entry(url="https://github.com/org/sample"), SOT),
+                         "[src/Sample.App/Program.cs:L10-L14](../../../sample/src/Sample.App/Program.cs#L10)")
+        self.assertEqual(cite(PASSAGE, entry(url="https://git.example.com/org/sample"), SOT),
                          "src/Sample.App/Program.cs:L10-L14")
+        # A stored copy sits flat in its note folder (2.0.0-alpha.25).
         stored = {"id": "p-002", "quote": "x", "kind": "document", "who": "readme",
-                  "copy": "sot/originals/2026-12-12-overview/README.md", "copy_lines": "L2-L2"}
-        self.assertEqual(cite(stored, None, "sot"), "[README.md:L2-L2](originals/2026-12-12-overview/README.md#L2)")
+                  "copy": note_rel("2026-12-12-overview", "README.md"), "copy_lines": "L2-L2"}
+        self.assertEqual(cite(stored, None, SOT), "[README.md:L2-L2](2026-12-12-overview/README.md#L2)")
+        self.assertEqual(cite(stored, None, f"{SOT}/2026-12-12-overview"), "[README.md:L2-L2](README.md#L2)")
         # No record, an invalid one, or a passage from before 2.0.0-alpha.19.
-        self.assertEqual(cite(PASSAGE, None, "sot"), "sample:src/Sample.App/Program.cs:L10-L14")
-        self.assertEqual(cite(PASSAGE, [{"repo": "other", "location": "."}], "sot"),
+        self.assertEqual(cite(PASSAGE, None, SOT), "sample:src/Sample.App/Program.cs:L10-L14")
+        self.assertEqual(cite(PASSAGE, [{"repo": "other", "location": "."}], SOT),
                          "sample:src/Sample.App/Program.cs:L10-L14")
-        self.assertIsNone(cite({"id": "p-001", "quote": "x", "path": "src/a.py", "lines": "L1-L1"}, entry(), "sot"))
+        self.assertIsNone(cite({"id": "p-001", "quote": "x", "path": "src/a.py", "lines": "L1-L1"}, entry(), SOT))
 
     def test_the_render_reads_no_file(self):
         state = {"facts": {"F-0001": {"fact": "F-0001", "note": "2026-12-12-code-read", "passage": "p-001",
@@ -101,14 +106,14 @@ class ShowSot(unittest.TestCase):
         text = self.facts()
         self.assertIn(f"cited: [src/Sample.App/Program.cs:L1-L1](https://github.com/org/sample/blob/{self.commit}/"
                       "src/Sample.App/Program.cs#L1)", text)
-        self.assertIn("cited: [README.md:L2-L2](originals/2026-12-12-overview/README.md#L2)", text)
-        note = (self.kit / "sot/2026-12-12-overview/note.md").read_text(encoding="utf-8")
+        self.assertIn("cited: [README.md:L2-L2](2026-12-12-overview/README.md#L2)", text)
+        note = (self.kit / note_rel("2026-12-12-overview")).read_text(encoding="utf-8")
         self.assertIn(f"(https://github.com/org/sample/blob/{self.commit}/src/Sample.App/Program.cs#L1)", note)
 
     def test_a_missing_or_broken_record_renders_plain_text_without_an_error(self):
-        (self.kit / "sot/repos.json").write_text("{not json", encoding="utf-8")
+        (self.kit / REPOS_JSON).write_text("{not json", encoding="utf-8")
         self.assertIn("cited: sample:src/Sample.App/Program.cs:L1-L1", self.facts())
-        (self.kit / "sot/repos.json").unlink()
+        (self.kit / REPOS_JSON).unlink()
         self.assertIn("cited: sample:src/Sample.App/Program.cs:L1-L1", self.facts())
 
 

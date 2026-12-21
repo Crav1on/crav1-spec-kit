@@ -1,7 +1,7 @@
 ---
 name: crav1-2-add-to-sot
 description: >-
-  Capture one source as one note under sot/. Use when the user runs
+  Capture one source as one note under crav1/sot/. Use when the user runs
   /crav1-2-add-to-sot with mail, chat, meeting, session, document, fact,
   from-sources, this-session, or dry-run. Kind words combine. Writes the
   note and the event log. Does not commit.
@@ -9,7 +9,7 @@ description: >-
 
 # Add to SoT
 
-One invocation writes one note under `sot/`. It does not commit. It does not link a spec. The same words apply in Cursor, Claude Code, and Codex.
+One invocation writes one note under `crav1/sot/`. It does not commit. It does not link a spec. The same words apply in Cursor, Claude Code, and Codex.
 
 ## Words
 
@@ -43,7 +43,7 @@ Print the engine's `ending` first when it is present. It already starts with `Ru
 
 When that ending names `/crav1-add-to-spec`, print the command and stop. Do not run it. It is a suggestion until kit 2.0 and 1.x split.
 
-A quote in `sot/` keeps the source's words, including people's names. Do not relabel a person as person A, person B, or partner B. Do not write `[redacted: personal data]` yourself. Only a secret value is removed, and the engine does that. The one exception: the engine replaces an IP address on the project's redact list by `[redacted: personal data]`. Those labels are for kit examples. They are not a reason to rename people in this project.
+A quote in `crav1/sot/` keeps the source's words, including people's names. Do not relabel a person as person A, person B, or partner B. Do not write `[redacted: personal data]` yourself. Only a secret value is removed, and the engine does that. The one exception: the engine replaces an IP address on the project's redact list by `[redacted: personal data]`. Those labels are for kit examples. They are not a reason to rename people in this project.
 
 When `dry_run` is true, print the ending. Nothing was written. With `verbose`, then print `note_markdown` and `events`.
 

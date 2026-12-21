@@ -8,7 +8,7 @@ import json
 import unittest
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
-from crav1_2.paths import EVENT_LOGS
+from crav1_2.paths import EVENT_LOGS, note_rel
 from test_add_show import body_of, run
 from test_starter_alpha20 import state_of
 from test_starter_apply import SmallRepo
@@ -47,7 +47,7 @@ class BearerRule(SmallRepo):
         self.assertEqual(preview["plan"]["flags"], [])
         self.assertIn("Removed, always: token at docs/auth.md L5", preview["text"])
         body_of(self.apply("yes", payload=payload))
-        stored = (self.root / "sot/originals/2026-12-14-auth/auth.md").read_text(encoding="utf-8")
+        stored = (self.root / note_rel("2026-12-14-auth", "auth.md")).read_text(encoding="utf-8")
         self.assertIn("| Bearer authentication | for the API |\n", stored)
         self.assertIn("Authorization: Bearer [redacted: token]\n", stored)
         self.assertNotIn(TOKEN, stored)
@@ -58,7 +58,7 @@ class BearerRule(SmallRepo):
                                                "quote": "| Bearer authentication | for the API |"}]},
                    "originals": [{"name": "auth.md", "text": AUTH}]}
         written = body_of(run(self.root, "add-to-sot", "document", stdin=json.dumps(payload)))
-        stored = (self.root / "sot" / "originals" / written["note_id"] / "auth.md").read_text(encoding="utf-8")
+        stored = (self.root / note_rel(written["note_id"], "auth.md")).read_text(encoding="utf-8")
         self.assertIn("| Bearer authentication | for the API |\n", stored)
         self.assertIn("Authorization: Bearer [redacted: token]\n", stored)
         [quote] = [item["quote"] for item in state_of(self.root)["notes"][written["note_id"]]["passage_list"]]

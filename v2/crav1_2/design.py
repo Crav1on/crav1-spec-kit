@@ -39,7 +39,7 @@ from crav1_2.errors import EngineError, SchemaError
 from crav1_2.event_types import DECISION_RULE
 from crav1_2.fold_types import live
 from crav1_2.ids import handle, is_id, new_id
-from crav1_2.names import COMMAND_PREFIX, PROJECT_DIR
+from crav1_2.names import COMMAND_PREFIX, PROJECT_DIR, SOT_DIR, VIEWS_DIR
 from crav1_2.schema import SCHEMA, now_utc, validate_event
 from crav1_2.ulid import ulid
 from crav1_2.view_model import day
@@ -50,8 +50,8 @@ FLAGS = {"open": ("text",), "decide": ("reword",), "current-status": (), "park":
          "commit": (), "stage": ("label", "reads"), "stage-change": ("reads",), "stage-settle": ()}
 EVENTS = f"{PROJECT_DIR}/events.jsonl"
 ATTR = f"{PROJECT_DIR}/.gitattributes"
-DESIGNS = "sot/designs.md"
-DECISIONS = "sot/decisions.md"
+DESIGNS = f"{VIEWS_DIR}/designs.md"
+DECISIONS = f"{SOT_DIR}/decisions.md"
 DECIDE_KEYS = ("design", "question", "options", "chosen", "why", "who", "replaces", "answers", "no_alternative")
 REWORD_KEYS = ("design", "question", "options", "why", "chosen")
 

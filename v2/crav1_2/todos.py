@@ -41,7 +41,7 @@ from pathlib import Path
 from crav1_2 import slice_parse as sp
 from crav1_2.errors import EngineError
 from crav1_2.intake import is_placeholder_name
-from crav1_2.names import COMMAND_PREFIX, SKILL_PREFIX
+from crav1_2.names import COMMAND_PREFIX, SKILL_PREFIX, SPECS_DIR
 from crav1_2.paths import TODO_FILES, TODO_MARK, guarded_todo_append
 from crav1_2.refs import code_of, ref, short, task_names
 from crav1_2.schema import SPEC_SLUG, now_iso, parse_at
@@ -223,7 +223,7 @@ def done_reason(repo: Path, todo: dict) -> str | None:
     spec = todo.get("spec")
     task = todo.get("task")
     if task and spec:
-        tasks = _read(repo / "docs" / "specs" / spec / "tasks.md")
+        tasks = _read(repo / SPECS_DIR / spec / "tasks.md")
         if tasks and any(row.id == task and row.ticked for row in sp.task_rows(tasks)):
             return f"task {short(task_names(tasks).get(task), task)} is ticked"
     if todo.get("pr"):
@@ -231,7 +231,7 @@ def done_reason(repo: Path, todo: dict) -> str | None:
             return f"pull request #{todo['pr']} is merged"
     approval = todo.get("approval")
     if approval and spec:
-        spec_text = _read(repo / "docs" / "specs" / spec / "spec.md")
+        spec_text = _read(repo / SPECS_DIR / spec / "spec.md")
         item = _approval_item(spec_text or "", approval)
         if item and item["approved"]:
             return f"approval {short(item['name'], item['code']) if item['code'] else item['name']} is recorded"
@@ -407,7 +407,7 @@ def _append(repo: Path, todo: dict, op: str, data: dict, at: str) -> None:
     record.update({key: value for key, value in data.items() if value not in (None, "", [])})
     label = None
     if record.get("task") and record.get("spec"):
-        tasks = _read(repo / "docs" / "specs" / record["spec"] / "tasks.md") or ""
+        tasks = _read(repo / SPECS_DIR / record["spec"] / "tasks.md") or ""
         label = short(task_names(tasks).get(record["task"]), record["task"])
     line = f"{_visible(todo, op, record, label)} {TODO_MARK}{_dump(record)} -->\n"
     if "\n" in line[:-1]:
@@ -512,7 +512,7 @@ def _fields(repo: Path, raw: dict, scope: str) -> dict:
 
 
 def _only_spec(repo: Path) -> str | None:
-    root = repo / "docs" / "specs"
+    root = repo / SPECS_DIR
     if not root.is_dir():
         return None
     slugs = [path.parent.name for path in root.glob("*/spec.md") if SPEC_SLUG.fullmatch(path.parent.name)]
@@ -847,8 +847,8 @@ def _move(repo: Path, todo: dict, rest: list[str], at: str) -> dict:
         return {"wrote": False, "card_text": "", "ending": "Run next: nothing needed now.\n"}
     if not slug:
         raise EngineError("Refused: name the spec slug the todo moves into.")
-    if not (repo / "docs" / "specs" / slug / "spec.md").is_file():
-        raise EngineError(f"Refused: docs/specs/{slug}/spec.md does not exist.")
+    if not (repo / SPECS_DIR / slug / "spec.md").is_file():
+        raise EngineError(f"Refused: {SPECS_DIR}/{slug}/spec.md does not exist.")
     target = "spec" if word == "to-spec" else "plan"
     _append(repo, todo, "move", {"to": target, "spec": slug}, at)
     safe = todo["text"].replace('"', "'")

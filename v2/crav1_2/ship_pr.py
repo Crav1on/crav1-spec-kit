@@ -4,7 +4,7 @@
   branch the same way every time (by branch, on the repo's host; C007), opens it when there is none and
   updates its title and body when there is one, so a re-run never duplicates. Appends ``branch.created``
   when the branch has no record yet, and ``pr.opened`` (with ``repo`` when the work is in a repo from
-  ``sot/repos.json``) once per pull request. The engine never writes the title or the body; the skill drafts
+  the client repo record) once per pull request. The engine never writes the title or the body; the skill drafts
   them. Refused from a base branch, into a base the remote does not have, and before the branch is pushed.
 - ``ship merge <slug>``: a merge commit only, after every check is green. It reads the checks through the
   ``ci-status`` read: each must be ``pass`` or ``skipped``; anything pending, failing or cancelled refuses

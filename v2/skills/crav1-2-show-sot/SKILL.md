@@ -1,7 +1,7 @@
 ---
 name: crav1-2-show-sot
 description: >-
-  Read sot/ and answer what we know. Use when the user runs
+  Read crav1/sot/ and answer what we know. Use when the user runs
   /crav1-2-show-sot with no word, none, facts, decisions, assumptions,
   or about-<topic>. Writes nothing.
 ---

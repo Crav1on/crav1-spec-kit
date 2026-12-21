@@ -9,7 +9,7 @@ import unittest
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
 from crav1_2.paths import GITATTRIBUTES, PROJECT_DIR
-from support import V2, fact_event, note_event, temp_dir
+from support import SOT, V2, fact_event, note_event, temp_dir
 
 
 def run(repo, *args, stdin: str | None = None):
@@ -41,7 +41,7 @@ class Cli(unittest.TestCase):
         self.assertEqual(init.returncode, 0, init.stderr)
         self.assertEqual((self.root / PROJECT_DIR /".gitattributes").read_bytes(), GITATTRIBUTES)
         engine = json.loads((self.root / PROJECT_DIR /"engine.json").read_text(encoding="utf-8"))
-        self.assertEqual(engine["engine"], "2.0.0-alpha.24")
+        self.assertEqual(engine["engine"], "2.0.0-alpha.25")
         self.assertEqual(engine["schema"], 1)
         bad = run(self.root, "append", stdin='{"v": 9}\n')
         self.assertEqual(bad.returncode, 2, bad.stderr)
@@ -73,7 +73,7 @@ class Cli(unittest.TestCase):
         self.assertIn("café — partner B says yes", json.dumps(body, ensure_ascii=False))
         rebuilt = run(self.root, "rebuild-views")
         self.assertEqual(rebuilt.returncode, 0, rebuilt.stderr)
-        self.assertTrue((self.root / "sot" / "index.md").is_file())
+        self.assertTrue((self.root / SOT / "index.md").is_file())
         session = run(self.root, "session-park", "s-0008")
         self.assertEqual(session.returncode, 0, session.stderr)
         parked = json.loads((self.root / PROJECT_DIR /"sessions" / "s-0008.json").read_text(encoding="utf-8"))

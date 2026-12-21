@@ -1,6 +1,6 @@
 # Branch: parts
 
-The invocation is `parts <slug>`. With no slug, stop and list the folders under `docs/specs/`. Do not guess one.
+The invocation is `parts <slug>`. With no slug, stop and list the folders under `crav1/specs/`. Do not guess one.
 
 Run:
 

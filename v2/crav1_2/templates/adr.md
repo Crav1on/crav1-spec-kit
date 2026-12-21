@@ -4,7 +4,7 @@
 - Date: $date
 - Deciders: $deciders
 - Decision: $handle (`$decision`)
-- Designed in: [sot/designs.md#$topic]($designed_in)
+- Designed in: [$designs#$topic]($designed_in)
 
 ## Context and problem statement
 

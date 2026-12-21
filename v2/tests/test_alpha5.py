@@ -17,7 +17,7 @@ from crav1_2.repo import append_events
 from crav1_2.schema import validate_event
 from crav1_2.show_sot import _broken
 
-from support import REPO, V2, note_event, temp_dir, ulid_n
+from support import REPO, SOT, SPECS, V2, note_event, temp_dir, ulid_n
 
 
 def run(repo, *args, stdin=None, cwd=None):
@@ -112,7 +112,7 @@ class Alpha5(unittest.TestCase):
             {"kind": "mail", "who": "Sam Example", "when": "2026-11-28 09:00", "quote": "The window opens on Monday."},
         ]})
         written = body_of(run(self.root, "add-to-sot", "mail", "verbose", stdin=json.dumps(payload)))
-        note = (self.root / "sot" / written["note_id"] / "note.md").read_text(encoding="utf-8")
+        note = (self.root / SOT / written["note_id"] / "note.md").read_text(encoding="utf-8")
         self.assertIn("Jordan Example, 2026-11-24 15:57+01:00", note)
         self.assertIn("Sam Example, 2026-11-20 09:04+00:00", note)
         self.assertNotIn("Jordan Example, 2026-11-28", note)
@@ -127,7 +127,7 @@ class Alpha5(unittest.TestCase):
         self.assertIn("Candidates:", refused.stderr)
         self.assertIn("2026-11-24 15:57+01:00", refused.stderr)
         self.assertIn("2026-11-20 09:04+00:00", refused.stderr)
-        self.assertFalse((self.root / "sot").exists() and any((self.root / "sot").rglob("note.md")))
+        self.assertFalse((self.root / SOT).exists() and any((self.root / SOT).rglob("note.md")))
 
     def test_add_to_sot_is_compact_unless_verbose_and_plain_is_text(self):
         quote = "The channel stays on the current path. " * 12
@@ -165,7 +165,7 @@ class Alpha5(unittest.TestCase):
             "extractor": {"passages": [{"kind": "fact", "who": "Jordan Example", "quote": "The channel is agreed long term."}]},
         }
         written = body_of(run(self.root, "add-to-sot", "fact", stdin=json.dumps(payload)))
-        note = (self.root / "sot" / written["note_id"] / "note.md").read_text(encoding="utf-8")
+        note = (self.root / SOT / written["note_id"] / "note.md").read_text(encoding="utf-8")
         self.assertIn("by Alex Example", note)
         self.assertNotIn("by person A", note)
         subprocess.run(["git", "config", "user.name", "person A"], cwd=self.root, check=True)
@@ -192,7 +192,7 @@ class Alpha5(unittest.TestCase):
         self.assertTrue(about["text"].startswith("# About API\n"), about["text"])
         mixed = body_of(run(self.root, "show-sot", "about-API"))
         self.assertTrue(mixed["text"].startswith("# About API\n"), mixed["text"])
-        note = self.root / "sot" / written["note_id"] / "note.md"
+        note = self.root / SOT / written["note_id"] / "note.md"
         before = note.read_bytes()
         note.unlink()
         warned = body_of(run(self.root, "show-sot"))
@@ -255,7 +255,7 @@ class Alpha5(unittest.TestCase):
             self.root, "add-to-sot", "mail", "repo", str(self.root),
             stdin=json.dumps(payload), cwd=other,
         ))
-        copied = (self.root / "sot" / "originals" / written["note_id"] / "thread.eml").read_text(encoding="utf-8")
+        copied = (self.root / SOT / written["note_id"] / "thread.eml").read_text(encoding="utf-8")
         self.assertIn("The channel is agreed long term.", copied)
         self.assertNotIn("working directory copy", copied)
         guessed = {
@@ -291,7 +291,7 @@ class Alpha5(unittest.TestCase):
             },
         }
         written = body_of(run(self.root, "add-to-sot", "mail", "verbose", stdin=json.dumps(payload)))
-        note = (self.root / "sot" / written["note_id"] / "note.md").read_text(encoding="utf-8")
+        note = (self.root / SOT / written["note_id"] / "note.md").read_text(encoding="utf-8")
         self.assertIn("The channel is agreed long term.", note)
         self.assertNotIn("Sent from my iPhone", note)
         self.assertNotIn("Best regards", note)
@@ -309,7 +309,7 @@ class Alpha5(unittest.TestCase):
 
     def test_covered_ending_links_a_held_question(self):
         slug = "weekly-file"
-        spec = self.root / "docs" / "specs" / slug
+        spec = self.root / SPECS / slug
         spec.mkdir(parents=True)
         question = "Which window does partner B use for the weekly file?"
         (spec / "spec.md").write_text(

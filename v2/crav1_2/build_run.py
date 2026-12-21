@@ -88,7 +88,7 @@ The commands the repository documents in its readme or CI configuration; show on
 # Do not touch
 
 - the project folder's event log and engine stamp (`{project}/events.jsonl`, `{project}/engine.json`)
-- the generated views: `tasks.md`, `status.md`, `verify.md` and the `sot/` pages
+- the generated views: `tasks.md`, `status.md`, `verify.md`, the SoT pages and the views folder
 - no force push, no rebase, and no new dependencies unless a task names them
 
 # Notes

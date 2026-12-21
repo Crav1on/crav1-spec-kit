@@ -12,7 +12,7 @@ description: >-
 
 Usage: `/crav1-2-build <word> <slug> [branch|task|range]`.
 
-The engine decides what can be built, in which order, and records every step. A fresh worker builds each task. You, the walk, run the engine words, start the workers, and keep one line per task. Never run `git`, `gh`, `az` or the launcher yourself. Never edit a file the engine writes: the events log, `tasks.md`, `status.md`, `verify.md`, the `sot/` views.
+The engine decides what can be built, in which order, and records every step. A fresh worker builds each task. You, the walk, run the engine words, start the workers, and keep one line per task. Never run `git`, `gh`, `az` or the launcher yourself. Never edit a file the engine writes: the events log, `tasks.md`, `status.md`, `verify.md`, the `crav1/views/` dashboards.
 
 Engine: `python -X utf8 -m crav1_2` with `~/{{PROJECT_DIR}}/engine` on `PYTHONPATH` (in this kit repo, `v2`). Print its text as it is, with at most one lead sentence. Do not pipe or redirect the engine output.
 

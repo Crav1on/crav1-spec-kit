@@ -1,4 +1,4 @@
-"""The client repo record, ``sot/repos.json`` (2.0.0-alpha.19).
+"""The client repo record, ``repos.json`` in the content root's SoT folder (2.0.0-alpha.19).
 
 One entry per source repo the starter scanned: ``repo`` (a short unique name), ``location`` (the checkout's path
 relative to the project root, ``.`` when the kit lives inside it, ``../sample`` when the kit has its own repo),
@@ -21,8 +21,10 @@ import subprocess
 from pathlib import Path
 
 from crav1_2.errors import EngineError
+from crav1_2.names import SOT_DIR
 
-REPOS = "sot/repos.json"
+# Under the SoT until alpha.26 moves it into the project folder.
+REPOS = f"{SOT_DIR}/repos.json"
 ENTRY_KEYS = ("commit", "location", "repo", "url")
 NAME = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 COMMIT = re.compile(r"^[0-9a-f]{40}$")

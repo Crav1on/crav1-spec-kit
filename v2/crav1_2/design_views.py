@@ -1,7 +1,7 @@
 """The design session picture, rebuilt from the folded log (2.0.0-alpha.13).
 
 Pure functions of the fold: no clock, no files. The recap on ``design open``,
-``design current-status`` and ``sot/designs.md`` all read the same picture,
+``design current-status`` and the designs view (``views/designs.md``) all read the same picture,
 so they never disagree. Nothing here is stored: the log is the memory.
 """
 
@@ -236,7 +236,7 @@ def _over(row: dict, lower: bool = True) -> str:
 
 
 def render_designs(state: dict) -> str:
-    """sot/designs.md: one section per topic, sorted by slug. Generated; the header is added by the writer."""
+    """The designs view (``views/designs.md``): one section per topic, sorted by slug. Generated; the header is added by the writer."""
     from crav1_2.ids import handle
 
     lines = ["# Designs", ""]
@@ -282,7 +282,7 @@ def render_designs(state: dict) -> str:
 
 
 def decision_block(row: dict, cited: str | None = None) -> str:
-    """One short block for a design decision on sot/decisions.md (question, chosen, over, why, date). ``cited``:
+    """One short block for a design decision on the SoT decisions page (question, chosen, over, why, date). ``cited``:
     the citation of its source passage (2.0.0-alpha.19), already rendered."""
     from crav1_2.ids import handle
 

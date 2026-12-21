@@ -2,11 +2,11 @@
 
 `/crav1-2-starter` is how a repo that already has code, documents and diagrams starts on kit 2.0. It asks nothing first. It scans, shows one preview, and after one yes writes. It never commits.
 
-Since 2.0.0-alpha.18 the model judges and the scripts do the exact work. The model decides what each folder or file is for, whether a reader of `sot/` needs its words, and whether a suspected secret is real. The scripts list tracked files, hash, cite, store after mechanical checks, find candidates by shape, remove confirmed items, apply the IP lists, build the preview, check, and write. Every tracked file is cited in place, at the commit read, unless a verdict says otherwise, so doing nothing is safe. Prose that explains the system is stored; what is run, built or configured is cited (2.0.0-alpha.19).
+Since 2.0.0-alpha.18 the model judges and the scripts do the exact work. The model decides what each folder or file is for, whether a reader of `crav1/sot/` needs its words, and whether a suspected secret is real. The scripts list tracked files, hash, cite, store after mechanical checks, find candidates by shape, remove confirmed items, apply the IP lists, build the preview, check, and write. Every tracked file is cited in place, at the commit read, unless a verdict says otherwise, so doing nothing is safe. Prose that explains the system is stored; what is run, built or configured is cited (2.0.0-alpha.19).
 
 ## The client repo, wherever the kit lives (2.0.0-alpha.19)
 
-The kit treats the client repo as an outside repo, whether the kit lives inside it or in its own repo. The project root (where the project folder and `sot/` live) and the client repo are two things even when they are one folder. Each path given to `starter scan` is read through git from its own repo root; nothing is written into the client repo but, when the kit lives inside it, the kit's own `sot/` and project folder, which a scan never reads.
+The kit treats the client repo as an outside repo, whether the kit lives inside it or in its own repo. The project root (where the project folder and `crav1/` live) and the client repo are two things even when they are one folder. Each path given to `starter scan` is read through git from its own repo root; nothing is written into the client repo but, when the kit lives inside it, the kit's own `crav1/` and project folder, which a scan never reads.
 
 - **Kit inside the source repo:** `starter scan .`; the record's `location` is `.`.
 - **Kit in its own repo:** `starter scan ../sample`; the `location` is `../sample`. The tracked files of a git repo outside the project are cited with that repo's commit.
@@ -40,18 +40,18 @@ A file no repo tracks (outside any git repo, or untracked and named in `paths`) 
 
 | Verdict | What the yes does |
 | --- | --- |
-| `cite` (the default) | Writes nothing per file: the file is read in place at the commit in `sot/repos.json`. A verdict entry given for it is kept in `sot/starter.json`. |
-| `store` | Copies the text into `sot/originals/` when one check passes, the same at the preview and the yes: committed text, at most 200000 bytes, a name the copy takes. Otherwise the file is cited and the table says why (`store, cited instead: name cannot be copied`). |
+| `cite` (the default) | Writes nothing per file: the file is read in place at the commit in `crav1/sot/repos.json`. A verdict entry given for it is kept in `crav1/sot/starter.json`. |
+| `store` | Copies the text into a note folder when one check passes, the same at the preview and the yes: committed text, at most 200000 bytes, a name the copy takes. Otherwise the file is cited and the table says why (`store, cited instead: name cannot be copied`). |
 | `convert` | Converts a document binary (Word, spreadsheet, slides, PDF) to text, or takes the model's own text from `outcomes`. A tracked file that cannot be converted is cited instead. |
 | `leave-out` | Writes nothing; the preview lists the file with its reason. |
 
 A reason is one line and never holds a quote or a value. `outcomes` holds only a convert's result (`converted` with `text_file` and `labels`, or `left-out` with `description`). A file with no commit to cite (from outside the repo, or untracked and named in `paths`) cannot be cited: it keeps the alpha.17 defaults (text stored, a document binary converted, an image the run cannot view left out as `[Image left out: <name>, not viewed]`). Mail, chat, minutes, sessions, pasted text, tickets and pull requests as pasted or exported text go to `/crav1-2-add-to-sot`. An untracked file a folder walk finds is listed apart, never written.
 
-`sot/originals/` holds text only; the path guard refuses a binary there. Two sources with one name in one note get a numbered prefix (`README.md`, `02-README.md`); the preview shows `<source path>: stored as <full stored path>` (the folder too since 2.0.0-alpha.20), and the record, the note, the write and the summary use the same names. A file from outside the repo is named, never located.
+A note folder holds `note.md` and flat text copies only; the path guard refuses a binary and a nested path there. Two sources with one name in one note get a numbered prefix (`README.md`, `02-README.md`); the preview shows `<source path>: stored as <full stored path>` (the folder too since 2.0.0-alpha.20), and the record, the note, the write and the summary use the same names. A file from outside the repo is named, never located.
 
 ## Notes own no files (2.0.0-alpha.19)
 
-A note holds knowledge: passages, `know` blocks and the decisions its passages state. It has no `sources` and owns no folder; a repo with nothing to say has no note, and its files are cited all the same. A cited passage gives `repo`, `path` (relative to that repo's root), `lines` and `quote`; the engine copies the commit read from the record into the note's `located` field, so a link stays true after the repo moves on. A stored copy is written to `sot/originals/<note id>/` of the first note with a document passage that quotes it, else of the note that cites the file (2.0.0-alpha.20), else of the run's first note, which the preview then says; that passage points at the copy and its line. A document passage whose file ends up cited instead (a `secret?` item with no answer, or a store the check refused) keeps its location like any cited passage: repo, path, line and commit, a link and its `fact.cited` (2.0.0-alpha.20). A stored text keeps its bytes (a byte-order mark and CRLF stay), except what the yes removes at an exact place.
+A note holds knowledge: passages, `know` blocks and the decisions its passages state. It has no `sources`, and the starter's record, not the note, keeps the stored copies; a repo with nothing to say has no note, and its files are cited all the same. A cited passage gives `repo`, `path` (relative to that repo's root), `lines` and `quote`; the engine copies the commit read from the record into the note's `located` field, so a link stays true after the repo moves on. A stored copy is written flat into the note folder `crav1/sot/<note id>/`, beside `note.md`, of the first note with a document passage that quotes it, else of the note that cites the file (2.0.0-alpha.20), else of the run's first note, which the preview then says; that passage points at the copy and its line. A document passage whose file ends up cited instead (a `secret?` item with no answer, or a store the check refused) keeps its location like any cited passage: repo, path, line and commit, a link and its `fact.cited` (2.0.0-alpha.20). A stored text keeps its bytes (a byte-order mark and CRLF stay), except what the yes removes at an exact place.
 
 ## The records
 
@@ -66,13 +66,13 @@ Both are committed, written only by the yes (and `repos remove`), sorted keys, o
 }
 ```
 
-`sot/repos.json` holds, per scanned repo, its name (a slug from the remote's last segment, else the folder; `-2` on a clash), its location relative to the project root, the `origin` URL without credentials, and the commit read when it is a git repo. `sot/starter.json` holds the verdicts as given (`{repo, path, verdict, reason}`), each stored copy (`{repo, path, sha256, copy}`), and for a repo with no git each listed file's hash (`{repo, path, sha256}`).
+`crav1/sot/repos.json` holds, per scanned repo, its name (a slug from the remote's last segment, else the folder; `-2` on a clash), its location relative to the project root, the `origin` URL without credentials, and the commit read when it is a git repo. `crav1/sot/starter.json` holds the verdicts as given (`{repo, path, verdict, reason}`), each stored copy (`{repo, path, sha256, copy}`), and for a repo with no git each listed file's hash (`{repo, path, sha256}`).
 
 A rerun compares a git repo's recorded commit with its working tree, and a repo with no git file by file by hash. An unchanged file keeps its earlier verdict and is not written again; a changed one starts from its earlier verdict, and the table shows `(was: ...)` when a verdict changes. A note is skipped (`Unchanged, skipped`) when its passages are in the log, the files it cites are unchanged and it has no copy to write; with nothing new, the yes writes nothing. A decision whose note is skipped is still written against the note in the log, unless it is `Already recorded`. A changed copy goes into a new dated folder; the older one stays.
 
 Since 2.0.0-alpha.20 a rerun drops nothing in silence. A plan note resolves to the note in the log of the same slug that holds all its passages, and the yes adds to that note with one `note.extended` instead of planning it again: a new or changed `know` block (checked as a new note's are, so a malformed one is refused; a changed block replaces the earlier one of the same heading), and a copy stored now of a file it quotes or cites, written into that note's folder, with its passages pointing at the copy. A verdict changed from `cite` to `store` and a late answer to a `secret?` item both take this path; a file judged worth storing with no stored copy yet is planned again, so its item is asked again. A note whose cited or stored file changed is still a new note. An answer with no item in the plan is listed under `Not applied`. The preview shows such a note as `Note <id> (in the log; the yes adds to it)`.
 
-An alpha.18 project's `MANIFEST.tsv` files are read on a rerun as they are and never rewritten; the next yes creates the two records.
+A rerun reads the starter's record only; per-note manifests are not read since 2.0.0-alpha.25.
 
 ## Secrets and personal data
 
@@ -103,7 +103,7 @@ The repo's policy (types, auto-accept or review, where it is hosted) is one `pol
 
 ## Clickable citations (2.0.0-alpha.19)
 
-In `sot/facts.md`, `sot/decisions.md` and each note page, a cited passage is a link: a permalink to the commit for a repo with a GitHub, GitLab, Azure DevOps or Bitbucket web URL (SSH remotes converted); a link relative to the page for a repo with no URL or no commit (`../../sample/src/…#L10` from `sot/facts.md`); a link to the stored copy and its line for a document. An unknown host, or a missing or invalid record, gives plain text. Older passages render as before. A relative Markdown link inside a quote (copied from the source) points at the same target in the cited repo, by permalink or the repo's location, or becomes its text; an image becomes its alt text and an absolute link stays. The log keeps the quote word for word (2.0.0-alpha.20).
+In `crav1/sot/facts.md`, `decisions.md` and each note page, a cited passage is a link: a permalink to the commit for a repo with a GitHub, GitLab, Azure DevOps or Bitbucket web URL (SSH remotes converted); a link relative to the page for a repo with no URL or no commit (`../../../sample/src/…#L10` from `crav1/sot/facts.md`); a link to the stored copy and its line for a document. An unknown host, or a missing or invalid record, gives plain text. Older passages render as before. A relative Markdown link inside a quote (copied from the source) points at the same target in the cited repo, by permalink or the repo's location, or becomes its text; an image becomes its alt text and an absolute link stays. The log keeps the quote word for word (2.0.0-alpha.20).
 
 ## Imported decisions
 
