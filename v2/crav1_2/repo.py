@@ -17,7 +17,7 @@ from crav1_2.order import tip
 from crav1_2.generated import SOT_IGNORE, SOT_IGNORE_TEXT
 from crav1_2.paths import PROJECT_DIR, GITATTRIBUTES, guarded_append, guarded_view_write, guarded_write, locate
 from crav1_2.refs import names_for
-from crav1_2.schema import utc_at, validate_event
+from crav1_2.schema import require_for, utc_at, validate_event
 from crav1_2.sessions import write_session
 from crav1_2.version import ENGINE, SCHEMA
 from crav1_2.views import view_files
@@ -82,7 +82,12 @@ def read_all_events(repo: Path) -> list[dict]:
     return read_events(repo) + read_local_events(repo)
 
 
-def append_events(repo: Path, raw_events: list[dict], *, local: bool = False) -> dict:
+NO_USER = ("Refused: git has no user.name here. Set it with `git config user.name \"Your Name\"` and run again.")
+# The host events that carry the signed-in login (2.0.0-alpha.26), when a writer names the code repo to ask.
+LOGIN_TYPES = ("pr.opened", "pr.merged", "pr.closed", "claim.taken", "claim.released")
+
+
+def append_events(repo: Path, raw_events: list[dict], *, local: bool = False, host_root: Path | None = None) -> dict:
     """The one write path into the events log. Every engine writer comes through here.
 
     The engine fills ``after`` (the last event this writer saw), ``for`` (git
@@ -90,14 +95,23 @@ def append_events(repo: Path, raw_events: list[dict], *, local: bool = False) ->
     already in the log with the same type and data is a no-op; the same id
     with other content is refused. Nothing already in the file is rewritten.
     ``local`` appends to the personal log, which is gitignored (2.0.0-alpha.12).
+
+    Every new line names its user (2.0.0-alpha.26): with no git ``user.name``
+    the append is refused before anything is written. ``host_root`` is the
+    code repo a host writer works in; a pr.* or claim.* event without a
+    ``login`` gets the signed-in host login from there, and none when no host
+    is signed in.
     """
     require_init(repo)
     if not raw_events:
         raise SchemaError("Refused: append needs at least one event.")
+    person = git_user(repo)
+    if person is None:
+        raise SchemaError(NO_USER)
+    raw_events = with_login(raw_events, host_root)
     normalized = [validate_event(event) for event in raw_events]
     existing = read_all_events(repo)
     known = {event["id"]: event for event in existing}
-    person = git_user(repo)
     # Each new line names the last event this writer saw; a batch chains on itself.
     last = tip(existing)
     fresh: list[dict] = []
@@ -113,7 +127,7 @@ def append_events(repo: Path, raw_events: list[dict], *, local: bool = False) ->
         event["at"] = utc_at(event["at"])
         event["after"] = last
         event["for"] = person
-        event = validate_event(event)
+        event = require_for(validate_event(event))
         known[event["id"]] = event
         fresh.append(event)
         last = event["id"]
@@ -130,10 +144,14 @@ def append_events(repo: Path, raw_events: list[dict], *, local: bool = False) ->
 
 
 def git_user(repo: Path) -> str | None:
-    """The person an event is for: git ``user.name`` for this repo, or None when git has none."""
+    """The person an event is for: git ``user.name`` for this repo, or None when git has none. Read-only.
+
+    The one reader of the caller's name (2.0.0-alpha.26): ``claims.me`` and the ready checks use it too.
+    """
     try:
         out = subprocess.run(
-            ["git", "config", "user.name"], cwd=repo, capture_output=True, text=True, timeout=10, check=False,
+            ["git", "-C", str(repo), "config", "user.name"], capture_output=True, text=True, timeout=10,
+            check=False, stdin=subprocess.DEVNULL,
         )
     except (OSError, subprocess.SubprocessError):
         return None
@@ -141,6 +159,35 @@ def git_user(repo: Path) -> str | None:
     if not name or "\n" in name or len(name) > 200:
         return None
     return name
+
+
+def by_user(events: list[dict], user: str | None) -> list[dict]:
+    """The events written for ``user`` (their ``for``), in log order (2.0.0-alpha.26).
+
+    A line with no ``for`` (written before alpha.26 without a git name) is nobody's: it is never returned.
+    """
+    if not user:
+        return []
+    return [event for event in events if event.get("for") == user]
+
+
+def with_login(events: list[dict], host_root: Path | None) -> list[dict]:
+    """``events`` with the signed-in host login on each pr.* and claim.* event that has none (2.0.0-alpha.26).
+
+    The host is asked once, in ``host_root``, and only when such an event is in the batch. No login (no host,
+    not signed in, Azure DevOps, host reads off) leaves the field out.
+    """
+    wanted = [event for event in events if isinstance(event, dict) and event.get("type") in LOGIN_TYPES
+              and isinstance(event.get("data"), dict) and "login" not in event["data"]]
+    if host_root is None or not wanted:
+        return events
+    from crav1_2.host_read import signed_in  # noqa: PLC0415  only a host writer asks the host
+
+    login = signed_in(host_root)
+    if not login:
+        return events
+    return [{**event, "data": {**event["data"], "login": login}} if any(event is item for item in wanted) else event
+            for event in events]
 
 
 def append_typed(repo: Path, kind: str, data: dict, by: str, event_id: str | None = None,

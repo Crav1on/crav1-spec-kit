@@ -40,7 +40,7 @@ from crav1_2.errors import EngineError, PathGuardError
 from crav1_2.event_types import SLUG
 from crav1_2.ids import new_id
 from crav1_2.names import COMMAND_PREFIX, PLUGIN_ID, PROJECT_DIR
-from crav1_2.paths import normalize_rel
+from crav1_2.paths import REPOS_JSON, normalize_rel
 
 WORDS = ("branch", "commit", "push", "catch-up", "pr", "merge", "tidy", "release")
 BASE_NAMES = ("main", "master", "develop")
@@ -110,7 +110,7 @@ def take_repo(words: list[str]) -> tuple[list[str], str | None]:
         return words, None
     at = words.index("repo")
     if at + 1 >= len(words):
-        raise EngineError(f"Refused: repo takes a name from {repos_record.REPOS}, as in `repo sample-repo`.")
+        raise EngineError(f"Refused: repo takes a name from {REPOS_JSON}, as in `repo sample-repo`.")
     name = words[at + 1]
     rest = words[:at] + words[at + 2:]
     if "repo" in rest:
@@ -129,7 +129,7 @@ def code_root(project: Path, name: str | None) -> tuple[Path, str | None]:
     entry = next((item for item in entries if item["repo"] == name), None)
     if entry is None:
         known = ", ".join(item["repo"] for item in entries) or "none recorded"
-        raise EngineError(f"Refused: there is no repo {name} in {repos_record.REPOS} (repos: {known}). "
+        raise EngineError(f"Refused: there is no repo {name} in {REPOS_JSON} (repos: {known}). "
                           "Run `repos list`.")
     where = Path(entry["location"])
     where = where if where.is_absolute() else (Path(project) / where)

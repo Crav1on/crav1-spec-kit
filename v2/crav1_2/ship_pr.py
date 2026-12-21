@@ -152,7 +152,7 @@ def pr_word(project: Path, slug: str, rest: list[str], name: str | None, yes: bo
             data["repo"] = repo_name
         events.append(sg.event("pr.opened", data))
     if events:
-        append_events(project, events)
+        append_events(project, events, host_root=root)
         appended = [event["type"] for event in events]
     link = f" {done['url']}" if done.get("url") else ""
     return {"wrote": True, "action": done["action"], "number": done["number"], "url": done.get("url"),
@@ -224,7 +224,7 @@ def merge_word(project: Path, slug: str, rest: list[str], name: str | None, yes:
     events = [sg.event("pr.merged", {"pr": pr["pr"], "commit": done["commit"], "on": now_utc(), "seen": "host"})]
     if done.get("branch_deleted"):
         events.append(sg.event("branch.deleted", {"branch": branch["branch"], "seen": "host"}))
-    append_events(project, events)
+    append_events(project, events, host_root=root)
     return {"wrote": True, "number": number, "commit": done["commit"], "appended": [e["type"] for e in events],
             "text": f"Merged pull request {number} with merge commit {done['commit'][:12]} ({seen}). Appended "
                     + ", ".join(e["type"] for e in events) + ".\n",

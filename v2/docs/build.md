@@ -90,4 +90,4 @@ Run `build next` again. It shows the built and stopped tasks from the log and a 
 
 ## Two setups
 
-The kit inside the source repo, or the kit in its own repo beside it. Every `build` and `claim` word takes `repo <name>` from `sot/repos.json`, as the ship words do. The specs and the log live where the kit lives; a branch or pull request in the code repo is recorded in the kit's log with its `repo` field.
+The kit inside the source repo, or the kit in its own repo beside it. Every `build` and `claim` word takes `repo <name>` from `.crav1-2/repos.json`, as the ship words do. The specs and the log live where the kit lives; a branch or pull request in the code repo is recorded in the kit's log with its `repo` field.

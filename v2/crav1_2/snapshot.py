@@ -34,9 +34,11 @@ from crav1_2.version import ENGINE
 
 SNAPSHOT = f"{PROJECT_DIR}/snapshot.json"
 IGNORE = f"{PROJECT_DIR}/.gitignore"
-# The snapshot cache and the personal events log (2.0.0-alpha.12) are never committed.
-IGNORE_TEXT = b"snapshot.json\nevents.local.jsonl\n"
-OLD_IGNORE_TEXTS = (b"snapshot.json\n",)
+# The snapshot cache and the personal events log (2.0.0-alpha.12) are never committed; nor (2.0.0-alpha.26) the
+# personal settings, the personal todos and the generated glossary list.
+IGNORE_TEXT = b"snapshot.json\nevents.local.jsonl\nsettings.local.json\ntodos.local.jsonl\nglossary-list.md\n"
+# Older engines' texts: an existing file with one of these is brought up to IGNORE_TEXT.
+OLD_IGNORE_TEXTS = (b"snapshot.json\n", b"snapshot.json\nevents.local.jsonl\n")
 
 
 def ensure_ignore(repo: Path) -> bool:

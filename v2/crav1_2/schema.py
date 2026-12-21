@@ -37,7 +37,7 @@ from datetime import datetime, timezone
 
 from crav1_2 import event_types, ids
 from crav1_2.errors import SchemaError
-from crav1_2.names import SKILL_PREFIX, SOT_DIR
+from crav1_2.names import PROJECT_DIR, SKILL_PREFIX, SOT_DIR
 from crav1_2.ulid import is_ulid
 from crav1_2.version import SCHEMA
 
@@ -259,6 +259,17 @@ def must_on_assumption(origin: str, text: str) -> bool:
 
 def _order(data: dict, keys: tuple[str, ...]) -> dict:
     return {key: data[key] for key in keys if key in data}
+
+
+def require_for(event: dict) -> dict:
+    """The write-side check (2.0.0-alpha.26): a line being written names its user in a non-empty one-line ``for``.
+
+    Readers still load older lines with ``for`` null or left out; only a new line must have it.
+    """
+    person = event.get("for")
+    if not isinstance(person, str) or not person.strip() or "\n" in person or "\r" in person or len(person) > 200:
+        raise SchemaError("Refused: a new event needs for: a person's name on one line (git user.name).")
+    return event
 
 
 def validate_event(raw: object, line: int | None = None, *, strict: bool = True) -> dict | None:
@@ -602,7 +613,7 @@ def _located(value: object, passages: list[dict] | None, fail) -> dict:
             if set(where) - {"repo", "commit"} or not known[pid].get("path"):
                 fail("a located repo belongs to a passage with a path, with an optional commit.")
             if not isinstance(where["repo"], str) or not LOCATED_REPO.fullmatch(where["repo"]):
-                fail(f"a located repo is a repo name from {SOT_DIR}/repos.json.")
+                fail(f"a located repo is a repo name from {PROJECT_DIR}/repos.json.")
             if "commit" in where and (not isinstance(where["commit"], str)
                                       or not LOCATED_COMMIT.fullmatch(where["commit"])):
                 fail("a located commit is 40 hex characters.")

@@ -15,7 +15,7 @@ from support import remove, temp_dir
 
 from crav1_2 import repos as repos_record
 from crav1_2.events import load_jsonl
-from crav1_2.paths import PROJECT_DIR
+from crav1_2.paths import PROJECT_DIR, REPOS_JSON
 from test_add_show import run
 
 SLUG = "feed-intake"
@@ -84,8 +84,8 @@ class ShipCase(unittest.TestCase):
             new_repo(self.code)
             self.ok_in(self.project, "init")
             entry = {"repo": CODE, "location": "../code"}
-            (self.project / repos_record.REPOS).parent.mkdir(parents=True, exist_ok=True)
-            (self.project / repos_record.REPOS).write_bytes(repos_record.to_bytes([entry]))
+            (self.project / REPOS_JSON).parent.mkdir(parents=True, exist_ok=True)
+            (self.project / REPOS_JSON).write_bytes(repos_record.to_bytes([entry]))
             commit_all(self.project, "kit")
             write(self.code, {"src/app.py": "print('app')\n", "README.md": "Sample\n"})
             commit_all(self.code, "base")

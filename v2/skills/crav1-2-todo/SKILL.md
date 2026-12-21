@@ -3,13 +3,13 @@ name: crav1-2-todo
 description: >-
   Team and personal todos with reminders. Use when the user runs
   /crav1-2-todo with add, list, reminders, close, reopen, remind, move,
-  pickup, or sweep, or answers a todo pickup card. Appends to .crav1/todos.md
-  or .crav1/todos.local.md. Does not commit.
+  pickup, sweep, or convert-todos, or answers a todo pickup card. Appends to
+  the project folder's todos.jsonl or todos.local.jsonl. Does not commit.
 ---
 
 # Todos
 
-A todo is a reminder, not a task. Team todos are in `.crav1/todos.md` and are committed. Personal todos are in `.crav1/todos.local.md`, which `.crav1/.gitignore` lists. Personal is the default, and every auto-captured todo starts personal. This skill does not commit.
+A todo is a reminder, not a task. Team todos are in `{{PROJECT_DIR}}/todos.jsonl` and are committed; git merges that file by union, so both sides of a merge stay. Personal todos are in `{{PROJECT_DIR}}/todos.local.jsonl`, which the project folder's `.gitignore` lists. The engine owns both files: one JSON line per change, the newest line wins. Personal is the default, and every auto-captured todo starts personal. This skill does not commit.
 
 ## Words
 
@@ -26,6 +26,7 @@ Take a word that is already in the invocation. Do not ask which word it was.
 | `move <code>` | offer to move it into the spec or the plan |
 | `pickup add-all`, `add-team`, `pick-some` and numbers, `skip` | the answer to a pickup card |
 | `sweep` | record a close line for every todo that is done |
+| `convert-todos` | once, after one yes: turn the Markdown todos of an earlier version (`.crav1/todos.md`, `.crav1/todos.local.md`) into the JSONL files. Runs `todo convert`, then `todo convert yes` |
 
 A todo may be named by its code (`td-ab12cd`) or by its readable form (`Ask partner B about the window (td-ab12cd)`).
 
@@ -36,6 +37,7 @@ Run `python -X utf8 -m crav1_2 todo` and the words, with `~/{{PROJECT_DIR}}/engi
 - `add` reads `{"text": "...", "remind": "2026-12-02", "spec": "<slug>", "task": "T3", "pr": 12, "approval": "<item words or code>"}` on stdin. Only `text` is needed. A task such as `(T3)` or a pull request such as `PR #12` in the text is picked up.
 - `close` reads `{"why": "..."}`, or `{}` when there is no reason.
 - `pickup` reads `{"todos": [...]}`: the `todo_pickup.todos` list from the ending that showed the card, unchanged.
+- `convert-todos` runs `todo convert` first: it counts the items in each Markdown file and writes nothing. Show its `text`. After the user's yes run `todo convert yes`: the engine writes the JSONL, folds both forms, and removes the Markdown only when they are identical. A mismatch changes nothing and says what differed. A second run finds nothing to do.
 - No other word reads stdin. `reminders` and `list` take an optional date word (`reminders 2026-12-02`) to show what is due on that day.
 
 Print `text` when it is set, then the `ending`. The ending starts with `Run next:` and has at most one `Also recorded:` line. Do not add a `Next:` line. Do not tell the user to edit a todo file: the engine appends every change.

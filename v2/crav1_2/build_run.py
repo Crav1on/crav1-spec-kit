@@ -204,7 +204,7 @@ def brief_word(project: Path, rest: list[str], name: str | None, yes: bool) -> d
 
 
 def launch_word(project: Path, rest: list[str], name: str | None, yes: bool) -> dict:
-    from crav1_2.repo import append_events  # noqa: PLC0415
+    from crav1_2.repo import append_events, read_all_events  # noqa: PLC0415
 
     if not rest:
         raise EngineError("Refused: build launch takes the slice slug.")
@@ -243,14 +243,14 @@ def launch_word(project: Path, rest: list[str], name: str | None, yes: bool) -> 
             data["repo"] = plan["repo"]
         events.append(sg.event("branch.created", data))
     ids = {rec["branch"] for rec in records} | {branch_id}
-    mine = cl.own_claim(state, ids, plan["caller"])
+    mine = cl.own_claim(state, ids, plan["caller"], events=read_all_events(project))
     until = (datetime.now(timezone.utc) + timedelta(hours=cl.DEFAULT_HOURS)).strftime("%Y-%m-%dT%H:%M:%SZ")
     tasks = [row["task"] for row in entry["tasks"]]
     if mine:
         tasks += [task for task in mine.get("tasks") or [] if task not in tasks]
     events.append(sg.event("claim.taken", {"claim": mine["claim"] if mine else new_id("claim"), "branch": branch_id,
                                            "tasks": tasks, "owner": plan["caller"], "until": until}))
-    append_events(project, events)
+    append_events(project, events, host_root=plan["root"])
     run_id = str(found["run_id"])
     return {"wrote": True, "slug": slug, "branch": entry["name"], "run_id": run_id, "state": found.get("state"),
             "renewed": bool(mine), "appended": [event["type"] for event in events],

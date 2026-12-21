@@ -13,8 +13,8 @@ that looks like a value, and ``secret_finds`` gives each find's kind and line.
 a token (16 characters or more, letters and digits); before an ordinary word
 (``Bearer authentication``) it is prose; anything between is a candidate.
 
-IP addresses (2.0.0-alpha.17) follow the project's own lists in
-``crav1-kit-settings.json`` (``load_ip_lists``), shared by the starter,
+IP addresses (2.0.0-alpha.17) follow the project's own lists in the settings
+file (``settings.load_ip_lists``, 2.0.0-alpha.26), shared by the starter,
 add-to-sot and any later skill. In order: an address that points at no one
 or is on the allow list is never flagged; one on the redact list is redacted
 whole, prefix length included; a private one is kept quietly; a public one is
@@ -24,13 +24,9 @@ kept and shown as "check these". An address is never redacted by default.
 from __future__ import annotations
 
 import ipaddress
-import json
 import re
 from dataclasses import dataclass
-from pathlib import Path
 
-from crav1_2.errors import EngineError
-from crav1_2.paths import SETTINGS
 
 _PRIVATE_KEY = re.compile(
     r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----",
@@ -276,7 +272,6 @@ def redact_bytes(data: bytes) -> tuple[bytes, list[str]]:
 # IP addresses (2.0.0-alpha.17). An address with its prefix length, if any, is one token: a redaction never
 # leaves "/24" behind.
 PERSONAL = "[redacted: personal data]"
-SETTINGS_KEYS = ("ip_allow", "ip_redact")
 LIST_NAMES = {"allow": "ip_allow", "redact": "ip_redact"}
 # A full stop after the token ends the sentence; only a dot before a digit or letter continues it.
 _IPV4 = re.compile(r"(?<![\d.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:/\d{1,2})?"
@@ -319,68 +314,6 @@ def entry_text(network) -> str:
     if network.prefixlen == network.max_prefixlen:
         return str(network.network_address)
     return str(network)
-
-
-def parse_settings(text: str) -> dict[str, list[str]]:
-    """Both lists as stored, from the settings text. A problem raises ValueError with words for the refusal."""
-    try:
-        data = json.loads(text)
-    except ValueError as exc:
-        raise ValueError(f"is not valid JSON ({getattr(exc, 'msg', exc)}).") from exc
-    if not isinstance(data, dict):
-        raise ValueError("is not a JSON object.")
-    for key in sorted(data):
-        if key not in SETTINGS_KEYS:
-            raise ValueError(f"has an unknown key {key}. Keys: {', '.join(SETTINGS_KEYS)}.")
-    out: dict[str, list[str]] = {}
-    for key in SETTINGS_KEYS:
-        items = data.get(key, [])
-        if not isinstance(items, list):
-            raise ValueError(f"has {key} that is not a list of addresses and ranges.")
-        for item in items:
-            if parse_entry(item) is None:
-                raise ValueError(f"has {item!r} in {key}, which is not an address or a range in network form.")
-        out[key] = list(items)
-    return out
-
-
-def settings_problem(text: str) -> str | None:
-    try:
-        parse_settings(text)
-    except ValueError as exc:
-        return str(exc)
-    return None
-
-
-def settings_bytes(lists: dict[str, list[str]]) -> bytes:
-    """Sorted keys, sorted arrays, one entry per line, UTF-8, LF, one trailing newline."""
-    data = {key: sorted(set(lists.get(key) or [])) for key in SETTINGS_KEYS}
-    return (json.dumps(data, indent=2, sort_keys=True, ensure_ascii=False) + "\n").encode("utf-8")
-
-
-def read_settings(repo: Path) -> dict[str, list[str]]:
-    """Both lists as stored; a missing file means both are empty. A file the engine cannot read is refused,
-    never overwritten."""
-    path = Path(repo) / SETTINGS
-    if not path.is_file():
-        return {key: [] for key in SETTINGS_KEYS}
-    try:
-        text = path.read_bytes().decode("utf-8")
-    except (OSError, UnicodeError) as exc:
-        raise EngineError(f"Refused: {SETTINGS} is not UTF-8 text. Restore it from git; the engine never "
-                          "overwrites it.") from exc
-    try:
-        return parse_settings(text)
-    except ValueError as exc:
-        raise EngineError(f"Refused: {SETTINGS} {exc} Restore it from git or fix it; the engine never "
-                          "overwrites it.") from exc
-
-
-def load_ip_lists(repo: Path) -> IpLists:
-    """The project's allow list and redact list, from the settings in the project root."""
-    stored = read_settings(repo)
-    return IpLists(allow=tuple(parse_entry(item) for item in stored["ip_allow"]),
-                   redact=tuple(parse_entry(item) for item in stored["ip_redact"]))
 
 
 def _on(ip, networks) -> bool:

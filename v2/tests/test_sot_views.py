@@ -1,4 +1,4 @@
-"""Repo-wide generated views in the views folder: build map, claims, todos, ready, linked from the SoT index."""
+"""Repo-wide generated views in the views folder: build map, claims, ready, linked from the SoT index.\n\nThere is no todos view since 2.0.0-alpha.26; the repos page in the system notes renders repos.json.\n"""
 
 from __future__ import annotations
 
@@ -18,9 +18,10 @@ VIEW_LINK = "../views/"
 
 
 class SotViews(FixtureRepo):
-    def test_view_writes_the_four_sot_views_with_the_header(self):
+    def test_view_writes_the_three_sot_views_with_the_header(self):
         result = self.view()
-        for name in ("build-map.md", "claims.md", "todos.md", "ready.md"):
+        self.assertFalse((self.root / VIEWS / "todos.md").exists())
+        for name in ("build-map.md", "claims.md", "ready.md"):
             rel = f"{VIEWS}/{name}"
             self.assertIn(rel, result["wrote"])
             self.assertEqual(self.read(rel).splitlines()[0], gen.HEADER)
@@ -28,8 +29,9 @@ class SotViews(FixtureRepo):
         index = self.read(INDEX)
         for rel in ("facts.md", "decisions.md", "assumptions.md"):
             self.assertIn(f"]({rel})", index)
-        for rel in ("build-map.md", "claims.md", "todos.md", "ready.md", "designs.md"):
+        for rel in ("build-map.md", "claims.md", "ready.md", "designs.md"):
             self.assertIn(f"]({VIEW_LINK}{rel})", index)
+        self.assertNotIn("todos.md", index)
         self.assert_links_resolve()
 
     def assert_links_resolve(self) -> list[str]:
@@ -42,9 +44,9 @@ class SotViews(FixtureRepo):
         self.assertEqual(run(self.root, "rebuild-views").returncode, 0)
         self.assertEqual(self.assert_links_resolve(), ["facts.md", "decisions.md", "assumptions.md"])
         self.view()
-        self.assertEqual(len(self.assert_links_resolve()), 8)
-        self.assertEqual(run(self.root, "rebuild-views").returncode, 0)  # views on: the eight stay
-        self.assertEqual(len(self.assert_links_resolve()), 8)
+        self.assertEqual(len(self.assert_links_resolve()), 7)
+        self.assertEqual(run(self.root, "rebuild-views").returncode, 0)  # views on: the seven stay
+        self.assertEqual(len(self.assert_links_resolve()), 7)
 
     def test_render_index_is_a_pure_function_of_its_flag(self):
         from crav1_2.fold import empty_state  # noqa: PLC0415
@@ -70,6 +72,8 @@ class SotViews(FixtureRepo):
         self.assertIn("- Wave 2: feat/feed-alerts (T3) · Waits for: feat/feed-intake", build)
 
     def test_claims_and_todos_use_breadcrumbs(self):
+        # The name is cited by the parity ledger. Since 2.0.0-alpha.26 the todo half checks that no todos view is
+        # written: todos are JSONL in the project folder.
         self.add("claim.taken", "--branch", self.branch, "--tasks", self.t1, "--owner", "person A",
                  "--until", "2999-12-10T12:00:00Z", "--by", "walk")
         self.add("claim.taken", "--branch", self.branch, "--tasks", self.t2, "--owner", "person B",
@@ -80,9 +84,41 @@ class SotViews(FixtureRepo):
         claims = self.read(f"{VIEWS}/claims.md")
         self.assertIn("- Feed intake › feed-intake › T1 Write the runbook · person A · until 2999-12-10T12:00:00Z", claims)
         self.assertNotIn("person B", claims)
-        todos = self.read(f"{VIEWS}/todos.md")
-        self.assertIn(f"- [ ] Feed intake › Ask person A about the feed · remind 2026-12-12 <!-- {todo} -->", todos)
+        self.assertTrue(todo)
+        self.assertFalse((self.root / VIEWS / "todos.md").exists())
         self.assertIn("feed-intake › T1 Write the runbook | claimed | person A until", self.read(f"{VIEWS}/ready.md"))
+
+    def test_repos_view_is_generated_from_repos_json(self):
+        from crav1_2 import repos as repos_record  # noqa: PLC0415
+        from crav1_2.paths import REPOS_JSON  # noqa: PLC0415
+
+        # No record, no page.
+        self.assertNotIn(gen.REPOS_VIEW, self.view()["wrote"])
+        self.assertFalse((self.root / gen.REPOS_VIEW).exists())
+        entries = [{"repo": "sample-repo", "location": ".", "url": "https://example.com/sample-org/sample-repo.git",
+                    "commit": "a" * 40},
+                   {"repo": "sample-docs", "location": "../docs"}]
+        (self.root / REPOS_JSON).write_bytes(repos_record.to_bytes(entries))
+        self.assertIn(gen.REPOS_VIEW, self.view()["wrote"])
+        page = self.read(gen.REPOS_VIEW)
+        self.assertEqual(page.splitlines()[0], gen.HEADER)
+        self.assertTrue(gen.REPOS_VIEW.startswith(f"{SOT}/system/"))
+        self.assertIn("| sample-docs | ../docs |  |  |", page)
+        self.assertIn("| sample-repo | . | https://example.com/sample-org/sample-repo.git | aaaaaaaaaaaa |", page)
+        self.assertLess(page.index("sample-docs"), page.index("sample-repo"))
+        # A second view run writes nothing; repos remove rebuilds the page from the record.
+        self.assertNotIn(gen.REPOS_VIEW, self.view()["wrote"])
+        out = run(self.root, "repos", "remove", "sample-docs")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertNotIn("sample-docs", self.read(gen.REPOS_VIEW))
+        # A hand edit is read like any other generated view: it shows up, and the rebuild restores the record.
+        edited = self.read(gen.REPOS_VIEW).replace("| sample-repo |", "| renamed-by-hand |")
+        (self.root / gen.REPOS_VIEW).write_text(edited, encoding="utf-8")
+        from crav1_2.hand_edits import scan  # noqa: PLC0415
+
+        self.assertIn(gen.REPOS_VIEW, scan(self.root)["files"])
+        (self.root / gen.REPOS_VIEW).write_text("# Repos\n\nWritten by hand.\n", encoding="utf-8")
+        self.assertIn(gen.REPOS_VIEW, self.view()["kept_authored"])
 
 
 if __name__ == "__main__":

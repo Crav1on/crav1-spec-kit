@@ -88,8 +88,10 @@ class Import1x(unittest.TestCase):
         mine = todo_line("Read the feed notes", {
             "id": "td-def567", "op": "add", "at": "2026-11-25T10:00:00+01:00", "text": "Read the feed notes",
             "remind": "2026-12-12"})
-        self.write(self.root / ".crav1" / "todos.md", "# Team todos\n\n" + team + closed)
-        self.write(self.root / ".crav1" / "todos.local.md", "# Personal todos\n\n" + mine)
+        self.team_todos = "# Team todos\n\n" + team + closed
+        self.personal_todos = "# Personal todos\n\n" + mine
+        self.write(self.root / ".crav1" / "todos.md", self.team_todos)
+        self.write(self.root / ".crav1" / "todos.local.md", self.personal_todos)
         self.write(self.root / ".crav1" / ".gitignore", "todos.local.md\n")
         self.git("add", "-A")
         self.git("commit", "-q", "-m", "1.x state")
@@ -132,8 +134,10 @@ class Import1x(unittest.TestCase):
         events = self.events()
         kinds = [event["type"] for event in events]
         for kind in ("slice.created", "task.created", "task.ticked", "branch.created", "pr.opened", "pr.merged",
-                     "verify.recorded", "question.opened", "claim.taken", "todo.added", "todo.closed"):
+                     "verify.recorded", "question.opened", "claim.taken"):
             self.assertIn(kind, kinds)
+        # The 1.x todo files stay where they are and no todo.* event is written (2.0.0-alpha.26).
+        self.assertFalse([kind for kind in kinds if kind.startswith("todo.")])
         self.assertEqual(kinds.count("task.created"), 3)
         merged = next(event for event in events if event["type"] == "pr.merged")
         self.assertEqual(merged["data"]["seen"], "git")
@@ -141,14 +145,12 @@ class Import1x(unittest.TestCase):
         self.assertEqual(question["data"]["text"], "Which feed format comes first?")
         claim = next(event for event in events if event["type"] == "claim.taken")
         self.assertEqual((claim["data"]["owner"], claim["data"]["until"]), ("person A", "2026-11-29T00:00:00Z"))
-        # Personal todos go to the personal log only.
-        local = self.events("events.local.jsonl")
-        self.assertEqual([event["data"].get("text") for event in local if event["type"] == "todo.added"],
-                         ["Read the feed notes"])
-        self.assertNotIn("Read the feed notes", (self.root / PROJECT_DIR /"events.jsonl").read_text(encoding="utf-8"))
-        # The files are gone, and one commit holds the removal and the events.
+        self.assertFalse(any(event["type"].startswith("todo.") for event in self.events("events.local.jsonl")))
+        self.assertEqual((self.root / ".crav1" / "todos.md").read_text(encoding="utf-8"), self.team_todos)
+        self.assertEqual((self.root / ".crav1" / "todos.local.md").read_text(encoding="utf-8"), self.personal_todos)
+        # The record files are gone, and one commit holds the removal and the events.
         for rel in (f"{SPECS}/feed-intake/build-progress/feat--feed-intake.md", f"{SPECS}/feed-intake/walk-progress.md",
-                    f"{SPECS}/feed-intake/claims.md", ".crav1/todos.md", ".crav1/todos.local.md"):
+                    f"{SPECS}/feed-intake/claims.md"):
             self.assertFalse((self.root / rel).exists(), rel)
         # 2.0.0-alpha.15: a record commit after it names the import commit (commit.created) and holds only the log.
         self.assertEqual(self.git("rev-list", "--count", f"{head}..HEAD").strip(), "2")
@@ -157,7 +159,7 @@ class Import1x(unittest.TestCase):
         self.assertEqual(self.events()[-1]["data"]["commit"], self.git("rev-parse", "HEAD~1").strip()[:12])
         changed = self.git("show", "--name-status", "--format=", "HEAD~1")
         self.assertIn(f"D\t{SPECS}/feed-intake/claims.md", changed)
-        self.assertIn("D\t.crav1/todos.md", changed)
+        self.assertNotIn(".crav1/todos.md", changed)
         self.assertIn(f"{PROJECT_DIR}/events.jsonl", changed)
         self.assertNotIn("events.local.jsonl", changed)
         self.assertNotIn(f"{VIEWS}/ready.md", changed)
@@ -170,10 +172,10 @@ class Import1x(unittest.TestCase):
         status = (self.root / SPECS / "feed-intake" / "status.md").read_text(encoding="utf-8")
         self.assertIn("merged", status)
         self.assertIn("Which feed format comes first?", status)
-        # The personal todo folds in, but never shows in the committed todos view.
-        self.assertNotIn("Read the feed notes", (self.root / VIEWS / "todos.md").read_text(encoding="utf-8"))
+        # There is no todos view any more, and the log holds no todo.
+        self.assertFalse((self.root / VIEWS / "todos.md").exists())
         state = json.loads(run(self.root, "show-state").stdout)
-        self.assertIn("Read the feed notes", [rec.get("text") for rec in state["todos"].values()])
+        self.assertEqual(state["todos"], {})
         # A second run finds nothing to do.
         count = len(self.events())
         again = run(self.root, "import-1x", "yes")

@@ -61,7 +61,8 @@ class Classify(unittest.TestCase):
     def test_every_content_kind(self):
         expected = {
             f"{SOT}/index.md": f"{SOT}/index.md",
-            f"{SOT}/repos.json": f"{SOT}/repos.json",
+            f"{PROJECT_DIR}/repos.json": f"{PROJECT_DIR}/repos.json",
+            f"{PROJECT_DIR}/starter.json": f"{PROJECT_DIR}/starter.json",
             f"{VIEWS}/ready.md": f"{VIEWS}/ready.md",
             f"{VIEWS}/.gitignore": f"{VIEWS}/.gitignore",
             f"{PROJECT_DIR}/sessions/s-0001.json": "session",
@@ -125,6 +126,9 @@ class Guard(unittest.TestCase):
             f"{_OLD['architecture']}/spec.md",
             f"{_OLD['sot']}/index.md",
             f"{_OLD['sot']}/{NOTE}/note.md",
+            # The records left the SoT for the project folder (2.0.0-alpha.26): no fallback path.
+            f"{SOT}/repos.json",
+            f"{SOT}/starter.json",
             ".gitattributes",
             "src/app.py",
             "README.md",

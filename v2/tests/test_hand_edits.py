@@ -118,17 +118,14 @@ class HandEdits(FixtureRepo):
         payload = body(run(self.root, "show-state"))
         self.assertIn("moved lines", payload["hand_edits"])
 
-    def test_todo_tick_closes_the_todo(self):
-        todo = self.add("todo.added", "--slice", self.slice, "--text", "Ask person A about the feed", "--by", "engine")
-        todos = self.root / VIEWS / "todos.md"
-        text = todos.read_text(encoding="utf-8")
-        todos.write_text(text.replace(f"- [ ] Feed intake › Ask person A about the feed <!-- {todo} -->",
-                                      f"- [x] Feed intake › Ask person A about the feed <!-- {todo} -->"),
-                         encoding="utf-8")
+    def test_todos_are_no_view_to_edit(self):
+        # Todos left the views in 2.0.0-alpha.26: a todo.* event in the log still folds, but no view shows it.
+        self.add("todo.added", "--slice", self.slice, "--text", "Ask person A about the feed", "--by", "engine")
+        self.assertFalse((self.root / VIEWS / "todos.md").exists())
         payload = body(run(self.root, "show-state"))
-        self.assertIn("Ask person A about the feed ticked (by hand)", payload["hand_edits"])
-        self.assertEqual(lines(self.root)[-1]["type"], "todo.closed")
-        self.assertIn("## Closed\n\n- [x] Feed intake › Ask person A", todos.read_text(encoding="utf-8"))
+        self.assertFalse(payload.get("hand_edits"))
+        self.assertEqual(lines(self.root)[-1]["type"], "todo.added")
+        self.assertEqual([rec["text"] for rec in payload["todos"].values()], ["Ask person A about the feed"])
 
     def test_plain_output_shows_the_notice(self):
         self.edit(f"- [ ] T1 Write", "- [x] T1 Write")

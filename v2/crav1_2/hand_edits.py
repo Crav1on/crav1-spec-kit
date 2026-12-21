@@ -5,8 +5,9 @@ file is compared with the view of the log at the event its ``upto`` line
 names. A difference there is a hand edit; a log that moved on since is not.
 
 - Clear edits are recorded at once with ``by: hand``, each with a one-line
-  notice and an undo command: a tick or untick on a task or todo line, and a
-  new label on a line whose id still matches.
+  notice and an undo command: a tick or untick on a task line, and a new
+  label on a line whose id still matches. Todos left the views in
+  2.0.0-alpha.26 (JSONL in the project folder), so no todo line is edited here.
 - Unclear edits go on one card: deleted lines, new lines without an id,
   moved or merged lines, and text that maps to nothing. The card records them
   (``hand-edits record``) or drops them (``hand-edits undo``). Until then the
@@ -28,12 +29,13 @@ from crav1_2 import generated as gen
 from crav1_2 import view_model as vm
 from crav1_2.errors import EngineError
 from crav1_2.ids import handle, kind_of
-from crav1_2.paths import SPECS_DIR, view_rel
+from crav1_2.paths import SPECS_DIR
 from crav1_2.spec_views import TASK_LINE, VERIFY_COLUMNS
 
 BOX = re.compile(r"^- \[[ xX]\] ")
 ID_COMMENT = re.compile(r"<!-- [a-z]+_[0-9A-HJKMNP-TV-Z]{26} -->")
-EDITABLE = ("task", "todo")
+# Todos left the views in 2.0.0-alpha.26 (JSONL in the project folder): only task lines are edited by hand.
+EDITABLE = ("task",)
 
 
 def _items(body: str) -> tuple[list[dict], list[str], list[dict]]:
@@ -145,6 +147,8 @@ def base_state(repo: Path, upto: str | None, current: dict) -> dict:
     state["log_events"] = ordered[: ids.index(upto) + 1]
     # spec.md is authored, not in the log: the base reads the same acceptance items as the rebuild.
     state["acceptance"] = current.get("acceptance") or {}
+    # The repos page reads repos.json, not the log (2.0.0-alpha.26): the base reads the same record as the rebuild.
+    state["repos_record"] = current.get("repos_record")
     return state
 
 
@@ -207,7 +211,7 @@ def record_clear(repo: Path, found: dict) -> list[str]:
     notices = []
     for edit in found["clear"]:
         item = edit["item"]
-        rec = (state.get("tasks") if kind_of(item) == "task" else state.get("todos") or {}).get(item) or {}
+        rec = (state.get("tasks") or {}).get(item) or {}
         event = None
         if edit["kind"] == "renamed":
             if vm.label(state, item) != edit["label"]:
@@ -217,11 +221,6 @@ def record_clear(repo: Path, found: dict) -> list[str]:
                 event = ("task.ticked", {"task": item, "seen": "user"}, "ticked")
             elif edit["kind"] == "unticked" and rec.get("done"):
                 event = ("task.unticked", {"task": item, "seen": "user"}, "unticked")
-        else:
-            if edit["kind"] == "ticked" and not rec.get("closed"):
-                event = ("todo.closed", {"todo": item, "why": "ticked by hand"}, "ticked")
-            elif edit["kind"] == "unticked" and rec.get("closed"):
-                event = ("todo.reopened", {"todo": item}, "unticked")
         if event is None:
             continue
         kind, data, word = event
@@ -272,10 +271,6 @@ def record_unclear(repo: Path, found: dict) -> list[str]:
         if row["kind"] == "deleted" and kind_of(row["item"]) == "task":
             out = append_typed(repo, "task.removed", {"task": row["item"], "replaced_by": None}, "hand")
             lines.append(f"Removed {_name(state, row['item'])} (by hand). Event {out['id']}.")
-        elif row["kind"] == "deleted" and kind_of(row["item"]) == "todo":
-            if not ((state.get("todos") or {}).get(row["item"]) or {}).get("closed"):
-                append_typed(repo, "todo.closed", {"todo": row["item"], "why": "line deleted by hand"}, "hand")
-                lines.append(f"Closed the todo {_name(state, row['item'])} (by hand).")
         elif row["kind"] == "new" and row.get("label"):
             label = re.sub(r"^T\d+\s+", "", row["label"]).strip()
             match = re.fullmatch(rf"{re.escape(SPECS_DIR)}/([a-z0-9-]+)/tasks\.md", row["file"])
@@ -285,9 +280,6 @@ def record_unclear(repo: Path, found: dict) -> list[str]:
                 if row.get("checked"):
                     append_typed(repo, "task.ticked", {"task": out["item"], "seen": "user"}, "hand")
                 lines.append(f"Added the task \"{label}\" (by hand).")
-            elif row["file"] == view_rel("todos.md"):
-                append_typed(repo, "todo.added", {"text": label}, "hand")
-                lines.append(f"Added the todo \"{label}\" (by hand).")
         else:
             lines.append(f"Nothing to keep for {_WHAT[row['kind']]} in `{row['file']}`; the log holds no line order "
                          "or free text there.")
@@ -312,17 +304,13 @@ def undo_event(repo: Path, event_id: str) -> dict:
         reverse = ("task.unticked", {"task": data["task"], "seen": "user"})
     elif kind == "task.unticked":
         reverse = ("task.ticked", {"task": data["task"], "seen": "user"})
-    elif kind == "todo.closed":
-        reverse = ("todo.reopened", {"todo": data["todo"]})
-    elif kind == "todo.reopened":
-        reverse = ("todo.closed", {"todo": data["todo"], "why": "undo of a reopen"})
     elif kind == "task.created":
         reverse = ("task.removed", {"task": data["task"], "replaced_by": None})
     elif kind == "item.renamed":
         before = fold_events(ordered[:index])
         reverse = ("item.renamed", {"item": data["item"], "label": vm.label(before, data["item"])})
     else:
-        raise EngineError(f"Refused: {kind} has no reverse event. Undo works on ticks, todo closes, renames and "
+        raise EngineError(f"Refused: {kind} has no reverse event. Undo works on task ticks, renames and "
                           "created tasks.")
     out = append_typed(repo, reverse[0], reverse[1], "hand")
     out["text"] = f"Undid {kind}: appended {reverse[0]} (by hand). The log keeps both lines.\n"

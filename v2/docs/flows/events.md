@@ -35,8 +35,10 @@ Since 2.0.0-alpha.11 the log has these rules. There is one log per repo, `.crav1
 
 - `v` is the schema version. It stays 1 when a new event type or a new field is added. It goes up only when an existing type changes meaning or a key is removed, and an engine refuses a higher `v`.
 - `id` is the event's ULID. `after` is the id of the last event the writer saw (null for the first line). `at` is UTC with `Z`; views show local time.
-- `by` is the writing tool: engine, walk, chain, fuku, hand, or design (the design session, 2.0.0-alpha.13). `for` is the person, from git `user.name` in the repo (null when git has none).
-- Lines written by 2.0.0-alpha.10 and earlier have no `after` and no `for`, keep their `at` offset, and carry `run`. They load as they are; reading never rewrites the file.
+- `by` is the writing tool: engine, walk, chain, fuku, hand, or design (the design session, 2.0.0-alpha.13). `for` is the person, from git `user.name` in the repo. From 2.0.0-alpha.26 every new line carries a non-empty one-line `for`: with no git `user.name` the append is refused before anything is written ("Refused: git has no user.name here. Set it with `git config user.name "Your Name"` and run again.").
+- Lines written by 2.0.0-alpha.10 and earlier have no `after` and no `for`, keep their `at` offset, and carry `run`. Lines from 2.0.0-alpha.11 to alpha.25 may say `"for": null`. Both load as they are; reading never rewrites the file, and the `for` check is on the write side only.
+- Host events (2.0.0-alpha.26): `pr.opened`, `pr.merged`, `pr.closed`, `claim.taken` and `claim.released` written by a host word (ship, build, claim) carry an optional `login` in `data`, the signed-in GitHub login read with the read-only `gh api graphql` viewer call. It is left out when no host is signed in, on Azure DevOps, and when host reads are off. `review.posted` keeps its `reviewer` field as it was.
+- `repo.by_user(events, user)` keeps the lines written for one person. The gates that read another person's event go through it: the re-review base in `review pick` (the newest review must be the caller's own line), the own-claim check in `claim take`, `claim release`, `build launch` and `build result`, and "started by" in `build next`. A line with no `for` is nobody's; an old claim.taken without `for` still counts by its owner.
 
 ### Only the engine appends
 
@@ -81,9 +83,9 @@ The log is append-only. `.crav1-2/snapshot.json` is a cache of the folded state 
 | Group | Type | Data |
 | --- | --- | --- |
 | Branches and pull requests | `branch.created` | `branch`, `name`, `base`, `slice`, `tasks`, optional `repo` |
-| | `pr.opened` | `pr`, `number`, `branch`, `into`, optional `repo` |
-| | `pr.merged` | `pr`, `commit`, `on` (UTC), `seen` |
-| | `pr.closed` | `pr`, `reason`, optional `by`, `seen` |
+| | `pr.opened` | `pr`, `number`, `branch`, `into`, optional `repo`, `release` (2.0.0-alpha.24), `login` (2.0.0-alpha.26) |
+| | `pr.merged` | `pr`, `commit`, `on` (UTC), `seen`, optional `login` (2.0.0-alpha.26) |
+| | `pr.closed` | `pr`, `reason`, optional `by`, `seen`, `login` (2.0.0-alpha.26) |
 | | `branch.deleted` | `branch`, `seen` |
 | Tasks and verify | `task.created` | `task`, `slice`, `label`, optional `after_tasks` |
 | | `task.changed` | `task`, `after_tasks` or `links` (a label change is `item.renamed`) |
@@ -97,11 +99,12 @@ The log is append-only. `.crav1-2/snapshot.json` is a cache of the folded state 
 | | `question.answered` | `question`, `answer`, optional `refs` |
 | | `approval.requested` | `approval`, `role`, `holds` (task ids), optional `slice` |
 | | `approval.recorded` | `approval`, `role` |
-| Claims and todos | `claim.taken` | `claim`, `branch`, `tasks`, `owner`, `until` (UTC) |
-| | `claim.released` | `claim`, `why` |
+| Claims and todos | `claim.taken` | `claim`, `branch`, `tasks`, `owner`, `until` (UTC), optional `login` (2.0.0-alpha.26) |
+| | `claim.released` | `claim`, `why`, optional `login` (2.0.0-alpha.26) |
 | | `todo.added` | `todo`, `text`, optional `slice`, `remind` (a date) |
 | | `todo.closed` | `todo`, `why` |
 | | `todo.reopened` (2.0.0-alpha.12) | `todo` |
+| | (2.0.0-alpha.26) | The three `todo.*` types stay defined and folded, so older lines load; nothing writes them any more. Todos are JSONL in `.crav1-2/todos.jsonl` and `.crav1-2/todos.local.jsonl` (`crav1_2.todos`), and `import-1x` no longer turns 1.x todos into events. |
 | Designs and stages | `design.opened` | `design`, `topic`, optional `slice` (required before 2.0.0-alpha.13), `end_state` |
 | | `stage.defined` | `stage`, `design`, `label`, `reads` (decision ids) |
 | | `stage.changed` | `stage`, `reads` |
@@ -129,7 +132,7 @@ Starter reruns (2.0.0-alpha.20): `starter apply yes` adds to a note it wrote ear
 
 Source changes (2.0.0-alpha.15): `/crav1-2-import-source-changes` reads these. A commit is kit work only when a `commit.created` names it; the engine writes one after each commit it makes (`design commit`, `import-1x yes`), in a record commit that holds only the log line, because a commit cannot hold its own hash. `source commit-created` writes one for any other kit commit. The repo position is the union of `covered` over every `scan.done`: each hash covers its ancestors. `scan.done` and `change.imported` are written only by `source apply yes` (the first `scan.done` also by `starter apply yes` or `source start yes`); `append` refuses them. Each imported change is one SoT note; `change.linked` with its `commit` and `note` links it, and `change.linked` with only a `branch` records which work a hand-made branch belongs to. Disagreements reuse `question.opened`. `repo.changed` imports nothing. Hashes in `commit`, `head` and `change.*` are the first 12 characters; `covered` keeps full hashes. Details: [import-source-changes.md](import-source-changes.md).
 
-New writers of existing types (2.0.0-alpha.22, no schema change): `task-add` writes `task.created`, and `slice.created` first for a new slice. `ship branch` writes `branch.created` (and `slice.created` for a new slice). `ship commit` writes `commit.created` through the same record function as `source commit-created`, with a record commit of its own when the kit lives in the same repo. `ship pr` writes `branch.created` when the branch has no record and `pr.opened` once per pull request, both with `repo` when the work is in a repo from `sot/repos.json`. `ship merge` writes `pr.merged` (`seen: host`) and, when the host deleted the source branch, `branch.deleted` (`seen: host`). No new type and no new field: an alpha.21 engine reads every log these words write. Details: [../ship.md](../ship.md).
+New writers of existing types (2.0.0-alpha.22, no schema change): `task-add` writes `task.created`, and `slice.created` first for a new slice. `ship branch` writes `branch.created` (and `slice.created` for a new slice). `ship commit` writes `commit.created` through the same record function as `source commit-created`, with a record commit of its own when the kit lives in the same repo. `ship pr` writes `branch.created` when the branch has no record and `pr.opened` once per pull request, both with `repo` when the work is in a repo from `.crav1-2/repos.json`. `ship merge` writes `pr.merged` (`seen: host`) and, when the host deleted the source branch, `branch.deleted` (`seen: host`). No new type and no new field: an alpha.21 engine reads every log these words write. Details: [../ship.md](../ship.md).
 
 New writers of existing types (2.0.0-alpha.23, the build walk): `claim take` writes `claim.taken` and `claim release` and `claim prune` write `claim.released`. `build launch` writes `branch.created` (tasks with no record yet) and `claim.taken`. `build result` writes only what the log lacks of `branch.created`, `pr.opened` and `claim.released` (the result and the checks in its `why`). `build tick` writes `task.ticked` (`seen: host`) and `claim.released` for finished claims. `build live <slug> <T> mark` writes `approval.requested` (role `live`, `holds` the task, `slice`) and `build live ... approve` writes `approval.recorded` (role `live`), the recorded live yes. `build stop` writes `verify.recorded` (`result: unverified`, `how: stopped: <reason>`) with a `handover`. `build split` writes `task.created`, `task.changed` and `task.removed` (`replaced_by`). `ship commit ... handover-file <path>` writes `commit.created` with a `handover`. No new type; one additive field: the optional `handover` (the worker's checked five-field block) on `commit.created` and `verify.recorded`. An alpha.22 engine reads every log these words write and skips the `handover` field with one warning. Details: [../build.md](../build.md).
 

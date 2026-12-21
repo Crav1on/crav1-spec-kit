@@ -5,13 +5,13 @@ parts are named in ``crav1_2.names``; below, ``<root>`` is that folder
 (``crav1`` today).
 
 Allowed: the event log, its merge rule, engine.json, the project settings
-(crav1-kit-settings.json, 2.0.0-alpha.17, checked by ``redact``), session files;
+(settings.json, committed, and settings.local.json, git-ignored; 2.0.0-alpha.26, checked by ``settings``), session
+files;
 under ``<root>/sot/``: a note folder ``<YYYY-MM-DD-slug>/`` holding note.md and
 flat secret-redacted text copies of its sources (one flat file name each,
 UTF-8 text only), ``system/`` (authored files plus the generated repos and
 security pages), ``ai-notes/``, the rollup pages (index, facts, decisions,
-assumptions, environments) and the two script-owned records (repos.json,
-starter.json); under ``<root>/views/``: the generated work-state dashboards
+assumptions, environments); under ``<root>/views/``: the generated work-state dashboards
 and their .gitignore; under ``<root>/specs/<slug>/``: a 2.0 item edit of an
 existing spec, plan or tasks file, the generated per-spec views, and files
 under manual/, adr/ and ui/; under ``<root>/design/<topic>/``: files under
@@ -30,9 +30,12 @@ Go-ahead (2.0.0-alpha.16) writes through ``guarded_goahead_write`` only:
 numbered decision records under ``<root>/sot/system/adr/`` or
 ``<root>/specs/<slug>/adr/``.
 
-Todos are the one exception under .crav1/: ``guarded_todo_append`` appends to
-.crav1/todos.md (team, committed) and .crav1/todos.local.md (personal,
-gitignored), and adds its rule lines to .crav1/.gitignore and .gitattributes.
+Todos (2.0.0-alpha.26) are script-owned JSONL in the project folder:
+``guarded_todo_append`` appends JSON object lines with an ``id`` to
+todos.jsonl (team, committed, merged by union) and todos.local.jsonl
+(personal, gitignored), and nothing else. Nothing under .crav1/ is written;
+``guarded_todo_retire`` removes the two Markdown todo files of earlier
+versions after ``todo convert yes`` read the JSONL back the same.
 
 One change to 1.x lines is allowed, through ``guarded_convert`` only: after
 the scenarios card's yes, the old acceptance check lines it listed become
@@ -99,14 +102,26 @@ def spec_dir(slug: str = "") -> str:
 # The SoT rollup pages and the generated dashboards (2.0.0-alpha.25 placement). environments.md and features.md
 # have no writer yet; the guard already takes them so the later alphas only add the writer.
 SOT_ROLLUPS = ("index.md", "facts.md", "decisions.md", "assumptions.md", "environments.md")
-VIEW_PAGES = ("build-map.md", "claims.md", "todos.md", "ready.md", "designs.md", "features.md")
-# The client repo record (2.0.0-alpha.19) and the starter's own record: script-owned, validated on every write.
-# They stay under the SoT until alpha.26 moves them into the project folder.
-REPOS_JSON = sot_rel("repos.json")
-STARTER_JSON = sot_rel("starter.json")
-# The project's shared settings (2.0.0-alpha.17): committed, sorted JSON; the IP allow list and redact list.
-SETTINGS = f"{PROJECT_DIR}/crav1-kit-settings.json"
-GITATTRIBUTES = b"events.jsonl merge=union\n"
+# todos.md is gone (2.0.0-alpha.26): todos are JSONL in the project folder, listed by `todo list`.
+VIEW_PAGES = ("build-map.md", "claims.md", "ready.md", "designs.md", "features.md")
+# The client repo record (2.0.0-alpha.19) and the starter's own record: script-owned, validated on every write, in
+# the project folder since 2.0.0-alpha.26 (machine state beside the log; the SoT shows the generated system/repos.md).
+REPOS_JSON = f"{PROJECT_DIR}/repos.json"
+STARTER_JSON = f"{PROJECT_DIR}/starter.json"
+# The project's one settings file (2.0.0-alpha.26): committed, sorted JSON (the IP lists since alpha.17, the version
+# pin, the commit style, the chain), and the git-ignored personal one beside it. ``crav1_2.settings`` reads both.
+SETTINGS = f"{PROJECT_DIR}/settings.json"
+SETTINGS_LOCAL = f"{PROJECT_DIR}/settings.local.json"
+# The name up to 2.0.0-alpha.25. Never written; read once and removed by `settings move` (guarded_settings_retire).
+OLD_SETTINGS = f"{PROJECT_DIR}/crav1-kit-settings.json"
+# The union merge rules: the event log, and (2.0.0-alpha.26) the team todos.
+GITATTRIBUTES = b"events.jsonl merge=union\ntodos.jsonl merge=union\n"
+# Team and personal todos (2.0.0-alpha.26): script-owned JSONL, append-only.
+TODOS_TEAM = f"{PROJECT_DIR}/todos.jsonl"
+TODOS_PERSONAL = f"{PROJECT_DIR}/todos.local.jsonl"
+TODO_FILES = {TODOS_TEAM: "team", TODOS_PERSONAL: "personal"}
+# The Markdown todo files of earlier versions: read and removed only by `todo convert yes`.
+ONE_X_TODOS = (".crav1/todos.md", ".crav1/todos.local.md")
 STAMP = f"{PROJECT_DIR}/engine.json"
 EVENT_LOGS = (f"{PROJECT_DIR}/events.jsonl", f"{PROJECT_DIR}/events.local.jsonl")
 EVENT_ATTRIBUTES = f"{PROJECT_DIR}/.gitattributes"
@@ -120,6 +135,7 @@ EXACT = {
     # Personal events: same line format, gitignored, never committed (2.0.0-alpha.12).
     f"{PROJECT_DIR}/events.local.jsonl",
     SETTINGS,
+    SETTINGS_LOCAL,
     *(sot_rel(name) for name in SOT_ROLLUPS),
     # Repo-wide generated views and the rule that keeps the fast-churn ones out of git (2.0.0-alpha.12),
     # the design session record among them (2.0.0-alpha.13).
@@ -144,13 +160,20 @@ SESSION_FILE = re.compile(rf"^{re.escape(PROJECT_DIR)}/sessions/(s-\d{{4,}})\.js
 PROMOTION = names.LEGACY_1X_PROMOTION
 
 
+_UNION_LINES = tuple(line for line in GITATTRIBUTES.splitlines() if line)
+
+
 def has_union_line(text: bytes) -> bool:
-    return GITATTRIBUTES.strip() in [line.strip() for line in text.splitlines()]
+    """Every union merge rule (events.jsonl, and todos.jsonl since 2.0.0-alpha.26) is in the text."""
+    lines = [line.strip() for line in text.splitlines()]
+    return all(rule in lines for rule in _UNION_LINES)
 
 
 def union_line_added(old: bytes) -> bytes:
-    """``old`` with the events.jsonl merge rule added as its last line."""
-    return old + (b"" if not old or old.endswith(b"\n") else b"\n") + GITATTRIBUTES
+    """``old`` with each missing merge rule added at its end, in GITATTRIBUTES order."""
+    lines = [line.strip() for line in old.splitlines()]
+    missing = b"".join(rule + b"\n" for rule in _UNION_LINES if rule not in lines)
+    return old + (b"" if not old or old.endswith(b"\n") else b"\n") + missing
 
 
 def normalize_rel(rel: str) -> str:
@@ -292,13 +315,13 @@ def guarded_write(repo, rel: str, data: bytes) -> None:
         # The one change allowed to a file that lacks the rule: the rule added at its end (2.0.0-alpha.13).
         added = old is not None and not has_union_line(old) and data == union_line_added(old)
         if data != GITATTRIBUTES and not added:
-            raise PathGuardError(f"Refused: {EVENT_ATTRIBUTES} must be the events.jsonl merge rule.")
+            raise PathGuardError(f"Refused: {EVENT_ATTRIBUTES} must be the events.jsonl and todos.jsonl merge rules.")
         if old is not None and old != data and not added:
             raise PathGuardError(f"Refused: {EVENT_ATTRIBUTES} already differs.")
-    elif rel == SETTINGS:
-        from crav1_2.redact import settings_problem  # noqa: PLC0415  the one reader decides what the file may hold
+    elif rel in (SETTINGS, SETTINGS_LOCAL):
+        from crav1_2.settings import problem as settings_problem  # noqa: PLC0415  the one reader decides
 
-        problem = settings_problem(text)
+        problem = settings_problem(text, local=rel == SETTINGS_LOCAL)
         if problem:
             raise PathGuardError(f"Refused: {rel} {problem}")
     elif rel == REPOS_JSON:
@@ -503,25 +526,15 @@ def guarded_tick(repo, rel: str, before: str, *, ticks: list[int], span: tuple[i
     return text
 
 
-TODO_FILES = {".crav1/todos.md": "team", ".crav1/todos.local.md": "personal"}
-TODO_RULES = {
-    ".crav1/.gitignore": {"todos.local.md", "!todos.md", "!.gitattributes", "!.gitignore"},
-    ".crav1/.gitattributes": {"todos.md merge=union"},
-}
-TODO_MARK = "<!-- crav1-todo "
+def guarded_todo_append(repo, rel: str, tail: bytes) -> None:
+    """Append change lines to todos.jsonl or todos.local.jsonl (2.0.0-alpha.26). Nothing else.
 
-
-def guarded_todo_append(repo, rel: str, tail: bytes, *, header: bytes | None = None) -> None:
-    """Append lines to a todo file, or one rule line to .crav1/.gitignore or .gitattributes.
-
-    These are the only .crav1/ paths kit 2.0 writes, and it only appends.
-    Each write is one ``write`` on a file opened for append, so parallel
-    sessions add whole lines and never overwrite each other. A header is
-    written once, by the session that creates the file.
+    Each line must be one JSON object with an ``id``. The write is one ``write`` on a file opened for append, so
+    parallel sessions add whole lines and never overwrite each other.
     """
     rel = normalize_rel(rel)
-    if rel not in TODO_FILES and rel not in TODO_RULES:
-        raise PathGuardError(f"Refused: {rel} is not a kit 2.0 todo path.")
+    if rel not in TODO_FILES:
+        raise PathGuardError(f"Refused: {rel} is not a kit 2.0 todo file.")
     if not repo.is_dir():
         raise PathGuardError("Refused: the project directory does not exist.")
     _no_symlink(repo, rel)
@@ -532,33 +545,38 @@ def guarded_todo_append(repo, rel: str, tail: bytes, *, header: bytes | None = N
         text = tail.decode("utf-8")
     except UnicodeError as exc:
         raise PathGuardError("Refused: a todo line must be UTF-8.") from exc
-    for line in text.splitlines():
-        if rel in TODO_FILES:
-            if not line.startswith("- [") or TODO_MARK not in line:
-                raise PathGuardError(f"Refused: {rel} takes only todo lines.")
-        elif line and line not in TODO_RULES[rel]:
-            raise PathGuardError(f"Refused: {rel} takes only the todo rule lines.")
+    import json  # noqa: PLC0415
+
+    for line in text.split("\n")[:-1]:
+        try:
+            data = json.loads(line)
+        except ValueError:
+            data = None
+        if not isinstance(data, dict) or not isinstance(data.get("id"), str) or not data["id"]:
+            raise PathGuardError(f"Refused: {rel} takes only JSON object lines with an id.")
         if line_has_mark(line):
             raise PathGuardError(f"Refused: {rel} would write a 1.x mark.")
     _stamp_first(repo)
     path.parent.mkdir(parents=True, exist_ok=True)
-    if header is not None:
-        try:
-            # O_APPEND as well: a parallel session may append between the
-            # create and this write, and its line must not be overwritten.
-            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_APPEND, 0o644)
-        except FileExistsError:
-            pass
-        else:
-            try:
-                _write_all(fd, header)
-            finally:
-                os.close(fd)
     fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
     try:
         _write_all(fd, tail)
     finally:
         os.close(fd)
+
+
+def guarded_todo_retire(repo, rel: str) -> None:
+    """Remove one Markdown todo file of an earlier version, after `todo convert yes` read the JSONL back the same."""
+    rel = normalize_rel(rel)
+    if rel not in ONE_X_TODOS:
+        raise PathGuardError(f"Refused: {rel} is not a Markdown todo file the conversion retires.")
+    if not repo.is_dir():
+        raise PathGuardError("Refused: the project directory does not exist.")
+    _no_symlink(repo, rel)
+    _rel, path = _resolve(repo, rel)
+    if path.is_file():
+        _stamp_first(repo)
+        path.unlink()
 
 
 def _write_all(fd: int, data: bytes) -> None:
@@ -569,8 +587,7 @@ def _write_all(fd: int, data: bytes) -> None:
 
 
 ONE_X_RECORDS = re.compile(
-    rf"^(?:{_SPECS}/{_SLUG}/(?:build-progress/[^/]+\.md|walk-progress\.md|claims\.md)"
-    r"|\.crav1/todos\.md|\.crav1/todos\.local\.md)$"
+    rf"^(?:{_SPECS}/{_SLUG}/(?:build-progress/[^/]+\.md|walk-progress\.md|claims\.md))$"
 )
 
 
@@ -587,6 +604,18 @@ def guarded_remove(repo, rel: str) -> None:
         folder = path.parent
         if folder.name == "build-progress" and not any(folder.iterdir()):
             folder.rmdir()
+
+
+def guarded_settings_retire(repo) -> None:
+    """Remove the pre-alpha.26 settings file, after `settings move yes` read back the same lists. Nothing else."""
+    rel = normalize_rel(OLD_SETTINGS)
+    if not repo.is_dir():
+        raise PathGuardError("Refused: the project directory does not exist.")
+    _no_symlink(repo, rel)
+    _rel, path = _resolve(repo, rel)
+    if path.is_file():
+        _stamp_first(repo)
+        path.unlink()
 
 
 def guarded_append(repo, rel: str, tail: bytes) -> None:

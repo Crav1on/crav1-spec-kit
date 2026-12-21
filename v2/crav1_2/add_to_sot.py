@@ -408,7 +408,8 @@ def _address_check(repo: Path, inv: Invocation, payload: dict, prepared: dict) -
     says so. Answers come in ``ip_answers``; the lists change only when the note is written.
     """
     from crav1_2.ip_list import address_changes, address_items, item_lines  # noqa: PLC0415
-    from crav1_2.redact import load_ip_lists, redact_addresses  # noqa: PLC0415
+    from crav1_2.redact import redact_addresses  # noqa: PLC0415
+    from crav1_2.settings import load_ip_lists  # noqa: PLC0415
 
     lists = load_ip_lists(repo)
     texts = [("title", prepared["title"], False)]
@@ -1090,7 +1091,7 @@ def _write(repo: Path, prepared: dict, inv: Invocation) -> dict:
         raise EngineError("Refused: " + after[0]["message"])
     changes = [tuple(change) for change in prepared.get("ip_changes") or []]
     if changes:
-        from crav1_2.redact import read_settings  # noqa: PLC0415
+        from crav1_2.settings import read as read_settings  # noqa: PLC0415
 
         read_settings(repo)  # a settings file the engine cannot read stops the run before the note is written
     append_events(repo, events)

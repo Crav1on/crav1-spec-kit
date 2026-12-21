@@ -88,7 +88,7 @@ class Appends(unittest.TestCase):
         self.assertEqual(events[1]["after"], events[0]["id"])
 
     def test_init_keeps_the_union_merge_rule(self):
-        self.assertEqual(GITATTRIBUTES, b"events.jsonl merge=union\n")
+        self.assertEqual(GITATTRIBUTES, b"events.jsonl merge=union\ntodos.jsonl merge=union\n")
         self.assertEqual((self.root / PROJECT_DIR /".gitattributes").read_bytes(), GITATTRIBUTES)
 
     @unittest.skipUnless(shutil.which("git"), "git is not installed")

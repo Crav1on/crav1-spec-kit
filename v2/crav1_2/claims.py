@@ -44,13 +44,25 @@ RELEASED_BY_OWNER = "released by the owner of the claim"
 
 def me(project: Path) -> str:
     """The caller: git ``user.name`` of the project repo, the engine's own ``for``. Refuses when git has none."""
-    from crav1_2.ready_check import git_user  # noqa: PLC0415
+    from crav1_2.repo import NO_USER, git_user  # noqa: PLC0415
 
     name = git_user(project)
     if not name:
-        raise EngineError("Refused: git has no user.name here, so the engine cannot say who you are. Set it: "
-                          "`git config user.name \"<your name>\"`, then run the same words again.")
+        raise EngineError(NO_USER)
     return name
+
+
+def taken_by(events: list[dict], user: str) -> set[str]:
+    """The claim ids ``user`` took (2.0.0-alpha.26): claim.taken lines written for them, through ``repo.by_user``.
+
+    A claim.taken line with no ``for`` (written before alpha.26) still counts by its owner field.
+    """
+    from crav1_2.repo import by_user  # noqa: PLC0415
+
+    mine = {event["data"].get("claim") for event in by_user(events, user) if event.get("type") == "claim.taken"}
+    old = {event["data"].get("claim") for event in events
+           if event.get("type") == "claim.taken" and not event.get("for") and event["data"].get("owner") == user}
+    return mine | old
 
 
 def now_utc() -> str:
@@ -153,9 +165,16 @@ def others_on(state: dict, tasks: list[str], owner: str, now: str | None = None)
     return out
 
 
-def own_claim(state: dict, ids: set[str], owner: str, now: str | None = None) -> dict | None:
-    """The caller's active claim on any record of the branch, if there is one."""
-    mine = [rec for rec in active_claims(state, now).values() if rec.get("owner") == owner and rec.get("branch") in ids]
+def own_claim(state: dict, ids: set[str], owner: str, now: str | None = None,
+              events: list[dict] | None = None) -> dict | None:
+    """The caller's active claim on any record of the branch, if there is one.
+
+    With ``events`` (2.0.0-alpha.26), a claim is the caller's only when its claim.taken line was written for them
+    (``taken_by``): a line someone else wrote that names the caller as owner is not the caller's to renew or release.
+    """
+    taken = taken_by(events, owner) if events is not None else None
+    mine = [rec for rec in active_claims(state, now).values() if rec.get("owner") == owner and rec.get("branch") in ids
+            and (taken is None or rec["claim"] in taken)]
     mine.sort(key=lambda rec: (rec.get("at", ""), rec["claim"]))
     return mine[-1] if mine else None
 
@@ -249,11 +268,11 @@ def _branch(state: dict, slice_rec: dict | None, slug: str, branch: str | None, 
 
 
 def take_word(project: Path, slug: str, rest: list[str], name: str | None, yes: bool) -> dict:
-    from crav1_2.repo import append_events  # noqa: PLC0415
+    from crav1_2.repo import append_events, read_all_events  # noqa: PLC0415
 
     opts = _options(rest, ("branch", "tasks", "hours"), "take")
     state, slice_rec = sg.slice_of(project, slug)
-    _root, repo_name = sg.code_root(project, name)
+    root, repo_name = sg.code_root(project, name)
     owner = me(project)
     recs = _branch(state, slice_rec, slug, opts.get("branch"), repo_name)
     branch = opts["branch"]
@@ -286,7 +305,7 @@ def take_word(project: Path, slug: str, rest: list[str], name: str | None, yes: 
                           f"{rec.get('until')}. They release it with `claim release {slug} branch {branch}`, or "
                           "the claim ends at its until.")
     ids = {rec["branch"] for rec in recs}
-    mine = own_claim(state, ids, owner)
+    mine = own_claim(state, ids, owner, events=read_all_events(project))
     until = (datetime.now(timezone.utc) + timedelta(hours=int(hours))).strftime("%Y-%m-%dT%H:%M:%SZ")
     claim_id = mine["claim"] if mine else new_id("claim")
     names = ", ".join(handles.get(task, task) for task in tasks)
@@ -299,7 +318,7 @@ def take_word(project: Path, slug: str, rest: list[str], name: str | None, yes: 
                 "ending": run_next([("Say yes to do exactly this; the skill adds yes to the same words:",
                                      f"claim take {slug} branch {branch}")])}
     data = {"claim": claim_id, "branch": recs[-1]["branch"], "tasks": tasks, "owner": owner, "until": until}
-    append_events(project, [sg.event("claim.taken", data)])
+    append_events(project, [sg.event("claim.taken", data)], host_root=root)
     done = "Renewed" if mine else "Claimed"
     return {"wrote": True, "claim": claim_id, "renew": bool(mine), "tasks": tasks, "until": until,
             "appended": ["claim.taken"],
@@ -308,11 +327,11 @@ def take_word(project: Path, slug: str, rest: list[str], name: str | None, yes: 
 
 
 def release_word(project: Path, slug: str, rest: list[str], name: str | None, yes: bool) -> dict:
-    from crav1_2.repo import append_events  # noqa: PLC0415
+    from crav1_2.repo import append_events, read_all_events  # noqa: PLC0415
 
     opts = _options(rest, ("branch", "why"), "release")
     state, slice_rec = sg.slice_of(project, slug)
-    _root, repo_name = sg.code_root(project, name)
+    root, repo_name = sg.code_root(project, name)
     owner = me(project)
     recs = _branch(state, slice_rec, slug, opts.get("branch"), repo_name)
     branch = opts["branch"]
@@ -320,9 +339,12 @@ def release_word(project: Path, slug: str, rest: list[str], name: str | None, ye
     if not why or len(why) > 300:
         raise EngineError("Refused: why is one line of up to 300 characters.")
     ids = {rec["branch"] for rec in recs}
-    mine = own_claim(state, ids, owner)
+    mine = own_claim(state, ids, owner, events=read_all_events(project))
     if mine is None:
         other = [rec for rec in active_claims(state).values() if rec.get("branch") in ids]
+        if other and other[0].get("owner") == owner:
+            raise EngineError(f"Refused: the claim on {branch} names you, but someone else wrote it; it is not yours "
+                              f"to release. It ends at its until ({other[0].get('until')}).")
         if other:
             raise EngineError(f"Refused: the claim on {branch} is {other[0].get('owner')}'s. They release their own "
                               f"claim, or it ends at its until ({other[0].get('until')}).")
@@ -333,7 +355,7 @@ def release_word(project: Path, slug: str, rest: list[str], name: str | None, ye
                 "text": f"Would release your claim on {branch} (why: {why}). Appends claim.released. Wrote nothing.\n",
                 "ending": run_next([("Say yes to do exactly this; the skill adds yes to the same words:",
                                      f"claim release {slug} branch {branch}")])}
-    append_events(project, [sg.event("claim.released", {"claim": mine["claim"], "why": why})])
+    append_events(project, [sg.event("claim.released", {"claim": mine["claim"], "why": why})], host_root=root)
     return {"wrote": True, "claim": mine["claim"], "appended": ["claim.released"],
             "text": f"Released your claim on {branch}. Appended claim.released.\n",
             "ending": run_next([("See what can be built now:", f"build next {slug}")])}
@@ -345,7 +367,7 @@ def prune_word(project: Path, slug: str, rest: list[str], name: str | None, yes:
     if rest:
         raise EngineError("Refused: claim prune takes the slug, then optional repo <name> and yes.")
     state, slice_rec = sg.slice_of(project, slug)
-    sg.code_root(project, name)
+    root, _repo_name = sg.code_root(project, name)
     found = finished_claims(state, slice_rec["slice"] if slice_rec else "")
     ending = run_next([("See the claims that still hold:", f"claim list {slug}")])
     if not found:
@@ -357,7 +379,8 @@ def prune_word(project: Path, slug: str, rest: list[str], name: str | None, yes:
                         "Appends claim.released (why finished) for each. Wrote nothing.\n",
                 "ending": run_next([("Say yes to do exactly this; the skill adds yes to the same words:",
                                      f"claim prune {slug}")])}
-    append_events(project, [sg.event("claim.released", {"claim": rec["claim"], "why": "finished"}) for rec in found])
+    append_events(project, [sg.event("claim.released", {"claim": rec["claim"], "why": "finished"}) for rec in found],
+                  host_root=root)
     return {"wrote": True, "cleared": len(found), "claims": [rec["claim"] for rec in found],
             "appended": ["claim.released"] * len(found),
             "text": f"Cleared {len(found)} finished claim{'s' if len(found) != 1 else ''}.\n", "ending": ending}

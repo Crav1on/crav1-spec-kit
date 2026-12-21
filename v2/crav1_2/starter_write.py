@@ -140,7 +140,8 @@ def _settings(repo: Path, plan: dict) -> tuple[tuple[str, bytes] | None, list]:
     """The project's IP lists with this yes's additions, in memory. None when nothing is added."""
     from crav1_2.ip_list import LIST_NAMES, address_changes  # noqa: PLC0415
     from crav1_2.paths import SETTINGS  # noqa: PLC0415
-    from crav1_2.redact import read_settings, settings_bytes  # noqa: PLC0415
+    from crav1_2.settings import read as read_settings  # noqa: PLC0415
+    from crav1_2.settings import to_bytes as settings_bytes  # noqa: PLC0415
 
     stored = read_settings(repo)
     added = []
@@ -287,6 +288,16 @@ def place(repo: Path, staged: dict) -> dict:
             data = text.encode("utf-8")
             if not (repo / rel).is_file() or (repo / rel).read_bytes() != data:
                 placement.write(rel, data)
+        if record is not None:
+            # The generated repos page follows the record it just wrote (2.0.0-alpha.26); an authored file stays.
+            from crav1_2 import generated as gen  # noqa: PLC0415
+            from crav1_2.sot_views import render_repos  # noqa: PLC0415
+            from crav1_2.view_run import log_tip  # noqa: PLC0415
+
+            page = gen.wrap(render_repos({"repos_record": repos}), log_tip(repo)).encode("utf-8")
+            old = (repo / gen.REPOS_VIEW).read_bytes() if (repo / gen.REPOS_VIEW).is_file() else None
+            if old is None or (gen.is_generated(old.decode("utf-8", "replace")) and old != page):
+                placement.write(gen.REPOS_VIEW, page)
         if not (repo / SOT_IGNORE).exists():
             placement.write(SOT_IGNORE, SOT_IGNORE_TEXT)
         step = "events"

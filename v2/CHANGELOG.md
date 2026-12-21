@@ -1,5 +1,47 @@
 # Changelog
 
+## 2.0.0-alpha.26 (2026-12-21)
+
+Folder shape II, machine state: the machine side of a project now sits in the project folder (Folder Decision 3). One settings file replaces the IP-list file, the client repo record and the starter's record move out of the Source of Truth, todos become script-owned JSONL, and every event names its user.
+
+What changes for you: set `git config user.name` before you work, because an append without it is refused. A project from alpha.25 does three things once: run `python -m crav1_2 settings move yes` (it moves `.crav1-2/crav1-kit-settings.json` to `.crav1-2/settings.json`); move `crav1/sot/repos.json` to `.crav1-2/repos.json` and `crav1/sot/starter.json` to `.crav1-2/starter.json` by hand (there is no fallback read); and, if it has Markdown todos in `.crav1/todos.md` or `.crav1/todos.local.md`, run `/crav1-2-todo convert-todos` (engine word `todo convert`). `crav1/views/todos.md` is gone; `todo list` shows the todos.
+
+**What happens**
+
+- The envelope (`repo.py`, `schema.py`): `repo.append_events` refuses, before anything is written, when git has no `user.name` ("Refused: git has no user.name here. Set it with `git config user.name "Your Name"` and run again."). `schema.require_for` checks the filled line: a non-empty one-line `for`. Readers still load older lines with `for` null or left out. `ready_check.git_user` folds into `repo.git_user`, which `claims.me` uses.
+- The host login: `pr.opened`, `pr.merged`, `pr.closed`, `claim.taken` and `claim.released` gain an optional `login`, the signed-in GitHub login (`host_read.signed_in`, the read-only `gh api graphql` viewer call), asked once per write in the code repo of the ship, build and claim words (`append_events(..., host_root=...)`). It is left out when no host is signed in, on Azure DevOps and when host reads are off. `review.posted.reviewer` stays as it is.
+- `repo.by_user(events, user)` keeps one person's lines; a line with no `for` is nobody's. The gates that read another person's event go through it: the re-review base in `review pick` (the newest review must be the caller's own line as well as name them), the own-claim check in `claim take`, `claim release`, `build launch` and `build result` (`claims.taken_by`; an old claim.taken with no `for` still counts by its owner), and "started by" in `build next`.
+- One settings file (`settings.py`): `.crav1-2/settings.json` (committed, sorted JSON) and the git-ignored `.crav1-2/settings.local.json`. Keys: `ip_allow`, `ip_redact`, `version_pin` (a kit version or null), `commit_style` (default `house`; alpha.28 reads it) and `chain` (`method` must be `merge`). An unknown key is refused by name; the local file takes only `commit_style`. The IP-list readers move from `redact.py` into `settings.py` (`parse`, `problem`, `read`, `load_ip_lists`); `ip-list`, the starter, add-to-sot and the import of source changes call it, and an `ip-list` write keeps the file's other keys.
+- `settings move` previews the move; `settings move yes` reads `crav1-kit-settings.json` once, writes `settings.json`, checks it reads back the same lists, then removes the old file (`paths.guarded_settings_retire`). With only the old file present every reader stops with one line naming `settings move`; nothing reads it silently.
+- The project folder's `.gitignore` adds `settings.local.json`, `todos.local.jsonl` and `glossary-list.md`; the alpha.25 text upgrades on the next write.
+- Records: `paths.REPOS_JSON` is `.crav1-2/repos.json` and `STARTER_JSON` is `.crav1-2/starter.json`; the duplicate constants in `repos.py` and `starter_record.py` are gone and every caller names the new place. A new generated page, `crav1/sot/system/repos.md`, renders the repo record (one row per repo); it is rebuilt on every view run, after `repos remove` and after the starter's yes, a hand edit is read like any other generated view, and a project with no record has no page.
+- Todos (`todos.py`): `.crav1-2/todos.jsonl` (team, committed) and `.crav1-2/todos.local.jsonl` (personal), one JSON object per change with the fields the Markdown mark carried, the newest line wins. `paths.guarded_todo_append` takes only those two files and only JSON object lines with an `id`; the `.crav1/` todo rules are gone, and nothing is written under `.crav1/`. The project folder's `.gitattributes` gains `todos.jsonl merge=union`, appended to an existing file.
+- `todo convert` counts the items in the Markdown todo files; `todo convert yes` writes the JSONL to a temporary file and folds both forms, and only when they are identical appends the lines, reads them back, and removes the Markdown (`paths.guarded_todo_retire`). A mismatch changes nothing and says what differed; a second run finds nothing to do; it never commits. The skill word is `convert-todos`.
+- The generated todos view goes: `render_todos`, `todo_parts` and `_todo_line`, its index link, `todos.md` in the generated views and the guard, and the hand-edit todo routes (only task lines are edited by hand). `import-1x` leaves `.crav1/todos.md` and `.crav1/todos.local.md` alone and writes no `todo.*` event.
+
+**What stays**
+
+- The event log and its line format, `v` 1, the project folder name, the content root `crav1/`, the skill names and command words, and 1.x (its skills and scripts are unchanged).
+- The `todo.*` event types stay defined and folded, so older lines load; nothing new writes them.
+- The 1.x endings `todo move` names stay; alpha.27 replaces them.
+
+**Compatibility**
+
+- No new event type; `v` stays 1.
+- New optional field `login` (text) on `pr.opened`, `pr.merged`, `pr.closed`, `claim.taken` and `claim.released`. An older reader drops it with its one warning.
+- `for` is required, non-empty and one line on every new event line; older lines with `for` null or left out still load.
+- The settings file is renamed (`crav1-kit-settings.json` to `settings.json`), with the move word `settings move yes`; the old name is no longer a write path.
+- The records moved: `crav1/sot/repos.json` and `crav1/sot/starter.json` are now `.crav1-2/repos.json` and `.crav1-2/starter.json`. There is no fallback read: an alpha.25 project moves the two files once by hand.
+- There is no `crav1/views/todos.md`, and the SoT index no longer links it. Todos are `.crav1-2/todos.jsonl` and `.crav1-2/todos.local.jsonl`.
+
+**Tests**
+
+- Tests get a git identity at import (`support.py` points `GIT_CONFIG_GLOBAL` at a scratch file with person A); a repo's own `user.name` still wins.
+- `v2/tests/test_envelope_user.py`: an append with no `user.name` writes nothing and names the fix, every event of a scratch flow has a `for`, an old line without `for` still loads, pr and claim events carry the replayed login, and `by_user` filters other users.
+- `v2/tests/test_settings.py`: an unknown key is refused by name, `commit_style` defaults to house, the chain method must be merge, the local file takes only personal keys, and the move reads once and removes the old file only after an identical read-back.
+- `v2/tests/test_todos_jsonl.py`: add, close and move round-trip through JSONL, a union merge of two real branches keeps both sides, the conversion removes the Markdown only after an identical read-back, a mismatch changes nothing, and the views hold no `todos.md`.
+- `test_sot_views.py` gains `test_repos_view_is_generated_from_repos_json`; `test_ip_list.py`, `test_paths.py`, `test_content_root.py`, `test_import_1x.py`, `test_alpha6.py`, `test_hand_edits.py` and the starter tests follow the new paths.
+
 ## 2.0.0-alpha.25 (2026-12-21)
 
 Folder shape I, the content root: every human-readable path the 2.0 engine reads or writes now sits in one visible folder at the project root, `crav1/`, instead of `docs/` and a root `sot/` (Folder Decisions 1 to 3). The machine side (the event log, sessions, settings) stays in the project folder.

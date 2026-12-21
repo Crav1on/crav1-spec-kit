@@ -41,11 +41,16 @@ class Helpers(unittest.TestCase):
                     paths.note_rel("2026-12-21-a", "mail.md"), paths.view_rel("ready.md"),
                     paths.system_rel("architecture.md"), paths.spec_rel("sample-slice"),
                     paths.spec_rel("sample-slice", "tasks.md"), paths.spec_dir("sample-slice"), paths.ARCH_SPEC,
-                    paths.REPOS_JSON, paths.STARTER_JSON, repos.REPOS, starter_record.STARTER, design.DESIGNS,
+                    design.DESIGNS,
                     design.DECISIONS, design_goahead.DESIGNS, generated.SOT_IGNORE, *generated.SOT_VIEWS,
                     *generated.FAST_CHURN):
             with self.subTest(rel=rel):
                 self.assertTrue(rel.startswith(root), rel)
+        # The two script-owned records are machine state in the project folder (2.0.0-alpha.26).
+        self.assertEqual(paths.REPOS_JSON, names.PROJECT_DIR + "/repos.json")
+        self.assertEqual(paths.STARTER_JSON, names.PROJECT_DIR + "/starter.json")
+        self.assertFalse(hasattr(repos, "REPOS") or hasattr(starter_record, "STARTER"))
+        self.assertEqual(generated.REPOS_VIEW, names.SYSTEM_DIR + "/repos.md")
         self.assertEqual(names.SYSTEM_DIR, names.SOT_DIR + "/system")
         self.assertEqual(names.AI_NOTES_DIR, names.SOT_DIR + "/ai-notes")
         self.assertEqual(paths.ARCH_SPEC, names.SYSTEM_DIR + "/architecture.md")

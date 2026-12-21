@@ -113,7 +113,7 @@ def _pr_id(state: dict, number: int, repo_name: str | None) -> str:
 
 
 def rereview_plan(project: Path, ctx: dict, full: bool) -> dict:
-    from crav1_2.repo import show_state  # noqa: PLC0415
+    from crav1_2.repo import by_user, git_user, read_all_events, show_state  # noqa: PLC0415
 
     state = show_state(project)
     root = ctx["root"]
@@ -124,7 +124,13 @@ def rereview_plan(project: Path, ctx: dict, full: bool) -> dict:
         return {"mode": "full", "reason": "no recorded review", "reviewer": me,
                 "lines": ["Full review: no recorded review for it."]}
     last = found[-1]
-    if last.get("reviewer") != me:
+    # The re-review base is the caller's own line (2.0.0-alpha.26): the newest review.posted of this pull request must
+    # be written for the caller (repo.by_user) as well as name them; an older line with no for counts by its reviewer.
+    events = [event for event in read_all_events(project) if event["type"] == "review.posted"
+              and event["data"].get("number") == ctx["number"] and event["data"].get("repo") == ctx["repo"]]
+    newest = events[-1] if events else {}
+    written = not newest.get("for") or newest in by_user(events, git_user(project))
+    if last.get("reviewer") != me or not written:
         return {"mode": "full", "reason": "another reviewer", "reviewer": me,
                 "lines": [f"Earlier review by another reviewer on {str(last.get('at'))[:10]}.",
                           "Full review: the last review is not yours."]}

@@ -241,7 +241,7 @@ def release_word(project: Path, rest: list[str], name: str | None, yes: bool) ->
             data["repo"] = repo_name
         events.append(sg.event("pr.opened", data))
     if events:
-        append_events(project, events)
+        append_events(project, events, host_root=root)
     appended = [event["type"] for event in events]
     link = f" {done['url']}" if done.get("url") else ""
     return {"wrote": True, "action": done["action"], "number": done["number"], "url": done.get("url"),

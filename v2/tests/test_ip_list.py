@@ -13,7 +13,8 @@ from unittest import mock
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
 from crav1_2.errors import EngineError, PathGuardError
 from crav1_2.paths import PROJECT_DIR, SETTINGS, guarded_write, note_rel
-from crav1_2.redact import IpLists, check_addresses, load_ip_lists, range_for, redact_addresses, verdict
+from crav1_2.redact import IpLists, check_addresses, range_for, redact_addresses, verdict
+from crav1_2.settings import load_ip_lists
 from test_add_show import body_of, run
 
 from support import snapshot, temp_dir
@@ -144,7 +145,10 @@ class Subcommands(Repo):
     def test_the_guarded_write_allows_the_settings_file_and_nothing_beside_it(self):
         guarded_write(self.root, SETTINGS, b'{\n  "ip_allow": [],\n  "ip_redact": []\n}\n')
         self.assertTrue(self.settings.is_file())
-        for rel in (f"{PROJECT_DIR}/settings.json", "crav1-kit-settings.json", f"{PROJECT_DIR}/other/x.json"):
+        # The one settings file is settings.json since 2.0.0-alpha.26; the old name is no longer a write path.
+        self.assertEqual(SETTINGS, f"{PROJECT_DIR}/settings.json")
+        for rel in (f"{PROJECT_DIR}/crav1-kit-settings.json", "crav1-kit-settings.json", "settings.json",
+                    f"{PROJECT_DIR}/other/x.json"):
             with self.assertRaises(PathGuardError, msg=rel):
                 guarded_write(self.root, rel, b"{}\n")
             self.assertFalse((self.root / rel).exists())

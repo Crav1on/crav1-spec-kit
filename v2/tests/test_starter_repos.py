@@ -1,5 +1,6 @@
-"""The client repo record, repos.json in the SoT (2.0.0-alpha.19), and the two setups: the kit inside the source
-repo, and the kit in its own repo reading a sibling checkout. Every repo is built in the test."""
+"""The client repo record, repos.json in the project folder (2.0.0-alpha.19; moved there in alpha.26), and the
+two setups: the kit inside the source repo, and the kit in its own repo reading a sibling checkout. Every repo is
+built in the test."""
 
 from __future__ import annotations
 
@@ -10,6 +11,7 @@ import unittest
 from pathlib import Path
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
+from crav1_2.generated import HEADER, REPOS_VIEW
 from crav1_2.paths import EVENT_LOGS, PROJECT_DIR, REPOS_JSON
 from crav1_2.repos import clean_url, plan_entries, slug, validate
 from test_add_show import body_of, run
@@ -71,6 +73,11 @@ class Setups(unittest.TestCase):
         self.assertFalse((root / REPOS_JSON).exists())
         body_of(self.apply(root, {"paths": ["."], "date": "2026-12-12", "notes": [code_note()]}, "yes"))
         self.assertEqual(self.record(root), {"v": 1, "repos": [{"commit": commit, "location": ".", "repo": "sample"}]})
+        self.assertTrue(REPOS_JSON.startswith(PROJECT_DIR + "/"))
+        # The generated repos page in the system notes follows the record (2.0.0-alpha.26).
+        page = (root / REPOS_VIEW).read_text(encoding="utf-8")
+        self.assertTrue(page.startswith(HEADER + "\n"))
+        self.assertIn(f"| sample | . |  | {commit[:12]} |", page)
         text = (root / REPOS_JSON).read_text(encoding="utf-8")
         self.assertEqual(text, '{\n  "repos": [\n    {"commit": "' + commit + '", "location": ".", "repo": "sample"}\n'
                                '  ],\n  "v": 1\n}\n')

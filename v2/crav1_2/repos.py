@@ -1,4 +1,4 @@
-"""The client repo record, ``repos.json`` in the content root's SoT folder (2.0.0-alpha.19).
+"""The client repo record, ``repos.json`` in the project folder (2.0.0-alpha.19; there since 2.0.0-alpha.26).
 
 One entry per source repo the starter scanned: ``repo`` (a short unique name), ``location`` (the checkout's path
 relative to the project root, ``.`` when the kit lives inside it, ``../sample`` when the kit has its own repo),
@@ -21,10 +21,8 @@ import subprocess
 from pathlib import Path
 
 from crav1_2.errors import EngineError
-from crav1_2.names import SOT_DIR
+from crav1_2.paths import REPOS_JSON
 
-# Under the SoT until alpha.26 moves it into the project folder.
-REPOS = f"{SOT_DIR}/repos.json"
 ENTRY_KEYS = ("commit", "location", "repo", "url")
 NAME = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 COMMIT = re.compile(r"^[0-9a-f]{40}$")
@@ -119,13 +117,13 @@ def parse(text: str) -> list[dict]:
 
 def read(project: Path) -> list[dict]:
     """The entries as stored; a missing file is an empty record. A file that fails the check is refused."""
-    path = Path(project) / REPOS
+    path = Path(project) / REPOS_JSON
     if not path.is_file():
         return []
     try:
         return parse(path.read_bytes().decode("utf-8"))
     except (OSError, UnicodeError, ValueError) as exc:
-        raise EngineError(f"Refused: {REPOS} {exc if isinstance(exc, ValueError) else 'is not UTF-8 text.'} "
+        raise EngineError(f"Refused: {REPOS_JSON} {exc if isinstance(exc, ValueError) else 'is not UTF-8 text.'} "
                           "Run `repos check`; restore it from git. The engine never rewrites it silently.") from exc
 
 
@@ -259,16 +257,16 @@ def repos_word(project: Path, args: list[str]) -> dict:
         text = "\n".join(entry_line(entry) for entry in entries) if entries else "No repos recorded yet."
         return {"wrote": False, "repos": entries, "text": text + "\n"}
     if args == ["check"]:
-        path = Path(project) / REPOS
+        path = Path(project) / REPOS_JSON
         if not path.is_file():
-            return {"wrote": False, "ok": True, "text": f"{REPOS} is not there yet: nothing to check.\n"}
+            return {"wrote": False, "ok": True, "text": f"{REPOS_JSON} is not there yet: nothing to check.\n"}
         try:
             found = problem(path.read_bytes().decode("utf-8"))
         except UnicodeError:
             found = "is not UTF-8 text."
         if found:
-            return {"wrote": False, "ok": False, "text": f"{REPOS} {found}\n"}
-        return {"wrote": False, "ok": True, "text": f"{REPOS} is ok.\n"}
+            return {"wrote": False, "ok": False, "text": f"{REPOS_JSON} {found}\n"}
+        return {"wrote": False, "ok": True, "text": f"{REPOS_JSON} is ok.\n"}
     if len(args) == 2 and args[0] == "remove":
         from crav1_2.paths import guarded_write  # noqa: PLC0415
         from crav1_2.repo import show_state  # noqa: PLC0415
@@ -276,11 +274,14 @@ def repos_word(project: Path, args: list[str]) -> dict:
         entries = read(project)
         name = args[1]
         if name not in {item["repo"] for item in entries}:
-            raise EngineError(f"Refused: there is no repo {name} in {REPOS}.")
+            raise EngineError(f"Refused: there is no repo {name} in {REPOS_JSON}.")
         citing = cited_by(show_state(project), name)
         if citing:
             raise EngineError(f"Refused: {len(citing)} note passage{'s' if len(citing) != 1 else ''} cite {name} "
                               f"({', '.join(citing[:5])}). A cited repo stays in the record.")
-        guarded_write(project, REPOS, to_bytes([item for item in entries if item["repo"] != name]))
-        return {"wrote": True, "paths": [REPOS], "text": f"Removed {name} from {REPOS}.\n"}
+        guarded_write(project, REPOS_JSON, to_bytes([item for item in entries if item["repo"] != name]))
+        from crav1_2.view_run import write_repos_view  # noqa: PLC0415  the generated page follows the record
+
+        return {"wrote": True, "paths": [REPOS_JSON, *write_repos_view(project)],
+                "text": f"Removed {name} from {REPOS_JSON}.\n"}
     raise EngineError("Refused: repos takes list, check, or remove <repo>.")

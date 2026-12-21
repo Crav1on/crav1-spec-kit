@@ -24,7 +24,7 @@ The engine checks every `store` the same way at the preview and the yes: committ
 
 A file no repo tracks (outside any git repo, or untracked and named in `paths`) has nothing to cite. It is taken as asked: text stored, a document binary converted, an image you cannot view left out. You may give it `leave-out`.
 
-**The repos.** Each path is read from its own repo, whether the kit lives inside it or beside it (`starter scan ../sample`). The scan prints each repo's name, location and commit; the yes records them. Run `repos list` to read the record. Never open or edit `crav1/sot/repos.json` or `crav1/sot/starter.json`; the engine owns both.
+**The repos.** Each path is read from its own repo, whether the kit lives inside it or beside it (`starter scan ../sample`). The scan prints each repo's name, location and commit; the yes records them. Run `repos list` to read the record. Never open or edit `{{PROJECT_DIR}}/repos.json` or `{{PROJECT_DIR}}/starter.json`; the engine owns both, and `crav1/sot/system/repos.md` is generated from the first.
 
 **Where it goes.** One note per thing a reader would look up. A note holds knowledge: passages, `know` blocks and the decisions its passages state. It owns no files. A repo with nothing to say needs no note: its files are cited all the same, and the verdict table shows them. A stored copy is written with the note that quotes it. Write a passage only for a line you would defend word for word. Write anything you inferred as a guess, never as a passage. A decision needs a stated pick and a stated reason; otherwise it is a fact.
 
