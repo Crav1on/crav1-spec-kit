@@ -140,7 +140,7 @@ def task_add_word(repo: Path, args: list[str]) -> dict:
     append_events(repo, found["events"])
     wrote = _view(repo, slug)
     task_id = found["events"][-1]["data"]["task"]
-    ending = wt.run_next("When the work for it is done, commit the named files:", "ship", "commit", slug)
+    ending = wt.run_next("When the work for it is done, commit the named files:", "commit", None, slug)
     return {"wrote": True, "slug": slug, "task": task_id, "handle": found["handle"],
             "appended": [event["type"] for event in found["events"]], "views": wrote,
             "text": f"Added to {slug}: {what} ({task_id}). Appended {first}task.created.\n", "ending": ending}

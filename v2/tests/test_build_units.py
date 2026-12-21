@@ -12,7 +12,7 @@ from crav1_2 import view_model as vm
 from crav1_2.build_plan import build_word
 from crav1_2.claims import ordered_events
 from crav1_2.paths import PROJECT_DIR
-from crav1_2.ship_git import ship_word
+from crav1_2.ship_git import commit_command
 
 
 class Units(BuildCase):
@@ -43,13 +43,13 @@ class Units(BuildCase):
 
     def test_built_then_stopped_then_built_again(self):
         write(self.code, {"src/app.py": "print('one')\n"})
-        self.call(ship_word, "commit", SLUG, "files", "src/app.py", "message", "T1", "tasks", "T1",
+        self.call(commit_command,SLUG, "files", "src/app.py", "message", "T1", "tasks", "T1",
                   "handover-file", self.handover_file(), "yes")
         self.assertEqual(self.status("T1")["word"], "built")
         self.stop("T1", "needs_fix", "yes")
         self.assertEqual(self.status("T1")["text"], "stopped: needs_fix")
         write(self.code, {"src/app.py": "print('two')\n"})
-        self.call(ship_word, "commit", SLUG, "files", "src/app.py", "message", "T1 again", "tasks", "T1",
+        self.call(commit_command,SLUG, "files", "src/app.py", "message", "T1 again", "tasks", "T1",
                   "handover-file", self.handover_file(OPEN_ITEMS, "open.md"), "yes")
         self.assertEqual(self.status("T1")["text"], "stopped: open items")
         self.as_person("tester", [raw("task.ticked", {"task": self.task("T1"), "seen": "host"})])
@@ -109,7 +109,7 @@ class Units(BuildCase):
         self.as_person("tester", [raw("task.ticked", {"task": self.task("T3"), "seen": "host"})])
         self.assertIn("done", self.refused(build_word, "split", SLUG, "T3", "into", "A", "B", "yes"))
         write(self.code, {"src/app.py": "print('one')\n"})
-        self.call(ship_word, "commit", SLUG, "files", "src/app.py", "message", "T1", "tasks", "T1",
+        self.call(commit_command,SLUG, "files", "src/app.py", "message", "T1", "tasks", "T1",
                   "handover-file", self.handover_file(), "yes")
         self.assertIn("is built", self.refused(build_word, "split", SLUG, "T1", "into", "A", "B", "yes"))
 

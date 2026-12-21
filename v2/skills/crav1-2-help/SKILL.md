@@ -2,7 +2,7 @@
 name: crav1-2-help
 description: >-
   Alpha help for kit 2.0. Use when someone asks what this crav1-2 install
-  can do. Names add-to-sot, spec, walk, design, build, verify, ship,
+  can do. Names add-to-sot, spec, walk, design, build, verify, ship, commit,
   review-pr, what-do-we-know, help and misc, with their words, from the
   words table. Writes nothing.
 ---
@@ -20,8 +20,8 @@ Print the list below as it is. It comes from the words table: `python -X utf8 -m
 - `/crav1-2-design`: A talk-first design session on one topic that saves only what you confirm. Words: `decide-question`, `current-status`, `park-topic`, `end-session`, `go-ahead`.
 - `/crav1-2-build`: Build the tasks of a spec, each in a fresh worker; fix its verify gaps and name the lane of a bug. Words: `build-task <slug> <T>`, `build-branch <slug> [<branch>]`, `launch-build <slug>`, `launch-result <slug>`, `fix-item <slug> [<T>]`, `fix-bug <slug> "<bug>"`.
 - `/crav1-2-verify`: Verify a built spec task by task and record each row. Words: `verify-tasks <slug>`.
-- `/crav1-2-ship`: Commit, push, open and merge the pull request, and open the release pull request. Words: `commit <slug>`, `new-branch <slug>`, `push <slug>`, `catch-up <slug>`, `open-pr <slug>`, `release-pr [<source>] [into <target>]`, `merge-pr <slug>`, `tidy-up <slug>`.
-- `/crav1-2-commit` arrives in 2.0.0-alpha.28.
+- `/crav1-2-ship`: Make the work branch, catch it up, open and merge the pull request, and open the release pull request. Words: `new-branch <slug>`, `catch-up <slug>`, `open-pr <slug>`, `release-pr [<source>] [into <target>]`, `merge-pr <slug>`, `tidy-up <slug>`.
+- `/crav1-2-commit`: Commit the files you name in the house style, with or without a spec; refused on main, master and develop. Words: `and-push [<slug>]`.
 - `/crav1-2-review` arrives in 2.0.0-alpha.33.
 - `/crav1-2-review-pr`: Review a pull request against the spec, the tasks and the verify report. Words: `review-pr <pr>`, `re-review <pr>`, `pr-status <pr>`, `answer-threads <pr>`.
 - `/crav1-2-what-do-we-know`: Read the Source of Truth and answer what we know. Writes nothing. Words: `show-sot`, `show-facts`, `show-decisions`, `show-assumptions`, `known-about <topic>`.
@@ -39,7 +39,7 @@ Print the list below as it is. It comes from the words table: `python -X utf8 -m
 
 `review pick|read|areas|threads|fix-plan|draft|record|post|posted <pr>`: all but `post` and `posted` only read; `post` posts one review comment and `posted` records one you posted, each appending `review.posted` after `yes`.
 
-`task-add <slug> "<label>" [after <task>...]` adds one task to a slice (and the slice itself when it is new) and rebuilds its `tasks.md`. `ship branch|commit|push|catch-up|pr|merge|tidy <slug>` does one ship step, and `ship release [<source>] [into <target>]` the release pull request. Each write word prints what it would do and writes nothing; the same words with `yes` at the end do it. `repo <name>` picks a code repo from `repos list`.
+`task-add <slug> "<label>" [after <task>...]` adds one task to a slice (and the slice itself when it is new) and rebuilds its `tasks.md`. `ship branch|catch-up|pr|merge|tidy <slug>` does one ship step, and `ship release [<source>] [into <target>]` the release pull request. `commit [<slug>] files <path>... message "<text>" [and-push]` commits the named files (no spec needed; `main`, `master`, `develop` and `release/*` refused) and pushes with `and-push`. Each write word prints what it would do and writes nothing; the same words with `yes` at the end do it. `repo <name>` picks a code repo from `repos list`.
 
 ## Every skill
 

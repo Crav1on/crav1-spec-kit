@@ -58,9 +58,9 @@ class Install(unittest.TestCase):
         self.assertIn("crav1-2-gap-finder-agent", gap.read_text(encoding="utf-8"))
         installed_skills = sorted(path.name for path in (self.home / ".claude" / "skills").iterdir()
                                   if path.name.startswith(names.SKILL_PREFIX))
-        # The 2.0.0-alpha.27 roster: 11 folders. commit arrives in alpha.28 and review in alpha.33.
+        # The 2.0.0-alpha.28 roster: 12 folders, commit new. review arrives in alpha.33.
         self.assertEqual(installed_skills, [names.SKILL_PREFIX + name for name in (
-            "add-to-sot", "build", "design", "help", "misc", "review-pr", "ship", "spec", "verify", "walk",
+            "add-to-sot", "build", "commit", "design", "help", "misc", "review-pr", "ship", "spec", "verify", "walk",
             "what-do-we-know")])
         for name in installed_skills:
             claude_skill = self.home / ".claude" / "skills" / name / "SKILL.md"

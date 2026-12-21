@@ -42,7 +42,7 @@ Stop the walk only at a real stop and show the task's line and its first `left` 
 
 ## 5. After the last task
 
-1. Push and pull request through `/crav1-2-ship` (`commit` covers push, then `open-pr`), each with its own preview and yes.
+1. Push through `/crav1-2-commit and-push`, then the pull request through `/crav1-2-ship open-pr`, each with its own preview and yes.
 2. `build result <slug> branch <name> no-run`: preview, one yes, then with `yes`. It records the pull request and releases the claim.
 3. Print the walk's lines, one per task, then the engine's `Run next:` and `Waiting:` lines as printed.
 

@@ -14,7 +14,7 @@ from crav1_2 import event_types, schema
 from crav1_2.build_plan import build_word
 from crav1_2.names import COMMAND_PREFIX
 from crav1_2.paths import spec_rel
-from crav1_2.ship_git import ship_word
+from crav1_2.ship_git import commit_command
 from crav1_2.verify import verify_word
 
 SPEC = """# Feed intake
@@ -39,7 +39,7 @@ class VerifyCase(BuildCase):
         """Build one task as the worker does; the short hash of its commit."""
         self.builds = getattr(self, "builds", 0) + 1
         write(self.code, {f"src/{handle.lower()}.py": f"print('{handle} {self.builds}')\n"})
-        self.call(ship_word, "commit", SLUG, "files", f"src/{handle.lower()}.py", "message", f"Build {handle}",
+        self.call(commit_command,SLUG, "files", f"src/{handle.lower()}.py", "message", f"Build {handle}",
                   "tasks", handle, "handover-file", self.handover_file(text, f"{handle}.md"), "yes")
         return self.head()
 

@@ -15,7 +15,7 @@ from crav1_2.build_plan import build_word
 from crav1_2.claims import claim_word
 from crav1_2.ids import new_id
 from crav1_2.names import COMMAND_PREFIX
-from crav1_2.ship_git import ship_word
+from crav1_2.ship_git import commit_command
 from crav1_2.sot_views import render_build_map
 
 
@@ -42,7 +42,7 @@ class Plan(BuildCase):
         from build_support import SAMPLE  # noqa: PLC0415
 
         write(self.code, {f"src/{handle}.py": f"print('{handle}')\n"})
-        self.call(ship_word, "commit", SLUG, "files", f"src/{handle}.py", "message", f"Build {handle}", "tasks",
+        self.call(commit_command,SLUG, "files", f"src/{handle}.py", "message", f"Build {handle}", "tasks",
                   handle, "handover-file", self.handover_file(text or SAMPLE, f"{handle}.md"), "yes")
 
     def test_ready_waiting_and_the_ending(self):

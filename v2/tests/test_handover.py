@@ -25,7 +25,7 @@ from crav1_2.errors import SchemaError
 from crav1_2.events import load_jsonl
 from crav1_2.paths import PROJECT_DIR
 from crav1_2.schema import validate_event
-from crav1_2.ship_git import ship_word
+from crav1_2.ship_git import commit_command
 
 
 def _block(**over) -> str:
@@ -129,7 +129,7 @@ class Words(BuildCase):
 
     def commit(self, *extra: str, text: str = SAMPLE, files: tuple[str, ...] = ("src/app.py",)) -> dict:
         write(self.code, {rel: f"print('{rel}')\n" for rel in files})
-        return self.call(ship_word, "commit", SLUG, "files", *files, "message", "Build T1", "tasks", "T1",
+        return self.call(commit_command,SLUG, "files", *files, "message", "Build T1", "tasks", "T1",
                          *(("handover-file", self.handover_file(text)) if text else ()), *extra)
 
     def test_ship_commit_carries_the_handover_and_warns_on_a_name_not_committed(self):
@@ -153,7 +153,8 @@ class Words(BuildCase):
         self.assertNotIn("handover", out)
         self.assertNotIn("Handover", out["text"])
         out = self.commit("yes", text="")
-        self.assertEqual(sorted(out), ["appended", "branch", "commit", "ending", "files", "record_commit", "text",
+        self.assertEqual(sorted(out), ["appended", "branch", "commit", "ending", "files", "record_commit", "slug",
+                                       "style", "text",
                                        "wrote"])
         self.assertNotIn("handover", self.of("commit.created")[-1])
         self.assertTrue(out["text"].startswith("Committed ") and "Appended commit.created" in out["text"])
@@ -163,13 +164,13 @@ class Words(BuildCase):
         inside = self.code / "handover.md"
         inside.write_text(SAMPLE, encoding="utf-8")
         write(self.code, {"src/app.py": "print('x')\n"})
-        message = self.refused(ship_word, "commit", SLUG, "files", "src/app.py", "message", "m", "tasks", "T1",
+        message = self.refused(commit_command,SLUG, "files", "src/app.py", "message", "m", "tasks", "T1",
                                "handover-file", str(inside), "yes")
         self.assertIn("never committed", message)
-        message = self.refused(ship_word, "commit", SLUG, "files", "src/app.py", "message", "m", "tasks", "T1", "T2",
+        message = self.refused(commit_command,SLUG, "files", "src/app.py", "message", "m", "tasks", "T1", "T2",
                                "handover-file", self.handover_file(), "yes")
         self.assertIn("one task", message)
-        message = self.refused(ship_word, "commit", SLUG, "files", "src/app.py", "message", "m", "tasks", "T1",
+        message = self.refused(commit_command,SLUG, "files", "src/app.py", "message", "m", "tasks", "T1",
                                "handover-file", self.handover_file("done: x\n"), "yes")
         self.assertIn("missing", message)
 

@@ -49,7 +49,7 @@ redact list; an older reader skips it with its warning.
 
 2.0.0-alpha.23 adds one optional field and no type (decision N with decision G: existing types change only by
 adding): ``handover`` (shape ``handover``: the worker's five-field block, checked by ``crav1_2.handover``) on
-``commit.created`` (a build task's final commit, ``ship commit ... handover-file``) and on ``verify.recorded``
+``commit.created`` (a build task's final commit, ``commit ... handover-file``) and on ``verify.recorded``
 (``build stop``). ``v`` stays 1; an older reader drops the field with its one warning and reads the rest.
 
 2.0.0-alpha.24 adds the optional ``release`` (shape ``true``) on ``pr.opened``, written by ``ship release``, and

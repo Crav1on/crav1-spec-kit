@@ -32,8 +32,7 @@ class GitHubInside(ShipCase):
     def setUp(self):
         super().setUp()
         write(self.code, {"src/app.py": "print('change')\n"})
-        self.ok("ship", "commit", SLUG, "files", "src/app.py", "message", "Sample change", "yes")
-        self.ok("ship", "push", SLUG, "yes")
+        self.ok("commit", SLUG, "files", "src/app.py", "message", "Sample change", "and-push", "yes")
         self.body = self.tmp / "body.md"
         self.body.write_text("Tasks: T1.\n\nThe change.\n", encoding="utf-8")
 
@@ -91,7 +90,7 @@ class GitHubInside(ShipCase):
         self.assertIn("not signed in", self.refused([(self.OPEN[0][0], "not-signed-in")], "pr", SLUG, "title", "T",
                                                      "body-file", str(self.body), "yes"))
         write(self.code, {"src/app.py": "print('unpushed')\n"})
-        self.ok("ship", "commit", SLUG, "files", "src/app.py", "message", "Unpushed", "yes")
+        self.ok("commit", SLUG, "files", "src/app.py", "message", "Unpushed", "yes")
         self.assertIn("not pushed", self.refused(self.OPEN, "pr", SLUG, "title", "T", "body-file", str(self.body),
                                                  "yes"))
         git(self.code, "switch", "-q", "main")

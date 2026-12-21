@@ -69,7 +69,7 @@ Out of scope: anything not listed above.
 The walk: for each listed task, in order, start a fresh sub-agent: the worker `{worker}` when the kit is
 installed here, otherwise any fresh sub-agent. Give it only the task, the branch, and the handovers
 `build handover show {slug} <T>` prints for it. It builds the task, runs the checks quietly, commits with
-`ship commit {slug} files <path>... message "<text>" tasks <T> handover-file <file> yes` (or, when the engine
+`commit {slug} files <path>... message "<text>" tasks <T> handover-file <file> yes` (or, when the engine
 is not available here, with plain git commits on the branch), and returns a status and a five-field handover
 (done, checked, decided, watch, left; at most about 12 lines; never invented), then stops. When the engine is
 not available, write each handover to `/out/handover-<T>.md`. Keep one status line per task. Never build a task

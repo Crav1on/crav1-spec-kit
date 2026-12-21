@@ -24,7 +24,7 @@ Add `draft` when the owner wants a draft. The preview says whether it opens a ne
 
 It finds the pull request by branch on the repo's host, opens it when there is none, and updates its title and body when there is one. It records `branch.created` when the branch has no record yet and `pr.opened` once per pull request; in a code repo beside the kit, both carry the repo name.
 
-It refuses a pull request from a base branch, into a base the remote does not have, and before the branch is pushed as it is here (the step is then `ship push <slug>`). When the host cannot be reached or the CLI is not signed in, it says so in plain words and writes nothing. Print that and stop.
+It refuses a pull request from a base branch, into a base the remote does not have, and before the branch is pushed as it is here (the step is then `/crav1-2-commit and-push <slug>`). When the host cannot be reached or the CLI is not signed in, it says so in plain words and writes nothing. Print that and stop.
 
 ## release-pr
 

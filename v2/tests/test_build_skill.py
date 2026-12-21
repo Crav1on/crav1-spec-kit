@@ -112,7 +112,8 @@ class SkillText(unittest.TestCase):
         task = files["references/build-task.md"]
         for needle in ("`build next <slug> task <T>`", "`claim take <slug> branch <name> tasks <T>`",
                        "`build live <slug> <T> approve yes`", "dry run", "`build tick <slug> <T>`",
-                       "Only after the pull request is merged", "`/crav1-2-ship`", "below the floor"):
+                       "Only after the pull request is merged", "`/crav1-2-commit and-push`",
+                       "`/crav1-2-ship open-pr`", "below the floor"):
             self.assertIn(needle.replace("/crav1-2-", names.COMMAND_PREFIX), task)
         branch = files["references/build-branch.md"]
         for needle in ("Build every open task on <branch>, in this order?", "`build next <slug> branch <name>` again",

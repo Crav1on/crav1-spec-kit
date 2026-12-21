@@ -6,7 +6,7 @@ From 2.0.0-alpha.28 the user types them as the build skill's ``fix-item`` and ``
 - ``verify fix <slug> [<T>]``: the fix queue in inner-loop order (verify failed, then claimed done unverified,
   then stopped). Not in the queue: a task not built (it goes to ``build``) and acceptance with no task (it goes
   to the plan). It prints one item, its latest verify row, the branch to fix on (a base branch is refused) and
-  the rules; the fix itself is a fresh worker's, committed with ``ship commit`` and recorded with
+  the rules; the fix itself is a fresh worker's, committed with ``commit`` and recorded with
   ``verify record``. No ``fix-log.md``: the handover and the verify row carry the before and the after.
 - ``verify bug <slug> "<bug>" [seen verify|report|production|ci] [shipping yes|no] [breaks "<text>"]``: classifies
   one bug the user named and names its lane (Specify, Plan, Build), or says it is not a real bug, or that it
@@ -101,7 +101,7 @@ def fix_word(project: Path, rest: list[str], name: str | None) -> dict:
     if len(items) > 1:
         lines.append("Also in the queue: " + "; ".join(f"F{number} {other['handle']} ({other['text']})"
                                                       for number, other in enumerate(items[1:], 2)) + ".")
-    ending = cl.run_next([("Fix it in a fresh worker, commit with ship commit, then record the new result:",
+    ending = cl.run_next([("Fix it in a fresh worker, commit with the commit word, then record the new result:",
                            f"verify record {slug} {item['handle']} verified|failed how \"<the same evidence>\"")])
     return {"wrote": False, "slug": slug, "item": item["handle"], "branch": branch,
             "queue": [other["handle"] for other in items], "text": "\n".join(lines) + "\n", "ending": ending}

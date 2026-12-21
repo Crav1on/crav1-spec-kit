@@ -15,7 +15,7 @@ from build_support import OPEN_ITEMS, SLUG, BuildCase, write
 
 from crav1_2 import context_floor as cf
 from crav1_2.build_plan import build_word, starting_tokens
-from crav1_2.ship_git import ship_word
+from crav1_2.ship_git import commit_command
 
 WIDE = "\n".join([f"done: {'d' * 190}", f"checked: {'c' * 190}", f"decided: {'e' * 190}",
                   f"watch: {'w' * 190}", "left: none"]) + "\n"
@@ -70,7 +70,7 @@ class Floor(BuildCase):
 
     def test_a_long_handover_chain_waits_at_the_quarter_share(self):
         write(self.code, {"src/t2.py": "print('t2')\n"})
-        self.call(ship_word, "commit", SLUG, "files", "src/t2.py", "message", "Build T2", "tasks", "T2",
+        self.call(commit_command,SLUG, "files", "src/t2.py", "message", "Build T2", "tasks", "T2",
                   "handover-file", self.handover_file(WIDE, "t2.md"), "yes")
         before, files = self.log_bytes(), self.trees()
         state = self.state()

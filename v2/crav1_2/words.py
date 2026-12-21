@@ -50,8 +50,10 @@ SKILLS = (
     Skill("build", "Build the tasks of a spec, each in a fresh worker; fix its verify gaps and name the lane of a "
                    "bug."),
     Skill("verify", "Verify a built spec task by task and record each row."),
-    Skill("ship", "Commit, push, open and merge the pull request, and open the release pull request."),
-    Skill("commit", "Commit kit work.", arrives="2.0.0-alpha.28"),
+    Skill("ship", "Make the work branch, catch it up, open and merge the pull request, and open the release pull "
+                  "request."),
+    Skill("commit", "Commit the files you name in the house style, with or without a spec; refused on main, master "
+                    "and develop."),
     Skill("review", "Review kit work.", arrives="2.0.0-alpha.33"),
     Skill("review-pr", "Review a pull request against the spec, the tasks and the verify report."),
     Skill("what-do-we-know", "Read the Source of Truth and answer what we know. Writes nothing."),
@@ -141,11 +143,8 @@ WORDS = (
     _row("verify", "verify-tasks", "<slug>", (), "Verify each task in a fresh worker and record each row.",
          "verify next|record <slug>", A + "24"),
     # ship (final words in 2.0.0-alpha.28).
-    _row("ship", "commit", "<slug>", (), "Commit only the files you name.", "ship commit <slug>", A + "22",
-         final=False),
     _row("ship", "new-branch", "<slug>", ("from-branch",), "Make the work branch for a spec.", "ship branch <slug>",
          A + "22"),
-    _row("ship", "push", "<slug>", (), "Push the work branch.", "ship push <slug>", A + "22", final=False),
     _row("ship", "catch-up", "<slug>", (), "Catch the branch up by merging its base in.", "ship catch-up <slug>",
          A + "22"),
     _row("ship", "open-pr", "<slug>", (), "Open or update the pull request.", "ship pr <slug>", A + "22"),
@@ -154,6 +153,9 @@ WORDS = (
     _row("ship", "merge-pr", "<slug>", ("keep-branch", "merge-anyway", "on-branch", "for-release"),
          "Merge with a merge commit once every check is green.", "ship merge <slug>", A + "22"),
     _row("ship", "tidy-up", "<slug>", (), "Tidy up after the merge.", "ship tidy <slug>", A + "22"),
+    # commit (2.0.0-alpha.28): with no word it commits the files you name; and-push pushes after.
+    _row("commit", "and-push", "[<slug>]", (), "Commit the files you name, then push the branch; it catches up "
+         "first.", "commit [<slug>] ... and-push", A + "28"),
     # review-pr (final words in 2.0.0-alpha.28).
     _row("review-pr", "review-pr", "<pr>", (), "Review a pull request and post the review after one yes.",
          "review pick|read|areas|draft|post <pr>", A + "24"),
@@ -210,7 +212,7 @@ ONE_X = {
     "/crav1-verify-build-against-spec": ("verify", "verify-tasks"),
     "/crav1-fix-build-gaps": ("build", "fix-item"),
     "/crav1-fix-bug": ("build", "fix-bug"),
-    "/crav1-finalize-commit": ("ship", "commit"),
+    "/crav1-finalize-commit": ("commit", None),
     "/crav1-open-pr": ("ship", "open-pr"),
     "/crav1-merge-pr": ("ship", "merge-pr"),
     "/crav1-pr-status": ("review-pr", "pr-status"),

@@ -15,7 +15,7 @@ Start one fresh worker through the host's sub-agent facility. Give it only: the 
 - confirms the before-state: reruns the row's evidence once and quotes the failure;
 - makes the smallest fix only: never edits `spec.md`, never weakens the failing check, no unrelated refactor;
 - reruns the same evidence and the repository tests in the same turn;
-- commits only the files it changed with `ship commit <slug> files <path>... message "<text>" tasks <T> handover-file <path> yes` (never on a base branch, never a push);
+- commits only the files it changed with `commit <slug> files <path>... message "<text>" tasks <T> handover-file <path> yes` (never on a base branch, never a push);
 - returns a status and the five-field handover; `checked:` names the evidence and the result before and after.
 
 One item per worker and per turn, unless one cause covers several rows: then say which rows, and the worker fixes them together.
