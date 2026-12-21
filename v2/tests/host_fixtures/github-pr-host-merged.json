@@ -1,0 +1,24 @@
+{
+  "_sample": "Hand-written sample output in the shape gh prints for `gh pr view <n> --json` on a pull request someone merged or closed on the host itself, not through the kit (2.0.0-alpha.28); not recorded from a real host. Every name, id, commit and URL is made up.",
+  "host": "github",
+  "remote": "https://github.com/sample-org/sample-repo.git",
+  "match": ["gh", "pr", "view"],
+  "command": ["gh", "pr", "view", "41", "--json", "number,url,state,isDraft,mergeable,mergeStateStatus,headRefName,baseRefName,headRefOid,mergeCommit,author", "--repo", "sample-org/sample-repo"],
+  "cases": {
+    "merged-on-host": {
+      "exit": 0,
+      "stdout": {"number": 41, "url": "https://github.com/sample-org/sample-repo/pull/41", "state": "MERGED", "isDraft": false,
+                 "mergeable": "UNKNOWN", "mergeStateStatus": "UNKNOWN", "headRefName": "feat/feed-intake", "baseRefName": "main",
+                 "headRefOid": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678", "mergeCommit": {"oid": "c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00"},
+                 "author": {"login": "person-a"}},
+      "stderr": ""
+    },
+    "closed-on-host": {
+      "exit": 0,
+      "stdout": {"number": 41, "url": "https://github.com/sample-org/sample-repo/pull/41", "state": "CLOSED", "isDraft": false,
+                 "mergeable": "UNKNOWN", "mergeStateStatus": "UNKNOWN", "headRefName": "feat/feed-intake", "baseRefName": "main",
+                 "headRefOid": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678", "mergeCommit": null, "author": {"login": "person-a"}},
+      "stderr": ""
+    }
+  }
+}

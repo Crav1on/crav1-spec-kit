@@ -6,7 +6,14 @@
   when the branch has no record yet, and ``pr.opened`` (with ``repo`` when the work is in a repo from
   the client repo record) once per pull request. The engine never writes the title or the body; the skill drafts
   them. Refused from a base branch, into a base the remote does not have, and before the branch is pushed.
-- ``ship merge <slug>``: a merge commit only, after every check is green. It reads the checks through the
+- ``ship merge <slug> [pr <n>] [keep-branch] [merge-anyway] [on-branch] [for-release]`` (2.0.0-alpha.28): the
+  pull request named with ``pr <n>``, or the only open one; with two or more open it lists them and asks, never
+  picking the newest. A changes-needed in a reviewer's latest review.posted blocks until ``merge-anyway`` with its
+  own yes. The source branch is kept with ``keep-branch`` or while another open pull request goes into it. A pull
+  request merged or closed on the host is recorded (``pr.merged`` or ``pr.closed``), not refused. After the merge
+  the merged tasks are ticked, with finished but unticked tasks as the safety net. ``on-branch`` and
+  ``for-release`` are accepted; lifting a hold comes later.
+- ``ship merge <slug>`` (as before): a merge commit only, after every check is green. It reads the checks through the
   ``ci-status`` read: each must be ``pass`` or ``skipped``; anything pending, failing or cancelled refuses
   and is listed, and a host that cannot be read refuses (never assumed green). The head commit it checked is
   pinned for the merge. Then ``pr.merged`` and, when the host deleted the source branch, ``branch.deleted``.
@@ -162,40 +169,149 @@ def pr_word(project: Path, slug: str, rest: list[str], name: str | None, yes: bo
             "ending": sg.ending("When every check is green, merge it with a merge commit:", "merge", slug)}
 
 
-def _open_pr(state: dict, slice_rec: dict | None, repo_name: str | None, slug: str) -> tuple[dict, dict]:
-    """The slice's latest open pull request in this repo, and its branch record."""
+MERGE_FLAGS = ("keep-branch", "merge-anyway", "on-branch", "for-release")
+
+
+def _merge_words(rest: list[str]) -> tuple[int | None, set[str]]:
+    number, flags, words = None, set(), list(rest)
+    while words:
+        word = words.pop(0)
+        if word == "pr" and number is None and words and words[0].lstrip("#").isdigit():
+            number = int(words.pop(0).lstrip("#"))
+        elif word in MERGE_FLAGS and word not in flags:
+            flags.add(word)
+        else:
+            raise EngineError("Refused: ship merge takes the slug, then optional pr <n>, keep-branch, merge-anyway, "
+                              "on-branch and for-release, repo <name> and yes. It merges with a merge commit only; "
+                              "there is no other way.")
+    return number, flags
+
+
+def _pick_pr(state: dict, slice_rec: dict | None, repo_name: str | None, slug: str,
+             number: int | None) -> tuple[dict | None, dict | None, list[dict]]:
+    """The pull request to merge (2.0.0-alpha.28): the one named with ``pr <n>``, or the only open one. With two or
+    more open and none named, no pick: the open ones come back so the user is asked. Never the newest by itself."""
+    where = f" in repo {repo_name}" if repo_name else ""
     if not slice_rec:
         raise EngineError(f"Refused: {slug} has no slice record yet, so no pull request. Open one: "
                           f"`{sg.command_for('pr', slug)}`.")
     branches = {rec["branch"]: rec for rec in (state.get("branches") or {}).values()
                 if rec.get("slice") == slice_rec["slice"] and rec.get("repo") == repo_name}
-    prs = [rec for rec in (state.get("prs") or {}).values() if rec.get("branch") in branches]
-    prs.sort(key=lambda rec: (rec.get("at", ""), rec["pr"]))
+    prs = sorted((rec for rec in (state.get("prs") or {}).values() if rec.get("branch") in branches
+                  and not rec.get("release")), key=lambda rec: (rec.get("number") or 0, rec["pr"]))
     open_prs = [rec for rec in prs if rec.get("state") == "open"]
+    if number is not None:
+        named = [rec for rec in prs if rec.get("number") == number]
+        if not named:
+            raise EngineError(f"Refused: the log shows no pull request {number} for {slug}{where}. Open pull "
+                              f"requests: {', '.join(str(rec['number']) for rec in open_prs) or 'none'}.")
+        if named[-1].get("state") != "open":
+            raise EngineError(f"Refused: the log shows pull request {number} as {named[-1].get('state')} already. "
+                              "Nothing was merged or recorded.")
+        return named[-1], branches[named[-1]["branch"]], open_prs
     if not open_prs:
-        raise EngineError(f"Refused: the log shows no open pull request for {slug}"
-                          f"{' in repo ' + repo_name if repo_name else ''}. Open one: `{sg.command_for('pr', slug)}`.")
-    pr = open_prs[-1]
-    return pr, branches[pr["branch"]]
+        raise EngineError(f"Refused: the log shows no open pull request for {slug}{where}. Open one: "
+                          f"`{sg.command_for('pr', slug)}`.")
+    if len(open_prs) > 1:
+        return None, None, open_prs
+    return open_prs[0], branches[open_prs[0]["branch"]], open_prs
+
+
+def changes_needed(project: Path, pr: dict) -> list[dict]:
+    """The latest review.posted of each reviewer on this pull request that says changes-needed (2.0.0-alpha.28).
+
+    Each reviewer's own lines are read through ``repo.by_user``; a later approve by the same reviewer lifts their
+    changes-needed, another reviewer's does not."""
+    from crav1_2.repo import by_user, read_events  # noqa: PLC0415
+
+    posted = [event for event in read_events(project) if event.get("type") == "review.posted"
+              and (event.get("data") or {}).get("pr") == pr["pr"]]
+    users = []
+    for event in posted:
+        if event.get("for") and event["for"] not in users:
+            users.append(event["for"])
+    blocking = []
+    for user in users:
+        latest = by_user(posted, user)[-1]
+        if latest["data"].get("verdict") == "changes-needed":
+            blocking.append({"user": user, "reviewer": latest["data"].get("reviewer") or user,
+                             "head": latest["data"].get("head"), "at": latest.get("at")})
+    return blocking
+
+
+def _host_closed(project: Path, root: Path, slug: str, pr: dict, now: dict, yes: bool, name: str | None) -> dict:
+    """A pull request merged or closed on the host itself: recorded, not refused (2.0.0-alpha.28; the first writer
+    of pr.closed). The merge ticks as a merge through the engine does."""
+    from crav1_2.repo import append_events  # noqa: PLC0415
+    from crav1_2.schema import now_utc  # noqa: PLC0415
+
+    number = pr["number"]
+    merged = now["state"] == "merged" and bool(now.get("merge_commit"))
+    kind = "pr.merged" if merged else "pr.closed"
+    said = (f"Pull request {number} was merged on the host (merge commit {str(now.get('merge_commit'))[:12]})" if merged
+            else f"Pull request {number} was {now['state']} on the host without a merge")
+    if not yes:
+        return {"wrote": False, "number": number, "host_state": now["state"],
+                "text": f"{said}. Would record {kind} (seen on the host), not merge it again. Wrote nothing.\n",
+                "ending": sg.preview_ending(slug, "merge")}
+    if merged:
+        event = sg.event("pr.merged", {"pr": pr["pr"], "commit": now["merge_commit"], "on": now_utc(), "seen": "host"})
+    else:
+        event = sg.event("pr.closed", {"pr": pr["pr"], "reason": f"{now['state']} on the host", "seen": "host"})
+    append_events(project, [event], host_root=root)
+    result = {"wrote": True, "number": number, "host_state": now["state"], "appended": [kind],
+              "text": f"{said}. Recorded {kind}.\n",
+              "ending": sg.ending("Switch to the base branch and remove the merged branch:", "tidy", slug) if merged
+              else sg.ending("Open a new pull request when the work goes on:", "pr", slug)}
+    if merged:
+        result.update(_tick_after(project, slug, result, name))
+    return result
+
+
+def _tick_after(project: Path, slug: str, result: dict, name: str | None) -> dict:
+    """Tick the tasks the merge finished: the merged branch's tasks, and as the safety net (point 6) any finished task
+    of the slice that is still unticked. The tick at verify and the shared close-check come in 2.0.0-alpha.38."""
+    from crav1_2.build_results import tick_word  # noqa: PLC0415
+
+    ticked = tick_word(project, [slug], name, True)
+    names = ticked.get("ticked") or []
+    if not ticked.get("wrote"):
+        return {"ticked": []}
+    handles = vm.task_handles(sg.slice_of(project, slug)[0])
+    return {"ticked": names, "appended": result["appended"] + ticked["appended"],
+            "text": result["text"] + f"Ticked {', '.join(handles.get(task, task) for task in names)} (merged).\n"}
 
 
 def merge_word(project: Path, slug: str, rest: list[str], name: str | None, yes: bool) -> dict:
     from crav1_2.repo import append_events  # noqa: PLC0415
     from crav1_2.schema import now_utc  # noqa: PLC0415
 
-    if rest:
-        raise EngineError("Refused: ship merge takes the slug, then optional repo <name> and yes. It merges with a "
-                          "merge commit only; there is no other way.")
+    number, flags = _merge_words(rest)
     state, slice_rec = sg.slice_of(project, slug)
     root, repo_name = sg.code_root(project, name)
-    pr, branch = _open_pr(state, slice_rec, repo_name, slug)
+    pr, branch, open_prs = _pick_pr(state, slice_rec, repo_name, slug, number)
+    if pr is None:
+        lines = [f"- pull request {rec['number']}: {(state.get('branches') or {}).get(rec['branch'], {}).get('name')}"
+                 f" into {rec.get('into')}" for rec in open_prs]
+        question = f"Which pull request? {len(open_prs)} are open for {slug}; say `pr <n>`."
+        return {"wrote": False, "question": question, "open": [rec["number"] for rec in open_prs],
+                "text": question + "\n" + "\n".join(lines) + "\nNothing was merged. Wrote nothing.\n",
+                "ending": sg.ending("Name the pull request to merge:", "merge", f"{slug} pr <n>")}
     number = pr["number"]
     now = host_write.pr_state(root, number)
     if not now.get("ok"):
         raise _unreachable(now, "Nothing was merged or recorded; checks are never assumed green.")
+    if now["state"] in ("merged", "closed"):
+        return _host_closed(project, root, slug, pr, now, yes, name)
     if now["state"] != "open" or now["draft"]:
         raise EngineError(f"Refused: pull request {number} is {'a draft' if now['draft'] else now['state']}. "
                           "Only an open, ready pull request is merged.")
+    blocking = changes_needed(project, pr)
+    if blocking and "merge-anyway" not in flags:
+        raise EngineError(f"Refused: pull request {number} has changes needed by "
+                          + ", ".join(f"{row['reviewer']} ({str(row['at'])[:10]})" for row in blocking)
+                          + ". Nothing was merged. Answer the review first, or merge anyway with its own yes: "
+                            f"`{sg.command_for('merge', slug)} merge-anyway`.")
     head = now["head"]
     checks = host_read.host_word(root, "ci-status", [str(number)])
     if checks["read"] != "ok":
@@ -203,32 +319,58 @@ def merge_word(project: Path, slug: str, rest: list[str], name: str | None, yes:
                           "Nothing was merged or recorded; checks are never assumed green.")
     waiting = [row for row in checks["checks"] if row["state"] not in GREEN]
     if waiting:
+        failing = [row for row in waiting if row["state"] == "fail"]
+        bug = (f"\nA failing check that is a bug: `{wt.command('build', 'fix-bug', slug, chr(34) + '<what fails>' + chr(34), 'seen-in-ci')}`."
+               if failing else "")
         raise EngineError(f"Refused: pull request {number} has checks that are not green:\n"
                           + "\n".join(f"- {row['state']}: {row['name']}" for row in waiting)
                           + f"\nNothing was merged. When they pass, run the same words again: "
-                            f"`{sg.command_for('merge', slug)}`.")
+                            f"`{sg.command_for('merge', slug)}`." + bug)
     count = len(checks["checks"])
     seen = f"{count} check{'s' if count != 1 else ''} green" if count else "no checks on it"
+    keep, why_keep = "keep-branch" in flags, "keep-branch was said"
+    if not keep:
+        into = host_write.prs_into(root, branch["name"])
+        if not into.get("ok"):
+            keep, why_keep = True, "the host list of pull requests into it could not be read"
+        elif into["prs"]:
+            keep = True
+            why_keep = ("pull request " + ", ".join(str(row["number"]) for row in into["prs"])
+                        + f" still goes into {branch['name']}")
+    branch_text = f"keep the source branch ({why_keep})" if keep else "let the host delete the source branch"
+    notes = []
+    if blocking:
+        notes.append("merge-anyway: the changes-needed review by "
+                     + ", ".join(row["reviewer"] for row in blocking) + " is overridden by this yes")
+    held = [flag for flag in ("on-branch", "for-release") if flag in flags]
+    if held:
+        notes.append(f"{' and '.join(held)} noted; lifting a hold comes in a later alpha")
+    note_text = "".join(f" {note[0].upper() + note[1:]}." for note in notes)
     if not yes:
-        return {"wrote": False, "number": number, "head": head, "checks": checks["checks"],
+        return {"wrote": False, "number": number, "head": head, "checks": checks["checks"], "keep_branch": keep,
+                "blocking": blocking,
                 "text": f"Would merge pull request {number} ({branch['name']} into {pr['into']}) with a merge commit, "
-                        f"head {str(head)[:12]} pinned ({seen}), and let the host delete the source branch. Would "
-                        "append pr.merged and branch.deleted. Wrote nothing.\n",
+                        f"head {str(head)[:12]} pinned ({seen}), and {branch_text}.{note_text} Would append pr.merged"
+                        + ("" if keep else " and branch.deleted") + ", then tick the merged tasks. Wrote nothing.\n",
                 "ending": sg.preview_ending(slug, "merge")}
-    done = host_write.merge(root, number, head)
+    done = host_write.merge(root, number, head, delete_branch=not keep)
     if not done.get("ok"):
         raise _unreachable(done, "Nothing was merged or recorded.")
     if not done["merged"]:
         raise EngineError(f"Refused: the host did not merge pull request {number}: {done['reason']}. Nothing was "
                           "recorded, and the merge is not retried.")
     events = [sg.event("pr.merged", {"pr": pr["pr"], "commit": done["commit"], "on": now_utc(), "seen": "host"})]
-    if done.get("branch_deleted"):
+    if done.get("branch_deleted") and not keep:
         events.append(sg.event("branch.deleted", {"branch": branch["branch"], "seen": "host"}))
     append_events(project, events, host_root=root)
-    return {"wrote": True, "number": number, "commit": done["commit"], "appended": [e["type"] for e in events],
-            "text": f"Merged pull request {number} with merge commit {done['commit'][:12]} ({seen}). Appended "
-                    + ", ".join(e["type"] for e in events) + ".\n",
-            "ending": sg.ending("Switch to the base branch and remove the merged branch:", "tidy", slug)}
+    result = {"wrote": True, "number": number, "commit": done["commit"], "keep_branch": keep,
+              "appended": [e["type"] for e in events],
+              "text": f"Merged pull request {number} with merge commit {done['commit'][:12]} ({seen})"
+                      + (f"; kept {branch['name']} ({why_keep})" if keep else "") + ". Appended "
+                      + ", ".join(e["type"] for e in events) + ".\n",
+              "ending": sg.ending("Switch to the base branch and remove the merged branch:", "tidy", slug)}
+    result.update(_tick_after(project, slug, result, name))
+    return result
 
 
 def tidy_word(project: Path, slug: str, rest: list[str], name: str | None, yes: bool) -> dict:

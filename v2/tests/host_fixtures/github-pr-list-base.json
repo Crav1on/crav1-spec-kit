@@ -1,0 +1,17 @@
+{
+  "_sample": "Hand-written sample output in the shape gh prints for `gh pr list --base <branch> --state open --json`: the open pull requests that go into a branch (2.0.0-alpha.28, keep the branch a stacked pull request still uses as its base); not recorded from a real host. Every name, id, commit and URL is made up.",
+  "host": "github",
+  "remote": "https://github.com/sample-org/sample-repo.git",
+  "match": ["gh", "pr", "list"],
+  "command": ["gh", "pr", "list", "--base", "feat/feed-intake", "--state", "open", "--json", "number,url,state,isDraft,mergeable,mergeStateStatus,headRefName,baseRefName,headRefOid,mergeCommit,author", "--repo", "sample-org/sample-repo"],
+  "cases": {
+    "none": {"exit": 0, "stdout": [], "stderr": ""},
+    "stacked-open": {
+      "exit": 0,
+      "stdout": [{"number": 42, "url": "https://github.com/sample-org/sample-repo/pull/42", "state": "OPEN", "isDraft": false,
+                  "mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN", "headRefName": "feat/part-two", "baseRefName": "feat/feed-intake",
+                  "headRefOid": "b2c3d4e5f60718293a4b5c6d7e8f9012345678a1", "mergeCommit": null, "author": {"login": "person-b"}}],
+      "stderr": ""
+    }
+  }
+}

@@ -18,11 +18,13 @@ from host_replay import replay_many
 from ship_support import CODE, SLUG, ShipCase, git, write
 
 GH_OPEN = [("github-pr-list", "none"), ("github-pr-create", "created")]
+# 2.0.0-alpha.28: the merge lists the open pull requests into the branch (none here), so the branch is deleted.
 GH_GREEN = [("github-pr-view", "open-mergeable"), ("github-pr-checks-cases", "all-green"),
-            ("github-pr-view", "open-mergeable"), ("github-pr-merge", "merge-commit"), ("github-pr-view", "merged")]
+            ("github-pr-view", "open-mergeable"), ("github-pr-merge", "merge-commit"), ("github-pr-view", "merged"),
+            ("github-pr-list-base", "none")]
 AZ_OPEN = [("azure-pr-list", "none"), ("azure-pr-create", "created")]
 AZ_GREEN = [("azure-pr-show", "active"), ("azure-pr-policies-cases", "approved"), ("azure-pr-show", "active"),
-            ("azure-pr-complete-delete", "merge-commit-deleted")]
+            ("azure-pr-complete-delete", "merge-commit-deleted"), ("azure-pr-list", "none")]
 
 
 class GitHubInside(ShipCase):
@@ -130,7 +132,7 @@ class GitHubInside(ShipCase):
             self.assertIn("--match-head-commit", merge[0])
         else:
             self.assertEqual(merge[0][merge[0].index("--squash") + 1], "false")
-        self.assertIn("ship tidy", out["ending"])
+        self.assertIn("ship tidy-up", out["ending"])
         self.assertIn("no open pull request", self.refused(self.GREEN, "merge", SLUG, "yes"))
 
     def test_a_refused_merge_appends_nothing(self):

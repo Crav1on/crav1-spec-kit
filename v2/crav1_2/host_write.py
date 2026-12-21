@@ -4,7 +4,8 @@ One function per host action ``ship`` needs, each returning a small dict and nev
 problem: ``find_pr`` (the open pull request for a branch), ``open_or_update`` (find first, so a re-run
 updates and never duplicates; open when none; draft or ready), ``pr_state`` (open, merged, closed, draft,
 mergeable, head commit, author) and ``merge`` (a merge commit only, with the checked head commit pinned, and the
-source branch deleted through the host's own option on the merge). 2.0.0-alpha.24 adds ``post_comment``: one
+source branch deleted through the host's own option on the merge, or kept). 2.0.0-alpha.28 adds ``prs_into``: the
+open pull requests whose base is a branch, so a merge keeps a branch that another pull request still goes into. 2.0.0-alpha.24 adds ``post_comment``: one
 review comment (``gh pr review`` with the vote, ``gh pr comment`` on your own pull request, or one new Azure DevOps
 thread through ``az devops invoke`` with POST to pullRequestThreads only); never a reject, never retried.
 
@@ -230,6 +231,23 @@ def find_pr(root: Path, branch: str) -> dict:
 def pr_state(root: Path, number: int) -> dict:
     """Open, merged, closed or draft; mergeable or not; the head commit."""
     return _guarded(root, _state, number)
+
+
+def prs_into(root: Path, branch: str) -> dict:
+    """The open pull requests whose base is ``branch`` (2.0.0-alpha.28: a merge keeps a branch another one uses)."""
+    return _guarded(root, _into, branch)
+
+
+def _into(root: Path, host: str, where: dict, branch: str) -> dict:
+    if host == "github":
+        cmd = ["gh", "pr", "list", "--base", branch, "--state", "open", "--json", GH_FIELDS, *_where(host, where)]
+    else:
+        cmd = ["az", "repos", "pr", "list", "--target-branch", branch, "--status", "active",
+               *_where(host, where), *_azure_repo(where)]
+    rows = _json(host, _run(root, host, cmd))
+    rows = rows.get("value") if isinstance(rows, dict) else rows
+    shaped = [_shape(host, row) for row in rows or [] if isinstance(row, dict)]
+    return {"ok": True, "host": host, "prs": [row for row in shaped if row.get("base") == branch]}
 
 
 def open_or_update(root: Path, branch: str, base: str, title: str, body: str, draft: bool = False) -> dict:
