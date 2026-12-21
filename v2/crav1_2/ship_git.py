@@ -35,21 +35,26 @@ from pathlib import Path
 
 from crav1_2 import repos as repos_record
 from crav1_2 import view_model as vm
+from crav1_2 import words as wt
 from crav1_2.ending import _check as check_ending
 from crav1_2.errors import EngineError, PathGuardError
-from crav1_2.event_types import SLUG
+from crav1_2.event_types import BRANCH_NAME, SLUG
 from crav1_2.ids import new_id
-from crav1_2.names import COMMAND_PREFIX, PLUGIN_ID, PROJECT_DIR
+from crav1_2.names import PLUGIN_ID, PROJECT_DIR
 from crav1_2.paths import REPOS_JSON, normalize_rel
 
 WORDS = ("branch", "commit", "push", "catch-up", "pr", "merge", "tidy", "release")
+# The skill and word a user types for each engine word (2.0.0-alpha.28). The engine words stay.
+SKILL_WORDS = {"branch": ("ship", "new-branch"), "commit": ("ship", "commit"), "push": ("ship", "push"),
+               "catch-up": ("ship", "catch-up"), "pr": ("ship", "open-pr"), "merge": ("ship", "merge-pr"),
+               "tidy": ("ship", "tidy-up"), "release": ("ship", "release-pr")}
 BASE_NAMES = ("main", "master", "develop")
 GIT_TIMEOUT = 60
 NET_TIMEOUT = 120
 # Never in a git command here: no force, no hook skip, no history rewrite, no forced branch delete.
 REFUSED_GIT = ("--force", "--force-with-lease", "-f", "--no-verify", "-n", "--amend", "-D", "--squash",
                "rebase", "reset", "filter-branch", "replace")
-USAGE = ("ship branch <slug> [spec] | ship commit <slug> files <path>... message \"<text>\" [item <id>] "
+USAGE = ("ship branch <slug> [spec] [from-branch <name>] | ship commit <slug> files <path>... message \"<text>\" [item <id>] "
          "[tasks <task>...] [handover-file <path>] | ship push <slug> | ship catch-up <slug> | ship pr <slug> title \"<text>\" "
          "body-file <path> [draft] | ship merge <slug> | ship tidy <slug> | ship release [<source>] [into <target>] "
          "[draft]; each takes [repo <name>], "
@@ -235,8 +240,14 @@ def task_refs(state: dict, slice_rec: dict | None, refs: list[str], slug: str) -
     return found
 
 
+def command_for(word: str, *args: str) -> str:
+    """The skill command a user types for one engine ship word (2.0.0-alpha.28: the final words)."""
+    skill, text = SKILL_WORDS[word]
+    return wt.command(skill, text, *args)
+
+
 def ending(text: str, word: str, slug: str) -> str:
-    done = f"Run next:\n{text}\n`{COMMAND_PREFIX}ship {word} {slug}`\n"
+    done = f"Run next:\n{text}\n`{command_for(word, slug)}`\n"
     check_ending(done)
     return done
 
@@ -276,17 +287,30 @@ def branch_word(project: Path, slug: str, rest: list[str], name: str | None, yes
     """A work branch for the slice from the base branch, and its branch.created."""
     from crav1_2.repo import append_events  # noqa: PLC0415
 
-    if rest not in ([], ["spec"]):
-        raise EngineError("Refused: ship branch takes the slug, then optional spec (a specify-only branch).")
+    words, spec, source = list(rest), False, None
+    while words:
+        word = words.pop(0)
+        if word == "spec" and not spec:
+            spec = True
+        elif word == "from-branch" and source is None and words:
+            source = words.pop(0)
+            if not BRANCH_NAME.fullmatch(source) or ".." in source:
+                raise EngineError(f"Refused: {source} is not a branch name.")
+        else:
+            raise EngineError("Refused: ship branch takes the slug, then optional spec (a specify-only branch) and "
+                              "from-branch <name> (start from that branch; the pull request goes into it).")
     state, slice_rec = slice_of(project, slug)
     root, repo_name = code_root(project, name)
-    branch = f"{'spec' if rest else 'feat'}/{slug}"
+    branch = f"{'spec' if spec else 'feat'}/{slug}"
     remote_name = remote(root)
     base = default_branch(root, remote_name)
     here = current(root)
     if out(root, "rev-parse", "--verify", "-q", f"refs/heads/{branch}"):
         raise EngineError(f"Refused: {branch} already exists. Switch to it, or name the work by another slug.")
     start = here if here and is_base(here, base) else base
+    if source is not None:
+        # from-branch (2.0.0-alpha.28): a branch stacked on another work branch; that branch is its base.
+        start = base = source
     if not out(root, "rev-parse", "--verify", "-q", f"refs/heads/{start}"):
         raise EngineError(f"Refused: there is no local {start} branch to start {branch} from.")
     tasks = []
@@ -515,7 +539,7 @@ def push_word(project: Path, slug: str, rest: list[str], name: str | None, yes: 
     there = listed.stdout.split()[0] if listed.stdout.strip() else None
     if there and git(root, "merge-base", "--is-ancestor", there, "HEAD").returncode != 0:
         raise EngineError(f"Refused: {remote_name}/{branch} has commits this branch does not have. Catch up by "
-                          f"merging first, never force: `{COMMAND_PREFIX}ship catch-up {slug}`.")
+                          f"merging first, never force: `{command_for('catch-up', slug)}`.")
     upstream = out(root, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}")
     first = not upstream
     head = out(root, "rev-parse", "HEAD")

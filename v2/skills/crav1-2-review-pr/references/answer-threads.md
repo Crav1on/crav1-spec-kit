@@ -1,4 +1,4 @@
-# fix
+# answer-threads
 
 You are the pull request's author, working the threads waiting on you.
 

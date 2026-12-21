@@ -26,6 +26,11 @@ class Inside(ShipCase):
         self.assertEqual(made[0].get("repo"), "sample-code" if self.beside else None)
         self.assertEqual(len(self.of("slice.created")), 1)
         self.assertIn("already exists", self.refused("ship", "branch", SLUG, "yes"))
+        # from-branch (2.0.0-alpha.28): a branch stacked on another work branch records that branch as its base.
+        stacked = self.ok("ship", "branch", "stacked-part", "from-branch", f"feat/{SLUG}", "yes")
+        self.assertEqual((stacked["branch"], stacked["base"]), ("feat/stacked-part", f"feat/{SLUG}"))
+        self.assertEqual(self.of("branch.created")[-1]["base"], f"feat/{SLUG}")
+        self.assertIn("not a branch name", self.refused("ship", "branch", "other", "from-branch", "a..b"))
 
     def test_commit_stages_only_the_named_files(self):
         write(self.code, {"src/app.py": "print('one')\n", "README.md": "Changed\n", "src/new.py": "x = 1\n",

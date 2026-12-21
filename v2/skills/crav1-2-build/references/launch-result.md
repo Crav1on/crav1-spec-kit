@@ -1,4 +1,4 @@
-# result: a launched run
+# launch-result: a launched run
 
 `/crav1-2-build result <slug> [branch <name>]`.
 
@@ -15,4 +15,4 @@ When the run ended without a pull request (failed, timed out, cancelled, lost, a
 
 ## After the merge
 
-Only after the pull request is merged: `build tick <slug>` (preview, one yes). It ticks the built tasks and releases the finished claim. Never tick before the merge. Never open, edit or merge the pull request from here; merging is `/crav1-2-ship merge`, with its own yes.
+Only after the pull request is merged: `build tick <slug>` (preview, one yes). It ticks the built tasks and releases the finished claim. Never tick before the merge. Never open, edit or merge the pull request from here; merging is `/crav1-2-ship merge-pr`, with its own yes.

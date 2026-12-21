@@ -26,7 +26,6 @@ from crav1_2.ending import _check as check_ending
 from crav1_2.errors import EngineError
 from crav1_2.event_types import BRANCH_NAME
 from crav1_2.ids import new_id
-from crav1_2.names import COMMAND_PREFIX
 from crav1_2.paths import PROMOTION
 
 QUESTION = "Which branch is released into which? Say `ship release <source> into <target>`."
@@ -111,7 +110,7 @@ def _ref(root: Path, remote_name: str | None, branch: str) -> str | None:
 
 
 def _ending(text: str, words: str) -> str:
-    done = f"Run next:\n{text}\n`{COMMAND_PREFIX}ship release {words}`\n"
+    done = f"Run next:\n{text}\n`{sg.command_for('release', words)}`\n"
     check_ending(done)
     return done
 

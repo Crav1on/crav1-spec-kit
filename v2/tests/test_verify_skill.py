@@ -19,7 +19,8 @@ from test_install import run
 from test_ship_skill import kit_lint
 
 SKILL = V2 / "skills" / f"{names.SKILL_PREFIX}verify"
-WORDS = ["verify", "fix", "bug"]
+# 2.0.0-alpha.28: the final word; fix and bug moved to /crav1-2-build fix-item and fix-bug.
+WORDS = ["verify-tasks"]
 REFERENCES = sorted(f"{word}.md" for word in WORDS)
 
 
@@ -39,8 +40,10 @@ class SkillText(unittest.TestCase):
         self.assertEqual(sorted(path.name for path in (SKILL / "references").iterdir()), REFERENCES)
         for word in WORDS:
             self.assertIn(f"| `{word}` | `references/{word}.md` |", text)
-        self.assertIn("A bare slug means `verify`.", text)
-        self.assertIn("Any other first word, or none: run `python -X utf8 -m crav1_2 words card verify plain` (it lists `verify`, `fix` and `bug`)", text)
+        self.assertIn("A bare slug means `verify-tasks`.", text)
+        self.assertIn("Any other word, or none: run `python -X utf8 -m crav1_2 words card verify plain`", text)
+        self.assertIn(f"`{names.COMMAND_PREFIX}build fix-item <slug>`", text)
+        self.assertIn(f"`{names.COMMAND_PREFIX}build fix-bug <slug> \"<bug>\"`", text)
         self.assertEqual(sorted(path.name for path in SKILL.iterdir()), ["SKILL.md", "references"])
 
     def test_sizes_and_the_load_size_check(self):
@@ -66,14 +69,15 @@ class SkillText(unittest.TestCase):
         self.assertIn("**One fresh worker per task.**", files["SKILL.md"])
         self.assertIn("No sub-agents here.", files["SKILL.md"])
         self.assertIn("verify only one task in the chat", files["SKILL.md"])
-        for name in ("references/verify.md", "references/fix.md"):
+        fix = (V2 / "skills" / f"{names.SKILL_PREFIX}build" / "references" / "fix-item.md").read_text(encoding="utf-8")
+        for name, text in (("references/verify-tasks.md", files["references/verify-tasks.md"]), ("fix-item", fix)):
             with self.subTest(file=name):
-                self.assertIn("fresh worker", files[name])
-                self.assertIn("`build handover show <slug> <T>`", files[name])
-                self.assertIn("`build handover check <path>`", files[name])
-                self.assertIn("five-field handover", files[name])
-        self.assertIn("writes nothing to the log", files["references/verify.md"])
-        self.assertIn("One item per worker and per turn", files["references/fix.md"])
+                self.assertIn("fresh worker", text)
+                self.assertIn("`build handover show <slug> <T>`", text)
+                self.assertIn("`build handover check <path>`", text)
+                self.assertIn("five-field handover", text)
+        self.assertIn("writes nothing to the log", files["references/verify-tasks.md"])
+        self.assertIn("One item per worker and per turn", fix)
 
     def test_never_tells_the_skill_to_tick_a_task_or_edit_the_spec(self):
         bad = re.compile(r"\b(tick (the|a|each|every) task|build tick|edit\w* `?spec\.md`?)", re.IGNORECASE)
@@ -89,19 +93,11 @@ class SkillText(unittest.TestCase):
 
     def test_each_word_follows_the_plan(self):
         files = texts()
-        verify = files["references/verify.md"]
+        verify = files["references/verify-tasks.md"]
         for needle in ("`verify deps <slug>`", "podman first, then docker", "**start**", "**skip**", "**stop**",
                        "`Skipped tests`", "never to verified", "`verify show <slug>`", "one closing question for the "
                        "whole batch", "`verify tick-acceptance <slug>`", "`verify next <slug>`", "not an event"):
             self.assertIn(needle, verify)
-        fix = files["references/fix.md"]
-        for needle in ("`verify fix <slug> [<T>]`", "smallest fix only", "never weakens the failing check",
-                       "quotes the failure", "repository tests", "`ship commit <slug>", "base branch"):
-            self.assertIn(needle, fix)
-        bug = files["references/bug.md"]
-        for needle in ("never go hunting", "options-only question", "`Bug`, `Seen`, `Breaks`, `Lane`, `Why`",
-                       "**Specify**", "**Plan**", "**Build**", "Do not start the lane", "write nothing"):
-            self.assertIn(needle, bug)
 
     def test_help_and_manifest_name_the_skill_and_the_words(self):
         help_text = (V2 / "skills" / f"{names.SKILL_PREFIX}help" / "SKILL.md").read_text(encoding="utf-8")

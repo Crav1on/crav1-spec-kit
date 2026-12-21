@@ -1,8 +1,8 @@
-# launch: the same walk on the build machine (optional)
+# launch-build: the same walk on the build machine (optional)
 
 `/crav1-2-build launch <slug> [branch <name>] [task <T> | range <T1>-<T3>]`.
 
-Say once, in one line: the default path is the walk here (`/crav1-2-build branch`); launch is for a long or unattended run on the build machine, with a fixed limit of 120 minutes.
+Say once, in one line: the default path is the walk here (`/crav1-2-build build-branch`); launch is for a long or unattended run on the build machine, with a fixed limit of 120 minutes.
 
 ## Steps
 

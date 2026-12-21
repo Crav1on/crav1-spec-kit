@@ -44,8 +44,10 @@ class WordsTableTest(unittest.TestCase):
     def test_the_roster_is_thirteen_skills(self):
         self.assertEqual(words.SKILL_NAMES, ("add-to-sot", "spec", "walk", "design", "build", "verify", "ship",
                                              "commit", "review", "review-pr", "what-do-we-know", "help", "misc"))
-        self.assertEqual({row.skill for row in words.WORDS if not row.final},
-                         {"build", "verify", "ship", "review-pr", "design"})
+        # 2.0.0-alpha.28: build, verify, ship, review-pr and design have their final words. Only ship commit and
+        # push wait one step: they move to the commit skill.
+        self.assertEqual({(row.skill, row.word) for row in words.WORDS if not row.final},
+                         {("ship", "commit"), ("ship", "push")})
         self.assertTrue(all(row.skill in words.SKILL_NAMES for row in words.WORDS))
         self.assertFalse(names.SKILL_PREFIX in (V2 / "crav1_2" / "words.py").read_text(encoding="utf-8"))
 
@@ -74,7 +76,7 @@ class WordsTableTest(unittest.TestCase):
             text = (SKILLS / (names.SKILL_PREFIX + name) / "SKILL.md").read_text(encoding="utf-8")
             with self.subTest(skill=name):
                 self.assertIn(f"`python -X utf8 -m crav1_2 words card {name} plain`", text)
-                if words.rows(name) and words.rows(name)[0].final:
+                if words.rows(name):
                     # A word already in the invocation answers its question; the skill does not ask for it.
                     self.assertIn("Do not ask", text)
 
@@ -86,7 +88,7 @@ class WordsTableTest(unittest.TestCase):
     def test_words_are_two_words_joined_by_a_hyphen(self):
         for row in words.WORDS:
             if not row.final:
-                continue  # build, verify, ship, review-pr and design: renamed in 2.0.0-alpha.28
+                continue  # ship commit and push: they move to the commit skill
             with self.subTest(skill=row.skill, word=row.word):
                 self.assertRegex(row.word, _TWO)
 

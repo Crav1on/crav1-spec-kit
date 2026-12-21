@@ -349,7 +349,7 @@ def post_word(project: Path, number: int, name: str | None, rest: list[str], yes
         text.append("The host did not return the posted text, so it was not compared.")
     return {"wrote": True, "number": number, "verdict": verdict, "vote": vote, "own": own, "compared": counts,
             "appended": ["review.posted"], "text": "\n".join(text) + "\n",
-            "ending": rv.ending("See where the pull request stands:", "threads", number, ctx["repo"])}
+            "ending": rv.ending("See where the pull request stands:", "status", number, ctx["repo"])}
 
 
 def posted_word(project: Path, number: int, name: str | None, rest: list[str], yes: bool) -> dict:
@@ -372,4 +372,4 @@ def posted_word(project: Path, number: int, name: str | None, rest: list[str], y
     append_events(project, [_event(show_state(project), number, ctx["repo"], head, who, verdict, kind)])
     return {"wrote": True, "number": number, "appended": ["review.posted"],
             "text": f"Recorded the {kind} on pull request {number}. Appended review.posted.\n",
-            "ending": rv.ending("See where the pull request stands:", "threads", number, ctx["repo"])}
+            "ending": rv.ending("See where the pull request stands:", "status", number, ctx["repo"])}

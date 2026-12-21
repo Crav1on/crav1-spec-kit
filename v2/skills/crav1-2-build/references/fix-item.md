@@ -1,6 +1,6 @@
-# fix: close verify gaps one at a time
+# fix-item: close verify gaps one at a time
 
-`/crav1-2-verify fix <slug> [<T>]`. One gap, one fresh worker.
+`/crav1-2-build fix-item <slug> [<T>]`. One gap, one fresh worker. It runs the `verify fix` read; the rest of the fix is the same as before.
 
 ## 1. The queue
 
@@ -25,4 +25,4 @@ One item per worker and per turn, unless one cause covers several rows: then say
 1. `build handover check <path>`.
 2. Show one line (`T3 fixed: verified`, or `T3 still failing`), then the preview of `verify record <slug> <T> verified|failed how "<the same evidence>"` and one yes.
 3. Never tick here: a task is ticked only after its pull request merges (`build tick <slug>`).
-4. End with `verify fix <slug>` when the queue has more, else `verify next <slug>`; print its `Run next:` as it is.
+4. End with `/crav1-2-build fix-item <slug>` when the queue has more, else `verify next <slug>`; print its `Run next:` as it is.

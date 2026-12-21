@@ -32,8 +32,10 @@ class SkillText(unittest.TestCase):
         present = sorted(path.name for path in (SKILL / "references").iterdir())
         self.assertEqual(named, REFERENCES)
         self.assertEqual(present, REFERENCES)
-        for word in ("commit", "branch", "push", "catch-up", "pr", "merge", "tidy"):
-            self.assertRegex(text, rf"`{word}`")
+        for word in ("new-branch", "catch-up", "open-pr", "merge-pr", "tidy-up", "release-pr", "from-branch",
+                     "keep-branch", "merge-anyway", "on-branch", "for-release"):
+            self.assertRegex(text, rf"`{word}[` ]")
+        self.assertIn("Do not ask which word it was.", text)
         self.assertEqual(sorted(path.name for path in SKILL.iterdir()), ["SKILL.md", "references"])
 
     def test_sizes_and_the_load_size_check(self):

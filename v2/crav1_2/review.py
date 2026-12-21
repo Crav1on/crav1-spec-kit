@@ -168,11 +168,14 @@ def open_pr(project: Path, number: int, name: str | None) -> dict:
     return {"root": root, "repo": repo_name, "number": number, "pr": now, "host": now.get("host")}
 
 
+# The review-pr skill word for an engine ending word (2.0.0-alpha.28: the final words).
+SKILL_WORDS = {"review": "review-pr", "rereview": "re-review", "fix": "answer-threads", "status": "pr-status"}
+
+
 def ending(text: str, word: str, number: int, name: str | None) -> str:
     where = f" repo {name}" if name else ""
-    done = wt.run_next(text, "review-pr", word, str(number), *(["repo", name] if name else [])) if word in (
-        "review", "rereview", "fix") \
-        else f"Run next:\n{text}\n`review {word} {number}{where}`\n"
+    done = wt.run_next(text, "review-pr", SKILL_WORDS[word], str(number), *(["repo", name] if name else [])) \
+        if word in SKILL_WORDS else f"Run next:\n{text}\n`review {word} {number}{where}`\n"
     check_ending(done)
     return done
 

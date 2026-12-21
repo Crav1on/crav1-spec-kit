@@ -27,7 +27,7 @@ from crav1_2 import ship_git as sg
 from crav1_2 import view_model as vm
 from crav1_2.errors import EngineError
 from crav1_2.ids import new_id
-from crav1_2.names import COMMAND_PREFIX, PROJECT_DIR
+from crav1_2.names import PROJECT_DIR
 
 GREEN = ("pass", "skipped")
 
@@ -114,7 +114,7 @@ def pr_word(project: Path, slug: str, rest: list[str], name: str | None, yes: bo
                           "This repo does not use that base.")
     if remote_heads.get(branch) != sg.out(root, "rev-parse", "HEAD"):
         raise EngineError(f"Refused: {branch} is not pushed as it is here. Push it first: "
-                          f"`{COMMAND_PREFIX}ship push {slug}`.")
+                          f"`{sg.command_for('push', slug)}`.")
     appends = (([] if slice_rec else ["slice.created"]) + ([] if record else ["branch.created"])
                + ["pr.opened (once per pull request)"])
     where = f" in repo {repo_name}" if repo_name else ""
@@ -166,7 +166,7 @@ def _open_pr(state: dict, slice_rec: dict | None, repo_name: str | None, slug: s
     """The slice's latest open pull request in this repo, and its branch record."""
     if not slice_rec:
         raise EngineError(f"Refused: {slug} has no slice record yet, so no pull request. Open one: "
-                          f"`{COMMAND_PREFIX}ship pr {slug}`.")
+                          f"`{sg.command_for('pr', slug)}`.")
     branches = {rec["branch"]: rec for rec in (state.get("branches") or {}).values()
                 if rec.get("slice") == slice_rec["slice"] and rec.get("repo") == repo_name}
     prs = [rec for rec in (state.get("prs") or {}).values() if rec.get("branch") in branches]
@@ -174,7 +174,7 @@ def _open_pr(state: dict, slice_rec: dict | None, repo_name: str | None, slug: s
     open_prs = [rec for rec in prs if rec.get("state") == "open"]
     if not open_prs:
         raise EngineError(f"Refused: the log shows no open pull request for {slug}"
-                          f"{' in repo ' + repo_name if repo_name else ''}. Open one: `{COMMAND_PREFIX}ship pr {slug}`.")
+                          f"{' in repo ' + repo_name if repo_name else ''}. Open one: `{sg.command_for('pr', slug)}`.")
     pr = open_prs[-1]
     return pr, branches[pr["branch"]]
 
@@ -206,7 +206,7 @@ def merge_word(project: Path, slug: str, rest: list[str], name: str | None, yes:
         raise EngineError(f"Refused: pull request {number} has checks that are not green:\n"
                           + "\n".join(f"- {row['state']}: {row['name']}" for row in waiting)
                           + f"\nNothing was merged. When they pass, run the same words again: "
-                            f"`{COMMAND_PREFIX}ship merge {slug}`.")
+                            f"`{sg.command_for('merge', slug)}`.")
     count = len(checks["checks"])
     seen = f"{count} check{'s' if count != 1 else ''} green" if count else "no checks on it"
     if not yes:
@@ -247,7 +247,7 @@ def tidy_word(project: Path, slug: str, rest: list[str], name: str | None, yes: 
     target = next(((pr, rec) for pr, rec in reversed(merged) if rec["name"] == here), merged[-1] if merged else None)
     if target is None:
         raise EngineError(f"Refused: the log shows no merged pull request for {slug}. Tidy touches only a branch "
-                          f"the log shows as merged; merge first: `{COMMAND_PREFIX}ship merge {slug}`.")
+                          f"the log shows as merged; merge first: `{sg.command_for('merge', slug)}`.")
     pr, record = target
     branch, base = record["name"], pr["into"]
     remote_name = sg.remote(root)

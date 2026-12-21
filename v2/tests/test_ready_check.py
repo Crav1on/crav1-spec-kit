@@ -93,9 +93,9 @@ class Parity(unittest.TestCase):
     def test_all_ready(self):
         out = self.check(fx.ALL_READY)
         self.assertTrue(out["two"]["run_next"].startswith("Run next:\n2 tasks can start."))
-        self.assertIn("`/crav1-2-build branch contoso-all-ready`", out["two"]["run_next"])
+        self.assertIn("`/crav1-2-build build-branch contoso-all-ready`", out["two"]["run_next"])
         self.assertNotRegex(out["text"], r"(?m)^Next:")
-        self.assertTrue(out["text"].rstrip().endswith("`/crav1-2-build branch contoso-all-ready`"))
+        self.assertTrue(out["text"].rstrip().endswith("`/crav1-2-build build-branch contoso-all-ready`"))
 
     def test_waiting_on_a_merge(self):
         out = self.check(fx.MERGE_WAIT)

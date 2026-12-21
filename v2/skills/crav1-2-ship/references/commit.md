@@ -1,4 +1,4 @@
-# commit, push, catch-up
+# commit, new-branch, push, catch-up
 
 ## Work branch first
 
@@ -6,6 +6,7 @@ Implementation code is never committed on a base branch (the default branch, `ma
 
 - `ship branch <slug>` makes `feat/<slug>` from the base branch, switches to it and records `branch.created`.
 - While the work is still being specified, offer `ship branch <slug> spec` as well: `spec/<slug>`, specify only.
+- With `from-branch <name>`, `ship branch <slug> from-branch <name>` starts from that branch instead, and records it as the base the pull request goes into.
 - With no spec yet, the branch is still named after the slice slug. Say so in one plain line.
 
 Preview, one yes, then the same words with `yes`.

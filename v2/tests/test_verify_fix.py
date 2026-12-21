@@ -56,7 +56,7 @@ class Fix(VerifyCase):
         outside = self.fix("T3")
         self.assertIsNone(outside["item"])
         self.assertIn("T3 is not built: it goes to build", outside["text"])
-        self.assertIn(f"`{COMMAND_PREFIX}build branch {SLUG}`", outside["ending"])
+        self.assertIn(f"`{COMMAND_PREFIX}build build-branch {SLUG}`", outside["ending"])
         self.assertIn("not a task of", self.refused(verify_word, "fix", SLUG, "T9"))
 
     def test_a_base_branch_is_refused(self):
@@ -64,7 +64,7 @@ class Fix(VerifyCase):
         git(self.code, "switch", "-q", "-c", "release/sample")  # a base branch with the same tree and log
         said = self.refused(verify_word, "fix", SLUG)
         self.assertIn("release/sample is a base branch", said)
-        self.assertIn(f"`{COMMAND_PREFIX}ship branch {SLUG}`", said)
+        self.assertIn(f"`{COMMAND_PREFIX}ship new-branch {SLUG}`", said)
         self.assertIn(f"fix/{SLUG}", said)
 
 
@@ -147,7 +147,7 @@ class Bug(VerifyCase):
         self.assertIn("start a spec (the spec skill arrives in a later release)",
                       self.bug(cases["Specify"][0], "seen", "production")["ending"])
         self.assertIn("the plan step (it arrives in a later release)", self.bug(cases["Plan"][0], "seen", "report")["ending"])
-        self.assertIn(f"`{COMMAND_PREFIX}build branch {SLUG}`", self.bug(cases["Build"][0], "seen", "production")["ending"])
+        self.assertIn(f"`{COMMAND_PREFIX}build build-branch {SLUG}`", self.bug(cases["Build"][0], "seen", "production")["ending"])
 
     def test_an_outside_defect_with_no_spec_starts_in_specify(self):
         out = self.bug("Exports fail for long names", "seen", "report")
@@ -156,9 +156,13 @@ class Bug(VerifyCase):
 
     def test_the_missing_seen_question_and_no_bug_text(self):
         out = self.bug("The import drops the last row")
-        self.assertEqual(out["options"], ["verify", "report", "production"])
+        self.assertEqual(out["options"], ["verify", "report", "production", "ci"])  # ci: 2.0.0-alpha.28
         self.assertIn("Where was it seen? Choose one: verify", out["text"])
         self.assertNotIn("Lane:", out["text"])
+        # The build fix-bug option word says the same as seen <word>.
+        self.assertEqual(self.bug("The import drops the last row", "seen-in-ci")["text"],
+                         self.bug("The import drops the last row", "seen", "ci")["text"])
+        self.assertIn("Seen: ci", self.bug("The import drops the last row", "seen-in-ci")["text"])
         self.assertIn("does not go hunting", self.refused(verify_word, "bug", SLUG))
         self.assertIn("does not go hunting", self.refused(verify_word, "bug", SLUG, "seen", "verify"))
         self.assertIn("seen is one of", self.refused(verify_word, "bug", SLUG, "x fails", "seen", "chat"))
@@ -179,7 +183,7 @@ class Bug(VerifyCase):
         self.assertEqual(design["ending"], nothing)
         queue = self.bug("The import drops the last row", "seen", "verify", "shipping", "no")
         self.assertIn("Lane: fix queue", queue["text"])
-        self.assertIn(f"`{COMMAND_PREFIX}verify fix {SLUG}`", queue["ending"])
+        self.assertIn(f"`{COMMAND_PREFIX}build fix-item {SLUG}`", queue["ending"])
 
 
 class FixBeside(Fix):

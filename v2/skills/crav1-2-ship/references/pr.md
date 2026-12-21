@@ -1,4 +1,4 @@
-# pr
+# open-pr, release-pr
 
 ## What have I missed
 
@@ -26,9 +26,9 @@ It finds the pull request by branch on the repo's host, opens it when there is n
 
 It refuses a pull request from a base branch, into a base the remote does not have, and before the branch is pushed as it is here (the step is then `ship push <slug>`). When the host cannot be reached or the CLI is not signed in, it says so in plain words and writes nothing. Print that and stop.
 
-## release
+## release-pr
 
-`release` is about branches, not a slice: no slug. The pair comes from the repo's promotion lines (the 1.x file, read only): the branch of the environment just below the last one is released into the branch of the last one, for example `develop` into `main`.
+`release-pr` is about branches, not a slice: no slug. The pair comes from the repo's promotion lines (the 1.x file, read only): the branch of the environment just below the last one is released into the branch of the last one, for example `develop` into `main`.
 
 Preview first: `ship release` (or `ship release <source> into <target>`). It prints the commits and the recorded pull requests that go in, the title and the body, built from the record: one line per merged pull request with its tasks, then the tasks, then "nothing recorded" for a merge the log does not know. You write no body.
 

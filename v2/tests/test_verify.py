@@ -204,25 +204,25 @@ class Next(VerifyCase):
     def test_each_state_and_the_order(self):
         out = self.next()
         self.assertEqual(out["text"], "Result: 2 not built (T1, T2); 1 waiting (T3).\n")
-        self.assertIn(f"`{COMMAND_PREFIX}build branch {SLUG} {self.branch}`", out["ending"])
+        self.assertIn(f"`{COMMAND_PREFIX}build build-branch {SLUG} {self.branch}`", out["ending"])
         self.assertIn("Waiting: T3 Report the import result: waits on T2 (not built)", out["ending"])
         one = self.build("T1")
         out = self.next()
         self.assertIn(f"Fix T1 (claimed done, unverified)", out["ending"])
-        self.assertIn(f"`{COMMAND_PREFIX}verify fix {SLUG} T1`", out["ending"])
+        self.assertIn(f"`{COMMAND_PREFIX}build fix-item {SLUG} T1`", out["ending"])
         two = self.build("T2")
         self.record("T2", "failed", self.proof("T2", two))
-        self.assertIn(f"`{COMMAND_PREFIX}verify fix {SLUG} T1`", self.next()["ending"])  # first in the order
+        self.assertIn(f"`{COMMAND_PREFIX}build fix-item {SLUG} T1`", self.next()["ending"])  # first in the order
         self.record("T1", "verified", self.proof("T1", one))
         out = self.next()
-        self.assertIn(f"`{COMMAND_PREFIX}verify fix {SLUG} T2`", out["ending"])
+        self.assertIn(f"`{COMMAND_PREFIX}build fix-item {SLUG} T2`", out["ending"])
         self.assertTrue(out["text"].startswith("Result: 1 verified (T1); 1 waiting for their tick"))
         self.record("T2", "verified", self.proof("T2", two))
-        self.assertIn(f"`{COMMAND_PREFIX}build branch {SLUG} {self.branch}`", self.next()["ending"])
+        self.assertIn(f"`{COMMAND_PREFIX}build build-branch {SLUG} {self.branch}`", self.next()["ending"])
         three = self.build("T3")
         self.record("T3", "verified", self.proof("T3", three))
         out = self.next()
-        self.assertIn(f"`{COMMAND_PREFIX}ship pr {SLUG}`", out["ending"])
+        self.assertIn(f"`{COMMAND_PREFIX}ship open-pr {SLUG}`", out["ending"])
         self.assertIn("Waiting: T1 Add the nightly import: verified, ticked after its pull request merges",
                       out["ending"])
         branch = self.state()["branches"]

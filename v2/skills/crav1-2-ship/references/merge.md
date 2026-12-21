@@ -1,6 +1,6 @@
-# merge, tidy
+# merge-pr, tidy-up
 
-## merge
+## merge-pr
 
 `ship merge <slug>` merges the slice's open pull request with a merge commit, and only when every check is green. There is no squash and no rebase; never offer either.
 
@@ -12,7 +12,7 @@ The engine pins the head commit it checked. When the head moved in between, or t
 
 After a merge the engine records `pr.merged` and, when the host deleted the source branch, `branch.deleted`.
 
-## tidy
+## tidy-up
 
 `ship tidy <slug>` runs after a merge the log shows. It switches to the base branch, fast-forwards it from the remote, and deletes the merged local branch only when git confirms it is in the base branch. It never deletes a branch that is not merged, and never touches a branch the log does not show as merged.
 

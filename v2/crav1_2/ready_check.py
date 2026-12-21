@@ -1047,6 +1047,6 @@ def ready_ending(out: dict) -> str:
     if out["can_start"]:
         count = len(out["can_start"])
         return wt.run_next(f"{count} task{'s' if count > 1 else ''} can start. Build them, one fresh worker per task:",
-                           "build", "branch", slug)
+                           "build", "build-branch", slug)
     return wt.run_next("Nothing can start yet. See which parts of the flow must rerun first:", "walk", "look-ahead",
                        slug)

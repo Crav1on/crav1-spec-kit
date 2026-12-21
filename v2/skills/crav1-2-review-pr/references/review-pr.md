@@ -1,6 +1,6 @@
-# review
+# review-pr
 
-1. `review pick <pr>`: the pull request, its state and head. A merged or closed one stops; it is never reopened. When it prints a re-review plan, say so and follow `rereview` instead.
+1. `review pick <pr>`: the pull request, its state and head. A merged or closed one stops; it is never reopened. When it prints a re-review plan, say so and follow `re-review` instead.
 2. `review read <pr>`: the checks, the threads, the commits, the changed files, the capped diff, the slice files and the verify rows of the branch's tasks. When a ref is missing it names the fetch; say it and stop until the user fetches. A secret line (`Finding (blocker): a secret ...`) is a blocker; never repeat its value.
 3. `review threads <pr> as-reviewer`: where the pull request stands, and the threads waiting on you.
 4. `review areas <pr>`: the areas and the check list every review walks (spec and tasks, tests, secrets, merge order).

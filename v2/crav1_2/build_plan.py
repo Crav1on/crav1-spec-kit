@@ -32,7 +32,6 @@ from crav1_2.ending import _check as check_ending
 from crav1_2.errors import EngineError
 from crav1_2.event_types import BRANCH_NAME
 from crav1_2.fold_types import active_claims
-from crav1_2.names import COMMAND_PREFIX
 from crav1_2.repo import by_user
 
 WORDS = ("next", "map", "handover", "stop", "split", "brief", "launch", "status", "result", "tick", "live")
@@ -292,7 +291,7 @@ def ending_lines(plan: dict) -> str:
     lines = []
     for entry in plan["branches"]:
         lines.append(f"Walk {entry['name']} in this session, one fresh worker per task:\n"
-                     f"`{COMMAND_PREFIX}build branch {slug} {entry['name']}`")
+                     f"`{sg.wt.command('build', 'build-branch', slug, entry['name'])}`")
         lines.append(f"Or run the same walk on the build machine (optional):\n"
                      f"`build launch {slug} branch {entry['name']}`")
     if not lines:

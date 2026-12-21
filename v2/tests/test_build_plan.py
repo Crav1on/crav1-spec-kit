@@ -52,8 +52,8 @@ class Plan(BuildCase):
         self.assertEqual(self.waiting(out), {"T3": "waits on T2"})
         ending = out["ending"]
         self.assertTrue(ending.startswith("Run next:\n"))
-        self.assertIn(f"`{COMMAND_PREFIX}build branch {SLUG} {self.branch}`", ending)
-        self.assertLess(ending.index(f"{COMMAND_PREFIX}build branch"), ending.index("build launch"))
+        self.assertIn(f"`{COMMAND_PREFIX}build build-branch {SLUG} {self.branch}`", ending)
+        self.assertLess(ending.index(f"{COMMAND_PREFIX}build build-branch"), ending.index("build launch"))
         self.assertIn("Waiting: T3 Report the import result: waits on T2\n", ending)
         self.assertEqual(self.log_bytes(), before)
         self.assertEqual(self.trees(), files)

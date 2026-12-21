@@ -18,7 +18,8 @@ from test_install import run
 from test_ship_skill import kit_lint
 
 SKILL = V2 / "skills" / f"{names.SKILL_PREFIX}build"
-WORDS = ["task", "branch", "launch", "result"]
+# 2.0.0-alpha.28: the final words; fix-item and fix-bug moved here from verify.
+WORDS = ["build-task", "build-branch", "launch-build", "launch-result", "fix-item", "fix-bug"]
 REFERENCES = sorted(f"{word}.md" for word in WORDS)
 WORKER = f"{names.SKILL_PREFIX}build-task-agent"
 
@@ -45,7 +46,9 @@ class SkillText(unittest.TestCase):
         self.assertEqual(present, REFERENCES)
         for word in WORDS:
             self.assertIn(f"| `{word}` | `references/{word}.md` |", text)
-        self.assertIn("Any other first word, or none: run `python -X utf8 -m crav1_2 words card build plain` (it lists `task`, `branch`, `launch` and `result`)", text)
+        self.assertIn("Any other word, or none: run `python -X utf8 -m crav1_2 words card build plain`", text)
+        self.assertIn("Do not ask which word it was.", text)
+        self.assertIn("`seen-in-ci`", text)
         self.assertIn(f"`{names.COMMAND_PREFIX}build <word> <slug> [branch|task|range]`", text)
         self.assertEqual(sorted(path.name for path in SKILL.iterdir()), ["SKILL.md", "references"])
 
@@ -79,15 +82,16 @@ class SkillText(unittest.TestCase):
         self.assertIn("one fresh worker per task", top)
         self.assertIn("keeps one line per task", top)
         self.assertIn("No sub-agents here.", top)
-        self.assertIn("build nothing, and offer `launch`", top)
-        for name in ("references/task.md", "references/branch.md"):
+        self.assertIn("build nothing, and offer `launch-build`", top)
+        for name in ("references/build-task.md", "references/build-branch.md"):
             text = files[name]
             with self.subTest(file=name):
                 self.assertIn(f"`{WORKER}` worker", text)
                 self.assertIn("fresh", text)
                 self.assertIn("`build handover show <slug> <T>`", text)
-        self.assertIn("Never build a task in this chat. Never run two tasks in one worker.", files["references/branch.md"])
-        self.assertIn("Do not build in this chat", files["references/task.md"])
+        self.assertIn("Never build a task in this chat. Never run two tasks in one worker.",
+                      files["references/build-branch.md"])
+        self.assertIn("Do not build in this chat", files["references/build-task.md"])
         # Nothing tells the walk to build, implement or run the tasks itself, or several in one chat.
         bad = re.compile(r"(implement|build|code) (the|each|every) task (yourself|here|in this chat)|"
                          r"(run|build) (all|the) tasks in (one|this|the same) chat|in the same chat", re.IGNORECASE)
@@ -101,30 +105,40 @@ class SkillText(unittest.TestCase):
                 with self.subTest(file=name, at=found.start()):
                     self.assertTrue(negated(text, found.start()), f"{name}: {found.group(0)}")
         self.assertIn("Never compact.", texts()["SKILL.md"])
-        self.assertIn("say that nothing is compacted", texts()["references/branch.md"])
+        self.assertIn("say that nothing is compacted", texts()["references/build-branch.md"])
 
     def test_each_word_follows_the_plan(self):
         files = texts()
-        task = files["references/task.md"]
+        task = files["references/build-task.md"]
         for needle in ("`build next <slug> task <T>`", "`claim take <slug> branch <name> tasks <T>`",
                        "`build live <slug> <T> approve yes`", "dry run", "`build tick <slug> <T>`",
                        "Only after the pull request is merged", "`/crav1-2-ship`", "below the floor"):
             self.assertIn(needle.replace("/crav1-2-", names.COMMAND_PREFIX), task)
-        branch = files["references/branch.md"]
+        branch = files["references/build-branch.md"]
         for needle in ("Build every open task on <branch>, in this order?", "`build next <slug> branch <name>` again",
                        "Resume.", "`build result <slug> branch <name> no-run`", "Do not open, merge or edit their "
                        "pull request", "Another branch's tasks are never built here", "`Waiting:`", "Never merges",
                        "`build split <slug> <T> into", "needs_yes", "needs_fix", "needs_ready", "needs_dependency",
                        "permission_refused", "blocked", "failed", "overrun"):
             self.assertIn(needle, branch)
-        launch = files["references/launch.md"]
+        launch = files["references/launch-build.md"]
         for needle in ("the default path is the walk here", "120 minutes", "`claim list <slug>`",
                        "running in the background", "the next item can start", "Do not poll"):
             self.assertIn(needle, launch)
-        result = files["references/result.md"]
+        result = files["references/launch-result.md"]
         for needle in ("`build status <slug> [branch <name>]`", "`build result <slug> [branch <name>]`",
                        "two lines", "`build tick <slug>`", "`build launch <slug> branch <name>` again"):
             self.assertIn(needle, result)
+        # fix-item and fix-bug (2.0.0-alpha.28) route over the verify fix and bug reads only.
+        fix = files["references/fix-item.md"]
+        for needle in ("`verify fix <slug> [<T>]`", "smallest fix only", "never weakens the failing check",
+                       "quotes the failure", "repository tests", "base branch", "One item per worker and per turn"):
+            self.assertIn(needle, fix)
+        bug = files["references/fix-bug.md"]
+        for needle in ("never go hunting", "options-only question", "`Bug`, `Seen`, `Breaks`, `Lane`, `Why`",
+                       "**Specify**", "**Plan**", "**Build**", "Do not start the lane", "write nothing",
+                       "`seen-in-ci`", "`ci`"):
+            self.assertIn(needle, bug)
 
     def test_help_names_the_skill_and_the_words(self):
         text = (V2 / "skills" / f"{names.SKILL_PREFIX}help" / "SKILL.md").read_text(encoding="utf-8")

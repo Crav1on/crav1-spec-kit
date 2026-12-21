@@ -1,11 +1,11 @@
 ---
 name: crav1-2-ship
 description: >-
-  Ships a change: commits the named files, pushes, catches up by merging,
-  opens or updates the pull request, merges it with a merge commit when every
-  check is green, tidies up, and opens the release pull request. Use when
-  the user runs /crav1-2-ship with commit, pr, release or merge (branch, push
-  and catch-up go with commit, tidy with merge). The engine does the exact work; you draft only the words.
+  Ships a change: makes the work branch, catches it up by merging, opens or
+  updates the pull request, merges it with a merge commit when every check
+  is green, tidies up, and opens the release pull request. Use when the user
+  runs /crav1-2-ship with new-branch, catch-up, open-pr, merge-pr, tidy-up or
+  release-pr. The engine does the exact work; you draft only the words.
 ---
 
 # Ship
@@ -14,21 +14,21 @@ The engine does every exact step: git, the host (`gh` or `az`), and the log. You
 
 Engine: `python -X utf8 -m crav1_2` with `~/{{PROJECT_DIR}}/engine` on `PYTHONPATH` (in this kit repo, `v2`). Print its text as it is, with at most one lead sentence. Do not pipe or redirect the engine output.
 
-## First word
+## Words
 
-Read exactly one reference for the first word, then follow it. Read nothing else.
+Take the word that is already in the invocation. Do not ask which word it was. Read exactly one reference for the word, then follow it. Read nothing else.
 
-| First word | Read |
+| Word | Read |
 | --- | --- |
-| `commit`, `branch`, `push`, `catch-up` | `references/commit.md` |
-| `pr`, `release` | `references/pr.md` |
-| `merge`, `tidy` | `references/merge.md` |
+| `commit`, `new-branch`, `push`, `catch-up` | `references/commit.md` |
+| `open-pr`, `release-pr` | `references/pr.md` |
+| `merge-pr`, `tidy-up` | `references/merge.md` |
 
-Any other first word, or none: run `python -X utf8 -m crav1_2 words card ship plain`, print its text, and read nothing yet.
+`new-branch` takes `from-branch <name>`; `merge-pr` takes `keep-branch`, `merge-anyway`, `on-branch` and `for-release`. Any other word, or none: run `python -X utf8 -m crav1_2 words card ship plain`, print its text, and read nothing yet. Do not guess a word.
 
 ## Every word
 
-- **Slice.** The slug follows the word: `/crav1-2-ship commit <slug>`. With no slug, take it from the branch name (`feat/<slug>` or `spec/<slug>`); otherwise ask for it once.
+- **Slice.** The slug follows the word: `/crav1-2-ship open-pr <slug>`. With no slug, take it from the branch name (`feat/<slug>` or `spec/<slug>`); otherwise ask for it once.
 - **Two setups.** When the code lives in a repo beside the kit, add `repo <name>` (a name `repos list` prints) to every engine call. The specs and the log stay where the kit lives, in the path the engine prints.
 - **Preview, then one yes.** Run the engine word without `yes` first. It writes nothing and prints exactly what it would do. Show that, then ask one closing question: **Yes, do it (Recommended)**, **Change**, **Stop**. Where the host has no cards, the choice words are `yes`, `change`, `stop`. On yes, run the same words with `yes` added at the end. Each write has its own yes: the commit, the push, the pull request, the merge.
 - **Refused.** A line that starts with `Refused:` stops the step. Print it and do what it names next. Never work around it, and never retry a refused merge on your own.

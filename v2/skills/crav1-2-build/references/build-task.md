@@ -1,6 +1,6 @@
-# task: build one task
+# build-task: build one task
 
-`/crav1-2-build task <slug> <T>`. One task, one fresh worker.
+`/crav1-2-build build-task <slug> <T>`. One task, one fresh worker.
 
 ## 1. Is it ready?
 
@@ -8,7 +8,7 @@
 
 - **Context line.** When it prints `Context: ... below the floor`, say in one line that tasks must be smaller for this setup, and offer `build split <slug> <T> into "<label>" "<label>"` before building.
 - **Too big.** A task listed under Waiting as "too big for this setup" or "too big for the last worker" is not built here; offer `build split`.
-- **New branch.** When the branch is marked `new`, make it first with `ship branch <slug>` (preview, its own yes). When the name `build next` gives is not `feat/<slug>`, say so and stop: offer `launch`, which records it.
+- **New branch.** When the branch is marked `new`, make it first with `ship branch <slug>` (preview, its own yes). When the name `build next` gives is not `feat/<slug>`, say so and stop: offer `launch-build`, which records it.
 
 ## 2. Claim it
 
@@ -39,7 +39,7 @@ The claim yes covers the worker's commits for this task (`ship commit ... yes`, 
 
 Keep one line from the worker's status block: `T3 built (abc1234)` for `done`, else `T3 stopped: <status>`. Print the line, nothing more of its output.
 
-- `done`: offer the push and the pull request through `/crav1-2-ship` (`commit` covers push, then `pr`), each with its own preview and its own yes.
+- `done`: offer the push and the pull request through `/crav1-2-ship` (`commit` covers push, then `open-pr`), each with its own preview and its own yes.
 - `needs_yes`, `needs_fix`, `needs_ready`, `needs_dependency`, `blocked`, `failed`: show the first `left` line (`build next <slug>` prints it as the resume line) and ask the user what to do.
 - `permission_refused`: show the exact command the worker names; the user runs it or allows it.
 - `overrun`: offer `build split <slug> <T> into "<label>" "<label>"` and say that nothing is compacted.

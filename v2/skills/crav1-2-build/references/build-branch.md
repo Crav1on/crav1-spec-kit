@@ -1,6 +1,6 @@
 # branch: build every open task of a branch
 
-`/crav1-2-build branch <slug> [<branch>]`. Every open task of one branch, one after another, each in a fresh worker. Never merges.
+`/crav1-2-build build-branch <slug> [<branch>]`. Every open task of one branch, one after another, each in a fresh worker. Never merges.
 
 ## 1. The plan
 
@@ -8,7 +8,7 @@
 
 - **Context line.** Below the floor, say in one line that tasks must be smaller for this setup and offer `build split` for the big ones first.
 - **Too big.** A task under Waiting as "too big" is not built; offer `build split <slug> <T> into "<label>" "<label>"`.
-- **New branch.** When the branch is marked `new`, make it first with `ship branch <slug>` (preview, its own yes). When the name is not `feat/<slug>`, say so and stop: offer `launch`, which records it.
+- **New branch.** When the branch is marked `new`, make it first with `ship branch <slug>` (preview, its own yes). When the name is not `feat/<slug>`, say so and stop: offer `launch-build`, which records it.
 - **Someone else's branch.** A task that waits "started by <person> on <branch>", or "claimed by <person>", is theirs. Name who, and offer two ways: switch to their branch and work with them, or make your own branch for other tasks. Do not open, merge or edit their pull request. Another branch's tasks are never built here.
 
 ## 2. Claim and start
@@ -42,7 +42,7 @@ Stop the walk only at a real stop and show the task's line and its first `left` 
 
 ## 5. After the last task
 
-1. Push and pull request through `/crav1-2-ship` (`commit` covers push, then `pr`), each with its own preview and yes.
+1. Push and pull request through `/crav1-2-ship` (`commit` covers push, then `open-pr`), each with its own preview and yes.
 2. `build result <slug> branch <name> no-run`: preview, one yes, then with `yes`. It records the pull request and releases the claim.
 3. Print the walk's lines, one per task, then the engine's `Run next:` and `Waiting:` lines as printed.
 
