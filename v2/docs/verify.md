@@ -4,7 +4,7 @@
 
 ## Preview, then yes
 
-A write word given without `yes` prints a short plain preview of exactly what it would do and writes nothing: no file, no event, no host write. The same words with `yes` at the end do it. Your one closing yes per write is the approval, so no `approval.*` event is written for it. A refusal starts with `Refused:` and says what to do next. Every result ends with the engine's `Run next:`. Read-only words never take `yes`. Results are short JSON; `plain` prints text. Every word takes `repo <name>` from `sot/repos.json`.
+A write word given without `yes` prints a short plain preview of exactly what it would do and writes nothing: no file, no event, no host write. The same words with `yes` at the end do it. Your one closing yes per write is the approval, so no `approval.*` event is written for it. A refusal starts with `Refused:` and says what to do next. Every result ends with the engine's `Run next:`. Read-only words never take `yes`. Results are short JSON; `plain` prints text. Every word takes `repo <name>` from `.crav1-2/repos.json`.
 
 ## The words
 
@@ -58,4 +58,4 @@ Only `verify record` appends: one `verify.recorded` (`task`, `result`, `how`). N
 
 ## Two setups
 
-The kit inside the source repo, or the kit in its own repo beside the code repo. With the code beside the kit, every word takes `repo <name>` from `sot/repos.json`: `verify deps` reads that repo's files and `verify fix` checks that repo's branch. Specs and the log stay where the kit lives.
+The kit inside the source repo, or the kit in its own repo beside the code repo. With the code beside the kit, every word takes `repo <name>` from `.crav1-2/repos.json`: `verify deps` reads that repo's files and `verify fix` checks that repo's branch. Specs and the log stay where the kit lives.

@@ -701,7 +701,8 @@ def inventory_text(found: dict) -> str:
     lines = [f"Inventory{at}: {total} file{'s' if total != 1 else ''} in {len(groups)} group"
              f"{'s' if len(groups) != 1 else ''}. Tracked files are cited unless judged."]
     if found.get("repos"):
-        from crav1_2.repos import REPOS, planned_lines  # noqa: PLC0415
+        from crav1_2.paths import REPOS_JSON as REPOS  # noqa: PLC0415
+        from crav1_2.repos import planned_lines  # noqa: PLC0415
 
         lines += [f"Repos the yes records in {REPOS} (see `repos list`):"] + planned_lines(found["repos"])
     lines += [group_line(group) for group in groups[:MAX_GROUPS]]

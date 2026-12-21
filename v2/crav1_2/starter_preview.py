@@ -92,7 +92,8 @@ def verdict_lines(plan: dict) -> list[str]:
 def preview_text(plan: dict) -> str:
     lines = ["Starter plan. Nothing is written until you answer and say yes.", ""]
     if plan.get("repos"):
-        from crav1_2.repos import REPOS, planned_lines  # noqa: PLC0415
+        from crav1_2.paths import REPOS_JSON as REPOS  # noqa: PLC0415
+        from crav1_2.repos import planned_lines  # noqa: PLC0415
 
         lines += [f"Repos ({REPOS}):"] + planned_lines(plan["repos"]) + [""]
     if plan.get("decided"):

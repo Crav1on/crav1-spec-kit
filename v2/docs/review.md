@@ -4,7 +4,7 @@
 
 ## The words
 
-Every word takes the pull request as `123`, `pr82`, `PR 82`, `#82`, a GitHub or Azure DevOps pull request URL, or `<repo> <n>`, and `repo <name>` from `sot/repos.json` as the ship words do. JSON by default, `plain` for text.
+Every word takes the pull request as `123`, `pr82`, `PR 82`, `#82`, a GitHub or Azure DevOps pull request URL, or `<repo> <n>`, and `repo <name>` from `.crav1-2/repos.json` as the ship words do. JSON by default, `plain` for text.
 
 | Word | What it does | Writes |
 | --- | --- | --- |
@@ -20,7 +20,7 @@ Every word takes the pull request as `123`, `pr82`, `PR 82`, `#82`, a GitHub or 
 
 ## Pick and read
 
-`review pick` never picks the newest pull request: with no reference it asks which one. A branch name is not a pull request. A URL or `<repo> <n>` must match this remote or a `sot/repos.json` entry; otherwise it stops and names both. The pull request must be open (a draft counts); a merged or closed one stops and is never reopened. When the host CLI is not signed in, it says which one and stops; it never tries the other host.
+`review pick` never picks the newest pull request: with no reference it asks which one. A branch name is not a pull request. A URL or `<repo> <n>` must match this remote or a `.crav1-2/repos.json` entry; otherwise it stops and names both. The pull request must be open (a draft counts); a merged or closed one stops and is never reopened. When the host CLI is not signed in, it says which one and stops; it never tries the other host.
 
 `review read` reads the diff with git from the refs already on disk (`git diff <base>...<head>`); the engine never fetches. When a ref is missing it names the fetch that brings it. The patch is capped at 400 lines, then `N more lines: git diff <base>...<head> -- <path>`. The slice comes from the head branch's `branch.created` record; with no `plan.md` it says **no plan exists yet: the review checks against the tasks and the change**. A secret in an added line is a blocker finding that names the path and the kind, never the value.
 

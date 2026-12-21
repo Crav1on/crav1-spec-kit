@@ -288,6 +288,16 @@ def place(repo: Path, staged: dict) -> dict:
             data = text.encode("utf-8")
             if not (repo / rel).is_file() or (repo / rel).read_bytes() != data:
                 placement.write(rel, data)
+        if record is not None:
+            # The generated repos page follows the record it just wrote (2.0.0-alpha.26); an authored file stays.
+            from crav1_2 import generated as gen  # noqa: PLC0415
+            from crav1_2.sot_views import render_repos  # noqa: PLC0415
+            from crav1_2.view_run import log_tip  # noqa: PLC0415
+
+            page = gen.wrap(render_repos({"repos_record": repos}), log_tip(repo)).encode("utf-8")
+            old = (repo / gen.REPOS_VIEW).read_bytes() if (repo / gen.REPOS_VIEW).is_file() else None
+            if old is None or (gen.is_generated(old.decode("utf-8", "replace")) and old != page):
+                placement.write(gen.REPOS_VIEW, page)
         if not (repo / SOT_IGNORE).exists():
             placement.write(SOT_IGNORE, SOT_IGNORE_TEXT)
         step = "events"

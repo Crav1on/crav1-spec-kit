@@ -11,8 +11,7 @@ under ``<root>/sot/``: a note folder ``<YYYY-MM-DD-slug>/`` holding note.md and
 flat secret-redacted text copies of its sources (one flat file name each,
 UTF-8 text only), ``system/`` (authored files plus the generated repos and
 security pages), ``ai-notes/``, the rollup pages (index, facts, decisions,
-assumptions, environments) and the two script-owned records (repos.json,
-starter.json); under ``<root>/views/``: the generated work-state dashboards
+assumptions, environments); under ``<root>/views/``: the generated work-state dashboards
 and their .gitignore; under ``<root>/specs/<slug>/``: a 2.0 item edit of an
 existing spec, plan or tasks file, the generated per-spec views, and files
 under manual/, adr/ and ui/; under ``<root>/design/<topic>/``: files under
@@ -101,10 +100,10 @@ def spec_dir(slug: str = "") -> str:
 # have no writer yet; the guard already takes them so the later alphas only add the writer.
 SOT_ROLLUPS = ("index.md", "facts.md", "decisions.md", "assumptions.md", "environments.md")
 VIEW_PAGES = ("build-map.md", "claims.md", "todos.md", "ready.md", "designs.md", "features.md")
-# The client repo record (2.0.0-alpha.19) and the starter's own record: script-owned, validated on every write.
-# They stay under the SoT until alpha.26 moves them into the project folder.
-REPOS_JSON = sot_rel("repos.json")
-STARTER_JSON = sot_rel("starter.json")
+# The client repo record (2.0.0-alpha.19) and the starter's own record: script-owned, validated on every write, in
+# the project folder since 2.0.0-alpha.26 (machine state beside the log; the SoT shows the generated system/repos.md).
+REPOS_JSON = f"{PROJECT_DIR}/repos.json"
+STARTER_JSON = f"{PROJECT_DIR}/starter.json"
 # The project's one settings file (2.0.0-alpha.26): committed, sorted JSON (the IP lists since alpha.17, the version
 # pin, the commit style, the chain), and the git-ignored personal one beside it. ``crav1_2.settings`` reads both.
 SETTINGS = f"{PROJECT_DIR}/settings.json"

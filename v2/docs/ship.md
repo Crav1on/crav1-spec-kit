@@ -45,9 +45,9 @@ git runs only as argument lists, never through a shell, each with a timeout. The
 ## Two setups
 
 - **The kit inside the source repo.** The ship words work in that repo. After a commit, the engine commits the one `commit.created` line in a record commit that holds only the events log, as `design commit` does. After a merge, `ship tidy` carries the log's newest lines (the pull request and the merge) to the base branch through the log's union merge; they go in with the next commit of the kit's files.
-- **The kit in its own repo beside the code.** Add `repo <name>` (a name from `sot/repos.json`, see `repos list`) to every ship word. git and the host work in that repo; the specs and the log stay where the kit lives, and `branch.created` and `pr.opened` carry the repo name. `ship catch-up <slug>` without `repo` keeps the kit's own repo caught up. Pushing the kit's spec files stays the owner's choice: no ship word pushes them.
+- **The kit in its own repo beside the code.** Add `repo <name>` (a name from `.crav1-2/repos.json`, see `repos list`) to every ship word. git and the host work in that repo; the specs and the log stay where the kit lives, and `branch.created` and `pr.opened` carry the repo name. `ship catch-up <slug>` without `repo` keeps the kit's own repo caught up. Pushing the kit's spec files stays the owner's choice: no ship word pushes them.
 
-`repo <path>` as the last words still names the project folder, as for every word. Said once, `repo <x>` is a repo name when `sot/repos.json` here lists it; said twice, the last one is the project path.
+`repo <path>` as the last words still names the project folder, as for every word. Said once, `repo <x>` is a repo name when `.crav1-2/repos.json` here lists it; said twice, the last one is the project path.
 
 ## Not in this release
 

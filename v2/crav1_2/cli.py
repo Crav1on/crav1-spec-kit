@@ -21,7 +21,7 @@ from crav1_2.intake import resolve_source_file
 from crav1_2.lines import one_x_lines_unchanged, owned_mark_lines
 from crav1_2.mail_parse import mail_view
 from crav1_2.names import COMMAND_PREFIX, PROJECT_DIR, SOT_DIR, SPECS_DIR, VIEWS_DIR
-from crav1_2.paths import OLD_SETTINGS, SETTINGS
+from crav1_2.paths import OLD_SETTINGS, REPOS_JSON, SETTINGS
 from crav1_2.lint import lint_repo
 from crav1_2.repo import (
     append_events,
@@ -905,7 +905,7 @@ def _usage() -> None:
         f"settings move previews the one-time move of {OLD_SETTINGS} to {SETTINGS}; settings move yes reads the "
         "old file once, writes the new one, checks it reads back the same lists, then removes the old file. "
         "Never committed.\n"
-        f"repos list prints the client repo record ({SOT_DIR}/repos.json): repo, location, url, commit, read-only. "
+        f"repos list prints the client repo record ({REPOS_JSON}): repo, location, url, commit, read-only. "
         "repos check validates it; repos remove <repo> removes one entry no passage cites. The starter's yes "
         "writes each entry from what its scan read.\n"
         "swap-preview lists what the later swap-over would rename (project folder, skills and command words, "
@@ -917,7 +917,7 @@ def _usage() -> None:
         "branch.created. ship commit <slug> files <path>... message \"<text>\" [item <id>] [tasks <task>...] "
         "stages only the named files and appends commit.created. ship push <slug> pushes the work branch, never "
         "forced. ship catch-up <slug> merges the base branch in, never rebases. Each takes repo <name> from "
-        f"{SOT_DIR}/repos.json; base branches and a detached head are refused.\n"
+        f"{REPOS_JSON}; base branches and a detached head are refused.\n"
         "ship pr <slug> title \"<text>\" body-file <path> [draft] opens the branch's pull request, or updates it "
         "when one is open, and appends branch.created and pr.opened. ship merge <slug> merges with a merge "
         "commit only, after every check is green, and appends pr.merged and branch.deleted. ship tidy <slug> "

@@ -31,7 +31,7 @@ from crav1_2 import view_model as vm
 from crav1_2.ending import _check as check_ending
 from crav1_2.errors import EngineError
 from crav1_2.names import COMMAND_PREFIX, PROJECT_DIR
-from crav1_2.paths import spec_rel
+from crav1_2.paths import REPOS_JSON, spec_rel
 
 WORDS = ("pick", "read", "areas", "threads", "fix-plan", "draft", "record", "post", "posted")
 READ_ONLY = ("pick", "read", "areas", "threads", "fix-plan", "draft", "record")
@@ -122,7 +122,7 @@ def pr_ref(project: Path, rest: list[str], name: str | None) -> tuple[int, str |
                 entry = next((item for item in known if item["repo"].lower() == str(place.get("repo")).lower()), None)
                 if entry is None:
                     raise EngineError(f"Refused: {first} is in {place.get('repo')}, but this remote is "
-                                      f"{here.get('repo') or 'not on a known host'} and {repos_record.REPOS} has no "
+                                      f"{here.get('repo') or 'not on a known host'} and {REPOS_JSON} has no "
                                       f"{place.get('repo')}. Name a pull request of this repo, or add the repo first.")
                 repo_name = entry["repo"]
         else:
@@ -136,7 +136,7 @@ def pr_ref(project: Path, rest: list[str], name: str | None) -> tuple[int, str |
         entry = next((item for item in known if item["repo"] == first), None)
         if entry is None:
             names = ", ".join(item["repo"] for item in known) or "none recorded"
-            raise EngineError(f"Refused: {first} is not this repo or a repo in {repos_record.REPOS} (repos: {names}).")
+            raise EngineError(f"Refused: {first} is not this repo or a repo in {REPOS_JSON} (repos: {names}).")
         if name is not None and name != first:
             raise EngineError(f"Refused: the words name repo {first} and repo {name}. Name one.")
         return int(_REF.fullmatch(words[1]).group(1)), first, words[2:]

@@ -37,7 +37,7 @@ from datetime import datetime, timezone
 
 from crav1_2 import event_types, ids
 from crav1_2.errors import SchemaError
-from crav1_2.names import SKILL_PREFIX, SOT_DIR
+from crav1_2.names import PROJECT_DIR, SKILL_PREFIX, SOT_DIR
 from crav1_2.ulid import is_ulid
 from crav1_2.version import SCHEMA
 
@@ -613,7 +613,7 @@ def _located(value: object, passages: list[dict] | None, fail) -> dict:
             if set(where) - {"repo", "commit"} or not known[pid].get("path"):
                 fail("a located repo belongs to a passage with a path, with an optional commit.")
             if not isinstance(where["repo"], str) or not LOCATED_REPO.fullmatch(where["repo"]):
-                fail(f"a located repo is a repo name from {SOT_DIR}/repos.json.")
+                fail(f"a located repo is a repo name from {PROJECT_DIR}/repos.json.")
             if "commit" in where and (not isinstance(where["commit"], str)
                                       or not LOCATED_COMMIT.fullmatch(where["commit"])):
                 fail("a located commit is 40 hex characters.")

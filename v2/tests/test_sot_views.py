@@ -84,6 +84,38 @@ class SotViews(FixtureRepo):
         self.assertIn(f"- [ ] Feed intake › Ask person A about the feed · remind 2026-12-12 <!-- {todo} -->", todos)
         self.assertIn("feed-intake › T1 Write the runbook | claimed | person A until", self.read(f"{VIEWS}/ready.md"))
 
+    def test_repos_view_is_generated_from_repos_json(self):
+        from crav1_2 import repos as repos_record  # noqa: PLC0415
+        from crav1_2.paths import REPOS_JSON  # noqa: PLC0415
+
+        # No record, no page.
+        self.assertNotIn(gen.REPOS_VIEW, self.view()["wrote"])
+        self.assertFalse((self.root / gen.REPOS_VIEW).exists())
+        entries = [{"repo": "sample-repo", "location": ".", "url": "https://example.com/sample-org/sample-repo.git",
+                    "commit": "a" * 40},
+                   {"repo": "sample-docs", "location": "../docs"}]
+        (self.root / REPOS_JSON).write_bytes(repos_record.to_bytes(entries))
+        self.assertIn(gen.REPOS_VIEW, self.view()["wrote"])
+        page = self.read(gen.REPOS_VIEW)
+        self.assertEqual(page.splitlines()[0], gen.HEADER)
+        self.assertTrue(gen.REPOS_VIEW.startswith(f"{SOT}/system/"))
+        self.assertIn("| sample-docs | ../docs |  |  |", page)
+        self.assertIn("| sample-repo | . | https://example.com/sample-org/sample-repo.git | aaaaaaaaaaaa |", page)
+        self.assertLess(page.index("sample-docs"), page.index("sample-repo"))
+        # A second view run writes nothing; repos remove rebuilds the page from the record.
+        self.assertNotIn(gen.REPOS_VIEW, self.view()["wrote"])
+        out = run(self.root, "repos", "remove", "sample-docs")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertNotIn("sample-docs", self.read(gen.REPOS_VIEW))
+        # A hand edit is read like any other generated view: it shows up, and the rebuild restores the record.
+        edited = self.read(gen.REPOS_VIEW).replace("| sample-repo |", "| renamed-by-hand |")
+        (self.root / gen.REPOS_VIEW).write_text(edited, encoding="utf-8")
+        from crav1_2.hand_edits import scan  # noqa: PLC0415
+
+        self.assertIn(gen.REPOS_VIEW, scan(self.root)["files"])
+        (self.root / gen.REPOS_VIEW).write_text("# Repos\n\nWritten by hand.\n", encoding="utf-8")
+        self.assertIn(gen.REPOS_VIEW, self.view()["kept_authored"])
+
 
 if __name__ == "__main__":
     unittest.main()

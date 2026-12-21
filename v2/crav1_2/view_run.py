@@ -124,7 +124,20 @@ def view_state(repo: Path) -> dict:
     })
     state["log_events"] = ordered_log(repo)
     state["acceptance"] = acceptance_by_slug(repo, state)
+    from crav1_2.repos import for_views  # noqa: PLC0415  the repos page reads the record, not the log (2.0.0-alpha.26)
+
+    from crav1_2.paths import REPOS_JSON  # noqa: PLC0415
+
+    # False: no record yet, so no page; None: a record the engine cannot read; else its entries.
+    state["repos_record"] = for_views(repo) if (repo / REPOS_JSON).is_file() else False
     return state
+
+
+def write_repos_view(repo: Path) -> list[str]:
+    """Rebuild the generated repos page after repos.json changed (2.0.0-alpha.26), whether views are on or not."""
+    from crav1_2.generated import REPOS_VIEW  # noqa: PLC0415
+
+    return write_views(repo, view_state(repo), upto=log_tip(repo), only={REPOS_VIEW})["wrote"]
 
 
 def ordered_log(repo: Path, upto: str | None = None) -> list[dict]:

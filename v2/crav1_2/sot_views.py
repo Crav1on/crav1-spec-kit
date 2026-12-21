@@ -25,7 +25,7 @@ import posixpath
 
 from crav1_2 import view_model as vm
 from crav1_2.names import SOT_DIR
-from crav1_2.paths import view_rel
+from crav1_2.paths import REPOS_JSON, system_rel, view_rel
 from crav1_2.crumbs import Crumbs
 from crav1_2.fold_types import active_claims
 from crav1_2.ids import handle
@@ -183,10 +183,34 @@ def render_ready(state: dict, now: str | None = None) -> str:
     return "\n".join(lines) + "\n"
 
 
+# The client repos page (2.0.0-alpha.26): generated from the project folder's repos.json into the system notes.
+REPOS_VIEW = system_rel("repos.md")
+
+
+def render_repos(state: dict) -> str:
+    """One line per client repo in repos.json (``state["repos_record"]``, read by ``view_run.view_state``).
+
+    There is no page until the project has a repos.json (``repos_record`` is False then).
+    """
+    record = state.get("repos_record")
+    lines = ["# Repos", "", f"The client repos the kit reads, from `{REPOS_JSON}`. `repos list` shows the same.", ""]
+    if record is None:
+        return "\n".join(lines + [f"(`{REPOS_JSON}` cannot be read: run `repos check`)"]) + "\n"
+    if not record:
+        return "\n".join(lines + ["(none)"]) + "\n"
+    lines += ["| Repo | Location | URL | Commit |", "| --- | --- | --- | --- |"]
+    for entry in sorted(record, key=lambda item: item["repo"]):
+        cells = [entry["repo"], entry.get("location") or "", entry.get("url") or "", (entry.get("commit") or "")[:12]]
+        lines.append("| " + " | ".join(cell.replace("|", "/") for cell in cells) + " |")
+    return "\n".join(lines) + "\n"
+
+
 def sot_bodies(state: dict, now: str | None = None) -> dict[str, str]:
     from crav1_2.design_views import render_designs
 
+    record = state.get("repos_record", False)
     return {
+        **({REPOS_VIEW: render_repos(state)} if record is not False else {}),
         view_rel("build-map.md"): render_build_map(state, now),
         view_rel("claims.md"): render_claims(state, now),
         view_rel("todos.md"): render_todos(state),

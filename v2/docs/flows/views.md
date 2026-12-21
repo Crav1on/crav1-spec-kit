@@ -48,7 +48,7 @@ One file per kind in `crav1/views/`, each linked from `crav1/sot/index.md` (as `
 
 `crav1/sot/decisions.md` also shows each design decision as one short block (question, chosen, over, why, date) after the link-to-spec decisions, which render as before. `design commit <topic>` writes `crav1/views/designs.md` even when views are off, then commits it with the log.
 
-Since 2.0.0-alpha.19 a passage cited in a client repo or a stored copy shows as a link in `crav1/sot/facts.md`, `decisions.md` and the note pages: a permalink, a relative link, or plain text when none can be formed ([starter.md](starter.md#clickable-citations-200-alpha19)). Each writer reads `crav1/sot/repos.json` once and passes it to the render.
+Since 2.0.0-alpha.19 a passage cited in a client repo or a stored copy shows as a link in `crav1/sot/facts.md`, `decisions.md` and the note pages: a permalink, a relative link, or plain text when none can be formed ([starter.md](starter.md#clickable-citations-200-alpha19)). Each writer reads `.crav1-2/repos.json` (the project folder since 2.0.0-alpha.26) once and passes it to the render. The same record gives the generated page `crav1/sot/system/repos.md` (2.0.0-alpha.26): one row per repo (name, location, URL, commit), rebuilt on every view run, after `repos remove` and after the starter's yes. There is no page until the record exists; a hand edit is read like any other generated view, and an authored file of that name is kept.
 
 ## Breadcrumbs
 

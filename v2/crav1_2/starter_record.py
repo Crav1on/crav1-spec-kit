@@ -1,4 +1,4 @@
-"""The starter's own record, ``starter.json`` in the content root's SoT folder (2.0.0-alpha.19).
+"""The starter's own record, ``starter.json`` in the project folder (2.0.0-alpha.19; there since 2.0.0-alpha.26).
 
 Notes own no files. What the starter needs on a rerun lives here, written only by the yes, read by the model
 only through the engine (the scan prints ``was:`` from it):
@@ -21,10 +21,10 @@ from pathlib import Path
 
 from crav1_2.errors import EngineError
 from crav1_2.names import SOT_DIR
+from crav1_2.paths import STARTER_JSON
 from crav1_2.repos import NAME, lines_json
 from crav1_2.schema import LOCATED_COPY
 
-STARTER = f"{SOT_DIR}/starter.json"
 VERDICTS = ("cite", "store", "convert", "leave-out")
 KEYS = {
     "verdicts": ({"path", "verdict", "reason"}, {"repo"}),
@@ -102,13 +102,13 @@ def parse(text: str) -> dict:
 
 def read(project: Path) -> dict | None:
     """The record as stored, or None when there is none yet. A file that fails the check is refused."""
-    path = Path(project) / STARTER
+    path = Path(project) / STARTER_JSON
     if not path.is_file():
         return None
     try:
         return parse(path.read_bytes().decode("utf-8"))
     except (OSError, UnicodeError, ValueError) as exc:
-        raise EngineError(f"Refused: {STARTER} {exc if isinstance(exc, ValueError) else 'is not UTF-8 text.'} "
+        raise EngineError(f"Refused: {STARTER_JSON} {exc if isinstance(exc, ValueError) else 'is not UTF-8 text.'} "
                           "Restore it from git. The engine never rewrites it silently.") from exc
 
 

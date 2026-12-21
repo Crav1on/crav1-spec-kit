@@ -40,7 +40,7 @@ A file no repo tracks (outside any git repo, or untracked and named in `paths`) 
 
 | Verdict | What the yes does |
 | --- | --- |
-| `cite` (the default) | Writes nothing per file: the file is read in place at the commit in `crav1/sot/repos.json`. A verdict entry given for it is kept in `crav1/sot/starter.json`. |
+| `cite` (the default) | Writes nothing per file: the file is read in place at the commit in `.crav1-2/repos.json`. A verdict entry given for it is kept in `.crav1-2/starter.json`. |
 | `store` | Copies the text into a note folder when one check passes, the same at the preview and the yes: committed text, at most 200000 bytes, a name the copy takes. Otherwise the file is cited and the table says why (`store, cited instead: name cannot be copied`). |
 | `convert` | Converts a document binary (Word, spreadsheet, slides, PDF) to text, or takes the model's own text from `outcomes`. A tracked file that cannot be converted is cited instead. |
 | `leave-out` | Writes nothing; the preview lists the file with its reason. |
@@ -66,7 +66,7 @@ Both are committed, written only by the yes (and `repos remove`), sorted keys, o
 }
 ```
 
-`crav1/sot/repos.json` holds, per scanned repo, its name (a slug from the remote's last segment, else the folder; `-2` on a clash), its location relative to the project root, the `origin` URL without credentials, and the commit read when it is a git repo. `crav1/sot/starter.json` holds the verdicts as given (`{repo, path, verdict, reason}`), each stored copy (`{repo, path, sha256, copy}`), and for a repo with no git each listed file's hash (`{repo, path, sha256}`).
+`.crav1-2/repos.json` holds, per scanned repo, its name (a slug from the remote's last segment, else the folder; `-2` on a clash), its location relative to the project root, the `origin` URL without credentials, and the commit read when it is a git repo. `.crav1-2/starter.json` holds the verdicts as given (`{repo, path, verdict, reason}`), each stored copy (`{repo, path, sha256, copy}`), and for a repo with no git each listed file's hash (`{repo, path, sha256}`).
 
 A rerun compares a git repo's recorded commit with its working tree, and a repo with no git file by file by hash. An unchanged file keeps its earlier verdict and is not written again; a changed one starts from its earlier verdict, and the table shows `(was: ...)` when a verdict changes. A note is skipped (`Unchanged, skipped`) when its passages are in the log, the files it cites are unchanged and it has no copy to write; with nothing new, the yes writes nothing. A decision whose note is skipped is still written against the note in the log, unless it is `Already recorded`. A changed copy goes into a new dated folder; the older one stays.
 

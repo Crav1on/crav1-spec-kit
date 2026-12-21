@@ -1,4 +1,4 @@
-"""Notes own no files (2.0.0-alpha.19): the starter's own record, starter.json in the SoT, and reruns by commit
+"""Notes own no files (2.0.0-alpha.19): the starter's own record, starter.json in the project folder (since 2.0.0-alpha.26), and reruns by commit
 or by content hash. Every repo is built in the test."""
 
 from __future__ import annotations

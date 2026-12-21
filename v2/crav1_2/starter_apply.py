@@ -57,13 +57,13 @@ from pathlib import Path
 from crav1_2.errors import EngineError
 from crav1_2.ip_list import address_items
 from crav1_2.names import TEMP_PREFIX
-from crav1_2.paths import EVENT_LOGS, note_rel
+from crav1_2.paths import EVENT_LOGS, REPOS_JSON, STARTER_JSON, note_rel
 from crav1_2.redact import IpLists, redact_text
 from crav1_2.settings import load_ip_lists
-from crav1_2.repos import REPOS, merged
+from crav1_2.repos import merged
 from crav1_2.repos import read as read_repos
 from crav1_2.repos import to_bytes as repos_bytes
-from crav1_2.starter_record import STARTER, replace as replace_rows
+from crav1_2.starter_record import replace as replace_rows
 from crav1_2.starter_record import empty as empty_record
 from crav1_2.starter_record import read as read_record
 from crav1_2.starter_record import to_bytes as record_bytes
@@ -1049,7 +1049,7 @@ def _update_built(plan: dict, note: dict, hidden: Hidden, redacted: dict, state:
 def _records(repo: Path, plan: dict) -> list[tuple[str, bytes]]:
     """The two script-owned records the yes writes, each only when its bytes change."""
     out = []
-    for rel, data in ((REPOS, repos_bytes(plan["record"])), (STARTER, record_bytes(plan["starter_record"]))):
+    for rel, data in ((REPOS_JSON, repos_bytes(plan["record"])), (STARTER_JSON, record_bytes(plan["starter_record"]))):
         if not (repo / rel).is_file() or (repo / rel).read_bytes() != data:
             out.append((rel, data))
     return out
