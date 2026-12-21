@@ -63,7 +63,8 @@ No type is added and ``v`` stays 1; an older reader drops the field with its one
 2.0.0-alpha.29 adds group 8, capture (placeholders, A1 D15, decision 41): ``asked.opened`` (a question a
 captured source asks of the user: the shapes ``note-id`` and ``passage-id``) and ``asked.closed`` (shape
 ``asked-how``: answered or skipped). The id kind ``asked`` shows as ``AQ``. ``v`` stays 1; an older reader skips
-the types with its one warning.
+the types with its one warning. ``note.marked`` (shape ``note-mark``: used_by, later_for or waiting_for, decision
+7) turns a note mark into an event; the note page shows it.
 """
 
 from __future__ import annotations
@@ -173,6 +174,9 @@ TYPES: dict[str, tuple[tuple[str, str, bool], ...]] = {
     "asked.opened": (("asked", "id:asked", R), ("text", "text", R), ("who", "text", R), ("note", "note-id", O),
                      ("passage", "passage-id", O)),
     "asked.closed": (("asked", "id:asked", R), ("how", "asked-how", R)),
+    # A note mark (2.0.0-alpha.29, decision 7, placeholder): used_by, later_for or waiting_for, as an event, never
+    # a note field. Written by the capture payload; the note page shows it.
+    "note.marked": (("note", "note-id", R), ("mark", "note-mark", R), ("value", "text", R)),
 }
 KEYS = {kind: tuple(key for key, _shape, _req in fields) for kind, fields in TYPES.items()}
 # The data key that holds the item a type creates, and its kind. The append command fills it when it is left out.
@@ -205,6 +209,8 @@ TARGET = re.compile(r"^(?:(?:spec|feature):[a-z0-9]+(?:-[a-z0-9]+)*|task:(?:[a-z
 ROLES = ("main", "extra")
 # How an asked question closes (2.0.0-alpha.29).
 ASKED_HOW = ("answered", "skipped")
+# The marks a note can carry (2.0.0-alpha.29, note.marked).
+NOTE_MARKS = ("used_by", "later_for", "waiting_for")
 PASSAGE = re.compile(r"^p-\d{3,}$")
 MAX_COVERED = 5000
 NOTE_KINDS = ("concern", "idea")
@@ -443,6 +449,10 @@ def _source_shape(key: str, shape: str, value: object, fail) -> object:
     if shape == "asked-how":
         if value not in ASKED_HOW:
             fail(f"{key} must be answered or skipped.")
+        return value
+    if shape == "note-mark":
+        if value not in NOTE_MARKS:
+            fail(f"{key} must be one of: {', '.join(NOTE_MARKS)}.")
         return value
     if shape == "path":
         if not isinstance(value, str) or not value or "\\" in value or value.startswith("/") or "\n" in value:

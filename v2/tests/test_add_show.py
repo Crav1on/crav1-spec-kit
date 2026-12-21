@@ -796,6 +796,68 @@ class WordPick(unittest.TestCase):
         self.assertEqual(mixed["card_text"].count("Card: Which word for"), 1)
 
 
+class Contradiction(unittest.TestCase):
+    """2.0.0-alpha.29: a quote that contradicts an existing passage opens exactly one question naming both."""
+
+    def setUp(self):
+        self.root = temp_dir()
+        self.addCleanup(lambda: shutil.rmtree(self.root, ignore_errors=True))
+        init(self.root)
+        git_identity(self.root)
+
+    def _events(self):
+        text = (self.root / PROJECT_DIR / "events.jsonl").read_text(encoding="utf-8")
+        return [json.loads(line) for line in text.splitlines() if line.strip()]
+
+    def test_contradicting_quote_opens_one_question(self):
+        first = body_of(run(self.root, "add-to-sot", "add-fact", stdin=json.dumps({
+            "title": "Export window", "date": "2026-11-20", "slug": "export-window",
+            "extractor": {"passages": [{"who": "person A", "quote": "The export runs at 02:00."}]}})))
+        target = f"{first['note_id']}#p-001"
+        payload = {"title": "Export moved", "date": "2026-11-24", "slug": "export-moved", "extractor": {"passages": [
+            {"kind": "chat", "who": "person B", "quote": "The export now runs at 03:00.", "contradicts": target},
+            {"kind": "chat", "who": "person B", "quote": "The partner agreed."}]}}
+        dry = body_of(run(self.root, "add-to-sot", "from-chat", "dry-run", "verbose", stdin=json.dumps(payload)))
+        self.assertEqual([event["type"] for event in dry["events"]], ["note.added", "question.opened"])
+        second = body_of(run(self.root, "add-to-sot", "from-chat", stdin=json.dumps(payload)))
+        questions = [event["data"] for event in self._events() if event["type"] == "question.opened"]
+        self.assertEqual(len(questions), 1)
+        text = questions[0]["text"]
+        self.assertIn(f"Note {second['note_id']} p-001", text)
+        self.assertIn(f"note {first['note_id']} p-001", text)
+        self.assertIn("The export now runs at 03:00.", text)
+        self.assertIn("The export runs at 02:00.", text)
+        self.assertIn("Recommended:", text)
+        note = next(event for event in self._events() if event["type"] == "note.added"
+                    and event["data"]["note"] == second["note_id"])["data"]
+        self.assertNotIn("contradicts", note["passage_list"][0])
+        refused = run(self.root, "add-to-sot", "from-chat", stdin=json.dumps({**payload, "slug": "other", "extractor": {
+            "passages": [{"kind": "chat", "who": "person B", "quote": "No.", "contradicts": "2026-01-01-none#p-001"}]}}))
+        self.assertEqual(refused.returncode, 2)
+        self.assertIn("not a passage in the SoT", refused.stderr)
+
+    def test_note_marks_are_events(self):
+        payload = {"title": "Feed owner", "date": "2026-11-24", "slug": "feed-owner",
+                   "marks": [{"mark": "used_by", "value": "spec feed-intake"},
+                             {"mark": "waiting_for", "value": "person B to confirm the window"}],
+                   "extractor": {"passages": [{"who": "person A", "quote": "Person B owns the feed."}]}}
+        result = body_of(run(self.root, "add-to-sot", "add-fact", stdin=json.dumps(payload)))
+        marked = [event["data"] for event in self._events() if event["type"] == "note.marked"]
+        self.assertEqual(marked, [
+            {"note": result["note_id"], "mark": "used_by", "value": "spec feed-intake"},
+            {"note": result["note_id"], "mark": "waiting_for", "value": "person B to confirm the window"}])
+        note = next(event for event in self._events() if event["type"] == "note.added")["data"]
+        for key in ("used_by", "later_for", "waiting_for", "marks"):
+            self.assertNotIn(key, note)
+        page = (self.root / note_rel(result["note_id"], "note.md")).read_text(encoding="utf-8")
+        self.assertIn("Used by: spec feed-intake", page)
+        self.assertIn("Waiting for: person B to confirm the window", page)
+        bad = run(self.root, "add-to-sot", "add-fact", stdin=json.dumps({**payload, "marks": [
+            {"mark": "blocked_by", "value": "x"}]}))
+        self.assertEqual(bad.returncode, 2)
+        self.assertIn("used_by, later_for or waiting_for", bad.stderr)
+
+
 class OneX(unittest.TestCase):
     def test_v1_names_do_not_match_crav1_2(self):
         import re

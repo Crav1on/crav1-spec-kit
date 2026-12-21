@@ -27,8 +27,8 @@ from crav1_2.ids import is_id
 STATE_KEYS = (
     "slices", "tasks", "branches", "prs", "questions", "approvals",
     "claims", "todos", "designs", "stages", "labels",
-    # Questions a captured source asks of the user (2.0.0-alpha.29).
-    "asked",
+    # Questions a captured source asks of the user, and note marks by note id (2.0.0-alpha.29).
+    "asked", "marks",
 )
 # Which state map holds an item of each id kind, for item.renamed.
 _MAP = {
@@ -153,6 +153,11 @@ def apply(state: dict, event: dict, index: int, moved: dict[str, int]) -> None:
         rec = state["asked"].setdefault(data["asked"], {"asked": data["asked"], "status": "open", "missing": True})
         rec["status"] = data["how"]
         rec["closed"] = {"how": data["how"], "at": at}
+    elif kind == "note.marked":
+        # A note mark (2.0.0-alpha.29): kept by note id, once per mark and value, oldest first.
+        rows = state["marks"].setdefault(data["note"], [])
+        if not any(row["mark"] == data["mark"] and row["value"] == data["value"] for row in rows):
+            rows.append({"mark": data["mark"], "value": data["value"], "at": at})
     elif kind == "policy.set":
         # The latest policy wins (2.0.0-alpha.14); the log keeps the history.
         state["policy"] = {**data, "at": at, "position": index}

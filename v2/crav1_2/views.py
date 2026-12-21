@@ -197,6 +197,10 @@ def view_files(state: dict, names: Names | None = None, views: bool = False,
         f"{SOT_DIR}/decisions.md": render_decisions(state, names, repos),
         f"{SOT_DIR}/assumptions.md": render_assumptions(state, names),
     }
+    marks = state.get("marks") or {}
     for note_id in sorted(state["notes"]):
-        files[f"{SOT_DIR}/{note_id}/note.md"] = render_note(state["notes"][note_id], repos)
+        note = state["notes"][note_id]
+        if marks.get(note_id):
+            note = {**note, "marks": marks[note_id]}  # note.marked events (2.0.0-alpha.29)
+        files[f"{SOT_DIR}/{note_id}/note.md"] = render_note(note, repos)
     return files

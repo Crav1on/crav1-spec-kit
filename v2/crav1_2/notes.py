@@ -8,6 +8,9 @@ from crav1_2.names import SOT_DIR
 from crav1_2.refs import short
 
 
+MARK_LABELS = {"used_by": "Used by", "later_for": "Later for", "waiting_for": "Waiting for"}
+
+
 def _num(value: str) -> int:
     match = re.search(r"(\d+)$", value)
     return int(match.group(1)) if match else 0
@@ -43,6 +46,9 @@ def render_note(note: dict, repos: list[dict] | None = None) -> str:
         lines.append("Quotes: checked against the session file.")
     if note.get("redactions"):
         lines.append("Redactions: " + ", ".join(note["redactions"]))
+    # Note marks are note.marked events (2.0.0-alpha.29), shown here and never stored on the note.
+    for mark in note.get("marks") or []:
+        lines.append(f"{MARK_LABELS.get(mark['mark'], mark['mark'])}: {mark['value']}")
     lines.extend(["", "## Passages"])
     passages = sorted(note.get("passage_list") or [], key=lambda item: _num(item["id"]))
     for passage in passages:

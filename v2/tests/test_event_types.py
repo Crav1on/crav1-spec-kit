@@ -86,6 +86,7 @@ SAMPLES = {
     "asked.opened": {"asked": iid("asked", 1), "text": "Can you confirm the retry window?", "who": "person B",
                      "note": "2026-12-11-retry-window", "passage": "p-002"},
     "asked.closed": {"asked": iid("asked", 1), "how": "answered"},
+    "note.marked": {"note": "2026-12-11-retry-window", "mark": "used_by", "value": "spec feed-intake"},
 }
 
 

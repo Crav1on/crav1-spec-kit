@@ -34,7 +34,7 @@ from pathlib import Path
 from crav1_2 import words as wt  # the words table (2.0.0-alpha.27)
 from crav1_2.errors import EngineError
 from crav1_2.paths import CONTENT_ROOT, PROJECT_DIR
-from crav1_2.redact import IpLists, check_addresses, secret_spans
+from crav1_2.redact import ID_NUMBER, IpLists, check_addresses, personal_spans, secret_spans
 from crav1_2.settings import load_ip_lists
 
 MAX_READ = 5_000_000
@@ -68,22 +68,16 @@ SKIP_DIRS = {
     ".tox": "generated output", ".gradle": "generated output",
 }
 
-# Personal-data candidates. Scripts find what has a shape; the skill places it and finds what has none.
-_EMAIL = re.compile(r"(?<![\w.+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b")
-_PHONE = re.compile(r"(?<![\w+])(?:\+\d{1,3}[ .-]?\(?\d{1,4}\)?(?:[ .-]?\d{2,4}){2,4}"
-                    r"|\(?0\d{1,4}\)?[ -]\d{2,4}(?:[ -]\d{2,4}){1,3})(?![\w-])")
+# Personal-data candidates. Scripts find what has a shape; the skill places it and finds what has none. Phone
+# numbers and mail addresses come from ``redact.personal_spans`` (2.0.0-alpha.29), shared with add-to-sot.
 _IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,4})?\b")
 _CARD = re.compile(r"(?<![\d-])(?:\d[ -]?){12,18}\d(?![\d-])")
 # IP addresses are not found here (2.0.0-alpha.17): the shared rule in ``redact`` keeps them by default and
 # follows the project's allow list and redact list. The scan counts the public ones to check.
-_EXAMPLE_DOMAINS = ("example.com", "example.org", "example.net")
-_RESERVED_TLDS = ("example", "test", "invalid", "localhost")
 # A git diff header line: hashes, not a card or a number.
 _GIT_INDEX = re.compile(r"(?m)^index [0-9a-f]{7,40}\.\.[0-9a-f]{7,40}(?: \d{6})?$")
-_ID_NUMBER = re.compile(r"(?<![\w-])(?:(?:19|20)?\d{6}[-+]\d{4}|\d{3}-\d{2}-\d{4}|[A-CEGHJ-PR-TW-Z]{2}\d{6}[A-D])(?![\w-])")
 _BIRTH = re.compile(r"(?i)\b(?:born|birth\s?date|date of birth|dob|birthday)\b[^\n]{0,20}?"
                     r"(?:\d{4}-\d{2}-\d{2}|\d{1,2}[./-]\d{1,2}[./-]\d{2,4})")
-_DATE_LIKE = re.compile(r"^\d{4}[-./]\d{2}[-./]\d{2}$")
 
 
 def _luhn(digits: str) -> bool:
@@ -105,20 +99,10 @@ def _iban_ok(text: str) -> bool:
     return int(number) % 97 == 1
 
 
-def _example_email(value: str) -> bool:
-    """An address on a reserved example domain or top-level name: a placeholder, not a person."""
-    domain = value.rsplit("@", 1)[-1].lower()
-    return (domain.rsplit(".", 1)[-1] in _RESERVED_TLDS
-            or any(domain == base or domain.endswith("." + base) for base in _EXAMPLE_DOMAINS))
-
-
 def people_spans(text: str) -> list[tuple[str, int, int]]:
     """Personal-data candidates as (kind, start, end). For the redaction a yes asked for; never printed."""
-    spans: list[tuple[str, int, int]] = []
-    for match in _EMAIL.finditer(text):
-        if _example_email(match.group(0)):
-            continue
-        spans.append(("email", match.start(), match.end()))
+    shared = personal_spans(text)
+    spans: list[tuple[str, int, int]] = [span for span in shared if span[0] == "email"]
     for match in _IBAN.finditer(text):
         if _iban_ok(match.group(0)):
             spans.append(("iban", match.start(), match.end()))
@@ -126,13 +110,9 @@ def people_spans(text: str) -> list[tuple[str, int, int]]:
         digits = re.sub(r"\D", "", match.group(0))
         if 13 <= len(digits) <= 19 and len(set(digits)) > 1 and _luhn(digits):
             spans.append(("card", match.start(), match.end()))
-    for match in _ID_NUMBER.finditer(text):
+    for match in ID_NUMBER.finditer(text):
         spans.append(("id-number", match.start(), match.end()))
-    for match in _PHONE.finditer(text):
-        value = match.group(0).strip()
-        digits = re.sub(r"\D", "", value)
-        if 8 <= len(digits) <= 15 and not _DATE_LIKE.match(value) and not _ID_NUMBER.fullmatch(value):
-            spans.append(("phone", match.start(), match.end()))
+    spans.extend(span for span in shared if span[0] == "phone")
     for match in _BIRTH.finditer(text):
         # The date only, not the words before it.
         date = re.search(r"(\d{4}-\d{2}-\d{2}|\d{1,2}[./-]\d{1,2}[./-]\d{2,4})$", match.group(0))

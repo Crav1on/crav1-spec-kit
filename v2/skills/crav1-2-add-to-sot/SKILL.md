@@ -47,7 +47,7 @@ Print the engine's `ending` first when it is present. It already starts with `Ru
 
 When that ending names `/crav1-2-spec link-notes`, print the command and stop. Do not run it.
 
-A quote in `crav1/sot/` keeps the source's words, including people's names. Do not relabel a person as person A, person B, or partner B. Do not write `[redacted: personal data]` yourself. Only a secret value is removed, and the engine does that. The one exception: the engine replaces an IP address on the project's redact list by `[redacted: personal data]`. Those labels are for kit examples. They are not a reason to rename people in this project.
+A quote in `crav1/sot/` keeps the source's words, including people's names. Do not relabel a person as person A, person B, or partner B. Do not write `[redacted: personal data]` yourself. The engine removes a secret value. Under the data policy, on by default, it also replaces each phone number and mail address by `[redacted: personal data]`, in the quotes and in the copies. It replaces an IP address on the project's redact list the same way. Names stay. When the policy removed something, the ending carries one line on how to turn it off: `settings data-policy off`. Print it as it is. Run that word only when the user asks; it previews, and writes only with `yes`. The person labels are for kit examples. They are not a reason to rename people in this project.
 
 When `dry_run` is true, print the ending. Nothing was written. With `verbose`, then print `note_markdown` and `events`.
 

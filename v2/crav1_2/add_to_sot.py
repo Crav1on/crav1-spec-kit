@@ -66,7 +66,11 @@ _PAYLOAD_KEYS = {
     "read_commit",
     # Answers to the address check, by item: {"A1": "allow address"} (2.0.0-alpha.17).
     "ip_answers",
+    # Note marks as note.marked events: [{"mark": "used_by", "value": "..."}] (2.0.0-alpha.29, decision 7).
+    "marks",
 }
+# A contradiction opens one question that names both passages (2.0.0-alpha.29), as source_apply's disagreements.
+CONTRADICTION_RECOMMENDED = "Recommended: the newer passage holds until the person who said the older one confirms."
 
 
 @dataclass
@@ -206,6 +210,15 @@ def _payload(payload: dict | None) -> dict:
     if answers is not None and (not isinstance(answers, dict)
                                 or any(not isinstance(value, str) for value in answers.values())):
         raise EngineError('Refused: ip_answers maps an address item to its answer, for example {"A1": "keep once"}.')
+    marks = payload.get("marks")
+    if marks is not None:
+        from crav1_2.event_types import NOTE_MARKS  # noqa: PLC0415
+
+        if not isinstance(marks, list) or any(
+                not isinstance(row, dict) or set(row) != {"mark", "value"} or row["mark"] not in NOTE_MARKS
+                or _line(row["value"], "a mark value") is None for row in marks):
+            raise EngineError("Refused: marks is a list of {\"mark\": used_by, later_for or waiting_for, "
+                              "\"value\": one line}.")
     return payload
 
 
@@ -347,6 +360,14 @@ def _prepare(repo: Path, inv: Invocation, payload: dict, verified: list[int] | N
             {**block, "cites": [kept[cite] for cite in block["cites"] if cite in kept]}
             for block in know
         ]
+    personal = 0
+    if not secrets_checked:
+        # The data policy (2.0.0-alpha.29, decision 6): on by default, phone numbers and mail addresses are removed
+        # from the quotes, the know blocks and the copies. Names stay. The starter keeps its own answers.
+        from crav1_2.settings import data_policy_on  # noqa: PLC0415
+
+        if data_policy_on(repo):
+            title, passages, know, originals, personal = _redact_personal(title, passages, know, originals)
     vendor = None
     captured = None
     session_id = None
@@ -385,6 +406,12 @@ def _prepare(repo: Path, inv: Invocation, payload: dict, verified: list[int] | N
             "note_id": existing["note"] if existing else None,
             "held": held_matches(repo, prior),
         }
+    for passage in passages:
+        if passage.get("contradicts"):
+            target_note, _sep, target_pid = passage["contradicts"].partition("#")
+            if _passage_in(state, target_note, target_pid) is None:
+                raise EngineError(f"Refused: contradicts names {passage['contradicts']}, which is not a passage in "
+                                  "the SoT.")
     questions = open_questions(repo) if inv.this_session else []
     matches = _matches(passages, questions) if inv.this_session else []
     slug = payload.get("slug") or _slugify(title)
@@ -431,6 +458,8 @@ def _prepare(repo: Path, inv: Invocation, payload: dict, verified: list[int] | N
         "mail": mail,
         "mail_text": mail_report_text(mail),
         "picked": inv.picked[0] if inv.picked else None,
+        "personal": personal,
+        "marks": [dict(row) for row in payload.get("marks") or []],
     }
 
 
@@ -578,7 +607,7 @@ def _one_passage(row: object, inv: Invocation, number: int = 1, where: str = "")
     if not isinstance(row, dict):
         raise EngineError(f"Refused: passage {number}{where} is not an object.")
     allowed = {"kind", "who", "when", "quote", "label", "answers", "path", "lines", "repo", "commit", "copy",
-               "copy_lines", "asked"}
+               "copy_lines", "asked", "contradicts"}
     extra = set(row) - allowed
     if extra:
         raise EngineError(f"Refused: unknown passage field {sorted(extra)[0]}.")
@@ -619,6 +648,14 @@ def _one_passage(row: object, inv: Invocation, number: int = 1, where: str = "")
         if row["asked"] is not True:
             raise EngineError(f"Refused: asked on passage {number}{where} is true or left out.")
         passage["asked"] = True
+    if "contradicts" in row:
+        # The extractor names the existing passage this quote contradicts (2.0.0-alpha.29): one question.opened.
+        from crav1_2.event_types import SOURCE  # noqa: PLC0415
+
+        if not isinstance(row["contradicts"], str) or not SOURCE.fullmatch(row["contradicts"]):
+            raise EngineError(f"Refused: contradicts on passage {number}{where} is a note id, #, and a passage id, "
+                              "like 2026-12-11-architecture-doc#p-003.")
+        passage["contradicts"] = row["contradicts"]
     if row.get("copy"):
         # A stored document passage (2.0.0-alpha.19): the copy it quotes and the lines, set by the starter.
         passage["copy"] = str(row["copy"])
@@ -664,6 +701,37 @@ def _redact_passages(passages: list[dict]) -> tuple[list[dict], list[str]]:
                 kinds.extend(found)
         cleaned.append(passage)
     return cleaned, kinds
+
+
+def _redact_personal(title: str, passages: list[dict], know: list[dict], originals: list[tuple[str, bytes]]
+                     ) -> tuple[str, list[dict], list[dict], list[tuple[str, bytes]], int]:
+    """Phone numbers and mail addresses out of everything the note writes (the data policy, 2.0.0-alpha.29)."""
+    from crav1_2.redact import redact_personal  # noqa: PLC0415
+
+    count = 0
+
+    def clean(text: str) -> str:
+        nonlocal count
+        text, found = redact_personal(text)
+        count += found
+        return text
+
+    title = clean(title)
+    cleaned = []
+    for passage in passages:
+        passage = dict(passage)
+        for key in ("quote", "answers"):
+            if isinstance(passage.get(key), str):
+                passage[key] = clean(passage[key])
+        cleaned.append(passage)
+    know = [{**block, "heading": clean(block["heading"]), "body": clean(block["body"])} for block in know]
+    copies = []
+    for name, data in originals:
+        try:
+            copies.append((name, clean(data.decode("utf-8")).encode("utf-8")))
+        except UnicodeError:
+            copies.append((name, data))
+    return title, cleaned, know, copies, count
 
 
 def _redact_know(know: list[dict]) -> tuple[list[dict], list[str]]:
@@ -883,6 +951,19 @@ def _matches(passages: list[dict], questions: list[dict]) -> list[dict]:
     return found
 
 
+def _passage_in(state: dict, note_id: str, pid: str) -> dict | None:
+    """One passage of a note in the fold, or None."""
+    for passage in (state["notes"].get(note_id) or {}).get("passage_list") or []:
+        if passage.get("id") == pid:
+            return passage
+    return None
+
+
+def _clip(text: str, size: int = 160) -> str:
+    text = " ".join(str(text or "").split())
+    return text if len(text) <= size else text[: size - 1] + "…"
+
+
 def _live_note(state: dict, session_id: str | None) -> dict | None:
     if not session_id:
         return None
@@ -1003,6 +1084,7 @@ def _preview(repo: Path, prepared: dict, inv: Invocation) -> dict:
         "mail": prepared.get("mail"),
         "mail_text": prepared.get("mail_text") or "",
         "picked": prepared.get("picked"),
+        "personal": prepared.get("personal") or 0,
     }
 
 
@@ -1131,6 +1213,7 @@ def _write(repo: Path, prepared: dict, inv: Invocation) -> dict:
         "mail": prepared.get("mail"),
         "mail_text": prepared.get("mail_text") or "",
         "picked": prepared.get("picked"),
+        "personal": prepared.get("personal") or 0,
     }
 
 
@@ -1241,7 +1324,13 @@ def _events_for(prepared: dict, selected: list[tuple[int, dict]], run: str, stat
         if match["spec"] not in specs:
             specs.append(match["spec"])
     asked = [(mapping[index], passage) for index, passage in selected if passage.get("asked") and index in mapping]
-    count = 1 + len(verified) + len(matches) + len(asked)
+    contradictions = []
+    for index, passage in selected:
+        pair = (mapping.get(index), passage.get("contradicts"))
+        if pair[0] and pair[1] and pair not in [(pid, target) for pid, target, _quote in contradictions]:
+            contradictions.append((pair[0], pair[1], passage["quote"]))
+    marks = list(prepared.get("marks") or [])
+    count = 1 + len(verified) + len(matches) + len(asked) + len(contradictions) + len(marks)
     stamps = _stamps(prepared["at"], count, prepared.get("not_before"))
     base_ms = int(datetime.now().timestamp() * 1000)
     events = [_event(base_ms, stamps[0], run, event_type, event_data)]
@@ -1273,6 +1362,24 @@ def _events_for(prepared: dict, selected: list[tuple[int, dict]], run: str, stat
             "passage": pid,
         }))
         cursor += 1
+    for pid, target, quote in contradictions:
+        # One question per contradicting quote, naming both passages (2.0.0-alpha.29; the source_apply pattern).
+        old_note, _sep, old_pid = target.partition("#")
+        old = _passage_in(state, old_note, old_pid) or {}
+        events.append(_event(base_ms + cursor, stamps[cursor], run, "question.opened", {
+            "question": f"question_{ulid(base_ms + cursor)}",
+            "text": (f"Note {prepared['note_id']} {pid} (\"{_clip(quote)}\") contradicts note {old_note} {old_pid} "
+                     f"(\"{_clip(old.get('quote'))}\"). Which one holds? {CONTRADICTION_RECOMMENDED}"),
+        }))
+        cursor += 1
+    for mark in marks:
+        # Note marks are events, never note fields (2.0.0-alpha.29, decision 7).
+        events.append(_event(base_ms + cursor, stamps[cursor], run, "note.marked", {
+            "note": prepared["note_id"], "mark": mark["mark"], "value": mark["value"]}))
+        cursor += 1
+    if marks:
+        render_source["marks"] = list((state.get("marks") or {}).get(prepared["note_id"]) or []) + [
+            {"mark": mark["mark"], "value": mark["value"]} for mark in marks]
     cleaned = [validate_event(event) for event in events]
     return cleaned, render_note(render_source), specs
 
@@ -1355,8 +1462,17 @@ def _with_address_lines(ending: str, lines: list[str] | None) -> str:
 
 
 def _pick_lines(prepared: dict) -> list[str]:
-    """The line that says the script picked the word (2.0.0-alpha.29), when it did."""
-    return [pick_line(prepared["picked"])] if prepared.get("picked") else []
+    """The line that says the script picked the word, and the data policy's one line with how to turn it off,
+    when it removed something (2.0.0-alpha.29)."""
+    lines = [pick_line(prepared["picked"])] if prepared.get("picked") else []
+    if prepared.get("personal"):
+        from crav1_2.settings import POLICY_WORD  # noqa: PLC0415
+
+        count = prepared["personal"]
+        lines.append(f"Data policy: removed {count} phone number{'s' if count != 1 else ''} or mail "
+                     f"address{'es' if count != 1 else ''}; names stay. To keep them in later captures, turn it "
+                     f"off: `{POLICY_WORD} off`.")
+    return lines
 
 
 def _card_text(prepared: dict) -> str:
