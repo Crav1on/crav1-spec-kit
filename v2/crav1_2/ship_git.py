@@ -44,7 +44,7 @@ from crav1_2.ending import _check as check_ending
 from crav1_2.errors import EngineError, PathGuardError
 from crav1_2.event_types import BRANCH_NAME, SLUG
 from crav1_2.ids import new_id
-from crav1_2.names import PLUGIN_ID, PROJECT_DIR
+from crav1_2.names import PLUGIN_ID, PROJECT_DIR, SPECS_DIR
 from crav1_2.paths import REPOS_JSON, normalize_rel
 
 # commit and push moved to the commit word in 2.0.0-alpha.28 (commit_command below).
@@ -194,6 +194,13 @@ def work_branch(root: Path, word: str) -> tuple[str, str, str | None]:
 def dirty(root: Path) -> list[str]:
     lines = git(root, "status", "--porcelain", "--untracked-files=no").stdout.splitlines()
     return [line[3:] for line in lines if line.strip()]
+
+
+def dirty_code(root: Path) -> list[str]:
+    """The changed files apart from the kit's own logs, which hold the lines the engine appended (2.0.0-alpha.28).
+    A merge that would touch an uncommitted log is still refused by git itself."""
+    logs = {f"{PROJECT_DIR}/events.jsonl", f"{PROJECT_DIR}/events.local.jsonl", f"{PROJECT_DIR}/todos.jsonl"}
+    return [path for path in dirty(root) if path not in logs]
 
 
 # Log -------------------------------------------------------------------------
@@ -623,31 +630,183 @@ def push_word(project: Path, slug: str | None, rest: list[str], name: str | None
         raise EngineError(f"Refused: the remote {remote_name} could not be read ({_first(listed.stderr)}). "
                           "Nothing was pushed.")
     there = listed.stdout.split()[0] if listed.stdout.strip() else None
-    if there and git(root, "merge-base", "--is-ancestor", there, "HEAD").returncode != 0:
-        raise EngineError(f"Refused: {remote_name}/{branch} has commits this branch does not have. Catch up by "
-                          f"merging first, never force: `{command_for('catch-up', slug)}`.")
-    upstream = out(root, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}")
-    first = not upstream
+    behind = bool(there) and git(root, "merge-base", "--is-ancestor", there, "HEAD").returncode != 0
+    first = not out(root, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}")
+    sources = catch_up_sources(project, root, repo_name, branch, remote_name)
+    where = f" in repo {repo_name}" if repo_name else ""
+    if not yes:
+        # 2.0.0-alpha.28: every push catches up first, by merging; a remote that moved is never refused or forced.
+        text = (f"Would catch up first: fetch {remote_name}, merge {' and '.join(sources)} into {branch} where they "
+                "have commits it lacks (merge only; a conflict only in generated views is rebuilt, any other conflict "
+                "stops with the files listed). ")
+        if behind:
+            text += f"{remote_name}/{branch} has commits this branch does not have; the catch-up merges them. "
+        text += (f"Then push {branch} to {remote_name}" + (" and set its upstream (first push)" if first else "")
+                 + f"{where}. A plain push: never forced. Wrote nothing.\n")
+        return {"wrote": False, "branch": branch, "remote": remote_name, "first": first, "behind": behind,
+                "from": sources, "text": text, "ending": preview_ending(slug, "push")}
+    caught = catch_up(project, root, repo_name, branch, remote_name, sources)
+    if caught.get("stopped"):
+        return {**caught, "pushed": False, "text": caught["text"] + "Nothing was pushed.\n",
+                "ending": ending("Settle the files, then commit the merge with them named:", "commit", slug)}
     head = out(root, "rev-parse", "HEAD")
     if there == head:
-        return {"wrote": False, "branch": branch, "text": f"{branch} is already on {remote_name}. Nothing to push.\n",
+        return {"wrote": False, "branch": branch, "pushed": False, "merged": [],
+                "text": f"{branch} is already on {remote_name} and caught up. Nothing to push.\n",
                 "ending": ending("Open or update its pull request:", "pr", slug)}
-    what = f"Would push {branch} to {remote_name}" + (" and set its upstream (first push)" if first else "")
-    what += f"{' in repo ' + repo_name if repo_name else ''}. A plain push: never forced."
-    if not yes:
-        return {"wrote": False, "branch": branch, "remote": remote_name, "first": first,
-                "text": what + " Wrote nothing.\n", "ending": preview_ending(slug, "push")}
     args = ["push", "-q", *(["-u"] if first else []), remote_name, f"refs/heads/{branch}:refs/heads/{branch}"]
     done = git(root, *args, timeout=NET_TIMEOUT)
     if done.returncode != 0:
-        raise EngineError(f"Refused: git push failed: {_first(done.stderr)}. If the remote moved, catch up by "
-                          "merging, never force.")
-    return {"wrote": True, "branch": branch, "remote": remote_name, "first": first,
-            "text": f"Pushed {branch} to {remote_name}" + (", upstream set" if first else "") + ".\n",
+        raise EngineError(f"Refused: git push failed: {_first(done.stderr)}. Nothing was forced; run the same words "
+                          "again to catch up and push.")
+    text = (caught["text"] if caught["merged"] else "") + f"Pushed {branch} to {remote_name}{where}" + (
+        ", upstream set" if first else "") + ".\n"
+    return {"wrote": True, "branch": branch, "remote": remote_name, "first": first, "pushed": True,
+            "merged": caught["merged"], "rebuilt": caught.get("rebuilt", []), "text": text,
             "ending": ending("Open or update its pull request:", "pr", slug)}
 
 
 # catch-up ----------------------------------------------------------------------
+
+
+def recorded_base(project: Path, root: Path, repo_name: str | None, branch: str, remote_name: str | None) -> str:
+    """The base a branch catches up from: its ``branch.created`` base, else the default branch (2.0.0-alpha.28)."""
+    from crav1_2.repo import show_state  # noqa: PLC0415
+
+    try:
+        record = branch_record(show_state(project), branch, repo_name)
+    except EngineError:
+        record = None
+    return (record or {}).get("base") or default_branch(root, remote_name)
+
+
+def catch_up_sources(project: Path, root: Path, repo_name: str | None, branch: str,
+                     remote_name: str | None) -> list[str]:
+    """What a catch-up merges, in order: the remote's copy of the branch, then the recorded base."""
+    base = recorded_base(project, root, repo_name, branch, remote_name)
+    sources = []
+    if remote_name:
+        sources.append(f"{remote_name}/{branch}")
+        if base != branch:
+            sources.append(f"{remote_name}/{base}")
+    elif base != branch:
+        sources.append(base)
+    return sources
+
+
+def _views_of(project: Path, root: Path, paths: list[str]) -> dict[str, str] | None:
+    """The conflicted paths as generated views of the kit's own project (path in root -> path in project), or None
+    when any of them is not one. Views live where the kit lives, so a repo beside the kit has none."""
+    from crav1_2 import generated as gen  # noqa: PLC0415
+
+    out_map = {}
+    for path in paths:
+        try:
+            rel = (root / path).resolve().relative_to(Path(project).resolve()).as_posix()
+        except ValueError:
+            return None
+        spec_view = rel.startswith(f"{SPECS_DIR}/") and rel.rsplit("/", 1)[-1] in gen.SPEC_VIEWS
+        if not (rel in gen.SOT_VIEWS or spec_view):
+            return None
+        out_map[path] = rel
+    return out_map
+
+
+def _union(root: Path, path: str) -> None:
+    """Settle one conflicted event log by its union rule (the log's .gitattributes): every line of both sides, none
+    edited. The three sides go to a temporary folder outside the repo; git writes the result into the index and the
+    work tree."""
+    import shutil  # noqa: PLC0415
+    import tempfile  # noqa: PLC0415
+
+    from crav1_2.names import TEMP_PREFIX  # noqa: PLC0415
+
+    folder = Path(tempfile.mkdtemp(prefix=TEMP_PREFIX + "catch-up-"))
+    try:
+        sides = []
+        for stage in (2, 1, 3):  # ours, the merge base, theirs
+            side = folder / f"stage-{stage}"
+            side.write_bytes(git(root, "show", f":{stage}:{path}").stdout.encode("utf-8"))
+            sides.append(str(side))
+        merged = git(root, "merge-file", "-p", "--union", *sides).stdout
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+    blob = git(root, "hash-object", "-w", "--stdin", stdin=merged, check=True).stdout.strip()
+    git(root, "update-index", "--cacheinfo", f"100644,{blob},{path}", check=True)
+    git(root, "checkout", "--", path, check=True)
+
+
+def _settle_generated(project: Path, root: Path, conflicts: list[str]) -> tuple[list[str], list[str]] | None:
+    """Settle what a merge left that the engine owns: the event logs by their union rule, then the generated views
+    rebuilt from the merged log (``view_run`` rebuilt_after_merge). Returns (logs, views) settled, or None when any
+    other file conflicts; then nothing is touched and the merge stays for the user."""
+    logs = {f"{PROJECT_DIR}/events.jsonl", f"{PROJECT_DIR}/todos.jsonl"}
+    log_paths, rest = [], []
+    for path in conflicts:
+        try:
+            rel = (root / path).resolve().relative_to(Path(project).resolve()).as_posix()
+        except ValueError:
+            rel = None
+        (log_paths if rel in logs else rest).append(path)
+    views = _views_of(project, root, rest) if rest else {}
+    if views is None:
+        return None
+    for path in log_paths:
+        _union(root, path)
+    if views:
+        from crav1_2.view_run import log_tip, view_state, write_views  # noqa: PLC0415
+
+        done = write_views(project, view_state(project), upto=log_tip(project), only=set(views.values()))
+        left = [path for path, rel in views.items() if rel not in done["rebuilt_after_merge"] + done["wrote"]]
+        if left:
+            return None
+        git(root, "add", "--", *views, check=True)
+    return log_paths, list(views)
+
+
+def catch_up(project: Path, root: Path, repo_name: str | None, branch: str, remote_name: str | None,
+             sources: list[str]) -> dict:
+    """Fetch, then merge each source that has commits the branch lacks (2.0.0-alpha.28: the one path every push
+    takes). A conflict only in the event logs and the generated views is settled and committed; any other stops
+    with the files listed and the merge left as it is."""
+    if remote_name:
+        fetched = git(root, "fetch", "-q", remote_name, timeout=NET_TIMEOUT)
+        if fetched.returncode != 0:
+            raise EngineError(f"Refused: git fetch failed: {_first(fetched.stderr)}. Nothing was merged or pushed.")
+    wanted = [source for source in sources if out(root, "rev-parse", "--verify", "-q", source)
+              and git(root, "merge-base", "--is-ancestor", source, "HEAD").returncode != 0]
+    where = f" in repo {repo_name}" if repo_name else ""
+    if not wanted:
+        return {"wrote": False, "branch": branch, "merged": [], "rebuilt": [],
+                "text": f"{branch}{where} is already caught up.\n"}
+    changed = dirty_code(root)
+    if changed:
+        raise EngineError("Refused: the work tree has changes that are not committed: " + ", ".join(changed[:8])
+                          + ". Commit them (or put them aside) first; catch-up merges into a clean tree. Nothing "
+                            "was merged or pushed.")
+    merged, rebuilt = [], []
+    for source in wanted:
+        done = git(root, "merge", "--no-edit", "--no-ff", source)
+        if done.returncode != 0:
+            conflicts = out(root, "diff", "--name-only", "--diff-filter=U").splitlines()
+            if not conflicts:
+                raise EngineError(f"Refused: git merge failed: {_first(done.stderr) or _first(done.stdout)}.")
+            settled = _settle_generated(project, root, conflicts)
+            if settled is None:
+                return {"wrote": True, "stopped": True, "branch": branch, "from": source, "merged": merged,
+                        "conflicts": conflicts,
+                        "text": f"Stopped: merging {source} into {branch}{where} has conflicts in:\n"
+                                + "\n".join(f"- {path}" for path in conflicts)
+                                + "\nNothing was settled for you, and the merge is left as it is. Settle each "
+                                  "file, then commit the merge with them named.\n"}
+            finished = git(root, "commit", "-q", "--no-edit")
+            if finished.returncode != 0:
+                raise EngineError(f"Refused: the merge commit failed: {_first(finished.stderr)}.")
+            rebuilt += settled[0] + settled[1]
+        merged.append(source)
+    text = f"Merged {' and '.join(merged)} into {branch}{where} (merge commit {out(root, 'rev-parse', '--short=12', 'HEAD')})"
+    text += f"; rebuilt from the merged log: {', '.join(rebuilt)}.\n" if rebuilt else ".\n"
+    return {"wrote": True, "branch": branch, "merged": merged, "rebuilt": rebuilt, "text": text}
 
 
 def catch_up_word(project: Path, slug: str, rest: list[str], name: str | None, yes: bool) -> dict:
@@ -659,51 +818,23 @@ def catch_up_word(project: Path, slug: str, rest: list[str], name: str | None, y
     if branch is None:
         raise EngineError("Refused: the head is detached. Switch to the branch to catch up first.")
     remote_name = remote(root)
-    base = default_branch(root, remote_name)
-    changed = dirty(root)
-    if changed:
-        raise EngineError("Refused: the work tree has changes that are not committed: " + ", ".join(changed[:8])
-                          + ". Commit them (or put them aside) first; catch-up merges into a clean tree.")
-    sources = []
-    if remote_name:
-        sources.append(f"{remote_name}/{branch}")
-        if base != branch:
-            sources.append(f"{remote_name}/{base}")
-    elif base != branch:
-        sources.append(base)
+    sources = catch_up_sources(project, root, repo_name, branch, remote_name)
     if not sources:
         raise EngineError("Refused: there is nothing to catch up from: no remote, and this is the base branch.")
     where = f"{' in repo ' + repo_name if repo_name else ''}"
     if not yes:
-        fetch = f"fetch {remote_name}, then " if remote_name else ""
+        changed = dirty_code(root)
+        if changed:
+            raise EngineError("Refused: the work tree has changes that are not committed: " + ", ".join(changed[:8])
+                              + ". Commit them (or put them aside) first; catch-up merges into a clean tree.")
+        fetch =f"fetch {remote_name}, then " if remote_name else ""
         return {"wrote": False, "branch": branch, "from": sources,
                 "text": f"Would {fetch}merge {' and '.join(sources)} into {branch}{where}, by merge only (no "
-                        "rebase, no squash). Stops on a conflict. Wrote nothing.\n",
+                        "rebase, no squash). A conflict only in generated views is rebuilt from the merged log; any "
+                        "other conflict stops with the files listed. Wrote nothing.\n",
                 "ending": preview_ending(slug, "catch-up")}
-    if remote_name:
-        fetched = git(root, "fetch", "-q", remote_name, timeout=NET_TIMEOUT)
-        if fetched.returncode != 0:
-            raise EngineError(f"Refused: git fetch failed: {_first(fetched.stderr)}. Nothing was merged.")
-    merged = []
-    for source in sources:
-        if not out(root, "rev-parse", "--verify", "-q", source):
-            continue
-        if git(root, "merge-base", "--is-ancestor", source, "HEAD").returncode == 0:
-            continue
-        done = git(root, "merge", "--no-edit", "--no-ff", source)
-        if done.returncode != 0:
-            conflicts = out(root, "diff", "--name-only", "--diff-filter=U").splitlines()
-            if not conflicts:
-                raise EngineError(f"Refused: git merge failed: {_first(done.stderr) or _first(done.stdout)}.")
-            return {"wrote": True, "stopped": True, "branch": branch, "from": source, "conflicts": conflicts,
-                    "text": f"Stopped: merging {source} into {branch} has conflicts in:\n"
-                            + "\n".join(f"- {path}" for path in conflicts)
-                            + "\nNothing was settled for you. Settle each file, then commit the merge.\n",
-                    "ending": ending("Settle the files, then commit the merge with them named:", "commit", slug)}
-        merged.append(source)
-    text = (f"Merged {' and '.join(merged)} into {branch}{where} (merge commit "
-            f"{out(root, 'rev-parse', '--short=12', 'HEAD')}).\n" if merged
-            else f"{branch}{where} is already caught up.\n")
-    return {"wrote": bool(merged), "branch": branch, "merged": merged, "text": text,
-            "ending": ending("Push the branch:", "push", slug) if merged
+    done = catch_up(project, root, repo_name, branch, remote_name, sources)
+    if done.get("stopped"):
+        return {**done, "ending": ending("Settle the files, then commit the merge with them named:", "commit", slug)}
+    return {**done, "ending": ending("Push the branch:", "push", slug) if done["merged"]
             else ending("Open or update its pull request:", "pr", slug)}

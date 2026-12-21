@@ -31,6 +31,6 @@ The engine commits with the repo's own identity and records `commit.created`, so
 
 ## and-push
 
-`and-push` added to the same words commits, then pushes the current work branch, the upstream set on the first push. Alone (`commit [<slug>] and-push`, no files) it only pushes. It is never forced. When the remote branch has commits this one lacks, the push is refused: catch up first with `/crav1-2-ship catch-up <slug>`, never force.
+`and-push` added to the same words commits, then pushes the current work branch, the upstream set on the first push. Alone (`commit [<slug>] and-push`, no files) it only pushes. It is never forced. Every push catches up first, by merging: the remote's copy of the branch, then the base the branch was made from (the default branch when the log has no record of it). The event log merges by its union rule. A conflict only in generated views is rebuilt from the merged log and committed. Any other conflict stops the push with the files listed and the merge left as it is: show the list; when asked, help settle each file by hand, then commit the settled files, naming them, and run `and-push` again. A work tree with other uncommitted changes is refused: commit them first.
 
 The kit's own spec files and log are not pushed unasked. Pushing them is the user's choice: ask once.

@@ -192,9 +192,12 @@ def go_ahead(repo: Path, design: str, slice_slug: str | None, accepted: list[str
                  + (f", {dv.plural(copied, 'open question')} under \"Open questions\"" if copied else ""))
     lines += [f"- {path}: {what}" for path, what in plan["said"]]
     lines.append("Recorded design.went_ahead.")
+    # 2.0.0-alpha.28: one push path. The commit word commits and pushes (it catches up first); ship opens the PR.
+    from crav1_2 import words as wt  # noqa: PLC0415  the words table
+
     ending = ("Run next:\nGo-ahead wrote these files on this branch; commit them with the log. Do not plan until "
-              "this pull request is merged.\n\nPush this branch:\n`git push -u origin HEAD`\n\n"
-              "Open its pull request:\n`gh pr create`\n")
+              f"this pull request is merged.\n\nCommit and push this branch:\n`{wt.command('commit', 'and-push')}`\n\n"
+              f"Open its pull request:\n`{wt.command('ship', 'open-pr')}`\n")
     check_ending(ending)
     return "\n".join(lines) + "\n\n" + ending
 

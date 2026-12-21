@@ -101,7 +101,7 @@ class Inside(ShipCase):
         self.assertFalse(out["wrote"])
         self.assertEqual((tree(self.code), self.log_bytes()), (before_tree, before_log))
 
-    def test_push_sets_the_upstream_and_refuses_a_remote_ahead(self):
+    def test_push_sets_the_upstream_and_catches_up_a_remote_ahead(self):
         write(self.code, {"src/app.py": "print('five')\n"})
         self.ok("commit", SLUG, "files", "src/app.py", "message", "Five", "yes")
         preview = self.ok("commit", SLUG, "and-push")
@@ -119,11 +119,14 @@ class Inside(ShipCase):
         git(other, "push", "-q", "origin", f"feat/{SLUG}")
         write(self.code, {"src/app.py": "print('six')\n"})
         self.ok("commit", SLUG, "files", "src/app.py", "message", "Six", "yes")
-        self.assertIn("catch-up", self.refused("commit", SLUG, "and-push", "yes"))
-        # Catch-up merges the remote's copy of the branch in, then the push goes through.
-        merged = self.ok("ship", "catch-up", SLUG, "yes")
-        self.assertIn(f"origin/feat/{SLUG}", merged["merged"])
-        self.ok("commit", SLUG, "and-push", "yes")
+        # 2.0.0-alpha.28: the push catches up first (merges the remote's copy of the branch in), then pushes.
+        preview = self.ok("commit", SLUG, "and-push")
+        self.assertTrue(preview["behind"])
+        self.assertIn("Would catch up first", preview["text"])
+        pushed = self.ok("commit", SLUG, "and-push", "yes")
+        self.assertIn(f"origin/feat/{SLUG}", pushed["merged"])
+        self.assertTrue(pushed["pushed"])
+        self.assertEqual(git(self.remote, "rev-parse", f"feat/{SLUG}"), git(self.code, "rev-parse", "HEAD"))
 
     def test_catch_up_merges_and_stops_on_a_conflict(self):
         write(self.code, {"src/app.py": "print('mine')\n"})
