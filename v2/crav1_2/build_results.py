@@ -151,7 +151,7 @@ def _checks(root: Path, number: int) -> dict:
 def result_word(project: Path, rest: list[str], name: str | None, yes: bool) -> dict:
     from crav1_2 import host_write  # noqa: PLC0415
     from crav1_2.ids import new_id  # noqa: PLC0415
-    from crav1_2.repo import append_events  # noqa: PLC0415
+    from crav1_2.repo import append_events, read_all_events  # noqa: PLC0415
     from crav1_2.ship_pr import _open_tasks  # noqa: PLC0415
 
     slug, branch, flags = _branch_words(rest, "result", ("no-run",))
@@ -210,7 +210,7 @@ def result_word(project: Path, rest: list[str], name: str | None, yes: bool) -> 
             if where["repo"]:
                 data["repo"] = where["repo"]
             events.append(sg.event("pr.opened", data))
-    mine = cl.own_claim(state, ids, caller)
+    mine = cl.own_claim(state, ids, caller, events=read_all_events(project))
     if mine:
         events.append(sg.event("claim.released", {"claim": mine["claim"], "why": why}))
     kinds = [event["type"] for event in events]
@@ -228,7 +228,7 @@ def result_word(project: Path, rest: list[str], name: str | None, yes: bool) -> 
                 "ending": cl.run_next([("Say yes to record it; the skill adds yes to the same words:",
                                         f"build result {slug} branch {branch}" + (" no-run" if "no-run" in flags
                                                                                   else ""))])}
-    append_events(project, events)
+    append_events(project, events, host_root=root)
     after = (("When every check is green, merge it with a merge commit:", f"{COMMAND_PREFIX}ship merge {slug}")
              if pr else ("Resume the walk on the same branch:", f"build next {slug} branch {branch}"))
     return {"wrote": True, "slug": slug, "branch": branch, "why": why, "appended": kinds,
@@ -243,8 +243,7 @@ def tick_word(project: Path, rest: list[str], name: str | None, yes: bool) -> di
         raise EngineError("Refused: build tick takes the slice slug, then optional tasks.")
     slug = rest[0]
     state, slice_rec = sg.slice_of(project, slug)
-    if name:
-        sg.code_root(project, name)
+    root = sg.code_root(project, name)[0] if name else project
     if not slice_rec:
         raise EngineError(f"Refused: {slug} has no tasks yet.")
     handles = vm.task_handles(state)
@@ -280,7 +279,7 @@ def tick_word(project: Path, rest: list[str], name: str | None, yes: bool) -> di
         return {"wrote": False, "ticked": ticking, "text": f"Would {what}. Wrote nothing.\n",
                 "ending": cl.run_next([("Say yes to do exactly this; the skill adds yes to the same words:",
                                         f"build tick {slug}")])}
-    append_events(project, events)
+    append_events(project, events, host_root=root)
     views = _view(project, slug)
     return {"wrote": True, "ticked": ticking, "cleared": len(finished), "views": views,
             "appended": [event["type"] for event in events], "text": f"Did {what}.\n",

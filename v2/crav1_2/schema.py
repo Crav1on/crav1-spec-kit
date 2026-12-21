@@ -261,6 +261,17 @@ def _order(data: dict, keys: tuple[str, ...]) -> dict:
     return {key: data[key] for key in keys if key in data}
 
 
+def require_for(event: dict) -> dict:
+    """The write-side check (2.0.0-alpha.26): a line being written names its user in a non-empty one-line ``for``.
+
+    Readers still load older lines with ``for`` null or left out; only a new line must have it.
+    """
+    person = event.get("for")
+    if not isinstance(person, str) or not person.strip() or "\n" in person or "\r" in person or len(person) > 200:
+        raise SchemaError("Refused: a new event needs for: a person's name on one line (git user.name).")
+    return event
+
+
 def validate_event(raw: object, line: int | None = None, *, strict: bool = True) -> dict | None:
     """One clean event. ``strict`` (writing) refuses unknown types and fields.
 

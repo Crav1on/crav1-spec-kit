@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import difflib
 import re
-import subprocess
 from pathlib import Path
 
 from crav1_2 import branch_map
@@ -23,7 +22,7 @@ from crav1_2 import slice_read as sr
 from crav1_2.ending import _check as _check_ending
 from crav1_2.errors import EngineError, SchemaError
 from crav1_2.names import COMMAND_PREFIX, PROJECT_DIR, SPECS_DIR
-from crav1_2.repo import read_events
+from crav1_2.repo import git_user, read_events  # noqa: F401  git_user: the one reader (2.0.0-alpha.26)
 from crav1_2.scenarios import scenarios_without_tests
 from crav1_2.schema import SPEC_SLUG
 
@@ -46,17 +45,6 @@ def slice_root(repo: Path, slug: str) -> Path:
     if not root.is_dir():
         raise EngineError(f"Refused: there is no {SPECS_DIR}/{slug}/ folder.")
     return root
-
-
-def git_user(repo: Path) -> str | None:
-    """`git config user.name` for the project, or None. Read-only."""
-    try:
-        proc = subprocess.run(["git", "-C", str(repo), "config", "user.name"], capture_output=True,
-                              text=True, timeout=10, stdin=subprocess.DEVNULL)
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-    name = (proc.stdout or "").strip() if proc.returncode == 0 else ""
-    return name or None
 
 
 # ---------------------------------------------------------------- dependency order

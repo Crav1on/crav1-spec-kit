@@ -35,8 +35,10 @@ Since 2.0.0-alpha.11 the log has these rules. There is one log per repo, `.crav1
 
 - `v` is the schema version. It stays 1 when a new event type or a new field is added. It goes up only when an existing type changes meaning or a key is removed, and an engine refuses a higher `v`.
 - `id` is the event's ULID. `after` is the id of the last event the writer saw (null for the first line). `at` is UTC with `Z`; views show local time.
-- `by` is the writing tool: engine, walk, chain, fuku, hand, or design (the design session, 2.0.0-alpha.13). `for` is the person, from git `user.name` in the repo (null when git has none).
-- Lines written by 2.0.0-alpha.10 and earlier have no `after` and no `for`, keep their `at` offset, and carry `run`. They load as they are; reading never rewrites the file.
+- `by` is the writing tool: engine, walk, chain, fuku, hand, or design (the design session, 2.0.0-alpha.13). `for` is the person, from git `user.name` in the repo. From 2.0.0-alpha.26 every new line carries a non-empty one-line `for`: with no git `user.name` the append is refused before anything is written ("Refused: git has no user.name here. Set it with `git config user.name "Your Name"` and run again.").
+- Lines written by 2.0.0-alpha.10 and earlier have no `after` and no `for`, keep their `at` offset, and carry `run`. Lines from 2.0.0-alpha.11 to alpha.25 may say `"for": null`. Both load as they are; reading never rewrites the file, and the `for` check is on the write side only.
+- Host events (2.0.0-alpha.26): `pr.opened`, `pr.merged`, `pr.closed`, `claim.taken` and `claim.released` written by a host word (ship, build, claim) carry an optional `login` in `data`, the signed-in GitHub login read with the read-only `gh api graphql` viewer call. It is left out when no host is signed in, on Azure DevOps, and when host reads are off. `review.posted` keeps its `reviewer` field as it was.
+- `repo.by_user(events, user)` keeps the lines written for one person. The gates that read another person's event go through it: the re-review base in `review pick` (the newest review must be the caller's own line), the own-claim check in `claim take`, `claim release`, `build launch` and `build result`, and "started by" in `build next`. A line with no `for` is nobody's; an old claim.taken without `for` still counts by its owner.
 
 ### Only the engine appends
 

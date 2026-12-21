@@ -33,6 +33,7 @@ from crav1_2.errors import EngineError
 from crav1_2.event_types import BRANCH_NAME
 from crav1_2.fold_types import active_claims
 from crav1_2.names import COMMAND_PREFIX
+from crav1_2.repo import by_user
 
 WORDS = ("next", "map", "handover", "stop", "split", "brief", "launch", "status", "result", "tick", "live")
 READ_ONLY = ("next", "map", "handover", "brief", "status")
@@ -117,7 +118,10 @@ def plan_next(project: Path, slug: str, rest: list[str], name: str | None, word:
     events = cl.ordered_events(project)
     latest = ho.latest_handovers(events)
     handles = vm.task_handles(state)
-    started_by = cl.writers(events, "branch.created", "branch")
+    # Branches someone else started (2.0.0-alpha.26): the caller's own branch.created lines (repo.by_user) are left out.
+    mine = {event["data"].get("branch") for event in by_user(events, caller) if event["type"] == "branch.created"}
+    started_by = {branch: who for branch, who in cl.writers(events, "branch.created", "branch").items()
+                  if branch not in mine}
     held_claims = active_claims(state)
     all_tasks = vm.slice_tasks(state, slice_rec["slice"])
     tasks = [task for task in all_tasks if not task.get("removed")]
@@ -220,7 +224,7 @@ def _waits(state, task, tid, here, status, branch_of, handles, held_claims, call
     rec = placed.get(tid)
     if rec is not None:
         writer = started_by.get(rec["branch"])
-        if writer and writer != caller:
+        if writer:
             return f"started by {writer} on {rec.get('name')}"
     for claim in sorted(held_claims.values(), key=lambda item: (item.get("at", ""), item["claim"])):
         if tid in (claim.get("tasks") or []) and claim.get("owner") != caller:

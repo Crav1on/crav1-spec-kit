@@ -55,6 +55,10 @@ adding): ``handover`` (shape ``handover``: the worker's five-field block, checke
 2.0.0-alpha.24 adds the optional ``release`` (shape ``true``) on ``pr.opened``, written by ``ship release``, and
 one type, ``review.posted`` (shapes ``verdict`` and ``review-kind``), written by ``review post`` and ``review
 posted``. An older reader skips the type with its one warning.
+
+2.0.0-alpha.26 adds the optional ``login`` (shape ``text``: the signed-in host login) on ``pr.opened``,
+``pr.merged``, ``pr.closed``, ``claim.taken`` and ``claim.released``. It is left out when no host is signed in.
+No type is added and ``v`` stays 1; an older reader drops the field with its one warning.
 """
 
 from __future__ import annotations
@@ -80,9 +84,12 @@ TYPES: dict[str, tuple[tuple[str, str, bool], ...]] = {
                        ("base", "name", R), ("slice", "id:slice", R), ("tasks", "ids:task", R)),
     # release (2.0.0-alpha.24, decision K): true on a release pull request (ship release); additive only.
     "pr.opened": (("pr", "id:pr", R), ("repo", "text", O), ("number", "number", R),
-                  ("branch", "id:branch", R), ("into", "name", R), ("release", "true", O)),
-    "pr.merged": (("pr", "id:pr", R), ("commit", "commit", R), ("on", "utc", R), ("seen", "seen", R)),
-    "pr.closed": (("pr", "id:pr", R), ("reason", "text", R), ("by", "text", O), ("seen", "seen", O)),
+                  ("branch", "id:branch", R), ("into", "name", R), ("release", "true", O),
+                  ("login", "text", O)),
+    "pr.merged": (("pr", "id:pr", R), ("commit", "commit", R), ("on", "utc", R), ("seen", "seen", R),
+                  ("login", "text", O)),
+    "pr.closed": (("pr", "id:pr", R), ("reason", "text", R), ("by", "text", O), ("seen", "seen", O),
+                  ("login", "text", O)),
     # A review the user posted, or posted by hand and recorded (2.0.0-alpha.24, C114): the head it read, who, the
     # verdict and the kind. A re-review compares against the reviewer's latest one (C115). A new type; v stays 1.
     "review.posted": (("pr", "id:pr", R), ("repo", "text", O), ("number", "number", R), ("head", "commit", R),
@@ -111,8 +118,8 @@ TYPES: dict[str, tuple[tuple[str, str, bool], ...]] = {
     "approval.recorded": (("approval", "id:approval", R), ("role", "text", R)),
     # 5. Claims and todos.
     "claim.taken": (("claim", "id:claim", R), ("branch", "id:branch", R), ("tasks", "ids:task", R),
-                    ("owner", "text", R), ("until", "utc", R)),
-    "claim.released": (("claim", "id:claim", R), ("why", "text", R)),
+                    ("owner", "text", R), ("until", "utc", R), ("login", "text", O)),
+    "claim.released": (("claim", "id:claim", R), ("why", "text", R), ("login", "text", O)),
     "todo.added": (("todo", "id:todo", R), ("slice", "id:slice", O), ("text", "text", R), ("remind", "date", O)),
     "todo.closed": (("todo", "id:todo", R), ("why", "text", R)),
     # The reverse of todo.closed, so a hand tick on a todo can be undone (2.0.0-alpha.12; added without a v bump).
