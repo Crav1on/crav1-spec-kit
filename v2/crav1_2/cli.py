@@ -6,7 +6,7 @@ import json
 import sys
 from pathlib import Path
 
-from crav1_2 import event_types, flows, parts, schema, snapshot, stamp
+from crav1_2 import event_types, flows, parts, schema, snapshot, stamp, words
 from crav1_2.add_to_sot import add_to_sot, parse_invocation
 from crav1_2.design import design_word
 from crav1_2.ending import _check as check_ending
@@ -415,7 +415,7 @@ def _mail_messages(args: list[str], repo: Path) -> dict:
     ending = (
         "Run next:\n"
         "Give `messages` to the source extractor, then capture the mail with its passages:\n"
-        f"`{COMMAND_PREFIX}add-to-sot mail {args[0]}`\n"
+        f"`{words.command('add-to-sot', 'from-mail', args[0])}`\n"
     )
     check_ending(ending)
     result["ending"] = ending

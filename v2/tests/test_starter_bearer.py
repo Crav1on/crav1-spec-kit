@@ -57,7 +57,7 @@ class BearerRule(SmallRepo):
                    "extractor": {"passages": [{"kind": "document", "who": "auth page",
                                                "quote": "| Bearer authentication | for the API |"}]},
                    "originals": [{"name": "auth.md", "text": AUTH}]}
-        written = body_of(run(self.root, "add-to-sot", "document", stdin=json.dumps(payload)))
+        written = body_of(run(self.root, "add-to-sot", "from-document", stdin=json.dumps(payload)))
         stored = (self.root / note_rel(written["note_id"], "auth.md")).read_text(encoding="utf-8")
         self.assertIn("| Bearer authentication | for the API |\n", stored)
         self.assertIn("Authorization: Bearer [redacted: token]\n", stored)

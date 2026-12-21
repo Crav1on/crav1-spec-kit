@@ -2,10 +2,11 @@
 name: crav1-2-add-to-sot
 description: >-
   Capture one source as one note under crav1/sot/. Use when the user runs
-  /crav1-2-add-to-sot with mail, chat, meeting, session, document, fact,
-  from-sources, this-session, or dry-run, or with import-repo to start kit
-  2.0 in a repo or import-changes to import changes made outside the kit.
-  Kind words combine. Writes the note and the event log. Does not commit.
+  /crav1-2-add-to-sot with from-mail, from-chat, from-meeting,
+  from-session, from-document, add-fact, or this-session (with dry-run),
+  or with import-repo to start kit 2.0 in a repo or import-changes to
+  import changes made outside the kit. Capture words combine. Writes the
+  note and the event log. Does not commit.
 ---
 
 # Add to SoT
@@ -14,23 +15,18 @@ One invocation writes one note under `crav1/sot/`. It does not commit. It does n
 
 ## Words
 
-Take a word that is already in the invocation. Do not ask which word it was.
+Take a word that is already in the invocation. Do not ask which word it was. Read only the file for the word that was given:
 
-Kind words are `mail`, `chat`, `meeting`, `session`, `document`, and `fact`. Several kind words are still one note. `from-sources`, `this-session`, and `dry-run` are the other words. In a headless run, pass `headless` too: nobody can answer a card.
+| Word | Read |
+| --- | --- |
+| `from-mail`, `from-chat`, `from-meeting`, `from-session`, `from-document`, `add-fact` | `references/capture.md` |
+| `this-session` | `references/this-session.md` |
+| `import-repo` | `references/import-repo.md`, and follow only it |
+| `import-changes` | `references/import-changes.md`, and follow only it |
 
-If no kind word, `from-sources`, or `this-session` is present, run the engine with no source word. It stops and lists the valid words. Print that list and stop. Do this in chat and in a headless run. Do not guess a word. Do not open a card to pick the word.
+The capture words are the note's kinds: `from-mail` records `mail`, `add-fact` records `fact`, and each `from-` word records the kind it names. Several capture words are still one note. `dry-run` stays on the same path and is passed through to the engine. In a headless run, pass `headless` too: nobody can answer a card.
 
-## Which file to read
-
-Read only the file for the word that was given:
-
-- `this-session`: `references/this-session.md`
-- `from-sources`: `references/from-sources.md`
-- `import-repo`: `references/import-repo.md`, and follow only it
-- `import-changes`: `references/import-changes.md`, and follow only it
-- any other kind word: `references/capture.md`
-
-`dry-run` stays on that same path and is passed through to the engine.
+With no word, or a word that is not in this table, run `python -X utf8 -m crav1_2 words card add-to-sot plain`, print its text, and stop. Do this in chat and in a headless run. Do not guess a word.
 
 ## Engine
 

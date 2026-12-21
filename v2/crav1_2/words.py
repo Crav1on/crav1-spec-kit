@@ -62,6 +62,10 @@ SKILLS = (
 SKILL_NAMES = tuple(skill.name for skill in SKILLS)
 
 _CAPTURE = ("dry-run", "verbose", "headless")
+# The add-to-sot capture words and the note kind each one records (schema KINDS keep their single words).
+KIND_WORDS = {"from-mail": "mail", "from-chat": "chat", "from-meeting": "meeting", "from-session": "session",
+              "from-document": "document", "add-fact": "fact"}
+WORD_OF_KIND = {kind: word for word, kind in KIND_WORDS.items()}
 _LISTS = ("team-list", "personal-list")
 
 
@@ -73,15 +77,18 @@ def _row(skill: str, word: str, args: str, options: tuple[str, ...], description
 A = "2.0.0-alpha."
 WORDS = (
     # add-to-sot: one source, one note.
-    _row("add-to-sot", "from-mail", "<file.eml>", _CAPTURE, "Capture a mail as one note.", "add-to-sot mail", A + "1"),
-    _row("add-to-sot", "from-chat", "", _CAPTURE, "Capture a pasted chat as one note.", "add-to-sot chat", A + "1"),
-    _row("add-to-sot", "from-meeting", "", _CAPTURE, "Capture meeting minutes as one note.", "add-to-sot meeting",
+    _row("add-to-sot", "from-mail", "<file.eml>", _CAPTURE, "Capture a mail as one note.", "add-to-sot from-mail",
+         A + "1"),
+    _row("add-to-sot", "from-chat", "", _CAPTURE, "Capture a pasted chat as one note.", "add-to-sot from-chat",
+         A + "1"),
+    _row("add-to-sot", "from-meeting", "", _CAPTURE, "Capture meeting minutes as one note.",
+         "add-to-sot from-meeting", A + "14"),
+    _row("add-to-sot", "from-session", "", _CAPTURE, "Capture an exported session as one note.",
+         "add-to-sot from-session", A + "14"),
+    _row("add-to-sot", "from-document", "", _CAPTURE, "Capture a document as one note.", "add-to-sot from-document",
          A + "14"),
-    _row("add-to-sot", "from-session", "", _CAPTURE, "Capture an exported session as one note.", "add-to-sot session",
-         A + "14"),
-    _row("add-to-sot", "from-document", "", _CAPTURE, "Capture a document as one note.", "add-to-sot document",
-         A + "14"),
-    _row("add-to-sot", "add-fact", "", _CAPTURE, "Capture one stated fact as one note.", "add-to-sot fact", A + "1"),
+    _row("add-to-sot", "add-fact", "", _CAPTURE, "Capture one stated fact as one note.", "add-to-sot add-fact",
+         A + "1"),
     _row("add-to-sot", "this-session", "", _CAPTURE + ("keep-all", "pick-some", "stop"),
          "Capture the lines of this chat you keep as one note.", "add-to-sot this-session", A + "1"),
     _row("add-to-sot", "import-repo", "[<paths>]", (),

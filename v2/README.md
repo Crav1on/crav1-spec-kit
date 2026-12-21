@@ -217,7 +217,7 @@ cat > /tmp/scratch-repo/crav1/specs/partner-b-feed/spec.md <<'MD'
 - Who gets the certificate-expiry alert, and how early?
   - Blocks: none
 MD
-PYTHONPATH=v2 python -m crav1_2 add-to-sot fact repo /tmp/scratch-repo <<'JSON'
+PYTHONPATH=v2 python -m crav1_2 add-to-sot add-fact repo /tmp/scratch-repo <<'JSON'
 {"title":"Outbound channel","slug":"outbound-channel","date":"2026-11-25","extractor":{"passages":[{"kind":"fact","who":"person A","quote":"Agreed long term, likely before go-live, not in this slice."}]}}
 JSON
 PYTHONPATH=v2 python -m crav1_2 link-to-spec partner-b-feed dry-run repo /tmp/scratch-repo <<'JSON'

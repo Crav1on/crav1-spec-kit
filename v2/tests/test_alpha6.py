@@ -187,7 +187,7 @@ class ReadableRefs(Project):
             "added_by": "Alex Example",
             "extractor": {"passages": [{"kind": "fact", "who": "person A", "quote": "The portal keeps the work account."}]},
         }
-        written = body_of(run_cli(self.root, "add-to-sot", "fact", stdin=json.dumps(payload)))
+        written = body_of(run_cli(self.root, "add-to-sot", "add-fact", stdin=json.dumps(payload)))
         self.assertIn("Also recorded: note Contoso sign-in (2026-11-26-contoso-sign-in).", written["ending"])
         self.assertEqual(bare_codes(written["ending"]), [], written["ending"])
 
@@ -499,7 +499,7 @@ class Todos(Project):
             "added_by": "Alex Example",
             "extractor": {"passages": [{"kind": "fact", "who": "person A", "quote": "The window opens on Monday."}]},
         }
-        written = body_of(run_cli(self.root, "add-to-sot", "fact", stdin=json.dumps(payload)))
+        written = body_of(run_cli(self.root, "add-to-sot", "add-fact", stdin=json.dumps(payload)))
         self.assertTrue(written["ending"].startswith("Run next:"))
         self.assertIn("Reminders:\n- Ask partner B about the Monday window (td-", written["ending"])
         self.assertLess(written["ending"].index("Also recorded:"), written["ending"].index("Reminders:"))
@@ -517,7 +517,7 @@ class Todos(Project):
                 {"kind": "chat", "who": "person A", "label": "open", "quote": "Who owns the expiry alert?"},
             ]},
         }
-        written = body_of(run_cli(self.root, "add-to-sot", "chat", stdin=json.dumps(payload)))
+        written = body_of(run_cli(self.root, "add-to-sot", "from-chat", stdin=json.dumps(payload)))
         ending = written["ending"]
         self.assertEqual(ending.count("Card:"), 1)
         self.assertIn("Card: Add 2 todos from this run to your personal list?", ending)
@@ -531,7 +531,7 @@ class Todos(Project):
         self.assertIn("Send partner B the window times.", local)
         self.assertIn('"auto":true', local)
         self.assertNotIn("Who owns the expiry alert?", local)
-        again = body_of(run_cli(self.root, "add-to-sot", "chat", stdin=json.dumps(dict(payload, slug="contoso-window-2"))))
+        again = body_of(run_cli(self.root, "add-to-sot", "from-chat", stdin=json.dumps(dict(payload, slug="contoso-window-2"))))
         self.assertIn("Card: Add 1 todo from this run", again["ending"])
         skipped = self.todo("pickup", "skip", stdin={"todos": again["todo_pickup"]["todos"]})
         self.assertFalse(skipped["wrote"])

@@ -12,7 +12,6 @@ from datetime import datetime
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
 from crav1_2.cards import build_keep_card, card_problems
-from crav1_2.names import LEGACY_1X_SOURCES
 from crav1_2.paths import PROJECT_DIR, note_rel, sot_rel
 from support import REPO, SOT, SPECS, V2, temp_dir
 
@@ -113,14 +112,14 @@ class Capture(unittest.TestCase):
             "originals": originals,
         }
         before = snapshot(self.root)
-        dry = run(self.root, "add-to-sot", "session", "chat", "dry-run", "verbose", stdin=json.dumps(payload))
+        dry = run(self.root, "add-to-sot", "from-session", "from-chat", "dry-run", "verbose", stdin=json.dumps(payload))
         preview = body_of(dry)
         self.assertTrue(preview["dry_run"])
         self.assertFalse(preview["wrote"])
         self.assertIn("The outbound channel is agreed long term.", preview["note_markdown"])
         self.assertEqual(preview["events"][0]["type"], "note.added")
         self.assertEqual(changed(before, snapshot(self.root)), [])
-        result = run(self.root, "add-to-sot", "session", "chat", stdin=json.dumps(payload))
+        result = run(self.root, "add-to-sot", "from-session", "from-chat", stdin=json.dumps(payload))
         written = body_of(result)
         self.assertTrue(written["wrote"])
         self.assertTrue(written["ending"].startswith("Run next:"))
@@ -174,45 +173,24 @@ class Capture(unittest.TestCase):
         for rel, data in markdown.items():
             self.assertEqual(after[rel], data, rel)
 
-    def test_from_sources_writes_a_thin_note_and_copies_nothing(self):
-        sources = f"{LEGACY_1X_SOURCES}/2026-11-25-outbound-channel"
-        folder = self.root / sources
-        folder.mkdir(parents=True)
-        source = folder / "README.md"
-        source.write_text("Intro\nThe feed stays on the current channel.\n", encoding="utf-8")
-        before_source = source.read_bytes()
-        payload = {
-            "title": "Outbound messaging channel",
-            "date": "2026-11-25",
-            "slug": "outbound-channel",
-            "at": "2026-11-25T11:41:00+01:00",
-            "from_sources": f"{sources}/",
-            "extractor": {
-                "passages": [{
-                    "path": f"{sources}/README.md",
-                    "quote": "The feed stays on the current channel.",
-                }]
-            },
-        }
-        result = run(self.root, "add-to-sot", "from-sources", stdin=json.dumps(payload))
-        written = body_of(result)
-        note_id = written["note_id"]
-        note = (self.root / SOT / note_id / "note.md").read_text(encoding="utf-8")
-        self.assertIn(f"`{sources}/README.md` L2-L2", note)
-        self.assertIn("The feed stays on the current channel.", note)
-        names = sorted(path.name for path in (self.root / SOT / note_id).iterdir())
-        self.assertEqual(names, ["note.md"])
-        self.assertEqual(source.read_bytes(), before_source)
-        event = json.loads((self.root / PROJECT_DIR /"events.jsonl").read_text(encoding="utf-8").strip())
-        self.assertEqual(event["data"]["from_sources"], f"{sources}/")
-        self.assertEqual(event["data"]["files"], [])
+    def test_the_old_single_words_and_from_sources_are_refused(self):
+        # 2.0.0-alpha.27: the capture words are two words joined by a hyphen; nothing maps the old ones.
+        before = snapshot(self.root)
+        for word in ("mail", "chat", "meeting", "session", "document", "fact", "from-sources"):
+            refused = run(self.root, "add-to-sot", word, stdin="{}")
+            self.assertEqual(refused.returncode, 2, word)
+            self.assertIn(f"Refused: unknown word {word}.", refused.stderr)
+        self.assertEqual(snapshot(self.root), before)
+        self.assertFalse((V2 / "skills" / "crav1-2-add-to-sot" / "references" / "from-sources.md").exists())
 
     def test_missing_word_stops_and_lists_the_words(self):
         before = snapshot(self.root)
         missing = run(self.root, "add-to-sot")
         self.assertEqual(missing.returncode, 2)
-        for word in ("mail", "chat", "meeting", "session", "document", "fact", "from-sources", "this-session", "dry-run"):
+        for word in ("from-mail", "from-chat", "from-meeting", "from-session", "from-document", "add-fact",
+                     "this-session", "dry-run"):
             self.assertIn(word, missing.stderr)
+        self.assertNotIn("from-sources", missing.stderr)
         unknown = run(self.root, "add-to-sot", "banana")
         self.assertEqual(unknown.returncode, 2)
         self.assertIn("banana", unknown.stderr)
@@ -225,7 +203,7 @@ class Capture(unittest.TestCase):
             "slug": "outbound-channel",
             "extractor": {"passages": [{"kind": "fact", "who": "person A", "quote": "The feed stays on the current channel."}]},
         }
-        self.assertEqual(run(self.root, "add-to-sot", "fact", stdin=json.dumps(payload)).returncode, 0)
+        self.assertEqual(run(self.root, "add-to-sot", "add-fact", stdin=json.dumps(payload)).returncode, 0)
         before = snapshot(self.root)
         shown = body_of(run(self.root, "show-sot"))
         self.assertFalse(shown["wrote"])
@@ -256,7 +234,7 @@ class Capture(unittest.TestCase):
             },
             "originals": [{"name": "mail.md", "text": "api_key=supersecretvalue\n"}],
         }
-        result = body_of(run(self.root, "add-to-sot", "document", stdin=json.dumps(payload)))
+        result = body_of(run(self.root, "add-to-sot", "from-document", stdin=json.dumps(payload)))
         blob = b"".join(snapshot(self.root).values())
         self.assertNotIn(b"supersecretvalue", blob)
         note = (self.root / SOT / result["note_id"] / "note.md").read_text(encoding="utf-8")
@@ -274,7 +252,7 @@ class Capture(unittest.TestCase):
             "extractor": {"passages": [{"kind": "document", "who": "person A", "quote": "A line."}]},
             "originals": [{"name": "screenshot-1.png", "from": str(staging / "screenshot-1.png")}],
         }
-        refused = run(self.root, "add-to-sot", "document", stdin=json.dumps(payload))
+        refused = run(self.root, "add-to-sot", "from-document", stdin=json.dumps(payload))
         self.assertEqual(refused.returncode, 2)
         self.assertIn("No binary is stored", refused.stderr)
         self.assertEqual(changed(before, snapshot(self.root)), [])
@@ -287,7 +265,7 @@ class Capture(unittest.TestCase):
             "extractor": {"passages": [{"kind": "document", "who": "person A", "quote": "A line."}]},
             "originals": [{"name": "../secret.txt", "text": "no"}],
         }
-        refused = run(self.root, "add-to-sot", "document", stdin=json.dumps(payload))
+        refused = run(self.root, "add-to-sot", "from-document", stdin=json.dumps(payload))
         self.assertEqual(refused.returncode, 2)
         self.assertFalse((self.root.parent / "secret.txt").exists())
         self.assertEqual(changed(before, snapshot(self.root)), [])
@@ -557,14 +535,14 @@ class MailCapture(unittest.TestCase):
         spec = self._spec("partner-b-feed")
         before_spec = spec.read_bytes()
         today = datetime.now().astimezone().date().isoformat()
-        dry = body_of(run(self.root, "add-to-sot", "mail", "dry-run", stdin=json.dumps(self._payload())))
+        dry = body_of(run(self.root, "add-to-sot", "from-mail", "dry-run", stdin=json.dumps(self._payload())))
         self.assertFalse(dry["wrote"])
         self.assertTrue(dry["ending"].startswith("Run next:"))
         self.assertIn('`/crav1-add-to-spec partner-b-feed mail "inbox/thread.eml"`', dry["ending"])
         self.assertNotIn("Pick one:", dry["ending"])
         self.assertNotRegex(dry["ending"], r"(?m)^Next:")
         self.assertFalse((self.root / SOT).exists() and any((self.root / SOT).rglob("thread.eml")))
-        written = body_of(run(self.root, "add-to-sot", "mail", stdin=json.dumps(self._payload())))
+        written = body_of(run(self.root, "add-to-sot", "from-mail", stdin=json.dumps(self._payload())))
         self.assertTrue(written["wrote"])
         self.assertEqual(written["note_id"], "2026-11-24-outbound-channel")
         note = (self.root / SOT / written["note_id"] / "note.md").read_text(encoding="utf-8")
@@ -604,7 +582,7 @@ class MailCapture(unittest.TestCase):
         payload = self._payload()
         del payload["source"]
         written = body_of(run(
-            self.root, "add-to-sot", "mail", "inbox/thread.eml", stdin=json.dumps(payload),
+            self.root, "add-to-sot", "from-mail", "inbox/thread.eml", stdin=json.dumps(payload),
         ))
         copied = self.root / note_rel(written["note_id"], "thread.eml")
         self.assertTrue(copied.is_file())
@@ -613,18 +591,18 @@ class MailCapture(unittest.TestCase):
 
     def test_added_by_cannot_be_a_speaker(self):
         before = snapshot(self.root)
-        refused = run(self.root, "add-to-sot", "mail", stdin=json.dumps(self._payload(added_by="jordan example")))
+        refused = run(self.root, "add-to-sot", "from-mail", stdin=json.dumps(self._payload(added_by="jordan example")))
         self.assertEqual(refused.returncode, 2)
         self.assertIn("not a speaker label", refused.stderr)
         self.assertEqual(changed(before, snapshot(self.root)), [])
         subprocess.run(["git", "config", "user.name", "Jordan Example"], cwd=self.root, check=True)
         after_rename = snapshot(self.root)
-        again = run(self.root, "add-to-sot", "mail", stdin=json.dumps(self._payload()))
+        again = run(self.root, "add-to-sot", "from-mail", stdin=json.dumps(self._payload()))
         self.assertEqual(again.returncode, 2, again.stderr)
         self.assertIn("not a speaker label", again.stderr)
         self.assertEqual(changed(after_rename, snapshot(self.root)), [])
         named = body_of(run(
-            self.root, "add-to-sot", "mail", stdin=json.dumps(self._payload(added_by="Sam Example")),
+            self.root, "add-to-sot", "from-mail", stdin=json.dumps(self._payload(added_by="Sam Example")),
         ))
         note = (self.root / SOT / named["note_id"] / "note.md").read_text(encoding="utf-8")
         self.assertIn("by Sam Example", note)
@@ -657,7 +635,7 @@ class MailCapture(unittest.TestCase):
         refused = run(
             root,
             "add-to-sot",
-            "mail",
+            "from-mail",
             stdin=json.dumps(payload),
             env={
                 "HOME": str(home),
@@ -672,7 +650,7 @@ class MailCapture(unittest.TestCase):
     def test_run_next_asks_when_the_spec_is_not_clear(self):
         self._spec("gateway-options")
         self._spec("partner-b-feed")
-        vague = body_of(run(self.root, "add-to-sot", "mail", stdin=json.dumps(self._payload())))
+        vague = body_of(run(self.root, "add-to-sot", "from-mail", stdin=json.dumps(self._payload())))
         ending = vague["ending"]
         self.assertTrue(ending.startswith("Run next:"))
         self.assertIn('`/crav1-add-to-spec <spec-slug> mail "inbox/thread.eml"`', ending)
@@ -681,7 +659,7 @@ class MailCapture(unittest.TestCase):
         self.assertNotIn("edit ", ending)
         named = self._payload()
         named["extractor"]["passages"][0]["quote"] = "The partner-b-feed channel is agreed."
-        clear = body_of(run(self.root, "add-to-sot", "mail", stdin=json.dumps(named)))
+        clear = body_of(run(self.root, "add-to-sot", "from-mail", stdin=json.dumps(named)))
         self.assertIn('`/crav1-add-to-spec partner-b-feed mail "inbox/thread.eml"`', clear["ending"])
         self.assertNotIn("Pick one:", clear["ending"])
         self.assertNotIn("<spec-slug>", clear["ending"])
@@ -706,7 +684,7 @@ class MailCapture(unittest.TestCase):
                 "quote": "Jordan Example keeps the channel on the current path.",
             }]},
         }
-        written = body_of(run(self.root, "add-to-sot", "fact", stdin=json.dumps(payload)))
+        written = body_of(run(self.root, "add-to-sot", "add-fact", stdin=json.dumps(payload)))
         self.assertIn("`/crav1-add-to-spec partner-b-feed fact`", written["ending"])
         self.assertNotIn(".eml", written["ending"])
         note = (self.root / SOT / written["note_id"] / "note.md").read_text(encoding="utf-8")

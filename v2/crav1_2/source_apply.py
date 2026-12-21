@@ -316,7 +316,7 @@ def _write(repo: Path, plan: dict) -> dict:
     notes, events = {}, []
     for change in plan["changes"]:
         # headless: nobody answers an address card here; a public address is kept (2.0.0-alpha.17).
-        result = add_to_sot(repo, ["fact", "headless"], _note_payload(change))
+        result = add_to_sot(repo, ["add-fact", "headless"], _note_payload(change))
         note = result["note_id"]
         notes[change["commit"]] = note
         data = {"commit": change["commit"], "note": note, "branch": change["branch"]}

@@ -101,7 +101,7 @@ class Alpha5(unittest.TestCase):
     def test_capture_reference_has_a_field_table(self):
         text = (V2 / "skills" / "crav1-2-add-to-sot" / "references" / "capture.md").read_text(encoding="utf-8")
         self.assertIn("## Passage fields", text)
-        for field in ("kind", "who", "when", "quote", "label", "answers", "path", "lines", "added_by", "source"):
+        for field in ("kind", "who", "when", "quote", "label", "answers", "added_by", "source"):
             self.assertIn(f"`{field}`", text)
         self.assertIn("YYYY-MM-DD HH:MM", text)
         self.assertIn("Each message keeps its own date", text)
@@ -111,7 +111,7 @@ class Alpha5(unittest.TestCase):
             {"kind": "mail", "who": "Jordan Example", "when": "2026-11-28 09:00", "quote": "The channel is agreed long term."},
             {"kind": "mail", "who": "Sam Example", "when": "2026-11-28 09:00", "quote": "The window opens on Monday."},
         ]})
-        written = body_of(run(self.root, "add-to-sot", "mail", "verbose", stdin=json.dumps(payload)))
+        written = body_of(run(self.root, "add-to-sot", "from-mail", "verbose", stdin=json.dumps(payload)))
         note = (self.root / SOT / written["note_id"] / "note.md").read_text(encoding="utf-8")
         self.assertIn("Jordan Example, 2026-11-24 15:57+01:00", note)
         self.assertIn("Sam Example, 2026-11-20 09:04+00:00", note)
@@ -122,7 +122,7 @@ class Alpha5(unittest.TestCase):
         payload = self._mail("both.eml", BOTH, extractor={"passages": [
             {"kind": "mail", "who": "Jordan Example", "quote": "The shared line is in both messages."},
         ]})
-        refused = run(self.root, "add-to-sot", "mail", stdin=json.dumps(payload))
+        refused = run(self.root, "add-to-sot", "from-mail", stdin=json.dumps(payload))
         self.assertEqual(refused.returncode, 2, refused.stderr)
         self.assertIn("Candidates:", refused.stderr)
         self.assertIn("2026-11-24 15:57+01:00", refused.stderr)
@@ -136,8 +136,8 @@ class Alpha5(unittest.TestCase):
             for number in range(1, 25)
         ]
         payload = {"title": "Outbound channel", "date": "2026-11-28", "slug": "outbound-channel", "extractor": {"passages": passages}}
-        compact = run(self.root, "add-to-sot", "fact", "dry-run", stdin=json.dumps(payload))
-        full = run(self.root, "add-to-sot", "fact", "dry-run", "verbose", stdin=json.dumps(payload))
+        compact = run(self.root, "add-to-sot", "add-fact", "dry-run", stdin=json.dumps(payload))
+        full = run(self.root, "add-to-sot", "add-fact", "dry-run", "verbose", stdin=json.dumps(payload))
         self.assertEqual(compact.returncode, 0, compact.stderr)
         self.assertEqual(full.returncode, 0, full.stderr)
         self.assertLess(len(compact.stdout), 8000)
@@ -150,7 +150,7 @@ class Alpha5(unittest.TestCase):
         self.assertGreater(compact_body["event_count"], 0)
         self.assertIn("note_markdown", full_body)
         self.assertIn("events", full_body)
-        plain = run(self.root, "add-to-sot", "fact", "dry-run", "plain", stdin=json.dumps(payload))
+        plain = run(self.root, "add-to-sot", "add-fact", "dry-run", "plain", stdin=json.dumps(payload))
         self.assertEqual(plain.returncode, 0, plain.stderr)
         self.assertTrue(plain.stdout.startswith("Run next:"))
         self.assertNotIn('"wrote"', plain.stdout)
@@ -164,12 +164,12 @@ class Alpha5(unittest.TestCase):
             "added_by": "person A",
             "extractor": {"passages": [{"kind": "fact", "who": "Jordan Example", "quote": "The channel is agreed long term."}]},
         }
-        written = body_of(run(self.root, "add-to-sot", "fact", stdin=json.dumps(payload)))
+        written = body_of(run(self.root, "add-to-sot", "add-fact", stdin=json.dumps(payload)))
         note = (self.root / SOT / written["note_id"] / "note.md").read_text(encoding="utf-8")
         self.assertIn("by Alex Example", note)
         self.assertNotIn("by person A", note)
         subprocess.run(["git", "config", "user.name", "person A"], cwd=self.root, check=True)
-        refused = run(self.root, "add-to-sot", "fact", stdin=json.dumps({
+        refused = run(self.root, "add-to-sot", "add-fact", stdin=json.dumps({
             "title": "Next channel",
             "date": "2026-11-28",
             "slug": "next-channel",
@@ -185,7 +185,7 @@ class Alpha5(unittest.TestCase):
             "slug": "api-channel",
             "extractor": {"passages": [{"kind": "fact", "who": "Jordan Example", "quote": "The API stays on the current channel."}]},
         }
-        written = body_of(run(self.root, "add-to-sot", "fact", stdin=json.dumps(payload)))
+        written = body_of(run(self.root, "add-to-sot", "add-fact", stdin=json.dumps(payload)))
         healthy = body_of(run(self.root, "show-sot"))
         self.assertNotIn("Broken pointers", healthy["text"])
         about = body_of(run(self.root, "show-sot", "about-api"))
@@ -252,7 +252,7 @@ class Alpha5(unittest.TestCase):
             }]},
         }
         written = body_of(run(
-            self.root, "add-to-sot", "mail", "repo", str(self.root),
+            self.root, "add-to-sot", "from-mail", "repo", str(self.root),
             stdin=json.dumps(payload), cwd=other,
         ))
         copied = (self.root / SOT / written["note_id"] / "thread.eml").read_text(encoding="utf-8")
@@ -268,7 +268,7 @@ class Alpha5(unittest.TestCase):
             }]},
         }
         refused = run(
-            self.root, "add-to-sot", "mail", "repo", str(self.root),
+            self.root, "add-to-sot", "from-mail", "repo", str(self.root),
             stdin=json.dumps(guessed), cwd=other,
         )
         self.assertEqual(refused.returncode, 2, refused.stderr)
@@ -290,7 +290,7 @@ class Alpha5(unittest.TestCase):
                 "know": [{"heading": "What was agreed?", "body": "The channel is agreed long term.", "cites": [0, 1]}],
             },
         }
-        written = body_of(run(self.root, "add-to-sot", "mail", "verbose", stdin=json.dumps(payload)))
+        written = body_of(run(self.root, "add-to-sot", "from-mail", "verbose", stdin=json.dumps(payload)))
         note = (self.root / SOT / written["note_id"] / "note.md").read_text(encoding="utf-8")
         self.assertIn("The channel is agreed long term.", note)
         self.assertNotIn("Sent from my iPhone", note)
@@ -298,7 +298,7 @@ class Alpha5(unittest.TestCase):
         self.assertNotIn("confidential", note)
         self.assertEqual(note.count('<a id="p-'), 1)
         self.assertIn("(p-001)", note.split("Cites: ", 1)[1])
-        empty = run(self.root, "add-to-sot", "mail", stdin=json.dumps({
+        empty = run(self.root, "add-to-sot", "from-mail", stdin=json.dumps({
             "title": "Sign off",
             "date": "2026-11-28",
             "slug": "sign-off",

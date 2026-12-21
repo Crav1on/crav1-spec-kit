@@ -144,10 +144,10 @@ class Versions(Base):
     def test_add_to_sot_follows_the_same_rule(self):
         quiet = {"title": "Build", "date": "2026-12-12", "slug": "build", "extractor": {
             "passages": [{"kind": "document", "who": "project file", "quote": "<Version>11.3.2.1</Version>"}]}}
-        self.assertTrue(body_of(run(self.root, "add-to-sot", "document", stdin=json.dumps(quiet)))["wrote"])
+        self.assertTrue(body_of(run(self.root, "add-to-sot", "from-document", stdin=json.dumps(quiet)))["wrote"])
         loud = {"title": "Ops", "date": "2026-12-12", "slug": "ops", "extractor": {
             "passages": [{"kind": "document", "who": "ops page", "quote": "Connect with ssh 11.3.2.1 today."}]}}
-        waiting = body_of(run(self.root, "add-to-sot", "document", stdin=json.dumps(loud)))
+        waiting = body_of(run(self.root, "add-to-sot", "from-document", stdin=json.dumps(loud)))
         self.assertFalse(waiting["wrote"])
         self.assertEqual([item["address"] for item in waiting["addresses"]], ["11.3.2.1"])
 
