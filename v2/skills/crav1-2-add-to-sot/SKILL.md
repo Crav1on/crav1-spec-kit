@@ -24,6 +24,7 @@ Take a word that is already in the invocation. Do not ask which word it was. Rea
 | `this-session` | `references/this-session.md` |
 | `from-pr` | `references/from-pr.md` |
 | `pick-word` | This section: the script picks the word |
+| `system-picture` | `references/system-picture.md` |
 | `import-repo` | `references/import-repo.md`, and follow only it |
 | `import-changes` | `references/import-changes.md`, and follow only it |
 

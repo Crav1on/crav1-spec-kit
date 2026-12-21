@@ -307,6 +307,13 @@ def _main(argv: list[str]) -> int:
 
             _emit(pick_word_command(repo, args[1:], _optional_stdin("add-to-sot pick-word")), plain=plain)
             return 0
+        if args and args[0] == "system-picture":
+            # The system picture (2.0.0-alpha.29): one page under the system notes, and one note pointing at it.
+            from crav1_2.system_notes import system_picture  # noqa: PLC0415
+
+            payload = system_picture(repo, args, _object_stdin("add-to-sot system-picture"))
+            _emit(_with_todos(repo, payload if "verbose" in args else _compact_add(payload)), plain=plain)
+            return 0
         if "from-pr" in args:
             # One pull request, read-only on the host (2.0.0-alpha.29); the JSON object is optional.
             from crav1_2.pr_capture import from_pr  # noqa: PLC0415

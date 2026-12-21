@@ -29,7 +29,9 @@ from crav1_2.errors import EngineError, PathGuardError, SchemaError
 from crav1_2.event_types import SLUG
 from crav1_2.fold_types import same_text
 from crav1_2.ids import handle
+from crav1_2.names import SYSTEM_DIR
 from crav1_2.paths import ARCH_SPEC, guarded_goahead_write, spec_dir, spec_rel, system_rel, view_rel
+from crav1_2.system_notes import write_system_page
 from crav1_2.schema import now_utc, validate_event
 from crav1_2.view_model import day
 
@@ -181,7 +183,11 @@ def go_ahead(repo: Path, design: str, slice_slug: str | None, accepted: list[str
     done: list[str] = []
     try:
         for path, text in writes:
-            guarded_goahead_write(repo, path, text.encode("utf-8"))
+            if path.startswith(SYSTEM_DIR + "/"):
+                # The system notes have one writer (2.0.0-alpha.29); go-ahead keeps its own guard through it.
+                write_system_page(repo, path, text, kind="goahead")
+            else:
+                guarded_goahead_write(repo, path, text.encode("utf-8"))
             done.append(path)
     except PathGuardError as exc:
         written = ", ".join(done) if done else "nothing"

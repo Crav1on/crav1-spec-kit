@@ -104,6 +104,10 @@ WORDS = (
     _row("add-to-sot", "pick-word", "[<source>]", (),
          "Say which capture word the input plainly shows, and why. Writes nothing.", "add-to-sot pick-word",
          A + "29"),
+    # The system picture (2.0.0-alpha.29): the one system-notes writer, through add-to-sot.
+    _row("add-to-sot", "system-picture", "", ("dry-run", "verbose"),
+         "Write the system picture (components, links, an optional diagram) under the system notes, with one note.",
+         "add-to-sot system-picture", A + "29"),
     _row("add-to-sot", "import-repo", "[<paths>]", (),
          "Start kit 2.0 in a repo that already has code and documents: one preview, one yes.",
          "starter scan|apply", A + "14"),

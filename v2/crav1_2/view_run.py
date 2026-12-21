@@ -13,6 +13,7 @@ from pathlib import Path
 
 from crav1_2 import generated as gen
 from crav1_2.order import tip
+from crav1_2.names import SYSTEM_DIR
 from crav1_2.paths import PROJECT_DIR, guarded_view_write, view_rel
 
 
@@ -87,8 +88,14 @@ def write_views(repo: Path, state: dict, *, upto: str | None, hold: set[str] | N
             _upto, old_body = gen.split(old)
             if old_body == body.rstrip("\n") + "\n":
                 continue
-        guarded_view_write(repo, rel, gen.wrap(body, upto).encode("utf-8"),
-                           replace_1x=rel in replace_1x or rel in rebuilt)
+        if rel.startswith(SYSTEM_DIR + "/"):
+            # A generated system page (repos.md) goes through the system notes' one writer (2.0.0-alpha.29).
+            from crav1_2.system_notes import write_system_page  # noqa: PLC0415
+
+            write_system_page(repo, rel, gen.wrap(body, upto), kind="generated")
+        else:
+            guarded_view_write(repo, rel, gen.wrap(body, upto).encode("utf-8"),
+                               replace_1x=rel in replace_1x or rel in rebuilt)
         wrote.append(rel)
     return {"wrote": wrote, "kept_authored": kept, "rebuilt_after_merge": rebuilt}
 
