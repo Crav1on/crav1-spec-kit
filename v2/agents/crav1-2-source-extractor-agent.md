@@ -2,7 +2,8 @@
 name: crav1-2-source-extractor-agent
 description: >-
   Read one raw source and return JSON passages and know-about answers.
-  Use from /crav1-2-add-to-sot. Do not write files. Do not assign passage ids.
+  Use from /crav1-2-add-to-sot with a from- word or add-fact. Do not write
+  files. Do not assign passage ids.
 tools: Read, Grep, Glob
 readonly: true
 ---

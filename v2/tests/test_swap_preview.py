@@ -48,7 +48,7 @@ class SwapPreviewTest(unittest.TestCase):
         self.assertTrue(body["project"]["present"])
         self.assertIn(f"{names.PROJECT_DIR}/events.jsonl", body["project"]["files"])
         self.assertIn({"from": names.SKILL_PREFIX + "help", "to": "crav1-help"}, body["skills"])
-        self.assertIn({"from": names.COMMAND_PREFIX + "todo", "to": "/crav1-todo"}, body["commands"])
+        self.assertIn({"from": names.COMMAND_PREFIX + "walk", "to": "/crav1-walk"}, body["commands"])
         self.assertIn({"from": names.SKILL_PREFIX + "gap-finder-agent.md", "to": "crav1-gap-finder-agent.md"},
                       body["agents"])
         self.assertEqual(body["plugin"], {"from": "crav1-2", "to": "crav1"})
@@ -61,6 +61,11 @@ class SwapPreviewTest(unittest.TestCase):
         tokens = {row["file"]: row["tokens"] for row in body["tokens"]}
         self.assertIn(f"skills/{names.SKILL_PREFIX}help/SKILL.md", tokens)
         self.assertEqual({what for what, _old, _new in names.RENAMES}, {row["what"] for row in body["renames"]})
+        # 2.0.0-alpha.27: the folds are listed, and only folders that exist are renamed.
+        self.assertIn({"from": names.COMMAND_PREFIX + "flow-plan", "to": "/crav1-walk look-ahead"}, body["folds"])
+        self.assertIn({"from": names.SKILL_PREFIX + "walk", "to": "crav1-walk"}, body["skills"])
+        self.assertTrue(all((V2 / "skills" / row["from"]).is_dir() for row in body["skills"]))
+        self.assertNotIn(names.SKILL_PREFIX + "flow-plan", {row["from"] for row in body["skills"]})
         self.assertTrue(body["ending"].startswith("Run next:"))
 
     def test_plain_text(self):

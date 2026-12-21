@@ -45,6 +45,7 @@ def stage(repo: Path, plan: dict, *, notes_text, update_text=None) -> dict:
     from crav1_2.add_to_sot import build_note, next_run  # noqa: PLC0415
     from crav1_2.lint import lint_events  # noqa: PLC0415
     from crav1_2.schema import utc_at  # noqa: PLC0415
+    from crav1_2.words import WORD_OF_KIND  # noqa: PLC0415  a note's kinds as add-to-sot capture words
     from crav1_2.starter_decisions import decision_events, event  # noqa: PLC0415
     from crav1_2.starter_items import Hidden  # noqa: PLC0415
     from crav1_2.ids import new_id  # noqa: PLC0415
@@ -67,7 +68,7 @@ def stage(repo: Path, plan: dict, *, notes_text, update_text=None) -> dict:
             built["events"] = [validate_event(item) for item in built["events"]]
         else:
             payload, originals, verified = notes_text(plan, note, hidden, redacted)
-            built = build_note(repo, list(note["kinds"]), payload, verified=verified,
+            built = build_note(repo, [WORD_OF_KIND[kind] for kind in note["kinds"]], payload, verified=verified,
                                state=_fold(existing + pending), run=next_run(repo, existing + pending),
                                note_id=note["id"])
         events = [{**item, "at": utc_at(item["at"])} for item in built["events"]]

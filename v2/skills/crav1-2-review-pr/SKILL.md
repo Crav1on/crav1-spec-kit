@@ -27,7 +27,7 @@ Read exactly one reference for the first word, then follow it. Read nothing else
 | `rereview` | `references/rereview.md` |
 | `fix` | `references/fix.md` |
 
-A bare pull request means `review`. Any other first word, or none: ask which of `review`, `rereview` or `fix` they mean and which pull request, and read nothing yet. Never pick the newest pull request yourself.
+A bare pull request means `review`. Any other first word, or none: run `python -X utf8 -m crav1_2 words card review-pr plain`, print its text, ask which pull request, and read nothing yet. Never pick the newest pull request yourself.
 
 ## Every word
 

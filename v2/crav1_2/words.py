@@ -1,0 +1,335 @@
+"""The words table (2.0.0-alpha.27): the 13 final skills and every command word, in one place.
+
+Every skill folder, every word a ``SKILL.md`` lists, every no-word card, the help skill and every
+``Run next:`` command come from this table. A new word goes in here first. Skill names are bare
+(``walk``); the command is built through ``crav1_2.names.command``, so no prefix is spelled here.
+
+A row is one word of one final skill: its option words, a one-line description, the engine call it
+runs, ``built`` (the alpha that built it, or None while it is planned) and ``final`` (False only for
+the five skills that 2.0.0-alpha.28 renames: build, verify, ship, review-pr and design).
+
+Two maps sit beside the table. ``ONE_X`` turns a 1.x command into its 2.0 skill and word; a 1.x step
+with no built 2.0 word yet names the final skill alone, with the spec. ``BUILT_TO_FINAL``
+turns a skill that an earlier alpha built into its final skill and word, from ``names.FOLDS``.
+"""
+
+from __future__ import annotations
+
+from typing import NamedTuple
+
+from crav1_2 import names
+from crav1_2.errors import EngineError
+
+# Read from 2.0.0-alpha.31 on: the one sentence that keeps the two words apart.
+REMINDER = "A feature is the capability the product gains, and a spec is the document that describes it."
+
+# The five skills 2.0.0-alpha.28 renames; their words are not final yet.
+NOT_FINAL = ("build", "verify", "ship", "review-pr", "design")
+
+
+class Skill(NamedTuple):
+    name: str
+    description: str
+    arrives: str | None = None  # the alpha that ships its folder, when it has none yet
+
+
+class Word(NamedTuple):
+    skill: str
+    word: str
+    args: str
+    options: tuple[str, ...]
+    description: str
+    engine: str
+    built: str | None
+    final: bool
+
+
+SKILLS = (
+    Skill("add-to-sot", "Capture one source as one note in the Source of Truth, or import a repo and its changes."),
+    Skill("spec", "Work on one spec: link notes into it and turn old checks into scenarios."),
+    Skill("walk", "Walk one spec toward a build: which tasks are ready, what would rerun, and its task list."),
+    Skill("design", "A talk-first design session on one topic that saves only what you confirm."),
+    Skill("build", "Build the tasks of a spec, each in a fresh worker."),
+    Skill("verify", "Verify a built spec task by task, fix its gaps, and name the lane of a bug."),
+    Skill("ship", "Commit, push, open and merge the pull request, and open the release pull request."),
+    Skill("commit", "Commit kit work.", arrives="2.0.0-alpha.28"),
+    Skill("review", "Review kit work.", arrives="2.0.0-alpha.33"),
+    Skill("review-pr", "Review a pull request against the spec, the tasks and the verify report."),
+    Skill("what-do-we-know", "Read the Source of Truth and answer what we know. Writes nothing."),
+    Skill("help", "What this install can do, from this table. Writes nothing."),
+    Skill("misc", "Team and personal todos with reminders."),
+)
+SKILL_NAMES = tuple(skill.name for skill in SKILLS)
+
+_CAPTURE = ("dry-run", "verbose", "headless")
+# The add-to-sot capture words and the note kind each one records (schema KINDS keep their single words).
+KIND_WORDS = {"from-mail": "mail", "from-chat": "chat", "from-meeting": "meeting", "from-session": "session",
+              "from-document": "document", "add-fact": "fact"}
+WORD_OF_KIND = {kind: word for word, kind in KIND_WORDS.items()}
+_LISTS = ("team-list", "personal-list")
+
+
+def _row(skill: str, word: str, args: str, options: tuple[str, ...], description: str, engine: str,
+         built: str | None) -> Word:
+    return Word(skill, word, args, options, description, engine, built, skill not in NOT_FINAL)
+
+
+A = "2.0.0-alpha."
+WORDS = (
+    # add-to-sot: one source, one note.
+    _row("add-to-sot", "from-mail", "<file.eml>", _CAPTURE, "Capture a mail as one note.", "add-to-sot from-mail",
+         A + "1"),
+    _row("add-to-sot", "from-chat", "", _CAPTURE, "Capture a pasted chat as one note.", "add-to-sot from-chat",
+         A + "1"),
+    _row("add-to-sot", "from-meeting", "", _CAPTURE, "Capture meeting minutes as one note.",
+         "add-to-sot from-meeting", A + "14"),
+    _row("add-to-sot", "from-session", "", _CAPTURE, "Capture an exported session as one note.",
+         "add-to-sot from-session", A + "14"),
+    _row("add-to-sot", "from-document", "", _CAPTURE, "Capture a document as one note.", "add-to-sot from-document",
+         A + "14"),
+    _row("add-to-sot", "add-fact", "", _CAPTURE, "Capture one stated fact as one note.", "add-to-sot add-fact",
+         A + "1"),
+    _row("add-to-sot", "this-session", "", _CAPTURE + ("keep-all", "pick-some", "stop"),
+         "Capture the lines of this chat you keep as one note.", "add-to-sot this-session", A + "1"),
+    _row("add-to-sot", "import-repo", "[<paths>]", (),
+         "Start kit 2.0 in a repo that already has code and documents: one preview, one yes.",
+         "starter scan|apply", A + "14"),
+    _row("add-to-sot", "import-changes", "", (),
+         "Import committed changes made outside the kit as entries that point at their commit.", "source apply",
+         A + "15"),
+    # spec: one spec.
+    _row("spec", "link-notes", "<slug>", ("note-<id>", "dry-run", "resume", "park"),
+         "Link the notes not yet read against a spec into it, card by card.", "link-to-spec <slug>", A + "1"),
+    _row("spec", "add-scenarios", "<slug>", ("dry-run", "convert-all", "pick-some", "skip"),
+         "List a spec's scenarios and offer to turn old acceptance checks into scenarios.", "scenarios <slug>",
+         A + "6"),
+    _row("spec", "new-spec", "", (), "Start a new spec.", "", None),
+    # walk: one spec toward a build.
+    _row("walk", "ready-check", "<slug>", ("compare-1x", "user"),
+         "Which tasks of a spec are ready, which wait and on what. Writes nothing.", "ready-check <slug>", A + "7"),
+    _row("walk", "look-ahead", "<slug>", ("show", "check", "parts", "finding", "changed"),
+         "Which parts of the tighten-and-plan flow must rerun, each with a reason. Writes nothing.",
+         "flow plan|show|check, parts <slug>", A + "8"),
+    _row("walk", "edit-task", "<slug>", ("after",), "Add the tasks you say in chat to a spec's task list.",
+         'task-add <slug> "<label>" [after <T>...]', A + "22"),
+    # design (renamed in 2.0.0-alpha.28).
+    _row("design", "decide", "", (), "Record one decision after your yes.", "design decide <topic>", A + "11"),
+    _row("design", "current-status", "", (), "Where the design session stands.", "design current-status <topic>",
+         A + "13"),
+    _row("design", "park", "", (), "Save where the session was and stop.", "design park <topic>", A + "11"),
+    _row("design", "end", "", (), "End the session; same as park.", "design park <topic>", A + "11"),
+    _row("design", "go-ahead", "", (), "Copy the design into the architecture spec after one review.",
+         "design go-ahead <topic>", A + "13"),
+    # build (renamed in 2.0.0-alpha.28).
+    _row("build", "task", "<slug> <T>", (), "Build one task in a fresh worker.", "build next|handover <slug>", A + "23"),
+    _row("build", "branch", "<slug> [<branch>]", (), "Build every open task of a branch, one worker each.",
+         "build next|map <slug>", A + "23"),
+    _row("build", "launch", "<slug>", (), "Run the same walk on the build machine.", "build launch <slug>", A + "23"),
+    _row("build", "result", "<slug>", (), "Record what the build machine made.", "build result <slug>", A + "23"),
+    # verify (renamed in 2.0.0-alpha.28).
+    _row("verify", "verify", "<slug>", (), "Verify each task in a fresh worker and record each row.",
+         "verify next|record <slug>", A + "24"),
+    _row("verify", "fix", "<slug> [<T>]", (), "Take the fix queue one gap at a time.", "verify fix <slug>", A + "24"),
+    _row("verify", "bug", "<slug>", (), "Name the lane of one bug. Starts nothing.", "verify bug <slug>", A + "24"),
+    # ship (renamed in 2.0.0-alpha.28).
+    _row("ship", "commit", "<slug>", (), "Commit only the files you name.", "ship commit <slug>", A + "22"),
+    _row("ship", "branch", "<slug>", ("spec",), "Make the work branch for a spec.", "ship branch <slug>", A + "22"),
+    _row("ship", "push", "<slug>", (), "Push the work branch.", "ship push <slug>", A + "22"),
+    _row("ship", "catch-up", "<slug>", (), "Catch the branch up by merging its base in.", "ship catch-up <slug>",
+         A + "22"),
+    _row("ship", "pr", "<slug>", (), "Open or update the pull request.", "ship pr <slug>", A + "22"),
+    _row("ship", "release", "[<source>] [into <target>]", (), "Open or update the release pull request.",
+         "ship release", A + "22"),
+    _row("ship", "merge", "<slug>", (), "Merge with a merge commit once every check is green.", "ship merge <slug>",
+         A + "22"),
+    _row("ship", "tidy", "<slug>", (), "Tidy up after the merge.", "ship tidy <slug>", A + "22"),
+    # review-pr (renamed in 2.0.0-alpha.28).
+    _row("review-pr", "review", "<pr>", (), "Review a pull request and post the review after one yes.",
+         "review pick|read|areas|draft|post <pr>", A + "24"),
+    _row("review-pr", "rereview", "<pr>", (), "Review only what changed since your last review.",
+         "review read <pr>", A + "24"),
+    _row("review-pr", "fix", "<pr>", (), "Work the threads waiting on you as the author.", "review fix-plan <pr>",
+         A + "24"),
+    # what-do-we-know: reads only.
+    _row("what-do-we-know", "show-sot", "", (), "The Source of Truth index, newest first.", "show-sot", A + "1"),
+    _row("what-do-we-know", "show-facts", "", (), "Cited facts and their quotes.", "show-sot facts", A + "1"),
+    _row("what-do-we-know", "show-decisions", "", (), "The decision log, superseded entries marked.",
+         "show-sot decisions", A + "1"),
+    _row("what-do-we-know", "show-assumptions", "", (), "Open and closed assumptions.", "show-sot assumptions",
+         A + "1"),
+    _row("what-do-we-know", "known-about", "<topic>", (), "Passages and decisions that mention a topic.",
+         "show-sot about-<topic>", A + "5"),
+    # misc: todos.
+    _row("misc", "add-todo", "", _LISTS, "Add one todo; personal unless you say team-list.", "todo add", A + "6"),
+    _row("misc", "list-todos", "", _LISTS, "Show open and done todos.", "todo list", A + "6"),
+    _row("misc", "show-reminders", "[<date>]", (), "Show the todos that are due. Writes nothing.", "todo reminders",
+         A + "6"),
+    _row("misc", "close-todo", "<code>", (), "Close one todo.", "todo close <code>", A + "6"),
+    _row("misc", "reopen-todo", "<code>", (), "Open a closed or moved todo again.", "todo reopen <code>", A + "6"),
+    _row("misc", "set-reminder", "<code> <date>", (), "Set a todo's reminder date.", "todo remind <code> <date>",
+         A + "6"),
+    _row("misc", "move-todo", "<code>", (), "Offer to move a todo into the spec or the plan.", "todo move <code>",
+         A + "6"),
+    _row("misc", "sweep-done", "", (), "Record a close line for every todo that is done.", "todo sweep", A + "6"),
+    _row("misc", "pickup-todos", "", ("add-all", "add-team", "pick-some", "skip"),
+         "Answer a todo pickup card.", "todo pickup", A + "6"),
+    _row("misc", "convert-todos", "", (), "Once, after one yes: turn earlier Markdown todos into the todo files.",
+         "todo convert", A + "26"),
+)
+
+# A 1.x command and its 2.0 skill and word. The word is None where no 2.0 word is built for it yet:
+# the ending then names the final skill alone, with the spec.
+ONE_X = {
+    "/crav1-add-to-spec": ("spec", "link-notes"),
+    "/crav1-tasks-ready-to-build": ("walk", "ready-check"),
+    "/crav1-tighten-spec": ("spec", None),
+    "/crav1-resolve-open-questions": ("spec", None),
+    "/crav1-spark-to-spec": ("spec", None),
+    "/crav1-ideas-to-spec": ("spec", None),
+    "/crav1-bundle-to-specs": ("spec", None),
+    "/crav1-existing-to-specs": ("add-to-sot", "import-repo"),
+    "/crav1-plan-from-spec": ("walk", None),
+    "/crav1-review-plan": ("walk", None),
+    "/crav1-tighten-plan": ("walk", None),
+    "/crav1-build-walk": ("build", "task"),
+    "/crav1-build-tasks": ("build", "task"),
+    "/crav1-build-features": ("build", "branch"),
+    "/crav1-verify-build-against-spec": ("verify", "verify"),
+    "/crav1-fix-build-gaps": ("verify", "fix"),
+    "/crav1-fix-bug": ("verify", "bug"),
+    "/crav1-finalize-commit": ("ship", "commit"),
+    "/crav1-open-pr": ("ship", "pr"),
+    "/crav1-merge-pr": ("ship", "merge"),
+    "/crav1-pr-status": ("review-pr", "review"),
+    "/crav1-review-pr": ("review-pr", "review"),
+    "/crav1-review-architecture": ("design", None),
+    "/crav1-design-ui": ("design", None),
+    "/crav1-help": ("help", None),
+}
+# A skill an earlier alpha built, and its final skill and word (2.0.0-alpha.27 folds).
+BUILT_TO_FINAL = {old: (skill, word) for old, skill, word in names.FOLDS}
+
+
+def skill(name: str) -> Skill:
+    for row in SKILLS:
+        if row.name == name:
+            return row
+    raise EngineError(f"Refused: no skill is named {name}. Skills: {', '.join(SKILL_NAMES)}.")
+
+
+def rows(name: str | None = None, *, built_only: bool = False) -> list[Word]:
+    """The word rows, in table order: of one skill, and only the built ones when asked."""
+    return [row for row in WORDS if (name is None or row.skill == name) and (row.built or not built_only)]
+
+
+def word(name: str, text: str) -> Word:
+    for row in rows(name):
+        if row.word == text:
+            return row
+    raise EngineError(f"Refused: {name} has no word {text}. Words: "
+                      f"{', '.join(row.word for row in rows(name, built_only=True)) or 'none yet'}.")
+
+
+def shipped() -> list[str]:
+    """The skills whose folder ships in this build, in table order."""
+    return [row.name for row in SKILLS if row.arrives is None]
+
+
+def command(name: str, text: str | None = None, *args: str) -> str:
+    """The command for one built word, for example walk ready-check with its slug; with no word, the skill alone.
+
+    A word that is not built yet, or a skill whose folder does not ship yet, is refused: an ending
+    names only what runs today.
+    """
+    found = skill(name)
+    if found.arrives:
+        raise EngineError(f"Refused: {names.command(name)} arrives in {found.arrives}.")
+    parts = [names.command(name)]
+    if text is not None:
+        row = word(name, text)
+        if not row.built:
+            raise EngineError(f"Refused: {name} {text} is not built yet.")
+        parts.append(text)
+    parts += [arg for arg in args if arg]
+    return " ".join(parts)
+
+
+def run_next(why: str, name: str, text: str | None = None, *args: str) -> str:
+    """One ``Run next:`` ending that names one built word."""
+    from crav1_2.ending import _check  # noqa: PLC0415  ending reads this module
+
+    out = f"Run next:\n{why}\n`{command(name, text, *args)}`\n"
+    _check(out)
+    return out
+
+
+def one_x(old: str, *args: str) -> str:
+    """The 2.0 command for a 1.x command (the 1.x skill name, with or without its slash) with its words."""
+    key = old if old.startswith("/") else "/" + old
+    if key not in ONE_X:
+        raise EngineError(f"Refused: {key} has no 2.0 skill in the words table.")
+    name, text = ONE_X[key]
+    return command(name, text, *args)
+
+
+def run_next_1x(why: str, old: str, *args: str) -> str:
+    """One ``Run next:`` ending for the 2.0 step of a 1.x command; never the 1.x command itself."""
+    key = old if old.startswith("/") else "/" + old
+    if key not in ONE_X:
+        raise EngineError(f"Refused: {key} has no 2.0 skill in the words table.")
+    name, text = ONE_X[key]
+    return run_next(why, name, text, *args)
+
+
+def built_to_final(old: str, *args: str) -> str:
+    """The final command for a skill an earlier alpha built, for example ``starter``."""
+    name, text = BUILT_TO_FINAL[old]
+    return command(name, text, *args)
+
+
+def _usage(row: Word) -> str:
+    return " ".join(part for part in (row.word, row.args) if part)
+
+
+def card_text(name: str) -> str:
+    """The no-word card of one skill: its built words, from this table."""
+    found = skill(name)
+    shown = names.command(name)
+    if found.arrives:
+        return f"{shown} has no word yet. It arrives in {found.arrives}.\n"
+    built = rows(name, built_only=True)
+    if not built:
+        return f"{shown} takes no word. {found.description}\n"
+    lines = [f"Card: Which word for {shown}?"]
+    for row in built:
+        options = f" Options: {', '.join(row.options)}." if row.options else ""
+        lines.append(f"- `{_usage(row)}`: {row.description}{options}")
+    lines.append(f"Type it after the command, for example `{shown} {_usage(built[0])}`.")
+    return "\n".join(lines) + "\n"
+
+
+def list_text() -> str:
+    """Every skill of this build and its built words, from this table. The help skill prints it."""
+    lines = []
+    for found in SKILLS:
+        shown = names.command(found.name)
+        if found.arrives:
+            lines.append(f"- `{shown}` arrives in {found.arrives}.")
+            continue
+        built = rows(found.name, built_only=True)
+        words = ", ".join(f"`{_usage(row)}`" for row in built)
+        lines.append(f"- `{shown}`: {found.description}" + (f" Words: {words}." if words else ""))
+    return "\n".join(lines) + "\n"
+
+
+def words_word(args: list[str]) -> dict:
+    """``words list``, ``words card <skill>``, ``words run-next <skill> <word> [args]``. Reads only."""
+    if args == ["list"]:
+        return {"wrote": False, "text": list_text()}
+    if len(args) == 2 and args[0] == "card":
+        return {"wrote": False, "skill": args[1], "text": card_text(args[1])}
+    if len(args) >= 3 and args[0] == "run-next":
+        row = word(args[1], args[2])
+        ending = run_next(row.description, args[1], args[2], *args[3:])
+        return {"wrote": False, "command": command(args[1], args[2], *args[3:]), "ending": ending}
+    raise EngineError("Refused: words takes `list`, `card <skill>`, or `run-next <skill> <word> [words]`.")

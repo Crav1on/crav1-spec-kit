@@ -19,6 +19,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+from crav1_2 import words as wt  # the words table (2.0.0-alpha.27)
 from crav1_2.errors import EngineError
 from crav1_2.names import LEGACY_1X_SPECS, SPECS_DIR, TEMP_PREFIX
 from crav1_2.ready_check import BUCKET_TITLE, BUCKETS, COUNT_KEYS, RESULT_WORDS, evaluate, git_user, render, slice_root
@@ -247,7 +248,7 @@ def render_compare(out: dict, names: dict[str, str]) -> str:
     if out["same"] and two.get("ok"):
         ending = two["run_next"]
     else:
-        ending = (f"Run next:\n2.0 and 1.x do not agree on this slice yet, so the 1.x result stands:\n"
-                  f"`/crav1-tasks-ready-to-build {out['slug']}`\n")
+        ending = wt.run_next_1x("2.0 and 1.x do not agree on this slice yet, so the 1.x result stands. Check it again "
+                             "once they agree:", "crav1-tasks-ready-to-build", out["slug"])
     lines += ["", ending.rstrip("\n")]
     return "\n".join(lines) + "\n"

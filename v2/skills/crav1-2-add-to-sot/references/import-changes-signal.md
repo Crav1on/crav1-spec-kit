@@ -6,4 +6,4 @@ When there are such commits, ask one card: **Record that there are changes to im
 
 A timer or flow with nobody to answer runs `source signal yes` directly. The import itself always waits for a person's yes.
 
-End with one line: `Next: /crav1-2-import-source-changes`.
+End with one line: `Next: /crav1-2-add-to-sot import-changes`.

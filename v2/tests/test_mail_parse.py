@@ -128,7 +128,7 @@ class MailCaptureUsesTheParser(unittest.TestCase):
 
     def _capture(self, source, passages, know=None, *words):
         payload = self._payload(source, passages, know)
-        return body_of(run(self.root, "add-to-sot", "mail", *words, stdin=json.dumps(payload)))
+        return body_of(run(self.root, "add-to-sot", "from-mail", *words, stdin=json.dumps(payload)))
 
     def _extractor_from_view(self, view):
         """What a model would return from mail-messages: one passage per paragraph, no time."""
@@ -225,7 +225,7 @@ class MailCaptureUsesTheParser(unittest.TestCase):
     def test_only_signature_passages_are_refused(self):
         source = self._write("thread.eml", fx.thread())
         payload = self._payload(source, [{"kind": "mail", "who": "Person A", "quote": "Person A | Contoso data team"}])
-        refused = run(self.root, "add-to-sot", "mail", stdin=json.dumps(payload))
+        refused = run(self.root, "add-to-sot", "from-mail", stdin=json.dumps(payload))
         self.assertEqual(refused.returncode, 2)
         self.assertIn("signature", refused.stderr)
 

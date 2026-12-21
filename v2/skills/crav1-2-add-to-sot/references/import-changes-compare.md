@@ -12,7 +12,7 @@ Give each disagreement in `disagreements`, with the commit, the spec slug and on
 
 Each one opens a `question.opened` that names the change's SoT entry. Ask the choice in the yes card, always with the engine's warning:
 
-- `implementation (Recommended)`: the implementation takes precedence; the spec is updated later, after confirmation (`/crav1-add-to-spec`)
+- `implementation (Recommended)`: the implementation takes precedence; the spec is updated later, after confirmation (`/crav1-2-spec link-notes <slug>`)
 - `spec`: the spec takes precedence; the code must change
 - `open`: the question stays open
 

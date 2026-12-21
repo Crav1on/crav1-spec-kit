@@ -187,7 +187,7 @@ class ReadableRefs(Project):
             "added_by": "Alex Example",
             "extractor": {"passages": [{"kind": "fact", "who": "person A", "quote": "The portal keeps the work account."}]},
         }
-        written = body_of(run_cli(self.root, "add-to-sot", "fact", stdin=json.dumps(payload)))
+        written = body_of(run_cli(self.root, "add-to-sot", "add-fact", stdin=json.dumps(payload)))
         self.assertIn("Also recorded: note Contoso sign-in (2026-11-26-contoso-sign-in).", written["ending"])
         self.assertEqual(bare_codes(written["ending"]), [], written["ending"])
 
@@ -357,7 +357,7 @@ class Scenarios(Project):
         self.assertEqual([line for line in after.splitlines() if line in kept and line.strip()], [line for line in kept if line.strip()])
         self.assertFalse(one_x_lines_unchanged(before.decode("utf-8"), after))
         self.assertTrue(done["ending"].startswith("Run next:"))
-        self.assertIn("`/crav1-tighten-spec contoso-portal`", done["ending"])
+        self.assertIn("`/crav1-2-spec contoso-portal`", done["ending"])
         self.assertEqual(done["ending"].count("Also recorded:"), 1)
         self.assertEqual(bare_codes(done["ending"]), [], done["ending"])
         again = scenarios_command(self.root, [SLUG], {})
@@ -499,7 +499,7 @@ class Todos(Project):
             "added_by": "Alex Example",
             "extractor": {"passages": [{"kind": "fact", "who": "person A", "quote": "The window opens on Monday."}]},
         }
-        written = body_of(run_cli(self.root, "add-to-sot", "fact", stdin=json.dumps(payload)))
+        written = body_of(run_cli(self.root, "add-to-sot", "add-fact", stdin=json.dumps(payload)))
         self.assertTrue(written["ending"].startswith("Run next:"))
         self.assertIn("Reminders:\n- Ask partner B about the Monday window (td-", written["ending"])
         self.assertLess(written["ending"].index("Also recorded:"), written["ending"].index("Reminders:"))
@@ -517,7 +517,7 @@ class Todos(Project):
                 {"kind": "chat", "who": "person A", "label": "open", "quote": "Who owns the expiry alert?"},
             ]},
         }
-        written = body_of(run_cli(self.root, "add-to-sot", "chat", stdin=json.dumps(payload)))
+        written = body_of(run_cli(self.root, "add-to-sot", "from-chat", stdin=json.dumps(payload)))
         ending = written["ending"]
         self.assertEqual(ending.count("Card:"), 1)
         self.assertIn("Card: Add 2 todos from this run to your personal list?", ending)
@@ -531,7 +531,7 @@ class Todos(Project):
         self.assertIn("Send partner B the window times.", local)
         self.assertIn('"auto":true', local)
         self.assertNotIn("Who owns the expiry alert?", local)
-        again = body_of(run_cli(self.root, "add-to-sot", "chat", stdin=json.dumps(dict(payload, slug="contoso-window-2"))))
+        again = body_of(run_cli(self.root, "add-to-sot", "from-chat", stdin=json.dumps(dict(payload, slug="contoso-window-2"))))
         self.assertIn("Card: Add 1 todo from this run", again["ending"])
         skipped = self.todo("pickup", "skip", stdin={"todos": again["todo_pickup"]["todos"]})
         self.assertFalse(skipped["wrote"])
@@ -577,7 +577,7 @@ class Todos(Project):
         work = self.todo("add", "team", stdin={"text": "Add a retry for the partner B feed", "spec": SLUG})
         ident = work["todo"]["id"]
         listing = self.todo("list")
-        self.assertIn(f"`/crav1-2-todo move {ident}`", listing["text"])
+        self.assertIn(f"`/crav1-2-misc move-todo {ident}`", listing["text"])
         card = self.todo("move", ident)
         self.assertFalse(card["wrote"])
         self.assertEqual([option["word"] for option in card["card"]["options"]], ["to-spec", "to-plan", "keep-todo"])
@@ -586,7 +586,8 @@ class Todos(Project):
         kept = self.todo("move", ident, "keep-todo")
         self.assertFalse(kept["wrote"])
         moved = self.todo("move", ident, "to-spec")
-        self.assertIn(f'`/crav1-add-to-spec {SLUG} fact "Add a retry for the partner B feed"`', moved["ending"])
+        self.assertIn('`/crav1-2-add-to-sot add-fact "Add a retry for the partner B feed"`', moved["ending"])
+        self.assertIn(f"`/crav1-2-spec link-notes {SLUG}`", moved["ending"])
         self.assertNotIn("Add a retry", self.spec_path().read_text(encoding="utf-8"))
         self.assertEqual(self.todo("list")["todos"][0]["status"], "moved")
         reopened = self.todo("reopen", f"Add a retry for the partner B feed ({ident})")

@@ -131,7 +131,7 @@ class SameRefusals(Base):
     def test_add_to_sot_names_the_same_problems(self):
         payload = {"title": "Ops", "date": "2026-12-12", "slug": "ops", "extractor": {
             "passages": [{"kind": "document", "who": "ops page", "quote": " "}]}}
-        refused = run(self.root, "add-to-sot", "document", stdin=json.dumps(payload))
+        refused = run(self.root, "add-to-sot", "from-document", stdin=json.dumps(payload))
         self.assertIn("Refused: the quote of passage 1 in note ops is empty.", refused.stderr)
 
 

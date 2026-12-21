@@ -15,12 +15,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from crav1_2 import words as wt  # the words table (2.0.0-alpha.27)
 from crav1_2 import view_model as vm
-from crav1_2.ending import _check as check_ending
 from crav1_2.errors import EngineError
 from crav1_2.event_types import SLUG
 from crav1_2.ids import new_id
-from crav1_2.names import COMMAND_PREFIX, SPECS_DIR
+from crav1_2.names import SPECS_DIR
 
 USAGE = 'task-add <slug> "<label>" [after <task>...] [yes]'
 
@@ -131,9 +131,8 @@ def task_add_word(repo: Path, args: list[str]) -> dict:
     what = f"{found['handle']} {found['label']}{waits}"
     first = f"slice.created for {slug}, then " if found["new_slice"] else ""
     if not found["yes"]:
-        ending = ("Run next:\nSay yes to add the task; the skill adds yes to the same words:\n"
-                  f"`{COMMAND_PREFIX}ship tasks {slug}`\n")
-        check_ending(ending)
+        ending = wt.run_next("Say yes to add the task; the skill adds yes to the same words:", "walk", "edit-task",
+                             slug)
         return {"wrote": False, "slug": slug, "task": what,
                 "text": f"Would add to {slug}: {what}. Would append {first}task.created, then rebuild "
                         f"{SPECS_DIR}/{slug}/tasks.md. Wrote nothing.\n",
@@ -141,9 +140,7 @@ def task_add_word(repo: Path, args: list[str]) -> dict:
     append_events(repo, found["events"])
     wrote = _view(repo, slug)
     task_id = found["events"][-1]["data"]["task"]
-    ending = ("Run next:\nWhen the work for it is done, commit the named files:\n"
-              f"`{COMMAND_PREFIX}ship commit {slug}`\n")
-    check_ending(ending)
+    ending = wt.run_next("When the work for it is done, commit the named files:", "ship", "commit", slug)
     return {"wrote": True, "slug": slug, "task": task_id, "handle": found["handle"],
             "appended": [event["type"] for event in found["events"]], "views": wrote,
             "text": f"Added to {slug}: {what} ({task_id}). Appended {first}task.created.\n", "ending": ending}

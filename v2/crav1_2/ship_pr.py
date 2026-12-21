@@ -21,10 +21,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from crav1_2 import words as wt  # the words table (2.0.0-alpha.27)
 from crav1_2 import host_read, host_write
 from crav1_2 import ship_git as sg
 from crav1_2 import view_model as vm
-from crav1_2.ending import _check as check_ending
 from crav1_2.errors import EngineError
 from crav1_2.ids import new_id
 from crav1_2.names import COMMAND_PREFIX, PROJECT_DIR
@@ -299,6 +299,5 @@ def tidy_word(project: Path, slug: str, rest: list[str], name: str | None, yes: 
         lines.append(f"Deleted the local {branch}." if deleted
                      else f"Kept the local {branch}: git says it is not merged here ({why}).")
     text = " ".join(lines) + "\n"
-    end = "Run next:\nSee which tasks are ready to build next:\n" f"`{COMMAND_PREFIX}ready-check {slug}`\n"
-    check_ending(end)
+    end = wt.run_next("See which tasks are ready to build next:", "walk", "ready-check", slug)
     return {"wrote": True, "branch": branch, "base": base, "deleted": deleted, "text": text, "ending": end}

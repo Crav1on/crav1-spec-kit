@@ -153,7 +153,7 @@ class Copies(SmallRepo):
                    "at": "2026-12-21T10:00:00+01:00",
                    "extractor": {"passages": [{"kind": "mail", "who": "person A", "quote": "The sample runs nightly."}]},
                    "originals": [{"name": "mail.md", "text": "The sample runs nightly.\napi_key=supersecretvalue123\n"}]}
-        done = run(self.root, "add-to-sot", "mail", stdin=json.dumps(payload))
+        done = run(self.root, "add-to-sot", "from-mail", stdin=json.dumps(payload))
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertTrue(body_of(done)["wrote"])
         self.assertEqual(self._flat("2026-12-21-sample-mail"), ["mail.md", "note.md"])

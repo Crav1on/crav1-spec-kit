@@ -24,13 +24,14 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from crav1_2 import words as wt  # the words table (2.0.0-alpha.27)
 from crav1_2 import host_read, host_write
 from crav1_2 import repos as repos_record
 from crav1_2 import ship_git as sg
 from crav1_2 import view_model as vm
 from crav1_2.ending import _check as check_ending
 from crav1_2.errors import EngineError
-from crav1_2.names import COMMAND_PREFIX, PROJECT_DIR
+from crav1_2.names import PROJECT_DIR
 from crav1_2.paths import REPOS_JSON, spec_rel
 
 WORDS = ("pick", "read", "areas", "threads", "fix-plan", "draft", "record", "post", "posted")
@@ -169,8 +170,8 @@ def open_pr(project: Path, number: int, name: str | None) -> dict:
 
 def ending(text: str, word: str, number: int, name: str | None) -> str:
     where = f" repo {name}" if name else ""
-    done = f"Run next:\n{text}\n`{COMMAND_PREFIX}review-pr {word} {number}{where}`\n" if word in ("review", "rereview",
-                                                                                                    "fix") \
+    done = wt.run_next(text, "review-pr", word, str(number), *(["repo", name] if name else [])) if word in (
+        "review", "rereview", "fix") \
         else f"Run next:\n{text}\n`review {word} {number}{where}`\n"
     check_ending(done)
     return done

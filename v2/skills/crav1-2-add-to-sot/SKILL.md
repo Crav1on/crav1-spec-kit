@@ -2,8 +2,10 @@
 name: crav1-2-add-to-sot
 description: >-
   Capture one source as one note under crav1/sot/. Use when the user runs
-  /crav1-2-add-to-sot with mail, chat, meeting, session, document, fact,
-  from-sources, this-session, or dry-run. Kind words combine. Writes the
+  /crav1-2-add-to-sot with from-mail, from-chat, from-meeting,
+  from-session, from-document, add-fact, or this-session (with dry-run),
+  or with import-repo to start kit 2.0 in a repo or import-changes to
+  import changes made outside the kit. Capture words combine. Writes the
   note and the event log. Does not commit.
 ---
 
@@ -13,21 +15,18 @@ One invocation writes one note under `crav1/sot/`. It does not commit. It does n
 
 ## Words
 
-Take a word that is already in the invocation. Do not ask which word it was.
+Take a word that is already in the invocation. Do not ask which word it was. Read only the file for the word that was given:
 
-Kind words are `mail`, `chat`, `meeting`, `session`, `document`, and `fact`. Several kind words are still one note. `from-sources`, `this-session`, and `dry-run` are the other words. In a headless run, pass `headless` too: nobody can answer a card.
+| Word | Read |
+| --- | --- |
+| `from-mail`, `from-chat`, `from-meeting`, `from-session`, `from-document`, `add-fact` | `references/capture.md` |
+| `this-session` | `references/this-session.md` |
+| `import-repo` | `references/import-repo.md`, and follow only it |
+| `import-changes` | `references/import-changes.md`, and follow only it |
 
-If no kind word, `from-sources`, or `this-session` is present, run the engine with no source word. It stops and lists the valid words. Print that list and stop. Do this in chat and in a headless run. Do not guess a word. Do not open a card to pick the word.
+The capture words are the note's kinds: `from-mail` records `mail`, `add-fact` records `fact`, and each `from-` word records the kind it names. Several capture words are still one note. `dry-run` stays on the same path and is passed through to the engine. In a headless run, pass `headless` too: nobody can answer a card.
 
-## Which file to read
-
-Read only the file for the word that was given:
-
-- `this-session`: `references/this-session.md`
-- `from-sources`: `references/from-sources.md`
-- any other kind word: `references/capture.md`
-
-`dry-run` stays on that same path and is passed through to the engine.
+With no word, or a word that is not in this table, run `python -X utf8 -m crav1_2 words card add-to-sot plain`, print its text, and stop. Do this in chat and in a headless run. Do not guess a word.
 
 ## Engine
 
@@ -37,11 +36,11 @@ Run `init` once when the engine says `Refused: run init first.` Then run `add-to
 
 Do not pipe or redirect the engine output (`| head`, `| python -c`, `>`). Read it directly. `plain` prints text instead of JSON. The default JSON is compact: it omits `note_markdown` and `events`. Pass `verbose` to keep them.
 
-When this is the first kit 2.0 command in the session, run `todo reminders` first and print its `text` when it is not empty. The ending may carry reminders and one todo pickup card. Print them as they are. When the user answers that card, follow skill `crav1-2-todo`.
+When this is the first kit 2.0 command in the session, run `todo reminders` first and print its `text` when it is not empty. The ending may carry reminders and one todo pickup card. Print them as they are. When the user answers that card, follow skill `crav1-2-misc` (`pickup-todos`).
 
 Print the engine's `ending` first when it is present. It already starts with `Run next:`. Print `mail_text` after it when it is set. Do not add a `Next:` line. Do not add a second step. Do not ask a card about writing the event or the index. Do not tell the user to edit a file.
 
-When that ending names `/crav1-add-to-spec`, print the command and stop. Do not run it. It is a suggestion until kit 2.0 and 1.x split.
+When that ending names `/crav1-2-spec link-notes`, print the command and stop. Do not run it.
 
 A quote in `crav1/sot/` keeps the source's words, including people's names. Do not relabel a person as person A, person B, or partner B. Do not write `[redacted: personal data]` yourself. Only a secret value is removed, and the engine does that. The one exception: the engine replaces an IP address on the project's redact list by `[redacted: personal data]`. Those labels are for kit examples. They are not a reason to rename people in this project.
 

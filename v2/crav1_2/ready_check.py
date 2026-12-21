@@ -16,12 +16,12 @@ import difflib
 import re
 from pathlib import Path
 
+from crav1_2 import words as wt  # the words table (2.0.0-alpha.27)
 from crav1_2 import branch_map
 from crav1_2 import slice_parse as sp
 from crav1_2 import slice_read as sr
-from crav1_2.ending import _check as _check_ending
 from crav1_2.errors import EngineError, SchemaError
-from crav1_2.names import COMMAND_PREFIX, PROJECT_DIR, SPECS_DIR
+from crav1_2.names import PROJECT_DIR, SPECS_DIR
 from crav1_2.repo import git_user, read_events  # noqa: F401  git_user: the one reader (2.0.0-alpha.26)
 from crav1_2.scenarios import scenarios_without_tests
 from crav1_2.schema import SPEC_SLUG
@@ -617,7 +617,7 @@ def apply_open_pr_holds(facts: Slice, rows: list[dict]) -> None:
 
 
 def walk_starts(facts: Slice) -> dict[str, dict]:
-    """Can `/crav1-build-walk <slug> <T#>` start each task now? The 1.x walk-start answer."""
+    """Can the 1.x build walk start each task of the slice now? The 1.x walk-start answer."""
     states = facts.task_states()
     claims = sr.claims_listed(facts.text["claims.md"])
     listed = facts.progress_branches()
@@ -1005,7 +1005,7 @@ def render(out: dict) -> str:
             lines.append(f'- "{question["question"]}" holds {held}.{who}')
             for answer in question["answers_in_sot"]:
                 lines.append(f"  The SoT has an answer: note {answer['note']}, passage {answer['passage']}. "
-                             f"`{COMMAND_PREFIX}link-to-spec {out['slug']}` can close the question.")
+                             f"`{wt.command('spec', 'link-notes', out['slug'])}` can close the question.")
     for warning in out["warnings"]:
         lines += ["", f"Warning: {warning}."]
     for problem in out["problems"]:
@@ -1039,18 +1039,14 @@ def ready_ending(out: dict) -> str:
     if answered:
         why = (f"The SoT already answers {len(answered)} blocking open question"
                f"{'s' if len(answered) > 1 else ''}. Close {'them' if len(answered) > 1 else 'it'} in the spec:")
-        command = f"{COMMAND_PREFIX}link-to-spec {slug}"
-    elif out["result"] == "not-ready" and out["questions"]:
-        why = "An open question blocks tasks. Settle the open questions:"
-        command = f"/crav1-resolve-open-questions {slug}"
-    elif out["can_start"]:
+        return wt.run_next(why, "spec", "link-notes", slug)
+    if out["result"] == "not-ready" and out["questions"]:
+        # No 2.0 word settles open questions yet: the final skill, with the spec (2.0.0-alpha.27).
+        return wt.run_next_1x("An open question blocks tasks. Settle the open questions in the spec:",
+                              "crav1-resolve-open-questions", slug)
+    if out["can_start"]:
         count = len(out["can_start"])
-        why = (f"{count} task{'s' if count > 1 else ''} can start. "
-               "The 1.x ready check names the branch for each one and writes the build map:")
-        command = f"/crav1-tasks-ready-to-build {slug}"
-    else:
-        why = "Nothing can start yet. The 1.x ready check names the first real next step:"
-        command = f"/crav1-tasks-ready-to-build {slug}"
-    text = f"Run next:\n{why}\n`{command}`\n"
-    _check_ending(text)
-    return text
+        return wt.run_next(f"{count} task{'s' if count > 1 else ''} can start. Build them, one fresh worker per task:",
+                           "build", "branch", slug)
+    return wt.run_next("Nothing can start yet. See which parts of the flow must rerun first:", "walk", "look-ahead",
+                       slug)

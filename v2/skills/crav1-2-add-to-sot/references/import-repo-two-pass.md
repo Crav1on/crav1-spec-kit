@@ -1,6 +1,6 @@
 # Two-pass
 
-This applies only when nobody can answer during the run and nobody is named to answer for the owner, for example a scheduled or headless run. When the run says to answer the yes yourself, use `owner.md` instead.
+This applies only when nobody can answer during the run and nobody is named to answer for the owner, for example a scheduled or headless run. When the run says to answer the yes yourself, use `import-repo-owner.md` instead.
 
 Pass 1: run `starter apply two-pass` with the same JSON as the preview. It writes the plan and the question list to a new folder in the system temp folder, never in the repo, and prints the folder. Each question names a kind and a place, never the value. Stop there and print the engine's text.
 

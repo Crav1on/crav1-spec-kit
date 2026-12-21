@@ -66,7 +66,7 @@ class Recorded(unittest.TestCase):
         self.assertIsNone(out["checks"][3]["link"])
         self.assertEqual(out["counts"], {"fail": 1, "pending": 1, "cancelled": 0, "pass": 1, "skipped": 1})
         self.assertIn("- fail: CI / lint (required)", out["text"])
-        self.assertEqual(out["ending"], "Run next:\nSee what blocks the pull request:\n`/crav1-pr-status 41`\n")
+        self.assertEqual(out["ending"], "Run next:\nSee what blocks the pull request:\n`/crav1-2-review-pr review 41`\n")
         self.assertFalse(out["wrote"])
 
     def test_github_branch_runs_keep_the_latest_per_workflow(self):
@@ -89,7 +89,7 @@ class Recorded(unittest.TestCase):
         self.assertEqual(out["threads"][2]["line"], 7)
         self.assertEqual(out["counts"], {"open": 2, "resolved": 1})
         self.assertIn("open, person-a on src/feed/import.py:42: The retry count", out["text"])
-        self.assertIn("/crav1-review-pr 41", out["ending"])
+        self.assertIn("/crav1-2-review-pr review 41", out["ending"])
 
     def test_azure_policies_name_required_and_link(self):
         out = self.read("ci-status", "7", "from-file", str(FIXTURES / "azure-pr-policies.json"))

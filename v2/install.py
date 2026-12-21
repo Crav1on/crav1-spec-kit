@@ -26,7 +26,7 @@ for _root in (_HERE, _HERE / "engine"):
         break
 from crav1_2 import names  # noqa: E402
 
-ENGINE = "2.0.0-alpha.26"
+ENGINE = "2.0.0-alpha.27"
 MIN_1X = (1, 205, 0)
 CODEX_NOTE = (
     "skipped: 1.x Codex install writes project .agents/skills/ and has no user-level skills path"
@@ -281,6 +281,48 @@ def _prune(home: Path, rels: list[str]) -> None:
                 pass
 
 
+def _skill_folder(rel: str) -> str | None:
+    """The kit-prefixed skill folder an installed file sits in, for example ``.claude/skills/<prefix>walk``."""
+    for base in (f"{names.CLAUDE_SKILLS}/", f"{names.CURSOR_PLUGIN}/skills/"):
+        rest = rel[len(base):] if rel.startswith(base) else ""
+        name, _sep, inner = rest.partition("/")
+        if inner and name.startswith(names.SKILL_PREFIX):
+            return base + name
+    return None
+
+
+def _retired(home: Path, listed: list[str]) -> list[str]:
+    """Files the previous install record names in a kit-prefixed skill folder this kit no longer ships (2.0.0-alpha.27).
+
+    Only those files: a folder the kit still ships, an agent, the engine, and anything the record does not name stay.
+    """
+    try:
+        record = _load_record(home)
+    except SystemExit:
+        return []
+    if record is None:
+        return []
+    shipped = {_skill_folder(rel) for rel in listed}
+    return sorted(rel for rel in record["files"] if _skill_folder(rel) not in shipped | {None})
+
+
+def _remove_retired(home: Path, retired: list[str]) -> list[dict]:
+    """Remove the retired files that are as the install wrote them, then their empty folders. A changed file stays."""
+    record = _load_record(home) or {"files": {}}
+    removed, kept = [], []
+    for rel in retired:
+        path = home / rel
+        if not path.is_file() or path.is_symlink() or not _under(home, path):
+            continue
+        if _changed(path, record["files"][rel]):
+            kept.append({"path": rel, "reason": "hash differs"})
+            continue
+        path.unlink()
+        removed.append(rel)
+    _prune(home, removed)
+    return kept
+
+
 def install(home: Path, dry_run: bool) -> dict:
     block = one_x_block(one_x_installs(home))
     _refuse_old(block)
@@ -296,9 +338,12 @@ def install(home: Path, dry_run: bool) -> dict:
         "one_x": block,
         "files": listed,
     }
+    retired = _retired(home, listed)
+    result["retired"] = retired
     if dry_run:
         return result
     home.mkdir(parents=True, exist_ok=True)
+    result["retired_kept"] = _remove_retired(home, retired)
     written = {}
     for rel, data in files:
         path = home / rel

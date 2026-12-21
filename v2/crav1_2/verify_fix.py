@@ -18,8 +18,9 @@ from pathlib import Path
 from crav1_2 import claims as cl
 from crav1_2 import ship_git as sg
 from crav1_2 import verify as vf
+from crav1_2 import words
 from crav1_2.errors import EngineError
-from crav1_2.names import COMMAND_PREFIX, SKILL_PREFIX
+from crav1_2.names import COMMAND_PREFIX
 
 QUEUE = (vf.FAILED, vf.CLAIMED, vf.STOPPED)
 SEEN = ("verify", "report", "production")
@@ -141,8 +142,8 @@ def _bug_words(rest: list[str]) -> dict:
 
 
 def _spec_skill() -> bool:
-    """Whether the spec skill ships beside this engine yet (it arrives in a later release)."""
-    return (Path(__file__).resolve().parents[1] / "skills" / f"{SKILL_PREFIX}spec").is_dir()
+    """Whether the words table has built ``spec new-spec`` yet (2.0.0-alpha.27: the table, not the folder, says)."""
+    return bool(words.word("spec", "new-spec").built)
 
 
 def classify(bug: dict, rows: list[dict], has_spec: bool) -> tuple[str, str, str]:
@@ -165,7 +166,7 @@ def classify(bug: dict, rows: list[dict], has_spec: bool) -> tuple[str, str, str
                 "it there; nothing is run from here.", nothing)
     if _DESIGN.search(text) and not built:
         return ("not a real bug", "a design gap found before build stays in the spec.", nothing)
-    specify = (cl.run_next([("Start the spec for it:", f"{COMMAND_PREFIX}spec new")]) if _spec_skill()
+    specify = (words.run_next("Start the spec for it:", "spec", "new-spec") if _spec_skill()
                else "Run next: start a spec (the spec skill arrives in a later release).\n")
     if _SPEC.search(text):
         return ("Specify", "a spec miss: the spec is silent, or disagrees with how it ships.", specify)

@@ -194,7 +194,7 @@ class SharedRedaction(unittest.TestCase):
         payload = {"title": "Ops", "date": "2026-12-12", "slug": "ops",
                    "extractor": {"passages": [{"kind": "document", "who": "ops page", "quote": f"api_key={VALUE}"}]},
                    "originals": [{"name": "ops.md", "text": f"api_key={VALUE}\nkey {KEY}\n"}]}
-        written = body_of(run(root, "add-to-sot", "document", stdin=json.dumps(payload)))
+        written = body_of(run(root, "add-to-sot", "from-document", stdin=json.dumps(payload)))
         stored = (root / note_rel(written["note_id"], "ops.md")).read_text(encoding="utf-8")
         self.assertEqual(stored, "api_key=[redacted: secret]\nkey [redacted: access-key]\n")
         note = (root / note_rel(written["note_id"])).read_text(encoding="utf-8")

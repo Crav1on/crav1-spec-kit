@@ -1,5 +1,42 @@
 # Changelog
 
+## 2.0.0-alpha.27 (2026-12-21)
+
+Words I: the words table, the roster skeleton and 2.0 endings. Every word already built moves into its final skill under its final hyphenated name. The words come from one table, `crav1_2/words.py`, and the final roster exists as 11 skill folders before any new behaviour lands; `/crav1-2-commit` arrives in 2.0.0-alpha.28 and `/crav1-2-review` in 2.0.0-alpha.33. No renamed 1.x skill ships in 2.0.0.
+
+What changes for you: type the new words. `/crav1-2-starter` is `/crav1-2-add-to-sot import-repo`, `/crav1-2-import-source-changes` is `/crav1-2-add-to-sot import-changes`, `/crav1-2-link-to-spec` is `/crav1-2-spec link-notes`, `/crav1-2-scenarios` is `/crav1-2-spec add-scenarios`, `/crav1-2-ready-check` is `/crav1-2-walk ready-check`, `/crav1-2-flow-plan` is `/crav1-2-walk look-ahead`, `/crav1-2-ship tasks` is `/crav1-2-walk edit-task`, `/crav1-2-show-sot` is `/crav1-2-what-do-we-know` (`show-sot`, `show-facts`, `show-decisions`, `show-assumptions`, `known-about <topic>`), and `/crav1-2-todo` is `/crav1-2-misc` (`add-todo`, `list-todos`, `show-reminders`, `close-todo`, `reopen-todo`, `set-reminder`, `move-todo`, `sweep-done`, `pickup-todos`, `convert-todos`, with `team-list` and `personal-list`). The add-to-sot capture words are `from-mail`, `from-chat`, `from-meeting`, `from-session`, `from-document` and `add-fact`; the single words of earlier alphas are refused, and `from-sources` is gone. Run `python v2/install.py` again: it removes the retired skill folders.
+
+**What happens**
+
+- The words table (`words.py`): the 13 final skills (add-to-sot, spec, walk, design, build, verify, ship, commit, review, review-pr, what-do-we-know, help, misc) and one row per word with its option words, a one-line description, the engine call, `built` (the alpha that built it, or None) and `final` (False only for build, verify, ship, review-pr and design, which alpha.28 renames). Skill names are bare; commands are built through `names.command`. It carries the 1.x-to-2.0 map (`ONE_X`, for example `/crav1-tasks-ready-to-build` to walk `ready-check`), the built-to-final map (from `names.FOLDS`, for example starter to add-to-sot `import-repo`), and `REMINDER`, the sentence alpha.31 starts to use.
+- `cards.no_word_card(skill)` renders a skill's built words from the table. The new read-only engine word `words` gives `words list`, `words card <skill>` and `words run-next <skill> <word> [words]`; it needs no project, prints no stamp line, scans no hand edits and rebuilds no view. Every skill run with no word prints its card; the help skill shows the `words list` text.
+- Folds: the starter and the source import become reference trees under `crav1-2-add-to-sot/references/` (`import-repo-*.md`, `import-changes-*.md`); new folders `crav1-2-spec`, `crav1-2-walk`, `crav1-2-what-do-we-know` and `crav1-2-misc` hold the moved text. The eight retired folders are gone. The engines are unchanged by the folds.
+- Install: `install.py` removes the files that the previous install record lists in a kit-prefixed skill folder the kit no longer ships, then the folders left empty; a file changed since the install stays and is reported under `retired_kept`, and a dry run lists them under `retired`. Nothing else is removed.
+- `verify bug` gates its spec ending on the table (`spec new-spec`, built in alpha.31), not on a folder.
+- add-to-sot: `add_to_sot` takes the capture words and records the note kind each names, so notes and events are unchanged. `from-sources` retires (A1 D10): its word, reference and engine branch are gone. `ending._ONE_X` is keyed by the new words.
+- Endings: every `Run next:` that named a 1.x command or a folded skill now comes from the table (`words.run_next`, `words.run_next_1x`, `words.command`). A 1.x step with no built 2.0 word names the final skill with the spec, for example `/crav1-2-spec <slug>` for tighten-spec and `/crav1-2-walk <slug>` for plan-from-spec. The add-to-sot follow-up names `/crav1-2-spec link-notes <slug>`; the ready check names `/crav1-2-spec link-notes`, `/crav1-2-build branch` or `/crav1-2-walk look-ahead`; the flow plan prints each flow step through the 1.x map. The flow YAML itself changes in alpha.34.
+- Reads never write (A10 D4): `show-sot` and `show-state` are in `NO_REFRESH` and `NO_SCAN`, so with views on they write nothing.
+- `names.RENAMES` gains one fold row per retired skill (old skill to final skill and word), and `swap-preview` lists them as folds beside the folders that exist.
+
+**What stays**
+
+- The event log and its line format, `v` 1, the project folder, the content root `crav1/`, and every event type and field.
+- The note kinds (`mail`, `chat`, `meeting`, `session`, `document`, `fact`) in notes and passages; only the words that pick them changed.
+- `names.LEGACY_1X_SOURCES` stays for the 1.x import.
+- 1.x: its skills and scripts are unchanged.
+
+**Compatibility**
+
+- No event change: no new or changed event type or field; `v` stays 1. `note.captured` keeps `from_sources`, which add-to-sot now always writes as null.
+- The skill folders and words are renamed as listed above; the old words are refused and nothing maps them.
+- An install removes the retired folders (`crav1-2-starter`, `crav1-2-import-source-changes`, `crav1-2-link-to-spec`, `crav1-2-scenarios`, `crav1-2-ready-check`, `crav1-2-flow-plan`, `crav1-2-show-sot`, `crav1-2-todo`) that its previous install record names.
+
+**Tests**
+
+- `v2/tests/test_words_table.py`: every SKILL.md word is in the table and every built word is in its SKILL.md, words are two words joined by a hyphen (rows with `final` False skip this until alpha.28), words are unique per skill, the no-word card comes from the table, the help list is the table's, the shipped folders are the roster, endings name only built words, no engine string names a 1.x command, `show-sot` writes nothing with views on, and the reminder text is exact.
+- `test_install.py` lists exactly 11 folders and gains `test_install_removes_retired_skill_folders`; `test_starter_skill.py`, `test_import_source_skill.py` and `test_starter_small.py` read the folded paths.
+- The 1.x-string asserts in `test_ready_check.py`, `test_host_read.py`, `test_alpha5.py`, `test_alpha6.py`, `test_parts.py`, `test_flows.py`, `test_import_source_changes.py`, `test_link.py` and `test_add_show.py` name the 2.0 commands; the add-to-sot callers use the new words, and the from-sources test is replaced by one that the old words are refused.
+
 ## 2.0.0-alpha.26 (2026-12-21)
 
 Folder shape II, machine state: the machine side of a project now sits in the project folder (Folder Decision 3). One settings file replaces the IP-list file, the client repo record and the starter's record move out of the Source of Truth, todos become script-owned JSONL, and every event names its user.

@@ -17,6 +17,7 @@ import re
 from datetime import datetime, timezone
 from pathlib import Path
 
+from crav1_2 import words as wt  # the words table (2.0.0-alpha.27)
 from crav1_2 import slice_parse as sp
 from crav1_2.errors import EngineError
 
@@ -304,10 +305,10 @@ def verify_for(text: str | None, tid: str) -> tuple[str, str | None]:
 def reviewed_warning(plan_text: str) -> str | None:
     found = sp.reviewed(plan_text)
     if not found:
-        return "plan review unknown (inferred), run /crav1-review-plan"
+        return f"plan review unknown (inferred), run {wt.one_x('crav1-review-plan')}"
     count = found["open"]
     if count > 0:
-        return f"plan review has {count} open P# (recorded), see /crav1-tighten-plan"
+        return f"plan review has {count} open P# (recorded), see {wt.one_x('crav1-tighten-plan')}"
     return None
 
 

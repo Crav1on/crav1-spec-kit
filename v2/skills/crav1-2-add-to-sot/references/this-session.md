@@ -46,4 +46,4 @@ A second `this-session` in the same `session_id` adds only new lines (`note.exte
 
 If the run parks, a fresh chat resumes from the session file the engine wrote. Run `add-to-sot this-session` with `{}` to show the same card, or pass `keep-all`, `pick-some`, or `stop`. Do not ask the user to paste the chat again or to edit the session file.
 
-When the note holds an answer, the ending names `/crav1-2-link-to-spec`. That command is not in this build. Do not run it. Do not write `Answered:` into the spec.
+When the note holds an answer, the ending names `/crav1-2-spec link-notes`. Do not run it. Do not write `Answered:` into the spec.

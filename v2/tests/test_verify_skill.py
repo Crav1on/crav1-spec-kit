@@ -40,7 +40,7 @@ class SkillText(unittest.TestCase):
         for word in WORDS:
             self.assertIn(f"| `{word}` | `references/{word}.md` |", text)
         self.assertIn("A bare slug means `verify`.", text)
-        self.assertIn("Any other first word, or none: ask which of `verify`, `fix` or `bug`", text)
+        self.assertIn("Any other first word, or none: run `python -X utf8 -m crav1_2 words card verify plain` (it lists `verify`, `fix` and `bug`)", text)
         self.assertEqual(sorted(path.name for path in SKILL.iterdir()), ["SKILL.md", "references"])
 
     def test_sizes_and_the_load_size_check(self):

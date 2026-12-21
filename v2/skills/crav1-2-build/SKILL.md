@@ -27,7 +27,7 @@ Read exactly one reference for the first word, then follow it. Read nothing else
 | `launch` | `references/launch.md` |
 | `result` | `references/result.md` |
 
-Any other first word, or none: ask which of `task`, `branch`, `launch` or `result` they mean, and read nothing yet.
+Any other first word, or none: run `python -X utf8 -m crav1_2 words card build plain` (it lists `task`, `branch`, `launch` and `result`), print its text, and read nothing yet.
 
 ## Every word
 

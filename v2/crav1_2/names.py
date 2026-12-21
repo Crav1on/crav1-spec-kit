@@ -87,7 +87,7 @@ DESIGN_DIR = f"{CONTENT_ROOT}/design"
 # Read-only 1.x paths, each spelled once here. The engine never writes them.
 LEGACY_1X_SPECS = "docs/specs"  # compare-1x runs the 1.x script on a scratch copy laid out like this (until alpha.34)
 LEGACY_1X_PROMOTION = "docs/environments/promotion.md"  # which branch deploys where (until alpha.30)
-LEGACY_1X_SOURCES = "docs/sources"  # add-to-sot from-sources and the import read the 1.x source folders
+LEGACY_1X_SOURCES = "docs/sources"  # the 1.x import reads the 1.x source folders (add-to-sot no longer does)
 LEGACY_1X_NOTES = "docs/notes"
 LEGACY_1X = (LEGACY_1X_SPECS, LEGACY_1X_PROMOTION, LEGACY_1X_SOURCES, LEGACY_1X_NOTES)
 # Content folders kit 2.0 never writes: the 1.x docs folders and the pre-alpha.25 root sot/ (the path guard refuses).
@@ -113,6 +113,20 @@ def fill(text: str) -> str:
     return text.replace(PROJECT_DIR_TOKEN, PROJECT_DIR)
 
 
+# Skills an earlier alpha built that fold into a final skill and word (2.0.0-alpha.27): (old skill, final skill,
+# word). The words table (crav1_2.words) reads it as its built-to-final map; a word of None is the skill alone.
+FOLDS = (
+    ("starter", "add-to-sot", "import-repo"),
+    ("import-source-changes", "add-to-sot", "import-changes"),
+    ("link-to-spec", "spec", "link-notes"),
+    ("scenarios", "spec", "add-scenarios"),
+    ("ready-check", "walk", "ready-check"),
+    ("flow-plan", "walk", "look-ahead"),
+    ("show-sot", "what-do-we-know", "show-sot"),
+    ("todo", "misc", None),
+)
+
+
 # The swap-over rename table: (what, old, new). The swap-over script reads it; nothing here applies it.
 # Decision C: the Python package crav1_2 is not renamed.
 NEW_PROJECT_DIR = ".crav1"
@@ -124,4 +138,7 @@ RENAMES = (
     ("skill prefix", SKILL_PREFIX, NEW_SKILL_PREFIX),
     ("plugin id", PLUGIN_ID, NEW_PLUGIN_ID),
     ("engine package", ENGINE_PACKAGE, ENGINE_PACKAGE),
+    # One row per skill folded into a final skill and word (2.0.0-alpha.27); its folder is gone already.
+    *(("fold", COMMAND_PREFIX + old, "/" + NEW_SKILL_PREFIX + " ".join(part for part in (skill, word) if part))
+      for old, skill, word in FOLDS),
 )

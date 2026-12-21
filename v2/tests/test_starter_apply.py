@@ -790,7 +790,7 @@ class AddToSotOriginals(unittest.TestCase):
         payload = {"title": "Minutes", "date": "2026-12-11", "slug": "minutes",
                    "extractor": {"passages": [{"kind": "document", "who": "minutes", "quote": "Gateway stays managed."}]},
                    "originals": [{"name": "minutes.docx", "from": str(staging / "minutes.docx")}]}
-        written = body_of(run(self.root, "add-to-sot", "document", stdin=json.dumps(payload)))
+        written = body_of(run(self.root, "add-to-sot", "from-document", stdin=json.dumps(payload)))
         home = (self.root / note_rel(written["note_id"])).parent
         self.assertEqual(sorted(path.name for path in home.iterdir()), ["minutes.md", "note.md"])
         self.assertEqual((home / "minutes.md").read_text(encoding="utf-8"), "# Minutes\n\nGateway stays managed.\n")

@@ -33,13 +33,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from crav1_2 import words as wt  # the words table (2.0.0-alpha.27)
 from crav1_2 import design_views as dv
-from crav1_2.ending import _check as check_ending
 from crav1_2.errors import EngineError, SchemaError
 from crav1_2.event_types import DECISION_RULE
 from crav1_2.fold_types import live
 from crav1_2.ids import handle, is_id, new_id
-from crav1_2.names import COMMAND_PREFIX, PROJECT_DIR, SOT_DIR, VIEWS_DIR
+from crav1_2.names import PROJECT_DIR, SOT_DIR, VIEWS_DIR
 from crav1_2.schema import SCHEMA, now_utc, validate_event
 from crav1_2.ulid import ulid
 from crav1_2.view_model import day
@@ -453,14 +453,12 @@ def park(repo: Path, topic: str, where: str) -> str:
     rec = dv.topics(state)[design]
     summary = (f"Summary: {len(dv.decided(state, design))} decided, {len(dv.open_items(state, design))} open, "
                f"{dv.plural(dv.unswept(rec), 'note')} not yet swept.")
-    ending = ("Run next:\nSave what this session said; it saves only after a yes:\n"
-              f"`{COMMAND_PREFIX}add-to-sot this-session`\n")
-    check_ending(ending)
+    ending = wt.run_next("Save what this session said; it saves only after a yes:", "add-to-sot", "this-session")
     return "\n".join([
         dv.status_line(rec, parked=True),
         f"Parked: \"{where}\" ({day(at)})",
         summary,
-        f"Come back with `{COMMAND_PREFIX}design {dv.slug(rec['topic'])}`.",
+        f"Come back with `{wt.command('design', None, dv.slug(rec['topic']))}`.",
         "",
         ending,
     ])

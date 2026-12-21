@@ -26,7 +26,7 @@ from crav1_2.intake import (
 )
 from crav1_2.fold import empty_state, fold_events
 from crav1_2.lint import lint_events
-from crav1_2.names import LEGACY_1X_SOURCES, PROJECT_DIR, SOT_DIR, TEMP_PREFIX
+from crav1_2.names import PROJECT_DIR, SOT_DIR, TEMP_PREFIX
 from crav1_2.notes import render_note
 from crav1_2.questions import match_answer, open_questions
 from crav1_2.quotes import annotate_quotes
@@ -47,14 +47,16 @@ from crav1_2.schema import (
 )
 from crav1_2.sessions import write_session
 from crav1_2.ulid import ulid
+from crav1_2.words import KIND_WORDS
 
-_WORDS = ("Words: mail, chat, meeting, session, document, fact, from-sources, this-session, dry-run, verbose, "
-          "headless.")
-_SOURCE = {"mail", "chat", "meeting", "session", "document", "fact", "from-sources", "this-session"}
+# The capture words and the note kind each one records (2.0.0-alpha.27: two words joined by a hyphen, from the
+# words table). The old single words and from-sources are refused; nothing maps them.
+_WORDS = ("Words: " + ", ".join([*KIND_WORDS, "this-session"]) + "; with dry-run, verbose, headless.")
+_SOURCE = {*KIND_WORDS, "this-session"}
 _CARD = {"keep-all", "pick-some", "stop"}
 _PAYLOAD_KEYS = {
     "title", "date", "added_by", "at", "slug", "vendor", "session_id",
-    "captured_from", "extractor", "originals", "from_sources", "source", "card",
+    "captured_from", "extractor", "originals", "source", "card",
     "picks", "compacted", "session_file", "home",
     # this-session only: the design topic whose captured notes this sweep saves (2.0.0-alpha.13).
     "design",
@@ -63,14 +65,11 @@ _PAYLOAD_KEYS = {
     # Answers to the address check, by item: {"A1": "allow address"} (2.0.0-alpha.17).
     "ip_answers",
 }
-# from-sources reads a 1.x source folder, read-only (names.LEGACY_1X_SOURCES).
-_FROM = re.compile(rf"^{re.escape(LEGACY_1X_SOURCES)}/([A-Za-z0-9][A-Za-z0-9._-]*)/?$")
 
 
 @dataclass
 class Invocation:
     kinds: list[str] = field(default_factory=list)
-    from_sources: bool = False
     this_session: bool = False
     dry_run: bool = False
     verbose: bool = False
@@ -83,21 +82,19 @@ class Invocation:
     read_commit: str | None = None
 
     def has_source(self) -> bool:
-        return bool(self.kinds) or self.from_sources or self.this_session
+        return bool(self.kinds) or self.this_session
 
 
 def parse_invocation(words: list[str]) -> Invocation:
     inv = Invocation()
     for word in words:
         if word in _SOURCE:
-            if word == "from-sources":
-                inv.from_sources = True
-            elif word == "this-session":
+            if word == "this-session":
                 inv.this_session = True
                 if "session" not in inv.kinds:
                     inv.kinds.append("session")
-            elif word not in inv.kinds:
-                inv.kinds.append(word)
+            elif KIND_WORDS[word] not in inv.kinds:
+                inv.kinds.append(KIND_WORDS[word])
             continue
         if word == "dry-run":
             inv.dry_run = True
@@ -129,12 +126,8 @@ def parse_invocation(words: list[str]) -> Invocation:
         raise EngineError("Refused: a number needs pick-some.")
     if not inv.has_source() and not inv.card:
         raise EngineError(f"Refused: a source word is missing. {_WORDS}")
-    if inv.from_sources and inv.this_session:
-        raise EngineError("Refused: from-sources and this-session are different sources.")
     if inv.card and inv.has_source() and not inv.this_session:
         raise EngineError("Refused: keep-all, pick-some, and stop belong to this-session.")
-    if not inv.kinds and inv.from_sources:
-        inv.kinds = ["document"]
     return inv
 
 
@@ -243,18 +236,6 @@ def _prepare(repo: Path, inv: Invocation, payload: dict, verified: list[int] | N
              secrets_checked: bool = False, *, state: dict | None = None, note_id: str | None = None) -> dict:
     if state is None:
         state, _events = _state(repo)
-    folder = None
-    if inv.from_sources:
-        if payload.get("originals"):
-            raise EngineError("Refused: from-sources copies nothing.")
-        raw_folder = payload.get("from_sources")
-        if not isinstance(raw_folder, str) or not _FROM.fullmatch(raw_folder):
-            raise EngineError(f"Refused: from-sources points at {LEGACY_1X_SOURCES}/<folder>/.")
-        folder = raw_folder if raw_folder.endswith("/") else raw_folder + "/"
-        if not (repo / folder.rstrip("/")).is_dir():
-            raise EngineError(f"Refused: that {LEGACY_1X_SOURCES} folder does not exist.")
-    elif payload.get("from_sources"):
-        raise EngineError("Refused: from_sources was set without the from-sources word.")
     extractor = payload.get("extractor")
     raw_title = payload.get("title")
     if raw_title is None and isinstance(extractor, dict):
@@ -285,15 +266,7 @@ def _prepare(repo: Path, inv: Invocation, payload: dict, verified: list[int] | N
     # The mail parser looks quotes up before secret redaction changes them.
     lookup = [str(passage.get("quote") or "") for passage in passages]
     redactions = list(title_kinds)
-    if inv.from_sources:
-        passages = _bind_sources(passages, folder or "", repo)
-        for passage in passages:
-            _text, found = redact_text(passage["quote"])
-            if found:
-                raise EngineError(
-                    f"Refused: a secret is in the source quote. from-sources does not copy or edit {LEGACY_1X_SOURCES}."
-                )
-    elif not secrets_checked:
+    if not secrets_checked:
         passages, more = _redact_passages(passages)
         redactions.extend(more)
     if not secrets_checked:
@@ -376,7 +349,8 @@ def _prepare(repo: Path, inv: Invocation, payload: dict, verified: list[int] | N
         "not_before": (existing or {}).get("at"),
         "kinds": list(inv.kinds),
         "files": [name for name, _data in originals],
-        "from_sources": folder if inv.from_sources else None,
+        # The event field stays for the notes the 1.x import writes; add-to-sot reads no 1.x folder (2.0.0-alpha.27).
+        "from_sources": None,
         "vendor": vendor,
         "captured_from": captured,
         "session_id": session_id,
@@ -441,9 +415,6 @@ def _address_check(repo: Path, inv: Invocation, payload: dict, prepared: dict) -
             if isinstance(passage.get(key), str):
                 passage[key] = clean(passage[key])
         passages.append(passage)
-    if count and inv.from_sources:
-        raise EngineError("Refused: an address to redact is in the source quote. from-sources does not copy or "
-                          f"edit {LEGACY_1X_SOURCES}; quote around it.")
     prepared["passages"] = passages
     if count and inv.this_session:  # the card shows the lines as they will be written
         prepared["preamble"] = _preamble(passages, payload.get("compacted") is True)
@@ -565,14 +536,6 @@ def _one_passage(row: object, inv: Invocation, number: int = 1, where: str = "")
         if row.get("commit"):
             out["commit"] = str(row["commit"])
         return out
-    if inv.from_sources:
-        path = row.get("path")
-        if not isinstance(path, str) or not path.startswith(LEGACY_1X_SOURCES + "/") or ".." in path.split("/"):
-            raise EngineError("Refused: a from-sources passage points at a file under that folder.")
-        passage = {"quote": quote, "path": path}
-        if "lines" in row:
-            passage["lines"] = row.get("lines")
-        return passage
     if inv.read_commit and "path" in row:
         # A code fact (2.0.0-alpha.14): path and line span, read at the note's read_commit.
         path, lines = row.get("path"), row.get("lines")
@@ -610,38 +573,6 @@ def _one_passage(row: object, inv: Invocation, number: int = 1, where: str = "")
             raise EngineError("Refused: answers must be a single line.")
         passage["answers"] = answers
     return passage
-
-
-def _bind_sources(passages: list[dict], folder: str, repo: Path) -> list[dict]:
-    prefix = folder.rstrip("/") + "/"
-    bound = []
-    for passage in passages:
-        path = passage["path"]
-        if not path.startswith(prefix):
-            raise EngineError("Refused: a from-sources passage stays inside that folder.")
-        file_path = repo / path
-        if not file_path.is_file():
-            raise EngineError(f"Refused: {path} is not a file.")
-        try:
-            body = file_path.read_text(encoding="utf-8")
-        except (OSError, UnicodeError) as exc:
-            raise EngineError(f"Refused: {path} is not UTF-8 text.") from exc
-        lines = passage.get("lines")
-        if lines is None:
-            lines = _find_lines(body, passage["quote"])
-        elif not re.fullmatch(r"L\d+-L\d+", str(lines)) or passage["quote"] not in _span(body, str(lines)):
-            raise EngineError("Refused: the quote is not in the named lines.")
-        if passage["quote"] not in body:
-            raise EngineError(f"Refused: the quote is not in {path}.")
-        bound.append({"quote": passage["quote"], "path": path, "lines": lines})
-    return bound
-
-
-def _find_lines(body: str, quote: str) -> str:
-    for number, line in enumerate(body.splitlines(), 1):
-        if quote in line:
-            return f"L{number}-L{number}"
-    raise EngineError("Refused: the quote is not in the source file.")
 
 
 def _span(body: str, lines: str) -> str:
@@ -854,7 +785,7 @@ def _attach_mail(
     """Copy the mail file as an original when the run names one.
 
     The extractor does not have to list it. Secret values are removed the
-    same way as any other original. ``from-sources`` still copies nothing.
+    same way as any other original.
     """
     raw = payload.get("source")
     if raw is not None and not isinstance(raw, str):
@@ -865,10 +796,8 @@ def _attach_mail(
     chosen = raw or word
     if not chosen:
         return originals, [], None, None
-    if inv.from_sources:
-        raise EngineError("Refused: from-sources copies nothing.")
     if "mail" not in inv.kinds:
-        raise EngineError("Refused: source is the mail file. Pass it with the mail word.")
+        raise EngineError("Refused: source is the mail file. Pass it with the from-mail word.")
     path = resolve_source_file(repo, chosen)
     name = path.name
     if any(existing == name for existing, _data in originals):

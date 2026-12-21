@@ -14,7 +14,7 @@ from crav1_2 import names
 from test_install import run
 
 SKILL = V2 / "skills" / f"{names.SKILL_PREFIX}ship"
-REFERENCES = ["commit.md", "merge.md", "pr.md", "tasks.md"]
+REFERENCES = ["commit.md", "merge.md", "pr.md"]
 
 
 def kit_lint():
@@ -32,7 +32,7 @@ class SkillText(unittest.TestCase):
         present = sorted(path.name for path in (SKILL / "references").iterdir())
         self.assertEqual(named, REFERENCES)
         self.assertEqual(present, REFERENCES)
-        for word in ("commit", "push", "catch-up", "pr", "merge", "tidy", "tasks"):
+        for word in ("commit", "branch", "push", "catch-up", "pr", "merge", "tidy"):
             self.assertRegex(text, rf"`{word}`")
         self.assertEqual(sorted(path.name for path in SKILL.iterdir()), ["SKILL.md", "references"])
 

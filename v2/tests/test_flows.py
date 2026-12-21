@@ -209,7 +209,7 @@ class Commands(unittest.TestCase):
         self.assertEqual(done.returncode, 1, done.stderr)
         self.assertIn("Result: 1 problem.", done.stdout)
         self.assertIn("a cycle", done.stdout)
-        self.assertIn("`/crav1-2-flow-plan check flows/broken.yaml`", done.stdout)
+        self.assertIn("`/crav1-2-walk look-ahead check flows/broken.yaml`", done.stdout)
 
     def test_show_and_check_the_shipped_flow(self):
         shown = run(self.project, "flow", "show", "tighten-and-plan")

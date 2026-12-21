@@ -32,6 +32,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from crav1_2 import words as wt  # the words table (2.0.0-alpha.27)
 from crav1_2.ending import _check as check_ending
 from crav1_2.errors import EngineError
 
@@ -607,9 +608,9 @@ def _ending(out: dict, from_file: str | None) -> str:
         else:
             text = f"Run next:\nRead a recorded result instead, when you have one:\n`{again} from-file <json>`\n"
     elif out["word"] == "ci-status" and (out["counts"]["fail"] or out["counts"]["cancelled"]) and "pr" in target:
-        text = f"Run next:\nSee what blocks the pull request:\n`/crav1-pr-status {target['pr']}`\n"
+        text = wt.run_next_1x("See what blocks the pull request:", "crav1-pr-status", str(target["pr"]))
     elif out["word"] == "pr-threads" and out["counts"]["open"]:
-        text = f"Run next:\nWork through the open review threads:\n`/crav1-review-pr {target['pr']}`\n"
+        text = wt.run_next_1x("Work through the open review threads:", "crav1-review-pr", str(target["pr"]))
     else:
         text = "Run next: nothing needed now.\n"
     check_ending(text)

@@ -44,7 +44,7 @@ class Install(unittest.TestCase):
         plugin = self.home / ".cursor" / "plugins" / "local" / "crav1-2" / ".cursor-plugin" / "plugin.json"
         manifest = json.loads(plugin.read_text(encoding="utf-8"))
         self.assertEqual(manifest["name"], "crav1-2")
-        self.assertEqual(manifest["version"], "2.0.0-alpha.26")
+        self.assertEqual(manifest["version"], "2.0.0-alpha.27")
         skill = self.home / ".claude" / "skills" / "crav1-2-help" / "SKILL.md"
         self.assertIn("alpha", skill.read_text(encoding="utf-8").lower())
         self.assertFalse((self.home / ".claude" / "CLAUDE.md").exists())
@@ -56,18 +56,13 @@ class Install(unittest.TestCase):
         cursor_gap = self.home / ".cursor" / "plugins" / "local" / "crav1-2" / "agents" / gap.name
         self.assertEqual(gap.read_bytes(), cursor_gap.read_bytes())
         self.assertIn("crav1-2-gap-finder-agent", gap.read_text(encoding="utf-8"))
-        for name in (
-            "crav1-2-add-to-sot",
-            "crav1-2-show-sot",
-            "crav1-2-link-to-spec",
-            "crav1-2-scenarios",
-            "crav1-2-todo",
-            "crav1-2-ready-check",
-            "crav1-2-flow-plan",
-            "crav1-2-design",
-            "crav1-2-starter",
-            "crav1-2-import-source-changes",
-        ):
+        installed_skills = sorted(path.name for path in (self.home / ".claude" / "skills").iterdir()
+                                  if path.name.startswith(names.SKILL_PREFIX))
+        # The 2.0.0-alpha.27 roster: 11 folders. commit arrives in alpha.28 and review in alpha.33.
+        self.assertEqual(installed_skills, [names.SKILL_PREFIX + name for name in (
+            "add-to-sot", "build", "design", "help", "misc", "review-pr", "ship", "spec", "verify", "walk",
+            "what-do-we-know")])
+        for name in installed_skills:
             claude_skill = self.home / ".claude" / "skills" / name / "SKILL.md"
             cursor_skill = self.home / ".cursor" / "plugins" / "local" / "crav1-2" / "skills" / name / "SKILL.md"
             self.assertEqual(claude_skill.read_bytes(), cursor_skill.read_bytes())
@@ -83,7 +78,7 @@ class Install(unittest.TestCase):
             capture_output=True,
             env={**__import__("os").environ, "PYTHONPATH": str(engine)},
         )
-        self.assertEqual(probe.stdout.strip(), "2.0.0-alpha.26", probe.stderr)
+        self.assertEqual(probe.stdout.strip(), "2.0.0-alpha.27", probe.stderr)
         report = json.loads(run(self.home, "status").stdout)
         self.assertTrue(report["installed"])
         self.assertEqual(report["changed"], [])
@@ -152,15 +147,48 @@ class Install(unittest.TestCase):
         self.assertEqual((project / names.PROJECT_DIR / "events.jsonl").read_bytes(),
                          before[f"{names.PROJECT_DIR}/events.jsonl"])
 
-    def test_the_flow_file_and_the_flow_plan_skill_are_listed_and_removed_safely(self):
+    def test_install_removes_retired_skill_folders(self):
+        self.assertEqual(run(self.home, "install").returncode, 0)
+        record_path = self.home / names.INSTALL_RECORD
+        record = json.loads(record_path.read_text(encoding="utf-8"))
+        sha = __import__("hashlib").sha256
+        claude = f"{names.CLAUDE_SKILLS}/{names.SKILL_PREFIX}todo"
+        cursor = f"{names.CURSOR_PLUGIN}/skills/{names.SKILL_PREFIX}flow-plan"
+        old = {f"{claude}/SKILL.md": b"old todo\n", f"{cursor}/SKILL.md": b"old flow\n",
+               f"{cursor}/references/plan.md": b"old plan\n", f"{claude}/references/edited.md": b"as installed\n",
+               f"{names.CLAUDE_SKILLS}/someone-else/SKILL.md": b"not the kit's\n"}
+        for rel, data in old.items():
+            (self.home / rel).parent.mkdir(parents=True, exist_ok=True)
+            (self.home / rel).write_bytes(data)
+            record["files"][rel] = sha(data).hexdigest()
+        record_path.write_text(json.dumps(record), encoding="utf-8")
+        (self.home / claude / "references" / "edited.md").write_bytes(b"changed by hand\n")
+        stray = self.home / claude / "notes.md"
+        stray.write_text("not in the record\n", encoding="utf-8")
+        dry = json.loads(run(self.home, "install", "dry-run").stdout)
+        self.assertEqual(dry["retired"], sorted(rel for rel in old if "someone-else" not in rel))
+        self.assertTrue((self.home / cursor / "SKILL.md").is_file())  # a dry run removes nothing
+        done = json.loads(run(self.home, "install").stdout)
+        self.assertEqual(done["retired_kept"], [{"path": f"{claude}/references/edited.md", "reason": "hash differs"}])
+        self.assertFalse((self.home / cursor).exists())
+        self.assertFalse((self.home / claude / "SKILL.md").exists())
+        self.assertTrue(stray.is_file())
+        self.assertTrue((self.home / claude / "references" / "edited.md").is_file())
+        self.assertTrue((self.home / names.CLAUDE_SKILLS / "someone-else" / "SKILL.md").is_file())
+        self.assertTrue((self.home / names.CLAUDE_SKILLS / f"{names.SKILL_PREFIX}walk" / "SKILL.md").is_file())
+        after = json.loads(record_path.read_text(encoding="utf-8"))
+        self.assertFalse(any(f"{names.SKILL_PREFIX}todo" in rel or f"{names.SKILL_PREFIX}flow-plan" in rel
+                             for rel in after["files"]))
+
+    def test_the_flow_file_and_the_walk_skill_are_listed_and_removed_safely(self):
         dry = json.loads(run(self.home, "install", "dry-run").stdout)
         flow = f"{names.USER_DIR}/engine/crav1_2/flows/tighten-and-plan.yaml"
-        skill_files = ["SKILL.md", "references/plan.md", "references/show.md", "references/check.md",
-                       "references/parts.md"]
+        skill_files = ["SKILL.md", "references/look-ahead.md", "references/plan.md", "references/show.md",
+                       "references/check.md", "references/parts.md"]
         self.assertIn(flow, dry["files"])
         for rel in skill_files:
-            self.assertIn(f".claude/skills/crav1-2-flow-plan/{rel}", dry["files"])
-            self.assertIn(f".cursor/plugins/local/crav1-2/skills/crav1-2-flow-plan/{rel}", dry["files"])
+            self.assertIn(f".claude/skills/crav1-2-walk/{rel}", dry["files"])
+            self.assertIn(f".cursor/plugins/local/crav1-2/skills/crav1-2-walk/{rel}", dry["files"])
         self.assertFalse(any("__pycache__" in rel for rel in dry["files"]))
         self.assertEqual(run(self.home, "install").returncode, 0)
         installed = self.home / flow
@@ -174,15 +202,15 @@ class Install(unittest.TestCase):
         self.assertEqual(checked.returncode, 0, checked.stderr)
         self.assertIn("no problems", checked.stdout)
         installed.write_text(installed.read_text(encoding="utf-8") + "# local edit\n", encoding="utf-8")
-        stray = self.home / ".claude" / "skills" / "crav1-2-flow-plan" / "notes.md"
+        stray = self.home / ".claude" / "skills" / "crav1-2-walk" / "notes.md"
         stray.write_text("not listed\n", encoding="utf-8")
         removed = json.loads(run(self.home, "uninstall").stdout)
         self.assertIn({"path": flow, "reason": "hash differs"}, removed["kept"])
-        self.assertIn(".claude/skills/crav1-2-flow-plan/SKILL.md", removed["deleted"])
+        self.assertIn(".claude/skills/crav1-2-walk/SKILL.md", removed["deleted"])
         self.assertTrue(installed.is_file())
         self.assertTrue(stray.is_file())
-        self.assertFalse((self.home / ".claude" / "skills" / "crav1-2-flow-plan" / "SKILL.md").exists())
-        self.assertFalse((self.home / ".claude" / "skills" / "crav1-2-flow-plan" / "references").exists())
+        self.assertFalse((self.home / ".claude" / "skills" / "crav1-2-walk" / "SKILL.md").exists())
+        self.assertFalse((self.home / ".claude" / "skills" / "crav1-2-walk" / "references").exists())
 
     def test_dry_run_uninstall_deletes_nothing(self):
         self.assertEqual(run(self.home, "install").returncode, 0)

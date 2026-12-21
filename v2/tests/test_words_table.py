@@ -1,0 +1,189 @@
+"""The words table (2.0.0-alpha.27): one table for every skill, word, card and ending."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import sys
+import unittest
+
+from support import V2
+
+from crav1_2 import cards, names, words
+
+SKILLS = V2 / "skills"
+_TWO = re.compile(r"^[a-z]+-[a-z]+$")
+
+
+def skill_md_words(text: str) -> set[str]:
+    """The first-column words of the words table in a SKILL.md (`## Words` or `## First word`)."""
+    found: set[str] = set()
+    section = re.search(r"^## (?:Words|First word)\s*$(.*?)(?=^## |\Z)", text, re.M | re.S)
+    if not section:
+        return found
+    for line in section.group(1).splitlines():
+        if not line.startswith("|") or set(line) <= set("|- "):
+            continue
+        first = line.split("|")[1]
+        for code in re.findall(r"`([^`]+)`", first):
+            token = code.split()[0]
+            if not token.startswith(("/", "<", "(")):
+                found.add(token)
+    return found
+
+
+def run(*args):
+    env = {**os.environ, "PYTHONPATH": str(V2)}
+    return subprocess.run([sys.executable, "-X", "utf8", "-m", "crav1_2", *args], text=True, capture_output=True,
+                          env=env, timeout=120, cwd=V2)
+
+
+class WordsTableTest(unittest.TestCase):
+    def test_the_roster_is_thirteen_skills(self):
+        self.assertEqual(words.SKILL_NAMES, ("add-to-sot", "spec", "walk", "design", "build", "verify", "ship",
+                                             "commit", "review", "review-pr", "what-do-we-know", "help", "misc"))
+        self.assertEqual({row.skill for row in words.WORDS if not row.final},
+                         {"build", "verify", "ship", "review-pr", "design"})
+        self.assertTrue(all(row.skill in words.SKILL_NAMES for row in words.WORDS))
+        self.assertFalse(names.SKILL_PREFIX in (V2 / "crav1_2" / "words.py").read_text(encoding="utf-8"))
+
+    def test_every_skill_md_word_is_in_the_table(self):
+        checked = 0
+        for folder in sorted(SKILLS.iterdir()):
+            name = folder.name[len(names.SKILL_PREFIX):]
+            self.assertIn(name, words.shipped(), f"{folder.name} is not a skill of the words table")
+            listed = skill_md_words((folder / "SKILL.md").read_text(encoding="utf-8"))
+            table = {row.word for row in words.rows(name)}
+            options = {option for row in words.rows(name) for option in row.options}
+            with self.subTest(skill=name):
+                self.assertEqual(listed - table - options, set(), f"{folder.name}: SKILL.md words not in the table")
+                built = {row.word for row in words.rows(name, built_only=True)}
+                self.assertEqual(built - listed, set(), f"{folder.name}: built words its SKILL.md does not list")
+            checked += 1
+        self.assertEqual(checked, 11)
+
+    def test_the_skill_folders_are_the_shipped_roster(self):
+        folders = sorted(path.name for path in SKILLS.iterdir() if path.is_dir())
+        self.assertEqual(folders, sorted(names.SKILL_PREFIX + name for name in words.shipped()))
+        self.assertEqual(len(folders), 11)
+        for name in words.shipped():
+            if name == "help":
+                continue
+            text = (SKILLS / (names.SKILL_PREFIX + name) / "SKILL.md").read_text(encoding="utf-8")
+            with self.subTest(skill=name):
+                self.assertIn(f"`python -X utf8 -m crav1_2 words card {name} plain`", text)
+                if words.rows(name) and words.rows(name)[0].final:
+                    # A word already in the invocation answers its question; the skill does not ask for it.
+                    self.assertIn("Do not ask", text)
+
+    def test_help_lists_the_table(self):
+        text = (SKILLS / (names.SKILL_PREFIX + "help") / "SKILL.md").read_text(encoding="utf-8")
+        block = text.split("<!-- words list: start -->\n", 1)[1].split("<!-- words list: end -->", 1)[0]
+        self.assertEqual(block, words.list_text())
+
+    def test_words_are_two_words_joined_by_a_hyphen(self):
+        for row in words.WORDS:
+            if not row.final:
+                continue  # build, verify, ship, review-pr and design: renamed in 2.0.0-alpha.28
+            with self.subTest(skill=row.skill, word=row.word):
+                self.assertRegex(row.word, _TWO)
+
+    def test_words_unique_per_skill(self):
+        for name in words.SKILL_NAMES:
+            listed = [row.word for row in words.rows(name)]
+            self.assertEqual(len(listed), len(set(listed)), name)
+            options = [option for row in words.rows(name) for option in row.options]
+            self.assertFalse(set(listed) & set(options), f"{name}: an option word is also a word")
+
+    def test_no_word_card_comes_from_the_table(self):
+        card = cards.no_word_card("walk")
+        self.assertEqual(card, words.card_text("walk"))
+        for row in words.rows("walk", built_only=True):
+            self.assertIn(f"`{row.word}", card)
+        spec = cards.no_word_card("spec")
+        self.assertIn("link-notes", spec)
+        self.assertNotIn("new-spec", spec)  # planned for 2.0.0-alpha.31, not built
+        self.assertIn("2.0.0-alpha.28", cards.no_word_card("commit"))
+        shown = run("words", "card", "misc", "plain")
+        self.assertEqual(shown.returncode, 0, shown.stderr)
+        self.assertEqual(shown.stdout, words.card_text("misc"))
+        listed = run("words", "list", "plain")
+        self.assertEqual(listed.stdout, words.list_text())
+        bad = run("words", "card", "nothing")
+        self.assertEqual(bad.returncode, 2)
+        self.assertIn("Refused: no skill is named nothing", bad.stderr)
+
+    def test_run_next_names_only_built_words(self):
+        out = json.loads(run("words", "run-next", "walk", "ready-check", "demo").stdout)
+        self.assertEqual(out["command"], names.command("walk") + " ready-check demo")
+        # One short reason on its own line, then the command alone in its code span.
+        self.assertEqual(out["ending"], "Run next:\n" + words.word("walk", "ready-check").description + "\n`"
+                         + names.command("walk") + " ready-check demo`\n")
+        self.assertIn("not built yet", run("words", "run-next", "spec", "new-spec").stderr)
+        self.assertEqual(words.one_x("/crav1-tasks-ready-to-build", "demo"), names.command("walk") + " ready-check demo")
+        self.assertEqual(words.one_x("crav1-tighten-spec", "demo"), names.command("spec") + " demo")
+        self.assertEqual(words.built_to_final("starter"), names.command("add-to-sot") + " import-repo")
+        for old, (skill, word) in words.BUILT_TO_FINAL.items():
+            with self.subTest(old=old):
+                self.assertIn(skill, words.shipped())
+                if word is not None:
+                    self.assertTrue(words.word(skill, word).built)
+        for old, (skill, word) in words.ONE_X.items():
+            with self.subTest(old=old):
+                self.assertTrue(words.one_x(old).startswith(names.command(skill)))
+
+    def test_no_engine_string_names_a_1x_command(self):
+        # Only the 1.x map itself, the read-only 1.x paths and the slice parser's own constants spell one.
+        allowed = {"names.py": ("LEGACY_",), "words.py": ('    "/crav1-',), "slice_read.py": ("_JUMP_OPEN",),
+                   "paths.py": ("OLD_SETTINGS",)}
+        one_x = re.compile(r"/crav1-(?!2-)[a-z]")
+        found = []
+        for path in sorted((V2 / "crav1_2").rglob("*.py")):
+            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                if not one_x.search(line) or line.strip().startswith("#"):
+                    continue
+                if any(line.startswith(mark) or mark in line for mark in allowed.get(path.name, ())):
+                    continue
+                found.append(f"{path.name}:{number}")
+        self.assertEqual(found, [])
+        # A command word the engine prints names a shipped skill and, when one follows, one of its built words.
+        prefixed = re.compile(r"\{COMMAND_PREFIX\}([a-z-]+)(?: ([a-z][a-z-]*))?")
+        for path in sorted((V2 / "crav1_2").rglob("*.py")):
+            for skill, word in prefixed.findall(path.read_text(encoding="utf-8")):
+                with self.subTest(file=path.name, skill=skill, word=word):
+                    self.assertIn(skill, words.shipped())
+                    if word:
+                        self.assertTrue(words.word(skill, word).built)
+
+    def test_show_sot_writes_nothing_with_views_on(self):
+        from support import note_event, remove, snapshot, temp_dir  # noqa: PLC0415
+        from crav1_2.repo import append_events, init_repo  # noqa: PLC0415
+        from crav1_2.view_run import views_on  # noqa: PLC0415
+
+        root = temp_dir()
+        self.addCleanup(lambda: remove(root))
+        subprocess.run(["git", "init", "-q", str(root)], check=True, capture_output=True)
+        init_repo(root)
+        append_events(root, [note_event(1)])
+        env = {**os.environ, "PYTHONPATH": str(V2)}
+        shown = subprocess.run([sys.executable, "-X", "utf8", "-m", "crav1_2", "view"], cwd=root, env=env,
+                               capture_output=True, text=True, timeout=120)
+        self.assertEqual(shown.returncode, 0, shown.stderr)
+        self.assertTrue(views_on(root))
+        append_events(root, [note_event(2)])  # the views are behind the log now; a refresh would write them
+        before = snapshot(root)
+        for args in (["show-sot"], ["show-sot", "facts"], ["show-state"]):
+            done = subprocess.run([sys.executable, "-X", "utf8", "-m", "crav1_2", *args], cwd=root, env=env,
+                                  capture_output=True, text=True, timeout=120)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertEqual(snapshot(root), before, args)
+
+    def test_reminder_text_is_exact(self):
+        self.assertEqual(words.REMINDER, "A feature is the capability the product gains, and a spec is the "
+                                         "document that describes it.")
+
+
+if __name__ == "__main__":
+    unittest.main()

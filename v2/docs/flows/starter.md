@@ -1,6 +1,6 @@
 # The starter (2.0.0-alpha.14; citation-first since 2.0.0-alpha.18; notes own no files since 2.0.0-alpha.19; reruns add to notes since 2.0.0-alpha.20)
 
-`/crav1-2-starter` is how a repo that already has code, documents and diagrams starts on kit 2.0. It asks nothing first. It scans, shows one preview, and after one yes writes. It never commits.
+`/crav1-2-add-to-sot import-repo` (the starter; its own skill until 2.0.0-alpha.27) is how a repo that already has code, documents and diagrams starts on kit 2.0. It asks nothing first. It scans, shows one preview, and after one yes writes. It never commits.
 
 Since 2.0.0-alpha.18 the model judges and the scripts do the exact work. The model decides what each folder or file is for, whether a reader of `crav1/sot/` needs its words, and whether a suspected secret is real. The scripts list tracked files, hash, cite, store after mechanical checks, find candidates by shape, remove confirmed items, apply the IP lists, build the preview, check, and write. Every tracked file is cited in place, at the commit read, unless a verdict says otherwise, so doing nothing is safe. Prose that explains the system is stored; what is run, built or configured is cited (2.0.0-alpha.19).
 

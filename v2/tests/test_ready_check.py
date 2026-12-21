@@ -93,9 +93,9 @@ class Parity(unittest.TestCase):
     def test_all_ready(self):
         out = self.check(fx.ALL_READY)
         self.assertTrue(out["two"]["run_next"].startswith("Run next:\n2 tasks can start."))
-        self.assertIn("`/crav1-tasks-ready-to-build contoso-all-ready`", out["two"]["run_next"])
+        self.assertIn("`/crav1-2-build branch contoso-all-ready`", out["two"]["run_next"])
         self.assertNotRegex(out["text"], r"(?m)^Next:")
-        self.assertTrue(out["text"].rstrip().endswith("`/crav1-tasks-ready-to-build contoso-all-ready`"))
+        self.assertTrue(out["text"].rstrip().endswith("`/crav1-2-build branch contoso-all-ready`"))
 
     def test_waiting_on_a_merge(self):
         out = self.check(fx.MERGE_WAIT)
@@ -115,7 +115,7 @@ class Parity(unittest.TestCase):
         self.assertEqual(question["who"], "person B")
         self.assertEqual(question["answers_in_sot"], [{"note": "2026-11-26-refund-call", "passage": "p-002"}])
         self.assertIn("The SoT has an answer", out["two"]["text"])
-        self.assertIn("`/crav1-2-link-to-spec contoso-question`", out["two"]["run_next"])
+        self.assertIn("`/crav1-2-spec link-notes contoso-question`", out["two"]["run_next"])
 
     def test_question_without_blocks_holds_the_whole_slice(self):
         self.check(fx.WHOLE_SLICE)

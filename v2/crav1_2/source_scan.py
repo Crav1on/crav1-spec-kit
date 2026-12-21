@@ -38,8 +38,9 @@ import re
 import subprocess
 from pathlib import Path
 
+from crav1_2 import words as wt  # the words table (2.0.0-alpha.27)
 from crav1_2.errors import EngineError
-from crav1_2.names import COMMAND_PREFIX, CONTENT_ROOT, PROJECT_DIR, REFUSED_CONTENT, SPECS_DIR
+from crav1_2.names import CONTENT_ROOT, PROJECT_DIR, REFUSED_CONTENT, SPECS_DIR
 
 # The project folder, the content root (2.0.0-alpha.25), the 1.x project folder, and the 1.x and pre-alpha.25
 # content folders, each spelled once in crav1_2.names.
@@ -363,7 +364,7 @@ def scan(repo: Path) -> dict:
     if not rec["scans"]:
         return {**base, "changes": [], "kit": [], "merges": [], "no_source": [], "rewritten": [], "gone": [],
                 "questions": [], "load": ["start.md"],
-                "text": f"No starting position yet: run {COMMAND_PREFIX}starter, or `source start`, first.\n"}
+                "text": f"No starting position yet: run {wt.built_to_final('starter')}, or `source start`, first.\n"}
     reachable = set(rev_list(repo, now))
     names = resolve(repo, rec["covered"] + list(rec["kit"]) + list(rec["imported"]))
     boundary = sorted({full for full in (names.get(sha) for sha in rec["covered"]) if full})
@@ -527,7 +528,7 @@ def belongs(change: dict, known: dict[str, dict], rec: dict, state: dict, sot_pa
             if not any(item["to"].startswith(f"task:{slug}/") for item in links):
                 notes.append(f"{slug}: planned, but no task names these files; linked to the spec.")
         elif spec["exists"]:
-            notes.append(f"{slug}: no plan yet. Make a plan that covers this work: /crav1-plan-from-spec {slug}")
+            notes.append(f"{slug}: no plan yet. Make a plan that covers this work: {wt.one_x('crav1-plan-from-spec', slug)}")
         else:
             notes.append(f"{slug}: known in the log, no spec folder yet.")
     out = {"main": main, "how": how, "links": links, "notes": notes, "guess": how == "guess"}

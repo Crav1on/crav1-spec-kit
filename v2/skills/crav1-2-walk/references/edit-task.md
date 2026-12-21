@@ -1,6 +1,6 @@
-# tasks
+# edit-task
 
-Tasks can be said in chat ("add a task to write the runbook after the import"). Turn each one into an engine call; never edit `tasks.md` by hand. A hand edit to that view goes through the hand-edit rules.
+`/crav1-2-walk edit-task <slug>` adds the tasks you say in chat to a slice. Tasks can be said in chat ("add a task to write the runbook after the import"). Turn each one into an engine call; never edit `tasks.md` by hand. A hand edit to that view goes through the hand-edit rules.
 
 1. For each task, keep the owner's own words as a short one-line label.
 2. Order: when a task waits on another of the slice, add `after <T>` with the task's handle (`T1`) or id. Only tasks that already exist in the slice can be named.

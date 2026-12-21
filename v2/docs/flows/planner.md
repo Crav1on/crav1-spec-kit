@@ -1,6 +1,6 @@
 # The rerun planner
 
-`flow plan <name> <slug>` reads `docs/specs/<slug>/` and `.crav1-2/events.jsonl`. It prints the parts that must rerun, in flow order, and the parts skipped as untouched, each with one reason. It writes nothing.
+`flow plan <name> <slug>`, the engine word under `/crav1-2-walk look-ahead <slug>`, reads `crav1/specs/<slug>/` and `.crav1-2/events.jsonl`. It prints the parts that must rerun, in flow order, and the parts skipped as untouched, each with one reason. It writes nothing.
 
 ## When a part reruns
 

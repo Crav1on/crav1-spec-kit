@@ -315,7 +315,7 @@ class CrossSkill(Repo):
     def note(self, quote: str, *words: str, **extra):
         payload = {"title": "Edge host", "date": "2026-12-11",
                    "extractor": {"passages": [{"kind": "document", "who": "ops page", "quote": quote}]}, **extra}
-        return run(self.root, "add-to-sot", "document", *words, stdin=json.dumps(payload))
+        return run(self.root, "add-to-sot", "from-document", *words, stdin=json.dumps(payload))
 
     def starter(self, *words: str, answers: dict | None = None):
         payload = {"paths": ["docs"], "date": "2026-12-11", "verdicts": STORE, "notes": [

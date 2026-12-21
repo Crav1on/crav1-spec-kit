@@ -1,8 +1,8 @@
 # Capture one source
 
-Use this path for `mail`, `chat`, `meeting`, `session`, `document`, and `fact`. Kind words in the invocation are the note's kinds. Do not ask.
+Use this path for `from-mail`, `from-chat`, `from-meeting`, `from-session`, `from-document`, and `add-fact`. The capture words in the invocation are the note's kinds (`mail`, `chat`, `meeting`, `session`, `document`, `fact`). Do not ask.
 
-A `fact` is the one sentence the user typed. Build the extractor JSON yourself: one passage, kind `fact`, speaker `user`, quote word for word.
+An `add-fact` is the one sentence the user typed. Build the extractor JSON yourself: one passage, kind `fact`, speaker `user`, quote word for word.
 
 For every other kind, hand the source to `crav1-2-source-extractor-agent` and use the JSON it returns. Do not assign passage ids. The engine does.
 
@@ -31,8 +31,6 @@ The engine drops a quote that is only a signature, a sign-off, a boilerplate lin
 | `quote` | passage | one line, the source's words |
 | `label` | passage | `finding`, `answer`, `decision`, `open`, or `todo`. Session only |
 | `answers` | passage | the open question's words, one line, on an answer |
-| `path` | passage | a file under `docs/sources/<folder>/`, on `from-sources` |
-| `lines` | passage | `L40-L42`, on `from-sources` |
 | `heading` | know | one line |
 | `body` | know | one line |
 | `cites` | know | indexes into `passages`, starting at 0 |
@@ -69,4 +67,4 @@ Stdin shape:
 
 Before writing, the engine checks quotes, know blocks and originals for IP addresses against the project's allow list and redact list. A redact-list address becomes `[redacted: personal data]`, prefix length included. Allowed, private and documentation addresses stay. A public address on neither list stops the write: `wrote` is false, `addresses` is set, and `card_text` lists each as `A1`, `A2` with its place. Ask, then run again with the same JSON plus `"ip_answers": {"A1": "allow address"}`. Answers: `keep once`, `allow address`, `allow range <range>` (as shown), `redact`. The lists change only when the note is written. With `headless`, addresses are kept and the ending says so. Never edit the settings file; `ip-list list` shows the lists.
 
-`dry-run` shows the note and the events and writes nothing. Say `add-to-sot mail dry-run` when those words were given.
+`dry-run` shows the note and the events and writes nothing. Say `add-to-sot from-mail dry-run` when those words were given.

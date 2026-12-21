@@ -113,7 +113,7 @@ class Order(unittest.TestCase):
         self.assertEqual(stamp.compare(OLD), "stale")
         self.assertEqual(stamp.compare(NEWER), "older")
         self.assertEqual(stamp.compare(ENGINE), "same")
-        self.assertEqual(ENGINE, "2.0.0-alpha.26")
+        self.assertEqual(ENGINE, "2.0.0-alpha.27")
         self.assertEqual(stamp.compare("2.0.0-alpha.9"), "stale")
 
 
@@ -142,14 +142,14 @@ class Writers(unittest.TestCase):
         self.assertNotIn("engine_stamp", again)
 
     def test_add_to_sot_keep_puts_one_line_in_its_ending(self):
-        out = run(self.root, "add-to-sot", "fact", stdin=ADD_FACT)
+        out = run(self.root, "add-to-sot", "add-fact", stdin=ADD_FACT)
         self.assertEqual(out.returncode, 0, out.stderr)
         body = json.loads(out.stdout)
         self.assertTrue(body["wrote"])
         self.assertTrue(body["ending"].startswith("Run next:"))
         self.assertEqual(stamp_lines(body["ending"]), [f"Engine stamp: {OLD} to {ENGINE} (one line in `{STAMP}`)."])
         self.assertEqual(stamp_of(self.root), ENGINE)
-        plain = run(self.root, "add-to-sot", "fact", "plain", stdin=ADD_FACT.replace("outbound-channel", "outbound-two"))
+        plain = run(self.root, "add-to-sot", "add-fact", "plain", stdin=ADD_FACT.replace("outbound-channel", "outbound-two"))
         self.assertEqual(plain.returncode, 0, plain.stderr)
         self.assertEqual(stamp_lines(plain.stdout), [])
 
@@ -218,7 +218,7 @@ class Readers(unittest.TestCase):
             ("flow", "show", "tighten-and-plan"),
             ("parts", "partner-b-feed"),
             ("lint", "plain"),
-            ("add-to-sot", "fact", "dry-run", "plain"),
+            ("add-to-sot", "add-fact", "dry-run", "plain"),
         ]
         for words in cases:
             with self.subTest(words=words):
@@ -378,7 +378,7 @@ class Malformed(unittest.TestCase):
                 before = snapshot(root)
                 for words, stdin in ((("append",), events_text(note_event())), (("rebuild-views",), None),
                                      (("stamp", "yes"), None), (("init",), None),
-                                     (("add-to-sot", "fact"), ADD_FACT)):
+                                     (("add-to-sot", "add-fact"), ADD_FACT)):
                     out = run(root, *words, stdin=stdin)
                     self.assertEqual(out.returncode, 2, (words, out.stdout))
                     self.assertIn("cannot be read", out.stderr)
