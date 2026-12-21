@@ -21,6 +21,7 @@ from crav1_2.intake import resolve_source_file
 from crav1_2.lines import one_x_lines_unchanged, owned_mark_lines
 from crav1_2.mail_parse import mail_view
 from crav1_2.names import COMMAND_PREFIX, PROJECT_DIR, SOT_DIR, SPECS_DIR, VIEWS_DIR
+from crav1_2.paths import OLD_SETTINGS, SETTINGS
 from crav1_2.lint import lint_repo
 from crav1_2.repo import (
     append_events,
@@ -77,6 +78,7 @@ WORDS = (
     "starter",
     "source",
     "ip-list",
+    "settings",
     "repos",
     "swap-preview",
     "task-add",
@@ -97,9 +99,10 @@ TEXT_COMMANDS = ("flow", "parts", "part-finish", "part-reopen")
 # Words that do not look at a project print no engine-stamp line.
 NO_STAMP_LINE = ("check-lines", "spec-template", "swap-preview")
 # Words that never rebuild views at the end: they do not look at a project's log, or they just wrote the views.
-NO_REFRESH = ("check-lines", "spec-template", "stamp", "init", "view", "ip-list", "repos", "swap-preview")
+NO_REFRESH = ("check-lines", "spec-template", "stamp", "init", "view", "ip-list", "settings", "repos", "swap-preview")
 # Words that do not read hand edits first: no project log, or they answer the hand-edit card themselves.
-NO_SCAN = ("check-lines", "spec-template", "stamp", "init", "hand-edits", "undo", "ip-list", "repos", "swap-preview")
+NO_SCAN = ("check-lines", "spec-template", "stamp", "init", "hand-edits", "undo", "ip-list", "settings", "repos",
+           "swap-preview")
 # This run: the project, the `repo` word as typed, the command, and whether the stamp line was used.
 _RUN: dict = {}
 
@@ -223,6 +226,11 @@ def _main(argv: list[str]) -> int:
         from crav1_2.ip_list import ip_list_word  # noqa: PLC0415  loaded only for this word
 
         _emit(ip_list_word(repo, args), plain=plain)
+        return 0
+    if command == "settings":
+        from crav1_2.settings import settings_word  # noqa: PLC0415  loaded only for this word (2.0.0-alpha.26)
+
+        _emit(settings_word(repo, args), plain=plain)
         return 0
     if command == "repos":
         from crav1_2.repos import repos_word  # noqa: PLC0415  loaded only for this word (2.0.0-alpha.19)
@@ -890,10 +898,13 @@ def _usage() -> None:
         "spec and never commits. source start [yes], source include <path> [yes] and source signal [yes] record "
         "the starting position, an include-list path and repo.changed. source commit-created [<commit>] "
         "[tasks <ref>...] records a commit the kit made.\n"
-        "ip-list list prints the project's IP allow list and redact list (crav1-kit-settings.json), read-only. "
+        f"ip-list list prints the project's IP allow list and redact list ({SETTINGS}), read-only. "
         "ip-list add allow|redact <address> adds one address; ip-list add allow|redact range <address> adds the "
         "range the engine works out (the whole private block, else the surrounding /24 or /64); ip-list remove "
         "allow|redact <entry> removes one entry as listed. Never committed.\n"
+        f"settings move previews the one-time move of {OLD_SETTINGS} to {SETTINGS}; settings move yes reads the "
+        "old file once, writes the new one, checks it reads back the same lists, then removes the old file. "
+        "Never committed.\n"
         f"repos list prints the client repo record ({SOT_DIR}/repos.json): repo, location, url, commit, read-only. "
         "repos check validates it; repos remove <repo> removes one entry no passage cites. The starter's yes "
         "writes each entry from what its scan read.\n"

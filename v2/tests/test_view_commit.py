@@ -8,6 +8,7 @@ import unittest
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
 from crav1_2 import generated as gen
+from crav1_2 import snapshot
 from crav1_2.paths import PROJECT_DIR
 from test_cli import run
 from test_spec_views import FEED, FixtureRepo
@@ -32,7 +33,7 @@ class GitignoreSplit(FixtureRepo):
             self.assertFalse(self.ignored(rel), rel)
 
     def test_init_writes_both_ignore_files(self):
-        self.assertEqual((self.root / PROJECT_DIR /".gitignore").read_bytes(), b"snapshot.json\nevents.local.jsonl\n")
+        self.assertEqual((self.root / PROJECT_DIR /".gitignore").read_bytes(), snapshot.IGNORE_TEXT)
         self.assertEqual((self.root / VIEWS / ".gitignore").read_bytes(), gen.SOT_IGNORE_TEXT)
         self.assertFalse((self.root / SOT / ".gitignore").exists())
 

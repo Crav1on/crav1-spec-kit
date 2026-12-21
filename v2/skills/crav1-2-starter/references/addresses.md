@@ -4,4 +4,4 @@
 
 When unsure whether an address points at a person or a customer, answer `keep once` and say so to the owner; it is shown again next run.
 
-To view, add or remove entries later, run `ip-list list`, `ip-list add allow <address>`, `ip-list add redact <address>`, `ip-list add allow range <address>`, `ip-list add redact range <address>`, `ip-list remove allow <entry>` or `ip-list remove redact <entry>`. Never edit `crav1-kit-settings.json` by hand.
+To view, add or remove entries later, run `ip-list list`, `ip-list add allow <address>`, `ip-list add redact <address>`, `ip-list add allow range <address>`, `ip-list add redact range <address>`, `ip-list remove allow <entry>` or `ip-list remove redact <entry>`. Never edit the settings file by hand.

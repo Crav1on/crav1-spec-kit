@@ -26,7 +26,7 @@ class Cache(unittest.TestCase):
         self.log = self.root / PROJECT_DIR /"events.jsonl"
 
     def test_cache_is_gitignored_and_rebuilt_after_a_write(self):
-        self.assertEqual((self.root / PROJECT_DIR /".gitignore").read_bytes(), b"snapshot.json\nevents.local.jsonl\n")
+        self.assertEqual((self.root / PROJECT_DIR /".gitignore").read_bytes(), snapshot.IGNORE_TEXT)
         append_events(self.root, [note_event(1)])
         self.assertTrue(self.cache.is_file())
         payload = json.loads(self.cache.read_text(encoding="utf-8"))

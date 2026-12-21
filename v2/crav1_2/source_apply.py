@@ -31,7 +31,8 @@ from crav1_2 import event_types
 from crav1_2 import source_scan as ss
 from crav1_2.errors import EngineError
 from crav1_2.names import COMMAND_PREFIX, PROJECT_DIR, SOT_DIR
-from crav1_2.redact import load_ip_lists, redact_addresses
+from crav1_2.redact import redact_addresses
+from crav1_2.settings import load_ip_lists
 
 KEYS = ("branches", "links", "disagreements", "skip", "summaries")
 ANSWERS = ("implementation", "spec", "open")

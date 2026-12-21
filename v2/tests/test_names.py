@@ -30,7 +30,8 @@ class NamesTest(unittest.TestCase):
     def test_paths_reads_the_names_module(self):
         self.assertIs(paths.PROJECT_DIR, names.PROJECT_DIR)
         self.assertEqual(names.USER_DIR, names.PROJECT_DIR)
-        for rel in (repo.EVENTS, repo.ATTR, repo.ENGINE_JSON, snapshot.SNAPSHOT, stamp.STAMP, paths.SETTINGS):
+        for rel in (repo.EVENTS, repo.ATTR, repo.ENGINE_JSON, snapshot.SNAPSHOT, stamp.STAMP, paths.SETTINGS,
+                    paths.SETTINGS_LOCAL):
             self.assertTrue(rel.startswith(names.PROJECT_DIR + "/"), rel)
 
     def test_install_paths(self):

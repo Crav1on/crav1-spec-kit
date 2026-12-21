@@ -34,7 +34,8 @@ from pathlib import Path
 from crav1_2.errors import EngineError
 from crav1_2.names import COMMAND_PREFIX
 from crav1_2.paths import CONTENT_ROOT, PROJECT_DIR
-from crav1_2.redact import IpLists, check_addresses, load_ip_lists, secret_spans
+from crav1_2.redact import IpLists, check_addresses, secret_spans
+from crav1_2.settings import load_ip_lists
 
 MAX_READ = 5_000_000
 MAX_FINDS = 50

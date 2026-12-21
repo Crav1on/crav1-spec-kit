@@ -140,7 +140,8 @@ def _settings(repo: Path, plan: dict) -> tuple[tuple[str, bytes] | None, list]:
     """The project's IP lists with this yes's additions, in memory. None when nothing is added."""
     from crav1_2.ip_list import LIST_NAMES, address_changes  # noqa: PLC0415
     from crav1_2.paths import SETTINGS  # noqa: PLC0415
-    from crav1_2.redact import read_settings, settings_bytes  # noqa: PLC0415
+    from crav1_2.settings import read as read_settings  # noqa: PLC0415
+    from crav1_2.settings import to_bytes as settings_bytes  # noqa: PLC0415
 
     stored = read_settings(repo)
     added = []

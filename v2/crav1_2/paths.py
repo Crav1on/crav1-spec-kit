@@ -5,7 +5,8 @@ parts are named in ``crav1_2.names``; below, ``<root>`` is that folder
 (``crav1`` today).
 
 Allowed: the event log, its merge rule, engine.json, the project settings
-(crav1-kit-settings.json, 2.0.0-alpha.17, checked by ``redact``), session files;
+(settings.json, committed, and settings.local.json, git-ignored; 2.0.0-alpha.26, checked by ``settings``), session
+files;
 under ``<root>/sot/``: a note folder ``<YYYY-MM-DD-slug>/`` holding note.md and
 flat secret-redacted text copies of its sources (one flat file name each,
 UTF-8 text only), ``system/`` (authored files plus the generated repos and
@@ -104,8 +105,12 @@ VIEW_PAGES = ("build-map.md", "claims.md", "todos.md", "ready.md", "designs.md",
 # They stay under the SoT until alpha.26 moves them into the project folder.
 REPOS_JSON = sot_rel("repos.json")
 STARTER_JSON = sot_rel("starter.json")
-# The project's shared settings (2.0.0-alpha.17): committed, sorted JSON; the IP allow list and redact list.
-SETTINGS = f"{PROJECT_DIR}/crav1-kit-settings.json"
+# The project's one settings file (2.0.0-alpha.26): committed, sorted JSON (the IP lists since alpha.17, the version
+# pin, the commit style, the chain), and the git-ignored personal one beside it. ``crav1_2.settings`` reads both.
+SETTINGS = f"{PROJECT_DIR}/settings.json"
+SETTINGS_LOCAL = f"{PROJECT_DIR}/settings.local.json"
+# The name up to 2.0.0-alpha.25. Never written; read once and removed by `settings move` (guarded_settings_retire).
+OLD_SETTINGS = f"{PROJECT_DIR}/crav1-kit-settings.json"
 GITATTRIBUTES = b"events.jsonl merge=union\n"
 STAMP = f"{PROJECT_DIR}/engine.json"
 EVENT_LOGS = (f"{PROJECT_DIR}/events.jsonl", f"{PROJECT_DIR}/events.local.jsonl")
@@ -120,6 +125,7 @@ EXACT = {
     # Personal events: same line format, gitignored, never committed (2.0.0-alpha.12).
     f"{PROJECT_DIR}/events.local.jsonl",
     SETTINGS,
+    SETTINGS_LOCAL,
     *(sot_rel(name) for name in SOT_ROLLUPS),
     # Repo-wide generated views and the rule that keeps the fast-churn ones out of git (2.0.0-alpha.12),
     # the design session record among them (2.0.0-alpha.13).
@@ -295,10 +301,10 @@ def guarded_write(repo, rel: str, data: bytes) -> None:
             raise PathGuardError(f"Refused: {EVENT_ATTRIBUTES} must be the events.jsonl merge rule.")
         if old is not None and old != data and not added:
             raise PathGuardError(f"Refused: {EVENT_ATTRIBUTES} already differs.")
-    elif rel == SETTINGS:
-        from crav1_2.redact import settings_problem  # noqa: PLC0415  the one reader decides what the file may hold
+    elif rel in (SETTINGS, SETTINGS_LOCAL):
+        from crav1_2.settings import problem as settings_problem  # noqa: PLC0415  the one reader decides
 
-        problem = settings_problem(text)
+        problem = settings_problem(text, local=rel == SETTINGS_LOCAL)
         if problem:
             raise PathGuardError(f"Refused: {rel} {problem}")
     elif rel == REPOS_JSON:
@@ -587,6 +593,18 @@ def guarded_remove(repo, rel: str) -> None:
         folder = path.parent
         if folder.name == "build-progress" and not any(folder.iterdir()):
             folder.rmdir()
+
+
+def guarded_settings_retire(repo) -> None:
+    """Remove the pre-alpha.26 settings file, after `settings move yes` read back the same lists. Nothing else."""
+    rel = normalize_rel(OLD_SETTINGS)
+    if not repo.is_dir():
+        raise PathGuardError("Refused: the project directory does not exist.")
+    _no_symlink(repo, rel)
+    _rel, path = _resolve(repo, rel)
+    if path.is_file():
+        _stamp_first(repo)
+        path.unlink()
 
 
 def guarded_append(repo, rel: str, tail: bytes) -> None:

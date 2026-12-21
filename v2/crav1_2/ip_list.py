@@ -1,9 +1,10 @@
 """`ip-list`: the project's IP allow list and redact list (2.0.0-alpha.17).
 
-The lists live in ``crav1-kit-settings.json`` in the 2.0 project folder,
-committed and shared by everyone on the project. Every read goes through
-``redact.read_settings`` and every write through ``guarded_write``. The
-engine never commits the file.
+The lists live in the settings file, ``settings.json`` in the 2.0 project
+folder (2.0.0-alpha.26), committed and shared by everyone on the project.
+Every read goes through ``settings.read`` and every write through
+``guarded_write``; the file's other keys are kept as they are. The engine
+never commits the file.
 
 - ``ip-list list`` prints both lists, one entry per line, sorted. Reads only.
 - ``ip-list add allow|redact <address>`` adds one address.
@@ -30,9 +31,9 @@ from crav1_2.redact import (
     entry_text,
     parse_entry,
     range_for,
-    read_settings,
-    settings_bytes,
 )
+from crav1_2.settings import read as read_settings
+from crav1_2.settings import to_bytes as settings_bytes
 
 WORDS = ("list", "add", "remove")
 # The four answers to a "check these" address item, shared by the starter and add-to-sot.

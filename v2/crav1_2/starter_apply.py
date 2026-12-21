@@ -58,7 +58,8 @@ from crav1_2.errors import EngineError
 from crav1_2.ip_list import address_items
 from crav1_2.names import TEMP_PREFIX
 from crav1_2.paths import EVENT_LOGS, note_rel
-from crav1_2.redact import IpLists, load_ip_lists, redact_text
+from crav1_2.redact import IpLists, redact_text
+from crav1_2.settings import load_ip_lists
 from crav1_2.repos import REPOS, merged
 from crav1_2.repos import read as read_repos
 from crav1_2.repos import to_bytes as repos_bytes
