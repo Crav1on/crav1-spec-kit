@@ -10,4 +10,4 @@ Tasks can be said in chat ("add a task to write the runbook after the import"). 
 
 4. Show the previews together and ask one closing yes for all of them. On yes, run the same words with `yes` added at the end, in the order shown.
 
-The engine appends `task.created` (and `slice.created` first, when the slice has no record yet) and rebuilds `docs/specs/<slug>/tasks.md` from the log. It refuses a label the slice already has (naming the task), a task in `after` that does not exist, and an order with a cycle. No branch is made here: the branch comes from `ship branch` or `ship pr`.
+The engine appends `task.created` (and `slice.created` first, when the slice has no record yet) and rebuilds `crav1/specs/<slug>/tasks.md` from the log. It refuses a label the slice already has (naming the task), a task in `after` that does not exist, and an order with a cycle. No branch is made here: the branch comes from `ship branch` or `ship pr`.

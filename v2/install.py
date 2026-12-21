@@ -2,7 +2,7 @@
 """Install kit 2.0 next to 1.x, at user level. Words: install, uninstall, status, dry-run.
 
 --home is an internal test hook. It is not a user-facing option.
-The installer never writes a project's sot/ or the project folder's events.jsonl.
+The installer never writes a project's content root (crav1/, 2.0.0-alpha.25) or the project folder's events.jsonl.
 Codex is skipped: 1.x installs Codex into the project .agents/skills/ tree.
 Every folder name, prefix, and install path comes from crav1_2/names.py (2.0.0-alpha.21).
 """
@@ -202,7 +202,8 @@ def _now() -> str:
 
 def _protected(rel: str) -> bool:
     rel = rel.replace("\\", "/")
-    if rel == "sot" or rel.startswith("sot/"):
+    # The content root (2.0.0-alpha.25): the SoT, the views, the specs and the design sandbox.
+    if rel == names.CONTENT_ROOT or rel.startswith(names.CONTENT_ROOT + "/"):
         return True
     if rel in PROTECTED_EXACT or rel.startswith(f"{names.PROJECT_DIR}/sessions/"):
         return True

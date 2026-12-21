@@ -12,7 +12,7 @@ description: >-
 
 Usage: `/crav1-2-verify <word> <slug> [<T>]`, or `/crav1-2-verify <slug>` for `verify`.
 
-The engine reads the log, says each task's status, and records every verify row. A fresh worker checks each task or fixes each gap. You run the engine words, start the workers, and keep one line per task. Never run `git`, `gh`, `az`, `podman` or `docker` yourself. Never edit a file the engine writes: the events log, `tasks.md`, `status.md`, `verify.md`, the `sot/` views.
+The engine reads the log, says each task's status, and records every verify row. A fresh worker checks each task or fixes each gap. You run the engine words, start the workers, and keep one line per task. Never run `git`, `gh`, `az`, `podman` or `docker` yourself. Never edit a file the engine writes: the events log, `tasks.md`, `status.md`, `verify.md`, the `crav1/views/` dashboards.
 
 Engine: `python -X utf8 -m crav1_2` with `~/{{PROJECT_DIR}}/engine` on `PYTHONPATH` (in this kit repo, `v2`). Print its text as it is, with at most one lead sentence. Do not pipe or redirect the engine output.
 

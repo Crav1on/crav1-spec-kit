@@ -20,7 +20,7 @@ Take the first word of the invocation. Do not ask which word it was. Load only t
 - `check` → read `references/check.md`.
 - `parts` → read `references/parts.md`.
 - a spec slug → read `references/plan.md`.
-- no word → stop and list the folders under `docs/specs/` that have a `spec.md`, and the words `show`, `check`, and `parts`. Do not guess a slug.
+- no word → stop and list the folders under `crav1/specs/` that have a `spec.md`, and the words `show`, `check`, and `parts`. Do not guess a slug.
 
 ## Every branch
 

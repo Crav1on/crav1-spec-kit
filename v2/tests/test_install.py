@@ -1,4 +1,4 @@
-"""install, uninstall, and status against a temp home. Project sot/ is left alone."""
+"""install, uninstall, and status against a temp home. The project's content root is left alone."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import subprocess
 import sys
 import unittest
 
-from support import V2, temp_dir
+from support import SOT, V2, VIEWS, temp_dir
 from crav1_2 import names
 
 INSTALL = V2 / "install.py"
@@ -121,27 +121,34 @@ class Install(unittest.TestCase):
     def test_uninstall_leaves_project_state_and_protected_paths(self):
         project = temp_dir()
         self.addCleanup(lambda: __import__("shutil").rmtree(project, ignore_errors=True))
-        write(project / "sot" / "index.md", "project index\n")
+        index = f"{SOT}/index.md"
+        ready = f"{VIEWS}/ready.md"
+        write(project / index, "project index\n")
         write(project / names.PROJECT_DIR / "events.jsonl", "project events\n")
         before = {
-            "sot/index.md": (project / "sot" / "index.md").read_bytes(),
+            index: (project / index).read_bytes(),
             f"{names.PROJECT_DIR}/events.jsonl": (project / names.PROJECT_DIR / "events.jsonl").read_bytes(),
         }
         self.assertEqual(run(self.home, "install").returncode, 0)
-        write(self.home / "sot" / "index.md", "home sot\n")
+        write(self.home / index, "home sot\n")
+        write(self.home / ready, "home view\n")
         write(self.home / names.PROJECT_DIR / "events.jsonl", "home events\n")
         record = self.home / names.USER_DIR / "installed.json"
         data = json.loads(record.read_text(encoding="utf-8"))
-        data["files"]["sot/index.md"] = __import__("hashlib").sha256(b"home sot\n").hexdigest()
+        data["files"][index] = __import__("hashlib").sha256(b"home sot\n").hexdigest()
+        data["files"][ready] = __import__("hashlib").sha256(b"home view\n").hexdigest()
         data["files"][f"{names.PROJECT_DIR}/events.jsonl"] = __import__("hashlib").sha256(b"home events\n").hexdigest()
         record.write_text(json.dumps(data), encoding="utf-8")
         removed = run(self.home, "uninstall")
         self.assertEqual(removed.returncode, 0, removed.stderr)
         kept = json.loads(removed.stdout)["kept"]
-        self.assertTrue(any(item["path"] == "sot/index.md" and item["reason"] == "protected" for item in kept))
-        self.assertEqual((self.home / "sot" / "index.md").read_text(encoding="utf-8"), "home sot\n")
+        # Everything under the content root is protected, the SoT and the views alike.
+        for rel in (index, ready):
+            self.assertTrue(any(item["path"] == rel and item["reason"] == "protected" for item in kept), rel)
+        self.assertEqual((self.home / index).read_text(encoding="utf-8"), "home sot\n")
+        self.assertEqual((self.home / ready).read_text(encoding="utf-8"), "home view\n")
         self.assertEqual((self.home / names.PROJECT_DIR / "events.jsonl").read_text(encoding="utf-8"), "home events\n")
-        self.assertEqual((project / "sot" / "index.md").read_bytes(), before["sot/index.md"])
+        self.assertEqual((project / index).read_bytes(), before[index])
         self.assertEqual((project / names.PROJECT_DIR / "events.jsonl").read_bytes(),
                          before[f"{names.PROJECT_DIR}/events.jsonl"])
 

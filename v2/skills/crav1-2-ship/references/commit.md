@@ -14,7 +14,7 @@ Preview, one yes, then the same words with `yes`.
 
 1. Name the files. List each file that belongs to this change, one by one; never a folder, never "all". When it is unclear whether a changed file belongs, ask once, listing the candidates. Files the owner did not name are left as they are, staged or not.
 2. Draft the message in the house style: a subject of at most 72 characters in the imperative ("Add the nightly import"), a blank line, then a few short lines on what changed and why. No trailers: no `Co-authored-by` for a tool, no "Generated with" line. The engine strips any it finds and keeps a real person's lines.
-3. Work item: when `docs/specs/<slug>/work-item.md` has a `Work item: <id>` line, pass `item <id>`. The engine adds the mention as the last line in the repo's form: `AB#<id>` on GitHub, `#<id>` on Azure DevOps. No file, no mention; never invent one.
+3. Work item: when `crav1/specs/<slug>/work-item.md` has a `Work item: <id>` line, pass `item <id>`. The engine adds the mention as the last line in the repo's form: `AB#<id>` on GitHub, `#<id>` on Azure DevOps. No file, no mention; never invent one.
 4. Tasks: when the commit clearly does one or more of the slice's tasks, pass `tasks T1 T2`.
 5. Preview:
 

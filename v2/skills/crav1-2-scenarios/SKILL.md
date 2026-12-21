@@ -17,7 +17,7 @@ Take a word that is already in the invocation. Do not ask which word it was.
 
 | Word | Meaning |
 | --- | --- |
-| `<spec-slug>` | the spec under `docs/specs/<spec-slug>/` |
+| `<spec-slug>` | the spec under `crav1/specs/<spec-slug>/` |
 | `dry-run` | show the card and the proposed scenarios, write nothing |
 | `convert-all` | replace every listed check with its scenario |
 | `pick-some` and numbers | replace only the numbered checks, for example `pick-some 2` |

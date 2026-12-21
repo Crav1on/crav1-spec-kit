@@ -1,6 +1,6 @@
 # Branch: plan
 
-The invocation starts with a spec slug, the folder under `docs/specs/`.
+The invocation starts with a spec slug, the folder under `crav1/specs/`.
 
 Run:
 
