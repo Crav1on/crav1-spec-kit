@@ -1,6 +1,6 @@
 """`import-1x`: the one-time import of the 1.x record files (2.0.0-alpha.12, placement 5).
 
-In a 2.0 repo four 1.x record files retire. They are read from each spec
+In a 2.0 repo three 1.x record files retire. They are read from each spec
 folder under the content root (``<content root>/specs/<slug>/``, 2.0.0-alpha.25):
 
 - ``<slug>/build-progress/<branch>.md`` -> branch.created, pr.opened,
@@ -11,9 +11,10 @@ folder under the content root (``<content root>/specs/<slug>/``, 2.0.0-alpha.25)
   2.0 reruns parts by content fingerprint);
 - ``<slug>/claims.md`` -> claim.taken, held until the day after it
   started (a claim past its until is gone; a working session takes it again);
-- ``.crav1/todos.md`` (team) and ``.crav1/todos.local.md`` (personal) ->
-  todo.added and todo.closed. Personal todos go to the gitignored
-  ``events.local.jsonl`` in the project folder, never to the committed log.
+
+The 1.x todo files are left alone (2.0.0-alpha.26): the import neither reads
+nor removes them and writes no ``todo.*`` event. ``todo convert`` turns the
+Markdown todos into the project folder's JSONL once, after its own yes.
 
 A 1.x ``tasks.md`` is read too (slice.created, task.created, task.ticked), so
 the events above can name tasks by id; it then becomes its generated view.
@@ -22,7 +23,7 @@ Without ``yes`` the import shows what it would write and changes nothing.
 With ``yes`` it appends the events through the engine, removes the record
 files, writes the views, and, in a git repo, commits exactly those paths in
 one commit. Items already in the log (same slug, task position, branch name,
-pull request number, claim, or todo text) are reused, so a second run finds
+pull request number, or claim) are reused, so a second run finds
 nothing to do. No transition views are written under the old names.
 """
 
@@ -34,15 +35,12 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from crav1_2 import slice_read as sr
-from crav1_2 import todos as todos_1x
 from crav1_2 import view_model as vm
 from crav1_2.errors import EngineError
 from crav1_2.generated import FAST_CHURN, is_generated
 from crav1_2.ids import new_id
 from crav1_2.paths import PROJECT_DIR, SPECS_DIR, guarded_remove
 
-TEAM = ".crav1/todos.md"
-PERSONAL = ".crav1/todos.local.md"
 _BASE = re.compile(r"^(?:Base|Merges into|Into|Cut from):\s*`?([A-Za-z0-9][A-Za-z0-9._/-]*)`?\s*$", re.M | re.I)
 _TITLE = re.compile(r"^#\s+(.+?)\s*$", re.M)
 COMMIT_MESSAGE = "Import the 1.x record files into the events log and remove them"
@@ -116,9 +114,6 @@ def record_files(repo: Path) -> list[str]:
         for name in ("walk-progress.md", "claims.md"):
             if (folder / name).is_file():
                 found.append(f"{SPECS_DIR}/{slug}/{name}")
-    for rel in (TEAM, PERSONAL):
-        if (repo / rel).is_file():
-            found.append(rel)
     return found
 
 
@@ -155,8 +150,6 @@ def _run(repo: Path, write: bool) -> dict:
     branch_of = {rec.get("name"): rec["branch"] for rec in (state.get("branches") or {}).values()}
     for rel in files:
         parts = rel.split("/")
-        if rel in (TEAM, PERSONAL):
-            continue
         slug = parts[2]
         text = (repo / rel).read_text(encoding="utf-8")
         if parts[3] == "build-progress":
@@ -166,8 +159,6 @@ def _run(repo: Path, write: bool) -> dict:
                 kept.append(rel)
         elif parts[3] == "claims.md":
             _claims(slug, text, state, slice_of, task_of, branch_of, writer, notes)
-    if any(rel in (TEAM, PERSONAL) for rel in files):
-        _todos(repo, state, slice_of, writer)
     return {"files": files, "authored": authored, "writer": writer, "kept": kept, "notes": notes}
 
 
@@ -281,26 +272,6 @@ def _claims(slug, text, state, slice_of, task_of, branch_of, writer, notes) -> N
         until = (date.fromisoformat(claim["since_date"]) + timedelta(days=1)).isoformat() + "T00:00:00Z"
         writer.add("claim.taken", {"branch": branch, "tasks": tasks, "owner": claim["user"], "until": until},
                    f"claim by {claim['user']} on {', '.join(claim['tasks'])} until {until}")
-
-
-def _todos(repo: Path, state: dict, slice_of: dict, writer: _Writer) -> None:
-    known = {(rec.get("text"), bool(rec["todo"] in (state.get("personal_items") or [])))
-             for rec in (state.get("todos") or {}).values()}
-    slices = {slug: rec["slice"] for slug, rec in vm.slices_by_slug(state).items()} | slice_of
-    for todo in sorted(todos_1x.fold(todos_1x.read_records(repo)).values(), key=lambda rec: rec["id"]):
-        local = todo["scope"] == "personal"
-        text = " ".join(str(todo.get("text") or "").split())
-        if not text or (text, local) in known:
-            continue
-        data: dict = {"text": text}
-        if todo.get("spec") in slices:
-            data["slice"] = slices[todo["spec"]]
-        if todo.get("remind"):
-            data["remind"] = todo["remind"]
-        made = writer.add("todo.added", data, f"todo \"{text}\"", local=local)
-        if todo["status"] in ("closed", "moved", "done"):
-            why = todo.get("why") or ("moved to the spec" if todo["status"] == "moved" else "closed in 1.x")
-            writer.add("todo.closed", {"todo": made, "why": str(why)}, "closed", local=local)
 
 
 def _git(repo: Path, *args: str) -> subprocess.CompletedProcess:

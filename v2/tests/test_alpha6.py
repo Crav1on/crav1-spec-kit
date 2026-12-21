@@ -17,6 +17,7 @@ import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
 from crav1_2.ending import render_held
 from crav1_2.link_to_spec import link_to_spec
 from crav1_2.names import USER_DIR
+from crav1_2.paths import PROJECT_DIR, TODOS_PERSONAL, TODOS_TEAM
 from crav1_2.refs import Names, bare_codes, code_of, names_for, ref, short, spec_names, task_names
 from crav1_2.repo import append_events, init_repo, read_events
 from crav1_2.schema import validate_event
@@ -404,27 +405,29 @@ class Todos(Project):
         self.assertEqual(team["todo"]["scope"], "team")
         self.assertIn("(td-", team["ending"])
         self.assertEqual(bare_codes(team["ending"]), [])
-        status = git(self.root, "status", "--porcelain", "-uall", ".crav1")
-        self.assertIn(".crav1/todos.md", status)
-        self.assertNotIn("todos.local.md", status)
-        self.assertIn("todos.local.md", git(self.root, "check-ignore", ".crav1/todos.local.md"))
-        self.assertIn("todos.md merge=union", (self.root / ".crav1" / ".gitattributes").read_text(encoding="utf-8"))
-        local = (self.root / ".crav1" / "todos.local.md").read_text(encoding="utf-8")
+        status = git(self.root, "status", "--porcelain", "-uall", PROJECT_DIR)
+        self.assertIn(TODOS_TEAM, status)
+        self.assertNotIn("todos.local.jsonl", status)
+        self.assertIn("todos.local.jsonl", git(self.root, "check-ignore", TODOS_PERSONAL))
+        self.assertIn("todos.jsonl merge=union",
+                      (self.root / PROJECT_DIR / ".gitattributes").read_text(encoding="utf-8").splitlines())
+        local = (self.root / TODOS_PERSONAL).read_text(encoding="utf-8")
         self.assertIn("Ask partner B about the Monday window", local)
         self.assertNotIn("Check the contoso feed window", local)
+        for line in local.splitlines():
+            self.assertEqual(set(json.loads(line)) >= {"id", "op", "at"}, True, line)
 
-    def test_glossary_star_ignore_still_commits_the_team_file(self):
+    def test_nothing_is_written_under_the_1x_folder(self):
         folder = self.root / ".crav1"
         folder.mkdir()
         (folder / ".gitignore").write_text("*\n", encoding="utf-8")
         self.todo("add", "team", stdin={"text": "Check the contoso feed window"})
         self.todo("add", stdin={"text": "Read the partner B thread"})
-        rules = (folder / ".gitignore").read_text(encoding="utf-8").splitlines()
-        self.assertEqual(rules[0], "*")
-        self.assertIn("!todos.md", rules)
-        status = git(self.root, "status", "--porcelain", "-uall", ".crav1")
-        self.assertIn(".crav1/todos.md", status)
-        self.assertNotIn("todos.local.md", status)
+        self.assertEqual(sorted(path.name for path in folder.iterdir()), [".gitignore"])
+        self.assertEqual((folder / ".gitignore").read_text(encoding="utf-8"), "*\n")
+        status = git(self.root, "status", "--porcelain", "-uall", PROJECT_DIR)
+        self.assertIn(TODOS_TEAM, status)
+        self.assertNotIn("todos.local.jsonl", status)
 
     def test_team_file_never_takes_a_person_or_customer_name(self):
         append_events(self.root, [validate_event(note_event(1, passage_list=[
@@ -440,12 +443,12 @@ class Todos(Project):
             refused = run_cli(self.root, "todo", "add", "team", stdin=json.dumps({"text": text}))
             self.assertEqual(refused.returncode, 2, text)
             self.assertIn("keep it personal", refused.stderr)
-        self.assertFalse((self.root / ".crav1" / "todos.md").exists())
+        self.assertFalse((self.root / TODOS_TEAM).exists())
         allowed = self.todo("add", "team", stdin={"text": "Ask person A and partner B about the contoso window"})
         self.assertTrue(allowed["wrote"])
         personal = self.todo("add", stdin={"text": "Ask Jordan Example about the window"})
         self.assertTrue(personal["wrote"])
-        team_text = (self.root / ".crav1" / "todos.md").read_text(encoding="utf-8")
+        team_text = (self.root / TODOS_TEAM).read_text(encoding="utf-8")
         self.assertNotIn("Jordan", team_text)
         self.assertNotIn("Alex", team_text)
         (self.root / "readme.md").write_text("contoso\n", encoding="utf-8")
@@ -519,12 +522,12 @@ class Todos(Project):
         self.assertEqual(ending.count("Card:"), 1)
         self.assertIn("Card: Add 2 todos from this run to your personal list?", ending)
         self.assertIn("**Add All (Recommended)** (`add-all`)", ending)
-        self.assertFalse((self.root / ".crav1" / "todos.local.md").exists())
+        self.assertFalse((self.root / TODOS_PERSONAL).exists())
         pickup = written["todo_pickup"]
         self.assertEqual([row["text"] for row in pickup["todos"]], ["Send partner B the window times.", "Who owns the expiry alert?"])
         added = self.todo("pickup", "pick-some", "1", stdin={"todos": pickup["todos"]})
         self.assertEqual(len(added["added"]), 1)
-        local = (self.root / ".crav1" / "todos.local.md").read_text(encoding="utf-8")
+        local = (self.root / TODOS_PERSONAL).read_text(encoding="utf-8")
         self.assertIn("Send partner B the window times.", local)
         self.assertIn('"auto":true', local)
         self.assertNotIn("Who owns the expiry alert?", local)
@@ -557,15 +560,17 @@ class Todos(Project):
             "\n## Approval needed\n\n- Go-live of the contoso portal (C2)\n  - Person: person A\n  - Holds: T3\n"
             "  - Approved: person A, 2026-11-29, mail, \"Yes, go ahead.\" (accepted by Alex Example 2026-11-30)\n"
         ), encoding="utf-8")
-        before = (self.root / ".crav1" / "todos.md").read_bytes()
+        before = (self.root / TODOS_TEAM).read_bytes()
         shown = self.todo("list")
         self.assertIn("done: task Add login page (T3) is ticked", shown["text"])
         self.assertIn("done: pull request #12 is merged", shown["text"])
         self.assertIn("done: approval Go-live of the contoso portal (C2) is recorded", shown["text"])
-        self.assertEqual((self.root / ".crav1" / "todos.md").read_bytes(), before)
+        self.assertEqual((self.root / TODOS_TEAM).read_bytes(), before)
         swept = self.todo("sweep")
         self.assertEqual(sorted(swept["closed"]), sorted([task["todo"]["id"], pr["todo"]["id"], approval["todo"]["id"]]))
-        self.assertIn("closed: task Add login page (T3) is ticked", (self.root / ".crav1" / "todos.md").read_text(encoding="utf-8"))
+        closes = [json.loads(line) for line in (self.root / TODOS_TEAM).read_text(encoding="utf-8").splitlines()]
+        self.assertIn({"id": task["todo"]["id"], "op": "close", "why": "task Add login page (T3) is ticked"},
+                      [{key: row[key] for key in ("id", "op", "why") if key in row} for row in closes])
         self.assertEqual(self.todo("sweep")["closed"], [])
 
     def test_move_offer_close_reopen_and_remind(self):
@@ -613,12 +618,11 @@ class Todos(Project):
 
         todos = fold(read_records(self.root))
         self.assertEqual(len(todos), 36)
-        for rel in (".crav1/todos.md", ".crav1/todos.local.md"):
+        for rel in (TODOS_TEAM, TODOS_PERSONAL):
             text = (self.root / rel).read_text(encoding="utf-8")
-            self.assertEqual(text.count("# "), 1, rel)
+            self.assertTrue(text.endswith("\n"), rel)
             for line in text.splitlines():
-                if line.startswith("- "):
-                    self.assertTrue(line.endswith("-->"), line)
+                self.assertIsInstance(json.loads(line)["id"], str)
 
     def test_link_to_spec_offers_its_open_question_as_a_todo(self):
         append_events(self.root, [validate_event(note_event(1, passage_list=[
@@ -637,18 +641,23 @@ class Todos(Project):
         self.assertIn("Get an answer from person A:", done["todo_pickup"]["todos"][0]["text"])
         self.assertNotIn("todo_candidates", done)
 
-    def test_only_todo_paths_under_crav1_are_written(self):
+    def test_only_the_two_jsonl_todo_files_are_appended(self):
         from crav1_2.errors import PathGuardError
         from crav1_2.paths import guarded_todo_append, guarded_write
 
-        with self.assertRaises(PathGuardError):
-            guarded_todo_append(self.root, ".crav1/kit.json", b"- [ ] x <!-- crav1-todo {} -->\n")
-        with self.assertRaises(PathGuardError):
-            guarded_todo_append(self.root, ".crav1/todos.md", b"free text\n")
-        with self.assertRaises(PathGuardError):
-            guarded_todo_append(self.root, ".crav1/.gitignore", b"kit.json\n")
-        with self.assertRaises(PathGuardError):
-            guarded_write(self.root, ".crav1/todos.md", b"# overwrite\n")
+        line = b'{"at":"2026-11-30T10:00:00+00:00","id":"td-abcdef","op":"add","text":"x"}\n'
+        for rel in (".crav1/kit.json", ".crav1/todos.md", ".crav1/.gitignore", f"{PROJECT_DIR}/events.jsonl"):
+            with self.subTest(rel=rel), self.assertRaises(PathGuardError):
+                guarded_todo_append(self.root, rel, line)
+        for bad in (b"free text\n", b"[1, 2]\n", b'{"op": "add"}\n', b'{"id": ""}\n', line[:-1]):
+            with self.subTest(bad=bad), self.assertRaises(PathGuardError):
+                guarded_todo_append(self.root, TODOS_TEAM, bad)
+        self.assertFalse((self.root / TODOS_TEAM).exists())
+        guarded_todo_append(self.root, TODOS_TEAM, line)
+        self.assertEqual((self.root / TODOS_TEAM).read_bytes(), line)
+        for rel in (TODOS_TEAM, ".crav1/todos.md"):
+            with self.subTest(rel=rel), self.assertRaises(PathGuardError):
+                guarded_write(self.root, rel, b"# overwrite\n")
 
 
 class ReviewFixes(Project):
@@ -694,15 +703,14 @@ class ReviewFixes(Project):
         self.assertEqual(done["findings"], [])
 
     def test_bad_todo_lines_are_skipped_not_fatal(self):
-        folder = self.root / ".crav1"
-        folder.mkdir()
         bad = [
-            '- [ ] a (td-aaaaaa) <!-- crav1-todo {"id":"td-aaaaaa","op":"add","at":"2026-11-30T10:00:00+00:00","text":"a","remind":20261201} -->',
-            '- [ ] b (td-bbbbbb) <!-- crav1-todo {"id":"td-bbbbbb","op":"add","at":"2026-11-30T10:00:00+00:00","text":"b","spec":5} -->',
-            '- [ ] c (td-cccccc) <!-- crav1-todo {"id":"td-cccccc","op":"add","at":"2026-11-30T10:00:00+00:00","text":"c","pr":"abc"} -->',
-            '- [ ] d (td-dddddd) <!-- crav1-todo {"id":"td-dddddd","op":"add","at":"2026-11-30T10:00:00+00:00","text":"Read the contoso thread","remind":"2026-11-01"} -->',
+            '{"id":"td-aaaaaa","op":"add","at":"2026-11-30T10:00:00+00:00","text":"a","remind":20261201}',
+            '{"id":"td-bbbbbb","op":"add","at":"2026-11-30T10:00:00+00:00","text":"b","spec":5}',
+            '{"id":"td-cccccc","op":"add","at":"2026-11-30T10:00:00+00:00","text":"c","pr":"abc"}',
+            'not json at all',
+            '{"id":"td-dddddd","op":"add","at":"2026-11-30T10:00:00+00:00","text":"Read the contoso thread","remind":"2026-11-01"}',
         ]
-        (folder / "todos.md").write_text("# Team todos\n\n" + "\n".join(bad) + "\n", encoding="utf-8")
+        (self.root / TODOS_TEAM).write_text("\n".join(bad) + "\n", encoding="utf-8")
         listing = body_of(run_cli(self.root, "todo", "list"))
         self.assertEqual([row["id"] for row in listing["todos"]], ["td-dddddd"])
         self.spec_path().write_text("# X\n\n## Acceptance checks\n\n- The page MUST NOT store a password.\n", encoding="utf-8")
@@ -713,9 +721,8 @@ class ReviewFixes(Project):
         (self.root / ".claude").mkdir()
         target = self.root / ".claude" / "CLAUDE.md"
         target.write_text("project rules\n", encoding="utf-8")
-        (self.root / ".crav1").mkdir()
         try:
-            (self.root / ".crav1" / "todos.md").symlink_to(Path("..") / ".claude" / "CLAUDE.md")
+            (self.root / TODOS_TEAM).symlink_to(Path("..") / ".claude" / "CLAUDE.md")
         except (OSError, NotImplementedError):
             self.skipTest("no symlinks here")
         refused = run_cli(self.root, "todo", "add", "team", stdin=json.dumps({"text": "Check the contoso window"}))

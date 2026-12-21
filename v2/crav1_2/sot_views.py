@@ -7,16 +7,15 @@ One file per kind, each linked from the SoT index, each with the generated heade
   branches that hold the tasks its own tasks wait on; an active claim on a
   branch names its holder (2.0.0-alpha.23).
 - ``claims.md``: claims that hold now (a claim past its until is gone).
-- ``todos.md``: team todos, open first, as checkbox lines with ids.
 - ``ready.md``: every task's state and why, across slices.
 - ``designs.md`` (2.0.0-alpha.13): per design topic, what is decided, open, and noted
   (``crav1_2.design_views``). Committed.
 
 Items in these cross-spec lists show as breadcrumbs (``crav1_2.crumbs``).
 claims.md, ready.md and build-map.md change with every claim and merge, so
-they are gitignored (the views folder's ``.gitignore``) and rebuilt on every engine command;
-todos.md is committed. Personal todos (the project folder's ``events.local.jsonl``) never
-show in a committed view.
+they are gitignored (the views folder's ``.gitignore``) and rebuilt on every engine command.
+There is no todos view since 2.0.0-alpha.26: todos are JSONL in the project folder (``crav1_2.todos``), and
+``todo list`` shows them. ``system/repos.md`` (2.0.0-alpha.26) renders the project folder's repos.json.
 """
 
 from __future__ import annotations
@@ -36,7 +35,6 @@ LINKS = (
     ("assumptions.md", "Assumptions"),
     ("build-map.md", "Build map"),
     ("claims.md", "Claims"),
-    ("todos.md", "Todos"),
     ("ready.md", "Ready"),
     ("designs.md", "Designs"),
 )
@@ -133,32 +131,6 @@ def render_claims(state: dict, now: str | None = None) -> str:
     return "\n".join(lines) + "\n"
 
 
-def render_todos(state: dict) -> str:
-    crumbs = Crumbs(state)
-    personal = set(state.get("personal_items") or [])
-    todos = [rec for rec in (state.get("todos") or {}).values() if not rec.get("missing") and rec["todo"] not in personal]
-    todos.sort(key=lambda rec: (rec.get("at", ""), rec["todo"]))
-    lines = ["# Todos", "", "## Open", ""]
-    open_rows = [rec for rec in todos if not rec.get("closed")]
-    closed_rows = [rec for rec in todos if rec.get("closed")]
-    lines += [_todo_line(state, crumbs, rec) for rec in open_rows] or ["(none)"]
-    lines += ["", "## Closed", ""]
-    lines += [_todo_line(state, crumbs, rec) for rec in closed_rows] or ["(none)"]
-    return "\n".join(lines) + "\n"
-
-
-def todo_parts(state: dict, crumbs: Crumbs, rec: dict) -> tuple[str, str, str]:
-    """(prefix, label, suffix) of a todo line: the breadcrumb before the label, the reminder after."""
-    prefix = f"{crumbs.slice_label(rec['slice'])} › " if rec.get("slice") else ""
-    suffix = f" · remind {rec['remind']}" if rec.get("remind") and not rec.get("closed") else ""
-    return prefix, vm.label(state, rec["todo"], rec.get("text")), suffix
-
-
-def _todo_line(state: dict, crumbs: Crumbs, rec: dict) -> str:
-    prefix, label, suffix = todo_parts(state, crumbs, rec)
-    return item_line(rec["todo"], bool(rec.get("closed")), prefix, label, suffix)
-
-
 def render_ready(state: dict, now: str | None = None) -> str:
     crumbs = Crumbs(state)
     held = active_claims(state, now)
@@ -213,7 +185,6 @@ def sot_bodies(state: dict, now: str | None = None) -> dict[str, str]:
         **({REPOS_VIEW: render_repos(state)} if record is not False else {}),
         view_rel("build-map.md"): render_build_map(state, now),
         view_rel("claims.md"): render_claims(state, now),
-        view_rel("todos.md"): render_todos(state),
         view_rel("ready.md"): render_ready(state, now),
         # The design session record (2.0.0-alpha.13): committed, one section per topic.
         view_rel("designs.md"): render_designs(state),

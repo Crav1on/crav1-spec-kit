@@ -25,7 +25,7 @@ SPEC_VIEWS = ("tasks.md", "verify.md", "status.md")
 # Fast-churn ones are gitignored (placement 4).
 # The client repos page (2.0.0-alpha.26) is generated too, from the project folder's repos.json, into the system notes.
 REPOS_VIEW = f"{SYSTEM_DIR}/repos.md"
-SOT_VIEWS = (*(f"{VIEWS_DIR}/{name}" for name in ("build-map.md", "claims.md", "todos.md", "ready.md", "designs.md")),
+SOT_VIEWS = (*(f"{VIEWS_DIR}/{name}" for name in ("build-map.md", "claims.md", "ready.md", "designs.md")),
              REPOS_VIEW)
 FAST_CHURN = tuple(f"{VIEWS_DIR}/{name}" for name in ("claims.md", "ready.md", "build-map.md"))
 SOT_IGNORE = f"{VIEWS_DIR}/.gitignore"

@@ -104,6 +104,7 @@ The log is append-only. `.crav1-2/snapshot.json` is a cache of the folded state 
 | | `todo.added` | `todo`, `text`, optional `slice`, `remind` (a date) |
 | | `todo.closed` | `todo`, `why` |
 | | `todo.reopened` (2.0.0-alpha.12) | `todo` |
+| | (2.0.0-alpha.26) | The three `todo.*` types stay defined and folded, so older lines load; nothing writes them any more. Todos are JSONL in `.crav1-2/todos.jsonl` and `.crav1-2/todos.local.jsonl` (`crav1_2.todos`), and `import-1x` no longer turns 1.x todos into events. |
 | Designs and stages | `design.opened` | `design`, `topic`, optional `slice` (required before 2.0.0-alpha.13), `end_state` |
 | | `stage.defined` | `stage`, `design`, `label`, `reads` (decision ids) |
 | | `stage.changed` | `stage`, `reads` |

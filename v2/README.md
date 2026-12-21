@@ -13,7 +13,7 @@ Since 2.0.0-alpha.25 every readable file the engine reads or writes sits in one 
 | Folder | Holds |
 | --- | --- |
 | `crav1/sot/` | The Source of Truth, Markdown only: one folder per note (`<YYYY-MM-DD-slug>/`, with `note.md` and flat, secret-redacted text copies of its sources), `system/` (`architecture.md`, `glossary.md`, `adr/`, ...), `ai-notes/`, the pages `index.md`, `facts.md`, `decisions.md`, `assumptions.md`, and the generated `system/repos.md` (from `.crav1-2/repos.json`, 2.0.0-alpha.26) |
-| `crav1/views/` | Generated work-state pages: `build-map.md`, `claims.md`, `todos.md`, `ready.md`, `designs.md` |
+| `crav1/views/` | Generated work-state pages: `build-map.md`, `claims.md`, `ready.md`, `designs.md` (no `todos.md` since 2.0.0-alpha.26) |
 | `crav1/specs/<slug>/` | One folder per spec: `spec.md`, `plan.md`, `manual/`, `adr/`, `ui/`, and the generated `tasks.md`, `verify.md`, `status.md` |
 | `crav1/design/<topic>/` | The design sandbox (`reviews/`, `exports/`); nothing writes there yet |
 
@@ -42,8 +42,8 @@ The line format, the rules and every event type are in [docs/flows/events.md](do
 `python -m crav1_2 view` builds the files people read from the log. Each starts with `<!-- generated from .crav1-2/events.jsonl, edits are picked up. Rebuild: python -m crav1_2 view -->`.
 
 - Per spec, in `crav1/specs/<slug>/`: `tasks.md`, `verify.md`, and `status.md` (branches and pull requests, open questions with answers, approvals, claims). `spec.md` holds intent only and links to `status.md`, so a merge, a tick or a claim never changes it.
-- Repo-wide, in `crav1/views/`: `build-map.md`, `claims.md`, `todos.md`, `ready.md`, `designs.md`, linked from `crav1/sot/index.md`. Cross-spec lists show `slice › feature › item`, such as `Feed intake › feed-intake › T3 Write the runbook`.
-- Committed: the per-spec views, `crav1/sot/facts.md`, `decisions.md`, `assumptions.md`, and `crav1/views/todos.md`, `designs.md`. Gitignored (`crav1/views/.gitignore`) and rebuilt on every engine command: `claims.md`, `ready.md`, `build-map.md`, the snapshot cache, and the personal log `.crav1-2/events.local.jsonl`. A merge conflict in a view is rebuilt from the merged log, never resolved by hand.
+- Repo-wide, in `crav1/views/`: `build-map.md`, `claims.md`, `ready.md`, `designs.md`, linked from `crav1/sot/index.md`. Cross-spec lists show `slice › feature › item`, such as `Feed intake › feed-intake › T3 Write the runbook`.
+- Committed: the per-spec views, `crav1/sot/facts.md`, `decisions.md`, `assumptions.md`, and `crav1/views/designs.md`, the generated `crav1/sot/system/repos.md`, and the team todos `.crav1-2/todos.jsonl`. Gitignored (`crav1/views/.gitignore`) and rebuilt on every engine command: `claims.md`, `ready.md`, `build-map.md`, the snapshot cache, and the personal log `.crav1-2/events.local.jsonl`. A merge conflict in a view is rebuilt from the merged log, never resolved by hand.
 - Hand edits: tick a box or change a label and the next engine command records it `by: hand`, with a one-line undo command. Deleting, adding, moving or merging lines raises one card: keep the edits (`hand-edits record`) or drop them (`hand-edits undo`). Undo appends a reverse event; the log is never rewritten.
 - One-time import: `python -m crav1_2 import-1x` shows what it would do; `import-1x yes` turns the 1.x record files (build-progress, walk-progress, claims, team and personal todos) into events, removes them, and commits both in one commit, followed (2.0.0-alpha.15) by a record commit that holds only its `commit.created` line. A second run finds nothing to do.
 
@@ -108,9 +108,9 @@ MUST rules and non-functional limits stay plain bullets in the same acceptance s
 
 ## /crav1-2-todo
 
-Team todos are in `.crav1/todos.md` and are committed. Personal todos are in `.crav1/todos.local.md`, which `.crav1/.gitignore` lists. Personal is the default, also for every auto-captured todo. Words: `add` (or `add team`), `list`, `reminders`, `close`, `reopen`, `remind`, `move`, `pickup`, and `sweep`. A todo's code looks like `td-ab12cd`.
+Since 2.0.0-alpha.26 todos are script-owned JSONL in the project folder. Team todos are in `.crav1-2/todos.jsonl` and are committed. Personal todos are in `.crav1-2/todos.local.jsonl`, which `.crav1-2/.gitignore` lists. Personal is the default, also for every auto-captured todo. Words: `add` (or `add team`), `list`, `reminders`, `close`, `reopen`, `remind`, `move`, `pickup`, `sweep`, and `convert-todos` (engine word `todo convert`). A todo's code looks like `td-ab12cd`. There is no generated todos view; `todo list` shows them.
 
-Both files are append-only and safe for parallel sessions: each line is one change, written with one append, and the newest line for a todo wins. `.crav1/.gitattributes` gets `todos.md merge=union`. The team file never holds a customer's or a person's name: an e-mail address, an @handle, and any name the project already knows (SoT speakers, git authors, the git user) are refused there.
+Both files are append-only and safe for parallel sessions: each line is one JSON object, one change, written with one append, and the newest line for a todo wins. `.crav1-2/.gitattributes` gets `todos.jsonl merge=union`, so a git merge keeps both sides. The Markdown todos of an earlier version (`.crav1/todos.md`, `.crav1/todos.local.md`) are not read: `todo convert` counts them and `todo convert yes` writes them as JSONL, folds both forms, and removes the Markdown only when they are identical. A mismatch changes nothing and says what differed. It never commits. The team file never holds a customer's or a person's name: an e-mail address, an @handle, and any name the project already knows (SoT speakers, git authors, the git user) are refused there.
 
 The kit cannot fire on its own. Reminders show at session start (each 2.0 skill runs `todo reminders` first, which writes nothing) and under every engine ending. When a run finds todo candidates (a passage labelled `todo` or `open`, or an open question it wrote), its ending ends with one card that proposes them. Nothing is added until the answer.
 

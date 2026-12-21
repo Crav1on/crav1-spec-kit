@@ -1,14 +1,22 @@
 """Team and personal todos with reminders.
 
-Team todos live in ``.crav1/todos.md`` and are committed. Personal todos
-live in ``.crav1/todos.local.md``, which ``.crav1/.gitignore`` lists. An
+Since 2.0.0-alpha.26 todos are script-owned JSONL in the project folder:
+team todos in ``todos.jsonl`` (committed) and personal todos in
+``todos.local.jsonl`` (the project folder's .gitignore lists it). An
 auto-captured todo is personal unless the person picks the team list.
 
-Both files are append-only. Each line is one change (add, close, reopen,
-remind, move) and carries its data in a trailing ``<!-- crav1-todo {...} -->``
-comment. The newest line for a todo wins. A line is written with one append,
-so parallel sessions never overwrite each other, and ``todos.md merge=union``
-in ``.crav1/.gitattributes`` keeps both sides of a git merge.
+Both files are append-only. Each line is one JSON object, one change (add,
+close, reopen, remind, move), with the same record fields the Markdown mark
+carried up to alpha.25. The newest line for a todo wins. A line is written
+with one append, so parallel sessions never overwrite each other, and
+``todos.jsonl merge=union`` in the project folder's .gitattributes keeps both
+sides of a git merge.
+
+The Markdown files of earlier versions (``.crav1/todos.md`` and
+``.crav1/todos.local.md``) are not read. ``todo convert`` previews them once;
+``todo convert yes`` writes their lines as JSONL, folds both forms, and only
+when they are identical keeps the JSONL and removes the Markdown. It never
+commits.
 
 A todo is not a task. When one names a spec and reads like work, the list
 offers to move it into the spec or the plan; the move names the 1.x command
@@ -42,30 +50,25 @@ from crav1_2 import slice_parse as sp
 from crav1_2.errors import EngineError
 from crav1_2.intake import is_placeholder_name
 from crav1_2.names import COMMAND_PREFIX, SKILL_PREFIX, SPECS_DIR
-from crav1_2.paths import TODO_FILES, TODO_MARK, guarded_todo_append
+from crav1_2.paths import (
+    ONE_X_TODOS,
+    TODO_FILES,
+    TODOS_PERSONAL,
+    TODOS_TEAM,
+    guarded_todo_append,
+    guarded_todo_retire,
+)
 from crav1_2.refs import code_of, ref, short, task_names
 from crav1_2.schema import SPEC_SLUG, now_iso, parse_at
 
-TEAM = ".crav1/todos.md"
-PERSONAL = ".crav1/todos.local.md"
+TEAM = TODOS_TEAM
+PERSONAL = TODOS_PERSONAL
 SCOPES = {"team": TEAM, "personal": PERSONAL}
-HEADERS = {
-    "team": (
-        "# Team todos\n\n"
-        "Kit 2.0 todos for the team. This file is committed. Append-only: each line is one change, "
-        f"and the newest line for a todo wins. Use {COMMAND_PREFIX}todo to add, close, or move one. "
-        "No customer or person names in this file.\n\n"
-    ),
-    "personal": (
-        "# Personal todos\n\n"
-        "Kit 2.0 todos for you only. .crav1/.gitignore lists this file, so it is not committed. "
-        "Append-only: each line is one change, and the newest line for a todo wins. "
-        f"Use {COMMAND_PREFIX}todo to add, close, or move one.\n\n"
-    ),
-}
-SUBCOMMANDS = ("add", "list", "reminders", "close", "reopen", "remind", "move", "pickup", "sweep")
+# The Markdown todo files of earlier versions, read only by `todo convert` (2.0.0-alpha.26).
+MARKDOWN = ONE_X_TODOS
+SUBCOMMANDS = ("add", "list", "reminders", "close", "reopen", "remind", "move", "pickup", "sweep", "convert")
 TODO_STDIN = frozenset({"add", "close", "pickup"})
-_WORDS = "Words: add, list, reminders, close, reopen, remind, move, pickup, sweep."
+_WORDS = "Words: add, list, reminders, close, reopen, remind, move, pickup, sweep, convert."
 _ID = re.compile(r"^td-[a-z0-9]{6}$")
 _DATA = re.compile(r"<!-- crav1-todo (\{.*\}) -->\s*$")
 _ALPHABET = "abcdefghijkmnpqrstuvwxyz23456789"
@@ -94,17 +97,34 @@ _FIELDS = {"text", "remind", "spec", "task", "pr", "approval", "at", "today", "w
 
 
 def read_records(repo: Path) -> list[dict]:
-    records = []
-    order = 0
+    """Every change line of the two JSONL files, team first, each with its scope and its place in the read."""
+    records: list[dict] = []
     for scope, rel in SCOPES.items():
-        path = repo / rel
-        if not path.is_file():
+        records += parse_jsonl(_read(repo / rel) or "", scope, len(records))
+    return records
+
+
+def parse_jsonl(text: str, scope: str, start: int = 0) -> list[dict]:
+    """The change records of one JSONL text. A line that is not a valid record is skipped, as before."""
+    records = []
+    for line in text.splitlines():
+        if not line.strip():
             continue
         try:
-            text = path.read_text(encoding="utf-8")
-        except (OSError, UnicodeError):
+            data = json.loads(line)
+        except ValueError:
             continue
-        for line in text.splitlines():
+        if not _record_ok(data):
+            continue
+        records.append({**data, "scope": scope, "_order": start + len(records) + 1})
+    return records
+
+
+def read_markdown_records(repo: Path) -> list[dict]:
+    """The change records of the Markdown todo files of earlier versions (read by `todo convert` only)."""
+    records: list[dict] = []
+    for scope, rel in (("team", MARKDOWN[0]), ("personal", MARKDOWN[1])):
+        for line in (_read(repo / rel) or "").splitlines():
             match = _DATA.search(line)
             if not match:
                 continue
@@ -112,12 +132,8 @@ def read_records(repo: Path) -> list[dict]:
                 data = json.loads(match.group(1))
             except ValueError:
                 continue
-            if not _record_ok(data):
-                continue
-            order += 1
-            data["scope"] = scope
-            data["_order"] = order
-            records.append(data)
+            if _record_ok(data):
+                records.append({**data, "scope": scope, "_order": len(records) + 1})
     return records
 
 
@@ -371,65 +387,37 @@ def name_problem(repo: Path, text: str) -> str | None:
 
 
 def _dump(data: dict) -> str:
-    body = json.dumps(data, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
-    # Keep the comment closed: > only appears inside JSON strings, and > is the same character.
-    return body.replace(">", "\\u003e")
+    """One JSONL line body: sorted keys, no spaces, UTF-8 as it is."""
+    return json.dumps(data, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
 
 
-def _visible(todo: dict, op: str, data: dict, task_label: str | None = None) -> str:
-    box = "[ ]" if op in {"add", "reopen", "remind"} else "[x]"
-    bits = [f"- {box} {ref(todo['text'], todo['id'])}"]
-    if op == "add":
-        if data.get("remind"):
-            bits.append(f"remind {data['remind']}")
-        if data.get("spec"):
-            bits.append(f"spec {data['spec']}")
-        if data.get("task"):
-            bits.append(f"closes when task {task_label or short('', data['task'])} is ticked")
-        if data.get("pr"):
-            bits.append(f"closes when pull request #{data['pr']} merges")
-        if data.get("approval"):
-            bits.append(f"closes when {data['approval']} is approved")
-    elif op == "close":
-        bits.append(f"closed: {data.get('why') or 'done'}")
-    elif op == "reopen":
-        bits.append("reopened")
-    elif op == "remind":
-        bits.append(f"remind {data.get('remind')}")
-    elif op == "move":
-        bits.append(f"moved to the {data.get('to')} of {data.get('spec')}")
-    return " · ".join(bits)
+def jsonl_line(record: dict) -> str:
+    """The stored line of one change record: its fields without the reader's scope and order."""
+    return _dump({key: value for key, value in record.items() if key not in ("scope", "_order")}) + "\n"
 
 
 def _append(repo: Path, todo: dict, op: str, data: dict, at: str) -> None:
     scope = todo["scope"]
     record = {"id": todo["id"], "op": op, "at": at}
     record.update({key: value for key, value in data.items() if value not in (None, "", [])})
-    label = None
-    if record.get("task") and record.get("spec"):
-        tasks = _read(repo / SPECS_DIR / record["spec"] / "tasks.md") or ""
-        label = short(task_names(tasks).get(record["task"]), record["task"])
-    line = f"{_visible(todo, op, record, label)} {TODO_MARK}{_dump(record)} -->\n"
+    line = jsonl_line(record)
     if "\n" in line[:-1]:
         raise EngineError("Refused: a todo must be one line.")
     _ensure_rules(repo)
-    guarded_todo_append(repo, SCOPES[scope], line.encode("utf-8"), header=HEADERS[scope].encode("utf-8"))
+    guarded_todo_append(repo, SCOPES[scope], line.encode("utf-8"))
 
 
 def _ensure_rules(repo: Path) -> None:
-    ignore = _read(repo / ".crav1" / ".gitignore")
-    rows = [row.strip() for row in (ignore or "").splitlines()]
-    needed = ["todos.local.md"]
-    if "*" in rows:
-        needed += ["!todos.md", "!.gitattributes", "!.gitignore"]
-    missing = [row for row in needed if row not in rows]
-    if missing:
-        lead = "\n" if ignore and not ignore.endswith("\n") else ""
-        guarded_todo_append(repo, ".crav1/.gitignore", (lead + "\n".join(missing) + "\n").encode("utf-8"))
-    attributes = _read(repo / ".crav1" / ".gitattributes")
-    if "todos.md merge=union" not in [row.strip() for row in (attributes or "").splitlines()]:
-        lead = "\n" if attributes and not attributes.endswith("\n") else ""
-        guarded_todo_append(repo, ".crav1/.gitattributes", (lead + "todos.md merge=union\n").encode("utf-8"))
+    """The project folder keeps the personal file out of git and merges the team file by union (2.0.0-alpha.26)."""
+    from crav1_2 import snapshot  # noqa: PLC0415
+    from crav1_2.paths import EVENT_ATTRIBUTES, GITATTRIBUTES, guarded_write, has_union_line, union_line_added  # noqa: PLC0415
+
+    snapshot.ensure_ignore(repo)
+    old = repo / EVENT_ATTRIBUTES
+    if not old.is_file():
+        guarded_write(repo, EVENT_ATTRIBUTES, GITATTRIBUTES)
+    elif not has_union_line(old.read_bytes()):
+        guarded_write(repo, EVENT_ATTRIBUTES, union_line_added(old.read_bytes()))
 
 
 def _new_id(taken: set[str]) -> str:
@@ -721,6 +709,10 @@ def todo_command(repo: Path, words: list[str], payload: dict | None) -> dict:
         return {"wrote": True, "todo": todo, "ending": _end(f"todo {ref(todo['text'], todo['id'])} in {place}")}
     if sub == "pickup":
         return _pickup(repo, rest, payload, at)
+    if sub == "convert":
+        if rest not in ([], ["yes"]):
+            raise EngineError("Refused: convert takes yes at most.")
+        return convert(repo, rest == ["yes"])
     todos = load(repo)
     ident, rest = _target(rest, todos)
     todo = todos[ident]
@@ -873,3 +865,79 @@ def _public(todos: dict[str, dict]) -> list[dict]:
 
 def todo_files() -> dict[str, str]:
     return dict(TODO_FILES)
+
+
+# The one-time conversion (2.0.0-alpha.26, owner decision point 3) -------------------------------------------------
+
+
+def _folded(records: list[dict]) -> dict[str, dict]:
+    return fold([dict(row) for row in records])
+
+
+def _differences(want: dict[str, dict], got: dict[str, dict]) -> list[str]:
+    out = []
+    for ident in sorted(set(want) | set(got)):
+        if ident not in got:
+            out.append(f"{ident} is missing from the JSONL")
+        elif ident not in want:
+            out.append(f"{ident} is only in the JSONL")
+        elif want[ident] != got[ident]:
+            keys = sorted(key for key in set(want[ident]) | set(got[ident]) if want[ident].get(key) != got[ident].get(key))
+            out.append(f"{ident} differs in {', '.join(keys)}")
+    return out
+
+
+def convert(repo: Path, yes: bool) -> dict:
+    """``todo convert [yes]``: the Markdown todos of earlier versions become JSONL once.
+
+    The preview counts the items in each Markdown file. With yes the JSONL lines are written to a temporary file
+    outside the project and both forms are folded; only when they are identical are the lines appended to the
+    JSONL files, read back, folded again, and the Markdown removed. A mismatch changes nothing and says what
+    differed. Nothing is committed.
+    """
+    import tempfile  # noqa: PLC0415
+
+    present = [rel for rel in MARKDOWN if (repo / rel).is_file()]
+    if not present:
+        return {"wrote": False, "converted": 0, "text": "Nothing to convert: there are no Markdown todo files.\n",
+                "ending": "Run next: nothing needed now.\n"}
+    markdown = read_markdown_records(repo)
+    counts = {scope: len({row["id"] for row in markdown if row["scope"] == scope}) for scope in SCOPES}
+    where = ", ".join(f"{counts[scope]} in {rel}" for scope, rel in zip(SCOPES, MARKDOWN))
+    if not yes:
+        return {"wrote": False, "converted": 0, "items": counts,
+                "text": f"Would convert the Markdown todos ({where}) to {TEAM} and {PERSONAL}, check both read "
+                        "the same, then remove the Markdown files. Nothing is committed. Wrote nothing.\n",
+                "ending": "Run next:\nSay yes to do exactly this; the skill adds yes to the same words:\n"
+                          "`todo convert`\n"}
+    existing = read_records(repo)
+    lines = {scope: "".join(jsonl_line(row) for row in markdown if row["scope"] == scope) for scope in SCOPES}
+    # Both forms in the order the JSONL will be read: per file, the lines already there, then the converted ones.
+    want = _folded([row for scope in SCOPES for row in existing + markdown if row["scope"] == scope])
+    if not existing and _folded(markdown) != want:
+        raise EngineError("Refused: the Markdown todos do not fold the same in file order; nothing changed.")
+    with tempfile.TemporaryDirectory(prefix="crav1-todo-convert-") as scratch:
+        staged = []
+        for scope, rel in SCOPES.items():
+            temp = Path(scratch) / Path(rel).name
+            temp.write_text((_read(repo / rel) or "") + lines[scope], encoding="utf-8")
+            staged += parse_jsonl(temp.read_text(encoding="utf-8"), scope, len(staged))
+    problems = _differences(want, _folded(staged))
+    if problems:
+        raise EngineError("Refused: the JSONL would not read the same as the Markdown todos, so nothing changed: "
+                          + "; ".join(problems[:10]) + ".")
+    for scope, rel in SCOPES.items():
+        if lines[scope]:
+            _ensure_rules(repo)
+            guarded_todo_append(repo, rel, lines[scope].encode("utf-8"))
+    problems = _differences(want, _folded(read_records(repo)))
+    if problems:
+        raise EngineError("Refused: the JSONL did not read back the same as the Markdown todos, so the Markdown "
+                          "files stay: " + "; ".join(problems[:10]) + ".")
+    for rel in present:
+        guarded_todo_retire(repo, rel)
+    return {"wrote": [rel for scope, rel in SCOPES.items() if lines[scope]] + present, "converted": len(markdown),
+            "items": counts,
+            "text": f"Converted the Markdown todos ({where}) to JSONL and removed {', '.join(present)}. "
+                    "Not committed.\n",
+            "ending": "Run next: nothing needed now.\n"}
