@@ -361,12 +361,14 @@ def _prepare(repo: Path, inv: Invocation, payload: dict, verified: list[int] | N
             for block in know
         ]
     personal = 0
+    policy = False
     if not secrets_checked:
         # The data policy (2.0.0-alpha.29, decision 6): on by default, phone numbers and mail addresses are removed
         # from the quotes, the know blocks and the copies. Names stay. The starter keeps its own answers.
         from crav1_2.settings import data_policy_on  # noqa: PLC0415
 
-        if data_policy_on(repo):
+        policy = data_policy_on(repo)
+        if policy:
             title, passages, know, originals, personal = _redact_personal(title, passages, know, originals)
     vendor = None
     captured = None
@@ -459,6 +461,7 @@ def _prepare(repo: Path, inv: Invocation, payload: dict, verified: list[int] | N
         "mail_text": mail_report_text(mail),
         "picked": inv.picked[0] if inv.picked else None,
         "personal": personal,
+        "policy": policy,
         "marks": [dict(row) for row in payload.get("marks") or []],
     }
 
@@ -1462,16 +1465,17 @@ def _with_address_lines(ending: str, lines: list[str] | None) -> str:
 
 
 def _pick_lines(prepared: dict) -> list[str]:
-    """The line that says the script picked the word, and the data policy's one line with how to turn it off,
-    when it removed something (2.0.0-alpha.29)."""
+    """The line that says the script picked the word, and the data policy's one line: it is on, what it removed,
+    and how to turn it off (2.0.0-alpha.29; decision 6: on every capture ending while it is on)."""
     lines = [pick_line(prepared["picked"])] if prepared.get("picked") else []
-    if prepared.get("personal"):
+    if prepared.get("policy"):
         from crav1_2.settings import POLICY_WORD  # noqa: PLC0415
 
-        count = prepared["personal"]
-        lines.append(f"Data policy: removed {count} phone number{'s' if count != 1 else ''} or mail "
-                     f"address{'es' if count != 1 else ''}; names stay. To keep them in later captures, turn it "
-                     f"off: `{POLICY_WORD} off`.")
+        count = prepared.get("personal") or 0
+        what = (f"removed {count} phone number{'s' if count != 1 else ''} or mail address{'es' if count != 1 else ''}"
+                if count else "phone numbers and mail addresses are removed")
+        lines.append(f"Data policy is on: {what}; names stay. To keep them in later captures, turn it off: "
+                     f"`{POLICY_WORD} off`.")
     return lines
 
 

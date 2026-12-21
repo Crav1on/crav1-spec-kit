@@ -1,5 +1,43 @@
 # Changelog
 
+## 2.0.0-alpha.29 (2026-12-21)
+
+Capture: `/crav1-2-add-to-sot` as settled in Area 1. Every later skill reads into the Source of Truth one way. Captured originals stay flat, secret-redacted text copies beside `note.md` in `crav1/sot/<YYYY-MM-DD-slug>/`; there is no `originals/` folder and no binary in git.
+
+What changes for you: you may leave the word out. The script picks it from the input and says so; when the input does not plainly show one, the words card appears once. New words: `from-pr <pr>` (a pull request, read-only on the host), `pick-word [<source>]` (the pick alone, writes nothing) and `system-picture` (the system picture page). Phone numbers and mail addresses are now removed from captures by default; `settings data-policy off` keeps them.
+
+**What happens**
+
+- The word pick (decision 30): `intake.pick_word(source, payload)` returns the word the input plainly shows and why: an `.eml` file or mail headers `from-mail`, timestamped speaker lines `from-chat`, meeting notes or a transcript `from-meeting`, this session `from-session`, a document file type `from-document`, one sentence `add-fact`, a GitHub or Azure DevOps pull request URL or number `from-pr`, a repo folder `import-repo`. Every signal must agree. `add-to-sot` with no word runs the pick: a capture word goes on and the preview and the ending say `Captured as from-mail (picked from the input).`; `from-pr` and `import-repo` name their own command; otherwise `card_text` is the words card, once, and nothing is written. The JSON object on stdin is optional when no word is given. `add-to-sot pick-word` exposes the pick read-only.
+- `from-pr <pr>` (`crav1_2/pr_capture.py`) reads one pull request through `host_read`'s allow-listed reads only: `gh api graphql` on GitHub, `az devops invoke` with `--http-method GET` on Azure DevOps (the pull request, then its threads). The description becomes `document` passages (one per paragraph) and each comment of the conversation and the review threads a `chat` passage (system comments left out); a flat text copy `pr-<number>.md` goes beside `note.md`. The pull request record and thread status stay events (A1 D9: no `pr` or `code-change` kind). An unreadable host writes nothing; `from-file <json>` reads a recorded result.
+- import-changes keeps `fact` notes. When a disagreement is answered `spec`, the `source apply yes` ending names `/crav1-2-build fix-item <slug>` for the code; the nomination events come in 2.0.0-alpha.37.
+- Asked questions (placeholders, A1 D15, decision 41): the extractor marks a question addressed to the user with `"asked": true`; the engine writes `asked.opened` (note and passage) and the SoT index lists open ones under "Asked of you". `asked.closed` closes one as answered or skipped.
+- Contradictions: a passage the extractor marks `"contradicts": "<note id>#p-NNN"` opens exactly one `question.opened` that names both passages and quotes both, with a recommendation, following `source_apply`'s one question per disagreement. A target that is not in the SoT is refused.
+- The data policy (decision 6), on by default: phone and mail detection moves from `starter_scan` into `redact.personal_spans` (the starter reads it from there and keeps its own answers). add-to-sot replaces each phone number and mail address with `[redacted: personal data]` in the title, the quotes, the know blocks and the copies, and keeps names; an example-domain address stays. Every capture ending carries one line while the policy is on: that it is on, what it removed, and `settings data-policy off`. The new shared settings key `data_policy` (`on`/`off`, default `on`) is set with `settings data-policy on|off [yes]` (preview, then the yes).
+- Note marks become events (decision 7): the capture payload's `marks` (`used_by`, `later_for`, `waiting_for`, each with a value) are `note.marked` events, shown on the note page as `Used by:`, `Later for:`, `Waiting for:` lines. A mark is never a note field.
+- One system-notes writer (A1 D11, A2 D5): `crav1_2/system_notes.py`'s `write_system_page(repo, name, body)` refuses any path outside `names.SYSTEM_DIR` (the 1.x system folder and a root SoT folder included) and keeps a hand-written `## Confirmed` section. `add-to-sot system-picture` takes a JSON picture (components, links, an optional Mermaid block), writes `crav1/sot/system/picture.md` and appends one note pointing at it; `dry-run` writes nothing. The generated `repos.md` (view refresh and the starter) and design go-ahead's system pages go through the same writer; go-ahead keeps its rules.
+- Words table: `from-pr`, `pick-word` and `system-picture` rows (built in 2.0.0-alpha.29); the help list and the add-to-sot skill list them.
+
+**What stays**
+
+- The note kinds (`schema.KINDS`): mail, chat, meeting, session, document, fact. No `code-change` or `pr` kind.
+- The event log, `v` 1, the project folder and the content root. Secret redaction, the IP address rule and the starter's own personal-data answers.
+- 1.x: its skills and scripts are unchanged.
+
+**Compatibility**
+
+- Three new event types, placeholders: `asked.opened` (`asked` id R, `text` R, `who` R, `note` O, `passage` O), `asked.closed` (`asked` R, `how` R: `answered` or `skipped`) and `note.marked` (`note` R, `mark` R: `used_by`, `later_for` or `waiting_for`, `value` R). New id kind `asked` (handle `AQ`); `asked.opened` creates it. `v` stays 1; an alpha.28 reader skips the three types with its one warning and reads the rest.
+- `question.opened` has a new writer: add-to-sot, for a contradiction. Its shape is unchanged.
+- New passage fields in the capture payload, never stored on the passage: `asked` and `contradicts`. New payload field: `marks`. `note.added` is unchanged.
+- One new settings key, `data_policy` (shared, `on`/`off`, default `on`); a local settings file may not set it. With the default, captures that held phone numbers or mail addresses now store `[redacted: personal data]` in their place.
+- `add-to-sot` with no word no longer refuses: it picks the word or prints the words card (exit 0).
+
+**Tests**
+
+- New: `test_add_show.py::WordPick` (`test_mail_with_no_word_is_from_mail`, `test_url_is_from_pr`, `test_unclear_input_shows_one_card`), `test_add_show.py::Contradiction` (`test_contradicting_quote_opens_one_question`, `test_note_marks_are_events`), `test_from_pr.py` (`test_from_pr_uses_existing_kinds`, `test_no_code_change_or_pr_kind`, the Azure DevOps GET reads, an unreadable host, a recording), `test_asked_events.py` (`test_question_to_user_becomes_asked_opened`, `test_asked_shows_in_index`, `test_asked_closed_answered_or_skipped`, the wiring), `test_data_policy.py` (`test_mobile_number_in_chat_redacted_by_default`, `test_policy_off_keeps_numbers`, `test_ending_says_how_to_turn_off`, the shared shapes), `test_system_notes.py` (`test_writes_only_under_sot_system`, `test_refuses_docs_system_and_root_sot`, `test_confirmed_section_kept`, `test_scratch_content_root_honoured`, the callers), `test_import_source_changes.py::PreviewAndYes::test_spec_answer_names_the_build_fix_word`.
+- New host fixtures: `github-pr-capture.json` and `azure-pr-capture.json`.
+- Updated: `test_add_show.py::Capture::test_missing_word_stops_and_lists_the_words` (the card once, exit 0), `test_event_types.py` samples for the three types, and the version asserts in `test_install.py`, `test_cli.py` and `test_stamp.py`.
+
 ## 2.0.0-alpha.28 (2026-12-21)
 
 Words II and the shipping rules. The five skills that alpha.27 left with their old words take their final names, `/crav1-2-commit` arrives, and every commit, push, pull request, merge and posted text follows the shipping rules before any new skill pushes anything.

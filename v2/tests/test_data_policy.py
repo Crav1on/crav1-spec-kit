@@ -81,7 +81,7 @@ class DataPolicy(unittest.TestCase):
         note = (self.root / note_rel(result["note_id"], "note.md")).read_text(encoding="utf-8")
         self.assertIn(MOBILE, note)
         self.assertIn(MAIL, (self.root / note_rel(result["note_id"], "chat.txt")).read_text(encoding="utf-8"))
-        self.assertNotIn("Data policy:", result["ending"])
+        self.assertNotIn("Data policy", result["ending"])
         # The key is shared and checked: a person's local file may not set it, and only on or off is read.
         self.assertIsNotNone(settings.problem('{"data_policy": "maybe"}'))
         self.assertIsNotNone(settings.problem('{"data_policy": "off"}', local=True))
@@ -90,8 +90,13 @@ class DataPolicy(unittest.TestCase):
     def test_ending_says_how_to_turn_off(self):
         dry = self.capture("dry-run")
         self.assertFalse(dry["wrote"])
-        self.assertEqual(dry["ending"].count("Data policy:"), 1)
+        self.assertEqual(dry["ending"].count("Data policy is on:"), 1)
+        self.assertIn("removed 4 phone numbers or mail addresses; names stay.", dry["ending"])
         self.assertIn("To keep them in later captures, turn it off: `settings data-policy off`.", dry["ending"])
+        # Decision 6: every capture ending says the policy is on, even when it removed nothing.
+        plain = ok(run(self.root, "add-to-sot", "add-fact", "dry-run", stdin=json.dumps({
+            "extractor": {"passages": [{"who": "person A", "quote": "The feed stays on the current channel."}]}})))
+        self.assertIn("Data policy is on: phone numbers and mail addresses are removed; names stay.", plain["ending"])
         self.assertFalse((self.root / PROJECT_DIR / "events.jsonl").read_text(encoding="utf-8").strip())
 
 
