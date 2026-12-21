@@ -578,7 +578,7 @@ def _one_passage(row: object, inv: Invocation, number: int = 1, where: str = "")
     if not isinstance(row, dict):
         raise EngineError(f"Refused: passage {number}{where} is not an object.")
     allowed = {"kind", "who", "when", "quote", "label", "answers", "path", "lines", "repo", "commit", "copy",
-               "copy_lines"}
+               "copy_lines", "asked"}
     extra = set(row) - allowed
     if extra:
         raise EngineError(f"Refused: unknown passage field {sorted(extra)[0]}.")
@@ -614,6 +614,11 @@ def _one_passage(row: object, inv: Invocation, number: int = 1, where: str = "")
     if not who:
         raise EngineError("Refused: a passage needs a speaker.")
     passage = {"kind": kind, "who": who, "quote": quote}
+    if "asked" in row:
+        # The extractor marks a question the source asks of the user (2.0.0-alpha.29): one asked.opened.
+        if row["asked"] is not True:
+            raise EngineError(f"Refused: asked on passage {number}{where} is true or left out.")
+        passage["asked"] = True
     if row.get("copy"):
         # A stored document passage (2.0.0-alpha.19): the copy it quotes and the lines, set by the starter.
         passage["copy"] = str(row["copy"])
@@ -1235,7 +1240,8 @@ def _events_for(prepared: dict, selected: list[tuple[int, dict]], run: str, stat
     for match in matches:
         if match["spec"] not in specs:
             specs.append(match["spec"])
-    count = 1 + len(verified) + len(matches)
+    asked = [(mapping[index], passage) for index, passage in selected if passage.get("asked") and index in mapping]
+    count = 1 + len(verified) + len(matches) + len(asked)
     stamps = _stamps(prepared["at"], count, prepared.get("not_before"))
     base_ms = int(datetime.now().timestamp() * 1000)
     events = [_event(base_ms, stamps[0], run, event_type, event_data)]
@@ -1255,6 +1261,16 @@ def _events_for(prepared: dict, selected: list[tuple[int, dict]], run: str, stat
             "passage": match["passage"],
             "spec": match["spec"],
             "question": match["question"],
+        }))
+        cursor += 1
+    for pid, passage in asked:
+        # A question the source asks of the user (2.0.0-alpha.29): the SoT index lists it under Asked of you.
+        events.append(_event(base_ms + cursor, stamps[cursor], run, "asked.opened", {
+            "asked": f"asked_{ulid(base_ms + cursor)}",
+            "text": passage["quote"],
+            "who": passage.get("who") or prepared["added_by"],
+            "note": prepared["note_id"],
+            "passage": pid,
         }))
         cursor += 1
     cleaned = [validate_event(event) for event in events]

@@ -40,6 +40,8 @@ KINDS = {
     "card": "C",
     "assumption": "A",
     "item": "I",
+    # A question a captured source asks of the user (2.0.0-alpha.29, asked.opened).
+    "asked": "AQ",
 }
 ITEM_ID = re.compile(r"^(" + "|".join(sorted(KINDS, key=len, reverse=True)) + r")_([0-7][0-9A-HJKMNP-TV-Z]{25})$")
 # Counting ids from alpha logs, and the event type that created each one.

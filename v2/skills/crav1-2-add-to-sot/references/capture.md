@@ -31,6 +31,7 @@ The engine drops a quote that is only a signature, a sign-off, a boilerplate lin
 | `quote` | passage | one line, the source's words |
 | `label` | passage | `finding`, `answer`, `decision`, `open`, or `todo`. Session only |
 | `answers` | passage | the open question's words, one line, on an answer |
+| `asked` | passage | `true` on a question the source asks of the user. Leave it out otherwise. The engine writes one `asked.opened` and the SoT index lists it under Asked of you |
 | `heading` | know | one line |
 | `body` | know | one line |
 | `cites` | know | indexes into `passages`, starting at 0 |

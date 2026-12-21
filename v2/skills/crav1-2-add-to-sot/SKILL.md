@@ -3,7 +3,8 @@ name: crav1-2-add-to-sot
 description: >-
   Capture one source as one note under crav1/sot/. Use when the user runs
   /crav1-2-add-to-sot with from-mail, from-chat, from-meeting,
-  from-session, from-document, add-fact, or this-session (with dry-run),
+  from-session, from-document, add-fact, from-pr, or this-session (with
+  dry-run), or with no word (the script picks it),
   or with import-repo to start kit 2.0 in a repo or import-changes to
   import changes made outside the kit. Capture words combine. Writes the
   note and the event log. Does not commit.
@@ -21,6 +22,7 @@ Take a word that is already in the invocation. Do not ask which word it was. Rea
 | --- | --- |
 | `from-mail`, `from-chat`, `from-meeting`, `from-session`, `from-document`, `add-fact` | `references/capture.md` |
 | `this-session` | `references/this-session.md` |
+| `from-pr` | `references/from-pr.md` |
 | `pick-word` | This section: the script picks the word |
 | `import-repo` | `references/import-repo.md`, and follow only it |
 | `import-changes` | `references/import-changes.md`, and follow only it |

@@ -307,6 +307,13 @@ def _main(argv: list[str]) -> int:
 
             _emit(pick_word_command(repo, args[1:], _optional_stdin("add-to-sot pick-word")), plain=plain)
             return 0
+        if "from-pr" in args:
+            # One pull request, read-only on the host (2.0.0-alpha.29); the JSON object is optional.
+            from crav1_2.pr_capture import from_pr  # noqa: PLC0415
+
+            payload = from_pr(repo, args, _optional_stdin("add-to-sot from-pr"))
+            _emit(_with_todos(repo, payload if "verbose" in args else _compact_add(payload)), plain=plain)
+            return 0
         inv = parse_invocation(args)
         # With no word the input may be a file or a URL alone, so the JSON object is optional (2.0.0-alpha.29).
         picking = not inv.has_source() and not inv.card
