@@ -16,7 +16,7 @@ Every generated file starts with two lines:
 
 The second line names the last event the file was built from. The engine uses it to tell your edit from a log that moved on.
 
-`python -m crav1_2 view` writes every view. A file whose body has not changed is not written, so running it twice changes nothing. Once `view` has run, every engine command ends by rebuilding the views that no longer match the log.
+`python -m crav1_2 view` writes every view. A file whose body has not changed is not written, so running it twice changes nothing. Once `view` has run, every engine command ends by rebuilding the views that no longer match the log, except the words that only read: since 2.0.0-alpha.27 `show-sot` and `show-state` neither rebuild views nor record hand edits, so with views on they write nothing.
 
 A view never overwrites an authored file. A 1.x `tasks.md` stays as it is, and the reply names `import-1x`, which turns it into a view.
 
@@ -69,7 +69,7 @@ The feature is the task's branch without the `feat/` prefix, or `(no branch)`. A
 
 ## Hand edits
 
-At the start of every engine command, each generated file is compared with the view of the log at its `upto` event.
+At the start of every engine command (except the read-only `show-sot` and `show-state`, 2.0.0-alpha.27), each generated file is compared with the view of the log at its `upto` event.
 
 - **Clear edits** are recorded at once with `by: hand`, with a one-line notice and an undo command:
   - a tick or untick on a task line (`task.ticked`, `task.unticked`) or a todo line (`todo.closed`, `todo.reopened`);

@@ -1,6 +1,6 @@
 # Import source changes (2.0.0-alpha.15)
 
-`/crav1-2-import-source-changes` brings in work committed by hand, outside the kit, so it can be discussed, viewed and worked on together. You start it; a timer or flow can call its scripts later. It sits between `/crav1-add-to-spec` (one named change) and the 1.x sweep of changes and pull requests since last time.
+`/crav1-2-add-to-sot import-changes` (its own skill until 2.0.0-alpha.27) brings in work committed by hand, outside the kit, so it can be discussed, viewed and worked on together. You start it; a timer or flow can call its scripts later. It sits between `/crav1-add-to-spec` (one named change) and the 1.x sweep of changes and pull requests since last time.
 
 - **What is imported:** committed changes in the source, meaning the commits the event log does not name as kit work, with the files they changed.
 - **How it is stored:** each imported change becomes one entry in the SoT, a note under `sot/<date>-manual-<commit>/`, with the commit, author, date, branch and files changed. The source files are not copied; the entry points at them in the repo by commit (`read_commit` on the note).

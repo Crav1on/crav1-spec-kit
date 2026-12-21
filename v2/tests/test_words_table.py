@@ -74,6 +74,9 @@ class WordsTableTest(unittest.TestCase):
             text = (SKILLS / (names.SKILL_PREFIX + name) / "SKILL.md").read_text(encoding="utf-8")
             with self.subTest(skill=name):
                 self.assertIn(f"`python -X utf8 -m crav1_2 words card {name} plain`", text)
+                if words.rows(name) and words.rows(name)[0].final:
+                    # A word already in the invocation answers its question; the skill does not ask for it.
+                    self.assertIn("Do not ask", text)
 
     def test_help_lists_the_table(self):
         text = (SKILLS / (names.SKILL_PREFIX + "help") / "SKILL.md").read_text(encoding="utf-8")
@@ -115,7 +118,9 @@ class WordsTableTest(unittest.TestCase):
     def test_run_next_names_only_built_words(self):
         out = json.loads(run("words", "run-next", "walk", "ready-check", "demo").stdout)
         self.assertEqual(out["command"], names.command("walk") + " ready-check demo")
-        self.assertTrue(out["ending"].startswith("Run next:\n"))
+        # One short reason on its own line, then the command alone in its code span.
+        self.assertEqual(out["ending"], "Run next:\n" + words.word("walk", "ready-check").description + "\n`"
+                         + names.command("walk") + " ready-check demo`\n")
         self.assertIn("not built yet", run("words", "run-next", "spec", "new-spec").stderr)
         self.assertEqual(words.one_x("/crav1-tasks-ready-to-build", "demo"), names.command("walk") + " ready-check demo")
         self.assertEqual(words.one_x("crav1-tighten-spec", "demo"), names.command("spec") + " demo")
