@@ -65,6 +65,11 @@ captured source asks of the user: the shapes ``note-id`` and ``passage-id``) and
 ``asked-how``: answered or skipped). The id kind ``asked`` shows as ``AQ``. ``v`` stays 1; an older reader skips
 the types with its one warning. ``note.marked`` (shape ``note-mark``: used_by, later_for or waiting_for, decision
 7) turns a note mark into an event; the note page shows it.
+
+2.0.0-alpha.30 adds group 9, environments (placeholders, A1 D13): ``env.marked`` (one environment a read saw: the
+shapes ``env-host``, ``env-kind`` and ``bool``; written only by ``env read yes``) and ``promotion.lined`` (one
+pipeline, environment and branch from the pipeline YAML: the shapes ``yaml-path`` and ``unresolved``; written only by
+``env map yes``). ``v`` stays 1; an older reader skips the types with its one warning.
 """
 
 from __future__ import annotations
@@ -177,6 +182,14 @@ TYPES: dict[str, tuple[tuple[str, str, bool], ...]] = {
     # A note mark (2.0.0-alpha.29, decision 7, placeholder): used_by, later_for or waiting_for, as an event, never
     # a note field. Written by the capture payload; the note page shows it.
     "note.marked": (("note", "note-id", R), ("mark", "note-mark", R), ("value", "text", R)),
+    # 9. Environments (2.0.0-alpha.30, placeholders: A1 D13). One environment a read-only listing saw: its name, the
+    # host, the kind, whether the guard marks it production, and the read that saw it (never any data).
+    "env.marked": (("env", "text", R), ("host", "env-host", R), ("kind", "env-kind", R), ("production", "bool", R),
+                   ("source", "text", R), ("login", "text", O)),
+    # One pipeline, environment and branch from the pipeline YAML, with the stage order. repo names a repo from the
+    # client repo record (as on pr.opened); unresolved names the fields that hold an unresolved value as written.
+    "promotion.lined": (("pipeline", "yaml-path", R), ("repo", "text", O), ("env", "text", R), ("branch", "text", R),
+                        ("order", "number", R), ("source", "text", O), ("unresolved", "unresolved", O)),
 }
 KEYS = {kind: tuple(key for key, _shape, _req in fields) for kind, fields in TYPES.items()}
 # The data key that holds the item a type creates, and its kind. The append command fills it when it is left out.
@@ -198,7 +211,8 @@ LIST_SHAPES = ("ids:", "refs", "task-refs", "names", "commits")
 # Types only an engine word writes, and that word; `append` refuses them (2.0.0-alpha.13, alpha.15).
 ENGINE_WORDS = {"decision.made": "design decide", "scan.done": "source apply yes",
                 "change.imported": "source apply yes", "design.went_ahead": "design go-ahead",
-                "copy.redacted": "starter apply yes", "review.posted": "review post or review posted"}
+                "copy.redacted": "starter apply yes", "review.posted": "review post or review posted",
+                "env.marked": "env read yes", "promotion.lined": "env map yes"}
 ENGINE_WORD_ONLY = tuple(ENGINE_WORDS)
 NOTE_ID = re.compile(r"^\d{4}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*$")
 CONTENT = re.compile(r"^[0-9a-f]{40}$")
@@ -212,6 +226,10 @@ ASKED_HOW = ("answered", "skipped")
 # The marks a note can carry (2.0.0-alpha.29, note.marked).
 NOTE_MARKS = ("used_by", "later_for", "waiting_for")
 PASSAGE = re.compile(r"^p-\d{3,}$")
+# Environments (2.0.0-alpha.30): where a mark was read, what it is, and which promotion fields stay unresolved.
+ENV_HOSTS = ("azure", "azure-devops", "github")
+ENV_KINDS = ("subscription", "resource-group", "environment")
+UNRESOLVED_FIELDS = ("env", "branch")
 MAX_COVERED = 5000
 NOTE_KINDS = ("concern", "idea")
 POLICY_MODES = ("auto-accept", "review")
@@ -454,6 +472,25 @@ def _source_shape(key: str, shape: str, value: object, fail) -> object:
         if value not in NOTE_MARKS:
             fail(f"{key} must be one of: {', '.join(NOTE_MARKS)}.")
         return value
+    if shape in ("env-host", "env-kind"):
+        allowed = ENV_HOSTS if shape == "env-host" else ENV_KINDS
+        if value not in allowed:
+            fail(f"{key} must be one of: {', '.join(allowed)}.")
+        return value
+    if shape == "bool":
+        if value is not True and value is not False:
+            fail(f"{key} must be true or false.")
+        return value
+    if shape == "yaml-path":
+        _source_shape(key, "path", value, fail)
+        if not value.lower().endswith((".yml", ".yaml")):
+            fail(f"{key} must be a repo-relative YAML path.")
+        return value
+    if shape == "unresolved":
+        if not isinstance(value, list) or not value or any(item not in UNRESOLVED_FIELDS for item in value) \
+                or len(set(value)) != len(value):
+            fail(f"{key} must list one or more of: {', '.join(UNRESOLVED_FIELDS)}.")
+        return list(value)
     if shape == "path":
         if not isinstance(value, str) or not value or "\\" in value or value.startswith("/") or "\n" in value:
             fail(f"{key} must be a relative path.")

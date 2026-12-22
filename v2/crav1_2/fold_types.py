@@ -29,6 +29,9 @@ STATE_KEYS = (
     "claims", "todos", "designs", "stages", "labels",
     # Questions a captured source asks of the user, and note marks by note id (2.0.0-alpha.29).
     "asked", "marks",
+    # Environment marks by host, kind and name, and promotion lines by repo, pipeline, environment and branch
+    # (2.0.0-alpha.30).
+    "envs", "promotion",
 )
 # Which state map holds an item of each id kind, for item.renamed.
 _MAP = {
@@ -158,6 +161,14 @@ def apply(state: dict, event: dict, index: int, moved: dict[str, int]) -> None:
         rows = state["marks"].setdefault(data["note"], [])
         if not any(row["mark"] == data["mark"] and row["value"] == data["value"] for row in rows):
             rows.append({"mark": data["mark"], "value": data["value"], "at": at})
+    elif kind == "env.marked":
+        # The latest mark of one environment wins (2.0.0-alpha.30); first_at keeps when it was first seen.
+        key = env_key(data)
+        before = state["envs"].get(key) or {}
+        state["envs"][key] = {**data, "at": at, "first_at": before.get("first_at", at)}
+    elif kind == "promotion.lined":
+        # One line per repo, pipeline, environment and branch; the latest wins (its order may move).
+        state["promotion"][line_key(data)] = {**data, "at": at}
     elif kind == "policy.set":
         # The latest policy wins (2.0.0-alpha.14); the log keeps the history.
         state["policy"] = {**data, "at": at, "position": index}
@@ -176,6 +187,16 @@ def apply(state: dict, event: dict, index: int, moved: dict[str, int]) -> None:
         rec["settled"] = {"at": at, "position": index}
         if rec.get("design"):
             _touch_design(state, rec["design"], index)
+
+
+def env_key(data: dict) -> str:
+    """The fold key of one environment mark: host, kind and name."""
+    return "\x1f".join((data["host"], data["kind"], data["env"]))
+
+
+def line_key(data: dict) -> str:
+    """The fold key of one promotion line: repo (empty for the kit's own repo), pipeline, environment and branch."""
+    return "\x1f".join((data.get("repo") or "", data["pipeline"], data["env"], data["branch"]))
 
 
 def answer_by_id(state: dict, event: dict) -> None:

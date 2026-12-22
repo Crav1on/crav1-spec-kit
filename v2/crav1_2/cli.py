@@ -89,10 +89,11 @@ WORDS = (
     "verify",
     "review",
     "words",
+    "env",
 )
 # Words that take `repo <name>` from the client repo record as the ship words do (2.0.0-alpha.23: claim, build;
 # 2.0.0-alpha.24: verify, review; 2.0.0-alpha.28: commit).
-SHIP_LIKE = ("ship", "commit", "claim", "build", "verify", "review")
+SHIP_LIKE = ("ship", "commit", "claim", "build", "verify", "review", "env")
 STARTER_WORDS = ("scan", "convert", "check", "apply")
 SOURCE_WORDS = ("scan", "apply", "start", "include", "signal", "commit-created")
 READY_WORDS = ("compare-1x", "user")
@@ -278,6 +279,11 @@ def _main(argv: list[str]) -> int:
         from crav1_2.review import review_word  # noqa: PLC0415  loaded only for this word (2.0.0-alpha.24)
 
         _emit(review_word(repo, args), plain=plain)
+        return 0
+    if command == "env":
+        from crav1_2.env import env_word  # noqa: PLC0415  loaded only for this word (2.0.0-alpha.30)
+
+        _emit(env_word(repo, args), plain=plain)
         return 0
     if command == "task-add":
         from crav1_2.task_add import task_add_word  # noqa: PLC0415  loaded only for this word (2.0.0-alpha.22)
@@ -1005,6 +1011,8 @@ def _usage() -> None:
         "findings-file <path> prints the review block; review record <pr> lists the posted reviews; all read-only. "
         "review post <pr> body-file <path> [verdict <v>] [kind review|re-review] posts one review comment and "
         "review posted <pr> verdict <v> [kind ...] records one posted by hand; both append review.posted after yes.\n"
+        "env guard <name>... says which names the production guard marks (whole-word prod, production, prd or "
+        "live; prod wins), read-only.\n"
         "plain prints text. verbose on add-to-sot keeps the note and the events. Do not pipe the output.",
         file=sys.stderr,
     )
