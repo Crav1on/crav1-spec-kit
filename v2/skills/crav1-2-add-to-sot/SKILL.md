@@ -27,6 +27,7 @@ Take a word that is already in the invocation. Do not ask which word it was. Rea
 | `system-picture` | `references/system-picture.md` |
 | `import-repo` | `references/import-repo.md`, and follow only it |
 | `import-changes` | `references/import-changes.md`, and follow only it |
+| `read-environment` | `references/read-environment.md`, and follow only it |
 
 The capture words are the note's kinds: `from-mail` records `mail`, `add-fact` records `fact`, and each `from-` word records the kind it names. Several capture words are still one note. `dry-run` stays on the same path and is passed through to the engine. In a headless run, pass `headless` too: nobody can answer a card.
 

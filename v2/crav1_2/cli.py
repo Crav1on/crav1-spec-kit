@@ -1012,7 +1012,9 @@ def _usage() -> None:
         "review post <pr> body-file <path> [verdict <v>] [kind review|re-review] posts one review comment and "
         "review posted <pr> verdict <v> [kind ...] records one posted by hand; both append review.posted after yes.\n"
         "env guard <name>... says which names the production guard marks (whole-word prod, production, prd or "
-        "live; prod wins), read-only.\n"
+        "live; prod wins), read-only. env read [repo <name>] lists the Azure subscription and resource groups and "
+        "the Azure DevOps or GitHub environments, names only, guards every name, and with yes appends one "
+        "env.marked per new or changed mark.\n"
         "plain prints text. verbose on add-to-sot keeps the note and the events. Do not pipe the output.",
         file=sys.stderr,
     )

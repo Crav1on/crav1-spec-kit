@@ -114,6 +114,10 @@ WORDS = (
     _row("add-to-sot", "import-changes", "", (),
          "Import committed changes made outside the kit as entries that point at their commit.", "source apply",
          A + "15"),
+    # Environments (2.0.0-alpha.30): names only, read-only on the hosts; the production guard runs on every name.
+    _row("add-to-sot", "read-environment", "", (),
+         "List the environments the hosts show, names only, and mark each one; production stops at its name.",
+         "env read", A + "30"),
     # spec: one spec.
     _row("spec", "link-notes", "<slug>", ("note-<id>", "dry-run", "resume", "park"),
          "Link the notes not yet read against a spec into it, card by card.", "link-to-spec <slug>", A + "1"),

@@ -1,0 +1,10 @@
+{
+  "_sample": "Hand-written sample output in the shape `az account show --query name --output json` prints: the subscription name only; not recorded from a real host. Every name is made up.",
+  "host": "azure",
+  "remote": "https://dev.azure.com/sample-org/sample-project/_git/sample-repo",
+  "match": ["az", "account", "show"],
+  "command": ["az", "account", "show", "--query", "name", "--output", "json"],
+  "cases": {
+    "signed-in": {"exit": 0, "stdout": "\"sample-subscription\"\n"}
+  }
+}
