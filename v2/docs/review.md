@@ -63,3 +63,26 @@ The skill asks one question before anything is posted: **post**, **I'll post it 
 ## Two setups
 
 With the kit inside the source repo, every word works in that repo. With the kit in its own repo beside the code, add `repo <name>`: git and the host calls run in the code repo, while the specs and the log stay where the kit lives, and `review.posted` carries `repo`.
+
+## Kit review, not pull request review (2.0.0-alpha.33)
+
+`/crav1-2-review` is a different skill with a different engine word. It reviews kit work, not a pull request: the system notes, a 2.0 spec, a design topic, or a change. Its engine word is `critique`, because `review` above is the pull request review; its events are `review.ran`, `finding.recorded` and `finding.closed`, apart from `review.posted`. Nothing it does posts to a host, and nothing it writes leaves the kit.
+
+| Skill word | Check (`review.ran`) | Agent | Engine |
+| --- | --- | --- | --- |
+| `check-architecture [<target>]` | `architecture` | `crav1-2-architecture-critic-agent` | `critique target`, `packet`, `record` |
+| `check-security [<target>]` | `security` | `crav1-2-security-review-agent` | the same |
+| `carte-blanche [<target>]` | `carte-blanche` | `crav1-2-architecture-critic-agent`, no checklist | the same |
+| `check-plan <slug>` | `plan` | `crav1-2-plan-review-agent` | `critique packet`, `record` |
+
+Options: `strike` (`critique strike FN-xxxx why "<why>"`), `bring-back` (`critique bring-back [<target>] [FN-xxxx...]`) and `keep-review` (`critique keep-review <topic> <check>`). Every write shows a preview and takes `yes` at the end.
+
+- **Target** (A4 D2). `critique target [<words>]`: no word is the system notes; a 2.0 spec slug is a spec, refused when it is not a 2.0 spec or is parked or retired; a design topic is a design; a branch, a pull request the log knows, or a commit range is a change (`repo <name>` for a code repo beside the kit). One word that names more than one target shows one card; `spec <word>`, `design <word>` or `change <word>` settles it.
+- **Packet.** `critique packet <check> [<target>]` prints, and never writes, the short input of one fresh agent: the check, the target, its checklist (none for carte blanche), what the target holds (system pages, the spec's lines, the plan's lines and the tasks for `check-plan`, a topic's status, a change's commits, stat and diff, capped), the findings this check already recorded on the target, and the answer shape. `check-plan` with no `plan.md` says no plan exists yet and builds nothing.
+- **Checked answer.** `critique record <check> [<target>]` reads the agent's JSON (`check`, `target`, `ref`, `findings` of `severity`, `text`, optional `where` and `blocks`, and an optional `review` text) and checks every field by script. A missing, extra or bad field refuses the whole answer and writes nothing. With `yes` it appends `review.ran` and one `finding.recorded` per finding, all `kept`, numbered and each with an `FN` handle. A finding with `blocks: plan` also opens one `question.opened` that names its handle; the hold itself comes in 2.0.0-alpha.35 (A4 D10).
+- **Strike and bring back.** A strike records the finding again as `struck` with its why; `bring-back` lists the struck findings on a target and records the picked ones `kept` again. The latest record of a finding wins; the log keeps every one.
+- **Security page.** `crav1/sot/system/security.md` is generated from the fold: the kept security findings, open first, then closed, each with its handle, severity, target and day. It is rebuilt after every record, strike or bring-back of a security finding. A kept security finding closes only through the shared close-check (2.0.0-alpha.38) once it is both verified and merged (owner decision 2026-12-21, point 6): `finding.closed` is defined now, `append` refuses it, and no word writes it.
+- **Review text** (A4 D4, D7). It stays in chat. Nothing is written under `crav1/design/` unless you ask with `keep-review <topic>`, which writes the text, secret-redacted, to `crav1/design/<topic>/reviews/<YYYY-MM-DD>-<check>.md` and nothing else.
+- **Endings** (decision 11). The architecture ending names where its kept findings go (the spec's walk, the design session, or the pull request review) and never names the security review. Every ending names words from the words table.
+
+Carte blanche becomes the default review at the start of a walk in 2.0.0-alpha.34, and at a design topic's first run in 2.0.0-alpha.40.
