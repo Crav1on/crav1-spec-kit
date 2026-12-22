@@ -185,6 +185,16 @@ WORDS = (
     _row("walk", "record-approval", "<slug>", ("request",),
          "Record the yes of the named role on an approval, or request one; one role's yes never clears "
          "another's.", "question approval <slug>", A + "35"),
+    # Drafts (2.0.0-alpha.35, decision 34): plain words for a person outside the kit, printed in chat, never sent.
+    _row("walk", "draft-questions", "[<slug>]", _QUESTION_TARGETS + ("as-mail", "as-agenda", "as-chat", "to"),
+         "Draft the open questions for one person as a mail, an agenda or a chat message, in plain words. "
+         "Nothing is sent or written.", "question draft", A + "35"),
+    _row("walk", "draft-reply", "", ("to", "sent"),
+         "List every open question asked of you and draft one plain reply; once you sent it, close them.",
+         "question reply", A + "35"),
+    _row("walk", "research-request", "<question>", ("role",),
+         "Draft a self-contained research request for one open question and track it as an open question.",
+         "question research", A + "35"),
     # design (final words in 2.0.0-alpha.28; the engine sub-words stay decide and park).
     _row("design", "decide-question", "", (), "Record one decision after your yes.", "design decide <topic>",
          A + "11"),

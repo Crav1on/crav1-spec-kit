@@ -465,14 +465,28 @@ def _record(project: Path, state: dict, slug: str, slice_rec: dict, rest: list[s
 
 # ---------------------------------------------------------------- the word
 
-SUBWORDS = ("list", "settle", "hold", "approval")
+SUBWORDS = ("list", "settle", "hold", "approval", "draft", "reply", "research")
+# The draft words (2.0.0-alpha.35, crav1_2.drafts): printed in chat, never sent.
+USAGE.update({
+    "draft": "question draft <slug> | for-design <topic> | all-open as-mail|as-agenda|as-chat [to <person>]",
+    "reply": "question reply [to <person>] [sent [<AQ>...]] [yes]",
+    "research": "question research <Q> [role <role>] [yes]",
+})
 
 
 def question_word(project: Path, args: list[str], payload: dict | None = None) -> dict:
+    from crav1_2 import drafts  # noqa: PLC0415  drafts reads this module
+
     if not args or args[0] not in SUBWORDS:
-        raise EngineError("Refused: question takes list, settle, hold or approval. Words: "
+        raise EngineError("Refused: question takes " + ", ".join(SUBWORDS) + ". Words: "
                           + "; ".join(f"`{USAGE[word]}`" for word in SUBWORDS) + ".")
     word, rest = args[0], list(args[1:])
+    if word == "draft":
+        return drafts.draft_questions(project, rest)
+    if word == "reply":
+        return drafts.draft_reply(project, rest, payload)
+    if word == "research":
+        return drafts.research_request(project, rest)
     if word == "list":
         return list_word(project, rest)
     if word == "settle":

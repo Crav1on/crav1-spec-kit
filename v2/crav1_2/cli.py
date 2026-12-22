@@ -298,6 +298,10 @@ def _main(argv: list[str]) -> int:
 
         words = [word for word in args if word != "yes"]
         reads = bool(args) and args[0] == "settle" and bool(words) and words[-1] == "answer"
+        if bool(args) and args[0] == "reply":
+            # draft-reply takes its answers as an optional JSON object.
+            _emit(question_word(repo, args, _optional_stdin("question reply")), plain=plain)
+            return 0
         _emit(question_word(repo, args, _object_stdin("question settle answer") if reads else None), plain=plain)
         return 0
     if command == "env":
