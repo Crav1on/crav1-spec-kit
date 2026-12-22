@@ -13,7 +13,6 @@ from crav1_2.ending import _check as check_ending
 from crav1_2.link_to_spec import link_to_spec
 from crav1_2.measure import measured
 from crav1_2.ready_check import evaluate
-from crav1_2.ready_compare import compare
 from crav1_2.errors import EngineError
 from crav1_2.events import load_jsonl
 from crav1_2.host_read import host_word
@@ -69,6 +68,7 @@ WORDS = (
     "pr-threads",
     "flow",
     "parts",
+    "part-start",
     "part-finish",
     "part-reopen",
     "view",
@@ -99,9 +99,9 @@ WORDS = (
 SHIP_LIKE = ("ship", "commit", "claim", "build", "verify", "review", "env", "critique")
 STARTER_WORDS = ("scan", "convert", "check", "apply")
 SOURCE_WORDS = ("scan", "apply", "start", "include", "signal", "commit-created")
-READY_WORDS = ("compare-1x", "user")
-FLOW_WORDS = ("show", "check", "plan")
-TEXT_COMMANDS = ("flow", "parts", "part-finish", "part-reopen")
+READY_WORDS = ("user",)
+FLOW_WORDS = ("show", "check", "plan", "next")  # next: the walk runner (2.0.0-alpha.34)
+TEXT_COMMANDS = ("flow", "parts", "part-start", "part-finish", "part-reopen")
 # Words that do not look at a project print no engine-stamp line.
 NO_STAMP_LINE = ("check-lines", "spec-template", "swap-preview", "words")
 # Words that never rebuild views at the end: they do not look at a project's log, or they just wrote the views.
@@ -436,7 +436,7 @@ def _refresh_views() -> None:
 
 
 def _ready_check(args: list[str], repo: Path, plain: bool) -> int:
-    """`ready-check <slug> [compare-1x] [user <name>]`. Read-only."""
+    """`ready-check <slug> [user <name>]`. Read-only, from the event log only (2.0.0-alpha.34)."""
     words = list(args)
     user = None
     if "user" in words:
@@ -445,14 +445,9 @@ def _ready_check(args: list[str], repo: Path, plain: bool) -> int:
             raise EngineError("Refused: user takes a name, as in `user person A`.")
         user = words[at + 1]
         del words[at:at + 2]
-    compare_1x = "compare-1x" in words
-    words = [word for word in words if word != "compare-1x"]
     if len(words) != 1:
         raise EngineError("Refused: ready-check takes one slug, then optional words: " + ", ".join(READY_WORDS) + ".")
-    if compare_1x:
-        _emit(compare(repo, words[0], user), plain=plain)
-    else:
-        _emit(evaluate(repo, words[0], user), plain=plain)
+    _emit(evaluate(repo, words[0], user), plain=plain)
     return 0
 
 
@@ -479,11 +474,22 @@ def _flow_commands(command: str, args: list[str], repo: Path) -> int:
             raise EngineError("Refused: parts takes one slug, as in `parts <slug>`.")
         _write_text(parts.parts_view(repo, args[0])["text"])
         return 0
-    if command == "part-finish":
+    if command == "part-start":
         if len(args) != 3:
-            raise EngineError("Refused: part-finish takes the flow, the slug, and the part, as in "
-                              "`part-finish tighten-and-plan <slug> tighten-constraints`.")
-        _write_text(parts.part_finish(repo, args[0], args[1], args[2])["text"])
+            raise EngineError("Refused: part-start takes the flow, the slug, and the part, as in "
+                              "`part-start tighten-and-plan <slug> tighten-constraints`.")
+        _write_text(parts.part_start(repo, args[0], args[1], args[2])["text"])
+        return 0
+    if command == "part-finish":
+        handover = None
+        if len(args) == 5 and args[3] == "handover-file":
+            handover = parts.read_handover(args[4])
+            args = args[:3]
+        if len(args) != 3:
+            raise EngineError("Refused: part-finish takes the flow, the slug, and the part, then optional "
+                              "`handover-file <path>`, as in `part-finish tighten-and-plan <slug> "
+                              "tighten-constraints handover-file handover.md`.")
+        _write_text(parts.part_finish(repo, args[0], args[1], args[2], handover)["text"])
         return 0
     if command == "part-reopen":
         if len(args) < 3:
@@ -492,8 +498,13 @@ def _flow_commands(command: str, args: list[str], repo: Path) -> int:
         _write_text(parts.part_reopen(repo, args[0], args[1], args[2:])["text"])
         return 0
     if not args or args[0] not in FLOW_WORDS:
-        raise EngineError("Refused: flow takes show, check, or plan. Words: " + ", ".join(FLOW_WORDS) + ".")
+        raise EngineError("Refused: flow takes show, check, plan, or next. Words: " + ", ".join(FLOW_WORDS) + ".")
     word, rest = args[0], args[1:]
+    if word == "next":
+        from crav1_2.walk_runner import next_word  # noqa: PLC0415
+
+        _write_text(next_word(repo, rest)["text"])
+        return 0
     if word == "show":
         if len(rest) != 1:
             raise EngineError("Refused: flow show takes one flow name. Flows: " + ", ".join(flows.flow_names()) + ".")
@@ -935,13 +946,14 @@ def _usage() -> None:
         "add-to-sot and link-to-spec read one JSON object from stdin. show-sot writes nothing.\n"
         "mail-messages <file> is read-only: one object per message (who, when, own paragraphs) for the extractor.\n"
         "scenarios and todo read an optional JSON object from stdin. spec-template prints the 2.0 spec template.\n"
-        "ready-check <slug> is read-only. compare-1x and user <name> are its optional words.\n"
+        "ready-check <slug> is read-only and reads the event log only. user <name> is its optional word.\n"
         "ci-status <pr> or ci-status branch <name>, and pr-threads <pr>, read the host through gh or az, "
         "read-only. from-file <json> reads a recorded result instead.\n"
         "flow show <name>, flow check <name|path>, flow plan <name> <slug> [finding <part> <what>] "
-        "[changed <input> ...], and parts <slug> are read-only and print text.\n"
-        "part-finish <flow> <slug> <part> and part-reopen <flow> <slug> <part> <what> [because <reason>] "
-        "append one event.\n"
+        "[changed <input> ...], flow next <name> <slug> [user <name>] (the walk runner's next part and its "
+        "packet), and parts <slug> are read-only and print text.\n"
+        "part-start <flow> <slug> <part>, part-finish <flow> <slug> <part> [handover-file <path>] and part-reopen "
+        "<flow> <slug> <part> <what> [because <reason>] append one event.\n"
         f"stamp shows the one-line engine-stamp change in {PROJECT_DIR}/engine.json; stamp yes writes it. "
         "A word that writes refreshes a stale stamp itself and says so; a word that writes nothing warns once.\n"
         "design open <topic> [--text <end state>], design decide [--reword <decision>] (JSON on stdin), "

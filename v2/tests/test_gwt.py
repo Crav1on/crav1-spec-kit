@@ -150,19 +150,23 @@ class Hooks(unittest.TestCase):
         )
 
     def test_ready_check_lists_problems_and_writes_nothing(self):
+        # 2.0.0-alpha.34: the scenarios listing reports the problems; the ready check reads the log only, so it
+        # names where the listing lives and never reads the broken spec.
         (self.slice / "spec.md").write_bytes(BAD.replace("\n", "\r\n").encode("utf-8"))
         before = snapshot(self.root)
-        out = evaluate(self.root, "contoso-feed", "person A")
-        self.assertEqual(snapshot(self.root), before)
-        self.assertEqual(out["wrote"], [])
-        problems = out["scenarios"]["problems"]
+        problems = scenarios_without_tests(self.slice)["problems"]
         # The second AC2's only Given is malformed, so it also lacks a Given (scenario-steps).
         self.assertEqual(sorted({row["code"] for row in problems}), [
             "scenario-id-duplicate", "scenario-keyword", "scenario-ref-unknown", "scenario-steps",
             "scenario-then-missing",
         ])
-        self.assertIn("Scenario problems in spec.md", out["text"])
-        self.assertIn("- line 5: Partner B sends the nightly file (AC1) has no Then step.", out["text"])
+        self.assertIn((5, "Partner B sends the nightly file (AC1) has no Then step."),
+                      {(row["line"], row["message"]) for row in problems})
+        out = evaluate(self.root, "contoso-feed", "person A")
+        self.assertEqual(snapshot(self.root), before)
+        self.assertEqual(out["wrote"], [])
+        self.assertFalse(out["scenarios"]["checked"])
+        self.assertNotIn("Scenario problems", out["text"])
         self.assertEqual(out["text"].count("Run next:"), 1)
         self.assertNotIn("Scenario problems", evaluate_good(self))
 

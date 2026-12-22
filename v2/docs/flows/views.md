@@ -42,7 +42,7 @@ One file per kind in `crav1/views/`, each linked from `crav1/sot/index.md` (as `
 
 | File | Shows | Committed |
 | --- | --- | --- |
-| `crav1/views/build-map.md` | Per slice, branches in waves; a branch waits for the branches that hold what its tasks wait on | no |
+| `crav1/views/build-map.md` | Per slice, branches in waves; a branch waits for its base branch and the branches that hold what its tasks wait on; each task with its state. Written only by `build map <slug> yes` since 2.0.0-alpha.34 (decision 16), never by a view rebuild | no |
 | `crav1/views/claims.md` | Claims that hold now; a claim past its until is gone | no |
 | `crav1/views/ready.md` | Every task's state and why; since 2.0.0-alpha.32 the tasks of a parked or retired spec are left out | no |
 | `crav1/views/designs.md` (2.0.0-alpha.13) | Per design topic, sorted by slug: its state and park line, what is decided (oldest first; a replaced decision only as the "was" of its replacement), what is open (questions with who and when, and any clash), and the notes in the user's words. Empty sections are left out. Since 2.0.0-alpha.16: a `### Stages` section when the topic has stages, one line each (`Stage 1, Gateway in test (ST-NT2W): settled`, or `needs another look:` and the decisions whose pick changed after the settle), and `went ahead <date>` in the state line after a go-ahead. | yes |

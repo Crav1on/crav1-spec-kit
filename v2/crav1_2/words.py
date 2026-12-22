@@ -161,8 +161,9 @@ WORDS = (
          "Split, merge or remove a spec's parts into steps with stable ids, S1, S2, each with a one-line outcome.",
          "spec split-steps <slug>", A + "32"),
     # walk: one spec toward a build.
-    _row("walk", "ready-check", "<slug>", ("compare-1x", "user"),
-         "Which tasks of a spec are ready, which wait and on what. Writes nothing.", "ready-check <slug>", A + "7"),
+    _row("walk", "ready-check", "<slug>", ("user",),
+         "Which tasks of a spec are ready, which wait and on what, from the event log only. Writes nothing.",
+         "ready-check <slug>", A + "7"),
     _row("walk", "look-ahead", "<slug>", ("show", "check", "parts", "finding", "changed"),
          "Which parts of the tighten-and-plan flow must rerun, each with a reason. Writes nothing.",
          "flow plan|show|check, parts <slug>", A + "8"),

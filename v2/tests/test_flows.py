@@ -214,17 +214,21 @@ class Commands(unittest.TestCase):
     def test_show_and_check_the_shipped_flow(self):
         shown = run(self.project, "flow", "show", "tighten-and-plan")
         self.assertEqual(shown.returncode, 0, shown.stderr)
-        self.assertIn("1. Tighten the goals and scope (tighten-scope)", shown.stdout)
+        self.assertIn("1. Walk the sharp issues, one at a time (tighten)", shown.stdout)
+        self.assertIn("2. Tighten the goals and scope (tighten-scope)", shown.stdout)
+        self.assertIn("5. Check the spec against committed code (code-check)", shown.stdout)
+        self.assertIn("6. Propose the catalog's spec patches (patch-catalog)", shown.stdout)
         self.assertIn("Writes: Open questions (spec:open-questions)", shown.stdout)
         checked = run(self.project, "flow", "check", "tighten-and-plan")
         self.assertEqual(checked.returncode, 0, checked.stderr)
-        self.assertIn("Result: no problems. 6 parts", checked.stdout)
+        self.assertIn("Result: no problems. 9 parts", checked.stdout)
         self.assertEqual(list(self.project.iterdir()), [])
 
     def test_word_refusals(self):
         for args, needle in (
-            (("flow",), "show, check, or plan"),
-            (("flow", "run", "tighten-and-plan"), "show, check, or plan"),
+            (("flow",), "show, check, plan, or next"),
+            (("flow", "run", "tighten-and-plan"), "show, check, plan, or next"),
+            (("flow", "next", "tighten-and-plan"), "the flow and the spec slug"),
             (("flow", "show"), "one flow name"),
             (("flow", "show", "nope"), "no flow named nope"),
             (("flow", "plan", "tighten-and-plan"), "the flow and the slug"),

@@ -1,10 +1,23 @@
 # ready-check
 
-`/crav1-2-walk ready-check <slug>` is the read-only kit 2.0 ready check for one 1.x slice, optionally with `compare-1x`. It says which tasks are ready, which wait and on what, and which open questions block. It writes nothing.
+`/crav1-2-walk ready-check <slug>` is the read-only kit 2.0 ready check for one 2.0 spec. It says which tasks are ready, which wait and on what, and which are held or blocked. It writes nothing.
 
-Read-only. This word writes nothing, commits nothing, and runs no other skill. It does not write `build-map.md`, `tasks.md`, `plan.md`, or `verify.md`. The 1.x ready check still writes the build map and names the branches. The same words apply in Cursor, Claude Code, and Codex.
+Read-only. This word writes nothing, commits nothing, and runs no other skill. It does not write `build-map.md`, `tasks.md` or `plan.md`. The same words apply in Cursor, Claude Code, and Codex.
 
-The engine reads `crav1/specs/<slug>/`, laid out as 1.x writes it (`spec.md`, `plan.md`, `tasks.md`, `verify.md`, `claims.md`, `build-progress/`, `walk-progress.md`) and the project's event log (the engine prints its path on the `Source:` line). It applies the 1.x ready rules in the 1.x order. An answer the SoT already matched to a blocking question is shown on that question; the question stays open.
+The engine reads **only** the project's event log (the engine prints its path on the `Source:` line). It reads no spec, plan, tasks, verify, claims or walk-progress file. Every task's state comes from the one task-state function the walk, the ready view (`crav1/views/ready.md`) and `build next` share, so all three give the same Run next (since 2.0.0-alpha.34).
+
+What holds a task, in order:
+
+- done: ticked, or its branch's pull request merged; a done task whose verify failed needs verify;
+- built or verified on a branch whose pull request is still open: it waits for that merge;
+- another user's claim: claimed (your own claim never holds you);
+- a kept review finding that blocks the plan: every open task is blocked;
+- an approval with no recorded yes: held, and waiting for that role; a recorded yes clears it;
+- tasks whose `after` waits loop, branches whose bases point at each other, and a merge deadlock (the task's branch must merge before the branch that finishes what it waits on) are blocked;
+- a recorded `after` task that is not done: waits in order, or waits for that task's branch to merge;
+- a release gate (an approval with the role `release`): waits for the first release and a prod yes.
+
+A task with no `after` waits on nothing. The check never infers a wait from order or position.
 
 ## Option words
 
@@ -12,15 +25,14 @@ Take a word that is already in the invocation. Do not ask which word it was.
 
 | Option | Meaning |
 | --- | --- |
-| `<slug>` | the slice folder under `crav1/specs/`, required |
-| `compare-1x` | also run the installed 1.x ready check on a temporary copy of the slice, host lookups off, and list every difference |
-| `user <name>` | whose claims count as yours; the default is `git config user.name` |
+| `<slug>` | the spec, required |
+| `user <name>` | whose claims count as yours; the default is `git config user.name`. Claims are matched to the events written for that user. |
 
-With no slug, stop and list the folders under `crav1/specs/` that have a `tasks.md`. Do not guess one.
+With no slug, stop and list the specs `/crav1-2-what-do-we-know show-sot` names. Do not guess one.
 
 ## Run
 
-Run `python -X utf8 -m crav1_2 ready-check <slug> plain`, adding `compare-1x` or `user <name>` when the invocation has them. `PYTHONPATH` is `~/{{PROJECT_DIR}}/engine`, or `v2` in this kit repo. The project is the working directory. Add `repo <path>` only when it is somewhere else.
+Run `python -X utf8 -m crav1_2 ready-check <slug> plain`, adding `user <name>` when the invocation has it. `PYTHONPATH` is `~/{{PROJECT_DIR}}/engine`, or `v2` in this kit repo. The project is the working directory. Add `repo <path>` only when it is somewhere else.
 
 Do not pipe or redirect the engine output (`| head`, `| python -c`, `>`). Read it directly.
 
@@ -28,6 +40,4 @@ Do not pipe or redirect the engine output (`| head`, `| python -c`, `>`). Read i
 
 Print the engine text once, as it is. At most one short lead sentence may come before it. Do not re-sort a list, re-derive a rule, or rewrite a line. The text ends with its own `Run next:` block. Do not add a `Next:` line, and do not run the command it names.
 
-A refusal starts with `Refused:`. Print it and stop. A broken `walk-progress.md` is refused, as 1.x refuses it. A broken event log is listed under Problem, and the result still comes from the 1.x files.
-
-With `compare-1x`, the text shows the 2.0 result, the 1.x result, and the differences in plain words, the task's plain name first and its id in parentheses. When they differ, the 1.x result stands, and the ending says so.
+A refusal starts with `Refused:`. Print it and stop. A broken event log is listed under Problem.

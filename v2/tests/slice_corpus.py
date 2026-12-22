@@ -1,20 +1,12 @@
-"""Random synthetic slices: 2.0 and 1.x must agree on each one.
+"""Random synthetic 1.x slices, seeded: the corpus the shared slice parser's tests read (test_slice_parse).
 
-Seeded, so a failure names the seed that reproduces it. The default run is
-small. Set CRAV1_2_SWEEP=<count> for a longer sweep; CRAV1_2_SWEEP_FROM
-sets the first seed. Generic names only (contoso, person A to C).
+Until 2.0.0-alpha.33 these slices also ran through the 1.x ready check to compare; the ready check reads the event
+log only since alpha.34, so they are parser input only. Generic names only (person A to C).
 """
 
 from __future__ import annotations
 
-import os
 import random
-import unittest
-
-from support import remove
-from test_ready_check import ONE_X, USER, make_project
-
-from crav1_2.ready_compare import compare
 
 BRANCHES = ("feat/contoso-a", "feat/contoso-b", "feat/contoso-c")
 PEOPLE = ("person A", "person B", "person C")
@@ -125,22 +117,3 @@ def slice_for(seed: int) -> dict:
                   f"Tasks: work ({', '.join(f'T{t}' for t in tasks)})\n\n")
         files[f"build-progress/{branch.replace('/', '--')}.md"] = header + "\n\n".join(steps) + "\n"
     return {"slug": f"contoso-sweep-{seed}", "files": files}
-
-
-class Sweep(unittest.TestCase):
-    def test_random_slices_match_1x(self):
-        start = int(os.environ.get("CRAV1_2_SWEEP_FROM", "1"))
-        count = int(os.environ.get("CRAV1_2_SWEEP", "6"))
-        for seed in range(start, start + count):
-            fixture = slice_for(seed)
-            project = make_project(fixture)
-            try:
-                out = compare(project, fixture["slug"], USER, script=ONE_X)
-            finally:
-                remove(project)
-            with self.subTest(seed=seed):
-                self.assertEqual(out["differences"], [], f"seed {seed}\n" + out["text"])
-
-
-if __name__ == "__main__":
-    unittest.main()

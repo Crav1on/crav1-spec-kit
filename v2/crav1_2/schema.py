@@ -139,7 +139,8 @@ DATA_KEYS = {
     "run.parked": ("step", "left"),
     "run.ended": ("step", "left"),
     "part.started": ("flow", "spec", "part"),
-    "part.finished": ("flow", "spec", "part", "inputs", "outputs"),
+    # handover (2.0.0-alpha.34, decision N): the part's one block for the next part's fresh worker; optional.
+    "part.finished": ("flow", "spec", "part", "inputs", "outputs", "handover"),
     "part.reopened": ("flow", "spec", "part", "reason", "finding"),
     # 2.0.0-alpha.11: branches, pull requests, tasks, verify, identity, questions, approvals,
     # claims, todos, designs, and stages (crav1_2.event_types).
@@ -404,6 +405,8 @@ def _part(kind: str, data: dict, fail) -> dict:
         cleaned["outputs"] = _fingerprints(data, "outputs", fail)
         if not cleaned["outputs"]:
             fail("outputs is empty. A part writes at least one input.")
+        if "handover" in data:
+            cleaned["handover"] = _part_handover(data["handover"], fail)
     if kind == "part.reopened":
         cleaned["reason"] = _text(data, "reason", fail)
         if "finding" in data:
@@ -418,6 +421,23 @@ def _part(kind: str, data: dict, fail) -> dict:
                 fail("finding what must be an input code such as spec:constraints.")
             cleaned["finding"] = {"part": part, "what": what}
     return _order(cleaned, DATA_KEYS[kind])
+
+
+PART_HANDOVER_MAX = 2000  # characters: one short block, so the next part's packet stays small
+
+
+def _part_handover(value: object, fail) -> str:
+    """One block of text for the next part (2.0.0-alpha.34): size-capped, and refused while it holds a secret
+    (``part-finish`` redacts it before writing)."""
+    from crav1_2.redact import secret_kinds  # noqa: PLC0415
+
+    if not isinstance(value, str) or "\x00" in value or not value.strip():
+        fail("handover must be a non-empty block of text.")
+    if len(value) > PART_HANDOVER_MAX:
+        fail(f"handover is {len(value)} characters; at most {PART_HANDOVER_MAX}.")
+    if secret_kinds(value):
+        fail("handover holds a secret; redact it first.")
+    return value
 
 
 def _fingerprints(data: dict, key: str, fail) -> dict:

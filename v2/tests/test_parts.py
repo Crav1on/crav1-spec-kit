@@ -36,7 +36,7 @@ from crav1_2.views import view_files
 from support import SPECS, V2, fact_event, note_event, remove, ulid_n
 
 import flow_fixtures as fx
-import ready_fixtures
+import ready_event_fixtures
 
 FLOW = "tighten-and-plan"
 
@@ -104,7 +104,7 @@ class FreshSlice(unittest.TestCase):
         self.assertEqual(rerun_ids(out), fx.ORDER)
         self.assertEqual(out["skipped"], [])
         self.assertTrue(all(row["reason"] == "it has not finished on this spec yet" for row in out["rerun"]))
-        self.assertIn("`/crav1-2-spec contoso-fresh`", out["text"])
+        self.assertIn("`/crav1-2-walk contoso-fresh`", out["text"])  # 2.0.0-alpha.34: the walk runs the parts
         self.assertEqual(snapshot(self.project), before)
 
     def test_writes_need_init(self):
@@ -136,19 +136,19 @@ class ChangedSection(unittest.TestCase):
     def test_one_changed_section_reruns_its_readers_and_their_downstream(self):
         fx.edit(self.project, self.slug, "spec.md", "under 20 MB", "under 10 MB")
         out = plan(self.project, FLOW, self.slug)
-        self.assertEqual(rerun_ids(out), ["tighten-constraints", "plan-approach", "cut-tasks"])
+        self.assertEqual(rerun_ids(out), ["tighten-constraints", "code-check", "plan-approach", "cut-tasks"])
         reasons = {row["part"]: row["reason"] for row in out["rerun"]}
         self.assertEqual(reasons["tighten-constraints"],
                          "it reads Constraints (spec:constraints), which changed since it finished")
         self.assertEqual(reasons["cut-tasks"],
                          "it reads Approach (plan:approach), which Plan the approach and risks (plan-approach) writes")
         self.assertEqual([row["part"] for row in out["skipped"]],
-                         ["tighten-scope", "tighten-checks", "settle-questions"])
+                         ["tighten", "tighten-scope", "tighten-checks", "patch-catalog", "settle-questions"])
 
     def test_the_1x_heading_alias_is_read(self):
         fx.edit(self.project, self.slug, "spec.md", "Then partner B gets one file", "Then partner B gets two files")
         out = plan(self.project, FLOW, self.slug)
-        self.assertEqual(rerun_ids(out), ["tighten-checks", "plan-approach", "cut-tasks"])
+        self.assertEqual(rerun_ids(out), ["tighten-checks", "code-check", "plan-approach", "cut-tasks"])
         self.assertIn("Acceptance checks (spec:acceptance-checks)", out["rerun"][0]["reason"])
 
     def test_touching_the_file_or_another_section_reruns_nothing(self):
@@ -166,18 +166,17 @@ class ChangedSection(unittest.TestCase):
 
     def test_changed_words_name_the_input(self):
         out = plan(self.project, FLOW, self.slug, changed_words=["Constraints"])
-        self.assertEqual(rerun_ids(out), ["tighten-constraints", "plan-approach", "cut-tasks"])
+        self.assertEqual(rerun_ids(out), ["tighten-constraints", "code-check", "plan-approach", "cut-tasks"])
         self.assertEqual(out["rerun"][0]["reason"], "it reads Constraints (spec:constraints), which changed")
         self.assertEqual(out["changed"], ["spec:constraints"])
         by_id = plan(self.project, FLOW, self.slug, changed_words=["C2"])
-        self.assertEqual(rerun_ids(by_id), ["tighten-constraints", "plan-approach", "cut-tasks"])
+        self.assertEqual(rerun_ids(by_id), ["tighten-constraints", "code-check", "plan-approach", "cut-tasks"])
         self.assertIn("Changed: The file is under 20 MB (spec-id:C2).", by_id["text"])
         two = plan(self.project, FLOW, self.slug, changed_words=["Open", "questions", "T2"])
         self.assertEqual(two["changed"], ["spec:open-questions", "tasks:T2"])
         self.assertEqual(rerun_ids(two), ["settle-questions", "cut-tasks"])
         sot = plan(self.project, FLOW, self.slug, changed_words=["sot"])
-        self.assertEqual(rerun_ids(sot), ["tighten-scope", "tighten-checks", "tighten-constraints",
-                                          "settle-questions", "plan-approach", "cut-tasks"])
+        self.assertEqual(rerun_ids(sot), fx.ORDER)  # the SoT is read early, so every part after it reruns
         with self.assertRaises(EngineError) as caught:
             plan(self.project, FLOW, self.slug, changed_words=["Budget"])
         self.assertIn("Budget is not an input", caught.exception.message)
@@ -187,7 +186,7 @@ class ChangedSection(unittest.TestCase):
 
         append_events(self.project, [note_event(90)])
         out = plan(self.project, FLOW, self.slug)
-        self.assertEqual(rerun_ids(out)[:3], ["tighten-scope", "tighten-checks", "tighten-constraints"])
+        self.assertEqual(rerun_ids(out)[:3], ["tighten", "tighten-scope", "tighten-checks"])
         self.assertIn("SoT notes (sot:all), which changed since it finished", out["rerun"][0]["reason"])
 
 
@@ -202,20 +201,20 @@ class FindingNamesAPart(unittest.TestCase):
     def test_a_finding_reruns_that_part_and_its_dependents_only(self):
         before = snapshot(self.project)
         out = plan(self.project, FLOW, self.slug, finding_words=["tighten-checks", "Acceptance", "checks"])
-        self.assertEqual(rerun_ids(out), ["tighten-checks", "plan-approach", "cut-tasks"])
+        self.assertEqual(rerun_ids(out), ["tighten-checks", "code-check", "plan-approach", "cut-tasks"])
         self.assertEqual(out["finding"], {"part": "tighten-checks", "what": "spec:acceptance-checks"})
         self.assertEqual(out["rerun"][0]["reason"],
                          "the finding names it: it touched Acceptance checks (spec:acceptance-checks)")
         self.assertEqual([row["part"] for row in out["skipped"]],
-                         ["tighten-scope", "tighten-constraints", "settle-questions"])
+                         ["tighten", "tighten-scope", "tighten-constraints", "patch-catalog", "settle-questions"])
         self.assertEqual(snapshot(self.project), before)
 
     def test_a_finding_on_one_output_follows_only_that_output(self):
         out = plan(self.project, FLOW, self.slug, finding_words=["Tighten the goals and scope (tighten-scope)", "Non-goals"])
         self.assertEqual(rerun_ids(out), ["tighten-scope"])
         wide = plan(self.project, FLOW, self.slug, finding_words=["tighten-scope", "Problem"])
-        self.assertEqual(rerun_ids(wide), ["tighten-scope", "tighten-checks", "tighten-constraints",
-                                           "plan-approach", "cut-tasks"])
+        self.assertEqual(rerun_ids(wide), ["tighten-scope", "tighten-checks", "tighten-constraints", "code-check",
+                                           "patch-catalog", "settle-questions", "plan-approach", "cut-tasks"])
 
     def test_a_finding_must_name_a_known_part_and_what_it_touches(self):
         for words, needle in (
@@ -293,8 +292,8 @@ class Events(unittest.TestCase):
         fx.finish_all(self.project, "partner-b-feed")
         part_reopen(self.project, FLOW, "partner-b-feed", ["plan-approach", "Risks"])
         events = load_jsonl((self.project / PROJECT_DIR /"events.jsonl").read_text(encoding="utf-8"))
-        self.assertEqual([event["type"] for event in events], ["part.finished"] * 6 + ["part.reopened"])
-        finished = events[0]["data"]
+        self.assertEqual([event["type"] for event in events], ["part.finished"] * len(fx.ORDER) + ["part.reopened"])
+        finished = events[1]["data"]  # tighten-scope; tighten comes first since 2.0.0-alpha.34
         self.assertEqual(list(finished), ["flow", "spec", "part", "inputs", "outputs"])
         self.assertEqual(sorted(finished["inputs"]), ["sot:all", "spec:goals", "spec:non-goals", "spec:problem"])
         self.assertTrue(all(re.fullmatch(r"[0-9a-f]{16}|absent", value) for value in finished["inputs"].values()))
@@ -354,12 +353,19 @@ class Events(unittest.TestCase):
                 self.assertIn(needle, caught.exception.message)
 
     def test_ready_check_is_the_same_with_part_events_in_the_log(self):
-        fixture = ready_fixtures.ALL_READY
-        project = fx.make_project({"slug": fixture["slug"], "files": fixture["files"]})
+        # 2.0.0-alpha.34: on an event-log fixture; part events never change a task's state.
+        fixture = ready_event_fixtures.build_all()["all_ready"]
+        project = ready_event_fixtures.make_project(fixture)
         self.addCleanup(remove, project)
         before = evaluate(project, fixture["slug"], "person A")
-        part_finish(project, FLOW, fixture["slug"], "cut-tasks")
+        part = ready_event_fixtures.Log(fixture["slug"])
+        part.events = []
+        part.add("part.started", {"flow": FLOW, "spec": fixture["slug"], "part": "cut-tasks"})
+        part.add("part.finished", {"flow": FLOW, "spec": fixture["slug"], "part": "cut-tasks",
+                                   "inputs": {"spec:scope": "a" * 16}, "outputs": {"tasks:all": "b" * 16}})
+        ready_event_fixtures.write_log(project, part)
         after = evaluate(project, fixture["slug"], "person A")
+        self.assertEqual(len(read_events(project)), len(fixture["log"].events) + 2)
         for key in ("result", "counts", "tasks", "can_start", "held", "questions", "warnings", "problems"):
             self.assertEqual(before[key], after[key], key)
 

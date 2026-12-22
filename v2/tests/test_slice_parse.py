@@ -13,13 +13,10 @@ import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
 import flow_fixtures
 import legacy_readers as old
 import ready_fixtures
-from support import remove
+from slice_corpus import slice_for
 from test_link import PLAN_MD as LINK_PLAN, SPEC as LINK_SPEC, TASKS as LINK_TASKS
-from test_ready_check import make_project
-from test_ready_sweep import slice_for
 
 from crav1_2 import holds, parts, questions, refs, slice_parse as sp, slice_read as sr, spec_edit
-from crav1_2.ready_check import evaluate
 
 SWEEP_SEEDS = range(200)
 
@@ -244,24 +241,18 @@ class Parity(unittest.TestCase):
 
 
 class Disagreements(unittest.TestCase):
-    """Each case the audit (or this run) found where two readers disagreed. The new reading is the correct one."""
+    """Each case the audit (or this run) found where two readers disagreed. The new reading is the correct one.
 
-    def ready(self, files: dict) -> dict:
-        fixture = {"slug": "contoso-feed", "files": files}
-        project = make_project(fixture)
-        self.addCleanup(lambda: remove(project))
-        out = evaluate(project, "contoso-feed", "person A")
-        return {row["task"]: row["bucket"] for row in out["tasks"] if row.get("task")}
-
-    PLAN = "# Plan\n\nReviewed: 2026-11-20, P# open: 0\n"
+    Since 2.0.0-alpha.34 the ready check reads the event log only, so these check the parser directly (it is the
+    1.x import's parser now)."""
 
     def test_two_spaces_after_the_box_is_a_task(self):
         # Correct: the new reading, as 1.x task_order.py reads it since 1.219.0.
         tasks = "# Tasks\n\n- [ ] T1: Add the table\n- [ ]  T2: Add the refund route (after: T1)\n"
         self.assertEqual([t["id"] for t in old.parse_tasks(tasks)], [1])
         self.assertEqual([t["id"] for t in sr.parse_tasks(tasks)], [1, 2])
-        self.assertEqual(self.ready({"spec.md": "# S\n", "plan.md": self.PLAN, "tasks.md": tasks}),
-                         {"T1": "ready", "T2": "waits-in-order"})
+        self.assertEqual([(t["id"], t["deps"], t["recorded"]) for t in sr.parse_tasks(tasks)],
+                         [(1, [], False), (2, [1], True)])
 
     def test_a_number_in_task_prose_is_not_the_tasks_pull_request(self):
         # Correct: the new reading, the row's own `(PR n)` note only (1.x 1.220.0).
@@ -305,8 +296,9 @@ class Disagreements(unittest.TestCase):
         spec = "# S\n\n## Open questions\n\n- Which window?\n  - Blocks: T2 <!-- crav1-2:item I-0001 -->\n"
         tasks = "# Tasks\n\n- [ ] T1: Add the table\n- [ ] T2: Add the route\n"
         self.assertEqual(old.open_question_marks(spec, ["T1", "T2"], True)[0]["mark"], "unparsed")
-        self.assertEqual(self.ready({"spec.md": spec, "plan.md": self.PLAN, "tasks.md": tasks}),
-                         {"T1": "ready", "T2": "blocked"})
+        found = sr.open_questions(spec, ["T1", "T2"], True)[0]
+        self.assertEqual((found["tasks"], found["blocks_slice"]), (["T2"], False))
+        self.assertEqual(holds.questions_holding_tasks(spec, tasks), [{"question": "Which window?", "tasks": ["T2"]}])
 
     def test_a_blocks_line_without_a_dash_is_read(self):
         # Correct: the new reading. holds.py read `  Blocks: T9`; the ready check did not.

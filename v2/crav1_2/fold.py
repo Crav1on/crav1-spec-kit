@@ -357,6 +357,8 @@ def _apply_part(state: dict, event: dict) -> None:
         rec["inputs"] = dict(data["inputs"])
         rec["outputs"] = dict(data["outputs"])
         rec["reopened"] = None
+        # 2.0.0-alpha.34: the part's handover for the next part's fresh worker (absent on older finishes).
+        rec["handover"] = data.get("handover")
         return
     rec["state"] = "reopened"
     reopened = {"reason": data["reason"], "at": event["at"]}

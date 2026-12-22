@@ -24,4 +24,4 @@ Print the engine text once, as it is. At most one short lead sentence may come b
 
 A refusal starts with `Refused:`. Print it and stop.
 
-Never run `part-finish` or `part-reopen` from this skill. Those engine words write the event log, and a later kit skill uses them.
+Never run `part-start`, `part-finish` or `part-reopen` from this word. Those engine words write the event log; only the walk itself (`/crav1-2-walk <slug>`, `references/walk.md`) runs them, one part at a time.

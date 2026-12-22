@@ -2,12 +2,13 @@
 
 - ``build next <slug> [branch <name> | task <T> | range <T1>-<T3>]`` (read-only, offline): which branch to
   build next and which of its tasks can be built now (C086, C090, C098, C094). A ready task is ready by
-  ``view_model.task_state``, except that a task waiting only on **built** tasks of its own branch is ready too
-  (ticks come after the merge). Built tasks wait for the merge; a stopped task is offered again with its resume
+  ``view_model.task_states`` (2.0.0-alpha.34: the one task-state function the ready check and the ready view read
+  too), where a task waiting only on **built** tasks of its own branch is ready (ticks come after the merge). Built tasks wait for the merge; a stopped task is offered again with its resume
   line; a task stopped for ``overrun`` waits to be split. A branch another person started, or claimed, waits.
   With ``CRAV1_CONTEXT_TOKENS`` set (``crav1_2.context_floor``) it prints one Context line, and a task whose
   starting input is over a quarter of that waits as too big for this setup.
-- ``build map <slug>`` (read-only): the slice's build map with, per branch, the claim holder, each task's unit
+- ``build map <slug> [yes]`` (read-only without yes; with yes it writes ``crav1/views/build-map.md``, the only
+  writer of that view since 2.0.0-alpha.34): the slice's build map with, per branch, the claim holder, each task's unit
   status and the latest recorded run line.
 - ``build handover check|show`` (``crav1_2.handover``), ``build stop`` and ``build split``
   (``crav1_2.build_units``): the handover and the units (decision N).
@@ -31,12 +32,11 @@ from crav1_2 import view_model as vm
 from crav1_2.ending import _check as check_ending
 from crav1_2.errors import EngineError
 from crav1_2.event_types import BRANCH_NAME
-from crav1_2.fold_types import active_claims
 from crav1_2.repo import by_user
 
 WORDS = ("next", "map", "handover", "stop", "split", "brief", "launch", "status", "result", "tick", "live")
-READ_ONLY = ("next", "map", "handover", "brief", "status")
-USAGE = ("build next <slug> [branch <name> | task <T> | range <T1>-<T3>] | build map <slug> | "
+READ_ONLY = ("next", "handover", "brief", "status")  # map writes build-map.md with yes (2.0.0-alpha.34)
+USAGE = ("build next <slug> [branch <name> | task <T> | range <T1>-<T3>] | build map <slug> [yes] | "
          "build handover check <path> | build handover show <slug> <T>...|branch <name> | "
          "build stop <slug> <T> reason <word> handover-file <path> | build split <slug> <T> into \"<label>\" "
          "\"<label>\"... | build brief|launch <slug> [branch <name>] [task <T> | range <T1>-<T3>] | "
@@ -65,7 +65,7 @@ def build_word(project: Path, args: list[str]) -> dict:
     if word == "next":
         return next_word(project, rest, name)
     if word == "map":
-        return map_word(project, rest, name)
+        return map_word(project, rest, name, yes)
     if word == "handover":
         from crav1_2.handover import handover_word  # noqa: PLC0415
 
@@ -126,7 +126,6 @@ def plan_next(project: Path, slug: str, rest: list[str], name: str | None, word:
     mine = {event["data"].get("branch") for event in by_user(events, caller) if event["type"] == "branch.created"}
     started_by = {branch: who for branch, who in cl.writers(events, "branch.created", "branch").items()
                   if branch not in mine}
-    held_claims = active_claims(state)
     all_tasks = vm.slice_tasks(state, slice_rec["slice"])
     tasks = [task for task in all_tasks if not task.get("removed")]
     base = sg.default_branch(root, sg.remote(root))
@@ -154,6 +153,10 @@ def plan_next(project: Path, slug: str, rest: list[str], name: str | None, word:
         return status[task_id].get("branch") or None
 
     usable = context_floor.usable_context()
+    # The one task-state function (2.0.0-alpha.34): the same answer the ready check and the ready view give.
+    states = vm.task_states(state, slug, caller, mine=cl.taken_by(events, caller),
+                            built={tid for tid, unit in status.items() if unit["word"] == "built"},
+                            here={task["task"]: pick for task in tasks if task["task"] not in placed})
     ready, built, waiting = [], [], []
     for task in tasks:
         tid = task["task"]
@@ -164,11 +167,11 @@ def plan_next(project: Path, slug: str, rest: list[str], name: str | None, word:
         row = {"task": tid, "handle": handle, "label": label, "branch": here}
         if unit["word"] == "done":
             continue
-        if unit["word"] == "built":
+        found = states.get(tid) or {"state": "ready"}
+        if unit["word"] == "built" or found["state"] in ("built", "verified"):
             built.append({**row, "why": "built, waiting for the merge", "commit": unit.get("commit")})
             continue
-        why = _waits(state, task, tid, here, status, branch_of, handles, held_claims, caller, placed, started_by,
-                     slug)
+        why = _waits(found, tid, unit, handles, placed, started_by, slug)
         if why:
             waiting.append({**row, "why": why})
             continue
@@ -216,45 +219,33 @@ def starting_tokens(project: Path, state: dict, slug: str, task_id: str) -> int:
 
 
 def _suggest(slug: str, label: str, used: set[str]) -> str:
-    """Another branch of the same slice. branch_map.suggest already gives feat/<slug>-<words>."""
+    """Another branch of the same slice, named apart from every branch the event log records (2.0.0-alpha.34:
+    the event map's names; branch_map.suggest gives feat/<slug>-<words>)."""
     from crav1_2.branch_map import suggest  # noqa: PLC0415
 
     name = suggest(slug, label, used)
     return name if name.startswith("feat/") else f"feat/{name}"
 
 
-def _waits(state, task, tid, here, status, branch_of, handles, held_claims, caller, placed, started_by, slug):
-    """Why the task cannot be built now, or None. The first reason that holds, each task once."""
+def _waits(found, tid, unit, handles, placed, started_by, slug):
+    """Why the task cannot be built now, or None: a branch someone else started, then ``task_states``'s answer, with
+    the build-only reasons (a stopped overrun, the live yes) in their places."""
     rec = placed.get(tid)
     if rec is not None:
         writer = started_by.get(rec["branch"])
         if writer:
             return f"started by {writer} on {rec.get('name')}"
-    for claim in sorted(held_claims.values(), key=lambda item: (item.get("at", ""), item["claim"])):
-        if tid in (claim.get("tasks") or []) and claim.get("owner") != caller:
-            return f"claimed by {claim.get('owner')} until {claim.get('until')}"
-    unit = status[tid]
+    if found["state"] == "claimed":
+        return found["why"]
     if unit["word"] == "stopped" and unit.get("reason") == "overrun":
         return (f"too big for the last worker: split it: `build split {slug} {handles.get(tid, tid)} into "
                 "\"<label>\" \"<label>\"`")
-    holds = [item for item in (state.get("approvals") or {}).values()
-             if tid in (item.get("holds") or []) and not item.get("recorded")]
-    if any(item.get("role") == "live" for item in holds):
+    if found.get("kind") == "live":
         from crav1_2.build_live import waiting_line  # noqa: PLC0415
 
         return waiting_line(slug, handles.get(tid, tid))
-    if holds:
-        return "held for approval by " + ", ".join(item.get("role", "") for item in holds)
-    tasks = state.get("tasks") or {}
-    for dep in task.get("after_tasks") or []:
-        if cl.task_done(state, dep) or (tasks.get(dep) or {}).get("done"):
-            continue
-        other = branch_of(dep)
-        if status.get(dep, {}).get("word") == "built" and other == here:
-            continue
-        if other and other != here:
-            return f"waits for branch {other} to merge ({handles.get(dep, dep)})"
-        return f"waits on {handles.get(dep, dep)}"
+    if found["state"] in ("held", "waiting"):
+        return found["why"]
     return None
 
 
@@ -355,11 +346,13 @@ def run_line(state: dict, ids: set[str]) -> str | None:
     return found[1] if found else None
 
 
-def map_word(project: Path, rest: list[str], name: str | None) -> dict:
-    from crav1_2.sot_views import render_build_map  # noqa: PLC0415
+def map_word(project: Path, rest: list[str], name: str | None, yes: bool = False) -> dict:
+    """``build map <slug> [yes]``: the event build map (2.0.0-alpha.34: ``branch_map.event_map``, from
+    ``task_states`` and the branches' ``base``). Only with yes is ``crav1/views/build-map.md`` written (decision 16)."""
+    from crav1_2 import branch_map  # noqa: PLC0415
 
     if len(rest) != 1:
-        raise EngineError("Refused: build map takes the slice slug, then optional repo <name>.")
+        raise EngineError("Refused: build map takes the slice slug, then optional repo <name> and yes.")
     slug = rest[0]
     state, slice_rec = sg.slice_of(project, slug)
     if name:
@@ -376,6 +369,12 @@ def map_word(project: Path, rest: list[str], name: str | None) -> dict:
         run = run_line(state, cl.group_ids(state, branch.get("name"), branch.get("repo")))
         return text + (f" · last run: {run}" if run else "")
 
-    body = render_build_map(state, only=slug, extra=extra) if slice_rec else f"# Build map\n\n{slug} has no tasks yet.\n"
-    end = cl.run_next([("See what can be built now:", f"build next {slug}")])
+    caller = cl.me(project)
+    body = branch_map.event_map(state, slug, caller, extra=extra)
+    if yes:
+        wrote = branch_map.write_map(project, slug, caller)["wrote"]
+        end = cl.run_next([("See what can be built now:", f"build next {slug}")])
+        return {"wrote": wrote, "slug": slug, "text": body + f"\nWrote {wrote[0]}.\n", "ending": end}
+    end = cl.run_next([("See what can be built now:", f"build next {slug}"),
+                       ("Or write the map to the views folder (optional):", f"build map {slug} yes")])
     return {"wrote": False, "slug": slug, "text": body, "ending": end}

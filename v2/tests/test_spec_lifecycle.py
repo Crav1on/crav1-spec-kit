@@ -197,7 +197,11 @@ class Words(Repo):
         self.assertEqual(answer["can_start"], [])
         self.assertEqual(answer["read"], [f"{PROJECT_DIR}/events.jsonl"])
         self.assertIn("resume-spec feed-intake", answer["run_next"])
-        self.assertNotEqual(ready_check.evaluate(self.root, "feed-store")["result"], "parked")
+        # 2.0.0-alpha.34: an active spec's check reads the event log only, too.
+        with mock.patch.object(ready_check, "slice_root", side_effect=AssertionError("read a spec file")):
+            active = ready_check.evaluate(self.root, "feed-store")
+        self.assertNotEqual(active["result"], "parked")
+        self.assertEqual(active["read"], [f"{PROJECT_DIR}/events.jsonl"])
         for call in (lambda: build_word(self.root, ["next", "feed-intake"]),
                      lambda: verify_word(self.root, ["show", "feed-intake"]),
                      lambda: link_to_spec(self.root, ["feed-intake"], {})):
@@ -219,7 +223,9 @@ class Words(Repo):
         self.assertTrue(sl.is_active(self.state(), "feed-intake"))
         ready = next(text for rel, text in self.views().items() if rel.endswith("/ready.md"))
         self.assertIn("feed-intake runbook", ready)
-        self.assertNotEqual(ready_check.evaluate(self.root, "feed-intake")["result"], "parked")
+        resumed = ready_check.evaluate(self.root, "feed-intake")
+        self.assertNotEqual(resumed["result"], "parked")
+        self.assertIn("feed-intake runbook (T1)", resumed["text"])  # its tasks come from the log
         self.assertIn("ready-check feed-intake", done["ending"])
 
     def test_resume_lists_waiting_notes(self):

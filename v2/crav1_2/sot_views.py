@@ -37,7 +37,7 @@ LINKS = (
     ("facts.md", "Facts"),
     ("decisions.md", "Decisions"),
     ("assumptions.md", "Assumptions"),
-    ("build-map.md", "Build map"),
+    # build-map.md is not linked since 2.0.0-alpha.34: it exists only once `build map <slug> yes` wrote it.
     ("claims.md", "Claims"),
     ("ready.md", "Ready"),
     ("designs.md", "Designs"),
@@ -50,10 +50,13 @@ def item_line(item: str, checked: bool, prefix: str, label: str, suffix: str = "
     return f"- [{'x' if checked else ' '}] {prefix}{label}{suffix} <!-- {item} -->"
 
 
-def render_build_map(state: dict, now: str | None = None, only: str | None = None, extra=None) -> str:
+def render_build_map(state: dict, now: str | None = None, only: str | None = None, extra=None,
+                     states: dict | None = None) -> str:
     """Per slice, branches in waves. Since 2.0.0-alpha.23 a branch line also names its active claim holder.
 
     ``only`` keeps one slice (by slug); ``extra(branch record)`` adds text to a branch line (``build map``).
+    Since 2.0.0-alpha.34 a branch also waits for its ``base`` when that is another branch of the slice (merge
+    order), and ``states`` (``view_model.task_states``) puts each task's state beside its handle.
     """
     crumbs = Crumbs(state)
     handles = crumbs.handles
@@ -77,8 +80,12 @@ def render_build_map(state: dict, now: str | None = None, only: str | None = Non
             lines += ["(no branches)", ""]
             continue
         waits: dict[str, set[str]] = {}
+        by_name = {b.get("name"): b["branch"] for b in branches}
         for branch in branches:
             need = set()
+            base = by_name.get(branch.get("base"))
+            if base and base != branch["branch"]:
+                need.add(base)
             for task in branch.get("tasks") or []:
                 for dep in (tasks.get(task) or {}).get("after_tasks") or []:
                     other = owner.get(dep)
@@ -89,7 +96,9 @@ def render_build_map(state: dict, now: str | None = None, only: str | None = Non
         names = {b["branch"]: b.get("name", handle(b["branch"])) for b in branches}
         for branch in sorted(branches, key=lambda b: (wave[b["branch"]] or 999, b.get("at", ""), b["branch"])):
             bid = branch["branch"]
-            items = ", ".join(handles.get(task, handle(task)) for task in branch.get("tasks") or [])
+            items = ", ".join(handles.get(task, handle(task)) + (f" {states[task]['state']}" if states and task in states
+                                                                  else "")
+                              for task in branch.get("tasks") or [])
             head = f"Wave {wave[bid]}" if wave[bid] else "Loop"
             text = f"{head}: {names[bid]} ({items})"
             if waits[bid]:
@@ -130,30 +139,34 @@ def render_claims(state: dict, now: str | None = None) -> str:
     lines = ["# Claims", ""]
     if not held:
         return "\n".join(lines + ["(none)"]) + "\n"
+    by_task: dict[str, list[dict]] = {}
     for rec in held:
         for task in rec.get("tasks") or []:
             lines.append(f"- {crumbs.task(task)} · {rec.get('owner')} · until {rec.get('until')}")
+            by_task.setdefault(task, []).append(rec)
+    # A double claim (2.0.0-alpha.34, C095): two owners on one task, as a union merge of two branches' logs can leave.
+    # The earlier claim stands; `claim list <slug>` says the same with the log order.
+    doubles = [(task, recs) for task, recs in by_task.items() if len({rec.get("owner") for rec in recs}) > 1]
+    if doubles:
+        lines += ["", "## Double claims", ""]
+        for task, recs in doubles:
+            owners = " and ".join(str(rec.get("owner")) for rec in recs)
+            lines.append(f"- {crumbs.task(task)} · claimed by {owners} · {recs[0].get('owner')}'s claim stands")
     return "\n".join(lines) + "\n"
 
 
 def render_ready(state: dict, now: str | None = None) -> str:
+    """One row per open task, from ``view_model.task_states`` (2.0.0-alpha.34): the same answer as the ready check
+    and ``build next``. The view is for everyone, so every live claim shows as claimed."""
     crumbs = Crumbs(state)
-    held = active_claims(state, now)
-    claimed = {task: rec for rec in held.values() for task in rec.get("tasks") or []}
     lines = ["# Ready", ""]
     slices = vm.slices_by_slug(state)
     rows = []
-    for slug, rec in sorted(slices.items()):
+    for slug, _rec in sorted(slices.items()):
         if not spec_lifecycle.is_active(state, slug):
             continue  # a parked or retired spec has no ready task (2.0.0-alpha.32)
-        for task in vm.slice_tasks(state, rec["slice"]):
-            if task.get("removed"):
-                continue
-            word, why = vm.task_state(state, task, crumbs.handles)
-            claim = claimed.get(task["task"])
-            if word == "ready" and claim:
-                word, why = "claimed", f"{claim.get('owner')} until {claim.get('until')}"
-            rows.append((crumbs.task(task["task"]), word, why))
+        for tid, found in vm.task_states(state, slug, now=now).items():
+            rows.append((crumbs.task(tid), found["state"], found["why"]))
     if not rows:
         return "\n".join(lines + ["(none)"]) + "\n"
     lines += ["| Task | State | Why |", "| --- | --- | --- |"]
@@ -198,7 +211,7 @@ def sot_bodies(state: dict, now: str | None = None) -> dict[str, str]:
         **({ENV_VIEW: render_environments(state)} if state.get("envs") or state.get("promotion") else {}),
         # The security page (2.0.0-alpha.33): only once a security review ran.
         **({SECURITY_VIEW: render_security(state)} if has_security(state) else {}),
-        view_rel("build-map.md"): render_build_map(state, now),
+        # build-map.md is written only when asked since 2.0.0-alpha.34 (`build map <slug> yes`, decision 16).
         view_rel("claims.md"): render_claims(state, now),
         view_rel("ready.md"): render_ready(state, now),
         # The design session record (2.0.0-alpha.13): committed, one section per topic.
