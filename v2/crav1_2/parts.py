@@ -58,6 +58,7 @@ from crav1_2.ulid import decode, ulid
 
 ABSENT = "absent"
 _HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
+_TICK = re.compile(r"^(\s*[-*] )\[[xX]\]", re.M)
 
 
 # ---------------------------------------------------------------- fingerprints
@@ -240,7 +241,8 @@ class SliceView:
             text = self.texts.get("tasks")
             if text is None:
                 return ABSENT
-            blocks = task_blocks(text)
+            # A tick is build progress, not a change to the plan (2.0.0-alpha.36): a built task never reruns a part.
+            blocks = {key: _TICK.sub(r"\1[ ]", block) for key, block in task_blocks(text).items()}
             if target == "all":
                 return fingerprint("\n".join(blocks.values()))
             return fingerprint(blocks.get(target))

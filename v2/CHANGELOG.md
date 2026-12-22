@@ -1,5 +1,45 @@
 # Changelog
 
+## 2.0.0-alpha.36 (2026-12-22)
+
+Walk III: the plan, Gate A (C068 to C071, C075, C076, C079; decision 44; A5 D1, D2, D4 to D11; A6 D5). The walk writes the plan and cuts the tasks, so one sentence reaches a merged pull request on 2.0 alone. A task's kind is a value of its `checks` (owner decision 2026-12-21, point 7): `manual` is a guided task and `host-setup` a host-setup task. There is no kind field. The guided and host-setup runs come in 2.0.0-alpha.38; this alpha only plans them.
+
+What changes for you: two new walk words. `/crav1-2-walk make-plan <slug>` checks the spec is ready, lists what the plan may miss, then writes `plan.md` and cuts the tasks after one recap card and one yes. `/crav1-2-walk review-plan <slug>` walks the plan review's findings one at a time. In the walk, `plan-approach` runs make-plan, `cut-tasks` checks the cut, and the new last part `review-plan` walks the findings; the walk ends with the ready check. `edit-task` takes `step`, `covers`, `checks` and `files`, and `after S1` waits on a whole earlier step.
+
+**What happens**
+
+- Task fields (new `crav1_2/task_fields.py`). `task.created` and `task.changed` take the optional `covers` (spec item ids or step ids: `AC1`, `A2`, `S1`), `checks` (words from `event_types.CHECKS`: `unit`, `integration`, `e2e`, `lint`, `typecheck`, `manual`, `host-setup`) and `files` (path globs in the code repo). The fold keeps all three. The kind is derived from `checks` (`task_fields.kind`) and never stored. The trace (`task_fields.trace`) reads `covers` only. Verify reads `covers` first and falls back to the refs a label names, for the acceptance with no task and for the acceptance ticks.
+- `task-add` takes `step <S#>`, `covers <ids>`, `checks <words>` and `files <globs>`, checked by the event table's own shapes. `after S2` resolves to the tasks of that step (its `step`, or its `covers`), must name an earlier step than the task's own, and must name a step the spec has.
+- New engine word `plan` (`crav1_2/plan.py`), with the walk word `make-plan` added to the words table first:
+  - `plan check <slug>` (C068) stops and names what is missing: a primary user (a `Primary user:` line or a filled line under Users and journeys), a v0 (a Goals line or a step outcome that starts with `v0`), non-goals, or an answer to a question that holds planning. A spec that is not a 2.0 spec, or is parked or retired, is refused.
+  - `plan missed <slug>` is the what-have-I-missed check (A5 D7): acceptance items and spec steps no task covers, and the open questions. It writes nothing. `plan write` runs it before the cut, adds the worker's own points, and puts them first on the card.
+  - `plan write <slug> [yes]` (C069 to C071) reads `{"plan": {"constraints", "approach", "risks"}, "linter"?, "missed"?, "tasks": [...]}` on stdin and prints one recap card. With `yes` it writes `crav1/specs/<slug>/plan.md` with build reasoning only (A5 D8): build constraints, approach, the files likely touched that the code-check part wrote, the built pieces (the spec's work branches on the log, never checked out or changed) and risks. It cuts the tasks as `task.created` events with `step`, `covers`, `checks` and `files`, grouped by spec step, with only the waits `after` names (decision 44). Each task covers an id the spec has. Each build task names `lint` and a verify kind. A guided task (`manual`) gets a steps file stub at `crav1/specs/<slug>/manual/<task>.md`. A rerun keeps a task already cut (same label) and never cuts it again.
+- New `paths.guarded_plan_write`: the one writer of a 2.0 spec's `plan.md`.
+- The review-plan part (A5 D6, C075, C076, C079): a new YAML part `review-plan` after `cut-tasks` runs `/crav1-2-review check-plan <slug>` through `critique packet` and `critique record`. Then `plan review <slug>` (new `crav1_2/plan_review.py`) shows the first open finding as one card, and `plan patch <slug> <FN> split-task|add-verify|add-wait|fix-covers ... [yes]` fixes it from the fixed catalog and links the finding to the task. A struck finding is handled too. A finding whose `where` starts with `spec.md` is never patched: its card names the `part-reopen` of the spec part that writes that section, and the walk continues from there. A `blocks: plan` finding holds planning through its `question.held`, so `plan check` stops.
+- The check-plan packet carries each task's `step`, `covers`, `checks` and `files`. Its checklist and the plan reviewer agent trace tasks through `covers`, and a plan finding names the task, `tasks` or `plan.md`. The no-plan ending names `make-plan`.
+- The flow: `plan.md` sections are Build constraints, Approach, Files likely touched, Built pieces and Risks. `plan-approach` also writes `tasks`. `cut-tasks` no longer reads `tasks`, so a review patch never reruns the cut. The task rows' fingerprint ignores a tick: a built task never reruns a part.
+- Skill: new walk references `make-plan.md` and `review-plan.md`. `SKILL.md`, the help skill and `edit-task.md` gain the new words and fields. `v2/README.md` explains the plan and the Gate A recipe.
+
+**What stays**
+
+- `tasks.md` is still a view of the log, and a hand edit to it still goes through the hand-edit rules.
+- A label ref (`AC1` in a task label) still counts for a task with no `covers`.
+- No wait is ever inferred, and the ready check still reads the folded log only.
+- The live Gate A run on a trial repo is a step after this release merges; it is not part of this alpha.
+
+**Compatibility**
+
+- Changed fields (decision 32): `task.created` and `task.changed` gain the optional `covers`, `checks` and `files`. `task.changed` now takes `after_tasks`, `links`, `step`, `covers`, `checks` or `files`. `v` stays 1; an alpha.35 reader drops the new fields with its one warning.
+- New engine word `plan` (`check`, `missed`, `write`, `review`, `patch`). New walk words `make-plan` and `review-plan`.
+- New writers of existing types: `plan write` (`task.created`), `plan patch` (`task.created`, `task.changed`, `task.removed`). No event type is added.
+- The flow file gains the part `review-plan` and two plan sections. A `part.finished` recorded before this alpha fingerprinted ticked task rows with their tick, so a part that reads the tasks of a spec with ticked tasks reruns once.
+
+**Tests**
+
+- New: `test_task_fields.py` (`test_covers_checks_files_round_trip`, `test_kind_is_a_checks_value_not_a_field`, `test_trace_derived_from_covers`, `test_wait_on_earlier_spec_step`, `test_verify_reads_covers_first`), `test_plan_write.py` (`test_plan_check_stops_without_primary_user`, `test_plan_md_holds_reasoning_only`, `test_tasks_cut_as_events_grouped_by_step`, `test_guided_task_gets_manual_check_and_steps_file`, `test_no_inferred_wait`, `test_retired_spec_refused`, `test_what_have_i_missed_runs_before_cut` and six more), `test_review_plan_part.py` (`test_review_plan_part_walks_findings_one_at_a_time`, `test_plan_patch_catalog_split_task`, `test_plan_patch_catalog_fix_covers`, `test_spec_tagged_finding_reopens_spec_part`, `test_blocking_finding_holds_plan`, `test_walk_ends_with_ready_check`) and `test_gate_a_flow.py` (`test_one_sentence_to_merged_pr_on_2_0_alone_inside`, `test_same_beside`, `test_every_event_has_for`, `test_untouched_parts_not_rerun`, in both setups), with the shared `plan_fixtures.py`.
+- Changed: the flow and parts tests expect the `review-plan` part at the end of each rerun list and ten parts in the shipped flow.
+- Ledger: the rows these tests prove under C068 to C071, C075, C076 and C079 are `ported`; those capabilities are `partial`.
+
 ## 2.0.0-alpha.35 (2026-12-22)
 
 Walk II: the open questions get their words in `/crav1-2-walk` (A11 D6; C023, C043 to C046, C053 to C055, C073, C149). Questions and holds live on the event log only, and holds are events with a scope. **An open question with no hold blocks nothing** (A2 D12, decision 42). The drafts follow decision 34.

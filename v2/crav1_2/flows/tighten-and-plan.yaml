@@ -4,6 +4,8 @@
 # walk runs its parts one fresh worker each, through `flow next`. Since
 # 2.0.0-alpha.35 `questions` is the open questions and their holds on the
 # event log, not a spec section: the spec file has no Open questions here.
+# Since 2.0.0-alpha.36 plan-approach runs make-plan (`plan write`): plan.md holds
+# build reasoning only, and the tasks are task.created events.
 # Format: docs/flows/format.md in the kit's v2/ folder.
 
 flow: tighten-and-plan
@@ -22,11 +24,14 @@ files:
       - Constraints
     aliases:
       Acceptance criteria: Acceptance checks
+  # Since 2.0.0-alpha.36 plan.md holds build reasoning only (plan write): the tasks live on the log.
   - kind: plan
     path: plan.md
     sections:
+      - Build constraints
       - Approach
       - Files likely touched
+      - Built pieces
       - Risks
   - kind: tasks
     path: tasks.md
@@ -79,10 +84,24 @@ parts:
     step: crav1-plan-from-spec
     after: [code-check]
     reads: [spec:Goals, spec:Constraints, spec:Acceptance checks, plan:Approach, plan:Risks]
-    writes: [plan:Approach, plan:Files likely touched, plan:Risks]
+    # Since 2.0.0-alpha.36 it runs make-plan: plan check, what-have-I-missed, then plan write (plan.md and the
+    # tasks, after one yes). cut-tasks then checks the cut and adds what it misses through edit-task.
+    writes: [plan:Build constraints, plan:Approach, plan:Built pieces, plan:Risks, tasks]
 
   - id: cut-tasks
     name: Cut the tasks
     step: crav1-plan-from-spec
-    reads: [spec:Acceptance checks, questions, plan:Approach, plan:Risks, tasks]
+    # Since 2.0.0-alpha.36 it does not read tasks: a review-plan patch to a task must not rerun the cut.
+    reads: [spec:Acceptance checks, questions, plan:Approach, plan:Risks]
+    writes: [tasks]
+
+  # The review-plan part (2.0.0-alpha.36, A5 D6): /crav1-2-review check-plan through critique packet and
+  # critique record, then the findings one at a time (plan review, plan patch). A spec finding reopens its spec
+  # part; a blocking one holds planning through the question.held that critique record writes (not a part write:
+# a part that wrote questions would loop back through settle-questions).
+  - id: review-plan
+    name: Review the plan, one finding at a time
+    step: crav1-review-plan
+    after: [cut-tasks]
+    reads: [spec:Acceptance checks, plan:Approach, plan:Risks, tasks]
     writes: [tasks]

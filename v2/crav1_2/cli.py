@@ -94,6 +94,7 @@ WORDS = (
     "spec",
     "critique",
     "question",
+    "plan",
 )
 # Words that take `repo <name>` from the client repo record as the ship words do (2.0.0-alpha.23: claim, build;
 # 2.0.0-alpha.24: verify, review; 2.0.0-alpha.28: commit; 2.0.0-alpha.33: critique, for a change in a client repo).
@@ -308,6 +309,12 @@ def _main(argv: list[str]) -> int:
         from crav1_2.env import env_word  # noqa: PLC0415  loaded only for this word (2.0.0-alpha.30)
 
         _emit(env_word(repo, args), plain=plain)
+        return 0
+    if command == "plan":
+        from crav1_2.plan import plan_word  # noqa: PLC0415  loaded only for this word (2.0.0-alpha.36)
+
+        reads = bool(args) and args[0] == "write"
+        _emit(plan_word(repo, args, _optional_stdin("plan") if reads else None), plain=plain)
         return 0
     if command == "task-add":
         from crav1_2.task_add import task_add_word  # noqa: PLC0415  loaded only for this word (2.0.0-alpha.22)
@@ -998,7 +1005,8 @@ def _usage() -> None:
         "writes each entry from what its scan read.\n"
         "swap-preview lists what the later swap-over would rename (project folder, skills and command words, "
         "install paths, plugin id, {{PROJECT_DIR}} tokens), read-only.\n"
-        "task-add <slug> \"<label>\" [after <task>...] prints the task it would add; with yes at the end it "
+        "task-add <slug> \"<label>\" [after <task|S#>...] [step <S#>] [covers <ids>] [checks <words>] "
+        "[files <globs>] prints the task it would add; with yes at the end it "
         "appends task.created (and slice.created for a new slice) and rebuilds the slice's tasks.md.\n"
         "ship branch|catch-up <slug> ... and commit ... print exactly what they would do and write nothing; with "
         "yes at the end they do it. ship branch <slug> [spec] [from-branch <name>] makes feat/<slug> (or "
@@ -1076,6 +1084,13 @@ def _usage() -> None:
         "unheld when held). question hold <Q> scope <full|S#> [waits-for <text>] appends question.held after yes; "
         "question approval <slug> [request <role> holds <T>...] [<AP> role <role> who <person>] appends "
         "approval.requested or approval.recorded after yes.\n"
+        "plan check <slug> stops when the spec has no primary user, no v0 or no non-goals, or is not an active "
+        "2.0 spec; plan missed <slug> lists what the plan may miss; both read-only. plan write <slug> reads "
+        "{\"plan\", \"linter\"?, \"missed\"?, \"tasks\"} and prints one recap card; with yes it writes plan.md "
+        "(build reasoning only), appends one task.created per task with covers, checks and files, and writes a "
+        "steps file for each guided task. plan review <slug> shows the first open plan finding and its card, "
+        "read-only; plan patch <slug> <FN> split-task|add-verify|add-wait|fix-covers ... fixes it from the plan "
+        "patch catalog after yes and links the finding to the task.\n"
         "plain prints text. verbose on add-to-sot keeps the note and the events. Do not pipe the output.",
         file=sys.stderr,
     )

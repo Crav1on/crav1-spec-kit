@@ -89,6 +89,12 @@ full or a spec step such as S2; the optional ``waits_for`` names an outside pull
 and ``question.unheld`` (shape ``unheld-how``: answered, met or lifted). An open question with no hold blocks
 nothing. One optional field is added: ``step`` (shape ``step-id``) on ``task.created`` and ``task.changed``, the
 spec step a task builds. ``v`` stays 1; an older reader skips the types and drops the field with its one warning.
+
+2.0.0-alpha.36 adds three optional fields and no type (changed fields, decision 32) on ``task.created`` and
+``task.changed``: ``covers`` (shape ``covers``: the spec item ids, AC1, A2, or step ids, S1, the task proves),
+``checks`` (shape ``checks``: words from ``CHECKS``; ``manual`` makes a guided task and ``host-setup`` a host-setup
+task, owner decision 2026-12-21 point 7, so there is no kind field) and ``files`` (shape ``globs``: path globs in
+the code repo). ``v`` stays 1; an older reader drops the fields with its one warning.
 """
 
 from __future__ import annotations
@@ -127,10 +133,14 @@ TYPES: dict[str, tuple[tuple[str, str, bool], ...]] = {
     "branch.deleted": (("branch", "id:branch", R), ("seen", "seen", R)),
     # 2. Tasks and verify.
     # step (2.0.0-alpha.35): the spec step (S2) the task builds, so a hold scoped to that step holds it.
+    # covers, checks and files (2.0.0-alpha.36, C069 to C071): what the task proves, how it is checked, where it
+    # builds. The task kind is a checks value (manual, host-setup), never a field of its own.
     "task.created": (("task", "id:task", R), ("slice", "id:slice", R), ("label", "text", R),
-                     ("after_tasks", "ids:task", O), ("step", "step-id", O)),
+                     ("after_tasks", "ids:task", O), ("step", "step-id", O), ("covers", "covers", O),
+                     ("checks", "checks", O), ("files", "globs", O)),
     "task.changed": (("task", "id:task", R), ("after_tasks", "ids:task", O), ("links", "refs", O),
-                     ("step", "step-id", O)),
+                     ("step", "step-id", O), ("covers", "covers", O), ("checks", "checks", O),
+                     ("files", "globs", O)),
     "task.ticked": (("task", "id:task", R), ("seen", "seen", O)),
     "task.unticked": (("task", "id:task", R), ("seen", "seen", O)),
     "task.removed": (("task", "id:task", R), ("replaced_by", "task-or-null", O)),
@@ -287,6 +297,12 @@ STEP_ID = re.compile(r"^S[1-9]\d*$")
 HOLD_SCOPE = re.compile(r"^(?:full|S[1-9]\d*)$")
 FULL_SCOPE = "full"
 UNHELD_HOWS = ("answered", "met", "lifted")
+# Task fields (2.0.0-alpha.36): a covered spec item or step id, the fixed checks vocabulary, and the fields one
+# task.changed may carry. manual is a guided task and host-setup a host-setup task (owner decision point 7).
+COVER_ID = re.compile(r"^(?:AC|A|S)[1-9]\d*$")
+CHECKS = ("unit", "integration", "e2e", "lint", "typecheck", "manual", "host-setup")
+TASK_CHANGES = ("after_tasks", "links", "step", "covers", "checks", "files")
+MAX_TASK_LIST = 50
 # How a spec is retired (2.0.0-alpha.32, slice.retired): the same words as spec_lifecycle.HOWS.
 RETIRE_HOWS = ("retired", "merged", "converted")
 # Reviews (2.0.0-alpha.33): the check a run made, what it read, how bad a finding is, and its state.
@@ -328,8 +344,8 @@ def validate(kind: str, data: dict, fail) -> dict:
                 fail(f"missing data field {key}.")
             continue
         out[key] = _check(key, shape, data[key], fail)
-    if kind == "task.changed" and "after_tasks" not in out and "links" not in out and "step" not in out:
-        fail("task.changed needs after_tasks, links or step. A new label is item.renamed.")
+    if kind == "task.changed" and not any(key in out for key in TASK_CHANGES):
+        fail("task.changed needs after_tasks, links, step, covers, checks or files. A new label is item.renamed.")
     if kind == "change.linked" and "commit" not in out and "branch" not in out:
         fail("change.linked needs a commit, a branch, or both.")
     if kind == "change.linked" and out["to"] == "none" and "commit" in out:
@@ -570,6 +586,20 @@ def _source_shape(key: str, shape: str, value: object, fail) -> object:
         if value not in _WORD_SHAPES[shape]:
             fail(f"{key} must be one of: {', '.join(_WORD_SHAPES[shape])}.")
         return value
+    if shape in ("covers", "checks", "globs"):
+        # The task fields (2.0.0-alpha.36): one or more entries, no repeats.
+        if not isinstance(value, list) or not value or len(value) > MAX_TASK_LIST:
+            fail(f"{key} must be a list with 1 to {MAX_TASK_LIST} entries.")
+        for item in value:
+            if shape == "covers" and not (isinstance(item, str) and COVER_ID.fullmatch(item)):
+                fail(f"{key} must list spec item ids or step ids, like AC1, A2 or S1.")
+            if shape == "checks" and item not in CHECKS:
+                fail(f"{key} must list words from: {', '.join(CHECKS)}.")
+            if shape == "globs":
+                _source_shape(key, "path", item, fail)
+        if len(set(value)) != len(value):
+            fail(f"{key} repeats an entry.")
+        return list(value)
     if shape == "bool":
         if value is not True and value is not False:
             fail(f"{key} must be true or false.")

@@ -259,13 +259,20 @@ def named_items(text: str) -> set[str]:
     return set(ITEM_REF.findall(text or ""))
 
 
+def task_refs(state: dict, row: dict) -> set[str]:
+    """What one task row proves: its ``covers`` first, else the refs its label names (2.0.0-alpha.36)."""
+    from crav1_2.task_fields import refs  # noqa: PLC0415
+
+    return refs((state.get("tasks") or {}).get(row["task"]), row["label"], named_items)
+
+
 def no_task(spec: dict | None, state: dict, rows: list[dict]) -> list[dict]:
-    """Acceptance items no open task's label names."""
+    """Acceptance items no open task covers: its ``covers``, or its label's refs when it has none."""
     if not spec:
         return []
     named: set[str] = set()
     for row in rows:
-        named |= named_items(row["label"])
+        named |= task_refs(state, row)
     return [item for item in spec["items"] if item["id"] not in named]
 
 
@@ -500,7 +507,7 @@ def acceptance_plan(project: Path, slug: str, name: str | None) -> dict:
     for row in found["rows"]:
         if not row["row"] or row["status"] not in (VERIFIED, FAILED):
             continue
-        refs = named_items(row["row"]["how"]) | named_items(row["label"])
+        refs = named_items(row["row"]["how"]) | task_refs(found["state"], row)
         for ref in refs:
             (passing if row["status"] == VERIFIED else failing).setdefault(ref, []).append(row["handle"])
     tick, proven, still = [], [], []

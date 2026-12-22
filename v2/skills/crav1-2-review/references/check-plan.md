@@ -11,6 +11,6 @@ The reviewer is the agent `crav1-2-plan-review-agent`. It reads only its packet 
 - names a defect in the spec with `where` naming `spec.md`, and does not fix it in the plan;
 - marks a finding that must be settled before planning goes on with `blocks: plan`.
 
-A finding with `blocks: plan` opens one question on the spec that names the finding's handle. The hold that keeps planning waiting on it comes in 2.0.0-alpha.35. The ending names the spec's walk.
+A finding with `blocks: plan` opens one question on the spec that names the finding's handle, and holds the whole spec through its hold, so the plan waits until the question is answered. The tasks in the packet carry their `step`, `covers`, `checks` and `files` (since 2.0.0-alpha.36). The ending names the spec's walk; the walk's `review-plan` takes the findings one at a time.
 
 Options: `strike` (`references/run.md`), `bring-back` and `keep-review`.

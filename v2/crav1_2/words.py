@@ -169,7 +169,18 @@ WORDS = (
     _row("walk", "look-ahead", "<slug>", ("show", "check", "parts", "finding", "changed"),
          "Which parts of the tighten-and-plan flow must rerun, each with a reason. Writes nothing.",
          "flow plan|show|check, parts <slug>", A + "8"),
-    _row("walk", "edit-task", "<slug>", ("after",), "Add the tasks you say in chat to a spec's task list.",
+    # Walk III (2.0.0-alpha.36, C068 to C071): the plan check, what-have-I-missed, then plan.md (build reasoning
+    # only) and the tasks cut as events, after one recap card and one yes.
+    _row("walk", "make-plan", "<slug>", (),
+         "Check the spec is ready to plan, list what the plan may miss, then write the plan's reasoning and cut "
+         "the tasks, after one yes.", "plan check|missed|write <slug>", A + "36"),
+    # The review-plan part (2.0.0-alpha.36, A5 D6, C075, C076, C079): one finding at a time.
+    _row("walk", "review-plan", "<slug>", ("split-task", "add-verify", "add-wait", "fix-covers", "reopen-spec"),
+         "Walk the plan review's findings one at a time: fix each from the plan patch catalog, send a spec "
+         "finding back to the spec, or strike it with a why.", "plan review|patch <slug>", A + "36"),
+    # step, covers, checks and files since 2.0.0-alpha.36; checks manual makes a guided task.
+    _row("walk", "edit-task", "<slug>", ("after", "step", "covers", "checks", "files"),
+         "Add the tasks you say in chat to a spec's task list.",
          'task-add <slug> "<label>" [after <T>...]', A + "22"),
     # The open questions (2.0.0-alpha.35, A11 D6): one shared function on the event log. A target is a spec slug,
     # for-design <topic> or all-open. An open question with no hold blocks nothing (A2 D12, decision 42).

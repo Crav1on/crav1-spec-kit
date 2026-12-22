@@ -90,7 +90,7 @@ class Runner(WalkCase):
         self.assertIsNone(self.next()["next"])
         fx.edit(self.project, self.slug, "spec.md", "under 20 MB", "under 10 MB")
         out = self.next()
-        self.assertEqual(out["rerun"], ["tighten-constraints", "code-check", "plan-approach", "cut-tasks"])
+        self.assertEqual(out["rerun"], ["tighten-constraints", "code-check", "plan-approach", "cut-tasks", "review-plan"])
         self.assertEqual(out["next"]["part"], "tighten-constraints")
         self.assertIn("Constraints (spec:constraints), which changed since it finished", out["next"]["reason"])
         self.assertEqual(out["skipped"], ["tighten", "tighten-scope", "tighten-checks", "patch-catalog",
