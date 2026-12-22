@@ -357,7 +357,16 @@ def _write(repo: Path, plan: dict) -> dict:
              f"Links: {sum(1 for e in events if e['type'] == 'change.linked')}. Questions opened: {opened}.",
              f"Position: {len(plan['tips'])} visible branch tips covered."]
     lines.append("No spec was edited. Nothing is committed.")
-    return {"wrote": True, "notes": list(notes.values()), "events": len(events), "text": "\n".join(lines) + "\n"}
+    out = {"wrote": True, "notes": list(notes.values()), "events": len(events), "text": "\n".join(lines) + "\n"}
+    # The spec takes precedence (2.0.0-alpha.29): the code must change, so the ending names the build fix word.
+    # The nomination events come in 2.0.0-alpha.37.
+    code = [item["spec"] for item in plan["disagreements"] if item["answer"] == "spec"]
+    if code:
+        why = "The spec takes precedence, so the code must change to match it"
+        more = sorted(set(code) - {code[0]})
+        why += f" (also: {', '.join(more)})." if more else "."
+        out["ending"] = wt.run_next(why, "build", "fix-item", code[0])
+    return out
 
 
 def _new_question() -> str:

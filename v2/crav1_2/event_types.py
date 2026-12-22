@@ -59,6 +59,12 @@ posted``. An older reader skips the type with its one warning.
 2.0.0-alpha.26 adds the optional ``login`` (shape ``text``: the signed-in host login) on ``pr.opened``,
 ``pr.merged``, ``pr.closed``, ``claim.taken`` and ``claim.released``. It is left out when no host is signed in.
 No type is added and ``v`` stays 1; an older reader drops the field with its one warning.
+
+2.0.0-alpha.29 adds group 8, capture (placeholders, A1 D15, decision 41): ``asked.opened`` (a question a
+captured source asks of the user: the shapes ``note-id`` and ``passage-id``) and ``asked.closed`` (shape
+``asked-how``: answered or skipped). The id kind ``asked`` shows as ``AQ``. ``v`` stays 1; an older reader skips
+the types with its one warning. ``note.marked`` (shape ``note-mark``: used_by, later_for or waiting_for, decision
+7) turns a note mark into an event; the note page shows it.
 """
 
 from __future__ import annotations
@@ -163,6 +169,14 @@ TYPES: dict[str, tuple[tuple[str, str, bool], ...]] = {
     # 2.0.0-alpha.20: a stored copy rewritten because an address in it is on the redact list (or answered
     # redact); count is how many addresses were replaced. Written only by starter apply yes.
     "copy.redacted": (("copy", "path", R), ("note", "note-id", O), ("count", "number", R), ("why", "text", R)),
+    # 8. Capture (2.0.0-alpha.29, placeholders: A1 D15, decision 41). A question a captured source asks of the
+    # user, from the passage the extractor marked; closed when it is answered or skipped.
+    "asked.opened": (("asked", "id:asked", R), ("text", "text", R), ("who", "text", R), ("note", "note-id", O),
+                     ("passage", "passage-id", O)),
+    "asked.closed": (("asked", "id:asked", R), ("how", "asked-how", R)),
+    # A note mark (2.0.0-alpha.29, decision 7, placeholder): used_by, later_for or waiting_for, as an event, never
+    # a note field. Written by the capture payload; the note page shows it.
+    "note.marked": (("note", "note-id", R), ("mark", "note-mark", R), ("value", "text", R)),
 }
 KEYS = {kind: tuple(key for key, _shape, _req in fields) for kind, fields in TYPES.items()}
 # The data key that holds the item a type creates, and its kind. The append command fills it when it is left out.
@@ -178,6 +192,7 @@ CREATES = {
     "design.opened": ("design", "design"),
     "stage.defined": ("stage", "stage"),
     "decision.made": ("decision", "decision"),
+    "asked.opened": ("asked", "asked"),
 }
 LIST_SHAPES = ("ids:", "refs", "task-refs", "names", "commits")
 # Types only an engine word writes, and that word; `append` refuses them (2.0.0-alpha.13, alpha.15).
@@ -192,6 +207,11 @@ TASK_REF = re.compile(r"^(?:[a-z0-9]+(?:-[a-z0-9]+)*/)?T\d+$")
 # What a change links to: a spec or feature slug, a task, or none (a hand-made branch with no spec yet).
 TARGET = re.compile(r"^(?:(?:spec|feature):[a-z0-9]+(?:-[a-z0-9]+)*|task:(?:[a-z0-9]+(?:-[a-z0-9]+)*/)?T\d+|none)$")
 ROLES = ("main", "extra")
+# How an asked question closes (2.0.0-alpha.29).
+ASKED_HOW = ("answered", "skipped")
+# The marks a note can carry (2.0.0-alpha.29, note.marked).
+NOTE_MARKS = ("used_by", "later_for", "waiting_for")
+PASSAGE = re.compile(r"^p-\d{3,}$")
 MAX_COVERED = 5000
 NOTE_KINDS = ("concern", "idea")
 POLICY_MODES = ("auto-accept", "review")
@@ -421,6 +441,18 @@ def _source_shape(key: str, shape: str, value: object, fail) -> object:
     if shape == "role":
         if value not in ROLES:
             fail(f"{key} must be main or extra.")
+        return value
+    if shape == "passage-id":
+        if not isinstance(value, str) or not PASSAGE.fullmatch(value):
+            fail(f"{key} must be a passage id like p-003.")
+        return value
+    if shape == "asked-how":
+        if value not in ASKED_HOW:
+            fail(f"{key} must be answered or skipped.")
+        return value
+    if shape == "note-mark":
+        if value not in NOTE_MARKS:
+            fail(f"{key} must be one of: {', '.join(NOTE_MARKS)}.")
         return value
     if shape == "path":
         if not isinstance(value, str) or not value or "\\" in value or value.startswith("/") or "\n" in value:

@@ -9,6 +9,8 @@
 - ``commit_style``: a hyphenated word; the default is ``house`` (alpha.28 reads it). Personal: it may also be set in
   the local file, which then wins.
 - ``chain``: an object whose ``method`` must be ``merge``.
+- ``data_policy`` (2.0.0-alpha.29, decision 6): ``on`` or ``off``, shared, default ``on``. On, add-to-sot removes
+  phone numbers and mail addresses from what it writes. ``settings data-policy on|off [yes]`` sets it.
 
 An unknown key is refused with the key named. Only personal keys may be in the local file; any other key there is
 refused. Every read goes through ``read``/``effective`` and every write through ``paths.guarded_write``, which asks
@@ -29,11 +31,15 @@ from crav1_2.paths import OLD_SETTINGS, SETTINGS, SETTINGS_LOCAL, guarded_settin
 from crav1_2.version import version_key
 
 IP_KEYS = ("ip_allow", "ip_redact")
-KEYS = ("chain", "commit_style", "ip_allow", "ip_redact", "version_pin")
+KEYS = ("chain", "commit_style", "data_policy", "ip_allow", "ip_redact", "version_pin")
 # The keys a person may set for themselves in the git-ignored local file.
 PERSONAL = ("commit_style",)
-DEFAULTS = {"chain": {"method": "merge"}, "commit_style": "house", "ip_allow": [], "ip_redact": [],
-            "version_pin": None}
+DEFAULTS = {"chain": {"method": "merge"}, "commit_style": "house", "data_policy": "on", "ip_allow": [],
+            "ip_redact": [], "version_pin": None}
+# The data policy (2.0.0-alpha.29, decision 6): on removes phone numbers and mail addresses from what add-to-sot
+# writes. Shared by the team; on by default.
+DATA_POLICY = ("on", "off")
+POLICY_WORD = "settings data-policy"
 CHAIN_METHODS = ("merge",)
 MOVE = "settings move"
 
@@ -79,6 +85,10 @@ def parse(text: str, *, local: bool = False) -> dict:
         if pin is not None and version_key(pin) is None:
             raise ValueError(f"has version_pin {pin!r}, which is not a kit version like 2.0.0-alpha.26 (or null).")
         out["version_pin"] = pin
+    if "data_policy" in data:
+        if data["data_policy"] not in DATA_POLICY:
+            raise ValueError(f"has data_policy {data['data_policy']!r}; it is on or off.")
+        out["data_policy"] = data["data_policy"]
     if "commit_style" in data:
         if not _word(data["commit_style"]):
             raise ValueError("has commit_style that is not one hyphenated word, like house.")
@@ -153,6 +163,34 @@ def commit_style(repo: Path) -> str:
     return effective(repo)["commit_style"]
 
 
+def data_policy_on(repo: Path) -> bool:
+    """True unless the team settings turn the data policy off (2.0.0-alpha.29: on by default)."""
+    return effective(repo)["data_policy"] == "on"
+
+
+def _data_policy_word(repo: Path, args: list[str]) -> dict:
+    """``settings data-policy on|off [yes]``: preview, or set the shared key after the yes."""
+    if len(args) not in (1, 2) or args[0] not in DATA_POLICY or args[1:] not in ([], ["yes"]):
+        raise EngineError("Refused: settings data-policy takes on or off, then optional yes.")
+    value = args[0]
+    stored = read(repo)
+    if stored.get("data_policy", DEFAULTS["data_policy"]) == value and (value == "on" or "data_policy" in stored):
+        return {"wrote": False, "data_policy": value, "text": f"The data policy is already {value}. Wrote nothing.\n"}
+    what = ("Phone numbers and mail addresses will be kept as written in later captures" if value == "off"
+            else "Phone numbers and mail addresses will be removed from later captures")
+    if args[1:] != ["yes"]:
+        from crav1_2.claims import run_next  # noqa: PLC0415  the engine's one ending shape
+
+        return {"wrote": False, "data_policy": value,
+                "text": f"Would set data_policy to {value} in {SETTINGS}. {what}. Nothing is committed. "
+                        "Wrote nothing.\n",
+                "ending": run_next([("Say yes to do exactly this; the skill adds yes to the same words:",
+                                     f"{POLICY_WORD} {value}")])}
+    write(repo, {**stored, "data_policy": value})
+    return {"wrote": [SETTINGS], "data_policy": value,
+            "text": f"Set data_policy to {value} in {SETTINGS}. {what}. Not committed.\n"}
+
+
 def load_ip_lists(repo: Path):
     """The project's allow list and redact list as networks, from the team settings file."""
     from crav1_2.redact import IpLists, parse_entry  # noqa: PLC0415
@@ -194,9 +232,12 @@ def _same(a: dict, b: dict) -> bool:
 
 
 def settings_word(repo: Path, args: list[str]) -> dict:
-    """``settings move [yes]``: preview, or the one-time move of the old settings file."""
+    """``settings move [yes]``: preview, or the one-time move of the old settings file. ``settings data-policy
+    on|off [yes]`` (2.0.0-alpha.29) sets the shared data policy."""
+    if args and args[0] == "data-policy":
+        return _data_policy_word(repo, args[1:])
     if not args or args[0] != "move" or args[1:] not in ([], ["yes"]):
-        raise EngineError("Refused: settings takes move, then optional yes.")
+        raise EngineError("Refused: settings takes move or data-policy, then optional yes.")
     yes = args[1:] == ["yes"]
     old = Path(repo) / OLD_SETTINGS
     new = Path(repo) / SETTINGS

@@ -1,0 +1,27 @@
+{
+  "_sample": "Hand-written sample output in the shape `gh api graphql` prints for one pull request with its description, conversation and review threads (2.0.0-alpha.29, add-to-sot from-pr); not recorded from a real host. Every name and id is made up.",
+  "host": "github",
+  "remote": "https://github.com/sample-org/sample-repo.git",
+  "match": ["gh", "api", "graphql"],
+  "command": ["gh", "api", "graphql", "-f", "query=<the from-pr query>", "-F", "owner=sample-org", "-F", "name=sample-repo", "-F", "number=12"],
+  "cases": {
+    "open": {"exit": 0, "stdout": {"data": {"repository": {"pullRequest": {
+      "number": 12,
+      "title": "Retry setting for the feed import",
+      "body": "Adds the retry setting for the feed import.\r\n\r\nThe retry count comes from settings,\r\nas agreed in the planning chat.",
+      "url": "https://github.com/sample-org/sample-repo/pull/12",
+      "createdAt": "2026-11-20T09:15:00Z",
+      "author": {"login": "person-a"},
+      "comments": {"nodes": [
+        {"author": {"login": "person-b"}, "body": "Can you confirm the retry window is 15 minutes?", "createdAt": "2026-11-20T10:02:00Z"}
+      ]},
+      "reviewThreads": {"nodes": [
+        {"path": "src/feed/import.py", "comments": {"nodes": [
+          {"author": {"login": "person-b"}, "body": "The default stays at 3 retries.", "createdAt": "2026-11-20T10:05:00Z"},
+          {"author": {"login": "person-a"}, "body": "Agreed, the default stays at 3.", "createdAt": "2026-11-20T10:07:00Z"}
+        ]}}
+      ]}
+    }}}}},
+    "not-found": {"exit": 1, "stdout": "", "stderr": "GraphQL: Could not resolve to a PullRequest with the number of 99. (repository.pullRequest)"}
+  }
+}

@@ -184,13 +184,15 @@ class Capture(unittest.TestCase):
         self.assertFalse((V2 / "skills" / "crav1-2-add-to-sot" / "references" / "from-sources.md").exists())
 
     def test_missing_word_stops_and_lists_the_words(self):
+        # 2.0.0-alpha.29: no word and no input the script can read shows the words card once and writes nothing.
         before = snapshot(self.root)
-        missing = run(self.root, "add-to-sot")
-        self.assertEqual(missing.returncode, 2)
+        missing = run(self.root, "add-to-sot", "plain", stdin="")
+        self.assertEqual(missing.returncode, 0, missing.stderr)
         for word in ("from-mail", "from-chat", "from-meeting", "from-session", "from-document", "add-fact",
                      "this-session", "dry-run"):
-            self.assertIn(word, missing.stderr)
-        self.assertNotIn("from-sources", missing.stderr)
+            self.assertIn(word, missing.stdout)
+        self.assertEqual(missing.stdout.count("Card: Which word"), 1)
+        self.assertNotIn("from-sources", missing.stdout)
         unknown = run(self.root, "add-to-sot", "banana")
         self.assertEqual(unknown.returncode, 2)
         self.assertIn("banana", unknown.stderr)
@@ -704,6 +706,156 @@ class MailCapture(unittest.TestCase):
         self.assertIn("YYYY-MM-DD HH:MM", agent)
         self.assertIn("[redacted: personal data]", agent)
         self.assertNotIn("Use person A, person B, and partner B.", agent)
+
+
+class WordPick(unittest.TestCase):
+    """2.0.0-alpha.29 (decision 30): with no word, the script picks the word the input plainly shows."""
+
+    def setUp(self):
+        self.root = temp_dir()
+        self.addCleanup(lambda: shutil.rmtree(self.root, ignore_errors=True))
+        init(self.root)
+        git_identity(self.root)
+        (self.root / "inbox").mkdir()
+        (self.root / "inbox" / "thread.eml").write_text(
+            "From: Jordan Example <jordan@example.com>\n"
+            "Date: Tue, 24 Nov 2026 15:57:00 +0100\n"
+            "Subject: The channel\n"
+            "\n"
+            "The channel is agreed for the feed.\n",
+            encoding="utf-8",
+        )
+
+    def _payload(self):
+        return {"title": "Channel agreed", "date": "2026-11-24", "slug": "channel-agreed",
+                "source": "inbox/thread.eml",
+                "extractor": {"passages": [{"kind": "mail", "who": "Jordan Example",
+                                            "quote": "The channel is agreed for the feed."}]}}
+
+    def test_mail_with_no_word_is_from_mail(self):
+        dry = body_of(run(self.root, "add-to-sot", "dry-run", stdin=json.dumps(self._payload())))
+        self.assertFalse(dry["wrote"])
+        self.assertEqual(dry["picked"], "from-mail")
+        self.assertIn("Captured as from-mail (picked from the input).", dry["ending"])
+        written = body_of(run(self.root, "add-to-sot", stdin=json.dumps(self._payload())))
+        self.assertTrue(written["wrote"])
+        self.assertEqual(written["picked"], "from-mail")
+        self.assertIn("Captured as from-mail (picked from the input).", written["ending"])
+        event = json.loads((self.root / PROJECT_DIR / "events.jsonl").read_text(encoding="utf-8").strip())
+        self.assertEqual(event["data"]["kinds"], ["mail"])
+        self.assertTrue((self.root / note_rel(written["note_id"], "thread.eml")).is_file())
+        # The pick alone, from the file name: read-only.
+        before = snapshot(self.root)
+        picked = body_of(run(self.root, "add-to-sot", "pick-word", "inbox/thread.eml", stdin=""))
+        self.assertEqual(picked["word"], "from-mail")
+        self.assertEqual(changed(before, snapshot(self.root)), [])
+        from crav1_2.intake import pick_word
+
+        self.assertEqual(pick_word(None, {"text": "From: person A <a@example.com>\nSubject: hi\n\nBody."})[0],
+                         "from-mail")
+
+    def test_url_is_from_pr(self):
+        from crav1_2.intake import pick_word
+
+        for source in ("https://github.com/sample-org/sample-repo/pull/12",
+                       "https://dev.azure.com/sample-org/sample-project/_git/sample-repo/pullrequest/7", "#12"):
+            with self.subTest(source=source):
+                self.assertEqual(pick_word(source, {})[0], "from-pr")
+        before = snapshot(self.root)
+        picked = body_of(run(self.root, "add-to-sot", "pick-word", "https://github.com/sample-org/sample-repo/pull/12",
+                             stdin=""))
+        self.assertEqual((picked["word"], picked["reason"]), ("from-pr", "a pull request URL"))
+        self.assertEqual(changed(before, snapshot(self.root)), [])
+        # The other plain inputs.
+        self.assertEqual(pick_word(None, {"text": "[10:42] person A: we ship on Friday\n[10:43] person B: agreed"})[0],
+                         "from-chat")
+        self.assertEqual(pick_word(None, {"text": "Attendees: person A, person B\nAgenda\n- the feed"})[0],
+                         "from-meeting")
+        self.assertEqual(pick_word("notes.docx", {})[0], "from-document")
+        self.assertEqual(pick_word(None, {"text": "The feed stays on the current channel."})[0], "add-fact")
+        self.assertEqual(pick_word("this session", {})[0], "from-session")
+        self.assertEqual(pick_word(str(self.root), {})[0], "import-repo")
+
+    def test_unclear_input_shows_one_card(self):
+        before = snapshot(self.root)
+        payload = {"title": "Mixed", "extractor": {"passages": [
+            {"kind": "chat", "who": "person A", "quote": "We ship on Friday."},
+            {"kind": "document", "who": "person B", "quote": "The release note says Monday."}]}}
+        shown = run(self.root, "add-to-sot", "plain", stdin=json.dumps(payload))
+        self.assertEqual(shown.returncode, 0, shown.stderr)
+        self.assertEqual(shown.stdout.count("Card: Which word for"), 1)
+        self.assertIn("`from-chat`", shown.stdout)
+        body = body_of(run(self.root, "add-to-sot", stdin=json.dumps(payload)))
+        self.assertFalse(body["wrote"])
+        self.assertIsNone(body["picked"])
+        self.assertIsNone(body["ending"])
+        self.assertEqual(changed(before, snapshot(self.root)), [])
+        mixed = body_of(run(self.root, "add-to-sot", "pick-word", stdin=json.dumps(
+            {"originals": [{"name": "thread.eml"}, {"name": "notes.docx"}]})))
+        self.assertIsNone(mixed["word"])
+        self.assertEqual(mixed["card_text"].count("Card: Which word for"), 1)
+
+
+class Contradiction(unittest.TestCase):
+    """2.0.0-alpha.29: a quote that contradicts an existing passage opens exactly one question naming both."""
+
+    def setUp(self):
+        self.root = temp_dir()
+        self.addCleanup(lambda: shutil.rmtree(self.root, ignore_errors=True))
+        init(self.root)
+        git_identity(self.root)
+
+    def _events(self):
+        text = (self.root / PROJECT_DIR / "events.jsonl").read_text(encoding="utf-8")
+        return [json.loads(line) for line in text.splitlines() if line.strip()]
+
+    def test_contradicting_quote_opens_one_question(self):
+        first = body_of(run(self.root, "add-to-sot", "add-fact", stdin=json.dumps({
+            "title": "Export window", "date": "2026-11-20", "slug": "export-window",
+            "extractor": {"passages": [{"who": "person A", "quote": "The export runs at 02:00."}]}})))
+        target = f"{first['note_id']}#p-001"
+        payload = {"title": "Export moved", "date": "2026-11-24", "slug": "export-moved", "extractor": {"passages": [
+            {"kind": "chat", "who": "person B", "quote": "The export now runs at 03:00.", "contradicts": target},
+            {"kind": "chat", "who": "person B", "quote": "The partner agreed."}]}}
+        dry = body_of(run(self.root, "add-to-sot", "from-chat", "dry-run", "verbose", stdin=json.dumps(payload)))
+        self.assertEqual([event["type"] for event in dry["events"]], ["note.added", "question.opened"])
+        second = body_of(run(self.root, "add-to-sot", "from-chat", stdin=json.dumps(payload)))
+        questions = [event["data"] for event in self._events() if event["type"] == "question.opened"]
+        self.assertEqual(len(questions), 1)
+        text = questions[0]["text"]
+        self.assertIn(f"Note {second['note_id']} p-001", text)
+        self.assertIn(f"note {first['note_id']} p-001", text)
+        self.assertIn("The export now runs at 03:00.", text)
+        self.assertIn("The export runs at 02:00.", text)
+        self.assertIn("Recommended:", text)
+        note = next(event for event in self._events() if event["type"] == "note.added"
+                    and event["data"]["note"] == second["note_id"])["data"]
+        self.assertNotIn("contradicts", note["passage_list"][0])
+        refused = run(self.root, "add-to-sot", "from-chat", stdin=json.dumps({**payload, "slug": "other", "extractor": {
+            "passages": [{"kind": "chat", "who": "person B", "quote": "No.", "contradicts": "2026-01-01-none#p-001"}]}}))
+        self.assertEqual(refused.returncode, 2)
+        self.assertIn("not a passage in the SoT", refused.stderr)
+
+    def test_note_marks_are_events(self):
+        payload = {"title": "Feed owner", "date": "2026-11-24", "slug": "feed-owner",
+                   "marks": [{"mark": "used_by", "value": "spec feed-intake"},
+                             {"mark": "waiting_for", "value": "person B to confirm the window"}],
+                   "extractor": {"passages": [{"who": "person A", "quote": "Person B owns the feed."}]}}
+        result = body_of(run(self.root, "add-to-sot", "add-fact", stdin=json.dumps(payload)))
+        marked = [event["data"] for event in self._events() if event["type"] == "note.marked"]
+        self.assertEqual(marked, [
+            {"note": result["note_id"], "mark": "used_by", "value": "spec feed-intake"},
+            {"note": result["note_id"], "mark": "waiting_for", "value": "person B to confirm the window"}])
+        note = next(event for event in self._events() if event["type"] == "note.added")["data"]
+        for key in ("used_by", "later_for", "waiting_for", "marks"):
+            self.assertNotIn(key, note)
+        page = (self.root / note_rel(result["note_id"], "note.md")).read_text(encoding="utf-8")
+        self.assertIn("Used by: spec feed-intake", page)
+        self.assertIn("Waiting for: person B to confirm the window", page)
+        bad = run(self.root, "add-to-sot", "add-fact", stdin=json.dumps({**payload, "marks": [
+            {"mark": "blocked_by", "value": "x"}]}))
+        self.assertEqual(bad.returncode, 2)
+        self.assertIn("used_by, later_for or waiting_for", bad.stderr)
 
 
 class OneX(unittest.TestCase):

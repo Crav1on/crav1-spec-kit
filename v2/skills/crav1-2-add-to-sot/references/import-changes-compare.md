@@ -13,9 +13,9 @@ Give each disagreement in `disagreements`, with the commit, the spec slug and on
 Each one opens a `question.opened` that names the change's SoT entry. Ask the choice in the yes card, always with the engine's warning:
 
 - `implementation (Recommended)`: the implementation takes precedence; the spec is updated later, after confirmation (`/crav1-2-spec link-notes <slug>`)
-- `spec`: the spec takes precedence; the code must change
+- `spec`: the spec takes precedence; the code must change (the ending then names `/crav1-2-build fix-item <slug>`)
 - `open`: the question stays open
 
-An `implementation` or `spec` answer also writes `question.answered`. This run never edits a spec.
+An `implementation` or `spec` answer also writes `question.answered`. This run never edits a spec and never changes code. After a `spec` answer, print the engine's `ending` as it is; it names the build fix word for the code. Do not run it.
 
 Give one line per change in `summaries`: what the change does, in your words. It is stored as an inferred know-about block, not as a fact.

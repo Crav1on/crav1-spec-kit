@@ -305,6 +305,20 @@ class PreviewAndYes(Repo):
             self.assertEqual((self.root / rel).read_bytes(), data, rel)
         self.assertEqual(git(self.root, "rev-parse", "HEAD").strip(), head)
         self.assertEqual(self.of("scan.done")[-1]["imported"], 1)
+        self.assertNotIn("ending", result)  # the implementation wins: no code change to name
+
+    def test_spec_answer_names_the_build_fix_word(self):
+        # 2.0.0-alpha.29: the spec takes precedence, so the ending names the build fix word for the code. The
+        # import still writes fact notes only (the nomination events come in 2.0.0-alpha.37).
+        self.branch("feature/login")
+        sha = self.commit("Form posts to the old endpoint", {"src/login/form.py": "post('/v1')\n"})
+        payload = {"disagreements": [{"commit": sha[:12], "spec": "login", "text": "The spec says /v2.",
+                                      "answer": "spec"}]}
+        result = self.apply_yes(payload)
+        self.assertTrue(result["ending"].startswith("Run next:\n"))
+        self.assertIn("`/crav1-2-build fix-item login`", result["ending"])
+        added = [event for event in self.events() if event["type"] == "note.added"][-1]["data"]
+        self.assertEqual(added["kinds"], ["fact"])
 
     def test_a_disagreement_must_name_a_linked_spec(self):
         self.branch("feature/login")

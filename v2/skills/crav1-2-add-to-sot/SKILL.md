@@ -3,7 +3,8 @@ name: crav1-2-add-to-sot
 description: >-
   Capture one source as one note under crav1/sot/. Use when the user runs
   /crav1-2-add-to-sot with from-mail, from-chat, from-meeting,
-  from-session, from-document, add-fact, or this-session (with dry-run),
+  from-session, from-document, add-fact, from-pr, or this-session (with
+  dry-run), or with no word (the script picks it),
   or with import-repo to start kit 2.0 in a repo or import-changes to
   import changes made outside the kit. Capture words combine. Writes the
   note and the event log. Does not commit.
@@ -21,12 +22,17 @@ Take a word that is already in the invocation. Do not ask which word it was. Rea
 | --- | --- |
 | `from-mail`, `from-chat`, `from-meeting`, `from-session`, `from-document`, `add-fact` | `references/capture.md` |
 | `this-session` | `references/this-session.md` |
+| `from-pr` | `references/from-pr.md` |
+| `pick-word` | This section: the script picks the word |
+| `system-picture` | `references/system-picture.md` |
 | `import-repo` | `references/import-repo.md`, and follow only it |
 | `import-changes` | `references/import-changes.md`, and follow only it |
 
 The capture words are the note's kinds: `from-mail` records `mail`, `add-fact` records `fact`, and each `from-` word records the kind it names. Several capture words are still one note. `dry-run` stays on the same path and is passed through to the engine. In a headless run, pass `headless` too: nobody can answer a card.
 
-With no word, or a word that is not in this table, run `python -X utf8 -m crav1_2 words card add-to-sot plain`, print its text, and stop. Do this in chat and in a headless run. Do not guess a word.
+With no word, the script picks it. Do not pick it yourself and do not ask. Run `add-to-sot pick-word <source>` with what the user gave: a file, a folder, or a pull request URL or number, or the pasted text as `{"text": ...}` on stdin. It writes nothing and returns `word` and `reason`. An `.eml` file or mail headers are `from-mail`. Timestamped speaker lines are `from-chat`. Meeting notes or a transcript are `from-meeting`. This session is `from-session`. A document file type is `from-document`. One sentence is `add-fact`. A pull request URL or number is `from-pr`. A repo folder is `import-repo`. Then follow the row for that word. A capture run with no word does the same pick itself. Its preview and its ending carry the line `Captured as <word> (picked from the input).` Print it as it is.
+
+When the input does not plainly show one word, the engine returns `card_text`: the words card. Print it once and stop. Do not show it a second time. Do this in chat and in a headless run. With a word that is not in this table, run `python -X utf8 -m crav1_2 words card add-to-sot plain`, print its text, and stop.
 
 ## Engine
 
@@ -42,7 +48,9 @@ Print the engine's `ending` first when it is present. It already starts with `Ru
 
 When that ending names `/crav1-2-spec link-notes`, print the command and stop. Do not run it.
 
-A quote in `crav1/sot/` keeps the source's words, including people's names. Do not relabel a person as person A, person B, or partner B. Do not write `[redacted: personal data]` yourself. Only a secret value is removed, and the engine does that. The one exception: the engine replaces an IP address on the project's redact list by `[redacted: personal data]`. Those labels are for kit examples. They are not a reason to rename people in this project.
+A quote in `crav1/sot/` keeps the source's words, including people's names. Do not relabel a person as person A, person B, or partner B. Do not write `[redacted: personal data]` yourself. The engine removes a secret value. Under the data policy, on by default, it also replaces each phone number and mail address by `[redacted: personal data]`, in the quotes and in the copies. It replaces an IP address on the project's redact list the same way. Names stay. While the policy is on, every capture ending carries one line that says so, what it removed, and how to turn it off: `settings data-policy off`. Print it as it is. Run that word only when the user asks; it previews, and writes only with `yes`. The person labels are for kit examples. They are not a reason to rename people in this project.
+
+A question the source asks of the user is marked `"asked": true` on its passage. The engine writes one `asked.opened`, and the SoT index lists it under Asked of you. When the user later answers it or says to skip it, run `append asked.closed --asked <id> --how answered` (or `skipped`) `--by engine`. A quote that contradicts a passage already in the SoT carries `"contradicts": "<note id>#p-NNN"`. The engine opens one question that names both passages. Note marks (`used_by`, `later_for`, `waiting_for`) go in the payload's `marks` and become events. See `references/capture.md`.
 
 When `dry_run` is true, print the ending. Nothing was written. With `verbose`, then print `note_markdown` and `events`.
 

@@ -301,8 +301,30 @@ def _main(argv: list[str]) -> int:
         _emit({"ok": not findings, "findings": findings, "text": text}, plain=plain)
         return 1 if findings else 0
     if command == "add-to-sot":
-        parse_invocation(args)
-        payload = add_to_sot(repo, args, _object_stdin("add-to-sot"))
+        if args and args[0] == "pick-word":
+            # The word pick (2.0.0-alpha.29): reads only.
+            from crav1_2.add_to_sot import pick_word_command  # noqa: PLC0415
+
+            _emit(pick_word_command(repo, args[1:], _optional_stdin("add-to-sot pick-word")), plain=plain)
+            return 0
+        if args and args[0] == "system-picture":
+            # The system picture (2.0.0-alpha.29): one page under the system notes, and one note pointing at it.
+            from crav1_2.system_notes import system_picture  # noqa: PLC0415
+
+            payload = system_picture(repo, args, _object_stdin("add-to-sot system-picture"))
+            _emit(_with_todos(repo, payload if "verbose" in args else _compact_add(payload)), plain=plain)
+            return 0
+        if "from-pr" in args:
+            # One pull request, read-only on the host (2.0.0-alpha.29); the JSON object is optional.
+            from crav1_2.pr_capture import from_pr  # noqa: PLC0415
+
+            payload = from_pr(repo, args, _optional_stdin("add-to-sot from-pr"))
+            _emit(_with_todos(repo, payload if "verbose" in args else _compact_add(payload)), plain=plain)
+            return 0
+        inv = parse_invocation(args)
+        # With no word the input may be a file or a URL alone, so the JSON object is optional (2.0.0-alpha.29).
+        picking = not inv.has_source() and not inv.card
+        payload = add_to_sot(repo, args, _optional_stdin("add-to-sot") if picking else _object_stdin("add-to-sot"))
         if "verbose" not in args:
             payload = _compact_add(payload)
         _emit(_with_todos(repo, payload), plain=plain)

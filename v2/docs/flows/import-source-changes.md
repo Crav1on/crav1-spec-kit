@@ -13,7 +13,7 @@ The scripts do the work and ask nothing. The skill asks the questions: confirmin
 | --- | --- |
 | `source scan` | Read-only JSON: every commit past the position, sorted into manual changes (with their files in scope and the files left out, and where each belongs), kit commits, merge commits, commits with no source change, and rewritten copies. Plus the questions and the skill's `load` list. |
 | `source apply` | Reads an optional JSON object (`branches`, `links`, `disagreements`, `summaries`, `skip`) and prints the plan. Writes nothing. |
-| `source apply yes` | Refuses while a guess has no answer. Writes one SoT note per manual change through the add-to-sot write path, then `change.imported`, `change.linked`, `question.opened` (and `question.answered` for an answered disagreement) and `scan.done`, then the views. |
+| `source apply yes` | Refuses while a guess has no answer. Writes one SoT note per manual change through the add-to-sot write path, then `change.imported`, `change.linked`, `question.opened` (and `question.answered` for an answered disagreement) and `scan.done`, then the views. When a disagreement is answered `spec`, its ending names `/crav1-2-build fix-item <slug>` for the code (2.0.0-alpha.29). |
 | `source start` / `source start yes` | Shows, then records, the starting position when the starter did not. Imports nothing. |
 | `source include <path>` / `... yes` | Checks that something at the path is committed, then adds it to the include list (`source.included`). |
 | `source signal` / `source signal yes` | Says, then records with `repo.changed`, that commits the log does not name exist. Imports nothing; the same signal is not written twice. |

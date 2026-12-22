@@ -1,0 +1,25 @@
+{
+  "_sample": "Hand-written sample output in the shape `az devops invoke --http-method GET` prints for one pull request (resource pullRequests) and its threads (resource pullRequestThreads), in call order (2.0.0-alpha.29, add-to-sot from-pr); not recorded from a real host. Every name and id is made up.",
+  "host": "azure",
+  "remote": "https://dev.azure.com/sample-org/sample-project/_git/sample-repo",
+  "match": ["az", "devops", "invoke"],
+  "command": ["az", "devops", "invoke", "--area", "git", "--resource", "pullRequests", "--route-parameters", "pullRequestId=7", "--http-method", "GET", "--api-version", "7.1", "--output", "json"],
+  "cases": {
+    "pr": {"exit": 0, "stdout": {
+      "pullRequestId": 7,
+      "title": "Nightly export window",
+      "description": "Moves the nightly export to 02:00.\n\nThe partner window closes at 04:00.",
+      "createdBy": {"displayName": "person A"},
+      "creationDate": "2026-11-21T08:30:00Z",
+      "status": "active"
+    }},
+    "threads": {"exit": 0, "stdout": {"count": 2, "value": [
+      {"id": 201, "status": "active", "threadContext": null, "comments": [
+        {"id": 1, "author": {"displayName": "person B"}, "content": "Does the window hold on Sundays?", "publishedDate": "2026-11-21T09:00:00Z", "commentType": "text"}
+      ]},
+      {"id": 202, "status": null, "threadContext": null, "comments": [
+        {"id": 1, "author": {"displayName": "Sample Build Service"}, "content": "Policy status changed.", "publishedDate": "2026-11-21T09:01:00Z", "commentType": "system"}
+      ]}
+    ]}}
+  }
+}

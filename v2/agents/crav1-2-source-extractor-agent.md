@@ -44,4 +44,7 @@ Rules:
 - A know-about answer with nothing to cite uses `"cites": []`. Do not set `inferred`. The engine does.
 - For `this-session`, label each kept line `finding`, `answer`, `decision`, `open`, or `todo`. `who` is `user` or `assistant`.
 - On an answer, `answers` is the open question's words. Do not decide that the question is closed.
+- A question the source asks of the user gets `"asked": true`. Leave it out on every other passage.
+- A quote that contradicts a passage already in the SoT gets `"contradicts": "<note id>#p-NNN"`, naming that passage. Do not guess one; leave it out when you did not read the passage.
+- Do not remove a phone number or a mail address yourself. The engine does that under the data policy.
 - Do not copy a secret value. Leave the secret out. The engine removes secret values and records the kind. Do not repeat the value.

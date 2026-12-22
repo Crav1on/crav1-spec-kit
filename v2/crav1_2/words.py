@@ -96,6 +96,18 @@ WORDS = (
          A + "1"),
     _row("add-to-sot", "this-session", "", _CAPTURE + ("keep-all", "pick-some", "stop"),
          "Capture the lines of this chat you keep as one note.", "add-to-sot this-session", A + "1"),
+    # The pull request word (2.0.0-alpha.29): read-only on the host, existing kinds (document and chat).
+    _row("add-to-sot", "from-pr", "<pr>", _CAPTURE,
+         "Capture a pull request's description and comment threads as one note. Reads the host only.",
+         "add-to-sot from-pr <pr>", A + "29"),
+    # The word pick (2.0.0-alpha.29, decision 30): with no word, the script picks it from the input.
+    _row("add-to-sot", "pick-word", "[<source>]", (),
+         "Say which capture word the input plainly shows, and why. Writes nothing.", "add-to-sot pick-word",
+         A + "29"),
+    # The system picture (2.0.0-alpha.29): the one system-notes writer, through add-to-sot.
+    _row("add-to-sot", "system-picture", "", ("dry-run", "verbose"),
+         "Write the system picture (components, links, an optional diagram) under the system notes, with one note.",
+         "add-to-sot system-picture", A + "29"),
     _row("add-to-sot", "import-repo", "[<paths>]", (),
          "Start kit 2.0 in a repo that already has code and documents: one preview, one yes.",
          "starter scan|apply", A + "14"),

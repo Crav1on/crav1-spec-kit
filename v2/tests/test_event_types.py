@@ -82,6 +82,11 @@ SAMPLES = {
     "source.included": {"path": "build/tools"},
     "copy.redacted": {"copy": f"{SOT}/2026-12-11-network/net.md", "note": "2026-12-11-network", "count": 1,
                       "why": "an address on the redact list"},
+    # Capture (2.0.0-alpha.29): a question a captured source asks of the user.
+    "asked.opened": {"asked": iid("asked", 1), "text": "Can you confirm the retry window?", "who": "person B",
+                     "note": "2026-12-11-retry-window", "passage": "p-002"},
+    "asked.closed": {"asked": iid("asked", 1), "how": "answered"},
+    "note.marked": {"note": "2026-12-11-retry-window", "mark": "used_by", "value": "spec feed-intake"},
 }
 
 

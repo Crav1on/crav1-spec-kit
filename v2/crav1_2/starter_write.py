@@ -182,11 +182,18 @@ class Placement:
         self.log_bytes = self.log.stat().st_size if self.log.is_file() else None
         self.lines_before = _lines(self.log)
 
-    def write(self, rel: str, data: bytes) -> None:
+    def write(self, rel: str, data: bytes, *, system: str | None = None) -> None:
+        """``system``: the page is a system notes page, written by the one system-notes writer as that kind
+        (2.0.0-alpha.29)."""
         path = self.repo / rel
         old = path.read_bytes() if path.is_file() else None
         self.done.append((rel, old))
-        guarded_write(self.repo, rel, data)
+        if system:
+            from crav1_2.system_notes import write_system_page  # noqa: PLC0415
+
+            write_system_page(self.repo, rel, data, kind=system)
+        else:
+            guarded_write(self.repo, rel, data)
 
     def rollback(self) -> list[str]:
         undone = []
@@ -298,7 +305,7 @@ def place(repo: Path, staged: dict) -> dict:
             page = gen.wrap(render_repos({"repos_record": repos}), log_tip(repo)).encode("utf-8")
             old = (repo / gen.REPOS_VIEW).read_bytes() if (repo / gen.REPOS_VIEW).is_file() else None
             if old is None or (gen.is_generated(old.decode("utf-8", "replace")) and old != page):
-                placement.write(gen.REPOS_VIEW, page)
+                placement.write(gen.REPOS_VIEW, page, system="generated")
         if not (repo / SOT_IGNORE).exists():
             placement.write(SOT_IGNORE, SOT_IGNORE_TEXT)
         step = "events"

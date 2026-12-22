@@ -32,7 +32,7 @@ def render_index(state: dict, views: bool = False) -> str:
     from crav1_2.sot_views import index_links
 
     # Every view that exists is linked from the index (2.0.0-alpha.12, placement 3; 2.0.0-alpha.17).
-    lines = ["# SoT index", "", BANNER, "", *index_links(views), "## Notes", ""]
+    lines = ["# SoT index", "", BANNER, "", *index_links(views), *asked_lines(state), "## Notes", ""]
     if not notes:
         lines.append("(none)")
         return _finish(lines)
@@ -43,6 +43,25 @@ def render_index(state: dict, views: bool = False) -> str:
             f"- {note['date']} · [{title}]({note['note']}/note.md) ({note['note']}) · {kinds} · {note['passages']} passages"
         )
     return _finish(lines)
+
+
+def asked_lines(state: dict) -> list[str]:
+    """The open questions captured sources ask of the user (2.0.0-alpha.29), oldest first; none, no section."""
+    from crav1_2.ids import handle  # noqa: PLC0415
+
+    rows = sorted((rec for rec in (state.get("asked") or {}).values()
+                   if rec.get("status") == "open" and not rec.get("missing")),
+                  key=lambda rec: (rec.get("at") or "", rec["asked"]))
+    if not rows:
+        return []
+    lines = ["## Asked of you", ""]
+    for rec in rows:
+        where = ""
+        if rec.get("note"):
+            anchor = f"#{rec['passage']}" if rec.get("passage") else ""
+            where = f" · [{rec['note']}]({rec['note']}/note.md{anchor})"
+        lines.append(f"- {handle(rec['asked'])} · {rec['who']}: \"{rec['text']}\"{where}")
+    return lines + [""]
 
 
 def _names(state: dict, names: Names | None) -> Names:
@@ -178,6 +197,10 @@ def view_files(state: dict, names: Names | None = None, views: bool = False,
         f"{SOT_DIR}/decisions.md": render_decisions(state, names, repos),
         f"{SOT_DIR}/assumptions.md": render_assumptions(state, names),
     }
+    marks = state.get("marks") or {}
     for note_id in sorted(state["notes"]):
-        files[f"{SOT_DIR}/{note_id}/note.md"] = render_note(state["notes"][note_id], repos)
+        note = state["notes"][note_id]
+        if marks.get(note_id):
+            note = {**note, "marks": marks[note_id]}  # note.marked events (2.0.0-alpha.29)
+        files[f"{SOT_DIR}/{note_id}/note.md"] = render_note(note, repos)
     return files

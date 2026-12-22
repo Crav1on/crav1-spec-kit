@@ -8,7 +8,7 @@ For every other kind, hand the source to `crav1-2-source-extractor-agent` and us
 
 For a mail file, run `mail-messages <path>` first. It is read-only. It prints one object per message: `n`, `who`, `when`, and `paragraphs`, the message's own words with headers, signatures, boilerplate, quoted history, and secret values already left out. Hand the extractor that `messages` list, not the raw mail.
 
-In this project's `crav1/sot/`, a quote stays word for word, including the names the source uses. Do not replace a name with person A, person B, or partner B. Do not write `[redacted: personal data]`. Remove only a secret value (a key, a token, or a password). The engine removes secret values and records the kind, and replaces a redact-list address (see Addresses). The names in the example below are synthetic. A real source keeps its own names.
+In this project's `crav1/sot/`, a quote stays word for word, including the names the source uses. Do not replace a name with person A, person B, or partner B. Do not write `[redacted: personal data]`, and do not remove anything yourself. The engine removes secret values (a key, a token, or a password) and records the kind, and replaces a redact-list address (see Addresses). Under the data policy, on by default, it also replaces each phone number and mail address with `[redacted: personal data]` in the quotes, the know blocks and the copies. A mail address on an example domain stays. The names in the example below are synthetic. A real source keeps its own names.
 
 `date` is the source date. Leave it as the day the source is about. The engine sets the Added date from its own clock. Do not copy the source date into Added.
 
@@ -31,6 +31,9 @@ The engine drops a quote that is only a signature, a sign-off, a boilerplate lin
 | `quote` | passage | one line, the source's words |
 | `label` | passage | `finding`, `answer`, `decision`, `open`, or `todo`. Session only |
 | `answers` | passage | the open question's words, one line, on an answer |
+| `contradicts` | passage | the existing passage this quote contradicts: note id, `#`, passage id (`2026-11-20-export-window#p-001`). The engine opens one question that names both passages |
+| `marks` | note | a list of `{"mark": "used_by", "value": "..."}`; `mark` is `used_by`, `later_for` or `waiting_for`. Each becomes one `note.marked` event, shown on the note page |
+| `asked` | passage | `true` on a question the source asks of the user. Leave it out otherwise. The engine writes one `asked.opened` and the SoT index lists it under Asked of you |
 | `heading` | know | one line |
 | `body` | know | one line |
 | `cites` | know | indexes into `passages`, starting at 0 |

@@ -1,7 +1,8 @@
 """Secret redaction. Remove the secret value, keep the kind.
 
-Names and other personal data stay as written. A project's SoT does not anonymise.
-There is no anonymise switch. A secret is never a choice.
+Names stay as written. A project's SoT does not anonymise. A secret is never a choice.
+2.0.0-alpha.29 (decision 6): phone numbers and mail addresses are removed by add-to-sot under the data policy,
+on by default (``settings`` key ``data_policy``); ``personal_spans`` finds them, for the starter too.
 
 One pattern set, shared by add-to-sot and the starter (2.0.0-alpha.14 adds
 connection strings, SAS tokens, VPN config secrets, cloud and code-host token
@@ -267,6 +268,54 @@ def redact_bytes(data: bytes) -> tuple[bytes, list[str]]:
     if not kinds:
         return data, []
     return redacted.encode("utf-8"), kinds
+
+
+# Phone numbers and mail addresses (2.0.0-alpha.29: moved here from the starter's scan, which still reads them
+# through ``personal_spans``). Add-to-sot removes them by default under the data policy (decision 6) and keeps
+# names. An address on a reserved example domain is a placeholder, not a person, and stays.
+_EMAIL = re.compile(r"(?<![\w.+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b")
+_PHONE = re.compile(r"(?<![\w+])(?:\+\d{1,3}[ .-]?\(?\d{1,4}\)?(?:[ .-]?\d{2,4}){2,4}"
+                    r"|\(?0\d{1,4}\)?[ -]\d{2,4}(?:[ -]\d{2,4}){1,3})(?![\w-])")
+# A national id number in a phone's shape is not a phone (the starter finds it as an id number).
+ID_NUMBER = re.compile(r"(?<![\w-])(?:(?:19|20)?\d{6}[-+]\d{4}|\d{3}-\d{2}-\d{4}|[A-CEGHJ-PR-TW-Z]{2}\d{6}[A-D])(?![\w-])")
+_DATE_LIKE = re.compile(r"^\d{4}[-./]\d{2}[-./]\d{2}$")
+_EXAMPLE_DOMAINS = ("example.com", "example.org", "example.net")
+_RESERVED_TLDS = ("example", "test", "invalid", "localhost")
+
+
+def example_email(value: str) -> bool:
+    """An address on a reserved example domain or top-level name: a placeholder, not a person."""
+    domain = value.rsplit("@", 1)[-1].lower()
+    return (domain.rsplit(".", 1)[-1] in _RESERVED_TLDS
+            or any(domain == base or domain.endswith("." + base) for base in _EXAMPLE_DOMAINS))
+
+
+def personal_spans(text: str) -> list[tuple[str, int, int]]:
+    """Phone numbers and mail addresses as (kind, start, end), kind ``email`` or ``phone``, in that order. Never
+    printed. Example domains are not found."""
+    spans: list[tuple[str, int, int]] = []
+    for match in _EMAIL.finditer(text):
+        if not example_email(match.group(0)):
+            spans.append(("email", match.start(), match.end()))
+    for match in _PHONE.finditer(text):
+        value = match.group(0).strip()
+        digits = re.sub(r"\D", "", value)
+        if 8 <= len(digits) <= 15 and not _DATE_LIKE.match(value) and not ID_NUMBER.fullmatch(value):
+            spans.append(("phone", match.start(), match.end()))
+    return spans
+
+
+def redact_personal(text: str) -> tuple[str, int]:
+    """``text`` with each phone number and mail address replaced whole by ``[redacted: personal data]``, and how
+    many were replaced. Names and everything else stay as written."""
+    taken: list[tuple[int, int]] = []
+    for _kind, start, end in sorted(personal_spans(text), key=lambda span: span[1]):
+        if taken and start < taken[-1][1]:
+            continue
+        taken.append((start, end))
+    for start, end in reversed(taken):
+        text = text[:start] + PERSONAL + text[end:]
+    return text, len(taken)
 
 
 # IP addresses (2.0.0-alpha.17). An address with its prefix length, if any, is one token: a redaction never
