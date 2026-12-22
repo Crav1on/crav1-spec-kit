@@ -1,5 +1,57 @@
 # Changelog
 
+## 2.0.0-alpha.35 (2026-12-22)
+
+Walk II: the open questions get their words in `/crav1-2-walk` (A11 D6; C023, C043 to C046, C053 to C055, C073, C149). Questions and holds live on the event log only, and holds are events with a scope. **An open question with no hold blocks nothing** (A2 D12, decision 42). The drafts follow decision 34.
+
+What changes for you: seven new walk words, each from the words table: `list-questions`, `settle-questions`, `hold-tasks`, `record-approval`, `draft-questions`, `draft-reply` and `research-request`. The question words take a spec slug, `for-design <topic>` or `all-open`. A question you have not held no longer holds any task. `merge-pr ... for-release` lifts a hold that waits for that release.
+
+**What happens**
+
+- New event types `question.held` (`question`, `scope`: `full` or a spec step such as `S2`, optional `waits_for`) and `question.unheld` (`question`, `how`: `answered`, `met` or `lifted`). The fold keeps the live holds on the question and the lifted ones with how and when. An answered question holds nothing.
+- `holds.py` reads hold events (`live_holds`, `covers`, `held_matches` from the log). The 1.x `Blocks:` parser, `questions_holding_tasks`, stays for the 1.x import only.
+- `questions.open_questions` reads the log (`question.opened` minus `question.answered`), per spec slug, per design topic or all of them. It no longer opens `spec.md`. add-to-sot matches answers to the log questions and writes `answer.matched` by question id. The finder input takes its questions from the log only.
+- `view_model.task_states` holds a task (kind `question`) only when a live hold's scope covers it: `full`, or the task's `step`. The ready check shows such a task as waiting for the question's person. When a question holds every open task, its Run next names `settle-questions`.
+- `critique record`: a planning-blocking finding writes `question.held` scope `full` on the question it opens (A4 D10).
+- `ship merge ... for-release yes` writes `question.unheld how: met` for each hold of the spec whose `waits_for` names a release, the pull request or its branch (A8 D12).
+- `flows/tighten-and-plan.yaml` reads and writes `questions` on the log: the spec file lists no Open questions section, the input code is `questions:all`, and a part may write a log kind that has `log` in `flows.KINDS`.
+- New engine word `question` (`crav1_2/question_words.py`), one shared open-questions function:
+  - `question list <target>` (`list-questions`) lists the open questions with their holds and matches, the open asked marks, the notes whose words may answer one, the waiting approvals and a count per person. It writes nothing.
+  - `question settle <target>` (`settle-questions`) shows one card per question: `answer`, `keep-open`, `hold-tasks`. With `answer` and one JSON object on stdin it previews, and with yes it folds the answer into the right section through the guarded spec write (new `crav1_2/answer_fold.py`). When the answer contradicts a quoted line, it adds a `**Conflict:**` line under it that names both sources instead of overwriting. Then it writes `question.answered`, and `question.unheld how: answered` when the question was held.
+  - `question hold <Q> scope <full|S#> [waits-for <text>]` (`hold-tasks`) previews the tasks the hold covers, then appends `question.held` after yes.
+  - `question approval <slug>` (`record-approval`) lists the approvals, requests one (`approval.requested`), or records the named person's yes for its role (`approval.recorded` with `who` and `quote`). The role must be the requested one, and the fold keeps that rule too. The caller's own records are told apart through `repo.by_user`.
+- New `crav1_2/drafts.py` (`question draft`, `reply`, `research`):
+  - `draft-questions <target> as-mail|as-agenda|as-chat [to <person>]` gathers every fitting open question for one person into one draft. With several people and no `to`, a card asks which person.
+  - `draft-reply` lists every open `asked.opened` question and drafts one reply. After the user says it was sent, `sent ... yes` writes `asked.closed how: answered`.
+  - `research-request <Q>` drafts a self-contained request. With yes it is tracked as one `question.opened` whose text is the request and whose `who` is the role.
+
+  Every draft says "feature" and names a spec by its feature name. It carries no kit word, handle, id, tag or kit path, and it passes `review_post.check_plain` before it is printed. Nothing is sent and no file is written.
+- Skill: new references `questions.md` and `drafts.md`. `SKILL.md` routes the seven words to one reference each. The help skill lists them, and the 1.x map points `/crav1-resolve-open-questions`, `/crav1-show-or-ask-open-questions` and `/crav1-record-approval` to them.
+
+**What stays**
+
+- No spec file is read to find an open question. `slice_read.py` and `slice_parse.py` still parse `Blocks:` for the 1.x import.
+- The ready check reads the event log only. Release gates, approvals, claims and merge order are unchanged.
+- link-notes still closes a question with `question.answered`. An answered question's holds are dead in the fold, so it writes no `question.unheld`.
+- A draft is never sent, and no `Asked:` or `Pending:` mark is written after it.
+
+**Compatibility**
+
+- Two new event types, `question.held` and `question.unheld`. `v` stays 1; an alpha.34 reader skips them with its one warning and sees no question hold.
+- New optional fields: `step` (a spec step, `S2`) on `task.created` and `task.changed` (`task.changed` now takes `after_tasks`, `links` or `step`); `who` and `quote` on `approval.recorded`. An older reader drops them with its one warning.
+- `approval.recorded` with a role that differs from the requested role no longer clears the approval, and a second record no longer replaces the first.
+- New writers of existing types: `question settle` (`question.answered`), `question approval` (`approval.requested`, `approval.recorded`), `question reply ... sent` (`asked.closed`), `question research` (`question.opened`). `critique record` also writes `question.held`, and `ship merge ... for-release` writes `question.unheld`.
+- `answer.matched` from add-to-sot now uses the by-id form (`question` is a question id, `spec` when the question has one). The older text form still loads.
+- The flow input `spec:open-questions` is now `questions:all`, which `part.*` events accept.
+- No placeholder type was added for research requests: they reuse `question.opened`.
+
+**Tests**
+
+- New: `test_holds_events.py` (`test_question_without_hold_blocks_nothing`, `test_hold_scoped_to_part_b_holds_only_b`, `test_unheld_releases_tasks`, `test_blocking_finding_writes_full_hold`, `test_for_release_lifts_met_holds` in both setups, `test_open_questions_read_from_log_not_spec` and four more), `test_question_words.py` (`test_list_questions_spec_design_all_open`, `test_settle_folds_answer_into_section`, `test_conflicting_quote_writes_conflict_line`, `test_hold_tasks_preview_then_yes`, `test_record_approval_by_role_and_user`, `test_list_questions_writes_nothing`, and the section guess), and `test_drafts.py` (`test_draft_questions_passes_posted_text_check`, `test_draft_has_no_task_handles_or_kit_paths`, `test_draft_reply_lists_every_open_asked`, `test_research_request_tracked_on_log`, `test_drafts_write_no_file`).
+- `ready_event_fixtures.py` gains question, hold and step helpers, and the fixtures `question_no_hold` and `question_step`.
+- Changed: the add-to-sot, link-notes and parts tests put their questions and holds on the log instead of in `spec.md`. The flow tests expect `questions:all`, and the for-release merge preview says what it lifts.
+- Ledger: the rows these tests prove under C023, C043 to C046, C053 to C055, C073 and C149 are `ported`; those capabilities are `partial`.
+
 ## 2.0.0-alpha.34 (2026-12-22)
 
 Walk I: `/crav1-2-walk <slug>` runs a 2.0 spec part by part (decisions M and N; C039 to C041, C072, C077, C078, C080 to C083, C085, C095). Each part runs in one fresh worker, and its handover is stored on `part.finished`. The ready check reads only the folded event log: `compare-1x`, `ready_compare.py` and the 1.x ready reader are gone, and no wait is ever inferred.
