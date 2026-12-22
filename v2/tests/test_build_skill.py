@@ -20,7 +20,9 @@ from test_ship_skill import kit_lint
 SKILL = V2 / "skills" / f"{names.SKILL_PREFIX}build"
 # 2.0.0-alpha.28: the final words; fix-item and fix-bug moved here from verify.
 WORDS = ["build-task", "build-branch", "launch-build", "launch-result", "fix-item", "fix-bug"]
-REFERENCES = sorted(f"{word}.md" for word in WORDS)
+# 2.0.0-alpha.37: the one shared root-cause page, read only when a word's reference sends the walk there.
+SHARED = ["root-cause.md"]
+REFERENCES = sorted([f"{word}.md" for word in WORDS] + SHARED)
 WORKER = f"{names.SKILL_PREFIX}build-task-agent"
 
 
@@ -137,9 +139,17 @@ class SkillText(unittest.TestCase):
             self.assertIn(needle, fix)
         bug = files["references/fix-bug.md"]
         for needle in ("never go hunting", "options-only question", "`Bug`, `Seen`, `Breaks`, `Lane`, `Why`",
-                       "**Specify**", "**Plan**", "**Build**", "Do not start the lane", "write nothing",
-                       "`seen-in-ci`", "`ci`"):
+                       "**Specify**", "**Plan**", "**Build**", "**CI check**", "Do not start the lane",
+                       "write nothing", "`seen-in-ci`", "`ci`", "`references/root-cause.md`", "meeting"):
             self.assertIn(needle, bug)
+        self.assertNotIn("Start nothing", bug)  # 2.0.0-alpha.37: the build lane goes on to the root cause
+        cause = files["references/root-cause.md"]
+        for needle in ("never reaches the fix options", "Reproduce it, or cite the evidence",
+                       "Name the cause in one line", "**Full (Recommended)**", "**Now**", "**In steps**",
+                       "full test \"<the regression test>\"", "shared close-check (2.0.0-alpha.38)",
+                       "both verified and merged", "`fix-bug`", "`fix-item`", "pull request review",
+                       "review finding that is a bug", "meeting"):
+            self.assertIn(needle, cause)
 
     def test_help_names_the_skill_and_the_words(self):
         text = (V2 / "skills" / f"{names.SKILL_PREFIX}help" / "SKILL.md").read_text(encoding="utf-8")

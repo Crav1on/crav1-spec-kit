@@ -147,7 +147,9 @@ class Bug(VerifyCase):
         # new-spec is built (2.0.0-alpha.31): the Specify lane offers it from the words table.
         self.assertIn(f"`{COMMAND_PREFIX}spec new-spec`", self.bug(cases["Specify"][0], "seen", "production")["ending"])
         self.assertIn("the plan step (it arrives in a later release)", self.bug(cases["Plan"][0], "seen", "report")["ending"])
-        self.assertIn(f"`{COMMAND_PREFIX}build build-branch {SLUG}`", self.bug(cases["Build"][0], "seen", "production")["ending"])
+        # 2.0.0-alpha.37: the Build lane goes to the shared root-cause page, not straight to a build.
+        self.assertIn(f'`build cause {SLUG} "The import drops the last row" seen production`',
+                      self.bug(cases["Build"][0], "seen", "production")["ending"])
 
     def test_an_outside_defect_with_no_spec_starts_in_specify(self):
         out = self.bug("Exports fail for long names", "seen", "report")

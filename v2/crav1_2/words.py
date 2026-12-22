@@ -226,8 +226,10 @@ WORDS = (
          A + "23"),
     _row("build", "fix-item", "<slug> [<T>]", (), "Take the fix queue one gap at a time.", "verify fix <slug>",
          A + "24"),
-    _row("build", "fix-bug", "<slug> \"<bug>\"", SEEN_WORDS, "Name the lane of one bug. Starts nothing.",
-         "verify bug <slug>", A + "24"),
+    # 2.0.0-alpha.37: the bug goes on to the shared root-cause page; no fix before a confirmed cause.
+    _row("build", "fix-bug", "<slug> \"<bug>\"", SEEN_WORDS,
+         "Name the lane of one bug, confirm its cause, then fix it now, in full or in steps.",
+         "verify bug|build cause <slug>", A + "24"),
     # verify (final words in 2.0.0-alpha.28).
     _row("verify", "verify-tasks", "<slug>", (), "Verify each task in a fresh worker and record each row.",
          "verify next|record <slug>", A + "24"),

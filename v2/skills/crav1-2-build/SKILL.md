@@ -6,7 +6,8 @@ description: >-
   task. Optional: the same walk on the build machine through the launcher,
   and its result. Fixes verify gaps one at a time and names the lane of a
   bug. Use when the user runs /crav1-2-build with build-task, build-branch,
-  launch-build, launch-result, fix-item or fix-bug. The engine decides the
+  launch-build, launch-result, fix-item or fix-bug; every fix goes
+  through one shared root-cause page. The engine decides the
   order; the worker builds.
 ---
 
@@ -31,7 +32,7 @@ Take the word that is already in the invocation. Do not ask which word it was. R
 | `fix-item` | `references/fix-item.md` |
 | `fix-bug` | `references/fix-bug.md` |
 
-`fix-item` and `fix-bug` run the verify fix and bug reads; `fix-bug` takes `seen-in-ci`, `seen-in-verify`, `seen-in-report` or `seen-in-production`. Any other word, or none: run `python -X utf8 -m crav1_2 words card build plain`, print its text, and read nothing yet. Do not guess a word.
+`fix-item` and `fix-bug` run the verify fix and bug reads; `fix-bug` takes `seen-in-ci`, `seen-in-verify`, `seen-in-report` or `seen-in-production`. Every fix goes through one root cause: read the shared page `references/root-cause.md` only when the word's reference sends you there. Any other word, or none: run `python -X utf8 -m crav1_2 words card build plain`, print its text, and read nothing yet. Do not guess a word.
 
 ## Every word
 
@@ -39,7 +40,7 @@ Take the word that is already in the invocation. Do not ask which word it was. R
 - **No sub-agents here.** On a host with no way to start a sub-agent, say so in plain words, build nothing, and offer `launch-build`.
 - **Slice.** The slug follows the word. With no slug, take it from the branch name (`feat/<slug>`); otherwise ask for it once.
 - **Two setups.** When the code lives in a repo beside the kit, add `repo <name>` (a name `repos list` prints) to every engine call and pass it to the worker. Specs and the log stay where the kit lives, in the path the engine prints.
-- **Preview, then one yes.** A write word without `yes` writes nothing and prints what it would do. Show that, then ask one closing question: **Yes, do it (Recommended)**, **Change**, **Stop**. Where the host has no cards, the choice words are `yes`, `change`, `stop`. On yes, run the same words with `yes` at the end. Read-only words (`build next`, `build map`, `build status`, `claim list`, `build handover show`, `verify fix`, `verify bug`) take no yes.
+- **Preview, then one yes.** A write word without `yes` writes nothing and prints what it would do. Show that, then ask one closing question: **Yes, do it (Recommended)**, **Change**, **Stop**. Where the host has no cards, the choice words are `yes`, `change`, `stop`. On yes, run the same words with `yes` at the end. Read-only words (`build next`, `build map`, `build status`, `claim list`, `build handover show`, `verify fix`, `verify bug`, `nominate list`) take no yes.
 - **Refused.** A line that starts with `Refused:` stops the step. Print it and do what it names next. Never work around it.
 - **Never compact.** A worker that runs out of room stops with `overrun`; the fix is `build split`, never a shorter context.
 - **Ending.** The engine ends with `Run next:` and, for `build next`, `Waiting:` lines. Print them as they are. Do not run the command it names.

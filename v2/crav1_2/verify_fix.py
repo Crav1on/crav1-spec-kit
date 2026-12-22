@@ -9,8 +9,9 @@ From 2.0.0-alpha.28 the user types them as the build skill's ``fix-item`` and ``
   the rules; the fix itself is a fresh worker's, committed with ``commit`` and recorded with
   ``verify record``. No ``fix-log.md``: the handover and the verify row carry the before and the after.
 - ``verify bug <slug> "<bug>" [seen verify|report|production|ci] [shipping yes|no] [breaks "<text>"]``: classifies
-  one bug the user named and names its lane (Specify, Plan, Build), or says it is not a real bug, or that it
-  stays in the fix queue or with host setup. It never starts the lane.
+  one bug the user named and names its lane (Specify, Plan, Build, CI check), or says it is not a real bug, or that
+  it stays in the fix queue or with host setup. It never starts the lane. Since 2.0.0-alpha.37 the Build and CI
+  check lanes go to the shared root-cause page (``build cause``): no fix before a confirmed cause.
 """
 
 from __future__ import annotations
@@ -25,9 +26,10 @@ from crav1_2 import words
 from crav1_2.errors import EngineError
 
 QUEUE = (vf.FAILED, vf.CLAIMED, vf.STOPPED)
-# Where a bug was seen. ci (2.0.0-alpha.28): a failing check on the pull request; it is classified as the others
-# are, with no lane of its own yet (2.0.0-alpha.37).
+# Where a bug was seen. ci (2.0.0-alpha.28): a failing check on the pull request; since 2.0.0-alpha.37 it has its
+# own lane, CI check, which goes to the root-cause page (build cause) unless it is a one-off flake or a host setting.
 SEEN = ("verify", "report", "production", "ci")
+CI_LANE = "CI check"
 RULES = (
     "Smallest fix only. Never edit spec.md, never weaken the failing check, no unrelated refactor.",
     "Before: rerun this row's evidence once and quote the failure.",
@@ -173,6 +175,9 @@ def classify(bug: dict, rows: list[dict], has_spec: bool) -> tuple[str, str, str
     if _HOST.search(text):
         return ("host setup", "a missing or wrong host setting stays with host setup: name the setting and set "
                 "it there; nothing is run from here.", nothing)
+    if seen == "ci":
+        return (CI_LANE, "a failing check on the pull request: confirm its cause on the root-cause page, then fix "
+                "it on the pull request's own branch.", cause_next(slug, text, seen))
     if _DESIGN.search(text) and not built:
         return ("not a real bug", "a design gap found before build stays in the spec.", nothing)
     specify = (words.run_next("Start the spec for it:", "spec", "new-spec") if _spec_skill()
@@ -185,8 +190,14 @@ def classify(bug: dict, rows: list[dict], has_spec: bool) -> tuple[str, str, str
         return ("Plan", "a plan miss: the plan never named the file or the check.",
                 "Run next: the plan step (it arrives in a later release).\n")
     return ("Build", "a verify miss or a broken implementation against a right spec and plan.",
-            cl.run_next([("Fix it in the build lane, one fresh worker per task:",
-                          words.command("build", "build-branch", slug))]))
+            cause_next(slug, text, seen))
+
+
+def cause_next(slug: str, text: str, seen: str | None) -> str:
+    """The root-cause page for a bug in the build lane (2.0.0-alpha.37): confirm the cause before any fix."""
+    where = f" seen {seen}" if seen else ""
+    return cl.run_next([("Confirm the cause first on the root-cause page; only then are the fix options offered:",
+                         f'build cause {slug} "{text}"{where}')])
 
 
 def bug_word(project: Path, rest: list[str], name: str | None) -> dict:
