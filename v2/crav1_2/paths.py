@@ -99,8 +99,8 @@ def spec_dir(slug: str = "") -> str:
     return f"{SPECS_DIR}/{slug}" if slug else SPECS_DIR
 
 
-# The SoT rollup pages and the generated dashboards (2.0.0-alpha.25 placement). environments.md and features.md
-# have no writer yet; the guard already takes them so the later alphas only add the writer.
+# The SoT rollup pages and the generated dashboards (2.0.0-alpha.25 placement). environments.md is generated from
+# the env.marked and promotion.lined events (2.0.0-alpha.30); features.md has no writer yet.
 SOT_ROLLUPS = ("index.md", "facts.md", "decisions.md", "assumptions.md", "environments.md")
 # todos.md is gone (2.0.0-alpha.26): todos are JSONL in the project folder, listed by `todo list`.
 VIEW_PAGES = ("build-map.md", "claims.md", "ready.md", "designs.md", "features.md")

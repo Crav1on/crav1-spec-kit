@@ -118,6 +118,9 @@ WORDS = (
     _row("add-to-sot", "read-environment", "", (),
          "List the environments the hosts show, names only, and mark each one; production stops at its name.",
          "env read", A + "30"),
+    _row("add-to-sot", "map-cicd", "", (),
+         "Map which branch each pipeline takes to which environment, from the pipeline files; reads no host.",
+         "env map", A + "30"),
     # spec: one spec.
     _row("spec", "link-notes", "<slug>", ("note-<id>", "dry-run", "resume", "park"),
          "Link the notes not yet read against a spec into it, card by card.", "link-to-spec <slug>", A + "1"),

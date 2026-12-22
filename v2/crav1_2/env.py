@@ -17,6 +17,11 @@ name as it arrives, before the next read. Without ``yes`` it prints the marks it
 with ``yes`` it appends one ``env.marked`` per environment whose mark is new or changed (with the GitHub ``login``
 when one is signed in), so a rerun with nothing new writes nothing. A host that cannot be read is said in plain words;
 when nothing could be read at all, nothing is written.
+
+``env map [repo <name>] [yes]`` (the ``map-cicd`` word) reads the pipeline YAML with a line parser
+(``crav1_2.pipeline_map``) and reads no host. With ``yes`` it appends one ``promotion.lined`` per new or changed
+pipeline, environment and branch (with ``repo`` for a repo from the client repo record), so a rerun with nothing
+changed appends nothing. Both words then rebuild the environments rollup (``render_environments``) from the fold.
 """
 
 from __future__ import annotations
@@ -233,11 +238,163 @@ def read_word(project: Path, rest: list[str], name: str | None, yes: bool) -> di
         events.append(sg.event("env.marked", data))
     if events:
         append_events(project, events, host_root=root)
-    ending = "Run next: nothing needed now.\n"
-    check_ending(ending)
-    return {"wrote": bool(events), **result, "appended": [event["type"] for event in events],
-            "text": "\n".join(lines) + (f"\nAppended {len(events)} env.marked.\n" if events
-                                        else "\nEvery mark was already in the log: appended nothing.\n"),
+    wrote = write_page(project)
+    ending = wt.run_next("Map which branch each pipeline takes to these environments:", "add-to-sot", "map-cicd")
+    return {"wrote": bool(events or wrote), **result, "appended": [event["type"] for event in events],
+            "pages": wrote,
+            "text": "\n".join(lines) + (f"\nAppended {len(events)} env.marked." if events
+                                        else "\nEvery mark was already in the log: appended nothing.")
+                    + (" Rebuilt the environments page.\n" if wrote else "\n"),
+            "ending": ending}
+
+
+# The environments rollup ---------------------------------------------------------
+
+
+def _cell(value: object) -> str:
+    return str(value).replace("|", "/").replace("\n", " ")
+
+
+def production_of(state: dict, name: str) -> str:
+    """yes or no from the marks of that name (any host); with no mark, the guard's verdict on the name alone."""
+    marks = [rec for rec in (state.get("envs") or {}).values() if rec.get("env") == name]
+    if marks:
+        return "yes" if any(rec.get("production") for rec in marks) else "no"
+    return "yes (by name)" if is_production(name) else "not marked"
+
+
+def _last_seen(state: dict, name: str, line: dict | None = None) -> str:
+    times = [rec.get("at") or "" for rec in (state.get("envs") or {}).values() if rec.get("env") == name]
+    if line:
+        times.append(line.get("at") or "")
+    return max(times)[:10] if any(times) else ""
+
+
+def lines_of(state: dict, repo_name: str | None = None, *, every: bool = False) -> list[dict]:
+    """The folded promotion lines of one repo (None: the kit's own), or of every repo, in a stable order."""
+    rows = [rec for rec in (state.get("promotion") or {}).values() if every or rec.get("repo") == repo_name]
+    return sorted(rows, key=lambda rec: (rec.get("repo") or "", rec["pipeline"], rec["order"], rec["env"],
+                                         rec["branch"]))
+
+
+def render_environments(state: dict) -> str:
+    """``environments.md``: one row per promotion line and per marked environment with none; unresolved values below."""
+    lines = ["# Environments", "",
+             "Which branch each pipeline takes to which environment, and which environments are production. "
+             "Generated from the environment marks (read-environment) and the promotion lines (map-cicd); "
+             "only names were read.", "",
+             "| Environment | Branch | Pipeline | Order | Production | Last seen |", "| --- | --- | --- | --- | --- | --- |"]
+    every = lines_of(state, every=True)
+    resolved = [rec for rec in every if not rec.get("unresolved")]
+    for rec in resolved:
+        pipeline = f"{rec['repo']}: {rec['pipeline']}" if rec.get("repo") else rec["pipeline"]
+        cells = [rec["env"], rec["branch"], pipeline, rec["order"], production_of(state, rec["env"]),
+                 _last_seen(state, rec["env"], rec)]
+        lines.append("| " + " | ".join(_cell(cell) for cell in cells) + " |")
+    lined = {rec["env"] for rec in resolved}
+    marked = sorted({rec["env"] for rec in (state.get("envs") or {}).values()} - lined)
+    for name in marked:
+        cells = [name, "-", "-", "-", production_of(state, name), _last_seen(state, name) or "-"]
+        lines.append("| " + " | ".join(_cell(cell) for cell in cells) + " |")
+    if not resolved and not marked:
+        lines.append("| (none) | - | - | - | - | - |")
+    open_rows = [rec for rec in every if rec.get("unresolved")]
+    if open_rows:
+        lines += ["", "## Unresolved", "",
+                  "A value the YAML does not give as plain text is listed as written, never guessed."]
+        for rec in open_rows:
+            pipeline = f"{rec['repo']}: {rec['pipeline']}" if rec.get("repo") else rec["pipeline"]
+            where = f" (in {rec['source']})" if rec.get("source") else ""
+            for field in rec["unresolved"]:
+                lines.append(f"- `{_cell(pipeline)}`{where}, order {rec['order']}: {field} `{_cell(rec[field])}` "
+                             f"is unresolved (environment `{_cell(rec['env'])}`, branch `{_cell(rec['branch'])}`).")
+    return "\n".join(lines) + "\n"
+
+
+def write_page(project: Path) -> list[str]:
+    """Rebuild the environments rollup after a mark or a line was appended, whether views are on or not."""
+    from crav1_2.generated import ENV_VIEW  # noqa: PLC0415
+    from crav1_2.view_run import log_tip, view_state, write_views  # noqa: PLC0415
+
+    return write_views(project, view_state(project), upto=log_tip(project), only={ENV_VIEW})["wrote"]
+
+
+# env map ----------------------------------------------------------------------------
+
+
+def _line_data(line: dict, repo_name: str | None) -> dict:
+    data = {"pipeline": line["pipeline"], **({"repo": repo_name} if repo_name else {}), "env": line["env"],
+            "branch": line["branch"], "order": line["order"]}
+    for key in ("source", "unresolved"):
+        if line.get(key):
+            data[key] = line[key]
+    return data
+
+
+def new_lines(state: dict, lines: list[dict]) -> list[dict]:
+    """The lines the fold does not hold as they are (a new line, or a new order, source or unresolved list)."""
+    from crav1_2.fold_types import line_key  # noqa: PLC0415
+
+    known = state.get("promotion") or {}
+    out = []
+    for data in lines:
+        before = known.get(line_key(data)) or {}
+        if any(before.get(key) != data.get(key) for key in ("order", "source", "unresolved")) or not before:
+            out.append(data)
+    return out
+
+
+def _line_text(line: dict) -> str:
+    where = f", from {line['source']}" if line.get("source") else ""
+    gaps = f"; unresolved {' and '.join(line['unresolved'])}, kept as written" if line.get("unresolved") else ""
+    return f"- {line['pipeline']}: {line['env']} from {line['branch']}, order {line['order']}{where}{gaps}."
+
+
+def map_word(project: Path, rest: list[str], name: str | None, yes: bool) -> dict:
+    """``env map [repo <name>] [yes]``: the pipeline YAML to promotion lines, and the environments rollup."""
+    from crav1_2 import pipeline_map  # noqa: PLC0415
+    from crav1_2 import ship_git as sg  # noqa: PLC0415
+    from crav1_2.generated import ENV_VIEW  # noqa: PLC0415
+    from crav1_2.repo import append_events, require_init, show_state  # noqa: PLC0415
+
+    if rest:
+        raise EngineError(f"Refused: env map takes optional repo <name> and yes. Words: {USAGE}.")
+    require_init(project)
+    root, repo_name = sg.code_root(project, name)
+    found = pipeline_map.scan(root)
+    lines = [_line_data(line, repo_name) for line in found["lines"]]
+    fresh = new_lines(show_state(project), lines)
+    where = f" in repo {repo_name}" if repo_name else ""
+    text = [f"Read {len(found['files'])} pipeline file{'s' if len(found['files']) != 1 else ''}{where}: "
+            f"{len(lines)} promotion line{'s' if len(lines) != 1 else ''}."]
+    text += [_line_text(line) for line in lines]
+    text += [f"Not read: {problem}." for problem in found["problems"]]
+    result = {"files": found["files"], "lines": lines, "new": fresh, "problems": found["problems"],
+              "unresolved": [line for line in lines if line.get("unresolved")]}
+    command = wt.command("add-to-sot", "map-cicd")
+    if not lines:
+        ending = "Run next: nothing needed now.\n"
+        check_ending(ending)
+        return {"wrote": False, **result, "appended": [],
+                "text": "\n".join(text) + "\nNo pipeline here deploys to an environment. Wrote nothing.\n",
+                "ending": ending}
+    if not yes:
+        what = (f"Would append {len(fresh)} promotion.lined and rebuild {ENV_VIEW}." if fresh
+                else "Every line is already in the log: would append nothing.")
+        ending = f"Run next:\nSay yes to do exactly this; the skill adds yes to the same words:\n`{command}`\n"
+        check_ending(ending)
+        return {"wrote": False, **result, "appended": [], "text": "\n".join(text) + f"\n{what} Wrote nothing.\n",
+                "ending": ending}
+    events = [sg.event("promotion.lined", data) for data in fresh]
+    if events:
+        append_events(project, events, host_root=root)
+    wrote = write_page(project)
+    ending = wt.run_next("Preview the release pull request from these lines:", "ship", "release-pr")
+    return {"wrote": bool(events or wrote), **result, "appended": [event["type"] for event in events],
+            "pages": wrote,
+            "text": "\n".join(text) + (f"\nAppended {len(events)} promotion.lined." if events
+                                       else "\nEvery line was already in the log: appended nothing.")
+                    + (f" Rebuilt {ENV_VIEW}.\n" if wrote else "\n"),
             "ending": ending}
 
 
@@ -254,8 +411,9 @@ def env_word(project, args: list[str]) -> dict:
     yes = bool(rest) and rest[-1] == "yes"
     if yes:
         rest = rest[:-1]
-    return read_word(Path(project), rest, name, yes)
+    handler = read_word if word == "read" else map_word
+    return handler(Path(project), rest, name, yes)
 
 
-WORDS = ("guard", "read")
-USAGE = "env guard <name>... | env read [repo <name>] [yes]"
+WORDS = ("guard", "read", "map")
+USAGE = "env guard <name>... | env read [repo <name>] [yes] | env map [repo <name>] [yes]"

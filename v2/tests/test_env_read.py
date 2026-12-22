@@ -10,7 +10,7 @@ import unittest
 from unittest import mock
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
-from crav1_2 import env, host_read
+from crav1_2 import env, generated, host_read
 from crav1_2.errors import EngineError
 from host_replay import replay_many
 from ship_support import ShipCase
@@ -55,6 +55,10 @@ class ReadInside(ShipCase):
         self.assertEqual(marks[("github", "environment", "staging")]["login"], "person-a")
         self.assertNotIn("login", marks[("azure", "subscription", "sample-subscription")])
         self.assertTrue(all(event.get("for") for event in self.events() if event["type"] == "env.marked"))
+        page = (self.project / generated.ENV_VIEW).read_text(encoding="utf-8")
+        self.assertRegex(page, r"\| production \| - \| - \| - \| yes \| \d{4}-")
+        self.assertRegex(page, r"\| product-api \| - \| - \| - \| no \| \d{4}-")
+        self.assertIn("map-cicd", out["ending"])
         # A rerun with nothing new appends nothing.
         before = self.log_bytes()
         out, _ = self.read(GITHUB, "yes")

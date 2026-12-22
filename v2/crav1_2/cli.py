@@ -1014,7 +1014,9 @@ def _usage() -> None:
         "env guard <name>... says which names the production guard marks (whole-word prod, production, prd or "
         "live; prod wins), read-only. env read [repo <name>] lists the Azure subscription and resource groups and "
         "the Azure DevOps or GitHub environments, names only, guards every name, and with yes appends one "
-        "env.marked per new or changed mark.\n"
+        "env.marked per new or changed mark. env map [repo <name>] reads the pipeline YAML (GitHub workflows, "
+        "azure-pipelines*.yml and the files they name) and with yes appends one promotion.lined per new or "
+        "changed pipeline, environment and branch; both rebuild the environments page.\n"
         "plain prints text. verbose on add-to-sot keeps the note and the events. Do not pipe the output.",
         file=sys.stderr,
     )

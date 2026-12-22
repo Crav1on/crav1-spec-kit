@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import re
 
-from crav1_2.names import PROJECT_DIR, SYSTEM_DIR, VIEWS_DIR
+from crav1_2.names import PROJECT_DIR, SOT_DIR, SYSTEM_DIR, VIEWS_DIR
 
 HEADER = f"<!-- generated from {PROJECT_DIR}/events.jsonl, edits are picked up. Rebuild: python -m crav1_2 view -->"
 _UPTO = re.compile(r"^<!-- upto (?P<upto>[0-9A-HJKMNP-TV-Z]{26}|none) -->$")
@@ -25,8 +25,10 @@ SPEC_VIEWS = ("tasks.md", "verify.md", "status.md")
 # Fast-churn ones are gitignored (placement 4).
 # The client repos page (2.0.0-alpha.26) is generated too, from the project folder's repos.json, into the system notes.
 REPOS_VIEW = f"{SYSTEM_DIR}/repos.md"
+# The environments rollup (2.0.0-alpha.30): the env.marked and promotion.lined events, in the SoT folder.
+ENV_VIEW = f"{SOT_DIR}/environments.md"
 SOT_VIEWS = (*(f"{VIEWS_DIR}/{name}" for name in ("build-map.md", "claims.md", "ready.md", "designs.md")),
-             REPOS_VIEW)
+             REPOS_VIEW, ENV_VIEW)
 FAST_CHURN = tuple(f"{VIEWS_DIR}/{name}" for name in ("claims.md", "ready.md", "build-map.md"))
 SOT_IGNORE = f"{VIEWS_DIR}/.gitignore"
 SOT_IGNORE_TEXT = (f"# Generated from {PROJECT_DIR}/events.jsonl on every engine command; never committed.\n"
