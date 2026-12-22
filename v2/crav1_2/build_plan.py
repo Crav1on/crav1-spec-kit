@@ -57,6 +57,11 @@ def build_word(project: Path, args: list[str]) -> dict:
         if word in READ_ONLY:
             raise EngineError(f"Refused: build {word} only reads; it takes no yes.")
         rest = rest[:-1]
+    if rest:
+        # A parked or retired spec is not built (2.0.0-alpha.32); the refusal names the resume word.
+        from crav1_2.spec_lifecycle import refuse_inactive  # noqa: PLC0415
+
+        refuse_inactive(project, rest[0], "build")
     if word == "next":
         return next_word(project, rest, name)
     if word == "map":

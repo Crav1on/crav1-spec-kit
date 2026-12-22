@@ -65,6 +65,10 @@ def verify_word(project: Path, args: list[str]) -> dict:
         rest = rest[:-1]
     if not rest:
         raise EngineError(f"Refused: verify {word} takes the slice slug next. Words: {USAGE}.")
+    # A parked or retired spec is not verified (2.0.0-alpha.32); the refusal names the resume word.
+    from crav1_2.spec_lifecycle import refuse_inactive  # noqa: PLC0415
+
+    refuse_inactive(project, rest[0], "verify")
     if word == "show":
         return show_word(project, rest, name)
     if word == "record":

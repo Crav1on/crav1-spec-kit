@@ -126,14 +126,14 @@ Two columns tie each capability to the 2.0 full-path plan (revision of 2026-12-1
 | C008 | Kit rules | **Explain the method, layout and first steps in the kit docs.** The method, walkthroughs, kit glossary, docs index, skills list, file layout and marks reference. | `crav1-docs` | `crav1_2/templates/spec.md`, `crav1-2-help`, `crav1_2/ready_check.py` and 1 more | `partial` | alpha.30 | no | 21 | [rows](#c008-explain-the-method-layout-and-first-steps-in-the-kit-docs) |
 | C009 | Start a slice | **Turn one sentence into a small slice with questions.** Restate the spark, pick greenfield or brownfield, propose the smallest slice, and ask up to seven questions with assumptions and a branch prompt in one turn. | `crav1-spark-to-spec` | `crav1-2-spec` (`new-spec`, 2.0.0-alpha.31) | `partial` | alpha.25 | no | 16 | [rows](#c009-turn-one-sentence-into-a-small-slice-with-questions) |
 | C010 | Start a slice | **Write the first spec and seed system notes for a spark.** Seed a thin `docs/system/`, write the spec by the fill rules, add the feature index row and picture, and end with the gaps left. | `crav1-spark-to-spec` | `crav1_2/spec_new.py`, `crav1_2/templates/`, `crav1-2-spec` (`new-spec`, `add-scenarios`), `views/features.md` | `partial` | alpha.25 | no | 24 | [rows](#c010-write-the-first-spec-and-seed-system-notes-for-a-spark) |
-| C011 | Start a slice | **Turn a pile of ideas into a v0 with assumptions.** Restate intent, cluster ideas, propose v0 against later, number assumptions, and run a short architecture interview. | `crav1-ideas-to-spec` | none yet | `not yet` | alpha.28 | no | 12 | [rows](#c011-turn-a-pile-of-ideas-into-a-v0-with-assumptions) |
-| C012 | Start a slice | **Write the first spec, system notes, diagrams and ADRs for an idea pile.** Branch first, seed a thin `docs/system/`, write the spec, diagrams and ADRs, and update the feature index and picture. | `crav1-ideas-to-spec` | `crav1_2/templates/`, `crav1-2-scenarios`, `crav1_2/ending.py` | `not yet` | alpha.28 | no | 21 | [rows](#c012-write-the-first-spec-system-notes-diagrams-and-adrs-for-an-idea-pile) |
-| C013 | Start a slice | **Map a pile of notes and repos into features and repos.** Label each input intent or context, propose v0 against later, feature slugs, the repo map and bulk assumptions, and interview only mushy slugs. | `crav1-bundle-to-specs` | `crav1-2-add-to-sot` | `not yet` | alpha.28 | no | 13 | [rows](#c013-map-a-pile-of-notes-and-repos-into-features-and-repos) |
-| C014 | Start a slice | **Write the system notes for a bundle.** Write landscape, repos, diagrams, cross-cutting ADRs and glossary once, then the feature index and picture. | `crav1-bundle-to-specs` | none yet | `not yet` | alpha.28 | no | 12 | [rows](#c014-write-the-system-notes-for-a-bundle) |
-| C015 | Start a slice | **Write one spec per feature in parallel workers.** Launch one slice worker per ready slug, with fixed input and a status block, then report what is left. | `crav1-bundle-to-specs` | none yet | `not yet` | alpha.28 | no | 14 | [rows](#c015-write-one-spec-per-feature-in-parallel-workers) |
-| C016 | Start a slice | **Start specs from existing repos.** Ask repos-only or repos-and-bundle and one spec or one per feature, skip what the message answers, and never read an unnamed checkout. | `crav1-existing-to-specs` | none yet | `not yet` | alpha.28 | no | 9 | [rows](#c016-start-specs-from-existing-repos) |
+| C011 | Start a slice | **Turn a pile of ideas into a v0 with assumptions.** Restate intent, cluster ideas, propose v0 against later, number assumptions, and run a short architecture interview. | `crav1-ideas-to-spec` | `crav1-2-spec` (`from-notes`, 2.0.0-alpha.32) | `partial` | alpha.28 | no | 12 | [rows](#c011-turn-a-pile-of-ideas-into-a-v0-with-assumptions) |
+| C012 | Start a slice | **Write the first spec, system notes, diagrams and ADRs for an idea pile.** Branch first, seed a thin `docs/system/`, write the spec, diagrams and ADRs, and update the feature index and picture. | `crav1-ideas-to-spec` | `crav1_2/templates/`, `crav1-2-scenarios`, `crav1_2/ending.py`, `crav1-2-spec` (`from-notes`, 2.0.0-alpha.32) | `partial` | alpha.28 | no | 21 | [rows](#c012-write-the-first-spec-system-notes-diagrams-and-adrs-for-an-idea-pile) |
+| C013 | Start a slice | **Map a pile of notes and repos into features and repos.** Label each input intent or context, propose v0 against later, feature slugs, the repo map and bulk assumptions, and interview only mushy slugs. | `crav1-bundle-to-specs` | `crav1-2-add-to-sot`, `crav1-2-spec` (`from-notes`, 2.0.0-alpha.32) | `partial` | alpha.28 | no | 13 | [rows](#c013-map-a-pile-of-notes-and-repos-into-features-and-repos) |
+| C014 | Start a slice | **Write the system notes for a bundle.** Write landscape, repos, diagrams, cross-cutting ADRs and glossary once, then the feature index and picture. | `crav1-bundle-to-specs` | `crav1-2-spec` (`from-notes`, 2.0.0-alpha.32), `crav1_2/system_notes.py` | `partial` | alpha.28 | no | 12 | [rows](#c014-write-the-system-notes-for-a-bundle) |
+| C015 | Start a slice | **Write one spec per feature in parallel workers.** Launch one slice worker per ready slug, with fixed input and a status block, then report what is left. | `crav1-bundle-to-specs` | `crav1-2-spec` (`from-notes`, 2.0.0-alpha.32) | `partial` | alpha.28 | no | 14 | [rows](#c015-write-one-spec-per-feature-in-parallel-workers) |
+| C016 | Start a slice | **Start specs from existing repos.** Ask repos-only or repos-and-bundle and one spec or one per feature, skip what the message answers, and never read an unnamed checkout. | `crav1-existing-to-specs` | `crav1-2-spec` (`from-notes`, 2.0.0-alpha.32) | `partial` | alpha.28 | no | 9 | [rows](#c016-start-specs-from-existing-repos) |
 | C017 | Start a slice | **Write an architecture spec from repos.** Confirm what the code shows, accept or leave out guesses, and write the architecture spec, left-out list and system notes, adding only new lines on a re-read. | `crav1-existing-to-specs` | none yet | `not yet` | alpha.28 | no | 30 | [rows](#c017-write-an-architecture-spec-from-repos) |
-| C018 | Start a slice | **Match a dump against existing code, one spec per slice.** Map each slice of a dump to done, partial or not in the code, seed the system notes, and write one spec per slice. | `crav1-existing-to-specs` | none yet | `not yet` | alpha.28 | no | 18 | [rows](#c018-match-a-dump-against-existing-code-one-spec-per-slice) |
+| C018 | Start a slice | **Match a dump against existing code, one spec per slice.** Map each slice of a dump to done, partial or not in the code, seed the system notes, and write one spec per slice. | `crav1-existing-to-specs` | `crav1-2-spec` (`from-notes`, 2.0.0-alpha.32) | `partial` | alpha.28 | no | 18 | [rows](#c018-match-a-dump-against-existing-code-one-spec-per-slice) |
 | C019 | Start a slice | **Recheck repos against specs.** Find code no spec covers and spec claims whose code is gone, refresh the landscape list, and offer a card per gap. | `crav1-existing-to-specs` | none yet | `not yet` | alpha.28 | no | 18 | [rows](#c019-recheck-repos-against-specs) |
 | C020 | Start a slice | **Offer a spec or feature branch while specifying.** Detect the default branch and offer `feat/` or `spec/` branches, never push, commit or reset. | `crav1-create-feature-branch` | `crav1-2-ship`, `crav1_2/ship_git.py` | `not yet` | alpha.22 | no | 11 | [rows](#c020-offer-a-spec-or-feature-branch-while-specifying) |
 | C021 | Add new information | **Pick what kind of new information to add and route it.** Take a fact, dump, code change, meeting, mail, chat or PR reference; skip the question when the message shows the kind, and stop or point elsewhere when nothing fits. | `crav1-add-to-spec` | `crav1-2-add-to-sot`, `crav1_2/intake.py` | `partial` | alpha.25 | no | 10 | [rows](#c021-pick-what-kind-of-new-information-to-add-and-route-it) |
@@ -166,8 +166,8 @@ Two columns tie each capability to the 2.0 full-path plan (revision of 2026-12-1
 | C048 | Specify | **Keep the system picture current.** Add new parts and connections to the short description, diagram and connections list without rewriting, and offer a refresh when something changed. | `crav1-refresh-system-notes`, `crav1-add-to-spec`, `crav1-build-features`, `crav1-fix-bug`, `crav1-fix-build-gaps`, `crav1-read-environment` | `crav1_2/system_notes.py` (one writer for the system notes under `sot/system/`; `add-to-sot system-picture` writes the picture page) (decision 9) | `partial` | alpha.22 | no | 21 | [rows](#c048-keep-the-system-picture-current) |
 | C049 | Specify | **Suggest missing tests for one piece of code.** Read one area and its tests, suggest one check per real way to break it, and keep, leave or dismiss each into the spec. | `crav1-suggest-tests-for-code` | none yet | `carried` | carried | no | 22 | [rows](#c049-suggest-missing-tests-for-one-piece-of-code) |
 | C050 | Specify | **Export a spec to EARS, BDD, OpenSpec, YAML, JSON or BMAD.** Write only the requested formats under `export/`, add nothing that is not in the spec, and keep ids stable. | `crav1-export-spec`, `crav1-ideas-to-spec`, `crav1-bundle-to-specs` | planned: 2.0 export of EARS, OpenSpec, YAML, JSON and BMAD, on request; BDD dropped, scenarios stay in `crav1-2-scenarios` (decision 10) | `carried` | carried | no | 24 | [rows](#c050-export-a-spec-to-ears-bdd-openspec-yaml-json-or-bmad) |
-| C051 | Specify | **Retire, merge or convert a spec without deleting it.** Move a finished spec to `retired/`, merge it into another, or turn it into a note, leaving a `Moved:` pointer and listing links to fix. | `crav1-retire-spec` | none yet | `carried` | carried | no | 23 | [rows](#c051-retire-merge-or-convert-a-spec-without-deleting-it) |
-| C052 | Specify | **Park a spec and pick it up again.** Mark a spec `Parked:` so other skills skip it, save notes for it, and fold the waiting notes back in on un-park. | `crav1-retire-spec` | none yet | `not yet` | alpha.26 | no | 8 | [rows](#c052-park-a-spec-and-pick-it-up-again) |
+| C051 | Specify | **Retire, merge or convert a spec without deleting it.** Move a finished spec to `retired/`, merge it into another, or turn it into a note, leaving a `Moved:` pointer and listing links to fix. | `crav1-retire-spec` | `crav1-2-spec` (`retire-spec`, `merge-specs`, `convert-spec`, 2.0.0-alpha.32) | `partial` | carried | no | 23 | [rows](#c051-retire-merge-or-convert-a-spec-without-deleting-it) |
+| C052 | Specify | **Park a spec and pick it up again.** Mark a spec `Parked:` so other skills skip it, save notes for it, and fold the waiting notes back in on un-park. | `crav1-retire-spec` | `crav1-2-spec` (`park-spec`, `resume-spec`, 2.0.0-alpha.32) | `partial` | alpha.26 | no | 8 | [rows](#c052-park-a-spec-and-pick-it-up-again) |
 | C053 | Open questions | **Show every open question and its marks.** List open questions per spec with asked, pending and answered marks, approval items and counts per person. | `crav1-show-or-ask-open-questions` | `crav1-2-ready-check`, `crav1-2-show-sot` | `not yet` | alpha.26 | no | 14 | [rows](#c053-show-every-open-question-and-its-marks) |
 | C054 | Open questions | **Draft questions for a person as a mail, agenda or chat.** Gather every fitting question, draft it in the chosen form with no kit words, and record `Asked:` or `Pending:` after. | `crav1-show-or-ask-open-questions` | `crav1-2-link-to-spec`, `crav1_2/paths.py` | `not yet` | alpha.28 | no | 33 | [rows](#c054-draft-questions-for-a-person-as-a-mail-agenda-or-chat) |
 | C055 | Open questions | **Draft a research request and track it.** Draft a self-contained research request for one question, mark it pending, and take the note back through add-to-spec. | `crav1-show-or-ask-open-questions`, `crav1-docs` | `crav1-2-add-to-sot` | `carried` | carried | no | 6 | [rows](#c055-draft-a-research-request-and-track-it) |
@@ -565,7 +565,7 @@ Seed a thin `docs/system/`, write the spec by the fill rules, add the feature in
 
 Restate intent, cluster ideas, propose v0 against later, number assumptions, and run a short architecture interview.
 
-1.x skills: `crav1-ideas-to-spec`. Status: `not yet`. 12 functions.
+1.x skills: `crav1-ideas-to-spec`. Status: `partial`. 12 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -574,10 +574,10 @@ Restate intent, cluster ideas, propose v0 against later, number assumptions, and
 | Named repos and no idea pile, where the job is the architecture the code shows, goes to `/crav1-existing-to-specs` | `crav1-ideas-to-spec` | `crav1-ideas-to-spec/SKILL.md` | none yet | not yet | |
 | Capture restates intent (who, job, outcome, UX), hunches (stack, shape, constraints) and undecided items, quoting the user's phrases | `crav1-ideas-to-spec` | `crav1-ideas-to-spec/SKILL.md` | none yet | not yet | |
 | Clusters ideas and marks duplicates and contradictions (two claims that cannot both be v0) | `crav1-ideas-to-spec` | `crav1-ideas-to-spec/SKILL.md` | none yet | not yet | |
-| Proposes v0 versus later, preferring to cut hunches not needed for the v0 demo | `crav1-ideas-to-spec` | `crav1-ideas-to-spec/SKILL.md` | none yet | not yet | |
+| Proposes v0 versus later, preferring to cut hunches not needed for the v0 demo | `crav1-ideas-to-spec` | `crav1-ideas-to-spec/SKILL.md` | `crav1-2-spec` (`from-notes`) | ported (test_from_notes.py::Bundle::test_bundle_becomes_several_specs_with_one_card) | 2.0.0-alpha.32: the one card groups v0 and later; a later feature is suggested and never walked |
 | Asks at most 5 product questions when journeys, non-goals or done are mushy; a clear v0 skips them | `crav1-ideas-to-spec` | `crav1-ideas-to-spec/SKILL.md` | none yet | not yet | |
-| Numbers assumptions A1... in the first response | `crav1-ideas-to-spec` | `crav1-ideas-to-spec/SKILL.md` | none yet | not yet | |
-| First response writes no files and does not start the architecture interview until the user answers or says "use assumptions and continue" | `crav1-ideas-to-spec` | `crav1-ideas-to-spec/SKILL.md` | none yet | not yet | |
+| Numbers assumptions A1... in the first response | `crav1-ideas-to-spec` | `crav1-ideas-to-spec/SKILL.md` | `crav1-2-spec` (`from-notes`) | ported (test_from_notes.py::Bundle::test_bundle_becomes_several_specs_with_one_card) | 2.0.0-alpha.32: the bulk assumptions are numbered on the one card and on the landscape page |
+| First response writes no files and does not start the architecture interview until the user answers or says "use assumptions and continue" | `crav1-ideas-to-spec` | `crav1-ideas-to-spec/SKILL.md` | `crav1-2-spec` (`from-notes`) | ported (test_from_notes.py::Bundle::test_bundle_becomes_several_specs_with_one_card) | 2.0.0-alpha.32: the packet and the card write nothing; the architecture interview is not ported (C011 rows below) |
 | Architecture interview: at most 7 technical questions (boundary, data, control flow, auth, failure, stated constraints, what must not change) as options | `crav1-ideas-to-spec` | `crav1-ideas-to-spec/references/interview.md` · 1.71.0 | none yet | not yet | |
 | Offers 2 to 3 architecture options at one abstraction level, each with a shape, one good and one bad; picks no winner unless the user did | `crav1-ideas-to-spec` | `crav1-ideas-to-spec/references/interview.md` · 1.71.0 | none yet | not yet | |
 | Lists which hunches would become ADRs and which stay implementation details outside requirements; stops again | `crav1-ideas-to-spec` | `crav1-ideas-to-spec/references/interview.md` · 1.71.0 | none yet | not yet | |
@@ -586,7 +586,7 @@ Restate intent, cluster ideas, propose v0 against later, number assumptions, and
 
 Branch first, seed a thin `docs/system/`, write the spec, diagrams and ADRs, and update the feature index and picture.
 
-1.x skills: `crav1-ideas-to-spec`. Status: `not yet`. 21 functions.
+1.x skills: `crav1-ideas-to-spec`. Status: `partial`. 21 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -605,7 +605,7 @@ Branch first, seed a thin `docs/system/`, write the spec, diagrams and ADRs, and
 | ADRs only for choices with real alternatives; hunches with no alternative become constraints; default status `proposed` | `crav1-ideas-to-spec` | `crav1-ideas-to-spec/SKILL.md` | none yet | not yet | |
 | Exports are projections; if they conflict with `spec.md`, the spec wins and the export is fixed | `crav1-ideas-to-spec` | `crav1-ideas-to-spec/SKILL.md` | none yet | not yet | |
 | Optional short `notes.md` in the spec folder so the raw pile is not lost | `crav1-ideas-to-spec` | `crav1-ideas-to-spec/SKILL.md` | none yet | not yet | |
-| One feature-index row on `docs/system/landscape.md` for a new spec folder; no second row for an existing slug | `crav1-ideas-to-spec` | `crav1-ideas-to-spec/SKILL.md` | none yet | not yet | |
+| One feature-index row on `docs/system/landscape.md` for a new spec folder; no second row for an existing slug | `crav1-ideas-to-spec` | `crav1-ideas-to-spec/SKILL.md` | `crav1-2-spec` (`from-notes`) | ported (test_from_notes.py::Bundle::test_bundle_becomes_several_specs_with_one_card) | 2.0.0-alpha.32: the system notes landscape page lists one row per feature of the bundle, slugs unique |
 | Picture update: adds new facts to the short description, diagram and connections; existing lines and glossary rows are not rewritten | `crav1-ideas-to-spec` | `crav1-ideas-to-spec/SKILL.md` | none yet | not yet | |
 | Closing output: paths written, ADRs captured versus still open, 3 to 5 remaining arguments; no pull request listed on a `spec/<slug>` branch | `crav1-ideas-to-spec` | `crav1-ideas-to-spec/SKILL.md` | none yet | not yet | |
 | Last line `Left: N gaps to tighten, M open questions. Next: /crav1-tighten-spec <slug>`, or `Nothing left to tighten. Next: /crav1-plan-from-spec <slug>`; Uncommitted line when a file changed | `crav1-ideas-to-spec` | `crav1-ideas-to-spec/SKILL.md` · 1.70.0 | `v2/crav1_2/ending.py` | not yet | partial: 2.0 endings use `Run next:`; no skill counts spec gaps |
@@ -616,7 +616,7 @@ Branch first, seed a thin `docs/system/`, write the spec, diagrams and ADRs, and
 
 Label each input intent or context, propose v0 against later, feature slugs, the repo map and bulk assumptions, and interview only mushy slugs.
 
-1.x skills: `crav1-bundle-to-specs`. Status: `not yet`. 13 functions.
+1.x skills: `crav1-bundle-to-specs`. Status: `partial`. 13 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -625,12 +625,12 @@ Label each input intent or context, propose v0 against later, feature slugs, the
 | An `@` codebase with no other word defaults to "new system, this code is context"; `extract-as-is` is an explicit override that still partitions into slices | `crav1-bundle-to-specs` | `crav1-bundle-to-specs/SKILL.md` | none yet | not yet | |
 | Named repos and no intake files, where the job is one architecture spec, goes to `/crav1-existing-to-specs` | `crav1-bundle-to-specs` | `crav1-bundle-to-specs/SKILL.md` | none yet | not yet | |
 | A one-liner with no files goes to `/crav1-spark-to-spec`; one pile for one feature and one repo is fine for `/crav1-ideas-to-spec` but may continue here | `crav1-bundle-to-specs` | `crav1-bundle-to-specs/SKILL.md` | none yet | not yet | |
-| Map step labels each `@` intent or context (user can flip a label) | `crav1-bundle-to-specs` | `crav1-bundle-to-specs/SKILL.md` | none yet | not yet | |
-| Map proposes v0 versus later and feature slugs, preferring to cut hunches not needed for the v0 demo | `crav1-bundle-to-specs` | `crav1-bundle-to-specs/SKILL.md` | none yet | not yet | |
+| Map step labels each `@` intent or context (user can flip a label) | `crav1-bundle-to-specs` | `crav1-bundle-to-specs/SKILL.md` | `crav1-2-spec` (`from-notes`) | ported (test_from_notes.py::Bundle::test_bundle_becomes_several_specs_with_one_card) | 2.0.0-alpha.32: every note and named repo is labelled once, intent or context, on the one card |
+| Map proposes v0 versus later and feature slugs, preferring to cut hunches not needed for the v0 demo | `crav1-bundle-to-specs` | `crav1-bundle-to-specs/SKILL.md` | `crav1-2-spec` (`from-notes`) | ported (test_from_notes.py::Bundle::test_bundle_becomes_several_specs_with_one_card) | 2.0.0-alpha.32 |
 | Map proposes the repo map (1 to N): purpose, create versus exists, what must not cross a boundary; status `proposed` until a URL exists | `crav1-bundle-to-specs` | `crav1-bundle-to-specs/SKILL.md` | none yet | not yet | |
-| Map publishes bulk program-level assumptions A1... (user, system demo, shared non-goals, repo boundaries, export format, constraints) | `crav1-bundle-to-specs` | `crav1-bundle-to-specs/SKILL.md` | none yet | not yet | |
-| Each slug is flagged ready or mushy (no who/job/outcome, no demoable done-state, contradicts itself, unaccepted repo split, mostly later); the user may override | `crav1-bundle-to-specs` | `crav1-bundle-to-specs/SKILL.md` | none yet | not yet | |
-| Map stops with no files; confirming the map confirms the bulk assumptions unless edited | `crav1-bundle-to-specs` | `crav1-bundle-to-specs/SKILL.md` | none yet | not yet | |
+| Map publishes bulk program-level assumptions A1... (user, system demo, shared non-goals, repo boundaries, export format, constraints) | `crav1-bundle-to-specs` | `crav1-bundle-to-specs/SKILL.md` | `crav1-2-spec` (`from-notes`) | ported (test_from_notes.py::Bundle::test_bundle_becomes_several_specs_with_one_card) | 2.0.0-alpha.32 |
+| Each slug is flagged ready or mushy (no who/job/outcome, no demoable done-state, contradicts itself, unaccepted repo split, mostly later); the user may override | `crav1-bundle-to-specs` | `crav1-bundle-to-specs/SKILL.md` | `crav1-2-spec` (`from-notes`) | ported (test_from_notes.py::Bundle::test_bundle_becomes_several_specs_with_one_card) | 2.0.0-alpha.32: a mushy slug carries its question on the card and waits for the answer; only it gets a question |
+| Map stops with no files; confirming the map confirms the bulk assumptions unless edited | `crav1-bundle-to-specs` | `crav1-bundle-to-specs/SKILL.md` | `crav1-2-spec` (`from-notes`) | ported (test_from_notes.py::Bundle::test_bundle_becomes_several_specs_with_one_card) | 2.0.0-alpha.32: one card for the whole bundle; its yes confirms the assumptions with it |
 | Mushy interview: parent only, only mushy slugs, at most 5 questions per slug, landscape questions never re-asked | `crav1-bundle-to-specs` | `crav1-bundle-to-specs/references/interview.md` · 1.71.0 | none yet | not yet | |
 | "Use assumptions" makes a mushy slug ready; leftovers become Open questions in its spec | `crav1-bundle-to-specs` | `crav1-bundle-to-specs/references/interview.md` · 1.71.0 | none yet | not yet | |
 
@@ -638,12 +638,12 @@ Label each input intent or context, propose v0 against later, feature slugs, the
 
 Write landscape, repos, diagrams, cross-cutting ADRs and glossary once, then the feature index and picture.
 
-1.x skills: `crav1-bundle-to-specs`. Status: `not yet`. 12 functions.
+1.x skills: `crav1-bundle-to-specs`. Status: `partial`. 12 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
 | Branch first when the repo has commits; intake uses one branch for the whole dump (landscape kebab or `system`) | `crav1-bundle-to-specs` | `crav1-bundle-to-specs/references/landscape.md` | none yet | not yet | |
-| Writes `docs/system/landscape.md` with v0 versus later, bulk A#, connections, and a feature index filled after the workers return | `crav1-bundle-to-specs` | `crav1-bundle-to-specs/references/landscape.md` | none yet | not yet | |
+| Writes `docs/system/landscape.md` with v0 versus later, bulk A#, connections, and a feature index filled after the workers return | `crav1-bundle-to-specs` | `crav1-bundle-to-specs/references/landscape.md` | `crav1-2-spec` (`from-notes`), `crav1_2/system_notes.py` | ported (test_from_notes.py::Bundle::test_bundle_becomes_several_specs_with_one_card) | 2.0.0-alpha.32: written once per bundle through `write_system_page`, at the yes; partial: no connections section yet |
 | Writes `repos.md` for 1 to N repos with an empty `## Synced at` section and the `Work items go to` column left empty | `crav1-bundle-to-specs` | `crav1-bundle-to-specs/references/landscape.md` | none yet | not yet | |
 | Writes `docs/system/diagrams.md` with a system-context flowchart across repos; slice sequences stay in the slice; ASCII for trees; no duplicate views | `crav1-bundle-to-specs` | `crav1-bundle-to-specs/references/diagrams.md` | none yet | not yet | |
 | Writes cross-cutting ADRs only; hunches with no alternative become constraints on `landscape.md`; status `proposed` until accepted | `crav1-bundle-to-specs` | `crav1-bundle-to-specs/references/landscape.md` | none yet | not yet | |
@@ -659,17 +659,17 @@ Write landscape, repos, diagrams, cross-cutting ADRs and glossary once, then the
 
 Launch one slice worker per ready slug, with fixed input and a status block, then report what is left.
 
-1.x skills: `crav1-bundle-to-specs`. Status: `not yet`. 14 functions.
+1.x skills: `crav1-bundle-to-specs`. Status: `partial`. 14 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
-| Launches one `crav1-bundle-slice-agent` per accepted v0 slug; later items stay on the landscape as later | `crav1-bundle-to-specs` | `crav1-bundle-to-specs/SKILL.md` · 1.56.0 | none yet | not yet | 2.0 agents are the gap finder and the source extractor only |
-| Ready slugs may run in parallel; a worker starts only when its slug is ready or bulk-assumed | `crav1-bundle-to-specs` | `crav1-bundle-to-specs/SKILL.md` | none yet | not yet | |
+| Launches one `crav1-bundle-slice-agent` per accepted v0 slug; later items stay on the landscape as later | `crav1-bundle-to-specs` | `crav1-bundle-to-specs/SKILL.md` · 1.56.0 | `crav1-2-spec` (`from-notes`) | ported (test_from_notes.py::Bundle::test_bundle_becomes_several_specs_with_one_card) | 2.0.0-alpha.32: one worker packet per v0 slug, one fresh worker each; no dedicated agent file |
+| Ready slugs may run in parallel; a worker starts only when its slug is ready or bulk-assumed | `crav1-bundle-to-specs` | `crav1-bundle-to-specs/SKILL.md` | `crav1-2-spec` (`from-notes`) | ported (test_from_notes.py::Bundle::test_bundle_becomes_several_specs_with_one_card) | 2.0.0-alpha.32: a mushy slug with no answer gets no packet |
 | Worker input is exactly: slug and cluster, `docs/system/` paths, refs, bulk A#, mushy answers, formats, repos, optional Synced at, optional source folders, template paths | `crav1-bundle-to-specs` | `crav1-bundle-to-specs/references/worker.md` | none yet | not yet | |
 | Worker writes `spec.md` (with `## Repos`, `## Constraints`, `## Assumptions`, `## Trace`), slice `diagrams.md`, slice ADRs, `export/`, optional `notes.md` | `crav1-bundle-to-specs` | `crav1-bundle-to-specs/references/worker.md` | none yet | not yet | |
 | Worker copies applicable bulk A# and adds slice-local A# only when intake forces a guess; ungrounded requirements become Open questions | `crav1-bundle-to-specs` | `crav1-bundle-to-specs/references/worker.md` | none yet | not yet | |
 | Worker must not interview, edit another slug, rewrite `docs/system/`, write code, `plan.md`, `tasks.md`, `work-item.md`, `docs/sources/`, or commit | `crav1-bundle-to-specs` | `crav1-bundle-to-specs/references/worker.md` | none yet | not yet | |
-| Worker ends with a `STATUS: done \| blocked` block (slug, paths, detail) | `crav1-bundle-to-specs` | `crav1-bundle-to-specs/references/worker.md` | none yet | not yet | |
+| Worker ends with a `STATUS: done \| blocked` block (slug, paths, detail) | `crav1-bundle-to-specs` | `crav1-bundle-to-specs/references/worker.md` | `crav1-2-spec` (`from-notes land`), `crav1_2/handover.py` | ported (test_from_notes.py::Bundle::test_bad_handover_skips_only_that_spec) | 2.0.0-alpha.32: the five-field handover, checked by `handover.check`, replaces the status block; a bad one writes nothing for its slug |
 | One feature and one repo after Map: the parent writes that slug itself and still writes a thin `docs/system/` | `crav1-bundle-to-specs` | `crav1-bundle-to-specs/SKILL.md` | none yet | not yet | |
 | Closing output: paths written, ready versus interviewed slugs, landscape versus slice ADRs and open ones, 3 to 5 remaining arguments | `crav1-bundle-to-specs` | `crav1-bundle-to-specs/SKILL.md` | none yet | not yet | |
 | Last line counted per slug and summed: `Left: N gaps to tighten, M open questions across K specs. Next: /crav1-tighten-spec <first slug>`, or `Nothing left to tighten. Next: /crav1-plan-from-spec <slug>` | `crav1-bundle-to-specs` | `crav1-bundle-to-specs/SKILL.md` · 1.70.0 | none yet | not yet | |
@@ -682,7 +682,7 @@ Launch one slice worker per ready slug, with fixed input and a status block, the
 
 Ask repos-only or repos-and-bundle and one spec or one per feature, skip what the message answers, and never read an unnamed checkout.
 
-1.x skills: `crav1-existing-to-specs`. Status: `not yet`. 9 functions.
+1.x skills: `crav1-existing-to-specs`. Status: `partial`. 9 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -692,7 +692,7 @@ Ask repos-only or repos-and-bundle and one spec or one per feature, skip what th
 | Route table: four answer pairs pick repos-only or repos-and-bundle branch; bundle with one spec is context only | `crav1-existing-to-specs` | `crav1-existing-to-specs/SKILL.md` · 1.56.0 | none yet | not yet | |
 | Choice words taken as given for a person, bot, or headless run | `crav1-existing-to-specs` | `crav1-existing-to-specs/SKILL.md` · 1.56.0 | none yet | not yet | |
 | Headless run with a missing choice stops and lists the valid words | `crav1-existing-to-specs` | `crav1-existing-to-specs/SKILL.md` | none yet | not yet | |
-| No repo named: stop and ask; never read the open checkout on its own | `crav1-existing-to-specs` | `crav1-existing-to-specs/SKILL.md` · 1.9.0 | none yet | not yet | recheck is the one exception |
+| No repo named: stop and ask; never read the open checkout on its own | `crav1-existing-to-specs` | `crav1-existing-to-specs/SKILL.md` · 1.9.0 | `crav1-2-spec` (`from-notes`) | ported (test_from_notes.py::Bundle::test_unnamed_checkout_never_read) | 2.0.0-alpha.32: only the repos named after `repos` are read; with none named no checkout is read and nothing is asked |
 | Named repo means a checkout, a path, or "this repo"; a bare URL is refused, no clone | `crav1-existing-to-specs` | `crav1-existing-to-specs/branches/repos-only/BRANCH.md` · 1.9.0 | none yet | not yet | |
 | `recheck` / `repos-vs-specs` skips the opening questions and loads only the recheck branch | `crav1-existing-to-specs` | `crav1-existing-to-specs/SKILL.md` · 1.108.0 | none yet | not yet | |
 
@@ -739,7 +739,7 @@ Confirm what the code shows, accept or leave out guesses, and write the architec
 
 Map each slice of a dump to done, partial or not in the code, seed the system notes, and write one spec per slice.
 
-1.x skills: `crav1-existing-to-specs`. Status: `not yet`. 18 functions.
+1.x skills: `crav1-existing-to-specs`. Status: `partial`. 18 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -754,10 +754,10 @@ Map each slice of a dump to done, partial or not in the code, seed the system no
 | Seed `docs/system/` (landscape, repos, diagrams, glossary, ADR only for a real choice) from repos and the confirmed match, no intake interview | `crav1-existing-to-specs` | `crav1-existing-to-specs/branches/repos-and-bundle/references/landscape.md` · 1.0.0 | none yet | not yet | glossary seeded in the same pass since 1.3.0 |
 | `## Code with no slice` section in the landscape from the map's uncovered code | `crav1-existing-to-specs` | `crav1-existing-to-specs/branches/repos-and-bundle/references/landscape.md` · 1.31.0 | none yet | not yet | |
 | Existing `docs/system/`: fill gaps only (unlisted repo rows, new ADR, missing diagram, glossary rows in sorted place); never set an existing `Synced at` | `crav1-existing-to-specs` | `crav1-existing-to-specs/branches/repos-and-bundle/references/landscape.md` | none yet | not yet | |
-| One `docs/specs/<slug>/spec.md` per confirmed slice, written in chat or by one worker per slug; no match-slice subagent | `crav1-existing-to-specs` | `crav1-existing-to-specs/branches/repos-and-bundle/BRANCH.md` · 1.0.0 | none yet | not yet | workers never edit `docs/system/` |
+| One `docs/specs/<slug>/spec.md` per confirmed slice, written in chat or by one worker per slug; no match-slice subagent | `crav1-existing-to-specs` | `crav1-existing-to-specs/branches/repos-and-bundle/BRANCH.md` · 1.0.0 | `crav1-2-spec` (`from-notes`) | ported (test_from_notes.py::Bundle::test_bundle_becomes_several_specs_with_one_card) | 2.0.0-alpha.32: one spec per v0 slug, from its worker's sections; workers write no file |
 | Done and partial slice spec: Status, What the dump says, In the code (partial names what is missing), three-way Trace, open questions left open | `crav1-existing-to-specs` | `crav1-existing-to-specs/branches/repos-and-bundle/references/slice.md` | none yet | not yet | no invented acceptance criteria or journeys |
 | `not in the code` slice stays thin: status, dump text, one sentence, empty Trace, open questions | `crav1-existing-to-specs` | `crav1-existing-to-specs/branches/repos-and-bundle/references/slice.md` | none yet | not yet | not thickened or planned here |
-| Worker handoff must carry match status and trace, and ends with a `STATUS:` block; a worker without them does not write | `crav1-existing-to-specs` | `crav1-existing-to-specs/branches/repos-and-bundle/references/slice.md` | none yet | not yet | |
+| Worker handoff must carry match status and trace, and ends with a `STATUS:` block; a worker without them does not write | `crav1-existing-to-specs` | `crav1-existing-to-specs/branches/repos-and-bundle/references/slice.md` | `crav1-2-spec` (`from-notes land`) | ported (test_from_notes.py::Bundle::test_bad_handover_skips_only_that_spec) | 2.0.0-alpha.32: the packet carries `code` (done, partial, not-in-code); a worker whose handover fails `handover.check` writes nothing |
 | One feature-index row per slice on the landscape with the match status in Notes; no duplicate row for a slug | `crav1-existing-to-specs` | `crav1-existing-to-specs/branches/repos-and-bundle/BRANCH.md` · 1.0.0 | none yet | not yet | |
 | Picture update after the index (short description, diagram, connections) without a second turn | `crav1-existing-to-specs` | `crav1-existing-to-specs/branches/repos-and-bundle/BRANCH.md` | none yet | not yet | shares rules with refresh-system-notes |
 | Bundle-route report: paths written, done / partial / not in the code counts, where the uncovered-code note is, Run next `/crav1-tighten-spec <first slug>` | `crav1-existing-to-specs` | `crav1-existing-to-specs/branches/repos-and-bundle/BRANCH.md` · 1.122.0 | none yet | not yet | |
@@ -1638,7 +1638,7 @@ Write only the requested formats under `export/`, add nothing that is not in the
 
 Move a finished spec to `retired/`, merge it into another, or turn it into a note, leaving a `Moved:` pointer and listing links to fix.
 
-1.x skills: `crav1-retire-spec`. Status: `carried`. 23 functions.
+1.x skills: `crav1-retire-spec`. Status: `partial`. 23 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
@@ -1648,18 +1648,18 @@ Move a finished spec to `retired/`, merge it into another, or turn it into a not
 | Skip the opening question when wording answers it ("retire", "done", "merge into", "park", "not now", "just reference") | `crav1-retire-spec` | `crav1-retire-spec/SKILL.md` · 1.60.0 | none yet | carried |  |
 | Choice words `retire`, `merge`, `park`, `convert-to-note` are taken without asking; headless with none stops and lists them | `crav1-retire-spec` | `crav1-retire-spec/SKILL.md` · 1.60.0 | none yet | carried |  |
 | Ask for a one-line reason when none was given; headless writes `reason not given` | `crav1-retire-spec` | `crav1-retire-spec/SKILL.md` · 1.60.0 | none yet | carried |  |
-| Summary first: every file created, moved or changed, with lines added and removed, then yes or no; no writes until yes; headless writes only when the invocation says `yes` | `crav1-retire-spec` | `crav1-retire-spec/SKILL.md` · 1.60.0 | none yet | carried |  |
-| Never delete: a moved spec leaves `Moved: <retired, merged or converted> <date>, see <new path>. Reason: <reason>` at the old path; other files move with it | `crav1-retire-spec` | `crav1-retire-spec/SKILL.md` · 1.60.0 | none yet | carried |  |
+| Summary first: every file created, moved or changed, with lines added and removed, then yes or no; no writes until yes; headless writes only when the invocation says `yes` | `crav1-retire-spec` | `crav1-retire-spec/SKILL.md` · 1.60.0 | `crav1-2-spec` (`retire-spec`) | ported (test_spec_lifecycle.py::Words::test_retire_lists_links_to_fix_and_deletes_nothing) | 2.0.0-alpha.32: one preview that writes nothing, then one yes |
+| Never delete: a moved spec leaves `Moved: <retired, merged or converted> <date>, see <new path>. Reason: <reason>` at the old path; other files move with it | `crav1-retire-spec` | `crav1-retire-spec/SKILL.md` · 1.60.0 | `crav1-2-spec` (`retire-spec`), `crav1_2/spec_lifecycle.py` | ported (test_spec_lifecycle.py::Words::test_retire_lists_links_to_fix_and_deletes_nothing) | 2.0.0-alpha.32: nothing moves and no pointer is written; `slice.retired` keeps the folder in place and `is_active` is False |
 | Retire: move the folder to `docs/specs/retired/<slug>/` and add `Retired: <date>, <reason>` as its first line | `crav1-retire-spec` | `crav1-retire-spec/branches/retire/BRANCH.md` · 1.60.0 | none yet | carried |  |
 | Retire removes the slug's row from `## Feature index` in `docs/system/landscape.md` | `crav1-retire-spec` | `crav1-retire-spec/branches/retire/BRANCH.md` · 1.60.0 | none yet | carried |  |
-| Retire lists every inbound link to the old path or slug as `link to fix: <file>:<line>` and rewrites none | `crav1-retire-spec` | `crav1-retire-spec/branches/retire/BRANCH.md` · 1.60.0 | none yet | carried |  |
+| Retire lists every inbound link to the old path or slug as `link to fix: <file>:<line>` and rewrites none | `crav1-retire-spec` | `crav1-retire-spec/branches/retire/BRANCH.md` · 1.60.0 | `crav1-2-spec` (`retire-spec`) | ported (test_spec_lifecycle.py::Words::test_retire_lists_links_to_fix_and_deletes_nothing) | 2.0.0-alpha.32: the Markdown links in other specs and SoT notes that point into the spec folder, by file and line |
 | Every spec-scanning skill skips `docs/specs/retired/` | `crav1-retire-spec` | `crav1-retire-spec/branches/retire/BRANCH.md` · 1.60.0 | none yet | carried |  |
 | Merge target: use the named one; otherwise suggest only real fits with a reason each (feature area, overlapping requirements, same landscape line, links), best first | `crav1-retire-spec` | `crav1-retire-spec/branches/merge/BRANCH.md` · 1.60.0 | none yet | carried |  |
 | No merge fit says `no good merge fit found` and offers park, retire or convert; headless lists the fits or says so | `crav1-retire-spec` | `crav1-retire-spec/branches/merge/BRANCH.md` · 1.60.0 | none yet | carried |  |
 | Merge moves content, open questions with their lines, and decisions into the target, each marked `(from <slug>)`; the target's own lines are not rewritten | `crav1-retire-spec` | `crav1-retire-spec/branches/merge/BRANCH.md` · 1.60.0 | none yet | carried |  |
 | A requirement already in the target is not copied again; the summary lists it as `already in target` | `crav1-retire-spec` | `crav1-retire-spec/branches/merge/BRANCH.md` · 1.60.0 | none yet | carried |  |
-| Merge moves the source to `docs/specs/retired/<slug>/` with `Merged: <date> into <target slug>, <reason>`, leaves the pointer, removes its feature-index row | `crav1-retire-spec` | `crav1-retire-spec/branches/merge/BRANCH.md` · 1.60.0 | none yet | carried |  |
-| Convert to note: write `docs/notes/YYYY-MM/<date>-<slug>.md` (`kind: converted spec`, dated by the spec's first commit date, body is the spec as it was) with a `Source:` line | `crav1-retire-spec` | `crav1-retire-spec/references/convert-to-note.md` · 1.95.1 | none yet | carried |  |
+| Merge moves the source to `docs/specs/retired/<slug>/` with `Merged: <date> into <target slug>, <reason>`, leaves the pointer, removes its feature-index row | `crav1-retire-spec` | `crav1-retire-spec/branches/merge/BRANCH.md` · 1.60.0 | `crav1-2-spec` (`merge-specs`) | ported (test_spec_lifecycle.py::MergeConvertSteps::test_merge_specs_records_into_and_keeps_both_histories) | 2.0.0-alpha.32: `slice.retired` how merged with `into`; nothing moves, both histories stay, and the status pages say merged into and merged from |
+| Convert to note: write `docs/notes/YYYY-MM/<date>-<slug>.md` (`kind: converted spec`, dated by the spec's first commit date, body is the spec as it was) with a `Source:` line | `crav1-retire-spec` | `crav1-retire-spec/references/convert-to-note.md` · 1.95.1 | `crav1-2-spec` (`convert-spec`) | ported (test_spec_lifecycle.py::MergeConvertSteps::test_convert_spec_writes_one_note) | 2.0.0-alpha.32: one SoT note through the capture path, one passage per filled line, then `slice.retired` how converted with the note id |
 | Convert adds one landscape line under `## How the parts connect` (`<title>: reference only, see <note path>`), append only | `crav1-retire-spec` | `crav1-retire-spec/references/convert-to-note.md` · 1.95.1 | none yet | carried |  |
 | Convert regenerates the notes index, removes the feature-index row, moves the rest to `docs/specs/retired/<slug>/` and leaves the pointer | `crav1-retire-spec` | `crav1-retire-spec/references/convert-to-note.md` · 1.95.1 | none yet | carried |  |
 | A converted note has no research owner: `Converted from spec, no research owner`; no revisit request is offered | `crav1-retire-spec` | `crav1-retire-spec/references/convert-to-note.md` · 1.95.1 | none yet | carried |  |
@@ -1670,18 +1670,18 @@ Move a finished spec to `retired/`, merge it into another, or turn it into a not
 
 Mark a spec `Parked:` so other skills skip it, save notes for it, and fold the waiting notes back in on un-park.
 
-1.x skills: `crav1-retire-spec`. Status: `not yet`. 8 functions.
+1.x skills: `crav1-retire-spec`. Status: `partial`. 8 functions.
 
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
-| Park: add `Parked: <date>, <reason>` as the first line of `spec.md`; the spec is not moved and its feature-index row stays | `crav1-retire-spec` | `crav1-retire-spec/branches/park/BRANCH.md` · 1.60.0 | none yet | not yet | |
-| While parked, plan, build and the ado-sync push branches skip it with `skipped: <slug> (parked)` | `crav1-retire-spec` | `crav1-retire-spec/branches/park/BRANCH.md` · 1.60.0 | none yet | not yet | |
+| Park: add `Parked: <date>, <reason>` as the first line of `spec.md`; the spec is not moved and its feature-index row stays | `crav1-retire-spec` | `crav1-retire-spec/branches/park/BRANCH.md` · 1.60.0 | `crav1-2-spec` (`park-spec`) | ported (test_spec_lifecycle.py::Words::test_parked_spec_skipped_by_views_and_ready_check) | 2.0.0-alpha.32: `slice.parked` with the why; `spec.md` is not touched; `features.md` keeps the row, parked and sorted last; the status page says parked at the top |
+| While parked, plan, build and the ado-sync push branches skip it with `skipped: <slug> (parked)` | `crav1-retire-spec` | `crav1-retire-spec/branches/park/BRANCH.md` · 1.60.0 | `crav1_2/spec_lifecycle.py` | ported (test_spec_lifecycle.py::Words::test_parked_spec_skipped_by_views_and_ready_check) | 2.0.0-alpha.32: build, verify and link-notes refuse it naming `resume-spec`; the ready view skips it; the ready check answers parked; partial: plan (alpha.36) and ado-sync are not built |
 | While parked, help and show-or-ask list it as parked with the count of waiting notes; add-to-spec saves matching input as a note waiting for it | `crav1-retire-spec` | `crav1-retire-spec/branches/park/BRANCH.md` · 1.60.0 | none yet | not yet | |
 | Un-park (words un-park, unpark, resume, pick up again; spec has `Parked:`): skips the opening question | `crav1-retire-spec` | `crav1-retire-spec/SKILL.md` · 1.60.0 | none yet | not yet | |
-| Un-park finds notes with the slug in `waiting_for` (or an old `Waiting for <slug> (parked)` line) and lists `later_for` notes as `saved for later` that stay put | `crav1-retire-spec` | `crav1-retire-spec/branches/park/BRANCH.md` · 1.195.0 | none yet | not yet | |
+| Un-park finds notes with the slug in `waiting_for` (or an old `Waiting for <slug> (parked)` line) and lists `later_for` notes as `saved for later` that stay put | `crav1-retire-spec` | `crav1-retire-spec/branches/park/BRANCH.md` · 1.195.0 | `crav1-2-spec` (`resume-spec`) | ported (test_spec_lifecycle.py::Words::test_resume_lists_waiting_notes) | 2.0.0-alpha.32: the `note.marked` waiting_for notes are listed and offered to `link-notes`; partial: `later_for` notes are not listed yet |
 | Un-park reads each waiting note in full and suggests what fits now, saying when another active spec is the better fit | `crav1-retire-spec` | `crav1-retire-spec/branches/park/BRANCH.md` · 1.60.0 | none yet | not yet | |
 | Un-park summary, then on yes: remove `Parked:`, add the chosen points by the add-to-spec rules, move the slug from `waiting_for` to `used_by`, run the notes index generator | `crav1-retire-spec` | `crav1-retire-spec/branches/park/BRANCH.md` · 1.60.0 | none yet | not yet | |
-| A waiting note is never marked absorbed | `crav1-retire-spec` | `crav1-retire-spec/branches/park/BRANCH.md` · 1.61.0 | none yet | not yet | |
+| A waiting note is never marked absorbed | `crav1-retire-spec` | `crav1-retire-spec/branches/park/BRANCH.md` · 1.61.0 | `crav1-2-spec` (`resume-spec`) | ported (test_spec_lifecycle.py::Words::test_resume_lists_waiting_notes) | 2.0.0-alpha.32: resume appends only `slice.resumed`; the notes are offered to link-notes, never folded in |
 
 ### C053: Show every open question and its marks
 

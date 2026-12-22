@@ -49,6 +49,10 @@ SAMPLES = {
     "task.removed": {"task": TASK2, "replaced_by": TASK},
     "verify.recorded": {"task": TASK, "result": "verified", "how": "unit tests pass"},
     "slice.created": {"slice": SLICE, "slug": "feed-intake", "label": "Feed intake"},
+    # The spec lifecycle (2.0.0-alpha.32).
+    "slice.parked": {"slice": SLICE, "why": "Waiting for partner A's file format."},
+    "slice.resumed": {"slice": SLICE},
+    "slice.retired": {"slice": SLICE, "how": "merged", "into": iid("slice", 2), "why": "Same feature as feed-store."},
     "item.renamed": {"item": TASK, "label": "Write the feed runbook"},
     "question.opened": {"question": QUESTION, "slice": SLICE, "text": "Which format does partner A send?"},
     "question.answered": {"question": QUESTION, "answer": "CSV", "refs": [DECISION]},

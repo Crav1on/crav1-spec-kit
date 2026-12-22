@@ -70,6 +70,11 @@ the types with its one warning. ``note.marked`` (shape ``note-mark``: used_by, l
 shapes ``env-host``, ``env-kind`` and ``bool``; written only by ``env read yes``) and ``promotion.lined`` (one
 pipeline, environment and branch from the pipeline YAML: the shapes ``yaml-path`` and ``unresolved``; written only by
 ``env map yes``). ``v`` stays 1; an older reader skips the types with its one warning.
+
+2.0.0-alpha.32 adds the spec lifecycle to group 3 (placeholders, A2 D9): ``slice.parked`` (optional ``why``),
+``slice.resumed`` and ``slice.retired`` (shape ``retire-how``: retired, merged or converted; ``into`` a slice when
+merged, ``note`` a note id when converted). ``crav1_2.spec_lifecycle`` folds them into a slice ``state``. ``v``
+stays 1; an older reader skips the types with its one warning and sees every spec as active.
 """
 
 from __future__ import annotations
@@ -118,6 +123,12 @@ TYPES: dict[str, tuple[tuple[str, str, bool], ...]] = {
                         ("handover", "handover", O)),
     # 3. Identity.
     "slice.created": (("slice", "id:slice", R), ("slug", "slug", R), ("label", "text", R)),
+    # The spec lifecycle (2.0.0-alpha.32, placeholders: A2 D9, C051, C052). Nothing is deleted: a retired spec keeps
+    # its folder. merged names into (the slice it went into); converted names note (the note it became).
+    "slice.parked": (("slice", "id:slice", R), ("why", "text", O)),
+    "slice.resumed": (("slice", "id:slice", R),),
+    "slice.retired": (("slice", "id:slice", R), ("how", "retire-how", R), ("into", "id:slice", O),
+                      ("note", "note-id", O), ("why", "text", O)),
     "item.renamed": (("item", "ref:any", R), ("label", "text", R)),
     # 4. Questions and approvals.
     # slice is optional since 2.0.0-alpha.13: a design question may have no slice yet. design and who are alpha.13.
@@ -230,6 +241,8 @@ PASSAGE = re.compile(r"^p-\d{3,}$")
 ENV_HOSTS = ("azure", "azure-devops", "github")
 ENV_KINDS = ("subscription", "resource-group", "environment")
 UNRESOLVED_FIELDS = ("env", "branch")
+# How a spec is retired (2.0.0-alpha.32, slice.retired): the same words as spec_lifecycle.HOWS.
+RETIRE_HOWS = ("retired", "merged", "converted")
 MAX_COVERED = 5000
 NOTE_KINDS = ("concern", "idea")
 POLICY_MODES = ("auto-accept", "review")
@@ -269,6 +282,10 @@ def validate(kind: str, data: dict, fail) -> dict:
         fail("to none is for a hand-made branch with no spec yet, not for a commit.")
     if kind == "decision.made":
         _decision_shape(out, fail)
+    if kind == "slice.retired":
+        from crav1_2.spec_lifecycle import check  # noqa: PLC0415  the lifecycle's one rule (2.0.0-alpha.32)
+
+        check(out, fail)
     return out
 
 
@@ -476,6 +493,10 @@ def _source_shape(key: str, shape: str, value: object, fail) -> object:
         allowed = ENV_HOSTS if shape == "env-host" else ENV_KINDS
         if value not in allowed:
             fail(f"{key} must be one of: {', '.join(allowed)}.")
+        return value
+    if shape == "retire-how":
+        if value not in RETIRE_HOWS:
+            fail(f"{key} must be one of: {', '.join(RETIRE_HOWS)}.")
         return value
     if shape == "bool":
         if value is not True and value is not False:

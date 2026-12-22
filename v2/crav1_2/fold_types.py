@@ -21,6 +21,7 @@ from __future__ import annotations
 import copy
 from datetime import datetime, timezone
 
+from crav1_2 import spec_lifecycle
 from crav1_2.event_types import TYPES
 from crav1_2.ids import is_id
 
@@ -55,7 +56,13 @@ def apply(state: dict, event: dict, index: int, moved: dict[str, int]) -> None:
     data = copy.deepcopy(event["data"])
     at = event["at"]
     if kind == "slice.created":
-        state["slices"][data["slice"]] = {**data, "at": at}
+        # A lifecycle event that came first (a log merged out of order) keeps its state (2.0.0-alpha.32).
+        prior = state["slices"].get(data["slice"]) or {}
+        kept = {key: prior[key] for key in ("state", "parked", "resumed", "retired") if key in prior}
+        state["slices"][data["slice"]] = {**data, "at": at, **kept}
+    elif kind in spec_lifecycle.TYPES:
+        # The spec lifecycle (2.0.0-alpha.32): active, parked or retired; nothing is deleted.
+        spec_lifecycle.fold(state, kind, data, at, index)
     elif kind == "item.renamed":
         _rename(state, data["item"], data["label"], at)
     elif kind == "task.created":

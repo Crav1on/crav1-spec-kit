@@ -105,7 +105,16 @@ def render_status(state: dict, slice_rec: dict) -> str:
     ours = {task["task"] for task in vm.slice_tasks(state, sid)}
     # The status page is the branch-state report (C036). The reminder is its first line under the title
     # (2.0.0-alpha.31); it never goes into the spec, the plan or any outside text.
-    lines = [f"# Status: {vm.label(state, sid)}", "", REMINDER, "", "## Branches and pull requests", ""]
+    lines = [f"# Status: {vm.label(state, sid)}", "", REMINDER, ""]
+    # A parked or retired spec says so at the top, and a spec others were merged into lists them
+    # (2.0.0-alpha.32). An active spec with nothing merged into it shows neither line.
+    from crav1_2 import spec_lifecycle  # noqa: PLC0415  the fold imports this module's neighbours
+
+    for line in (spec_lifecycle.state_line(state, slice_rec.get("slug") or ""),
+                 spec_lifecycle.merged_line(state, sid)):
+        if line:
+            lines += [line, ""]
+    lines += ["## Branches and pull requests", ""]
     branches = [rec for rec in (state.get("branches") or {}).values() if rec.get("slice") == sid]
     branches.sort(key=lambda rec: (rec.get("at", ""), rec["branch"]))
     prs = vm.branch_prs(state)

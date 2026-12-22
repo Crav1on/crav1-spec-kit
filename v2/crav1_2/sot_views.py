@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import posixpath
 
+from crav1_2 import spec_lifecycle
 from crav1_2 import view_model as vm
 from crav1_2.names import SOT_DIR
 from crav1_2.paths import REPOS_JSON, system_rel, view_rel
@@ -141,7 +142,9 @@ def render_ready(state: dict, now: str | None = None) -> str:
     lines = ["# Ready", ""]
     slices = vm.slices_by_slug(state)
     rows = []
-    for _slug, rec in sorted(slices.items()):
+    for slug, rec in sorted(slices.items()):
+        if not spec_lifecycle.is_active(state, slug):
+            continue  # a parked or retired spec has no ready task (2.0.0-alpha.32)
         for task in vm.slice_tasks(state, rec["slice"]):
             if task.get("removed"):
                 continue
@@ -236,6 +239,8 @@ def render_features(state: dict) -> str:
     lines = ["# Features", ""]
     slices = vm.slices_by_slug(state)
     slugs = [slug for slug in state.get("specs_2_0") or [] if slug in slices]
+    # Parked specs sort after the active ones, and retired ones last (2.0.0-alpha.32); the state says which.
+    slugs.sort(key=lambda slug: spec_lifecycle.STATES.index(spec_lifecycle.state_of(state, slug)))
     if not slugs:
         lines.append("(none)")
         return "\n".join(lines) + "\n"
@@ -245,8 +250,11 @@ def render_features(state: dict) -> str:
         spec = posixpath.relpath(spec_rel(slug), VIEWS_DIR)
         status = posixpath.relpath(spec_rel(slug, "status.md"), VIEWS_DIR)
         feature = vm.label(state, rec["slice"]).replace("|", "\\|")
-        lines.append(f"| {feature} | {slug} | [spec]({spec}) · [status]({status}) | "
-                     f"{_feature_state(state, rec['slice'])} |")
+        where = _feature_state(state, rec["slice"])
+        stopped = spec_lifecycle.state_line(state, slug)
+        if stopped:
+            where = stopped.removeprefix("State: ").replace("|", "\\|") + " · " + where
+        lines.append(f"| {feature} | {slug} | [spec]({spec}) · [status]({status}) | {where} |")
     return "\n".join(lines) + "\n"
 
 
