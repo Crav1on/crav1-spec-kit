@@ -146,9 +146,9 @@ def lint_events(events: list[dict], repo: Path | None = None) -> list[dict]:
     created: dict[str, str] = {}
     for event in events:
         made = CREATES.get(event["type"])
-        # Taking a claim again renews it, and a finding recorded again (struck or brought back, 2.0.0-alpha.33) is
-        # its latest state; neither is a clash.
-        if not made or event["type"] in ("claim.taken", "finding.recorded"):
+        # Taking a claim again renews it, and a finding recorded again (struck or brought back, 2.0.0-alpha.33) or a
+        # nomination recorded again (its cause or its fix, 2.0.0-alpha.37) is its latest state; none is a clash.
+        if not made or event["type"] in ("claim.taken", "finding.recorded", "nomination.recorded"):
             continue
         item = event["data"][made[0]]
         first = created.setdefault(item, event["id"])

@@ -309,7 +309,7 @@ class PreviewAndYes(Repo):
 
     def test_spec_answer_names_the_build_fix_word(self):
         # 2.0.0-alpha.29: the spec takes precedence, so the ending names the build fix word for the code. The
-        # import still writes fact notes only (the nomination events come in 2.0.0-alpha.37).
+        # import still writes fact notes only; the change itself is nominated (2.0.0-alpha.37, test_nominate).
         self.branch("feature/login")
         sha = self.commit("Form posts to the old endpoint", {"src/login/form.py": "post('/v1')\n"})
         payload = {"disagreements": [{"commit": sha[:12], "spec": "login", "text": "The spec says /v2.",

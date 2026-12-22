@@ -295,6 +295,10 @@ def ending_lines(plan: dict) -> str:
     text = "Run next:\n" + "\n".join(lines) + "\n"
     for row in plan["waiting"]:
         text += f"Waiting: {row['handle']} {row['label']}: {row['why']}\n"
+    # One nominations line (2.0.0-alpha.37): the open nominations of the slice wait in the fix-item queue.
+    from crav1_2.nominate import ending_line  # noqa: PLC0415
+
+    text += ending_line(plan["state"], slug)
     check_ending(text)
     return text
 

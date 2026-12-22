@@ -45,6 +45,9 @@ KINDS = {
     # A review run and one finding it recorded (2.0.0-alpha.33, review.ran and finding.recorded). F is a fact.
     "review": "RV",
     "finding": "FN",
+    # A nominated item for the fix queue (2.0.0-alpha.37, nomination.recorded): a bug, change, finding, thread or
+    # small fix. N alone is unused, but NM keeps it apart from the note ids.
+    "nomination": "NM",
 }
 ITEM_ID = re.compile(r"^(" + "|".join(sorted(KINDS, key=len, reverse=True)) + r")_([0-7][0-9A-HJKMNP-TV-Z]{25})$")
 # Counting ids from alpha logs, and the event type that created each one.

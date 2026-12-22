@@ -95,10 +95,11 @@ WORDS = (
     "critique",
     "question",
     "plan",
+    "nominate",
 )
 # Words that take `repo <name>` from the client repo record as the ship words do (2.0.0-alpha.23: claim, build;
 # 2.0.0-alpha.24: verify, review; 2.0.0-alpha.28: commit; 2.0.0-alpha.33: critique, for a change in a client repo).
-SHIP_LIKE = ("ship", "commit", "claim", "build", "verify", "review", "env", "critique")
+SHIP_LIKE = ("ship", "commit", "claim", "build", "verify", "review", "env", "critique", "nominate")
 STARTER_WORDS = ("scan", "convert", "check", "apply")
 SOURCE_WORDS = ("scan", "apply", "start", "include", "signal", "commit-created")
 READY_WORDS = ("user",)
@@ -315,6 +316,11 @@ def _main(argv: list[str]) -> int:
 
         reads = bool(args) and args[0] == "write"
         _emit(plan_word(repo, args, _optional_stdin("plan") if reads else None), plain=plain)
+        return 0
+    if command == "nominate":
+        from crav1_2.nominate import nominate_word  # noqa: PLC0415  loaded only for this word (2.0.0-alpha.37)
+
+        _emit(nominate_word(repo, args), plain=plain)
         return 0
     if command == "task-add":
         from crav1_2.task_add import task_add_word  # noqa: PLC0415  loaded only for this word (2.0.0-alpha.22)
@@ -1091,6 +1097,10 @@ def _usage() -> None:
         "steps file for each guided task. plan review <slug> shows the first open plan finding and its card, "
         "read-only; plan patch <slug> <FN> split-task|add-verify|add-wait|fix-covers ... fixes it from the plan "
         "patch catalog after yes and links the finding to the task.\n"
+        "nominate list [<slug>] lists the open nominations, oldest first, read-only; nominate add bug|change|"
+        "finding|thread|small-fix \"<text>\" [spec <slug>] [ref \"<ref>\"] appends nomination.recorded after yes; "
+        "nominate dismiss <NM> [into <NM>] appends nomination.closed (dismissed or merged-into) after yes. How "
+        "fixed is written only by the shared close-check (2.0.0-alpha.38).\n"
         "plain prints text. verbose on add-to-sot keeps the note and the events. Do not pipe the output.",
         file=sys.stderr,
     )
