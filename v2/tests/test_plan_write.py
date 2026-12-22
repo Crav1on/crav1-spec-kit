@@ -197,10 +197,13 @@ class PlanWrite(Base):
         from crav1_2.plan import built_pieces  # noqa: PLC0415
 
         self.assertEqual(built_pieces(state, SLUG), [])
-        # A second cut plans around what is there; the same labels are refused.
-        with self.assertRaises(EngineError) as caught:
-            self.write()
-        self.assertIn("already has the task", str(caught.exception))
+        # A rerun of the cut keeps the tasks already cut: no second task.created, the same handles.
+        before = len(self.created())
+        again = self.write()
+        self.assertEqual(len(self.created()), before)
+        self.assertEqual([row["handle"] for row in again["tasks"]], ["T1", "T2", "T3", "T4"])
+        self.assertTrue(all(row["kept"] for row in again["tasks"]))
+        self.assertIn("already cut", again["card_text"])
 
 
 if __name__ == "__main__":

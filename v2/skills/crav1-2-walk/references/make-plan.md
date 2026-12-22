@@ -1,6 +1,6 @@
 # make-plan
 
-`/crav1-2-walk make-plan <slug>` plans one 2.0 spec: it checks the spec is ready, lists what the plan may miss, then writes the plan's reasoning and cuts the tasks after one recap card and one yes (since 2.0.0-alpha.36). In the walk, the parts **Plan the approach and risks** (`plan-approach`) and **Cut the tasks** (`cut-tasks`) run these same steps in their fresh worker.
+`/crav1-2-walk make-plan <slug>` plans one 2.0 spec: it checks the spec is ready, lists what the plan may miss, then writes the plan's reasoning and cuts the tasks after one recap card and one yes (since 2.0.0-alpha.36). In the walk, the part **Plan the approach and risks** (`plan-approach`) runs these same steps in its fresh worker. The next part, **Cut the tasks** (`cut-tasks`), checks the cut: it runs `plan missed <slug>` again and adds what is still missing through `edit-task`.
 
 ## 1. The plan check
 
@@ -40,7 +40,7 @@ Draft one JSON object and give it on stdin to `plan write <slug> plain`:
 
 Without `yes` the engine prints the one recap card: the missed points first, then the plan.md sections, then the tasks by step, each with its kind, covers, checks, files and waits. Show it as it is and ask one closing question: **Yes, do it (Recommended)**, **Change**, **Stop** (`yes`, `change`, `stop` where the host has no cards). On yes, run the same words with `yes` and the same JSON. On change, redraft and show the card again.
 
-With `yes` the engine writes plan.md, appends one `task.created` per task, writes each guided steps file and rebuilds `tasks.md`. To add or change one task later, use `edit-task`.
+With `yes` the engine writes plan.md, appends one `task.created` per task, writes each guided steps file and rebuilds `tasks.md`. When the part reruns, a task the spec already has (the same label) is kept as it is and not cut again; the card says so. To add or change one task later, use `edit-task`.
 
 ## Every step
 

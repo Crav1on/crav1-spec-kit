@@ -371,9 +371,20 @@ def _cut(state: dict, slug: str, slice_id: str, order: list[dict]) -> tuple[list
     at = now_utc()
     events, rows = [], []
     made: dict[int, dict] = {}
+    by_label = {vm.label(state, rec["task"]).strip().casefold(): rec for rec in existing}
+    fresh = 0
     for offset, task in enumerate(order):
+        kept = by_label.get(task["label"].casefold())
+        if kept:
+            # A rerun of the cut keeps a task the spec already has: no second task.created, the same handle.
+            made[task["number"]] = {"task": kept["task"], "handle": handles[kept["task"]], "step": kept.get("step"),
+                                    "covers": kept.get("covers") or []}
+            rows.append({**task, "task": kept["task"], "handle": handles[kept["task"]], "kept": True,
+                         "waits": [handles.get(item, item) for item in kept.get("after_tasks") or []]})
+            continue
         tid = new_id("task", base + offset)  # ids rise with the cut, so handles follow the grouped order
-        name = f"T{count + offset + 1}"
+        fresh += 1
+        name = f"T{count + fresh}"
         waits: list[str] = []
         for ref in task["after"]:
             index = _INDEX.fullmatch(ref)
@@ -434,11 +445,15 @@ def recap(slug: str, points: list[str], plan_text: str, rows: list[dict], steps:
             lines.append(f"{group}: {outcome.get(group, '')}".rstrip(": ") if group else "No step:")
         waits = f"; after {', '.join(row['waits'])}" if row["waits"] else ""
         files = f"; files {', '.join(row['files'])}" if row.get("files") else ""
+        if row.get("kept"):
+            lines.append(f"- {row['handle']} {row['label']} (already cut; kept as it is, change it with edit-task)")
+            continue
         lines.append(f"- {row['handle']} {row['label']} ({kind(row)}; covers {', '.join(row['covers'])}; checks "
                      f"{', '.join(row['checks'])}{files}{waits})")
         if kind(row) == "guided":
             lines.append(f"  steps file: {manual_rel(slug, row['handle'])}")
-    lines += ["", f"Card: Write plan.md and cut these {len(rows)} tasks for {slug}?",
+    new = len([row for row in rows if not row.get("kept")])
+    lines += ["", f"Card: Write plan.md and cut these {new} tasks for {slug}?",
               "- Yes, do it (Recommended): writes plan.md, appends one task.created per task, writes the guided "
               "steps files, and rebuilds tasks.md.",
               "- Change: say what to change; nothing is written.",
@@ -467,34 +482,30 @@ def write_word(project: Path, args: list[str], payload: dict | None) -> dict:
     # What have I missed runs before the cut (A5 D7); its points go to the user on the card.
     points = missed(project, slug, state, order, parsed["missed"])
     slice_rec = vm.slices_by_slug(state)[slug]
-    existing = {vm.label(state, task["task"]).strip().casefold(): task for task in
-                vm.slice_tasks(state, slice_rec["slice"]) if not task.get("removed")}
-    for task in order:
-        if task["label"].casefold() in existing:
-            raise EngineError(f"Refused: {slug} already has the task {task['label']}. Change it with "
-                              f"`{wt.command('walk', 'edit-task', slug)}`.")
     events, rows = _cut(state, slug, slice_rec["slice"], order)
     title = vm.label(state, slice_rec["slice"])
     old_plan = project / spec_rel(slug, "plan.md")
     text = render_plan(title, parsed["plan"], built_pieces(state, slug), parsed["linter"],
                        old_plan.read_text(encoding="utf-8") if old_plan.is_file() else None)
     card = recap(slug, points, text, rows, facts["steps"])
-    manual = [manual_rel(slug, row["handle"]) for row in rows if "manual" in row["checks"]]
+    guided = [row for row in rows if "manual" in row["checks"] and not row.get("kept")]
+    manual = [manual_rel(slug, row["handle"]) for row in guided]
     out = {"slug": slug, "missed": points, "plan": spec_rel(slug, "plan.md"), "plan_text": text,
-           "tasks": [{key: row.get(key) for key in ("handle", "label", "step", "covers", "checks", "files", "waits")}
-                     for row in rows], "manual": manual, "card_text": card}
+           "tasks": [{key: row.get(key) for key in ("handle", "label", "step", "covers", "checks", "files", "waits",
+                                                    "kept")} for row in rows], "manual": manual, "card_text": card}
     if not yes:
         return {**out, "wrote": False,
                 "text": card + f"Would write {spec_rel(slug, 'plan.md')} and append {len(events)} task.created. "
                                "Wrote nothing.\n",
                 "ending": wt.run_next("Say yes to write the plan and cut the tasks; the skill adds yes to the same "
                                       "words:", "walk", "make-plan", slug)}
-    for rel, row in zip(manual, [row for row in rows if "manual" in row["checks"]]):
+    for rel in manual:
         if (project / rel).exists():
             raise EngineError(f"Refused: {rel} already exists; a cut never writes over a steps file.")
-    append_events(project, events)
+    if events:
+        append_events(project, events)
     guarded_plan_write(project, slug, text)
-    for rel, row in zip(manual, [row for row in rows if "manual" in row["checks"]]):
+    for rel, row in zip(manual, guided):
         guarded_write(project, rel, manual_stub(row).encode("utf-8"))
     views = _views(project, slug)
     return {**out, "wrote": True, "appended": [event["type"] for event in events], "views": views,
