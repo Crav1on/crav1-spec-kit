@@ -285,6 +285,16 @@ class ThisSession(unittest.TestCase):
         spec.parent.mkdir(parents=True)
         spec.write_text(SPEC, encoding="utf-8")
         self.spec_bytes = spec.read_bytes()
+        # The open question is on the log (2.0.0-alpha.35): add-to-sot never reads it from spec.md.
+        from crav1_2.ids import new_id
+        from crav1_2.repo import append_events
+        from crav1_2.ship_git import event
+
+        slice_id, self.question_id = new_id("slice"), new_id("question")
+        append_events(self.root, [
+            event("slice.created", {"slice": slice_id, "slug": "partner-b-feed", "label": "Partner B feed"}),
+            event("question.opened", {"question": self.question_id, "slice": slice_id, "text": QUESTION})])
+        self.setup_events = 2
         encoded = self.root.resolve().as_posix().replace("/", "-")
         folder = self.home / ".claude" / "projects" / encoded
         folder.mkdir(parents=True)
@@ -362,11 +372,11 @@ class ThisSession(unittest.TestCase):
             if line.strip()
         ]
         kinds = [event["type"] for event in events]
-        self.assertEqual(kinds[0], "note.added")
+        self.assertEqual(kinds[self.setup_events], "note.added")
         self.assertIn("fact.cited", kinds)
         self.assertIn("answer.matched", kinds)
         matched = next(event for event in events if event["type"] == "answer.matched")
-        self.assertEqual(matched["data"]["question"], QUESTION)
+        self.assertEqual(matched["data"]["question"], self.question_id)
         self.assertEqual(matched["data"]["spec"], "partner-b-feed")
         self.assertEqual((self.root / SPECS / "partner-b-feed" / "spec.md").read_bytes(), self.spec_bytes)
         self.assertNotIn(b"Answered:", self.spec_bytes)

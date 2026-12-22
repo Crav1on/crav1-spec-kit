@@ -96,10 +96,8 @@ def build(slug: str, notes: list[dict], state: dict, spec_text: str, plan_text: 
     its ``text``). A 2.0 spec holds no open questions, so link-notes passes them; they have no spec line.
     """
     rows = sp.task_rows(tasks_text) if tasks_text is not None else None
-    if questions is None:
-        asked = sp.questions(spec_text, answered=False)
-    else:
-        asked = [sp.Question(text=rec["text"], line=0, kind="none") for rec in questions]
+    # From the log only (2.0.0-alpha.35): the spec text is never read for open questions.
+    asked = [sp.Question(text=rec["text"], line=0, kind="none") for rec in questions or []]
     names = task_names(tasks_text or "")
     lines = spec_lines(spec_text)
     packet_notes = []

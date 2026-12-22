@@ -36,12 +36,28 @@ class Log:
         self.events.append((kind, data, by or self.by))
         return self
 
-    def task(self, handle: str, label: str, after: tuple[str, ...] = ()) -> "Log":
+    def task(self, handle: str, label: str, after: tuple[str, ...] = (), step: str | None = None) -> "Log":
         self.tasks[handle] = new_id("task")
         data = {"task": self.tasks[handle], "slice": self.slice, "label": label}
         if after:
             data["after_tasks"] = [self.tasks[item] for item in after]
+        if step:
+            data["step"] = step  # the spec step the task builds (2.0.0-alpha.35)
         return self.add("task.created", data)
+
+    def question(self, text: str, who: str | None = None) -> str:
+        """One open question on the spec (2.0.0-alpha.35); it holds nothing until ``hold``."""
+        question = new_id("question")
+        self.add("question.opened", {"question": question, "slice": self.slice, "text": text,
+                                     **({"who": who} if who else {})})
+        return question
+
+    def hold(self, question: str, scope: str = "full", waits_for: str | None = None) -> "Log":
+        return self.add("question.held", {"question": question, "scope": scope,
+                                          **({"waits_for": waits_for} if waits_for else {})})
+
+    def unhold(self, question: str, how: str = "lifted") -> "Log":
+        return self.add("question.unheld", {"question": question, "how": how})
 
     def branch(self, name: str, handles: tuple[str, ...], base: str = "main", by: str | None = None) -> "Log":
         self.branches[name] = new_id("branch")
@@ -236,4 +252,21 @@ def build_all() -> dict[str, dict]:
     out["finding"] = _fixture(log, {"result": "not-ready",
                                     "run_next": "Run next:\nA kept review finding blocks the plan.",
                                     "buckets": {"T1": "blocked", "T2": "done"}})
+
+    # An open question with no hold blocks nothing (2.0.0-alpha.35, decision 42).
+    log = Log("sample-question-open")
+    log.task("T1", "Store the orders").task("T2", "Read the feed")
+    log.question("Which window does partner B use?", who=B)
+    out["question_no_hold"] = _fixture(log, {"result": "ready", "run_next": "Run next:\n2 tasks can start.",
+                                             "buckets": {"T1": "ready", "T2": "ready"}})
+
+    # A hold scoped to step S2 holds only the tasks of S2; it waits for its answer (1.x: a question hold waits).
+    log = Log("sample-question-step")
+    log.task("T1", "Store the orders", step="S1").task("T2", "Read the feed", step="S2")
+    log.task("T3", "Report the import", after=("T2",), step="S1")
+    held = log.question("Which window does partner B use?", who=B)
+    log.hold(held, "S2")
+    out["question_step"] = _fixture(log, {"result": "ready-partial", "run_next": "Run next:\n1 task can start.",
+                                          "buckets": {"T1": "ready", "T2": "waiting", "T3": "waiting"},
+                                          "reasons": {"T3": "held, waits on T2 (recorded)"}})
     return out

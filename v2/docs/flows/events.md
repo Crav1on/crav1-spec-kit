@@ -88,8 +88,8 @@ The log is append-only. `.crav1-2/snapshot.json` is a cache of the folded state 
 | | `pr.merged` | `pr`, `commit`, `on` (UTC), `seen`, optional `login` (2.0.0-alpha.26) |
 | | `pr.closed` | `pr`, `reason`, optional `by`, `seen`, `login` (2.0.0-alpha.26) |
 | | `branch.deleted` | `branch`, `seen` |
-| Tasks and verify | `task.created` | `task`, `slice`, `label`, optional `after_tasks` |
-| | `task.changed` | `task`, `after_tasks` or `links` (a label change is `item.renamed`) |
+| Tasks and verify | `task.created` | `task`, `slice`, `label`, optional `after_tasks`, `step` (a spec step such as `S2`, 2.0.0-alpha.35) |
+| | `task.changed` | `task`, `after_tasks`, `links` or `step` (a label change is `item.renamed`) |
 | | `task.ticked`, `task.unticked` | `task`, optional `seen` |
 | | `task.removed` | `task`, optional `replaced_by` |
 | | `verify.recorded` | `task`, `result` (verified, failed, unverified), `how` |
@@ -101,6 +101,8 @@ The log is append-only. `.crav1-2/snapshot.json` is a cache of the folded state 
 | Questions and approvals | `question.opened` | `question`, `text`, optional `slice` (required before 2.0.0-alpha.13), `design`, `who` |
 | | `answer.matched` | `question` (a question id), `note`, `passage`; the question stays open. The older form with the question's text and `spec` still loads. |
 | | `question.answered` | `question`, `answer`, optional `refs` |
+| | `question.held` (2.0.0-alpha.35) | `question`, `scope` (`full` or a spec step such as `S2`), optional `waits_for` (an outside pull request or release, in plain words) |
+| | `question.unheld` (2.0.0-alpha.35) | `question`, `how` (`answered`, `met` or `lifted`); lifts every hold of the question |
 | | `approval.requested` | `approval`, `role`, `holds` (task ids), optional `slice` |
 | | `approval.recorded` | `approval`, `role` |
 | Claims and todos | `claim.taken` | `claim`, `branch`, `tasks`, `owner`, `until` (UTC), optional `login` (2.0.0-alpha.26) |
@@ -151,6 +153,8 @@ Environments (2.0.0-alpha.30, placeholders): `env read yes` writes one `env.mark
 The spec lifecycle (2.0.0-alpha.32, placeholders, A2 D9): `slice.parked`, `slice.resumed` and `slice.retired` fold into a slice state of `active`, `parked` or `retired` (`crav1_2.spec_lifecycle`; every reader asks `is_active`). A slice with no lifecycle event is active, so an older log folds as before. Resume brings back a parked spec only; a retired spec stays retired. Retiring deletes and moves nothing: the spec folder stays where it is. No `v` bump: an alpha.31 reader skips the three types with its one warning and sees every spec as active.
 
 Reviews (2.0.0-alpha.33, placeholders, A4 D3): `critique record <check> <target> yes` writes one `review.ran` and one `finding.recorded` (`state` kept) per finding of the agent's checked answer; `critique strike FN-xxxx why "..." yes` and `critique bring-back <target> FN-xxxx yes` write the same finding again, struck or kept, and the latest record wins. `finding.closed` is defined now and written only by the shared close-check of 2.0.0-alpha.38, once a security finding is both verified and merged; no user word writes it. All three are engine-word only; `append` refuses them, and lint does not count a finding recorded again as an id clash. `review.posted` is the pull request review and is unchanged. No `v` bump: an alpha.32 reader skips the three types with its one warning and reads the rest of the log. Details: [../review.md](../review.md).
+
+Holds (2.0.0-alpha.35, placeholders, A2 D12, decision 42): **an open question with no hold blocks nothing.** `question.held` holds the tasks its scope covers: `full` every task of the question's spec, `S2` only the tasks whose `step` is S2 (the optional `step` field on `task.created` and `task.changed`, new in this alpha). `question.unheld` lifts every hold of the question, and an answered question holds nothing. The one task-state function (`view_model.task_states`) reads only these: no `Blocks:` line is read, and that parser stays for the 1.x import. `critique record` writes `question.held` scope `full` on the question a planning-blocking finding opens (A4 D10); `ship merge ... for-release yes` writes `question.unheld how: met` for each hold of the spec whose `waits_for` names a release, the pull request or its branch (A8 D12). No `v` bump: an alpha.34 reader skips the two types and drops `step` with its one warning, and sees no question hold.
 
 New writers of existing types (2.0.0-alpha.22, no schema change): `task-add` writes `task.created`, and `slice.created` first for a new slice. `ship branch` writes `branch.created` (and `slice.created` for a new slice). `ship commit` writes `commit.created` through the same record function as `source commit-created`, with a record commit of its own when the kit lives in the same repo. `ship pr` writes `branch.created` when the branch has no record and `pr.opened` once per pull request, both with `repo` when the work is in a repo from `.crav1-2/repos.json`. `ship merge` writes `pr.merged` (`seen: host`) and, when the host deleted the source branch, `branch.deleted` (`seen: host`). No new type and no new field: an alpha.21 engine reads every log these words write. Details: [../ship.md](../ship.md).
 

@@ -23,7 +23,7 @@ schema: 1
 files:
   - kind: spec
     path: spec.md
-    sections: [Goals, Constraints, Open questions]
+    sections: [Goals, Constraints]
     aliases:
       Acceptance criteria: Acceptance checks
   - kind: tasks
@@ -48,11 +48,11 @@ parts:
 | `spec-id` | a labelled spec line or scenario | `spec-id:AC1` |
 | `plan` | a plan section, by heading | `plan:Approach` |
 | `tasks` | all task rows, or one row | `tasks`, `tasks:T3` |
-| `questions` | the spec's Open questions section | `questions` |
+| `questions` | the spec's open questions and their holds, on the event log (2.0.0-alpha.35) | `questions` |
 
-`sot` (all notes, or one note id) and `decisions` (all, or `D-0001`) come from the event log. A part may read them and may not write them.
+`sot` (all notes, or one note id) and `decisions` (all, or `D-0001`) come from the event log. A part may read them and may not write them. `questions` comes from the event log too: `question.opened` minus `question.answered`, with the `question.held` holds. No flow file owns it, and a part may still write it (the question words append the events), so `settle-questions` reads and writes `questions` and the spec file has no Open questions section.
 
-The code of an input is its kind and a slug of the heading: `spec:Acceptance checks` is `spec:acceptance-checks`. `questions` is `spec:open-questions`. Text names it plain name first: `Acceptance checks (spec:acceptance-checks)`.
+The code of an input is its kind and a slug of the heading: `spec:Acceptance checks` is `spec:acceptance-checks`. `questions` is `questions:all`. Text names it plain name first: `Acceptance checks (spec:acceptance-checks)`.
 
 ## The checker
 

@@ -1,7 +1,9 @@
 # Kit 2.0 flow: tighten the spec and plan it.
 # Read-only in 2.0.0-alpha.8: the engine shows it, checks it, and prints the
 # rerun plan. It does not write plan.md or tasks.md. Since 2.0.0-alpha.34 the
-# walk runs its parts one fresh worker each, through `flow next`.
+# walk runs its parts one fresh worker each, through `flow next`. Since
+# 2.0.0-alpha.35 `questions` is the open questions and their holds on the
+# event log, not a spec section: the spec file has no Open questions here.
 # Format: docs/flows/format.md in the kit's v2/ folder.
 
 flow: tighten-and-plan
@@ -18,7 +20,6 @@ files:
       - Users and journeys
       - Acceptance checks
       - Constraints
-      - Open questions
     aliases:
       Acceptance criteria: Acceptance checks
   - kind: plan
@@ -65,7 +66,7 @@ parts:
     name: Propose the catalog's spec patches
     step: crav1-tighten-spec
     reads: [spec:Problem, spec:Goals]
-    writes: [spec:Open questions]
+    writes: [questions]
 
   - id: settle-questions
     name: Settle the open questions

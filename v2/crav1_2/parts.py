@@ -254,6 +254,14 @@ class SliceView:
             if target == "all":
                 return _json_print(decisions)
             return _json_print(decisions.get(target))
+        if kind == "questions":
+            # The spec's open questions and their holds, from the log (2.0.0-alpha.35): never the spec file.
+            from crav1_2.questions import open_questions  # noqa: PLC0415
+
+            return _json_print([{"id": row["id"], "text": row["question"], "who": row.get("who"),
+                                 "holds": [{key: hold.get(key) for key in ("scope", "waits_for")}
+                                           for hold in row["holds"]]}
+                                for row in open_questions(state=self.state, slug=self.slug)])
         return ABSENT
 
     def section_of(self, ident: str) -> str | None:
@@ -311,6 +319,10 @@ def resolve_one(flow: dict, text: str) -> dict | None:
         return item if _declared(flow, item) else None
     if raw in ("questions", "tasks", "sot", "decisions"):
         item, _problem = parse_ref(raw, flow)
+        return item
+    if slugify(raw) == "open-questions":
+        # Said as the old heading: the open questions on the log (2.0.0-alpha.35).
+        item, _problem = parse_ref("questions", flow)
         return item
     key = slugify(raw)
     hits = []

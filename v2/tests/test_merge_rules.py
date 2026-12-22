@@ -163,7 +163,8 @@ class Inside(ShipCase):
     def test_on_branch_and_for_release_are_accepted(self):
         preview, _ = self.ship(GH_GREEN, "merge", SLUG, "on-branch", "for-release")
         self.assertFalse(preview["wrote"])
-        self.assertIn("On-branch and for-release noted", preview["text"])
+        self.assertIn("On-branch noted.", preview["text"])
+        self.assertIn("For-release noted; no hold of this spec waits for this release.", preview["text"])
 
 
 class Beside(Inside):

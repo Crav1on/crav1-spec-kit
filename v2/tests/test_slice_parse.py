@@ -200,7 +200,9 @@ class Parity(unittest.TestCase):
     def test_open_questions_for_add_to_sot_and_holds(self):
         for name, spec, _plan, tasks in self.each():
             answered = {item.text for item in sp.questions(spec) if item.answered}
-            self.assertEqual([q for q in old.question_section(spec) if q not in answered], questions._section(spec), name)
+            # The shared parser's open questions (the 1.x import's reading; 2.0 readers use the log since alpha.35).
+            self.assertEqual([q for q in old.question_section(spec) if q not in answered],
+                             [item.text for item in sp.questions(spec, answered=False)], name)
             parsed = {item.text: item for item in sp.questions(spec)}
             rows = None if tasks is None else sp.task_rows(tasks)
             open_rows = {row.id for row in rows or [] if not row.ticked}
@@ -286,7 +288,7 @@ class Disagreements(unittest.TestCase):
         spec = "## Open questions\n\n- How long do we keep refunds?\n  - Answered: 90 days, person B, 2026-11-20.\n  - Blocks: T2\n"
         tasks = "- [ ] T2: Add the route\n"
         self.assertEqual(old.question_section(spec), ["How long do we keep refunds?"])
-        self.assertEqual(questions._section(spec), [])
+        self.assertEqual([item.text for item in sp.questions(spec, answered=False)], [])
         self.assertEqual(len(old.questions_holding_tasks(spec, tasks)), 1)
         self.assertEqual(holds.questions_holding_tasks(spec, tasks), [])
 

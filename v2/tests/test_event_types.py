@@ -56,6 +56,9 @@ SAMPLES = {
     "item.renamed": {"item": TASK, "label": "Write the feed runbook"},
     "question.opened": {"question": QUESTION, "slice": SLICE, "text": "Which format does partner A send?"},
     "question.answered": {"question": QUESTION, "answer": "CSV", "refs": [DECISION]},
+    # Holds (2.0.0-alpha.35): a scope (full or a spec step) and how a hold is lifted.
+    "question.held": {"question": QUESTION, "scope": "S2", "waits_for": "the partner release"},
+    "question.unheld": {"question": QUESTION, "how": "met"},
     "approval.requested": {"approval": APPROVAL, "role": "reviewer", "holds": [TASK]},
     "approval.recorded": {"approval": APPROVAL, "role": "reviewer"},
     "claim.taken": {"claim": CLAIM, "branch": BRANCH, "tasks": [TASK], "owner": "person A", "until": "2026-12-09T02:00:00Z"},

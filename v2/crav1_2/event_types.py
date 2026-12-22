@@ -10,7 +10,8 @@ Groups:
    review.posted
 2. tasks and verify: task.created, task.changed, task.ticked, task.unticked, task.removed, verify.recorded
 3. identity: slice.created, item.renamed
-4. questions and approvals: question.opened, question.answered, approval.requested, approval.recorded
+4. questions and approvals: question.opened, question.answered, approval.requested, approval.recorded, and
+   (2.0.0-alpha.35) question.held, question.unheld
    (``answer.matched`` gains a by-id form in ``crav1_2.schema``)
 5. claims and todos: claim.taken, claim.released, todo.added, todo.closed, todo.reopened (alpha.12)
 6. designs and stages: design.opened, stage.defined, stage.changed, stage.settled, and (2.0.0-alpha.13)
@@ -82,6 +83,12 @@ stays 1; an older reader skips the types with its one warning and sees every spe
 new record of the same finding) and ``finding.closed`` (written by no user word: the shared close-check of
 2.0.0-alpha.38 writes it). The id kinds ``review`` and ``finding`` show as ``RV`` and ``FN``. ``review.posted`` is
 the pull request review and stays apart. ``v`` stays 1; an older reader skips the types with its one warning.
+
+2.0.0-alpha.35 adds holds to group 4 (placeholders, A2 D12, decision 42): ``question.held`` (shape ``hold-scope``:
+full or a spec step such as S2; the optional ``waits_for`` names an outside pull request or release in plain words)
+and ``question.unheld`` (shape ``unheld-how``: answered, met or lifted). An open question with no hold blocks
+nothing. One optional field is added: ``step`` (shape ``step-id``) on ``task.created`` and ``task.changed``, the
+spec step a task builds. ``v`` stays 1; an older reader skips the types and drops the field with its one warning.
 """
 
 from __future__ import annotations
@@ -119,9 +126,11 @@ TYPES: dict[str, tuple[tuple[str, str, bool], ...]] = {
                       ("reviewer", "text", R), ("verdict", "verdict", R), ("kind", "review-kind", R)),
     "branch.deleted": (("branch", "id:branch", R), ("seen", "seen", R)),
     # 2. Tasks and verify.
+    # step (2.0.0-alpha.35): the spec step (S2) the task builds, so a hold scoped to that step holds it.
     "task.created": (("task", "id:task", R), ("slice", "id:slice", R), ("label", "text", R),
-                     ("after_tasks", "ids:task", O)),
-    "task.changed": (("task", "id:task", R), ("after_tasks", "ids:task", O), ("links", "refs", O)),
+                     ("after_tasks", "ids:task", O), ("step", "step-id", O)),
+    "task.changed": (("task", "id:task", R), ("after_tasks", "ids:task", O), ("links", "refs", O),
+                     ("step", "step-id", O)),
     "task.ticked": (("task", "id:task", R), ("seen", "seen", O)),
     "task.unticked": (("task", "id:task", R), ("seen", "seen", O)),
     "task.removed": (("task", "id:task", R), ("replaced_by", "task-or-null", O)),
@@ -145,6 +154,11 @@ TYPES: dict[str, tuple[tuple[str, str, bool], ...]] = {
     "approval.requested": (("approval", "id:approval", R), ("role", "text", R), ("holds", "ids:task", R),
                            ("slice", "id:slice", O)),
     "approval.recorded": (("approval", "id:approval", R), ("role", "text", R)),
+    # Holds (2.0.0-alpha.35, placeholders: A2 D12, decision 42). An open question with no hold blocks nothing. A hold
+    # names its scope: full (every task of the spec) or one spec step (S2: the tasks whose step is S2). waits_for is
+    # an outside pull request or release, in plain words. unheld lifts every hold of the question.
+    "question.held": (("question", "id:question", R), ("scope", "hold-scope", R), ("waits_for", "text", O)),
+    "question.unheld": (("question", "id:question", R), ("how", "unheld-how", R)),
     # 5. Claims and todos.
     "claim.taken": (("claim", "id:claim", R), ("branch", "id:branch", R), ("tasks", "ids:task", R),
                     ("owner", "text", R), ("until", "utc", R), ("login", "text", O)),
@@ -265,6 +279,11 @@ PASSAGE = re.compile(r"^p-\d{3,}$")
 ENV_HOSTS = ("azure", "azure-devops", "github")
 ENV_KINDS = ("subscription", "resource-group", "environment")
 UNRESOLVED_FIELDS = ("env", "branch")
+# Holds (2.0.0-alpha.35): the scope of a hold, a spec step on a task, and how a hold is lifted.
+STEP_ID = re.compile(r"^S[1-9]\d*$")
+HOLD_SCOPE = re.compile(r"^(?:full|S[1-9]\d*)$")
+FULL_SCOPE = "full"
+UNHELD_HOWS = ("answered", "met", "lifted")
 # How a spec is retired (2.0.0-alpha.32, slice.retired): the same words as spec_lifecycle.HOWS.
 RETIRE_HOWS = ("retired", "merged", "converted")
 # Reviews (2.0.0-alpha.33): the check a run made, what it read, how bad a finding is, and its state.
@@ -306,8 +325,8 @@ def validate(kind: str, data: dict, fail) -> dict:
                 fail(f"missing data field {key}.")
             continue
         out[key] = _check(key, shape, data[key], fail)
-    if kind == "task.changed" and "after_tasks" not in out and "links" not in out:
-        fail("task.changed needs after_tasks or links. A new label is item.renamed.")
+    if kind == "task.changed" and "after_tasks" not in out and "links" not in out and "step" not in out:
+        fail("task.changed needs after_tasks, links or step. A new label is item.renamed.")
     if kind == "change.linked" and "commit" not in out and "branch" not in out:
         fail("change.linked needs a commit, a branch, or both.")
     if kind == "change.linked" and out["to"] == "none" and "commit" in out:
@@ -527,6 +546,18 @@ def _source_shape(key: str, shape: str, value: object, fail) -> object:
         allowed = ENV_HOSTS if shape == "env-host" else ENV_KINDS
         if value not in allowed:
             fail(f"{key} must be one of: {', '.join(allowed)}.")
+        return value
+    if shape == "hold-scope":
+        if not isinstance(value, str) or not HOLD_SCOPE.fullmatch(value):
+            fail(f"{key} must be full or a spec step like S2.")
+        return value
+    if shape == "step-id":
+        if not isinstance(value, str) or not STEP_ID.fullmatch(value):
+            fail(f"{key} must be a spec step like S2.")
+        return value
+    if shape == "unheld-how":
+        if value not in UNHELD_HOWS:
+            fail(f"{key} must be one of: {', '.join(UNHELD_HOWS)}.")
         return value
     if shape == "retire-how":
         if value not in RETIRE_HOWS:

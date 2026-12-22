@@ -12,7 +12,7 @@ words ``check-architecture``, ``check-security``, ``carte-blanche`` and ``check-
 - ``critique record <check> [<target words>] [yes]``: the agent's JSON answer on stdin, every field checked by
   script. One bad field refuses the whole answer and writes nothing. With yes: one ``review.ran`` and one
   ``finding.recorded`` per finding, numbered and kept; a finding that ``blocks`` plan opens one
-  ``question.opened`` that names its handle (the hold itself comes in 2.0.0-alpha.35, A4 D10).
+  ``question.opened`` that names its handle and holds it with ``question.held`` scope full (2.0.0-alpha.35, A4 D10).
 - ``critique strike <FN-xxxx> why "<why>" [yes]``: the finding again, struck, with the reason.
 - ``critique bring-back [<target words>] [<FN-xxxx>...] [yes]``: lists the struck findings; the picked ones are
   recorded kept again.
@@ -555,6 +555,8 @@ def record_word(project: Path, args: list[str], answer: dict) -> dict:
             question = _blocking_question(state, target, finding, row["text"])
             questions.append(ids.handle(question["question"]))
             events.append(_event("question.opened", question))
+            # The hold (2.0.0-alpha.35, A4 D10): a finding that blocks planning holds the whole spec.
+            events.append(_event("question.held", {"question": question["question"], "scope": "full"}))
     append_events(project, events)
     paths = _after_write(project, check)
     extra = (f"Opened {len(questions)} question{'s' if len(questions) != 1 else ''} for the finding"

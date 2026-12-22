@@ -313,9 +313,17 @@ class Alpha5(unittest.TestCase):
         spec = self.root / SPECS / slug
         spec.mkdir(parents=True)
         question = "Which window does partner B use for the weekly file?"
-        # A 2.0 spec (2.0.0-alpha.31): link-notes refuses a 1.x folder. The held question still reads its Blocks.
-        make_2_0_spec(self.root, slug, f"# Weekly file\n\n## Open questions\n- {question}\n  - Blocks: T1\n")
-        (spec / "tasks.md").write_text("# Tasks\n\n- [ ] T1 Name the window\n", encoding="utf-8")
+        # A 2.0 spec (2.0.0-alpha.31): link-notes refuses a 1.x folder. Since 2.0.0-alpha.35 the question and its
+        # hold are events (question.held, scope full); no Blocks line is read.
+        from crav1_2.ids import new_id
+        from crav1_2.ship_git import event
+        from support import open_question
+
+        slice_id = make_2_0_spec(self.root, slug, "# Weekly file\n")
+        asked = open_question(self.root, slice_id, question, 1)
+        append_events(self.root, [event("task.created", {"task": new_id("task"), "slice": slice_id,
+                                                         "label": "Name the window"}),
+                                  event("question.held", {"question": asked, "scope": "full"})])
         quote = "Partner B uses the Monday window for the weekly file."
         append_events(self.root, [validate_event(note_event(passage_list=[{
             "id": "p-001", "kind": "mail", "who": "Jordan Example", "quote": quote,
@@ -330,10 +338,8 @@ class Alpha5(unittest.TestCase):
         self.assertFalse(covered["wrote"])
         log = (self.root / PROJECT_DIR /"events.jsonl").read_text(encoding="utf-8")
         self.assertNotIn("note.read", log)
-        (spec / "spec.md").write_text(
-            f"# Weekly file\n\n## Open questions\n- {question}\n  - Blocks: none\n\n{STATUS_LINK}\n",
-            encoding="utf-8",
-        )
+        # The hold lifted: an open question with no hold blocks nothing, so the note is covered.
+        append_events(self.root, [event("question.unheld", {"question": asked, "how": "lifted"})])
         settled = link_to_spec(self.root, [slug], {
             "at": "2026-11-28T13:32:00+00:00",
             "finder": {"items": [{"status": "covered", "note": "2026-11-25-outbound-channel", "passages": ["p-001"]}]},
