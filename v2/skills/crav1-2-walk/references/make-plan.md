@@ -1,0 +1,47 @@
+# make-plan
+
+`/crav1-2-walk make-plan <slug>` plans one 2.0 spec: it checks the spec is ready, lists what the plan may miss, then writes the plan's reasoning and cuts the tasks after one recap card and one yes (since 2.0.0-alpha.36). In the walk, the parts **Plan the approach and risks** (`plan-approach`) and **Cut the tasks** (`cut-tasks`) run these same steps in their fresh worker.
+
+## 1. The plan check
+
+Run `python -X utf8 -m crav1_2 plan check <slug> plain`. It writes nothing. It stops with `Refused:` when the spec is not an active 2.0 spec (parked, retired, or a 1.x folder), or when it is missing any of these, and it names each one:
+
+- a **primary user**: a `Primary user:` line, or a filled line under Users and journeys;
+- a **v0**: a Goals line or a step outcome that starts with `v0`;
+- **non-goals**: at least one filled line under Non-goals;
+- an answer to a question that **holds planning** (a finding with `blocks: plan`).
+
+On a stop, print the line and end: the spec is tightened first, through the walk.
+
+## 2. What have I missed
+
+Before any task is cut, run `plan missed <slug> plain`. It lists the acceptance items and spec steps no task covers yet and the open questions. Add your own points: what the spec implies but does not say (a failure path, a migration, a permission, a person who must say yes). Show every point to the user, in plain words, before the cut. The points go into the recap card too.
+
+## 3. The plan and the cut
+
+Draft one JSON object and give it on stdin to `plan write <slug> plain`:
+
+```json
+{"plan": {"constraints": ["..."], "approach": ["..."], "risks": ["..."]},
+ "linter": "ruff",
+ "missed": ["your own points from step 2"],
+ "tasks": [{"label": "Read the partner feed", "step": "S1", "covers": ["AC1"], "checks": ["lint", "unit"],
+            "files": ["src/feed/*.py"]},
+           {"label": "Check the feed by hand with the operator", "step": "S1", "covers": ["S1"],
+            "checks": ["manual"], "steps": ["Open the import log", "Say whether the rows match"]},
+           {"label": "Retry a failed import once", "step": "S2", "covers": ["AC2"], "checks": ["lint", "unit"],
+            "after": ["S1"]}]}
+```
+
+- **plan.md holds build reasoning only**: constraints, approach and risks. The engine adds the built pieces it plans around, read from the spec's work branches on the log without changing them, and keeps the Files likely touched that the code-check part wrote. No task, check box or acceptance line goes in.
+- **Tasks are events.** Each task is small, testable on its own and tied to the spec: `covers` names the acceptance ids or step ids it proves. When the spec has steps, each task names its `step`; the engine groups the cut by step.
+- **Only real waits.** `after` names an existing task (`T1`), an earlier task of this cut (`#1`, its place in the list) or an earlier step (`S1`, all its tasks). Never add a wait for order alone; the engine infers none.
+- **Checks per task.** A build task names the linter (`lint`, with the repo's linter in `linter`) and at least one verify kind: `unit`, `integration` or `e2e`. A **guided** task, steps a person follows, has `manual` in its checks and its steps in `steps`; the engine writes them to `crav1/specs/<slug>/manual/<task>.md`. A **host-setup** task has `host-setup`. The kind is only ever a checks value; there is no kind field. The guided and host-setup runs come in a later version.
+
+Without `yes` the engine prints the one recap card: the missed points first, then the plan.md sections, then the tasks by step, each with its kind, covers, checks, files and waits. Show it as it is and ask one closing question: **Yes, do it (Recommended)**, **Change**, **Stop** (`yes`, `change`, `stop` where the host has no cards). On yes, run the same words with `yes` and the same JSON. On change, redraft and show the card again.
+
+With `yes` the engine writes plan.md, appends one `task.created` per task, writes each guided steps file and rebuilds `tasks.md`. To add or change one task later, use `edit-task`.
+
+## Every step
+
+`PYTHONPATH` is `~/{{PROJECT_DIR}}/engine`, or `v2` in this kit repo. The project is the working directory, also when the code lives in a repo beside the kit. Do not pipe the output. A line that starts with `Refused:` stops the step: print it. Print the `Run next:` ending as it is and add no `Next:` line.

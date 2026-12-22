@@ -25,6 +25,7 @@ Take the word that is already in the invocation. Do not ask which word it was. R
 | --- | --- |
 | `ready-check <slug>` | `references/ready-check.md` |
 | `look-ahead <slug>` | `references/look-ahead.md` |
+| `make-plan <slug>` | `references/make-plan.md` |
 | `edit-task <slug>` | `references/edit-task.md` |
 | `list-questions <slug>`, `for-design <topic>` or `all-open` | `references/questions.md` |
 | `settle-questions <slug>`, `for-design <topic>` or `all-open` | `references/questions.md` |

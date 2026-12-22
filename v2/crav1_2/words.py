@@ -169,6 +169,11 @@ WORDS = (
     _row("walk", "look-ahead", "<slug>", ("show", "check", "parts", "finding", "changed"),
          "Which parts of the tighten-and-plan flow must rerun, each with a reason. Writes nothing.",
          "flow plan|show|check, parts <slug>", A + "8"),
+    # Walk III (2.0.0-alpha.36, C068 to C071): the plan check, what-have-I-missed, then plan.md (build reasoning
+    # only) and the tasks cut as events, after one recap card and one yes.
+    _row("walk", "make-plan", "<slug>", (),
+         "Check the spec is ready to plan, list what the plan may miss, then write the plan's reasoning and cut "
+         "the tasks, after one yes.", "plan check|missed|write <slug>", A + "36"),
     # step, covers, checks and files since 2.0.0-alpha.36; checks manual makes a guided task.
     _row("walk", "edit-task", "<slug>", ("after", "step", "covers", "checks", "files"),
          "Add the tasks you say in chat to a spec's task list.",

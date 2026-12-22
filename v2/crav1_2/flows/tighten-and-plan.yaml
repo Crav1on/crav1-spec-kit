@@ -4,6 +4,8 @@
 # walk runs its parts one fresh worker each, through `flow next`. Since
 # 2.0.0-alpha.35 `questions` is the open questions and their holds on the
 # event log, not a spec section: the spec file has no Open questions here.
+# Since 2.0.0-alpha.36 plan-approach and cut-tasks run make-plan (`plan write`):
+# plan.md holds build reasoning only, and the tasks are task.created events.
 # Format: docs/flows/format.md in the kit's v2/ folder.
 
 flow: tighten-and-plan
@@ -22,11 +24,14 @@ files:
       - Constraints
     aliases:
       Acceptance criteria: Acceptance checks
+  # Since 2.0.0-alpha.36 plan.md holds build reasoning only (plan write): the tasks live on the log.
   - kind: plan
     path: plan.md
     sections:
+      - Build constraints
       - Approach
       - Files likely touched
+      - Built pieces
       - Risks
   - kind: tasks
     path: tasks.md
@@ -79,7 +84,7 @@ parts:
     step: crav1-plan-from-spec
     after: [code-check]
     reads: [spec:Goals, spec:Constraints, spec:Acceptance checks, plan:Approach, plan:Risks]
-    writes: [plan:Approach, plan:Files likely touched, plan:Risks]
+    writes: [plan:Build constraints, plan:Approach, plan:Built pieces, plan:Risks]
 
   - id: cut-tasks
     name: Cut the tasks

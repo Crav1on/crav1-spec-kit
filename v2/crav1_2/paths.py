@@ -401,6 +401,26 @@ def guarded_spec_create(repo, slug: str, text: str) -> None:
     atomic_write(path, text.encode("utf-8"))
 
 
+def guarded_plan_write(repo, slug: str, text: str) -> None:
+    """Write one 2.0 spec's ``plan.md`` (2.0.0-alpha.36, ``plan write``): build reasoning only.
+
+    The caller has checked the spec is an active 2.0 spec. The plan is the plan worker's output: a run writes it
+    whole, as a new file or over the one an earlier run wrote. It must be UTF-8 text with no 1.x mark, and its
+    spec folder must already hold the spec.
+    """
+    if not isinstance(slug, str) or not re.fullmatch(_SLUG, slug):
+        raise PathGuardError(f"Refused: {slug} is not a spec slug.")
+    rel, path = locate(repo, spec_rel(slug, "plan.md"))
+    _no_symlink(repo, rel)
+    if not (path.parent / "spec.md").is_file():
+        raise PathGuardError(f"Refused: {spec_rel(slug)} does not exist; a plan needs its spec.")
+    if "\x00" in text:
+        raise PathGuardError(f"Refused: {rel} is not UTF-8 text.")
+    _marks(text, rel)
+    _stamp_first(repo)
+    atomic_write(path, text.encode("utf-8"))
+
+
 # The architecture page go-ahead writes (2.0.0-alpha.16; under the system notes since 2.0.0-alpha.25).
 ARCH_SPEC = system_rel("architecture.md")
 # The decision records go-ahead writes (2.0.0-alpha.16): numbered, one file name each, in the system notes or in
