@@ -1,14 +1,21 @@
-"""``task-add <slug> "<label>" [after <task>...] [yes]``: one task, by hand or from chat (2.0.0-alpha.22).
+"""``task-add <slug> "<label>" [after <task|S#>...] [step <S#>] [covers <ids>] [checks <words>] [files <globs>] [yes]``.
 
-Without ``yes`` it prints what it would add and writes nothing. With ``yes`` it appends one
-``task.created`` (task id, slice, label, optional ``after_tasks``) through the engine's one writer, first
-a ``slice.created`` from the slug when the slice has none yet (label: the slug's words), and rebuilds the
-slice's ``tasks.md`` view from the log. ``after`` names tasks of the same slice, by id or by handle (T1);
-an unknown task, a repeated one, or one that waits on a cycle is refused, and so is a label the slice
-already has. No branch is made here: the branch comes from ``ship`` and ``branch.created``.
+One task, by hand or from chat (2.0.0-alpha.22). Without ``yes`` it prints what it would add and writes nothing.
+With ``yes`` it appends one ``task.created`` (task id, slice, label, optional ``after_tasks``) through the engine's
+one writer, first a ``slice.created`` from the slug when the slice has none yet (label: the slug's words), and
+rebuilds the slice's ``tasks.md`` view from the log. ``after`` names tasks of the same slice, by id or by handle
+(T1), or (2.0.0-alpha.36) an earlier spec step (``after S2``), which resolves to that step's tasks: the tasks whose
+``step`` is S2 or whose ``covers`` names it. An unknown task, a repeated one, a step with no tasks, a step that is
+not earlier than the task's own step, or one that waits on a cycle is refused, and so is a label the slice already
+has. No branch is made here: the branch comes from ``ship`` and ``branch.created``.
 
-It stays after the plan step exists, for a task added by hand. It never edits ``tasks.md`` by hand; a hand
-edit to that view goes through the hand-edit rules.
+Since 2.0.0-alpha.36 it also takes ``step`` (the spec step the task builds), ``covers`` (spec item ids or step ids),
+``checks`` (words from ``event_types.CHECKS``; ``manual`` makes a guided task and ``host-setup`` a host-setup task)
+and ``files`` (path globs in the code repo). Each takes comma or space separated values up to the next option word.
+The same field checks as the event table apply, so a bad value is refused before anything is written.
+
+It stays after the plan step exists, for a task added by hand, and ``edit-task`` runs it. It never edits
+``tasks.md`` by hand; a hand edit to that view goes through the hand-edit rules.
 """
 
 from __future__ import annotations
@@ -18,11 +25,15 @@ from pathlib import Path
 from crav1_2 import words as wt  # the words table (2.0.0-alpha.27)
 from crav1_2 import view_model as vm
 from crav1_2.errors import EngineError
-from crav1_2.event_types import SLUG
+from crav1_2.event_types import SLUG, STEP_ID, shape_of
+from crav1_2.event_types import _check as check
 from crav1_2.ids import new_id
 from crav1_2.names import SPECS_DIR
 
-USAGE = 'task-add <slug> "<label>" [after <task>...] [yes]'
+USAGE = ('task-add <slug> "<label>" [after <task|S#>...] [step <S#>] [covers <ids>] [checks <words>] '
+         '[files <globs>] [yes]')
+OPTIONS = ("after", "step", "covers", "checks", "files")
+FIELDS = ("step", "covers", "checks", "files")
 
 
 def _event(kind: str, data: dict) -> dict:
@@ -32,7 +43,14 @@ def _event(kind: str, data: dict) -> dict:
     return {"v": 1, "id": ulid(), "at": now_utc(), "by": "engine", "type": kind, "data": data}
 
 
-def parse(args: list[str]) -> tuple[str, str, list[str], bool]:
+def _refuse(message: str) -> None:
+    raise EngineError(f"Refused: {message}")
+
+
+def parse(args: list[str]) -> dict:
+    """slug, label, after, the optional fields, and yes. Values are split on commas and spaces."""
+    from crav1_2.task_fields import split_words  # noqa: PLC0415
+
     words = list(args)
     yes = bool(words) and words[-1] == "yes"
     if yes:
@@ -45,20 +63,76 @@ def parse(args: list[str]) -> tuple[str, str, list[str], bool]:
     label = " ".join(label.split())
     if not label or "\n" in words[1] or len(label) > 300:
         raise EngineError("Refused: the label is one line of words, as in \"Add the nightly import\".")
-    after: list[str] = []
-    if rest:
-        if rest[0] != "after" or len(rest) < 2:
-            raise EngineError(f"Refused: after the label comes `after <task>...` or `yes`. Words: `{USAGE}`.")
-        after = [item for word in rest[1:] for item in word.split(",") if item]
-    return slug, label, after, yes
+    found: dict[str, list[str]] = {}
+    key = None
+    for word in rest:
+        if word in OPTIONS:
+            if word in found:
+                raise EngineError(f"Refused: {word} is said twice. Words: `{USAGE}`.")
+            key = word
+            found[key] = []
+            continue
+        if key is None:
+            raise EngineError(f"Refused: after the label comes an option word ({', '.join(OPTIONS)}) or `yes`. "
+                              f"Words: `{USAGE}`.")
+        found[key] += split_words(word)
+    for name, values in found.items():
+        if not values:
+            raise EngineError(f"Refused: {name} takes at least one value. Words: `{USAGE}`.")
+    fields: dict = {name: found[name] for name in ("covers", "checks", "files") if name in found}
+    if "step" in found:
+        if len(found["step"]) != 1:
+            raise EngineError("Refused: step takes one spec step, as in `step S2`.")
+        fields["step"] = found["step"][0]
+    fields = check_fields(fields)
+    return {"slug": slug, "label": label, "after": found.get("after", []), "fields": fields, "yes": yes}
+
+
+def check_fields(fields: dict) -> dict:
+    """The task fields, checked by the event table's own shapes. Refuses a bad value."""
+    return {key: check(key, shape_of("task.created", key), value, _refuse) for key, value in fields.items()}
+
+
+def step_tasks(tasks: list[dict], step: str) -> list[dict]:
+    """The tasks of one spec step: their ``step`` is it, or their ``covers`` names it."""
+    return [task for task in tasks if task.get("step") == step or step in (task.get("covers") or [])]
+
+
+def resolve_after(state: dict, slug: str, tasks: list[dict], after: list[str], own_step: str | None) -> list[str]:
+    """The task ids the words after ``after`` name: tasks by id or handle, and earlier steps as their tasks."""
+    handles = vm.task_handles(state)
+    by_ref = {task["task"]: task for task in tasks}
+    by_ref.update({handles[task["task"]]: task for task in tasks})
+    waits: list[str] = []
+    for ref in after:
+        if STEP_ID.fullmatch(ref) and ref not in by_ref:
+            if own_step and int(ref[1:]) >= int(own_step[1:]):
+                raise EngineError(f"Refused: a task of {own_step} waits only on an earlier step, not {ref}.")
+            found = step_tasks(tasks, ref)
+            if not found:
+                raise EngineError(f"Refused: step {ref} of {slug} has no tasks yet, so there is nothing to wait on.")
+            for task in found:
+                if task["task"] not in waits:
+                    waits.append(task["task"])
+            continue
+        task = by_ref.get(ref)
+        if task is None:
+            known = ", ".join(handles[t["task"]] for t in tasks) or "none yet"
+            raise EngineError(f"Refused: {ref} is not a task of {slug}. Its tasks: {known}.")
+        if task["task"] in waits:
+            raise EngineError(f"Refused: after names {ref} twice.")
+        waits.append(task["task"])
+    return waits
 
 
 def plan(repo: Path, args: list[str]) -> dict:
-    """What the word would write. Refuses a bad slug, a repeated label, an unknown or cyclic after."""
+    """What the word would write. Refuses a bad slug, a repeated label, an unknown or cyclic after, a bad field."""
     from crav1_2.repo import require_init, show_state  # noqa: PLC0415
 
-    slug, label, after, yes = parse(args)
+    found = parse(args)
+    slug, label, fields = found["slug"], found["label"], found["fields"]
     require_init(repo)
+    _check_step(repo, slug, fields.get("step"), found["after"])
     state = show_state(repo)
     slice_rec = vm.slices_by_slug(state).get(slug)
     tasks = [task for task in vm.slice_tasks(state, slice_rec["slice"]) if not task.get("removed")] if slice_rec else []
@@ -67,17 +141,7 @@ def plan(repo: Path, args: list[str]) -> dict:
         if vm.label(state, task["task"]).strip().casefold() == label.casefold():
             raise EngineError(f"Refused: {slug} already has this task: {handles[task['task']]} "
                               f"{vm.label(state, task['task'])} ({task['task']}).")
-    by_ref = {task["task"]: task for task in tasks}
-    by_ref.update({handles[task["task"]]: task for task in tasks})
-    waits = []
-    for ref in after:
-        task = by_ref.get(ref)
-        if task is None:
-            known = ", ".join(handles[t["task"]] for t in tasks) or "none yet"
-            raise EngineError(f"Refused: {ref} is not a task of {slug}. Its tasks: {known}.")
-        if task["task"] in waits:
-            raise EngineError(f"Refused: after names {ref} twice.")
-        waits.append(task["task"])
+    waits = resolve_after(state, slug, tasks, found["after"], fields.get("step"))
     cycle = _cycle(state, waits)
     if cycle:
         raise EngineError("Refused: the order would hold a cycle: "
@@ -89,10 +153,27 @@ def plan(repo: Path, args: list[str]) -> dict:
     data = {"task": new_id("task"), "slice": slice_id, "label": label}
     if waits:
         data["after_tasks"] = waits
+    data.update({key: fields[key] for key in FIELDS if key in fields})
     events.append(_event("task.created", data))
     handle = f"T{len(vm.slice_tasks(state, slice_id)) + 1}" if slice_rec else "T1"
     return {"slug": slug, "label": label, "after": [handles[item] for item in waits], "new_slice": not slice_rec,
-            "events": events, "handle": handle, "yes": yes}
+            "fields": fields, "events": events, "handle": handle, "yes": found["yes"]}
+
+
+def _check_step(repo: Path, slug: str, step: str | None, after: list[str]) -> None:
+    """When the spec has a Steps section, a named step must be one of its steps."""
+    from crav1_2.spec_steps import steps  # noqa: PLC0415
+
+    path = Path(repo) / SPECS_DIR / slug / "spec.md"
+    named = [ref for ref in ([step] if step else []) + list(after) if STEP_ID.fullmatch(ref)]
+    if not named or not path.is_file():
+        return
+    known = [row["id"] for row in steps(path.read_text(encoding="utf-8"))]
+    if not known:
+        return
+    for ref in named:
+        if ref not in known:
+            raise EngineError(f"Refused: the spec of {slug} has no step {ref}. Its steps: {', '.join(known)}.")
 
 
 def _cycle(state: dict, start: list[str]) -> list[str]:
@@ -122,13 +203,23 @@ def _cycle(state: dict, start: list[str]) -> list[str]:
     return []
 
 
+def fields_text(fields: dict) -> str:
+    """The fields in one plain clause, as in `; step S1; covers AC1; checks unit, lint`."""
+    out = ""
+    for key in FIELDS:
+        if key in fields:
+            value = fields[key]
+            out += f"; {key} {value if isinstance(value, str) else ', '.join(value)}"
+    return out
+
+
 def task_add_word(repo: Path, args: list[str]) -> dict:
     from crav1_2.repo import append_events  # noqa: PLC0415
 
     found = plan(repo, args)
     slug = found["slug"]
     waits = f", after {', '.join(found['after'])}" if found["after"] else ""
-    what = f"{found['handle']} {found['label']}{waits}"
+    what = f"{found['handle']} {found['label']}{waits}{fields_text(found['fields'])}"
     first = f"slice.created for {slug}, then " if found["new_slice"] else ""
     if not found["yes"]:
         ending = wt.run_next("Say yes to add the task; the skill adds yes to the same words:", "walk", "edit-task",

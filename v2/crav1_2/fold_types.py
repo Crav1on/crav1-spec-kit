@@ -71,6 +71,8 @@ def apply(state: dict, event: dict, index: int, moved: dict[str, int]) -> None:
         state["tasks"][data["task"]] = {
             "task": data["task"], "slice": data["slice"], "label": data["label"],
             "after_tasks": data.get("after_tasks", []), "links": [], "done": False, "step": data.get("step"),
+            # covers, checks and files (2.0.0-alpha.36); the kind is derived from checks (task_fields.kind).
+            "covers": data.get("covers", []), "checks": data.get("checks", []), "files": data.get("files", []),
             "removed": None, "verify": None, "at": at,
         }
     elif kind.startswith("task.") or kind == "verify.recorded":
@@ -440,8 +442,9 @@ def _task(state: dict, kind: str, data: dict, at: str) -> None:
             rec["after_tasks"] = data["after_tasks"]
         if "links" in data:
             rec["links"] = data["links"]
-        if "step" in data:
-            rec["step"] = data["step"]
+        for key in ("step", "covers", "checks", "files"):
+            if key in data:
+                rec[key] = data[key]
     elif kind == "task.ticked":
         rec["done"] = True
         rec["ticked_at"] = at
