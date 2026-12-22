@@ -100,7 +100,7 @@ def spec_dir(slug: str = "") -> str:
 
 
 # The SoT rollup pages and the generated dashboards (2.0.0-alpha.25 placement). environments.md is generated from
-# the env.marked and promotion.lined events (2.0.0-alpha.30); features.md has no writer yet.
+# the env.marked and promotion.lined events (2.0.0-alpha.30); features.md lists the 2.0 specs (2.0.0-alpha.31).
 SOT_ROLLUPS = ("index.md", "facts.md", "decisions.md", "assumptions.md", "environments.md")
 # todos.md is gone (2.0.0-alpha.26): todos are JSONL in the project folder, listed by `todo list`.
 VIEW_PAGES = ("build-map.md", "claims.md", "ready.md", "designs.md", "features.md")

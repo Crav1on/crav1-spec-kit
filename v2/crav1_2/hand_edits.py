@@ -147,6 +147,8 @@ def base_state(repo: Path, upto: str | None, current: dict) -> dict:
     state["log_events"] = ordered[: ids.index(upto) + 1]
     # spec.md is authored, not in the log: the base reads the same acceptance items as the rebuild.
     state["acceptance"] = current.get("acceptance") or {}
+    # Which slices have a 2.0 spec.md is authored too (2.0.0-alpha.31): the base reads the same list.
+    state["specs_2_0"] = current.get("specs_2_0") or []
     # The repos page reads repos.json, not the log (2.0.0-alpha.26): the base reads the same record as the rebuild.
     state["repos_record"] = current.get("repos_record")
     return state

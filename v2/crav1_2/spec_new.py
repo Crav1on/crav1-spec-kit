@@ -302,7 +302,8 @@ def new_spec(repo: Path, args: list[str], payload: dict | None) -> dict:
     return {"wrote": True, "slug": slug, "note_id": note_id, "spec": spec_rel(slug), "spec_text": text,
             "questions": len(found["answers"]), "passages": pids,
             "events": [*captured["events"], *events],
-            "text": f"Wrote {spec_rel(slug)} and note {note_id}.\n",
+            # The reminder prints once, here, when the spec starts (2.0.0-alpha.31); the status page carries it after.
+            "text": f"{wt.REMINDER}\nWrote {spec_rel(slug)} and note {note_id}.\n",
             "ending": ending}
 
 

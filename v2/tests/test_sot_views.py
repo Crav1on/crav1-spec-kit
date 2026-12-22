@@ -29,7 +29,7 @@ class SotViews(FixtureRepo):
         index = self.read(INDEX)
         for rel in ("facts.md", "decisions.md", "assumptions.md"):
             self.assertIn(f"]({rel})", index)
-        for rel in ("build-map.md", "claims.md", "ready.md", "designs.md"):
+        for rel in ("build-map.md", "claims.md", "ready.md", "designs.md", "features.md"):
             self.assertIn(f"]({VIEW_LINK}{rel})", index)
         self.assertNotIn("todos.md", index)
         self.assert_links_resolve()
@@ -44,9 +44,10 @@ class SotViews(FixtureRepo):
         self.assertEqual(run(self.root, "rebuild-views").returncode, 0)
         self.assertEqual(self.assert_links_resolve(), ["facts.md", "decisions.md", "assumptions.md"])
         self.view()
-        self.assertEqual(len(self.assert_links_resolve()), 7)
-        self.assertEqual(run(self.root, "rebuild-views").returncode, 0)  # views on: the seven stay
-        self.assertEqual(len(self.assert_links_resolve()), 7)
+        # The feature list joins the views in 2.0.0-alpha.31: eight links.
+        self.assertEqual(len(self.assert_links_resolve()), 8)
+        self.assertEqual(run(self.root, "rebuild-views").returncode, 0)  # views on: the eight stay
+        self.assertEqual(len(self.assert_links_resolve()), 8)
 
     def test_render_index_is_a_pure_function_of_its_flag(self):
         from crav1_2.fold import empty_state  # noqa: PLC0415
