@@ -44,8 +44,8 @@ class Word(NamedTuple):
 
 SKILLS = (
     Skill("add-to-sot", "Capture one source as one note in the Source of Truth, or import a repo and its changes."),
-    Skill("spec", "Work on 2.0 specs: start one from a sentence, link notes into them, and turn old checks into "
-                  "scenarios."),
+    Skill("spec", "Work on 2.0 specs: start one from a sentence or from captured notes, link notes into them, turn "
+                  "old checks into scenarios, split them into steps, and park, resume, retire, merge or convert them."),
     Skill("walk", "Walk one spec toward a build: which tasks are ready, what would rerun, and its task list."),
     Skill("design", "A talk-first design session on one topic that saves only what you confirm."),
     Skill("build", "Build the tasks of a spec, each in a fresh worker; fix its verify gaps and name the lane of a "
