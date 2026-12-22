@@ -12,6 +12,8 @@ and nothing moves: a retired spec keeps its folder and files where they are. Eve
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from crav1_2 import view_model as vm
 from crav1_2.event_types import RETIRE_HOWS as HOWS  # noqa: F401  how a spec is retired (slice.retired how)
 
@@ -103,3 +105,248 @@ def state_line(state: dict, slug: str) -> str | None:
         why = f": {retired['why']}" if retired.get("why") else ""
         return f"State: retired on {vm.day(retired.get('at'))}{tail}{why}"
     return None
+
+
+def merged_line(state: dict, slice_id: str) -> str | None:
+    """``Merged from: a, b`` for the status page of a spec others were merged into; None when none was."""
+    found = [rec.get("slug") or rec["slice"] for rec in merged_from(state, slice_id)]
+    return f"Merged from: {', '.join(found)}" if found else None
+
+
+# The refusal every other reader shares -------------------------------------------------------------------------
+
+
+def resume_command(slug: str) -> str:
+    from crav1_2 import words as wt  # noqa: PLC0415  words reads names only; kept lazy for the fold's import
+
+    return wt.command("spec", "resume-spec", slug)
+
+
+def inactive_problem(state: dict, slug: str, what: str) -> str | None:
+    """The refusal for ``what`` (build, verify, link-notes) on a parked or retired spec; None when it is active."""
+    word = state_of(state, slug)
+    if word == PARKED:
+        return (f"Refused: {slug} is parked; {what} does not take a parked spec. Resume it first: "
+                f"`{resume_command(slug)}`.")
+    if word == RETIRED:
+        return f"Refused: {slug} is retired; {what} does not take a retired spec. {state_line(state, slug)}."
+    return None
+
+
+def refuse_inactive(project, slug: object, what: str) -> None:
+    """Raise the refusal when ``slug`` names a parked or retired spec in the project's log. Anything else passes:
+    a word that is not a slug, a project with no log, a slug with no slice."""
+    from crav1_2.errors import EngineError  # noqa: PLC0415
+    from crav1_2.names import PROJECT_DIR  # noqa: PLC0415
+    from crav1_2.schema import SPEC_SLUG  # noqa: PLC0415
+
+    if not isinstance(slug, str) or not SPEC_SLUG.fullmatch(slug):
+        return
+    if not (project / PROJECT_DIR / "events.jsonl").is_file():
+        return
+    from crav1_2.fold import fold_events  # noqa: PLC0415
+    from crav1_2.repo import read_events  # noqa: PLC0415
+
+    problem = inactive_problem(fold_events(read_events(project)), slug, what)
+    if problem:
+        raise EngineError(problem)
+
+
+# The words: spec park-spec, resume-spec, retire-spec (engine: spec park|resume|retire) ---------------------------
+
+LIFECYCLE_USAGE = 'spec park|resume|retire <slug> [why "<why>"] [yes]'
+
+
+def _event(kind: str, data: dict) -> dict:
+    from crav1_2.schema import now_utc  # noqa: PLC0415
+    from crav1_2.ulid import ulid  # noqa: PLC0415
+
+    return {"v": 1, "id": ulid(), "at": now_utc(), "by": "engine", "type": kind, "data": data}
+
+
+def take_why(words: list[str]) -> tuple[list[str], str | None]:
+    """``why "<text>"`` out of the words (the rest of the words up to a final yes), checked as one line."""
+    from crav1_2.errors import EngineError  # noqa: PLC0415
+
+    if "why" not in words:
+        return words, None
+    at = words.index("why")
+    tail = words[at + 1:]
+    yes = bool(tail) and tail[-1] == "yes"
+    text = " ".join(" ".join(tail[:-1] if yes else tail).split())
+    if not text:
+        raise EngineError('Refused: why takes the reason, as in why "Waiting for partner A".')
+    if len(text) > 300:
+        raise EngineError("Refused: why is one line of at most 300 characters.")
+    return words[:at] + (["yes"] if yes else []), text
+
+
+def _take_yes(words: list[str]) -> tuple[list[str], bool]:
+    yes = bool(words) and words[-1] == "yes"
+    return (words[:-1] if yes else words), yes
+
+
+def _known(state: dict, slug: str, word: str) -> dict:
+    from crav1_2.errors import EngineError  # noqa: PLC0415
+    from crav1_2.schema import SPEC_SLUG  # noqa: PLC0415
+
+    if not SPEC_SLUG.fullmatch(slug or ""):
+        raise EngineError(f"Refused: {slug} is not a spec slug. Words: `{LIFECYCLE_USAGE}`.")
+    rec = record(state, slug)
+    if rec is None:
+        raise EngineError(f"Refused: the log has no spec {slug}; {word} takes a spec the kit made.")
+    return rec
+
+
+def _state(project) -> dict:
+    from crav1_2.fold import fold_events  # noqa: PLC0415
+    from crav1_2.repo import read_events, require_init  # noqa: PLC0415
+
+    require_init(project)
+    return fold_events(read_events(project))
+
+
+def _yes_ending(word: str, *args: str) -> str:
+    from crav1_2 import words as wt  # noqa: PLC0415
+
+    return wt.run_next("Say yes to do exactly this; the skill adds yes to the same words:", "spec", word, *args)
+
+
+def waiting_notes(state: dict, slug: str) -> list[dict]:
+    """The notes marked ``waiting_for`` this spec (alpha.29 ``note.marked``): the value names the slug as a word."""
+    import re  # noqa: PLC0415
+
+    word = re.compile(rf"(?<![a-z0-9-]){re.escape(slug)}(?![a-z0-9-])")
+    out = []
+    for note, rows in sorted((state.get("marks") or {}).items()):
+        for row in rows:
+            if row.get("mark") == "waiting_for" and word.search(str(row.get("value") or "").lower()):
+                out.append({"note": note, "value": row["value"]})
+                break
+    return out
+
+
+def links_to(project, slug: str) -> list[dict]:
+    """The Markdown links in other specs and in the SoT notes that point into ``slug``'s spec folder.
+
+    Reads only. Each row: the file, the line number and the link target as written. The spec's own folder and
+    the generated views are not read; a symlink or a file that is not UTF-8 is skipped.
+    """
+    import os  # noqa: PLC0415
+    import posixpath  # noqa: PLC0415
+    import re  # noqa: PLC0415
+
+    from crav1_2.paths import SOT_DIR, SPECS_DIR, spec_dir  # noqa: PLC0415
+
+    folder = spec_dir(slug)
+    link = re.compile(r"\]\(\s*<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\s*\)")
+    rows = []
+    for top in (SPECS_DIR, SOT_DIR):
+        base = project / top
+        if not base.is_dir():
+            continue
+        for here, dirs, files in os.walk(base):
+            dirs[:] = sorted(name for name in dirs if not (Path(here) / name).is_symlink())
+            rel_dir = Path(here).relative_to(project).as_posix()
+            if rel_dir == folder or rel_dir.startswith(folder + "/"):
+                dirs[:] = []
+                continue
+            for name in sorted(files):
+                path = Path(here) / name
+                if not name.endswith(".md") or path.is_symlink():
+                    continue
+                try:
+                    text = path.read_text(encoding="utf-8")
+                except (OSError, UnicodeError):
+                    continue
+                for number, line in enumerate(text.splitlines(), 1):
+                    for target in link.findall(line):
+                        bare = target.split("#", 1)[0]
+                        if not bare or "://" in bare or bare.startswith(("mailto:", "/")):
+                            continue
+                        where = posixpath.normpath(posixpath.join(rel_dir, bare))
+                        if where == folder or where.startswith(folder + "/"):
+                            rows.append({"file": f"{rel_dir}/{name}", "line": number, "target": target})
+    return rows
+
+
+def lifecycle_word(project, word: str, args: list[str]) -> dict:
+    """``spec park|resume|retire <slug> [why "..."] [yes]``: one preview, one yes, events only."""
+    from crav1_2.errors import EngineError  # noqa: PLC0415
+    from crav1_2.repo import append_events  # noqa: PLC0415
+
+    words, why = take_why(list(args))
+    words, yes = _take_yes(words)
+    if len(words) != 1:
+        raise EngineError(f"Refused: {word} takes one slug, then why and yes. Words: `{LIFECYCLE_USAGE}`.")
+    slug = words[0]
+    state = _state(project)
+    rec = _known(state, slug, word)
+    now = state_of(state, slug)
+    skill_word = {"park": "park-spec", "resume": "resume-spec", "retire": "retire-spec"}[word]
+    if now == RETIRED:
+        raise EngineError(f"Refused: {slug} is retired; a retired spec is not parked, resumed or retired again. "
+                          f"{state_line(state, slug)}.")
+    if word == "park" and now == PARKED:
+        raise EngineError(f"Refused: {slug} is already parked. Resume it with `{resume_command(slug)}`.")
+    if word == "resume" and now != PARKED:
+        raise EngineError(f"Refused: {slug} is not parked; there is nothing to resume.")
+    if word == "resume" and why:
+        raise EngineError("Refused: resume takes no why.")
+    data = {"slice": rec["slice"], **({"why": why} if why else {})}
+    kind = {"park": "slice.parked", "resume": "slice.resumed", "retire": "slice.retired"}[word]
+    if word == "retire":
+        data = {"slice": rec["slice"], "how": "retired", **({"why": why} if why else {})}
+    links = links_to(project, slug) if word == "retire" else []
+    waiting = waiting_notes(state, slug) if word == "resume" else []
+    lines = _what(word, slug, kind, links, waiting)
+    if not yes:
+        extra = [f'why "{why}"'] if why else []
+        return {"wrote": False, "slug": slug, "type": kind, "links_to_fix": links, "waiting_notes": waiting,
+                "text": "Would " + lines + "Wrote nothing.\n", "ending": _yes_ending(skill_word, slug, *extra)}
+    append_events(project, [_event(kind, data)])
+    return {"wrote": True, "slug": slug, "type": kind, "appended": [kind], "links_to_fix": links,
+            "waiting_notes": waiting, "text": "Did: " + lines.replace("append ", "appended ", 1),
+            "ending": _after(word, slug, waiting)}
+
+
+def _what(word: str, slug: str, kind: str, links: list[dict], waiting: list[dict]) -> str:
+    head = {"park": f"park {slug}: views list it last, the ready check and build, verify and link-notes skip it.",
+            "resume": f"resume {slug}: it is active again.",
+            "retire": f"retire {slug}: its folder and files stay where they are; nothing is deleted or moved."}[word]
+    out = f"{head} append {kind}.\n"
+    if word == "retire":
+        out += _links_text(links)
+    if word == "resume":
+        out += _waiting_text(slug, waiting)
+    return out
+
+
+def _links_text(links: list[dict]) -> str:
+    if not links:
+        return "Links to fix: none; no other spec or note links to it.\n"
+    rows = "".join(f"- {row['file']} line {row['line']}: {row['target']}\n" for row in links)
+    return f"Links to fix ({len(links)}; this run edits none of them):\n{rows}"
+
+
+def _waiting_text(slug: str, waiting: list[dict]) -> str:
+    if not waiting:
+        return f"Notes waiting for {slug}: none.\n"
+    rows = "".join(f"- {row['note']}: waiting for {row['value']}\n" for row in waiting)
+    return (f"Notes waiting for {slug} ({len(waiting)}; offered to link-notes, never folded in without a card):\n"
+            f"{rows}")
+
+
+def _after(word: str, slug: str, waiting: list[dict]) -> str:
+    from crav1_2 import words as wt  # noqa: PLC0415
+
+    if word == "resume" and waiting:
+        return wt.run_next(f"{len(waiting)} note{'s' if len(waiting) != 1 else ''} waited for this spec. Link "
+                           "them in, card by card:", "spec", "link-notes", slug,
+                           *[f"note-{row['note']}" for row in waiting])
+    if word == "resume":
+        return wt.run_next("The spec is active again. See which tasks are ready:", "walk", "ready-check", slug)
+    if word == "park":
+        return wt.run_next("The spec is parked. Bring it back when the wait is over:", "spec", "resume-spec", slug)
+    return wt.run_next("The spec is retired; fix the links listed above by hand. See what the Source of Truth "
+                       "holds:", "what-do-we-know", "show-sot")

@@ -19,6 +19,10 @@ SKILLS = V2 / "skills"
 _TWO = re.compile(r"^[a-z]+-[a-z]+$")
 
 
+# The spec lifecycle words (2.0.0-alpha.32): one reference, references/lifecycle.md.
+LIFECYCLE = ("park-spec", "resume-spec", "retire-spec")
+
+
 def skill_md_words(text: str) -> set[str]:
     """The first-column words of the words table in a SKILL.md (`## Words` or `## First word`)."""
     found: set[str] = set()
@@ -198,21 +202,27 @@ class WordsTableTest(unittest.TestCase):
                                          "document that describes it.")
 
     def test_spec_skill_words_in_table(self):
-        """2.0.0-alpha.31: the spec skill's three words are built, and its SKILL.md and references follow the table."""
+        """2.0.0-alpha.31: the spec skill's words are built, and its SKILL.md and references follow the table.
+        2.0.0-alpha.32 adds the lifecycle words, which share one reference."""
         built = {row.word: row for row in words.rows("spec", built_only=True)}
-        self.assertEqual(list(built), ["new-spec", "link-notes", "add-scenarios"])
+        self.assertEqual(list(built), ["new-spec", "link-notes", "add-scenarios", *LIFECYCLE])
         self.assertEqual(built["new-spec"].built, "2.0.0-alpha.31")
         self.assertEqual(built["new-spec"].engine, "spec new-spec <slug>")
         self.assertEqual(built["link-notes"].args, "[<slug>]")
         self.assertEqual(built["add-scenarios"].options, ("dry-run", "convert-all", "pick-some", "skip"))
+        self.assertTrue(all(built[word].built == "2.0.0-alpha.32" for word in LIFECYCLE))
         folder = SKILLS / (names.SKILL_PREFIX + "spec")
         text = (folder / "SKILL.md").read_text(encoding="utf-8")
         self.assertEqual(skill_md_words(text), set(built))
         for word in built:
-            self.assertIn(f"`references/{word}.md`", text)
-            self.assertTrue((folder / "references" / f"{word}.md").is_file(), word)
+            ref = "lifecycle" if word in LIFECYCLE else word
+            self.assertIn(f"`references/{ref}.md`", text)
+            self.assertTrue((folder / "references" / f"{ref}.md").is_file(), word)
+        lifecycle = (folder / "references" / "lifecycle.md").read_text(encoding="utf-8")
+        for word in LIFECYCLE:
+            self.assertIn(f"`{word} <slug>`", lifecycle)
         self.assertEqual(sorted(path.name for path in (folder / "references").iterdir()),
-                         ["add-scenarios.md", "link-notes.md", "new-spec.md"])
+                         ["add-scenarios.md", "lifecycle.md", "link-notes.md", "new-spec.md"])
         for option in built["add-scenarios"].options + built["link-notes"].options:
             self.assertIn(f"`{option}`", (folder / "references" / "add-scenarios.md").read_text(encoding="utf-8")
                           + (folder / "references" / "link-notes.md").read_text(encoding="utf-8"))

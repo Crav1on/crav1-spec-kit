@@ -303,7 +303,12 @@ def new_spec(repo: Path, args: list[str], payload: dict | None) -> dict:
 
 
 def spec_word(repo: Path, args: list[str], payload: dict | None) -> dict:
-    """The ``spec`` engine word: ``new-spec <slug> [yes]``."""
+    """The ``spec`` engine word: ``new-spec <slug> [yes]``, and (2.0.0-alpha.32) ``park``, ``resume`` and
+    ``retire``."""
     if args and args[0] == "new-spec":
         return new_spec(repo, args[1:], payload)
-    raise EngineError(f"Refused: spec takes new-spec. Words: `{USAGE}`.")
+    if args and args[0] in ("park", "resume", "retire"):
+        from crav1_2.spec_lifecycle import lifecycle_word  # noqa: PLC0415
+
+        return lifecycle_word(repo, args[0], args[1:])
+    raise EngineError(f"Refused: spec takes new-spec, park, resume or retire. Words: `{USAGE}`.")

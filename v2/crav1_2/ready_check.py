@@ -861,6 +861,9 @@ def _answers_for(question: dict, answers: list[dict]) -> list[dict]:
 
 def evaluate(repo: Path, slug: str, user: str | None = None) -> dict:
     """The 2.0 ready-check result for one slice. Writes nothing."""
+    stopped = _stopped_spec(repo, slug)
+    if stopped is not None:
+        return stopped
     root = slice_root(repo, slug)
     if user is None:
         user = git_user(repo)
@@ -928,6 +931,37 @@ def evaluate(repo: Path, slug: str, user: str | None = None) -> dict:
     }
     out["run_next"] = ready_ending(out)
     out["text"] = render(out)
+    return out
+
+
+def _stopped_spec(repo: Path, slug: str) -> dict | None:
+    """A parked or retired spec (2.0.0-alpha.32): the answer says so, names the resume word for a parked one, and
+    reads no spec file. None for an active spec, a slug with no slice, or a project with no log. A log that cannot
+    be read is left to the check itself, which says why."""
+    from crav1_2 import spec_lifecycle as sl  # noqa: PLC0415
+    from crav1_2.fold import fold_events  # noqa: PLC0415
+
+    log = repo / PROJECT_DIR / "events.jsonl"
+    if not log.is_file() or not isinstance(slug, str) or not SPEC_SLUG.fullmatch(slug):
+        return None
+    try:
+        state = fold_events(read_events(repo))
+    except (EngineError, SchemaError, OSError, ValueError):
+        return None
+    word = sl.state_of(state, slug)
+    if word == sl.ACTIVE:
+        return None
+    line = sl.state_line(state, slug)
+    if word == sl.PARKED:
+        ending = wt.run_next("The spec is parked; no task of it is ready. Bring it back first:", "spec",
+                             "resume-spec", slug)
+    else:
+        ending = wt.run_next("The spec is retired; no task of it is ready. See what the Source of Truth holds:",
+                             "what-do-we-know", "show-sot")
+    out = {"ok": True, "slug": slug, "result": word, "state": word, "counts": {}, "tasks": [], "can_start": [],
+           "held": [], "questions": [], "warnings": [], "problems": [], "not_checked": [], "scenarios": [],
+           "read": [f"{PROJECT_DIR}/events.jsonl"], "wrote": [], "run_next": ending}
+    out["text"] = f"Ready check: {slug}\n{line}. The ready check read no spec file.\n\n{ending}"
     return out
 
 

@@ -5,16 +5,19 @@ Synthetic names only.
 
 from __future__ import annotations
 
+import subprocess
 import unittest
+from unittest import mock
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
 from crav1_2 import spec_lifecycle as sl
-from crav1_2.errors import SchemaError
+from crav1_2.errors import EngineError, SchemaError
 from crav1_2.fold import fold_events
+from crav1_2.names import PROJECT_DIR
 from crav1_2.schema import validate_event
 from crav1_2.ulid import encode
 
-from support import ulid_n
+from support import SOT, SPECS, remove, snapshot, temp_dir, ulid_n
 
 
 def iid(kind: str, n: int) -> str:
@@ -110,6 +113,161 @@ class Fold(unittest.TestCase):
         log.add("slice.parked", {"slice": FEED})
         log.add("slice.created", {"slice": FEED, "slug": "feed-intake", "label": "Feed intake"})
         self.assertEqual(sl.state_of(log.state(), "feed-intake"), "parked")
+
+
+SENTENCE = "Partner B gets the weekly file over the secure channel."
+
+
+class Repo(unittest.TestCase):
+    """A synthetic project with two 2.0 specs, each with one task."""
+
+    def setUp(self):
+        from crav1_2.repo import append_events, init_repo  # noqa: PLC0415
+        from crav1_2.spec_new import new_spec  # noqa: PLC0415
+
+        self.root = temp_dir()
+        self.addCleanup(lambda: remove(self.root))
+        for args in (["init", "-q", "-b", "main"], ["config", "user.name", "Alex Example"],
+                     ["config", "user.email", "alex@example.com"]):
+            subprocess.run(["git", "-C", str(self.root), *args], check=True, capture_output=True)
+        init_repo(self.root)
+        for slug, title in (("feed-intake", "Feed intake"), ("feed-store", "Feed store")):
+            new_spec(self.root, [slug, "yes"], {"sentence": SENTENCE, "title": title})
+            slice_id = self.slices()[slug]
+            append_events(self.root, [{"v": 1, "id": ulid_n(len(self.events()) + 900), "at": "2026-12-20T10:00:00Z",
+                                       "by": "engine", "type": "task.created",
+                                       "data": {"task": iid("task", len(self.events()) + 1), "slice": slice_id,
+                                                "label": f"Write the {slug} runbook"}}])
+
+    def events(self) -> list[dict]:
+        from crav1_2.repo import read_events  # noqa: PLC0415
+
+        return read_events(self.root)
+
+    def state(self) -> dict:
+        return fold_events(self.events())
+
+    def slices(self) -> dict[str, str]:
+        from crav1_2 import view_model as vm  # noqa: PLC0415
+
+        return {slug: rec["slice"] for slug, rec in vm.slices_by_slug(self.state()).items()}
+
+    def word(self, *args: str) -> dict:
+        from crav1_2.spec_new import spec_word  # noqa: PLC0415
+
+        return spec_word(self.root, list(args), None)
+
+    def views(self) -> dict[str, str]:
+        from crav1_2.view_run import bodies, view_state  # noqa: PLC0415
+
+        return bodies(view_state(self.root))
+
+
+class Words(Repo):
+    def test_parked_spec_skipped_by_views_and_ready_check(self):
+        from crav1_2 import ready_check  # noqa: PLC0415
+        from crav1_2.build_plan import build_word  # noqa: PLC0415
+        from crav1_2.link_to_spec import link_to_spec  # noqa: PLC0415
+        from crav1_2.verify import verify_word  # noqa: PLC0415
+
+        before = snapshot(self.root)
+        preview = self.word("park", "feed-intake", "why", "Waiting for partner A")
+        self.assertFalse(preview["wrote"])
+        self.assertEqual(snapshot(self.root), before, "without yes nothing is written")
+        self.assertIn('park-spec feed-intake why "Waiting for partner A"', preview["ending"])
+        done = self.word("park", "feed-intake", "why", "Waiting for partner A", "yes")
+        self.assertEqual(done["appended"], ["slice.parked"])
+        changed = {rel for rel, data in snapshot(self.root).items() if before.get(rel) != data}
+        self.assertTrue(changed and all(rel.startswith(PROJECT_DIR + "/") for rel in changed), changed)
+        self.assertTrue(all(event.get("for") for event in self.events()), "every event has a for")
+        views = self.views()
+        ready = next(text for rel, text in views.items() if rel.endswith("/ready.md"))
+        self.assertNotIn("feed-intake runbook", ready)
+        self.assertIn("feed-store runbook", ready)
+        features = next(text for rel, text in views.items() if rel.endswith("/features.md"))
+        rows = [line for line in features.splitlines() if line.startswith("| Feed")]
+        self.assertEqual([row.split(" | ")[1] for row in rows], ["feed-store", "feed-intake"], "parked sorts last")
+        self.assertIn("parked since", rows[1])
+        status = views[f"{SPECS}/feed-intake/status.md"]
+        self.assertIn("State: parked since", status.split("## Branches")[0], "the state is at the top")
+        self.assertNotIn("State:", views[f"{SPECS}/feed-store/status.md"].split("## Branches")[0])
+        with mock.patch.object(ready_check, "slice_root", side_effect=AssertionError("read a spec file")):
+            answer = ready_check.evaluate(self.root, "feed-intake")
+        self.assertEqual(answer["result"], "parked")
+        self.assertEqual(answer["can_start"], [])
+        self.assertEqual(answer["read"], [f"{PROJECT_DIR}/events.jsonl"])
+        self.assertIn("resume-spec feed-intake", answer["run_next"])
+        self.assertNotEqual(ready_check.evaluate(self.root, "feed-store")["result"], "parked")
+        for call in (lambda: build_word(self.root, ["next", "feed-intake"]),
+                     lambda: verify_word(self.root, ["show", "feed-intake"]),
+                     lambda: link_to_spec(self.root, ["feed-intake"], {})):
+            with self.assertRaises(EngineError) as caught:
+                call()
+            self.assertIn("is parked", caught.exception.message)
+            self.assertIn("resume-spec feed-intake", caught.exception.message)
+        with self.assertRaises(EngineError):
+            self.word("park", "feed-intake", "yes")
+
+    def test_resume_brings_it_back(self):
+        from crav1_2 import ready_check  # noqa: PLC0415
+
+        self.word("park", "feed-intake", "yes")
+        with self.assertRaises(EngineError):
+            self.word("resume", "feed-store", "yes")
+        done = self.word("resume", "feed-intake", "yes")
+        self.assertEqual(done["appended"], ["slice.resumed"])
+        self.assertTrue(sl.is_active(self.state(), "feed-intake"))
+        ready = next(text for rel, text in self.views().items() if rel.endswith("/ready.md"))
+        self.assertIn("feed-intake runbook", ready)
+        self.assertNotEqual(ready_check.evaluate(self.root, "feed-intake")["result"], "parked")
+        self.assertIn("ready-check feed-intake", done["ending"])
+
+    def test_resume_lists_waiting_notes(self):
+        from crav1_2.repo import append_events  # noqa: PLC0415
+
+        append_events(self.root, [
+            {"v": 1, "id": ulid_n(990), "at": "2026-12-20T11:00:00Z", "by": "engine", "type": "note.marked",
+             "data": {"note": "2026-12-20-partner-call", "mark": "waiting_for", "value": "spec feed-intake"}},
+            {"v": 1, "id": ulid_n(991), "at": "2026-12-20T11:01:00Z", "by": "engine", "type": "note.marked",
+             "data": {"note": "2026-12-20-other-call", "mark": "waiting_for", "value": "feed-intake-v2"}}])
+        self.word("park", "feed-intake", "yes")
+        before = snapshot(self.root)
+        preview = self.word("resume", "feed-intake")
+        self.assertEqual(snapshot(self.root), before)
+        self.assertEqual([row["note"] for row in preview["waiting_notes"]], ["2026-12-20-partner-call"])
+        done = self.word("resume", "feed-intake", "yes")
+        self.assertIn("2026-12-20-partner-call", done["text"])
+        self.assertIn("link-notes feed-intake note-2026-12-20-partner-call", done["ending"])
+        self.assertEqual(done["appended"], ["slice.resumed"], "the notes are offered, never folded in")
+        self.assertFalse([event for event in self.events() if event["type"].startswith(("passage.", "note.linked"))])
+
+    def test_retire_lists_links_to_fix_and_deletes_nothing(self):
+        other = self.root / SPECS / "feed-store" / "spec.md"
+        other.write_text(other.read_text(encoding="utf-8") + "\nSee [the intake](../feed-intake/spec.md#goals).\n",
+                         encoding="utf-8")
+        note = self.root / SOT / "2026-12-20-design-call" / "note.md"
+        note.parent.mkdir(parents=True)
+        note.write_text("# Design call\n\nThe [intake spec](../../specs/feed-intake/spec.md) covers it.\n"
+                        "Unrelated: [store](../../specs/feed-store/spec.md).\n", encoding="utf-8")
+        before = snapshot(self.root)
+        preview = self.word("retire", "feed-intake", "why", "Folded into the store")
+        self.assertEqual(snapshot(self.root), before)
+        self.assertEqual([(row["file"], row["line"]) for row in preview["links_to_fix"]],
+                         [(f"{SPECS}/feed-store/spec.md", len(other.read_text(encoding="utf-8").splitlines())),
+                          (f"{SOT}/2026-12-20-design-call/note.md", 3)])
+        done = self.word("retire", "feed-intake", "why", "Folded into the store", "yes")
+        self.assertIn("Links to fix (2; this run edits none of them)", done["text"])
+        after = snapshot(self.root)
+        changed = {rel for rel in set(before) | set(after) if before.get(rel) != after.get(rel)}
+        self.assertTrue(all(rel.startswith(PROJECT_DIR + "/") for rel in changed), changed)
+        for rel, data in before.items():
+            if rel.startswith(f"{SPECS}/feed-intake/"):
+                self.assertEqual(after.get(rel), data, f"{rel} is unchanged")
+        state = self.state()
+        self.assertFalse(sl.is_active(state, "feed-intake"))
+        self.assertEqual(state["slices"][self.slices()["feed-intake"]]["retired"]["how"], "retired")
+        with self.assertRaises(EngineError):
+            self.word("resume", "feed-intake", "yes")
 
 
 if __name__ == "__main__":

@@ -226,10 +226,15 @@ def _continue(repo: Path, inv: Invocation) -> dict:
 
 def _slugs(repo: Path, state: dict, inv: Invocation) -> list[str]:
     """The 2.0 specs this read is against: the named one (a 1.x folder is refused), or every 2.0 spec."""
+    from crav1_2 import spec_lifecycle as sl  # noqa: PLC0415  a parked or retired spec is skipped (2.0.0-alpha.32)
+
     if inv.slug:
+        problem = sl.inactive_problem(state, inv.slug, "link-notes")
+        if problem:
+            raise EngineError(problem)
         _spec_text(repo, inv.slug, state)
         return [inv.slug]
-    found = specs_2_0(repo, state)
+    found = [slug for slug in specs_2_0(repo, state) if sl.is_active(state, slug)]
     if not found:
         raise EngineError(f"Refused: the project has no 2.0 spec yet. Start one with "
                           f"`{wt.command('spec', 'new-spec', '<slug>')}`; link-notes writes only into a 2.0 spec.")

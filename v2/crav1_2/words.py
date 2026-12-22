@@ -134,6 +134,16 @@ WORDS = (
     _row("spec", "add-scenarios", "<slug>", ("dry-run", "convert-all", "pick-some", "skip"),
          "List a spec's scenarios and offer to turn old acceptance checks into scenarios.", "scenarios <slug>",
          A + "6"),
+    # The spec lifecycle (2.0.0-alpha.32, C051, C052): one preview, one yes, events only; nothing is deleted.
+    _row("spec", "park-spec", "<slug>", ("why",),
+         "Park a spec: views list it last, and the ready check, build, verify and link-notes skip it.",
+         "spec park <slug>", A + "32"),
+    _row("spec", "resume-spec", "<slug>", (),
+         "Bring a parked spec back, and offer the notes that waited for it to link-notes.", "spec resume <slug>",
+         A + "32"),
+    _row("spec", "retire-spec", "<slug>", ("why",),
+         "Retire a spec without deleting it, and list the links in other specs and notes to fix.",
+         "spec retire <slug>", A + "32"),
     # walk: one spec toward a build.
     _row("walk", "ready-check", "<slug>", ("compare-1x", "user"),
          "Which tasks of a spec are ready, which wait and on what. Writes nothing.", "ready-check <slug>", A + "7"),
