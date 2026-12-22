@@ -136,7 +136,7 @@ class ChangedSection(unittest.TestCase):
     def test_one_changed_section_reruns_its_readers_and_their_downstream(self):
         fx.edit(self.project, self.slug, "spec.md", "under 20 MB", "under 10 MB")
         out = plan(self.project, FLOW, self.slug)
-        self.assertEqual(rerun_ids(out), ["tighten-constraints", "code-check", "plan-approach", "cut-tasks"])
+        self.assertEqual(rerun_ids(out), ["tighten-constraints", "code-check", "plan-approach", "cut-tasks", "review-plan"])
         reasons = {row["part"]: row["reason"] for row in out["rerun"]}
         self.assertEqual(reasons["tighten-constraints"],
                          "it reads Constraints (spec:constraints), which changed since it finished")
@@ -148,7 +148,7 @@ class ChangedSection(unittest.TestCase):
     def test_the_1x_heading_alias_is_read(self):
         fx.edit(self.project, self.slug, "spec.md", "Then partner B gets one file", "Then partner B gets two files")
         out = plan(self.project, FLOW, self.slug)
-        self.assertEqual(rerun_ids(out), ["tighten-checks", "code-check", "plan-approach", "cut-tasks"])
+        self.assertEqual(rerun_ids(out), ["tighten-checks", "code-check", "plan-approach", "cut-tasks", "review-plan"])
         self.assertIn("Acceptance checks (spec:acceptance-checks)", out["rerun"][0]["reason"])
 
     def test_touching_the_file_or_another_section_reruns_nothing(self):
@@ -166,15 +166,15 @@ class ChangedSection(unittest.TestCase):
 
     def test_changed_words_name_the_input(self):
         out = plan(self.project, FLOW, self.slug, changed_words=["Constraints"])
-        self.assertEqual(rerun_ids(out), ["tighten-constraints", "code-check", "plan-approach", "cut-tasks"])
+        self.assertEqual(rerun_ids(out), ["tighten-constraints", "code-check", "plan-approach", "cut-tasks", "review-plan"])
         self.assertEqual(out["rerun"][0]["reason"], "it reads Constraints (spec:constraints), which changed")
         self.assertEqual(out["changed"], ["spec:constraints"])
         by_id = plan(self.project, FLOW, self.slug, changed_words=["C2"])
-        self.assertEqual(rerun_ids(by_id), ["tighten-constraints", "code-check", "plan-approach", "cut-tasks"])
+        self.assertEqual(rerun_ids(by_id), ["tighten-constraints", "code-check", "plan-approach", "cut-tasks", "review-plan"])
         self.assertIn("Changed: The file is under 20 MB (spec-id:C2).", by_id["text"])
         two = plan(self.project, FLOW, self.slug, changed_words=["Open", "questions", "T2"])
         self.assertEqual(two["changed"], ["questions:all", "tasks:T2"])
-        self.assertEqual(rerun_ids(two), ["settle-questions", "cut-tasks"])
+        self.assertEqual(rerun_ids(two), ["settle-questions", "cut-tasks", "review-plan"])
         sot = plan(self.project, FLOW, self.slug, changed_words=["sot"])
         self.assertEqual(rerun_ids(sot), fx.ORDER)  # the SoT is read early, so every part after it reruns
         with self.assertRaises(EngineError) as caught:
@@ -201,7 +201,7 @@ class FindingNamesAPart(unittest.TestCase):
     def test_a_finding_reruns_that_part_and_its_dependents_only(self):
         before = snapshot(self.project)
         out = plan(self.project, FLOW, self.slug, finding_words=["tighten-checks", "Acceptance", "checks"])
-        self.assertEqual(rerun_ids(out), ["tighten-checks", "code-check", "plan-approach", "cut-tasks"])
+        self.assertEqual(rerun_ids(out), ["tighten-checks", "code-check", "plan-approach", "cut-tasks", "review-plan"])
         self.assertEqual(out["finding"], {"part": "tighten-checks", "what": "spec:acceptance-checks"})
         self.assertEqual(out["rerun"][0]["reason"],
                          "the finding names it: it touched Acceptance checks (spec:acceptance-checks)")
@@ -214,7 +214,7 @@ class FindingNamesAPart(unittest.TestCase):
         self.assertEqual(rerun_ids(out), ["tighten-scope"])
         wide = plan(self.project, FLOW, self.slug, finding_words=["tighten-scope", "Problem"])
         self.assertEqual(rerun_ids(wide), ["tighten-scope", "tighten-checks", "tighten-constraints", "code-check",
-                                           "patch-catalog", "settle-questions", "plan-approach", "cut-tasks"])
+                                           "patch-catalog", "settle-questions", "plan-approach", "cut-tasks", "review-plan"])
 
     def test_a_finding_must_name_a_known_part_and_what_it_touches(self):
         for words, needle in (
@@ -233,7 +233,7 @@ class FindingNamesAPart(unittest.TestCase):
         self.assertEqual(out["event"]["data"]["finding"], {"part": "settle-questions", "what": "questions:all"})
         self.assertEqual(out["event"]["data"]["reason"], "a finding touched Open questions (questions:all)")
         planned = plan(self.project, FLOW, self.slug)
-        self.assertEqual(rerun_ids(planned), ["settle-questions", "cut-tasks"])
+        self.assertEqual(rerun_ids(planned), ["settle-questions", "cut-tasks", "review-plan"])
         self.assertTrue(planned["rerun"][0]["reason"].startswith("it was reopened: a finding touched"))
         shown = parts_view(self.project, self.slug)["text"]
         self.assertIn("Settle the open questions (settle-questions): reopened", shown)
@@ -256,7 +256,7 @@ class FindingNamesAPart(unittest.TestCase):
                                       "text": "Who is told when the certificate is about to expire?"})])
         part_finish(self.project, FLOW, self.slug, "settle-questions")
         after = plan(self.project, FLOW, self.slug)
-        self.assertEqual(rerun_ids(after), ["cut-tasks"])
+        self.assertEqual(rerun_ids(after), ["cut-tasks", "review-plan"])
         self.assertEqual(after["rerun"][0]["reason"],
                          "it reads Open questions (questions:all), which changed since it finished")
 
@@ -264,7 +264,7 @@ class FindingNamesAPart(unittest.TestCase):
         out = part_reopen(self.project, FLOW, self.slug, ["cut-tasks", "because", "partner", "B", "split", "the", "file"])
         self.assertEqual(out["event"]["data"]["reason"], "partner B split the file")
         self.assertNotIn("finding", out["event"]["data"])
-        self.assertEqual(rerun_ids(plan(self.project, FLOW, self.slug)), ["cut-tasks"])
+        self.assertEqual(rerun_ids(plan(self.project, FLOW, self.slug)), ["cut-tasks", "review-plan"])
 
     def test_the_write_words_refuse_unknown_parts_and_write_nothing(self):
         before = snapshot(self.project)

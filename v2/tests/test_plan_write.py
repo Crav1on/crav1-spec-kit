@@ -114,7 +114,7 @@ class PlanWrite(Base):
             self.assertNotIn(task["label"], text, "no task goes into plan.md")
         for word in ("- [ ]", "AC1", "AC2", "T1", "Given", "Then"):
             self.assertNotIn(word, text)
-        self.assertIn("check-plan", out["ending"])
+        self.assertIn("review-plan", out["ending"])
 
     def test_tasks_cut_as_events_grouped_by_step(self):
         payload = plan_payload()

@@ -223,7 +223,7 @@ class Commands(unittest.TestCase):
         self.assertIn("Writes: Open questions (questions:all)", shown.stdout)
         checked = run(self.project, "flow", "check", "tighten-and-plan")
         self.assertEqual(checked.returncode, 0, checked.stderr)
-        self.assertIn("Result: no problems. 9 parts", checked.stdout)
+        self.assertIn("Result: no problems. 10 parts", checked.stdout)
         self.assertEqual(list(self.project.iterdir()), [])
 
     def test_word_refusals(self):

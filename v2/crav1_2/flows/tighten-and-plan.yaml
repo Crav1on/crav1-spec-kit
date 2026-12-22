@@ -89,5 +89,17 @@ parts:
   - id: cut-tasks
     name: Cut the tasks
     step: crav1-plan-from-spec
-    reads: [spec:Acceptance checks, questions, plan:Approach, plan:Risks, tasks]
+    # Since 2.0.0-alpha.36 it does not read tasks: a review-plan patch to a task must not rerun the cut.
+    reads: [spec:Acceptance checks, questions, plan:Approach, plan:Risks]
+    writes: [tasks]
+
+  # The review-plan part (2.0.0-alpha.36, A5 D6): /crav1-2-review check-plan through critique packet and
+  # critique record, then the findings one at a time (plan review, plan patch). A spec finding reopens its spec
+  # part; a blocking one holds planning through the question.held that critique record writes (not a part write:
+# a part that wrote questions would loop back through settle-questions).
+  - id: review-plan
+    name: Review the plan, one finding at a time
+    step: crav1-review-plan
+    after: [cut-tasks]
+    reads: [spec:Acceptance checks, plan:Approach, plan:Risks, tasks]
     writes: [tasks]

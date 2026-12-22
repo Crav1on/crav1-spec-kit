@@ -39,7 +39,7 @@ from crav1_2.errors import EngineError
 from crav1_2.event_types import CHECKS, COVER_ID, STEP_ID
 from crav1_2.ids import handle
 
-USAGE = "plan check|missed|write <slug> [yes]"
+USAGE = "plan check|missed|write|review <slug> [yes], plan patch <slug> <FN> <patch> ... [yes]"
 VERIFY_KINDS = ("unit", "integration", "e2e", "manual", "host-setup")
 MAX_TASKS = 40
 MAX_LINES = 20
@@ -500,7 +500,8 @@ def write_word(project: Path, args: list[str], payload: dict | None) -> dict:
     return {**out, "wrote": True, "appended": [event["type"] for event in events], "views": views,
             "text": f"Wrote {spec_rel(slug, 'plan.md')} (build reasoning only) and cut {len(events)} tasks as "
                     "task.created events" + (f", with {len(manual)} guided steps files" if manual else "") + ".\n",
-            "ending": wt.run_next("Review the plan with one fresh agent:", "review", "check-plan", slug)}
+            "ending": wt.run_next("Review the plan with one fresh agent, then walk its findings one at a time:",
+                                  "walk", "review-plan", slug)}
 
 
 def _views(project: Path, slug: str) -> list[str]:
@@ -519,14 +520,19 @@ def _one_slug(args: list[str], word: str) -> str:
 
 
 def plan_word(project: Path, args: list[str], payload: dict | None) -> dict:
-    """The ``plan`` engine word: ``check``, ``missed``, ``write``, and (Area 3) ``review`` and ``patch``."""
+    """The ``plan`` engine word: ``check``, ``missed``, ``write``, and the review-plan part's ``review`` and
+    ``patch`` (``crav1_2.plan_review``)."""
     if args and args[0] == "check":
         return check_word(project, args[1:])
     if args and args[0] == "missed":
         return missed_word(project, args[1:])
     if args and args[0] == "write":
         return write_word(project, args[1:], payload)
-    raise EngineError(f"Refused: plan takes check, missed or write. Words: `{USAGE}`.")
+    if args and args[0] in ("review", "patch"):
+        from crav1_2.plan_review import patch_word, review_word  # noqa: PLC0415  the review-plan part
+
+        return (review_word if args[0] == "review" else patch_word)(project, args[1:])
+    raise EngineError(f"Refused: plan takes check, missed, write, review or patch. Words: `{USAGE}`.")
 
 
 __all__ = ["CHECKS", "COVER_ID", "SECTIONS", "built_pieces", "check", "missed", "plan_word", "render_plan",

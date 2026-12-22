@@ -313,7 +313,7 @@ def _main(argv: list[str]) -> int:
     if command == "plan":
         from crav1_2.plan import plan_word  # noqa: PLC0415  loaded only for this word (2.0.0-alpha.36)
 
-        reads = bool(args) and args[0] in ("write", "patch")
+        reads = bool(args) and args[0] == "write"
         _emit(plan_word(repo, args, _optional_stdin("plan") if reads else None), plain=plain)
         return 0
     if command == "task-add":
@@ -1088,7 +1088,9 @@ def _usage() -> None:
         "2.0 spec; plan missed <slug> lists what the plan may miss; both read-only. plan write <slug> reads "
         "{\"plan\", \"linter\"?, \"missed\"?, \"tasks\"} and prints one recap card; with yes it writes plan.md "
         "(build reasoning only), appends one task.created per task with covers, checks and files, and writes a "
-        "steps file for each guided task.\n"
+        "steps file for each guided task. plan review <slug> shows the first open plan finding and its card, "
+        "read-only; plan patch <slug> <FN> split-task|add-verify|add-wait|fix-covers ... fixes it from the plan "
+        "patch catalog after yes and links the finding to the task.\n"
         "plain prints text. verbose on add-to-sot keeps the note and the events. Do not pipe the output.",
         file=sys.stderr,
     )

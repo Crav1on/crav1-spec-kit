@@ -75,7 +75,7 @@ ALL = [FRESH, CHANGED, FINDING]
 
 # 2.0.0-alpha.34 adds the spec parts tighten, code-check and patch-catalog (C039 to C041).
 ORDER = ["tighten", "tighten-scope", "tighten-checks", "tighten-constraints", "code-check", "patch-catalog",
-         "settle-questions", "plan-approach", "cut-tasks"]
+         "settle-questions", "plan-approach", "cut-tasks", "review-plan"]  # review-plan: 2.0.0-alpha.36
 
 
 def make_project(*slices: dict, init: bool = True) -> Path:

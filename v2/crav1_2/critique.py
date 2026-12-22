@@ -72,7 +72,9 @@ CHECKLISTS = {
         "When no risk is supported by what you read, return no findings.",
     ),
     "plan": (
-        "Every acceptance check of the spec has a task, and every task traces to the spec.",
+        "Every acceptance check of the spec has a task, and every task traces to the spec through its covers.",
+        "Each task is small and testable on its own, names its verify kinds in checks, and waits only on a real "
+        "dependency.",
         "A task the spec does not ask for is scope drift.",
         "A defect in the spec is a finding with where naming spec.md; do not fix it in the plan.",
         "A finding that must be settled before planning goes on says blocks: plan.",
@@ -350,8 +352,10 @@ def _read_spec(project: Path, state: dict, check: str, slug: str) -> dict:
         out["plan_lines"] = _lines(_read(project / spec_rel(slug, "plan.md")) or "")
         rec = vm.slices_by_slug(state).get(slug) or {}
         handles = vm.task_handles(state)
+        # step, covers, checks and files since 2.0.0-alpha.36: the reviewer traces each task by its covers.
         out["tasks"] = [{"task": handles.get(task["task"], ids.handle(task["task"])), "label": task.get("label"),
-                         "after": [handles.get(other, ids.handle(other)) for other in task.get("after_tasks") or []]}
+                         "after": [handles.get(other, ids.handle(other)) for other in task.get("after_tasks") or []],
+                         **{key: task[key] for key in ("step", "covers", "checks", "files") if task.get(key)}}
                         for task in vm.slice_tasks(state, rec.get("slice", "")) if not task.get("removed")]
     return out
 
@@ -432,7 +436,7 @@ def _no_plan(project: Path, check: str, target: dict) -> dict | None:
     return {"wrote": False, "packet": None, "slug": slug,
             "text": f"No plan exists yet for {slug} ({spec_rel(slug, 'plan.md')}); check-plan has nothing to read. "
                     "Built nothing and wrote nothing.\n",
-            "ending": wt.run_next_1x("A plan comes first; walk the spec toward one:", "crav1-plan-from-spec", slug)}
+            "ending": wt.run_next("A plan comes first; make it:", "walk", "make-plan", slug)}
 
 
 # The checked answer -------------------------------------------------------------------------------------------
