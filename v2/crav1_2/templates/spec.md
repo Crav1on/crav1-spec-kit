@@ -39,6 +39,10 @@ Examples:
 | locked | Your account is locked |
 | expired | Your password has expired |
 
+## Steps
+
+<!-- One line per step, each with a stable id and its outcome in one line: - S1: the outcome. split-steps writes them; a plan groups its tasks by the step ids. -->
+
 ## Constraints
 
 -

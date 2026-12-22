@@ -20,7 +20,7 @@ _TWO = re.compile(r"^[a-z]+-[a-z]+$")
 
 
 # The spec lifecycle words (2.0.0-alpha.32): one reference, references/lifecycle.md.
-LIFECYCLE = ("park-spec", "resume-spec", "retire-spec")
+LIFECYCLE = ("park-spec", "resume-spec", "retire-spec", "merge-specs", "convert-spec", "split-steps")
 
 
 def skill_md_words(text: str) -> set[str]:
@@ -220,7 +220,7 @@ class WordsTableTest(unittest.TestCase):
             self.assertTrue((folder / "references" / f"{ref}.md").is_file(), word)
         lifecycle = (folder / "references" / "lifecycle.md").read_text(encoding="utf-8")
         for word in LIFECYCLE:
-            self.assertIn(f"`{word} <slug>`", lifecycle)
+            self.assertIn(f"`{word} {built[word].args}`", lifecycle)
         self.assertEqual(sorted(path.name for path in (folder / "references").iterdir()),
                          ["add-scenarios.md", "lifecycle.md", "link-notes.md", "new-spec.md"])
         for option in built["add-scenarios"].options + built["link-notes"].options:

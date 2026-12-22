@@ -270,5 +270,137 @@ class Words(Repo):
             self.word("resume", "feed-intake", "yes")
 
 
+class MergeConvertSteps(Repo):
+    def test_merge_specs_records_into_and_keeps_both_histories(self):
+        slices = self.slices()
+        old_log = self.events()
+        before = snapshot(self.root)
+        preview = self.word("merge", "feed-intake", "into", "feed-store")
+        self.assertFalse(preview["wrote"])
+        self.assertIn("merge-specs feed-intake into feed-store", preview["ending"])
+        self.assertEqual(snapshot(self.root), before)
+        with self.assertRaises(EngineError):
+            self.word("merge", "feed-intake", "into", "feed-intake", "yes")
+        done = self.word("merge", "feed-intake", "into", "feed-store", "yes")
+        self.assertEqual(done["appended"], ["slice.retired"])
+        log = self.events()
+        self.assertEqual(log[:len(old_log)], old_log, "the merged spec's events are untouched")
+        last = log[-1]
+        self.assertEqual(last["data"], {"slice": slices["feed-intake"], "how": "merged", "into": slices["feed-store"]})
+        self.assertTrue(last.get("for"))
+        state = self.state()
+        self.assertFalse(sl.is_active(state, "feed-intake"))
+        self.assertTrue(sl.is_active(state, "feed-store"))
+        # Both histories stay: the merged spec keeps its task and its files.
+        from crav1_2 import view_model as vm  # noqa: PLC0415
+
+        self.assertEqual(len(vm.slice_tasks(state, slices["feed-intake"])), 1)
+        after = snapshot(self.root)
+        for rel, data in before.items():
+            if rel.startswith(f"{SPECS}/"):
+                self.assertEqual(after.get(rel), data, rel)
+        views = self.views()
+        self.assertIn("Merged from: feed-intake", views[f"{SPECS}/feed-store/status.md"])
+        self.assertIn("merged into feed-store", views[f"{SPECS}/feed-intake/status.md"])
+        with self.assertRaises(EngineError):
+            self.word("merge", "feed-intake", "into", "feed-store", "yes")
+
+    def test_convert_spec_writes_one_note(self):
+        notes_before = {event["data"]["note"] for event in self.events() if event["type"] == "note.added"}
+        spec_before = (self.root / SPECS / "feed-intake" / "spec.md").read_bytes()
+        preview = self.word("convert", "feed-intake")
+        self.assertFalse(preview["wrote"])
+        self.assertIn(f"Problem: {SENTENCE}", preview["passages"])
+        done = self.word("convert", "feed-intake", "yes")
+        added = [event["data"]["note"] for event in self.events() if event["type"] == "note.added"
+                 and event["data"]["note"] not in notes_before]
+        self.assertEqual(added, [done["note_id"]], "one note")
+        note = (self.root / SOT / done["note_id"] / "note.md").read_text(encoding="utf-8")
+        self.assertIn(SENTENCE, note)
+        retired = [event for event in self.events() if event["type"] == "slice.retired"]
+        self.assertEqual([event["data"]["how"] for event in retired], ["converted"])
+        self.assertEqual(retired[0]["data"]["note"], done["note_id"])
+        self.assertEqual((self.root / SPECS / "feed-intake" / "spec.md").read_bytes(), spec_before)
+        self.assertFalse(sl.is_active(self.state(), "feed-intake"))
+
+    def test_split_steps_writes_steps_a_plan_can_group_by(self):
+        from crav1_2.spec_steps import steps  # noqa: PLC0415
+
+        path = self.root / SPECS / "feed-store" / "spec.md"
+        body = {"steps": [{"outcome": "Partner B's file arrives in the Monday window."},
+                          {"outcome": "A late file is reported the same day."},
+                          {"outcome": "Each file is kept for a week."}]}
+        before = path.read_bytes()
+        preview = spec_word_with(self.root, ["split-steps", "feed-store"], body)
+        self.assertFalse(preview["wrote"])
+        self.assertIn("Card: Write these 3 steps", preview["card_text"])
+        self.assertEqual(path.read_bytes(), before)
+        spec_word_with(self.root, ["split-steps", "feed-store", "yes"], body)
+        found = steps(path.read_text(encoding="utf-8"))
+        self.assertEqual([(step["id"], step["outcome"]) for step in found],
+                         [("S1", "Partner B's file arrives in the Monday window."),
+                          ("S2", "A late file is reported the same day."), ("S3", "Each file is kept for a week.")])
+        # Split S2, merge S1 and S3, keep nothing else: the ids never move, and new ones take the next number.
+        again = {"steps": [{"outcome": "The file arrives and is kept for a week.", "from": ["S1", "S3"]},
+                           {"outcome": "A late file is reported.", "from": ["S2"]},
+                           {"outcome": "The report names the missing file.", "from": ["S2"]}]}
+        done = spec_word_with(self.root, ["split-steps", "feed-store", "yes"], again)
+        self.assertEqual(done["change"]["split"], ["S2"])
+        self.assertEqual(done["change"]["merged"], ["S1", "S3"])
+        found = steps(path.read_text(encoding="utf-8"))
+        self.assertEqual([step["id"] for step in found], ["S4", "S5", "S6"])
+        self.assertEqual(found[0]["from"], ["S1", "S3"])
+        # A plan groups tasks by these ids: every task names one step id the spec has.
+        plan = {"S4": ["T1"], "S5": ["T2"], "S6": ["T3"]}
+        self.assertEqual(set(plan), {step["id"] for step in found})
+        # Removing the highest step never hands its id out again.
+        spec_word_with(self.root, ["split-steps", "feed-store", "yes"],
+                       {"steps": [{"id": "S4", "outcome": "The file arrives and is kept for a week."},
+                                  {"id": "S5", "outcome": "A late file is reported."}]})
+        spec_word_with(self.root, ["split-steps", "feed-store", "yes"],
+                       {"steps": [{"id": "S4", "outcome": "The file arrives and is kept for a week."},
+                                  {"outcome": "The report goes to person B."}]})
+        self.assertEqual([step["id"] for step in steps(path.read_text(encoding="utf-8"))], ["S4", "S7"])
+        with self.assertRaises(EngineError):
+            spec_word_with(self.root, ["split-steps", "feed-store", "yes"], {"steps": [{"id": "S9", "outcome": "x"}]})
+
+    def test_split_steps_keeps_other_lines(self):
+        from crav1_2.lines import one_x_lines_unchanged  # noqa: PLC0415
+
+        path = self.root / SPECS / "feed-intake" / "spec.md"
+        before = path.read_text(encoding="utf-8")
+        self.assertIn("## Steps", before, "the template has the section")
+        spec_word_with(self.root, ["split-steps", "feed-intake", "yes"],
+                       {"steps": [{"outcome": "The file arrives."}, {"outcome": "The file is checked."}]})
+        after = path.read_text(encoding="utf-8")
+        self.assertTrue(one_x_lines_unchanged(before, after))
+        added = [line for line in after.splitlines() if line not in before.splitlines()]
+        self.assertEqual(len(added), 3, added)  # the highest-id comment and two step lines, all owned
+        self.assertEqual([line for line in before.splitlines() if line not in after.splitlines()], [])
+        # A spec written before the template had Steps gets the section before Constraints, heading owned.
+        other = self.root / SPECS / "feed-store" / "spec.md"
+        text = other.read_text(encoding="utf-8")
+        start = text.index("## Steps")
+        old = text[:start] + text[text.index("## Constraints"):]
+        other.write_text(old, encoding="utf-8")
+        spec_word_with(self.root, ["split-steps", "feed-store", "yes"], {"steps": [{"outcome": "The file arrives."}]})
+        new = other.read_text(encoding="utf-8")
+        self.assertTrue(one_x_lines_unchanged(old, new))
+        self.assertLess(new.index("## Steps"), new.index("## Constraints"))
+        from crav1_2.spec_steps import steps  # noqa: PLC0415
+
+        self.assertEqual([step["id"] for step in steps(new)], ["S1"])
+        self.word("park", "feed-store", "yes")
+        with self.assertRaises(EngineError) as caught:
+            spec_word_with(self.root, ["split-steps", "feed-store", "yes"], {"steps": [{"outcome": "Later."}]})
+        self.assertIn("resume-spec feed-store", caught.exception.message)
+
+
+def spec_word_with(root, args: list[str], payload: dict) -> dict:
+    from crav1_2.spec_new import spec_word  # noqa: PLC0415
+
+    return spec_word(root, args, payload)
+
+
 if __name__ == "__main__":
     unittest.main()

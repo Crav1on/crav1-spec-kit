@@ -303,12 +303,21 @@ def new_spec(repo: Path, args: list[str], payload: dict | None) -> dict:
 
 
 def spec_word(repo: Path, args: list[str], payload: dict | None) -> dict:
-    """The ``spec`` engine word: ``new-spec <slug> [yes]``, and (2.0.0-alpha.32) ``park``, ``resume`` and
-    ``retire``."""
+    """The ``spec`` engine word: ``new-spec <slug> [yes]``, and (2.0.0-alpha.32) ``park``, ``resume``, ``retire``,
+    ``merge``, ``convert`` and ``split-steps``."""
     if args and args[0] == "new-spec":
         return new_spec(repo, args[1:], payload)
     if args and args[0] in ("park", "resume", "retire"):
         from crav1_2.spec_lifecycle import lifecycle_word  # noqa: PLC0415
 
         return lifecycle_word(repo, args[0], args[1:])
-    raise EngineError(f"Refused: spec takes new-spec, park, resume or retire. Words: `{USAGE}`.")
+    if args and args[0] in ("merge", "convert"):
+        from crav1_2.spec_lifecycle import convert_word, merge_word  # noqa: PLC0415
+
+        return (merge_word if args[0] == "merge" else convert_word)(repo, args[1:])
+    if args and args[0] == "split-steps":
+        from crav1_2.spec_steps import split_steps_word  # noqa: PLC0415
+
+        return split_steps_word(repo, args[1:], payload)
+    raise EngineError(f"Refused: spec takes new-spec, park, resume, retire, merge, convert or split-steps. Words: "
+                      f"`{USAGE}`.")

@@ -350,3 +350,125 @@ def _after(word: str, slug: str, waiting: list[dict]) -> str:
         return wt.run_next("The spec is parked. Bring it back when the wait is over:", "spec", "resume-spec", slug)
     return wt.run_next("The spec is retired; fix the links listed above by hand. See what the Source of Truth "
                        "holds:", "what-do-we-know", "show-sot")
+
+
+# merge-specs (engine: spec merge <from> into <to>) -------------------------------------------------------------
+
+MERGE_USAGE = 'spec merge <from> into <to> [why "<why>"] [yes]'
+
+
+def merge_word(project, args: list[str]) -> dict:
+    """``spec merge <from> into <to> [why "..."] [yes]``: appends ``slice.retired how=merged into=<to slice>``.
+
+    Both histories stay: the merged spec's events and files are untouched, and the target's status page lists
+    "Merged from". The links that still point at the merged spec are listed, never edited.
+    """
+    from crav1_2.errors import EngineError  # noqa: PLC0415
+    from crav1_2.repo import append_events  # noqa: PLC0415
+
+    words, why = take_why(list(args))
+    words, yes = _take_yes(words)
+    if len(words) != 3 or words[1] != "into":
+        raise EngineError(f"Refused: merge takes two slugs. Words: `{MERGE_USAGE}`.")
+    source, target = words[0], words[2]
+    if source == target:
+        raise EngineError("Refused: a spec is not merged into itself.")
+    state = _state(project)
+    from_rec, to_rec = _known(state, source, "merge"), _known(state, target, "merge")
+    for slug in (source, target):
+        if state_of(state, slug) == RETIRED:
+            raise EngineError(f"Refused: {slug} is retired. {state_line(state, slug)}.")
+    if state_of(state, target) == PARKED:
+        raise EngineError(f"Refused: {target} is parked; merge into an active spec. Resume it first: "
+                          f"`{resume_command(target)}`.")
+    data = {"slice": from_rec["slice"], "how": "merged", "into": to_rec["slice"], **({"why": why} if why else {})}
+    links = links_to(project, source)
+    what = (f"merge {source} into {target}: {source} is retired and keeps its folder, files and events; the status "
+            f"page of {target} lists it under Merged from. append slice.retired (how merged).\n" + _links_text(links))
+    if not yes:
+        extra = [f'why "{why}"'] if why else []
+        return {"wrote": False, "from": source, "into": target, "links_to_fix": links,
+                "text": "Would " + what + "Wrote nothing.\n",
+                "ending": _yes_ending("merge-specs", source, "into", target, *extra)}
+    append_events(project, [_event("slice.retired", data)])
+    from crav1_2 import words as wt  # noqa: PLC0415
+
+    return {"wrote": True, "from": source, "into": target, "appended": ["slice.retired"], "links_to_fix": links,
+            "text": "Did: " + what.replace("append ", "appended ", 1),
+            "ending": wt.run_next(f"{source} is merged into {target}. Link the notes the merged spec read into "
+                                  f"{target}, card by card:", "spec", "link-notes", target)}
+
+
+# convert-spec (engine: spec convert <slug>) ---------------------------------------------------------------------
+
+CONVERT_USAGE = "spec convert <slug> [yes]"
+# The speaker of a converted spec's passages.
+CONVERT_WHO = "the spec owner"
+
+
+def spec_passages(spec_text: str) -> list[dict]:
+    """One passage per filled line under a spec section: ``<Section>: <line>``, the list mark, the passage links
+    and the template's empty placeholders dropped. The status line and comments are not passages."""
+    import re  # noqa: PLC0415
+
+    from crav1_2.finder_input import spec_lines  # noqa: PLC0415
+
+    rows = []
+    for row in spec_lines(spec_text):
+        text = re.sub(r"^(?:[-*]|\d+\.)\s*", "", row["text"]).strip()
+        text = re.sub(r"\s*\((?:\[p-\d{3,}\]\([^)]*\)(?:,\s*)?)+\)\s*$", "", text).strip()
+        if not text or text.startswith(("Status:", "<!--")):
+            continue
+        rows.append({"kind": "document", "who": CONVERT_WHO, "quote": f"{row['section']}: {text}",
+                     "label": "finding"})
+    return rows
+
+
+def convert_word(project, args: list[str]) -> dict:
+    """``spec convert <slug> [yes]``: the spec becomes one SoT note through the capture path, with one passage per
+    filled line of its sections, then ``slice.retired how=converted note=<id>`` (C051). The spec folder stays."""
+    from crav1_2.errors import EngineError  # noqa: PLC0415
+    from crav1_2.paths import spec_rel  # noqa: PLC0415
+    from crav1_2.spec_new import not_2_0_reason  # noqa: PLC0415
+
+    words, yes = _take_yes(list(args))
+    if len(words) != 1:
+        raise EngineError(f"Refused: convert takes one slug, then yes. Words: `{CONVERT_USAGE}`.")
+    slug = words[0]
+    state = _state(project)
+    rec = _known(state, slug, "convert")
+    if state_of(state, slug) == RETIRED:
+        raise EngineError(f"Refused: {slug} is retired. {state_line(state, slug)}.")
+    reason = not_2_0_reason(project, slug, state)
+    if reason:
+        raise EngineError(f"Refused: {reason}. convert-spec takes a 2.0 spec.")
+    passages = spec_passages((project / spec_rel(slug)).read_text(encoding="utf-8"))
+    if not passages:
+        from crav1_2 import words as wt  # noqa: PLC0415
+
+        raise EngineError(f"Refused: {spec_rel(slug)} has no filled line to keep; retire it instead: "
+                          f"`{wt.command('spec', 'retire-spec', slug)}`.")
+    title = vm.label(state, rec["slice"], slug)
+    payload = {"title": f"Converted spec: {title}", "slug": slug, "extractor": {"passages": passages}}
+    links = links_to(project, slug)
+    what = (f"convert {slug} into one note with {len(passages)} passages, one per filled line of its sections, "
+            f"then append slice.retired (how converted). The spec folder stays where it is.\n" + _links_text(links))
+    if not yes:
+        return {"wrote": False, "slug": slug, "passages": [row["quote"] for row in passages], "links_to_fix": links,
+                "text": "Would " + what + "Wrote nothing.\n", "ending": _yes_ending("convert-spec", slug)}
+    from crav1_2.add_to_sot import add_to_sot  # noqa: PLC0415
+    from crav1_2.repo import append_events  # noqa: PLC0415
+
+    captured = add_to_sot(project, ["from-document"], payload)
+    if captured.get("wrote") is not True:
+        raise EngineError("Refused: a line of the spec holds an address the capture asks about. Take it out of "
+                          "the spec and run convert-spec again.")
+    note_id = captured["note_id"]
+    append_events(project, [_event("slice.retired", {"slice": rec["slice"], "how": "converted", "note": note_id})])
+    from crav1_2 import words as wt  # noqa: PLC0415
+
+    return {"wrote": True, "slug": slug, "note_id": note_id, "appended": ["slice.retired"],
+            "events": captured.get("events", []), "links_to_fix": links,
+            "text": "Did: " + what.replace("append ", "appended ", 1) + f"Wrote note {note_id}.\n",
+            "ending": wt.run_next("The spec is a note now. Link it into the spec that takes it over, card by card:",
+                                  "spec", "link-notes")}
