@@ -156,8 +156,6 @@ SPEC_PART = re.compile(rf"^{_SPECS}/({_SLUG})/(manual|adr|ui)/[^/]+(?:/[^/]+)*$"
 # The design sandbox (2.0.0-alpha.25): one folder per topic, reviews and exports.
 DESIGN_FILE = re.compile(rf"^{re.escape(DESIGN_DIR)}/({_SLUG})/(reviews|exports)/[^/]+(?:/[^/]+)*$")
 SESSION_FILE = re.compile(rf"^{re.escape(PROJECT_DIR)}/sessions/(s-\d{{4,}})\.json$")
-# The 1.x promotion lines (read-only here): which branch deploys to which environment (2.0.0-alpha.24 reads it).
-PROMOTION = names.LEGACY_1X_PROMOTION
 
 
 _UNION_LINES = tuple(line for line in GITATTRIBUTES.splitlines() if line)

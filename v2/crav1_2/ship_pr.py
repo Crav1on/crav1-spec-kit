@@ -21,7 +21,9 @@
   ``ci-status`` read: each must be ``pass`` or ``skipped``; anything pending, failing or cancelled refuses
   and is listed, and a host that cannot be read refuses (never assumed green). The head commit it checked is
   pinned for the merge. Then ``pr.merged`` and, when the host deleted the source branch, ``branch.deleted``.
-  A refused merge appends nothing and is not retried. There is no squash and no rebase option at all.
+  A refused merge appends nothing and is not retried. There is no squash and no rebase option at all. After the
+  merge (2.0.0-alpha.30) it reads the runs on the base branch for the pipelines the promotion lines map to it
+  (``ci-status branch``, read-only): the ending gets one line per pipeline, and a failed run names fix-bug.
 - ``ship tidy <slug>``: after a merge the log shows, switches to the base branch, fast-forwards it from the
   remote, and deletes the merged local branch only when git confirms it is merged (``git branch -d``).
 
@@ -310,7 +312,20 @@ def _host_closed(project: Path, root: Path, slug: str, pr: dict, now: dict, yes:
               else sg.ending("Open a new pull request when the work goes on:", "pr", slug)}
     if merged:
         result.update(_tick_after(project, slug, result, name))
+        result.update(_runs_after(project, root, name, pr["into"], slug, result["ending"]))
     return result
+
+
+def _runs_after(project: Path, root: Path, name: str | None, base: str, slug: str, ending: str) -> dict:
+    """The pipeline-run check after a merge (2.0.0-alpha.30, C117, C118, point 9): read the runs on the base branch
+    for the pipelines mapped to it. Read-only; the ending gets one line per pipeline, and a failed run names fix-bug.
+    Nothing here is posted, so no outside text is made."""
+    from crav1_2.env import after_merge, merge_ending  # noqa: PLC0415
+
+    check = after_merge(project, root, name, base, slug)
+    if check is None:
+        return {}
+    return {"pipeline_runs": check["rows"], "ending": merge_ending(check, ending)}
 
 
 def _tick_after(project: Path, slug: str, result: dict, name: str | None) -> dict:
@@ -415,6 +430,7 @@ def merge_word(project: Path, slug: str, rest: list[str], name: str | None, yes:
                       + ", ".join(e["type"] for e in events) + ".\n",
               "ending": sg.ending("Switch to the base branch and remove the merged branch:", "tidy", slug)}
     result.update(_tick_after(project, slug, result, name))
+    result.update(_runs_after(project, root, repo_name, pr["into"], slug, result["ending"]))
     return result
 
 

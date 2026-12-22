@@ -16,6 +16,12 @@ The engine pins the head commit it checked. When the head moved in between, or t
 
 After a merge the engine records `pr.merged` and, when the host deleted the source branch, `branch.deleted`, then ticks the merged branch's tasks and any finished task still unticked.
 
+Then it reads the runs on the base branch for the pipelines mapped to it (`/crav1-2-add-to-sot map-cicd` maps them), read only. The ending gets one line per pipeline: pass, fail, pending, or no run seen yet. When a run failed, the ending names `/crav1-2-build fix-bug <slug> "<what fails>" seen-in-ci`; name it, never run it. Nothing about the runs is posted anywhere.
+
+## show-promotion
+
+`ship promotion <branch>` is about a branch, not a spec, and writes nothing. For each environment in the promotion lines it says whether that environment's branch has the commits of `<branch>`, whether the environment is production, and the latest run of its pipeline. Unresolved values are listed as written. Print it as it is; there is no yes.
+
 ## tidy-up
 
 `ship tidy <slug>` runs after a merge the log shows. It switches to the base branch, fast-forwards it from the remote, and deletes the merged local branch only when git confirms it is in the base branch. It never deletes a branch that is not merged, and never touches a branch the log does not show as merged.

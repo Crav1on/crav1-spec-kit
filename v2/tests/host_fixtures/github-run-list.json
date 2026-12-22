@@ -1,0 +1,16 @@
+{
+  "_sample": "Hand-written sample output in the shape `gh run list --branch main --json name,workflowName,status,conclusion,url` prints; not recorded from a real host. Every name is made up.",
+  "host": "github",
+  "remote": "https://github.com/sample-org/sample-repo.git",
+  "match": ["gh", "run", "list"],
+  "command": ["gh", "run", "list", "--branch", "main", "--limit", "30", "--json", "name,workflowName,status,conclusion,url"],
+  "cases": {
+    "green": {"exit": 0, "stdout": [
+      {"name": "Merge pull request 41", "workflowName": "Deploy", "status": "completed", "conclusion": "success", "url": "https://github.com/sample-org/sample-repo/actions/runs/301"},
+      {"name": "Merge pull request 41", "workflowName": "Lint", "status": "completed", "conclusion": "failure", "url": "https://github.com/sample-org/sample-repo/actions/runs/300"}
+    ]},
+    "failed": {"exit": 0, "stdout": [
+      {"name": "Merge pull request 41", "workflowName": "Deploy", "status": "completed", "conclusion": "failure", "url": "https://github.com/sample-org/sample-repo/actions/runs/302"}
+    ]}
+  }
+}

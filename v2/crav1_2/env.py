@@ -398,6 +398,166 @@ def map_word(project: Path, rest: list[str], name: str | None, yes: bool) -> dic
             "ending": ending}
 
 
+# Pipeline runs and the promotion report -----------------------------------------------
+
+
+def run_names(root: Path, pipeline: str) -> set[str]:
+    """The names a host gives a run of this pipeline: a GitHub workflow's ``name:``, the file's stem, and for the
+    default Azure file, the repo name (the name Azure DevOps gives a pipeline made from it)."""
+    from crav1_2 import pipeline_map  # noqa: PLC0415
+
+    stem = pipeline.rsplit("/", 1)[-1].rsplit(".", 1)[0]
+    names = {stem}
+    if pipeline.startswith(pipeline_map.GITHUB_DIR + "/"):
+        names.add(pipeline)  # GitHub names a workflow with no name: by its path
+        try:
+            doc = pipeline_map.parse((Path(root) / pipeline).read_bytes().decode("utf-8-sig"))
+        except (OSError, UnicodeError, pipeline_map.YamlError):
+            doc = None
+        if isinstance(doc, dict) and isinstance(doc.get("name"), str):
+            names.add(doc["name"])
+    elif stem.startswith("azure-pipelines"):
+        repo = host_read.host_of(host_read._remote_url(root)).get("repo")  # noqa: SLF001
+        if repo:
+            names.add(repo)
+    return names
+
+
+def runs_on(root: Path, branch: str, pipelines: list[str]) -> dict:
+    """The latest run on ``branch`` of each pipeline, read once through ``ci-status branch`` (read-only)."""
+    read = host_read.host_word(root, "ci-status", ["branch", branch])
+    rows = []
+    for pipeline in pipelines:
+        if read["read"] != "ok":
+            rows.append({"pipeline": pipeline, "state": "not read", "link": None, "run": None})
+            continue
+        names = run_names(root, pipeline)
+        hit = next((row for row in read["checks"] if row["name"] in names), None)
+        rows.append({"pipeline": pipeline, "state": hit["state"] if hit else "no run",
+                     "link": hit["link"] if hit else None, "run": hit["name"] if hit else None})
+    return {"read": read["read"], "reason": read.get("reason") or "", "rows": rows}
+
+
+def run_state(row: dict) -> str:
+    link = f" {row['link']}" if row.get("link") else ""
+    return {"no run": "no run seen yet", "not read": "not read"}.get(row["state"], row["state"]) + link
+
+
+def run_line(row: dict) -> str:
+    return f"- {row['pipeline']}: {run_state(row)}"
+
+
+def mapped_pipelines(state: dict, repo_name: str | None, branch: str) -> list[str]:
+    """The pipelines whose promotion lines take this branch to an environment."""
+    return sorted({line["pipeline"] for line in lines_of(state, repo_name)
+                   if line["branch"] == branch and not line.get("unresolved")})
+
+
+def after_merge(project: Path, root: Path, repo_name: str | None, base: str, slug: str) -> dict | None:
+    """The pipeline-run check after a merge (C117, C118): the runs on the base branch for the pipelines mapped to it.
+
+    Read-only; None when no pipeline is mapped to the base. A failed run names the fix-bug word, seen in ci.
+    """
+    from crav1_2.repo import show_state  # noqa: PLC0415
+
+    pipelines = mapped_pipelines(show_state(project), repo_name, base)
+    if not pipelines:
+        return None
+    found = runs_on(root, base, pipelines)
+    lines = [f"Pipeline runs on {base}:", *(run_line(row) for row in found["rows"])]
+    if found["read"] != "ok":
+        lines.append(f"The runs could not be read: {found['reason']}. Nothing is assumed about them.")
+    failed = [row["pipeline"] for row in found["rows"] if row["state"] in ("fail", "cancelled")]
+    return {"lines": lines, "failed": failed, "rows": found["rows"],
+            "fix": wt.command("build", "fix-bug", slug, '"<what fails>"', "seen-in-ci") if failed else None}
+
+
+def merge_ending(check: dict | None, plain: str) -> str:
+    """The merge ending with one line per mapped pipeline; a failed run makes fix-bug the next step."""
+    if not check:
+        return plain
+    if check["failed"]:
+        why = f"A run failed on {', '.join(check['failed'])}; when it is a bug, name its lane:"
+        text = "Run next:\n" + "\n".join(check["lines"]) + f"\n{why}\n`{check['fix']}`\n"
+    else:
+        text = "Run next:\n" + "\n".join(check["lines"]) + "\n" + plain[len("Run next:\n"):]
+    check_ending(text)
+    return text
+
+
+def _contains(root: Path, head: str, branch: str, remote_name: str | None) -> str:
+    from crav1_2 import ship_git as sg  # noqa: PLC0415
+
+    ref = next((ref for ref in ((f"refs/remotes/{remote_name}/{branch}",) if remote_name else ())
+                + (f"refs/heads/{branch}",) if sg.out(root, "rev-parse", "--verify", "-q", ref)), None)
+    if ref is None:
+        return f"there is no branch {branch} here"
+    inside = sg.git(root, "merge-base", "--is-ancestor", head, ref).returncode == 0
+    return f"{branch} has its commits" if inside else f"{branch} does not have them yet"
+
+
+def promotion_word(project: Path, rest: list[str], name: str | None) -> dict:
+    """``ship promotion <branch> [repo <name>]`` (show-promotion, C130): where the branch's commits stand per
+    environment, from the marks, the promotion lines and the latest runs. Read-only; writes nothing."""
+    from crav1_2 import ship_git as sg  # noqa: PLC0415
+    from crav1_2.event_types import BRANCH_NAME  # noqa: PLC0415
+    from crav1_2.repo import require_init, show_state  # noqa: PLC0415
+    from crav1_2.ship_release import name_rank, promotion_pair  # noqa: PLC0415
+
+    if len(rest) != 1 or not BRANCH_NAME.fullmatch(rest[0]) or ".." in rest[0]:
+        raise EngineError("Refused: ship promotion takes one branch name, then optional repo <name>.")
+    branch = rest[0]
+    require_init(project)
+    state = show_state(project)
+    root, repo_name = sg.code_root(project, name)
+    remote_name = sg.remote(root)
+    head = next((sg.out(root, "rev-parse", "--verify", "-q", ref) for ref in
+                 ((f"refs/remotes/{remote_name}/{branch}",) if remote_name else ()) + (f"refs/heads/{branch}",)
+                 if sg.out(root, "rev-parse", "--verify", "-q", ref)), "")
+    if not head:
+        raise EngineError(f"Refused: there is no branch {branch} here. Fetch it, or name another.")
+    lines = lines_of(state, repo_name)
+    if not lines:
+        return {"wrote": False, "branch": branch, "environments": [],
+                "text": f"There are no promotion lines for this repo yet, so where {branch} stands is not known. "
+                        "Wrote nothing.\n",
+                "ending": wt.run_next("Map which branch each pipeline takes to which environment:", "add-to-sot",
+                                      "map-cicd")}
+    resolved = [line for line in lines if not line.get("unresolved")]
+    resolved.sort(key=lambda line: (name_rank(line["env"]) if name_rank(line["env"]) is not None else 99,
+                                    line["order"], line["env"], line["branch"]))
+    runs: dict[str, dict] = {}
+    rows, text = [], [f"Where {branch} ({head[:12]}) stands{' in repo ' + repo_name if repo_name else ''}:"]
+    for line in resolved:
+        target = line["branch"]
+        usable_branch = "*" not in target and not target.startswith("tag ") and bool(BRANCH_NAME.fullmatch(target))
+        where = _contains(root, head, target, remote_name) if usable_branch else f"deploys from {target}"
+        if usable_branch and target not in runs:
+            runs[target] = runs_on(root, target, sorted({row["pipeline"] for row in resolved
+                                                         if row["branch"] == target}))
+        run = next((row for row in (runs.get(target) or {}).get("rows", []) if row["pipeline"] == line["pipeline"]),
+                   None)
+        production = production_of(state, line["env"])
+        rows.append({"env": line["env"], "branch": target, "pipeline": line["pipeline"], "order": line["order"],
+                     "production": production, "where": where, "run": run})
+        latest = f"; latest run: {run_state(run)}" if run else ""
+        text.append(f"- {line['env']} (production: {production}; {line['pipeline']}, order {line['order']}): "
+                    f"{where}{latest}")
+    for line in lines:
+        if line.get("unresolved"):
+            text.append(f"- unresolved in {line['pipeline']}: environment `{line['env']}` from `{line['branch']}`; "
+                        "not guessed.")
+    pair, _has = promotion_pair(state, repo_name)
+    ending = "Run next: nothing needed now.\n"
+    if pair and any(row["branch"] == pair[0] and row["where"].endswith("has its commits") for row in rows) and \
+            any(row["branch"] == pair[1] and row["where"].endswith("does not have them yet") for row in rows):
+        ending = wt.run_next(f"{pair[0]} has commits {pair[1]} lacks; preview the release pull request:", "ship",
+                             "release-pr")
+    check_ending(ending)
+    return {"wrote": False, "branch": branch, "head": head, "environments": rows,
+            "text": "\n".join(text) + "\nRead-only: wrote nothing.\n", "ending": ending}
+
+
 def env_word(project, args: list[str]) -> dict:
     """``env guard|read|map`` (2.0.0-alpha.30)."""
     from crav1_2.ship_git import take_repo  # noqa: PLC0415

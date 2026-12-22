@@ -72,7 +72,8 @@ class Helpers(unittest.TestCase):
     def test_the_old_paths_are_named_once(self):
         self.assertEqual(names.LEGACY_1X, (names.LEGACY_1X_SPECS, names.LEGACY_1X_PROMOTION,
                                            names.LEGACY_1X_SOURCES, names.LEGACY_1X_NOTES))
-        self.assertEqual(paths.PROMOTION, names.LEGACY_1X_PROMOTION)
+        # 2.0.0-alpha.30: release-pr takes its pair from promotion.lined; the 1.x file is named only for the import.
+        self.assertFalse(hasattr(paths, "PROMOTION"))
         self.assertFalse(hasattr(paths, "ORIGINALS"))
         self.assertFalse(hasattr(paths, "MANIFEST"))
 

@@ -20,7 +20,7 @@ Print the list below as it is. It comes from the words table: `python -X utf8 -m
 - `/crav1-2-design`: A talk-first design session on one topic that saves only what you confirm. Words: `decide-question`, `current-status`, `park-topic`, `end-session`, `go-ahead`.
 - `/crav1-2-build`: Build the tasks of a spec, each in a fresh worker; fix its verify gaps and name the lane of a bug. Words: `build-task <slug> <T>`, `build-branch <slug> [<branch>]`, `launch-build <slug>`, `launch-result <slug>`, `fix-item <slug> [<T>]`, `fix-bug <slug> "<bug>"`.
 - `/crav1-2-verify`: Verify a built spec task by task and record each row. Words: `verify-tasks <slug>`.
-- `/crav1-2-ship`: Make the work branch, catch it up, open and merge the pull request, and open the release pull request. Words: `new-branch <slug>`, `catch-up <slug>`, `open-pr <slug>`, `release-pr [<source>] [into <target>]`, `merge-pr <slug>`, `tidy-up <slug>`.
+- `/crav1-2-ship`: Make the work branch, catch it up, open and merge the pull request, and open the release pull request. Words: `new-branch <slug>`, `catch-up <slug>`, `open-pr <slug>`, `release-pr [<source>] [into <target>]`, `merge-pr <slug>`, `tidy-up <slug>`, `show-promotion <branch>`.
 - `/crav1-2-commit`: Commit the files you name in the house style, with or without a spec; refused on main, master and develop. Words: `and-push [<slug>]`.
 - `/crav1-2-review` arrives in 2.0.0-alpha.33.
 - `/crav1-2-review-pr`: Review a pull request against the spec, the tasks and the verify report. Words: `review-pr <pr>`, `re-review <pr>`, `pr-status <pr>`, `answer-threads <pr>`.

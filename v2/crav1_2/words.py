@@ -172,6 +172,9 @@ WORDS = (
     _row("ship", "merge-pr", "<slug>", ("keep-branch", "merge-anyway", "on-branch", "for-release"),
          "Merge with a merge commit once every check is green.", "ship merge <slug>", A + "22"),
     _row("ship", "tidy-up", "<slug>", (), "Tidy up after the merge.", "ship tidy <slug>", A + "22"),
+    # The promotion report (2.0.0-alpha.30, C130): read-only, a branch not a slice.
+    _row("ship", "show-promotion", "<branch>", (), "Where a branch's commits stand in each environment, from the "
+         "marks, the promotion lines and the latest runs. Writes nothing.", "ship promotion <branch>", A + "30"),
     # commit (2.0.0-alpha.28): with no word it commits the files you name; and-push pushes after.
     _row("commit", "and-push", "[<slug>]", (), "Commit the files you name, then push the branch; it catches up "
          "first.", "commit [<slug>] ... and-push", A + "28"),
