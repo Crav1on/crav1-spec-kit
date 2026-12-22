@@ -349,6 +349,58 @@ def guarded_write(repo, rel: str, data: bytes) -> None:
     atomic_write(path, data)
 
 
+def spec_create_problem(repo, slug: str, text: str | None = None) -> str | None:
+    """Why ``guarded_spec_create`` would refuse, or None (2.0.0-alpha.31). Reads only.
+
+    A spec is created only as a missing ``spec.md`` in a missing or empty spec folder. A folder that holds only
+    the generated views of a slice (a slice made by ``task-add`` or ``ship branch`` before any spec) counts as
+    empty: those views are rebuilt from the log. The text must keep the template's status line.
+    """
+    from crav1_2.generated import HEADER, SPEC_VIEWS  # noqa: PLC0415
+    from crav1_2.spec_views import STATUS_LINK  # noqa: PLC0415
+
+    if not isinstance(slug, str) or not re.fullmatch(_SLUG, slug):
+        return f"Refused: {slug} is not a spec slug. A slug is lower-case words joined by -, like feed-intake."
+    rel = spec_rel(slug)
+    try:
+        rel, path = locate(repo, rel)
+        _no_symlink(repo, rel)
+    except PathGuardError as exc:
+        return exc.message
+    if path.exists():
+        return f"Refused: {rel} already exists. new-spec never writes over a spec."
+    folder = path.parent
+    if folder.exists():
+        if not folder.is_dir():
+            return f"Refused: {spec_dir(slug)} is not a folder."
+        for child in sorted(folder.iterdir()):
+            generated = (child.is_file() and not child.is_symlink() and child.name in SPEC_VIEWS
+                         and child.read_bytes().split(b"\n", 1)[0].rstrip(b"\r") == HEADER.encode("utf-8"))
+            if not generated:
+                return f"Refused: {spec_dir(slug)} already holds {child.name}. new-spec starts a spec in a new folder."
+    if text is not None:
+        if "\x00" in text or STATUS_LINK not in text.replace("\r\n", "\n").split("\n"):
+            return f"Refused: {rel} must keep the template's status line."
+        for line in text.splitlines():
+            if line_has_mark(line):
+                return f"Refused: {rel} would write a 1.x mark."
+    return None
+
+
+def guarded_spec_create(repo, slug: str, text: str) -> None:
+    """Create one 2.0 ``spec.md`` (2.0.0-alpha.31, ``spec new-spec``); every other case is refused.
+
+    The one writer that creates a spec. ``guarded_write`` still refuses to create a ``spec.md`` and keeps its
+    rules for edits to one that exists.
+    """
+    problem = spec_create_problem(repo, slug, text)
+    if problem:
+        raise PathGuardError(problem)
+    _rel, path = locate(repo, spec_rel(slug))
+    _stamp_first(repo)
+    atomic_write(path, text.encode("utf-8"))
+
+
 # The architecture page go-ahead writes (2.0.0-alpha.16; under the system notes since 2.0.0-alpha.25).
 ARCH_SPEC = system_rel("architecture.md")
 # The decision records go-ahead writes (2.0.0-alpha.16): numbered, one file name each, in the system notes or in
