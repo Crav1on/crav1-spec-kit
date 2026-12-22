@@ -4,7 +4,7 @@ This folder is the kit 2.0 skeleton on `main`, next to 1.x. The latest release i
 
 The engine is Python 3.10 or newer, standard library only. It appends `.crav1-2/events.jsonl`, folds that log into state, and rebuilds `crav1/sot/index.md`, `facts.md`, `decisions.md`, and `assumptions.md`. A note page (`crav1/sot/<YYYY-MM-DD-slug>/note.md`) is rendered with passage anchors when the log carries the passage text. The engine does not commit.
 
-Phase 1 is complete in this alpha: add-to-sot, show-sot, and link-to-spec. Phase 2, released as 2.0.0-alpha.6, adds readable references, scenarios, and todos. Phase 3 adds a read-only ready check that owns a slice's state. Phase 4, part 1, adds granular parts and the read-only tighten-and-plan flow. 2.0.0-alpha.9 starts "scripts before the LLM": one shared parser for slice files, and a script result for the gap finder. 2.0.0-alpha.10 keeps the engine stamp in `.crav1-2/engine.json` current. 2.0.0-alpha.11 builds the events log layer: one append command, stable ids, chain order, and the event types for branches, pull requests, tasks, questions, claims, todos and designs. 2.0.0-alpha.25 puts every readable file in `crav1/` ("Folder shape I: the content root"). 2.0.0-alpha.26 is "Folder shape II: machine state, one settings file, JSONL todos and the per-user event envelope". 2.0.0-alpha.27 is "Words I: the words table, the roster skeleton and 2.0 endings". 2.0.0-alpha.28 is "Words II and the shipping rules". 2.0.0-alpha.29 is "Capture: add-to-sot as settled". 2.0.0-alpha.30 is "Environment capture and release lines". 2.0.0-alpha.31 is "Specs I: new-spec, link-notes, add-scenarios". 2.0.0-alpha.32 is "Specs II: from-notes and the spec lifecycle". 2.0.0-alpha.33 is "Review: one review skill, fresh agents that judge and scripts that check". 2.0.0-alpha.34 is "Walk I: the walk runs a spec part by part, and the ready check reads the event log only". This build is 2.0.0-alpha.35, "Walk II: open questions and holds on the event log, and plain drafts".
+Phase 1 is complete in this alpha: add-to-sot, show-sot, and link-to-spec. Phase 2, released as 2.0.0-alpha.6, adds readable references, scenarios, and todos. Phase 3 adds a read-only ready check that owns a slice's state. Phase 4, part 1, adds granular parts and the read-only tighten-and-plan flow. 2.0.0-alpha.9 starts "scripts before the LLM": one shared parser for slice files, and a script result for the gap finder. 2.0.0-alpha.10 keeps the engine stamp in `.crav1-2/engine.json` current. 2.0.0-alpha.11 builds the events log layer: one append command, stable ids, chain order, and the event types for branches, pull requests, tasks, questions, claims, todos and designs. 2.0.0-alpha.25 puts every readable file in `crav1/` ("Folder shape I: the content root"). 2.0.0-alpha.26 is "Folder shape II: machine state, one settings file, JSONL todos and the per-user event envelope". 2.0.0-alpha.27 is "Words I: the words table, the roster skeleton and 2.0 endings". 2.0.0-alpha.28 is "Words II and the shipping rules". 2.0.0-alpha.29 is "Capture: add-to-sot as settled". 2.0.0-alpha.30 is "Environment capture and release lines". 2.0.0-alpha.31 is "Specs I: new-spec, link-notes, add-scenarios". 2.0.0-alpha.32 is "Specs II: from-notes and the spec lifecycle". 2.0.0-alpha.33 is "Review: one review skill, fresh agents that judge and scripts that check". 2.0.0-alpha.34 is "Walk I: the walk runs a spec part by part, and the ready check reads the event log only". This build is 2.0.0-alpha.36, "Walk III: the plan (Gate A)".
 
 ## Layout
 
@@ -185,7 +185,35 @@ A broken event log is listed as a problem. Scenarios without a test are listed b
 
 ### edit-task
 
-`/crav1-2-walk edit-task <slug>` adds the tasks you say in chat to a slice through the engine word `task-add <slug> "<label>" [after <task>...]`, which appends `task.created` (and `slice.created` for a new slice) and rebuilds its `tasks.md`. Each task shows a preview and waits for one yes.
+`/crav1-2-walk edit-task <slug>` adds the tasks you say in chat to a slice through the engine word `task-add <slug> "<label>" [after <task|S#>...] [step <S#>] [covers <ids>] [checks <words>] [files <globs>]`, which appends `task.created` (and `slice.created` for a new slice) and rebuilds its `tasks.md`. `after S1` waits on every task of an earlier spec step. Each task shows a preview and waits for one yes.
+
+### make-plan and review-plan: the plan
+
+Since 2.0.0-alpha.36 (Walk III, Gate A) the walk writes the plan and cuts the tasks, through the engine word `plan`:
+
+```bash
+PYTHONPATH=v2 python -m crav1_2 plan check <slug> plain     # stops on a missing primary user, v0 or non-goals
+PYTHONPATH=v2 python -m crav1_2 plan missed <slug> plain    # what the plan may miss, before any task is cut
+PYTHONPATH=v2 python -m crav1_2 plan write <slug> plain     # one JSON object on stdin; one recap card, then yes
+PYTHONPATH=v2 python -m crav1_2 plan review <slug> plain    # the plan review's next finding, one at a time
+PYTHONPATH=v2 python -m crav1_2 plan patch <slug> <FN> split-task|add-verify|add-wait|fix-covers ... [yes]
+```
+
+- **plan.md is reasoning only.** It holds the build constraints, the approach, the files likely touched (from the code-check part), the built pieces the plan works around (read from the spec's work branches on the log, never changed) and the risks. No task, check box or acceptance line goes in. `plan check` stops first when the spec has no primary user, no v0 or no non-goals, is parked or retired, or has a question that holds planning.
+- **Tasks are events.** `plan write ... yes` cuts the tasks as `task.created` events with `step`, `covers` (the acceptance ids or step ids a task proves), `checks` and `files` (path globs in the code repo). The cut is grouped by spec step. A task waits only on what its `after` names (a task, an earlier task of the cut, or an earlier step); no wait is ever inferred. The trace from spec to task reads `covers` only, and verify reads `covers` first, then the refs a label names.
+- **Kinds are checks values.** There is no kind field. `manual` in a task's checks makes it a guided task, and the cut writes its steps file at `crav1/specs/<slug>/manual/<task>.md`. `host-setup` makes it a host-setup task. Any other task is a build task, and it names the linter (`lint`) and at least one verify kind (`unit`, `integration` or `e2e`). The guided and host-setup runs come later; this alpha only plans them.
+- **The review, one finding at a time.** The `review-plan` part runs `/crav1-2-review check-plan <slug>`, then takes its findings one card at a time. A finding about the plan is fixed from the fixed patch catalog (split a task, add a verify kind, add a wait on a real dependency, fix what a task covers) or struck with a why. A finding whose `where` starts with `spec.md` goes back to the spec part that writes that section, through `part-reopen`. A finding with `blocks: plan` holds the plan through its question's hold until the question is answered.
+
+**Gate A, in plain steps** (one sentence to a merged pull request, on 2.0 alone):
+
+1. `/crav1-2-spec new-spec <slug>` with one sentence; then `/crav1-2-spec split-steps <slug>`.
+2. `/crav1-2-walk <slug>`: the gates first, then each part in one fresh worker. `plan-approach` runs `make-plan`, `cut-tasks` checks the cut, and `review-plan` walks the findings. The walk ends with `/crav1-2-walk ready-check <slug>`.
+3. `/crav1-2-ship new-branch <slug>`, then `/crav1-2-build build-task <slug> <T>` for each ready task.
+4. `/crav1-2-verify verify-tasks <slug>`.
+5. `/crav1-2-commit and-push <slug>`, `/crav1-2-ship open-pr <slug>`, then `/crav1-2-review-pr review-pr <pr>`.
+6. `/crav1-2-ship merge-pr <slug>` once every check is green: a merge commit, never squash.
+
+`tests/test_gate_a_flow.py` replays these steps on synthetic data in both setups, with every host call replayed from `tests/host_fixtures/`.
 
 ### open questions and holds
 

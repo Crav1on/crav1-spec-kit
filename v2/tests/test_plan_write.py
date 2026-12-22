@@ -197,6 +197,18 @@ class PlanWrite(Base):
         from crav1_2.plan import built_pieces  # noqa: PLC0415
 
         self.assertEqual(built_pieces(state, SLUG), [])
+        # A work branch on the log that holds T1: the plan names it as a built piece, and nothing is checked out.
+        from crav1_2.ids import new_id  # noqa: PLC0415
+        from crav1_2.repo import append_events  # noqa: PLC0415
+        from crav1_2.ship_git import event  # noqa: PLC0415
+
+        first = self.tasks()[0]
+        append_events(self.root, [event("branch.created", {"branch": new_id("branch"), "name": "feat/feed-reader",
+                                                           "base": "main", "slice": first["slice"],
+                                                           "tasks": [first["task"]]})])
+        state = fold_events(read_events(self.root))
+        self.assertEqual(built_pieces(state, SLUG),
+                         ["feat/feed-reader: T1 Read the partner feed; no pull request yet"])
         # A rerun of the cut keeps the tasks already cut: no second task.created, the same handles.
         before = len(self.created())
         again = self.write()
@@ -204,6 +216,8 @@ class PlanWrite(Base):
         self.assertEqual([row["handle"] for row in again["tasks"]], ["T1", "T2", "T3", "T4"])
         self.assertTrue(all(row["kept"] for row in again["tasks"]))
         self.assertIn("already cut", again["card_text"])
+        text = (self.root / SPECS / SLUG / "plan.md").read_text(encoding="utf-8")
+        self.assertIn("- feat/feed-reader: T1 Read the partner feed; no pull request yet", text)
 
 
 if __name__ == "__main__":

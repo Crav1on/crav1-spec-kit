@@ -119,6 +119,16 @@ class ReviewPlan(Base):
         handles = vm.task_handles(state)
         self.assertEqual([handles[task["task"]] for task in made], ["T5", "T6"])
 
+    def test_plan_patch_catalog_fix_covers(self):
+        out = self.record({"severity": "major", "text": "T4 covers S2 but proves AC2.", "where": "T4"})
+        with self.assertRaises(EngineError) as caught:
+            self.patch(out["handles"][0], "fix-covers", "T4", "AC9")
+        self.assertIn("the spec has no AC9", str(caught.exception))
+        self.patch(out["handles"][0], "fix-covers", "T4", "AC2,S2", "yes")
+        secret = next(task for task in self.tasks() if task["label"] == "Set up the nightly schedule secret")
+        self.assertEqual(secret["covers"], ["AC2", "S2"])
+        self.assertIsNone(self.review()["next"])
+
     def test_spec_tagged_finding_reopens_spec_part(self):
         self.finish_all()
         out = self.record({"severity": "major", "text": "The checks do not say what a failed import is.",
