@@ -22,8 +22,9 @@ Take the word that is already in the invocation. Do not ask which word it was. R
 | Word | Read |
 | --- | --- |
 | `new-branch`, `catch-up` | `references/branch.md` |
-| `open-pr`, `release-pr` | `references/pr.md` |
-| `merge-pr`, `tidy-up`, `show-promotion` | `references/merge.md` |
+| `open-pr` | `references/pr.md` |
+| `release-pr`, `show-promotion` | `references/release.md` |
+| `merge-pr`, `tidy-up` | `references/merge.md` |
 
 `new-branch` takes `from-branch <name>`; `merge-pr` takes `keep-branch`, `merge-anyway`, `on-branch` and `for-release`. Ship offers no commit and no push: those are `/crav1-2-commit` and `/crav1-2-commit and-push`. Any other word, or none: run `python -X utf8 -m crav1_2 words card ship plain`, print its text, and read nothing yet. Do not guess a word.
 

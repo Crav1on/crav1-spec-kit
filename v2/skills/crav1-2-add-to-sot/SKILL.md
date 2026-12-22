@@ -6,8 +6,9 @@ description: >-
   from-session, from-document, add-fact, from-pr, or this-session (with
   dry-run), or with no word (the script picks it),
   or with import-repo to start kit 2.0 in a repo or import-changes to
-  import changes made outside the kit. Capture words combine. Writes the
-  note and the event log. Does not commit.
+  import changes made outside the kit, or with read-environment or map-cicd
+  to mark the environments and map the pipelines to them. Capture words
+  combine. Writes the note and the event log. Does not commit.
 ---
 
 # Add to SoT

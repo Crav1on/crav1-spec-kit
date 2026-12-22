@@ -108,12 +108,15 @@ class SkillText(unittest.TestCase):
 class ShipSkillRelease(unittest.TestCase):
     def test_the_ship_skill_names_release(self):
         text = (SHIP / "SKILL.md").read_text(encoding="utf-8")
-        self.assertIn("| `open-pr`, `release-pr` | `references/pr.md` |", text)
-        pr = (SHIP / "references" / "pr.md").read_text(encoding="utf-8")
-        self.assertLessEqual(len(pr.encode("utf-8")), 6 * 1024)
+        # 2.0.0-alpha.30: the release text moved out of pr.md into release.md, with show-promotion.
+        self.assertIn("| `release-pr`, `show-promotion` | `references/release.md` |", text)
+        release = (SHIP / "references" / "release.md").read_text(encoding="utf-8")
+        self.assertLessEqual(len(release.encode("utf-8")), 6 * 1024)
         for needle in ("## release", "promotion lines", "Which branch is released into which?",
-                       "**Yes, do it (Recommended)**", "never a duplicate", "from the record"):
-            self.assertIn(needle, pr)
+                       "**Yes, do it (Recommended)**", "never a duplicate", "from the record", "map-cicd"):
+            self.assertIn(needle, release)
+        self.assertNotIn("release-pr", (SHIP / "references" / "pr.md").read_text(encoding="utf-8"))
+        self.assertNotIn("the 1.x file", release)
 
 
 class Install(unittest.TestCase):

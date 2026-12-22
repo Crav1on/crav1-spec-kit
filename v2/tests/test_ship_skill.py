@@ -14,7 +14,8 @@ from crav1_2 import names
 from test_install import run
 
 SKILL = V2 / "skills" / f"{names.SKILL_PREFIX}ship"
-REFERENCES = ["branch.md", "merge.md", "pr.md"]  # commit.md moved to the commit skill (2.0.0-alpha.28)
+# commit.md moved to the commit skill (2.0.0-alpha.28); release.md holds release-pr and show-promotion (2.0.0-alpha.30).
+REFERENCES = ["branch.md", "merge.md", "pr.md", "release.md"]
 
 
 def kit_lint():
