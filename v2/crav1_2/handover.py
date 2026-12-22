@@ -23,6 +23,11 @@ handover names it on a commit with ``left: none``), **stopped: <reason>** (the l
 commit whose ``left`` is not ``none``: reason ``open items``), else **not started**.
 
 Words: ``build handover check <path>`` and ``build handover show <slug> <T>...|branch <name>``, both read-only.
+
+The task card (2.0.0-alpha.37, A6 D7): ``build handover show <slug> <T>`` prints one card per task before its
+handovers: the handle, ``covers``, ``checks``, ``files``, the tasks it waits on and the spec lines it covers, plus the
+root-cause line when the task was cut from a bug (``build cause ... steps``). A guided or host-setup task (a
+``checks`` value) is not built by a build worker; the card and ``build next`` name 2.0.0-alpha.38 for it.
 """
 
 from __future__ import annotations
@@ -308,10 +313,75 @@ def show_word(project: Path, rest: list[str], name: str | None) -> dict:
         raise EngineError("Refused: name the tasks to show the handovers for: build handover show <slug> T3.")
     asked = sg.task_refs(state, slice_rec, words, slug)
     text, shown, hidden = show_text(state, latest, handles, slug, asked)
+    # The task card comes first (2.0.0-alpha.37, A6 D7): one per task, then the handovers it depends on.
+    cards = "\n".join(task_card(state, handles, slug, task, project) for task in asked)
     return {"wrote": False, "tasks": [handles.get(task, task) for task in asked], "shown": len(shown),
-            "not_shown": hidden, "text": text,
+            "not_shown": hidden, "text": cards + "\n" + text,
             "ending": run_next([("Give each worker only its own handovers, then build the task:",
                                  f"build next {slug}")])}
+
+
+# The checks values that make a task something other than a build worker's (owner decision 2026-12-21 point 7):
+# a guided task and a host-setup task. Neither is built here; both are named for 2.0.0-alpha.38.
+NOT_BUILT_HERE = {"manual": "a guided task (checks manual)", "host-setup": "a host-setup task (checks host-setup)"}
+NOT_HERE_ALPHA = "2.0.0-alpha.38"
+
+
+def not_built_here(task: dict) -> str | None:
+    """Why a build worker does not build this task, or None (2.0.0-alpha.37)."""
+    for word in task.get("checks") or []:
+        if word in NOT_BUILT_HERE:
+            return f"{NOT_BUILT_HERE[word]}: not built by a build worker; it arrives in {NOT_HERE_ALPHA}"
+    return None
+
+
+def _spec_lines(project: Path | None, slug: str, covers: list[str]) -> list[str]:
+    """The spec lines a task covers: its acceptance items (AC1, A2) and its steps (S1), from spec.md."""
+    if project is None or not covers:
+        return []
+    from crav1_2.paths import spec_rel  # noqa: PLC0415
+    from crav1_2.spec_steps import steps  # noqa: PLC0415
+    from crav1_2.verify import acceptance  # noqa: PLC0415
+
+    try:
+        items = {item["id"]: item["text"] for item in (acceptance(project, slug) or {}).get("items", [])}
+        path = Path(project) / spec_rel(slug)
+        text = path.read_text(encoding="utf-8") if path.is_file() else ""
+    except (EngineError, OSError, UnicodeError):
+        return []
+    items.update({step["id"]: step["outcome"] for step in steps(text)})
+    return [f"- {cover}: {_cut_line(items[cover])}" if cover in items else f"- {cover}: not in the spec"
+            for cover in covers]
+
+
+def _cut_line(text: str) -> str:
+    text = " ".join(str(text).split())
+    return text if len(text) <= 160 else text[:159].rstrip() + "…"
+
+
+def task_card(state: dict, handles: dict, slug: str, task_id: str, project: Path | None = None) -> str:
+    """The worker's one task card (A6 D7, 2.0.0-alpha.37): the handle, covers, checks, files, waits and the spec
+    lines it covers; the root-cause line when the task was cut from a bug."""
+    from crav1_2.build_cause import cause_line  # noqa: PLC0415
+
+    task = (state.get("tasks") or {}).get(task_id) or {}
+
+    def listed(key: str) -> str:
+        return ", ".join(task.get(key) or []) or "none"
+
+    waits = ", ".join(handles.get(dep, dep) for dep in task.get("after_tasks") or []) or "none"
+    lines = [f"# Task card: {handles.get(task_id, task_id)} {_cut_line(vm.label(state, task_id))}",
+             f"task: {task_id}", f"covers: {listed('covers')}", f"checks: {listed('checks')}",
+             f"files: {listed('files')}", f"waits: {waits}"]
+    spec = _spec_lines(project, slug, list(task.get("covers") or []))
+    lines += ["spec lines:", *spec] if spec else ["spec lines: none named"]
+    cause = cause_line(state, task_id)
+    if cause:
+        lines.append(cause)
+    elsewhere = not_built_here(task)
+    if elsewhere:
+        lines.append(f"Not built here: {elsewhere}.")
+    return "\n".join(lines) + "\n"
 
 
 def show_text(state: dict, latest: dict, handles: dict, slug: str, asked: list[str]) -> tuple[str, set, list]:

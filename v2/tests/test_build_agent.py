@@ -43,8 +43,28 @@ class AgentText(unittest.TestCase):
     def test_the_sections_in_order(self):
         body = text()
         heads = re.findall(r"(?m)^## \d+\. (.+)$", body)
-        self.assertEqual(heads, ["Role", "Input", "Base guard", "Work", "Commit", "Handover", "Overrun",
+        self.assertEqual(heads, ["Role", "Input", "Task card", "Base guard", "Work", "Commit", "Handover", "Overrun",
                                  "Other stops", "End"])
+        self.assertEqual(re.findall(r"(?m)^## (\d+)\. ", body), [str(number) for number in range(1, 11)])
+
+    def test_task_card_section_present(self):
+        # A6 D7 (2.0.0-alpha.37): one task card for the worker, printed by build handover show.
+        body = text()
+        card = body.split("## 3. Task card\n", 1)[1].split("\n## 4. ", 1)[0]
+        for needle in ("`# Task card: T3 <label>`", "`covers`", "`checks`", "`files`", "`waits`", "spec lines",
+                       "task handle"):
+            self.assertIn(needle, card)
+        self.assertIn("the **task card**", body)
+        self.assertIn("`Not built here`", card)  # a guided or host-setup task is not a build worker's
+        self.assertIn("the smallest change that removes the confirmed cause", body)
+        self.assertNotIn("smallest fix only", body.casefold())
+
+    def test_root_cause_line_on_resume(self):
+        body = text()
+        card = body.split("## 3. Task card\n", 1)[1].split("\n## 4. ", 1)[0]
+        self.assertIn("**On resume**, when the task came from a bug, the card adds the root-cause line", card)
+        self.assertIn("`Root cause (NM-1JA6): <the cause>`", card)
+        self.assertIn("regression test", card)
 
     def test_every_status_word_and_the_stop_reasons(self):
         body = text()

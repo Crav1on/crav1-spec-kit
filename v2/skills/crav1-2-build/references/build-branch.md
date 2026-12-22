@@ -22,7 +22,7 @@ A live task waits under `build next` as "needs the live yes": run its dry run, s
 
 For each task, in the order the engine gives:
 
-1. `build handover show <slug> <T>` (read-only): only the handovers this task depends on.
+1. `build handover show <slug> <T>` (read-only): the task card, then only the handovers this task depends on.
 2. Start one fresh `crav1-2-build-task-agent` worker with only: the slug, the task id and handle, the branch, `repo <name>` when the code is beside the kit, that handover text, and the resume word (`start`, or `fix`, `ready`, `stop` on a resume).
 3. Keep one line: `T3 built (abc1234)` or `T4 stopped: needs_fix`. Nothing else of its output stays in this chat.
 4. `build next <slug> branch <name>` again, so the order and the waits stay the engine's.

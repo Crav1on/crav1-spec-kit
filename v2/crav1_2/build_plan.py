@@ -186,7 +186,8 @@ def plan_next(project: Path, slug: str, rest: list[str], name: str | None, word:
         if unit["word"] == "built" or found["state"] in ("built", "verified"):
             built.append({**row, "why": "built, waiting for the merge", "commit": unit.get("commit")})
             continue
-        why = _waits(found, tid, unit, handles, placed, started_by, slug)
+        # A guided or host-setup task (a checks value) is not a build worker's (2.0.0-alpha.37; alpha.38 builds it).
+        why = ho.not_built_here(task) or _waits(found, tid, unit, handles, placed, started_by, slug)
         if why:
             waiting.append({**row, "why": why})
             continue

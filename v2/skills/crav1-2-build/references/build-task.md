@@ -27,7 +27,7 @@ No dry run, no live yes. Never approve before the dry run was shown.
 
 ## 4. One fresh worker
 
-`build handover show <slug> <T>` (read-only) prints the handovers this task depends on. Start one `crav1-2-build-task-agent` worker and give it only:
+`build handover show <slug> <T>` (read-only) prints the task card (covers, checks, files, waits, the spec lines it covers, and the root-cause line for a task cut from a bug), then the handovers this task depends on. A card that says `Not built here` (a guided or host-setup task) is not given to a worker: print that line and stop. Otherwise start one `crav1-2-build-task-agent` worker and give it only:
 
 - the slug, the task id and handle, the branch, and `repo <name>` when the code is beside the kit;
 - the text `build handover show` printed, as it is;
