@@ -1,15 +1,16 @@
 ---
 name: crav1-2-spec
 description: >-
-  Work on one spec. Use when the user runs /crav1-2-spec with link-notes
-  (link unread SoT notes into a spec, card by card) or add-scenarios (check
-  a spec's scenarios and turn old acceptance checks into scenarios), each
-  with a spec slug. Writes only after a card's yes. Does not commit.
+  Work on 2.0 specs. Use when the user runs /crav1-2-spec with new-spec
+  (start a spec from one sentence), link-notes (link unread SoT notes into
+  a spec, or sort them onto the specs, card by card) or add-scenarios
+  (turn old acceptance checks into scenarios). Writes only after a yes.
+  Does not commit.
 ---
 
 # Spec
 
-One word, one spec. This skill does not commit. The same words apply in Cursor, Claude Code, and Codex.
+The kit writes only 2.0 specs: a spec that `new-spec` started, with its status line. A 1.x spec folder is refused. This skill does not commit. The same words apply in Cursor, Claude Code, and Codex.
 
 ## Words
 
@@ -17,8 +18,15 @@ Take the word that is already in the invocation. Do not ask which word it was. R
 
 | Word | Read |
 | --- | --- |
-| `link-notes <slug>` | `references/link-notes.md` |
+| `new-spec <slug>` | `references/new-spec.md` |
+| `link-notes [<slug>]` | `references/link-notes.md` |
 | `add-scenarios <slug>` | `references/add-scenarios.md` |
+
+Which word, when the user says what they want in plain words:
+
+- One sentence about something new the product should do, and no spec for it yet: `new-spec`.
+- Notes in the Source of Truth that a spec has not read: `link-notes` with the slug; with no slug the notes are sorted onto the 2.0 specs.
+- A spec whose acceptance checks are plain lines that describe behaviour: `add-scenarios`.
 
 With no word, or a word that is not in this table, run `python -X utf8 -m crav1_2 words card spec plain`, print its text, and stop. Do not guess a word.
 

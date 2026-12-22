@@ -733,7 +733,8 @@ class FinderShape(Repo):
     def test_the_agent_contract_is_unchanged(self):
         import hashlib
         agent = (V2 / "agents" / "crav1-2-gap-finder-agent.md").read_text(encoding="utf-8")
-        read = (V2 / "skills" / "crav1-2-spec" / "references" / "read.md").read_text(encoding="utf-8")
+        # The read text folded into link-notes.md in 2.0.0-alpha.31.
+        read = (V2 / "skills" / "crav1-2-spec" / "references" / "link-notes.md").read_text(encoding="utf-8")
         tail = agent[agent.index("Return one JSON object and no other text."):]
         self.assertEqual(hashlib.sha256(tail.encode("utf-8")).hexdigest()[:16], self.CONTRACT_SHA)
         self.assertIn("YYYY-MM-DD-slug", agent)

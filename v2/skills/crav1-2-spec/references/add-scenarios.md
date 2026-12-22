@@ -2,7 +2,9 @@
 
 `/crav1-2-spec add-scenarios <slug>` checks a spec's acceptance scenarios and offers to turn old 1.x acceptance checks into Given/When/Then scenarios. Writes spec.md only after the card's yes. Does not commit.
 
-Behaviour checks in a 2.0 spec are Given/When/Then scenarios with stable ids (`AC1`, `AC2`, …). MUST rules and non-functional limits stay plain bullets. This word lists a spec's scenarios, runs the scenario lint, and offers one card that converts old 1.x acceptance checks into scenarios. It writes only after that card's yes. It does not commit.
+Behaviour checks in a 2.0 spec are Given/When/Then scenarios with stable ids (`AC1`, `AC2`, …). MUST rules and non-functional limits stay plain bullets. This word lists a spec's scenarios, runs the scenario lint, and offers one card that converts old acceptance checks (plain bullets, such as the ones `new-spec` writes) into scenarios. It writes only after that card's yes. It does not commit.
+
+It works only on a 2.0 spec. The engine refuses a 1.x spec folder (no `slice.created`, or no status line) with a plain reason; print it and stop.
 
 ## Option words
 

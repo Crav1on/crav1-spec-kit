@@ -144,8 +144,8 @@ class Bug(VerifyCase):
                 self.assertEqual(lines[3], f"Lane: {lane}")
                 self.assertEqual(lines[2], "Breaks: the nightly import")
                 self.assertTrue(out["ending"].startswith("Run next:"))
-        self.assertIn("start a spec (the spec skill arrives in a later release)",
-                      self.bug(cases["Specify"][0], "seen", "production")["ending"])
+        # new-spec is built (2.0.0-alpha.31): the Specify lane offers it from the words table.
+        self.assertIn(f"`{COMMAND_PREFIX}spec new-spec`", self.bug(cases["Specify"][0], "seen", "production")["ending"])
         self.assertIn("the plan step (it arrives in a later release)", self.bug(cases["Plan"][0], "seen", "report")["ending"])
         self.assertIn(f"`{COMMAND_PREFIX}build build-branch {SLUG}`", self.bug(cases["Build"][0], "seen", "production")["ending"])
 

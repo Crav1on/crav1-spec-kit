@@ -31,7 +31,8 @@ from crav1_2.ids import handle, new_id
 from crav1_2.lines import line_has_mark, one_x_lines_unchanged
 from crav1_2.lint import lint_events
 from crav1_2.measure import judgment_of, measured
-from crav1_2.names import PROJECT_DIR, SOT_DIR, SPECS_DIR, command
+from crav1_2 import words as wt  # the words table (2.0.0-alpha.27)
+from crav1_2.names import PROJECT_DIR, SOT_DIR, SPECS_DIR
 from crav1_2.refs import Names, code_of, names_for, short
 from crav1_2.repo import append_events, read_events, rebuild_views, require_init
 from crav1_2.schema import (
@@ -230,8 +231,8 @@ def _slugs(repo: Path, state: dict, inv: Invocation) -> list[str]:
         return [inv.slug]
     found = specs_2_0(repo, state)
     if not found:
-        raise EngineError(f"Refused: the project has no 2.0 spec yet. Start one with `{command('spec')} new-spec "
-                          "<slug>`; link-notes writes only into a 2.0 spec.")
+        raise EngineError(f"Refused: the project has no 2.0 spec yet. Start one with "
+                          f"`{wt.command('spec', 'new-spec', '<slug>')}`; link-notes writes only into a 2.0 spec.")
     return found
 
 
@@ -876,7 +877,7 @@ def _new_spec_ending(unsorted: list[dict], recorded: str | None = None) -> str:
     lines = ["Run next:",
              f"{count} item{'s' if count != 1 else ''} fit no 2.0 spec and stay out of every spec. Start a spec for "
              f"{'them' if count != 1 else 'it'}; link-notes then reads the note against it:",
-             f"`{command('spec')} new-spec <slug>`"]
+             f"`{wt.command('spec', 'new-spec', '<slug>')}`"]
     if recorded:
         lines += ["", f"Also recorded: {recorded}."]
     text = "\n".join(lines) + "\n"
@@ -1342,7 +1343,7 @@ def _spec_text(repo: Path, slug: str | None, state: dict | None = None) -> str:
     reason = not_2_0_reason(repo, slug, state)
     if reason:
         raise EngineError(f"Refused: {reason}. link-notes writes only into a 2.0 spec; start one with "
-                          f"`{command('spec')} new-spec <slug>`.")
+                          f"`{wt.command('spec', 'new-spec', '<slug>')}`.")
     try:
         return (repo / SPECS_DIR / slug / "spec.md").read_text(encoding="utf-8")
     except (OSError, UnicodeError) as exc:

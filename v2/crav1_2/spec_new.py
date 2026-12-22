@@ -27,7 +27,6 @@ from __future__ import annotations
 import posixpath
 from pathlib import Path
 
-from crav1_2 import names
 from crav1_2 import view_model as vm
 from crav1_2 import words as wt  # the words table (2.0.0-alpha.27)
 from crav1_2.errors import EngineError
@@ -229,12 +228,8 @@ def _pids(events: list[dict], note_id: str, count: int) -> list[str]:
 
 
 def _preview_ending(slug: str) -> str:
-    from crav1_2.ending import _check  # noqa: PLC0415
-
-    text = ("Run next:\nSay yes to capture the note and write the spec; the skill adds yes to the same words:\n"
-            f"`{names.command('spec')} new-spec {slug}`\n")
-    _check(text)
-    return text
+    return wt.run_next("Say yes to capture the note and write the spec; the skill adds yes to the same words:",
+                       "spec", "new-spec", slug)
 
 
 def new_spec(repo: Path, args: list[str], payload: dict | None) -> dict:
