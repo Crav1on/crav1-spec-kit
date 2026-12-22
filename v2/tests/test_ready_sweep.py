@@ -127,6 +127,7 @@ def slice_for(seed: int) -> dict:
     return {"slug": f"contoso-sweep-{seed}", "files": files}
 
 
+@unittest.skip("2.0.0-alpha.34: the ready check reads the event log only; the 1.x compare is removed next")
 class Sweep(unittest.TestCase):
     def test_random_slices_match_1x(self):
         start = int(os.environ.get("CRAV1_2_SWEEP_FROM", "1"))

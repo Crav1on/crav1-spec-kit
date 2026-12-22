@@ -2,8 +2,8 @@
 
 - ``build next <slug> [branch <name> | task <T> | range <T1>-<T3>]`` (read-only, offline): which branch to
   build next and which of its tasks can be built now (C086, C090, C098, C094). A ready task is ready by
-  ``view_model.task_state``, except that a task waiting only on **built** tasks of its own branch is ready too
-  (ticks come after the merge). Built tasks wait for the merge; a stopped task is offered again with its resume
+  ``view_model.task_states`` (2.0.0-alpha.34: the one task-state function the ready check and the ready view read
+  too), where a task waiting only on **built** tasks of its own branch is ready (ticks come after the merge). Built tasks wait for the merge; a stopped task is offered again with its resume
   line; a task stopped for ``overrun`` waits to be split. A branch another person started, or claimed, waits.
   With ``CRAV1_CONTEXT_TOKENS`` set (``crav1_2.context_floor``) it prints one Context line, and a task whose
   starting input is over a quarter of that waits as too big for this setup.
@@ -31,7 +31,6 @@ from crav1_2 import view_model as vm
 from crav1_2.ending import _check as check_ending
 from crav1_2.errors import EngineError
 from crav1_2.event_types import BRANCH_NAME
-from crav1_2.fold_types import active_claims
 from crav1_2.repo import by_user
 
 WORDS = ("next", "map", "handover", "stop", "split", "brief", "launch", "status", "result", "tick", "live")
@@ -126,7 +125,6 @@ def plan_next(project: Path, slug: str, rest: list[str], name: str | None, word:
     mine = {event["data"].get("branch") for event in by_user(events, caller) if event["type"] == "branch.created"}
     started_by = {branch: who for branch, who in cl.writers(events, "branch.created", "branch").items()
                   if branch not in mine}
-    held_claims = active_claims(state)
     all_tasks = vm.slice_tasks(state, slice_rec["slice"])
     tasks = [task for task in all_tasks if not task.get("removed")]
     base = sg.default_branch(root, sg.remote(root))
@@ -154,6 +152,10 @@ def plan_next(project: Path, slug: str, rest: list[str], name: str | None, word:
         return status[task_id].get("branch") or None
 
     usable = context_floor.usable_context()
+    # The one task-state function (2.0.0-alpha.34): the same answer the ready check and the ready view give.
+    states = vm.task_states(state, slug, caller, mine=cl.taken_by(events, caller),
+                            built={tid for tid, unit in status.items() if unit["word"] == "built"},
+                            here={task["task"]: pick for task in tasks if task["task"] not in placed})
     ready, built, waiting = [], [], []
     for task in tasks:
         tid = task["task"]
@@ -164,11 +166,11 @@ def plan_next(project: Path, slug: str, rest: list[str], name: str | None, word:
         row = {"task": tid, "handle": handle, "label": label, "branch": here}
         if unit["word"] == "done":
             continue
-        if unit["word"] == "built":
+        found = states.get(tid) or {"state": "ready"}
+        if unit["word"] == "built" or found["state"] in ("built", "verified"):
             built.append({**row, "why": "built, waiting for the merge", "commit": unit.get("commit")})
             continue
-        why = _waits(state, task, tid, here, status, branch_of, handles, held_claims, caller, placed, started_by,
-                     slug)
+        why = _waits(found, tid, unit, handles, placed, started_by, slug)
         if why:
             waiting.append({**row, "why": why})
             continue
@@ -223,38 +225,25 @@ def _suggest(slug: str, label: str, used: set[str]) -> str:
     return name if name.startswith("feat/") else f"feat/{name}"
 
 
-def _waits(state, task, tid, here, status, branch_of, handles, held_claims, caller, placed, started_by, slug):
-    """Why the task cannot be built now, or None. The first reason that holds, each task once."""
+def _waits(found, tid, unit, handles, placed, started_by, slug):
+    """Why the task cannot be built now, or None: a branch someone else started, then ``task_states``'s answer, with
+    the build-only reasons (a stopped overrun, the live yes) in their places."""
     rec = placed.get(tid)
     if rec is not None:
         writer = started_by.get(rec["branch"])
         if writer:
             return f"started by {writer} on {rec.get('name')}"
-    for claim in sorted(held_claims.values(), key=lambda item: (item.get("at", ""), item["claim"])):
-        if tid in (claim.get("tasks") or []) and claim.get("owner") != caller:
-            return f"claimed by {claim.get('owner')} until {claim.get('until')}"
-    unit = status[tid]
+    if found["state"] == "claimed":
+        return found["why"]
     if unit["word"] == "stopped" and unit.get("reason") == "overrun":
         return (f"too big for the last worker: split it: `build split {slug} {handles.get(tid, tid)} into "
                 "\"<label>\" \"<label>\"`")
-    holds = [item for item in (state.get("approvals") or {}).values()
-             if tid in (item.get("holds") or []) and not item.get("recorded")]
-    if any(item.get("role") == "live" for item in holds):
+    if found.get("kind") == "live":
         from crav1_2.build_live import waiting_line  # noqa: PLC0415
 
         return waiting_line(slug, handles.get(tid, tid))
-    if holds:
-        return "held for approval by " + ", ".join(item.get("role", "") for item in holds)
-    tasks = state.get("tasks") or {}
-    for dep in task.get("after_tasks") or []:
-        if cl.task_done(state, dep) or (tasks.get(dep) or {}).get("done"):
-            continue
-        other = branch_of(dep)
-        if status.get(dep, {}).get("word") == "built" and other == here:
-            continue
-        if other and other != here:
-            return f"waits for branch {other} to merge ({handles.get(dep, dep)})"
-        return f"waits on {handles.get(dep, dep)}"
+    if found["state"] in ("held", "waiting"):
+        return found["why"]
     return None
 
 

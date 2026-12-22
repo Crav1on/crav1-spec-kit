@@ -87,7 +87,7 @@ class SotViews(FixtureRepo):
         self.assertNotIn("person B", claims)
         self.assertTrue(todo)
         self.assertFalse((self.root / VIEWS / "todos.md").exists())
-        self.assertIn("feed-intake › T1 Write the runbook | claimed | person A until", self.read(f"{VIEWS}/ready.md"))
+        self.assertIn("feed-intake › T1 Write the runbook | claimed | claimed by person A until", self.read(f"{VIEWS}/ready.md"))
 
     def test_repos_view_is_generated_from_repos_json(self):
         from crav1_2 import repos as repos_record  # noqa: PLC0415

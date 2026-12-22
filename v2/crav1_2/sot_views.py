@@ -137,23 +137,17 @@ def render_claims(state: dict, now: str | None = None) -> str:
 
 
 def render_ready(state: dict, now: str | None = None) -> str:
+    """One row per open task, from ``view_model.task_states`` (2.0.0-alpha.34): the same answer as the ready check
+    and ``build next``. The view is for everyone, so every live claim shows as claimed."""
     crumbs = Crumbs(state)
-    held = active_claims(state, now)
-    claimed = {task: rec for rec in held.values() for task in rec.get("tasks") or []}
     lines = ["# Ready", ""]
     slices = vm.slices_by_slug(state)
     rows = []
-    for slug, rec in sorted(slices.items()):
+    for slug, _rec in sorted(slices.items()):
         if not spec_lifecycle.is_active(state, slug):
             continue  # a parked or retired spec has no ready task (2.0.0-alpha.32)
-        for task in vm.slice_tasks(state, rec["slice"]):
-            if task.get("removed"):
-                continue
-            word, why = vm.task_state(state, task, crumbs.handles)
-            claim = claimed.get(task["task"])
-            if word == "ready" and claim:
-                word, why = "claimed", f"{claim.get('owner')} until {claim.get('until')}"
-            rows.append((crumbs.task(task["task"]), word, why))
+        for tid, found in vm.task_states(state, slug, now=now).items():
+            rows.append((crumbs.task(tid), found["state"], found["why"]))
     if not rows:
         return "\n".join(lines + ["(none)"]) + "\n"
     lines += ["| Task | State | Why |", "| --- | --- | --- |"]

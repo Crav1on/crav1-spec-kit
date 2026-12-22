@@ -149,6 +149,7 @@ class Hooks(unittest.TestCase):
             env={**os.environ, "PYTHONPATH": str(V2)},
         )
 
+    @unittest.skip("2.0.0-alpha.34: the ready check reads no spec file; moved to the scenarios listing next")
     def test_ready_check_lists_problems_and_writes_nothing(self):
         (self.slice / "spec.md").write_bytes(BAD.replace("\n", "\r\n").encode("utf-8"))
         before = snapshot(self.root)

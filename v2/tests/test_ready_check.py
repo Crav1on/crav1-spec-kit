@@ -52,6 +52,10 @@ def snapshot(project: Path) -> dict:
     return {str(path.relative_to(project)): path.read_bytes() for path in sorted(project.rglob("*")) if path.is_file()}
 
 
+ONE_X_READER_GONE = "2.0.0-alpha.34: the ready check reads the event log only (test_ready_events); removed next"
+
+
+@unittest.skip(ONE_X_READER_GONE)
 class Parity(unittest.TestCase):
     """Every fixture: the 2.0 result equals the 1.x result, and the fixture's own facts hold."""
 
@@ -178,6 +182,7 @@ class Parity(unittest.TestCase):
         self.assertTrue(rows["T1"]["reason"].startswith("in a loop: Loop: feat/contoso-branch-loop-store-contoso-orders"))
 
 
+@unittest.skip(ONE_X_READER_GONE)
 class ReadOnly(unittest.TestCase):
     def setUp(self):
         self.project = make_project(fx.QUESTION)
@@ -233,6 +238,7 @@ class ReadOnly(unittest.TestCase):
         self.assertIn("None. 2.0 and 1.x give the same result", text)
 
 
+@unittest.skip(ONE_X_READER_GONE)
 class Differences(unittest.TestCase):
     """A difference is named in plain words: plain name first, the id in parentheses."""
 

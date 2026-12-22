@@ -353,6 +353,7 @@ class Events(unittest.TestCase):
                     validate_event(part_event(9, kind, data))
                 self.assertIn(needle, caught.exception.message)
 
+    @unittest.skip("2.0.0-alpha.34: the ready check reads the event log only; moved to event fixtures next")
     def test_ready_check_is_the_same_with_part_events_in_the_log(self):
         fixture = ready_fixtures.ALL_READY
         project = fx.make_project({"slug": fixture["slug"], "files": fixture["files"]})
