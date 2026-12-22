@@ -73,6 +73,8 @@ _LISTS = ("team-list", "personal-list")
 
 # Where a bug was seen, as the fix-bug option words (2.0.0-alpha.28; ci is new).
 SEEN_WORDS = ("seen-in-verify", "seen-in-ci", "seen-in-report", "seen-in-production")
+# The review options (2.0.0-alpha.33): strike a finding, bring a struck one back, keep the review text.
+_REVIEW_OPTIONS = ("strike", "bring-back", "keep-review")
 
 
 def _row(skill: str, word: str, args: str, options: tuple[str, ...], description: str, engine: str,
@@ -216,6 +218,20 @@ WORDS = (
          "nothing.", "review threads <pr>", A + "24"),
     _row("review-pr", "answer-threads", "<pr>", (), "Work the threads waiting on you as the author.",
          "review fix-plan <pr>", A + "24"),
+    # review (2.0.0-alpha.33, A4 D1, A5 D6): one fresh agent judges, scripts check and record. Findings are
+    # events; struck ones come back with bring-back, and the review text stays in chat unless keep-review.
+    _row("review", "check-architecture", "[<target>]", _REVIEW_OPTIONS,
+         "An independent critic reviews the architecture of the system, a spec, a design topic or a change.",
+         "critique target|packet|record check-architecture", A + "33"),
+    _row("review", "check-security", "[<target>]", _REVIEW_OPTIONS,
+         "Review the trust, data and attack surface of the system, a spec, a design topic or a change.",
+         "critique target|packet|record check-security", A + "33"),
+    _row("review", "carte-blanche", "[<target>]", _REVIEW_OPTIONS,
+         "An open critic run with no checklist on the system, a spec, a design topic or a change.",
+         "critique target|packet|record carte-blanche", A + "33"),
+    _row("review", "check-plan", "<slug>", _REVIEW_OPTIONS,
+         "An independent reviewer reads a spec's plan and tasks against the spec.",
+         "critique packet|record check-plan <slug>", A + "33"),
     # what-do-we-know: reads only.
     _row("what-do-we-know", "show-sot", "", (), "The Source of Truth index, newest first.", "show-sot", A + "1"),
     _row("what-do-we-know", "show-facts", "", (), "Cited facts and their quotes.", "show-sot facts", A + "1"),
