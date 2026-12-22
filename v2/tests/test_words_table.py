@@ -205,7 +205,8 @@ class WordsTableTest(unittest.TestCase):
         """2.0.0-alpha.31: the spec skill's words are built, and its SKILL.md and references follow the table.
         2.0.0-alpha.32 adds the lifecycle words, which share one reference."""
         built = {row.word: row for row in words.rows("spec", built_only=True)}
-        self.assertEqual(list(built), ["new-spec", "link-notes", "add-scenarios", *LIFECYCLE])
+        self.assertEqual(list(built), ["new-spec", "from-notes", "link-notes", "add-scenarios", *LIFECYCLE])
+        self.assertEqual(built["from-notes"].options, ("all-unread",))
         self.assertEqual(built["new-spec"].built, "2.0.0-alpha.31")
         self.assertEqual(built["new-spec"].engine, "spec new-spec <slug>")
         self.assertEqual(built["link-notes"].args, "[<slug>]")
@@ -222,7 +223,7 @@ class WordsTableTest(unittest.TestCase):
         for word in LIFECYCLE:
             self.assertIn(f"`{word} {built[word].args}`", lifecycle)
         self.assertEqual(sorted(path.name for path in (folder / "references").iterdir()),
-                         ["add-scenarios.md", "lifecycle.md", "link-notes.md", "new-spec.md"])
+                         ["add-scenarios.md", "from-notes.md", "lifecycle.md", "link-notes.md", "new-spec.md"])
         for option in built["add-scenarios"].options + built["link-notes"].options:
             self.assertIn(f"`{option}`", (folder / "references" / "add-scenarios.md").read_text(encoding="utf-8")
                           + (folder / "references" / "link-notes.md").read_text(encoding="utf-8"))

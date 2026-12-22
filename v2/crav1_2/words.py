@@ -127,6 +127,10 @@ WORDS = (
     _row("spec", "new-spec", "<slug>", (),
          "Start a 2.0 spec from one sentence: at most 7 questions in one turn, one SoT note, then the spec.",
          "spec new-spec <slug>", A + "31"),
+    # From captured notes and named repos to one spec per feature, one fresh worker each (2.0.0-alpha.32).
+    _row("spec", "from-notes", "[<notes>] [repos <name>...]", ("all-unread",),
+         "Turn captured notes and named repos into one spec per feature with one card, each written by a fresh "
+         "worker.", "spec from-notes", A + "32"),
     # 2.0.0-alpha.31: 2.0 specs only; with no slug the notes are sorted onto the 2.0 specs with one card.
     _row("spec", "link-notes", "[<slug>]", ("note-<id>", "dry-run", "resume", "park"),
          "Link the notes not yet read into a 2.0 spec, card by card; with no slug, sort them onto the 2.0 specs "

@@ -166,8 +166,14 @@ def _link(slug: str, note_id: str, pid: str) -> str:
     return f"[{pid}]({target}#{pid})"
 
 
-def render_spec(found: dict, note_id: str, pids: list[str]) -> str:
-    """The template filled: the title, then each section's lines with links to their passages."""
+def render_spec(found: dict, note_id: str | None, pids: list[str] | None,
+                refs: list[tuple[str, str]] | None = None) -> str:
+    """The template filled: the title, then each section's lines with links to their passages.
+
+    A line's sources index ``pids`` of the one note ``note_id``; with ``refs`` (2.0.0-alpha.32, from-notes) they
+    index ``(note id, passage id)`` pairs, so a line can link to passages of several notes."""
+    if refs is None:
+        refs = [(note_id, pid) for pid in pids or []]
     from crav1_2.scenarios import spec_template  # noqa: PLC0415
 
     template = spec_template().replace("\r\n", "\n").split("\n")
@@ -187,7 +193,7 @@ def render_spec(found: dict, note_id: str, pids: list[str]) -> str:
         if lines:
             rendered = []
             for number, (text, sources) in enumerate(lines, 1):
-                links = ", ".join(_link(found["slug"], note_id, pids[index]) for index in sources)
+                links = ", ".join(_link(found["slug"], *refs[index]) for index in sources)
                 lead = f"{number}. " if section == "Users and journeys" else ("" if section == "Problem" else "- ")
                 rendered.append(f"{lead}{text} ({links})")
             if section == "Problem":
@@ -315,9 +321,13 @@ def spec_word(repo: Path, args: list[str], payload: dict | None) -> dict:
         from crav1_2.spec_lifecycle import convert_word, merge_word  # noqa: PLC0415
 
         return (merge_word if args[0] == "merge" else convert_word)(repo, args[1:])
+    if args and args[0] == "from-notes":
+        from crav1_2.spec_from_notes import from_notes_word  # noqa: PLC0415
+
+        return from_notes_word(repo, args[1:], payload)
     if args and args[0] == "split-steps":
         from crav1_2.spec_steps import split_steps_word  # noqa: PLC0415
 
         return split_steps_word(repo, args[1:], payload)
-    raise EngineError(f"Refused: spec takes new-spec, park, resume, retire, merge, convert or split-steps. Words: "
-                      f"`{USAGE}`.")
+    raise EngineError(f"Refused: spec takes new-spec, from-notes, park, resume, retire, merge, convert or "
+                      f"split-steps. Words: `{USAGE}`.")

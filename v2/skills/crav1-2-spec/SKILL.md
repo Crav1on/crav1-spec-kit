@@ -2,7 +2,8 @@
 name: crav1-2-spec
 description: >-
   Work on 2.0 specs. Use when the user runs /crav1-2-spec with new-spec
-  (start a spec from one sentence), link-notes (link unread SoT notes into
+  (start a spec from one sentence), from-notes (captured notes and named
+  repos become one spec per feature), link-notes (link unread SoT notes into
   a spec, or sort them onto the specs, card by card), add-scenarios
   (turn old acceptance checks into scenarios), park-spec, resume-spec,
   retire-spec, merge-specs and convert-spec (the spec lifecycle), or
@@ -21,6 +22,7 @@ Take the word that is already in the invocation. Do not ask which word it was. R
 | Word | Read |
 | --- | --- |
 | `new-spec <slug>` | `references/new-spec.md` |
+| `from-notes [<notes>] [repos <name>...]` | `references/from-notes.md` |
 | `link-notes [<slug>]` | `references/link-notes.md` |
 | `add-scenarios <slug>` | `references/add-scenarios.md` |
 | `park-spec <slug>` | `references/lifecycle.md` |
@@ -33,6 +35,7 @@ Take the word that is already in the invocation. Do not ask which word it was. R
 Which word, when the user says what they want in plain words:
 
 - One sentence about something new the product should do, and no spec for it yet: `new-spec`.
+- A pile of captured ideas, a bundle of notes, or existing repos that should become specs, one per feature: `from-notes`.
 - Notes in the Source of Truth that a spec has not read: `link-notes` with the slug; with no slug the notes are sorted onto the 2.0 specs.
 - A spec whose acceptance checks are plain lines that describe behaviour: `add-scenarios`.
 - A spec that waits, comes back, or is no longer wanted: `park-spec`, `resume-spec` or `retire-spec`.
