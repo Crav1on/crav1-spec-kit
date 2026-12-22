@@ -1,6 +1,7 @@
 # Kit 2.0 flow: tighten the spec and plan it.
 # Read-only in 2.0.0-alpha.8: the engine shows it, checks it, and prints the
-# rerun plan. It does not write plan.md or tasks.md.
+# rerun plan. It does not write plan.md or tasks.md. Since 2.0.0-alpha.34 the
+# walk runs its parts one fresh worker each, through `flow next`.
 # Format: docs/flows/format.md in the kit's v2/ folder.
 
 flow: tighten-and-plan
@@ -30,6 +31,13 @@ files:
     path: tasks.md
 
 parts:
+  # Spec parts (2.0.0-alpha.34, C039 to C041): v2/skills/crav1-2-walk/references/spec-parts.md.
+  - id: tighten
+    name: Walk the sharp issues, one at a time
+    step: crav1-tighten-spec
+    reads: [spec:Problem, spec:Users and journeys, sot]
+    writes: [spec:Users and journeys]
+
   - id: tighten-scope
     name: Tighten the goals and scope
     step: crav1-tighten-spec
@@ -48,6 +56,17 @@ parts:
     reads: [spec:Goals, spec:Constraints, decisions, sot]
     writes: [spec:Constraints]
 
+  - id: code-check
+    name: Check the spec against committed code
+    reads: [spec:Acceptance checks, spec:Constraints]
+    writes: [plan:Files likely touched]
+
+  - id: patch-catalog
+    name: Propose the catalog's spec patches
+    step: crav1-tighten-spec
+    reads: [spec:Problem, spec:Goals]
+    writes: [spec:Open questions]
+
   - id: settle-questions
     name: Settle the open questions
     step: crav1-resolve-open-questions
@@ -57,6 +76,7 @@ parts:
   - id: plan-approach
     name: Plan the approach and risks
     step: crav1-plan-from-spec
+    after: [code-check]
     reads: [spec:Goals, spec:Constraints, spec:Acceptance checks, plan:Approach, plan:Risks]
     writes: [plan:Approach, plan:Files likely touched, plan:Risks]
 

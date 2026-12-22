@@ -414,10 +414,13 @@ def _narrow(part: dict, what: dict | None) -> list[dict]:
     return list(part["writes"])
 
 
-def plan_parts(view: SliceView, finding: dict | None = None, changed: list[dict] | None = None) -> dict:
+def plan_parts(view: SliceView, finding: dict | None = None, changed: list[dict] | None = None,
+               records: dict[str, dict] | None = None) -> dict:
+    """The rerun plan. ``records`` (part id -> record) replaces the log's records, so the walk runner can plan
+    from one user's part events only (2.0.0-alpha.34)."""
     flow = view.flow
     changed = list(changed or [])
-    records = records_for(view.state, flow, view.slug)
+    records = records_for(view.state, flow, view.slug) if records is None else records
     expected: list[tuple[dict, dict]] = []
     rerun: list[dict] = []
     skipped: list[dict] = []
@@ -544,13 +547,9 @@ def plan_ending(flow: dict, slug: str, rerun: list[dict]) -> str:
     else:
         first = rerun[0]
         shown = show_part({"id": first["part"], "name": first["name"]})
-        if first.get("step"):
-            text = (
-                f"Run next:\nThe first part to rerun is {shown}. Its 1.x step does it today; in 2.0 it is:\n"
-                f"`{wt.one_x(first['step'], slug)}`\n"
-            )
-        else:
-            text = f"Run next:\nRerun {shown} first, then check the plan again:\n`{wt.command('walk', 'look-ahead', slug)}`\n"
+        # 2.0.0-alpha.34: the walk runs the parts itself, one fresh worker each, through `flow next`.
+        text = (f"Run next:\nThe first part to rerun is {shown}. Walk the spec, one fresh worker per part:\n"
+                f"`{wt.command('walk', None, slug)}`\n")
     check_ending(text)
     return text
 
@@ -675,8 +674,49 @@ def _event(repo: Path, events: list[dict], kind: str, data: dict) -> dict:
     })
 
 
-def part_finish(repo: Path, flow_name: str, slug: str, part_word: str) -> dict:
-    """Append one ``part.finished`` with the content fingerprints of what the part reads and writes now."""
+def part_start(repo: Path, flow_name: str, slug: str, part_word: str) -> dict:
+    """``part-start <flow> <slug> <part>`` (2.0.0-alpha.34): append one ``part.started``, the first writer of it.
+    The walk runner writes it when one fresh worker takes the part."""
+    require_init(repo)
+    flow = load_clean(flow_name, repo)
+    part = find_part(flow, part_word)
+    view = SliceView(repo, slug, flow)
+    event = _event(repo, view.events, "part.started", {"flow": flow["id"], "spec": slug, "part": part["id"]})
+    append_events(repo, [event])
+    shown = show_part(part)
+    text = (f"Run next:\nWhen the worker is done, record the part with its handover:\n"
+            f"`part-finish {flow['id']} {slug} {part['id']} handover-file <path>`\n\n"
+            f"Also recorded: {shown} started on {slug}.\n")
+    check_ending(text)
+    lines = [f"Part started: {shown} on {slug} (kit 2.0 engine)", "", f"Wrote one event to {EVENTS}.", "",
+             text.rstrip("\n")]
+    return {"wrote": True, "event": event, "run_next": text, "text": "\n".join(lines) + "\n"}
+
+
+def read_handover(raw: str) -> str:
+    """The handover block from a file (``handover-file <path>``), secret-redacted and size-checked."""
+    from crav1_2.redact import redact_text  # noqa: PLC0415
+    from crav1_2.schema import PART_HANDOVER_MAX  # noqa: PLC0415
+
+    path = Path(raw).expanduser()
+    if not path.is_file():
+        raise FlowError(f"Refused: there is no handover file at {raw}.")
+    try:
+        text = path.read_bytes().decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise FlowError("Refused: the handover file is not UTF-8.") from exc
+    text, _kinds = redact_text(text.replace("\r\n", "\n").strip("\n"))
+    if not text.strip():
+        raise FlowError("Refused: the handover file is empty.")
+    if len(text) > PART_HANDOVER_MAX:
+        raise FlowError(f"Refused: the handover is {len(text)} characters; at most {PART_HANDOVER_MAX}. "
+                        "Keep what the next part needs.")
+    return text
+
+
+def part_finish(repo: Path, flow_name: str, slug: str, part_word: str, handover: str | None = None) -> dict:
+    """Append one ``part.finished`` with the content fingerprints of what the part reads and writes now, and the
+    part's handover for the next part when it has one (2.0.0-alpha.34)."""
     require_init(repo)
     flow = load_clean(flow_name, repo)
     part = find_part(flow, part_word)
@@ -688,6 +728,8 @@ def part_finish(repo: Path, flow_name: str, slug: str, part_word: str) -> dict:
         "inputs": {item["code"]: view.fingerprint(item) for item in part["reads"]},
         "outputs": {item["code"]: view.fingerprint(item) for item in part["writes"]},
     }
+    if handover is not None:
+        data["handover"] = handover
     event = _event(repo, view.events, "part.finished", data)
     append_events(repo, [event])
     shown = show_part(part)

@@ -73,7 +73,9 @@ CHANGED = {"slug": "contoso-changed", "files": {"spec.md": SPEC_1X, "plan.md": P
 FINDING = {"slug": "partner-b-feed", "files": {"spec.md": SPEC, "plan.md": PLAN, "tasks.md": TASKS}}
 ALL = [FRESH, CHANGED, FINDING]
 
-ORDER = ["tighten-scope", "tighten-checks", "tighten-constraints", "settle-questions", "plan-approach", "cut-tasks"]
+# 2.0.0-alpha.34 adds the spec parts tighten, code-check and patch-catalog (C039 to C041).
+ORDER = ["tighten", "tighten-scope", "tighten-checks", "tighten-constraints", "code-check", "patch-catalog",
+         "settle-questions", "plan-approach", "cut-tasks"]
 
 
 def make_project(*slices: dict, init: bool = True) -> Path:

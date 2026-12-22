@@ -5,17 +5,18 @@ The walk record tracks parts, not only steps. Three event kinds are added to `.c
 | Kind | Data |
 | --- | --- |
 | `part.started` | `flow`, `spec`, `part` |
-| `part.finished` | `flow`, `spec`, `part`, `inputs`, `outputs` |
+| `part.finished` | `flow`, `spec`, `part`, `inputs`, `outputs`, optional `handover` (2.0.0-alpha.34) |
 | `part.reopened` | `flow`, `spec`, `part`, `reason`, optional `finding` |
 
 `inputs` and `outputs` map an input code (`spec:constraints`, `tasks:all`, `sot:all`) to its fingerprint when the part finished. `outputs` is never empty. `finding` is `{"part": ..., "what": <input code>}`.
 
 ## Words that write
 
-- `part-finish <flow> <slug> <part>` appends one `part.finished` with the fingerprints of what the part reads and writes now.
+- `part-start <flow> <slug> <part>` (2.0.0-alpha.34) appends one `part.started`: one fresh worker took the part. It is the first writer of `part.started`.
+- `part-finish <flow> <slug> <part> [handover-file <path>]` appends one `part.finished` with the fingerprints of what the part reads and writes now. With `handover-file`, the worker's one block for the next part goes on the event as `handover`: secret-redacted, at most 2,000 characters (the schema refuses a longer block or one that still holds a secret).
 - `part-reopen <flow> <slug> <part> <what>` appends one `part.reopened` with the finding. `because <reason>` adds or replaces the reason.
 
-Both refuse an unknown flow, slice, or part, and need `init`. No skill runs them in this alpha. `part.started` has no word yet.
+All three refuse an unknown flow, slice, or part, and need `init`. The walk runs them (2.0.0-alpha.34): `flow next <flow> <slug>` names the next part and its packet and writes nothing (see `skills/crav1-2-walk/references/walk.md`). No `v` bump for `handover`: an alpha.33 reader drops the field with its one warning.
 
 ## State
 
