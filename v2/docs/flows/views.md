@@ -28,7 +28,9 @@ In place in `crav1/specs/<slug>/`:
 | --- | --- |
 | `tasks.md` | One checkbox line per task (`- [ ] T3 Write the runbook <!-- task_... -->`), then each task's waits and branch. |
 | `verify.md` | Each task's last verify result, how, and the date. |
-| `status.md` | Branches and pull requests (a merge says how sure it is, for example "confirmed by the pull request host"), open questions with any passage that may answer them, answered questions, approvals, and claims. |
+| `status.md` | The branch-state report (C036). Since 2.0.0-alpha.31 its first line under the title is the reminder "A feature is the capability the product gains, and a spec is the document that describes it." Then branches and pull requests (a merge says how sure it is, for example "confirmed by the pull request host"), open questions with any passage that may answer them, answered questions, approvals, and claims. |
+
+The reminder appears exactly twice in the kit's output: once when `new-spec` starts a spec, and on each status page. It is never written into `spec.md`, `plan.md` or outside text; `review plain` refuses it, because it names the kit word spec.
 
 `spec.md` is authored only: problem, goals, acceptance checks, constraints. It links to `status.md`; the template has the line `Status: [status.md](status.md)`. The Branches paragraph, the Match Branch line, Open questions and the Approved line are not stored in `spec.md` in 2.0; they are views in `status.md`. The spec's fingerprint (`crav1_2.spec_views.spec_fingerprint`) covers intent only, so a merge, a tick or a claim never moves it, and a plan review does not reopen on a merge mark.
 
@@ -36,7 +38,7 @@ Inside a spec's own views the short form (`T3 Write the runbook`) is enough. Com
 
 ## Repo-wide views
 
-One file per kind in `crav1/views/`, each linked from `crav1/sot/index.md` (as `../views/<page>`) once it exists. Since 2.0.0-alpha.17 the index links `facts.md`, `decisions.md` and `assumptions.md` always and the generated views only when views are on (`view` has run), so every link resolves; `view` rewrites the index with all seven. There is no `todos.md` since 2.0.0-alpha.26: todos are JSONL in the project folder (`.crav1-2/todos.jsonl`, `.crav1-2/todos.local.jsonl`) and `todo list` shows them:
+One file per kind in `crav1/views/`, each linked from `crav1/sot/index.md` (as `../views/<page>`) once it exists. Since 2.0.0-alpha.17 the index links `facts.md`, `decisions.md` and `assumptions.md` always and the generated views only when views are on (`view` has run), so every link resolves; `view` rewrites the index with all eight (the feature list joins in 2.0.0-alpha.31). There is no `todos.md` since 2.0.0-alpha.26: todos are JSONL in the project folder (`.crav1-2/todos.jsonl`, `.crav1-2/todos.local.jsonl`) and `todo list` shows them:
 
 | File | Shows | Committed |
 | --- | --- | --- |
@@ -44,6 +46,7 @@ One file per kind in `crav1/views/`, each linked from `crav1/sot/index.md` (as `
 | `crav1/views/claims.md` | Claims that hold now; a claim past its until is gone | no |
 | `crav1/views/ready.md` | Every task's state and why | no |
 | `crav1/views/designs.md` (2.0.0-alpha.13) | Per design topic, sorted by slug: its state and park line, what is decided (oldest first; a replaced decision only as the "was" of its replacement), what is open (questions with who and when, and any clash), and the notes in the user's words. Empty sections are left out. Since 2.0.0-alpha.16: a `### Stages` section when the topic has stages, one line each (`Stage 1, Gateway in test (ST-NT2W): settled`, or `needs another look:` and the decisions whose pick changed after the settle), and `went ahead <date>` in the state line after a go-ahead. | yes |
+| `crav1/views/features.md` (2.0.0-alpha.31, FD2) | One row per 2.0 spec, sorted by slug: the feature in one line (the slice label), the slug, links to its `spec.md` and `status.md`, and its state from the fold (merged, pull request open, on a work branch, or no branch yet; tasks done of all; open questions). A slice whose folder is a 1.x spec, or has no `spec.md`, is not listed. Which slices have a 2.0 `spec.md` is read once per rebuild, and the hand-edit base reuses it. A hand edit is treated like any other generated view. | yes |
 
 `crav1/sot/decisions.md` also shows each design decision as one short block (question, chosen, over, why, date) after the link-to-spec decisions, which render as before. `design commit <topic>` writes `crav1/views/designs.md` even when views are off, then commits it with the log.
 
@@ -63,7 +66,7 @@ The feature is the task's branch without the `feat/` prefix, or `(no branch)`. A
 
 | Committed | Not committed (gitignored, rebuilt on every command) |
 | --- | --- |
-| `crav1/specs/<slug>/tasks.md`, `verify.md`, `status.md`; `crav1/sot/facts.md`, `decisions.md`, `assumptions.md`; `crav1/views/designs.md`; `crav1/sot/system/repos.md` (2.0.0-alpha.26); `.crav1-2/events.jsonl`, `.crav1-2/todos.jsonl` | `crav1/views/claims.md`, `ready.md`, `build-map.md` (`crav1/views/.gitignore`); `.crav1-2/snapshot.json`, `.crav1-2/events.local.jsonl`, `.crav1-2/settings.local.json`, `.crav1-2/todos.local.jsonl` and `glossary-list.md` (`.crav1-2/.gitignore`, 2.0.0-alpha.26) |
+| `crav1/specs/<slug>/tasks.md`, `verify.md`, `status.md`; `crav1/sot/facts.md`, `decisions.md`, `assumptions.md`; `crav1/views/designs.md`, `features.md` (2.0.0-alpha.31); `crav1/sot/system/repos.md` (2.0.0-alpha.26); `.crav1-2/events.jsonl`, `.crav1-2/todos.jsonl` | `crav1/views/claims.md`, `ready.md`, `build-map.md` (`crav1/views/.gitignore`); `.crav1-2/snapshot.json`, `.crav1-2/events.local.jsonl`, `.crav1-2/settings.local.json`, `.crav1-2/todos.local.jsonl` and `glossary-list.md` (`.crav1-2/.gitignore`, 2.0.0-alpha.26) |
 
 `init` writes both `.gitignore` files. A merge conflict in a committed view is never resolved by hand: the log merges by union, and the next engine command (or `view`) rebuilds the view from the merged log and says so.
 
