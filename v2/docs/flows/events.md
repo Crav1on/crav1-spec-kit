@@ -93,6 +93,9 @@ The log is append-only. `.crav1-2/snapshot.json` is a cache of the folded state 
 | | `task.removed` | `task`, optional `replaced_by` |
 | | `verify.recorded` | `task`, `result` (verified, failed, unverified), `how` |
 | Identity | `slice.created` | `slice`, `slug`, `label` |
+| | `slice.parked` (2.0.0-alpha.32) | `slice`, optional `why` |
+| | `slice.resumed` (2.0.0-alpha.32) | `slice` |
+| | `slice.retired` (2.0.0-alpha.32) | `slice`, `how` (`retired`, `merged` or `converted`), optional `into` (the slice it was merged into; required when `merged`), `note` (the note it became; required when `converted`), `why` |
 | | `item.renamed` | `item` (any item id), `label` |
 | Questions and approvals | `question.opened` | `question`, `text`, optional `slice` (required before 2.0.0-alpha.13), `design`, `who` |
 | | `answer.matched` | `question` (a question id), `note`, `passage`; the question stays open. The older form with the question's text and `spec` still loads. |
@@ -140,6 +143,8 @@ Source changes (2.0.0-alpha.15): `/crav1-2-import-source-changes` reads these. A
 Capture (2.0.0-alpha.29, placeholders): `add-to-sot` writes `asked.opened` for each passage the extractor marks `asked` (a question the source asks of the user); the SoT index lists the open ones under "Asked of you", and `append asked.closed --asked <id> --how answered|skipped --by engine` closes one. A passage marked `contradicts` (`<note id>#p-NNN`) opens one `question.opened` that names both passages. The capture payload's `marks` become `note.marked` events, shown on the note page; a mark is never a note field. No `v` bump: an alpha.28 reader skips the three types with its one warning and reads the rest of the log.
 
 Environments (2.0.0-alpha.30, placeholders): `env read yes` writes one `env.marked` per environment a read-only listing saw, after the production guard ran on its name (`env guard`); `env map yes` writes one `promotion.lined` per pipeline, environment and branch it reads from the pipeline YAML, and nothing when nothing changed. Both are engine-word only; `append` refuses them. The fold keeps the latest mark per host, kind and name and the latest line per repo, pipeline, environment and branch; `sot/environments.md` renders them. No `v` bump: an alpha.29 reader skips the two types with its one warning and reads the rest of the log.
+
+The spec lifecycle (2.0.0-alpha.32, placeholders, A2 D9): `slice.parked`, `slice.resumed` and `slice.retired` fold into a slice state of `active`, `parked` or `retired` (`crav1_2.spec_lifecycle`; every reader asks `is_active`). A slice with no lifecycle event is active, so an older log folds as before. Resume brings back a parked spec only; a retired spec stays retired. Retiring deletes and moves nothing: the spec folder stays where it is. No `v` bump: an alpha.31 reader skips the three types with its one warning and sees every spec as active.
 
 New writers of existing types (2.0.0-alpha.22, no schema change): `task-add` writes `task.created`, and `slice.created` first for a new slice. `ship branch` writes `branch.created` (and `slice.created` for a new slice). `ship commit` writes `commit.created` through the same record function as `source commit-created`, with a record commit of its own when the kit lives in the same repo. `ship pr` writes `branch.created` when the branch has no record and `pr.opened` once per pull request, both with `repo` when the work is in a repo from `.crav1-2/repos.json`. `ship merge` writes `pr.merged` (`seen: host`) and, when the host deleted the source branch, `branch.deleted` (`seen: host`). No new type and no new field: an alpha.21 engine reads every log these words write. Details: [../ship.md](../ship.md).
 
