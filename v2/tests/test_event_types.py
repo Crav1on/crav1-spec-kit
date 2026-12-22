@@ -105,6 +105,12 @@ SAMPLES = {
                          "text": "The feed endpoint takes uploads with no size limit.", "where": "spec.md Goals",
                          "state": "kept", "blocks": "plan"},
     "finding.closed": {"finding": iid("finding", 1), "how": "verified and merged"},
+    # Nominations (2.0.0-alpha.37): one item for the fix queue, and its close (dismissed here; fixed is alpha.38's).
+    "nomination.recorded": {"nomination": iid("nomination", 1), "kind": "bug", "text": "The import drops a row.",
+                            "slice": SLICE, "ref": "note 2026-12-09-meeting", "fix": "full",
+                            "cause": "The loop stops one row early.", "evidence": "tests/test_rows.py fails",
+                            "test": "tests/test_rows.py::test_last_row"},
+    "nomination.closed": {"nomination": iid("nomination", 1), "how": "dismissed"},
 }
 
 
@@ -162,6 +168,16 @@ class Schema(unittest.TestCase):
             ("source.included", {"path": "../outside"}),
             ("source.included", {"path": "/abs"}),
             ("repo.changed", {**SAMPLES["repo.changed"], "branches": []}),
+            # Nominations (2.0.0-alpha.37): a fix needs a confirmed cause, a full fix its regression test, and
+            # merged-into names where it went.
+            ("nomination.recorded", {**SAMPLES["nomination.recorded"], "kind": "idea"}),
+            ("nomination.recorded", {key: value for key, value in SAMPLES["nomination.recorded"].items()
+                                     if key != "cause"}),
+            ("nomination.recorded", {key: value for key, value in SAMPLES["nomination.recorded"].items()
+                                     if key != "test"}),
+            ("nomination.closed", {**SAMPLES["nomination.closed"], "how": "merged-into"}),
+            ("nomination.closed", {**SAMPLES["nomination.closed"], "into": iid("nomination", 2)}),
+            ("nomination.closed", {**SAMPLES["nomination.closed"], "how": "done"}),
         ):
             with self.assertRaises(SchemaError, msg=kind):
                 built.add(kind, data)

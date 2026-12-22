@@ -138,7 +138,8 @@ class Plan(BuildCase):
             data["repo"] = self.where[1]
         self.as_person("person B", [raw("branch.created", data)])
         out = self.next()
-        self.assertEqual(self.waiting(out)["T4"], "started by person B on feat/theirs")
+        self.assertEqual(self.waiting(out)["T4"], "started by person B on feat/theirs: switch to their branch and "
+                                                  "work with them, or build other tasks on your own branch")
         self.assertNotIn("feat/theirs", self.ready(out))
 
     def test_the_map_shows_claims_and_unit_statuses(self):

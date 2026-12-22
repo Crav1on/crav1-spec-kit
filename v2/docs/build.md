@@ -2,6 +2,10 @@
 
 `/crav1-2-build` builds the tasks of a slice. The engine decides what can be built, in which order, and records every step in the log. A fresh worker, the `crav1-2-build-task-agent`, builds each task. The walk (the skill in your session) runs the engine words, starts the workers, and keeps one line per task. It never runs `git`, `gh`, `az` or the launcher itself and never edits a file the engine writes.
 
+## Four ways in (2.0.0-alpha.37)
+
+Building starts from tasks (`build-task`, `build-branch`), from `fix-bug`, from `build-change` (a change under an existing spec, or under a new one-sentence spec written first through `spec new-spec`), or from nominated items (`fix-item`). Every fix goes through one shared root-cause page, `build cause`: the bug is reproduced or its evidence cited, its cause named in one line and recorded, and only then does one card offer full (with a regression test), now (a stopgap; the cause stays nominated) or in steps (tasks). Nominations are `nomination.recorded` events, listed and dismissed with `nominate`; a fixed one closes only through the shared close-check of 2.0.0-alpha.38, once verified and merged. `build handover show` prints one task card per task before the handovers.
+
 ## Preview, then yes
 
 Every write word below, given without `yes`, prints a short plain preview of exactly what it would do and writes nothing: no file, no event, no launcher call that starts a run. The same words with `yes` at the end do it. Your one closing yes per write is the approval, so no `approval.*` event is written for it. The one exception is the live yes (below): there the approval event is the recorded stamp. A refusal starts with `Refused:` and says what to do next. Every result ends with the engine's `Run next:`; `build next` adds `Waiting:` lines. Read-only words never take `yes`. Results are short JSON; `plain` prints text.

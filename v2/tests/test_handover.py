@@ -226,6 +226,47 @@ class Words(BuildCase):
     def test_read_only_words_take_no_yes(self):
         self.assertIn("no yes", self.refused(build_word, "handover", "show", SLUG, "T3", "yes"))
 
+    def test_card_lists_covers_checks_files(self):
+        # A6 D7 (2.0.0-alpha.37): build handover show prints the worker's one task card before the handovers.
+        from crav1_2.paths import spec_rel  # noqa: PLC0415
+
+        spec = self.project / spec_rel(SLUG)
+        spec.parent.mkdir(parents=True, exist_ok=True)
+        spec.write_text("# Feed intake\n\n## Acceptance checks\n\n- [ ] AC1: A nightly file is imported\n"
+                        "- [ ] AC2: The rows are counted\n", encoding="utf-8")
+        self.ok_in(self.project, "task-add", SLUG, "Count the imported rows", "after", "T3", "covers", "AC2",
+                   "checks", "unit,lint", "files", "src/rows.py,tests/test_rows.py", "yes")
+        before = self.log_bytes()
+        shown = self.call(build_word, "handover", "show", SLUG, "T4")
+        self.assertEqual(self.log_bytes(), before)
+        card = shown["text"].split("\n\n# Handovers for T4", 1)[0].splitlines()
+        self.assertEqual(card[0], "# Task card: T4 Count the imported rows")
+        self.assertEqual(card[1], f"task: {self.task('T4')}")
+        self.assertEqual(card[2:7], ["covers: AC2", "checks: unit, lint", "files: src/rows.py, tests/test_rows.py",
+                                     "waits: T3", "spec lines:"])
+        self.assertEqual(card[7], "- AC2: The rows are counted")
+        self.assertIn("# Handovers for T4", shown["text"])
+        plain = self.call(build_word, "handover", "show", SLUG, "T1")["text"]
+        for line in ("covers: none", "checks: none", "files: none", "waits: none", "spec lines: none named"):
+            self.assertIn(line, plain)
+        self.assertNotIn("Root cause", plain)
+        # A guided task is not built by a build worker: the card and build next name 2.0.0-alpha.38.
+        self.ok_in(self.project, "task-add", SLUG, "Walk the import by hand", "checks", "manual", "yes")
+        guided = self.call(build_word, "handover", "show", SLUG, "T5")["text"]
+        self.assertIn("Not built here: a guided task (checks manual): not built by a build worker; it arrives in "
+                      "2.0.0-alpha.38.", guided)
+        waits = {row["handle"]: row["why"] for row in self.call(build_word, "next", SLUG)["waiting"]}
+        self.assertIn("2.0.0-alpha.38", waits["T5"])
+        ending = self.call(build_word, "next", SLUG)["ending"]
+        self.assertTrue(ending.startswith("Run next:\n"))
+        self.assertIn("Waiting: T5 Walk the import by hand: a guided task", ending)
+        # A task cut from a bug (build cause ... steps) carries the root-cause line on its card.
+        card = self.call(build_word, "cause", SLUG, "The import drops the last row", "evidence", "tests fail",
+                         "cause", "The loop stops one row early.", "yes")
+        self.call(build_word, "cause", SLUG, card["handle"], "steps", "Fix the row loop", "yes")
+        fixed = self.call(build_word, "handover", "show", SLUG, "T6")["text"]
+        self.assertIn(f"Root cause ({card['handle']}): The loop stops one row early.", fixed)
+
 
 class WordsBeside(Words):
     beside = True

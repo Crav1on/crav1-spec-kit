@@ -35,12 +35,15 @@ STATE_KEYS = (
     "envs", "promotion",
     # Review runs and their findings, by id (2.0.0-alpha.33); the latest record of a finding wins.
     "reviews", "findings",
+    # Nominated items for the fix queue, by id (2.0.0-alpha.37); the latest record of a nomination wins.
+    "nominations",
 )
 # Which state map holds an item of each id kind, for item.renamed.
 _MAP = {
     "slice": "slices", "task": "tasks", "branch": "branches", "pr": "prs", "question": "questions",
     "approval": "approvals", "claim": "claims", "todo": "todos", "design": "designs", "stage": "stages",
     "decision": "decisions", "asked": "asked", "review": "reviews", "finding": "findings",
+    "nomination": "nominations",
 }
 
 
@@ -189,6 +192,20 @@ def apply(state: dict, event: dict, index: int, moved: dict[str, int]) -> None:
         rec = state["asked"].setdefault(data["asked"], {"asked": data["asked"], "status": "open", "missing": True})
         rec["status"] = data["how"]
         rec["closed"] = {"how": data["how"], "at": at}
+    elif kind == "nomination.recorded":
+        # The latest record of a nomination wins (2.0.0-alpha.37: the confirmed cause, then the fix picked);
+        # first_at and position keep when it was first nominated, so the fix queue stays oldest first.
+        before = state["nominations"].get(data["nomination"]) or {}
+        state["nominations"][data["nomination"]] = {
+            **data, "at": at, "first_at": before.get("first_at") or at,
+            "position": before.get("position", index), "closed": before.get("closed"),
+            "records": int(before.get("records") or 0) + 1}
+    elif kind == "nomination.closed":
+        # nominate dismiss, or (how fixed) only the shared close-check of 2.0.0-alpha.38.
+        rec = state["nominations"].setdefault(data["nomination"], {"nomination": data["nomination"],
+                                                                   "missing": True})
+        rec["closed"] = {key: data[key] for key in ("how", "into") if key in data}
+        rec["closed"]["at"] = at
     elif kind == "note.marked":
         # A note mark (2.0.0-alpha.29): kept by note id, once per mark and value, oldest first.
         rows = state["marks"].setdefault(data["note"], [])

@@ -346,6 +346,15 @@ def _write(repo: Path, plan: dict) -> dict:
                       if item["answer"] == "implementation" else
                       "The spec takes precedence; the code is to be changed to match it.")
             events.append(_event("question.answered", {"question": question["data"]["question"], "answer": answer}))
+        if item["answer"] == "spec":
+            # The spec wins (A6 D10, 2.0.0-alpha.37): the code must change, so the change is nominated for fix-item.
+            from crav1_2.nominate import record, spec_ref  # noqa: PLC0415
+
+            data = {"kind": "change", "text": f"Change the code to match spec {item['spec']}: {item['text']}",
+                    "ref": spec_ref(item["spec"], f"commit {item['commit']} (note {note})")}
+            if item["spec"] in slices:
+                data["slice"] = slices[item["spec"]]
+            events.append(record(data))
     if plan["tips"]:
         events.append(_event("scan.done", {"repo": plan["repo"], "covered": plan["tips"],
                                            "imported": len(plan["changes"])}))
@@ -359,13 +368,17 @@ def _write(repo: Path, plan: dict) -> dict:
     lines.append("No spec was edited. Nothing is committed.")
     out = {"wrote": True, "notes": list(notes.values()), "events": len(events), "text": "\n".join(lines) + "\n"}
     # The spec takes precedence (2.0.0-alpha.29): the code must change, so the ending names the build fix word.
-    # The nomination events come in 2.0.0-alpha.37.
+    # Each such change is a nomination.recorded (2.0.0-alpha.37), and the ending carries the nominations line.
     code = [item["spec"] for item in plan["disagreements"] if item["answer"] == "spec"]
     if code:
+        from crav1_2.nominate import with_line  # noqa: PLC0415
+        from crav1_2.repo import show_state  # noqa: PLC0415
+
         why = "The spec takes precedence, so the code must change to match it"
         more = sorted(set(code) - {code[0]})
         why += f" (also: {', '.join(more)})." if more else "."
-        out["ending"] = wt.run_next(why, "build", "fix-item", code[0])
+        out["ending"] = with_line(wt.run_next(why, "build", "fix-item", code[0]), show_state(repo), code[0])
+        out["nominated"] = sum(1 for event in events if event["type"] == "nomination.recorded")
     return out
 
 

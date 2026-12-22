@@ -38,13 +38,44 @@ class Fix(VerifyCase):
         self.assertIn("Latest verify row: failed: `python3 -m unittest tests.test_t3` failed: 2 rows short", out["text"])
         self.assertIn(f"Fix on: {self.branch}", out["text"])
         self.assertIn("Also in the queue: F2 T2 (claimed done, unverified); F3 T1 (stopped: needs_fix).", out["text"])
-        for rule in ("Smallest fix only", "Never edit spec.md", "never weaken the failing check",
-                     "no unrelated refactor", "quote the failure", "the repository tests", "tick only after the merge",
-                     "One item per turn"):
+        # 2.0.0-alpha.37: the settled rule text replaces "Smallest fix only", and one fresh worker per item.
+        for rule in ("Make the smallest change that removes the confirmed cause.", "Never edit spec.md",
+                     "never weaken the failing check", "no unrelated refactor", "quote the failure",
+                     "the repository tests", "tick only after the merge", "One fresh worker per item",
+                     "one item per turn"):
             self.assertIn(rule, out["text"])
+        self.assertNotIn("Smallest fix only", out["text"])
         self.assertIn("verify record feed-intake T3", out["ending"])
         self.record("T2", "verified", self.proof("T2", two))
         self.assertEqual(self.fix()["queue"], ["T3", "T1"])
+
+    def test_queue_order_failed_unverified_then_nominations_oldest_first(self):
+        # A7 D3 (2.0.0-alpha.37): failed tasks, tasks claimed done but unverified, stopped, then open nominations.
+        first = self.ok("nominate", "add", "small-fix", "Typo in the log line", "spec", SLUG, "yes")
+        second = self.ok("nominate", "add", "change", "Retry three times", "spec", SLUG, "yes")
+        bug = self.ok("nominate", "add", "bug", "The import drops a row", "spec", SLUG, "yes")
+        two = self.build("T2")
+        three = self.build("T3")
+        self.record("T3", "failed", "`python3 -m unittest tests.test_t3` failed")
+        out = self.fix()
+        self.assertEqual(out["queue"], ["T3", "T2", first["handle"], second["handle"], bug["handle"]])
+        self.assertEqual(out["item"], "T3")
+        self.assertIn(f"F3 {first['handle']} (nominated small-fix)", out["text"])
+        self.assertIn("3 items nominated:", out["ending"])
+        self.record("T3", "verified", self.proof("T3", three))
+        self.record("T2", "verified", self.proof("T2", two))
+        oldest = self.fix()
+        self.assertEqual(oldest["item"], first["handle"])
+        self.assertIn("Rules:", oldest["text"])
+        self.ok("nominate", "dismiss", first["handle"], "yes")
+        self.ok("nominate", "dismiss", second["handle"], "yes")
+        # A nominated bug with no confirmed cause goes to the root-cause page; it gets no fix rules yet.
+        cause = self.fix()
+        self.assertEqual(cause["item"], bug["handle"])
+        self.assertIn("Cause: not confirmed. The root-cause page comes first", cause["text"])
+        self.assertNotIn("Rules:", cause["text"])
+        self.assertIn(f"build cause {SLUG} {bug['handle']} evidence", cause["ending"])
+        self.assertIn("is closed", self.refused(verify_word, "fix", SLUG, first["handle"]))
 
     def test_a_named_task_inside_and_outside_the_queue(self):
         self.build("T1")
@@ -147,7 +178,9 @@ class Bug(VerifyCase):
         # new-spec is built (2.0.0-alpha.31): the Specify lane offers it from the words table.
         self.assertIn(f"`{COMMAND_PREFIX}spec new-spec`", self.bug(cases["Specify"][0], "seen", "production")["ending"])
         self.assertIn("the plan step (it arrives in a later release)", self.bug(cases["Plan"][0], "seen", "report")["ending"])
-        self.assertIn(f"`{COMMAND_PREFIX}build build-branch {SLUG}`", self.bug(cases["Build"][0], "seen", "production")["ending"])
+        # 2.0.0-alpha.37: the Build lane goes to the shared root-cause page, not straight to a build.
+        self.assertIn(f'`build cause {SLUG} "The import drops the last row" seen production`',
+                      self.bug(cases["Build"][0], "seen", "production")["ending"])
 
     def test_an_outside_defect_with_no_spec_starts_in_specify(self):
         out = self.bug("Exports fail for long names", "seen", "report")

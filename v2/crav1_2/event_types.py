@@ -95,6 +95,16 @@ spec step a task builds. ``v`` stays 1; an older reader skips the types and drop
 ``checks`` (shape ``checks``: words from ``CHECKS``; ``manual`` makes a guided task and ``host-setup`` a host-setup
 task, owner decision 2026-12-21 point 7, so there is no kind field) and ``files`` (shape ``globs``: path globs in
 the code repo). ``v`` stays 1; an older reader drops the fields with its one warning.
+
+2.0.0-alpha.37 adds group 11, nominations (placeholders, A6 D2): ``nomination.recorded`` (one item nominated for
+the fix queue: shape ``nomination-kind``, bug, change, finding, thread or small-fix; the optional ``ref`` names a
+finding handle, a pull request and thread, a commit or a note; ``fix`` (shape ``nomination-fix``) is now, full or
+steps once a bug's cause is confirmed; ``cause`` and ``evidence`` are the confirmed cause in one line and how it was
+reproduced or cited; ``test`` the regression test a full fix adds). The latest record of a nomination wins, as with a
+finding. ``nomination.closed`` (shape ``nomination-how``: fixed, dismissed or merged-into, with ``into`` for
+merged-into). ``nominate dismiss`` is the only user word that closes one; ``how: fixed`` is written only by the
+shared close-check of 2.0.0-alpha.38. The id kind ``nomination`` shows as ``NM``. ``v`` stays 1; an older reader skips
+the types with its one warning.
 """
 
 from __future__ import annotations
@@ -246,6 +256,14 @@ TYPES: dict[str, tuple[tuple[str, str, bool], ...]] = {
                          ("blocks", "finding-blocks", O)),
     # Closed only by the shared close-check (2.0.0-alpha.38, owner decision 2026-12-21 point 6); no user word.
     "finding.closed": (("finding", "id:finding", R), ("how", "text", R)),
+    # 11. Nominations (2.0.0-alpha.37, placeholders: A6 D2, C103). One item for the fix queue; the latest record of a
+    # nomination wins (build cause records the confirmed cause, then the fix picked, on the same nomination).
+    "nomination.recorded": (("nomination", "id:nomination", R), ("kind", "nomination-kind", R), ("text", "text", R),
+                            ("slice", "id:slice", O), ("ref", "text", O), ("fix", "nomination-fix", O),
+                            ("cause", "text", O), ("evidence", "text", O), ("test", "text", O)),
+    # Closed by nominate dismiss (dismissed, merged-into) or, how fixed, only by the shared close-check (alpha.38).
+    "nomination.closed": (("nomination", "id:nomination", R), ("how", "nomination-how", R),
+                          ("into", "id:nomination", O)),
 }
 KEYS = {kind: tuple(key for key, _shape, _req in fields) for kind, fields in TYPES.items()}
 # The data key that holds the item a type creates, and its kind. The append command fills it when it is left out.
@@ -265,6 +283,8 @@ CREATES = {
     # 2.0.0-alpha.33. A finding is recorded again on a strike or a bring-back; lint does not call that a clash.
     "review.ran": ("review", "review"),
     "finding.recorded": ("finding", "finding"),
+    # 2.0.0-alpha.37. A nomination is recorded again when its cause is confirmed or its fix picked; not a clash.
+    "nomination.recorded": ("nomination", "nomination"),
 }
 LIST_SHAPES = ("ids:", "refs", "task-refs", "names", "commits")
 # Types only an engine word writes, and that word; `append` refuses them (2.0.0-alpha.13, alpha.15).
@@ -274,7 +294,10 @@ ENGINE_WORDS = {"decision.made": "design decide", "scan.done": "source apply yes
                 "env.marked": "env read yes", "promotion.lined": "env map yes",
                 # 2.0.0-alpha.33: reviews. finding.closed has no user word; the alpha.38 close-check writes it.
                 "review.ran": "critique record", "finding.recorded": "critique record, strike or bring-back",
-                "finding.closed": "the shared close-check (2.0.0-alpha.38)"}
+                "finding.closed": "the shared close-check (2.0.0-alpha.38)",
+                # 2.0.0-alpha.37: nominations. how fixed has no user word; the alpha.38 close-check writes it.
+                "nomination.recorded": "nominate add, build cause, build change or import-changes",
+                "nomination.closed": "nominate dismiss (how fixed: the shared close-check, 2.0.0-alpha.38)"}
 ENGINE_WORD_ONLY = tuple(ENGINE_WORDS)
 NOTE_ID = re.compile(r"^\d{4}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*$")
 CONTENT = re.compile(r"^[0-9a-f]{40}$")
@@ -311,8 +334,16 @@ REVIEW_TARGETS = ("system", "spec", "design", "change")
 SEVERITIES = ("blocker", "major", "minor")
 FINDING_STATES = ("kept", "struck")
 FINDING_BLOCKS = ("plan",)
+# Nominations (2.0.0-alpha.37, A6 D1, D2, D3): what was nominated, how its confirmed cause is fixed, how it closed.
+NOMINATION_KINDS = ("bug", "change", "finding", "thread", "small-fix")
+NOMINATION_FIXES = ("now", "full", "steps")
+NOMINATION_HOWS = ("fixed", "dismissed", "merged-into")
+# Only the shared close-check (2.0.0-alpha.38) closes a nomination as fixed; no user word does.
+CLOSE_CHECK_ONLY = ("fixed",)
 _WORD_SHAPES = {"review-check": REVIEW_CHECKS, "review-target": REVIEW_TARGETS, "severity": SEVERITIES,
-                "finding-state": FINDING_STATES, "finding-blocks": FINDING_BLOCKS}
+                "finding-state": FINDING_STATES, "finding-blocks": FINDING_BLOCKS,
+                "nomination-kind": NOMINATION_KINDS, "nomination-fix": NOMINATION_FIXES,
+                "nomination-how": NOMINATION_HOWS}
 MAX_COVERED = 5000
 NOTE_KINDS = ("concern", "idea")
 POLICY_MODES = ("auto-accept", "review")
@@ -358,6 +389,14 @@ def validate(kind: str, data: dict, fail) -> dict:
         check(out, fail)
     if kind == "finding.recorded" and out["state"] == "struck" and "why" not in out:
         fail("a struck finding needs why: the reason it was struck.")
+    if kind == "nomination.closed" and (out["how"] == "merged-into") != ("into" in out):
+        fail("a nomination closed as merged-into names into (the nomination it went into), and only then.")
+    if kind == "nomination.closed" and out.get("into") == out["nomination"]:
+        fail("a nomination is not merged into itself.")
+    if kind == "nomination.recorded" and "fix" in out and "cause" not in out:
+        fail("a fix is picked only for a confirmed cause: record the cause first (build cause).")
+    if kind == "nomination.recorded" and out.get("fix") == "full" and "test" not in out:
+        fail("a full fix names its regression test (test).")
     return out
 
 
