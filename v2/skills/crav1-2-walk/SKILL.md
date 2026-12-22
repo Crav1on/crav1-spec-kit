@@ -1,11 +1,13 @@
 ---
 name: crav1-2-walk
 description: >-
-  Walks one spec toward a build. Use when the user runs /crav1-2-walk with
-  ready-check (which tasks are ready, which wait and on what), look-ahead
-  (which parts of the tighten-and-plan flow must rerun) or edit-task (add the
-  tasks said in chat), each with a spec slug. ready-check and look-ahead
-  write nothing; edit-task writes after one yes. Does not commit.
+  Walks one spec toward a build. Use when the user runs /crav1-2-walk with a
+  spec slug and no word (run the spec's tighten-and-plan parts in order, one
+  fresh worker per part), or with ready-check (which tasks are ready, which
+  wait and on what), look-ahead (which parts of the flow must rerun) or
+  edit-task (add the tasks said in chat), each with a spec slug. ready-check
+  and look-ahead write nothing; edit-task writes after one yes; the walk
+  records each part it runs. Does not commit.
 ---
 
 # Walk
@@ -22,7 +24,9 @@ Take the word that is already in the invocation. Do not ask which word it was. R
 | `look-ahead <slug>` | `references/look-ahead.md` |
 | `edit-task <slug>` | `references/edit-task.md` |
 
-With no word, or a word that is not in this table, run `python -X utf8 -m crav1_2 words card walk plain`, print its text, and stop. Do not guess a word.
+With a spec slug and no word, walk the spec: read `references/walk.md` only then, and follow it. The spec parts it runs are in `references/spec-parts.md` (since 2.0.0-alpha.34).
+
+With neither a slug nor a word, or a word that is not in this table, run `python -X utf8 -m crav1_2 words card walk plain`, print its text, and stop. Do not guess a word.
 
 ## Every word
 

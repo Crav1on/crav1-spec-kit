@@ -1,5 +1,54 @@
 # Changelog
 
+## 2.0.0-alpha.34 (2026-12-22)
+
+Walk I: `/crav1-2-walk <slug>` runs a 2.0 spec part by part (decisions M and N; C039 to C041, C072, C077, C078, C080 to C083, C085, C095). Each part runs in one fresh worker, and its handover is stored on `part.finished`. The ready check reads only the folded event log: `compare-1x`, `ready_compare.py` and the 1.x ready reader are gone, and no wait is ever inferred.
+
+What changes for you: type `/crav1-2-walk <slug>` with no word and the walk runs the tighten-and-plan parts in order. Before the first part it runs the architecture check, offers the security check once, and on a new spec runs carte-blanche. `/crav1-2-walk ready-check <slug>` now answers from the event log only and takes `user <name>`. `ready-check ... compare-1x` is refused. `build map <slug> yes` writes `crav1/views/build-map.md`; nothing else does.
+
+**What happens**
+
+- `view_model.task_states(fold, slug, user)` is the one task-state function. Per task it gives `ready`, `waiting`, `held`, `claimed`, `built`, `verified` or `done`, with the reason. It reads `task.*`, `claim.*`, `approval.*`, `verify.recorded`, `pr.*`, `branch.created` (its `base` gives the merge order) and kept `finding.recorded` with `blocks: plan`. A task with no `after_tasks` waits on nothing (A5 P17). `view_model.task_state`, `build_plan.plan_next` (`_waits`) and `sot_views.render_ready` all call it (A5 F2, decision 14), so the walk, `crav1/views/ready.md` and `build next` give one Run next.
+- `ready-check <slug> [user <name>]` folds the log and reads no spec, plan, tasks, verify, claims or walk-progress file. These rules stay:
+  - merge waits;
+  - merge order: a merge deadlock, a branch loop, a stacked branch;
+  - release gates: an approval with the role `release`;
+  - approvals and their recorded yes (1.x `Cleared:`);
+  - claims, filtered through `repo.by_user`.
+
+  A kept finding that blocks the plan blocks every open task. A spec folder with no tasks in the log is a problem, not a refusal. Scenarios without a test are no longer listed here; the spec words list them.
+- `ready_compare.py` is deleted, and `compare-1x` is gone from the words table, `cli.READY_WORDS`, the help text and the walk reference. `names.LEGACY_1X_SPECS` and the `LEGACY_1X` tuple go. `ready_check.py` no longer imports `branch_map`, `slice_parse` or `slice_read`.
+- `flow next <flow> <slug> [user <name>]` (new value in `cli.FLOW_WORDS`, `crav1_2/walk_runner.py`) prints the next part and the short packet for one fresh worker, and writes nothing. The next part is the first one this user has not finished, or one reopened by a changed input, `part-reopen`, or a kept architecture finding whose `where` names it. The packet holds what the part reads and writes, the previous handover, and the `part-start`, `part-finish` and (for a finding) `part-reopen` calls. Resume reads only the caller's part events. `parts.plan_ending` now names the walk instead of a 1.x step.
+- `part-start <flow> <slug> <part>` (new engine word) is the first writer of `part.started`. `part-finish ... handover-file <path>` stores one block on `part.finished`: secret-redacted and at most 2,000 characters.
+- `flows/tighten-and-plan.yaml` gains the spec parts `tighten` (the sharp issues, one at a time), `code-check` (the spec against committed code, `repo <name>` beside the kit) and `patch-catalog` (a fixed list of spec patches, each proposed as an open question). `plan-approach` comes after `code-check`. The flow has nine parts.
+- `branch_map.event_map` and `write_map` build the map from `task_states` and the branches' `base`. `build map <slug> yes` is the only writer of `crav1/views/build-map.md` (C085, decision 16). The view rebuild and the SoT index no longer write or link it. `branch_map`'s 1.x judgement stays for the import only and loads the 1.x parsers lazily. `crav1/views/claims.md` flags a double claim.
+- Skill: new references `walk.md` and `spec-parts.md`. `ready-check.md` now describes events only. `SKILL.md`: with a slug and no word, the walk runs; with neither, the words card shows.
+
+**What stays**
+
+- `slice_read.py`, `slice_parse.py`, `holds.py` and the 1.x part of `branch_map.py` stay, only as import parsers.
+- `look-ahead` stays the flow-plan read and writes nothing. Claims stay events.
+- The flow still reads questions from the spec file; the log read is alpha.35. The version-pin warning waits for alpha.43.
+
+**Compatibility**
+
+- `part.finished` gains the optional `handover` field. This is a changed field (decision 32); `v` stays 1, and an alpha.33 reader drops the field with its one warning.
+- `part.started` gets its first writer, `part-start`; its fields are unchanged.
+- The `ready-check` option `compare-1x` is removed. `build map` now takes `yes`.
+- No other event type or field changes.
+
+**Tests**
+
+- Dry count: 21 strict compare tests (`Parity` 17, the `ReadOnly` compare test, `Differences` and the seeded sweep), and about 43 tests on 1.x ready fixtures in all. That is under 40 parity tests, so the C083 fixtures stay in this alpha.
+- New:
+  - `ready_event_fixtures.py` and `test_ready_events.py`: one `test_same_run_next_as_old_parity_fixture_*` test per kept rule, plus `test_task_without_after_waits_on_nothing`, `test_claim_by_other_user_shows_claimed` and `test_one_state_function_feeds_walk_view_and_build_next`;
+  - `test_walk_runner.py` (6 tests);
+  - `test_build_map.py` (`test_build_map_on_request_only`, `test_look_ahead_writes_nothing`, `test_double_claim_after_union_merge_flagged`);
+  - `test_ready_check.py::NoCompare::test_no_compare_1x_anywhere`.
+- Removed: the 1.x `Parity`, `Differences` and compare tests, and the sweep (`test_ready_sweep.py` is now the parser corpus `slice_corpus.py`).
+- Moved to event fixtures or to the parser: the 1.x-layout tests in `test_slice_parse`, `test_parts`, `test_gwt` and `test_spec_lifecycle`.
+- Ledger: every row that named a removed test now names its event proof, or is `not yet` with "re-prove on the event-log check".
+
 ## 2.0.0-alpha.33 (2026-12-22)
 
 Review: `/crav1-2-review` (A4 D1 to D4, A5 D6). One review skill judges through fresh agents and checks through scripts. Its words are `check-architecture`, `check-security`, `carte-blanche` and `check-plan`, with the options `strike`, `bring-back` and `keep-review`. Findings are events. The walk (2.0.0-alpha.34) and design (2.0.0-alpha.40) build on it.
