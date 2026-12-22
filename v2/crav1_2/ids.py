@@ -42,6 +42,9 @@ KINDS = {
     "item": "I",
     # A question a captured source asks of the user (2.0.0-alpha.29, asked.opened).
     "asked": "AQ",
+    # A review run and one finding it recorded (2.0.0-alpha.33, review.ran and finding.recorded). F is a fact.
+    "review": "RV",
+    "finding": "FN",
 }
 ITEM_ID = re.compile(r"^(" + "|".join(sorted(KINDS, key=len, reverse=True)) + r")_([0-7][0-9A-HJKMNP-TV-Z]{25})$")
 # Counting ids from alpha logs, and the event type that created each one.

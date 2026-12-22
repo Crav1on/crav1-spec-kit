@@ -52,6 +52,8 @@ One file per kind in `crav1/views/`, each linked from `crav1/sot/index.md` (as `
 
 Since 2.0.0-alpha.19 a passage cited in a client repo or a stored copy shows as a link in `crav1/sot/facts.md`, `decisions.md` and the note pages: a permalink, a relative link, or plain text when none can be formed ([starter.md](starter.md#clickable-citations-200-alpha19)). Each writer reads `.crav1-2/repos.json` (the project folder since 2.0.0-alpha.26) once and passes it to the render. The same record gives the generated page `crav1/sot/system/repos.md` (2.0.0-alpha.26): one row per repo (name, location, URL, commit), rebuilt on every view run, after `repos remove` and after the starter's yes. There is no page until the record exists; a hand edit is read like any other generated view, and an authored file of that name is kept.
 
+The generated page `crav1/sot/system/security.md` (2.0.0-alpha.33) lists the kept security findings from the log (`review.ran` with check `security` and the latest `finding.recorded` of each finding): an Open table first, oldest first, then a Closed table, each row with the finding's handle (`FN-1JA6`), severity, target, day and text, and on a closed row when and how it closed. A struck finding is not listed. It is written through the system notes' one writer after every `critique record`, `strike` and `bring-back` of a security finding, whether views are on or not, and rebuilt on every view run. There is no page until a security review ran; a hand edit is read like any other generated view. A finding closes only through the shared close-check (2.0.0-alpha.38), once it is both verified and merged.
+
 ## Breadcrumbs
 
 Where context is not already clear (cross-spec lists such as `ready.md` and `claims.md` in `crav1/views/`), an item shows as `slice › feature › item`:
@@ -66,7 +68,7 @@ The feature is the task's branch without the `feat/` prefix, or `(no branch)`. A
 
 | Committed | Not committed (gitignored, rebuilt on every command) |
 | --- | --- |
-| `crav1/specs/<slug>/tasks.md`, `verify.md`, `status.md`; `crav1/sot/facts.md`, `decisions.md`, `assumptions.md`; `crav1/views/designs.md`, `features.md` (2.0.0-alpha.31); `crav1/sot/system/repos.md` (2.0.0-alpha.26); `.crav1-2/events.jsonl`, `.crav1-2/todos.jsonl` | `crav1/views/claims.md`, `ready.md`, `build-map.md` (`crav1/views/.gitignore`); `.crav1-2/snapshot.json`, `.crav1-2/events.local.jsonl`, `.crav1-2/settings.local.json`, `.crav1-2/todos.local.jsonl` and `glossary-list.md` (`.crav1-2/.gitignore`, 2.0.0-alpha.26) |
+| `crav1/specs/<slug>/tasks.md`, `verify.md`, `status.md`; `crav1/sot/facts.md`, `decisions.md`, `assumptions.md`; `crav1/views/designs.md`, `features.md` (2.0.0-alpha.31); `crav1/sot/system/repos.md` (2.0.0-alpha.26); `crav1/sot/system/security.md` (2.0.0-alpha.33); `.crav1-2/events.jsonl`, `.crav1-2/todos.jsonl` | `crav1/views/claims.md`, `ready.md`, `build-map.md` (`crav1/views/.gitignore`); `.crav1-2/snapshot.json`, `.crav1-2/events.local.jsonl`, `.crav1-2/settings.local.json`, `.crav1-2/todos.local.jsonl` and `glossary-list.md` (`.crav1-2/.gitignore`, 2.0.0-alpha.26) |
 
 `init` writes both `.gitignore` files. A merge conflict in a committed view is never resolved by hand: the log merges by union, and the next engine command (or `view`) rebuilds the view from the merged log and says so.
 

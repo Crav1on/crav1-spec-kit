@@ -1,0 +1,30 @@
+{
+  "architecture_spec": {
+    "check": "architecture",
+    "target": "spec",
+    "ref": "feed-intake",
+    "findings": [
+      {"severity": "major", "text": "The spec picks a queue with no reason given; it reads as a hunch.", "where": "spec.md Goals"},
+      {"severity": "blocker", "text": "No decision says where the feed is stored, and the plan needs it.", "blocks": "plan"}
+    ],
+    "review": "See: one spec, two goals.\nHunches: the queue choice.\nIssues: two."
+  },
+  "security_system": {
+    "check": "security",
+    "target": "system",
+    "findings": [
+      {"severity": "major", "text": "The upload endpoint takes files with no size limit.", "where": "picture.md Components"},
+      {"severity": "minor", "text": "The audit log is kept with the data it audits."}
+    ]
+  },
+  "bad": [
+    {"why": "a severity outside the list", "answer": {"check": "architecture", "target": "spec", "ref": "feed-intake", "findings": [{"severity": "critical", "text": "Bad severity."}]}},
+    {"why": "a field the shape does not have", "answer": {"check": "architecture", "target": "spec", "ref": "feed-intake", "findings": [{"severity": "major", "text": "Extra field.", "fix": "Rewrite it."}]}},
+    {"why": "no findings list", "answer": {"check": "architecture", "target": "spec", "ref": "feed-intake"}},
+    {"why": "the wrong check", "answer": {"check": "security", "target": "spec", "ref": "feed-intake", "findings": []}},
+    {"why": "the wrong ref", "answer": {"check": "architecture", "target": "spec", "ref": "other-spec", "findings": []}},
+    {"why": "a text over two lines", "answer": {"check": "architecture", "target": "spec", "ref": "feed-intake", "findings": [{"severity": "minor", "text": "One.\nTwo."}]}},
+    {"why": "a blocks other than plan", "answer": {"check": "architecture", "target": "spec", "ref": "feed-intake", "findings": [{"severity": "minor", "text": "Blocks build.", "blocks": "build"}]}},
+    {"why": "a good finding after a bad one", "answer": {"check": "architecture", "target": "spec", "ref": "feed-intake", "findings": [{"severity": "major", "text": "Good."}, {"severity": "major"}]}}
+  ]
+}

@@ -44,7 +44,7 @@ class Install(unittest.TestCase):
         plugin = self.home / ".cursor" / "plugins" / "local" / "crav1-2" / ".cursor-plugin" / "plugin.json"
         manifest = json.loads(plugin.read_text(encoding="utf-8"))
         self.assertEqual(manifest["name"], "crav1-2")
-        self.assertEqual(manifest["version"], "2.0.0-alpha.32")
+        self.assertEqual(manifest["version"], "2.0.0-alpha.33")
         skill = self.home / ".claude" / "skills" / "crav1-2-help" / "SKILL.md"
         self.assertIn("alpha", skill.read_text(encoding="utf-8").lower())
         self.assertFalse((self.home / ".claude" / "CLAUDE.md").exists())
@@ -58,10 +58,18 @@ class Install(unittest.TestCase):
         self.assertIn("crav1-2-gap-finder-agent", gap.read_text(encoding="utf-8"))
         installed_skills = sorted(path.name for path in (self.home / ".claude" / "skills").iterdir()
                                   if path.name.startswith(names.SKILL_PREFIX))
-        # The 2.0.0-alpha.28 roster: 12 folders, commit new. review arrives in alpha.33.
+        # The 2.0.0-alpha.33 roster: 13 folders, review new (commit came in alpha.28).
         self.assertEqual(installed_skills, [names.SKILL_PREFIX + name for name in (
-            "add-to-sot", "build", "commit", "design", "help", "misc", "review-pr", "ship", "spec", "verify", "walk",
-            "what-do-we-know")])
+            "add-to-sot", "build", "commit", "design", "help", "misc", "review", "review-pr", "ship", "spec",
+            "verify", "walk", "what-do-we-know")])
+        # Six agents (2.0.0-alpha.33 adds the three review agents), the same bytes in both hosts.
+        installed_agents = sorted(path.name for path in (self.home / ".claude" / "agents").iterdir()
+                                  if path.name.startswith(names.SKILL_PREFIX))
+        self.assertEqual(installed_agents, [names.SKILL_PREFIX + name + "-agent.md" for name in (
+            "architecture-critic", "build-task", "gap-finder", "plan-review", "security-review", "source-extractor")])
+        for name in installed_agents:
+            cursor_copy = self.home / ".cursor" / "plugins" / "local" / "crav1-2" / "agents" / name
+            self.assertEqual((self.home / ".claude" / "agents" / name).read_bytes(), cursor_copy.read_bytes())
         for name in installed_skills:
             claude_skill = self.home / ".claude" / "skills" / name / "SKILL.md"
             cursor_skill = self.home / ".cursor" / "plugins" / "local" / "crav1-2" / "skills" / name / "SKILL.md"
@@ -78,7 +86,7 @@ class Install(unittest.TestCase):
             capture_output=True,
             env={**__import__("os").environ, "PYTHONPATH": str(engine)},
         )
-        self.assertEqual(probe.stdout.strip(), "2.0.0-alpha.32", probe.stderr)
+        self.assertEqual(probe.stdout.strip(), "2.0.0-alpha.33", probe.stderr)
         report = json.loads(run(self.home, "status").stdout)
         self.assertTrue(report["installed"])
         self.assertEqual(report["changed"], [])

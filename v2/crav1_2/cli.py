@@ -92,10 +92,11 @@ WORDS = (
     "words",
     "env",
     "spec",
+    "critique",
 )
 # Words that take `repo <name>` from the client repo record as the ship words do (2.0.0-alpha.23: claim, build;
-# 2.0.0-alpha.24: verify, review; 2.0.0-alpha.28: commit).
-SHIP_LIKE = ("ship", "commit", "claim", "build", "verify", "review", "env")
+# 2.0.0-alpha.24: verify, review; 2.0.0-alpha.28: commit; 2.0.0-alpha.33: critique, for a change in a client repo).
+SHIP_LIKE = ("ship", "commit", "claim", "build", "verify", "review", "env", "critique")
 STARTER_WORDS = ("scan", "convert", "check", "apply")
 SOURCE_WORDS = ("scan", "apply", "start", "include", "signal", "commit-created")
 READY_WORDS = ("compare-1x", "user")
@@ -281,6 +282,14 @@ def _main(argv: list[str]) -> int:
         from crav1_2.review import review_word  # noqa: PLC0415  loaded only for this word (2.0.0-alpha.24)
 
         _emit(review_word(repo, args), plain=plain)
+        return 0
+    if command == "critique":
+        # The review skill's engine word (2.0.0-alpha.33); `review` stays the pull request review. Only record (the
+        # agent's JSON answer) and keep-review (the review text) read stdin.
+        from crav1_2.critique import critique_word  # noqa: PLC0415  loaded only for this word
+
+        reads = bool(args) and args[0] in ("record", "keep-review")
+        _emit(critique_word(repo, args, _optional_stdin(f"critique {args[0]}") if reads else None), plain=plain)
         return 0
     if command == "env":
         from crav1_2.env import env_word  # noqa: PLC0415  loaded only for this word (2.0.0-alpha.30)
@@ -1028,6 +1037,14 @@ def _usage() -> None:
         "spec new-spec <slug> reads one JSON object (sentence, at most 7 answers, sections) and prints the note "
         "and the spec it would write; with yes it captures the sentence and the answers as one note, appends "
         "slice.created and writes the spec from the template. It never makes a branch.\n"
+        "critique target [<words>] says which target a review reads (none: the system notes; a 2.0 spec slug, a "
+        "design topic, a branch, a pull request or a commit range), read-only. critique packet <check> [<words>] "
+        "prints the short input for one fresh agent. critique record <check> [<words>] reads the agent's JSON "
+        "answer, checks every field and with yes appends review.ran and one finding.recorded per finding. critique "
+        "strike <FN-xxxx> why \"<why>\" and critique bring-back [<words>] [<FN-xxxx>...] strike a finding and keep "
+        "it again, after yes; a security finding rebuilds the security page in the system notes. critique "
+        "keep-review <topic> <check> reads {\"text\": ...} and with yes writes the review text under the topic's "
+        "reviews folder, and nothing else. Checks: check-architecture, check-security, carte-blanche, check-plan.\n"
         "plain prints text. verbose on add-to-sot keeps the note and the events. Do not pipe the output.",
         file=sys.stderr,
     )

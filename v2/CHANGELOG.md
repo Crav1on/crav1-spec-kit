@@ -1,5 +1,40 @@
 # Changelog
 
+## 2.0.0-alpha.33 (2026-12-22)
+
+Review: `/crav1-2-review` (A4 D1 to D4, A5 D6). One review skill judges through fresh agents and checks through scripts. Its words are `check-architecture`, `check-security`, `carte-blanche` and `check-plan`, with the options `strike`, `bring-back` and `keep-review`. Findings are events. The walk (2.0.0-alpha.34) and design (2.0.0-alpha.40) build on it.
+
+What changes for you: run `/crav1-2-review check-architecture`, `check-security` or `carte-blanche` with no target for the system notes, or with a spec slug, a design topic, a branch, a pull request or a commit range; `check-plan <slug>` reviews a spec's plan. One fresh agent reads a short packet the engine built and returns its findings; the engine checks every field, shows them numbered and records them after one yes. Strike a finding with `strike FN-xxxx why "..."`; `bring-back` brings a struck one back. Kept security findings are listed on `crav1/sot/system/security.md`. The review text stays in chat unless you ask with `keep-review <topic>`.
+
+**What happens**
+
+- `crav1_2/critique.py`, engine word `critique` (new in `cli.WORDS`, and ship-like, so a change in a code repo beside the kit takes `repo <name>`): `critique target [<words>]` picks the target (A4 D2): no word is the system notes; a 2.0 spec slug is `spec`, refused when `spec_new.is_2_0_spec` is false or `spec_lifecycle.is_active` is false; a design topic is `design`; a branch, a pull request the log knows or a commit range is `change`. One word that names more than one target shows one card; `spec`, `design` or `change` before the word settles it.
+- `critique packet <check> [<target>]` prints the short input for one fresh agent and writes nothing: the check, target and ref, the agent, its checklist (none for `carte-blanche`), what the target holds (the system notes pages without the security page, the spec's lines, for `check-plan` the plan's lines and the tasks from the log, a design topic's status, a change's commits, stat and diff capped at 48 KB), the findings this check already recorded on the target, and the answer shape. `check-plan` with no `plan.md` says "no plan exists yet", builds nothing and names the walk.
+- `critique record <check> [<target>] [yes]` reads the agent's JSON on stdin and checks every field by script (`check`, `target` and `ref` must match; each finding's `severity` is `blocker`, `major` or `minor`, `text` one line, optional `where` one line and `blocks` `plan`; an optional `review` text; no other field). A missing or bad field refuses the whole answer and writes nothing. Without `yes` it shows the numbered findings; with `yes` it appends `review.ran` and one `finding.recorded` per finding, all `kept`, each with an `FN` handle. A finding with `blocks: plan` opens one `question.opened` that names its handle, on the spec's slice or the design topic; the hold itself comes in 2.0.0-alpha.35 (A4 D10).
+- `critique strike <FN-xxxx> why "<why>" [yes]` records the finding again as `struck` with its why; `critique bring-back [<target>] [<FN-xxxx>...] [yes]` lists the struck findings on the target and records the picked ones `kept` again. The latest record wins.
+- `crav1/sot/system/security.md` (`generated.SECURITY_VIEW`, registered in `SOT_VIEWS`) is generated from the fold: the kept security findings, an Open table first (oldest first) and a Closed table, each with its handle, severity, target and day. It is written through `system_notes.write_system_page` (kind `generated`) after every record, strike and bring-back of a security finding, whether views are on or not, and rebuilt on every view run; a hand edit is read like any other view. There is no page until a security review ran.
+- `critique keep-review <topic> <check> [yes]` reads `{"text": ...}` and, after yes, writes the review text, secret-redacted, to `crav1/design/<topic>/reviews/<YYYY-MM-DD>-<check>.md` and nothing else; a second one the same day gets `-2`. No other word writes under the design folder.
+- Endings (decision 11): after a record the ending names where the kept findings go (the spec skill with the slug for a spec, the walk for a plan, the design session for the system notes or a topic, the pull request review for a pull request) and never names the security review from an architecture or carte blanche run. Every ending names words from the words table.
+- `v2/skills/crav1-2-review/`: a thin `SKILL.md` over the four words and the options, one reference per word, and `references/run.md` for the shared steps. New read-only agents with the gap finder's frontmatter: `crav1-2-architecture-critic-agent` (also carte blanche), `crav1-2-security-review-agent` and `crav1-2-plan-review-agent`; each reads only its packet and returns the checked answer shape.
+- Words table: `check-architecture`, `check-security`, `carte-blanche` and `check-plan` are built (2.0.0-alpha.33) with the options `strike`, `bring-back` and `keep-review`; the review skill ships, so every one of the 13 skills has a folder. The help list follows the table.
+
+**What stays**
+
+- `review` is the pull request review, and `review.posted` folds as before. The event log, `v` 1, the project folder and the content root. No review file is written unless asked.
+- 1.x: its skills and scripts are unchanged.
+
+**Compatibility**
+
+- Three new event types, placeholders for A4 D3, all engine-word only (`append` refuses them): `review.ran` (`review`, `check` of `architecture`, `security`, `carte-blanche` or `plan`, `target` of `system`, `spec`, `design` or `change`, `agent`, optional `ref`), `finding.recorded` (`finding`, `review`, `severity` of `blocker`, `major` or `minor`, `text`, `state` of `kept` or `struck`, optional `where`, `why` (required when struck) and `blocks` of `plan`) and `finding.closed` (`finding`, `how`; written by no user word, only by the shared close-check of 2.0.0-alpha.38). No changed field and no `v` bump: an alpha.32 reader skips the three types with its one warning.
+- Two new id kinds: `review` (handle `RV`) and `finding` (handle `FN`). `CREATES` gains `review.ran` and `finding.recorded`; lint does not count a finding recorded again (a strike or a bring-back) as an id clash.
+- The fold gains `reviews` and `findings` maps. `question.opened` gains a new writer (a finding that blocks planning), no new field.
+- The generated views gain `crav1/sot/system/security.md`. Install lists 13 skill folders and 6 agents.
+
+**Tests**
+
+- New: `test_review_findings.py` (`test_finding_ids_number_as_FN`, `test_struck_then_kept_latest_wins`, `test_review_posted_fold_unchanged`, `test_bad_severity_refused`), `test_critique.py` (`test_replayed_answer_with_bad_field_refused`, `test_answer_checked_numbered_and_recorded`, `test_struck_finding_comes_back_with_bring_back`, `test_target_picker_system_spec_design_change`, `test_check_plan_without_plan_says_so`, `test_architecture_ending_names_no_security_review`, `test_security_md_generated_from_kept_findings`, `test_nothing_written_under_design_unless_asked`, `test_keep_review_writes_one_file_in_reviews`, `test_scratch_content_root_honoured`), with the agents' answers replayed from `review_fixtures/answers.json`, and `test_review_skill_words.py` (`test_skill_words_in_table`, `test_references_exist`, `test_agents_are_read_only`).
+- Updated: `test_event_types.py` (the three samples), `test_words_table.py` (13 skill folders, the review card, no skill left to arrive), `test_install.py` (13 skills, 6 agents), `test_swap_preview.py` (its line guard for the new skill, agents and token files), and the version asserts in `test_install.py`, `test_cli.py` and `test_stamp.py`.
+
 ## 2.0.0-alpha.32 (2026-12-22)
 
 Specs II: `/crav1-2-spec from-notes` and the spec lifecycle (A2 D9: full functionality now). Ideas, bundles and existing repos are captured first (A2 D3) and then become one spec per feature, each written by one fresh worker (decision N). A spec can be parked, resumed, retired, merged into another or converted into a note, and nothing is ever deleted. A spec can be split into steps with stable ids that a plan groups its tasks by.

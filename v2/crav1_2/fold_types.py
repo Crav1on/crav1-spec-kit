@@ -33,12 +33,14 @@ STATE_KEYS = (
     # Environment marks by host, kind and name, and promotion lines by repo, pipeline, environment and branch
     # (2.0.0-alpha.30).
     "envs", "promotion",
+    # Review runs and their findings, by id (2.0.0-alpha.33); the latest record of a finding wins.
+    "reviews", "findings",
 )
 # Which state map holds an item of each id kind, for item.renamed.
 _MAP = {
     "slice": "slices", "task": "tasks", "branch": "branches", "pr": "prs", "question": "questions",
     "approval": "approvals", "claim": "claims", "todo": "todos", "design": "designs", "stage": "stages",
-    "decision": "decisions", "asked": "asked",
+    "decision": "decisions", "asked": "asked", "review": "reviews", "finding": "findings",
 }
 
 
@@ -176,6 +178,22 @@ def apply(state: dict, event: dict, index: int, moved: dict[str, int]) -> None:
     elif kind == "promotion.lined":
         # One line per repo, pipeline, environment and branch; the latest wins (its order may move).
         state["promotion"][line_key(data)] = {**data, "at": at}
+    elif kind == "review.ran":
+        # One review run (2.0.0-alpha.33): the check, the target, the agent.
+        state["reviews"][data["review"]] = {**data, "at": at, "position": index}
+    elif kind == "finding.recorded":
+        # The latest record of a finding wins (struck, then kept again by bring-back); first_at keeps its day.
+        before = state["findings"].get(data["finding"]) or {}
+        history = list(before.get("history") or []) + [{"state": data["state"], "at": at,
+                                                         **({"why": data["why"]} if data.get("why") else {})}]
+        state["findings"][data["finding"]] = {**data, "at": at, "position": index, "history": history,
+                                              "first_at": before.get("first_at") or at,
+                                              "closed": before.get("closed")}
+    elif kind == "finding.closed":
+        # Only the shared close-check writes it (2.0.0-alpha.38); the fold keeps it on the finding.
+        rec = state["findings"].setdefault(data["finding"], {"finding": data["finding"], "missing": True,
+                                                             "history": []})
+        rec["closed"] = {"how": data["how"], "at": at}
     elif kind == "policy.set":
         # The latest policy wins (2.0.0-alpha.14); the log keeps the history.
         state["policy"] = {**data, "at": at, "position": index}
