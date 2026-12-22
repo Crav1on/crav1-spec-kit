@@ -5,9 +5,12 @@ description: >-
   spec slug and no word (run the spec's tighten-and-plan parts in order, one
   fresh worker per part), or with ready-check (which tasks are ready, which
   wait and on what), look-ahead (which parts of the flow must rerun) or
-  edit-task (add the tasks said in chat), each with a spec slug. ready-check
-  and look-ahead write nothing; edit-task writes after one yes; the walk
-  records each part it runs. Does not commit.
+  edit-task (add the tasks said in chat), each with a spec slug, or with an
+  open-questions word: list-questions, settle-questions, hold-tasks,
+  record-approval, draft-questions, draft-reply or research-request (a spec
+  slug, for-design <topic> or all-open). ready-check, look-ahead,
+  list-questions and the drafts write nothing; the other words write after
+  one yes; the walk records each part it runs. Does not commit.
 ---
 
 # Walk
@@ -23,6 +26,13 @@ Take the word that is already in the invocation. Do not ask which word it was. R
 | `ready-check <slug>` | `references/ready-check.md` |
 | `look-ahead <slug>` | `references/look-ahead.md` |
 | `edit-task <slug>` | `references/edit-task.md` |
+| `list-questions <slug>`, `for-design <topic>` or `all-open` | `references/questions.md` |
+| `settle-questions <slug>`, `for-design <topic>` or `all-open` | `references/questions.md` |
+| `hold-tasks <question> scope <scope>` | `references/questions.md` |
+| `record-approval <slug>` | `references/questions.md` |
+| `draft-questions <slug>`, `for-design <topic>` or `all-open`, then `as-mail`, `as-agenda` or `as-chat` | `references/drafts.md` |
+| `draft-reply` | `references/drafts.md` |
+| `research-request <question>` | `references/drafts.md` |
 
 With a spec slug and no word, walk the spec: read `references/walk.md` only then, and follow it. The spec parts it runs are in `references/spec-parts.md` (since 2.0.0-alpha.34).
 

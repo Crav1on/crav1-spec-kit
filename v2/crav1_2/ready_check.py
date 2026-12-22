@@ -105,6 +105,9 @@ def row_from_state(found: dict, label: str) -> dict:
             row["deadlock"] = why
         elif kind == "finding":
             row["finding"] = found.get("finding")
+        elif kind == "question":
+            # A question hold waits on its answer (1.x: a question-held task is waiting, not blocked).
+            row.update(bucket="waiting", held=True, question=found.get("question"), scope=found.get("scope"))
     elif state == "waiting":
         if kind == "merge-order":
             row.update(bucket="waiting", held=True, reason=why,
@@ -150,7 +153,8 @@ def _classify(row: dict) -> str | None:
         return "loop"
     if row.get("deadlock") or row.get("finding"):
         return "blocker"
-    if row.get("merge_wait") or row.get("release_gate") or row.get("approval") or row.get("claim"):
+    if (row.get("merge_wait") or row.get("release_gate") or row.get("approval") or row.get("claim")
+            or row.get("question")):
         return "waiting"
     return "blocker"
 
@@ -286,7 +290,7 @@ def evaluate(repo: Path, slug: str, user: str | None = None, now: str | None = N
         "tasks": [_public_row(row) for row in ordered],
         "can_start": [row["task"] for row in ordered if row["bucket"] == "ready"],
         "held": [row["task"] for row in ordered if row["bucket"] == "waiting"],
-        "questions": [],
+        "questions": sorted({row["question"] for row in rows if row.get("question")}),
         "findings": sorted({row["finding"] for row in rows if row.get("finding")}),
         "warnings": [],
         "problems": problems + ([] if rows or problems else [f"{slug} has no tasks in the event log yet."]),
@@ -413,6 +417,10 @@ def ready_ending(out: dict) -> str:
     if out.get("findings") and not out["can_start"]:
         return wt.run_next("A kept review finding blocks the plan. Walk the spec so the part it names runs again:",
                            "walk", "look-ahead", slug)
+    if out.get("questions") and not out["can_start"]:
+        # 2.0.0-alpha.35: a held question waits for its answer; settling it is the next step.
+        return wt.run_next("An open question holds the tasks that are not done. Settle it, one card at a time:",
+                           "walk", "settle-questions", slug)
     if out["can_start"]:
         count = len(out["can_start"])
         return wt.run_next(f"{count} task{'s' if count > 1 else ''} can start. Build them, one fresh worker per task:",

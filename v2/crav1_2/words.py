@@ -76,6 +76,8 @@ _LISTS = ("team-list", "personal-list")
 SEEN_WORDS = ("seen-in-verify", "seen-in-ci", "seen-in-report", "seen-in-production")
 # The review options (2.0.0-alpha.33): strike a finding, bring a struck one back, keep the review text.
 _REVIEW_OPTIONS = ("strike", "bring-back", "keep-review")
+# The targets of the open-questions words (2.0.0-alpha.35) besides a spec slug.
+_QUESTION_TARGETS = ("for-design", "all-open")
 
 
 def _row(skill: str, word: str, args: str, options: tuple[str, ...], description: str, engine: str,
@@ -169,6 +171,30 @@ WORDS = (
          "flow plan|show|check, parts <slug>", A + "8"),
     _row("walk", "edit-task", "<slug>", ("after",), "Add the tasks you say in chat to a spec's task list.",
          'task-add <slug> "<label>" [after <T>...]', A + "22"),
+    # The open questions (2.0.0-alpha.35, A11 D6): one shared function on the event log. A target is a spec slug,
+    # for-design <topic> or all-open. An open question with no hold blocks nothing (A2 D12, decision 42).
+    _row("walk", "list-questions", "[<slug>]", _QUESTION_TARGETS,
+         "List the open questions with their holds and marks, what is asked of you and the notes that may answer "
+         "them. Writes nothing.", "question list", A + "35"),
+    _row("walk", "settle-questions", "[<slug>]", _QUESTION_TARGETS,
+         "Settle the open questions one card at a time; each answer goes into the right section of the spec.",
+         "question settle", A + "35"),
+    _row("walk", "hold-tasks", "<question> scope <full|S#>", ("waits-for",),
+         "Hold the tasks an open question blocks: the whole spec or one step, after one yes.", "question hold",
+         A + "35"),
+    _row("walk", "record-approval", "<slug>", ("request",),
+         "Record the yes of the named role on an approval, or request one; one role's yes never clears "
+         "another's.", "question approval <slug>", A + "35"),
+    # Drafts (2.0.0-alpha.35, decision 34): plain words for a person outside the kit, printed in chat, never sent.
+    _row("walk", "draft-questions", "[<slug>]", _QUESTION_TARGETS + ("as-mail", "as-agenda", "as-chat", "to"),
+         "Draft the open questions for one person as a mail, an agenda or a chat message, in plain words. "
+         "Nothing is sent or written.", "question draft", A + "35"),
+    _row("walk", "draft-reply", "", ("to", "sent"),
+         "List every open question asked of you and draft one plain reply; once you sent it, close them.",
+         "question reply", A + "35"),
+    _row("walk", "research-request", "<question>", ("role",),
+         "Draft a self-contained research request for one open question and track it as an open question.",
+         "question research", A + "35"),
     # design (final words in 2.0.0-alpha.28; the engine sub-words stay decide and park).
     _row("design", "decide-question", "", (), "Record one decision after your yes.", "design decide <topic>",
          A + "11"),
@@ -267,7 +293,9 @@ ONE_X = {
     "/crav1-add-to-spec": ("spec", "link-notes"),
     "/crav1-tasks-ready-to-build": ("walk", "ready-check"),
     "/crav1-tighten-spec": ("spec", None),
-    "/crav1-resolve-open-questions": ("spec", None),
+    "/crav1-resolve-open-questions": ("walk", "settle-questions"),
+    "/crav1-show-or-ask-open-questions": ("walk", "list-questions"),
+    "/crav1-record-approval": ("walk", "record-approval"),
     "/crav1-spark-to-spec": ("spec", None),
     "/crav1-ideas-to-spec": ("spec", None),
     "/crav1-bundle-to-specs": ("spec", None),

@@ -101,7 +101,7 @@ class Critique(CritiqueCase):
         result = json.loads(done.stdout)
         self.assertTrue(result["wrote"])
         self.assertEqual(result["appended"], ["review.ran", "finding.recorded", "finding.recorded",
-                                              "question.opened"])
+                                              "question.opened", "question.held"])
         first, second = result["handles"]
         self.assertRegex(first, r"^FN-")
         self.assertIn(f"1. {first} [major]", result["text"])

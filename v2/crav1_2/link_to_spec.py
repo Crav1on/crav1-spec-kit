@@ -403,7 +403,7 @@ def _build_plan(repo: Path, inv: Invocation, payload: dict) -> dict:
     passages = []
     for note in selected:
         passages.extend(note.get("passage_list") or [])
-    held = [] if cards else held_matches(repo, passages)
+    held = [] if cards else held_matches(repo, passages, state)
     return {
         "spec": inv.slug,
         "specs": slugs,

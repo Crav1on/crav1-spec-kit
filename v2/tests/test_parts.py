@@ -173,7 +173,7 @@ class ChangedSection(unittest.TestCase):
         self.assertEqual(rerun_ids(by_id), ["tighten-constraints", "code-check", "plan-approach", "cut-tasks"])
         self.assertIn("Changed: The file is under 20 MB (spec-id:C2).", by_id["text"])
         two = plan(self.project, FLOW, self.slug, changed_words=["Open", "questions", "T2"])
-        self.assertEqual(two["changed"], ["spec:open-questions", "tasks:T2"])
+        self.assertEqual(two["changed"], ["questions:all", "tasks:T2"])
         self.assertEqual(rerun_ids(two), ["settle-questions", "cut-tasks"])
         sot = plan(self.project, FLOW, self.slug, changed_words=["sot"])
         self.assertEqual(rerun_ids(sot), fx.ORDER)  # the SoT is read early, so every part after it reruns
@@ -230,26 +230,35 @@ class FindingNamesAPart(unittest.TestCase):
     def test_reopen_records_the_finding_and_the_plan_follows_it(self):
         out = part_reopen(self.project, FLOW, self.slug, ["settle-questions", "questions"])
         self.assertEqual(out["event"]["type"], "part.reopened")
-        self.assertEqual(out["event"]["data"]["finding"], {"part": "settle-questions", "what": "spec:open-questions"})
-        self.assertEqual(out["event"]["data"]["reason"], "a finding touched Open questions (spec:open-questions)")
+        self.assertEqual(out["event"]["data"]["finding"], {"part": "settle-questions", "what": "questions:all"})
+        self.assertEqual(out["event"]["data"]["reason"], "a finding touched Open questions (questions:all)")
         planned = plan(self.project, FLOW, self.slug)
         self.assertEqual(rerun_ids(planned), ["settle-questions", "cut-tasks"])
         self.assertTrue(planned["rerun"][0]["reason"].startswith("it was reopened: a finding touched"))
         shown = parts_view(self.project, self.slug)["text"]
         self.assertIn("Settle the open questions (settle-questions): reopened", shown)
         self.assertIn("Finding: Settle the open questions (settle-questions) touched Open questions "
-                      "(spec:open-questions).", shown)
+                      "(questions:all).", shown)
         # Finishing it again without changing what it writes leaves the rest untouched.
         part_finish(self.project, FLOW, self.slug, "settle-questions")
         self.assertEqual(rerun_ids(plan(self.project, FLOW, self.slug)), [])
         # When it does change what it writes, its readers rerun.
         part_reopen(self.project, FLOW, self.slug, ["settle-questions", "questions"])
-        fx.edit(self.project, self.slug, "spec.md", "about to expire?", "about to expire?\n  - Answered: person A")
+        # The open questions are on the log (2.0.0-alpha.35): a question opened on the spec is what changed.
+        from crav1_2.ids import new_id
+        from crav1_2.repo import append_events
+        from crav1_2.ship_git import event
+
+        slice_id = new_id("slice")
+        append_events(self.project, [
+            event("slice.created", {"slice": slice_id, "slug": self.slug, "label": "Partner B feed"}),
+            event("question.opened", {"slice": slice_id, "question": new_id("question"),
+                                      "text": "Who is told when the certificate is about to expire?"})])
         part_finish(self.project, FLOW, self.slug, "settle-questions")
         after = plan(self.project, FLOW, self.slug)
         self.assertEqual(rerun_ids(after), ["cut-tasks"])
         self.assertEqual(after["rerun"][0]["reason"],
-                         "it reads Open questions (spec:open-questions), which changed since it finished")
+                         "it reads Open questions (questions:all), which changed since it finished")
 
     def test_reopen_with_a_reason_only(self):
         out = part_reopen(self.project, FLOW, self.slug, ["cut-tasks", "because", "partner", "B", "split", "the", "file"])
@@ -414,6 +423,8 @@ class EndingsAndReferences(unittest.TestCase):
                 for part in part_ids:
                     for match in re.finditer(rf"(?<![\w-]){re.escape(part)}(?![\w-])", text):
                         before = text[:match.start()]
+                        if re.search(r"`/[a-z0-9-]+ $", before):
+                            continue  # a command word that shares the part's name (2.0.0-alpha.35: settle-questions)
                         self.assertTrue(before.endswith("("), f"{part} is shown without its name in {label}")
                         self.assertRegex(before[:-1], r"[A-Za-z]\s$")
                 for code in re.finditer(r"\((?:spec|plan|tasks|sot|decisions|spec-id):[^)]+\)", text):

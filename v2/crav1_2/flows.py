@@ -40,7 +40,9 @@ KINDS = {
     "spec-id": {"file": "spec", "what": "a labelled spec line or scenario, by id (C2, AC1)"},
     "plan": {"file": "plan", "what": "a plan section, by heading"},
     "tasks": {"file": "tasks", "what": "the task rows, or one row (T3)"},
-    "questions": {"file": "spec", "what": "the open questions in the spec"},
+    # The open questions and their holds on the event log (2.0.0-alpha.35); log is a kind a flow part may write
+    # (through the question words), though no flow file owns it.
+    "questions": {"file": None, "log": True, "what": "the open questions on the event log, with their holds"},
     "sot": {"file": None, "what": "the SoT notes, or one note"},
     "decisions": {"file": None, "what": "the decisions, or one decision"},
 }
@@ -50,7 +52,7 @@ GROUPED = ("tasks", "sot", "decisions")
 TOP_KEYS = ("flow", "name", "schema", "files", "parts")
 FILE_KEYS = ("kind", "path", "sections", "aliases")
 PART_KEYS = ("id", "name", "step", "reads", "writes", "after")
-OPEN_QUESTIONS = "open-questions"
+QUESTIONS_NAME = "Open questions"
 WHOLE_NAMES = {
     "tasks": "Task rows",
     "sot": "SoT notes",
@@ -77,7 +79,7 @@ def parse_ref(text: object, flow: dict | None = None) -> tuple[dict | None, str 
     """One read or write as written in a flow file: ``kind:target`` or a bare kind.
 
     Returns the input and None, or None and the problem. ``questions`` is the
-    spec's Open questions section, so both spellings give ``spec:open-questions``.
+    spec's open questions on the event log (2.0.0-alpha.35), ``questions:all``.
     """
     if not isinstance(text, str) or not text.strip():
         return None, "a read or write must be text, such as spec:Constraints"
@@ -90,7 +92,7 @@ def parse_ref(text: object, flow: dict | None = None) -> tuple[dict | None, str 
     if kind == "questions":
         if target not in ("", "all"):
             return None, f"{raw}: questions takes no target"
-        return make_ref("spec", OPEN_QUESTIONS, _section_name(flow, "spec", OPEN_QUESTIONS) or "Open questions"), None
+        return make_ref("questions", "all", QUESTIONS_NAME), None
     if kind in SECTIONED:
         if not target:
             return None, f"{raw} needs a section heading, as in {kind}:Constraints"
@@ -379,7 +381,7 @@ def _owner_problem(item: dict, flow: dict, key: str) -> str | None:
     owner = KINDS[kind]["file"]
     verb = "reads" if key == "reads" else "writes"
     if owner is None:
-        if key == "writes":
+        if key == "writes" and not KINDS[kind].get("log"):
             return f"writes {show_ref(item)}, which no file in the flow owns (the event log holds it; a flow only reads it)"
         return None
     entry = flow["files"].get(owner)

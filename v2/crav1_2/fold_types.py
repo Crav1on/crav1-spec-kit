@@ -70,7 +70,7 @@ def apply(state: dict, event: dict, index: int, moved: dict[str, int]) -> None:
     elif kind == "task.created":
         state["tasks"][data["task"]] = {
             "task": data["task"], "slice": data["slice"], "label": data["label"],
-            "after_tasks": data.get("after_tasks", []), "links": [], "done": False,
+            "after_tasks": data.get("after_tasks", []), "links": [], "done": False, "step": data.get("step"),
             "removed": None, "verify": None, "at": at,
         }
     elif kind.startswith("task.") or kind == "verify.recorded":
@@ -99,19 +99,41 @@ def apply(state: dict, event: dict, index: int, moved: dict[str, int]) -> None:
         rec = _pr(state, data["pr"])
         rec.setdefault("reviews", []).append({**data, "at": at})
     elif kind == "question.opened":
+        # A hold that came first (a log merged out of order) stays on the question (2.0.0-alpha.35).
+        prior = state["questions"].get(data["question"]) or {}
         state["questions"][data["question"]] = {
             **data, "status": "open", "matches": [], "answer": None, "refs": [], "at": at,
+            "holds": list(prior.get("holds") or []), "lifted": list(prior.get("lifted") or []),
         }
         if data.get("design"):
             _touch_design(state, data["design"], index)
     elif kind == "question.answered":
         rec = _question(state, data["question"])
         rec.update(status="answered", answer=data["answer"], refs=data.get("refs", []), answered_at=at)
+    elif kind == "question.held":
+        # A hold (2.0.0-alpha.35, decision 42): one per scope; holding the same scope again replaces it.
+        rec = _question(state, data["question"])
+        holds = [hold for hold in rec.get("holds") or [] if hold["scope"] != data["scope"]]
+        holds.append({**{key: data[key] for key in ("scope", "waits_for") if key in data}, "at": at,
+                      "position": index})
+        rec["holds"] = holds
+    elif kind == "question.unheld":
+        # Every hold of the question is lifted; the lifted ones are kept with how and when.
+        rec = _question(state, data["question"])
+        lifted = list(rec.get("lifted") or [])
+        lifted += [{**hold, "how": data["how"], "lifted_at": at} for hold in rec.get("holds") or []]
+        rec["holds"] = []
+        rec["lifted"] = lifted
     elif kind == "approval.requested":
         state["approvals"][data["approval"]] = {**data, "recorded": None, "at": at}
     elif kind == "approval.recorded":
         rec = state["approvals"].setdefault(data["approval"], {"approval": data["approval"], "holds": [], "missing": True})
-        rec["recorded"] = {"role": data["role"], "at": at}
+        yes = {**{key: data[key] for key in ("role", "who", "quote") if key in data}, "at": at}
+        if rec.get("role") and " ".join(rec["role"].split()).casefold() != " ".join(data["role"].split()).casefold():
+            # One role's yes never clears another role's approval (2.0.0-alpha.35, C046): kept, not counted.
+            rec.setdefault("other_roles", []).append(yes)
+        elif not rec.get("recorded"):
+            rec["recorded"] = yes
     elif kind == "claim.taken":
         rec = state["claims"].get(data["claim"])
         if rec is None or rec.get("released"):
@@ -418,6 +440,8 @@ def _task(state: dict, kind: str, data: dict, at: str) -> None:
             rec["after_tasks"] = data["after_tasks"]
         if "links" in data:
             rec["links"] = data["links"]
+        if "step" in data:
+            rec["step"] = data["step"]
     elif kind == "task.ticked":
         rec["done"] = True
         rec["ticked_at"] = at
@@ -437,6 +461,7 @@ def _pr(state: dict, pr: str) -> dict:
 def _question(state: dict, question: str) -> dict:
     return state["questions"].setdefault(question, {
         "question": question, "status": "open", "matches": [], "answer": None, "refs": [], "missing": True,
+        "holds": [], "lifted": [],
     })
 
 

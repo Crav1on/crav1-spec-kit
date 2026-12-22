@@ -15,8 +15,9 @@
   picking the newest. A changes-needed in a reviewer's latest review.posted blocks until ``merge-anyway`` with its
   own yes. The source branch is kept with ``keep-branch`` or while another open pull request goes into it. A pull
   request merged or closed on the host is recorded (``pr.merged`` or ``pr.closed``), not refused. After the merge
-  the merged tasks are ticked, with finished but unticked tasks as the safety net. ``on-branch`` and
-  ``for-release`` are accepted; lifting a hold comes later.
+  the merged tasks are ticked, with finished but unticked tasks as the safety net. ``on-branch`` is accepted.
+  ``for-release`` (2.0.0-alpha.35, A8 D12) also appends ``question.unheld how: met`` for each hold of the spec
+  whose ``waits_for`` this merge meets (it names a release, the pull request or its branch).
 - ``ship merge <slug>`` (as before): a merge commit only, after every check is green. It reads the checks through the
   ``ci-status`` read: each must be ``pass`` or ``skipped``; anything pending, failing or cancelled refuses
   and is listed, and a host that cannot be read refuses (never assumed green). The head commit it checked is
@@ -39,7 +40,7 @@ from crav1_2 import host_read, host_write
 from crav1_2 import ship_git as sg
 from crav1_2 import view_model as vm
 from crav1_2.errors import EngineError
-from crav1_2.ids import new_id
+from crav1_2.ids import handle, new_id
 from crav1_2.names import PROJECT_DIR
 
 GREEN = ("pass", "skipped")
@@ -402,16 +403,23 @@ def merge_word(project: Path, slug: str, rest: list[str], name: str | None, yes:
     if blocking:
         notes.append("merge-anyway: the changes-needed review by "
                      + ", ".join(row["reviewer"] for row in blocking) + " is overridden by this yes")
-    held = [flag for flag in ("on-branch", "for-release") if flag in flags]
-    if held:
-        notes.append(f"{' and '.join(held)} noted; lifting a hold comes in a later alpha")
+    if "on-branch" in flags:
+        notes.append("on-branch noted")
+    met = _met_holds(state, slice_rec, pr, branch, flags)
+    if met:
+        notes.append("for-release meets the hold of " + ", ".join(
+            f"question {handle(row['question'])} (waits for {row['waits_for']})" for row in met)
+            + "; it is lifted as met")
+    elif "for-release" in flags:
+        notes.append("for-release noted; no hold of this spec waits for this release")
     note_text = "".join(f" {note[0].upper() + note[1:]}." for note in notes)
     if not yes:
         return {"wrote": False, "number": number, "head": head, "checks": checks["checks"], "keep_branch": keep,
                 "blocking": blocking,
                 "text": f"Would merge pull request {number} ({branch['name']} into {pr['into']}) with a merge commit, "
                         f"head {str(head)[:12]} pinned ({seen}), and {branch_text}.{note_text} Would append pr.merged"
-                        + ("" if keep else " and branch.deleted") + ", then tick the merged tasks. Wrote nothing.\n",
+                        + ("" if keep else " and branch.deleted") + (" and question.unheld (met)" if met else "")
+                        + ", then tick the merged tasks. Wrote nothing.\n",
                 "ending": sg.preview_ending(slug, "merge")}
     done = host_write.merge(root, number, head, delete_branch=not keep)
     if not done.get("ok"):
@@ -422,6 +430,9 @@ def merge_word(project: Path, slug: str, rest: list[str], name: str | None, yes:
     events = [sg.event("pr.merged", {"pr": pr["pr"], "commit": done["commit"], "on": now_utc(), "seen": "host"})]
     if done.get("branch_deleted") and not keep:
         events.append(sg.event("branch.deleted", {"branch": branch["branch"], "seen": "host"}))
+    for question in dict.fromkeys(row["question"] for row in met):
+        # A8 D12 (2.0.0-alpha.35): the release this hold waited for is merged, so the hold is met.
+        events.append(sg.event("question.unheld", {"question": question, "how": "met"}))
     append_events(project, events, host_root=root)
     result = {"wrote": True, "number": number, "commit": done["commit"], "keep_branch": keep,
               "appended": [e["type"] for e in events],
@@ -432,6 +443,17 @@ def merge_word(project: Path, slug: str, rest: list[str], name: str | None, yes:
     result.update(_tick_after(project, slug, result, name))
     result.update(_runs_after(project, root, repo_name, pr["into"], slug, result["ending"]))
     return result
+
+
+def _met_holds(state: dict, slice_rec: dict | None, pr: dict, branch: dict, flags: set[str]) -> list[dict]:
+    """With for-release: the live holds of this spec whose waits_for this merge meets (A8 D12, 2.0.0-alpha.35)."""
+    from crav1_2 import holds as hl  # noqa: PLC0415
+
+    if "for-release" not in flags or not slice_rec:
+        return []
+    names = tuple(name for name in (branch.get("name"), pr.get("into")) if name)
+    return [row for row in hl.live_holds(state, slice_rec["slice"])
+            if hl.waits_met(row.get("waits_for"), pr.get("number"), names)]
 
 
 def tidy_word(project: Path, slug: str, rest: list[str], name: str | None, yes: bool) -> dict:

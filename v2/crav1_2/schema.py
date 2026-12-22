@@ -155,6 +155,8 @@ INPUT_CODE = re.compile(
     r"|^tasks:(?:all|T\d+)$"
     r"|^sot:(?:all|\d{4}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*)$"
     r"|^decisions:(?:all|D-\d{4,})$"
+    # The open questions on the log (2.0.0-alpha.35); a part input, never a spec section.
+    r"|^questions:all$"
 )
 # A content fingerprint: 16 hex characters of SHA-256, or absent.
 FINGERPRINT = re.compile(r"^(?:[0-9a-f]{16}|absent)$")

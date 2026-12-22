@@ -192,7 +192,8 @@ def task_states(state: dict, slug: str, user: str | None = None, *, mine: set[st
     """task id -> {"state", "why", "kind", ...} for every task of the spec, from the folded log only.
 
     The state is one of ``STATES``. It reads ``task.*``, ``claim.*``, ``approval.*``, ``verify.recorded``,
-    ``pr.*``, ``branch.created`` (its ``base``: merge order) and kept ``finding.recorded`` with ``blocks: plan``.
+    ``pr.*``, ``branch.created`` (its ``base``: merge order), kept ``finding.recorded`` with ``blocks: plan`` and
+    (2.0.0-alpha.35) the live ``question.held`` whose scope covers the task: full, or the task's ``step``.
     A task waits only on its recorded ``after_tasks``: with none it waits on nothing (A5 P17); no wait is ever
     inferred from order or position.
 
@@ -219,7 +220,12 @@ def task_states(state: dict, slug: str, user: str | None = None, *, mine: set[st
                  if not rec.get("recorded") and not rec.get("missing")]
     release_out = any(pr.get("release") and pr.get("merged") for pr in (state.get("prs") or {}).values())
     findings = _finding_holds(state, slug)
-    deps_of = {rec["task"]: [dep for dep in rec.get("after_tasks") or [] if dep in every] for rec in tasks}
+    # Question holds (2.0.0-alpha.35, decision 42): only a live hold whose scope covers the task holds it; an open
+    # question with no hold blocks nothing.
+    from crav1_2 import holds as hl  # noqa: PLC0415  holds reads this module
+
+    question_holds = hl.live_holds(state, slice_rec["slice"])
+    deps_of ={rec["task"]: [dep for dep in rec.get("after_tasks") or [] if dep in every] for rec in tasks}
     name = lambda tid: handles.get(tid, handle(tid))  # noqa: E731
 
     def done(tid: str) -> bool:
@@ -268,6 +274,14 @@ def task_states(state: dict, slug: str, user: str | None = None, *, mine: set[st
             first = findings[0]
             row.update(state="held", kind="finding", finding=first["finding"],
                        why=f"finding {handle(first['finding'])} blocks the plan: {first.get('text', '')}")
+            continue
+        held_by = [hold for hold in question_holds if hl.covers(hold["scope"], rec)]
+        if held_by:
+            first = held_by[0]
+            wait = f"; waits for {first['waits_for']}" if first.get("waits_for") else ""
+            row.update(state="held", kind="question", question=first["question"], scope=first["scope"],
+                       who=first.get("who"), waits_for=first.get("waits_for"),
+                       why=f"held by question {handle(first['question'])}: {first['text']}{wait}")
             continue
         holds = [item for item in approvals if tid in (item.get("holds") or [])]
         gates = [item for item in holds if item.get("role") == RELEASE_ROLE]

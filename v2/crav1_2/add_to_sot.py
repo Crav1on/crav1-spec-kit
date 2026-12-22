@@ -406,7 +406,7 @@ def _prepare(repo: Path, inv: Invocation, payload: dict, verified: list[int] | N
         return {
             "empty": True,
             "note_id": existing["note"] if existing else None,
-            "held": held_matches(repo, prior),
+            "held": held_matches(repo, prior, state),
         }
     for passage in passages:
         if passage.get("contradicts"):
@@ -414,7 +414,8 @@ def _prepare(repo: Path, inv: Invocation, payload: dict, verified: list[int] | N
             if _passage_in(state, target_note, target_pid) is None:
                 raise EngineError(f"Refused: contradicts names {passage['contradicts']}, which is not a passage in "
                                   "the SoT.")
-    questions = open_questions(repo) if inv.this_session else []
+    # The open questions on the log (2.0.0-alpha.35); no spec file is read for them.
+    questions = open_questions(state=state) if inv.this_session else []
     matches = _matches(passages, questions) if inv.this_session else []
     slug = payload.get("slug") or _slugify(title)
     if not isinstance(slug, str) or not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", slug):
@@ -950,7 +951,8 @@ def _matches(passages: list[dict], questions: list[dict]) -> list[dict]:
             continue
         text = passage.get("answers") or passage.get("quote") or ""
         for hit in match_answer(text, questions):
-            found.append({"index": index, "spec": hit["spec"], "question": hit["question"]})
+            # By id (2.0.0-alpha.35): the question is on the log; spec is its slug, or None for a design question.
+            found.append({"index": index, "spec": hit["spec"], "question": hit["id"]})
     return found
 
 
@@ -1324,7 +1326,7 @@ def _events_for(prepared: dict, selected: list[tuple[int, dict]], run: str, stat
             matches.append({**match, "passage": mapping[match["index"]]})
     specs = []
     for match in matches:
-        if match["spec"] not in specs:
+        if match.get("spec") and match["spec"] not in specs:
             specs.append(match["spec"])
     asked = [(mapping[index], passage) for index, passage in selected if passage.get("asked") and index in mapping]
     contradictions = []
@@ -1351,7 +1353,7 @@ def _events_for(prepared: dict, selected: list[tuple[int, dict]], run: str, stat
         events.append(_event(base_ms + cursor, stamps[cursor], run, "answer.matched", {
             "note": prepared["note_id"],
             "passage": match["passage"],
-            "spec": match["spec"],
+            **({"spec": match["spec"]} if match.get("spec") else {}),
             "question": match["question"],
         }))
         cursor += 1
