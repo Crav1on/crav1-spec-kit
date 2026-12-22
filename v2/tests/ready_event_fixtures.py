@@ -91,10 +91,11 @@ class Log:
 def write_log(project: Path, *logs: Log) -> None:
     path = project / PROJECT_DIR / "events.jsonl"
     path.parent.mkdir(parents=True, exist_ok=True)
+    start = len(path.read_text(encoding="utf-8").splitlines()) if path.is_file() else 0
     lines = []
     for log in logs:
         for kind, data, by in log.events:
-            n = len(lines) + 1
+            n = start + len(lines) + 1
             lines.append(json.dumps({"v": 1, "id": ulid_n(n), "at": f"2026-11-26T10:{n // 60:02d}:{n % 60:02d}Z",
                                      "by": "engine", "for": by, "run": "s-0001", "type": kind, "data": data}))
     with path.open("a", encoding="utf-8") as handle:
@@ -204,6 +205,29 @@ def build_all() -> dict[str, dict]:
     log.branch("feat/sample-two", ("T2",), base="feat/sample-one")
     out["loop"] = _fixture(log, {"result": "ready-partial", "run_next": "Run next:\n1 task can start.",
                                  "buckets": {"T1": "blocked", "T2": "blocked", "T3": "ready"}})
+
+    # Tasks whose after waits loop are blocked; the others start (old ORDER_PROBLEMS, cycle part).
+    log = Log("sample-cycle")
+    log.task("T1", "Store the orders").task("T2", "Read the feed", after=("T1",)).task("T3", "Send the receipt")
+    log.add("task.changed", {"task": log.tasks["T1"], "after_tasks": [log.tasks["T2"]]})
+    out["cycle"] = _fixture(log, {"result": "not-ready", "run_next": "Run next:\n1 task can start.",
+                                  "buckets": {"T1": "blocked", "T2": "blocked", "T3": "ready"},
+                                  "reasons": {"T1": "cycle T1 → T2 → T1 (recorded)"}})
+
+    # A done task whose verify failed needs verify and is not offered (old NO_PLAN / BROKEN_SIDE_FILES verify part).
+    log = Log("sample-needs-verify")
+    log.task("T1", "Store the orders").task("T2", "Read the feed").tick("T1").verify("T1", "failed")
+    out["needs_verify"] = _fixture(log, {"result": "ready-partial", "run_next": "Run next:\n1 task can start.",
+                                         "buckets": {"T1": "needs-verify", "T2": "ready"}})
+
+    # A dependency verified on the same branch counts as done for its sibling (old SAME_BRANCH, settled part).
+    log = Log("sample-settled")
+    log.task("T1", "Store the orders").task("T2", "Read the feed", after=("T1",))
+    log.branch("feat/sample-feed", ("T1", "T2")).verify("T1")
+    out["settled"] = _fixture(log, {"result": "ready-partial", "run_next": "Run next:\n1 task can start.",
+                                    "buckets": {"T1": "waiting", "T2": "ready"},
+                                    "reasons": {"T1": "verified on feat/sample-feed, waits for its pull request "
+                                                      "to merge"}})
 
     # A kept architecture finding that blocks the plan holds every open task.
     log = Log("sample-finding")

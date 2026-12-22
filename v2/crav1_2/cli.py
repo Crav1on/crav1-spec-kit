@@ -13,7 +13,6 @@ from crav1_2.ending import _check as check_ending
 from crav1_2.link_to_spec import link_to_spec
 from crav1_2.measure import measured
 from crav1_2.ready_check import evaluate
-from crav1_2.ready_compare import compare
 from crav1_2.errors import EngineError
 from crav1_2.events import load_jsonl
 from crav1_2.host_read import host_word
@@ -99,7 +98,7 @@ WORDS = (
 SHIP_LIKE = ("ship", "commit", "claim", "build", "verify", "review", "env", "critique")
 STARTER_WORDS = ("scan", "convert", "check", "apply")
 SOURCE_WORDS = ("scan", "apply", "start", "include", "signal", "commit-created")
-READY_WORDS = ("compare-1x", "user")
+READY_WORDS = ("user",)
 FLOW_WORDS = ("show", "check", "plan")
 TEXT_COMMANDS = ("flow", "parts", "part-finish", "part-reopen")
 # Words that do not look at a project print no engine-stamp line.
@@ -436,7 +435,7 @@ def _refresh_views() -> None:
 
 
 def _ready_check(args: list[str], repo: Path, plain: bool) -> int:
-    """`ready-check <slug> [compare-1x] [user <name>]`. Read-only."""
+    """`ready-check <slug> [user <name>]`. Read-only, from the event log only (2.0.0-alpha.34)."""
     words = list(args)
     user = None
     if "user" in words:
@@ -445,14 +444,9 @@ def _ready_check(args: list[str], repo: Path, plain: bool) -> int:
             raise EngineError("Refused: user takes a name, as in `user person A`.")
         user = words[at + 1]
         del words[at:at + 2]
-    compare_1x = "compare-1x" in words
-    words = [word for word in words if word != "compare-1x"]
     if len(words) != 1:
         raise EngineError("Refused: ready-check takes one slug, then optional words: " + ", ".join(READY_WORDS) + ".")
-    if compare_1x:
-        _emit(compare(repo, words[0], user), plain=plain)
-    else:
-        _emit(evaluate(repo, words[0], user), plain=plain)
+    _emit(evaluate(repo, words[0], user), plain=plain)
     return 0
 
 
@@ -935,7 +929,7 @@ def _usage() -> None:
         "add-to-sot and link-to-spec read one JSON object from stdin. show-sot writes nothing.\n"
         "mail-messages <file> is read-only: one object per message (who, when, own paragraphs) for the extractor.\n"
         "scenarios and todo read an optional JSON object from stdin. spec-template prints the 2.0 spec template.\n"
-        "ready-check <slug> is read-only. compare-1x and user <name> are its optional words.\n"
+        "ready-check <slug> is read-only and reads the event log only. user <name> is its optional word.\n"
         "ci-status <pr> or ci-status branch <name>, and pr-threads <pr>, read the host through gh or az, "
         "read-only. from-file <json> reads a recorded result instead.\n"
         "flow show <name>, flow check <name|path>, flow plan <name> <slug> [finding <part> <what>] "

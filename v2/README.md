@@ -155,20 +155,17 @@ MUST rules and non-functional limits stay plain bullets in the same acceptance s
 
 ### ready-check
 
-Read-only. It says which tasks of one 1.x slice are ready, which wait and on what, and which open questions block. It writes nothing: not `build-map.md`, `tasks.md`, `plan.md`, or `verify.md`. The 1.x ready check still names the branches and writes the build map.
+Read-only. It says which tasks of one 2.0 spec are ready, which wait and on what, and which are held or blocked. It writes nothing.
 
 ```bash
 PYTHONPATH=v2 python -m crav1_2 ready-check <slug> plain
-PYTHONPATH=v2 python -m crav1_2 ready-check <slug> compare-1x plain
 ```
 
-Words: the slug (required), `compare-1x`, `user <name>` (whose claims count as yours; default `git config user.name`), `plain`, and `repo <path>` last. Options are words, not flags.
+Words: the slug (required), `user <name>` (whose claims count as yours; default `git config user.name`; claims are matched through the events written for that user), `plain`, and `repo <path>` last. Options are words, not flags.
 
-The engine reads `crav1/specs/<slug>/` with the files 1.x writes (`spec.md`, `plan.md`, `tasks.md`, `verify.md`, `claims.md`, `build-progress/`, `walk-progress.md`) and `.crav1-2/events.jsonl`. It applies the 1.x ready rules in the 1.x order and does not import a 1.x script. The JSON has `result` (`ready`, `ready-partial`, `not-ready`), `counts`, `tasks` in dependency order (each with its bucket, reason, and who it waits for), `can_start`, `held`, `questions` (the open questions that hold tasks, with any answer the SoT already matched), `warnings`, `problems`, `not_checked`, `scenarios`, and `read`. `text` is the plain reply, ending with one `Run next:` block. Tasks are named plain name first, id in parentheses, as in `Add the refund route (T2)`.
+Since 2.0.0-alpha.34 the engine reads **only** `.crav1-2/events.jsonl`, folded. Each task's state comes from `view_model.task_states`, the one task-state function the walk, `crav1/views/ready.md` and `build next` share, so the three give one Run next. It reads `task.*`, `claim.*`, `approval.*`, `verify.recorded`, `pr.*`, `branch.created` (its `base` gives the merge order) and kept findings that block the plan. A task with no `after` waits on nothing; no wait is inferred from order or position. The rules that stay from the 1.x reader: merge waits, merge order (a merge deadlock and a branch loop block), release gates (an approval with the role `release`), approvals and their recorded yes, and claims. The JSON has `result` (`ready`, `ready-partial`, `not-ready`), `counts`, `tasks` in dependency order (each with its bucket, reason, and who it waits for), `can_start`, `held`, `findings`, `problems`, `not_checked` and `read`. `text` is the plain reply, ending with one `Run next:` block. Tasks are named plain name first, id in parentheses, as in `Add the refund route (T2)`.
 
-`compare-1x` also runs the installed 1.x `walk_progress.py readiness` as its own process, on a temporary copy of the slice, with host lookups off. It prints both results and every difference in plain words. It looks in the project's `.cursor`, `.claude`, `.agents`, and `.github` skill folders, then `~/.claude/skills`, then the kit checkout the engine runs from. When the two differ, the 1.x result stands.
-
-A broken `walk-progress.md` is refused, as 1.x refuses it. A broken event log is listed as a problem, and the result still comes from the 1.x files. Scenarios without a test come from the phase-2 parser: each scenario in `spec.md` whose test is empty. This build does not look for a covering test, so every parsed scenario is listed. The same parser's findings (a missing Then, a duplicate id, an unknown reference, a malformed keyword, each with its line) are listed under `scenarios.problems`; they do not change the result. What 2.0 does not check, and why, is in `docs/ready-check-parity.md`.
+A broken event log is listed as a problem. Scenarios without a test are listed by the spec words (`add-scenarios`, `lint`), not here: the ready check reads no spec file. Notes on the event-log check are in `docs/ready-check-parity.md`.
 
 ### look-ahead
 

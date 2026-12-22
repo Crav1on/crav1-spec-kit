@@ -1,5 +1,7 @@
-"""Synthetic 1.x slices for the ready-check parity tests.
+"""Synthetic 1.x slices: part of the shared slice parser's corpus (test_slice_parse).
 
+Until 2.0.0-alpha.33 they were the ready-check parity fixtures; the ready check reads the event log only since
+alpha.34, and its rules are proved on ``ready_event_fixtures``. `expect` is kept as the 1.x answer each slice had.
 Generic names only: contoso-*, person A, person B, person C. Each fixture is
 {"slug": ..., "files": {relative path under the slice's spec folder: text},
 "events": [event, ...] (optional), "expect": {...}}. `expect` pins a few

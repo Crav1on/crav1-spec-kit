@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import unittest
 
-from support import remove, snapshot
+from support import SPECS, remove, snapshot
 
 import ready_event_fixtures as fx
 from build_support import BuildCase, raw
@@ -98,6 +98,26 @@ class SameRunNext(unittest.TestCase):
         out = self.check("loop")
         rows = {row["task"]: row for row in out["tasks"]}
         self.assertTrue(rows["T1"]["reason"].startswith("in a loop: feat/sample-one waits on feat/sample-two"))
+
+    def test_same_run_next_as_old_parity_fixture_cycle(self):
+        self.check("cycle")
+
+    def test_same_run_next_as_old_parity_fixture_needs_verify(self):
+        out = self.check("needs_verify")
+        self.assertEqual(out["counts"]["needs_verify"], 1)
+        self.assertNotIn("T1", out["can_start"])
+
+    def test_same_run_next_as_old_parity_fixture_same_branch_settled(self):
+        self.check("settled")
+
+    def test_spec_with_no_tasks_in_the_log_is_a_problem(self):
+        project = fx.make_project(fx.build_all()["all_ready"])
+        self.addCleanup(remove, project)
+        (project / SPECS / "sample-empty").mkdir(parents=True)
+        out = evaluate(project, "sample-empty", fx.A)
+        self.assertEqual(out["result"], "not-ready")
+        self.assertEqual(out["problems"], ["sample-empty has no tasks in the event log yet."])
+        self.assertEqual(out["tasks"], [])
 
     def test_kept_finding_that_blocks_the_plan_holds_open_tasks(self):
         out = self.check("finding")

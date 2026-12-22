@@ -70,8 +70,11 @@ class Helpers(unittest.TestCase):
                 self.assertIn(names.CONTENT_ROOT_OVERRIDE, done.stderr)
 
     def test_the_old_paths_are_named_once(self):
-        self.assertEqual(names.LEGACY_1X, (names.LEGACY_1X_SPECS, names.LEGACY_1X_PROMOTION,
-                                           names.LEGACY_1X_SOURCES, names.LEGACY_1X_NOTES))
+        # 2.0.0-alpha.34: the 1.x spec folder and the tuple went with the 1.x compare; the ready check reads the log.
+        self.assertFalse(hasattr(names, "LEGACY_1X_SPECS"))
+        self.assertFalse(hasattr(names, "LEGACY_1X"))
+        self.assertEqual((names.LEGACY_1X_PROMOTION, names.LEGACY_1X_SOURCES, names.LEGACY_1X_NOTES),
+                         ("docs/environments/promotion.md", "docs/sources", "docs/notes"))
         # 2.0.0-alpha.30: release-pr takes its pair from promotion.lined; the 1.x file is named only for the import.
         self.assertFalse(hasattr(paths, "PROMOTION"))
         self.assertFalse(hasattr(paths, "ORIGINALS"))

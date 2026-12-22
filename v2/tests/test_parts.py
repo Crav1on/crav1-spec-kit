@@ -36,7 +36,7 @@ from crav1_2.views import view_files
 from support import SPECS, V2, fact_event, note_event, remove, ulid_n
 
 import flow_fixtures as fx
-import ready_fixtures
+import ready_event_fixtures
 
 FLOW = "tighten-and-plan"
 
@@ -353,14 +353,20 @@ class Events(unittest.TestCase):
                     validate_event(part_event(9, kind, data))
                 self.assertIn(needle, caught.exception.message)
 
-    @unittest.skip("2.0.0-alpha.34: the ready check reads the event log only; moved to event fixtures next")
     def test_ready_check_is_the_same_with_part_events_in_the_log(self):
-        fixture = ready_fixtures.ALL_READY
-        project = fx.make_project({"slug": fixture["slug"], "files": fixture["files"]})
+        # 2.0.0-alpha.34: on an event-log fixture; part events never change a task's state.
+        fixture = ready_event_fixtures.build_all()["all_ready"]
+        project = ready_event_fixtures.make_project(fixture)
         self.addCleanup(remove, project)
         before = evaluate(project, fixture["slug"], "person A")
-        part_finish(project, FLOW, fixture["slug"], "cut-tasks")
+        part = ready_event_fixtures.Log(fixture["slug"])
+        part.events = []
+        part.add("part.started", {"flow": FLOW, "spec": fixture["slug"], "part": "cut-tasks"})
+        part.add("part.finished", {"flow": FLOW, "spec": fixture["slug"], "part": "cut-tasks",
+                                   "inputs": {"spec:scope": "a" * 16}, "outputs": {"tasks:all": "b" * 16}})
+        ready_event_fixtures.write_log(project, part)
         after = evaluate(project, fixture["slug"], "person A")
+        self.assertEqual(len(read_events(project)), len(fixture["log"].events) + 2)
         for key in ("result", "counts", "tasks", "can_start", "held", "questions", "warnings", "problems"):
             self.assertEqual(before[key], after[key], key)
 
