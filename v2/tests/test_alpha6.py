@@ -23,7 +23,7 @@ from crav1_2.repo import append_events, init_repo, read_events
 from crav1_2.schema import validate_event
 from crav1_2.show_sot import show_sot
 
-from support import SOT, SPECS, V2, note_event, remove, temp_dir, ulid_n
+from support import SOT, SPECS, V2, make_2_0_spec, note_event, remove, temp_dir, ulid_n
 
 SLUG = "contoso-portal"
 NOTE = "2026-11-25-outbound-channel"
@@ -81,7 +81,8 @@ class Project(unittest.TestCase):
         init_repo(self.root)
         folder = self.root / SPECS / SLUG
         folder.mkdir(parents=True)
-        (folder / "spec.md").write_text(SPEC, encoding="utf-8")
+        # A 2.0 spec (2.0.0-alpha.31): the template's status line and a slice.created for the slug.
+        self.slice = make_2_0_spec(self.root, SLUG, SPEC, "Contoso portal")
         (folder / "tasks.md").write_text(TASKS, encoding="utf-8")
         (folder / "plan.md").write_text("# Plan\n\n## Approach\n\n1. Keep the feed. (T1)\n", encoding="utf-8")
 
@@ -167,9 +168,10 @@ class ReadableRefs(Project):
         done = link_to_spec(self.root, ["ask-owner"], {})
         self.assertTrue(done["wrote"])
         self.assertEqual(bare_codes(done["ending"]), [], done["ending"])
-        self.assertRegex(done["ending"], r"Also recorded: items .+ \(I-0001\)")
+        # The question is an event on the status page (2.0.0-alpha.31): no spec item, no Waits on line.
+        self.assertRegex(done["ending"], r"Also recorded: open questions Can partner B's static address be… \(Q-\w{4}\)")
         tasks = (self.root / SPECS / SLUG / "tasks.md").read_text(encoding="utf-8")
-        self.assertRegex(tasks, r"Waits on: Can partner B's static address be… \(D-\d{4}\)")
+        self.assertNotIn("Waits on:", tasks)
         for word in ("none", "facts", "decisions", "assumptions", "about-partner"):
             text = show_sot(self.root, [word])["text"]
             self.assertEqual(bare_codes(text), [], f"{word}: {text}")

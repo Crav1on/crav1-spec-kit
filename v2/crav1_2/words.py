@@ -122,8 +122,10 @@ WORDS = (
          "Map which branch each pipeline takes to which environment, from the pipeline files; reads no host.",
          "env map", A + "30"),
     # spec: one spec.
-    _row("spec", "link-notes", "<slug>", ("note-<id>", "dry-run", "resume", "park"),
-         "Link the notes not yet read against a spec into it, card by card.", "link-to-spec <slug>", A + "1"),
+    # 2.0.0-alpha.31: 2.0 specs only; with no slug the notes are sorted onto the 2.0 specs with one card.
+    _row("spec", "link-notes", "[<slug>]", ("note-<id>", "dry-run", "resume", "park"),
+         "Link the notes not yet read into a 2.0 spec, card by card; with no slug, sort them onto the 2.0 specs "
+         "with one card.", "link-to-spec [<slug>]", A + "1"),
     _row("spec", "add-scenarios", "<slug>", ("dry-run", "convert-all", "pick-some", "skip"),
          "List a spec's scenarios and offer to turn old acceptance checks into scenarios.", "scenarios <slug>",
          A + "6"),

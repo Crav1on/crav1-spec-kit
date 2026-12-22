@@ -1,8 +1,13 @@
-"""link-to-spec: read unread SoT notes against one 1.x spec.
+"""link-to-spec (the spec skill's link-notes): read unread SoT notes against 2.0 specs.
 
 The engine checks the gap-finder JSON, builds the cards, and writes events
 and crav1-2 item lines. It does not commit. dry-run writes nothing. park and
 resume use the session file.
+
+Since 2.0.0-alpha.31 it writes only into a 2.0 spec (``spec_new.is_2_0_spec``); a 1.x spec folder is refused
+with a plain reason. An open question is a ``question.opened`` event on the status page, never a spec line; a
+closed one is ``question.answered``. With no slug the finder sorts each item onto one of the 2.0 specs, and one
+card covers the whole sort; an item no spec fits is left for new-spec, never forced into a spec.
 """
 
 from __future__ import annotations
@@ -16,13 +21,17 @@ from pathlib import Path
 from crav1_2.cards import card_problems
 from crav1_2.ending import render_covered, render_held, render_settled
 from crav1_2.errors import EngineError
+from crav1_2 import view_model as vm
 from crav1_2.finder_input import build as build_finder_input
+from crav1_2.finder_input import build_sort
+from crav1_2.fold_types import same_text
 from crav1_2.holds import held_matches
 from crav1_2.fold import fold_events
+from crav1_2.ids import handle, new_id
 from crav1_2.lines import line_has_mark, one_x_lines_unchanged
 from crav1_2.lint import lint_events
 from crav1_2.measure import judgment_of, measured
-from crav1_2.names import PROJECT_DIR, SOT_DIR, SPECS_DIR
+from crav1_2.names import PROJECT_DIR, SOT_DIR, SPECS_DIR, command
 from crav1_2.refs import Names, code_of, names_for, short
 from crav1_2.repo import append_events, read_events, rebuild_views, require_init
 from crav1_2.schema import (
@@ -38,20 +47,11 @@ from crav1_2.schema import (
 )
 from crav1_2.sessions import write_session
 from crav1_2.slice_parse import task_rows
-from crav1_2.spec_edit import (
-    anchor_for,
-    answered_block,
-    bullet_block,
-    insert_sorted,
-    insert_under_question,
-    insert_waits,
-    see_also_line,
-    sort_key,
-    waits_line,
-)
+from crav1_2.spec_edit import anchor_for, bullet_block, has_section, insert_sorted, sort_key
+from crav1_2.spec_new import not_2_0_reason, specs_2_0
 from crav1_2.ulid import ulid
 
-_WORDS = "Words: none, note-<id>, dry-run, resume, park."
+_WORDS = "Words: <slug> or none for every 2.0 spec, note-<id>, dry-run, resume, park."
 _NOTE = re.compile(r"^note-(\d{4}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*)$")
 _ANSWERS = {
     "skip", "close-all", "pick-some", "accept-all", "change-some",
@@ -64,17 +64,17 @@ _LEAVE = {"leave-out", "keep-spec", "skip"}
 _GAP_OPTIONS = {
     "silent": (
         ("add-pointer", "Write the proposed line into that section.", "A later run can unlink that item."),
-        ("open-question", "Write it as an open question.", "A later run can unlink that item."),
+        ("open-question", "Open it as a question on the status page.", "Answer it with a later note."),
         ("leave-out", "Record the gap and write no line.", "Run link-to-spec on this note again."),
     ),
     "conflicting": (
         ("prefer-source", "Write the proposed line and leave the current line.", "A later run can unlink that item."),
         ("keep-spec", "Leave the current line and write no line.", "Run link-to-spec on this note again."),
-        ("ask-owner", "Write an open question and leave the current line.", "A later run can unlink that item."),
+        ("ask-owner", "Open a question on the status page and leave the current line.", "Answer it with a later note."),
     ),
     "vague": (
         ("use-proposed", "Write the proposed line.", "A later run can unlink that item."),
-        ("ask-owner", "Write an open question.", "A later run can unlink that item."),
+        ("ask-owner", "Open a question on the status page.", "Answer it with a later note."),
         ("leave-out", "Record the gap and write no line.", "Run link-to-spec on this note again."),
     ),
 }
@@ -83,6 +83,8 @@ _FINDER_KEYS = {"items"}
 _ITEM_KEYS = {
     "status", "note", "passages", "impact", "uncertainty", "holds",
     "file", "section", "text", "who", "question", "attach", "weak",
+    # The spec the finder sorts the item onto (2.0.0-alpha.31); null when no 2.0 spec fits.
+    "spec",
 }
 _PAYLOAD_KEYS = {"at", "finder"}
 
@@ -149,8 +151,7 @@ def parse_invocation(words: list[str]) -> Invocation:
         raise EngineError("Refused: dry-run writes nothing and takes no card word.")
     if inv.picks and inv.answer not in {"pick-some", "change-some"}:
         raise EngineError("Refused: a number needs pick-some or change-some.")
-    if not inv.slug and not inv.resume and not inv.park and not inv.answer:
-        raise EngineError(f"Refused: a spec slug is missing. {_WORDS}")
+    # No slug is the sort (2.0.0-alpha.31): the finder proposes the spec for each item among the 2.0 specs.
     return inv
 
 
@@ -165,8 +166,6 @@ def link_to_spec(repo: Path, words: list[str], payload: dict | None) -> dict:
 def _link(repo: Path, inv: Invocation, payload: dict) -> dict:
     if inv.resume or (inv.answer and "finder" not in payload) or (inv.park and "finder" not in payload):
         return _continue(repo, inv)
-    if not inv.slug:
-        raise EngineError(f"Refused: a spec slug is missing. {_WORDS}")
     require_init(repo)
     if "finder" not in payload:
         return _packet(repo, inv)
@@ -174,10 +173,11 @@ def _link(repo: Path, inv: Invocation, payload: dict) -> dict:
     if inv.dry_run:
         return _preview(plan)
     if not plan["cards"]:
-        if plan.get("held"):
+        if plan.get("held") and not plan.get("unsorted"):
             return _suggest_held(plan)
         done = _finalize(repo, _shell(repo, plan, parked=False), [])
-        done["ending"] = render_covered()
+        if not plan.get("unsorted"):
+            done["ending"] = render_covered()
         return done
     session = _save(repo, plan, parked=inv.park, previous=None)
     if inv.answer:
@@ -223,15 +223,53 @@ def _continue(repo: Path, inv: Invocation) -> dict:
     return _apply(repo, session, inv)
 
 
+def _slugs(repo: Path, state: dict, inv: Invocation) -> list[str]:
+    """The 2.0 specs this read is against: the named one (a 1.x folder is refused), or every 2.0 spec."""
+    if inv.slug:
+        _spec_text(repo, inv.slug, state)
+        return [inv.slug]
+    found = specs_2_0(repo, state)
+    if not found:
+        raise EngineError(f"Refused: the project has no 2.0 spec yet. Start one with `{command('spec')} new-spec "
+                          "<slug>`; link-notes writes only into a 2.0 spec.")
+    return found
+
+
+def _questions(state: dict, slug: str) -> list[dict]:
+    """The spec's open questions from the log, oldest first."""
+    rec = vm.slices_by_slug(state).get(slug)
+    if rec is None:
+        return []
+    found = [row for row in (state.get("questions") or {}).values()
+             if row.get("slice") == rec["slice"] and row.get("status") != "answered" and not row.get("missing")]
+    found.sort(key=lambda row: (row.get("at", ""), row["question"]))
+    return found
+
+
+def _finder_spec(repo: Path, state: dict, slug: str) -> dict:
+    return {
+        "slug": slug,
+        "label": vm.label(state, vm.slices_by_slug(state)[slug]["slice"]),
+        "spec_text": _spec_text(repo, slug, state),
+        "plan_text": _slice_file(repo, slug, "plan.md"),
+        "tasks_text": _slice_file(repo, slug, "tasks.md"),
+        "questions": _questions(state, slug),
+    }
+
+
 def _packet(repo: Path, inv: Invocation) -> dict:
     state, _events = _state(repo)
-    spec_text = _spec_text(repo, inv.slug)
-    notes = _select_notes(state, inv)
+    slugs = _slugs(repo, state, inv)
+    notes = _select_notes(state, inv, slugs)
     if not notes:
         return _empty(inv.slug, inv.dry_run)
-    plan_text = _slice_file(repo, inv.slug, "plan.md")
-    tasks_text = _slice_file(repo, inv.slug, "tasks.md")
-    finder = build_finder_input(inv.slug, notes, state, spec_text, plan_text, tasks_text)
+    specs = [_finder_spec(repo, state, slug) for slug in slugs]
+    if inv.slug:
+        one = specs[0]
+        finder = build_finder_input(inv.slug, notes, state, one["spec_text"], one["plan_text"], one["tasks_text"],
+                                    one["questions"])
+    else:
+        finder = build_sort(specs, notes, state)
     return {
         "wrote": False,
         "dry_run": inv.dry_run,
@@ -282,8 +320,8 @@ def _empty(slug: str, dry_run: bool = False) -> dict:
 
 def _build_plan(repo: Path, inv: Invocation, payload: dict) -> dict:
     state, events = _state(repo)
-    _spec_text(repo, inv.slug)
-    selected = _select_notes(state, inv)
+    slugs = _slugs(repo, state, inv)
+    selected = _select_notes(state, inv, slugs)
     if inv.note_id and not selected:
         raise EngineError(f"Refused: {inv.note_id} is not a note.")
     allowed = {note["note"] for note in selected}
@@ -330,27 +368,106 @@ def _build_plan(repo: Path, inv: Invocation, payload: dict) -> dict:
         return ident, weak
 
     gaps = []
-    known_tasks = _task_ids(repo, inv.slug)
+    unsorted = []
+    known_tasks = {slug: _task_ids(repo, slug) for slug in slugs}
     for raw in rows:
-        gaps.append(_gap_from(raw, cite, ids, inv.slug, known_tasks))
+        target = _target(raw, inv.slug, slugs)
+        if target is None:
+            # No 2.0 spec fits (2.0.0-alpha.31): the item is left for new-spec, never forced into a spec.
+            unsorted.append(_left_for_new_spec(raw, state, allowed))
+            continue
+        gaps.append(_gap_from(raw, cite, ids, target, known_tasks[target]))
     gaps = [gap for gap in gaps if not gap.get("covered")]
-    answers = _answer_rows(state, inv.slug, allowed, cite)
-    cards = _cards(gaps, answers, ids, names)
+    for gap in gaps:
+        _check_target(repo, state, gap)
+    slices = {slug: vm.slices_by_slug(state)[slug]["slice"] for slug in slugs}
+    if inv.slug:
+        answers = _answer_rows(state, inv.slug, allowed, cite)
+        cards = _cards(gaps, answers, ids, names)
+        reads = [[note, inv.slug] for note in sorted(allowed)]
+    else:
+        # The sort: one card covers every item. Answers wait for link-notes <slug>, so a note with a matched
+        # answer on a spec is not marked read against that spec.
+        answers = []
+        cards = _sort_cards(gaps, ids, names)
+        waiting = {(match["note"], slug) for slug in slugs for rec in _questions(state, slug)
+                   for match in rec.get("matches") or []}
+        reads = [[note, slug] for note in sorted(allowed) for slug in slugs
+                 if (note, slug) not in waiting and (note, slug) not in _read_pairs(state)]
     passages = []
     for note in selected:
         passages.extend(note.get("passage_list") or [])
     held = [] if cards else held_matches(repo, passages)
     return {
         "spec": inv.slug,
+        "specs": slugs,
+        "slices": slices,
         "notes": sorted(allowed),
+        "reads": reads,
         "at": at,
         "facts": facts,
         "gaps": gaps,
         "answers": answers,
         "cards": cards,
         "held": held,
+        "unsorted": unsorted,
         "reserved": sorted(ids.taken),
     }
+
+
+def _read_pairs(state: dict) -> set[tuple[str, str]]:
+    return {(row["note"], row["spec"]) for row in (state.get("reads") or {}).values()}
+
+
+def _target(raw: object, slug: str | None, slugs: list[str]) -> str | None:
+    """The spec a finder item goes onto: the named slug, or the finder's pick in the sort. None: no spec fits."""
+    if not isinstance(raw, dict):
+        raise EngineError("Refused: a finder item must be an object.")
+    picked = raw.get("spec")
+    if slug:
+        if picked not in (None, slug):
+            raise EngineError(f"Refused: a finder item names spec {picked}, but this read is against {slug}.")
+        return slug
+    if picked is None:
+        if raw.get("status") == "covered":
+            return slugs[0]
+        return None
+    if picked not in slugs:
+        raise EngineError(f"Refused: a finder item names spec {picked}, which is not a 2.0 spec of this project. "
+                          f"2.0 specs: {', '.join(slugs)}.")
+    return picked
+
+
+def _left_for_new_spec(raw: dict, state: dict, allowed: set[str]) -> dict:
+    """An item no 2.0 spec fits: checked, kept in the reply for new-spec, and written nowhere."""
+    note_id = _finder_note(raw.get("note"))
+    if note_id not in allowed:
+        raise EngineError(f"Refused: {note_id} is not in this read.")
+    passages = raw.get("passages")
+    if not isinstance(passages, list) or not passages or any(not isinstance(item, str) for item in passages):
+        raise EngineError("Refused: an item left for new-spec cites its passages.")
+    for passage in passages:
+        _passage(state, note_id, passage)
+    text = raw.get("text")
+    if not isinstance(text, str) or not text.strip() or "\n" in text:
+        raise EngineError("Refused: an item left for new-spec needs its proposed text on one line.")
+    return {"note": note_id, "passages": list(passages), "text": text.strip()}
+
+
+def _check_target(repo: Path, state: dict, gap: dict) -> None:
+    """The section a gap names is in its spec or plan, and a see-also names one of the spec's open questions."""
+    rel = f"{SPECS_DIR}/{gap['spec']}/{gap['file']}"
+    if gap["attach"] == "see-also" and gap.get("question"):
+        found = [rec for rec in _questions(state, gap["spec"]) if same_text(rec.get("text") or "", gap["question"])]
+        if not found:
+            raise EngineError(f"Refused: see-also names an open question {gap['spec']} does not have.")
+        gap["question_id"] = found[0]["question"]
+        return
+    text = _slice_file(repo, gap["spec"], gap["file"])
+    if text is None:
+        raise EngineError(f"Refused: {rel} does not exist.")
+    if not has_section(text, gap["section"]):
+        raise EngineError(f"Refused: {rel} has no section {gap['section']}.")
 
 
 def _gap_from(raw: object, cite, ids: "_Ids", spec: str, known_tasks: set[str] | None = None) -> dict:
@@ -435,34 +552,72 @@ def _gap_from(raw: object, cite, ids: "_Ids", spec: str, known_tasks: set[str] |
 
 
 def _answer_rows(state: dict, spec: str, allowed: set[str], cite) -> list[dict]:
-    closed = _closed(state)
+    """The spec's open questions (``question.opened``) that a passage of an unread note may answer
+    (``answer.matched`` by id), one row per question, oldest question first (2.0.0-alpha.31)."""
     rows = []
-    seen = set()
-    for answer in state["answers"]:
-        if answer["spec"] != spec:
+    for rec in _questions(state, spec):
+        match = next((row for row in rec.get("matches") or [] if row["note"] in allowed), None)
+        if match is None:
             continue
-        if answer["note"] not in allowed:
-            continue
-        key = sort_key(answer["question"])
-        if key in closed or key in seen:
-            continue
-        seen.add(key)
-        fact, _weak = cite(answer["note"], answer["passage"], None)
-        passage = _passage(state, answer["note"], answer["passage"])
-        note = state["notes"][answer["note"]]
+        fact, _weak = cite(match["note"], match["passage"], None)
+        passage = _passage(state, match["note"], match["passage"])
+        note = state["notes"][match["note"]]
         kinds = list(note.get("kinds") or [])
         kind = "session" if "session" in kinds else (kinds[0] if kinds else "note")
         rows.append({
-            "note": answer["note"],
-            "passage": answer["passage"],
-            "question": answer["question"],
+            "note": match["note"],
+            "passage": match["passage"],
+            "question": rec.get("text") or handle(rec["question"]),
+            "question_id": rec["question"],
             "quote": passage["quote"],
             "who": passage.get("who") or "person A",
-            "date": note.get("date") or answer["note"][:10],
+            "date": note.get("date") or match["note"][:10],
             "kind": kind,
             "fact": fact,
         })
     return rows
+
+
+def _sort_cards(gaps: list[dict], ids: "_Ids", names: Names | None = None) -> list[dict]:
+    """The one card of the sort (2.0.0-alpha.31): each item, the spec it is sorted onto, and its line."""
+    names = names or Names()
+    if not gaps:
+        return []
+    gaps = sorted(gaps, key=lambda gap: (gap["spec"], gap["gap"]))
+    facts = []
+    for gap in gaps:
+        for fact in gap["facts"]:
+            if fact not in facts:
+                facts.append(fact)
+    specs = sorted({gap["spec"] for gap in gaps})
+    options = [
+        _option("accept-all", "Write every line into the spec it is sorted onto.", "A later run can unlink each item."),
+        _option("pick-some", "Write only the numbered lines.", "Run link-notes with that spec for one you left out."),
+        _option("skip", "Write no line; the notes count as read.", "Run link-notes with note-<id> again."),
+    ]
+    card = _backed(
+        f"Sort these {len(gaps)} lines onto {len(specs)} spec{'s' if len(specs) != 1 else ''}?",
+        options,
+        "accept-all" if facts else None,
+        facts,
+        gaps[0]["who"],
+        "No cited passage backs this sort.",
+    )
+    lines = [f"{number}. {gap['spec']} · {gap['section']}: {gap['text']}" for number, gap in enumerate(gaps, 1)]
+    entry = {
+        "role": "sort",
+        "card_id": ids.take("C"),
+        "gap": gaps[0]["gap"],
+        "gap_ids": [gap["gap"] for gap in gaps],
+        "card": card,
+        "preamble": "Sorted:\n" + "\n".join(lines),
+        "proposed": [_item_preview(gap, "accept-all") | {"origin": "src"} for gap in gaps],
+    }
+    entry["card_text"] = _render(entry["card"], entry["preamble"], names)
+    problems = card_problems(card)
+    if problems:
+        raise EngineError("Refused: " + problems[0])
+    return [entry]
 
 
 def _cards(gaps: list[dict], answers: list[dict], ids: "_Ids", names: Names | None = None) -> list[dict]:
@@ -660,20 +815,24 @@ def _preview_lines(gap: dict, word: str | None) -> list[dict]:
 
 def _item_preview(gap: dict, word: str) -> dict:
     origin = "asm" if word == "accept-all" else "src"
+    if word in _ASK:
+        # An open question is an event shown on the generated status page (2.0.0-alpha.31), not a spec line.
+        return {"file": f"{SPECS_DIR}/{gap['spec']}/status.md", "origin": "question", "text": gap["text"],
+                "section": "Open questions"}
     return {
         "file": f"{SPECS_DIR}/{gap['spec']}/{gap['file']}" if "spec" in gap else gap["file"],
         "origin": origin,
         "text": gap["text"],
-        "section": "Open questions" if word in _ASK else gap["section"],
+        "section": gap["section"],
     }
 
 
-def _answered_preview(answer: dict) -> dict:
+def _answered_preview(answer: dict, spec: str | None = None) -> dict:
     return {
-        "file": "spec.md",
-        "origin": "dec",
+        "file": f"{SPECS_DIR}/{spec}/status.md" if spec else "status.md",
+        "origin": "answer",
         "text": answer["question"],
-        "section": "Open questions",
+        "section": "Answered questions",
     }
 
 
@@ -683,7 +842,7 @@ def _preview(plan: dict) -> dict:
     for card in plan["cards"]:
         proposed.extend(card["proposed"])
     if not plan["cards"]:
-        ending = render_held(plan["held"]) if plan.get("held") else render_covered()
+        ending = _quiet_ending(plan)
     else:
         ending = None
     return {
@@ -695,10 +854,34 @@ def _preview(plan: dict) -> dict:
         "card_text": texts[0] if texts else "",
         "cards": texts,
         "proposed_items": proposed,
+        "for_new_spec": list(plan.get("unsorted") or []),
         "parked": None,
         "session": None,
         "events": [],
     }
+
+
+def _quiet_ending(plan: dict) -> str:
+    """The ending of a run with no card: left for new-spec, held by a question, or covered."""
+    if plan.get("unsorted"):
+        return _new_spec_ending(plan["unsorted"])
+    return render_held(plan["held"]) if plan.get("held") else render_covered()
+
+
+def _new_spec_ending(unsorted: list[dict], recorded: str | None = None) -> str:
+    """Items no 2.0 spec fits (2.0.0-alpha.31): offer a new spec for them. Runs nothing."""
+    from crav1_2.ending import _check  # noqa: PLC0415
+
+    count = len(unsorted)
+    lines = ["Run next:",
+             f"{count} item{'s' if count != 1 else ''} fit no 2.0 spec and stay out of every spec. Start a spec for "
+             f"{'them' if count != 1 else 'it'}; link-notes then reads the note against it:",
+             f"`{command('spec')} new-spec <slug>`"]
+    if recorded:
+        lines += ["", f"Also recorded: {recorded}."]
+    text = "\n".join(lines) + "\n"
+    _check(text)
+    return text
 
 
 def _suggest_held(plan: dict) -> dict:
@@ -813,30 +996,33 @@ def _finalize(repo: Path, session: dict, choices: list[dict]) -> dict:
         append_events(repo, events)
     rebuild_views(repo)
     write_session(repo, session["id"], "ended", step="done", left=built["left"], at=plan["at"], payload=session["payload"])
-    recorded = _recorded(built, plan["spec"])
+    recorded = _recorded(built, plan.get("specs") or [plan["spec"]])
+    unsorted = list(plan.get("unsorted") or [])
     return {
         "wrote": True,
         "dry_run": False,
         "needs_finder": False,
         "spec": plan["spec"],
-        "ending": render_settled(recorded),
+        "ending": _new_spec_ending(unsorted, recorded) if unsorted else render_settled(recorded),
         "card_text": "",
         "cards": [],
         "proposed_items": built["written"],
+        "for_new_spec": unsorted,
         "parked": None,
         "session": session["id"],
         "events": [validate_event(event) for event in events],
-        "todo_candidates": _todo_candidates(plan),
+        "todo_candidates": _todo_candidates(plan, built),
     }
 
 
-def _todo_candidates(plan: dict) -> list[dict]:
-    """Open questions this run wrote. The ending offers each as a personal todo; nothing is added here."""
+def _todo_candidates(plan: dict, built: dict) -> list[dict]:
+    """Open questions this run opened. The ending offers each as a personal todo; nothing is added here."""
+    slugs = {slice_id: slug for slug, slice_id in (plan.get("slices") or {}).items()}
     rows = []
-    for gap in plan["gaps"]:
-        for item in gap.get("_items") or []:
-            if item["section"] == "Open questions" and item["origin"] == "src" and not item["text"].startswith("See also:"):
-                rows.append({"text": f"Get an answer from {gap['who']}: {item['text']}", "spec": plan["spec"]})
+    for kind, data in built["extras"]:
+        if kind == "question.opened":
+            rows.append({"text": f"Get an answer from {data.get('who') or 'the spec owner'}: {data['text']}",
+                         "spec": slugs.get(data.get("slice"), plan["spec"])})
     return rows
 
 
@@ -852,7 +1038,7 @@ def _effects(repo: Path, plan: dict, choices: list[dict], ids: "_Ids") -> dict:
         if rel not in files:
             path = repo / rel
             if not path.is_file():
-                raise EngineError(f"Refused: {rel} is a 1.x file kit 2.0 does not create.")
+                raise EngineError(f"Refused: {rel} does not exist. A spec is created only by new-spec.")
             files[rel] = path.read_text(encoding="utf-8")
         return files[rel]
 
@@ -874,6 +1060,17 @@ def _effects(repo: Path, plan: dict, choices: list[dict], ids: "_Ids") -> dict:
         elif card["role"] == "answers":
             chosen_answers = _picked_answers(plan, card, picks, word)
             _apply_answers(card, chosen_answers, word, ids, plan, extras, written, text_of, put)
+        elif card["role"] == "sort":
+            chosen = _picked(card, picks, "accept-all" if word == "accept-all" else "change-some")
+            if not chosen:
+                raise EngineError("Refused: pick-some takes numbers, for example 1 3.")
+            for gap_id in chosen:
+                gap = gaps[gap_id]
+                item = ids.take("I")
+                _write_bullet(gap, item, "src", gap["facts"], gap["section"], gap["file"], None, plan, written,
+                              text_of, put)
+                _decision(extras, ids, card, word, plan, gap["facts"], [item, *gap["holds"]],
+                          "The item is in the spec.", "The proposed line is written.")
     return {"files": files, "extras": extras, "written": written, "left": left}
 
 
@@ -910,20 +1107,33 @@ def _apply_gap(card, gap, word, ids, plan, extras, written, text_of, put) -> Non
         if gap["holds"]:
             _decision(extras, ids, card, word, plan, gap["facts"], gap["holds"], "No line was written.", "The current line stays.")
         return
-    item = ids.take("I")
     if word in _ASK:
-        _write_question(gap, item, "src", gap["facts"], plan, written, text_of, put)
-        affects = [item, *gap["holds"]]
-        decision = _decision(extras, ids, card, word, plan, gap["facts"], affects, "The question is in the spec.", "An open question was written.")
-        for task in gap["holds"]:
-            _write_waits(plan, task, decision, ids, written, text_of, put, extras, name=gap["text"])
+        # An open question is a question.opened event on the status page (2.0.0-alpha.31), never a spec line. The
+        # tasks it holds are in the decision; tasks.md is a generated view.
+        extras.append(("question.opened", {"question": new_id("question"), "slice": plan["slices"][gap["spec"]],
+                                           "text": gap["text"], "who": gap["who"]}))
+        _decision(extras, ids, card, word, plan, gap["facts"], gap["holds"], "The question is on the status page.",
+                  "An open question was opened.")
         return
-    if gap["attach"] == "see-also" and gap.get("question"):
-        _write_see_also(gap, item, plan, written, text_of, put)
-    else:
-        _write_bullet(gap, item, "src", gap["facts"], gap["section"], gap["file"], None, plan, written, text_of, put)
+    if gap["attach"] == "see-also" and gap.get("question_id"):
+        # A passage that speaks to an open question: a match on that question, shown on the status page.
+        fact = _fact_row(plan, gap["facts"][0])
+        extras.append(("answer.matched", {"note": fact["note"], "passage": fact["passage"],
+                                          "spec": gap["spec"], "question": gap["question_id"]}))
+        _decision(extras, ids, card, word, plan, gap["facts"], gap["holds"], "The match is on the status page.",
+                  "The passage is matched to the open question.")
+        return
+    item = ids.take("I")
+    _write_bullet(gap, item, "src", gap["facts"], gap["section"], gap["file"], None, plan, written, text_of, put)
     affects = [item, *gap["holds"]]
     _decision(extras, ids, card, word, plan, gap["facts"], affects, "The item is in the spec.", "The proposed line is written.")
+
+
+def _fact_row(plan: dict, fact: str) -> dict:
+    for row in plan["facts"]:
+        if row["fact"] == fact:
+            return row
+    raise EngineError(f"Refused: {fact} is not cited in this run.")
 
 
 def _apply_assumptions(card, gaps, word, ids, plan, extras, written, text_of, put) -> None:
@@ -960,35 +1170,11 @@ def _apply_assumptions(card, gaps, word, ids, plan, extras, written, text_of, pu
 def _apply_answers(card, answers, word, ids, plan, extras, written, text_of, put) -> None:
     if not answers:
         raise EngineError("Refused: pick-some takes numbers, for example 1 3.")
-    over = [option["word"] for option in card["card"]["options"] if option["word"] != word]
     for answer in answers:
-        item = ids.take("I")
-        decision = ids.take("D")
-        extras.append(("decision.recorded", {
-            "decision": decision,
-            "card": card["card_id"],
-            "chosen": word,
-            "over": over,
-            "accepting": answer["question"],
-            "facts": [answer["fact"]],
-            "affects": [item],
-            "check": "The question shows Answered.",
-        }))
-        sentence = _sentence(answer)
-        weak = _fact_weak(plan, answer["fact"])
-        lines = answered_block(sentence, "dec", [decision], weak, item, anchor_for(answer["fact"]))
-        rel = f"{SPECS_DIR}/{plan['spec']}/spec.md"
-        put(rel, insert_under_question(text_of(rel), answer["question"], lines))
-        extras.append(("item.linked", {
-            "item": item,
-            "spec": plan["spec"],
-            "file": "spec.md",
-            "section": "Open questions",
-            "text": sentence,
-            "origin": "dec",
-            "refs": [decision],
-        }))
-        written.append({"file": rel, "item": item, "origin": "dec", "text": sentence, "preview": "\n".join(lines)})
+        # The question closes in the log (2.0.0-alpha.31): question.answered with the cited fact, shown under
+        # Answered questions on the status page. The spec gets no line.
+        extras.append(("question.answered", {"question": answer["question_id"], "answer": _sentence(answer),
+                                             "refs": [answer["fact"]]}))
 
 
 def _write_bullet(gap, item, origin, refs, section, file_name, blocks, plan, written, text_of, put, text=None) -> None:
@@ -996,11 +1182,11 @@ def _write_bullet(gap, item, origin, refs, section, file_name, blocks, plan, wri
     weak = gap.get("weak") if origin == "src" else None
     anchor = anchor_for(gap["facts"][0]) if origin == "asm" and gap.get("facts") else anchor_for(refs[0])
     block_lines = bullet_block(prose, origin, refs, weak, item, blocks=blocks, anchor=anchor)
-    rel = f"{SPECS_DIR}/{plan['spec']}/{file_name}"
+    rel = f"{SPECS_DIR}/{gap['spec']}/{file_name}"
     put(rel, insert_sorted(text_of(rel), section, block_lines, sort_key(prose)))
     extras_item = {
         "item": item,
-        "spec": plan["spec"],
+        "spec": gap["spec"],
         "file": file_name,
         "section": section,
         "text": prose,
@@ -1009,56 +1195,6 @@ def _write_bullet(gap, item, origin, refs, section, file_name, blocks, plan, wri
     }
     written.append({"file": rel, "item": item, "origin": origin, "text": prose, "preview": "\n".join(block_lines)})
     gap.setdefault("_items", []).append(extras_item)
-
-
-def _write_question(gap, item, origin, refs, plan, written, text_of, put) -> None:
-    holds = ", ".join(gap["holds"]) if gap["holds"] else "none"
-    saved_section, saved_file = gap["section"], gap["file"]
-    gap["section"], gap["file"] = "Open questions", "spec.md"
-    _write_bullet(gap, item, origin, refs, "Open questions", "spec.md", holds, plan, written, text_of, put)
-    gap["section"], gap["file"] = saved_section, saved_file
-
-
-def _write_see_also(gap, item, plan, written, text_of, put) -> None:
-    anchor = anchor_for(gap["facts"][0])
-    line = see_also_line(anchor, "src", gap["facts"], gap.get("weak"), item)
-    rel = f"{SPECS_DIR}/{plan['spec']}/spec.md"
-    put(rel, insert_under_question(text_of(rel), gap["question"], [line]))
-    gap.setdefault("_items", []).append({
-        "item": item,
-        "spec": plan["spec"],
-        "file": "spec.md",
-        "section": "Open questions",
-        "text": f"See also: {anchor}",
-        "origin": "src",
-        "refs": list(gap["facts"]),
-    })
-    written.append({"file": rel, "item": item, "origin": "src", "text": gap["text"], "preview": line})
-
-
-def _write_waits(plan, task, decision, ids, written, text_of, put, extras, name: str = "") -> None:
-    item = ids.take("I")
-    shown = short(name, decision)
-    line = waits_line(shown, item)
-    rel = f"{SPECS_DIR}/{plan['spec']}/tasks.md"
-    try:
-        current = text_of(rel)
-    except EngineError:
-        return
-    updated = insert_waits(current, task, line)
-    if updated is None:
-        return
-    put(rel, updated)
-    extras.append(("item.linked", {
-        "item": item,
-        "spec": plan["spec"],
-        "file": "tasks.md",
-        "section": "Tasks",
-        "text": f"Waits on: {shown}",
-        "origin": "dec",
-        "refs": [decision],
-    }))
-    written.append({"file": rel, "item": item, "origin": "dec", "text": f"Waits on: {shown}", "preview": line})
 
 
 def _decision(extras, ids, card, word, plan, facts, affects, check, accepting) -> str:
@@ -1094,7 +1230,7 @@ def _events(plan: dict, built: dict, run: str) -> list[dict]:
         if gap.get("covered"):
             continue
         rows.append(("gap.found", {
-            "gap": gap["gap"], "spec": plan["spec"], "kind": gap["kind"], "facts": list(gap["facts"]),
+            "gap": gap["gap"], "spec": gap["spec"], "kind": gap["kind"], "facts": list(gap["facts"]),
             "impact": gap["impact"], "uncertainty": gap["uncertainty"], "holds": list(gap["holds"]),
         }))
     for card in plan["cards"]:
@@ -1112,8 +1248,10 @@ def _events(plan: dict, built: dict, run: str) -> list[dict]:
         for item in gap.get("_items") or []:
             rows.append(("item.linked", item))
     rows.extend(built["extras"])
-    for note_id in plan["notes"]:
-        rows.append(("note.read", {"note": note_id, "spec": plan["spec"]}))
+    # One note.read per note and spec it was read against; in the sort, every 2.0 spec it was compared with.
+    pairs = plan["reads"] if "reads" in plan else [[note_id, plan["spec"]] for note_id in plan["notes"]]
+    for note_id, slug in pairs:
+        rows.append(("note.read", {"note": note_id, "spec": slug}))
     rows.append(("run.ended", {"step": "done", "left": list(built["left"])}))
     # Item events were appended before extras, but a decision must exist for a
     # dec item and an assumption must exist for an asm item. Lint uses the
@@ -1157,28 +1295,38 @@ def _commit_files(repo: Path, files: dict[str, str]) -> None:
         guarded_write(repo, rel, text.encode("utf-8"))
 
 
-def _recorded(built: dict, spec: str) -> str | None:
+def _recorded(built: dict, specs: list[str]) -> str | None:
     """The one Also recorded line. Tight: a short name, then the code."""
     items = []
     decisions = []
     assumptions = []
+    opened = []
+    answered = []
     for kind, data in built["extras"]:
         if kind == "decision.recorded":
             decisions.append(short(data.get("accepting"), data["decision"]))
         elif kind == "assumption.recorded":
             assumptions.append(short(data.get("text"), data["assumption"]))
+        elif kind == "question.opened":
+            opened.append(short(data.get("text"), handle(data["question"])))
+        elif kind == "question.answered":
+            answered.append(handle(data["question"]))
     for row in built["written"]:
         items.append(short(row.get("text"), row["item"]))
     parts = []
     if items:
         parts.append("items " + ", ".join(items))
+    if opened:
+        parts.append("open questions " + ", ".join(opened))
+    if answered:
+        parts.append("answered questions " + ", ".join(answered))
     if decisions:
         parts.append("decisions " + ", ".join(decisions))
     if assumptions:
         parts.append("assumptions " + ", ".join(assumptions))
     if not parts:
         return None
-    return "; ".join(parts) + f" on {spec}"
+    return "; ".join(parts) + f" on {', '.join(spec for spec in specs if spec)}"
 
 
 def _sentence(answer: dict) -> str:
@@ -1187,27 +1335,23 @@ def _sentence(answer: dict) -> str:
     return f'Answered: {answer["date"]}, {answer["who"]}, {answer["kind"]}: "{quote}" Source: {source}'
 
 
-def _fact_weak(plan: dict, fact: str) -> str | None:
-    for row in plan["facts"]:
-        if row["fact"] == fact:
-            return row["weak"]
-    return None
-
-
-def _spec_text(repo: Path, slug: str | None) -> str:
+def _spec_text(repo: Path, slug: str | None, state: dict | None = None) -> str:
+    """The text of a 2.0 spec. A 1.x spec folder is refused with a plain reason (2.0.0-alpha.31)."""
     if not slug:
         raise EngineError(f"Refused: a spec slug is missing. {_WORDS}")
-    path = repo / SPECS_DIR / slug / "spec.md"
-    if not path.is_file():
-        raise EngineError(f"Refused: {SPECS_DIR}/{slug}/spec.md does not exist.")
+    reason = not_2_0_reason(repo, slug, state)
+    if reason:
+        raise EngineError(f"Refused: {reason}. link-notes writes only into a 2.0 spec; start one with "
+                          f"`{command('spec')} new-spec <slug>`.")
     try:
-        return path.read_text(encoding="utf-8")
+        return (repo / SPECS_DIR / slug / "spec.md").read_text(encoding="utf-8")
     except (OSError, UnicodeError) as exc:
         raise EngineError(f"Refused: {SPECS_DIR}/{slug}/spec.md is not UTF-8 text.") from exc
 
 
-def _select_notes(state: dict, inv: Invocation) -> list[dict]:
-    reads = {(row["note"], row["spec"]) for row in state.get("reads", {}).values()}
+def _select_notes(state: dict, inv: Invocation, slugs: list[str]) -> list[dict]:
+    """The notes of this read: note-<id>, or every note some spec of ``slugs`` has not read yet."""
+    reads = _read_pairs(state)
     chosen = []
     for note_id in sorted(state["notes"]):
         note = state["notes"][note_id]
@@ -1215,35 +1359,10 @@ def _select_notes(state: dict, inv: Invocation) -> list[dict]:
             continue
         if inv.note_id and note_id != inv.note_id:
             continue
-        if inv.note_id is None and (note_id, inv.slug) in reads:
+        if inv.note_id is None and all((note_id, slug) in reads for slug in slugs):
             continue
         chosen.append(note)
     return chosen
-
-
-def _open_answers(state: dict, spec: str, allowed: list[dict]) -> list[dict]:
-    notes = {note["note"] for note in allowed} if allowed else None
-    closed = _closed(state)
-    found = []
-    for answer in state["answers"]:
-        if answer["spec"] != spec:
-            continue
-        if notes is not None and answer["note"] not in notes:
-            continue
-        if sort_key(answer["question"]) in closed:
-            continue
-        found.append(answer)
-    return found
-
-
-def _closed(state: dict) -> set[str]:
-    closed = set()
-    for decision in state["decisions"].values():
-        if decision.get("superseded_by") or decision.get("missing"):
-            continue
-        if decision.get("chosen") in {"close-all", "pick-some"}:
-            closed.add(sort_key(decision.get("accepting") or ""))
-    return closed
 
 
 def _passage(state: dict, note_id: str, passage_id: str) -> dict:
