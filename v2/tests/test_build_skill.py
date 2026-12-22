@@ -19,7 +19,7 @@ from test_ship_skill import kit_lint
 
 SKILL = V2 / "skills" / f"{names.SKILL_PREFIX}build"
 # 2.0.0-alpha.28: the final words; fix-item and fix-bug moved here from verify.
-WORDS = ["build-task", "build-branch", "launch-build", "launch-result", "fix-item", "fix-bug"]
+WORDS = ["build-task", "build-branch", "launch-build", "launch-result", "fix-item", "fix-bug", "build-change"]
 # 2.0.0-alpha.37: the one shared root-cause page, read only when a word's reference sends the walk there.
 SHARED = ["root-cause.md"]
 REFERENCES = sorted([f"{word}.md" for word in WORDS] + SHARED)
@@ -134,9 +134,17 @@ class SkillText(unittest.TestCase):
             self.assertIn(needle, result)
         # fix-item and fix-bug (2.0.0-alpha.28) route over the verify fix and bug reads only.
         fix = files["references/fix-item.md"]
-        for needle in ("`verify fix <slug> [<T>]`", "smallest fix only", "never weakens the failing check",
-                       "quotes the failure", "repository tests", "base branch", "One item per worker and per turn"):
+        # 2.0.0-alpha.37: one fix word for verify gaps and nominations, and the settled rule text.
+        for needle in ("`verify fix <slug> [<T>|<NM-xxxx>]`", "the smallest change that removes the confirmed cause",
+                       "never weakens the failing check", "quotes the failure", "repository tests", "base branch",
+                       "One item per worker and per turn", "One fresh worker per item", "the open nominations, "
+                       "oldest first", "`references/root-cause.md`", "shared close-check (2.0.0-alpha.38)"):
             self.assertIn(needle, fix)
+        self.assertNotIn("smallest fix only", fix.casefold())
+        change = files["references/build-change.md"]
+        for needle in ("`build change <slug> \"<change>\"`", "one-sentence spec", "`spec new-spec`",
+                       "**Yes, do it (Recommended)**", "`build-task <slug> <T>`", "one fresh worker"):
+            self.assertIn(needle, change)
         bug = files["references/fix-bug.md"]
         for needle in ("never go hunting", "options-only question", "`Bug`, `Seen`, `Breaks`, `Lane`, `Why`",
                        "**Specify**", "**Plan**", "**Build**", "**CI check**", "Do not start the lane",

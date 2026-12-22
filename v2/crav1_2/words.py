@@ -48,8 +48,8 @@ SKILLS = (
                   "old checks into scenarios, split them into steps, and park, resume, retire, merge or convert them."),
     Skill("walk", "Walk one spec toward a build: which tasks are ready, what would rerun, and its task list."),
     Skill("design", "A talk-first design session on one topic that saves only what you confirm."),
-    Skill("build", "Build the tasks of a spec, each in a fresh worker; fix its verify gaps and name the lane of a "
-                   "bug."),
+    Skill("build", "Build the tasks of a spec or a change, each in a fresh worker; fix its verify gaps and nominated "
+                   "items, and a bug through its root cause."),
     Skill("verify", "Verify a built spec task by task and record each row."),
     Skill("ship", "Make the work branch, catch it up, open and merge the pull request, and open the release pull "
                   "request."),
@@ -224,12 +224,18 @@ WORDS = (
          A + "23"),
     _row("build", "launch-result", "<slug>", (), "Record what the build machine made.", "build result <slug>",
          A + "23"),
-    _row("build", "fix-item", "<slug> [<T>]", (), "Take the fix queue one gap at a time.", "verify fix <slug>",
-         A + "24"),
+    # 2.0.0-alpha.37 (A7 D3): one fix word for verify gaps and nominated items; failed, unverified, then nominations.
+    _row("build", "fix-item", "<slug> [<T>|<NM>]", (),
+         "Take the fix queue one item at a time: failed and unverified tasks, then the nominated items.",
+         "verify fix <slug>", A + "24"),
     # 2.0.0-alpha.37: the bug goes on to the shared root-cause page; no fix before a confirmed cause.
     _row("build", "fix-bug", "<slug> \"<bug>\"", SEEN_WORDS,
          "Name the lane of one bug, confirm its cause, then fix it now, in full or in steps.",
          "verify bug|build cause <slug>", A + "24"),
+    # 2.0.0-alpha.37 (A6 D6 = A): a change under an existing spec, or under a new one-sentence spec written first.
+    _row("build", "build-change", "<slug> \"<change>\"", (),
+         "Build a change under an existing spec, or under a new one-sentence spec written first.",
+         "build change <slug>", A + "37"),
     # verify (final words in 2.0.0-alpha.28).
     _row("verify", "verify-tasks", "<slug>", (), "Verify each task in a fresh worker and record each row.",
          "verify next|record <slug>", A + "24"),

@@ -3,8 +3,9 @@
 From 2.0.0-alpha.28 the user types them as the build skill's ``fix-item`` and ``fix-bug``, routed here unchanged;
 ``seen ci`` (or the option word ``seen-in-ci``) is new.
 
-- ``verify fix <slug> [<T>]``: the fix queue in inner-loop order (verify failed, then claimed done unverified,
-  then stopped). Not in the queue: a task not built (it goes to ``build``) and acceptance with no task (it goes
+- ``verify fix <slug> [<T>|<NM-xxxx>]``: the fix queue in inner-loop order (verify failed, then claimed done
+  unverified, then stopped; since 2.0.0-alpha.37 the open nominations follow, oldest first, A7 D3). A nominated bug
+  with no confirmed cause goes to the root-cause page (``build cause``) first. Not in the queue: a task not built (it goes to ``build``) and acceptance with no task (it goes
   to the plan). It prints one item, its latest verify row, the branch to fix on (a base branch is refused) and
   the rules; the fix itself is a fresh worker's, committed with ``commit`` and recorded with
   ``verify record``. No ``fix-log.md``: the handover and the verify row carry the before and the after.
@@ -30,18 +31,40 @@ QUEUE = (vf.FAILED, vf.CLAIMED, vf.STOPPED)
 # own lane, CI check, which goes to the root-cause page (build cause) unless it is a one-off flake or a host setting.
 SEEN = ("verify", "report", "production", "ci")
 CI_LANE = "CI check"
+# The settled fix rule (decision 50, 51; 2.0.0-alpha.37): the smallest change that removes the confirmed cause.
+FIX_RULE = "the smallest change that removes the confirmed cause"
 RULES = (
-    "Smallest fix only. Never edit spec.md, never weaken the failing check, no unrelated refactor.",
+    f"Make {FIX_RULE}. Never edit spec.md, never weaken the failing check, no unrelated refactor.",
     "Before: rerun this row's evidence once and quote the failure.",
     "After, in the same turn: rerun the same evidence and the repository tests.",
     "Then record the new result with verify record; tick only after the merge (build tick).",
-    "One item per turn, unless one cause covers several rows.",
+    "One fresh worker per item, one item per turn, unless one cause covers several rows.",
 )
+# A nominated item (2.0.0-alpha.37) has no verify row of its own yet: its rules say what proves it instead.
+NOMINATION_RULES = (
+    f"Make {FIX_RULE}. Never edit spec.md, never weaken a check, no unrelated refactor.",
+    "Before: show the item happens (rerun the evidence, or read the cited thread, finding or note) and quote it.",
+    "After, in the same turn: rerun the same evidence and the repository tests.",
+    "It closes only through the shared close-check (2.0.0-alpha.38), once it is both verified and merged; "
+    "never close it as fixed by hand.",
+    "One fresh worker per item, one item per turn.",
+)
+NOMINATED = "nominated"
 
 
-def queue(rows: list[dict]) -> list[dict]:
-    """The fix queue: failed, then claimed done unverified, then stopped; dependency order inside each."""
-    return [row for word in QUEUE for row in rows if row["status"] == word]
+def queue(rows: list[dict], nominations: list[dict] | None = None) -> list[dict]:
+    """The fix queue (2.0.0-alpha.37, A7 D3): failed, then claimed done unverified, then stopped, dependency order
+    inside each; then the open nominations, oldest first."""
+    tasks = [row for word in QUEUE for row in rows if row["status"] == word]
+    return tasks + [nomination_item(rec) for rec in nominations or []]
+
+
+def nomination_item(rec: dict) -> dict:
+    """One open nomination as a fix-queue item."""
+    from crav1_2 import ids  # noqa: PLC0415
+
+    return {"task": None, "nomination": rec["nomination"], "handle": ids.handle(rec["nomination"]),
+            "label": rec["text"], "status": NOMINATED, "text": f"nominated {rec['kind']}", "rec": rec}
 
 
 def _branch(project: Path, slug: str, name: str | None) -> str:
@@ -56,14 +79,38 @@ def _branch(project: Path, slug: str, name: str | None) -> str:
     return here
 
 
+def _read(project: Path, slug: str, name: str | None) -> dict:
+    """The slice's verify rows and its open nominations. A spec with only nominations (no tasks yet) has no rows."""
+    from crav1_2 import nominate as nm  # noqa: PLC0415
+
+    state, slice_rec = sg.slice_of(project, slug)
+    nominations = nm.for_slug(state, slug)
+    if slice_rec is None and nominations:
+        if name:
+            sg.code_root(project, name)
+        return {"state": state, "slice": None, "rows": [], "no_task": [], "nominations": nominations}
+    return {**vf.read(project, slug, name), "nominations": nominations}
+
+
 def fix_word(project: Path, rest: list[str], name: str | None) -> dict:
+    from crav1_2 import nominate as nm  # noqa: PLC0415
+
     if len(rest) not in (1, 2):
-        raise EngineError("Refused: verify fix takes the slice slug, then optional one task (T2).")
+        raise EngineError("Refused: verify fix takes the slice slug, then optional one task (T2) or nomination "
+                          "(NM-1JA6).")
     slug = rest[0]
-    found = vf.read(project, slug, name)
-    items = queue(found["rows"])
-    after_next = cl.run_next([("Get the result and the next step in one reply:", f"verify next {slug}")])
-    if len(rest) == 2:
+    found = _read(project, slug, name)
+    items = queue(found["rows"], found["nominations"])
+    after_next = nm.with_line(cl.run_next([("Get the result and the next step in one reply:", f"verify next {slug}")]),
+                              found["state"], slug) if found["slice"] else "Run next: nothing needed now.\n"
+    if len(rest) == 2 and nm.is_handle(rest[1]):
+        rec = nm.find(found["state"], rest[1])
+        item = next((other for other in items if other.get("nomination") == rec["nomination"]), None)
+        if item is None:
+            why = "closed" if rec.get("closed") else f"not nominated for {slug}"
+            raise EngineError(f"Refused: {ids_handle(rec)} is {why}; there is nothing to fix here.")
+        items = [item] + [other for other in items if other is not item]
+    elif len(rest) == 2:
         task = sg.task_refs(found["state"], {"slice": found["slice"]}, [rest[1]], slug)[0]
         row = next((item for item in found["rows"] if item["task"] == task), None)
         if row is None:
@@ -87,8 +134,10 @@ def fix_word(project: Path, rest: list[str], name: str | None) -> dict:
                          + "): goes to the plan (the plan step arrives in a later release).")
         return {"wrote": False, "slug": slug, "item": None, "queue": [], "text": "\n".join(lines) + "\n",
                 "ending": after_next}
-    branch = _branch(project, slug, name)
     item = items[0]
+    if item["status"] == NOMINATED:
+        return _nomination_fix(project, slug, name, item, items, found["state"])
+    branch = _branch(project, slug, name)
     row = item["row"] or {}
     if row and item["status"] in (vf.FAILED, vf.CLAIMED):
         latest = f"{row['result']}: {row['how']} ({row['at'][:10] if row.get('at') else 'no date'})"
@@ -100,13 +149,70 @@ def fix_word(project: Path, rest: list[str], name: str | None) -> dict:
              f"Evidence to rerun: {evidence or 'none yet: find the check that proves the task, and name it'}",
              f"Fix on: {branch}", "Rules:"]
     lines += [f"- {rule}" for rule in RULES]
-    if len(items) > 1:
-        lines.append("Also in the queue: " + "; ".join(f"F{number} {other['handle']} ({other['text']})"
-                                                      for number, other in enumerate(items[1:], 2)) + ".")
+    lines += _also(items)
     ending = cl.run_next([("Fix it in a fresh worker, commit with the commit word, then record the new result:",
                            f"verify record {slug} {item['handle']} verified|failed how \"<the same evidence>\"")])
+    from crav1_2 import nominate as nm  # noqa: PLC0415
+
     return {"wrote": False, "slug": slug, "item": item["handle"], "branch": branch,
-            "queue": [other["handle"] for other in items], "text": "\n".join(lines) + "\n", "ending": ending}
+            "queue": [other["handle"] for other in items], "text": "\n".join(lines) + "\n",
+            "ending": nm.with_line(ending, found["state"], slug)}
+
+
+def ids_handle(rec: dict) -> str:
+    from crav1_2 import ids  # noqa: PLC0415
+
+    return ids.handle(rec["nomination"])
+
+
+def _also(items: list[dict]) -> list[str]:
+    if len(items) < 2:
+        return []
+    return ["Also in the queue: " + "; ".join(f"F{number} {other['handle']} ({other['text']})"
+                                              for number, other in enumerate(items[1:], 2)) + "."]
+
+
+def _nomination_fix(project: Path, slug: str, name: str | None, item: dict, items: list[dict], state: dict) -> dict:
+    """One nominated item: a bug goes to the root-cause page until its cause is confirmed; anything else, and a
+    confirmed bug, goes to one fresh worker with the rules. Nothing is closed here (alpha.38's close-check is)."""
+    from crav1_2 import nominate as nm  # noqa: PLC0415
+
+    rec = item["rec"]
+    handle = item["handle"]
+    head = [f"Fix F1: {handle} {vf.cut(item['label'], 80)} ({item['text']})",
+            f"Ref: {rec.get('ref') or 'none'}"]
+    queued = [other["handle"] for other in items]
+    if rec["kind"] == "bug" and not rec.get("cause"):
+        lines = head + ["Cause: not confirmed. The root-cause page comes first: no fix before a confirmed cause."]
+        lines += _also(items)
+        ending = cl.run_next([("Confirm the cause on the root-cause page:",
+                               f"build cause {slug} {handle} evidence \"<how it was reproduced or cited>\" "
+                               f"cause \"<the cause in one line>\"")])
+        return {"wrote": False, "slug": slug, "item": handle, "queue": queued, "text": "\n".join(lines) + "\n",
+                "ending": nm.with_line(ending, state, slug)}
+    if rec.get("fix") == "steps":
+        lines = head + [f"Cause: {rec.get('cause')}", "Fix: in steps; each step is a task, built as any task.",
+                        *_also(items)]
+        ending = cl.run_next([("Build its steps, one fresh worker per task:",
+                               words.command("build", "build-branch", slug))])
+        return {"wrote": False, "slug": slug, "item": handle, "queue": queued, "text": "\n".join(lines) + "\n",
+                "ending": nm.with_line(ending, state, slug)}
+    branch = _branch(project, slug, name)
+    lines = list(head)
+    if rec.get("cause"):
+        lines += [f"Cause: {rec['cause']}", f"Evidence to rerun: {rec.get('evidence') or 'none'}"]
+    else:
+        lines.append("Evidence to rerun: none yet: read the cited item and name the check that shows it")
+    fix = rec.get("fix")
+    if fix == "full":
+        lines.append(f"Fix: full; remove the cause and add the regression test {rec.get('test')}.")
+    elif fix == "now":
+        lines.append("Fix: now, a stopgap; the item stays nominated and tracks the leftover cause.")
+    lines += [f"Fix on: {branch}", "Rules:", *(f"- {rule}" for rule in NOMINATION_RULES), *_also(items)]
+    ending = cl.run_next([("Fix it in one fresh worker, commit with the commit word, then take the next item:",
+                           words.command("build", "fix-item", slug))])
+    return {"wrote": False, "slug": slug, "item": handle, "branch": branch, "queue": queued,
+            "text": "\n".join(lines) + "\n", "ending": nm.with_line(ending, state, slug)}
 
 
 # The bug lane (C104) ------------------------------------------------------------------

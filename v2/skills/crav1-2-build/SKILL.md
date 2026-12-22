@@ -6,7 +6,7 @@ description: >-
   task. Optional: the same walk on the build machine through the launcher,
   and its result. Fixes verify gaps one at a time and names the lane of a
   bug. Use when the user runs /crav1-2-build with build-task, build-branch,
-  launch-build, launch-result, fix-item or fix-bug; every fix goes
+  launch-build, launch-result, fix-item, fix-bug or build-change; every fix goes
   through one shared root-cause page. The engine decides the
   order; the worker builds.
 ---
@@ -31,6 +31,7 @@ Take the word that is already in the invocation. Do not ask which word it was. R
 | `launch-result` | `references/launch-result.md` |
 | `fix-item` | `references/fix-item.md` |
 | `fix-bug` | `references/fix-bug.md` |
+| `build-change` | `references/build-change.md` |
 
 `fix-item` and `fix-bug` run the verify fix and bug reads; `fix-bug` takes `seen-in-ci`, `seen-in-verify`, `seen-in-report` or `seen-in-production`. Every fix goes through one root cause: read the shared page `references/root-cause.md` only when the word's reference sends you there. Any other word, or none: run `python -X utf8 -m crav1_2 words card build plain`, print its text, and read nothing yet. Do not guess a word.
 
