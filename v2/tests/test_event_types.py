@@ -87,6 +87,10 @@ SAMPLES = {
                      "note": "2026-12-11-retry-window", "passage": "p-002"},
     "asked.closed": {"asked": iid("asked", 1), "how": "answered"},
     "note.marked": {"note": "2026-12-11-retry-window", "mark": "used_by", "value": "spec feed-intake"},
+    # Environments (2.0.0-alpha.30): one mark a listing saw, and one promotion line from the pipeline YAML.
+    "env.marked": {"env": "sample-app-prod", "host": "azure", "kind": "resource-group", "production": True,
+                   "source": "az group list"},
+    "promotion.lined": {"pipeline": "azure-pipelines.yml", "env": "sample-test", "branch": "develop", "order": 1},
 }
 
 

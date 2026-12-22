@@ -1,0 +1,152 @@
+"""``env read`` (2.0.0-alpha.30, read-environment): names only, the guard on every name, marks after one yes.
+
+Host calls replay the hand-written fixtures through ``host_replay.replay_many``, so the real path runs: argument
+lists, the read-only guard, the timeouts. Both setups: the kit inside the source repo, and beside it.
+"""
+
+from __future__ import annotations
+
+import unittest
+from unittest import mock
+
+import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
+from crav1_2 import env, generated, host_read
+from crav1_2.errors import EngineError
+from host_replay import replay_many
+from ship_support import ShipCase
+
+GITHUB = [("github-environments", "sample"), ("azure-account-show", "signed-in"), ("azure-group-list", "sample"),
+          ("github-viewer", "person-a")]
+AZURE = [("azure-devops-environments", "sample"), ("azure-account-show", "signed-in"),
+         ("azure-group-list", "sample")]
+# The listing reads env read may start: names only, never a data read.
+LISTINGS = (("az", "account", "show"), ("az", "group", "list"), ("az", "devops", "invoke"), ("gh", "api", "graphql"))
+
+
+class ReadInside(ShipCase):
+    beside = False
+
+    def read(self, pairs, *words):
+        with replay_many(pairs) as fake:
+            out = env.env_word(self.project, ["read", *self.where, *words])
+        for cmd, kwargs in fake.calls:
+            self.assertIsInstance(cmd, list)
+            self.assertFalse(kwargs.get("shell"))
+            self.assertIsNotNone(kwargs.get("timeout"))
+        return out, fake.hosts
+
+    def test_replayed_read_writes_marks(self):
+        before = self.log_bytes()
+        out, hosts = self.read(GITHUB)
+        self.assertFalse(out["wrote"])
+        self.assertEqual(self.log_bytes(), before)
+        self.assertIn("Wrote nothing.", out["text"])
+        self.assertTrue(all(tuple(call[:3]) in LISTINGS for call in hosts), hosts)
+        out, _ = self.read(GITHUB, "yes")
+        self.assertTrue(out["wrote"])
+        marks = {(mark["host"], mark["kind"], mark["env"]): mark for mark in self.of("env.marked")}
+        self.assertEqual(sorted(marks), [
+            ("azure", "resource-group", "product-api"), ("azure", "resource-group", "sample-app-dev"),
+            ("azure", "resource-group", "sample-app-test"), ("azure", "subscription", "sample-subscription"),
+            ("github", "environment", "production"), ("github", "environment", "staging")])
+        self.assertTrue(marks[("github", "environment", "production")]["production"])
+        self.assertFalse(marks[("azure", "resource-group", "product-api")]["production"])
+        self.assertEqual(marks[("azure", "resource-group", "product-api")]["source"], "az group list")
+        self.assertEqual(marks[("github", "environment", "staging")]["login"], "person-a")
+        self.assertNotIn("login", marks[("azure", "subscription", "sample-subscription")])
+        self.assertTrue(all(event.get("for") for event in self.events() if event["type"] == "env.marked"))
+        page = (self.project / generated.ENV_VIEW).read_text(encoding="utf-8")
+        self.assertRegex(page, r"\| production \| - \| - \| - \| yes \| \d{4}-")
+        self.assertRegex(page, r"\| product-api \| - \| - \| - \| no \| \d{4}-")
+        self.assertIn("map-cicd", out["ending"])
+        # A rerun with nothing new appends nothing.
+        before = self.log_bytes()
+        out, _ = self.read(GITHUB, "yes")
+        self.assertEqual(out["appended"], [])
+        self.assertEqual(self.log_bytes(), before)
+        # Azure DevOps environments when the repo is there.
+        out, _ = self.read(AZURE, "yes")
+        devops = [mark for mark in self.of("env.marked") if mark["host"] == "azure-devops"]
+        self.assertEqual([(mark["env"], mark["production"]) for mark in devops],
+                         [("sample-test", False), ("sample-prod", True)])
+
+    def test_resource_group_named_prod_stops_before_data_read(self):
+        pairs = [("github-environments", "sample"), ("azure-account-show", "signed-in"), ("azure-group-list", "prod"),
+                 ("github-viewer", "person-a")]
+        out, hosts = self.read(pairs, "yes")
+        self.assertIn("prod", out["stopped"])
+        self.assertIn("Stopped before any data read: prod, production are production", out["text"])
+        # Only the listing reads ran, each asking for names alone; nothing read a resource, a setting or a row.
+        self.assertTrue(all(tuple(call[:3]) in LISTINGS for call in hosts), hosts)
+        for call in hosts:
+            if call[0] == "az" and call[1] != "devops":
+                self.assertIn("--query", call)
+        mark = next(data for data in self.of("env.marked") if data["env"] == "prod")
+        self.assertEqual((mark["kind"], mark["production"]), ("resource-group", True))
+        with self.assertRaises(env.ProductionStop):
+            env.guarded_read("prod", lambda: self.fail("a data read ran past a production name"))
+
+    def test_signed_out_says_so_and_writes_nothing(self):
+        before = self.log_bytes()
+        pairs = [("github-environments", "not-signed-in"), ("azure-account-show-signed-out", "not-signed-in")]
+        for words in ((), ("yes",)):
+            out, hosts = self.read(pairs, *words)
+            self.assertFalse(out["wrote"])
+            self.assertEqual(out["appended"], [])
+            self.assertIn("az is not signed in", out["text"])
+            self.assertIn("gh is not signed in", out["text"])
+            self.assertIn("Wrote nothing.", out["text"])
+            self.assertIn("`az login` and `gh auth login`", out["ending"])
+            # The same CLI is asked once: no group list after the account read said az is signed out.
+            self.assertFalse(any(call[:3] == ["az", "group", "list"] for call in hosts))
+        self.assertEqual(self.log_bytes(), before)
+        self.assertEqual(self.of("env.marked"), [])
+
+    def test_host_reads_off_start_nothing(self):
+        before = self.log_bytes()
+        with replay_many(GITHUB) as fake, mock.patch.dict("os.environ", {"CRAV1_NO_HOST_LOOKUP": "1"}):
+            out = env.env_word(self.project, ["read", *self.where, "yes"])
+        self.assertEqual(fake.hosts, [])
+        self.assertFalse(out["wrote"])
+        self.assertIn("host reads are off here", out["text"])
+        self.assertEqual(self.log_bytes(), before)
+
+
+class ReadBeside(ReadInside):
+    beside = True
+
+
+class AllowList(unittest.TestCase):
+    def test_secret_reads_refused_by_allow_list(self):
+        refused = (
+            ["az", "keyvault", "secret", "list", "--vault-name", "sample-vault"],
+            ["az", "webapp", "config", "appsettings", "list", "--name", "sample-app"],
+            ["az", "storage", "account", "keys", "list", "--account-name", "sample"],
+            ["az", "group", "delete", "--name", "sample-app-test"],
+            ["az", "group", "create", "--name", "sample-app-test"],
+            ["az", "account", "get-access-token"],
+            ["az", "group", "list", "keyvault"],
+            ["az", "devops", "invoke", "--area", "distributedtask", "--resource", "variablegroups",
+             "--http-method", "GET"],
+            ["az", "devops", "invoke", "--area", "distributedtask", "--resource", "environments",
+             "--http-method", "POST"],
+            ["gh", "api", "graphql", "-f", "query=mutation { deleteEnvironment }"],
+            ["gh", "secret", "list"],
+        )
+        with mock.patch.object(host_read.subprocess, "run") as run:
+            for cmd in refused:
+                with self.subTest(cmd=" ".join(cmd[:4])):
+                    with self.assertRaises(EngineError) as caught:
+                        host_read.run_read_only(cmd, cwd=support.V2, timeout=5)
+                    self.assertTrue(caught.exception.message.startswith("Refused:"))
+            run.assert_not_called()
+            for read in env.reads({"host": "azure", "org": "sample-org", "project": "sample-project"}) + \
+                    env.reads({"host": "github", "owner": "sample-org", "repo": "sample-repo"}):
+                host_read.run_read_only(read["cmd"], cwd=support.V2, timeout=5)
+        self.assertEqual(run.call_count, 6)
+        for call in run.call_args_list:
+            self.assertFalse(call.kwargs["shell"])
+
+
+if __name__ == "__main__":
+    unittest.main()

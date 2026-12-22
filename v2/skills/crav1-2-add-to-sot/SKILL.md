@@ -6,8 +6,9 @@ description: >-
   from-session, from-document, add-fact, from-pr, or this-session (with
   dry-run), or with no word (the script picks it),
   or with import-repo to start kit 2.0 in a repo or import-changes to
-  import changes made outside the kit. Capture words combine. Writes the
-  note and the event log. Does not commit.
+  import changes made outside the kit, or with read-environment or map-cicd
+  to mark the environments and map the pipelines to them. Capture words
+  combine. Writes the note and the event log. Does not commit.
 ---
 
 # Add to SoT
@@ -27,6 +28,8 @@ Take a word that is already in the invocation. Do not ask which word it was. Rea
 | `system-picture` | `references/system-picture.md` |
 | `import-repo` | `references/import-repo.md`, and follow only it |
 | `import-changes` | `references/import-changes.md`, and follow only it |
+| `read-environment` | `references/read-environment.md`, and follow only it |
+| `map-cicd` | `references/map-cicd.md`, and follow only it |
 
 The capture words are the note's kinds: `from-mail` records `mail`, `add-fact` records `fact`, and each `from-` word records the kind it names. Several capture words are still one note. `dry-run` stays on the same path and is passed through to the engine. In a headless run, pass `headless` too: nobody can answer a card.
 

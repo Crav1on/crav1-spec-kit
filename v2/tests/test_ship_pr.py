@@ -12,8 +12,9 @@ import unittest
 
 from support import V2
 
-from crav1_2 import host_read, host_write, ship_git
+from crav1_2 import host_read, host_write, ship_git, words
 from crav1_2.errors import EngineError
+from crav1_2.repo import append_events
 from host_replay import replay_many
 from ship_support import CODE, SLUG, ShipCase, git, write
 
@@ -30,6 +31,7 @@ AZ_GREEN = [("azure-pr-show", "active"), ("azure-pr-policies-cases", "approved")
 class GitHubInside(ShipCase):
     beside = False
     OPEN, GREEN = GH_OPEN, GH_GREEN
+    PIPELINE, RUNS = ".github/workflows/deploy.yml", "github-run-list"
 
     def setUp(self):
         super().setUp()
@@ -133,6 +135,9 @@ class GitHubInside(ShipCase):
         else:
             self.assertEqual(merge[0][merge[0].index("--squash") + 1], "false")
         self.assertIn("ship tidy-up", out["ending"])
+        # 2.0.0-alpha.30: no pipeline is mapped to main, so no run is read and none is listed.
+        self.assertNotIn("Pipeline runs", out["ending"])
+        self.assertFalse(any(call[1:3] in (["run", "list"], ["pipelines", "runs"]) for call in calls))
         self.assertIn("no open pull request", self.refused(self.GREEN, "merge", SLUG, "yes"))
 
     def test_a_refused_merge_appends_nothing(self):
@@ -175,6 +180,42 @@ class GitHubInside(ShipCase):
         self.assertEqual(git(self.code, "branch", "--list", f"feat/{SLUG}").strip(), "")
         self.assertIn("ready-check", out["ending"])
 
+    # The pipeline-run check after a merge (2.0.0-alpha.30, C117, C118, point 9).
+    def map_main(self) -> None:
+        """One promotion line that takes main to production, through this host's pipeline file."""
+        write(self.code, {".github/workflows/deploy.yml": "name: Deploy\non: push\njobs: {}\n"})
+        data = {"pipeline": self.PIPELINE, "env": "sample-prod", "branch": "main", "order": 1,
+                **({"repo": CODE} if self.beside else {})}
+        append_events(self.project, [ship_git.event("promotion.lined", data)])
+
+    def test_merge_reports_pipeline_runs(self):
+        self.pr()
+        self.map_main()
+        before = len(self.events())
+        out, calls = self.ship(self.GREEN + [(self.RUNS, "green")], "merge", SLUG, "yes")
+        self.assertTrue(out["ending"].startswith("Run next:\nPipeline runs on main:\n"))
+        self.assertIn(f"- {self.PIPELINE}: pass https://", out["ending"])
+        self.assertEqual(len(out["pipeline_runs"]), 1)  # the unmapped lint run is not listed
+        self.assertIn("ship tidy-up", out["ending"])
+        runs = [call for call in calls if call[:3] == ["gh", "run", "list"] or call[:4] == ["az", "pipelines", "runs",
+                                                                                            "list"]]
+        self.assertEqual(len(runs), 1)
+        self.assertIn("main", " ".join(runs[0]))
+        # Read-only: the run check appends nothing of its own.
+        self.assertEqual([event["type"] for event in self.events()[before:]],
+                         [kind for kind in out["appended"]])
+
+    def test_failed_run_names_fix_bug(self):
+        self.pr()
+        self.map_main()
+        out, _ = self.ship(self.GREEN + [(self.RUNS, "failed")], "merge", SLUG, "yes")
+        self.assertTrue(out["wrote"])
+        self.assertIn(f"- {self.PIPELINE}: fail https://", out["ending"])
+        self.assertIn(f"A run failed on {self.PIPELINE}", out["ending"])
+        self.assertIn(f"`{words.command('build', 'fix-bug', SLUG, chr(34) + '<what fails>' + chr(34), 'seen-in-ci')}`",
+                      out["ending"])
+        self.assertNotIn("tidy-up", out["ending"])
+
 
 class GitHubBeside(GitHubInside):
     beside = True
@@ -182,6 +223,7 @@ class GitHubBeside(GitHubInside):
 
 class AzureInside(GitHubInside):
     OPEN, GREEN = AZ_OPEN, AZ_GREEN
+    PIPELINE, RUNS = "azure-pipelines.yml", "azure-pipeline-runs"
 
     def ship(self, pairs, *words):
         # The Azure fixtures' remote answers the host lookup; git runs for real.

@@ -1,0 +1,11 @@
+{
+  "_sample": "Hand-written sample output in the shape gh prints for the repository environments GraphQL read: names only; not recorded from a real host. Every name is made up.",
+  "host": "github",
+  "remote": "https://github.com/sample-org/sample-repo.git",
+  "match": ["gh", "api", "graphql"],
+  "command": ["gh", "api", "graphql", "-f", "query=query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { environments(first: 100) { nodes { name } } } }", "-F", "owner=sample-org", "-F", "name=sample-repo"],
+  "cases": {
+    "sample": {"exit": 0, "stdout": {"data": {"repository": {"environments": {"nodes": [{"name": "staging"}, {"name": "production"}]}}}}},
+    "not-signed-in": {"exit": 4, "stdout": "", "stderr": "To get started with GitHub CLI, please run:  gh auth login\n"}
+  }
+}

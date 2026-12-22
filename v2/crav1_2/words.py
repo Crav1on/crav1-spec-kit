@@ -114,6 +114,13 @@ WORDS = (
     _row("add-to-sot", "import-changes", "", (),
          "Import committed changes made outside the kit as entries that point at their commit.", "source apply",
          A + "15"),
+    # Environments (2.0.0-alpha.30): names only, read-only on the hosts; the production guard runs on every name.
+    _row("add-to-sot", "read-environment", "", (),
+         "List the environments the hosts show, names only, and mark each one; production stops at its name.",
+         "env read", A + "30"),
+    _row("add-to-sot", "map-cicd", "", (),
+         "Map which branch each pipeline takes to which environment, from the pipeline files; reads no host.",
+         "env map", A + "30"),
     # spec: one spec.
     _row("spec", "link-notes", "<slug>", ("note-<id>", "dry-run", "resume", "park"),
          "Link the notes not yet read against a spec into it, card by card.", "link-to-spec <slug>", A + "1"),
@@ -165,6 +172,9 @@ WORDS = (
     _row("ship", "merge-pr", "<slug>", ("keep-branch", "merge-anyway", "on-branch", "for-release"),
          "Merge with a merge commit once every check is green.", "ship merge <slug>", A + "22"),
     _row("ship", "tidy-up", "<slug>", (), "Tidy up after the merge.", "ship tidy <slug>", A + "22"),
+    # The promotion report (2.0.0-alpha.30, C130): read-only, a branch not a slice.
+    _row("ship", "show-promotion", "<branch>", (), "Where a branch's commits stand in each environment, from the "
+         "marks, the promotion lines and the latest runs. Writes nothing.", "ship promotion <branch>", A + "30"),
     # commit (2.0.0-alpha.28): with no word it commits the files you name; and-push pushes after.
     _row("commit", "and-push", "[<slug>]", (), "Commit the files you name, then push the branch; it catches up "
          "first.", "commit [<slug>] ... and-push", A + "28"),

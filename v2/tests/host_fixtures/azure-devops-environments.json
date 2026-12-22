@@ -1,0 +1,10 @@
+{
+  "_sample": "Hand-written sample output in the shape `az devops invoke --area distributedtask --resource environments --http-method GET --query value[].name` prints: names only; not recorded from a real host. Every name is made up.",
+  "host": "azure",
+  "remote": "https://dev.azure.com/sample-org/sample-project/_git/sample-repo",
+  "match": ["az", "devops", "invoke"],
+  "command": ["az", "devops", "invoke", "--area", "distributedtask", "--resource", "environments", "--route-parameters", "project=sample-project", "--http-method", "GET", "--api-version", "7.1", "--query", "value[].name", "--output", "json", "--org", "https://dev.azure.com/sample-org"],
+  "cases": {
+    "sample": {"exit": 0, "stdout": ["sample-test", "sample-prod"]}
+  }
+}

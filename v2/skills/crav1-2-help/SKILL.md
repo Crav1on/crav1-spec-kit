@@ -14,13 +14,13 @@ This install is an alpha. It is not a release. It writes nothing from this skill
 Print the list below as it is. It comes from the words table: `python -X utf8 -m crav1_2 words list plain` prints the same list. A skill run with no word prints its own card from the same table: `words card <skill>`.
 
 <!-- words list: start -->
-- `/crav1-2-add-to-sot`: Capture one source as one note in the Source of Truth, or import a repo and its changes. Words: `from-mail <file.eml>`, `from-chat`, `from-meeting`, `from-session`, `from-document`, `add-fact`, `this-session`, `from-pr <pr>`, `pick-word [<source>]`, `system-picture`, `import-repo [<paths>]`, `import-changes`.
+- `/crav1-2-add-to-sot`: Capture one source as one note in the Source of Truth, or import a repo and its changes. Words: `from-mail <file.eml>`, `from-chat`, `from-meeting`, `from-session`, `from-document`, `add-fact`, `this-session`, `from-pr <pr>`, `pick-word [<source>]`, `system-picture`, `import-repo [<paths>]`, `import-changes`, `read-environment`, `map-cicd`.
 - `/crav1-2-spec`: Work on one spec: link notes into it and turn old checks into scenarios. Words: `link-notes <slug>`, `add-scenarios <slug>`.
 - `/crav1-2-walk`: Walk one spec toward a build: which tasks are ready, what would rerun, and its task list. Words: `ready-check <slug>`, `look-ahead <slug>`, `edit-task <slug>`.
 - `/crav1-2-design`: A talk-first design session on one topic that saves only what you confirm. Words: `decide-question`, `current-status`, `park-topic`, `end-session`, `go-ahead`.
 - `/crav1-2-build`: Build the tasks of a spec, each in a fresh worker; fix its verify gaps and name the lane of a bug. Words: `build-task <slug> <T>`, `build-branch <slug> [<branch>]`, `launch-build <slug>`, `launch-result <slug>`, `fix-item <slug> [<T>]`, `fix-bug <slug> "<bug>"`.
 - `/crav1-2-verify`: Verify a built spec task by task and record each row. Words: `verify-tasks <slug>`.
-- `/crav1-2-ship`: Make the work branch, catch it up, open and merge the pull request, and open the release pull request. Words: `new-branch <slug>`, `catch-up <slug>`, `open-pr <slug>`, `release-pr [<source>] [into <target>]`, `merge-pr <slug>`, `tidy-up <slug>`.
+- `/crav1-2-ship`: Make the work branch, catch it up, open and merge the pull request, and open the release pull request. Words: `new-branch <slug>`, `catch-up <slug>`, `open-pr <slug>`, `release-pr [<source>] [into <target>]`, `merge-pr <slug>`, `tidy-up <slug>`, `show-promotion <branch>`.
 - `/crav1-2-commit`: Commit the files you name in the house style, with or without a spec; refused on main, master and develop. Words: `and-push [<slug>]`.
 - `/crav1-2-review` arrives in 2.0.0-alpha.33.
 - `/crav1-2-review-pr`: Review a pull request against the spec, the tasks and the verify report. Words: `review-pr <pr>`, `re-review <pr>`, `pr-status <pr>`, `answer-threads <pr>`.

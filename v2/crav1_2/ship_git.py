@@ -48,11 +48,12 @@ from crav1_2.names import PLUGIN_ID, PROJECT_DIR, SPECS_DIR
 from crav1_2.paths import REPOS_JSON, normalize_rel
 
 # commit and push moved to the commit word in 2.0.0-alpha.28 (commit_command below).
-WORDS = ("branch", "catch-up", "pr", "merge", "tidy", "release")
+WORDS = ("branch", "catch-up", "pr", "merge", "tidy", "release", "promotion")
 # The skill and word a user types for each engine word (2.0.0-alpha.28). The engine words stay.
 SKILL_WORDS = {"branch": ("ship", "new-branch"), "commit": ("commit", None), "push": ("commit", "and-push"),
                "catch-up": ("ship", "catch-up"), "pr": ("ship", "open-pr"), "merge": ("ship", "merge-pr"),
-               "tidy": ("ship", "tidy-up"), "release": ("ship", "release-pr")}
+               "tidy": ("ship", "tidy-up"), "release": ("ship", "release-pr"),
+               "promotion": ("ship", "show-promotion")}
 BASE_NAMES = ("main", "master", "develop")
 GIT_TIMEOUT = 60
 NET_TIMEOUT = 120
@@ -61,7 +62,8 @@ REFUSED_GIT = ("--force", "--force-with-lease", "-f", "--no-verify", "-n", "--am
                "rebase", "reset", "filter-branch", "replace")
 USAGE = ("ship branch <slug> [spec] [from-branch <name>] | ship catch-up <slug> | ship pr <slug> title \"<text>\" "
          "body-file <path> [draft] | ship merge <slug> | ship tidy <slug> | ship release [<source>] [into <target>] "
-         "[draft]; each takes [repo <name>], and yes at the end to do it. Commit and push: the commit word")
+         "[draft] | ship promotion <branch> (read-only); each takes [repo <name>], and yes at the end to do it. "
+         "Commit and push: the commit word")
 # Tool attribution lines (1.x finalize-commit, tool-trailers.md): a tool's Co-authored-by, "Generated with".
 _TOOL_MAIL = re.compile(
     r"cursoragent@cursor\.com|cursor\[bot\]|@anthropic\.com|claude\[bot\]|copilot|aider|codex|openai\.com"
@@ -282,6 +284,12 @@ def ship_word(project: Path, args: list[str]) -> dict:
         from crav1_2.ship_release import release_word  # noqa: PLC0415  branches, not a slice (2.0.0-alpha.24)
 
         return release_word(project, rest, name, yes)
+    if word == "promotion":
+        from crav1_2.env import promotion_word  # noqa: PLC0415  read-only, a branch not a slice (2.0.0-alpha.30)
+
+        if yes:
+            raise EngineError("Refused: ship promotion only reads; it takes no yes.")
+        return promotion_word(project, rest, name)
     if not rest:
         raise EngineError(f"Refused: ship {word} takes the slice slug next. Words: {USAGE}.")
     slug, rest = rest[0], rest[1:]

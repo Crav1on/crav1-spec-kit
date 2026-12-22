@@ -1,4 +1,4 @@
-# open-pr, release-pr
+# open-pr
 
 ## What have I missed
 
@@ -32,14 +32,4 @@ A task on the branch that failed or stopped does not hold the pull request back 
 It finds the pull request by branch on the repo's host, opens it when there is none, and updates its title and body when there is one. It never rewrites another person's pull request: when the open one was opened by someone else, it refuses and changes nothing. It records `branch.created` when the branch has no record yet and `pr.opened` once per pull request; in a code repo beside the kit, both carry the repo name.
 
 It refuses a pull request from a base branch, into a base the remote does not have, and before the branch is pushed as it is here (the step is then `/crav1-2-commit and-push <slug>`). When the host cannot be reached or the CLI is not signed in, it says so in plain words and writes nothing. Print that and stop.
-
-## release-pr
-
-`release-pr` is about branches, not a slice: no slug. The pair comes from the repo's promotion lines (the 1.x file, read only): the branch of the environment just below the last one is released into the branch of the last one, for example `develop` into `main`.
-
-Preview first: `ship release` (or `ship release <source> into <target>`). It prints the commits and the recorded pull requests that go in, the title and the body, built from the record and plain: one line per merged pull request, then what changes by plain label, then the merges with nothing recorded. No task handles. You write no body.
-
-When the engine asks "Which branch is released into which?", ask the user that one plain question and run `ship release <source> into <target>` with the answer. When the user names branches that differ from the promotion lines, the engine says so; show it.
-
-Then the one closing question: **Yes, do it (Recommended)**, **Change**, **Stop**. On yes, run the same words with `yes`. It opens the release pull request, or updates the open one: never a duplicate.
 

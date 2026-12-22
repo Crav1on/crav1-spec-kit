@@ -113,7 +113,7 @@ class Order(unittest.TestCase):
         self.assertEqual(stamp.compare(OLD), "stale")
         self.assertEqual(stamp.compare(NEWER), "older")
         self.assertEqual(stamp.compare(ENGINE), "same")
-        self.assertEqual(ENGINE, "2.0.0-alpha.29")
+        self.assertEqual(ENGINE, "2.0.0-alpha.30")
         self.assertEqual(stamp.compare("2.0.0-alpha.9"), "stale")
 
 

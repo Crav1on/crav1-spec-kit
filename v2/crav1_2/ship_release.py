@@ -1,10 +1,12 @@
 """``ship release``: the release pull request from one long-lived branch into the next (2.0.0-alpha.24, decision K).
 
 ``ship release [<source>] [into <target>] [repo <name>] [draft] [yes]`` is about branches, not a slice, so it
-takes no slug. The pair comes from the repo's promotion lines (the 1.x file, read-only): the release source is
-the branch of the environment just below the last one, the target the branch of the last one (``develop`` into
-``main``). Patterns and tag lines are not release pairs. With no single pair and the words naming fewer than both
-branches, it asks one plain question and writes nothing.
+takes no slug. From 2.0.0-alpha.30 the pair comes from the folded promotion lines (``promotion.lined``, written by
+``env map``, the map-cicd word) of the repo: the release source is the branch of the environment just below the
+last one, the target the branch of the last one (``develop`` into ``main``). Environments rank by their name (dev,
+test, stage, pre-prod, prod) when every name says one, else by the stage order. Patterns, tag lines and unresolved
+values are not release pairs. With no lines it says to run map-cicd first; with no single pair, it asks one plain
+question; either way it writes nothing unless the words name both branches.
 
 Without ``yes`` it prints the source, the target, the commits and the recorded pull requests that would go in,
 the title and the body, and writes nothing (no host call). With ``yes`` it finds an open pull request from the
@@ -16,22 +18,23 @@ merge commits ``git log <target>..<source> --merges`` shows, and the tasks they 
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 
 from crav1_2 import host_write
+from crav1_2 import words as wt
 from crav1_2 import ship_git as sg
 from crav1_2 import view_model as vm
 from crav1_2.ending import _check as check_ending
 from crav1_2.errors import EngineError
 from crav1_2.event_types import BRANCH_NAME
 from crav1_2.ids import new_id
-from crav1_2.paths import PROMOTION
 
 QUESTION = "Which branch is released into which? Say `ship release <source> into <target>`."
-# The 1.x environment chain: dev < test < stage, uat, qa < pre-prod < prod; `x (after y)` sits right after y.
-RANK = {"dev": 0, "development": 0, "test": 1, "stage": 2, "uat": 2, "qa": 2, "pre-prod": 3, "prod": 4}
-_AFTER = re.compile(r"^([a-z0-9-]+)\s*\(after\s+([a-z0-9-]+)\)$", re.I)
+NO_LINES = ("There are no promotion lines for this repo yet, so the release pair is not known. Map the pipelines "
+            "first, or name both branches: `ship release <source> into <target>`.")
+# The environment chain, by whole-word token: dev < test < stage, uat, qa < pre-prod < prod. A production word (the
+# guard's: prod, production, prd, live) ranks last; `pre` right before a production word is pre-prod.
+RANK = {"dev": 0, "development": 0, "test": 1, "stage": 2, "staging": 2, "uat": 2, "qa": 2, "preprod": 3}
 USAGE = "ship release [<source>] [into <target>] [draft], then optional repo <name> and yes"
 
 
@@ -56,49 +59,49 @@ def _words(rest: list[str]) -> tuple[str | None, str | None, bool]:
     return source, target, draft
 
 
-def _rank(env: str) -> float | None:
-    env = env.strip().lower()
-    if env in RANK:
-        return float(RANK[env])
-    after = _AFTER.match(env)
-    if after and after.group(2).lower() in RANK:
-        return RANK[after.group(2).lower()] + 0.5
-    return None
+def name_rank(env: str) -> int | None:
+    """The rank an environment's name says, by whole-word token; None when no token names a step of the chain."""
+    from crav1_2.env import PROD_TOKENS, tokens  # noqa: PLC0415  the guard's own tokens (2.0.0-alpha.30)
+
+    words = tokens(env)
+    found = []
+    for at, word in enumerate(words):
+        if word in PROD_TOKENS:
+            found.append(RANK["preprod"] if at and words[at - 1] == "pre" else 4)
+        elif word in RANK:
+            found.append(RANK[word])
+    return max(found) if found else None
 
 
-def promotion_pair(project: Path, names: set[str]) -> tuple[str, str] | None:
-    """(source, target) from the promotion lines for one of ``names`` (or ``*``), or None when there is no single pair."""
-    path = Path(project) / PROMOTION
-    try:
-        text = path.read_bytes().decode("utf-8-sig")
-    except (OSError, UnicodeError):
-        return None
-    by_env: dict[float, set[str]] = {}
-    for line in text.splitlines():
-        parts = [part.strip().strip("`") for part in line.strip().removeprefix("- ").split("|")]
-        if len(parts) != 4 or parts[0] not in names | {"*"}:
-            continue
-        branch, rank = parts[1], _rank(parts[2])
-        if rank is None or not branch or "*" in branch or branch.startswith("tag ") or not BRANCH_NAME.fullmatch(branch):
-            continue
-        by_env.setdefault(rank, set()).add(branch)
+def usable(line: dict) -> bool:
+    """A line that can give a release pair: a plain branch, no pattern, no tag line, nothing unresolved."""
+    branch = line.get("branch") or ""
+    return (not line.get("unresolved") and "*" not in branch and not branch.startswith("tag ")
+            and bool(BRANCH_NAME.fullmatch(branch)) and ".." not in branch)
+
+
+def promotion_pair(state: dict, repo_name: str | None) -> tuple[tuple[str, str] | None, bool]:
+    """((source, target) or None, whether the repo has any promotion line) from the folded lines.
+
+    The same rank rule as before: the branch of the environment just below the last is released into the last
+    one's branch. Environments rank by name when every usable line's name says a step, else by the stage order.
+    """
+    from crav1_2.env import lines_of  # noqa: PLC0415
+
+    lines = lines_of(state, repo_name)
+    rows = [line for line in lines if usable(line)]
+    by_name = all(name_rank(line["env"]) is not None for line in rows)
+    by_env: dict[tuple, set[str]] = {}
+    for line in rows:
+        key = (name_rank(line["env"]), line["order"]) if by_name else (line["order"],)
+        by_env.setdefault(key, set()).add(line["branch"])
     if len(by_env) < 2:
-        return None
+        return None, bool(lines)
     ranks = sorted(by_env)
     last, below = by_env[ranks[-1]], by_env[ranks[-2]]
     if len(last) != 1 or len(below) != 1 or last == below:
-        return None
-    return next(iter(below)), next(iter(last))
-
-
-def _names(root: Path, repo_name: str | None) -> set[str]:
-    from crav1_2.host_read import _remote_url, host_of  # noqa: PLC0415
-
-    names = {repo_name} if repo_name else {root.name}
-    found = host_of(_remote_url(root)).get("repo")
-    if found:
-        names.add(found)
-    return names
+        return None, True
+    return (next(iter(below)), next(iter(last))), True
 
 
 def _ref(root: Path, remote_name: str | None, branch: str) -> str | None:
@@ -164,9 +167,14 @@ def release_word(project: Path, rest: list[str], name: str | None, yes: bool) ->
     require_init(project)
     state = show_state(project)
     root, repo_name = sg.code_root(project, name)
-    pair = promotion_pair(project, _names(root, repo_name))
+    pair, has_lines = promotion_pair(state, repo_name)
     notes = []
     if source is None or target is None:
+        if not has_lines:
+            ending = wt.run_next("Map which branch each pipeline takes to which environment:", "add-to-sot",
+                                 "map-cicd")
+            return {"wrote": False, "question": QUESTION, "map_first": True, "text": NO_LINES + " Wrote nothing.\n",
+                    "ending": ending}
         if pair is None or (source and source != pair[0]) or (target and target != pair[1]):
             return {"wrote": False, "question": QUESTION, "text": QUESTION + " Wrote nothing.\n",
                     "ending": _ending("Name both branches:", "<source> into <target>")}

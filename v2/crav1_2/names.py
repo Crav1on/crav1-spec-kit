@@ -86,7 +86,9 @@ DESIGN_DIR = f"{CONTENT_ROOT}/design"
 
 # Read-only 1.x paths, each spelled once here. The engine never writes them.
 LEGACY_1X_SPECS = "docs/specs"  # compare-1x runs the 1.x script on a scratch copy laid out like this (until alpha.34)
-LEGACY_1X_PROMOTION = "docs/environments/promotion.md"  # which branch deploys where (until alpha.30)
+# The 1.x promotion lines: nothing reads them since 2.0.0-alpha.30 (release-pr takes promotion.lined from the log);
+# kept only for move-from-1x (alpha.43), which imports them.
+LEGACY_1X_PROMOTION = "docs/environments/promotion.md"
 LEGACY_1X_SOURCES = "docs/sources"  # the 1.x import reads the 1.x source folders (add-to-sot no longer does)
 LEGACY_1X_NOTES = "docs/notes"
 LEGACY_1X = (LEGACY_1X_SPECS, LEGACY_1X_PROMOTION, LEGACY_1X_SOURCES, LEGACY_1X_NOTES)

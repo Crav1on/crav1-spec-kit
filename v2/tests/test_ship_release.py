@@ -1,26 +1,34 @@
 """``ship release`` (2.0.0-alpha.24, decision K): the release pull request, in both setups and on both hosts.
 
 Host calls are answered from the hand-written fixtures through ``host_replay.replay_many``; git runs for real on
-temporary repos with a local bare remote. The pair comes from a sample promotion file (``develop`` into ``main``).
+temporary repos with a local bare remote. From 2.0.0-alpha.30 the pair comes from ``promotion.lined`` events in the
+log (``develop`` into ``main``), the lines ``env map`` writes; the 1.x promotion file is never read.
 """
 
 from __future__ import annotations
 
 import json
+import re
 import unittest
 from unittest import mock
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
-from crav1_2 import event_types, schema, ship_git
+from support import V2
+
+from crav1_2 import env, event_types, names, schema, ship_git
 from crav1_2 import view_model as vm
 from crav1_2.errors import EngineError
 from crav1_2.events import load_jsonl
 from crav1_2.ids import new_id
-from crav1_2.paths import PROJECT_DIR, PROMOTION
+from crav1_2.paths import PROJECT_DIR
 from crav1_2.repo import append_events, show_state
-from crav1_2.ship_release import QUESTION
+from crav1_2.ship_release import NO_LINES, QUESTION, name_rank, promotion_pair
 from host_replay import replay_many
 from ship_support import CODE, SLUG, ShipCase, git, write
+
+PIPELINE = ".github/workflows/deploy.yml"
+# Tests that start with no promotion lines in the log.
+NO_LINES_FIRST = ("test_the_question_when_there_is_no_single_pair", "test_release_pr_previews_pair_from_view")
 
 
 def commit_files(root, message: str, *files: str) -> None:
@@ -70,19 +78,27 @@ class GitHubInside(ShipCase):
         append_events(self.project, [ship_git.event("pr.opened", data),
                                      ship_git.event("pr.merged", {"pr": pr, "commit": merge,
                                                                   "on": "2026-12-15T10:00:00Z", "seen": "host"})])
-        self.name = CODE if self.beside else self.code.name
-        self.promotion()
+        self.name = CODE if self.beside else None
+        if self._testMethodName not in NO_LINES_FIRST:
+            self.promotion()
 
-    def promotion(self, lines: list[str] | None = None) -> None:
-        path = self.project / PROMOTION
-        path.parent.mkdir(parents=True, exist_ok=True)
-        rows = lines if lines is not None else [f"{self.name} | develop | dev | marked by the user",
-                                                f"{self.name} | develop | test | marked by the user",
-                                                f"{self.name} | release/* | prod | marked by the user",
-                                                f"{self.name} | tag v* | prod | marked by the user",
-                                                f"{self.name} | main | prod | marked by the user",
-                                                "other-repo | trunk | prod | marked by the user"]
-        path.write_text("# Promotion lines\n\n" + "\n".join(rows) + "\n", encoding="utf-8")
+    def promotion(self, rows: list[tuple] | None = None) -> None:
+        """promotion.lined events for this repo, as env map writes them: (env, branch, order[, repo or unresolved])."""
+        rows = rows if rows is not None else [("sample-dev", "develop", 1), ("sample-test", "develop", 2),
+                                              ("sample-prod", "release/*", 3), ("sample-prod", "tag v*", 3),
+                                              ("sample-prod", "main", 3), ("sample-prod", "trunk", 3, "other-repo"),
+                                              ("${{ inputs.env }}", "hotfix", 4, ["env"])]
+        events = []
+        for env_name, branch, order, *extra in rows:
+            data = {"pipeline": PIPELINE, "env": env_name, "branch": branch, "order": order}
+            repo = next((item for item in extra if isinstance(item, str)), self.name)
+            if repo:
+                data["repo"] = repo
+            unresolved = next((item for item in extra if isinstance(item, list)), None)
+            if unresolved:
+                data["unresolved"] = unresolved
+            events.append(ship_git.event("promotion.lined", data))
+        append_events(self.project, events)
 
     def ship(self, pairs, *words):
         with replay_many(pairs) as fake:
@@ -121,16 +137,70 @@ class GitHubInside(ShipCase):
         self.assertEqual(sorted(p.name for p in self.code.rglob("*") if ".git" not in p.parts), files)
 
     def test_the_question_when_there_is_no_single_pair(self):
-        (self.project / PROMOTION).unlink()
         before = self.log_bytes()
+        # No lines at all: it says to map the pipelines first, and writes nothing.
         for words in (["release"], ["release", "develop"], ["release", "into", "main", "yes"]):
             out, hosts = self.ship(self.OPEN, *words)
-            self.assertEqual(out["question"], QUESTION)
+            self.assertTrue(out["map_first"])
+            self.assertIn(NO_LINES, out["text"])
+            self.assertIn(f"`{names.command('add-to-sot')} map-cicd`", out["ending"])
             self.assertFalse(out["wrote"])
             self.assertEqual(hosts, [])
-        self.promotion([f"{self.name} | develop | test | x", f"{self.name} | main | prod | x",
-                        f"{self.name} | hotfix | prod | x"])
-        self.assertEqual(self.ship(self.OPEN, "release")[0].get("question"), QUESTION)
+        self.assertEqual(self.log_bytes(), before)
+        # Lines with two branches into the last environment: one plain question.
+        self.promotion([("sample-test", "develop", 1), ("sample-prod", "main", 2), ("sample-prod", "hotfix", 2)])
+        before = self.log_bytes()
+        out = self.ship(self.OPEN, "release")[0]
+        self.assertEqual(out.get("question"), QUESTION)
+        self.assertNotIn("map_first", out)
+        self.assertEqual(self.log_bytes(), before)
+
+    def test_show_promotion_says_where_the_branch_stands(self):
+        """ship promotion (show-promotion, C130): per environment, from the marks, the lines and the runs. Reads only."""
+        append_events(self.project, [ship_git.event("env.marked", {
+            "env": "sample-prod", "host": "github", "kind": "environment", "production": True,
+            "source": "GitHub environments list"})])
+        before = self.log_bytes()
+        runs = "github-run-list" if self.OPEN is GH_OPEN else "azure-pipeline-runs"
+        out, hosts = self.ship([(runs, "green")], "promotion", f"feat/{SLUG}")
+        self.assertFalse(out["wrote"])
+        self.assertEqual(self.log_bytes(), before)
+        where = {(row["env"], row["branch"]): row for row in out["environments"]}
+        self.assertEqual(where[("sample-test", "develop")]["where"], "develop has its commits")
+        self.assertEqual(where[("sample-prod", "main")]["where"], "main does not have them yet")
+        self.assertEqual(where[("sample-prod", "release/*")]["where"], "deploys from release/*")
+        self.assertEqual(where[("sample-prod", "main")]["production"], "yes")
+        self.assertEqual(where[("sample-dev", "develop")]["production"], "not marked")
+        self.assertNotIn(("sample-prod", "trunk"), where)  # another repo's line
+        self.assertIn("unresolved in .github/workflows/deploy.yml", out["text"])
+        self.assertIn("ship release-pr", out["ending"])
+        # Only run lists were read: one per branch the lines name, never a write.
+        self.assertTrue(hosts)
+        self.assertTrue(all(call[1:3] in (["run", "list"], ["pipelines", "runs"]) for call in hosts), hosts)
+        if runs.startswith("github"):
+            self.assertEqual(where[("sample-test", "develop")]["run"]["state"], "no run")
+        with self.assertRaises(EngineError):
+            self.ship([], "promotion", "nope-branch")
+        with self.assertRaises(EngineError):
+            self.ship([], "promotion", f"feat/{SLUG}", "yes")
+
+    def test_release_pr_previews_pair_from_view(self):
+        """The lines env map writes from the pipeline YAML give the pair; the preview writes nothing."""
+        write(self.code, {PIPELINE: "on:\n  push:\n    branches: [develop, main]\njobs:\n"
+                                    "  test:\n    if: github.ref == 'refs/heads/develop'\n"
+                                    "    environment: staging\n"
+                                    "  prod:\n    needs: test\n    if: github.ref == 'refs/heads/main'\n"
+                                    "    environment:\n      name: production\n"})
+        env.env_word(self.project, ["map", *self.where, "yes"])
+        state = show_state(self.project)
+        self.assertEqual(promotion_pair(state, self.name), (("develop", "main"), True))
+        page = (self.project / names.SOT_DIR / "environments.md").read_text(encoding="utf-8")
+        self.assertIn("| production | main |", page)
+        before = self.log_bytes()
+        out, hosts = self.ship(self.OPEN, "release")
+        self.assertFalse(out["wrote"])
+        self.assertEqual((out["source"], out["target"]), ("develop", "main"))
+        self.assertEqual(hosts, [])
         self.assertEqual(self.log_bytes(), before)
 
     def test_explicit_branches_are_used_and_a_difference_is_said(self):
@@ -213,6 +283,44 @@ class AzureInside(GitHubInside):
 
 class AzureBeside(AzureInside):
     beside = True
+
+
+class RankRule(unittest.TestCase):
+    """The same rank rule as before, on folded lines: by name when every name says a step, else by order."""
+
+    @staticmethod
+    def state(*rows) -> dict:
+        lines = {}
+        for env_name, branch, order in rows:
+            lines[f"{env_name}/{branch}"] = {"pipeline": PIPELINE, "env": env_name, "branch": branch, "order": order}
+        return {"promotion": lines}
+
+    def test_names_rank_before_order(self):
+        self.assertEqual([name_rank(name) for name in ("sample-dev", "qa", "sample-pre-prod", "live", "product-api")],
+                         [0, 2, 3, 4, None])
+        # Two pipelines, each at order 1: the names still say dev before prod.
+        self.assertEqual(promotion_pair(self.state(("sample-dev", "develop", 1), ("sample-prod", "main", 1)), None),
+                         (("develop", "main"), True))
+        # A pre-prod ranks below prod, though both say prod.
+        self.assertEqual(promotion_pair(self.state(("sample-pre-prod", "release", 1), ("sample-prod", "main", 2)),
+                                        None), (("release", "main"), True))
+
+    def test_order_when_a_name_says_no_step(self):
+        self.assertEqual(promotion_pair(self.state(("blue", "develop", 1), ("green", "main", 2)), None),
+                         (("develop", "main"), True))
+        self.assertEqual(promotion_pair(self.state(("blue", "develop", 1)), None), (None, True))
+        self.assertEqual(promotion_pair({}, None), (None, False))
+
+
+class NoPromotionFile(unittest.TestCase):
+    def test_no_promotion_md_read_outside_import(self):
+        """Only names.py spells the 1.x promotion file or its folder, kept for the import (move-from-1x)."""
+        hits = []
+        for path in sorted((V2 / "crav1_2").rglob("*.py")):
+            text = path.read_text(encoding="utf-8")
+            if re.search(r"LEGACY_1X_PROMOTION|docs/environments|PROMOTION\b", text):
+                hits.append(path.name)
+        self.assertEqual(hits, ["names.py"])
 
 
 class FieldShape(unittest.TestCase):

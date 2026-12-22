@@ -89,10 +89,11 @@ WORDS = (
     "verify",
     "review",
     "words",
+    "env",
 )
 # Words that take `repo <name>` from the client repo record as the ship words do (2.0.0-alpha.23: claim, build;
 # 2.0.0-alpha.24: verify, review; 2.0.0-alpha.28: commit).
-SHIP_LIKE = ("ship", "commit", "claim", "build", "verify", "review")
+SHIP_LIKE = ("ship", "commit", "claim", "build", "verify", "review", "env")
 STARTER_WORDS = ("scan", "convert", "check", "apply")
 SOURCE_WORDS = ("scan", "apply", "start", "include", "signal", "commit-created")
 READY_WORDS = ("compare-1x", "user")
@@ -278,6 +279,11 @@ def _main(argv: list[str]) -> int:
         from crav1_2.review import review_word  # noqa: PLC0415  loaded only for this word (2.0.0-alpha.24)
 
         _emit(review_word(repo, args), plain=plain)
+        return 0
+    if command == "env":
+        from crav1_2.env import env_word  # noqa: PLC0415  loaded only for this word (2.0.0-alpha.30)
+
+        _emit(env_word(repo, args), plain=plain)
         return 0
     if command == "task-add":
         from crav1_2.task_add import task_add_word  # noqa: PLC0415  loaded only for this word (2.0.0-alpha.22)
@@ -967,7 +973,9 @@ def _usage() -> None:
         "commit only, after every check is green, and appends pr.merged and branch.deleted. ship tidy <slug> "
         "switches to the base branch, fast-forwards it and deletes the merged local branch. ship release "
         "[<source>] [into <target>] [draft] opens or updates the release pull request (develop into main, from "
-        "the promotion lines) with a body from the record, and appends pr.opened with release true.\n"
+        "the promotion.lined events env map writes) with a body from the record, and appends pr.opened with "
+        "release true. After a merge, ship merge lists the runs on the base branch of the pipelines mapped to it. "
+        "ship promotion <branch> says where the branch's commits stand per environment, read-only.\n"
         "claim take <slug> branch <name> [tasks <T>...] [hours <N>], claim release <slug> branch <name> "
         "[why \"<text>\"] and claim prune <slug> print what they would append; with yes at the end they append "
         "claim.taken or claim.released. claim list <slug> shows the active claims, read-only.\n"
@@ -1005,6 +1013,12 @@ def _usage() -> None:
         "findings-file <path> prints the review block; review record <pr> lists the posted reviews; all read-only. "
         "review post <pr> body-file <path> [verdict <v>] [kind review|re-review] posts one review comment and "
         "review posted <pr> verdict <v> [kind ...] records one posted by hand; both append review.posted after yes.\n"
+        "env guard <name>... says which names the production guard marks (whole-word prod, production, prd or "
+        "live; prod wins), read-only. env read [repo <name>] lists the Azure subscription and resource groups and "
+        "the Azure DevOps or GitHub environments, names only, guards every name, and with yes appends one "
+        "env.marked per new or changed mark. env map [repo <name>] reads the pipeline YAML (GitHub workflows, "
+        "azure-pipelines*.yml and the files they name) and with yes appends one promotion.lined per new or "
+        "changed pipeline, environment and branch; both rebuild the environments page.\n"
         "plain prints text. verbose on add-to-sot keeps the note and the events. Do not pipe the output.",
         file=sys.stderr,
     )

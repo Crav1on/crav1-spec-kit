@@ -59,8 +59,29 @@ READ_ONLY = (
     ("az", "repos", "pr", "policy", "list"),
     ("az", "pipelines", "runs", "list"),
     ("az", "devops", "invoke"),
+    # Environment listings (2.0.0-alpha.30, env read): list and show forms only, each asked for names alone.
+    ("az", "account", "show"),
+    ("az", "group", "list"),
     ("git", "remote"),
 )
+# A secret store is never read (2.0.0-alpha.30, C125): an az command word, --area or --resource that names one is
+# refused even under an allowed prefix.
+_SECRET_READ = re.compile(r"keyvault|appsettings|app-settings|connection-?strings?|secrets?|storage|variablegroups?"
+                          r"|securefiles?|serviceendpoints?|credentials?|keys", re.I)
+
+
+def _secret_read(named: list[str]) -> bool:
+    if named[:1] != ["az"]:
+        return False
+    words = []
+    for part in named[1:]:
+        if part.startswith("--"):
+            break
+        words.append(part)
+    for flag in ("--area", "--resource"):
+        if flag in named and named.index(flag) + 1 < len(named):
+            words.append(named[named.index(flag) + 1])
+    return any(_SECRET_READ.search(word) for word in words)
 
 _GITHUB_PR = re.compile(r"^https?://github\.com/(?P<owner>[^/]+)/(?P<repo>[^/]+)/pull/(?P<n>\d+)/?(?:[?#].*)?$", re.I)
 _AZURE_PR = re.compile(
@@ -353,6 +374,9 @@ def run_read_only(cmd: list[str], *, cwd: Path, timeout: int, env: dict | None =
     named = [tool or Path(cmd[0]).name.removesuffix(".exe").removesuffix(".cmd").removesuffix(".bat"), *cmd[1:]]
     if not any(tuple(named[:len(prefix)]) == prefix for prefix in READ_ONLY):
         raise EngineError("Refused: only read-only host commands run here.")
+    if _secret_read(named):
+        raise EngineError("Refused: a secret store (a key vault, app settings, storage keys, a variable group) is "
+                          "never read here.")
     if named[:3] == ["gh", "api", "graphql"] and any("mutation" in part for part in named):
         raise EngineError("Refused: only read-only host commands run here.")
     if named[:3] == ["az", "devops", "invoke"] and "--http-method" in named and \

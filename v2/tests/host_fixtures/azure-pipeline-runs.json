@@ -1,0 +1,16 @@
+{
+  "_sample": "Hand-written sample output in the shape `az pipelines runs list --branch refs/heads/main --output json` prints; not recorded from a real host. Every name is made up.",
+  "host": "azure",
+  "remote": "https://dev.azure.com/sample-org/sample-project/_git/sample-repo",
+  "match": ["az", "pipelines", "runs", "list"],
+  "command": ["az", "pipelines", "runs", "list", "--branch", "refs/heads/main", "--top", "30", "--detect", "false", "--output", "json"],
+  "cases": {
+    "green": {"exit": 0, "stdout": [
+      {"pipeline": {"name": "sample-repo"}, "status": "completed", "result": "succeeded", "_links": {"web": {"href": "https://dev.azure.com/sample-org/sample-project/_build/results?buildId=401"}}},
+      {"pipeline": {"name": "sample-lint"}, "status": "completed", "result": "failed", "_links": {"web": {"href": "https://dev.azure.com/sample-org/sample-project/_build/results?buildId=400"}}}
+    ]},
+    "failed": {"exit": 0, "stdout": [
+      {"pipeline": {"name": "sample-repo"}, "status": "completed", "result": "failed", "_links": {"web": {"href": "https://dev.azure.com/sample-org/sample-project/_build/results?buildId=402"}}}
+    ]}
+  }
+}

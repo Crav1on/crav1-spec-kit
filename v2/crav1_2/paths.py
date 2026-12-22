@@ -99,8 +99,8 @@ def spec_dir(slug: str = "") -> str:
     return f"{SPECS_DIR}/{slug}" if slug else SPECS_DIR
 
 
-# The SoT rollup pages and the generated dashboards (2.0.0-alpha.25 placement). environments.md and features.md
-# have no writer yet; the guard already takes them so the later alphas only add the writer.
+# The SoT rollup pages and the generated dashboards (2.0.0-alpha.25 placement). environments.md is generated from
+# the env.marked and promotion.lined events (2.0.0-alpha.30); features.md has no writer yet.
 SOT_ROLLUPS = ("index.md", "facts.md", "decisions.md", "assumptions.md", "environments.md")
 # todos.md is gone (2.0.0-alpha.26): todos are JSONL in the project folder, listed by `todo list`.
 VIEW_PAGES = ("build-map.md", "claims.md", "ready.md", "designs.md", "features.md")
@@ -156,8 +156,6 @@ SPEC_PART = re.compile(rf"^{_SPECS}/({_SLUG})/(manual|adr|ui)/[^/]+(?:/[^/]+)*$"
 # The design sandbox (2.0.0-alpha.25): one folder per topic, reviews and exports.
 DESIGN_FILE = re.compile(rf"^{re.escape(DESIGN_DIR)}/({_SLUG})/(reviews|exports)/[^/]+(?:/[^/]+)*$")
 SESSION_FILE = re.compile(rf"^{re.escape(PROJECT_DIR)}/sessions/(s-\d{{4,}})\.json$")
-# The 1.x promotion lines (read-only here): which branch deploys to which environment (2.0.0-alpha.24 reads it).
-PROMOTION = names.LEGACY_1X_PROMOTION
 
 
 _UNION_LINES = tuple(line for line in GITATTRIBUTES.splitlines() if line)
