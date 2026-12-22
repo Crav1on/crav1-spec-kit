@@ -1,8 +1,8 @@
 # link-notes
 
-`/crav1-2-spec link-notes <slug>` links unread SoT notes into one 1.x spec. Shows cards, then writes item lines. Does not commit.
+`/crav1-2-spec link-notes [<slug>]` links unread SoT notes into a 2.0 spec. With no slug, it sorts them onto the 2.0 specs. Shows cards, then writes item lines and events. Does not commit.
 
-One invocation reads SoT notes that have not been read against one 1.x spec. It does not commit. The gap-finder agent returns JSON. The engine builds the cards, writes the events, and writes the item lines.
+The engine refuses a 1.x spec folder (no `slice.created`, or no status line) with a plain reason; print it and stop. Open questions are never spec lines: they are events shown on the spec's generated status page.
 
 ## Option words
 
@@ -10,35 +10,47 @@ Take a word that is already in the invocation. Do not ask which word it was.
 
 | Option | Meaning |
 | --- | --- |
-| (none) | every note not yet read against this spec |
+| `<slug>` | the 2.0 spec to read the notes against |
+| (no slug) | the sort: every note some 2.0 spec has not read, sorted onto the specs with one card |
 | `note-<id>` | one note, for example `note-2026-11-25-outbound-channel` |
 | `dry-run` | show the cards and the proposed items, write nothing |
 | `resume` | carry on a parked run from its session file |
 | `park` | stop and keep that run for resume |
 
-## Which file to read
-
-- `resume`, `park`, or a card word: `references/cards.md`
-- any other word, including a slug on its own: `references/read.md`
-
-Card words are `skip`, `close-all`, `pick-some`, `accept-all`, `change-some`, `add-pointer`, `open-question`, `leave-out`, `prefer-source`, `keep-spec`, `ask-owner`, and `use-proposed`. `dry-run` stays on the read path.
+Card words: `skip`, `close-all`, `pick-some`, `accept-all`, `change-some`, `add-pointer`, `open-question`, `leave-out`, `prefer-source`, `keep-spec`, `ask-owner`, `use-proposed`. With `resume`, `park` or a card word, go to Cards; otherwise Read.
 
 ## Engine
 
-Run `python -X utf8 -m crav1_2` with `~/{{PROJECT_DIR}}/engine` on `PYTHONPATH`. In this kit repo, put `v2` on `PYTHONPATH` instead. The project is the working directory. Add `repo <path>` only when the project is somewhere else.
+Run `python -X utf8 -m crav1_2 link-to-spec` and the words, with `~/{{PROJECT_DIR}}/engine` on `PYTHONPATH` (`v2` in this kit repo) and one JSON object on stdin. Send `{}` when there is no finder JSON yet. Run `init` once when the engine says `Refused: run init first.` Do not pipe or redirect the output. `plain` prints text.
 
-Run `init` once when the engine says `Refused: run init first.` Then run `link-to-spec` and the words, with one JSON object on stdin. Send `{}` when there is no finder JSON yet.
+When this is the first kit 2.0 command in the session, run `todo reminders` first and print its `text` when it is not empty. The ending may carry reminders and one todo pickup card; print them as they are. When the user answers that card, follow skill `crav1-2-misc` (`pickup-todos`).
 
-Do not pipe or redirect the engine output (`| head`, `| python -c`, `>`). Read it directly. `plain` prints text instead of JSON.
+## Read
 
-When this is the first kit 2.0 command in the session, run `todo reminders` first and print its `text` when it is not empty. The ending may carry reminders and one todo pickup card. Print them as they are. When the user answers that card, follow skill `crav1-2-misc` (`pickup-todos`).
+1. Run the engine with the words and `{}`. When `needs_finder` is false, print `ending` and stop: no unread note is waiting.
+2. When `needs_finder` is true, call `crav1-2-gap-finder-agent` once with `finder_input`, unchanged, as its whole input. Do not open or paste the spec, the tasks or the notes, and do not let the agent open them. With no slug, `finder_input` has `"mode": "sort"` and lists every 2.0 spec; the agent names the `spec` of each item, or `null` when none fits.
+3. Run the engine again with the same words and `{"finder": {"items": [...]}}`, the agent's list unchanged. Keep `at` out unless the user named a time. Do not assign `F-`, `G-`, `C-`, `D-`, `A-` or `I-` ids. Do not edit the spec yourself.
 
-Print the engine's `ending` first when it is present. It already starts with `Run next:`. Do not add a `Next:` line. Do not add a second step. Do not ask a card about writing the event or the index. Do not tell the user to edit a file.
+## Cards
 
-When the ending says the note still has an open question that holds a task, print that ending and stop. It names `/crav1-2-spec link-notes`. Do not run it again in this turn. Do not say that nothing is needed.
+A card is on screen, or the user said `park` or `resume`. Send the word back with `{}`. Do not call the finder again.
 
-When `dry_run` is true, print every entry in `cards`, then `proposed_items`. Nothing was written.
+- `park` saves the open run and prints the same card. `resume` prints the waiting card; `resume` plus a card word answers it. An answer word alone, while the run is parked, is refused. `resume dry-run` writes nothing.
+- `pick-some` and `change-some` take numbers, for example `pick-some 1 3`.
 
-When `needs_finder` is true, follow `references/read.md`. The finder gets `finder_input`, the engine's short JSON result, and no file. Do not paste the spec into the chat.
+| Card | Words |
+| --- | --- |
+| Silent gap | `add-pointer`, `open-question`, `leave-out`, `skip` |
+| Conflicting gap | `prefer-source`, `keep-spec`, `ask-owner`, `skip` |
+| Vague gap | `use-proposed`, `ask-owner`, `leave-out`, `skip` |
+| Assumptions | `accept-all`, `change-some`, `skip` |
+| Answers | `close-all`, `pick-some`, `skip` |
+| Sort (no slug) | `accept-all`, `pick-some`, `skip` |
 
-When `wrote` is false and `card_text` is set, print `card_text` and stop. The ending waits until the card is answered.
+A high-impact gap is its own card; low-impact gaps that do not say MUST share one assumption card. Open questions with a matched passage share one card. In the sort, one card covers every item. A recommendation is present only when a fact is cited; otherwise the card names the missing fact and who could give it.
+
+`open-question` and `ask-owner` open a question on the status page. `close-all` and `pick-some` close the questions in the log with the cited fact. An item no spec fits is left for `new-spec` and is never written into a spec.
+
+## Endings
+
+Print the engine's `ending` first. It starts with `Run next:`. Do not add a `Next:` line or a second step. Do not tell the user to edit a file. When `dry_run` is true, print every entry in `cards`, then `proposed_items` and `for_new_spec`. When `card_text` is set and `wrote` is false, print it and stop. When the ending says the note still has an open question that holds a task, print it and stop. `model_use` is the engine's own count; do not print it.

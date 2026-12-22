@@ -15,7 +15,7 @@ import subprocess
 import sys
 import unittest
 
-from support import SPECS, V2, remove, snapshot, temp_dir
+from support import SPECS, V2, make_2_0_spec, remove, snapshot, temp_dir
 
 from crav1_2.ready_check import evaluate
 from crav1_2.scenarios import parse_spec, scenario_report, scenarios_without_tests
@@ -174,7 +174,10 @@ class Hooks(unittest.TestCase):
 
     def test_lint_and_the_scenarios_listing_report_the_lines(self):
         self.assertEqual(self._run("init").returncode, 0)
-        (self.slice / "spec.md").write_bytes(BAD.replace("\n", "\r\n").encode("utf-8"))
+        # add-scenarios reads only a 2.0 spec (2.0.0-alpha.31): a slice in the log and the status line, kept in CRLF.
+        make_2_0_spec(self.root, "contoso-feed", BAD)
+        path = self.slice / "spec.md"
+        path.write_bytes(path.read_text(encoding="utf-8").replace("\n", "\r\n").encode("utf-8"))
         linted = self._run("lint")
         self.assertEqual(linted.returncode, 1)
         body = json.loads(linted.stdout)

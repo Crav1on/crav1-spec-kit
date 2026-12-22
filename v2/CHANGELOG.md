@@ -1,5 +1,40 @@
 # Changelog
 
+## 2.0.0-alpha.31 (2026-12-22)
+
+Specs I: `/crav1-2-spec new-spec`, `link-notes` and `add-scenarios`. A spec can start from one sentence and take information from the Source of Truth, and the kit writes only 2.0 specs. `new-spec` captures its starting sentence and the answers as one SoT note, so spec lines link to it (owner decision 2026-12-21, point 8; A2 D6).
+
+What changes for you: start a spec with `/crav1-2-spec new-spec <slug>`: the skill restates your sentence, proposes the smallest spec and asks at most 7 questions in one turn, and after one yes the note and the spec are written. `link-notes` takes the slug as before, or none: then the unread notes are sorted onto your 2.0 specs with one card. Open questions show on each spec's generated `status.md`, never in `spec.md`. A 1.x spec folder is refused by `link-notes` and `add-scenarios`. The status page and `new-spec` carry the reminder "A feature is the capability the product gains, and a spec is the document that describes it."
+
+**What happens**
+
+- `spec new-spec <slug> [yes]` (`crav1_2/spec_new.py`, new top-level engine word `spec`) reads `sentence`, `answers` (at most 7 `{question, answer}`), `sections` (each line with `from`: 0 the sentence, n the nth answer) and optional `title` and `who`. It refuses an 8th question, a bad slug and a slug that already has a spec. Without `yes` it prints the note and the spec it would write. With `yes` it captures the sentence and the answers as one note through the add-to-sot capture path (`from-session`, kind `session`; `p-001` is the sentence, each answer the next passage with its question as `answers`), appends `slice.created` when the slug has none, writes `crav1/specs/<slug>/spec.md` from the template with each filled line linked to its passage (`../../sot/<note>/note.md#p-NNN`), prints the reminder once, and offers `/crav1-2-ship new-branch <slug>` without running it.
+- `paths.guarded_spec_create(repo, slug, text)` is the one writer that creates a spec: a missing `spec.md` in a missing or empty spec folder (one holding only generated views counts as empty), with the template's status line and no 1.x mark. `guarded_write` still refuses to create a `spec.md`.
+- A 2.0 spec is told from a 1.x folder once, by `spec_new.is_2_0_spec(repo, slug)`: a `slice.created` names the slug and the spec keeps `spec_views.STATUS_LINK`.
+- The reminder (`words.REMINDER`) is the first line under the title of every generated `status.md`, the branch-state report (C036), and prints once when `new-spec` starts a spec. It is never written into the spec, the plan or outside text; `review plain` refuses it.
+- `crav1/views/features.md` (FD2) is a generated, committed dashboard: one row per 2.0 spec with the feature in one line, the slug, links to the spec and its status page, and its state from the fold. It is in `generated.SOT_VIEWS` and `sot_bodies`, linked from the SoT index when views are on; `view_state` reads the 2.0 specs and the hand-edit base reuses them.
+- `link-notes` (engine `link-to-spec`) writes only into a 2.0 spec; a 1.x folder is refused with a plain reason. The 1.x-only splicers (`insert_under_question`, `insert_waits`, `answered_block`, `see_also_line`, `waits_line`) and the 1.x file path in `_effects` are gone. `open-question` and `ask-owner` append `question.opened` (shown on the status page); the tasks the question holds stay in the decision, and no Waits line is written into `tasks.md`. A see-also appends a by-id `answer.matched`. The answers card reads the spec's open questions that a passage matched, and `close-all` or `pick-some` append `question.answered` with the cited fact; no `Answered:` line and no decision.
+- With no slug (decision 2), `finder_input.build_sort` hands the finder every 2.0 spec; the gap-finder agent returns `spec` per item (its contract changes: `spec`, and `null` when no spec fits). One card (`accept-all`, `pick-some`, `skip`) covers the whole sort. An item no spec fits is listed in `for_new_spec`, written nowhere, and the ending offers `new-spec`. A note is marked read against every 2.0 spec it was compared with, except a spec with a matched answer still waiting, so a rerun reads only unread notes. `park` and `resume` keep working.
+- `add-scenarios <slug>` (engine `scenarios`) refuses a 1.x spec through `is_2_0_spec`; its option words come from the words table.
+- Words table: `new-spec` is built (engine `spec new-spec <slug>`), which switches on the verify fix offer alpha.27 gated on the table (a Specify bug names `/crav1-2-spec new-spec`); `link-notes` takes `[<slug>]`. The spec skill's decision tree names the three words; `references/new-spec.md` is new and `link-notes.md` folds in the old `read.md` and `cards.md`.
+
+**What stays**
+
+- The event log, `v` 1, the project folder and the content root. The item lines link-notes writes (`crav1-2:item`, one origin tag, `Full source:`), the gap cards, the assumption card and the session files.
+- 1.x: its skills and scripts are unchanged.
+
+**Compatibility**
+
+- No new event type and no changed field. `link-to-spec` now also appends `question.opened`, `question.answered` and by-id `answer.matched`, and no longer `item.linked` for an open question, an `Answered:` line, a See also line or a Waits line. A `decision.recorded` from `open-question` or `ask-owner` affects only the tasks the question holds, and none is written when it holds none. `new-spec` appends `note.added` and `slice.created`.
+- A spec is created only by `new-spec`. `link-notes` and `add-scenarios` refuse a spec folder with no `slice.created` or no status line; text-form `answer.matched` rows of a 1.x spec are no longer read.
+- The `link-to-spec` reply gains `for_new_spec`; the finder input in the sort has `"mode": "sort"` and `specs`.
+- The SoT index links eight views when views are on (`features.md` added).
+
+**Tests**
+
+- New: `test_spec_new.py` (`test_one_sentence_writes_spec_with_at_most_7_questions`, `test_eight_questions_refused`, `test_sentence_and_answers_are_one_sot_note`, `test_spec_lines_link_to_note_passages`, `test_existing_slug_refused`, `test_offers_new_branch_without_running_it`), `test_features_view.py` (`test_features_lists_each_2_0_spec`, `test_reminder_on_status_page_once`, `test_reminder_printed_at_spec_start`, `test_reminder_absent_from_spec_and_outside_text`), `test_link.py` (`test_link_notes_refuses_1x_spec_folder`, `Sort::test_three_notes_sorted_onto_two_specs_with_one_card`, `test_question_becomes_event_not_spec_line`, `Sort::test_item_without_spec_is_left_for_new_spec`), `test_alpha6.py::Scenarios::test_add_scenarios_refuses_1x_spec`, `test_words_table.py::WordsTableTest::test_spec_skill_words_in_table`.
+- Updated: the `test_link.py` fixtures are a 2.0 spec with open questions as events (`support.make_2_0_spec`, `support.open_question`); `test_alpha5.py`, `test_alpha6.py` and `test_gwt.py` use 2.0 spec fixtures; `test_verify_fix.py` (the Specify offer), `test_words_table.py` (new-spec built), `test_sot_views.py` and `test_starter_apply.py` (eight index links); the version asserts in `test_install.py`, `test_cli.py` and `test_stamp.py`.
+
 ## 2.0.0-alpha.30 (2026-12-22)
 
 Environment capture and release lines (A11 D9). `/crav1-2-add-to-sot read-environment` lists the environments the hosts show, names only, with the production guard on every name; `/crav1-2-add-to-sot map-cicd` reads the pipeline files and records which branch each pipeline takes to which environment. The release pull request now takes its pair from those lines, and a merge reads the runs of the pipelines on the branch it merged into (owner decision 2026-12-21, point 9). The live reads (alpha.41) build on the marks and the guard.

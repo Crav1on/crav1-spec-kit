@@ -460,8 +460,10 @@ def render_scenario(ident: str, name: str, given: list[str], when: list[str], th
 
 # Conversion card ----------------------------------------------------------
 
-_WORDS = "Words: <spec-slug>, dry-run, convert-all, pick-some, skip."
-_CARD_WORDS = {"convert-all", "pick-some", "skip"}
+# The option words come from the words table (2.0.0-alpha.31): dry-run, then the card words.
+_OPTIONS = wt.word("spec", "add-scenarios").options
+_WORDS = "Words: <spec-slug>, " + ", ".join(_OPTIONS) + "."
+_CARD_WORDS = set(_OPTIONS) - {"dry-run"}
 _PROPOSAL_KEYS = {"check", "name", "given", "when", "then", "examples"}
 
 
@@ -483,6 +485,13 @@ def scenarios_command(repo: Path, words: list[str], payload: dict | None) -> dic
     path = repo / rel
     if not path.is_file():
         raise EngineError(f"Refused: {rel} does not exist.")
+    from crav1_2.spec_new import not_2_0_reason  # noqa: PLC0415  spec_new reads this module's template
+
+    reason = not_2_0_reason(repo, slug)
+    if reason:
+        # A 1.x spec is refused (2.0.0-alpha.31): the kit writes only 2.0 specs.
+        raise EngineError(f"Refused: {reason}. add-scenarios works only on a 2.0 spec; start one with "
+                          f"`{wt.command('spec', 'new-spec', '<slug>')}`.")
     try:
         # Bytes: keep CRLF, so the spec hash and the write see the file as it is.
         text = path.read_bytes().decode("utf-8")

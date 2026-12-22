@@ -16,8 +16,9 @@ from crav1_2.paths import PROJECT_DIR
 from crav1_2.repo import append_events
 from crav1_2.schema import validate_event
 from crav1_2.show_sot import _broken
+from crav1_2.spec_views import STATUS_LINK
 
-from support import REPO, SOT, SPECS, V2, note_event, temp_dir, ulid_n
+from support import REPO, SOT, SPECS, V2, make_2_0_spec, note_event, temp_dir, ulid_n
 
 
 def run(repo, *args, stdin=None, cwd=None):
@@ -312,10 +313,8 @@ class Alpha5(unittest.TestCase):
         spec = self.root / SPECS / slug
         spec.mkdir(parents=True)
         question = "Which window does partner B use for the weekly file?"
-        (spec / "spec.md").write_text(
-            f"# Weekly file\n\n## Open questions\n- {question}\n  - Blocks: T1\n",
-            encoding="utf-8",
-        )
+        # A 2.0 spec (2.0.0-alpha.31): link-notes refuses a 1.x folder. The held question still reads its Blocks.
+        make_2_0_spec(self.root, slug, f"# Weekly file\n\n## Open questions\n- {question}\n  - Blocks: T1\n")
         (spec / "tasks.md").write_text("# Tasks\n\n- [ ] T1 Name the window\n", encoding="utf-8")
         quote = "Partner B uses the Monday window for the weekly file."
         append_events(self.root, [validate_event(note_event(passage_list=[{
@@ -332,7 +331,7 @@ class Alpha5(unittest.TestCase):
         log = (self.root / PROJECT_DIR /"events.jsonl").read_text(encoding="utf-8")
         self.assertNotIn("note.read", log)
         (spec / "spec.md").write_text(
-            f"# Weekly file\n\n## Open questions\n- {question}\n  - Blocks: none\n",
+            f"# Weekly file\n\n## Open questions\n- {question}\n  - Blocks: none\n\n{STATUS_LINK}\n",
             encoding="utf-8",
         )
         settled = link_to_spec(self.root, [slug], {

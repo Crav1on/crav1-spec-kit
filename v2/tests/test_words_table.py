@@ -8,10 +8,12 @@ import re
 import subprocess
 import sys
 import unittest
+from unittest import mock
 
 from support import V2
 
 from crav1_2 import cards, names, words
+from crav1_2.errors import EngineError
 
 SKILLS = V2 / "skills"
 _TWO = re.compile(r"^[a-z]+-[a-z]+$")
@@ -106,7 +108,7 @@ class WordsTableTest(unittest.TestCase):
             self.assertIn(f"`{row.word}", card)
         spec = cards.no_word_card("spec")
         self.assertIn("link-notes", spec)
-        self.assertNotIn("new-spec", spec)  # planned for 2.0.0-alpha.31, not built
+        self.assertIn("`new-spec <slug>`", spec)  # built in 2.0.0-alpha.31
         self.assertIn("`and-push [<slug>]`", cards.no_word_card("commit"))
         self.assertIn("2.0.0-alpha.33", cards.no_word_card("review"))
         shown = run("words", "card", "misc", "plain")
@@ -124,7 +126,15 @@ class WordsTableTest(unittest.TestCase):
         # One short reason on its own line, then the command alone in its code span.
         self.assertEqual(out["ending"], "Run next:\n" + words.word("walk", "ready-check").description + "\n`"
                          + names.command("walk") + " ready-check demo`\n")
-        self.assertIn("not built yet", run("words", "run-next", "spec", "new-spec").stderr)
+        # Every word is built since 2.0.0-alpha.31 (new-spec was the last); a skill that has not arrived is refused.
+        with self.assertRaises(EngineError) as later:
+            words.command("review")
+        self.assertIn("arrives in 2.0.0-alpha.33", later.exception.message)
+        with mock.patch.object(words, "WORDS", words.WORDS + (words._row("spec", "later-word", "", (), "Later.", "",
+                                                                          None),)):
+            with self.assertRaises(EngineError) as caught:
+                words.command("spec", "later-word")
+            self.assertIn("not built yet", caught.exception.message)
         self.assertEqual(words.one_x("/crav1-tasks-ready-to-build", "demo"), names.command("walk") + " ready-check demo")
         self.assertEqual(words.one_x("crav1-tighten-spec", "demo"), names.command("spec") + " demo")
         self.assertEqual(words.built_to_final("starter"), names.command("add-to-sot") + " import-repo")
@@ -186,6 +196,32 @@ class WordsTableTest(unittest.TestCase):
     def test_reminder_text_is_exact(self):
         self.assertEqual(words.REMINDER, "A feature is the capability the product gains, and a spec is the "
                                          "document that describes it.")
+
+    def test_spec_skill_words_in_table(self):
+        """2.0.0-alpha.31: the spec skill's three words are built, and its SKILL.md and references follow the table."""
+        built = {row.word: row for row in words.rows("spec", built_only=True)}
+        self.assertEqual(list(built), ["new-spec", "link-notes", "add-scenarios"])
+        self.assertEqual(built["new-spec"].built, "2.0.0-alpha.31")
+        self.assertEqual(built["new-spec"].engine, "spec new-spec <slug>")
+        self.assertEqual(built["link-notes"].args, "[<slug>]")
+        self.assertEqual(built["add-scenarios"].options, ("dry-run", "convert-all", "pick-some", "skip"))
+        folder = SKILLS / (names.SKILL_PREFIX + "spec")
+        text = (folder / "SKILL.md").read_text(encoding="utf-8")
+        self.assertEqual(skill_md_words(text), set(built))
+        for word in built:
+            self.assertIn(f"`references/{word}.md`", text)
+            self.assertTrue((folder / "references" / f"{word}.md").is_file(), word)
+        self.assertEqual(sorted(path.name for path in (folder / "references").iterdir()),
+                         ["add-scenarios.md", "link-notes.md", "new-spec.md"])
+        for option in built["add-scenarios"].options + built["link-notes"].options:
+            self.assertIn(f"`{option}`", (folder / "references" / "add-scenarios.md").read_text(encoding="utf-8")
+                          + (folder / "references" / "link-notes.md").read_text(encoding="utf-8"))
+        # The verify fix offer that alpha.27 gated on the table now names the built word.
+        self.assertEqual(words.command("spec", "new-spec", "partner-feed"), f"{names.COMMAND_PREFIX}spec new-spec "
+                                                                            "partner-feed")
+        self.assertIn("new-spec", words.card_text("spec"))
+        self.assertNotIn(words.REMINDER, text + "".join(
+            path.read_text(encoding="utf-8") for path in (folder / "references").iterdir()))
 
 
 if __name__ == "__main__":

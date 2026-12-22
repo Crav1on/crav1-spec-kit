@@ -1,7 +1,11 @@
-"""Insert crav1-2 item lines into a shared 1.x spec, plan, or tasks file.
+"""Insert crav1-2 item lines into a 2.0 spec.md or plan.md (2.0.0-alpha.31: 2.0 specs only).
 
 A new line carries ``crav1-2:item``. Full source under that bullet is owned
 with it. Every other line is copied unchanged, including its bytes.
+
+A 2.0 spec holds intent only: open questions, their answers and the tasks they
+hold are events shown on the generated status page, so there is no splicer for
+an Open questions section or a tasks file here.
 """
 
 from __future__ import annotations
@@ -41,27 +45,18 @@ def bullet_block(text: str, origin: str, refs: list[str], weak: str | None, item
     return lines
 
 
-def answered_block(sentence: str, origin: str, refs: list[str], weak: str | None, item: str, anchor: str) -> list[str]:
-    return [
-        f"  - {sentence} {origin_tag(origin, refs, weak)} {item_comment(item)}",
-        f"    Full source: {anchor}",
-    ]
-
-
-def see_also_line(anchor: str, origin: str, refs: list[str], weak: str | None, item: str) -> str:
-    return f"  See also: {anchor} {origin_tag(origin, refs, weak)} {item_comment(item)}"
-
-
-def waits_line(decision: str, item: str) -> str:
-    return f"  Waits on: {decision} {item_comment(item)}"
-
-
 def anchor_for(ref: str) -> str:
     if ref.startswith("D-"):
         return f"{SOT_DIR}/decisions.md#{ref}"
     if ref.startswith("A-"):
         return f"{SOT_DIR}/assumptions.md#{ref}"
     return f"{SOT_DIR}/facts.md#{ref}"
+
+
+def has_section(text: str, section: str) -> bool:
+    """The file has a ``## <section>`` the shared parser finds."""
+    lines, _ended = _split(text)
+    return _section_span(lines, section) is not None
 
 
 def insert_sorted(text: str, section: str, block: list[str], key: str) -> str:
@@ -77,39 +72,6 @@ def insert_sorted(text: str, section: str, block: list[str], key: str) -> str:
             break
     lines[place:place] = block
     return _join(lines, ended)
-
-
-def insert_under_question(text: str, question: str, extra: list[str]) -> str:
-    lines, ended = _split(text)
-    span = _section_span(lines, "Open questions")
-    if span is None:
-        raise EngineError("Refused: the spec has no section Open questions.")
-    start, end = span
-    wanted = sort_key(question)
-    for begin, stop, existing in _bullets(lines, start, end):
-        if existing == wanted:
-            lines[stop:stop] = extra
-            return _join(lines, ended)
-    raise EngineError("Refused: that open question is not in the spec.")
-
-
-def insert_waits(text: str, task: str, line: str) -> str | None:
-    """Put a Waits on line under an existing task. None when the task is absent."""
-    lines, ended = _split(text)
-    rows = sp.task_rows("\n".join(lines))
-    starts = {row.line - 1 for row in rows}
-    for row in rows:
-        if row.id != task:
-            continue
-        index = row.line - 1
-        stop = index + 1
-        while stop < len(lines) and stop not in starts and not lines[stop].startswith("## "):
-            if lines[stop].startswith("- ") and not lines[stop].startswith("  "):
-                break
-            stop += 1
-        lines[stop:stop] = [line]
-        return _join(lines, ended)
-    return None
 
 
 def _split(text: str) -> tuple[list[str], bool]:

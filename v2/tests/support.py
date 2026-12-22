@@ -108,3 +108,45 @@ def fact_event(n: int = 2, **data_over) -> dict:
         "type": "fact.cited",
         "data": data,
     }
+
+
+def make_2_0_spec(root: Path, slug: str, text: str | None = None, label: str | None = None) -> str:
+    """Make a fixture spec folder a 2.0 spec (2.0.0-alpha.31): its spec.md keeps the template's status line and
+    the log has a ``slice.created`` for the slug. Writes ``text`` (else keeps the spec.md there). Returns the
+    slice id. Kit 2.0 creates a spec only through new-spec; fixtures write it directly."""
+    from crav1_2.ids import new_id  # noqa: PLC0415
+    from crav1_2.repo import append_events  # noqa: PLC0415
+    from crav1_2.spec_views import STATUS_LINK  # noqa: PLC0415
+
+    path = root / _names.SPECS_DIR / slug / "spec.md"
+    if text is None:
+        text = path.read_text(encoding="utf-8")
+    if STATUS_LINK not in text.splitlines():
+        text = text.rstrip("\n") + "\n\n" + STATUS_LINK + "\n"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    from crav1_2.ulid import ulid  # noqa: PLC0415
+
+    slice_id = new_id("slice")
+    append_events(root, [{"v": 1, "id": ulid(), "at": "2026-11-24T09:00:00+01:00", "by": "engine",
+                          "type": "slice.created",
+                          "data": {"slice": slice_id, "slug": slug, "label": label or slug.replace("-", " ")}}])
+    return slice_id
+
+
+def open_question(root: Path, slice_id: str, text: str, n: int, *, match: tuple[str, str] | None = None) -> str:
+    """Append one ``question.opened`` for a 2.0 spec, and with ``match`` (note, passage) an ``answer.matched`` on
+    it by id. Returns the question id."""
+    from crav1_2.ids import new_id  # noqa: PLC0415
+    from crav1_2.repo import append_events  # noqa: PLC0415
+
+    question = new_id("question")
+    events = [{"v": 1, "id": ulid_n(800 + n), "at": f"2026-11-24T10:{n:02d}:00+01:00", "by": "engine",
+               "type": "question.opened", "data": {"slice": slice_id, "question": question, "text": text,
+                                                   "who": "person A"}}]
+    if match:
+        events.append({"v": 1, "id": ulid_n(850 + n), "at": f"2026-11-25T12:{n:02d}:00+01:00", "by": "engine",
+                       "run": "s-0001", "type": "answer.matched",
+                       "data": {"note": match[0], "passage": match[1], "question": question}})
+    append_events(root, events)
+    return question

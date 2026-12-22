@@ -10,6 +10,8 @@ One file per kind, each linked from the SoT index, each with the generated heade
 - ``ready.md``: every task's state and why, across slices.
 - ``designs.md`` (2.0.0-alpha.13): per design topic, what is decided, open, and noted
   (``crav1_2.design_views``). Committed.
+- ``features.md`` (2.0.0-alpha.31, FD2): one row per 2.0 spec: the feature in one line, the slug, the
+  spec and its status page, and the state from the fold. Committed.
 
 Items in these cross-spec lists show as breadcrumbs (``crav1_2.crumbs``).
 claims.md, ready.md and build-map.md change with every claim and merge, so
@@ -37,6 +39,7 @@ LINKS = (
     ("claims.md", "Claims"),
     ("ready.md", "Ready"),
     ("designs.md", "Designs"),
+    ("features.md", "Features"),
 )
 
 
@@ -193,7 +196,58 @@ def sot_bodies(state: dict, now: str | None = None) -> dict[str, str]:
         view_rel("ready.md"): render_ready(state, now),
         # The design session record (2.0.0-alpha.13): committed, one section per topic.
         view_rel("designs.md"): render_designs(state),
+        # The feature list (2.0.0-alpha.31, FD2): committed, one row per 2.0 spec.
+        view_rel("features.md"): render_features(state),
     }
+
+
+def _feature_state(state: dict, sid: str) -> str:
+    """Where one spec's feature stands, from the fold: its pull request or branch, its tasks, its open questions."""
+    tasks = [task for task in vm.slice_tasks(state, sid) if not task.get("removed")]
+    done = sum(1 for task in tasks if task.get("done"))
+    branches = [rec for rec in (state.get("branches") or {}).values() if rec.get("slice") == sid]
+    prs = vm.branch_prs(state)
+    last = [prs[rec["branch"]][-1] for rec in branches if prs.get(rec["branch"])]
+    states = [vm.pr_state(pr) for pr in last]
+    if last and all(pr.get("merged") for pr in last) and tasks and done == len(tasks):
+        where = "merged"
+    elif any(pr.get("state") == "open" for pr in last):
+        where = "pull request open"
+    elif any(not rec.get("deleted") for rec in branches):
+        where = "on a work branch"
+    elif states:
+        where = states[-1]
+    else:
+        where = "no branch yet"
+    parts = [where, f"{done} of {len(tasks)} tasks done" if tasks else "no tasks yet"]
+    asked = sum(1 for rec in (state.get("questions") or {}).values()
+                if rec.get("slice") == sid and rec.get("status") != "answered")
+    if asked:
+        parts.append(f"{asked} open question" + ("s" if asked != 1 else ""))
+    return " · ".join(parts)
+
+
+def render_features(state: dict) -> str:
+    """One row per 2.0 spec (``state["specs_2_0"]``, which ``view_state`` reads and the hand-edit base reuses):
+    the feature in one line, the slug, the spec and its status page, and the state from the fold."""
+    from crav1_2.names import VIEWS_DIR  # noqa: PLC0415
+    from crav1_2.paths import spec_rel  # noqa: PLC0415
+
+    lines = ["# Features", ""]
+    slices = vm.slices_by_slug(state)
+    slugs = [slug for slug in state.get("specs_2_0") or [] if slug in slices]
+    if not slugs:
+        lines.append("(none)")
+        return "\n".join(lines) + "\n"
+    lines += ["| Feature | Slug | Spec | State |", "| --- | --- | --- | --- |"]
+    for slug in slugs:
+        rec = slices[slug]
+        spec = posixpath.relpath(spec_rel(slug), VIEWS_DIR)
+        status = posixpath.relpath(spec_rel(slug, "status.md"), VIEWS_DIR)
+        feature = vm.label(state, rec["slice"]).replace("|", "\\|")
+        lines.append(f"| {feature} | {slug} | [spec]({spec}) · [status]({status}) | "
+                     f"{_feature_state(state, rec['slice'])} |")
+    return "\n".join(lines) + "\n"
 
 
 # Written with every note (2.0.0-alpha.17): always linked. The others exist only once `view` has run.

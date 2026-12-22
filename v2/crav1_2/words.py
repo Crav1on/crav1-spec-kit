@@ -44,7 +44,8 @@ class Word(NamedTuple):
 
 SKILLS = (
     Skill("add-to-sot", "Capture one source as one note in the Source of Truth, or import a repo and its changes."),
-    Skill("spec", "Work on one spec: link notes into it and turn old checks into scenarios."),
+    Skill("spec", "Work on 2.0 specs: start one from a sentence, link notes into them, and turn old checks into "
+                  "scenarios."),
     Skill("walk", "Walk one spec toward a build: which tasks are ready, what would rerun, and its task list."),
     Skill("design", "A talk-first design session on one topic that saves only what you confirm."),
     Skill("build", "Build the tasks of a spec, each in a fresh worker; fix its verify gaps and name the lane of a "
@@ -121,13 +122,18 @@ WORDS = (
     _row("add-to-sot", "map-cicd", "", (),
          "Map which branch each pipeline takes to which environment, from the pipeline files; reads no host.",
          "env map", A + "30"),
-    # spec: one spec.
-    _row("spec", "link-notes", "<slug>", ("note-<id>", "dry-run", "resume", "park"),
-         "Link the notes not yet read against a spec into it, card by card.", "link-to-spec <slug>", A + "1"),
+    # spec: 2.0 specs. Built in 2.0.0-alpha.31: one sentence, at most 7 questions in one turn, one SoT note, then
+    # the spec.
+    _row("spec", "new-spec", "<slug>", (),
+         "Start a 2.0 spec from one sentence: at most 7 questions in one turn, one SoT note, then the spec.",
+         "spec new-spec <slug>", A + "31"),
+    # 2.0.0-alpha.31: 2.0 specs only; with no slug the notes are sorted onto the 2.0 specs with one card.
+    _row("spec", "link-notes", "[<slug>]", ("note-<id>", "dry-run", "resume", "park"),
+         "Link the notes not yet read into a 2.0 spec, card by card; with no slug, sort them onto the 2.0 specs "
+         "with one card.", "link-to-spec [<slug>]", A + "1"),
     _row("spec", "add-scenarios", "<slug>", ("dry-run", "convert-all", "pick-some", "skip"),
          "List a spec's scenarios and offer to turn old acceptance checks into scenarios.", "scenarios <slug>",
          A + "6"),
-    _row("spec", "new-spec", "", (), "Start a new spec.", "", None),
     # walk: one spec toward a build.
     _row("walk", "ready-check", "<slug>", ("compare-1x", "user"),
          "Which tasks of a spec are ready, which wait and on what. Writes nothing.", "ready-check <slug>", A + "7"),

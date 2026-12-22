@@ -6,7 +6,8 @@ and 2; content root 2.0.0-alpha.25).
   up as a hand edit (``crav1_2.hand_edits``).
 - ``verify.md``: each task's last verify result.
 - ``status.md``: branches and pull requests, open questions with answers,
-  approvals, and claims for the spec.
+  approvals, and claims for the spec. It is the branch-state report, and its first line under the title is
+  the feature-and-spec reminder (2.0.0-alpha.31).
 
 ``spec.md`` is authored only: problem, goals, acceptance checks, constraints.
 It links to status.md and never holds state, so its fingerprint
@@ -23,6 +24,7 @@ import re
 from crav1_2 import view_model as vm
 from crav1_2.ids import handle
 from crav1_2.names import SPECS_DIR
+from crav1_2.words import REMINDER
 
 STATUS_LINK = "Status: [status.md](status.md) (generated: branches, pull requests, open questions, approvals, claims)"
 TASK_LINE = re.compile(r"^- \[(?P<box>[ xX])\] (?P<rest>.*?)\s*<!-- (?P<id>[a-z]+_[0-9A-HJKMNP-TV-Z]{26}) -->\s*$")
@@ -101,7 +103,9 @@ def render_status(state: dict, slice_rec: dict) -> str:
     sid = slice_rec["slice"]
     handles = vm.task_handles(state)
     ours = {task["task"] for task in vm.slice_tasks(state, sid)}
-    lines = [f"# Status: {vm.label(state, sid)}", "", "## Branches and pull requests", ""]
+    # The status page is the branch-state report (C036). The reminder is its first line under the title
+    # (2.0.0-alpha.31); it never goes into the spec, the plan or any outside text.
+    lines = [f"# Status: {vm.label(state, sid)}", "", REMINDER, "", "## Branches and pull requests", ""]
     branches = [rec for rec in (state.get("branches") or {}).values() if rec.get("slice") == sid]
     branches.sort(key=lambda rec: (rec.get("at", ""), rec["branch"]))
     prs = vm.branch_prs(state)

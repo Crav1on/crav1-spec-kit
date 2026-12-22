@@ -1,7 +1,7 @@
-"""link-to-spec: write-back, cards, endings, park, and the event fold.
+"""link-to-spec (link-notes): write-back, cards, endings, park, the sort, and the event fold.
 
-Synthetic names only. The 1.x open-question and ready-check scripts are the
-ones in this repo.
+Since 2.0.0-alpha.31 the fixture is a 2.0 spec: a slice.created for the slug and the template's status line.
+Its open questions are question.opened events with by-id answer.matched, never spec lines. Synthetic names only.
 """
 
 from __future__ import annotations
@@ -23,13 +23,12 @@ from crav1_2.link_to_spec import _backed, link_to_spec
 from crav1_2.paths import PROJECT_DIR
 from crav1_2.repo import init_repo, append_events, read_events, rebuild_views
 from crav1_2.schema import origin_problem, validate_event
+from crav1_2.spec_views import STATUS_LINK
+from crav1_2.view_run import view_word
 
-from support import REPO, SOT, SPECS, V2, VIEWS, note_event, remove, temp_dir, ulid_n
+from support import SOT, SPECS, V2, VIEWS, make_2_0_spec, note_event, open_question, remove, temp_dir, ulid_n
 
 
-BLOCKS = REPO / ".cursor/skills/crav1/crav1-tasks-ready-to-build/scripts/question_blocks.py"
-WALK = REPO / ".cursor/skills/crav1/crav1-tighten-and-plan-ready-to-build/scripts/walk_progress.py"
-PLAN = REPO / ".cursor/skills/crav1/crav1-plan-from-spec/scripts/plan_check.py"
 SLUG = "partner-b-feed"
 NOTE = "2026-11-25-outbound-channel"
 ALERT = "Who gets the certificate-expiry alert, and how early?"
@@ -52,11 +51,7 @@ The weekly file to partner B has no named window.
 - The feed to partner B runs over the existing secure channel.
 - Security S2: inbound calls are accepted only from listed private networks.
 
-## Open questions
-- {ALERT}
-  - Blocks: none
-- {WINDOW}
-  - Blocks: none
+{STATUS_LINK}
 """
 PLAN_MD = """# Plan: partner-b-feed
 
@@ -120,12 +115,6 @@ def _event(n, kind, data, minute):
     })
 
 
-def _matched(n, passage, question, minute):
-    return _event(n, "answer.matched", {
-        "note": NOTE, "passage": passage, "spec": SLUG, "question": question,
-    }, minute)
-
-
 class Repo(unittest.TestCase):
     def setUp(self):
         self.root = temp_dir()
@@ -133,16 +122,18 @@ class Repo(unittest.TestCase):
         init_repo(self.root)
         folder = self.root / SPECS / SLUG
         folder.mkdir(parents=True)
-        (folder / "spec.md").write_text(SPEC, encoding="utf-8")
         (folder / "plan.md").write_text(PLAN_MD, encoding="utf-8")
         (folder / "tasks.md").write_text(TASKS, encoding="utf-8")
         (self.root / "readme.md").write_text("partner B feed\n", encoding="utf-8")
         note = note_event(1, passage_list=_passages(), kinds=["session"], title="Outbound")
-        append_events(self.root, [
-            validate_event(note),
-            _matched(2, "p-002", ALERT, 2),
-            _matched(3, "p-003", WINDOW, 3),
-        ])
+        append_events(self.root, [validate_event(note)])
+        self.slice = make_2_0_spec(self.root, SLUG, SPEC, "Partner B feed")
+        # The open questions are events, each matched by a passage of the note (by id).
+        self.alert = open_question(self.root, self.slice, ALERT, 2, match=(NOTE, "p-002"))
+        self.window = open_question(self.root, self.slice, WINDOW, 3, match=(NOTE, "p-003"))
+
+    def questions(self):
+        return fold_events(read_events(self.root))["questions"]
 
     def spec_path(self):
         return self.root / SPECS / SLUG / "spec.md"
@@ -199,56 +190,14 @@ class Repo(unittest.TestCase):
         return found
 
 
-def _git(repo, *args):
-    proc = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True)
-    if proc.returncode != 0:
-        raise AssertionError(proc.stderr or proc.stdout)
-    return proc
-
-
-def _questions(spec_dir):
-    proc = subprocess.run(
-        [sys.executable, str(BLOCKS), str(spec_dir)],
-        capture_output=True,
-        text=True,
-    )
-    return proc, json.loads(proc.stdout) if proc.returncode == 0 else None
-
-
-def _lint(spec_dir):
-    return subprocess.run(
-        [sys.executable, str(PLAN), "lint", "--root", str(spec_dir)],
-        capture_output=True,
-        text=True,
-    )
-
-
-def _ready(spec_dir):
-    env = os.environ.copy()
-    env["CRAV1_NO_HOST_LOOKUP"] = "1"
-    return subprocess.run(
-        [sys.executable, str(WALK), "readiness", "--full", "--root", str(spec_dir), "--skip-sync"],
-        capture_output=True,
-        text=True,
-        env=env,
-    )
+def _status(root: Path) -> str:
+    """The spec's generated status page, after a view run."""
+    view_word(root)
+    return (root / SPECS / SLUG / "status.md").read_text(encoding="utf-8")
 
 
 class WriteBack(Repo):
-    def test_check_5_item_lines_and_the_1x_scripts(self):
-        spec_dir = self.spec_path().parent
-        _git(self.root, "init", "-b", "main")
-        _git(self.root, "config", "user.email", "person-a@example.test")
-        _git(self.root, "config", "user.name", "Person A")
-        _git(self.root, "config", "commit.gpgsign", "false")
-        _git(self.root, "add", "readme.md", SPECS)
-        _git(self.root, "commit", "-m", "spec")
-        before_q, before_body = _questions(spec_dir)
-        before_lint = _lint(spec_dir)
-        before_ready = _ready(spec_dir)
-        self.assertEqual(before_q.returncode, 0, before_q.stderr)
-        self.assertEqual(before_lint.returncode, 0, before_lint.stderr)
-        self.assertEqual(before_ready.returncode, 0, before_ready.stderr + before_ready.stdout)
+    def test_check_5_item_lines_and_answers_close_in_the_log(self):
         before_spec = self.spec_path().read_text(encoding="utf-8")
         before_tasks = self.tasks_path().read_bytes()
         other = self.snapshot()
@@ -262,8 +211,10 @@ class WriteBack(Repo):
         self.assertEqual(strip_owned(before_spec), strip_owned(after))
         self.assertIn("[src: F-", after)
         self.assertIn("[asm: A-", after)
-        self.assertIn("[dec: D-", after)
-        self.assertIn("Answered:", after)
+        # Answers close the questions in the log (2.0.0-alpha.31): no Answered line, no question in the spec.
+        self.assertNotIn("Answered:", after)
+        self.assertNotIn("Open questions", after)
+        self.assertIn(STATUS_LINK, after.splitlines())
         self.assertIn(f"Full source: {SOT}/facts.md#F-", after)
         self.assertNotIn("**New:**", after)
         self.assertNotIn("\nNext:", "\n" + result["ending"])
@@ -274,26 +225,17 @@ class WriteBack(Repo):
             if line.lstrip().startswith("- ") and "Blocks:" not in line:
                 self.assertEqual(tags, 1, line)
         self.assertEqual(self.tasks_path().read_bytes(), before_tasks)
-        after_q, after_body = _questions(spec_dir)
-        after_lint = _lint(spec_dir)
-        after_ready = _ready(spec_dir)
-        self.assertEqual(after_q.returncode, 0, after_q.stderr)
-        self.assertEqual(after_lint.returncode, 0, after_lint.stderr)
-        self.assertEqual(after_lint.stdout, before_lint.stdout)
-        self.assertEqual(after_ready.returncode, 0, after_ready.stderr + after_ready.stdout)
-        before_texts = [row["text"] for row in before_body["questions"]]
-        after_texts = [row["text"] for row in after_body["questions"]]
-        self.assertIn(ALERT, before_texts)
-        self.assertIn(WINDOW, before_texts)
-        self.assertEqual(after_texts, [])
-        self.assertEqual(after.count("Answered:"), 2)
-        self.assertIn(f"- {ALERT}", after)
-        self.assertIn(f"- {WINDOW}", after)
-        self.assertTrue(all(row["mark"] != "unparsed" for row in after_body["questions"]))
-        self.assertFalse(any(row["blocks_slice"] for row in after_body["questions"]))
-        self.assertNotIn("outbound messaging", " ".join(after_texts))
-        ready = json.loads(after_ready.stdout)
-        self.assertNotIn("error", ready)
+        questions = self.questions()
+        self.assertEqual(questions[self.alert]["status"], "answered")
+        self.assertEqual(questions[self.window]["status"], "answered")
+        self.assertIn(ALERT_QUOTE, questions[self.alert]["answer"])
+        answered = [event for event in result["events"] if event["type"] == "question.answered"]
+        self.assertEqual(len(answered), 2)
+        self.assertTrue(all(event["data"]["refs"] for event in answered), "each answer cites its fact")
+        status = _status(self.root)
+        self.assertIn("## Answered questions", status)
+        self.assertIn(ALERT_QUOTE, status.split("## Answered questions", 1)[1])
+        self.assertNotIn(ALERT_QUOTE, self.spec_path().read_text(encoding="utf-8"))
         for rel, data in other.items():
             if rel.startswith((f"{SOT}/", f"{VIEWS}/", f"{PROJECT_DIR}/", f"{SPECS}/")) or rel.startswith(".git/"):
                 continue
@@ -303,25 +245,19 @@ class WriteBack(Repo):
         picked = self.drive([self.silent(holds=[])], ["add-pointer", "pick-some 2"])
         self.assertTrue(picked["wrote"])
         text = self.spec_path().read_text(encoding="utf-8")
-        self.assertIn(WINDOW_QUOTE, text)
-        self.assertNotIn(ALERT_QUOTE, text)
-        self.assertEqual(text.count("Answered:"), 1)
-        decisions = [event for event in read_events(self.root) if event["type"] == "decision.recorded"]
-        closed = [row for row in decisions if row["data"]["chosen"] == "pick-some"]
-        self.assertEqual(len(closed), 1)
-        self.assertEqual(closed[0]["data"]["accepting"], WINDOW)
+        self.assertNotIn(WINDOW_QUOTE, text)
+        self.assertNotIn("Answered:", text)
+        questions = self.questions()
+        self.assertEqual(questions[self.window]["status"], "answered")
+        self.assertIn(WINDOW_QUOTE, questions[self.window]["answer"])
+        self.assertEqual(questions[self.alert]["status"], "open")
 
     def test_skip_leaves_the_question_open_and_a_later_run_does_not_ask_again(self):
         skipped = self.drive([self.silent(holds=[])], ["add-pointer", "skip"])
         self.assertTrue(skipped["wrote"])
         text = self.spec_path().read_text(encoding="utf-8")
         self.assertNotIn("Answered:", text)
-        body = json.loads(subprocess.run(
-            [sys.executable, str(BLOCKS), str(self.spec_path().parent)],
-            capture_output=True, text=True,
-        ).stdout)
-        texts = [row["text"] for row in body["questions"]]
-        self.assertIn(ALERT, texts)
+        self.assertEqual({rec["status"] for rec in self.questions().values()}, {"open"})
         again = link_to_spec(self.root, [SLUG], {})
         self.assertFalse(again["needs_finder"])
         self.assertEqual(again["card_text"], "")
@@ -359,8 +295,10 @@ class WriteBack(Repo):
             if "MUST" in event["data"]["text"]:
                 self.assertNotEqual(event["data"]["origin"], "asm")
 
-    def test_ask_owner_writes_a_waits_line_and_no_new_task(self):
+    def test_question_becomes_event_not_spec_line(self):
         before = self.tasks_path().read_text(encoding="utf-8")
+        before_spec = self.spec_path().read_text(encoding="utf-8")
+        text = "Can partner B's static address be listed without breaking Security S2?"
         result = self.drive([
             {
                 "status": "conflicting",
@@ -370,17 +308,24 @@ class WriteBack(Repo):
                 "uncertainty": 2,
                 "holds": ["T1"],
                 "section": "Constraints",
-                "text": "Can partner B's static address be listed without breaking Security S2?",
+                "text": text,
                 "who": "person A",
             },
         ], ["ask-owner", "skip"])
         self.assertTrue(result["wrote"])
-        tasks = self.tasks_path().read_text(encoding="utf-8")
-        self.assertTrue(one_x_lines_unchanged(before, tasks))
-        self.assertRegex(tasks, r"Waits on: \S.* \(D-\d{4}\)")
-        self.assertEqual(tasks.count("- [ ]"), before.count("- [ ]"))
-        spec = self.spec_path().read_text(encoding="utf-8")
-        self.assertIn("- Blocks: T1 <!-- crav1-2:item", spec)
+        # The spec and the tasks file are untouched: no question line, no Blocks line, no Waits on line.
+        self.assertEqual(self.spec_path().read_text(encoding="utf-8"), before_spec)
+        self.assertEqual(self.tasks_path().read_text(encoding="utf-8"), before)
+        opened = [event for event in result["events"] if event["type"] == "question.opened"]
+        self.assertEqual(len(opened), 1)
+        self.assertEqual(opened[0]["data"]["text"], text)
+        self.assertEqual(opened[0]["data"]["slice"], self.slice)
+        self.assertFalse([event for event in result["events"] if event["type"] == "item.linked"])
+        decision = next(event for event in result["events"] if event["type"] == "decision.recorded")
+        self.assertEqual(decision["data"]["affects"], ["T1"], "the task it holds is in the decision")
+        status = _status(self.root)
+        self.assertIn(text, status.split("## Open questions", 1)[1].split("## Answered questions", 1)[0])
+        self.assertEqual(result["todo_candidates"], [{"text": f"Get an answer from person A: {text}", "spec": SLUG}])
 
 
 class Cards(Repo):
@@ -545,16 +490,17 @@ class Guard(Repo):
         with self.assertRaises(EngineError) as caught:
             link_to_spec(self.root, [SLUG], self.finder([self.silent(text="**New:** the channel moved")]))
         self.assertIn("1.x mark", caught.exception.message)
-        with self.assertRaises(EngineError) as missing:
-            link_to_spec(self.root, [], {})
-        self.assertIn("note-<id>", missing.exception.message)
+        # No slug is the sort over every 2.0 spec (2.0.0-alpha.31), not a refusal.
+        sort = link_to_spec(self.root, [], {})
+        self.assertTrue(sort["needs_finder"])
+        self.assertEqual(sort["finder_input"]["mode"], "sort")
         with self.assertRaises(EngineError):
             link_to_spec(self.root, [SLUG, "none", f"note-{NOTE}"], {})
         with self.assertRaises(EngineError):
             link_to_spec(self.root, [SLUG, "resume", "park"], self.finder([self.silent()]))
+        weekly = "# Weekly file\n\n## Constraints\n- The window is unnamed.\n\n" + STATUS_LINK + "\n"
+        make_2_0_spec(self.root, "weekly-file", weekly)
         other = self.root / SPECS / "weekly-file"
-        other.mkdir(parents=True)
-        (other / "spec.md").write_text("# Weekly file\n\n## Constraints\n- The window is unnamed.\n", encoding="utf-8")
         covered = link_to_spec(self.root, ["weekly-file"], {
             "at": "2026-11-26T13:31:00+01:00",
             "finder": {"items": [{"status": "covered", "note": NOTE, "passages": ["p-001"]}]},
@@ -564,10 +510,121 @@ class Guard(Repo):
             "Run next: nothing needed; the spec already covers this note.\n",
         )
         self.assertNotIn("Also recorded:", covered["ending"])
-        self.assertEqual((other / "spec.md").read_text(encoding="utf-8"), "# Weekly file\n\n## Constraints\n- The window is unnamed.\n")
+        self.assertEqual((other / "spec.md").read_text(encoding="utf-8"), weekly)
         kinds = {event["type"] for event in covered["events"]}
         self.assertIn("fact.cited", kinds)
         self.assertIn("note.read", kinds)
+
+    def test_link_notes_refuses_1x_spec_folder(self):
+        old = self.root / SPECS / "old-feed"
+        old.mkdir(parents=True)
+        one_x = "# Old feed\n\n## Constraints\n- The window is unnamed.\n\n## Open questions\n- Who signs off?\n"
+        (old / "spec.md").write_text(one_x, encoding="utf-8")
+        before = self.snapshot()
+        for payload in ({}, self.finder([self.silent(holds=[], spec="old-feed")])):
+            with self.assertRaises(EngineError) as caught:
+                link_to_spec(self.root, ["old-feed"], payload)
+            self.assertIn("1.x spec folder", caught.exception.message)
+            self.assertIn("the log has no slice", caught.exception.message)
+            self.assertIn("new-spec", caught.exception.message)
+        # A slice in the log is not enough: the spec must keep the template's status line.
+        make_2_0_spec(self.root, "old-feed", one_x + "\n" + STATUS_LINK + "\n")
+        (old / "spec.md").write_text(one_x, encoding="utf-8")
+        with self.assertRaises(EngineError) as status:
+            link_to_spec(self.root, ["old-feed"], {})
+        self.assertIn("has no status line", status.exception.message)
+        self.assertEqual((old / "spec.md").read_text(encoding="utf-8"), one_x)
+        # The sort never offers a 1.x folder, and a finder item cannot name one.
+        sort = link_to_spec(self.root, [], {})
+        self.assertEqual([row["spec"] for row in sort["finder_input"]["specs"]], [SLUG])
+        with self.assertRaises(EngineError) as named:
+            link_to_spec(self.root, [], self.finder([self.silent(holds=[], spec="old-feed")]))
+        self.assertIn("not a 2.0 spec", named.exception.message)
+        self.assertEqual(before[f"{SPECS}/{SLUG}/spec.md"], self.spec_path().read_bytes())
+
+
+class Sort(Repo):
+    """link-notes with no slug (2.0.0-alpha.31): the finder sorts each item onto a 2.0 spec; one card."""
+
+    OTHER = "expiry-alert"
+    OTHER_SPEC = ("# Expiry alert\n\n## Problem\n\nNobody hears that the certificate lapses.\n\n## Constraints\n\n-\n\n"
+                  + STATUS_LINK + "\n")
+
+    def setUp(self):
+        super().setUp()
+        make_2_0_spec(self.root, self.OTHER, self.OTHER_SPEC, "Expiry alert")
+        for n, (note, quote) in enumerate((("2026-11-26-weekly-window", "Partner B sends the file on Mondays."),
+                                           ("2026-11-27-expiry", "The alert goes out two weeks before expiry.")),
+                                          start=20):
+            append_events(self.root, [validate_event(note_event(
+                n, note=note, title=note[11:], date=note[:10], kinds=["chat"],
+                passage_list=[{"id": "p-001", "kind": "chat", "who": "person A", "quote": quote}]))])
+
+    def sorted_items(self):
+        return [
+            self.silent(holds=[], spec=SLUG),
+            self.silent(holds=[], spec=SLUG, note="2026-11-26-weekly-window",
+                        text="Partner B sends the weekly file on Mondays.", impact=2),
+            self.silent(holds=[], spec=self.OTHER, note="2026-11-27-expiry",
+                        text="The alert goes out two weeks before the certificate expires."),
+        ]
+
+    def test_three_notes_sorted_onto_two_specs_with_one_card(self):
+        packet = link_to_spec(self.root, [], {})
+        self.assertTrue(packet["needs_finder"])
+        self.assertEqual(len(packet["notes"]), 3)
+        self.assertEqual(sorted(row["spec"] for row in packet["finder_input"]["specs"]), [self.OTHER, SLUG])
+        # park and resume keep working in the sort.
+        parked = link_to_spec(self.root, ["park"], self.finder(self.sorted_items()))
+        self.assertTrue(parked["parked"])
+        self.assertIn("Card: Sort these 3 lines onto 2 specs?", parked["card_text"])
+        self.assertIn(f"{self.OTHER} · Constraints:", parked["card_text"])
+        done = link_to_spec(self.root, ["resume", "accept-all"], {})
+        self.assertTrue(done["wrote"], "one card covers the whole sort")
+        asked = [event for event in done["events"] if event["type"] == "card.asked"]
+        self.assertEqual(len(asked), 1)
+        self.assertIn(OUTBOUND, self.spec_path().read_text(encoding="utf-8"))
+        self.assertIn("Partner B sends the weekly file on Mondays.", self.spec_path().read_text(encoding="utf-8"))
+        other = (self.root / SPECS / self.OTHER / "spec.md").read_text(encoding="utf-8")
+        self.assertIn("The alert goes out two weeks before the certificate expires. [src: F-", other)
+        self.assertNotIn(OUTBOUND, other)
+        linked = {event["data"]["spec"] for event in done["events"] if event["type"] == "item.linked"}
+        self.assertEqual(linked, {SLUG, self.OTHER})
+        self.assertIn(f"on {self.OTHER}, {SLUG}", done["ending"])
+        # Rerunning reads only unread notes: the first note still has matched answers waiting on its spec.
+        again = link_to_spec(self.root, [], {})
+        self.assertEqual([row["note"] for row in again["notes"]], [NOTE])
+        reads = {(event["data"]["note"], event["data"]["spec"]) for event in read_events(self.root)
+                 if event["type"] == "note.read"}
+        self.assertNotIn((NOTE, SLUG), reads)
+        self.assertIn((NOTE, self.OTHER), reads)
+        self.assertIn(("2026-11-27-expiry", SLUG), reads)
+
+    def test_item_without_spec_is_left_for_new_spec(self):
+        lonely = "Payroll needs a calendar of pay dates."
+        items = [self.silent(holds=[], spec=SLUG),
+                 self.silent(holds=[], spec=None, note="2026-11-27-expiry", text=lonely)]
+        before_other = (self.root / SPECS / self.OTHER / "spec.md").read_bytes()
+        dry = link_to_spec(self.root, ["dry-run"], self.finder(items))
+        self.assertEqual(len(dry["cards"]), 1)
+        self.assertNotIn(lonely, dry["cards"][0])
+        self.assertEqual([row["text"] for row in dry["for_new_spec"]], [lonely])
+        opened = link_to_spec(self.root, [], self.finder(items))
+        done = link_to_spec(self.root, ["accept-all"], {})
+        self.assertTrue(done["wrote"])
+        self.assertNotIn(lonely, self.spec_path().read_text(encoding="utf-8"))
+        self.assertEqual((self.root / SPECS / self.OTHER / "spec.md").read_bytes(), before_other)
+        self.assertNotIn(lonely, json.dumps([event["data"] for event in done["events"]]))
+        self.assertEqual(done["for_new_spec"], [{"note": "2026-11-27-expiry", "passages": ["p-001"], "text": lonely}])
+        self.assertTrue(done["ending"].startswith("Run next:"))
+        self.assertIn("`/crav1-2-spec new-spec <slug>`", done["ending"])
+        self.assertEqual(sum(line.startswith("Also recorded:") for line in done["ending"].splitlines()), 1)
+        self.assertIn("Card:", opened["card_text"])
+        # Only the left item: no card, nothing written into a spec, the same offer.
+        only = link_to_spec(self.root, [f"note-2026-11-27-expiry"], self.finder([items[1]]))
+        self.assertFalse(only["cards"])
+        self.assertIn("new-spec", only["ending"])
+        self.assertEqual((self.root / SPECS / self.OTHER / "spec.md").read_bytes(), before_other)
 
 
 class FinderShape(Repo):
@@ -580,9 +637,7 @@ class FinderShape(Repo):
         self.assertIn("a finder item needs a note id", caught.exception.message)
 
     def test_covered_dry_run_returns_an_ending(self):
-        other = self.root / SPECS / "weekly-file"
-        other.mkdir(parents=True)
-        (other / "spec.md").write_text("# Weekly file\n\n## Constraints\n- The window is unnamed.\n", encoding="utf-8")
+        make_2_0_spec(self.root, "weekly-file", "# Weekly file\n\n## Constraints\n- The window is unnamed.\n")
         before = self.snapshot()
         dry = link_to_spec(self.root, ["weekly-file", "dry-run"], {
             "at": "2026-11-26T13:31:00+01:00",
@@ -599,8 +654,9 @@ class FinderShape(Repo):
         self.assertEqual(self.snapshot(), before)
 
     # 2.0.0-alpha.9 replaced the file-based finder input (finder_files) with a script result.
-    # The agent's output contract, from "Return one JSON object" to the end, is frozen.
-    CONTRACT_SHA = "86a362401dd8c241"
+    # The agent's output contract, from "Return one JSON object" to the end, is frozen. 2.0.0-alpha.31 adds `spec`
+    # per item (the sort) and points see-also at the spec's open questions from the log.
+    CONTRACT_SHA = "c724bb7979c3019e"
 
     def test_finder_input_is_a_short_script_result(self):
         extra = "\n## Payroll calendar\n\nThe payroll calendar lists pay dates for the year.\n"
@@ -628,8 +684,13 @@ class FinderShape(Repo):
         spec_lines = {line.strip() for line in (SPEC + extra).splitlines()}
         for row in finder["candidates"]:
             self.assertTrue(row["reason"])
-            if row["quote"] is not None:
+            if row["line"] is None and row["quote"] is not None:
+                # An open question is an event, not a spec line (2.0.0-alpha.31): the candidate quotes its text.
+                self.assertIn(row["quote"], (ALERT, WINDOW))
+            elif row["quote"] is not None:
                 self.assertIn(row["quote"], spec_lines, "a candidate quotes one spec line as it is")
+        self.assertEqual([row["text"] for row in finder["open_questions"]], [ALERT, WINDOW])
+        self.assertNotIn("Open questions", finder["sections"]["spec.md"])
         self.assertEqual(finder["counts"]["passages"], 3)
         self.assertEqual(finder["counts"]["open_tasks"], 1)
         self.assertEqual([row["id"] for row in finder["open_tasks"]], ["T1"])
@@ -672,10 +733,14 @@ class FinderShape(Repo):
     def test_the_agent_contract_is_unchanged(self):
         import hashlib
         agent = (V2 / "agents" / "crav1-2-gap-finder-agent.md").read_text(encoding="utf-8")
-        read = (V2 / "skills" / "crav1-2-spec" / "references" / "read.md").read_text(encoding="utf-8")
+        # The read text folded into link-notes.md in 2.0.0-alpha.31.
+        read = (V2 / "skills" / "crav1-2-spec" / "references" / "link-notes.md").read_text(encoding="utf-8")
         tail = agent[agent.index("Return one JSON object and no other text."):]
         self.assertEqual(hashlib.sha256(tail.encode("utf-8")).hexdigest()[:16], self.CONTRACT_SHA)
         self.assertIn("YYYY-MM-DD-slug", agent)
+        self.assertIn('"spec": "partner-b-feed"', agent)
+        self.assertIn("send `null`", agent)
+        self.assertNotIn("1.x spec", agent)
         self.assertIn("Do not write the `note-` prefix", agent)
         self.assertIn("`finder_input`", agent)
         self.assertNotIn("Read each path", agent)

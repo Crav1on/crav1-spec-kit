@@ -15,7 +15,7 @@ Print the list below as it is. It comes from the words table: `python -X utf8 -m
 
 <!-- words list: start -->
 - `/crav1-2-add-to-sot`: Capture one source as one note in the Source of Truth, or import a repo and its changes. Words: `from-mail <file.eml>`, `from-chat`, `from-meeting`, `from-session`, `from-document`, `add-fact`, `this-session`, `from-pr <pr>`, `pick-word [<source>]`, `system-picture`, `import-repo [<paths>]`, `import-changes`, `read-environment`, `map-cicd`.
-- `/crav1-2-spec`: Work on one spec: link notes into it and turn old checks into scenarios. Words: `link-notes <slug>`, `add-scenarios <slug>`.
+- `/crav1-2-spec`: Work on 2.0 specs: start one from a sentence, link notes into them, and turn old checks into scenarios. Words: `new-spec <slug>`, `link-notes [<slug>]`, `add-scenarios <slug>`.
 - `/crav1-2-walk`: Walk one spec toward a build: which tasks are ready, what would rerun, and its task list. Words: `ready-check <slug>`, `look-ahead <slug>`, `edit-task <slug>`.
 - `/crav1-2-design`: A talk-first design session on one topic that saves only what you confirm. Words: `decide-question`, `current-status`, `park-topic`, `end-session`, `go-ahead`.
 - `/crav1-2-build`: Build the tasks of a spec, each in a fresh worker; fix its verify gaps and name the lane of a bug. Words: `build-task <slug> <T>`, `build-branch <slug> [<branch>]`, `launch-build <slug>`, `launch-result <slug>`, `fix-item <slug> [<T>]`, `fix-bug <slug> "<bug>"`.

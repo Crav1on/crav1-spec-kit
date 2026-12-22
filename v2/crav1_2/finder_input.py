@@ -5,6 +5,9 @@ with the shared parser (``crav1_2.slice_parse``) and hands the finder only
 what its judgment needs: counts, ids, the quoted lines, and the reason each
 line is a candidate. The finder judges covered, silent, conflicting, or vague
 and returns the same JSON as before.
+
+Since 2.0.0-alpha.31 link-notes reads only 2.0 specs: their open questions come from the log, not from the spec,
+and with no slug ``build_sort`` hands the finder every 2.0 spec so it can sort each item onto one.
 """
 
 from __future__ import annotations
@@ -85,10 +88,18 @@ def _decisions(state: dict, topics: set[str]) -> tuple[int, list[dict]]:
     return len(live), picked[:DECISION_CAP]
 
 
-def build(slug: str, notes: list[dict], state: dict, spec_text: str, plan_text: str | None, tasks_text: str | None) -> dict:
-    """The finder input for one link-to-spec read. Short JSON; no file body beyond the quoted lines."""
+def build(slug: str, notes: list[dict], state: dict, spec_text: str, plan_text: str | None, tasks_text: str | None,
+          questions: list[dict] | None = None) -> dict:
+    """The finder input for one link-to-spec read. Short JSON; no file body beyond the quoted lines.
+
+    ``questions`` (2.0.0-alpha.31): the spec's open questions from the log (``question.opened`` records, each with
+    its ``text``). A 2.0 spec holds no open questions, so link-notes passes them; they have no spec line.
+    """
     rows = sp.task_rows(tasks_text) if tasks_text is not None else None
-    asked = sp.questions(spec_text, answered=False)
+    if questions is None:
+        asked = sp.questions(spec_text, answered=False)
+    else:
+        asked = [sp.Question(text=rec["text"], line=0, kind="none") for rec in questions]
     names = task_names(tasks_text or "")
     lines = spec_lines(spec_text)
     packet_notes = []
@@ -131,8 +142,10 @@ def build(slug: str, notes: list[dict], state: dict, spec_text: str, plan_text: 
                         same["reason"] = "answers this open question; " + same["reason"]
                         continue
                     candidates.append({
-                        "note": note["note"], "passage": passage["id"], "section": found_title(spec_text, item.line),
-                        "line": item.line, "quote": _cap("- " + item.text), "reason": "answers this open question",
+                        "note": note["note"], "passage": passage["id"],
+                        "section": found_title(spec_text, item.line) if item.line else None,
+                        "line": item.line or None, "quote": _cap(("- " if item.line else "") + item.text),
+                        "reason": "answers this open question",
                     })
     total_decisions, decisions = _decisions(state, topics)
     open_rows = [row for row in rows or [] if not row.ticked]
@@ -152,9 +165,41 @@ def build(slug: str, notes: list[dict], state: dict, spec_text: str, plan_text: 
         },
         "notes": packet_notes,
         "sections": {"spec.md": spec_sections, "plan.md": plan_sections},
-        "open_questions": [{"text": item.text, "line": item.line, "kind": item.kind, "tasks": list(item.tasks)} for item in asked],
+        "open_questions": [{"text": item.text, "line": item.line or None, "kind": item.kind, "tasks": list(item.tasks)}
+                           for item in asked],
         "open_tasks": [{"id": row.id, "name": names.get(row.id, ""), "after": list(row.after)} for row in open_rows],
         "decisions": decisions,
         "candidates": candidates,
         "missing": sp.missing_refs(rows, asked),
+    }
+
+
+def build_sort(specs: list[dict], notes: list[dict], state: dict) -> dict:
+    """The finder input for a link-notes read with no slug (2.0.0-alpha.31): the notes once, then each 2.0 spec.
+
+    ``specs``: one dict per 2.0 spec with ``slug``, ``label``, ``spec_text``, ``plan_text``, ``tasks_text`` and
+    ``questions``. The finder proposes the spec for each item, or none when no spec fits (the item is left for
+    new-spec). Each spec entry is the one-spec input without the notes and the decisions.
+    """
+    entries = []
+    decisions: list[dict] = []
+    total = 0
+    packet_notes: list[dict] = []
+    for spec in specs:
+        one = build(spec["slug"], notes, state, spec["spec_text"], spec["plan_text"], spec["tasks_text"],
+                    spec["questions"])
+        packet_notes = one.pop("notes")
+        total = one["counts"]["decisions"]
+        for row in one.pop("decisions"):
+            if row not in decisions:
+                decisions.append(row)
+        one["label"] = spec["label"]
+        entries.append(one)
+    return {
+        "mode": "sort",
+        "counts": {"specs": len(entries), "notes": len(packet_notes),
+                   "passages": sum(len(note["passages"]) for note in packet_notes), "decisions": total},
+        "notes": packet_notes,
+        "specs": entries,
+        "decisions": decisions[:DECISION_CAP],
     }

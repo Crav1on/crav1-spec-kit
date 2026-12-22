@@ -131,6 +131,10 @@ def view_state(repo: Path) -> dict:
     })
     state["log_events"] = ordered_log(repo)
     state["acceptance"] = acceptance_by_slug(repo, state)
+    # The feature list reads which slices have a 2.0 spec.md (2.0.0-alpha.31): authored, not in the log.
+    from crav1_2.spec_new import specs_2_0  # noqa: PLC0415
+
+    state["specs_2_0"] = specs_2_0(repo, state)
     from crav1_2.repos import for_views  # noqa: PLC0415  the repos page reads the record, not the log (2.0.0-alpha.26)
 
     from crav1_2.paths import REPOS_JSON  # noqa: PLC0415

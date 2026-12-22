@@ -33,6 +33,7 @@ from crav1_2.repo import (
     show_state,
 )
 from crav1_2.scenarios import scenarios_command, spec_template
+from crav1_2.spec_new import spec_word
 from crav1_2.schema import validate_event
 from crav1_2.show_sot import show_sot
 from crav1_2.swap_preview import swap_preview
@@ -90,6 +91,7 @@ WORDS = (
     "review",
     "words",
     "env",
+    "spec",
 )
 # Words that take `repo <name>` from the client repo record as the ship words do (2.0.0-alpha.23: claim, build;
 # 2.0.0-alpha.24: verify, review; 2.0.0-alpha.28: commit).
@@ -355,6 +357,10 @@ def _main(argv: list[str]) -> int:
         if args:
             raise EngineError("Refused: spec-template takes no other words.")
         _emit({"wrote": False, "text": spec_template()}, plain=plain)
+        return 0
+    if command == "spec":
+        # new-spec reads its JSON object on stdin (2.0.0-alpha.31).
+        _emit(spec_word(repo, args, _optional_stdin("spec")), plain=plain)
         return 0
     if command == "scenarios":
         _emit(_with_todos(repo, scenarios_command(repo, args, _optional_stdin("scenarios"))), plain=plain)
@@ -1019,6 +1025,9 @@ def _usage() -> None:
         "env.marked per new or changed mark. env map [repo <name>] reads the pipeline YAML (GitHub workflows, "
         "azure-pipelines*.yml and the files they name) and with yes appends one promotion.lined per new or "
         "changed pipeline, environment and branch; both rebuild the environments page.\n"
+        "spec new-spec <slug> reads one JSON object (sentence, at most 7 answers, sections) and prints the note "
+        "and the spec it would write; with yes it captures the sentence and the answers as one note, appends "
+        "slice.created and writes the spec from the template. It never makes a branch.\n"
         "plain prints text. verbose on add-to-sot keeps the note and the events. Do not pipe the output.",
         file=sys.stderr,
     )
