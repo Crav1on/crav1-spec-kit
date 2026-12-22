@@ -423,6 +423,8 @@ class EndingsAndReferences(unittest.TestCase):
                 for part in part_ids:
                     for match in re.finditer(rf"(?<![\w-]){re.escape(part)}(?![\w-])", text):
                         before = text[:match.start()]
+                        if re.search(r"`/[a-z0-9-]+ $", before):
+                            continue  # a command word that shares the part's name (2.0.0-alpha.35: settle-questions)
                         self.assertTrue(before.endswith("("), f"{part} is shown without its name in {label}")
                         self.assertRegex(before[:-1], r"[A-Za-z]\s$")
                 for code in re.finditer(r"\((?:spec|plan|tasks|sot|decisions|spec-id):[^)]+\)", text):

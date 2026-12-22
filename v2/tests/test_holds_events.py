@@ -79,6 +79,7 @@ class Holds(unittest.TestCase):
                     held = evaluate(project, log.slug, fx.A, now=fx.NOW)
                     self.assertEqual(_buckets(held), {"T1": "waiting", "T2": "waiting"})
                     self.assertEqual(held["result"], "not-ready")
+                    self.assertIn(f"settle-questions {log.slug}`", held["run_next"])
                     later = fx.Log(log.slug)
                     later.events = []
                     if how == "answered":

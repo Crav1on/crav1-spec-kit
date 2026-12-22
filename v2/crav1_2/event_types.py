@@ -153,7 +153,10 @@ TYPES: dict[str, tuple[tuple[str, str, bool], ...]] = {
     "question.answered": (("question", "id:question", R), ("answer", "text", R), ("refs", "refs", O)),
     "approval.requested": (("approval", "id:approval", R), ("role", "text", R), ("holds", "ids:task", R),
                            ("slice", "id:slice", O)),
-    "approval.recorded": (("approval", "id:approval", R), ("role", "text", R)),
+    # who and quote (2.0.0-alpha.35, C046): the person of the role who said yes, and their words. A record whose role
+    # is not the requested role clears nothing.
+    "approval.recorded": (("approval", "id:approval", R), ("role", "text", R), ("who", "text", O),
+                          ("quote", "text", O)),
     # Holds (2.0.0-alpha.35, placeholders: A2 D12, decision 42). An open question with no hold blocks nothing. A hold
     # names its scope: full (every task of the spec) or one spec step (S2: the tasks whose step is S2). waits_for is
     # an outside pull request or release, in plain words. unheld lifts every hold of the question.

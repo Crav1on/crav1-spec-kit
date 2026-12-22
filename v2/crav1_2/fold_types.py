@@ -128,7 +128,12 @@ def apply(state: dict, event: dict, index: int, moved: dict[str, int]) -> None:
         state["approvals"][data["approval"]] = {**data, "recorded": None, "at": at}
     elif kind == "approval.recorded":
         rec = state["approvals"].setdefault(data["approval"], {"approval": data["approval"], "holds": [], "missing": True})
-        rec["recorded"] = {"role": data["role"], "at": at}
+        yes = {**{key: data[key] for key in ("role", "who", "quote") if key in data}, "at": at}
+        if rec.get("role") and " ".join(rec["role"].split()).casefold() != " ".join(data["role"].split()).casefold():
+            # One role's yes never clears another role's approval (2.0.0-alpha.35, C046): kept, not counted.
+            rec.setdefault("other_roles", []).append(yes)
+        elif not rec.get("recorded"):
+            rec["recorded"] = yes
     elif kind == "claim.taken":
         rec = state["claims"].get(data["claim"])
         if rec is None or rec.get("released"):

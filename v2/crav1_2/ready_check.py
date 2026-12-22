@@ -417,6 +417,10 @@ def ready_ending(out: dict) -> str:
     if out.get("findings") and not out["can_start"]:
         return wt.run_next("A kept review finding blocks the plan. Walk the spec so the part it names runs again:",
                            "walk", "look-ahead", slug)
+    if out.get("questions") and not out["can_start"]:
+        # 2.0.0-alpha.35: a held question waits for its answer; settling it is the next step.
+        return wt.run_next("An open question holds the tasks that are not done. Settle it, one card at a time:",
+                           "walk", "settle-questions", slug)
     if out["can_start"]:
         count = len(out["can_start"])
         return wt.run_next(f"{count} task{'s' if count > 1 else ''} can start. Build them, one fresh worker per task:",

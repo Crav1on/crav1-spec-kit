@@ -93,6 +93,7 @@ WORDS = (
     "env",
     "spec",
     "critique",
+    "question",
 )
 # Words that take `repo <name>` from the client repo record as the ship words do (2.0.0-alpha.23: claim, build;
 # 2.0.0-alpha.24: verify, review; 2.0.0-alpha.28: commit; 2.0.0-alpha.33: critique, for a change in a client repo).
@@ -290,6 +291,14 @@ def _main(argv: list[str]) -> int:
 
         reads = bool(args) and args[0] in ("record", "keep-review")
         _emit(critique_word(repo, args, _optional_stdin(f"critique {args[0]}") if reads else None), plain=plain)
+        return 0
+    if command == "question":
+        # The open-questions words (2.0.0-alpha.35); only settle ... answer reads one JSON object on stdin.
+        from crav1_2.question_words import question_word  # noqa: PLC0415  loaded only for this word
+
+        words = [word for word in args if word != "yes"]
+        reads = bool(args) and args[0] == "settle" and bool(words) and words[-1] == "answer"
+        _emit(question_word(repo, args, _object_stdin("question settle answer") if reads else None), plain=plain)
         return 0
     if command == "env":
         from crav1_2.env import env_word  # noqa: PLC0415  loaded only for this word (2.0.0-alpha.30)
@@ -1057,6 +1066,12 @@ def _usage() -> None:
         "it again, after yes; a security finding rebuilds the security page in the system notes. critique "
         "keep-review <topic> <check> reads {\"text\": ...} and with yes writes the review text under the topic's "
         "reviews folder, and nothing else. Checks: check-architecture, check-security, carte-blanche, check-plan.\n"
+        "question list|settle <slug> | for-design <topic> | all-open reads the open questions on the event log; "
+        "question settle <target> answer reads {\"question\", \"answer\", \"section\"?, \"contradicts\"?, "
+        "\"source\"?} and with yes folds the answer into the spec and appends question.answered (and question."
+        "unheld when held). question hold <Q> scope <full|S#> [waits-for <text>] appends question.held after yes; "
+        "question approval <slug> [request <role> holds <T>...] [<AP> role <role> who <person>] appends "
+        "approval.requested or approval.recorded after yes.\n"
         "plain prints text. verbose on add-to-sot keeps the note and the events. Do not pipe the output.",
         file=sys.stderr,
     )

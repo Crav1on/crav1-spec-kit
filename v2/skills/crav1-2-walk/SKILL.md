@@ -23,6 +23,10 @@ Take the word that is already in the invocation. Do not ask which word it was. R
 | `ready-check <slug>` | `references/ready-check.md` |
 | `look-ahead <slug>` | `references/look-ahead.md` |
 | `edit-task <slug>` | `references/edit-task.md` |
+| `list-questions <slug>`, `for-design <topic>` or `all-open` | `references/questions.md` |
+| `settle-questions <slug>`, `for-design <topic>` or `all-open` | `references/questions.md` |
+| `hold-tasks <question> scope <scope>` | `references/questions.md` |
+| `record-approval <slug>` | `references/questions.md` |
 
 With a spec slug and no word, walk the spec: read `references/walk.md` only then, and follow it. The spec parts it runs are in `references/spec-parts.md` (since 2.0.0-alpha.34).
 
