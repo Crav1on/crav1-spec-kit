@@ -1,5 +1,85 @@
 # Changelog
 
+## 2.0.0-alpha.37 (2026-12-22)
+
+Build I: fixes and nominations (C086 to C088, C090, C094, C096, C098, C103, C104; decisions 50, 51; A6 D1 to D11; A7 D3, D4). Building starts in four ways (tasks, `fix-bug`, `build-change` and nominated items), and every fix goes through one shared root-cause page.
+
+What changes for you: a new build word, `/crav1-2-build build-change <slug> "<change>"`. `fix-bug` goes on to the root cause for a bug in the build lane. `fix-item` also takes nominated items, after the failed and unverified tasks. The build worker gets one task card.
+
+**What happens**
+
+- Nominations (new `crav1_2/nominate.py`). A nomination is one item for the fix queue: a bug, a change, a finding, a thread or a small fix. It is a `nomination.recorded` event, and the latest record of a nomination wins. New engine word `nominate`:
+  - `nominate list [<slug>]` is read-only and lists the open nominations, oldest first.
+  - `nominate add <kind> "<text>" [spec <slug>] [ref "<ref>"]` records one, after yes.
+  - `nominate dismiss <NM> [into <NM>]` closes one as `dismissed` or `merged-into`, after yes. It is the only user path to `nomination.closed`.
+  - How `fixed` is left to the shared close-check of 2.0.0-alpha.38 (owner decision 2026-12-21, point 6). `append` and every user word refuse it.
+- `import-changes` nominates the change when you answer that the spec takes precedence (A6 D10). The ending carries the nominations line.
+- The shared root-cause page (new `crav1_2/build_cause.py`, engine word `build cause`, reference `root-cause.md`, A6 D1, D3).
+  - A bug is confirmed first: reproduce it or cite the evidence, name the cause in one line, record it. A bug with no confirmed cause cannot reach the fix options; the engine refuses them.
+  - Then one card offers three fixes. **full** (recommended) removes the cause and names its regression test. **now** is a stopgap: the nomination is recorded with `fix: now` and stays open, tracking the leftover cause. **in steps** cuts one task per label through `task-add`, each after the one before and linked to the nomination.
+- `fix-bug`: the Build lane, and the new **CI check** lane for `seen-in-ci`, end with `build cause`. `fix-bug.md` no longer says "Start nothing". A bug from a meeting or a captured note comes here too (C104).
+- `fix-item` (A7 D3) is one fix word for verify gaps and nominations.
+  - The queue is failed tasks, then tasks claimed done but unverified, then stopped tasks, then the open nominations, oldest first.
+  - A nominated bug with no confirmed cause goes to the root-cause page first.
+  - The rule text is now "the smallest change that removes the confirmed cause", with one fresh worker per item. It replaces "Smallest fix only" in `verify_fix.RULES`, `fix-item.md` and the worker.
+- `build-change` (A6 D6 = A, new `crav1_2/build_change.py`, engine word `build change`). It is in the words table first. Under an existing spec the change becomes one task of it. With no spec, a one-sentence spec is written first through `spec new-spec`.
+- The task card (A6 D7). `build handover show <slug> <T>` prints one card per task before its handovers: the handle, `covers`, `checks`, `files`, waits and the spec lines it covers. A task cut from a bug adds the root-cause line. The build-task agent gains a Task card section.
+- A guided or host-setup task (`checks` `manual` or `host-setup`) is not built by a build worker. `build next` lists it under Waiting, naming 2.0.0-alpha.38.
+- C094: a task on another person's branch waits with a line that offers two ways: switch to their branch and work with them, or build other tasks on your own branch. Their claim is never acted on.
+- Endings: `build next`, `verify fix`, `build cause` and the import add one line, `N items nominated: /crav1-2-build fix-item <slug>`. The build endings keep `Run next:` and `Waiting:` (C098).
+
+**What stays**
+
+- No user word closes a nomination as fixed. Full-fix bugs and kept security findings close only through the alpha.38 close-check, once both verified and merged are true.
+- `verify bug` still writes nothing, and its other lanes are unchanged.
+- The 1.x root-cause page and `root_cause.py` are read for behaviour only and are not changed.
+- A task's verify row, its tick after the merge and the handover rules are as before.
+
+**Compatibility**
+
+- New event types (group 11, placeholders, A6 D2):
+  - `nomination.recorded`: `nomination`, `kind` (`bug`, `change`, `finding`, `thread`, `small-fix`) and `text` are required; `slice`, `ref`, `fix` (`now`, `full`, `steps`), `cause`, `evidence` and `test` are optional. A `fix` needs a `cause`, and `fix: full` needs a `test`.
+  - `nomination.closed`: `nomination` and `how` (`fixed`, `dismissed`, `merged-into`) are required; `into` names the target of `merged-into`, and only of it.
+  - Both are engine-word-only, so `append` refuses them.
+  - `v` stays 1, and an older reader skips the types with its one warning.
+- New id kind `nomination` (handle `NM`).
+- Lint treats a nomination recorded again as its latest state, not as an id clash.
+- New engine words `nominate`, `build cause` and `build change`. New build skill word `build-change`.
+- The `fix-bug` row of the words table now runs `verify bug|build cause`.
+- `task.changed` `links` may name a nomination; `build cause ... steps` writes it.
+- Changed behaviour:
+  - The `fix-item` queue appends the open nominations.
+  - The Build lane of `verify bug` ends with `build cause` instead of `build-branch`.
+  - `build handover show <slug> <T>` prints the task card first.
+  - `build next` waits on guided and host-setup tasks.
+- Every new event goes through the one append path and carries `for`.
+
+**Tests**
+
+- New: `test_nominate.py`, with these tests:
+  - `test_kinds_bug_change_finding_thread_small_fix`
+  - `test_dismiss_closes_with_dismissed`
+  - `test_fixed_close_refused_from_user_words`
+  - `test_import_changes_nominates_when_spec_wins`
+  - `test_ending_has_nominations_line`
+- New: `test_root_cause.py`, with these tests:
+  - `test_unconfirmed_bug_cannot_reach_fix_options`
+  - `test_now_records_leftover_cause_nomination`
+  - `test_full_requires_regression_test`
+  - `test_steps_cut_tasks`
+  - `test_seen_in_ci_has_its_lane`
+- New: `test_build_change.py`, with these tests:
+  - `test_build_change_without_spec_writes_one_sentence_spec_first`
+  - `test_build_change_under_existing_spec`
+  - `test_nominated_finding_built_by_fix_item`, replayed from the GitHub and Azure DevOps review fixtures.
+- Changed:
+  - `test_verify_fix.py` has the new rule text and `test_queue_order_failed_unverified_then_nominations_oldest_first`.
+  - `test_build_agent.py` has `test_task_card_section_present` and `test_root_cause_line_on_resume`.
+  - `test_handover.py` has `test_card_lists_covers_checks_files`.
+  - `test_event_types.py` has samples and refusals for the new types.
+  - `test_build_skill.py` covers the new references.
+- Ledger: the rows these tests prove under C094, C103 and C104 are `ported`; those capabilities stay `partial`.
+
 ## 2.0.0-alpha.36 (2026-12-22)
 
 Walk III: the plan, Gate A (C068 to C071, C075, C076, C079; decision 44; A5 D1, D2, D4 to D11; A6 D5). The walk writes the plan and cuts the tasks, so one sentence reaches a merged pull request on 2.0 alone. A task's kind is a value of its `checks` (owner decision 2026-12-21, point 7): `manual` is a guided task and `host-setup` a host-setup task. There is no kind field. The guided and host-setup runs come in 2.0.0-alpha.38; this alpha only plans them.
