@@ -7,7 +7,8 @@
   line; a task stopped for ``overrun`` waits to be split. A branch another person started, or claimed, waits.
   With ``CRAV1_CONTEXT_TOKENS`` set (``crav1_2.context_floor``) it prints one Context line, and a task whose
   starting input is over a quarter of that waits as too big for this setup.
-- ``build map <slug>`` (read-only): the slice's build map with, per branch, the claim holder, each task's unit
+- ``build map <slug> [yes]`` (read-only without yes; with yes it writes ``crav1/views/build-map.md``, the only
+  writer of that view since 2.0.0-alpha.34): the slice's build map with, per branch, the claim holder, each task's unit
   status and the latest recorded run line.
 - ``build handover check|show`` (``crav1_2.handover``), ``build stop`` and ``build split``
   (``crav1_2.build_units``): the handover and the units (decision N).
@@ -34,8 +35,8 @@ from crav1_2.event_types import BRANCH_NAME
 from crav1_2.repo import by_user
 
 WORDS = ("next", "map", "handover", "stop", "split", "brief", "launch", "status", "result", "tick", "live")
-READ_ONLY = ("next", "map", "handover", "brief", "status")
-USAGE = ("build next <slug> [branch <name> | task <T> | range <T1>-<T3>] | build map <slug> | "
+READ_ONLY = ("next", "handover", "brief", "status")  # map writes build-map.md with yes (2.0.0-alpha.34)
+USAGE = ("build next <slug> [branch <name> | task <T> | range <T1>-<T3>] | build map <slug> [yes] | "
          "build handover check <path> | build handover show <slug> <T>...|branch <name> | "
          "build stop <slug> <T> reason <word> handover-file <path> | build split <slug> <T> into \"<label>\" "
          "\"<label>\"... | build brief|launch <slug> [branch <name>] [task <T> | range <T1>-<T3>] | "
@@ -64,7 +65,7 @@ def build_word(project: Path, args: list[str]) -> dict:
     if word == "next":
         return next_word(project, rest, name)
     if word == "map":
-        return map_word(project, rest, name)
+        return map_word(project, rest, name, yes)
     if word == "handover":
         from crav1_2.handover import handover_word  # noqa: PLC0415
 
@@ -218,7 +219,8 @@ def starting_tokens(project: Path, state: dict, slug: str, task_id: str) -> int:
 
 
 def _suggest(slug: str, label: str, used: set[str]) -> str:
-    """Another branch of the same slice. branch_map.suggest already gives feat/<slug>-<words>."""
+    """Another branch of the same slice, named apart from every branch the event log records (2.0.0-alpha.34:
+    the event map's names; branch_map.suggest gives feat/<slug>-<words>)."""
     from crav1_2.branch_map import suggest  # noqa: PLC0415
 
     name = suggest(slug, label, used)
@@ -344,11 +346,13 @@ def run_line(state: dict, ids: set[str]) -> str | None:
     return found[1] if found else None
 
 
-def map_word(project: Path, rest: list[str], name: str | None) -> dict:
-    from crav1_2.sot_views import render_build_map  # noqa: PLC0415
+def map_word(project: Path, rest: list[str], name: str | None, yes: bool = False) -> dict:
+    """``build map <slug> [yes]``: the event build map (2.0.0-alpha.34: ``branch_map.event_map``, from
+    ``task_states`` and the branches' ``base``). Only with yes is ``crav1/views/build-map.md`` written (decision 16)."""
+    from crav1_2 import branch_map  # noqa: PLC0415
 
     if len(rest) != 1:
-        raise EngineError("Refused: build map takes the slice slug, then optional repo <name>.")
+        raise EngineError("Refused: build map takes the slice slug, then optional repo <name> and yes.")
     slug = rest[0]
     state, slice_rec = sg.slice_of(project, slug)
     if name:
@@ -365,6 +369,12 @@ def map_word(project: Path, rest: list[str], name: str | None) -> dict:
         run = run_line(state, cl.group_ids(state, branch.get("name"), branch.get("repo")))
         return text + (f" · last run: {run}" if run else "")
 
-    body = render_build_map(state, only=slug, extra=extra) if slice_rec else f"# Build map\n\n{slug} has no tasks yet.\n"
-    end = cl.run_next([("See what can be built now:", f"build next {slug}")])
+    caller = cl.me(project)
+    body = branch_map.event_map(state, slug, caller, extra=extra)
+    if yes:
+        wrote = branch_map.write_map(project, slug, caller)["wrote"]
+        end = cl.run_next([("See what can be built now:", f"build next {slug}")])
+        return {"wrote": wrote, "slug": slug, "text": body + f"\nWrote {wrote[0]}.\n", "ending": end}
+    end = cl.run_next([("See what can be built now:", f"build next {slug}"),
+                       ("Or write the map to the views folder (optional):", f"build map {slug} yes")])
     return {"wrote": False, "slug": slug, "text": body, "ending": end}

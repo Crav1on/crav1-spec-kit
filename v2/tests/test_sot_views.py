@@ -21,15 +21,19 @@ class SotViews(FixtureRepo):
     def test_view_writes_the_three_sot_views_with_the_header(self):
         result = self.view()
         self.assertFalse((self.root / VIEWS / "todos.md").exists())
-        for name in ("build-map.md", "claims.md", "ready.md"):
+        for name in ("claims.md", "ready.md"):
             rel = f"{VIEWS}/{name}"
             self.assertIn(rel, result["wrote"])
             self.assertEqual(self.read(rel).splitlines()[0], gen.HEADER)
             self.assertFalse((self.root / SOT / name).exists(), name)
+        # 2.0.0-alpha.34: the build map is written only on request (decision 16), and the index does not link it.
+        self.assertNotIn(f"{VIEWS}/build-map.md", result["wrote"])
+        self.assertFalse((self.root / VIEWS / "build-map.md").exists())
         index = self.read(INDEX)
+        self.assertNotIn("build-map.md", index)
         for rel in ("facts.md", "decisions.md", "assumptions.md"):
             self.assertIn(f"]({rel})", index)
-        for rel in ("build-map.md", "claims.md", "ready.md", "designs.md", "features.md"):
+        for rel in ("claims.md", "ready.md", "designs.md", "features.md"):
             self.assertIn(f"]({VIEW_LINK}{rel})", index)
         self.assertNotIn("todos.md", index)
         self.assert_links_resolve()
@@ -44,10 +48,11 @@ class SotViews(FixtureRepo):
         self.assertEqual(run(self.root, "rebuild-views").returncode, 0)
         self.assertEqual(self.assert_links_resolve(), ["facts.md", "decisions.md", "assumptions.md"])
         self.view()
-        # The feature list joins the views in 2.0.0-alpha.31: eight links.
-        self.assertEqual(len(self.assert_links_resolve()), 8)
-        self.assertEqual(run(self.root, "rebuild-views").returncode, 0)  # views on: the eight stay
-        self.assertEqual(len(self.assert_links_resolve()), 8)
+        # The feature list joins the views in 2.0.0-alpha.31; the build map leaves the index in alpha.34 (it is
+        # written only on request): seven links.
+        self.assertEqual(len(self.assert_links_resolve()), 7)
+        self.assertEqual(run(self.root, "rebuild-views").returncode, 0)  # views on: the seven stay
+        self.assertEqual(len(self.assert_links_resolve()), 7)
 
     def test_render_index_is_a_pure_function_of_its_flag(self):
         from crav1_2.fold import empty_state  # noqa: PLC0415
@@ -68,9 +73,15 @@ class SotViews(FixtureRepo):
                          "--tasks", self.t3, "--by", "walk")
         self.assertTrue(later)
         self.view()
+        self.assertFalse((self.root / VIEWS / "build-map.md").exists(), "the map is written only on request")
+        from crav1_2.branch_map import write_map  # noqa: PLC0415
+
+        wrote = write_map(self.root, "feed-intake")
+        self.assertEqual(wrote["wrote"], [f"{VIEWS}/build-map.md"])
         build = self.read(f"{VIEWS}/build-map.md")
-        self.assertIn("- Wave 1: feat/feed-intake (T1, T2)", build)
-        self.assertIn("- Wave 2: feat/feed-alerts (T3) · Waits for: feat/feed-intake", build)
+        self.assertEqual(build.splitlines()[0], gen.HEADER)
+        self.assertIn("- Wave 1: feat/feed-intake (T1 ready, T2 waiting)", build)
+        self.assertIn("- Wave 2: feat/feed-alerts (T3 waiting) · Waits for: feat/feed-intake", build)
 
     def test_claims_and_todos_use_breadcrumbs(self):
         # The name is cited by the parity ledger. Since 2.0.0-alpha.26 the todo half checks that no todos view is

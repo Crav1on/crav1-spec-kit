@@ -690,8 +690,9 @@ class StarterViews(SmallRepo):
         self.assertNotIn(self.LINES[4], facts)
         self.assertEqual(self.links(), ["facts.md", "decisions.md", "assumptions.md"])
         self.assertEqual(run(self.root, "view").returncode, 0)
-        # No todos view since 2.0.0-alpha.26; the feature list joins in 2.0.0-alpha.31.
-        self.assertEqual(len(self.links()), 8)
+        # No todos view since 2.0.0-alpha.26; the feature list joins in 2.0.0-alpha.31; the build map is written
+        # only on request since alpha.34, so the index does not link it.
+        self.assertEqual(len(self.links()), 7)
         # A log written before facts were cited for starter notes still folds.
         events = [event for event in load_jsonl((self.root / PROJECT_DIR / "events.jsonl").read_text(encoding="utf-8"))
                   if event["type"] != "fact.cited"]

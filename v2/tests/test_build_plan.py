@@ -148,14 +148,15 @@ class Plan(BuildCase):
         out = self.call(build_word, "map", SLUG)
         self.assertEqual(self.log_bytes(), before)
         line = next(line for line in out["text"].splitlines() if line.startswith("- Wave"))
-        self.assertIn(f"{self.branch} (T1, T2, T3)", line)
+        self.assertIn(f"{self.branch} (T1 ready, T2 ready, T3 waiting)", line)  # task_states (2.0.0-alpha.34)
         self.assertIn("claimed by tester until ", line)
         self.assertIn("T1 built (", line)
         self.assertIn("T2 not started", line)
         view = render_build_map(self.state())
         self.assertIn("claimed by tester until ", view)
         self.assertNotIn("not started", view)  # unit statuses are build map's, not the generated view's
-        self.assertIn("no yes", self.refused(build_word, "map", SLUG, "yes"))
+        self.assertIn("no yes", self.refused(build_word, "next", SLUG, "yes"))
+        # 2.0.0-alpha.34: build map takes yes, and only then writes the view (test_build_map).
 
     def test_the_command_line_word(self):
         out = self.ok("build", "next", SLUG)

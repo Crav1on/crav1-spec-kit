@@ -1,19 +1,67 @@
-"""Branch grouping and branch loops, read-only (the 1.x build map's judgement).
+"""The build map on the event log (2.0.0-alpha.34), and the 1.x build map's judgement kept as an import parser.
 
-1.x puts each task on a branch (its `(map:)` or `(branch:)` mark, a
-Branches paragraph in tasks.md, its plan step under `## Approach`, or a
-suggested name) and blocks the open tasks on branches that wait for each
-other. This module makes the same grouping without git: a branch name is
-never checked against a repo, which is what 1.x does when it cannot reach
-one. It writes nothing and does not render build-map.md.
+The event part: ``event_map`` renders one spec's build map from ``view_model.task_states`` and the
+``branch.created`` records (a branch waits for its ``base`` when the base is another work branch, and for the
+branches that hold the tasks its own tasks wait on). ``write_map`` writes ``crav1/views/build-map.md`` only when
+asked (``build map <slug> yes``, C085, decision 16); no view rebuild writes it, and plans write no branch or step
+marks. ``suggest`` names a new work branch from the names the log already holds.
+
+The 1.x part, below it: 1.x puts each task on a branch (its `(map:)` or `(branch:)` mark, a Branches paragraph
+in tasks.md, its plan step under `## Approach`, or a suggested name) and blocks the open tasks on branches that
+wait for each other. It stays only for the 1.x import (``slice_parse`` and ``slice_read`` are imported lazily
+there); no ready path, and no build word, imports it.
 """
 
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
-from crav1_2 import slice_parse as sp
-from crav1_2 import slice_read as sr
+MAP_VIEW = "build-map.md"
+
+
+def _sp():
+    from crav1_2 import slice_parse  # noqa: PLC0415  the 1.x import's parser, loaded only by the 1.x part
+
+    return slice_parse
+
+
+def _sr():
+    from crav1_2 import slice_read  # noqa: PLC0415  the 1.x import's reader, loaded only by the 1.x part
+
+    return slice_read
+
+
+# ---------------------------------------------------------------- the build map on the event log
+
+
+def event_map(state: dict, slug: str, user: str | None = None, now: str | None = None, extra=None) -> str:
+    """One spec's build map from the folded log: branches in waves (merge order from ``branch.created`` ``base``
+    and the tasks' recorded ``after``), each task with its ``task_states`` word."""
+    from crav1_2 import view_model as vm  # noqa: PLC0415
+    from crav1_2.sot_views import render_build_map  # noqa: PLC0415
+
+    if slug not in vm.slices_by_slug(state):
+        return f"# Build map\n\n{slug} has no tasks yet.\n"
+    states = vm.task_states(state, slug, user, now=now)
+    return render_build_map(state, now, only=slug, extra=extra, states=states)
+
+
+def write_map(project: Path, slug: str, user: str | None = None) -> dict:
+    """Write ``crav1/views/build-map.md`` for one spec, on request only (decision 16). Returns what it wrote."""
+    from crav1_2 import claims as cl  # noqa: PLC0415
+    from crav1_2.fold import fold_events  # noqa: PLC0415
+    from crav1_2.generated import wrap  # noqa: PLC0415
+    from crav1_2.paths import guarded_write, view_rel  # noqa: PLC0415
+
+    events = cl.ordered_events(project)
+    body = event_map(fold_events(events), slug, user)
+    rel = view_rel(MAP_VIEW)
+    guarded_write(project, rel, wrap(body, events[-1]["id"] if events else None).encode("utf-8"))
+    return {"wrote": [rel], "text": body}
+
+
+# ---------------------------------------------------------------- the 1.x build map's judgement (import only)
 
 STEP_LINE = re.compile(r"^(\d+)[.)]\s*(.*)$")
 STEP_MARK = re.compile(r"\(step:\s*(\d+)\)")
@@ -70,7 +118,7 @@ def suggest(slug: str, label: str, used: set[str]) -> str:
 def parse_steps(plan_text: str | None) -> list[dict]:
     steps: list[dict] = []
     current = None
-    for line in sr.section(plan_text, "## Approach"):
+    for line in _sr().section(plan_text, "## Approach"):
         match = STEP_LINE.match(line.strip())
         if match and match.group(2).strip():
             if current:
@@ -98,13 +146,13 @@ def branches_named(rest: str | None) -> list[str]:
         if token and token not in found:
             found.append(token)
 
-    for match in sp.BRANCH_MARK.finditer(rest or ""):
+    for match in _sp().BRANCH_MARK.finditer(rest or ""):
         add(match.group(1))
     for match in COMMITTED_LATER.finditer(rest or ""):
         add(match.group(1))
-    for match in sr.BRANCH_NAME.finditer(rest or ""):
+    for match in _sr().BRANCH_NAME.finditer(rest or ""):
         add(match.group(1).rstrip(".,;:"))
-    for match in sp.MAP_MARK.finditer(rest or ""):
+    for match in _sp().MAP_MARK.finditer(rest or ""):
         add(match.group(1))
     return found
 
@@ -112,12 +160,12 @@ def branches_named(rest: str | None) -> list[str]:
 def paragraph_branches(text: str | None) -> dict[int, str]:
     """The branch a leading `Branches` paragraph in tasks.md names for each task."""
     mapping: dict[int, str] = {}
-    body = sp.normalize(text)
+    body = _sp().normalize(text)
     match = re.search(r"^Branches\b", body, re.I | re.M)
     if not match:
         return mapping
     start_line = body.count("\n", 0, match.start()) + 1
-    rows = [row for row in sp.task_rows(body) if row.line > start_line]
+    rows = [row for row in _sp().task_rows(body) if row.line > start_line]
     rest = body[match.start():]
     if rows:
         stop = sum(len(line) + 1 for line in body.split("\n")[: rows[0].line - 1]) - match.start()
@@ -125,7 +173,7 @@ def paragraph_branches(text: str | None) -> dict[int, str]:
     heading = re.search(r"^##?\s+", rest[1:], re.M)
     if heading:
         rest = rest[: heading.start() + 1]
-    found = list(sr.BRANCH_NAME.finditer(rest))
+    found = list(_sr().BRANCH_NAME.finditer(rest))
     for index, hit in enumerate(found):
         name = hit.group(1).rstrip(".,;:")
         end = found[index + 1].start() if index + 1 < len(found) else len(rest)
@@ -230,7 +278,7 @@ def assign_branches(slug: str, tasks: list[dict], plan_text: str | None, tasks_t
             if any(task["owner"] == step["n"] for task in tasks):
                 step_names[step["n"]] = suggest(slug, step["body"], used)
     paragraph = paragraph_branches(tasks_text)
-    finished = {task["id"] for task in tasks if task["done"] or sr.pr_merged(task["rest"])}
+    finished = {task["id"] for task in tasks if task["done"] or _sr().pr_merged(task["rest"])}
     done_branches = {name for task in tasks if task["id"] in finished
                      for name in [line_choice(task, paragraph.get(task["id"]))] if name}
     out: dict[int, str] = {}
@@ -253,7 +301,7 @@ def loop_holds(slug: str, tasks_text: str | None, plan_text: str | None, done_id
     """{open task id: the 1.x Loop line} for tasks on branches that wait for each other."""
     if tasks_text is None:
         return {}
-    tasks = sr.parse_tasks(tasks_text)
+    tasks = _sr().parse_tasks(tasks_text)
     for task in tasks:
         task["done"] = task["id"] in done_ids
     assign = assign_branches(slug, tasks, plan_text, tasks_text)
