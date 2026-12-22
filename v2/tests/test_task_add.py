@@ -9,8 +9,23 @@ from support import SPECS, remove, snapshot, temp_dir
 
 from crav1_2.events import load_jsonl
 from crav1_2.paths import PROJECT_DIR
+from crav1_2.repo import show_state
 from crav1_2.view_run import bodies, view_state
 from test_add_show import run
+
+STEPS_SPEC = """# Feed intake
+
+## Steps
+
+- S1: The import reads the feed
+- S2: The import retries
+- S3: The runbook is written
+
+## Acceptance checks
+
+- [ ] AC1: The nightly import reads the feed
+- [ ] AC2: A failed import retries once
+"""
 
 
 class TaskAdd(unittest.TestCase):
@@ -94,6 +109,102 @@ class TaskAdd(unittest.TestCase):
         self.ok("append", "task.changed", "--task", one, "--after-tasks", two, "--by", "hand")
         before = self.log_text()
         self.assertIn("cycle", self.refused("task-add", "feed-intake", "Three", "after", "T2", "yes"))
+        self.assertEqual(self.log_text(), before)
+
+    def write_spec(self) -> None:
+        spec = self.root / SPECS / "feed-intake" / "spec.md"
+        spec.parent.mkdir(parents=True, exist_ok=True)
+        spec.write_text(STEPS_SPEC, encoding="utf-8")
+
+    def last(self) -> dict:
+        return self.events()[-1]
+
+    def test_task_add_changes_existing_task_by_handle(self):
+        self.write_spec()
+        one = self.ok("task-add", "feed-intake", "Read the feed", "step", "S1", "covers", "AC1", "checks", "unit",
+                      "yes")["task"]
+        two = self.ok("task-add", "feed-intake", "Retry the import", "step", "S2", "yes")["task"]
+        before = snapshot(self.root)
+        out = self.ok("task-add", "feed-intake", "T2", "after", "T1", "checks", "unit,lint")
+        self.assertFalse(out["wrote"])
+        self.assertIn("Would change in feed-intake: T2 Retry the import; after T1; checks unit, lint", out["text"])
+        self.assertIn("task.changed", out["text"])
+        self.assertIn(f"{SPECS}/feed-intake/tasks.md", out["text"])
+        self.assertIn("edit-task feed-intake", out["ending"])
+        after = snapshot(self.root)
+        for name in (before, after):
+            name.pop(f"{PROJECT_DIR}/engine.json", None)
+        self.assertEqual(before, after)
+        out = self.ok("task-add", "feed-intake", "T2", "after", "T1", "checks", "unit,lint", "yes")
+        self.assertTrue(out["wrote"])
+        self.assertEqual((out["task"], out["handle"], out["appended"]), (two, "T2", ["task.changed"]))
+        self.assertIn(f"{SPECS}/feed-intake/tasks.md", out["views"])
+        self.assertTrue(out["text"].startswith("Changed in feed-intake: T2 Retry the import"))
+        self.assertEqual((self.last()["type"], self.last()["data"]),
+                         ("task.changed", {"task": two, "after_tasks": [one], "checks": ["unit", "lint"]}))
+        # Only files is said for T1: its step, covers and checks stay as they were.
+        self.ok("task-add", "feed-intake", "T1", "files", "src/feed/*.py", "yes")
+        self.assertEqual(self.last()["data"], {"task": one, "files": ["src/feed/*.py"]})
+        tasks = show_state(self.root)["tasks"]
+        self.assertEqual((tasks[one]["step"], tasks[one]["covers"], tasks[one]["checks"], tasks[one]["files"]),
+                         ("S1", ["AC1"], ["unit"], ["src/feed/*.py"]))
+        self.assertEqual((tasks[two]["step"], tasks[two]["after_tasks"], tasks[two]["checks"]),
+                         ("S2", [one], ["unit", "lint"]))
+        text = (self.root / SPECS / "feed-intake" / "tasks.md").read_text(encoding="utf-8")
+        body = bodies(view_state(self.root))[f"{SPECS}/feed-intake/tasks.md"]
+        self.assertIn(body.rstrip("\n"), text)
+        self.assertIn("| T2 | T1 |", text)
+
+    def test_task_add_changes_existing_task_by_id(self):
+        self.write_spec()
+        first = self.ok("task-add", "feed-intake", "Read the feed", "step", "S1", "yes")["task"]
+        second = self.ok("task-add", "feed-intake", "Read the feed again", "covers", "S1", "yes")["task"]
+        third = self.ok("task-add", "feed-intake", "Write the runbook", "yes")["task"]
+        out = self.ok("task-add", "feed-intake", third, "step", "S3", "after", "S1", "covers", "AC2", "yes")
+        self.assertEqual((out["task"], out["handle"]), (third, "T3"))
+        self.assertEqual(self.last()["data"], {"task": third, "after_tasks": [first, second], "step": "S3",
+                                               "covers": ["AC2"]})
+        self.assertEqual(show_state(self.root)["tasks"][third]["step"], "S3")
+        # The task's own step bounds `after S#` when step is not said again.
+        before = self.log_text()
+        self.assertIn("earlier step", self.refused("task-add", "feed-intake", third, "after", "S3", "yes"))
+        self.assertEqual(self.log_text(), before)
+
+    def test_task_add_change_refuses_no_fields(self):
+        self.ok("task-add", "feed-intake", "Read the feed", "yes")
+        before = self.log_text()
+        for words in (("T1",), ("T1", "yes")):
+            message = self.refused("task-add", "feed-intake", *words)
+            self.assertIn("at least one of after, step, covers, checks, files", message)
+            self.assertIn("label is not set here", message)
+        self.assertEqual(self.log_text(), before)
+
+    def test_task_add_change_refuses_self_wait_and_cycle(self):
+        self.ok("task-add", "feed-intake", "One", "yes")
+        self.ok("task-add", "feed-intake", "Two", "after", "T1", "yes")
+        self.ok("task-add", "feed-intake", "Three", "after", "T2", "yes")
+        before = self.log_text()
+        self.assertIn("T1 cannot wait on itself", self.refused("task-add", "feed-intake", "T1", "after", "T1", "yes"))
+        self.assertIn("T1 waits on T2", self.refused("task-add", "feed-intake", "T1", "after", "T2", "yes"))
+        message = self.refused("task-add", "feed-intake", "T1", "after", "T3", "yes")
+        self.assertIn("cycle", message)
+        self.assertIn("T3 waits on T2", message)
+        self.assertEqual(self.log_text(), before)
+
+    def test_task_add_change_refuses_unknown_handle_and_bad_field(self):
+        self.write_spec()
+        self.ok("task-add", "feed-intake", "One", "yes")
+        two = self.ok("task-add", "feed-intake", "Two", "yes")["task"]
+        self.ok("append", "task.removed", "--task", two, "--replaced-by", "none", "--by", "hand")
+        before = self.log_text()
+        for ref in ("T9", "T2", two, "task_01ZZZZZZZZZZZZZZZZZZZZZZZZ"):
+            message = self.refused("task-add", "feed-intake", ref, "checks", "unit", "yes")
+            self.assertIn(f"{ref} is not an active task of feed-intake. Its active tasks: T1.", message)
+        self.assertIn("checks", self.refused("task-add", "feed-intake", "T1", "checks", "smoke", "yes"))
+        self.assertIn("covers", self.refused("task-add", "feed-intake", "T1", "covers", "XYZ", "yes"))
+        self.assertIn("no step S9", self.refused("task-add", "feed-intake", "T1", "step", "S9", "yes"))
+        self.assertIn("T7 is not a task of feed-intake",
+                      self.refused("task-add", "feed-intake", "T1", "after", "T7", "yes"))
         self.assertEqual(self.log_text(), before)
 
     def test_an_alpha_21_reader_reads_the_log(self):
