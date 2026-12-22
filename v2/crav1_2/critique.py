@@ -16,6 +16,11 @@ words ``check-architecture``, ``check-security``, ``carte-blanche`` and ``check-
 - ``critique strike <FN-xxxx> why "<why>" [yes]``: the finding again, struck, with the reason.
 - ``critique bring-back [<target words>] [<FN-xxxx>...] [yes]``: lists the struck findings; the picked ones are
   recorded kept again.
+- ``critique keep-review <topic> <check> [yes]``: the review text stays in chat (A4 D4, D7); only this word writes
+  it, to ``<design>/<topic>/reviews/<YYYY-MM-DD>-<check>.md``, and nothing else.
+
+A security finding kept, struck or brought back rebuilds the generated ``system/security.md`` (``render_security``)
+through the system notes' one writer.
 
 ``finding.closed`` is written by no word here: the shared close-check of 2.0.0-alpha.38 closes a kept security
 finding once it is both verified and merged (owner decision 2026-12-21, point 6).
@@ -48,7 +53,8 @@ AGENTS = {
 }
 TARGET_WORDS = ("system", "spec", "design", "change")
 USAGE = ("critique target [<words>] | packet <check> [<words>] | record <check> [<words>] [yes] | "
-         'strike <FN-xxxx> why "<why>" [yes] | bring-back [<words>] [<FN-xxxx>...] [yes]')
+         'strike <FN-xxxx> why "<why>" [yes] | bring-back [<words>] [<FN-xxxx>...] [yes] | '
+         "keep-review <topic> <check> [yes]")
 CHECKLISTS = {
     "architecture": (
         "Separate requirements (what the system does, observable) from decisions (how) from hunches (a "
@@ -550,10 +556,11 @@ def record_word(project: Path, args: list[str], answer: dict) -> dict:
             questions.append(ids.handle(question["question"]))
             events.append(_event("question.opened", question))
     append_events(project, events)
+    paths = _after_write(project, check)
     extra = (f"Opened {len(questions)} question{'s' if len(questions) != 1 else ''} for the finding"
              f"{'s' if len(questions) != 1 else ''} that block planning: {', '.join(questions)}.\n"
              if questions else "")
-    return {"wrote": True, "review": review, "handles": handles, "questions": questions,
+    return {"wrote": True, "review": review, "handles": handles, "questions": questions, "paths": paths,
             "appended": [event["type"] for event in events], "findings": rows,
             "text": (f"Recorded {len(rows)} finding{'s' if len(rows) != 1 else ''} of {head}, every one kept:\n"
                      f"{_numbered(rows, handles)}{extra}"
@@ -744,8 +751,113 @@ def bring_back_word(project: Path, args: list[str]) -> dict:
 
 
 def _after_write(project: Path, check: str | None) -> list[str]:
-    """What a recorded change to findings rebuilds. Nothing yet in this module; the security page hooks in here."""
-    return []
+    """After a security finding changed: rebuild the security page, whether views are on or not."""
+    if check != "security":
+        return []
+    from crav1_2.generated import SECURITY_VIEW  # noqa: PLC0415
+    from crav1_2.view_run import log_tip, view_state, write_views  # noqa: PLC0415
+
+    return write_views(project, view_state(project), upto=log_tip(project), only={SECURITY_VIEW})["wrote"]
+
+
+# The security page (crav1/sot/system/security.md) -------------------------------------------------------------
+
+
+def security_findings(state: dict) -> list[dict]:
+    """The kept security findings, open first (oldest first), then closed (by when they closed)."""
+    reviews = state.get("reviews") or {}
+    kept = [rec for rec in (state.get("findings") or {}).values()
+            if rec.get("state") == "kept" and (reviews.get(rec.get("review")) or {}).get("check") == "security"]
+    open_rows = sorted((rec for rec in kept if not rec.get("closed")),
+                       key=lambda rec: (rec.get("first_at") or "", rec.get("position", 0), rec["finding"]))
+    closed = sorted((rec for rec in kept if rec.get("closed")),
+                    key=lambda rec: (rec["closed"].get("at") or "", rec["finding"]))
+    return open_rows + closed
+
+
+def has_security(state: dict) -> bool:
+    """A security review ran, so the page exists (it may list none kept)."""
+    return any(rec.get("check") == "security" for rec in (state.get("reviews") or {}).values())
+
+
+def render_security(state: dict) -> str:
+    """The security page body: each kept finding with its handle, severity, target and day."""
+    reviews = state.get("reviews") or {}
+    rows = security_findings(state)
+    lines = ["# Security", "", "The kept findings of the security review, from the log. A finding closes once it is "
+             "both verified and merged.", ""]
+
+    def cell(text: object) -> str:
+        return str(text or "").replace("|", "\\|")
+
+    def target(rec: dict) -> str:
+        run = reviews.get(rec.get("review")) or {}
+        return _shown({"target": run.get("target"), "ref": run.get("ref")})
+
+    for title, part in (("Open", [rec for rec in rows if not rec.get("closed")]),
+                        ("Closed", [rec for rec in rows if rec.get("closed")])):
+        lines += [f"## {title}", ""]
+        if not part:
+            lines += ["(none)", ""]
+            continue
+        head = "| Finding | Severity | Target | Day | What |" if title == "Open" else \
+            "| Finding | Severity | Target | Day | What | Closed |"
+        lines += [head, "| --- " * head.count(" | ") + "| --- |"]
+        for rec in part:
+            what = cell(rec.get("text")) + (f" ({cell(rec['where'])})" if rec.get("where") else "")
+            row = [ids.handle(rec["finding"]), cell(rec.get("severity")), cell(target(rec)),
+                   vm.day(rec.get("first_at")), what]
+            if title == "Closed":
+                row.append(f"{vm.day(rec['closed'].get('at'))}: {cell(rec['closed'].get('how'))}")
+            lines.append("| " + " | ".join(row) + " |")
+        lines.append("")
+    return "\n".join(lines).rstrip("\n") + "\n"
+
+
+# keep-review: the review text, kept only when asked (A4 D4, D7) ------------------------------------------------
+
+
+def keep_review_word(project: Path, args: list[str], payload: dict) -> dict:
+    """``critique keep-review <topic> <check> [yes]``: the full review text on stdin (``{"text": ...}``), written to
+    ``<design>/<topic>/reviews/<YYYY-MM-DD>-<check>.md`` and nothing else. Without yes it writes nothing."""
+    from datetime import datetime, timezone  # noqa: PLC0415
+
+    from crav1_2.names import DESIGN_DIR  # noqa: PLC0415
+    from crav1_2.paths import guarded_write  # noqa: PLC0415
+    from crav1_2.redact import redact_text  # noqa: PLC0415
+    from crav1_2.repo import require_init  # noqa: PLC0415
+    from crav1_2.schema import SPEC_SLUG  # noqa: PLC0415
+
+    words, yes = _take_yes(list(args))
+    if len(words) != 2:
+        raise EngineError("Refused: keep-review takes a topic and a check, as in `keep-review gateway-choice "
+                          "check-security`, with the review text on stdin.")
+    topic, check = words[0], check_of(words[1])
+    if not SPEC_SLUG.fullmatch(topic):
+        raise EngineError(f"Refused: {topic} is not a topic slug like gateway-choice.")
+    require_init(project)
+    text = (payload or {}).get("text")
+    if set(payload or {}) - {"text"} or not isinstance(text, str) or not text.strip() or len(text) > REVIEW_MAX \
+            or "\x00" in text:
+        raise EngineError(f"Refused: keep-review reads {{\"text\": \"<the full review>\"}} on stdin, at most "
+                          f"{REVIEW_MAX} characters.")
+    clean, kinds = redact_text(text)
+    day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    folder = f"{DESIGN_DIR}/{topic}/reviews"
+    rel, number = f"{folder}/{day}-{check}.md", 1
+    while (project / rel).exists():
+        number += 1
+        rel = f"{folder}/{day}-{check}-{number}.md"
+    body = clean.rstrip("\n") + "\n"
+    redacted = f" {len(kinds)} secret{'s' if len(kinds) != 1 else ''} redacted." if kinds else ""
+    if not yes:
+        return {"wrote": False, "path": rel, "text": f"Would write the review text to {rel} and nothing else."
+                f"{redacted} Wrote nothing.\n",
+                "ending": _review_next("Say yes to keep it; the skill adds yes to the same words:",
+                                       WORD_OF_CHECK[check], "keep-review", topic)}
+    guarded_write(project, rel, body.encode("utf-8"))
+    return {"wrote": True, "path": rel, "paths": [rel], "text": f"Wrote {rel}.{redacted}\n",
+            "ending": "Run next: nothing needed now.\n"}
 
 
 # The engine word ----------------------------------------------------------------------------------------------
@@ -766,4 +878,6 @@ def critique_word(project: Path, args: list[str], answer: dict | None = None) ->
         return strike_word(project, rest)
     if word == "bring-back":
         return bring_back_word(project, rest)
+    if word == "keep-review":
+        return keep_review_word(project, rest, answer or {})
     raise EngineError(f"Refused: critique has no word {word}. Words: `{USAGE}`.")

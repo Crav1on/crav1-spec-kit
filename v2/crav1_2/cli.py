@@ -284,12 +284,12 @@ def _main(argv: list[str]) -> int:
         _emit(review_word(repo, args), plain=plain)
         return 0
     if command == "critique":
-        # The review skill's engine word (2.0.0-alpha.33); `review` stays the pull request review. Only record reads
-        # stdin: the agent's JSON answer.
+        # The review skill's engine word (2.0.0-alpha.33); `review` stays the pull request review. Only record (the
+        # agent's JSON answer) and keep-review (the review text) read stdin.
         from crav1_2.critique import critique_word  # noqa: PLC0415  loaded only for this word
 
-        reads = bool(args) and args[0] == "record"
-        _emit(critique_word(repo, args, _optional_stdin("critique record") if reads else None), plain=plain)
+        reads = bool(args) and args[0] in ("record", "keep-review")
+        _emit(critique_word(repo, args, _optional_stdin(f"critique {args[0]}") if reads else None), plain=plain)
         return 0
     if command == "env":
         from crav1_2.env import env_word  # noqa: PLC0415  loaded only for this word (2.0.0-alpha.30)
@@ -1042,7 +1042,9 @@ def _usage() -> None:
         "prints the short input for one fresh agent. critique record <check> [<words>] reads the agent's JSON "
         "answer, checks every field and with yes appends review.ran and one finding.recorded per finding. critique "
         "strike <FN-xxxx> why \"<why>\" and critique bring-back [<words>] [<FN-xxxx>...] strike a finding and keep "
-        "it again, after yes. Checks: check-architecture, check-security, carte-blanche, check-plan.\n"
+        "it again, after yes; a security finding rebuilds the security page in the system notes. critique "
+        "keep-review <topic> <check> reads {\"text\": ...} and with yes writes the review text under the topic's "
+        "reviews folder, and nothing else. Checks: check-architecture, check-security, carte-blanche, check-plan.\n"
         "plain prints text. verbose on add-to-sot keeps the note and the events. Do not pipe the output.",
         file=sys.stderr,
     )

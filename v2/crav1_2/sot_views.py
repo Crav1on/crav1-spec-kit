@@ -18,6 +18,7 @@ claims.md, ready.md and build-map.md change with every claim and merge, so
 they are gitignored (the views folder's ``.gitignore``) and rebuilt on every engine command.
 There is no todos view since 2.0.0-alpha.26: todos are JSONL in the project folder (``crav1_2.todos``), and
 ``todo list`` shows them. ``system/repos.md`` (2.0.0-alpha.26) renders the project folder's repos.json.
+``system/security.md`` (2.0.0-alpha.33) renders the kept security findings (``crav1_2.critique``).
 """
 
 from __future__ import annotations
@@ -186,14 +187,17 @@ def render_repos(state: dict) -> str:
 def sot_bodies(state: dict, now: str | None = None) -> dict[str, str]:
     from crav1_2.design_views import render_designs
 
+    from crav1_2.critique import has_security, render_security  # noqa: PLC0415
     from crav1_2.env import render_environments  # noqa: PLC0415
-    from crav1_2.generated import ENV_VIEW  # noqa: PLC0415
+    from crav1_2.generated import ENV_VIEW, SECURITY_VIEW  # noqa: PLC0415
 
     record = state.get("repos_record", False)
     return {
         **({REPOS_VIEW: render_repos(state)} if record is not False else {}),
         # The environments rollup (2.0.0-alpha.30): only once a mark or a promotion line is in the log.
         **({ENV_VIEW: render_environments(state)} if state.get("envs") or state.get("promotion") else {}),
+        # The security page (2.0.0-alpha.33): only once a security review ran.
+        **({SECURITY_VIEW: render_security(state)} if has_security(state) else {}),
         view_rel("build-map.md"): render_build_map(state, now),
         view_rel("claims.md"): render_claims(state, now),
         view_rel("ready.md"): render_ready(state, now),

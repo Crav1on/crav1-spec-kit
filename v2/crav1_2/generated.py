@@ -27,10 +27,13 @@ SPEC_VIEWS = ("tasks.md", "verify.md", "status.md")
 REPOS_VIEW = f"{SYSTEM_DIR}/repos.md"
 # The environments rollup (2.0.0-alpha.30): the env.marked and promotion.lined events, in the SoT folder.
 ENV_VIEW = f"{SOT_DIR}/environments.md"
+# The security page (2.0.0-alpha.33): the kept security findings, from review.ran and finding.recorded, in the
+# system notes.
+SECURITY_VIEW = f"{SYSTEM_DIR}/security.md"
 # The feature list (2.0.0-alpha.31, FD2) is committed: one row per 2.0 spec.
 SOT_VIEWS = (*(f"{VIEWS_DIR}/{name}" for name in ("build-map.md", "claims.md", "ready.md", "designs.md",
                                                    "features.md")),
-             REPOS_VIEW, ENV_VIEW)
+             REPOS_VIEW, ENV_VIEW, SECURITY_VIEW)
 FAST_CHURN = tuple(f"{VIEWS_DIR}/{name}" for name in ("claims.md", "ready.md", "build-map.md"))
 SOT_IGNORE = f"{VIEWS_DIR}/.gitignore"
 SOT_IGNORE_TEXT = (f"# Generated from {PROJECT_DIR}/events.jsonl on every engine command; never committed.\n"

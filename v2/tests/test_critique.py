@@ -11,11 +11,12 @@ import os
 import subprocess
 import sys
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 
 from support import SPECS, SYSTEM, V2, make_2_0_spec, remove, snapshot, temp_dir
 
-from crav1_2 import critique, ids, names
+from crav1_2 import critique, generated, ids, names, view_run
 from crav1_2.errors import EngineError
 from crav1_2.fold import fold_events
 from crav1_2.repo import append_events, init_repo, read_events
@@ -226,6 +227,121 @@ class Critique(CritiqueCase):
         handle = next(iter(ids.handle(fid) for fid in self.state()["findings"]))
         struck = critique.critique_word(self.root, ["strike", handle, "why", "Owned by the gateway team.", "yes"])
         self.assertNotIn("security", struck["ending"])
+
+
+class SecurityPageAndKeptText(CritiqueCase):
+    def page(self) -> str:
+        return (self.root / generated.SECURITY_VIEW).read_text(encoding="utf-8")
+
+    def test_security_md_generated_from_kept_findings(self):
+        self.assertEqual(generated.SECURITY_VIEW, f"{SYSTEM}/security.md")
+        self.assertIn(generated.SECURITY_VIEW, generated.SOT_VIEWS)
+        self.assertFalse((self.root / generated.SECURITY_VIEW).exists())
+        recorded = self.record("security_system")
+        self.assertEqual(recorded["paths"], [generated.SECURITY_VIEW])
+        first, second = recorded["handles"]
+        page = self.page()
+        self.assertTrue(generated.is_generated(page))
+        self.assertIn(f"| {first} | major | system | ", page)
+        self.assertIn(f"| {second} | minor | system | ", page)
+        self.assertLess(page.index(first), page.index("## Closed"))
+        # A struck finding leaves the page; the security page is the kept findings only.
+        critique.critique_word(self.root, ["strike", second, "why", "The audit log is moved already.", "yes"])
+        self.assertNotIn(second, self.page())
+        # The close-check of 2.0.0-alpha.38 is the only writer of finding.closed; the fold moves it to Closed.
+        finding = next(fid for fid in self.state()["findings"] if ids.handle(fid) == first)
+        append_events(self.root, [{"v": 1, "id": ulid(), "at": "2026-12-22T12:00:00Z", "by": "engine",
+                                   "type": "finding.closed", "data": {"finding": finding, "how": "verified and merged"}}])
+        done = run(self.root, "view")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        page = self.page()
+        self.assertGreater(page.index(first), page.index("## Closed"))
+        self.assertIn("2026-12-22: verified and merged", page)
+        # The page is one of the generated views, so a hand edit is read like any other.
+        self.assertIn(generated.SECURITY_VIEW, view_run.bodies(view_run.view_state(self.root)))
+        # No user word writes finding.closed: append refuses it, typed or on stdin, and no engine word builds it.
+        typed = run(self.root, "append", "finding.closed", "--finding", finding, "--how", "by hand", "--by", "walk")
+        self.assertEqual(typed.returncode, 2)
+        self.assertIn("2.0.0-alpha.38", typed.stderr)
+        raw = run(self.root, "append", stdin=json.dumps({"v": 1, "id": ulid(), "at": "2026-12-22T12:00:00Z",
+                                                         "by": "engine", "type": "finding.closed",
+                                                         "data": {"finding": finding, "how": "by hand"}}))
+        self.assertEqual(raw.returncode, 2)
+        writers = sorted(path.name for path in (V2 / "crav1_2").glob("*.py")
+                         if '"finding.closed"' in path.read_text(encoding="utf-8"))
+        self.assertEqual(writers, ["event_types.py", "fold_types.py"])
+
+    def test_nothing_written_under_design_unless_asked(self):
+        design = self.root / names.DESIGN_DIR
+        for name, words in (("architecture_spec", [SLUG]), ("security_system", [])):
+            self.record(name, *words)
+        answer = {"check": "architecture", "target": "design", "ref": "gateway-choice",
+                  "findings": [{"severity": "minor", "text": "The end state names no owner."}],
+                  "review": "The full review text, shown in chat."}
+        critique.critique_word(self.root, ["record", "check-architecture", "gateway-choice", "yes"], answer)
+        self.assertFalse(design.exists())
+        before = snapshot(self.root)
+        preview = critique.critique_word(self.root, ["keep-review", "gateway-choice", "check-architecture"],
+                                         {"text": "The full review text."})
+        self.assertFalse(preview["wrote"])
+        self.assertIn("keep-review gateway-choice", preview["ending"])
+        self.assertEqual(snapshot(self.root), before)
+        self.assertFalse(design.exists())
+
+    def test_keep_review_writes_one_file_in_reviews(self):
+        before = snapshot(self.root)
+        text = "See: one gateway.\nRisks: the sample config sets api_key=supersecretvalue\n"
+        done = run(self.root, "critique", "keep-review", "gateway-choice", "check-security", "yes",
+                   stdin=json.dumps({"text": text}))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        result = json.loads(done.stdout)
+        day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        rel = f"{names.DESIGN_DIR}/gateway-choice/reviews/{day}-security.md"
+        self.assertEqual(result["path"], rel)
+        after = snapshot(self.root)
+        self.assertEqual(sorted(set(after) - set(before)), [rel])
+        self.assertEqual({key for key in before if before[key] != after.get(key)}, set())
+        kept = after[rel].decode("utf-8")
+        self.assertIn("See: one gateway.", kept)
+        self.assertNotIn("supersecretvalue", kept)
+        self.assertIn("1 secret redacted", result["text"])
+        # A second one the same day never overwrites the first; a bad topic or no text is refused.
+        again = critique.critique_word(self.root, ["keep-review", "gateway-choice", "check-security", "yes"],
+                                       {"text": "Second run."})
+        self.assertTrue(again["path"].endswith(f"{day}-security-2.md"))
+        for args, payload in ((["keep-review", "Gateway", "check-security", "yes"], {"text": "x"}),
+                              (["keep-review", "gateway-choice", "check-security", "yes"], {})):
+            with self.assertRaises(EngineError):
+                critique.critique_word(self.root, args, payload)
+
+    def test_scratch_content_root_honoured(self):
+        scratch = temp_dir()
+        self.addCleanup(lambda: remove(scratch))
+        new_repo(scratch)
+        env = {**os.environ, "PYTHONPATH": str(V2), names.CONTENT_ROOT_OVERRIDE: "kit-scratch-content",
+               names.TEST_OVERRIDE: ".kit-scratch"}
+
+        def engine(*args: str, stdin: str = "") -> subprocess.CompletedProcess:
+            return subprocess.run([sys.executable, "-X", "utf8", "-m", "crav1_2", *args], cwd=scratch, env=env,
+                                  input=stdin, capture_output=True, text=True, timeout=120)
+
+        self.assertEqual(engine("init").returncode, 0)
+        (scratch / "kit-scratch-content" / "sot" / "system").mkdir(parents=True)
+        (scratch / "kit-scratch-content" / "sot" / "system" / "picture.md").write_text(PICTURE, encoding="utf-8")
+        packet = engine("critique", "packet", "check-security")
+        self.assertEqual(packet.returncode, 0, packet.stderr)
+        self.assertEqual([page["path"] for page in json.loads(packet.stdout)["packet"]["read"]["pages"]],
+                         ["kit-scratch-content/sot/system/picture.md"])
+        done = engine("critique", "record", "check-security", "yes", stdin=json.dumps(ANSWERS["security_system"]))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(json.loads(done.stdout)["paths"], ["kit-scratch-content/sot/system/security.md"])
+        kept = engine("critique", "keep-review", "gateway-choice", "check-security", "yes",
+                      stdin=json.dumps({"text": "Kept review."}))
+        self.assertEqual(kept.returncode, 0, kept.stderr)
+        self.assertTrue(json.loads(kept.stdout)["path"].startswith("kit-scratch-content/design/gateway-choice/"))
+        self.assertTrue((scratch / ".kit-scratch" / "events.jsonl").is_file())
+        self.assertFalse((scratch / "crav1").exists())
+        self.assertFalse((scratch / ("." + "crav1-2")).exists())
 
 
 if __name__ == "__main__":
