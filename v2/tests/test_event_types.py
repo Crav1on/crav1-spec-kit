@@ -95,6 +95,13 @@ SAMPLES = {
     "env.marked": {"env": "sample-app-prod", "host": "azure", "kind": "resource-group", "production": True,
                    "source": "az group list"},
     "promotion.lined": {"pipeline": "azure-pipelines.yml", "env": "sample-test", "branch": "develop", "order": 1},
+    # Reviews (2.0.0-alpha.33): one run and one finding of it, and the close-check's close (alpha.38).
+    "review.ran": {"review": iid("review", 1), "check": "security", "target": "spec", "ref": "feed-intake",
+                   "agent": "crav1-2-security-review-agent"},
+    "finding.recorded": {"finding": iid("finding", 1), "review": iid("review", 1), "severity": "major",
+                         "text": "The feed endpoint takes uploads with no size limit.", "where": "spec.md Goals",
+                         "state": "kept", "blocks": "plan"},
+    "finding.closed": {"finding": iid("finding", 1), "how": "verified and merged"},
 }
 
 

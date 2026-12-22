@@ -75,6 +75,13 @@ pipeline, environment and branch from the pipeline YAML: the shapes ``yaml-path`
 ``slice.resumed`` and ``slice.retired`` (shape ``retire-how``: retired, merged or converted; ``into`` a slice when
 merged, ``note`` a note id when converted). ``crav1_2.spec_lifecycle`` folds them into a slice ``state``. ``v``
 stays 1; an older reader skips the types with its one warning and sees every spec as active.
+
+2.0.0-alpha.33 adds group 10, reviews (placeholders, A4 D3): ``review.ran`` (one review run: the shapes
+``review-check`` and ``review-target``), ``finding.recorded`` (one finding of a run, shapes ``severity``,
+``finding-state`` and ``finding-blocks``; the latest record of a finding wins, so a strike and a bring-back are a
+new record of the same finding) and ``finding.closed`` (written by no user word: the shared close-check of
+2.0.0-alpha.38 writes it). The id kinds ``review`` and ``finding`` show as ``RV`` and ``FN``. ``review.posted`` is
+the pull request review and stays apart. ``v`` stays 1; an older reader skips the types with its one warning.
 """
 
 from __future__ import annotations
@@ -201,6 +208,17 @@ TYPES: dict[str, tuple[tuple[str, str, bool], ...]] = {
     # client repo record (as on pr.opened); unresolved names the fields that hold an unresolved value as written.
     "promotion.lined": (("pipeline", "yaml-path", R), ("repo", "text", O), ("env", "text", R), ("branch", "text", R),
                         ("order", "number", R), ("source", "text", O), ("unresolved", "unresolved", O)),
+    # 10. Reviews (2.0.0-alpha.33, placeholders: A4 D3). One run of one check on one target by one fresh agent; ref
+    # names the slug, topic, branch or pull request. Not review.posted, which is a pull request review.
+    "review.ran": (("review", "id:review", R), ("check", "review-check", R), ("target", "review-target", R),
+                   ("ref", "text", O), ("agent", "text", R)),
+    # One finding of a run. The latest record of a finding wins: strike writes it again struck with why, and
+    # bring-back writes it again kept. blocks plan opens one question that names its handle.
+    "finding.recorded": (("finding", "id:finding", R), ("review", "id:review", R), ("severity", "severity", R),
+                         ("text", "text", R), ("where", "text", O), ("state", "finding-state", R), ("why", "text", O),
+                         ("blocks", "finding-blocks", O)),
+    # Closed only by the shared close-check (2.0.0-alpha.38, owner decision 2026-12-21 point 6); no user word.
+    "finding.closed": (("finding", "id:finding", R), ("how", "text", R)),
 }
 KEYS = {kind: tuple(key for key, _shape, _req in fields) for kind, fields in TYPES.items()}
 # The data key that holds the item a type creates, and its kind. The append command fills it when it is left out.
@@ -217,13 +235,19 @@ CREATES = {
     "stage.defined": ("stage", "stage"),
     "decision.made": ("decision", "decision"),
     "asked.opened": ("asked", "asked"),
+    # 2.0.0-alpha.33. A finding is recorded again on a strike or a bring-back; lint does not call that a clash.
+    "review.ran": ("review", "review"),
+    "finding.recorded": ("finding", "finding"),
 }
 LIST_SHAPES = ("ids:", "refs", "task-refs", "names", "commits")
 # Types only an engine word writes, and that word; `append` refuses them (2.0.0-alpha.13, alpha.15).
 ENGINE_WORDS = {"decision.made": "design decide", "scan.done": "source apply yes",
                 "change.imported": "source apply yes", "design.went_ahead": "design go-ahead",
                 "copy.redacted": "starter apply yes", "review.posted": "review post or review posted",
-                "env.marked": "env read yes", "promotion.lined": "env map yes"}
+                "env.marked": "env read yes", "promotion.lined": "env map yes",
+                # 2.0.0-alpha.33: reviews. finding.closed has no user word; the alpha.38 close-check writes it.
+                "review.ran": "critique record", "finding.recorded": "critique record, strike or bring-back",
+                "finding.closed": "the shared close-check (2.0.0-alpha.38)"}
 ENGINE_WORD_ONLY = tuple(ENGINE_WORDS)
 NOTE_ID = re.compile(r"^\d{4}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*$")
 CONTENT = re.compile(r"^[0-9a-f]{40}$")
@@ -243,6 +267,14 @@ ENV_KINDS = ("subscription", "resource-group", "environment")
 UNRESOLVED_FIELDS = ("env", "branch")
 # How a spec is retired (2.0.0-alpha.32, slice.retired): the same words as spec_lifecycle.HOWS.
 RETIRE_HOWS = ("retired", "merged", "converted")
+# Reviews (2.0.0-alpha.33): the check a run made, what it read, how bad a finding is, and its state.
+REVIEW_CHECKS = ("architecture", "security", "carte-blanche", "plan")
+REVIEW_TARGETS = ("system", "spec", "design", "change")
+SEVERITIES = ("blocker", "major", "minor")
+FINDING_STATES = ("kept", "struck")
+FINDING_BLOCKS = ("plan",)
+_WORD_SHAPES = {"review-check": REVIEW_CHECKS, "review-target": REVIEW_TARGETS, "severity": SEVERITIES,
+                "finding-state": FINDING_STATES, "finding-blocks": FINDING_BLOCKS}
 MAX_COVERED = 5000
 NOTE_KINDS = ("concern", "idea")
 POLICY_MODES = ("auto-accept", "review")
@@ -286,6 +318,8 @@ def validate(kind: str, data: dict, fail) -> dict:
         from crav1_2.spec_lifecycle import check  # noqa: PLC0415  the lifecycle's one rule (2.0.0-alpha.32)
 
         check(out, fail)
+    if kind == "finding.recorded" and out["state"] == "struck" and "why" not in out:
+        fail("a struck finding needs why: the reason it was struck.")
     return out
 
 
@@ -497,6 +531,10 @@ def _source_shape(key: str, shape: str, value: object, fail) -> object:
     if shape == "retire-how":
         if value not in RETIRE_HOWS:
             fail(f"{key} must be one of: {', '.join(RETIRE_HOWS)}.")
+        return value
+    if shape in _WORD_SHAPES:
+        if value not in _WORD_SHAPES[shape]:
+            fail(f"{key} must be one of: {', '.join(_WORD_SHAPES[shape])}.")
         return value
     if shape == "bool":
         if value is not True and value is not False:
