@@ -596,17 +596,10 @@ def _take_yes(words: list[str]) -> tuple[list[str], bool]:
 
 
 def _review_next(why: str, word: str, *args: str) -> str:
-    """One Run next that names a built review word from the words table. The skill folder ships with the agents,
-    so until then the command is put together here from the same row."""
+    """One Run next that names a built review word from the words table."""
     from crav1_2 import words as wt  # noqa: PLC0415
-    from crav1_2.ending import _check  # noqa: PLC0415
 
-    row = wt.word("review", word)
-    if not row.built:
-        raise EngineError(f"Refused: review {word} is not built yet.")
-    out = f"Run next:\n{why}\n`{' '.join([names.command('review'), word, *[arg for arg in args if arg]])}`\n"
-    _check(out)
-    return out
+    return wt.run_next(why, "review", word, *args)
 
 
 def _after_record(check: str, target: dict, any_kept: bool) -> str:

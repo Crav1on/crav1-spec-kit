@@ -72,12 +72,13 @@ class WordsTableTest(unittest.TestCase):
                 built = {row.word for row in words.rows(name, built_only=True)}
                 self.assertEqual(built - listed, set(), f"{folder.name}: built words its SKILL.md does not list")
             checked += 1
-        self.assertEqual(checked, 12)  # the commit skill ships from 2.0.0-alpha.28
+        self.assertEqual(checked, 13)  # commit ships from 2.0.0-alpha.28, review from 2.0.0-alpha.33
 
     def test_the_skill_folders_are_the_shipped_roster(self):
         folders = sorted(path.name for path in SKILLS.iterdir() if path.is_dir())
         self.assertEqual(folders, sorted(names.SKILL_PREFIX + name for name in words.shipped()))
-        self.assertEqual(len(folders), 12)
+        self.assertEqual(len(folders), 13)
+        self.assertEqual([row.name for row in words.SKILLS if row.arrives], [])
         for name in words.shipped():
             if name == "help":
                 continue
@@ -114,7 +115,7 @@ class WordsTableTest(unittest.TestCase):
         self.assertIn("link-notes", spec)
         self.assertIn("`new-spec <slug>`", spec)  # built in 2.0.0-alpha.31
         self.assertIn("`and-push [<slug>]`", cards.no_word_card("commit"))
-        self.assertIn("2.0.0-alpha.33", cards.no_word_card("review"))
+        self.assertIn("`check-architecture [<target>]`", cards.no_word_card("review"))  # built in 2.0.0-alpha.33
         shown = run("words", "card", "misc", "plain")
         self.assertEqual(shown.returncode, 0, shown.stderr)
         self.assertEqual(shown.stdout, words.card_text("misc"))
@@ -130,10 +131,14 @@ class WordsTableTest(unittest.TestCase):
         # One short reason on its own line, then the command alone in its code span.
         self.assertEqual(out["ending"], "Run next:\n" + words.word("walk", "ready-check").description + "\n`"
                          + names.command("walk") + " ready-check demo`\n")
-        # Every word is built since 2.0.0-alpha.31 (new-spec was the last); a skill that has not arrived is refused.
-        with self.assertRaises(EngineError) as later:
-            words.command("review")
-        self.assertIn("arrives in 2.0.0-alpha.33", later.exception.message)
+        # Every word is built since 2.0.0-alpha.31 (new-spec was the last), and every skill ships since alpha.33 (review
+        # was the last); a skill that has not arrived is still refused.
+        later_skill = words.Skill("later", "Later.", arrives="2.0.0-alpha.99")
+        with mock.patch.object(words, "SKILLS", words.SKILLS + (later_skill,)):
+            with self.assertRaises(EngineError) as later:
+                words.command("later")
+            self.assertIn("arrives in 2.0.0-alpha.99", later.exception.message)
+        self.assertEqual(words.command("review", "check-plan", "demo"), names.command("review") + " check-plan demo")
         with mock.patch.object(words, "WORDS", words.WORDS + (words._row("spec", "later-word", "", (), "Later.", "",
                                                                           None),)):
             with self.assertRaises(EngineError) as caught:

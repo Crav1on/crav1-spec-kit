@@ -55,7 +55,8 @@ SKILLS = (
                   "request."),
     Skill("commit", "Commit the files you name in the house style, with or without a spec; refused on main, master "
                     "and develop."),
-    Skill("review", "Review kit work.", arrives="2.0.0-alpha.33"),
+    Skill("review", "Review kit work with one fresh agent: the architecture, the security or a plan, or an open look; "
+                    "the findings you keep are recorded."),
     Skill("review-pr", "Review a pull request against the spec, the tasks and the verify report."),
     Skill("what-do-we-know", "Read the Source of Truth and answer what we know. Writes nothing."),
     Skill("help", "What this install can do, from this table. Writes nothing."),

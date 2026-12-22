@@ -80,7 +80,9 @@ class SwapPreviewTest(unittest.TestCase):
         self.assertIn("Plugin id: crav1-2 -> crav1", text)
         self.assertIn("Engine package: crav1_2 (unchanged)", text)
         self.assertIn(names.PROJECT_DIR_TOKEN + " tokens to fill:", text)
-        self.assertLess(len(text.splitlines()), 64)  # one line per skill; commit ships from 2.0.0-alpha.28
+        # One line per skill, agent and token file; commit ships from 2.0.0-alpha.28, review and its three agents from
+        # 2.0.0-alpha.33.
+        self.assertLess(len(text.splitlines()), 80)
 
     def test_no_project_folder_and_a_stray_word(self):
         empty = self.root / "empty"

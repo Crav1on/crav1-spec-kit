@@ -3,7 +3,7 @@ name: crav1-2-help
 description: >-
   Alpha help for kit 2.0. Use when someone asks what this crav1-2 install
   can do. Names add-to-sot, spec, walk, design, build, verify, ship, commit,
-  review-pr, what-do-we-know, help and misc, with their words, from the
+  review, review-pr, what-do-we-know, help and misc, with their words, from the
   words table. Writes nothing.
 ---
 
@@ -22,7 +22,7 @@ Print the list below as it is. It comes from the words table: `python -X utf8 -m
 - `/crav1-2-verify`: Verify a built spec task by task and record each row. Words: `verify-tasks <slug>`.
 - `/crav1-2-ship`: Make the work branch, catch it up, open and merge the pull request, and open the release pull request. Words: `new-branch <slug>`, `catch-up <slug>`, `open-pr <slug>`, `release-pr [<source>] [into <target>]`, `merge-pr <slug>`, `tidy-up <slug>`, `show-promotion <branch>`.
 - `/crav1-2-commit`: Commit the files you name in the house style, with or without a spec; refused on main, master and develop. Words: `and-push [<slug>]`.
-- `/crav1-2-review` arrives in 2.0.0-alpha.33.
+- `/crav1-2-review`: Review kit work with one fresh agent: the architecture, the security or a plan, or an open look; the findings you keep are recorded. Words: `check-architecture [<target>]`, `check-security [<target>]`, `carte-blanche [<target>]`, `check-plan <slug>`.
 - `/crav1-2-review-pr`: Review a pull request against the spec, the tasks and the verify report. Words: `review-pr <pr>`, `re-review <pr>`, `pr-status <pr>`, `answer-threads <pr>`.
 - `/crav1-2-what-do-we-know`: Read the Source of Truth and answer what we know. Writes nothing. Words: `show-sot`, `show-facts`, `show-decisions`, `show-assumptions`, `known-about <topic>`.
 - `/crav1-2-help`: What this install can do, from this table. Writes nothing.
@@ -38,6 +38,8 @@ Print the list below as it is. It comes from the words table: `python -X utf8 -m
 `verify show|record|next|deps|tick-acceptance|fix|bug <slug>`: `show`, `next`, `deps`, `fix` and `bug` only read; `record` appends `verify.recorded`; `tick-acceptance` ticks a spec's box from a passing row (a file edit, no event).
 
 `review pick|read|areas|threads|fix-plan|draft|record|post|posted <pr>`: all but `post` and `posted` only read; `post` posts one review comment and `posted` records one you posted, each appending `review.posted` after `yes`. `review plain` checks text on stdin before it goes outside the kit: plain words, no kit word, task handle, kit id or kit path; every pull request, release body, review and reply passes it.
+
+`critique target|packet|record|strike|bring-back|keep-review` runs `/crav1-2-review`: `target` and `packet` only read; `record` checks one agent's answer and, after `yes`, appends `review.ran` and one `finding.recorded` per finding; `strike` and `bring-back` record a finding again, struck or kept; `keep-review` writes the review text to one file under the topic's `reviews/` folder, only when asked. It is not the pull request review.
 
 `task-add <slug> "<label>" [after <task>...]` adds one task to a slice (and the slice itself when it is new) and rebuilds its `tasks.md`. `ship branch|catch-up|pr|merge|tidy <slug>` does one ship step, and `ship release [<source>] [into <target>]` the release pull request. `commit [<slug>] files <path>... message "<text>" [and-push]` commits the named files (no spec needed; `main`, `master`, `develop` and `release/*` refused) and pushes with `and-push`. Each write word prints what it would do and writes nothing; the same words with `yes` at the end do it. `repo <name>` picks a code repo from `repos list`.
 
