@@ -36,7 +36,8 @@ SOURCE_LABELS = {"words": "the words table", "readme": "the README", "docs": "th
 PER_SOURCE = 3
 MOST = 8
 _HEADING = re.compile(r"^## (\S+)(?: \((\d{4}-\d{2}-\d{2})\))?\s*$")
-USAGE = "guide ask <question> | skills | names | news [<version>] | next [only-mine] [with-designs]"
+USAGE = ("guide ask <question> | skills | names | news [<version>] | news since <version> | next [only-mine] "
+         "[with-designs]")
 
 
 def kit_root() -> Path:
@@ -211,16 +212,68 @@ def news(version: str | None = None, root: Path | None = None) -> dict:
     found = sections[0] if version is None else next((s for s in sections if s["version"] == version), None)
     if found is None:
         raise EngineError(f"Refused: the changelog has no {version}. Newest: {sections[0]['version']}.")
-    summary = []
-    for line in found["lines"]:
-        if line.startswith("**"):
-            break
-        summary.append(line)
-    body = "\n".join(summary).strip()
+    body = _summary(found)
     cite = f"{_shown(path, root)}:{found['line']}"
     lines = [f"What is new in {found['version']}" + (f" ({found['date']})" if found["date"] else "") + f" (`{cite}`):",
              "", body, "", wt.REMINDER, "Wrote nothing."]
     return {"wrote": False, "version": found["version"], "cite": cite, "text": "\n".join(lines) + "\n"}
+
+
+def _summary(section: dict) -> str:
+    """A changelog section's summary: its lines before the first bold heading."""
+    summary = []
+    for line in section["lines"]:
+        if line.startswith("**"):
+            break
+        summary.append(line)
+    return "\n".join(summary).strip()
+
+
+# A version for whats-new since (2.0.0-alpha.47): x.y, x.y.z, or x.y.z with a pre-release such as alpha.44.
+_VERSION = re.compile(r"^(\d+)\.(\d+)(?:\.(\d+)(?:-([0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*))?)?$")
+
+
+def release_key(version: str) -> tuple | None:
+    """The release order of a version: x.y is x.y.0, and a pre-release comes before its release, its parts compared
+    as numbers when they are numbers (alpha.9 before alpha.10). None when it is not a version."""
+    match = _VERSION.fullmatch(version or "")
+    if not match:
+        return None
+    major, minor, patch, pre = match.groups()
+    parts = tuple((0, int(part), "") if part.isdigit() else (1, 0, part) for part in (pre or "").split(".") if part)
+    return (int(major), int(minor), int(patch or 0), 0 if pre else 1, parts)
+
+
+def news_since(version: str, root: Path | None = None) -> dict:
+    """``whats-new since <version>``: every changelog section newer than the version, newest first, each with its
+    summary and its file and line. Writes nothing."""
+    since = release_key(version)
+    if since is None:
+        raise EngineError(f"Refused: since takes a version such as 2.0, 2.0.1 or 2.0.0-alpha.44; {version} is not "
+                          "one.")
+    root = root or kit_root()
+    path = root / "CHANGELOG.md"
+    if not path.is_file():
+        raise EngineError(f"Refused: there is no changelog beside the engine ({_shown(path, root)}). Install the kit "
+                          "again to bring it.")
+    sections = changelog_sections(path.read_text(encoding="utf-8", errors="replace"))
+    if not sections:
+        raise EngineError("Refused: the changelog has no version heading.")
+    newer = [section for section in sections if (release_key(section["version"]) or ()) > since]
+    newer.sort(key=lambda section: release_key(section["version"]), reverse=True)
+    found = []
+    if not newer:
+        lines = [f"Nothing in the changelog is newer than {version}. Newest: {sections[0]['version']}."]
+    else:
+        lines = [f"What is new since {version}, newest first ({len(newer)} "
+                 f"{'version' if len(newer) == 1 else 'versions'}):"]
+    for section in newer:
+        cite = f"{_shown(path, root)}:{section['line']}"
+        found.append({"version": section["version"], "cite": cite})
+        lines += ["", f"{section['version']}" + (f" ({section['date']})" if section["date"] else "")
+                  + f" (`{cite}`):", "", _summary(section)]
+    lines += ["", wt.REMINDER, "Wrote nothing."]
+    return {"wrote": False, "since": version, "versions": found, "text": "\n".join(lines) + "\n"}
 
 
 def guide_word(project: Path, args: list[str]) -> dict:
@@ -234,6 +287,10 @@ def guide_word(project: Path, args: list[str]) -> dict:
         return skills_text()
     if word == "names" and not rest:
         return names_text()
+    if word == "news" and rest[:1] == ["since"]:
+        if len(rest) != 2:
+            raise EngineError("Refused: news since takes one version, as in news since 2.0.0-alpha.44.")
+        return news_since(rest[1])
     if word == "news" and len(rest) <= 1:
         return news(rest[0] if rest else None)
     if word == "next":

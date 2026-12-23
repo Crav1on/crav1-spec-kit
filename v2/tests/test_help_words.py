@@ -17,7 +17,7 @@ from pathlib import Path
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
 from crav1_2 import help_ask, names, words
 from crav1_2.errors import EngineError
-from support import V2, remove, temp_dir
+from support import V2, remove, snapshot, temp_dir
 
 SKILL = V2 / "skills" / (names.SKILL_PREFIX + "help")
 CITE = re.compile(r"\(`([^`]+):(\d+)`\)$")
@@ -112,6 +112,65 @@ class HelpWordsTest(unittest.TestCase):
         sample = help_ask.news(root=root)
         self.assertIn("A sample build.", sample["text"])
         self.assertNotIn("more", sample["text"])
+
+    # whats-new since <version> (2.0.0-alpha.47, rollup 2.11).
+    SINCE_LOG = ("# Changelog\n\n## 2.1.0 (2027-02-01)\n\nThe minor release.\n\n**What happens**\n\n- hidden\n\n"
+                 "## 2.0.0 (2027-01-10)\n\nThe release.\n\n"
+                 "## 2.0.0-alpha.10 (2026-12-30)\n\nAlpha ten.\n\n"
+                 "## 2.0.0-alpha.9 (2026-12-29)\n\nAlpha nine.\n\n"
+                 "## 1.9.2 (2026-11-01)\n\nThe last 1.x.\n")
+
+    def since_root(self):
+        root = temp_dir()
+        self.addCleanup(lambda: remove(root))
+        (root / "CHANGELOG.md").write_text(self.SINCE_LOG, encoding="utf-8")
+        return root
+
+    def test_whats_new_since_lists_newer_sections(self):
+        root = self.since_root()
+        before = snapshot(root)
+        out = help_ask.news_since("2.0.0-alpha.9", root=root)
+        self.assertEqual([row["version"] for row in out["versions"]], ["2.1.0", "2.0.0", "2.0.0-alpha.10"])
+        self.assertEqual([row["cite"].rsplit("/", 1)[-1] for row in out["versions"]],
+                         ["CHANGELOG.md:3", "CHANGELOG.md:11", "CHANGELOG.md:15"])
+        text = out["text"]
+        self.assertLess(text.index("The minor release."), text.index("The release."))
+        self.assertLess(text.index("The release."), text.index("Alpha ten."))
+        self.assertNotIn("hidden", text)
+        self.assertNotIn("Alpha nine.", text)
+        self.assertIn(f"2.1.0 (2027-02-01) (`{out['versions'][0]['cite']}`):", text)
+        self.assertIn(words.REMINDER, text)
+        self.assertFalse(out["wrote"])
+        self.assertEqual(snapshot(root), before)
+        # x.y is x.y.0, and a pre-release comes before its release.
+        self.assertEqual([row["version"] for row in help_ask.news_since("1.9", root=root)["versions"]],
+                         ["2.1.0", "2.0.0", "2.0.0-alpha.10", "2.0.0-alpha.9", "1.9.2"])
+        self.assertEqual([row["version"] for row in help_ask.news_since("2.0", root=root)["versions"]], ["2.1.0"])
+        self.assertEqual([row["version"] for row in help_ask.news_since("2.0.0-alpha.10", root=root)["versions"]],
+                         ["2.1.0", "2.0.0"])
+        # The real changelog, through the guide word the skill runs: newest first, each with its cite.
+        real = help_ask.guide_word(root, ["news", "since", "2.0.0-alpha.44"])
+        self.assertEqual([row["version"] for row in real["versions"]][-2:], ["2.0.0-alpha.46", "2.0.0-alpha.45"])
+        self.assertTrue(all(row["cite"].startswith("v2/CHANGELOG.md:") for row in real["versions"]))
+        self.assertIn("since", words.word("help", "whats-new").options)
+
+    def test_whats_new_since_newest_says_nothing_newer(self):
+        root = self.since_root()
+        out = help_ask.news_since("2.1.0", root=root)
+        self.assertEqual(out["versions"], [])
+        self.assertIn("Nothing in the changelog is newer than 2.1.0. Newest: 2.1.0.", out["text"])
+        self.assertEqual(help_ask.news_since("3.0", root=root)["versions"], [])
+
+    def test_whats_new_since_bad_version_refused(self):
+        root = self.since_root()
+        for bad in ("2", "two", "2.0.x", "2.0-alpha.1", "v2.0", "2.0.0-", "2.0.0-alpha..1", ""):
+            with self.subTest(version=bad):
+                with self.assertRaises(EngineError) as caught:
+                    help_ask.news_since(bad, root=root)
+                self.assertIn("since takes a version such as", caught.exception.message)
+        with self.assertRaises(EngineError) as caught:
+            help_ask.guide_word(root, ["news", "since"])
+        self.assertIn("news since takes one version", caught.exception.message)
 
     def test_reminder_in_help(self):
         root = temp_dir()

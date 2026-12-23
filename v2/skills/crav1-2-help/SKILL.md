@@ -22,7 +22,7 @@ Take a word that is already in the invocation. Do not ask which word it was.
 | `next-step` with `only-mine`, `with-designs` | rank what to do next by rule from the log, with where the walk stands | `guide next [only-mine] [with-designs]` |
 | `list-skills` | every skill and its words, and the starters | `guide skills` |
 | `name-table` | every 1.x command and earlier 2.0 skill, and what it is now | `guide names` |
-| `whats-new [<version>]` | what is new in this build, or in one version | `guide news [<version>]` |
+| `whats-new [<version>]` with `since` | what is new in this build, in one version, or with `since <version>` in every newer version | `guide news [<version>]`, `guide news since <version>` |
 
 Read `references/ask-kit.md` for `ask-kit`, `list-skills`, `name-table` and `whats-new`, and `references/next-step.md` for `next-step`.
 

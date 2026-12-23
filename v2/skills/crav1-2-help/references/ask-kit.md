@@ -20,4 +20,6 @@ Print the engine text as it is. Answer from those lines only, and keep each cita
 
 `guide news plain` prints the summary of the newest changelog section with its file and line; `guide news <version> plain` prints one version's.
 
+`whats-new since <version>` runs `guide news since <version> plain`: every section newer than that version, newest first, each with its summary and its file and line. The version is `x.y`, `x.y.z` or a full pre-release such as `2.0.0-alpha.44`, compared in release order (a pre-release comes before its release). A malformed version is refused. When nothing is newer, the answer says so.
+
 Every answer ends with the reminder sentence. None of these words writes anything.

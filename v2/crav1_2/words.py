@@ -427,8 +427,10 @@ WORDS = (
     _row("help", "name-table", "", (),
          "Every 1.x command and earlier 2.0 skill with its new name, or where it was folded in or dropped.",
          "guide names", A + "43"),
-    _row("help", "whats-new", "[<version>]", (), "What is new in this build, or in one version, from the changelog.",
-         "guide news [<version>]", A + "43"),
+    # since <version> (2.0.0-alpha.47, rollup 2.11): every newer section, newest first, each with its cite.
+    _row("help", "whats-new", "[<version>]", ("since",),
+         "What is new in this build, or in one version, or since one version, from the changelog.",
+         "guide news [<version>] | guide news since <version>", A + "43"),
     # misc: upkeep (2.0.0-alpha.43, C037): the move from 1.x, one preview, one yes, one commit. A word may hold
     # digits (2.0.0-alpha.47, 3.1), so the word is move-from-1x with no argument.
     _row("misc", "move-from-1x", "", ("with-designs",),
