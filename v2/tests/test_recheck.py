@@ -134,6 +134,9 @@ class RecheckInside(ShipCase):
         kept = self.cli_ok("recheck", "keep", "all", "yes")
         self.assertTrue(kept["wrote"])
         self.assertEqual(self.changed(before), {f"{names.PROJECT_DIR}/events.jsonl"})
+        # Only the findings and their run: no open question, no spec or plan write.
+        self.assertEqual({event["type"] for event in self.events()[-5:]}, {"review.ran", "finding.recorded"})
+        self.assertFalse([event for event in self.events() if event["type"] == "question.opened"])
         after = snapshot(self.project)
         self.assertFalse([path for path in after if path.endswith("landscape.md")])
         self.assertEqual(after.get(REPOS_VIEW), before.get(REPOS_VIEW))

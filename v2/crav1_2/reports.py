@@ -1,4 +1,4 @@
-"""The report words in outside wording (2.0.0-alpha.42, C142, decision 10).
+"""The report words in outside wording (2.0.0-alpha.42, C137, decision 10).
 
 ``report <feature|change|build> <target> <short|full> [save-copy [to <folder>]] [repo <name>]`` (the depth may come
 before the target too). The skill words are ``report-feature``, ``report-change`` and ``report-build``, each with
@@ -37,7 +37,7 @@ from crav1_2.errors import EngineError
 
 TYPES = ("feature", "change", "build")
 DEPTHS = ("short", "full")
-# Kept for later (C142): the data-model and playbook reports.
+# Kept for later (C137, C138): the data-model and playbook reports.
 LATER = ("data-model", "playbook")
 USAGE = ("report feature|change|build <target> short|full [save-copy [to <folder>]] [repo <name>] "
          "(feature and build: a spec slug; change: a branch, a pull request or a commit range)")

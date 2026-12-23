@@ -2,12 +2,14 @@
 name: crav1-2-what-do-we-know
 description: >-
   Answer what we know from crav1/sot/, the specs, the system notes, the
-  glossary, code and the event log. Use when the user runs
+  glossary, code and the event log, and the glossary. Use when the user runs
   /crav1-2-what-do-we-know with show-sot, show-facts, show-decisions,
   show-assumptions, known-about <topic>, where-stand <slug>, explain-system,
-  explain-tech <technology> or explain-code <file|function|diff>, or with a
-  question or a target and no word. A word is a starting lens: with little
-  there the answer widens. Writes only a kept AI note, after a yes.
+  explain-tech <technology>, explain-code <file|function|diff>, look-up,
+  research-terms, recheck-repos, report-feature, report-change or
+  report-build, or with a question or a target and no word. A word is a
+  starting lens: with little there the answer widens. Writes only a kept AI
+  note, the glossary and recheck findings, after a yes.
 ---
 
 # What do we know

@@ -1,6 +1,6 @@
 # The glossary: look-up and research-terms
 
-Use this path for `look-up [<term>]` and `research-terms [<terms>]` (C137). The glossary is one system notes page, `crav1/sot/system/glossary.md`: one row per term in sorted place, each with its meaning and the source that states it. A meaning no source states is marked **to be researched**.
+Use this path for `look-up [<term>]` and `research-terms [<terms>]` (C142). The glossary is one system notes page, `crav1/sot/system/glossary.md`: one row per term in sorted place, each with its meaning and the source that states it. A meaning no source states is marked **to be researched**.
 
 A glossary gap is never a question. Do not open one, do not draft one, and do not offer the question words for it. Offer `research-terms` instead.
 

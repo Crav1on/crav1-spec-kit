@@ -97,7 +97,7 @@ REPORTS = (("feature", "<slug>", "A plain report of one feature for people outsi
                                   "is the verdict and a few lines, full what changed, where and for which feature."),
            ("build", "<slug>", "A plain report of one feature's build; short is the verdict and what is next, full "
                                "its parts in dependency order, what is left and what is checked."))
-# Later (C142): the data-model and playbook reports.
+# Later (C137, C138): the data-model and playbook reports.
 REPORTS_LATER = (("report-model", "<model>", "A plain report of one saved data model.",
                   "report data-model full <model>"),
                  ("report-playbook", "<topic> short|full", "A playbook for one topic.",
@@ -348,7 +348,7 @@ WORDS = (
     _row("what-do-we-know", "explain-code", "<file|function|diff>", KNOW_OPTIONS,
          "Walk a file, a function or a diff in run order, in plain words.", "known read <target> lens explain-code",
          A + "41"),
-    # The glossary words (2.0.0-alpha.42, C137, A10 D9): lenses on the same shared read. look-up widens to the notes,
+    # The glossary words (2.0.0-alpha.42, C142, A10 D9): lenses on the same shared read. look-up widens to the notes,
     # specs, system notes and code when the glossary has no row; as-file writes only the git-ignored working copy.
     # research-terms captures a meaning found in chat or on the web as a note first, then adds the row with that
     # note as its source. A glossary gap never becomes a question.
@@ -365,7 +365,7 @@ WORDS = (
          "Check the code against the specs: code no spec covers, and spec claims the code no longer bears out; keep "
          "or dismiss each finding.", "recheck [repo <name>] [changed-since <ref>] [keep|dismiss|bring-back]",
          A + "42"),
-    # The report words (2.0.0-alpha.42, C142, decision 10): outside wording, printed in chat, nothing in git;
+    # The report words (2.0.0-alpha.42, C137, decision 10): outside wording, printed in chat, nothing in git;
     # save-copy writes one copy outside the repository. The data-model and playbook reports stay later.
     # A word is two words joined by a hyphen (no exemption since 2.0.0-alpha.28), so the depth is an option word:
     # report-feature short and report-feature full are the plan's report-feature-short and report-feature-full.

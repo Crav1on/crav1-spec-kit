@@ -1,4 +1,4 @@
-"""The glossary words (2.0.0-alpha.42, C137, A10 D9): look-up and research-terms.
+"""The glossary words (2.0.0-alpha.42, C142, A10 D9): look-up and research-terms.
 
 The glossary is one system notes page, written only through ``system_notes.write_system_page``, rows in sorted place
 by term. look-up widens to the notes, specs, system notes and code when the glossary has no row; as-file writes only
@@ -146,8 +146,14 @@ class GlossaryInside(KnownCase):
                          - {path for path in snapshot(self.project) if path.startswith(names.SOT_DIR + "/")
                             and not path.startswith(names.SYSTEM_DIR)}
                          - {f"{names.PROJECT_DIR}/events.jsonl"}, set())
-        # A capture that is refused writes neither the note nor the row.
+        # A row whose meaning a source states is never rewritten: no note, no change, and it says so.
         page = self.page()
+        other = {**MEANING, "meaning": "Something else.", "quote": "The cutoff is something else."}
+        again = self.research("cutoff", "yes", meanings=[other])
+        self.assertEqual((again["settled"], again["notes"], again["changed"]), (["cutoff"], [], []))
+        self.assertIn("Not rewritten", again["text"])
+        self.assertEqual(self.page(), page)
+        # A capture that is refused writes neither the note nor the row.
         bad = {**MEANING, "term": "batch", "source": "person A", "quote": "x" * 401}
         with self.assertRaises(Exception):
             self.research("batch", "yes", meanings=[bad])

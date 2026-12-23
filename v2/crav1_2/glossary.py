@@ -1,4 +1,4 @@
-"""The glossary words (2.0.0-alpha.42, C137, A10 D9): ``look-up`` and ``research-terms``.
+"""The glossary words (2.0.0-alpha.42, C142, A10 D9): ``look-up`` and ``research-terms``.
 
 The glossary is one system notes page (``known.GLOSSARY``), written only through ``system_notes.write_system_page``:
 one row per term, kept in sorted place by term, each with the meaning and the source that states it. A meaning no
@@ -12,7 +12,7 @@ source states is marked "to be researched".
   marked to be researched. A meaning found in chat or on the web comes on stdin (``{"meanings": [{"term",
   "meaning", "from": "chat"|"web", "source", "quote"}]}``); with yes it is captured as a note first, through
   add-to-sot, and only then added to the glossary with that note as its source. A term with no meaning found gets
-  its row marked to be researched.
+  its row marked to be researched. A row whose meaning a source states is never rewritten.
 
 A glossary gap never becomes a question (A10 D9): neither word appends ``question.opened``, ever.
 """
@@ -128,8 +128,9 @@ def find(rows: list[dict], term: str) -> dict | None:
 
 
 def merge(rows: list[dict], new: list[dict]) -> tuple[list[dict], list[str]]:
-    """The rows with the new ones in their sorted place. A sourced meaning replaces an older one; a row to be
-    researched never replaces a meaning. Returns the rows and the terms that changed."""
+    """The rows with the new ones in their sorted place. A row whose meaning a source states is never rewritten; a
+    sourced meaning fills a row still to be researched; a row to be researched never replaces anything. Returns
+    the rows and the terms that changed."""
     out = [dict(row) for row in rows]
     changed = []
     for row in new:
@@ -137,7 +138,7 @@ def merge(rows: list[dict], new: list[dict]) -> tuple[list[dict], list[str]]:
         if old is None:
             out.append(dict(row))
             changed.append(row["term"])
-        elif row["meaning"] != RESEARCH and (old["meaning"], old.get("source")) != (row["meaning"], row.get("source")):
+        elif row["meaning"] != RESEARCH and row.get("source") and not researched(old):
             old.update(meaning=row["meaning"], source=row.get("source"))
             changed.append(old["term"])
     return sorted(out, key=lambda item: (key(item["term"]), item["term"])), changed
@@ -337,8 +338,13 @@ def research(project: Path, words: list[str], payload: dict | None, repo_name: s
     if not terms:
         return {"wrote": False, "terms": [], "text": "No term is marked to be researched. Name the terms, as in "
                 "`research-terms retry window, cutoff`.\nRead-only: wrote nothing.\n"}
+    # A row whose meaning a source states is never rewritten: a meaning given for it is set aside and said so.
+    settled = [item["term"] for item in meanings if (row := find(rows, item["term"])) and researched(row)]
+    meanings = [item for item in meanings if item["term"] not in settled]
     by_term = {key(item["term"]): item for item in meanings}
     lines = ["# Research: " + ", ".join(terms), ""]
+    if settled:
+        lines += [f"Not rewritten, a source already states the meaning: {', '.join(settled)}.", ""]
     packet = []
     for term in terms:
         row = find(rows, term)
@@ -375,7 +381,8 @@ def research(project: Path, words: list[str], payload: dict | None, repo_name: s
         lines += [NO_QUESTION, "Wrote nothing."]
         ending = wt.run_next("Say yes to write exactly this; the skill adds yes to the same words:",
                              "what-do-we-know", "research-terms", ", ".join(terms))
-        return {"wrote": False, "terms": terms, "packet": packet, "text": "\n".join(lines) + "\n", "ending": ending}
+        return {"wrote": False, "terms": terms, "packet": packet, "settled": settled, "text": "\n".join(lines) + "\n",
+                "ending": ending}
     # A note first: every capture is checked before anything is written, then each note, then the glossary.
     prepared = [(item, *_note_payload(item)) for item in meanings]
     for _item, note_words, note in prepared:
@@ -397,8 +404,10 @@ def research(project: Path, words: list[str], payload: dict | None, repo_name: s
     done = [f"Captured {len(notes)} note{'s' if len(notes) != 1 else ''}: " + ", ".join(f"`{rel}`" for rel in notes)
             + "."] if notes else []
     done.append(f"Glossary rows written: {', '.join(changed)}." if changed else "The glossary already had these rows.")
+    if settled:
+        done.append(f"Not rewritten, a source already states the meaning: {', '.join(settled)}.")
     done.append(NO_QUESTION)
-    return {"wrote": bool(notes or page), "terms": terms, "notes": notes, "changed": changed,
+    return {"wrote": bool(notes or page), "terms": terms, "notes": notes, "changed": changed, "settled": settled,
             "paths": notes + ([page] if page else []), "text": "\n".join(done) + "\n",
             "ending": "Run next: nothing needed now.\n"}
 

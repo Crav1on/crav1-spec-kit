@@ -1,6 +1,6 @@
 # Reports in outside wording
 
-Use this path for the report words (C142): three words, each `short` or `full`, so six reports. A report is for people outside the kit: it says "feature", never "spec", and has no kit words, task handles, kit paths or kit bookkeeping.
+Use this path for the report words (C137): three words, each `short` or `full`, so six reports. A report is for people outside the kit: it says "feature", never "spec", and has no kit words, task handles, kit paths or kit bookkeeping.
 
 | Word | Reports on | Run |
 | --- | --- | --- |

@@ -1,4 +1,4 @@
-"""The report words in outside wording (2.0.0-alpha.42, C142, decision 10).
+"""The report words in outside wording (2.0.0-alpha.42, C137, decision 10).
 
 Six words: report-feature, report-change and report-build, each short and full. Each reads through the shared read.
 A report says feature, never spec, carries no kit word, task handle, kit path or kit bookkeeping, and passes the

@@ -1,5 +1,46 @@
 # Changelog
 
+## 2.0.0-alpha.42 (2026-12-23)
+
+Find out what is known II (C019, C137, C142; decision 54; A10 D7 to D9, D11). `/crav1-2-what-do-we-know` gains the glossary, a recheck of the code against the specs, and reports written for people outside the kit. Every new word is a starting lens on the alpha.41 shared read that widens when its area holds little, and the card still shows only when there is no question and no target.
+
+What changes for you: `look-up [<term>]` shows the glossary or one term with its sources, and `as-file` writes the git-ignored working copy. `research-terms [<terms>]` keeps a meaning found in chat or on the web as a note first, then adds it to the glossary. `recheck-repos [<repo>] [changed-since <ref>]` numbers the code no spec covers and the spec claims the code no longer bears out; you keep or dismiss each. `report-feature`, `report-change` and `report-build`, each `short` or `full`, print a plain report in chat.
+
+**What happens**
+
+- The glossary (C142). New `crav1_2/glossary.py` and engine word `glossary look-up|research`. The glossary is one system notes page, `crav1/sot/system/glossary.md`, written only through `system_notes.write_system_page` (kind `page`), one row per term in sorted place by term, each a bullet with the term in bold, the meaning and `Source:` with the source's path. A meaning no source states is marked "to be researched", and a row whose meaning a source states is never rewritten.
+- `look-up [<term>] [as-file]`: with no term the whole glossary with a count line; with a term its row, its source and where else the shared read finds it. With no row it widens to the notes, specs, system notes and code (decision 54) and says so. `as-file` writes only the working copy `glossary-list.md` in the project folder (`paths.GLOSSARY_LIST`, git-ignored since 2.0.0-alpha.26); without it nothing is written.
+- `research-terms [<terms>]` (terms split by commas): what the notes, specs, system notes and code say about each term, or about every row to be researched. The meanings found come on stdin (`{"meanings": [{"term", "meaning", "from": "chat"|"web", "source", "quote"}]}`); with yes each is captured as a note first, through add-to-sot (`from-chat` or `from-document`), and only then added to the glossary with that note as its source. A term with no meaning found gets a row marked to be researched.
+- A glossary gap never becomes a question (A10 D9): neither word appends `question.opened`, and the ending names `research-terms`.
+- `recheck-repos` (C019, A10 D11). New `crav1_2/recheck.py` and engine word `recheck [changed-since <ref>] [keep <n>...|keep all] [dismiss <n|FN> why "..."] [bring-back [<FN>...]] [yes] [repo <name>]`. It runs the walk's code-check part over every active 2.0 spec: the sections the tighten-and-plan flow's `code-check` part reads and writes (acceptance checks, constraints, files likely touched). It finds code no spec covers (a tracked code file no spec or plan names by its path, folder, file name or a stem that is not generic; tests, dot folders and the kit's own folders are skipped) and spec claims the code no longer bears out (a quoted path, or `name()`, the code no longer has). `changed-since <ref>` limits both to the files changed since that commit. The findings are numbered and nothing is written.
+- `keep` records the picks after a yes: one `review.ran` (check carte-blanche, target system, agent recheck-repos) and one `finding.recorded` each with `kind: recheck`, kept. A dismissal is the same record struck with its why: a shown finding is recorded struck, a kept one recorded again struck. `bring-back` lists the dismissed ones and keeps the picks again, as in 2.0.0-alpha.33. A finding already recorded is not shown as new again. It writes no `landscape.md` and no `repos.md` (`repos.md` stays generated from `repos.json`), no spec, no plan and no question, and the word never rebuilds views.
+- Reports in outside wording (C137, decision 10). New `crav1_2/reports.py` and engine word `report feature|change|build <target> short|full [save-copy [to <folder>]] [repo <name>]`. Each reads through the shared read (`known read`: the where-stand lens for a feature or a build, the wide answer for a change). The feature report gives what it does, who uses it, when it is done, its rules and where it stands; full keeps C4 level 1 (context) and level 2 (containers, from the system picture) as Mermaid with a sentence under each, and level 3 (components) only when the plan describes the built pieces. The change report reads a branch, a pull request the log knows or a commit range and names its feature. The build report lists the parts in dependency order, what is left and what is checked.
+- Every report line is worded plain first (spec is feature, slice is feature, SoT is the project notes); a line that still names a kit word, task handle, kit id or kit path is left out and counted. The whole text passes `review_post.check_plain`, now with the positive check `feature_problems`: the text says feature, and the first line and every heading that names the capability say it too. `review plain feature [<name>]` runs the same check on stdin. What the kit has to say (the areas read, the lines left out, where a copy went) is in the `note` field, never in the report.
+- A report is printed in chat; nothing is written in git. `save-copy` writes one `<target>-report-<type>-<depth>-<date>.md` outside every repository here: the Downloads folder, the system temp folder, or `to <folder>` (a folder inside a repository is refused).
+- Words table first: `look-up` (option `as-file`), `research-terms`, `recheck-repos` (options `keep`, `dismiss`, `why`, `bring-back`) and `report-feature`, `report-change`, `report-build` (options `short`, `full`, `save-copy`, `to`) are new rows; `report-model` and `report-playbook` are planned rows (later). `look-up` joins the plain compounds the posted-text check allows. The what-do-we-know description now says it writes only a kept AI note, the glossary and recheck findings, after a yes, and the glossary's working copy when asked. The help list follows the table.
+- Skill: `SKILL.md` lists the new words and its description adds the glossary; new `references/glossary.md`, `recheck-repos.md` and `reports.md`.
+
+**What stays**
+
+- `known read` and its lenses, `read-live-now` and the explain words are unchanged; the new words read through `known.gather` and `known.known_read`.
+- `repos.md` stays generated from `repos.json`; nothing writes a landscape page.
+- No report, recheck or glossary word commits, posts or sends anything.
+
+**Compatibility**
+
+- One flagged change to a field: `finding.recorded` `kind` gains the value `recheck` (`event_types.FINDING_KINDS`). An engine before 2.0.0-alpha.42 does not know the value. No new event type; `v` stays 1. `review.ran` takes its existing values (check carte-blanche, target system) with agent `recheck-repos`.
+- The first writer of `crav1/sot/system/glossary.md`: `glossary research ... yes`, through `system_notes.write_system_page`. The first writer of the project folder's `glossary-list.md`: `glossary look-up ... as-file`; `paths.GLOSSARY_LIST` joins the exact paths the guard allows. New `note.added` writers through add-to-sot: one note per meaning researched.
+- New engine words `glossary`, `recheck` and `report`, in the CLI's words and in `SHIP_LIKE` (they take `repo <name>`). `glossary`, `recheck` and `report` are in `NO_REFRESH`; `glossary` and `report` also in `NO_SCAN`.
+- `review plain` takes the words `feature [<name>]`; with none it is as before. `review_post.check_plain` takes `feature=`; every existing caller is unchanged.
+- Every event the new words write carries `for` through the one append path.
+
+**Tests**
+
+- New: `test_glossary_words.py` (`test_glossary_written_only_through_system_notes`, `test_glossary_gap_produces_no_question`, `test_as_file_writes_only_glossary_list`, `test_research_meaning_captured_as_note_first`, `test_look_up_widens_when_no_row`), both setups.
+- New: `test_recheck.py` (`test_recheck_records_kind_recheck`, `test_dismissal_is_struck_finding`, `test_changed_since_limits_scope`, `test_writes_no_landscape_or_repos_md`), both setups.
+- New: `test_reports.py` (`test_report_says_feature_and_has_no_kit_words`, `test_report_passes_posted_text_check`, `test_short_and_full_shapes`, `test_report_writes_nothing_in_git`), both setups.
+- Changed: the version asserts are `2.0.0-alpha.42`.
+
 ## 2.0.0-alpha.41 (2026-12-23)
 
 Find out what is known I (C135, C136, C139, C140, C141; decisions 21 to 23 as changed, 54; A10 D1 to D6, D10, D12). One `/crav1-2-what-do-we-know` gives wide answers and live reads: a command word is a starting lens, not a narrow wall.
