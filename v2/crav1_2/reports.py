@@ -1,8 +1,8 @@
 """The report words in outside wording (2.0.0-alpha.42, C137, decision 10).
 
 ``report <feature|change|build> <target> <short|full> [save-copy [to <folder>]] [repo <name>]`` (the depth may come
-before the target too). The skill words are ``report-feature``, ``report-change`` and ``report-build``, each with
-``short`` or ``full``: the plan's six words, as two-word command words with the depth as an option word.
+before the target too). The skill words are the plan's six words, ``report-feature-short``, ``report-feature-full``,
+``report-change-short``, ``report-change-full``, ``report-build-short`` and ``report-build-full`` (2.0.0-alpha.47).
 
 - ``feature``: one feature (a 2.0 spec slug): what it does, who uses it, when it is done and where it stands. The
   full report keeps C4 levels 1 (context) and 2 (containers) with text, and level 3 (components) when the plan
@@ -11,7 +11,7 @@ before the target too). The skill words are ``report-feature``, ``report-change`
   feature.
 - ``build``: one feature's build: its parts in dependency order and how far each one is.
 
-Each report reads through the shared read (``known.known_read``, the where-stand lens for a feature, the wide
+Each report reads through the shared read (``known.known_read``, the where-we-stand lens for a feature, the wide
 answer for a change) and through the same reader for the pages it quotes. The data-model and playbook reports stay
 later.
 
@@ -549,7 +549,7 @@ def report(project: Path, words: list[str], repo_name: str | None = None) -> dic
         read = known.known_read(project, [change["slug"] or target], repo_name)
     else:
         feature = _feature(project, state, target, reader)
-        read = known.known_read(project, [target, "lens", "where-stand"], repo_name)
+        read = known.known_read(project, [target, "lens", "where-we-stand"], repo_name)
     if kind == "feature":
         out = feature_report(project, state, feature, depth, reader)
     elif kind == "build":

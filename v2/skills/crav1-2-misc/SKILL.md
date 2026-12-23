@@ -3,11 +3,11 @@ name: crav1-2-misc
 description: >-
   Upkeep and todos. Use when the user runs /crav1-2-misc with update-kit,
   add-vendor, remove-vendor, list-flags, flag-on or flag-off for the kit
-  itself, move-from 1x to move a 1.x repo to kit 2.0, or with add-todo, list-todos,
+  itself, move-from-1x to move a 1.x repo to kit 2.0, or with add-todo, list-todos,
   show-reminders, close-todo, reopen-todo, set-reminder, move-todo,
   sweep-done, pickup-todos, or convert-todos, or answers a todo pickup card.
   The todo words append to the project folder's todos.jsonl or
-  todos.local.jsonl and do not commit; move-from commits once, after a yes.
+  todos.local.jsonl and do not commit; move-from-1x commits once, after a yes.
 ---
 
 # Misc: upkeep and todos
@@ -35,7 +35,7 @@ Take a word that is already in the invocation. Do not ask which word it was.
 | `list-flags` | the early-access flags you turned on here. Writes nothing | `update flags` |
 | `flag-on <flag>` | turn one flag on for you (personal settings) | `update flag-on <flag>`, then `yes` |
 | `flag-off <flag>` | turn one flag off for you | `update flag-off <flag>`, then `yes` |
-| `move-from 1x` with `with-designs` | move this repo from kit 1.x: one preview, one yes, one commit | `import-1x [with-designs]`, then the same words and `yes` |
+| `move-from-1x` with `with-designs` | move this repo from kit 1.x: one preview, one yes, one commit | `import-1x [with-designs]`, then the same words and `yes` |
 | `convert-todos` | once, after one yes: turn the Markdown todos of an earlier version (`.crav1/todos.md`, `.crav1/todos.local.md`) into the JSONL files | `todo convert`, then `todo convert yes` |
 
 The option words `team-list` and `personal-list` pick one list; pass them to the engine as `team` and `personal`.
@@ -54,7 +54,7 @@ Read `references/update-kit.md` for these words.
 
 Read `references/move-from-1x.md` for this word.
 
-`move-from 1x` runs `import-1x` (add `with-designs` when the user asked for the design topics). Show its `text`: one preview of every event, file, note, setting and removal. Ask once. After the user's yes run the same words with `yes`: the engine writes everything, removes the 1.x files and commits once, then makes the kit's record commit that names it. A second run finds nothing to do.
+`move-from-1x` runs `import-1x` (add `with-designs` when the user asked for the design topics). Show its `text`: one preview of every event, file, note, setting and removal. Ask once. After the user's yes run the same words with `yes`: the engine writes everything, removes the 1.x files and commits once, then makes the kit's record commit that names it. A second run finds nothing to do.
 
 ## Engine
 

@@ -6,7 +6,7 @@
 
 ``apply yes`` makes one commit that holds:
 
-1. ``move-from 1x`` (``crav1_2.move_1x``, with no commit of its own) when 1.x files remain;
+1. ``move-from-1x`` (``crav1_2.move_1x``, with no commit of its own) when 1.x files remain;
 2. the engine stamp, refreshed;
 3. ``lint``, whose findings are reported and never block the rename;
 4. ``git mv`` of the project folder to its 2.0.0 name (``names.NEW_PROJECT_DIR``), with the lines that name the
@@ -296,7 +296,7 @@ def _preview(repo: Path, word: str) -> dict:
     one_x = not found and _one_x_left(repo)
     diff = changes(repo) if not found else {"name_status": None, "why": found}
     steps = [
-        *(["Move the 1.x files to 2.0 (move-from 1x), with no commit of its own."] if one_x else []),
+        *(["Move the 1.x files to 2.0 (move-from-1x), with no commit of its own."] if one_x else []),
         "Refresh the engine stamp.",
         "Run lint and report its findings.",
         f"git mv {names.PROJECT_DIR}/ {names.NEW_PROJECT_DIR}/ and fix the lines that name the folder.",

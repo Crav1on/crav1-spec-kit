@@ -92,15 +92,22 @@ _QUESTION_TARGETS = (FOR_DESIGN, "all-open")
 # The what-do-we-know options (2.0.0-alpha.41): what comes first, only the caller's own items, and the one consent
 # to a live read (read-environment first, then the saved page is cited with its date; A10 D6).
 KNOW_OPTIONS = ("focus-security", "focus-pending", "only-mine", "read-live-now")
-# The report words (2.0.0-alpha.42): what each one reports on, in outside wording, and its two depths.
-REPORT_OPTIONS = ("short", "full", "save-copy", "to")
-REPORTS = (("feature", "<slug>", "A plain report of one feature for people outside the kit; short is the verdict and "
-                                 "a few lines, full every section with C4 levels 1 and 2, and 3 when the plan "
-                                 "describes the pieces."),
-           ("change", "<change>", "A plain report of one change (a branch, a pull request or a commit range); short "
-                                  "is the verdict and a few lines, full what changed, where and for which feature."),
-           ("build", "<slug>", "A plain report of one feature's build; short is the verdict and what is next, full "
-                               "its parts in dependency order, what is left and what is checked."))
+# The report words (2.0.0-alpha.42): what each one reports on, in outside wording. Since 2.0.0-alpha.47 (3.1) the
+# depth is part of the word (report-feature-short, report-feature-full), so the options are only where a copy goes.
+REPORT_OPTIONS = ("save-copy", "to")
+REPORTS = (("feature", "<slug>",
+            "A plain report of one feature for people outside the kit: the verdict and a few lines.",
+            "A plain report of one feature for people outside the kit: every section with C4 levels 1 and 2, and 3 "
+            "when the plan describes the pieces."),
+           ("change", "<change>",
+            "A plain report of one change (a branch, a pull request or a commit range): the verdict and a few lines.",
+            "A plain report of one change (a branch, a pull request or a commit range): what changed, where and for "
+            "which feature."),
+           ("build", "<slug>",
+            "A plain report of one feature's build: the verdict and what is next.",
+            "A plain report of one feature's build: its parts in dependency order, what is left and what is "
+            "checked."))
+DEPTHS = ("short", "full")
 # The Azure Boards options (2.0.0-alpha.45): list only, the tasks too, where items go, and the board's changes back.
 BOARDS_OPTIONS = ("suggest-only", "with-tasks", "pick-where", "pull-changes")
 # The next-step options (2.0.0-alpha.43, C133, C134): only the caller's own items, and the open design topics too.
@@ -108,8 +115,10 @@ NEXT_OPTIONS = ("only-mine", "with-designs")
 # Later (C137, C138): the data-model and playbook reports.
 REPORTS_LATER = (("report-model", "<model>", "A plain report of one saved data model.",
                   "report data-model full <model>"),
-                 ("report-playbook", "<topic> short|full", "A playbook for one topic.",
-                  "report playbook short|full <topic>"))
+                 ("report-playbook-short", "<topic>", "A short playbook for one topic.",
+                  "report playbook short <topic>"),
+                 ("report-playbook-full", "<topic>", "A full playbook for one topic.",
+                  "report playbook full <topic>"))
 
 
 def _row(skill: str, word: str, args: str, options: tuple[str, ...], description: str, engine: str,
@@ -364,9 +373,9 @@ WORDS = (
     _row("what-do-we-know", "known-about", "<topic>", KNOW_OPTIONS,
          "What we know about a topic: the SoT notes first, widened across the other areas when they hold little.",
          "known read <topic> lens known-about", A + "5"),
-    _row("what-do-we-know", "where-stand", "<slug>", KNOW_OPTIONS,
+    _row("what-do-we-know", "where-we-stand", "<slug>", KNOW_OPTIONS,
          "Where one spec stands: its headings, questions, holds and tasks first, widened when they hold little.",
-         "known read <slug> lens where-stand", A + "41"),
+         "known read <slug> lens where-we-stand", A + "41"),
     # The explain words (2.0.0-alpha.41, C139 to C141, decision 23): lenses too. explain-tech keep-note keeps the
     # answer as one AI note marked ai-summary after a yes; in <slug> links it to that spec by an event (A10 D10).
     _row("what-do-we-know", "explain-system", "[<question>]", KNOW_OPTIONS,
@@ -398,10 +407,11 @@ WORDS = (
          A + "42"),
     # The report words (2.0.0-alpha.42, C137, decision 10): outside wording, printed in chat, nothing in git;
     # save-copy writes one copy outside the repository. The data-model and playbook reports stay later.
-    # A word is two words joined by a hyphen (no exemption since 2.0.0-alpha.28), so the depth is an option word:
-    # report-feature short and report-feature full are the plan's report-feature-short and report-feature-full.
-    *(_row("what-do-we-know", f"report-{kind}", f"{target} short|full", REPORT_OPTIONS, what,
-           f"report {kind} short|full {target}", A + "42") for kind, target, what in REPORTS),
+    # A word is a hyphenated multi-word name (2.0.0-alpha.47, 3.1), so the depth is part of the word: six words,
+    # report-feature-short to report-build-full. The engine word stays report <what> short|full <target>.
+    *(_row("what-do-we-know", f"report-{kind}-{depth}", target, REPORT_OPTIONS, what,
+           f"report {kind} {depth} {target}", A + "42")
+      for kind, target, *whats in REPORTS for depth, what in zip(DEPTHS, whats)),
     *(_row("what-do-we-know", word, target, REPORT_OPTIONS, what, engine, None)
       for word, target, what, engine in REPORTS_LATER),
     # help (2.0.0-alpha.43, C002, C005, C008, C132 to C134): reads only. ask-kit answers from the kit docs in a fixed
@@ -419,9 +429,9 @@ WORDS = (
          "guide names", A + "43"),
     _row("help", "whats-new", "[<version>]", (), "What is new in this build, or in one version, from the changelog.",
          "guide news [<version>]", A + "43"),
-    # misc: upkeep (2.0.0-alpha.43, C037): the move from 1.x, one preview, one yes, one commit. A word is two words
-    # joined by a hyphen with no digit, so the plan's move-from-1x is move-from 1x (as report-feature short).
-    _row("misc", "move-from", "1x", ("with-designs",),
+    # misc: upkeep (2.0.0-alpha.43, C037): the move from 1.x, one preview, one yes, one commit. A word may hold
+    # digits (2.0.0-alpha.47, 3.1), so the word is move-from-1x with no argument.
+    _row("misc", "move-from-1x", "", ("with-designs",),
          "Move this repo from kit 1.x: specs, notes, system notes, environments, settings and todos, after one "
          "preview and one yes, in one commit.", "import-1x [with-designs] [yes]", A + "43"),
     # misc: the kit itself (2.0.0-alpha.43, C143 to C146). update-kit reruns install.py from a release tag at user

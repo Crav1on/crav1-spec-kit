@@ -1,7 +1,7 @@
-"""``move-from 1x`` (the plan's move-from-1x; 2.0.0-alpha.43, C037; FD3 conflict 8): move a 1.x repo to kit 2.0 in one preview, one yes and
-one commit.
+"""``move-from-1x`` (2.0.0-alpha.43, C037; FD3 conflict 8; its own name again since 2.0.0-alpha.47): move a 1.x
+repo to kit 2.0 in one preview, one yes and one commit.
 
-The engine word stays ``import-1x [with-designs] [yes]``; the misc skill runs it as ``move-from 1x``. Without
+The engine word stays ``import-1x [with-designs] [yes]``; the misc skill runs it as ``move-from-1x``. Without
 ``yes`` it shows what it would write and changes nothing. With ``yes`` it brings in, from the 1.x paths that
 ``crav1_2.names`` spells as import-only constants (there is no runtime path map; everything is written to its
 ``crav1/`` place directly):

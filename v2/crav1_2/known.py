@@ -17,7 +17,7 @@ id) of the event-log item.
 A question is cut into its significant words; a target (one word, such as a slug or a topic) is matched whole and
 with its hyphens as spaces. Nothing is written: no event, no view, no file.
 
-A lens (``lens known-about`` or ``lens where-stand``) is a starting area, not a wall (decision 54): with fewer
+A lens (``lens known-about`` or ``lens where-we-stand``) is a starting area, not a wall (decision 54): with fewer
 than ``THIN`` hits there the answer widens across the other areas and says where each part came from. With no
 question, no target and no focus option, the words card is the answer. ``focus-security`` and ``focus-pending``
 put their items first; ``only-mine`` keeps the items the log says were written for the caller (``repo.by_user``).
@@ -58,7 +58,7 @@ GREP_TIMEOUT = 30
 # A lens is a starting area, not a wall (decision 54): with fewer hits than THIN there, the answer widens.
 THIN = 2
 # Each lens word, its primary areas, and whether it needs a target.
-LENSES = {"known-about": (("sot",), True), "where-stand": (("specs", "log"), True),
+LENSES = {"known-about": (("sot",), True), "where-we-stand": (("specs", "log"), True),
           # The explain words (C139 to C141): the system notes and glossary; where the project uses a technology;
           # a file, a function or a diff walked in run order.
           "explain-system": (("system", "glossary"), False), "explain-tech": (("code", "specs"), True),
@@ -487,7 +487,7 @@ def _plural_areas(areas) -> str:
 
 
 def stand(project: Path, state: dict, slug: str, reader: Reader) -> dict[str, list[dict]]:
-    """The where-stand lens: the spec's own headings, and its questions, tasks and nominations on the log."""
+    """The where-we-stand lens: the spec's own headings, and its questions, tasks and nominations on the log."""
     from crav1_2.refs import names_for  # noqa: PLC0415
 
     specs = []
@@ -650,7 +650,7 @@ def known_read(project: Path, words: list[str], repo_name: str | None = None) ->
     found_first = 0
     if lens:
         primary = LENSES[lens][0]
-        if lens == "where-stand":
+        if lens == "where-we-stand":
             first = stand(project, state, question, reader)
         elif lens == "explain-code":
             first = {"code": code_walk(project, repo_name, question, reader)}
