@@ -10,6 +10,10 @@ The engine word ``boards``; the ship skill's word for it is in the words table.
 - ``boards push [<slug>] [with-tasks] [yes]`` (C121, C122): previews each feature from the spec's plain export text
   and, with ``with-tasks``, each task's child item; after the yes it creates what has no ``workitem.linked`` (and
   records one) and updates what has one. A re-run updates and never duplicates.
+- ``boards pull [<slug>] [yes]`` (C123): reads the board's title, description, state and comments of each linked
+  item, read-only, and turns what the kit did not send into one captured ``from-document`` note through the
+  add-to-sot capture (a flat redacted text copy beside it). It then offers the spec skill's ``link-notes``. It never
+  edits a spec or a task; a child item's state is shown, never ticked.
 
 Every host call is an argument list with a timeout, read through ``host_read`` (reads) or ``host_write`` (writes).
 Everything written to the board says "feature", names no kit word, task handle, kit path or kit bookkeeping, and
@@ -28,9 +32,9 @@ from crav1_2 import words as wt
 from crav1_2.errors import EngineError
 
 HOST = "azure"
-WORDS = ("where", "suggest", "push")
+WORDS = ("where", "suggest", "push", "pull")
 USAGE = ("boards where [area \"<path>\"] [iteration \"<path>\"] [child-type \"<type>\"] [yes] | boards suggest "
-         "[<slug>] | boards push [<slug>] [with-tasks] [yes]; each takes [repo <name>]")
+         "[<slug>] | boards push [<slug>] [with-tasks] [yes] | boards pull [<slug>] [yes]; each takes [repo <name>]")
 SKILL, WORD = "ship", "sync-boards"
 DEFAULT_CHILD = "User Story"
 _SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
@@ -496,6 +500,135 @@ def push_word(project: Path, args: list[str], name: str | None) -> dict:
                                   *rest, "pull-changes")}
 
 
+# Pull -------------------------------------------------------------------------------------------------------
+
+WHO = "the people on the board"
+MAX_PASSAGES = 200
+
+
+def html_lines(text: object) -> list[str]:
+    """A work item's HTML as plain lines: tags out, entities read, one line per paragraph or list item."""
+    raw = re.sub(r"(?i)<\s*(?:br\s*/?|/p|/li|/div|/h\d|/tr)\s*>", "\n", str(text or ""))
+    raw = html.unescape(re.sub(r"<[^>]+>", " ", raw))
+    return [" ".join(line.split()) for line in raw.split("\n") if line.strip()]
+
+
+def comments(project: Path, where: dict, workitem: int) -> list[dict]:
+    """A work item's comments, read-only (GET only): [{text, who}]."""
+    raw = read(project, ["az", "devops", "invoke", "--area", "wit", "--resource", "comments", "--route-parameters",
+                         f"project={where['project']}", f"workItemId={workitem}", "--http-method", "GET",
+                         "--api-version", "7.1-preview", "--organization", org_url(where), "--detect", "false",
+                         "--output", "json"])
+    rows = (raw or {}).get("comments") or [] if isinstance(raw, dict) else []
+    out = []
+    for row in rows:
+        text = " ".join(html_lines((row or {}).get("text")))
+        who = (((row or {}).get("createdBy") or {}).get("displayName") or "").strip()
+        if text:
+            out.append({"text": text, "who": who or WHO})
+    return out
+
+
+def _same(line: str) -> str:
+    return " ".join(re.sub(r"^\s*(?:#{1,6}\s+|[-*+]\s+|\d+\.\s+)", "", line).replace("**", "").split()).lower()
+
+
+def board_changes(project: Path, state: dict, slug: str, where: dict) -> dict:
+    """What the board holds that the kit did not send: {passages, shown, lines}. Reads only."""
+    found = links(state, slug)
+    feature, passages, shown, lines = found["feature"], [], [], [f"## {slug}"]
+    if not feature:
+        return {"passages": [], "shown": [f"{slug}: not on the board yet; nothing to pull."], "lines": []}
+    sent = feature_text(project, slug)
+    item = show(project, where, feature["workitem"])
+    lines += [f"Feature {feature['workitem']}: {item['title']}", f"State: {item['state']}"]
+    if item["title"] and _same(item["title"]) != _same(sent["title"]):
+        quote = f"The feature's title on the board is now: {item['title']}"
+        passages.append({"quote": quote, "who": WHO})
+    known = {_same(line) for line in sent["text"].split("\n")}
+    for line in html_lines(item["description"]):
+        lines.append(line)
+        if _same(line) not in known:
+            passages.append({"quote": line, "who": WHO})
+    if item["state"]:
+        shown.append(f"{slug}: feature {feature['workitem']} is {item['state']} on the board.")
+    for comment in comments(project, where, feature["workitem"]):
+        lines.append(f"Comment by {comment['who']}: {comment['text']}")
+        passages.append({"quote": comment["text"], "who": comment["who"]})
+    for task, link in sorted(found["tasks"].items(), key=lambda pair: pair[1]["workitem"]):
+        child = show(project, where, link["workitem"])
+        label = vm.label(state, task)
+        lines += [f"Child item {link['workitem']}: {child['title']}", f"State: {child['state']}"]
+        if child["title"] and _same(child["title"]) != _same(label):
+            passages.append({"quote": f"The child item {label} is titled on the board: {child['title']}", "who": WHO})
+        done = (state.get("tasks") or {}).get(task, {}).get("done")
+        if child["state"] and child["state"] not in ("New", "Proposed", "To Do"):
+            note = " The task stays as it is here: only verify ticks a task." if not done else ""
+            shown.append(f"{slug}: child item {link['workitem']} ({label}) is {child['state']} on the board.{note}")
+            passages.append({"quote": f"The child item {label} is {child['state']} on the board.", "who": WHO})
+    return {"passages": passages, "shown": shown, "lines": lines}
+
+
+def pull_word(project: Path, args: list[str], name: str | None) -> dict:
+    """``boards pull [<slug>] [yes]`` (C123): the board's changes as one captured note, never a spec edit."""
+    from crav1_2.add_to_sot import add_to_sot  # noqa: PLC0415
+    from crav1_2.repo import show_state  # noqa: PLC0415
+
+    yes = bool(args) and args[-1] == "yes"
+    rest = args[:-1] if yes else list(args)
+    if len(rest) > 1:
+        raise EngineError(f"Refused: boards pull takes at most one slug. Words: {USAGE}.")
+    state = show_state(project)
+    slugs = [slug for slug in specs(project, state, rest[0] if rest else None) if links(state, slug)["feature"]]
+    if not slugs:
+        return {"wrote": False, "text": "No spec is on the board yet, so there is nothing to pull. Wrote nothing.\n",
+                "ending": wt.run_next("Push the specs first, after a preview:", SKILL, WORD, *rest)}
+    where = place(project, name)
+    passages, shown, original = [], [], [f"Azure Boards, {where['org']}/{where['project']}", ""]
+    try:
+        for slug in slugs:
+            found = board_changes(project, state, slug, where)
+            passages += found["passages"]
+            shown += found["shown"]
+            original += [*found["lines"], ""]
+    except hr.Unreadable as exc:
+        raise EngineError(f"Refused: the board could not be read ({exc.message}). Nothing was captured.") from exc
+    seen, unique = set(), []
+    for passage in passages:
+        if _same(passage["quote"]) not in seen:
+            seen.add(_same(passage["quote"]))
+            unique.append(passage)
+    shown_text = "".join(f"{line}\n" for line in shown)
+    slug = slugs[0] if len(slugs) == 1 else None
+    if not unique:
+        return {"wrote": False, "paths": [], "shown": shown,
+                "text": shown_text + "The board holds nothing the kit did not send. Wrote nothing.\n",
+                "ending": "Run next: nothing needed now.\n"}
+    if len(unique) > MAX_PASSAGES:
+        raise EngineError(f"Refused: the board has {len(unique)} changed lines; a note keeps at most {MAX_PASSAGES}.")
+    original += [passage["quote"] for passage in unique]
+    payload = {"title": f"Board changes: {slug or 'the linked specs'}",
+               "originals": [{"name": f"azure-boards-{slug or 'specs'}.md", "text": "\n".join(original) + "\n"}],
+               "extractor": {"passages": [{"kind": "document", **passage} for passage in unique]}}
+    out = add_to_sot(project, ["from-document"] + ([] if yes else ["dry-run"]), payload)
+    said = f"{len(unique)} line{'s' if len(unique) != 1 else ''} from the board"
+    if not yes:
+        out["text"] = (shown_text + f"Would capture {said} as one from-document note, with a flat redacted text copy "
+                       "beside it. No spec or task is edited, and no task is ticked. Wrote nothing.\n")
+        out["ending"] = wt.run_next("Say yes to capture it; the skill adds yes to the same words:", SKILL, WORD,
+                                    *rest, "pull-changes", "yes")
+        out["shown"] = shown
+        return out
+    if out.get("wrote") is not True:
+        return out  # a card the capture asks first (the address check), as add-to-sot shows it
+    out["text"] = (shown_text + f"Captured {said} as note {out['note_id']}. No spec or task was edited, and no task "
+                   "was ticked: the changes wait in the note.\n")
+    out["ending"] = wt.run_next(f"Link the changes into {'the ' + slug + ' spec' if slug else 'a spec'}, card by card:",
+                                "spec", "link-notes", *([slug] if slug else []))
+    out["shown"] = shown
+    return out
+
+
 def _shown(items: list[dict]) -> list[dict]:
     out = []
     for item in items:
@@ -514,5 +647,5 @@ def boards_word(project: Path, args: list[str]) -> dict:
     words, name = take_repo(list(args))
     if not words or words[0] not in WORDS:
         raise EngineError(f"Refused: boards takes {', '.join(WORDS)} first. Words: {USAGE}.")
-    handler = {"where": where_word, "suggest": suggest_word, "push": push_word}[words[0]]
+    handler = {"where": where_word, "suggest": suggest_word, "push": push_word, "pull": pull_word}[words[0]]
     return handler(project, words[1:], name)

@@ -11,7 +11,7 @@ import json
 import unittest
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
-from crav1_2 import boards, host_read, settings
+from crav1_2 import boards, host_read, names, settings
 from crav1_2 import generated as gen
 from crav1_2 import hand_edits, ship_git
 from crav1_2 import repos as repos_record
@@ -161,13 +161,15 @@ def sent_texts(calls: list[list[str]]) -> list[str]:
     return out
 
 
-class Push(BoardsCase):
+class WithTask(BoardsCase):
     def setUp(self):
         super().setUp()
         done = run(self.project, "task-add", SPEC, TASK, "yes")
         self.assertEqual(done.returncode, 0, done.stderr)
         self.task = next(iter(show_state(self.project)["tasks"]))
 
+
+class Push(WithTask):
     def writes(self, fake) -> list[list[str]]:
         return [call for call in fake.hosts if call[:2] == ["az", "boards"]]
 
@@ -263,6 +265,81 @@ class Push(BoardsCase):
 
 
 class PushBeside(Push):
+    beside = True
+
+
+PULL = [("azure-boards-work-item-show", "feature-changed"), ("azure-boards-comments", "one"),
+        ("azure-boards-work-item-show", "child-closed")]
+
+
+class Pull(WithTask):
+    def setUp(self):
+        super().setUp()
+        append_events(self.project, [linked(self.slice, 52), linked(self.slice, 53, task=self.task)])
+        commit_all(self.project, "linked")
+
+    def notes(self) -> list[dict]:
+        return self.events("note.added")
+
+    def test_pull_comes_in_as_one_note(self):
+        before = len(self.events())
+        preview, _fake = self.boards(PULL, "pull", SPEC)
+        self.assertFalse(preview["wrote"])
+        self.assertEqual(len(self.events()), before)
+        self.assertIn("as one from-document note", preview["text"])
+        self.assertIn(f"sync-boards {SPEC} pull-changes yes", preview["ending"])
+        out, _fake = self.boards(PULL, "pull", SPEC, "yes")
+        self.assertTrue(out["wrote"])
+        [note] = self.notes()
+        self.assertEqual(note["data"]["kinds"], ["document"])
+        self.assertEqual(note["data"]["note"], out["note_id"])
+        folder = self.project / support.SOT / out["note_id"]
+        copies = sorted(path.name for path in folder.iterdir())
+        self.assertIn("note.md", copies)
+        self.assertEqual([name for name in copies if name != "note.md"], [f"azure-boards-{SPEC}.md"])
+        self.assertFalse((folder / "originals").exists())
+        page = (folder / "note.md").read_text(encoding="utf-8")
+        for line in ("Failover must finish within one minute.",
+                     "Can the failover also cover the second standby region?",
+                     "The feature's title on the board is now: The Gateway failover feature, two regions",
+                     f"The child item {TASK} is Closed on the board."):
+            self.assertIn(line, page)
+        # What the kit sent is not captured again.
+        self.assertNotIn("> The gateway fails over to the standby region.", page)
+
+    def test_pull_offers_link_notes_never_edits_spec(self):
+        spec = (self.project / spec_rel(SPEC)).read_bytes()
+        out, fake = self.boards(PULL, "pull", SPEC, "yes")
+        self.assertIn(f"`{names.COMMAND_PREFIX}spec link-notes {SPEC}`", out["ending"])
+        self.assertIn("No spec or task was edited", out["text"])
+        self.assertEqual((self.project / spec_rel(SPEC)).read_bytes(), spec)
+        # Reads only on the board: two shows and the comments, GET.
+        self.assertEqual([call[:4] for call in fake.hosts],
+                         [["az", "boards", "work-item", "show"], ["az", "devops", "invoke", "--area"],
+                          ["az", "boards", "work-item", "show"]])
+        invoke = fake.hosts[1]
+        self.assertEqual(invoke[invoke.index("--http-method") + 1], "GET")
+        # The pull appends the note's capture events only: no rename, no task change, no new link.
+        for kind in ("item.renamed", "task.changed", "task.ticked"):
+            self.assertEqual(self.events(kind), [], kind)
+        self.assertEqual(len(self.events("workitem.linked")), 2)
+
+    def test_pull_never_ticks(self):
+        out, _fake = self.boards(PULL, "pull", SPEC, "yes")
+        self.assertIn(f"child item 53 ({TASK}) is Closed on the board. The task stays as it is here: only verify "
+                      "ticks a task.", out["text"])
+        self.assertEqual(self.events("task.ticked"), [])
+        self.assertFalse(show_state(self.project)["tasks"][self.task]["done"])
+        # Nothing new on the board (the feature as sent, no comment, the child item still New): nothing captured.
+        before = len(self.events())
+        quiet, _fake = self.boards([("azure-boards-work-item-show", "feature"), ("azure-boards-comments", "none"),
+                                    ("azure-boards-work-item-show", "child-new")], "pull", SPEC, "yes")
+        self.assertFalse(quiet["wrote"])
+        self.assertIn("The board holds nothing the kit did not send.", quiet["text"])
+        self.assertEqual(len(self.events()), before)
+
+
+class PullBeside(Pull):
     beside = True
 
 

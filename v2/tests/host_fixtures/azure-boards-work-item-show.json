@@ -21,6 +21,14 @@
         "url": "https://dev.azure.com/sample-org/_apis/wit/workItems/52"
       }
     },
+    "child-new": {
+      "exit": 0,
+      "stdout": {
+        "id": 53, "rev": 1,
+        "fields": {"System.Id": 53, "System.WorkItemType": "User Story", "System.State": "New", "System.Title": "Write the failover runbook", "System.Description": "<p>Part of the Gateway failover feature.</p>", "System.ChangedDate": "2026-12-20T11:00:00Z", "System.ChangedBy": {"displayName": "person A", "uniqueName": "person-a@example.com"}},
+        "url": "https://dev.azure.com/sample-org/_apis/wit/workItems/53"
+      }
+    },
     "child-closed": {
       "exit": 0,
       "stdout": {

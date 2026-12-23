@@ -14,6 +14,10 @@ Azure Boards sync. Specs go to the board as plain features. Nothing is written t
 - A spec or a task whose text is not plain yet is refused before anything is sent, with the lines to reword. Ask the user to reword the spec, or to rename the task on its line in the spec's `tasks.md` (the engine reads that edit as a rename), then preview again.
 - A state on the board is never sent from here, and nothing on the board is deleted.
 
+## pull-changes
+
+`boards pull [<slug>]` reads the board read-only: each linked feature's title, description, state and comments, and each child item's title and state. What the kit did not send becomes one captured note (a document note, with a flat redacted text copy beside it), through the same capture as `/crav1-2-add-to-sot`. Preview first; on yes run the same words with `yes`. Then name the ending's `/crav1-2-spec link-notes <slug>`: the changes reach the spec only card by card there. It never edits a spec or a task. A child item that is done on the board is shown, never ticked: only verify ticks a task.
+
 ## suggest-only
 
 `boards suggest [<slug>]` lists one feature per active spec, built from the spec's plain export text, and says what the board already holds: linked (a push updates it), a feature with the same title (a push makes a new one), or not there (a push creates it). A spec whose text is not plain yet is named with the lines to reword. It writes nothing and takes no yes. Print it as it is.
