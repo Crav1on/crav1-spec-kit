@@ -124,6 +124,9 @@ TODO_FILES = {TODOS_TEAM: "team", TODOS_PERSONAL: "personal"}
 # The Markdown todo files of earlier versions: read and removed only by `todo convert yes`.
 ONE_X_TODOS = (".crav1/todos.md", ".crav1/todos.local.md")
 STAMP = f"{PROJECT_DIR}/engine.json"
+# The glossary's working copy (2.0.0-alpha.42): written only by `glossary look-up ... as-file`, git-ignored since
+# 2.0.0-alpha.26 (snapshot.IGNORE_TEXT). The glossary itself is a system notes page.
+GLOSSARY_LIST = f"{PROJECT_DIR}/glossary-list.md"
 EVENT_LOGS = (f"{PROJECT_DIR}/events.jsonl", f"{PROJECT_DIR}/events.local.jsonl")
 EVENT_ATTRIBUTES = f"{PROJECT_DIR}/.gitattributes"
 EXACT = {
@@ -137,6 +140,7 @@ EXACT = {
     f"{PROJECT_DIR}/events.local.jsonl",
     SETTINGS,
     SETTINGS_LOCAL,
+    GLOSSARY_LIST,
     *(sot_rel(name) for name in SOT_ROLLUPS),
     # Repo-wide generated views and the rule that keeps the fast-churn ones out of git (2.0.0-alpha.12),
     # the design session record among them (2.0.0-alpha.13).

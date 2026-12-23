@@ -54,7 +54,7 @@ _VERDICT_LINE = re.compile(r"^Verdict:\s*(Changes needed|Approve with comments|A
 # it says "feature", and names no kit word, task handle, kit id or kit path. One check for every outside write.
 
 # Command words of the table that are plain English compounds, so they stay allowed in outside text.
-PLAIN_COMPOUNDS = ("catch-up", "go-ahead", "tidy-up", "current-status")
+PLAIN_COMPOUNDS = ("catch-up", "go-ahead", "tidy-up", "current-status", "look-up")
 # Kit words that are not ordinary English. Single-word skill names (build, design, review...) are ordinary English
 # and stay allowed; a skill command (with its prefix) never is.
 KIT_TERMS = ("spec", "specs", "SoT", "Source of Truth", "handover", "handovers", "slice", "slices")
