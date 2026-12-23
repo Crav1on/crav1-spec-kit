@@ -211,13 +211,86 @@ class PlanWrite(Base):
                          ["feat/feed-reader: T1 Read the partner feed; no pull request yet"])
         # A rerun of the cut keeps the tasks already cut: no second task.created, the same handles.
         before = len(self.created())
-        again = self.write()
+        again = self.write(self.with_pieces({"feat/feed-reader": "leave"}))
         self.assertEqual(len(self.created()), before)
         self.assertEqual([row["handle"] for row in again["tasks"]], ["T1", "T2", "T3", "T4"])
         self.assertTrue(all(row["kept"] for row in again["tasks"]))
         self.assertIn("already cut", again["card_text"])
         text = (self.root / SPECS / SLUG / "plan.md").read_text(encoding="utf-8")
-        self.assertIn("- feat/feed-reader: T1 Read the partner feed; no pull request yet", text)
+        self.assertIn("- feat/feed-reader: T1 Read the partner feed; no pull request yet; choice: leave", text)
+
+    # Built pieces (2.0.0-alpha.47, rollup 2.5): finish, add-a-test or leave, one choice per piece.
+    def with_pieces(self, pieces: dict) -> dict:
+        return {**plan_payload(), "pieces": pieces}
+
+    def one_piece(self) -> int:
+        """The first cut, then one work branch holding T1: one built piece, feat/feed-reader."""
+        from crav1_2.ids import new_id  # noqa: PLC0415
+        from crav1_2.repo import append_events  # noqa: PLC0415
+        from crav1_2.ship_git import event  # noqa: PLC0415
+
+        self.write()
+        first = self.tasks()[0]
+        append_events(self.root, [event("branch.created", {"branch": new_id("branch"), "name": "feat/feed-reader",
+                                                           "base": "main", "slice": first["slice"],
+                                                           "tasks": [first["task"]]})])
+        return len(self.created())
+
+    def test_built_piece_finish_cuts_a_task(self):
+        before = self.one_piece()
+        preview = self.write(self.with_pieces({"feat/feed-reader": "finish"}), yes=False)
+        self.assertIn("Built pieces, each finish (one task), add-a-test (one test task) or leave (nothing):",
+                      preview["card_text"])
+        self.assertIn("- feat/feed-reader: finish | add-a-test | leave (chosen: finish)", preview["card_text"])
+        done = self.write(self.with_pieces({"feat/feed-reader": "finish"}))
+        made = self.created()[before:]
+        self.assertEqual(len(made), 1)
+        self.assertEqual(made[0]["data"]["label"], "Finish the built piece feat/feed-reader")
+        self.assertEqual(made[0]["data"]["checks"], ["lint", "unit"])
+        self.assertEqual(done["pieces"], [{"name": "feat/feed-reader", "choice": "finish"}])
+        text = (self.root / SPECS / SLUG / "plan.md").read_text(encoding="utf-8")
+        self.assertIn("; no pull request yet; choice: finish", text)
+        # A rerun keeps it: the same label is not cut twice.
+        self.write(self.with_pieces({"feat/feed-reader": "finish"}))
+        self.assertEqual(len(self.created()), before + 1)
+
+    def test_built_piece_add_a_test_cuts_a_test_task(self):
+        before = self.one_piece()
+        self.write(self.with_pieces({"feat/feed-reader": {"choice": "add-a-test", "checks": "integration"}}))
+        made = self.created()[before:]
+        self.assertEqual(len(made), 1)
+        self.assertEqual(made[0]["data"]["label"], "Add a test for the built piece feat/feed-reader")
+        self.assertEqual(made[0]["data"]["checks"], ["integration"])
+        text = (self.root / SPECS / SLUG / "plan.md").read_text(encoding="utf-8")
+        self.assertIn("; choice: add-a-test", text)
+        with self.assertRaises(EngineError) as caught:
+            self.write(self.with_pieces({"feat/feed-reader": {"choice": "finish", "checks": "unit"}}))
+        self.assertIn("only add-a-test takes checks", caught.exception.message)
+
+    def test_built_piece_leave_cuts_nothing(self):
+        before = self.one_piece()
+        out = self.write(self.with_pieces({"feat/feed-reader": "leave"}))
+        self.assertEqual(len(self.created()), before)
+        self.assertEqual(out["pieces"], [{"name": "feat/feed-reader", "choice": "leave"}])
+        text = (self.root / SPECS / SLUG / "plan.md").read_text(encoding="utf-8")
+        self.assertIn("; choice: leave", text)
+
+    def test_built_piece_without_choice_refused(self):
+        self.one_piece()
+        # The recap still shows the three choices before one is made; the yes refuses the piece by name.
+        preview = self.write(yes=False)
+        self.assertIn("- feat/feed-reader: finish | add-a-test | leave (no choice yet)", preview["card_text"])
+        before = snapshot(self.root)
+        for pieces in (None, {}, {"feat/other": "leave"}, {"feat/feed-reader": "skip"}):
+            with self.subTest(pieces=pieces):
+                payload = plan_payload() if pieces is None else self.with_pieces(pieces)
+                with self.assertRaises(EngineError) as caught:
+                    self.write(payload)
+                self.assertIn("feat/", caught.exception.message)
+                self.assertEqual(snapshot(self.root), before)
+        with self.assertRaises(EngineError) as caught:
+            self.write()
+        self.assertIn("the built piece feat/feed-reader has no choice", caught.exception.message)
 
 
 if __name__ == "__main__":

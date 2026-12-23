@@ -30,10 +30,12 @@ Draft one JSON object and give it on stdin to `plan write <slug> plain`:
            {"label": "Check the feed by hand with the operator", "step": "S1", "covers": ["S1"],
             "checks": ["manual"], "steps": ["Open the import log", "Say whether the rows match"]},
            {"label": "Retry a failed import once", "step": "S2", "covers": ["AC2"], "checks": ["lint", "unit"],
-            "after": ["S1"]}]}
+            "after": ["S1"]}],
+ "pieces": {"feat/feed-reader": "finish"}}
 ```
 
 - **plan.md holds build reasoning only**: constraints, approach and risks. The engine adds the built pieces it plans around, read from the spec's work branches on the log without changing them, and keeps the Files likely touched that the code-check part wrote. No task, check box or acceptance line goes in.
+- **One choice per built piece.** The recap lists each built piece with `finish`, `add-a-test` and `leave`. Ask the user for each piece and put the answer in `pieces`, keyed by the piece name the recap shows. `finish` cuts one build task, `add-a-test` one test task (`{"choice": "add-a-test", "checks": "integration"}` for an integration test; `unit` is the default), and `leave` cuts nothing. The Built pieces line in plan.md records the choice. The yes is refused while a piece has no choice, and the refusal names it.
 - **Tasks are events.** Each task is small, testable on its own and tied to the spec: `covers` names the acceptance ids or step ids it proves. When the spec has steps, each task names its `step`; the engine groups the cut by step.
 - **Only real waits.** `after` names an existing task (`T1`), an earlier task of this cut (`#1`, its place in the list) or an earlier step (`S1`, all its tasks). Never add a wait for order alone; the engine infers none.
 - **Checks per task.** A build task names the linter (`lint`, with the repo's linter in `linter`) and at least one verify kind: `unit`, `integration` or `e2e`. A **guided** task, steps a person follows, has `manual` in its checks and its steps in `steps`; the engine writes them to `crav1/specs/<slug>/manual/<task>.md`. A **host-setup** task has `host-setup`. The kind is only ever a checks value; there is no kind field. The guided and host-setup runs come in a later version.

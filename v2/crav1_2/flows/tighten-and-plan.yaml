@@ -86,6 +86,8 @@ parts:
     reads: [spec:Goals, spec:Constraints, spec:Acceptance checks, plan:Approach, plan:Risks]
     # Since 2.0.0-alpha.36 it runs make-plan: plan check, what-have-I-missed, then plan write (plan.md and the
     # tasks, after one yes). cut-tasks then checks the cut and adds what it misses through edit-task.
+    # Since 2.0.0-alpha.47 each built piece gets finish, add-a-test or leave (the payload's pieces): finish and
+    # add-a-test cut one task each, leave cuts nothing, and the Built pieces line records the choice.
     writes: [plan:Build constraints, plan:Approach, plan:Built pieces, plan:Risks, tasks]
 
   - id: cut-tasks

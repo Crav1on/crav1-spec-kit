@@ -71,6 +71,14 @@ class AutoVerify(VerifyCase):
         # The push itself still previews and writes nothing without its yes.
         preview = self.ok("commit", SLUG, "and-push")
         self.assertFalse(preview["wrote"])
+        # 2.0.0-alpha.47 (2.9): so does the pull request: without its yes it writes nothing and creates none.
+        self.ok("commit", SLUG, "and-push", "yes")
+        before, trees = self.log_bytes(), self.trees()
+        with replay_many(GH_OPEN) as fake:
+            asked = ship_git.ship_word(self.project, ["pr", SLUG, "title", "Nightly import", *self.where])
+        self.assertFalse(asked["wrote"])
+        self.assertEqual((self.log_bytes(), self.trees()), (before, trees))
+        self.assertFalse([call for call in fake.hosts if call[:3] == ["gh", "pr", "create"]])
 
     def test_failure_suggests_fix_item_and_opens_no_draft(self):
         one, two = self.build("T1"), self.build("T2")
@@ -105,6 +113,66 @@ class AutoVerify(VerifyCase):
 
 class AutoVerifyBeside(AutoVerify):
     beside = True
+
+
+class RangeFailure(VerifyCase):
+    """2.0.0-alpha.47 (rollup 2.2): one failed task inside a range build. The shared setup's T3 waits on T2, so here
+    the three tasks are independent and a range T1-T3 brief takes all three under one start yes."""
+
+    beside = False
+
+    def setUp(self):
+        real = self.ok_in
+
+        def independent(cwd, *args):
+            if args[:1] == ("task-add",) and "after" in args:
+                at = args.index("after")
+                args = args[:at] + args[at + 2:]
+            return real(cwd, *args)
+
+        self.ok_in = independent
+        try:
+            super().setUp()
+        finally:
+            del self.ok_in
+
+    def test_failed_task_in_a_range_build(self):
+        brief = self.range_brief()
+        self.assertEqual({entry["name"]: [row["handle"] for row in entry["tasks"]] for entry in brief["branches"]},
+                         {self.branch: ["T1", "T2", "T3"]})
+        built = {handle: self.build(handle) for handle in ("T1", "T2", "T3")}
+        plan = self.verify("after-build", SLUG, "branch", self.branch)
+        self.assertEqual((plan["mode"], plan["card"], plan["start_yes"]), ("range", False, True))
+        self.assertEqual(plan["verify"], ["T1", "T2", "T3"])
+        self.record("T1", "verified", self.proof("T1", built["T1"]))
+        self.record("T2", "failed", self.proof("T2", built["T2"]))
+        self.record("T3", "verified", self.proof("T3", built["T3"]))
+        out = self.verify("after-build", SLUG, "branch", self.branch)
+        self.assertEqual(out["failed"], ["T2"])
+        self.assertEqual(sorted(out["verified"]), ["T1", "T3"])
+        self.assertIn("The build goes on.", out["text"])
+        self.assertIn(f"`{COMMAND_PREFIX}build fix-item {SLUG} T2`", out["text"])
+        self.assertIn(f"`{COMMAND_PREFIX}ship open-pr {SLUG}`", out["ending"])
+        self.ok("commit", SLUG, "and-push", "yes")
+        with replay_many(GH_OPEN) as fake:
+            opened = ship_git.ship_word(self.project, ["pr", SLUG, "title", "Nightly import", "yes", *self.where])
+        self.assertEqual((opened["action"], opened["draft"]), ("opened", False))
+        create = [(cmd, kwargs) for cmd, kwargs in fake.calls if "create" in cmd]
+        self.assertEqual(len(create), 1)
+        self.assertNotIn("--draft", create[0][0])
+        body = str(create[0][1].get("input") or "")
+        self.assertTrue(body.strip())
+        self.assertNotRegex(body, r"(?<![\w-])T\d+(?![\w-])")
+        self.assertNotRegex(body, r"\b(?:TK|NM|Q)-[0-9A-Z]{4}\b")
+        tasks = self.state()["tasks"]
+        self.assertTrue(tasks[self.task("T1")]["done"])
+        self.assertTrue(tasks[self.task("T3")]["done"])
+        self.assertFalse(tasks[self.task("T2")]["done"])
+
+    def range_brief(self) -> dict:
+        from crav1_2.build_plan import build_word  # noqa: PLC0415
+
+        return self.call(build_word, "next", SLUG, "range", "T1-T3")
 
 
 if __name__ == "__main__":
