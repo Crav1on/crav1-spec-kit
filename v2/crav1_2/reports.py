@@ -484,7 +484,10 @@ def _outside_folder(project: Path, raw: str | None, roots: list[Path]) -> Path:
         folder = Path(raw).expanduser()
         folder = folder if folder.is_absolute() else Path.cwd() / folder
     else:
-        downloads = Path.home() / "Downloads"
+        # The shared Downloads folder (2.0.0-alpha.44, crav1_2.export), the test override included.
+        from crav1_2.export import downloads_folder  # noqa: PLC0415
+
+        downloads = downloads_folder()
         folder = downloads if downloads.is_dir() else Path(tempfile.gettempdir())
     if not folder.is_dir():
         raise EngineError(f"Refused: {raw} is not a folder.")
