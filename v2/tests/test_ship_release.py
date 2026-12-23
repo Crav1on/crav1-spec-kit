@@ -15,7 +15,7 @@ from unittest import mock
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
 from support import V2
 
-from crav1_2 import env, event_types, names, schema, ship_git
+from crav1_2 import env, event_types, names, review_post, schema, ship_git
 from crav1_2 import view_model as vm
 from crav1_2.errors import EngineError
 from crav1_2.events import load_jsonl
@@ -125,7 +125,8 @@ class GitHubInside(ShipCase):
         self.assertEqual(out["title"], "Release develop into main")
         self.assertEqual(out["prs"], [7])
         # 2.0.0-alpha.28: the release body is plain: no task handles, no kit words.
-        self.assertIn(f"- #7 feat/{SLUG}\n", out["body"])
+        self.assertIn(f"- #7 {self.feature()}\n", out["body"])  # 2.0.0-alpha.47: the feature, never the branch
+        self.assertNotIn(f"feat/{SLUG}", out["body"])
         self.assertIn("What changes:\n- Read the feed\n", out["body"])
         self.assertIn("Merges with nothing recorded:\n", out["body"])
         self.assertIn(" Merge a branch by hand\n", out["body"])
@@ -236,8 +237,42 @@ class GitHubInside(ShipCase):
         self.assertEqual(len(sent), 1)
         cmd, kwargs = sent[0]
         text = kwargs.get("input") or cmd[cmd.index("--description") + 1]
-        self.assertIn("- #7 feat/", text)
+        self.assertIn(f"- #7 {self.feature()}\n", text)
         self.assertIn("Release develop into main", cmd)
+
+    def feature(self) -> str:
+        state = show_state(self.project)
+        return vm.label(state, vm.slices_by_slug(state)[SLUG]["slice"])
+
+    def test_release_pr_with_merged_spec_branch(self):
+        # 2.0.0-alpha.47 (rollup 3.8): a merged spec/<slug> branch is named by its number and feature, so the body
+        # passes the shared plain check (spec is a kit word) and the release pull request opens.
+        state = show_state(self.project)
+        slice_id = vm.slices_by_slug(state)[SLUG]["slice"]
+        branch_id = new_id("branch")
+        append_events(self.project, [ship_git.event("branch.created", {
+            "branch": branch_id, "name": f"spec/{SLUG}", "base": "develop", "slice": slice_id, "tasks": [],
+            **({"repo": CODE} if self.beside else {})})])
+        git(self.code, "switch", "-q", "-c", f"spec/{SLUG}", "develop")
+        write(self.code, {"docs/feed.md": "The feed.\n"})
+        commit_files(self.code, "Describe the feed", "docs/feed.md")
+        git(self.code, "switch", "-q", "develop")
+        git(self.code, "merge", "-q", "--no-ff", "-m", f"Merge pull request 8 from spec/{SLUG}", f"spec/{SLUG}")
+        merge = git(self.code, "rev-parse", "HEAD").strip()
+        git(self.code, "push", "-q", "origin", "develop")
+        pr = new_id("pr")
+        append_events(self.project, [
+            ship_git.event("pr.opened", {"pr": pr, "number": 8, "branch": branch_id, "into": "develop",
+                                         **({"repo": CODE} if self.beside else {})}),
+            ship_git.event("pr.merged", {"pr": pr, "commit": merge, "on": "2026-12-16T10:00:00Z", "seen": "host"})])
+        out, hosts = self.ship(self.OPEN, "release")
+        self.assertEqual(out["prs"], [7, 8])
+        self.assertIn(f"- #8 {self.feature()}\n", out["body"])
+        self.assertNotIn("spec/", out["body"])
+        review_post.check_plain(out["body"], "the release pull request body")
+        done, hosts = self.ship(self.OPEN, "release", "yes")
+        self.assertTrue(done["wrote"])
+        self.assertEqual(len([call for call in hosts if "create" in call]), 1)
 
     def test_refusals(self):
         self.assertIn("no branch nope", self.refused_release("nope", "into", "main", "yes"))

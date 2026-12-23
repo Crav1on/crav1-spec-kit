@@ -144,6 +144,15 @@ def signed_in(repo: Path) -> str | None:
     """
     try:
         host, _place = _host(repo, {}, None)
+    except (Unreadable, EngineError):
+        return None
+    return signed_in_on(repo, host)
+
+
+def signed_in_on(repo: Path, host: str) -> str | None:
+    """The signed-in login on one host family, ``github`` or ``azure`` (2.0.0-alpha.47: an environment mark read
+    from Azure names the Azure login even when the repo's own host is GitHub). Read-only; else None."""
+    try:
         if host == "azure":
             raw = _call(host, AZ_USER, repo)
             login = raw if isinstance(raw, str) else None

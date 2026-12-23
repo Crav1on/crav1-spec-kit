@@ -73,6 +73,21 @@ class GitHubInside(ReviewCase):
         self.assertIn("task handle T1", message)
         self.assertIn("has no thread", self.refused_review(["open", "viewer", "threads"], "thread", "41", "nope"))
 
+    def test_thread_reply_not_plain_refused(self):
+        # 2.0.0-alpha.47 (rollup 3.8): every reply text the engine records passes the shared plain check first.
+        from crav1_2 import names  # noqa: PLC0415
+
+        before = self.log_bytes()
+        for reply in ("Fixed in T1.", "The spec says so.", f"See {names.SPECS_DIR}/sample/plan.md.",
+                      f"Run {names.command('build')} fix-item first."):
+            for words in (("reply", reply), ("reply", reply, "yes")):
+                with self.subTest(reply=reply, yes=words[-1] == "yes"):
+                    message = self.refused_review(["open", "viewer", "threads"], "thread", "41",
+                                                  FIRST[self.host_name], *words)
+                    self.assertTrue(message.startswith("Refused:"), message)
+        self.assertEqual(self.log_bytes(), before)
+        self.assertEqual([event for event in self.events() if event["type"] == "thread.recorded"], [])
+
     def test_thread_carries_login_and_for(self):
         self.thread("yes")
         events = [event for event in self.events() if event["type"] == "thread.recorded"]

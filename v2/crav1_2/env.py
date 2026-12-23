@@ -230,11 +230,16 @@ def read_word(project: Path, rest: list[str], name: str | None, yes: bool) -> di
         return {"wrote": False, **result, "appended": [], "text": "\n".join(lines) + f"\n{what} Wrote nothing.\n",
                 "ending": ending}
     events = []
-    login = host_read.signed_in(root) if any(mark["host"] == "github" for mark in fresh) else None
+    # Every host event names the signed-in login: GitHub marks the GitHub login, and since 2.0.0-alpha.47 Azure and
+    # Azure DevOps marks the Azure login (az account show), each read once.
+    logins: dict[str, str | None] = {}
     for mark in fresh:
         data = _mark_data(mark)
-        if login and mark["host"] == "github":
-            data["login"] = login
+        family = "github" if mark["host"] == "github" else "azure"
+        if family not in logins:
+            logins[family] = host_read.signed_in_on(root, family)
+        if logins[family]:
+            data["login"] = logins[family]
         events.append(sg.event("env.marked", data))
     if events:
         append_events(project, events, host_root=root)

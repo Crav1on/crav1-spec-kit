@@ -24,7 +24,7 @@ from ship_support import CODE, git, tree, write
 
 GH_P = {**GH, "post": ("github-pr-review", "posted"), "viewer": ("github-viewer", "person-b"),
         "fail": ("github-pr-review", "not-signed-in"), "threads": ("github-review-threads", "one-unresolved")}
-AZ_P = {**AZ, "viewer": ("azure-pr-show", "active"), "post": ("azure-pr-thread-create", "posted"), "fail": ("azure-pr-thread-create", "failed")}
+AZ_P = {**AZ, "viewer": ("azure-account-user", "person-b"), "signed-out": ("azure-account-user", "not-signed-in"), "post": ("azure-pr-thread-create", "posted"), "fail": ("azure-pr-thread-create", "failed")}
 FINDINGS = """opening: I read the timeout change.
 bug: src/sample/module.py:1 The timeout is not named.
 test: tests/test_module.py:1 Add a test for the late file.
@@ -155,7 +155,7 @@ class GitHubInside(ReviewCase):
             self.assertIn("--request-changes", writes[0])
             self.assertIsNone(out["compared"])
         else:
-            self.assertEqual(posted[0]["reviewer"], "tester")
+            self.assertEqual(posted[0]["reviewer"], self.reviewer_login())
             self.assertEqual(out["compared"]["as drafted"] > 0, True)
             self.assertEqual(out["compared"]["changed"], 1)
             self.assertIn("vote is not set here", out["text"])
@@ -173,16 +173,40 @@ class GitHubInside(ReviewCase):
 
     def test_review_posted_records_a_hand_post(self):
         before = self.log_bytes()
-        out, hosts = self.review(["open"], "posted", "41", "verdict", "approve", "kind", "re-review")
+        out, hosts = self.review(["open", "viewer"], "posted", "41", "verdict", "approve", "kind", "re-review")
         self.assertFalse(out["wrote"])
         self.assertEqual(self.log_bytes(), before)
-        out, hosts = self.review(["open"], "posted", "41", "verdict", "approve", "kind", "re-review", "yes")
+        out, hosts = self.review(["open", "viewer"], "posted", "41", "verdict", "approve", "kind", "re-review", "yes")
         self.assertFalse([named for named in hosts if "review" in named or "comment" in named or "POST" in named])
         self.assertEqual([(item["verdict"], item["kind"]) for item in self.posted()], [("approve", "re-review")])
         self.assertIn("verdict", self.refused_review(["open"], "posted", "41", "yes"))
         # 2.0.0-alpha.39: a thread reply is not a review.
         self.assertIn("not a review", self.refused_review(["open"], "posted", "41", "verdict", "approve", "kind",
                                                           "reply", "yes"))
+
+    def test_review_posted_refused_without_login(self):
+        # 2.0.0-alpha.47 (rollup 3.6): a review names the signed-in login, as a thread record does. With none, the post
+        # and the record are refused with the sign-in line; nothing is posted or recorded, and no name is made up.
+        out = ["open", *(["signed-out"] if "signed-out" in self.HOST else [])]
+        before = self.log_bytes()
+        for words in (("posted", "41", "verdict", "approve", "kind", "review"),
+                      ("posted", "41", "verdict", "approve", "kind", "review", "yes"),
+                      ("post", "41", "body-file", str(self.body)),
+                      ("post", "41", "body-file", str(self.body), "yes")):
+            with self.subTest(words=words[:1] + words[-1:]):
+                with replay_many(self.pairs(*out, "post")) as fake:
+                    with self.assertRaises(Exception) as caught:
+                        from crav1_2 import review as rv  # noqa: PLC0415
+                        rv.review_word(self.project, [*words, *self.where])
+                message = caught.exception.message
+                self.assertTrue(message.startswith("Refused: no signed-in host user was read"), message)
+                self.assertIn("Sign the host CLI in (gh auth login, or az login)", message)
+                self.assertFalse([named for named in fake.hosts if named[:3] in (["gh", "pr", "review"],
+                                                                                 ["gh", "pr", "comment"])
+                                  or "POST" in named])
+        self.assertEqual(self.log_bytes(), before)
+        self.assertEqual(self.posted(), [])
+        self.assertNotIn(b"unknown", self.log_bytes())
 
     def test_reply_is_not_counted_as_review(self):
         """A reply is refused as a review.posted kind, and every reader counts only review and re-review."""
@@ -225,7 +249,7 @@ class GitHubInside(ReviewCase):
         draft, _ = self.review(["open"], "draft", "41", "findings-file", str(self.findings))
         self.assertEqual(draft["head"], disk)
         self.assertIn(f"head {disk[:12]}", draft["ending"])
-        self.review(["open"], "posted", "41", "verdict", "approve", "head", disk[:12], "yes")
+        self.review(["open", "viewer"], "posted", "41", "verdict", "approve", "head", disk[:12], "yes")
         self.assertEqual(self.posted()[-1]["head"], disk)
 
     def test_moved_head_refused(self):
@@ -254,42 +278,43 @@ class GitHubInside(ReviewCase):
                                                        old[:12], "yes"))
 
     def reviewer_login(self) -> str:
-        return "person-b" if self.HOST.get("viewer") == ("github-viewer", "person-b") else (
-            "person-a" if self.HOST.get("viewer") == ("github-viewer", "person-a") else "tester")
+        """The signed-in login the viewer fixture reads (2.0.0-alpha.47: a review always names it)."""
+        return {("github-viewer", "person-b"): "person-b", ("github-viewer", "person-a"): "person-a",
+                ("azure-account-user", "person-b"): "person-b@example.com"}[self.HOST["viewer"]]
 
     def test_the_rereview_plan(self):
-        out, _ = self.review(["open"], "pick", "41")
+        out, _ = self.review(["open", "viewer"], "pick", "41")
         self.assertEqual(out["rereview"]["reason"], "no recorded review")
-        self.record(self.first)
+        self.record(self.first, reviewer=self.reviewer_login())
         fixup = self.fixup()
         # The kit's own record commit (the events log) is never part of the change under review.
         write(self.code, {f"{PROJECT_DIR}/record-sample.txt": "a kit record line\n"})
         commit_files(self.code, "record kit commit", f"{PROJECT_DIR}/record-sample.txt")
         git(self.code, "push", "-q", "origin", BRANCH)
-        out, _ = self.review(["open"], "pick", "41")
+        out, _ = self.review(["open", "viewer"], "pick", "41")
         plan = out["rereview"]
         self.assertEqual(plan["mode"], "re-review")
         self.assertEqual(plan["files"], ["src/sample/module.py"])
         self.assertEqual([line.split()[0] for line in plan["commits"]], [fixup[:7]])
         self.assertIn("Re-review reads only these.", out["text"])
         self.assertIn("review-pr re-review 41", out["ending"])
-        out, _ = self.review(["open"], "pick", "41", "full")
+        out, _ = self.review(["open", "viewer"], "pick", "41", "full")
         self.assertEqual(out["rereview"]["reason"], "full was given")
         self.fixup(("tests/test_module.py", "notes.txt"))
-        out, _ = self.review(["open"], "pick", "41")
+        out, _ = self.review(["open", "viewer"], "pick", "41")
         self.assertEqual(out["rereview"]["reason"], "half the files or more changed")
 
     def test_another_reviewer_and_a_head_that_is_not_an_ancestor(self):
         self.record(self.first, reviewer="person A")
-        out, _ = self.review(["open"], "pick", "41")
+        out, _ = self.review(["open", "viewer"], "pick", "41")
         self.assertEqual(out["rereview"]["reason"], "another reviewer")
         self.assertIn("Earlier review by another reviewer on", out["text"])
         git(self.code, "switch", "-q", "-c", "elsewhere", "main")
         write(self.code, {"other.txt": "x\n"})
         stray = commit_files(self.code, "Elsewhere", "other.txt")
         git(self.code, "switch", "-q", BRANCH)
-        self.record(stray)
-        out, _ = self.review(["open"], "pick", "41")
+        self.record(stray, reviewer=self.reviewer_login())
+        out, _ = self.review(["open", "viewer"], "pick", "41")
         self.assertEqual(out["rereview"]["reason"], "the recorded head is not an ancestor")
 
     def test_threads_since_last(self):

@@ -147,9 +147,11 @@ def record(state: dict, root: Path, repo_name: str | None, source_ref: str, targ
 
 def body(state: dict, found: dict) -> str:
     """The release body (2.0.0-alpha.28: plain; no task handles, no kit words): the pull requests that go in, what
-    each feature changes by its plain label, and the merges with nothing recorded."""
+    each feature changes by its plain label, and the merges with nothing recorded. A pull request is named by its
+    number and its feature's plain label, never its branch (2.0.0-alpha.47: a spec/<slug> branch is a kit word)."""
     lines = ["Pull requests merged into the source since the target last moved:"]
-    lines += [f"- #{pr['number']} {pr['branch']}" for pr in found["prs"]] or ["- none recorded"]
+    lines += [f"- #{pr['number']} {vm.label(state, pr['slice']) if pr.get('slice') else 'a change with no feature'}"
+              for pr in found["prs"]] or ["- none recorded"]
     lines += ["", "What changes:"]
     lines += [f"- {vm.label(state, task)}" for task in found["tasks"]] or ["- none recorded"]
     if found["loose"]:

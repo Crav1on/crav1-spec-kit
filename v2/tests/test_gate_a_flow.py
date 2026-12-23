@@ -63,11 +63,12 @@ PLAN = {
          "files": ["src/retry.py"], "after": ["S1"]},
     ],
 }
-GH_OPEN = [("github-pr-list", "none"), ("github-pr-create", "created")]
+# Each host write reads the signed-in login (2.0.0-alpha.47: Gate A checks it on every host event).
+GH_OPEN = [("github-pr-list", "none"), ("github-pr-create", "created"), ("github-viewer", "person-a")]
 GH_REVIEW = [("github-pr-view", "open-mergeable"), ("github-viewer", "person-b"), ("github-pr-review", "posted")]
 GH_GREEN = [("github-pr-view", "open-mergeable"), ("github-pr-checks-cases", "all-green"),
             ("github-pr-view", "open-mergeable"), ("github-pr-merge", "merge-commit"), ("github-pr-view", "merged"),
-            ("github-pr-list-base", "none")]
+            ("github-pr-list-base", "none"), ("github-viewer", "person-a")]
 
 
 class GateAInside(unittest.TestCase):
@@ -253,9 +254,13 @@ class GateAInside(unittest.TestCase):
         self.assertGreater(len(events), 30)
         for event in events:
             self.assertTrue(str(event.get("for") or "").strip(), event["type"])
-        for event in events:
-            if event["type"] in ("pr.opened", "pr.merged"):
-                self.assertTrue(event["data"].get("login") or event.get("for"))
+        # 2.0.0-alpha.47 (rollup 3.6): a host event names the signed-in host login itself; for alone is not enough.
+        host_events = [event for event in events if event["type"] in ("pr.opened", "pr.merged", "review.posted",
+                                                                      "thread.recorded")]
+        self.assertTrue(host_events)
+        for event in host_events:
+            field = "reviewer" if event["type"] == "review.posted" else "login"  # review.posted names it as reviewer
+            self.assertIn(event["data"].get(field), ("person-a", "person-b"), event["type"])
 
     def test_untouched_parts_not_rerun(self):
         walked = self.gate_a()
