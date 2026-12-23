@@ -37,9 +37,10 @@ from crav1_2.paths import REPOS_JSON, spec_rel
 WORDS = ("pick", "read", "areas", "threads", "fix-plan", "draft", "record", "post", "posted", "plain")
 READ_ONLY = ("pick", "read", "areas", "threads", "fix-plan", "draft", "record", "plain")
 USAGE = ("review pick|read|areas|threads|fix-plan|record <pr> | review draft <pr> findings-file <path> | "
-         "review post <pr> body-file <path> [verdict <v>] [kind review|re-review] | review posted <pr> "
-         "[verdict <v>] [kind review|re-review|reply] | review plain (the text on stdin); <pr> is 123, pr82, PR 82, #82, a pull request URL or "
-         "<repo> <n>; each takes [repo <name>], and post and posted take yes at the end")
+         "review post <pr> body-file <path> [verdict <v>] [kind review|re-review] [head <sha>] | review posted <pr> "
+         "[verdict <v>] [kind review|re-review] [head <sha>] | review plain (the text on stdin); <pr> is 123, pr82, "
+         "PR 82, #82, a pull request URL or <repo> <n>; each takes [repo <name>], and post and posted take yes at the "
+         "end")
 PATCH_CAP = 400
 MAX_AREAS = 8
 ROOT_AREA = "(root)"

@@ -41,14 +41,18 @@ AROUND = 2
 
 
 def recorded_reviews(project: Path, number: int, repo_name: str | None) -> list[dict]:
-    """The review.posted records for this pull request, oldest first (read straight from the log)."""
+    """The review.posted records for this pull request, oldest first (read straight from the log).
+
+    Only a review or a re-review counts (2.0.0-alpha.39); each carries the event's ``for``."""
     from crav1_2 import claims as cl  # noqa: PLC0415
+    from crav1_2.event_types import REVIEW_KINDS  # noqa: PLC0415
 
     out = []
     for event in cl.ordered_events(project):
         data = event.get("data") or {}
-        if event.get("type") == "review.posted" and data.get("number") == number and data.get("repo") == repo_name:
-            out.append({**data, "at": event.get("at")})
+        if event.get("type") == "review.posted" and data.get("number") == number and data.get("repo") == repo_name \
+                and data.get("kind") in REVIEW_KINDS:
+            out.append({**data, "at": event.get("at"), "for": event.get("for")})
     return out
 
 
@@ -271,8 +275,8 @@ def fix_plan_word(project: Path, number: int, name: str | None, rest: list[str])
         ["- nothing waits on the author"]
     lines += [f"Fixes are ordinary commits on {branch} (`commit`), one per fixed thread, a test when one was "
               "asked, never on a base branch. A fix reply names its commit; a pushback reply names none; a decision "
-              "row stays an open question and edits no spec. You post the replies; `review posted ... kind reply` "
-              "records them.", "Apply this fix plan?"]
+              "row stays an open question and edits no spec. You post the replies inside the threads; a reply is "
+              "never recorded as a review.", "Apply this fix plan?"]
     return {"wrote": False, "number": number, "rows": rows, "question": "Apply this fix plan?",
             "text": "\n".join(lines) + "\n",
             "ending": rv.ending("Say which rows to change, then apply the plan one thread at a time:", "fix", number,

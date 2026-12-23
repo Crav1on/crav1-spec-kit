@@ -8,18 +8,22 @@
   question is **Approve with comments**; nothing is **Approve** with one plain line. First person, no praise, no
   table; the block never names the kit or a lane. A re-review starts ``Re-review at <sha>`` with ``Since last time``.
 - ``review record <pr>`` (read-only): every ``review.posted`` for the pull request, newest last.
-- ``review post <pr> body-file <path> [verdict <v>] [kind review|re-review] [yes]``: without yes the exact text
-  and the vote, nothing posted; with yes one comment through ``host_write.post_comment`` (the vote follows the
-  verdict, never reject; your own pull request on GitHub is a plain comment, and said so), the posted text compared
+- ``review post <pr> body-file <path> [verdict <v>] [kind review|re-review] [head <sha>] [yes]``: without yes the
+  exact text and the vote, nothing posted; with yes one comment through ``host_write.post_comment`` (the vote follows
+  the verdict, never reject; your own pull request on GitHub is a plain comment, and said so), the posted text compared
   with the draft when the host returns it, then one ``review.posted``. A failed post appends nothing and is not
   retried by another route.
-- ``review posted <pr> verdict <v> [kind review|re-review|reply] [yes]``: records a review posted by hand. Nothing
-  is sent to the host.
+- ``review posted <pr> verdict <v> [kind review|re-review] [head <sha>] [yes]``: records a review posted by hand.
+  Nothing is sent to the host.
 - ``rereview_plan`` is what ``review pick`` prints when the last review was by the same reviewer: the commits and
   files since that head, read only these; else a full review with the reason.
 
-Replying inside a thread is not built: the fix plan drafts replies, you post them, ``review posted ... kind reply``
-records them.
+The recorded head is the head read (2.0.0-alpha.39): the head on disk that the draft was made from, never the host's.
+When the host's head moved since the read (it is not the head on disk, or ``head <sha>`` from the draft is not the
+head on disk), the post is refused with one line naming re-review, and nothing is posted or recorded.
+
+A thread reply is not a review (2.0.0-alpha.39): ``review.posted`` takes kind review or re-review only, and every
+reader that counts reviews counts only these two.
 """
 
 from __future__ import annotations
@@ -31,6 +35,7 @@ from pathlib import Path
 from crav1_2 import host_read, host_write
 from crav1_2 import review as rv
 from crav1_2 import ship_git as sg
+from crav1_2 import words as wt
 from crav1_2.errors import EngineError
 from crav1_2.event_types import REVIEW_KINDS, VERDICTS
 from crav1_2.ids import new_id
@@ -162,11 +167,11 @@ def reviewer(root: Path) -> str:
 
 
 def reviews(state: dict, number: int, repo_name: str | None) -> list[dict]:
-    """The folded review.posted records of this pull request, oldest first."""
+    """The folded review.posted records of this pull request, oldest first: a review or a re-review only."""
     out = []
     for rec in (state.get("prs") or {}).values():
         for item in rec.get("reviews") or []:
-            if item.get("number") == number and item.get("repo") == repo_name:
+            if item.get("number") == number and item.get("repo") == repo_name and item.get("kind") in REVIEW_KINDS:
                 out.append(item)
     return sorted(out, key=lambda item: item.get("at", ""))
 
@@ -308,8 +313,9 @@ def draft_word(project: Path, number: int, name: str | None, rest: list[str], ye
     return {"wrote": False, "number": number, "verdict": verdict, "block": text, "head": head,
             "text": f"Verdict: {VERDICT_TEXT[verdict]}. The review block (paste-ready; nothing is posted):\n\n" + text,
             "ending": rv.ending("Save the block outside the repo, then post it after one yes, or post it yourself:",
-                                "post", number, ctx["repo"]).replace(f"`review post {number}",
-                                                                     f"`review post {number} body-file <path>")}
+                                "post", number, ctx["repo"]).replace(
+                f"`review post {number}", f"`review post {number} body-file <path>" + (f" head {head[:12]}" if head
+                                                                                       else ""))}
 
 
 # Record --------------------------------------------------------------------------
@@ -369,17 +375,43 @@ def _event(state: dict, number: int, repo_name: str | None, head: str, who: str,
     return sg.event("review.posted", data)
 
 
+def _kind(keys: dict) -> str:
+    kind = keys.get("kind", "review")
+    if kind not in REVIEW_KINDS:
+        raise EngineError(f"Refused: kind is one of {', '.join(REVIEW_KINDS)}. A thread reply is not a review and is "
+                          "never recorded as review.posted.")
+    return kind
+
+
+def head_read(ctx: dict, given: str | None = None) -> str:
+    """The head the review read: the head on disk the draft was made from (2.0.0-alpha.39), never the host's.
+
+    Refused in one line naming re-review when the host's head moved since the read: the host's head is not the head
+    on disk, or ``given`` (the head the draft printed) is not the head on disk."""
+    disk = rv.refs(ctx)["head_sha"]
+    if not disk:
+        raise EngineError(f"Refused: the head {ctx['pr'].get('branch')} is not here, so no review read it. Fetch it, "
+                          "read it, then draft the review. Nothing was posted or recorded.")
+    host = ctx["pr"].get("head")
+    if given is not None and not re.fullmatch(r"[0-9a-f]{7,40}", given):
+        raise EngineError(f"Refused: head takes the commit the draft printed. Got {given}.")
+    moved = (host and host != disk and host) or (given and not disk.startswith(given) and given)
+    if moved:
+        where = ["repo", ctx["repo"]] if ctx["repo"] else []
+        raise EngineError(f"Refused: the head moved since the read ({str(moved)[:12]}, the read was {disk[:12]}); "
+                          f"nothing was posted or recorded: fetch it, then "
+                          f"`{wt.command('review-pr', 're-review', str(ctx['number']), *where)}`.")
+    return disk
+
+
 def post_word(project: Path, number: int, name: str | None, rest: list[str], yes: bool) -> dict:
     from crav1_2.repo import append_events, show_state  # noqa: PLC0415
 
-    keys = _keys(rest, ("body-file", "verdict", "kind"))
+    keys = _keys(rest, ("body-file", "verdict", "kind", "head"))
     if "body-file" not in keys:
         raise EngineError("Refused: review post needs the review block: body-file <path>, outside the repo "
                           "(`review draft` prints it).")
-    kind = keys.get("kind", "review")
-    if kind not in ("review", "re-review"):
-        raise EngineError("Refused: review post takes kind review or re-review; a thread reply is posted by you and "
-                          "recorded with `review posted ... kind reply`.")
+    kind = _kind(keys)
     ctx = rv.open_pr(project, number, name)
     root = ctx["root"]
     body = _outside(project, root, keys["body-file"], "review block")
@@ -387,7 +419,7 @@ def post_word(project: Path, number: int, name: str | None, rest: list[str], yes
         raise EngineError(f"Refused: {keys['body-file']} is empty.")
     check_plain(body, "the review")  # 2.0.0-alpha.28: before the preview too, so nothing unplain is ever shown as ready
     verdict = _verdict(keys, body)
-    head = ctx["pr"].get("head") or rv.refs(ctx)["head_sha"]
+    head = head_read(ctx, keys.get("head"))
     who = reviewer(root)
     own = ctx["host"] == "github" and bool(ctx["pr"].get("author")) and ctx["pr"].get("author") == who
     vote = "comment-only" if own else VOTE[verdict]
@@ -426,13 +458,11 @@ def post_word(project: Path, number: int, name: str | None, rest: list[str], yes
 def posted_word(project: Path, number: int, name: str | None, rest: list[str], yes: bool) -> dict:
     from crav1_2.repo import append_events, show_state  # noqa: PLC0415
 
-    keys = _keys(rest, ("verdict", "kind"))
+    keys = _keys(rest, ("verdict", "kind", "head"))
     verdict = _verdict(keys, None)
-    kind = keys.get("kind", "review")
-    if kind not in REVIEW_KINDS:
-        raise EngineError(f"Refused: kind is one of {', '.join(REVIEW_KINDS)}.")
+    kind = _kind(keys)
     ctx = rv.open_pr(project, number, name)
-    head = ctx["pr"].get("head") or rv.refs(ctx)["head_sha"]
+    head = head_read(ctx, keys.get("head"))
     who = reviewer(ctx["root"])
     text = (f"Would record a {kind} you posted yourself on pull request {number}: verdict {verdict}, head "
             f"{str(head)[:12]}, reviewer {who}. Appends review.posted; nothing is sent to the host.")

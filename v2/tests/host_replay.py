@@ -67,9 +67,14 @@ class ReplayMany:
 
     def __init__(self, pairs: list[tuple[str, str]], real) -> None:
         self.entries = []
-        for name, which in pairs:
+        for pair in pairs:
+            # A third item (2.0.0-alpha.39) changes the case's stdout for this test only, as with_head does.
+            name, which = pair[0], pair[1]
             data = fixture(name)
-            self.entries.append({"match": tuple(data["match"]), "case": data["cases"][which], "used": False,
+            case = data["cases"][which]
+            if len(pair) > 2 and pair[2] is not None:
+                case = {**case, "stdout": pair[2](json.loads(json.dumps(case.get("stdout"))))}
+            self.entries.append({"match": tuple(data["match"]), "case": case, "used": False,
                                  "name": f"{name}:{which}"})
         self.remote = fixture(pairs[0][0])["remote"] if pairs else ""
         self.real = real
@@ -94,6 +99,19 @@ class ReplayMany:
         out = entry["case"].get("stdout", "")
         text = out if isinstance(out, str) else json.dumps(out)
         return subprocess.CompletedProcess(cmd, int(entry["case"].get("exit", 0)), text, entry["case"].get("stderr", ""))
+
+
+def with_head(sha: str):
+    """A stdout change (2.0.0-alpha.39): the pull request read reports ``sha`` as its head, on either host."""
+
+    def change(stdout):
+        if isinstance(stdout, dict) and "headRefOid" in stdout:
+            stdout["headRefOid"] = sha
+        elif isinstance(stdout, dict) and "lastMergeSourceCommit" in stdout:
+            stdout["lastMergeSourceCommit"] = {"commitId": sha}
+        return stdout
+
+    return change
 
 
 @contextmanager

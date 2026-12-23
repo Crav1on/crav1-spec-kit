@@ -17,8 +17,8 @@ Every word takes the pull request as `123`, `pr82`, `PR 82`, `#82`, a GitHub or 
 | `review fix-plan <pr>` | One fix, skip, pushback or decision row per thread waiting on the author; asks "Apply this fix plan?". | nothing |
 | `review draft <pr> findings-file <path> [kind re-review]` | The paste-ready review block and its verdict. | nothing |
 | `review record <pr>` | The reviews recorded for the pull request, newest last. | nothing |
-| `review post <pr> body-file <path> [verdict <v>] [kind review\|re-review] [yes]` | Without `yes`: the exact text and the vote. With `yes`: one comment on the host, then `review.posted`. | the host comment, `review.posted` |
-| `review posted <pr> verdict <v> [kind review\|re-review\|reply] [yes]` | Records a review you posted yourself. Nothing is sent to the host. | `review.posted` |
+| `review post <pr> body-file <path> [verdict <v>] [kind review\|re-review] [head <sha>] [yes]` | Without `yes`: the exact text and the vote. With `yes`: one comment on the host, then `review.posted`. | the host comment, `review.posted` |
+| `review posted <pr> verdict <v> [kind review\|re-review] [head <sha>] [yes]` | Records a review you posted yourself. Nothing is sent to the host. | `review.posted` |
 
 ## Pick and read
 
@@ -44,7 +44,9 @@ The skill asks one question before anything is posted: **post**, **I'll post it 
 
 ## The `review.posted` event
 
-`review.posted`: `pr`, `number`, `head` (the head commit reviewed), `reviewer` (the signed-in GitHub login, else git `user.name`), `verdict` (`approve`, `approve-with-comments`, `changes-needed`), `kind` (`review`, `re-review`, `reply`), optional `repo`. Only `review post` and `review posted` write it. The fold keeps a list per pull request. An alpha.23 engine skips the type with its one warning and reads the rest. No pull request note file is written: the log is the record.
+`review.posted`: `pr`, `number`, `head` (the head commit reviewed), `reviewer` (the signed-in GitHub login, else git `user.name`), `verdict` (`approve`, `approve-with-comments`, `changes-needed`), `kind` (`review` or `re-review`; from 2.0.0-alpha.39 a thread reply is not a review and `reply` is refused), optional `repo`. Only `review post` and `review posted` write it. The fold, `review record`, the re-review base and the merge gate count only `review` and `re-review`. The fold keeps a list per pull request.
+
+The recorded head is the head read (2.0.0-alpha.39): the head on disk the draft was made from, never the host's. `review draft` prints it, and its `Run next:` line passes it as `head <sha>`. When the host's head moved since the read (the host's head is not the one on disk, or `head <sha>` is not the head on disk now), `review post` and `review posted` refuse in one line that names `re-review`, and nothing is posted or recorded. An alpha.23 engine skips the type with its one warning and reads the rest. No pull request note file is written: the log is the record.
 
 ## Re-review
 
@@ -56,7 +58,7 @@ The skill asks one question before anything is posted: **post**, **I'll post it 
 
 ## Not built in this release
 
-- Replying inside a thread and setting a thread's status: the fix plan drafts the replies, you post them, and `review posted ... kind reply` records them.
+- Replying inside a thread and setting a thread's status: the fix plan drafts the replies and you post them. A reply is never recorded as a review.
 - The vote as a separate call on Azure DevOps, inline review threads, a branch review without a pull request, pipeline test results for a pull request outside the kit, and the after-merge system-notes refresh.
 - One reviewer worker per area (the later rework above).
 

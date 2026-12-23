@@ -92,7 +92,7 @@ class SkillText(unittest.TestCase):
             self.assertIn(needle, status)
         fix = files["references/answer-threads.md"]
         for needle in ("`review fix-plan <pr>`", "Apply this fix plan?", "`commit <slug> files", "`commit <slug> and-push`",
-                       "one commit per thread", "Never on a base branch", "kind reply"):
+                       "one commit per thread", "Never on a base branch", "A reply is never a review"):
             self.assertIn(needle, fix)
         self.assertIn("A later rework hands one area to one fresh reviewer worker", files["SKILL.md"])
 

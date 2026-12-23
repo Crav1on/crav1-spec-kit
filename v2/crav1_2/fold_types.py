@@ -22,7 +22,7 @@ import copy
 from datetime import datetime, timezone
 
 from crav1_2 import spec_lifecycle
-from crav1_2.event_types import TYPES
+from crav1_2.event_types import REVIEW_KINDS, TYPES
 from crav1_2.ids import is_id
 
 STATE_KEYS = (
@@ -102,9 +102,10 @@ def apply(state: dict, event: dict, index: int, moved: dict[str, int]) -> None:
         if rec["state"] != "merged":
             rec["state"] = "closed"
     elif kind == "review.posted":
-        # A list per pull request, oldest first (2.0.0-alpha.24).
-        rec = _pr(state, data["pr"])
-        rec.setdefault("reviews", []).append({**data, "at": at})
+        # A list per pull request, oldest first (2.0.0-alpha.24). Only a review or a re-review counts (alpha.39).
+        if data.get("kind") in REVIEW_KINDS:
+            rec = _pr(state, data["pr"])
+            rec.setdefault("reviews", []).append({**data, "at": at})
     elif kind == "question.opened":
         # A hold that came first (a log merged out of order) stays on the question (2.0.0-alpha.35).
         prior = state["questions"].get(data["question"]) or {}

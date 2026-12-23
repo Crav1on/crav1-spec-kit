@@ -130,7 +130,9 @@ SEEN = ("git", "host", "walk", "user", "verify")
 SEEN_VERIFY_ONLY = ("task.ticked", "task.unticked")
 RESULTS = ("verified", "failed", "unverified")
 VERDICTS = ("approve", "approve-with-comments", "changes-needed")
-REVIEW_KINDS = ("review", "re-review", "reply")
+# 2.0.0-alpha.39: a thread reply is not a review (it is thread.recorded), so review.posted takes these two only, and
+# every reader that counts reviews (the fold, review record, the re-review base, the merge gate) counts only these.
+REVIEW_KINDS = ("review", "re-review")
 UTC = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?Z$")
 COMMIT = re.compile(r"^[0-9a-f]{7,40}$")
 SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
