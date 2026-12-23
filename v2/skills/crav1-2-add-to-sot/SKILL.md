@@ -4,7 +4,8 @@ description: >-
   Capture one source as one note under crav1/sot/. Use when the user runs
   /crav1-2-add-to-sot with from-mail, from-chat, from-meeting,
   from-session, from-document, add-fact, from-pr, or this-session (with
-  dry-run), or with no word (the script picks it),
+  dry-run), or with no word (the script picks it), or with import-file
+  (an edited export comes back as a note),
   or with import-repo to start kit 2.0 in a repo or import-changes to
   import changes made outside the kit, or with read-environment or map-cicd
   to mark the environments and map the pipelines to them. Capture words
@@ -25,6 +26,7 @@ Take a word that is already in the invocation. Do not ask which word it was. Rea
 | `this-session` | `references/this-session.md` |
 | `from-pr` | `references/from-pr.md` |
 | `pick-word` | This section: the script picks the word |
+| `import-file <file>` | This section: an edited export comes back |
 | `system-picture` | `references/system-picture.md` |
 | `import-repo` | `references/import-repo.md`, and follow only it |
 | `import-changes` | `references/import-changes.md`, and follow only it |
@@ -34,6 +36,8 @@ Take a word that is already in the invocation. Do not ask which word it was. Rea
 The capture words are the note's kinds: `from-mail` records `mail`, `add-fact` records `fact`, and each `from-` word records the kind it names. Several capture words are still one note. `dry-run` stays on the same path and is passed through to the engine. In a headless run, pass `headless` too: nobody can answer a card.
 
 With no word, the script picks it. Do not pick it yourself and do not ask. Run `add-to-sot pick-word <source>` with what the user gave: a file, a folder, or a pull request URL or number, or the pasted text as `{"text": ...}` on stdin. It writes nothing and returns `word` and `reason`. An `.eml` file or mail headers are `from-mail`. Timestamped speaker lines are `from-chat`. Meeting notes or a transcript are `from-meeting`. This session is `from-session`. A document file type is `from-document`. One sentence is `add-fact`. A pull request URL or number is `from-pr`. A repo folder is `import-repo`. Then follow the row for that word. A capture run with no word does the same pick itself. Its preview and its ending carry the line `Captured as <word> (picked from the input).` Print it as it is.
+
+`import-file <file>` brings back a filled or edited export (`.md`, `.docx`, or a known format). Run `add-to-sot import-file <file>` with nothing on stdin and print its preview; on the user's yes, run the same words with `yes`. It captures only the lines the export did not have, as one `from-document` note with a flat redacted text copy. A `.docx` or `.pdf` stays where it is, outside git. It never edits a spec: print its `link-notes` ending and stop.
 
 When the input does not plainly show one word, the engine returns `card_text`: the words card. Print it once and stop. Do not show it a second time. Do this in chat and in a headless run. With a word that is not in this table, run `python -X utf8 -m crav1_2 words card add-to-sot plain`, print its text, and stop.
 

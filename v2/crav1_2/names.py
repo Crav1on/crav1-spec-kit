@@ -12,7 +12,9 @@ name (and the user-level folder, which shares it) for a test run, for example
 ``.kit-scratch``; ``CRAV1_2_CONTENT_ROOT_FOR_TESTS`` sets the content root, for
 example ``kit-scratch-content``. No skill sets them and no user should; they
 exist so the test suite can prove that nothing spells either folder outside
-this module.
+this module. ``CRAV1_2_DOWNLOADS_FOR_TESTS`` (2.0.0-alpha.44) sets the folder an
+export writes its ``.pdf`` and ``.docx`` files to, in place of the Downloads
+folder under your home, so no test writes there.
 """
 
 from __future__ import annotations
@@ -131,6 +133,22 @@ ENGINE_HOME = f"{USER_DIR}/engine"
 INSTALL_RECORD = f"{USER_DIR}/installed.json"
 # Kit docs the install does not copy beside the engine and ask-kit does not read (2.0.0-alpha.43): bookkeeping.
 DOCS_SKIPPED = ("parity-ledger.md",)
+
+
+# The folder an export writes outside git (2.0.0-alpha.44, decision 48): the Downloads folder under your home. A
+# test run sets the test-only override to an absolute folder; it is read on every call, never cached.
+DOWNLOADS = "Downloads"
+DOWNLOADS_OVERRIDE = "CRAV1_2_DOWNLOADS_FOR_TESTS"
+
+
+def downloads_dir() -> str:
+    """The Downloads folder, as an absolute path: the test override when set, else ``~/Downloads``."""
+    value = os.environ.get(DOWNLOADS_OVERRIDE, "")
+    if not value:
+        return os.path.join(os.path.expanduser("~"), DOWNLOADS)
+    if not os.path.isabs(value):
+        raise ValueError(f"{DOWNLOADS_OVERRIDE}={value!r} is not an absolute folder.")
+    return value
 
 
 def command(skill: str) -> str:

@@ -102,6 +102,7 @@ WORDS = (
     "report",
     "guide",
     "update",
+    "export",
 )
 # Words that take `repo <name>` from the client repo record as the ship words do (2.0.0-alpha.23: claim, build;
 # 2.0.0-alpha.24: verify, review; 2.0.0-alpha.28: commit; 2.0.0-alpha.33: critique, for a change in a client repo).
@@ -118,9 +119,10 @@ NO_STAMP_LINE = ("check-lines", "spec-template", "swap-preview", "words")
 # show-sot and show-state only read (A10 D4, 2.0.0-alpha.27): with views on they still write nothing. known read
 # (2.0.0-alpha.41) only reads too; glossary (2.0.0-alpha.42) writes only what its word says (a research note
 # rebuilds the views itself, through add-to-sot); recheck writes only its findings, never a repo note; report
-# writes nothing in git.
+# writes nothing in git; export (2.0.0-alpha.44) appends no event and writes only its .md exports and outside files.
 NO_REFRESH = ("check-lines", "spec-template", "stamp", "init", "view", "ip-list", "settings", "repos", "swap-preview",
-              "words", "show-sot", "show-state", "known", "glossary", "recheck", "report", "guide", "update")
+              "words", "show-sot", "show-state", "known", "glossary", "recheck", "report", "guide", "update",
+              "export")
 # Words that do not read hand edits first: no project log, or they answer the hand-edit card themselves.
 NO_SCAN = ("check-lines", "spec-template", "stamp", "init", "hand-edits", "undo", "ip-list", "settings", "repos",
            "swap-preview", "words", "show-sot", "show-state", "known", "glossary", "report", "guide", "update")
@@ -378,6 +380,13 @@ def _main(argv: list[str]) -> int:
 
         _emit(report_word(repo, args), plain=plain)
         return 0
+    if command == "export":
+        # The shared export (2.0.0-alpha.44): .md in git only in a design topic's exports folder, .pdf and .docx in
+        # the Downloads folder, a closing note with a link for each file. No event.
+        from crav1_2.export import export_word  # noqa: PLC0415  loaded only for this word
+
+        _emit(export_word(repo, args), plain=plain)
+        return 0
     if command == "task-add":
         from crav1_2.task_add import task_add_word  # noqa: PLC0415  loaded only for this word (2.0.0-alpha.22)
 
@@ -405,6 +414,14 @@ def _main(argv: list[str]) -> int:
             from crav1_2.add_to_sot import pick_word_command  # noqa: PLC0415
 
             _emit(pick_word_command(repo, args[1:], _optional_stdin("add-to-sot pick-word")), plain=plain)
+            return 0
+        if args and args[0] == "import-file":
+            # An edited export comes back through capture (2.0.0-alpha.44): one from-document note, a flat
+            # redacted text copy, never the binary; link-notes is offered, no spec is edited.
+            from crav1_2.import_file import import_file  # noqa: PLC0415
+
+            payload = import_file(repo, args[1:])
+            _emit(_with_todos(repo, _compact_add(payload)), plain=plain)
             return 0
         if args and args[0] == "system-picture":
             # The system picture (2.0.0-alpha.29): one page under the system notes, and one note pointing at it.
@@ -1181,6 +1198,11 @@ def _usage() -> None:
         "wording, read through known read; it says feature, names no kit word and passes review plain feature. "
         "Nothing is written in git; save-copy writes one copy outside the repository (2.0.0-alpha.42). review "
         "plain feature [<name>] adds the check that a text says feature where it names the capability.\n"
+        "export design <topic> | spec <slug> | plan <slug> as-md|as-docx|as-pdf [yes] writes one file per format "
+        "for people outside the kit: .md in git only in a design topic's exports folder, .pdf, .docx and every spec "
+        "or plan file in the Downloads folder, never staged; the closing note links each file. export spec <slug> "
+        "as-ears|as-openspec|as-yaml|as-json|as-bmad writes only the requirement lines with stable ids; there is no "
+        "BDD export. export proposal <topic> writes a short and a technical proposal (2.0.0-alpha.44).\n"
         "plain prints text. verbose on add-to-sot keeps the note and the events. Do not pipe the output.",
         file=sys.stderr,
     )

@@ -24,6 +24,7 @@ from pathlib import Path
 
 OVERRIDE = "CRAV1_2_PROJECT_DIR_FOR_TESTS"
 CONTENT_OVERRIDE = "CRAV1_2_CONTENT_ROOT_FOR_TESTS"
+DOWNLOADS_OVERRIDE = "CRAV1_2_DOWNLOADS_FOR_TESTS"
 SCRATCH = ".kit-scratch"
 SCRATCH_CONTENT = "kit-scratch-content"
 TODAY = "." + "crav1-2"
@@ -49,6 +50,8 @@ def main(argv: list[str]) -> int:
     run_tmp = tempfile.mkdtemp(prefix="kit-scratch-run-")
     # Child processes (git, the engine CLI) inherit both: their temporary folders land here too.
     os.environ["TMPDIR"] = run_tmp
+    # An export's outside files (2.0.0-alpha.44) go to a scratch Downloads folder, never the one under your home.
+    os.environ[DOWNLOADS_OVERRIDE] = os.path.join(run_tmp, "downloads")
     tempfile.tempdir = None
     made: list[str] = []
     real_mkdir = os.mkdir
@@ -67,6 +70,9 @@ def main(argv: list[str]) -> int:
 
     if names.TEST_OVERRIDE != OVERRIDE or names.PROJECT_DIR != name:
         print(f"Refused: the engine did not take the scratch name ({names.PROJECT_DIR}).", file=sys.stderr)
+        return 2
+    if names.DOWNLOADS_OVERRIDE != DOWNLOADS_OVERRIDE:
+        print("Refused: the engine did not take the scratch Downloads folder.", file=sys.stderr)
         return 2
     if names.CONTENT_ROOT_OVERRIDE != CONTENT_OVERRIDE or names.CONTENT_ROOT != SCRATCH_CONTENT:
         print(f"Refused: the engine did not take the scratch content root ({names.CONTENT_ROOT}).", file=sys.stderr)

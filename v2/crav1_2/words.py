@@ -81,6 +81,8 @@ _LISTS = ("team-list", "personal-list")
 SEEN_WORDS = ("seen-in-verify", "seen-in-ci", "seen-in-report", "seen-in-production")
 # The review options (2.0.0-alpha.33): strike a finding, bring a struck one back, keep the review text.
 _REVIEW_OPTIONS = ("strike", "bring-back", "keep-review")
+# The export-spec formats (2.0.0-alpha.44, decision 10): the requirement lines in five formats, or the whole spec.
+SPEC_EXPORTS = ("as-ears", "as-openspec", "as-yaml", "as-json", "as-bmad", "as-md", "as-docx", "as-pdf")
 # The ui-design answers (2.0.0-alpha.40, A3 D6): no UI, not clear yet, or the screens described in chat.
 UI_ANSWERS = ("no", "unclear", "screens")
 # A design topic as the target of a word (2.0.0-alpha.35 questions; 2.0.0-alpha.40 ship open-pr, A8 D17).
@@ -134,6 +136,12 @@ WORDS = (
     _row("add-to-sot", "from-pr", "<pr>", _CAPTURE,
          "Capture a pull request's description and comment threads as one note. Reads the host only.",
          "add-to-sot from-pr <pr>", A + "29"),
+    # An edited export comes back through capture (2.0.0-alpha.44, C050, A11 D7): a word of its own, so pick-word
+    # and from-document keep their meaning. One document note, a flat redacted copy, never the binary.
+    _row("add-to-sot", "import-file", "<file>", (),
+         "Capture a filled or edited export (.md, .docx, or a known format) as one note: only its changed lines, with "
+         "a flat redacted text copy; the file stays outside git. Offers link-notes and never edits a spec.",
+         "add-to-sot import-file <file> [yes]", A + "44"),
     # The word pick (2.0.0-alpha.29, decision 30): with no word, the script picks it from the input.
     _row("add-to-sot", "pick-word", "[<source>]", (),
          "Say which capture word the input plainly shows, and why. Writes nothing.", "add-to-sot pick-word",
@@ -190,6 +198,12 @@ WORDS = (
     _row("spec", "split-steps", "<slug>", (),
          "Split, merge or remove a spec's parts into steps with stable ids, S1, S2, each with a one-line outcome.",
          "spec split-steps <slug>", A + "32"),
+    # The spec export (2.0.0-alpha.44, decision 10): written only on request, to the Downloads folder, never into
+    # git (a spec folder has no exports folder). BDD stays dropped: the scenarios are in the spec (add-scenarios).
+    _row("spec", "export-spec", "<slug>", SPEC_EXPORTS,
+         "Export a spec's requirement lines with their stable ids as EARS, OpenSpec, YAML, JSON or BMAD, or the "
+         "whole spec as .md, .docx or .pdf, to your Downloads folder, after one yes.",
+         "export spec <slug> as-<format>... [yes]", A + "44"),
     # walk: one spec toward a build.
     _row("walk", "ready-check", "<slug>", ("user",),
          "Which tasks of a spec are ready, which wait and on what, from the event log only. Writes nothing.",
@@ -249,6 +263,11 @@ WORDS = (
     _row("design", "ui-design", "<slug>", UI_ANSWERS,
          "Trial: decide whether a spec needs a UI and describe its screens; they are stored only after your yes.",
          "design ui-design <slug> no|unclear|screens", A + "40"),
+    # The design proposal export (2.0.0-alpha.44, A11 D7, decision 48): a short and a technical proposal in outside
+    # wording, .md in the topic's exports folder, .pdf and .docx in the Downloads folder, after one yes.
+    _row("design", "export-proposal", "<topic>", (),
+         "Write the design as a short proposal for decision makers and a technical one: .md in the topic's exports "
+         "folder, .pdf and .docx in your Downloads folder, after one yes.", "export proposal <topic> [yes]", A + "44"),
     # build (final words in 2.0.0-alpha.28). fix-item and fix-bug route over the verify fix and bug reads.
     _row("build", "build-task", "<slug> <T>", (), "Build one task in a fresh worker.", "build next|handover <slug>",
          A + "23"),
@@ -480,12 +499,13 @@ ONE_X = {
     "/crav1-update-kit": ("misc", "update-kit"),
     "/crav1-update-specs-from-changes-and-prs": ("add-to-sot", "import-changes"),
     "/crav1-what-do-we-know-about-this": ("what-do-we-know", "known-about"),
+    # 2.0.0-alpha.44 (decision 10): the spec export is back, without BDD.
+    "/crav1-export-spec": ("spec", "export-spec"),
 }
 # A 1.x command with no 2.0 home in this build (2.0.0-alpha.43, the name table): planned for a later alpha, or
 # dropped, with the reason in plain words.
 ONE_X_ELSEWHERE = {
     "/crav1-ado-sync": ("later", "Azure Boards sync comes back in a later alpha."),
-    "/crav1-export-spec": ("later", "Export comes back in a later alpha."),
     "/crav1-model-data": ("later", "Data modelling comes back in a later alpha, with the design sign-off."),
     "/crav1-docs": ("dropped", "The shared docs folder is gone; ask-kit answers from the kit docs."),
 }
