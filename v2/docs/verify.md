@@ -56,6 +56,13 @@ Verify and fix run one fresh worker per task (decision N). The worker gets the s
 
 Only `verify record` appends: one `verify.recorded` (`task`, `result`, `how`). No new event type and no new field: an alpha.23 engine reads every log these words write.
 
+## Since 2.0.0-alpha.38
+
+- `verify record ... verified` also ticks the task (`task.ticked seen: verify`); a failed or unverified row on a done, unmerged task unticks it. The shared close-check runs after every row.
+- `verify after-build <slug> [branch <name>] [task <T>]` (read-only): the tasks a build just built with no row yet, each with its proof line from `covers`, then the build's push and pull request.
+- `verify suggest <slug> [all] | keep|dismiss "<text>" [where "<where>"] | dismiss|bring-back <SG>`: test suggestions as `suggestion.recorded`; the latest record wins. add-scenarios and make-plan show the kept ones.
+- `verify explore <slug> [bug "<text>" [where "<where>"]]`: the packet for an exploratory pass, and each real bug as `nomination.recorded` kind bug for fix-bug.
+
 ## Two setups
 
 The kit inside the source repo, or the kit in its own repo beside the code repo. With the code beside the kit, every word takes `repo <name>` from `.crav1-2/repos.json`: `verify deps` reads that repo's files and `verify fix` checks that repo's branch. Specs and the log stay where the kit lives.

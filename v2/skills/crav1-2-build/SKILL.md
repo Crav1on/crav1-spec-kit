@@ -33,7 +33,7 @@ Take the word that is already in the invocation. Do not ask which word it was. R
 | `fix-bug` | `references/fix-bug.md` |
 | `build-change` | `references/build-change.md` |
 
-`fix-item` and `fix-bug` run the verify fix and bug reads; `fix-bug` takes `seen-in-ci`, `seen-in-verify`, `seen-in-report` or `seen-in-production`. Every fix goes through one root cause: read the shared page `references/root-cause.md` only when the word's reference sends you there. Any other word, or none: run `python -X utf8 -m crav1_2 words card build plain`, print its text, and read nothing yet. Do not guess a word.
+`fix-item` and `fix-bug` run the verify fix and bug reads; `fix-bug` takes `seen-in-ci`, `seen-in-verify`, `seen-in-report` or `seen-in-production`. Every fix goes through one root cause: read the shared page `references/root-cause.md` only when the word's reference sends you there. A guided task (`checks: manual`) and a host-setup task (`checks: host-setup`) each have one shared page: read `references/guided.md` or `references/host-setup.md` only when `build next` or the task card names one. Any other word, or none: run `python -X utf8 -m crav1_2 words card build plain`, print its text, and read nothing yet. Do not guess a word.
 
 ## Every word
 

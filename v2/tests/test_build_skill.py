@@ -21,7 +21,8 @@ SKILL = V2 / "skills" / f"{names.SKILL_PREFIX}build"
 # 2.0.0-alpha.28: the final words; fix-item and fix-bug moved here from verify.
 WORDS = ["build-task", "build-branch", "launch-build", "launch-result", "fix-item", "fix-bug", "build-change"]
 # 2.0.0-alpha.37: the one shared root-cause page, read only when a word's reference sends the walk there.
-SHARED = ["root-cause.md"]
+# 2.0.0-alpha.38: the guided and host-setup pages, read only when build next or the task card names one.
+SHARED = ["root-cause.md", "guided.md", "host-setup.md"]
 REFERENCES = sorted([f"{word}.md" for word in WORDS] + SHARED)
 WORKER = f"{names.SKILL_PREFIX}build-task-agent"
 

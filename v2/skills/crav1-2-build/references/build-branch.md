@@ -51,4 +51,6 @@ The build verifies itself, with no card: the start yes covers it.
 5. `build result <slug> branch <name> no-run`, then the same words with `yes` under the start yes. It records the pull request and releases the claim.
 6. Print the walk's lines, one per task, then the engine's `Run next:` and `Waiting:` lines as printed.
 
+A guided task (`checks: manual`) waits in `build next` and is left out of the automatic verify: the build stops there without counting it as a failure, and the user ticks it (`references/guided.md`). A host-setup task is built by a worker; verify runs its read-only check only (`references/host-setup.md`).
+
 Each task ticked when its verify row said verified. After the merge, `/crav1-2-ship merge-pr` ticks what is still unticked as the safety net and runs the shared close-check.
