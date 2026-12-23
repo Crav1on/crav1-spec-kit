@@ -51,8 +51,8 @@ SKILLS = (
     Skill("build", "Build the tasks of a spec or a change, each in a fresh worker; fix its verify gaps and nominated "
                    "items, and a bug through its root cause."),
     Skill("verify", "Verify a built spec task by task and record each row."),
-    Skill("ship", "Make the work branch, catch it up, open and merge the pull request, and open the release pull "
-                  "request."),
+    Skill("ship", "Make the work branch, catch it up, open and merge the pull request, open the release pull "
+                  "request, and sync the specs to Azure Boards."),
     Skill("commit", "Commit the files you name in the house style, with or without a spec; refused on main, master "
                     "and develop."),
     Skill("review", "Review kit work with one fresh agent: the architecture, the security or a plan, or an open look; "
@@ -101,6 +101,8 @@ REPORTS = (("feature", "<slug>", "A plain report of one feature for people outsi
                                   "is the verdict and a few lines, full what changed, where and for which feature."),
            ("build", "<slug>", "A plain report of one feature's build; short is the verdict and what is next, full "
                                "its parts in dependency order, what is left and what is checked."))
+# The Azure Boards options (2.0.0-alpha.45): list only, the tasks too, where items go, and the board's changes back.
+BOARDS_OPTIONS = ("suggest-only", "with-tasks", "pick-where", "pull-changes")
 # The next-step options (2.0.0-alpha.43, C133, C134): only the caller's own items, and the open design topics too.
 NEXT_OPTIONS = ("only-mine", "with-designs")
 # Later (C137, C138): the data-model and playbook reports.
@@ -318,6 +320,12 @@ WORDS = (
     # The promotion report (2.0.0-alpha.30, C130): read-only, a branch not a slice.
     _row("ship", "show-promotion", "<branch>", (), "Where a branch's commits stand in each environment, from the "
          "marks, the promotion lines and the latest runs. Writes nothing.", "ship promotion <branch>", A + "30"),
+    # Azure Boards sync (2.0.0-alpha.45, C119 to C123): where work items go, the suggested features, the push of
+    # features (and with-tasks their child items) after one yes, and the board's changes back as one note.
+    _row("ship", "sync-boards", "[<slug>]", BOARDS_OPTIONS, "Push the specs to Azure Boards as plain features, "
+         "and with-tasks their child items, after one yes; a re-run updates, never duplicates. suggest-only lists "
+         "them, pick-where sets the area and iteration, pull-changes brings the board's changes back as one note.",
+         "boards push | boards suggest | boards where | boards pull", A + "45"),
     # commit (2.0.0-alpha.28): with no word it commits the files you name; and-push pushes after.
     _row("commit", "and-push", "[<slug>]", (), "Commit the files you name, then push the branch; it catches up "
          "first.", "commit [<slug>] ... and-push", A + "28"),
@@ -501,11 +509,12 @@ ONE_X = {
     "/crav1-what-do-we-know-about-this": ("what-do-we-know", "known-about"),
     # 2.0.0-alpha.44 (decision 10): the spec export is back, without BDD.
     "/crav1-export-spec": ("spec", "export-spec"),
+    # 2.0.0-alpha.45 (A11 D8): Azure Boards sync is back, redesigned on the shared export.
+    "/crav1-ado-sync": ("ship", "sync-boards"),
 }
 # A 1.x command with no 2.0 home in this build (2.0.0-alpha.43, the name table): planned for a later alpha, or
 # dropped, with the reason in plain words.
 ONE_X_ELSEWHERE = {
-    "/crav1-ado-sync": ("later", "Azure Boards sync comes back in a later alpha."),
     "/crav1-model-data": ("later", "Data modelling comes back in a later alpha, with the design sign-off."),
     "/crav1-docs": ("dropped", "The shared docs folder is gone; ask-kit answers from the kit docs."),
 }

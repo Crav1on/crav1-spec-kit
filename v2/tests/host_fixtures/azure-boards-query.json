@@ -1,0 +1,23 @@
+{
+  "_sample": "Hand-written sample output in the shape `az boards query --wiql \"SELECT ... WHERE [System.WorkItemType] = 'Feature'\" --output json` prints: the features of one project; not recorded from a real host. Every title and id is made up.",
+  "host": "azure",
+  "remote": "https://dev.azure.com/sample-org/sample-project/_git/sample-repo",
+  "match": ["az", "boards", "query"],
+  "command": ["az", "boards", "query", "--wiql", "SELECT [System.Id], [System.Title], [System.State] FROM WorkItems WHERE [System.TeamProject] = 'sample-project' AND [System.WorkItemType] = 'Feature' ORDER BY [System.Id]", "--organization", "https://dev.azure.com/sample-org", "--project", "sample-project", "--detect", "false", "--output", "json"],
+  "cases": {
+    "none": {"exit": 0, "stdout": []},
+    "same-title": {
+      "exit": 0,
+      "stdout": [
+        {"id": 77, "fields": {"System.Id": 77, "System.Title": "The Gateway failover feature", "System.State": "New"}},
+        {"id": 78, "fields": {"System.Id": 78, "System.Title": "Another sample feature", "System.State": "Active"}}
+      ]
+    },
+    "linked": {
+      "exit": 0,
+      "stdout": [
+        {"id": 52, "fields": {"System.Id": 52, "System.Title": "The Gateway failover feature", "System.State": "Active"}}
+      ]
+    }
+  }
+}

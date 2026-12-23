@@ -7,18 +7,142 @@ that is never reached; every host call is replayed from ``host_fixtures/``. Synt
 
 from __future__ import annotations
 
+import json
 import unittest
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
+from crav1_2 import boards, host_read, settings
 from crav1_2 import generated as gen
 from crav1_2 import hand_edits, ship_git
-from crav1_2.errors import SchemaError
-from crav1_2.paths import spec_rel
+from crav1_2 import repos as repos_record
+from crav1_2.errors import EngineError, SchemaError
+from crav1_2.paths import PROJECT_DIR, REPOS_JSON, SETTINGS, spec_rel
 from crav1_2.repo import append_events, by_user, show_state
-from ship_support import SLUG, ShipCase, git
+from host_replay import replay_many
+from ship_support import SLUG, ShipCase, commit_all, git, new_repo
+from test_add_show import run
 
 AZURE_REMOTE = "https://dev.azure.com/sample-org/sample-project/_git/sample-repo"
 LOGIN = "person-a@example.com"
+SPEC = "gateway-failover"
+SPEC_TEXT = """# Gateway failover
+
+## Problem
+
+- The gateway stops when its region goes down.
+
+## Goals
+
+- The gateway fails over to the standby region.
+
+## Acceptance checks
+
+- A request during a failover is answered within one minute.
+"""
+WHERE = [("azure-boards-area-list", "two-teams"), ("azure-boards-iteration-list", "two-sprints")]
+
+
+def kept(root) -> dict:
+    """Every file outside .git and the state cache, for the read-only checks."""
+    return {rel: data for rel, data in support.snapshot(root).items()
+            if not rel.startswith(".git/") and rel != f"{PROJECT_DIR}/snapshot.json"}
+
+
+class BoardsCase(unittest.TestCase):
+    """A kit project with one 2.0 spec and a client repo record on Azure DevOps. ``beside``: the kit in its own repo.
+    Host calls run in-process, answered from the fixtures."""
+
+    beside = False
+
+    def setUp(self):
+        self.tmp = support.temp_dir()
+        self.addCleanup(lambda: support.remove(self.tmp))
+        self.project = self.tmp / ("kit" if self.beside else "work")
+        new_repo(self.project)
+        done = run(self.project, "init")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        entry = {"repo": "sample-repo", "location": "../code" if self.beside else ".", "url": AZURE_REMOTE}
+        if self.beside:
+            new_repo(self.tmp / "code")
+        (self.project / REPOS_JSON).write_bytes(repos_record.to_bytes([entry]))
+        self.slice = support.make_2_0_spec(self.project, SPEC, SPEC_TEXT)
+        commit_all(self.project, "sample spec")
+
+    def boards(self, pairs, *words: str):
+        with replay_many(list(pairs)) as fake:
+            out = boards.boards_word(self.project, list(words))
+        return out, fake
+
+    def events(self, kind: str | None = None) -> list[dict]:
+        text = (self.project / PROJECT_DIR / "events.jsonl").read_text(encoding="utf-8")
+        rows = [json.loads(line) for line in text.splitlines() if line.strip()]
+        return [row for row in rows if kind is None or row["type"] == kind]
+
+
+class WhereAndSuggest(BoardsCase):
+    def test_where_reads_only(self):
+        before = kept(self.project)
+        out, fake = self.boards(WHERE, "where")
+        self.assertFalse(out["wrote"])
+        self.assertEqual(out["board"], {"org": "sample-org", "project": "sample-project", "repo": "sample-repo"})
+        self.assertEqual(out["areas"], ["sample-project", "sample-project\\Team A", "sample-project\\Team B"])
+        self.assertEqual(out["iterations"], ["sample-project", "sample-project\\Sprint 1", "sample-project\\Sprint 2"])
+        self.assertEqual([call[:5] for call in fake.hosts],
+                         [["az", "boards", "area", "project", "list"], ["az", "boards", "iteration", "project", "list"]])
+        self.assertTrue(all(any(tuple(call[:len(prefix)]) == prefix for prefix in host_read.READ_ONLY)
+                            for call in fake.hosts))
+        self.assertEqual(kept(self.project), before)
+        self.assertIn("Read only. Wrote nothing.", out["text"])
+        self.assertIn("sync-boards pick-where", out["ending"])
+        # A write is never a read.
+        with self.assertRaises(EngineError):
+            host_read.run_read_only(["az", "boards", "work-item", "create", "--title", "x"], cwd=self.project,
+                                    timeout=1)
+        # A pick is checked against the board, previewed, then recorded on yes in the shared settings.
+        with self.assertRaises(EngineError) as caught:
+            self.boards(WHERE, "where", "area", "sample-project\\Team C", "yes")
+        self.assertIn("is not an area", str(caught.exception))
+        preview, _fake = self.boards(WHERE, "where", "area", "sample-project\\Team A", "iteration",
+                                     "sample-project\\Sprint 2")
+        self.assertFalse(preview["wrote"])
+        self.assertEqual(kept(self.project), before)
+        done, _fake = self.boards(WHERE, "where", "area", "sample-project\\Team A", "iteration",
+                                  "sample-project\\Sprint 2", "yes")
+        self.assertEqual(done["wrote"], [SETTINGS])
+        self.assertEqual(settings.read(self.project)["boards"],
+                         {"area": "sample-project\\Team A", "iteration": "sample-project\\Sprint 2"})
+        self.assertEqual(self.events("workitem.linked"), [])
+        # An unknown key under boards is refused, as every settings key is.
+        self.assertIn("boards", settings.problem(json.dumps({"boards": {"team": "Team A"}})))
+
+    def test_suggest_lists_features_read_only(self):
+        before = kept(self.project)
+        out, fake = self.boards([("azure-boards-query", "same-title")], "suggest")
+        self.assertFalse(out["wrote"])
+        [row] = out["features"]
+        self.assertEqual((row["slug"], row["title"], row["linked"], row["same_title"], row["problems"]),
+                         (SPEC, "The Gateway failover feature", None, [77], []))
+        self.assertIn("makes a new one", out["text"])
+        self.assertEqual([call[:3] for call in fake.hosts], [["az", "boards", "query"]])
+        self.assertEqual(kept(self.project), before)
+        # The candidate is the spec's plain export text: it says feature and names nothing of the kit.
+        text = boards.feature_text(self.project, SPEC)
+        self.assertIn("The gateway fails over to the standby region.", text["text"])
+        self.assertIn("<li>The gateway fails over to the standby region.</li>", text["html"])
+        # A linked spec shows the item the board holds now; a push would update it.
+        append_events(self.project, [linked(self.slice, 52)])
+        out, fake = self.boards([("azure-boards-query", "linked"), ("azure-boards-work-item-show", "feature")],
+                                "suggest", SPEC)
+        self.assertEqual(out["features"][0]["linked"], 52)
+        self.assertEqual(out["features"][0]["board"], {"title": "The Gateway failover feature", "state": "Active"})
+        self.assertIn("on the board as 52 (Active): a push updates it", out["text"])
+        self.assertEqual([call[:4] for call in fake.hosts],
+                         [["az", "boards", "query", "--wiql"], ["az", "boards", "work-item", "show"]])
+        self.assertIn(f"sync-boards {SPEC}", out["ending"])
+
+
+class WhereBeside(WhereAndSuggest):
+    beside = True
 
 
 def linked(slice_id: str, workitem: int, *, task: str | None = None, login: str | None = LOGIN) -> dict:

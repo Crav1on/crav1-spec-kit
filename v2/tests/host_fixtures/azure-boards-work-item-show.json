@@ -1,0 +1,33 @@
+{
+  "_sample": "Hand-written sample output in the shape `az boards work-item show --id <id> --output json` prints; not recorded from a real host. Every name, id, date and URL is made up.",
+  "host": "azure",
+  "remote": "https://dev.azure.com/sample-org/sample-project/_git/sample-repo",
+  "match": ["az", "boards", "work-item", "show"],
+  "command": ["az", "boards", "work-item", "show", "--id", "52", "--organization", "https://dev.azure.com/sample-org", "--detect", "false", "--output", "json"],
+  "cases": {
+    "feature": {
+      "exit": 0,
+      "stdout": {
+        "id": 52, "rev": 2,
+        "fields": {"System.Id": 52, "System.WorkItemType": "Feature", "System.State": "Active", "System.Title": "The Gateway failover feature", "System.Description": "<p>The gateway fails over to the standby region.</p>", "System.ChangedDate": "2026-12-20T10:00:00Z", "System.ChangedBy": {"displayName": "person B", "uniqueName": "person-b@example.com"}},
+        "url": "https://dev.azure.com/sample-org/_apis/wit/workItems/52"
+      }
+    },
+    "feature-changed": {
+      "exit": 0,
+      "stdout": {
+        "id": 52, "rev": 5,
+        "fields": {"System.Id": 52, "System.WorkItemType": "Feature", "System.State": "Active", "System.Title": "The Gateway failover feature, two regions", "System.Description": "<p>The gateway fails over to the standby region.</p><p>Failover must finish within one minute.</p>", "System.ChangedDate": "2026-12-21T10:00:00Z", "System.ChangedBy": {"displayName": "person B", "uniqueName": "person-b@example.com"}},
+        "url": "https://dev.azure.com/sample-org/_apis/wit/workItems/52"
+      }
+    },
+    "child-closed": {
+      "exit": 0,
+      "stdout": {
+        "id": 53, "rev": 3,
+        "fields": {"System.Id": 53, "System.WorkItemType": "User Story", "System.State": "Closed", "System.Title": "Write the failover runbook", "System.Description": "<p>Part of the Gateway failover feature.</p>", "System.ChangedDate": "2026-12-21T11:00:00Z", "System.ChangedBy": {"displayName": "person B", "uniqueName": "person-b@example.com"}},
+        "url": "https://dev.azure.com/sample-org/_apis/wit/workItems/53"
+      }
+    }
+  }
+}

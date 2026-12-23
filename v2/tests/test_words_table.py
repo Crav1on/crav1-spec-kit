@@ -54,7 +54,7 @@ class WordsTableTest(unittest.TestCase):
         self.assertEqual([row for row in words.WORDS if not row.final], [])
         self.assertEqual([row.word for row in words.rows("ship")],
                          ["new-branch", "catch-up", "open-pr", "release-pr", "merge-pr", "tidy-up",
-                          "show-promotion"])
+                          "show-promotion", "sync-boards"])  # sync-boards: 2.0.0-alpha.45
         self.assertEqual([row.word for row in words.rows("commit")], ["and-push"])
         self.assertTrue(all(row.skill in words.SKILL_NAMES for row in words.WORDS))
         self.assertFalse(names.SKILL_PREFIX in (V2 / "crav1_2" / "words.py").read_text(encoding="utf-8"))

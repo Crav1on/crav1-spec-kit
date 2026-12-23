@@ -70,6 +70,12 @@ READ_ONLY = (
     # Environment listings (2.0.0-alpha.30, env read): list and show forms only, each asked for names alone.
     ("az", "account", "show"),
     ("az", "group", "list"),
+    # Azure Boards (2.0.0-alpha.45, C119 to C123): where work items go, the features on the board, and one work
+    # item. Reads only; the writes are in host_write.
+    ("az", "boards", "query"),
+    ("az", "boards", "work-item", "show"),
+    ("az", "boards", "area", "project", "list"),
+    ("az", "boards", "iteration", "project", "list"),
     ("git", "remote"),
 )
 # A secret store is never read (2.0.0-alpha.30, C125): an az command word, --area or --resource that names one is

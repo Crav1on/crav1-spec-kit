@@ -103,6 +103,7 @@ WORDS = (
     "guide",
     "update",
     "export",
+    "boards",
 )
 # Words that take `repo <name>` from the client repo record as the ship words do (2.0.0-alpha.23: claim, build;
 # 2.0.0-alpha.24: verify, review; 2.0.0-alpha.28: commit; 2.0.0-alpha.33: critique, for a change in a client repo).
@@ -386,6 +387,13 @@ def _main(argv: list[str]) -> int:
         from crav1_2.export import export_word  # noqa: PLC0415  loaded only for this word
 
         _emit(export_word(repo, args), plain=plain)
+        return 0
+    if command == "boards":
+        # Azure Boards sync (2.0.0-alpha.45, C119 to C123): where work items go and the suggested features, read
+        # only; the push after one yes; the board's changes back as one note.
+        from crav1_2.boards import boards_word  # noqa: PLC0415  loaded only for this word
+
+        _emit(boards_word(repo, args), plain=plain)
         return 0
     if command == "task-add":
         from crav1_2.task_add import task_add_word  # noqa: PLC0415  loaded only for this word (2.0.0-alpha.22)
@@ -1203,6 +1211,9 @@ def _usage() -> None:
         "or plan file in the Downloads folder, never staged; the closing note links each file. export spec <slug> "
         "as-ears|as-openspec|as-yaml|as-json|as-bmad writes only the requirement lines with stable ids; there is no "
         "BDD export. export proposal <topic> writes a short and a technical proposal (2.0.0-alpha.44).\n"
+        "boards where [area \"<path>\"] [iteration \"<path>\"] [child-type \"<type>\"] [yes] reads the board's areas "
+        "and iterations and records the choice in the shared settings; boards suggest [<slug>] lists one feature "
+        "per spec, read only (2.0.0-alpha.45).\n"
         "plain prints text. verbose on add-to-sot keeps the note and the events. Do not pipe the output.",
         file=sys.stderr,
     )

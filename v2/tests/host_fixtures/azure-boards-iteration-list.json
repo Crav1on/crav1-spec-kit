@@ -1,0 +1,20 @@
+{
+  "_sample": "Hand-written sample output in the shape `az boards iteration project list --depth 5 --output json` prints: the iteration tree of one project; not recorded from a real host. Every name, id and date is made up.",
+  "host": "azure",
+  "remote": "https://dev.azure.com/sample-org/sample-project/_git/sample-repo",
+  "match": ["az", "boards", "iteration", "project", "list"],
+  "command": ["az", "boards", "iteration", "project", "list", "--depth", "5", "--organization", "https://dev.azure.com/sample-org", "--project", "sample-project", "--detect", "false", "--output", "json"],
+  "cases": {
+    "two-sprints": {
+      "exit": 0,
+      "stdout": {
+        "id": 10, "identifier": "00000000-0000-4000-8000-000000000021", "name": "sample-project", "structureType": "iteration",
+        "path": "\\sample-project\\Iteration", "hasChildren": true,
+        "children": [
+          {"id": 11, "identifier": "00000000-0000-4000-8000-000000000022", "name": "Sprint 1", "structureType": "iteration", "path": "\\sample-project\\Iteration\\Sprint 1", "attributes": {"startDate": "2026-12-01T00:00:00Z", "finishDate": "2026-12-14T00:00:00Z"}, "hasChildren": false},
+          {"id": 12, "identifier": "00000000-0000-4000-8000-000000000023", "name": "Sprint 2", "structureType": "iteration", "path": "\\sample-project\\Iteration\\Sprint 2", "attributes": {"startDate": "2026-12-15T00:00:00Z", "finishDate": "2026-12-28T00:00:00Z"}, "hasChildren": false}
+        ]
+      }
+    }
+  }
+}

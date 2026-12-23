@@ -111,7 +111,7 @@ class Skill(unittest.TestCase):
         self.assertNotIn("push", ship_git.WORDS)
         self.assertEqual({row.word for row in words.rows("ship")} & {"commit", "push"}, set())
         self.assertEqual(sorted(path.name for path in (SHIP / "references").iterdir()),
-                         ["branch.md", "merge.md", "pr.md", "release.md"])  # release.md: 2.0.0-alpha.30
+                         ["boards.md", "branch.md", "merge.md", "pr.md", "release.md"])  # boards.md: alpha.45
         ship = (SHIP / "SKILL.md").read_text(encoding="utf-8")
         self.assertIn(f"`{names.COMMAND_PREFIX}commit and-push`", ship)
         self.assertNotIn("| `commit`", ship)

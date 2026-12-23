@@ -4,9 +4,10 @@ description: >-
   Ships a change: makes the work branch, catches it up by merging, opens or
   updates the pull request, merges it with a merge commit when every check
   is green, tidies up, opens the release pull request, and shows how far a
-  branch has been promoted. Use when the user runs /crav1-2-ship with
-  new-branch, catch-up, open-pr, merge-pr, tidy-up, release-pr or
-  show-promotion. The engine does the exact work; you draft only the words.
+  branch has been promoted, and syncs the specs to Azure Boards. Use when
+  the user runs /crav1-2-ship with new-branch, catch-up, open-pr, merge-pr,
+  tidy-up, release-pr, show-promotion or sync-boards. The engine does the
+  exact work; you draft only the words.
 ---
 
 # Ship
@@ -25,8 +26,9 @@ Take the word that is already in the invocation. Do not ask which word it was. R
 | `open-pr` | `references/pr.md` |
 | `release-pr`, `show-promotion` | `references/release.md` |
 | `merge-pr`, `tidy-up` | `references/merge.md` |
+| `sync-boards` | `references/boards.md` |
 
-`new-branch` takes `from-branch <name>`; `merge-pr` takes `keep-branch`, `merge-anyway`, `on-branch` and `for-release`. Ship offers no commit and no push: those are `/crav1-2-commit` and `/crav1-2-commit and-push`. Any other word, or none: run `python -X utf8 -m crav1_2 words card ship plain`, print its text, and read nothing yet. Do not guess a word.
+`new-branch` takes `from-branch <name>`; `merge-pr` takes `keep-branch`, `merge-anyway`, `on-branch` and `for-release`; `sync-boards` takes `suggest-only`, `with-tasks`, `pick-where` and `pull-changes`. Ship offers no commit and no push: those are `/crav1-2-commit` and `/crav1-2-commit and-push`. Any other word, or none: run `python -X utf8 -m crav1_2 words card ship plain`, print its text, and read nothing yet. Do not guess a word.
 
 ## Every word
 
