@@ -1,16 +1,17 @@
 ---
 name: crav1-2-misc
 description: >-
-  Team and personal todos with reminders. Use when the user runs
-  /crav1-2-misc with add-todo, list-todos, show-reminders, close-todo,
-  reopen-todo, set-reminder, move-todo, sweep-done, pickup-todos, or
-  convert-todos, or answers a todo pickup card. Appends to the project
-  folder's todos.jsonl or todos.local.jsonl. Does not commit.
+  Upkeep and todos. Use when the user runs /crav1-2-misc with move-from 1x
+  to move a 1.x repo to kit 2.0, or with add-todo, list-todos,
+  show-reminders, close-todo, reopen-todo, set-reminder, move-todo,
+  sweep-done, pickup-todos, or convert-todos, or answers a todo pickup card.
+  The todo words append to the project folder's todos.jsonl or
+  todos.local.jsonl and do not commit; move-from commits once, after a yes.
 ---
 
-# Misc: todos
+# Misc: upkeep and todos
 
-A todo is a reminder, not a task. Team todos are in `{{PROJECT_DIR}}/todos.jsonl` and are committed; git merges that file by union, so both sides of a merge stay. Personal todos are in `{{PROJECT_DIR}}/todos.local.jsonl`, which the project folder's `.gitignore` lists. The engine owns both files: one JSON line per change, the newest line wins. Personal is the default, and every auto-captured todo starts personal. This skill does not commit.
+A todo is a reminder, not a task. Team todos are in `{{PROJECT_DIR}}/todos.jsonl` and are committed; git merges that file by union, so both sides of a merge stay. Personal todos are in `{{PROJECT_DIR}}/todos.local.jsonl`, which the project folder's `.gitignore` lists. The engine owns both files: one JSON line per change, the newest line wins. Personal is the default, and every auto-captured todo starts personal. The todo words do not commit.
 
 ## Words
 
@@ -27,6 +28,7 @@ Take a word that is already in the invocation. Do not ask which word it was.
 | `move-todo <code>` | offer to move it into the spec or the plan | `todo move <code>` |
 | `pickup-todos` with `add-all`, `add-team`, `pick-some` and numbers, or `skip` | the answer to a pickup card | `todo pickup <answer>` |
 | `sweep-done` | record a close line for every todo that is done | `todo sweep` |
+| `move-from 1x` with `with-designs` | move this repo from kit 1.x: one preview, one yes, one commit | `import-1x [with-designs]`, then the same words and `yes` |
 | `convert-todos` | once, after one yes: turn the Markdown todos of an earlier version (`.crav1/todos.md`, `.crav1/todos.local.md`) into the JSONL files | `todo convert`, then `todo convert yes` |
 
 The option words `team-list` and `personal-list` pick one list; pass them to the engine as `team` and `personal`.
@@ -34,6 +36,10 @@ The option words `team-list` and `personal-list` pick one list; pass them to the
 With no word, or a word that is not in this table, run `python -X utf8 -m crav1_2 words card misc plain`, print its text, and stop. Do not guess a word.
 
 A todo may be named by its code (`td-ab12cd`) or by its readable form (`Ask partner B about the window (td-ab12cd)`).
+
+## Move from 1.x
+
+`move-from 1x` runs `import-1x` (add `with-designs` when the user asked for the design topics). Show its `text`: one preview of every event, file, note, setting and removal. Ask once. After the user's yes run the same words with `yes`: the engine writes everything, removes the 1.x files and commits once, then makes the kit's record commit that names it. A second run finds nothing to do.
 
 ## Engine
 

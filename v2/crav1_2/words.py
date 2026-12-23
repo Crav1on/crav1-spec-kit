@@ -64,7 +64,7 @@ SKILLS = (
                              "asked."),
     Skill("help", "Find your way in the kit: ask about it, see the next step, list the skills and the name table, and "
                   "what is new. Writes nothing."),
-    Skill("misc", "Team and personal todos with reminders."),
+    Skill("misc", "Upkeep: move a repo from kit 1.x, and team and personal todos with reminders."),
 )
 SKILL_NAMES = tuple(skill.name for skill in SKILLS)
 
@@ -391,6 +391,11 @@ WORDS = (
          "guide names", A + "43"),
     _row("help", "whats-new", "[<version>]", (), "What is new in this build, or in one version, from the changelog.",
          "guide news [<version>]", A + "43"),
+    # misc: upkeep (2.0.0-alpha.43, C037): the move from 1.x, one preview, one yes, one commit. A word is two words
+    # joined by a hyphen with no digit, so the plan's move-from-1x is move-from 1x (as report-feature short).
+    _row("misc", "move-from", "1x", ("with-designs",),
+         "Move this repo from kit 1.x: specs, notes, system notes, environments, settings and todos, after one "
+         "preview and one yes, in one commit.", "import-1x [with-designs] [yes]", A + "43"),
     # misc: todos.
     _row("misc", "add-todo", "", _LISTS, "Add one todo; personal unless you say team-list.", "todo add", A + "6"),
     _row("misc", "list-todos", "", _LISTS, "Show open and done todos.", "todo list", A + "6"),
