@@ -105,6 +105,11 @@ finding. ``nomination.closed`` (shape ``nomination-how``: fixed, dismissed or me
 merged-into). ``nominate dismiss`` is the only user word that closes one; ``how: fixed`` is written only by the
 shared close-check of 2.0.0-alpha.38. The id kind ``nomination`` shows as ``NM``. ``v`` stays 1; an older reader skips
 the types with its one warning.
+
+2.0.0-alpha.38 adds the value ``verify`` to the shape ``seen``, only on ``task.ticked`` and ``task.unticked``:
+``verify record ... verified`` ticks the task (owner decision 2026-12-21 point 6), and the merge tick stays the
+safety net. The shared close-check (``crav1_2.close_check``) is the first writer of ``finding.closed`` (how
+``verified-and-merged``) and of ``nomination.closed`` how ``fixed``. ``v`` stays 1.
 """
 
 from __future__ import annotations
@@ -114,7 +119,9 @@ from datetime import datetime
 
 from crav1_2 import ids
 
-SEEN = ("git", "host", "walk", "user")
+SEEN = ("git", "host", "walk", "user", "verify")
+# seen verify (2.0.0-alpha.38): a task ticked (or unticked) by verify record; only on task.ticked and task.unticked.
+SEEN_VERIFY_ONLY = ("task.ticked", "task.unticked")
 RESULTS = ("verified", "failed", "unverified")
 VERDICTS = ("approve", "approve-with-comments", "changes-needed")
 REVIEW_KINDS = ("review", "re-review", "reply")
@@ -397,6 +404,8 @@ def validate(kind: str, data: dict, fail) -> dict:
         fail("a fix is picked only for a confirmed cause: record the cause first (build cause).")
     if kind == "nomination.recorded" and out.get("fix") == "full" and "test" not in out:
         fail("a full fix names its regression test (test).")
+    if out.get("seen") == "verify" and kind not in SEEN_VERIFY_ONLY:
+        fail("seen verify is only for task.ticked and task.unticked (verify record ticks a verified task).")
     return out
 
 
@@ -490,7 +499,7 @@ def _check(key: str, shape: str, value: object, fail) -> object:
         return value
     if shape == "seen":
         if value not in SEEN:
-            fail("seen must be git, host, walk, or user.")
+            fail("seen must be git, host, walk, user, or verify.")
         return value
     if shape == "result":
         if value not in RESULTS:

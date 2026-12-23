@@ -179,7 +179,8 @@ WORDS = (
          "Walk the plan review's findings one at a time: fix each from the plan patch catalog, send a spec "
          "finding back to the spec, or strike it with a why.", "plan review|patch <slug>", A + "36"),
     # step, covers, checks and files since 2.0.0-alpha.36; checks manual makes a guided task.
-    _row("walk", "edit-task", "<slug>", ("after", "step", "covers", "checks", "files"),
+    # links (2.0.0-alpha.38): the finding or nomination the task fixes, for the shared close-check.
+    _row("walk", "edit-task", "<slug>", ("after", "step", "covers", "checks", "files", "links"),
          "Add the tasks you say in chat to a spec's task list.",
          'task-add <slug> "<label>" [after <T>...]', A + "22"),
     # The open questions (2.0.0-alpha.35, A11 D6): one shared function on the event log. A target is a spec slug,

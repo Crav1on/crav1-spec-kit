@@ -9,10 +9,11 @@
    - `covers <ids>`: the spec item ids or step ids it proves, as in `covers AC1,AC2`.
    - `checks <words>`: how it is checked, from `unit`, `integration`, `e2e`, `lint`, `typecheck`, `manual` and `host-setup`. `manual` makes it a guided task (steps a person follows), `host-setup` a host-setup task. There is no other kind word.
    - `files <globs>`: where in the code repo it builds, as in `files src/feed/*.py`.
+   - `links <handles>`: the security finding (`FN-1JA6`) or bug nomination (`NM-1JA6`) the task fixes. The shared close-check closes it once every linked task is verified and merged.
 4. Preview each one:
 
-   - Add: `task-add <slug> "<label>" [after <T|S#>...] [step <S#>] [covers <ids>] [checks <words>] [files <globs>]`
-   - Change: `task-add <slug> <T#> [after <T|S#>...] [step <S#>] [covers <ids>] [checks <words>] [files <globs>]`
+   - Add: `task-add <slug> "<label>" [after <T|S#>...] [step <S#>] [covers <ids>] [checks <words>] [files <globs>] [links <handles>]`
+   - Change: `task-add <slug> <T#> [after <T|S#>...] [step <S#>] [covers <ids>] [checks <words>] [files <globs>] [links <handles>]`
 
 5. Show the previews together and ask one closing yes for all of them. On yes, run the same words with `yes` added at the end, in the order shown.
 

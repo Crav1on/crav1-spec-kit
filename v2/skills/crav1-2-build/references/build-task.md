@@ -46,4 +46,4 @@ Keep one line from the worker's status block: `T3 built (abc1234)` for `done`, e
 
 ## 6. After the merge
 
-Only after the pull request is merged: `build tick <slug> <T>` (preview, one yes). The tick also releases the finished claim. Never tick before the merge.
+The task ticked when its verify row said verified. `/crav1-2-ship merge-pr` ticks what is still unticked as the safety net, releases the finished claim and runs the shared close-check. Never run `build tick` before the merge.

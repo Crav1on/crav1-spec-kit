@@ -269,7 +269,8 @@ class SecurityPageAndKeptText(CritiqueCase):
         self.assertEqual(raw.returncode, 2)
         writers = sorted(path.name for path in (V2 / "crav1_2").glob("*.py")
                          if '"finding.closed"' in path.read_text(encoding="utf-8"))
-        self.assertEqual(writers, ["event_types.py", "fold_types.py"])
+        # 2.0.0-alpha.38: the shared close-check is its one writer.
+        self.assertEqual(writers, ["close_check.py", "event_types.py", "fold_types.py"])
 
     def test_nothing_written_under_design_unless_asked(self):
         design = self.root / names.DESIGN_DIR

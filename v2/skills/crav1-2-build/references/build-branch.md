@@ -46,4 +46,4 @@ Stop the walk only at a real stop and show the task's line and its first `left` 
 2. `build result <slug> branch <name> no-run`: preview, one yes, then with `yes`. It records the pull request and releases the claim.
 3. Print the walk's lines, one per task, then the engine's `Run next:` and `Waiting:` lines as printed.
 
-After the merge: `build tick <slug>` (preview, one yes).
+Each task ticked when its verify row said verified. After the merge, `/crav1-2-ship merge-pr` ticks what is still unticked as the safety net and runs the shared close-check.

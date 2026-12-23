@@ -14,8 +14,9 @@
   pull request named with ``pr <n>``, or the only open one; with two or more open it lists them and asks, never
   picking the newest. A changes-needed in a reviewer's latest review.posted blocks until ``merge-anyway`` with its
   own yes. The source branch is kept with ``keep-branch`` or while another open pull request goes into it. A pull
-  request merged or closed on the host is recorded (``pr.merged`` or ``pr.closed``), not refused. After the merge
-  the merged tasks are ticked, with finished but unticked tasks as the safety net. ``on-branch`` is accepted.
+  request merged or closed on the host is recorded (``pr.merged`` or ``pr.closed``), not refused. A task ticks when
+  it is verified (2.0.0-alpha.38); after the merge the merged branch's unticked tasks are ticked as the safety net,
+  then the shared close-check (``crav1_2.close_check``) runs. ``on-branch`` is accepted.
   ``for-release`` (2.0.0-alpha.35, A8 D12) also appends ``question.unheld how: met`` for each hold of the spec
   whose ``waits_for`` this merge meets (it names a release, the pull request or its branch).
 - ``ship merge <slug>`` (as before): a merge commit only, after every check is green. It reads the checks through the
@@ -312,7 +313,7 @@ def _host_closed(project: Path, root: Path, slug: str, pr: dict, now: dict, yes:
               "ending": sg.ending("Switch to the base branch and remove the merged branch:", "tidy", slug) if merged
               else sg.ending("Open a new pull request when the work goes on:", "pr", slug)}
     if merged:
-        result.update(_tick_after(project, slug, result, name))
+        result.update(_tick_after(project, slug, result, name, root))
         result.update(_runs_after(project, root, name, pr["into"], slug, result["ending"]))
     return result
 
@@ -329,18 +330,27 @@ def _runs_after(project: Path, root: Path, name: str | None, base: str, slug: st
     return {"pipeline_runs": check["rows"], "ending": merge_ending(check, ending)}
 
 
-def _tick_after(project: Path, slug: str, result: dict, name: str | None) -> dict:
-    """Tick the tasks the merge finished: the merged branch's tasks, and as the safety net (point 6) any finished task
-    of the slice that is still unticked. The tick at verify and the shared close-check come in 2.0.0-alpha.38."""
+def _tick_after(project: Path, slug: str, result: dict, name: str | None, root: Path | None = None) -> dict:
+    """After the merge: the safety-net tick (point 6), then the shared close-check (2.0.0-alpha.38).
+
+    A task ticks when it is verified (``verify record``); the merge still ticks the merged branch's tasks that are
+    unticked, as the safety net. Then ``close_check.run`` closes each kept security finding and full-fix bug
+    nomination whose tasks are now both verified and merged."""
+    from crav1_2 import close_check  # noqa: PLC0415
     from crav1_2.build_results import tick_word  # noqa: PLC0415
 
     ticked = tick_word(project, [slug], name, True)
     names = ticked.get("ticked") or []
-    if not ticked.get("wrote"):
-        return {"ticked": []}
-    handles = vm.task_handles(sg.slice_of(project, slug)[0])
-    return {"ticked": names, "appended": result["appended"] + ticked["appended"],
-            "text": result["text"] + f"Ticked {', '.join(handles.get(task, task) for task in names)} (merged).\n"}
+    out: dict = {"ticked": []}
+    if ticked.get("wrote"):
+        handles = vm.task_handles(sg.slice_of(project, slug)[0])
+        out = {"ticked": names, "appended": result["appended"] + ticked["appended"],
+               "text": result["text"] + f"Ticked {', '.join(handles.get(task, task) for task in names)} (merged).\n"}
+    closed = close_check.run(project, host_root=root)
+    if closed["appended"]:
+        out.update(close_check.fold_into({"appended": out.get("appended", result["appended"]),
+                                          "text": out.get("text", result["text"])}, closed))
+    return out
 
 
 def merge_word(project: Path, slug: str, rest: list[str], name: str | None, yes: bool) -> dict:
@@ -440,7 +450,7 @@ def merge_word(project: Path, slug: str, rest: list[str], name: str | None, yes:
                       + (f"; kept {branch['name']} ({why_keep})" if keep else "") + ". Appended "
                       + ", ".join(e["type"] for e in events) + ".\n",
               "ending": sg.ending("Switch to the base branch and remove the merged branch:", "tidy", slug)}
-    result.update(_tick_after(project, slug, result, name))
+    result.update(_tick_after(project, slug, result, name, root))
     result.update(_runs_after(project, root, repo_name, pr["into"], slug, result["ending"]))
     return result
 

@@ -89,7 +89,8 @@ class SkillText(unittest.TestCase):
                                                                               r"after its pull request", before
                                                                               + text[found.start():found.end() + 40]),
                                     f"{name}: {found.group(0)}")
-        self.assertIn("**Never tick, never edit the spec.**", texts()["SKILL.md"])
+        # 2.0.0-alpha.38 (owner decision point 6): the verified row ticks; the merge tick is the safety net.
+        self.assertIn("**A verified row ticks; never edit the spec.**", texts()["SKILL.md"])
 
     def test_each_word_follows_the_plan(self):
         files = texts()
