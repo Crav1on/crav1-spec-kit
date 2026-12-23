@@ -241,6 +241,40 @@ class Install(unittest.TestCase):
         self.assertEqual(before, after)
 
 
+class InstallRecord(unittest.TestCase):
+    def test_install_record_strips_origin_credentials(self):
+        # 2.0.0-alpha.47 (rollup 3.17): the origin URL keeps no user or token in the install record.
+        import shutil  # noqa: PLC0415
+
+        import install  # noqa: PLC0415
+
+        root, home = temp_dir(), temp_dir()
+        self.addCleanup(lambda: shutil.rmtree(root, ignore_errors=True))
+        self.addCleanup(lambda: shutil.rmtree(home, ignore_errors=True))
+        subprocess.run(["git", "init", "-q", str(root)], check=True)
+        subprocess.run(["git", "-C", str(root), "remote", "add", "origin",
+                        "https://user:token@example.com/sample-org/sample-repo.git"], check=True)
+        source = install.kit_source(root)
+        self.assertEqual(source, "https://example.com/sample-org/sample-repo.git")
+        install._write_record(home, {}, source=source)
+        record = (home / names.INSTALL_RECORD).read_text(encoding="utf-8")
+        self.assertNotIn("token", record)
+        self.assertNotIn("user:", record)
+        self.assertEqual(json.loads(record)["source"], "https://example.com/sample-org/sample-repo.git")
+        for url, kept in (("https://user@example.com/sample-org/sample-repo.git",
+                           "https://example.com/sample-org/sample-repo.git"),
+                          ("ssh://git@example.com/sample-org/sample-repo.git",
+                           "ssh://git@example.com/sample-org/sample-repo.git"),
+                          ("ssh://git:token@example.com/sample-org/sample-repo.git",
+                           "ssh://git@example.com/sample-org/sample-repo.git"),
+                          ("https://example.com/sample-org/sample-repo.git",
+                           "https://example.com/sample-org/sample-repo.git"),
+                          ("git@example.com:sample-org/sample-repo.git", "git@example.com:sample-org/sample-repo.git"),
+                          ("/tmp/sample-repo", "/tmp/sample-repo")):
+            with self.subTest(url=url):
+                self.assertEqual(install.without_credentials(url), kept)
+
+
 class SkillText(unittest.TestCase):
     """Skill and agent text names the project folder only through the token (2.0.0-alpha.21)."""
 

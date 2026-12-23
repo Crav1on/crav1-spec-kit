@@ -273,7 +273,18 @@ def kit_source(root: Path) -> str | None:
     top = git("rev-parse", "--show-toplevel")
     if top is None:
         return None
-    return git("remote", "get-url", "origin") or top
+    origin = git("remote", "get-url", "origin")
+    return without_credentials(origin) if origin else top
+
+
+def without_credentials(url: str) -> str:
+    """The origin URL with its credentials taken out (2.0.0-alpha.47): the install record never keeps one. An http or
+    https URL loses its whole ``user[:token]@`` part; another scheme (ssh) keeps its login name, which the fetch needs
+    and which is no secret, and loses any password. ``git@host:path`` and a local path stay as they are."""
+    import re  # noqa: PLC0415
+
+    url = re.sub(r"^(https?://)[^/@]*@", r"\1", url, flags=re.I)
+    return re.sub(r"^([A-Za-z][A-Za-z0-9+.-]*://[^/:@]*):[^/@]*@", r"\1@", url)
 
 
 def _write_record(home: Path, files: dict[str, str], vendors: list[str] | None = None,

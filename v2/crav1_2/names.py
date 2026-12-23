@@ -125,6 +125,9 @@ CLAUDE_SKILLS = ".claude/skills"
 CLAUDE_AGENTS = ".claude/agents"
 # Codex at user level (2.0.0-alpha.43, C145, decision 25): the skills only, with $-prefixed commands until the
 # swap-over. Added and removed with add-vendor codex and remove-vendor codex; the install record lists the vendors.
+# 2.0.0-alpha.47 (3.17): not confirmed against the current Codex docs (not reachable from the build). The 1.x vendor
+# tree uses the project folder .agents/skills/ and the kit's vendor notes name ~/.agents/skills/ at user level, so
+# this may change once the docs are read; it stays in this one constant until then.
 CODEX_SKILLS = ".codex/skills"
 CODEX_COMMAND_PREFIX = "$" + SKILL_PREFIX
 VENDORS = ("claude", "cursor", "codex")
