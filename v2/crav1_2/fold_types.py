@@ -39,6 +39,8 @@ STATE_KEYS = (
     "nominations",
     # Test suggestions, by id (2.0.0-alpha.38); the latest record of a suggestion wins.
     "suggestions",
+    # Pull request threads, by "<pr id> <thread>" (2.0.0-alpha.39); the latest record of a thread wins.
+    "threads",
 )
 # Which state map holds an item of each id kind, for item.renamed.
 _MAP = {
@@ -47,6 +49,11 @@ _MAP = {
     "decision": "decisions", "asked": "asked", "review": "reviews", "finding": "findings",
     "nomination": "nominations", "suggestion": "suggestions",
 }
+
+
+def thread_key(pr: str, thread: object) -> str:
+    """The key of one pull request thread in the folded ``threads`` (2.0.0-alpha.39)."""
+    return f"{pr} {thread}"
 
 
 def empty() -> dict:
@@ -106,6 +113,12 @@ def apply(state: dict, event: dict, index: int, moved: dict[str, int]) -> None:
         if data.get("kind") in REVIEW_KINDS:
             rec = _pr(state, data["pr"])
             rec.setdefault("reviews", []).append({**data, "at": at})
+    elif kind == "thread.recorded":
+        # The latest record of a thread wins (2.0.0-alpha.39, A9 D2); records counts how many there were.
+        key = thread_key(data["pr"], data["thread"])
+        before = state["threads"].get(key) or {}
+        state["threads"][key] = {**data, "at": at, "for": event.get("for"),
+                                 "records": int(before.get("records") or 0) + 1}
     elif kind == "question.opened":
         # A hold that came first (a log merged out of order) stays on the question (2.0.0-alpha.35).
         prior = state["questions"].get(data["question"]) or {}

@@ -120,7 +120,8 @@ def plain_word(text: str) -> dict:
 
 
 def post_words(project: Path, word: str, number: int, name: str | None, rest: list[str], yes: bool) -> dict:
-    handler = {"draft": draft_word, "record": record_word, "post": post_word, "posted": posted_word}[word]
+    handler = {"draft": draft_word, "record": record_word, "post": post_word, "posted": posted_word,
+               "findings": findings_word}[word]
     return handler(project, number, name, rest, yes)
 
 
@@ -316,6 +317,88 @@ def draft_word(project: Path, number: int, name: str | None, rest: list[str], ye
                                 "post", number, ctx["repo"]).replace(
                 f"`review post {number}", f"`review post {number} body-file <path>" + (f" head {head[:12]}" if head
                                                                                        else ""))}
+
+
+# Findings as events (2.0.0-alpha.39) --------------------------------------------------
+
+
+# The severity of a pull request finding, from its findings-file kind.
+SEVERITY = {"blocker": "blocker", "bug": "major", "test": "minor", "question": "minor"}
+# The run of a pull request review: an open read with no checklist, by the review-pr skill itself.
+PR_CHECK, PR_AGENT = "carte-blanche", "review-pr"
+
+
+def pr_target_ref(number: int) -> str:
+    """The ref of a pull request review's run, the same words a kit review of that pull request uses."""
+    return f"pull request {number}"
+
+
+def pr_findings(state: dict, number: int) -> list[dict]:
+    """The pull request findings (kind pr) recorded on this pull request, oldest first."""
+    runs = state.get("reviews") or {}
+    out = [rec for rec in (state.get("findings") or {}).values()
+           if rec.get("kind") == "pr" and (runs.get(rec.get("review")) or {}).get("ref") == pr_target_ref(number)
+           and (runs.get(rec.get("review")) or {}).get("target") == "pr"]
+    return sorted(out, key=lambda rec: (rec.get("first_at") or "", rec.get("position", 0)))
+
+
+def _where(item: dict) -> str | None:
+    if not item.get("path"):
+        return None
+    return f"{item['path'].lstrip('/')}:{item['line']}" if item.get("line") else item["path"].lstrip("/")
+
+
+def findings_word(project: Path, number: int, name: str | None, rest: list[str], yes: bool) -> dict:
+    """``review findings <pr> findings-file <path> [yes]``: the review's findings as events (2.0.0-alpha.39, C113).
+
+    One ``review.ran`` (target pr) and one ``finding.recorded`` (kind pr, kept) per finding, each with its FN handle,
+    so the alpha.33 strike and bring-back work on it. A finding already recorded on this pull request (the same text
+    and place) is not recorded again."""
+    from crav1_2 import ids  # noqa: PLC0415
+    from crav1_2.repo import append_events, show_state  # noqa: PLC0415
+
+    keys = _keys(rest, ("findings-file",))
+    if "findings-file" not in keys:
+        raise EngineError("Refused: review findings needs the findings: findings-file <path>, written outside the repo.")
+    ctx = rv.open_pr(project, number, name)
+    found = parse_findings(_outside(project, ctx["root"], keys["findings-file"], "findings file"))
+    state = show_state(project)
+    known = {(rec.get("text"), rec.get("where")) for rec in pr_findings(state, number) if rec.get("state") == "kept"}
+    rows, again = [], []
+    for key, _title in SECTIONS:
+        for item in found["items"][key]:
+            row = {"severity": SEVERITY[key], "text": item["text"], **({"where": _where(item)} if _where(item) else {})}
+            (again if (row["text"], row.get("where")) in known else rows).append(row)
+    listed = "".join(f"- [{row['severity']}] {row['text']}" + (f" ({row['where']})" if row.get("where") else "")
+                     + "\n" for row in rows)
+    said = f"{len(again)} already recorded on pull request {number}, not again.\n" if again else ""
+    if not rows:
+        return {"wrote": False, "number": number, "handles": [], "again": len(again),
+                "text": f"No new finding to record.\n{said}", "ending": "Run next: nothing needed now.\n"}
+    if not yes:
+        return {"wrote": False, "number": number, "handles": [], "again": len(again),
+                "text": f"Would record {len(rows)} finding{'s' if len(rows) != 1 else ''} of pull request {number} "
+                        f"(review.ran, finding.recorded kind pr, every one kept):\n{listed}{said}Wrote nothing.\n",
+                "ending": rv.ending("Say yes to record exactly these; the skill adds yes to the same words:",
+                                    "findings", number, ctx["repo"]).replace(
+                    f"`review findings {number}", f"`review findings {number} findings-file <path>")}
+    review = ids.new_id("review")
+    events = [sg.event("review.ran", {"review": review, "check": PR_CHECK, "target": "pr",
+                                      "ref": pr_target_ref(number), "agent": PR_AGENT})]
+    handles = []
+    for row in rows:
+        finding = ids.new_id("finding")
+        handles.append(ids.handle(finding))
+        events.append(sg.event("finding.recorded", {"finding": finding, "review": review, **row, "state": "kept",
+                                                    "kind": "pr"}))
+    append_events(project, events)
+    return {"wrote": True, "number": number, "review": review, "handles": handles, "again": len(again),
+            "appended": [event["type"] for event in events],
+            "text": f"Recorded {len(rows)} finding{'s' if len(rows) != 1 else ''} of pull request {number}, every one "
+                    "kept:\n" + "".join(f"- {handle} " + line[2:] for handle, line in
+                                        zip(handles, listed.splitlines(keepends=True))) + said,
+            "ending": rv.ending("Draft the review block from the same findings:", "draft", number, ctx["repo"])
+            .replace(f"`review draft {number}", f"`review draft {number} findings-file <path>")}
 
 
 # Record --------------------------------------------------------------------------

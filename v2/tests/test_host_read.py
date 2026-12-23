@@ -82,8 +82,9 @@ class Recorded(unittest.TestCase):
                         str(FIXTURES / "github-pr-threads.json"))
         self.assertEqual(out["target"], {"pr": 41, "url": "https://github.com/contoso/feed/pull/41"})
         self.assertEqual(out["threads"][0], {
-            "id": "PRRT_contoso1", "author": "person-a", "file": "src/feed/import.py", "line": 42,
-            "first_line": "The retry count should come from settings.", "resolved": False, "declined": False,
+            "id": "PRRT_contoso1", "author": "person-a", "login": "person-a", "file": "src/feed/import.py",
+            "line": 42, "first_line": "The retry count should come from settings.", "resolved": False,
+            "declined": False,
         })
         self.assertEqual([row["resolved"] for row in out["threads"]], [False, False, True])
         self.assertEqual(out["threads"][2]["line"], 7)
@@ -112,7 +113,7 @@ class Recorded(unittest.TestCase):
         out = self.read("pr-threads", "7", "from-file", str(FIXTURES / "azure-pr-threads.json"))
         self.assertEqual([(row["id"], row["resolved"]) for row in out["threads"]], [(7, False), (9, False), (8, True)])
         self.assertEqual(out["threads"][0], {
-            "id": 7, "author": "Person A", "file": "/src/feed/import.py", "line": 42,
+            "id": 7, "author": "Person A", "login": None, "file": "/src/feed/import.py", "line": 42,
             "first_line": "The retry count should come from settings.", "resolved": False, "declined": False,
         })
         self.assertEqual(out["threads"][1]["line"], 7)

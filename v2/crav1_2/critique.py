@@ -313,7 +313,9 @@ def _findings_on(state: dict, target: dict, check: str | None = None) -> list[di
     out = []
     for rec in (state.get("findings") or {}).values():
         run = reviews.get(rec.get("review")) or {}
-        if run.get("target") != target["target"] or (run.get("ref") or None) != (target.get("ref") or None):
+        # A pull request review's run (target pr, 2.0.0-alpha.39) is on the same change as its pull request.
+        same = run.get("target") == target["target"] or (run.get("target") == "pr" and target["target"] == "change")
+        if not same or (run.get("ref") or None) != (target.get("ref") or None):
             continue
         if check is not None and run.get("check") != check:
             continue
@@ -649,7 +651,9 @@ def _find(state: dict, word: str) -> dict:
 
 
 def _again(rec: dict, state_word: str, why: str | None) -> dict:
-    data = {key: rec[key] for key in ("finding", "review", "severity", "text", "where", "blocks") if rec.get(key)}
+    # kind (2.0.0-alpha.39) stays on the record, so a struck pull request finding comes back as one.
+    data = {key: rec[key] for key in ("finding", "review", "severity", "text", "where", "blocks", "kind")
+            if rec.get(key)}
     data["state"] = state_word
     if why:
         data["why"] = why

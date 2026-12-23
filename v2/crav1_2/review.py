@@ -34,9 +34,14 @@ from crav1_2.errors import EngineError
 from crav1_2.names import PROJECT_DIR
 from crav1_2.paths import REPOS_JSON, spec_rel
 
-WORDS = ("pick", "read", "areas", "threads", "fix-plan", "draft", "record", "post", "posted", "plain")
+# 2.0.0-alpha.39: thread (thread.recorded), nominate (thread fixes for fix-item) and findings (the review's findings
+# as finding.recorded kind pr) write, after a yes.
+WORDS = ("pick", "read", "areas", "threads", "fix-plan", "draft", "record", "post", "posted", "plain", "thread",
+         "nominate", "findings")
 READ_ONLY = ("pick", "read", "areas", "threads", "fix-plan", "draft", "record", "plain")
 USAGE = ("review pick|read|areas|threads|fix-plan|record <pr> | review draft <pr> findings-file <path> | "
+         "review findings <pr> findings-file <path> | review thread <pr> <thread> [reply \"<text>\"] | "
+         "review nominate <pr> | "
          "review post <pr> body-file <path> [verdict <v>] [kind review|re-review] [head <sha>] | review posted <pr> "
          "[verdict <v>] [kind review|re-review] [head <sha>] | review plain (the text on stdin); <pr> is 123, pr82, "
          "PR 82, #82, a pull request URL or <repo> <n>; each takes [repo <name>], and post and posted take yes at the "
@@ -80,6 +85,12 @@ def review_word(project: Path, args: list[str]) -> dict:
         number, name, rest = pr_ref(project, rest, name)
         return {"threads": review_threads.threads_word,
                 "fix-plan": review_threads.fix_plan_word}[word](project, number, name, rest)
+    if word in ("thread", "nominate"):
+        from crav1_2 import review_threads  # noqa: PLC0415
+
+        number, name, rest = pr_ref(project, rest, name)
+        return {"thread": review_threads.thread_word,
+                "nominate": review_threads.nominate_word}[word](project, number, name, rest, yes)
     from crav1_2 import review_post  # noqa: PLC0415  loaded only for these words
 
     number, name, rest = pr_ref(project, rest, name)

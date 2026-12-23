@@ -186,6 +186,7 @@ def _shape(host: str, raw: dict) -> dict:
             "branch": raw.get("headRefName"), "base": raw.get("baseRefName"), "head": raw.get("headRefOid"),
             "merge_commit": (raw.get("mergeCommit") or {}).get("oid"),
             "author": (raw.get("author") or {}).get("login"),
+            "author_login": (raw.get("author") or {}).get("login"),
         }
     status = str(raw.get("status") or "").lower()
     merge = str(raw.get("mergeStatus") or "").lower()
@@ -202,6 +203,8 @@ def _shape(host: str, raw: dict) -> dict:
         "head": (raw.get("lastMergeSourceCommit") or {}).get("commitId"),
         "merge_commit": (raw.get("lastMergeCommit") or {}).get("commitId") if status == "completed" else None,
         "author": (raw.get("createdBy") or {}).get("displayName"),
+        # 2.0.0-alpha.39: the author's sign-in name, compared with the signed-in user (az account show).
+        "author_login": (raw.get("createdBy") or {}).get("uniqueName"),
     }
 
 

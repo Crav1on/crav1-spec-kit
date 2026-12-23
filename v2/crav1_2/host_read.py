@@ -117,20 +117,28 @@ _AZ_STATUS = {0: "unknown", 1: "active", 2: "fixed", 3: "wontFix", 4: "closed", 
 _GH_VIEWER = "query { viewer { login } }"
 
 
-def signed_in(repo: Path) -> str | None:
-    """The signed-in GitHub login (2.0.0-alpha.24, review post), read with the read-only graphql call; else None.
+# The signed-in Azure user (2.0.0-alpha.39): the account's user name only, never a secret or a subscription detail.
+AZ_USER = ["az", "account", "show", "--query", "user.name", "--output", "json"]
 
-    Azure DevOps is not asked: the review record names the git user there.
+
+def signed_in(repo: Path) -> str | None:
+    """The signed-in host login, read-only; else None.
+
+    GitHub (2.0.0-alpha.24): the viewer login through the graphql call. Azure DevOps (2.0.0-alpha.39): the signed-in
+    user name through ``az account show --query user.name`` (the identity Azure DevOps names as uniqueName).
     """
     try:
         host, _place = _host(repo, {}, None)
-        if host != "github":
-            return None
-        raw = _call(host, ["gh", "api", "graphql", "-f", f"query={_GH_VIEWER}"], repo)
+        if host == "azure":
+            raw = _call(host, AZ_USER, repo)
+            login = raw if isinstance(raw, str) else None
+        else:
+            raw = _call(host, ["gh", "api", "graphql", "-f", f"query={_GH_VIEWER}"], repo)
+            login = (((raw or {}).get("data") or {}).get("viewer") or {}).get("login") if isinstance(raw, dict) \
+                else None
     except (Unreadable, EngineError):
         return None
-    login = (((raw or {}).get("data") or {}).get("viewer") or {}).get("login") if isinstance(raw, dict) else None
-    return login if isinstance(login, str) and login.strip() else None
+    return login.strip() if isinstance(login, str) and login.strip() and "\n" not in login else None
 
 
 class Unreadable(Exception):
@@ -498,6 +506,7 @@ def _threads(host: str, raw: dict) -> list[dict]:
             rows.append({
                 "id": node.get("id"),
                 "author": ((first.get("author") or {}).get("login")) or None,
+                "login": ((first.get("author") or {}).get("login")) or None,
                 "file": node.get("path") or None,
                 "line": node.get("line") or node.get("originalLine") or None,
                 "first_line": _first_line(first.get("body")),
@@ -520,6 +529,8 @@ def _threads(host: str, raw: dict) -> list[dict]:
             rows.append({
                 "id": thread.get("id"),
                 "author": (comments[0].get("author") or {}).get("displayName") or None,
+                # 2.0.0-alpha.39: the author's sign-in name, compared with the signed-in user.
+                "login": (comments[0].get("author") or {}).get("uniqueName") or None,
                 "file": context.get("filePath") or None,
                 "line": start.get("line") or None,
                 "first_line": _first_line(comments[0].get("content")),

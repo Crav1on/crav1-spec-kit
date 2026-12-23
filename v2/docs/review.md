@@ -19,6 +19,9 @@ Every word takes the pull request as `123`, `pr82`, `PR 82`, `#82`, a GitHub or 
 | `review record <pr>` | The reviews recorded for the pull request, newest last. | nothing |
 | `review post <pr> body-file <path> [verdict <v>] [kind review\|re-review] [head <sha>] [yes]` | Without `yes`: the exact text and the vote. With `yes`: one comment on the host, then `review.posted`. | the host comment, `review.posted` |
 | `review posted <pr> verdict <v> [kind review\|re-review] [head <sha>] [yes]` | Records a review you posted yourself. Nothing is sent to the host. | `review.posted` |
+| `review findings <pr> findings-file <path> [yes]` | The review's findings as events, each with its `FN` handle; one already recorded on the pull request is not recorded again (2.0.0-alpha.39). | `review.ran` (target `pr`), `finding.recorded` (kind `pr`) |
+| `review thread <pr> <thread> [reply "<text>"] [yes]` | One thread as the script read it: its status, the signed-in login, and the reply you posted (2.0.0-alpha.39). | `thread.recorded` |
+| `review nominate <pr> [yes]` | Each fix row of the fix plan in the fix queue for `fix-item`; a thread already nominated and open is not nominated again (2.0.0-alpha.39). | `nomination.recorded` (kind `thread`) |
 
 ## Pick and read
 
@@ -47,6 +50,16 @@ The skill asks one question before anything is posted: **post**, **I'll post it 
 `review.posted`: `pr`, `number`, `head` (the head commit reviewed), `reviewer` (the signed-in GitHub login, else git `user.name`), `verdict` (`approve`, `approve-with-comments`, `changes-needed`), `kind` (`review` or `re-review`; from 2.0.0-alpha.39 a thread reply is not a review and `reply` is refused), optional `repo`. Only `review post` and `review posted` write it. The fold, `review record`, the re-review base and the merge gate count only `review` and `re-review`. The fold keeps a list per pull request.
 
 The recorded head is the head read (2.0.0-alpha.39): the head on disk the draft was made from, never the host's. `review draft` prints it, and its `Run next:` line passes it as `head <sha>`. When the host's head moved since the read (the host's head is not the one on disk, or `head <sha>` is not the head on disk now), `review post` and `review posted` refuse in one line that names `re-review`, and nothing is posted or recorded. An alpha.23 engine skips the type with its one warning and reads the rest. No pull request note file is written: the log is the record.
+
+## Threads and findings as events (2.0.0-alpha.39)
+
+`thread.recorded`: `pr`, `thread` (the host's thread id), `status`, `login`, optional `reply`. The status is set by script, never typed: `open` (nobody named), `answered` (a reply you recorded on a thread that is not resolved), `resolved` (resolved on the host), `waiting-on-author` or `waiting-on-reviewer`. The login is the signed-in host user (GitHub: the viewer login; Azure DevOps: `az account show --query user.name`); with none, `review thread` refuses. The latest record of a thread wins. A reply is outside text, so it passes `review plain` first.
+
+`review findings` records the review's findings: one `review.ran` (check `carte-blanche`, target `pr`, ref `pull request <n>`, agent `review-pr`) and one `finding.recorded` per finding with `kind: pr` (blocker is blocker, bug is major, a test or a question is minor). Each has its `FN` handle, and the kit review's `strike` and `bring-back` work on it (`bring-back pr<n>`); the kind stays `pr`.
+
+`review nominate` turns each **fix** row of the fix plan into `nomination.recorded` with kind `thread`, the slice of the head branch and the ref `pull request <n> thread <id>`, so `fix-item` takes it.
+
+`review threads` (pr-status) reads the signed-in host user: the mode is guessed from whether that user is the pull request's author (then from the checked-out branch when no user is read), it says `Signed in as <login>.`, and as a reviewer only your own threads wait on you. Each row carries the script's status, and a `States (set by script):` line counts them.
 
 ## Re-review
 

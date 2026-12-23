@@ -1,0 +1,12 @@
+{
+  "_sample": "Hand-written sample output in the shape `az account show --query user.name --output json` prints: the signed-in user name only; not recorded from a real host. Every name is made up.",
+  "host": "azure",
+  "remote": "https://dev.azure.com/sample-org/sample-project/_git/sample-repo",
+  "match": ["az", "account", "show"],
+  "command": ["az", "account", "show", "--query", "user.name", "--output", "json"],
+  "cases": {
+    "person-a": {"exit": 0, "stdout": "\"person-a@example.com\"\n"},
+    "person-b": {"exit": 0, "stdout": "\"person-b@example.com\"\n"},
+    "not-signed-in": {"exit": 1, "stdout": "", "stderr": "ERROR: Please run 'az login' to setup account.\n"}
+  }
+}

@@ -33,6 +33,7 @@ from crav1_2 import host_read
 from crav1_2 import review as rv
 from crav1_2 import ship_git as sg
 from crav1_2.errors import EngineError
+from crav1_2.event_types import THREAD_STATUSES
 
 MODES = ("as-reviewer", "as-author")
 STATUS_ORDER = ("waiting on", "needs", "open", "agreed", "done", "declined")
@@ -97,6 +98,36 @@ def _status(thread: dict, author: str | None, done: str | None) -> tuple[str, li
     return f"waiting on {who}", flags
 
 
+def script_status(row: dict, recorded: dict | None = None) -> str:
+    """The thread's status in the five words of ``thread.recorded`` (2.0.0-alpha.39), set by script, never typed.
+
+    Resolved on the host is resolved; a done commit on an active thread, or the pull request's author on their own
+    thread, waits on the reviewer; a reply the signed-in user recorded is answered; nobody named is open; the rest
+    waits on the author."""
+    status = row["status"]
+    if row.get("resolved"):
+        return "resolved"
+    if status.startswith("done") or status == "waiting on the reviewer":
+        return "waiting-on-reviewer"
+    if recorded and recorded.get("status") == "answered":
+        return "answered"
+    if status == "open":
+        return "open"
+    return "waiting-on-author"
+
+
+def recorded_threads(project: Path, number: int, repo_name: str | None) -> dict:
+    """The latest ``thread.recorded`` of each thread of this pull request, by thread id (2.0.0-alpha.39)."""
+    from crav1_2.repo import show_state  # noqa: PLC0415
+    from crav1_2.review_post import reviews  # noqa: PLC0415
+
+    state = show_state(project)
+    prs = {rec["pr"] for rec in (state.get("prs") or {}).values()
+           if rec.get("number") == number and rec.get("repo") == repo_name}
+    prs |= {item["pr"] for item in reviews(state, number, repo_name)}
+    return {str(rec["thread"]): rec for rec in (state.get("threads") or {}).values() if rec.get("pr") in prs}
+
+
 def read_threads(project: Path, number: int, name: str | None, mode: str | None) -> dict:
     ctx = rv.open_pr(project, number, name)
     root, pr = ctx["root"], ctx["pr"]
@@ -104,24 +135,36 @@ def read_threads(project: Path, number: int, name: str | None, mode: str | None)
     head = ctx["refs"]["head_sha"]
     reviews = recorded_reviews(project, number, ctx["repo"])
     since = reviews[-1]["head"] if reviews else None
+    # The signed-in host user (2.0.0-alpha.39), never the pull request's author, says who "you" are.
+    me = host_read.signed_in(root)
     guessed = mode is None
-    if mode is None:
+    how = None
+    if mode is None and me and pr.get("author_login"):
+        mode = "as-author" if me == pr["author_login"] else "as-reviewer"
+        how = f"the signed-in user {me} {'is' if mode == 'as-author' else 'is not'} the pull request's author"
+    elif mode is None:
         mode = "as-author" if sg.current(root) == pr.get("branch") else "as-reviewer"
+        how = "the head branch " + ("is" if mode == "as-author" else "is not") + " checked out here"
     read = host_read.host_word(root, "pr-threads", [str(number)])
+    recorded = recorded_threads(project, number, ctx["repo"])
     rows = []
     for thread in read.get("threads") or []:
         done = done_commit(root, head, thread.get("file"), thread.get("line"), since) if head else None
         status, flags = _status(thread, pr.get("author"), done)
-        rows.append({**thread, "status": status, "flags": flags})
-    return {"ctx": ctx, "mode": mode, "guessed": guessed, "read": read, "rows": rows, "reviews": reviews,
-            "since": since, "head": head}
+        row = {**thread, "status": status, "flags": flags}
+        row["state"] = script_status(row, recorded.get(str(thread.get("id"))))
+        rows.append(row)
+    return {"ctx": ctx, "mode": mode, "guessed": guessed, "how": how, "read": read, "rows": rows,
+            "reviews": reviews, "since": since, "head": head, "me": me, "recorded": recorded}
 
 
-def mine(row: dict, mode: str) -> bool:
-    """Is the thread waiting on you in this mode?"""
+def mine(row: dict, mode: str, me: str | None = None) -> bool:
+    """Is the thread waiting on you in this mode? As a reviewer with a signed-in user, only your own threads."""
     status = row["status"]
     if mode == "as-author":
         return (status.startswith(("waiting on", "needs")) and status != "waiting on the reviewer") or status == "open"
+    if me and row.get("login") and row["login"] != me:
+        return False
     return status == "waiting on the reviewer" or status.startswith("done") or status == "agreed"
 
 
@@ -178,8 +221,10 @@ def threads_word(project: Path, number: int, name: str | None, rest: list[str]) 
     mode = next((word for word in MODES if word in words), None)
     found = read_threads(project, number, name, mode)
     ctx, rows, mode = found["ctx"], found["rows"], found["mode"]
-    lines = [rv._head_line(ctx), f"Mode: {mode}" + (" (guessed: say as-reviewer or as-author to set it)."
-                                                     if found["guessed"] else ".")]
+    lines = [rv._head_line(ctx), f"Mode: {mode}" + (f" (guessed: {found['how']}; say as-reviewer or as-author to "
+                                                     "set it)." if found["guessed"] else ".")]
+    lines.append(f"Signed in as {found['me']}." if found["me"] else "No signed-in host user was read; the mode and "
+                 "the threads waiting on you are not checked against one.")
     if found["read"]["read"] != "ok":
         last = found["reviews"][-1] if found["reviews"] else None
         lines.append(f"Threads not read: {found['read']['reason']}.")
@@ -214,8 +259,13 @@ def threads_word(project: Path, number: int, name: str | None, rest: list[str]) 
         counts[key] = counts.get(key, 0) + 1
     lines.append("Verdict: " + (", ".join(f"{counts[key]} {key}" for key in STATUS_ORDER if key in counts)
                                 or "no threads") + ".")
-    yours = [row for row in rows if mine(row, mode)]
-    others = sorted((row for row in rows if not mine(row, mode)),
+    states = {state: sum(1 for row in rows if row["state"] == state) for state in THREAD_STATUSES}
+    if rows:
+        lines.append("States (set by script): " + ", ".join(f"{count} {state}" for state, count in states.items()
+                                                              if count) + ".")
+    me = found["me"]
+    yours = [row for row in rows if mine(row, mode, me)]
+    others = sorted((row for row in rows if not mine(row, mode, me)),
                     key=lambda row: [row["status"].startswith(word) for word in STATUS_ORDER].index(True))
     if yours:
         lines.append("Waiting on you:")
@@ -231,7 +281,8 @@ def threads_word(project: Path, number: int, name: str | None, rest: list[str]) 
     if drafts:
         lines.append("Reply drafts (nothing is posted):")
         lines += [f"- {item['thread']}: {item['text']}" for item in drafts]
-    return {"wrote": False, "number": number, "read": "ok", "mode": mode, "guessed": found["guessed"],
+    return {"wrote": False, "number": number, "read": "ok", "mode": mode, "guessed": found["guessed"], "me": me,
+            "states": states,
             "rows": rows, "yours": [row["id"] for row in yours], "ready": state, "reasons": reasons,
             "drafts": drafts, "text": "\n".join(lines) + "\n",
             "ending": rv.ending("Work the threads waiting on the author:", "fix-plan", number, ctx["repo"])
@@ -276,8 +327,122 @@ def fix_plan_word(project: Path, number: int, name: str | None, rest: list[str])
     lines += [f"Fixes are ordinary commits on {branch} (`commit`), one per fixed thread, a test when one was "
               "asked, never on a base branch. A fix reply names its commit; a pushback reply names none; a decision "
               "row stays an open question and edits no spec. You post the replies inside the threads; a reply is "
-              "never recorded as a review.", "Apply this fix plan?"]
+              "never recorded as a review: `review thread <pr> <thread> reply \"<text>\"` records it on the thread. "
+              "`review nominate <pr>` puts the fix rows in the fix queue for fix-item.", "Apply this fix plan?"]
     return {"wrote": False, "number": number, "rows": rows, "question": "Apply this fix plan?",
             "text": "\n".join(lines) + "\n",
             "ending": rv.ending("Say which rows to change, then apply the plan one thread at a time:", "fix", number,
                                 ctx["repo"])}
+
+
+# Writing (2.0.0-alpha.39): a thread as the script read it, and the code fixes nominated for fix-item ---------------
+
+
+def _thread_row(found: dict, thread: str) -> dict:
+    if found["read"]["read"] != "ok":
+        raise EngineError(f"Refused: the threads could not be read: {found['read']['reason']}. Nothing is recorded "
+                          "from a guess.")
+    row = next((row for row in found["rows"] if str(row.get("id")) == thread), None)
+    if row is None:
+        ids = ", ".join(str(row.get("id")) for row in found["rows"]) or "none"
+        raise EngineError(f"Refused: pull request {found['ctx']['number']} has no thread {thread}. Threads: {ids}.")
+    return row
+
+
+def thread_word(project: Path, number: int, name: str | None, rest: list[str], yes: bool) -> dict:
+    """``review thread <pr> <thread> [reply "<text>"] [yes]``: one ``thread.recorded`` (2.0.0-alpha.39, A9 D2).
+
+    The status is set by script from the host read (answered when a reply is recorded on an unresolved thread); the
+    login is the signed-in host user, and none refuses. The reply is outside text, so it passes ``review plain``."""
+    from crav1_2.repo import append_events, show_state  # noqa: PLC0415
+    from crav1_2.review_post import _pr_id, check_plain  # noqa: PLC0415
+    from crav1_2.ship_git import event  # noqa: PLC0415
+
+    words = list(rest)
+    if not words or words[0] == "reply":
+        raise EngineError('Refused: review thread takes the thread, then optional reply "<text>", as in '
+                          '`review thread 41 PRRT_x reply "I named the timeout in the fix commit."`.')
+    thread, reply = words[0], None
+    if words[1:]:
+        if words[1] != "reply" or len(words) < 3:
+            raise EngineError(f'Refused: after the thread, review thread takes reply "<text>". Got {words[1]}.')
+        reply = " ".join(" ".join(words[2:]).split())
+        check_plain(reply, "the reply")
+    found = read_threads(project, number, name, None)
+    row = _thread_row(found, thread)
+    if not found["me"]:
+        raise EngineError("Refused: no signed-in host user was read, and a thread record names the signed-in login. "
+                          "Sign the host CLI in (gh auth login, or az login), then run the same words again.")
+    ctx = found["ctx"]
+    status = row["state"]
+    if reply and status != "resolved":
+        status = "answered"
+    data = {"pr": _pr_id(show_state(project), number, ctx["repo"]), "thread": thread, "status": status,
+            "login": found["me"], **({"reply": reply} if reply else {})}
+    what = (f"thread {thread} on {_place(row)} as {status} for {found['me']}" + (f", with the reply: {reply}"
+                                                                                  if reply else ""))
+    if not yes:
+        return {"wrote": False, "number": number, "thread": thread, "status": status, "login": found["me"],
+                "text": f"Would record {what}. Appends thread.recorded; nothing is posted. Wrote nothing.\n",
+                "ending": rv.ending("Say yes to record exactly this; the skill adds yes to the same words:", "thread",
+                                    number, ctx["repo"])}
+    append_events(project, [event("thread.recorded", data)])
+    return {"wrote": True, "number": number, "thread": thread, "status": status, "login": found["me"],
+            "appended": ["thread.recorded"], "text": f"Recorded {what}. Appended thread.recorded.\n",
+            "ending": rv.ending("See where the pull request stands:", "status", number, ctx["repo"])}
+
+
+def thread_ref(number: int, repo_name: str | None, thread: object) -> str:
+    """The nomination ref of one pull request thread (2.0.0-alpha.39)."""
+    return f"pull request {number}" + (f" in {repo_name}" if repo_name else "") + f" thread {thread}"
+
+
+def nominate_word(project: Path, number: int, name: str | None, rest: list[str], yes: bool) -> dict:
+    """``review nominate <pr> [yes]``: each fix row of the fix plan as ``nomination.recorded`` kind thread, so
+    fix-item takes it (2.0.0-alpha.39, A6 D9). A thread already nominated and open is not nominated again."""
+    from crav1_2 import nominate as nm  # noqa: PLC0415
+    from crav1_2 import words as wt  # noqa: PLC0415
+    from crav1_2.repo import append_events, show_state  # noqa: PLC0415
+
+    _words(rest, ())
+    found = read_threads(project, number, name, "as-author")
+    if found["read"]["read"] != "ok":
+        raise EngineError(f"Refused: the threads could not be read: {found['read']['reason']}. Nothing is nominated "
+                          "from a guess.")
+    ctx = found["ctx"]
+    state = show_state(project)
+    sl = rv.slice_files(project, state, ctx["pr"].get("branch"), ctx["repo"])
+    open_refs = {rec.get("ref") for rec in nm.open_nominations(state)}
+    new, already = [], []
+    for item in plan_rows(found["rows"]):
+        if item["kind"] != "fix":
+            continue
+        ref = thread_ref(number, ctx["repo"], item["thread"])
+        if ref in open_refs:
+            already.append(ref)
+            continue
+        data = {"kind": "thread", "text": nm.cut(f"{item['place']}: {item['text']}", 400), "ref": ref}
+        if sl["record"] and sl["record"].get("slice"):
+            data["slice"] = sl["record"]["slice"]
+        new.append(nm.record(data))
+    lines = [f"- {nm.cut(rec['data']['text'])} ({rec['data']['ref']})" for rec in new]
+    said = (f"{len(already)} already nominated and open, not again.\n" if already else "")
+    if not new:
+        return {"wrote": False, "number": number, "nominated": [], "already": already,
+                "text": "Nothing to nominate: no fix row waits on the author" + (" that is not nominated already"
+                                                                                  if already else "") + ".\n" + said,
+                "ending": "Run next: nothing needed now.\n"}
+    if not yes:
+        return {"wrote": False, "number": number, "nominated": [], "already": already,
+                "text": f"Would nominate {len(new)} thread fix{'es' if len(new) != 1 else ''} for fix-item "
+                        f"(nomination.recorded, kind thread):\n" + "\n".join(lines) + "\n" + said + "Wrote nothing.\n",
+                "ending": rv.ending("Say yes to nominate exactly these; the skill adds yes to the same words:",
+                                    "nominate", number, ctx["repo"])}
+    append_events(project, new)
+    handles = [nm.ids.handle(rec["data"]["nomination"]) for rec in new]
+    slug = sl["slug"]
+    return {"wrote": True, "number": number, "nominated": handles, "already": already,
+            "appended": ["nomination.recorded"] * len(new),
+            "text": f"Nominated {len(new)}: {', '.join(handles)}.\n" + "\n".join(lines) + "\n" + said,
+            "ending": wt.run_next("Take them from the fix queue, one fresh worker per item:", "build", "fix-item",
+                                  *([slug] if slug else []))}
