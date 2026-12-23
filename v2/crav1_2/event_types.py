@@ -125,6 +125,11 @@ gains the optional ``kind`` (shape ``finding-kind``: review, the default, or pr,
 review) and ``review.ran``'s ``target`` gains the value ``pr``. One flagged change: ``review.posted`` ``kind`` no
 longer takes ``reply`` (a thread reply is not a review). ``v`` stays 1; an older reader skips the type and drops
 the field with its one warning.
+
+2.0.0-alpha.40 (design finish, A8 D17) adds ``design.pr`` to group 6: a design topic's pull request, opened only on
+a branch by ``ship pr for-design <topic>`` (``design``, the host's pull request number ``pr``, the work ``branch``
+name and the signed-in host ``login``, all required). Only that word writes it. ``v`` stays 1; an older reader skips
+the type with its one warning.
 """
 
 from __future__ import annotations
@@ -238,6 +243,9 @@ TYPES: dict[str, tuple[tuple[str, str, bool], ...]] = {
     # Go-ahead (2.0.0-alpha.16): the paths it wrote, the spec slug of --slice, and the findings the user accepted.
     "design.went_ahead": (("design", "id:design", R), ("wrote", "paths", R), ("slice", "slug", O),
                           ("accepted_findings", "texts", O)),
+    # A design topic's pull request (2.0.0-alpha.40, A8 D17): opened only on a branch, by ship pr for-design. pr is
+    # the host's pull request number, branch the work branch, login the signed-in host login.
+    "design.pr": (("design", "id:design", R), ("pr", "number", R), ("branch", "name", R), ("login", "text", R)),
     # The repo's personal-data policy (2.0.0-alpha.14). The latest event wins; the log keeps the history.
     "policy.set": (("types", "types", R), ("mode", "policy-mode", R), ("hosted", "text", R)),
     # 7. Source changes (2.0.0-alpha.15). A commit the kit made; the import skips it. content is its patch id.
@@ -324,6 +332,7 @@ LIST_SHAPES = ("ids:", "refs", "task-refs", "names", "commits")
 # Types only an engine word writes, and that word; `append` refuses them (2.0.0-alpha.13, alpha.15).
 ENGINE_WORDS = {"decision.made": "design decide", "scan.done": "source apply yes",
                 "change.imported": "source apply yes", "design.went_ahead": "design go-ahead",
+                "design.pr": "ship pr for-design (2.0.0-alpha.40)",
                 "copy.redacted": "starter apply yes", "review.posted": "review post or review posted",
                 "thread.recorded": "review thread (2.0.0-alpha.39)",
                 "env.marked": "env read yes", "promotion.lined": "env map yes",

@@ -48,6 +48,9 @@ GREEN = ("pass", "skipped")
 
 
 def host_word(project: Path, word: str, slug: str, rest: list[str], name: str | None, yes: bool) -> dict:
+    if word == "pr" and slug == wt.FOR_DESIGN:
+        # A design topic with no spec (2.0.0-alpha.40, A8 D17): its pull request, only on a branch.
+        return design_pr_word(project, rest, name, yes)
     return {"pr": pr_word, "merge": merge_word, "tidy": tidy_word}[word](project, slug, rest, name, yes)
 
 
@@ -148,21 +151,7 @@ def pr_word(project: Path, slug: str, rest: list[str], name: str | None, yes: bo
                     f"`{wt.command('build', 'build-branch', slug)}`, then run the same words again to update it.")
     record = sg.branch_record(state, branch, repo_name)
     into = record["base"] if record else default
-    if remote_name is None:
-        raise EngineError("Refused: the repo has no remote, so there is no host for a pull request.")
-    if sg.is_base(branch, into):
-        raise EngineError(f"Refused: {branch} is a base branch; a pull request comes from a work branch.")
-    heads = sg.git(root, "ls-remote", "--heads", remote_name, timeout=sg.NET_TIMEOUT)
-    if heads.returncode != 0:
-        raise EngineError(f"Refused: the remote {remote_name} could not be read ({sg._first(heads.stderr)}).")
-    remote_heads = {line.split()[1][len("refs/heads/"):]: line.split()[0]
-                    for line in heads.stdout.splitlines() if len(line.split()) == 2}
-    if into not in remote_heads:
-        raise EngineError(f"Refused: {remote_name} has no branch {into}, so a pull request into it has no base. "
-                          "This repo does not use that base.")
-    if remote_heads.get(branch) != sg.out(root, "rev-parse", "HEAD"):
-        raise EngineError(f"Refused: {branch} is not pushed as it is here. Push it first: "
-                          f"`{sg.command_for('push', slug)}`.")
+    _remote_ready(root, branch, into, remote_name, slug)
     appends = (([] if slice_rec else ["slice.created"]) + ([] if record else ["branch.created"])
                + ["pr.opened (once per pull request)"])
     where = f" in repo {repo_name}" if repo_name else ""
@@ -216,6 +205,107 @@ def pr_word(project: Path, slug: str, rest: list[str], name: str | None, yes: bo
             "text": f"{done['action'].capitalize()} pull request {done['number']}{link} from {branch} into {into}"
                     f"{where}. Appended {', '.join(appended) if appended else 'nothing new'}.\n" + told_text,
             "ending": sg.ending("When every check is green, merge it with a merge commit:", "merge", slug)}
+
+
+def _remote_ready(root: Path, branch: str, into: str, remote_name: str | None, slug: str | None) -> None:
+    """Refuse unless the remote has the base and the branch is pushed as it is here. Reads only."""
+    if remote_name is None:
+        raise EngineError("Refused: the repo has no remote, so there is no host for a pull request.")
+    if sg.is_base(branch, into):
+        raise EngineError(f"Refused: {branch} is a base branch; a pull request comes from a work branch.")
+    heads = sg.git(root, "ls-remote", "--heads", remote_name, timeout=sg.NET_TIMEOUT)
+    if heads.returncode != 0:
+        raise EngineError(f"Refused: the remote {remote_name} could not be read ({sg._first(heads.stderr)}).")
+    remote_heads = {line.split()[1][len("refs/heads/"):]: line.split()[0]
+                    for line in heads.stdout.splitlines() if len(line.split()) == 2}
+    if into not in remote_heads:
+        raise EngineError(f"Refused: {remote_name} has no branch {into}, so a pull request into it has no base. "
+                          "This repo does not use that base.")
+    if remote_heads.get(branch) != sg.out(root, "rev-parse", "HEAD"):
+        raise EngineError(f"Refused: {branch} is not pushed as it is here. Push it first: "
+                          f"`{sg.command_for('push', slug)}`.")
+
+
+def design_pr_word(project: Path, rest: list[str], name: str | None, yes: bool) -> dict:
+    """``ship pr for-design <topic> title "<text>" [body-file <path>] [draft]`` (2.0.0-alpha.40, A8 D17).
+
+    A design topic with no spec opens its pull request here, and only on a branch: on a base branch the design
+    stays in the log and no pull request is opened. The body is plain words about the feature and passes the shared
+    posted-text check. With yes it opens or updates the pull request (found by branch, as for a spec) and appends
+    one ``design.pr`` with the signed-in login; a re-run that finds the same pull request appends nothing new."""
+    from crav1_2 import design  # noqa: PLC0415
+    from crav1_2.repo import append_events, require_init, show_state  # noqa: PLC0415
+    from crav1_2.review_post import check_plain  # noqa: PLC0415  the shared posted-text check
+
+    if not rest:
+        raise EngineError(f"Refused: ship pr {wt.FOR_DESIGN} takes the design topic next, as in `ship pr "
+                          f"{wt.FOR_DESIGN} sample-topic title \"<text>\"`.")
+    topic, rest = rest[0], rest[1:]
+    require_init(project)
+    state = show_state(project)
+    found_design = design.resolve(state, topic)
+    if found_design is None:
+        raise EngineError(f"Refused: there is no design topic {topic}. Open it first: "
+                          f"`{wt.command('design', None, topic)}`.")
+    topic = design.dv.slug(design.dv.topics(state)[found_design]["topic"])
+    title, body_file, draft = _pr_words(rest)
+    about = _body(project, body_file) if body_file else None
+    root, repo_name = sg.code_root(project, name)
+    here = sg.current(root)
+    remote_name = sg.remote(root)
+    default = sg.default_branch(root, remote_name)
+    if here is None or sg.is_base(here, default):
+        where = "a detached head" if here is None else f"the base branch {here}"
+        raise EngineError(f"Refused: a design pull request is opened only on a branch, and this is {where}. The "
+                          "design works here without one: its decisions stay in the log. Nothing was opened or "
+                          "recorded.")
+    branch, into = here, default
+    body = pr_body(title, about, [])
+    check_plain(title, "the pull request title")
+    check_plain(body, "the pull request body")
+    _remote_ready(root, branch, into, remote_name, None)
+    where = f" in repo {repo_name}" if repo_name else ""
+    found = host_write.find_pr(root, branch)
+    if not found.get("ok"):
+        raise _unreachable(found, "Nothing was opened or recorded.")
+    me = host_read.signed_in(root)
+    if found["found"] and found.get("author") and me and me != found["author"]:
+        raise EngineError(f"Refused: pull request {found['number']} for {branch} was opened by {found['author']}; "
+                          "another person's pull request is never rewritten. Nothing was changed.")
+    if not me:
+        raise EngineError("Refused: no signed-in host user was read, and design.pr names the signed-in login. Sign "
+                          "the host CLI in (gh auth login, or az login), then run the same words again. Nothing was "
+                          "opened or recorded.")
+    words = [wt.FOR_DESIGN, topic]
+    if not yes:
+        action = f"update pull request {found['number']}" if found["found"] else \
+            f"open a {'draft ' if draft else ''}pull request"
+        return {"wrote": False, "branch": branch, "into": into, "design": found_design, "action": action.split()[0],
+                "body": body,
+                "text": f"Would {action} for the design {topic} from {branch} into {into}{where}, title "
+                        f"\"{title}\", with this body ({len(body.splitlines())} lines, plain):\n\n{body}\nWould "
+                        "append design.pr. Wrote nothing.\n",
+                "ending": wt.run_next("Say yes to do exactly this; the skill adds yes to the same words:", "ship",
+                                      "open-pr", *words)}
+    done = host_write.open_or_update(root, branch, into, title, body, draft)
+    if not done.get("ok"):
+        raise _unreachable(done, "Nothing was opened or recorded.")
+    rec = design.dv.topics(state)[found_design]
+    known = any(row["pr"] == done["number"] and row["branch"] == branch and row["login"] == me
+                for row in rec.get("prs") or [])
+    appended = []
+    if not known:
+        append_events(project, [sg.event("design.pr", {"design": found_design, "pr": done["number"],
+                                                       "branch": branch, "login": me})], host_root=root)
+        appended = ["design.pr"]
+    link = f" {done['url']}" if done.get("url") else ""
+    return {"wrote": True, "action": done["action"], "number": done["number"], "url": done.get("url"),
+            "branch": branch, "into": into, "design": found_design, "appended": appended,
+            "draft": bool(done.get("draft")),
+            "text": f"{done['action'].capitalize()} pull request {done['number']}{link} for the design {topic} from "
+                    f"{branch} into {into}{where}. Appended {', '.join(appended) if appended else 'nothing new'}.\n",
+            "ending": wt.run_next("See where the pull request stands:", "review-pr", "pr-status",
+                                  str(done["number"]))}
 
 
 MERGE_FLAGS = ("keep-branch", "merge-anyway", "on-branch", "for-release")

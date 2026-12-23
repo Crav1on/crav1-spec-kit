@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 
 from crav1_2.fold_types import live
+from crav1_2.ids import handle
 from crav1_2.view_model import day
 
 
@@ -173,6 +174,27 @@ def decided_text(row: dict, was_word: str = "was: ") -> str:
     return when
 
 
+def design_ref(state: dict, design: str) -> str:
+    """The ``ref`` a nomination found in this topic's talk carries (2.0.0-alpha.40): ``design <topic>``."""
+    return f"design {slug(topics(state)[design]['topic'])}"
+
+
+def linked_notes(state: dict, design: str) -> list[dict]:
+    """The SoT notes linked into this topic (2.0.0-alpha.40, A3 D12): a capture with ``design``, oldest first.
+    A requirement found in the talk goes through capture; the note stays in the SoT and is linked here."""
+    rows = [rec for rec in (state.get("notes") or {}).values() if rec.get("design") == design and rec.get("note")]
+    return sorted(rows, key=lambda rec: (rec.get("at") or "", rec["note"]))
+
+
+def small_fixes(state: dict, design: str) -> list[dict]:
+    """The open small fixes nominated from this topic's talk (2.0.0-alpha.40): ``nomination.recorded`` kind
+    small-fix with ``ref`` ``design <topic>``, oldest first."""
+    ref = design_ref(state, design)
+    rows = [rec for rec in (state.get("nominations") or {}).values()
+            if rec.get("kind") == "small-fix" and rec.get("ref") == ref and not rec.get("closed")]
+    return sorted(rows, key=lambda rec: (rec.get("first_at") or "", rec["nomination"]))
+
+
 def plural(count: int, word: str) -> str:
     return f"{count} {word}{'' if count == 1 else 's'}"
 
@@ -211,6 +233,14 @@ def current_status(state: dict, design: str) -> str:
     if staged:
         lines += ["", f"Stages ({len(staged)})"]
         lines += [f"- {stage_line(row)}" for row in staged]
+    notes = linked_notes(state, design)
+    if notes:
+        lines += ["", f"Linked notes ({len(notes)})"]
+        lines += [f"- {row['note']}: {row.get('title') or 'untitled'}" for row in notes]
+    fixes = small_fixes(state, design)
+    if fixes:
+        lines += ["", f"Small fixes nominated ({len(fixes)})"]
+        lines += [f"- {handle(row['nomination'])}: {row['text']}" for row in fixes]
     lines.append("")
     parked = rec.get("parked")
     if parked:

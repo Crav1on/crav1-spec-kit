@@ -10,6 +10,13 @@
   questions under ``## Open questions``, one decision record (ADR) per live
   decision, and one ``design.went_ahead`` event.
 
+2.0.0-alpha.40: open questions are linked, not copied (A3 D9): each line names the question's handle and who, and
+links the design record. ``review`` also shows the kept findings of the architecture critic (``check-architecture``,
+run at any time in a session; kept ones are findings to fix or accept) and, read-only, the draft ADRs and the
+diagrams go-ahead would write (``--slice``, ``--diagram-file``). ``--diagram-file <path>`` stores a diagram drawn
+in chat in ``<system>/diagrams/<topic>.md``. Go-ahead writes only the system notes and per-spec ``adr/``. Carte
+blanche never runs here; it runs once, when the topic is opened.
+
 A second go-ahead replaces the topic's block. A decision keeps its ADR across
 wording fixes; a new pick gets a new ADR and the old ADR is marked superseded.
 Nothing here pushes, opens a pull request, merges, tags or releases. The
@@ -59,30 +66,87 @@ def word(repo: Path, args: list[str]) -> str:
     topic, rest = args[0], args[1:]
     state = _state(repo)
     design = _known(state, topic)
-    if rest == ["review"]:
-        return review_text(state, design)
-    slice_slug, accepted = _flags(rest)
-    return go_ahead(repo, design, slice_slug, accepted)
+    review = bool(rest) and rest[0] == "review"
+    slice_slug, accepted, diagrams = _flags(repo, rest[1:] if review else rest)
+    if review:
+        if accepted:
+            raise EngineError("Refused: design go-ahead review takes --slice and --diagram-file only; it accepts "
+                              "nothing and writes nothing.")
+        return review_text(state, design, repo=repo, slice_slug=slice_slug, diagrams=diagrams)
+    return go_ahead(repo, design, slice_slug, accepted, diagrams)
 
 
-def _flags(rest: list[str]) -> tuple[str | None, list[str]]:
+DIAGRAM_MAX = 32 * 1024
+
+
+def _flags(repo: Path, rest: list[str]) -> tuple[str | None, list[str], list[str]]:
     slice_slug = None
     accepted: list[str] = []
+    diagrams: list[str] = []
     index = 0
     while index < len(rest):
         flag = rest[index]
-        if flag not in ("--slice", "--accept-findings") or index + 1 >= len(rest):
-            raise EngineError("Refused: design go-ahead takes review, or --slice <slug> and --accept-findings "
-                              "\"<a finding the user accepted, in their words>\" (once per finding).")
+        if flag not in ("--slice", "--accept-findings", "--diagram-file") or index + 1 >= len(rest):
+            raise EngineError("Refused: design go-ahead takes review, or --slice <slug>, --diagram-file <path> (a "
+                              "diagram drawn in chat, once per diagram) and --accept-findings \"<a finding the user "
+                              "accepted, in their words>\" (once per finding).")
         value = rest[index + 1]
         if flag == "--slice":
             if slice_slug is not None or not SLUG.fullmatch(value):
                 raise EngineError("Refused: --slice takes one spec slug, like feed-intake.")
             slice_slug = value
+        elif flag == "--diagram-file":
+            diagrams.append(_diagram(repo, value))
         elif value.strip():
             accepted.append(value.strip())
         index += 2
-    return slice_slug, accepted
+    return slice_slug, accepted, diagrams
+
+
+def _diagram(repo: Path, raw: str) -> str:
+    """One diagram drawn in chat, from a file the skill wrote outside the repo (2.0.0-alpha.40): UTF-8 text."""
+    path = Path(raw)
+    path = path if path.is_absolute() else Path.cwd() / path
+    if not path.is_file():
+        path = Path(repo) / raw
+    if not path.is_file():
+        raise EngineError(f"Refused: --diagram-file {raw} is not a file. Nothing is written.")
+    data = path.read_bytes()
+    if len(data) > DIAGRAM_MAX or b"\x00" in data:
+        raise EngineError(f"Refused: --diagram-file {raw} must be UTF-8 text of at most {DIAGRAM_MAX} bytes.")
+    try:
+        text = data.decode("utf-8-sig").replace("\r\n", "\n").strip("\n")
+    except UnicodeError as exc:
+        raise EngineError(f"Refused: --diagram-file {raw} is not UTF-8 text.") from exc
+    if not text.strip():
+        raise EngineError(f"Refused: --diagram-file {raw} is empty.")
+    return text
+
+
+def diagram_rel(topic: str) -> str:
+    """Where go-ahead stores a topic's diagrams drawn in chat (2.0.0-alpha.40): one page under the system notes."""
+    return system_rel(f"diagrams/{topic}.md")
+
+
+def _diagram_text(topic: str, diagrams: list[str], at: str) -> str:
+    here = diagram_rel(topic).rsplit("/", 1)[0]
+    lines = [f"# Diagrams: {topic}", "",
+             f"Drawn in the design session and stored at go-ahead on {day(at)}. Designed in: "
+             f"[{DESIGNS}#{topic}]({_rel(DESIGNS, here)}#{topic}).", ""]
+    for number, text in enumerate(diagrams, 1):
+        fenced = text if text.lstrip().startswith("```") else f"```\n{text}\n```"
+        lines += [f"## Diagram {number}", "", fenced, ""]
+    return "\n".join(lines).rstrip("\n") + "\n"
+
+
+def _critic_findings(state: dict, design: str) -> list[dict]:
+    """The kept, open findings of the architecture critic on this topic (2.0.0-alpha.40). It may run at any time in
+    a session (``check-architecture``); go-ahead shows what it kept."""
+    from crav1_2.critique import _findings_on  # noqa: PLC0415  the review engine reads this module's neighbours
+
+    name = dv.slug(dv.topics(state)[design]["topic"])
+    return [rec for rec in _findings_on(state, {"target": "design", "ref": name}, "architecture")
+            if rec.get("state") == "kept" and not rec.get("closed")]
 
 
 def findings(state: dict, design: str) -> list[str]:
@@ -98,6 +162,9 @@ def findings(state: dict, design: str) -> list[str]:
         if row.get("state") == "needs-look":
             out.append(dv.stage_line(row) + ".")
     out += _reversals(state, design, rec)
+    for found in _critic_findings(state, design):
+        where = f" ({found['where']})" if found.get("where") else ""
+        out.append(f"Architecture critic {handle(found['finding'])} [{found['severity']}]: {found['text']}{where}")
     notes = dv.unswept(rec)
     if notes:
         out.append(f"{dv.plural(notes, 'note')} of this topic not yet swept into the SoT.")
@@ -137,7 +204,10 @@ def _older(decisions: dict, row: dict) -> list[dict]:
     return out
 
 
-def review_text(state: dict, design: str) -> str:
+def review_text(state: dict, design: str, *, repo: Path | None = None, slice_slug: str | None = None,
+                diagrams: list[str] | None = None) -> str:
+    """The go-ahead preview: the findings (the architecture critic's kept ones among them), then, read-only, the
+    draft ADRs and the diagrams go-ahead would write. Nothing is written."""
     rec = dv.topics(state)[design]
     found = findings(state, design)
     name = dv.slug(rec["topic"])
@@ -145,11 +215,32 @@ def review_text(state: dict, design: str) -> str:
                                                           else "no findings.")
     lines = [head, *[f"{number}. {text}" for number, text in enumerate(found, 1)]]
     lines.append(f"End state: \"{rec.get('end_state') or 'not recorded'}\"")
+    critic = [run for run in (state.get("reviews") or {}).values()
+              if run.get("check") == "architecture" and run.get("target") == "design" and run.get("ref") == name]
+    lines.append(f"Architecture critic: {dv.plural(len(critic), 'run')} on this topic"
+                 + (f", {dv.plural(len(_critic_findings(state, design)), 'kept finding')} (listed above)."
+                    if critic else ", none yet."))
+    if repo is not None:
+        if slice_slug and not (repo / spec_dir(slice_slug)).is_dir():
+            raise EngineError(f"Refused: there is no spec folder {spec_dir(slice_slug)}/. Nothing is written.")
+        folder = spec_rel(slice_slug, "adr") if slice_slug else system_rel("adr")
+        plan = _adr_plan(repo, state, design, rec, folder)
+        marked = [(path, what) for path, what in plan["said"] if what.startswith("marked superseded")]
+        drafts = [(path, text) for path, text in plan["writes"] if path not in dict(marked)]
+        lines.append("")
+        lines.append(f"Draft ADRs, a read-only preview ({len(drafts)}); go-ahead writes them to {folder}/:"
+                     if drafts else f"Draft ADRs: none new; go-ahead writes nothing new to {folder}/.")
+        for path, text in drafts:
+            lines += ["", f"--- {path}", text.rstrip("\n")]
+        lines += [f"- {path}: would be {what}" for path, what in marked]
+        if diagrams:
+            lines += ["", f"Diagrams drawn in chat ({len(diagrams)}): go-ahead stores them in {diagram_rel(name)}."]
     lines.append("Nothing is written.")
     return "\n".join(lines) + "\n"
 
 
-def go_ahead(repo: Path, design: str, slice_slug: str | None, accepted: list[str]) -> str:
+def go_ahead(repo: Path, design: str, slice_slug: str | None, accepted: list[str],
+             diagrams: list[str] | None = None) -> str:
     from crav1_2.design import _append, _event, _state
 
     state = _state(repo)
@@ -173,10 +264,16 @@ def go_ahead(repo: Path, design: str, slice_slug: str | None, accepted: list[str
         data["accepted_findings"] = accepted
     _valid(_event("design.went_ahead", data, at))
     plan = _adr_plan(repo, state, design, rec, folder)
+    pictures = diagram_rel(name)
     spec_old = (repo / ARCH_SPEC).read_text(encoding="utf-8") if (repo / ARCH_SPEC).is_file() else ""
-    spec_new, copied = _spec_text(spec_old, state, design, rec, plan["records"])
+    spec_new, copied = _spec_text(spec_old, state, design, rec, plan["records"],
+                                  pictures if diagrams or (repo / pictures).is_file() else None)
     # The spec first: its guard (Confirmed and 1.x marks unchanged) is the one most likely to refuse.
     writes = [(ARCH_SPEC, spec_new), *plan["writes"]]
+    if diagrams:
+        # Diagrams drawn in chat are stored at go-ahead (2.0.0-alpha.40), under the system notes only.
+        writes.append((pictures, _diagram_text(name, diagrams, at)))
+        plan["said"].append((pictures, dv.plural(len(diagrams), "diagram") + " drawn in chat"))
     data["wrote"] = sorted({path for path, _text in writes})
     event = _event("design.went_ahead", data, at)
     _valid(event)
@@ -195,15 +292,17 @@ def go_ahead(repo: Path, design: str, slice_slug: str | None, accepted: list[str
     _append(repo, [event])
     lines = [f"Went ahead: {name}. Wrote:"]
     lines.append(f"- {ARCH_SPEC}: the topic under \"Decided, not built yet\""
-                 + (f", {dv.plural(copied, 'open question')} under \"Open questions\"" if copied else ""))
+                 + (f", {dv.plural(copied, 'open question')} linked under \"Open questions\"" if copied else ""))
     lines += [f"- {path}: {what}" for path, what in plan["said"]]
     lines.append("Recorded design.went_ahead.")
     # 2.0.0-alpha.28: one push path. The commit word commits and pushes (it catches up first); ship opens the PR.
     from crav1_2 import words as wt  # noqa: PLC0415  the words table
 
+    # A topic with no spec opens its pull request with for-design (2.0.0-alpha.40, A8 D17), only on a branch.
+    pr_words = (slice_slug,) if slice_slug else (wt.FOR_DESIGN, name)
     ending = ("Run next:\nGo-ahead wrote these files on this branch; commit them with the log. Do not plan until "
               f"this pull request is merged.\n\nCommit and push this branch:\n`{wt.command('commit', 'and-push')}`\n\n"
-              f"Open its pull request:\n`{wt.command('ship', 'open-pr')}`\n")
+              f"Open its pull request:\n`{wt.command('ship', 'open-pr', *pr_words)}`\n")
     check_ending(ending)
     return "\n".join(lines) + "\n\n" + ending
 
@@ -308,8 +407,9 @@ def _adr_text(row: dict, rec: dict, number: str, path: str, older: list[dict], e
     )
 
 
-def _spec_text(text: str, state: dict, design: str, rec: dict, records: list[tuple[str, str]]) -> tuple[str, int]:
-    """The architecture spec with the topic's block under Decided, not built yet, and its open questions."""
+def _spec_text(text: str, state: dict, design: str, rec: dict, records: list[tuple[str, str]],
+               pictures: str | None = None) -> tuple[str, int]:
+    """The architecture spec with the topic's block under Decided, not built yet, and its open questions linked."""
     topic = dv.slug(rec["topic"])
     head = f"### {topic} (design topic)"
     here = ARCH_SPEC.rsplit("/", 1)[0]
@@ -318,6 +418,8 @@ def _spec_text(text: str, state: dict, design: str, rec: dict, records: list[tup
         block.append("Decision records: " + ", ".join(
             f"[ADR {number}]({_rel(path, here)})"
             for number, path in sorted(records)))
+    if pictures:
+        block.append(f"Diagrams: [{pictures}]({_rel(pictures, here)})")
     block += ["", rec.get("end_state") or "End state not recorded."]
     staged = dv.stages(state, design)
     if staged:
@@ -348,16 +450,21 @@ def _spec_text(text: str, state: dict, design: str, rec: dict, records: list[tup
 
 
 def _open_questions(text: str, state: dict, design: str, topic: str) -> tuple[str, int]:
-    """Copy the topic's still-open questions, naming who has the fact or decides. A question copied before is skipped."""
+    """Link the topic's still-open questions (2.0.0-alpha.40, A3 D9): linked, not copied. Each line names the
+    question's handle and who has the fact or decides, and links the design record that holds its text; the log
+    stays the one place the question lives. A question linked before is skipped."""
+    here = ARCH_SPEC.rsplit("/", 1)[0]
+    link = f"[{DESIGNS}#{topic}]({_rel(DESIGNS, here)}#{topic})"
     rows = []
     for item in dv.open_items(state, design):
         if item["question"] is None:
-            line = f"- {item['text']} (design {topic})"
-            rows.append((line, line))
+            key = f"A clash in design {topic}"
+            rows.append((f"- {key}, open until a decision settles it: {link}", key))
         else:
             who = item.get("who") or "who decides is not named"
-            key = f"design {topic}, {handle(item['question'])})"
-            rows.append((f"- {item['text']} ({who}; {key}", key))
+            key = f"{handle(item['question'])} (design {topic};"
+            rows.append((f"- Open question {key} {who}): {link}", key))
+    rows = list({key: (row, key) for row, key in rows}.values())  # one line per clash link
     if not rows:
         return text, 0
     if not re.search(rf"^{re.escape(OPEN_Q)}[ \t]*$", text, re.M):

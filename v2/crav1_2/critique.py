@@ -338,7 +338,21 @@ def _read_target(project: Path, state: dict, check: str, target: dict, repo_name
     if kind == "design":
         from crav1_2 import design_views as dv  # noqa: PLC0415
 
-        return {"topic": target["ref"], "status": _lines(dv.current_status(state, target["design"]))}
+        out = {"topic": target["ref"], "status": _lines(dv.current_status(state, target["design"]))}
+        # The topic's linked spec (2.0.0-alpha.40): carte blanche at the first run reads the topic and its spec.
+        linked = (dv.topics(state)[target["design"]] or {}).get("slice")
+        slug = next((rec["slug"] for rec in (state.get("slices") or {}).values()
+                     if rec.get("slice") == linked and rec.get("slug")), None) if linked else None
+        if slug:
+            from crav1_2.finder_input import spec_lines  # noqa: PLC0415
+            from crav1_2.paths import spec_rel  # noqa: PLC0415
+
+            text = _read(project / spec_rel(slug))
+            if text is not None:
+                out["spec"] = spec_rel(slug)
+                out["spec_lines"] = [{"section": row["section"], "line": row["line"], "text": _cap(row["text"])}
+                                     for row in spec_lines(text)]
+        return out
     return _read_change(project, target, repo_name)
 
 

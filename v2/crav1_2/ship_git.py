@@ -61,7 +61,8 @@ NET_TIMEOUT = 120
 REFUSED_GIT = ("--force", "--force-with-lease", "-f", "--no-verify", "-n", "--amend", "-D", "--squash",
                "rebase", "reset", "filter-branch", "replace")
 USAGE = ("ship branch <slug> [spec] [from-branch <name>] | ship catch-up <slug> | ship pr <slug> title \"<text>\" "
-         "body-file <path> [draft] | ship merge <slug> | ship tidy <slug> | ship release [<source>] [into <target>] "
+         "body-file <path> [draft] | ship pr for-design <topic> title \"<text>\" [body-file <path>] [draft] (a design "
+         "topic, only on a branch) | ship merge <slug> | ship tidy <slug> | ship release [<source>] [into <target>] "
          "[draft] | ship promotion <branch> (read-only); each takes [repo <name>], and yes at the end to do it. "
          "Commit and push: the commit word")
 # Tool attribution lines (1.x finalize-commit, tool-trailers.md): a tool's Co-authored-by, "Generated with".

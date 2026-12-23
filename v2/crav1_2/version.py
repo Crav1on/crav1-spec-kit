@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-ENGINE = "2.0.0-alpha.39"
+ENGINE = "2.0.0-alpha.40"
 SCHEMA = 1
 MIN_1X = (1, 205, 0)
 

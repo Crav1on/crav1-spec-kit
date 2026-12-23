@@ -23,6 +23,10 @@ Write the about lines to a temporary file outside the repo, then preview:
 
 The preview prints the whole body the engine built, and whether it opens a new pull request or updates the open one for this branch; a re-run updates and never opens a second one. Show it, ask for the one yes, then run the same words with `yes`. Add `draft` only when the user asks for a draft.
 
+## A design topic with no spec
+
+`/crav1-2-ship open-pr for-design <topic>` opens a design topic's pull request: `ship pr for-design <topic> title "<title>" [body-file <temporary file>]`, then the same words with `yes`. Only on a branch: on a base branch it refuses, and the design goes on in the log with no pull request. It records `design.pr` with the signed-in login. The words stay plain, as above.
+
 ## A task that failed
 
 A task on the branch that failed or stopped does not hold the pull request back and does not make it a draft. The engine leaves it out of the body, opens a normal pull request, and prints `Told:` lines with suggestions. Show those to the user and go on; never put them in the pull request.

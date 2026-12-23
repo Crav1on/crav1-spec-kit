@@ -1,5 +1,45 @@
 # Changelog
 
+## 2.0.0-alpha.40 (2026-12-23)
+
+Design finish (C056 to C060, C063; decisions 46, 47, 48 (guard part), 59 (UI trial); A3 D1 to D12; A4 D7, D8; A8 D17). The design session as settled: a sandbox per topic, carte blanche once at a topic's first run, the architecture critic any time, a linked go-ahead, a design topic's pull request only on a branch, and the trial word `ui-design`.
+
+What changes for you: `/crav1-2-design` with no word or no topic lists the topics instead of refusing. A new topic prints a carte-blanche packet once. Go-ahead links open questions instead of copying them, shows the draft ADRs read-only first, and stores diagrams drawn in chat. A topic with no spec opens its pull request with `/crav1-2-ship open-pr for-design <topic>`, only on a branch. A file in a topic's folder that is not `.md` is refused.
+
+**What happens**
+
+- The sandbox (A3 D1 to D4). Each topic owns `crav1/design/<topic>/`, with or without a branch. Design state stays events, so the same topic gives the same files on `main` and on a branch. Nothing is written there except kept reviews (`reviews/`) and exports (`exports/`). No word shows the topic list and the words table's card; a sub-word with no topic (`open`, `current-status`, `park`, `end`, `commit`, `stage`, `go-ahead`) shows the topic list. An unknown sub-word is still refused. The open of a known topic shows its recap, as before.
+- Exports keep only `.md` in git (decision 48, guard part). `paths.classify` refuses any name under a topic's `reviews/` or `exports/` that does not end in `.md`, in one line: binary exports go to the Downloads folder, never into git. The export word itself arrives in 2.0.0-alpha.44.
+- A design topic's pull request (A8 D17). New option word `for-design` on `ship open-pr` (in the words table first): `ship pr for-design <topic> title "<text>" [body-file <path>] [draft] [yes]`. It is refused on a base branch or a detached head (the design goes on in the log), and before the branch is pushed. The body is plain words about the feature and passes `review plain`. With yes it opens or updates the pull request (found by branch) and appends one `design.pr` with the signed-in login; a re-run that finds the same pull request appends nothing. Another person's pull request is never rewritten, and with no signed-in host login it refuses before anything is opened. The go-ahead ending names `open-pr <slug>` with `--slice`, else `open-pr for-design <topic>`.
+- Carte blanche at a topic's first run (A4 D8, decision 46). The new-topic branch of `design open` prints the `critique packet carte-blanche design <topic>` packet for one fresh agent, on the topic and the spec it links with the new `design open --spec <slug>` (recorded as `slice` on `design.opened`). Its answer is recorded with `critique record carte-blanche design <topic> yes`. It runs once: not on a reopen, not on a new end state, not while a carte-blanche run is recorded on the topic, and never at go-ahead. A design packet now also carries the linked spec's lines.
+- The architecture critic any time. `check-architecture` on a design topic runs at any point in a session. `design go-ahead <topic> review` lists its kept, open findings (`Architecture critic FN-xxxx [severity]: ...`) and counts its runs; they are findings to fix or accept like the others.
+- Go-ahead. Open questions are linked, not copied (A3 D9): each line under `## Open questions` names the question's handle and who, and links `crav1/views/designs.md#<topic>`; a question linked before is skipped. `review` takes `--slice` and `--diagram-file` and shows, read-only, the draft ADRs it would write and the diagrams it would store. New `--diagram-file <path>` (once per diagram drawn in chat) stores them in `crav1/sot/system/diagrams/<topic>.md`, linked from the topic's block. Go-ahead writes only `crav1/sot/system/` and per-spec `adr/`; `architecture.md` stays in `crav1/sot/system/`.
+- Small fixes and requirements (A3 D12). A small fix found in a talk is `nominate add small-fix "<words>" ref "design <topic>" yes`. A requirement goes through capture: every capture word now takes `"design": "<topic>"`, and the note is linked into the design; only a `this-session` note sweeps the topic's captured notes. `current-status` lists the linked notes and the open small fixes.
+- `ui-design` (A3 D6, decision 59), a trial word of `/crav1-2-design`, in the words table first: `design ui-design <slug> no|unclear|screens [yes]`. `no` and `unclear` write nothing. `screens` reads the screens described in chat as JSON on stdin, previews, and on yes writes one page per screen under `crav1/specs/<slug>/ui/`, and nothing else. Sign-off and data modelling stay later (C064 to C066).
+- Skill: `SKILL.md` covers the sandbox, carte blanche at the first run, the critic any time, small fixes, requirements, `for-design` and `ui-design` (2,986 bytes, at or under 3,000). `references/go-ahead.md` covers the critic, the read-only preview, diagrams and linking (1,226 bytes); new `references/ui-design.md`. The ship skill's `references/pr.md` covers `for-design`. The help list follows the words table.
+
+**What stays**
+
+- Design state is the log; there is no session file and no stored state. Go-ahead still writes only after the user's word, with findings fixed or accepted, and never commits, pushes, opens a pull request, merges, tags or releases.
+- `keep-review` is still the only writer of `reviews/`. Decisions, stages, parking and `design commit` are unchanged.
+
+**Compatibility**
+
+- New event type `design.pr` (group 6): `design` (id), `pr` (the pull request number), `branch` (the work branch name) and `login` (the signed-in host login), all required. Engine-word-only (`ship pr for-design`), so `append` refuses it. The fold keeps one row per pull request number on the topic (`prs`).
+- The guard refuses non-`.md` names under `crav1/design/<topic>/reviews/` and `exports/` (they were allowed before). `guarded_goahead_write` also takes `crav1/sot/system/diagrams/<topic>.md`.
+- New writers: `review.ran` and `finding.recorded` for carte blanche at a topic's first run (through `critique record`, as before); `nomination.recorded` kind `small-fix` with ref `design <topic>` from the design talk (through `nominate add`, as before).
+- Changed field use: `design.opened` `slice` is now written by `design open --spec`. `note.added` `design` is now accepted from any capture word, not only `this-session` (a non-session note links, it does not sweep).
+- The go-ahead's `## Open questions` lines change shape (a link with the handle and who, not the question's text); an older copied line is left as it is.
+- `v` stays 1; an older reader skips `design.pr` with its one warning. Every new event goes through the one append path and carries `for`; `design.pr` also carries the signed-in login.
+
+**Tests**
+
+- New: `test_design_sandbox.py` (`test_same_topic_same_files_on_main_and_branch`, `test_topic_folder_holds_only_reviews_and_exports`, `test_exports_refuse_pdf_and_docx`, `test_no_word_shows_topic_list_or_card`).
+- New: `test_design_pr.py` (`test_pr_only_on_branch`, `test_for_design_opens_pr_and_records_design_pr`, `test_topic_without_branch_works_and_opens_no_pr`), replayed from the GitHub fixtures.
+- New: `test_design_critic.py` (`test_carte_blanche_once_at_topic_creation_not_at_go_ahead`, `test_critic_any_time`, `test_go_ahead_links_open_questions`, `test_go_ahead_writes_only_system_and_spec_adr`, `test_small_fix_becomes_nomination`, `test_requirement_goes_through_capture_and_is_linked`).
+- New: `test_design_ui.py` (`test_ui_design_no_ui_writes_nothing`, `test_ui_design_screens_stored_on_yes`, `test_skill_md_size_still_under_limit`).
+- Changed: test 38 of `test_design_goahead.py` is now `test_38_still_open_questions_are_linked_in_open_questions_with_who`; the design skill's exact reference list (`test_design_status.py`) adds `ui-design.md`; the event-type samples add `design.pr`; the version asserts are `2.0.0-alpha.40`.
+
 ## 2.0.0-alpha.39 (2026-12-23)
 
 PR review (C111 to C116; decisions 4, 33, 34, 53; A9 D1 to D13; A4 D9; A6 D9). The pull request review records what it finds as events, never repeats a point, respects per-user gates, and fixes two built bugs.

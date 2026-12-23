@@ -229,6 +229,9 @@ def _main(argv: list[str]) -> int:
         return 0
     if command == "design":
         payload = _object_stdin("design decide") if args and args[0] == "decide" else None
+        if args and args[0] == "ui-design" and "screens" in args:
+            # The screens described in chat (2.0.0-alpha.40, a trial word), as JSON on stdin.
+            payload = _optional_stdin("design ui-design")
         _write_text(design_word(repo, args, payload))
         return 0
     if command == "starter":
@@ -983,8 +986,9 @@ def _usage() -> None:
         f"stamp shows the one-line engine-stamp change in {PROJECT_DIR}/engine.json; stamp yes writes it. "
         "A word that writes refreshes a stale stamp itself and says so; a word that writes nothing warns once.\n"
         "design open <topic> [--text <end state>], design decide [--reword <decision>] (JSON on stdin), "
-        "design current-status <topic> (read-only), design park <topic> --where <words>, design commit <topic>: "
-        "the design session; it prints text.\n"
+        "design current-status <topic> (read-only), design park <topic> --where <words>, design commit <topic>, "
+        "design go-ahead <topic> [review], design ui-design <slug> no|unclear|screens [yes] (a trial word; the "
+        "screens as JSON on stdin): the design session; it prints text. No word or no topic shows the topics.\n"
         "starter scan <paths...> lists files, kinds, skips, duplicates, secret kinds and personal-data "
         "candidates (never a value), read-only. starter convert <file> [--out <temp file>] turns Word, "
         "spreadsheet, slide and (with a PDF tool) PDF files into text outside the repo. starter check reads "
