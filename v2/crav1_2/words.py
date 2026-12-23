@@ -76,8 +76,10 @@ _LISTS = ("team-list", "personal-list")
 SEEN_WORDS = ("seen-in-verify", "seen-in-ci", "seen-in-report", "seen-in-production")
 # The review options (2.0.0-alpha.33): strike a finding, bring a struck one back, keep the review text.
 _REVIEW_OPTIONS = ("strike", "bring-back", "keep-review")
+# A design topic as the target of a word (2.0.0-alpha.35 questions; 2.0.0-alpha.40 ship open-pr, A8 D17).
+FOR_DESIGN = "for-design"
 # The targets of the open-questions words (2.0.0-alpha.35) besides a spec slug.
-_QUESTION_TARGETS = ("for-design", "all-open")
+_QUESTION_TARGETS = (FOR_DESIGN, "all-open")
 
 
 def _row(skill: str, word: str, args: str, options: tuple[str, ...], description: str, engine: str,
@@ -254,7 +256,10 @@ WORDS = (
          A + "22"),
     _row("ship", "catch-up", "<slug>", (), "Catch the branch up by merging its base in.", "ship catch-up <slug>",
          A + "22"),
-    _row("ship", "open-pr", "<slug>", (), "Open or update the pull request.", "ship pr <slug>", A + "22"),
+    # for-design <topic> (2.0.0-alpha.40, A8 D17): a design topic with no spec opens its pull request, only on a
+    # branch, and records design.pr.
+    _row("ship", "open-pr", "<slug>", (FOR_DESIGN,), "Open or update the pull request; for-design <topic> opens "
+         "a design topic's, only on a branch.", "ship pr <slug> | ship pr for-design <topic>", A + "22"),
     _row("ship", "release-pr", "[<source>] [into <target>]", (), "Open or update the release pull request.",
          "ship release", A + "22"),
     _row("ship", "merge-pr", "<slug>", ("keep-branch", "merge-anyway", "on-branch", "for-release"),

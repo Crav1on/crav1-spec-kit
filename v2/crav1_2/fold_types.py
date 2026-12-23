@@ -201,6 +201,11 @@ def apply(state: dict, event: dict, index: int, moved: dict[str, int]) -> None:
         accepted = sorted(did for did, other in state["decisions"].items()
                           if live(other) and other.get("design") == data["design"])
         rec.setdefault("went_ahead", []).append({**data, "at": at, "position": index, "decisions": accepted})
+    elif kind == "design.pr":
+        # A design topic's pull request (2.0.0-alpha.40): one row per number, the latest record of it wins.
+        rec = _touch_design(state, data["design"], index)
+        prs = [row for row in rec.get("prs") or [] if row["pr"] != data["pr"]]
+        rec["prs"] = [*prs, {**data, "at": at, "position": index}]
     elif kind == "asked.opened":
         # A question a captured source asks of the user (2.0.0-alpha.29): open until answered or skipped.
         state["asked"][data["asked"]] = {**data, "status": "open", "closed": None, "at": at}

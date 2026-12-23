@@ -76,6 +76,8 @@ SAMPLES = {
     "design.parked": {"design": DESIGN, "where": "Store is picked; retention is next."},
     "design.went_ahead": {"design": DESIGN, "wrote": [f"{SYSTEM}/adr/0001-store.md", f"{SYSTEM}/architecture.md"],
                           "slice": "feed-intake", "accepted_findings": ["The retention question stays open."]},
+    # A design topic's pull request (2.0.0-alpha.40), opened only on a branch.
+    "design.pr": {"design": DESIGN, "pr": 41, "branch": "design/sample-topic", "login": "person-a"},
     "policy.set": {"types": "email, phone", "mode": "review", "hosted": "a private host the team runs"},
     # Source changes (2.0.0-alpha.15).
     "commit.created": {"commit": "4f2a9c1b7d3e", "branch": "feature/login", "tasks": [TASK, "login/T3"],
