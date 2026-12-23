@@ -59,7 +59,9 @@ SKILLS = (
                     "the findings you keep are recorded."),
     Skill("review-pr", "Review a pull request against the spec, the tasks and the verify report."),
     Skill("what-do-we-know", "Answer what we know from the notes, specs, system notes, glossary, code and the event "
-                             "log; a word is a starting lens that widens. Writes only a kept AI note, after a yes."),
+                             "log; a word is a starting lens that widens. Writes only a kept AI note, the "
+                             "glossary and recheck findings, after a yes, and the glossary's working copy when "
+                             "asked."),
     Skill("help", "What this install can do, from this table. Writes nothing."),
     Skill("misc", "Team and personal todos with reminders."),
 )
@@ -86,6 +88,20 @@ _QUESTION_TARGETS = (FOR_DESIGN, "all-open")
 # The what-do-we-know options (2.0.0-alpha.41): what comes first, only the caller's own items, and the one consent
 # to a live read (read-environment first, then the saved page is cited with its date; A10 D6).
 KNOW_OPTIONS = ("focus-security", "focus-pending", "only-mine", "read-live-now")
+# The report words (2.0.0-alpha.42): what each one reports on, in outside wording, and its two depths.
+REPORT_OPTIONS = ("short", "full", "save-copy", "to")
+REPORTS = (("feature", "<slug>", "A plain report of one feature for people outside the kit; short is the verdict and "
+                                 "a few lines, full every section with C4 levels 1 and 2, and 3 when the plan "
+                                 "describes the pieces."),
+           ("change", "<change>", "A plain report of one change (a branch, a pull request or a commit range); short "
+                                  "is the verdict and a few lines, full what changed, where and for which feature."),
+           ("build", "<slug>", "A plain report of one feature's build; short is the verdict and what is next, full "
+                               "its parts in dependency order, what is left and what is checked."))
+# Later (C137, C138): the data-model and playbook reports.
+REPORTS_LATER = (("report-model", "<model>", "A plain report of one saved data model.",
+                  "report data-model full <model>"),
+                 ("report-playbook", "<topic> short|full", "A playbook for one topic.",
+                  "report playbook short|full <topic>"))
 
 
 def _row(skill: str, word: str, args: str, options: tuple[str, ...], description: str, engine: str,
@@ -332,6 +348,31 @@ WORDS = (
     _row("what-do-we-know", "explain-code", "<file|function|diff>", KNOW_OPTIONS,
          "Walk a file, a function or a diff in run order, in plain words.", "known read <target> lens explain-code",
          A + "41"),
+    # The glossary words (2.0.0-alpha.42, C142, A10 D9): lenses on the same shared read. look-up widens to the notes,
+    # specs, system notes and code when the glossary has no row; as-file writes only the git-ignored working copy.
+    # research-terms captures a meaning found in chat or on the web as a note first, then adds the row with that
+    # note as its source. A glossary gap never becomes a question.
+    _row("what-do-we-know", "look-up", "[<term>]", ("as-file",),
+         "Show the glossary, or one term with its sources, widened to the notes, specs, system notes and code when "
+         "the glossary has no row.", "glossary look-up [<term>] [as-file]", A + "42"),
+    _row("what-do-we-know", "research-terms", "[<terms>]", (),
+         "Research the terms the glossary lacks: a meaning found in chat or on the web is captured as a note first, "
+         "then added with its source.", "glossary research [<terms>] [yes]", A + "42"),
+    # recheck-repos (2.0.0-alpha.42, C019, A10 D11): the walk's code-check part over the specs. Kept findings are
+    # finding.recorded kind recheck; a dismissal is the same record struck with its why. It writes no repo note.
+    _row("what-do-we-know", "recheck-repos", "[<repo>] [changed-since <ref>]", ("keep", "dismiss", "why",
+                                                                                 "bring-back"),
+         "Check the code against the specs: code no spec covers, and spec claims the code no longer bears out; keep "
+         "or dismiss each finding.", "recheck [repo <name>] [changed-since <ref>] [keep|dismiss|bring-back]",
+         A + "42"),
+    # The report words (2.0.0-alpha.42, C137, decision 10): outside wording, printed in chat, nothing in git;
+    # save-copy writes one copy outside the repository. The data-model and playbook reports stay later.
+    # A word is two words joined by a hyphen (no exemption since 2.0.0-alpha.28), so the depth is an option word:
+    # report-feature short and report-feature full are the plan's report-feature-short and report-feature-full.
+    *(_row("what-do-we-know", f"report-{kind}", f"{target} short|full", REPORT_OPTIONS, what,
+           f"report {kind} short|full {target}", A + "42") for kind, target, what in REPORTS),
+    *(_row("what-do-we-know", word, target, REPORT_OPTIONS, what, engine, None)
+      for word, target, what, engine in REPORTS_LATER),
     # misc: todos.
     _row("misc", "add-todo", "", _LISTS, "Add one todo; personal unless you say team-list.", "todo add", A + "6"),
     _row("misc", "list-todos", "", _LISTS, "Show open and done todos.", "todo list", A + "6"),

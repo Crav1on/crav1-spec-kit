@@ -97,10 +97,14 @@ WORDS = (
     "plan",
     "nominate",
     "known",
+    "glossary",
+    "recheck",
+    "report",
 )
 # Words that take `repo <name>` from the client repo record as the ship words do (2.0.0-alpha.23: claim, build;
 # 2.0.0-alpha.24: verify, review; 2.0.0-alpha.28: commit; 2.0.0-alpha.33: critique, for a change in a client repo).
-SHIP_LIKE = ("ship", "commit", "claim", "build", "verify", "review", "env", "critique", "nominate", "known")
+SHIP_LIKE = ("ship", "commit", "claim", "build", "verify", "review", "env", "critique", "nominate", "known",
+             "glossary", "recheck", "report")
 STARTER_WORDS = ("scan", "convert", "check", "apply")
 SOURCE_WORDS = ("scan", "apply", "start", "include", "signal", "commit-created")
 READY_WORDS = ("user",)
@@ -110,12 +114,14 @@ TEXT_COMMANDS = ("flow", "parts", "part-start", "part-finish", "part-reopen")
 NO_STAMP_LINE = ("check-lines", "spec-template", "swap-preview", "words")
 # Words that never rebuild views at the end: they do not look at a project's log, or they just wrote the views.
 # show-sot and show-state only read (A10 D4, 2.0.0-alpha.27): with views on they still write nothing. known read
-# (2.0.0-alpha.41) only reads too.
+# (2.0.0-alpha.41) only reads too; glossary (2.0.0-alpha.42) writes only what its word says (a research note
+# rebuilds the views itself, through add-to-sot); recheck writes only its findings, never a repo note; report
+# writes nothing in git.
 NO_REFRESH = ("check-lines", "spec-template", "stamp", "init", "view", "ip-list", "settings", "repos", "swap-preview",
-              "words", "show-sot", "show-state", "known")
+              "words", "show-sot", "show-state", "known", "glossary", "recheck", "report")
 # Words that do not read hand edits first: no project log, or they answer the hand-edit card themselves.
 NO_SCAN = ("check-lines", "spec-template", "stamp", "init", "hand-edits", "undo", "ip-list", "settings", "repos",
-           "swap-preview", "words", "show-sot", "show-state", "known")
+           "swap-preview", "words", "show-sot", "show-state", "known", "glossary", "report")
 # This run: the project, the `repo` word as typed, the command, and whether the stamp line was used.
 _RUN: dict = {}
 
@@ -337,6 +343,26 @@ def _main(argv: list[str]) -> int:
         # keep-note reads the explanation as {"text": ...} on stdin; read never waits on stdin.
         payload = _optional_stdin("known keep-note") if args and args[0] == "keep-note" else None
         _emit(known_word(repo, args, payload), plain=plain)
+        return 0
+    if command == "glossary":
+        # The glossary words (2.0.0-alpha.42): look-up reads (as-file writes only the working copy); research reads
+        # the meanings found as {"meanings": [...]} on stdin.
+        from crav1_2.glossary import glossary_word  # noqa: PLC0415  loaded only for this word
+
+        payload = _optional_stdin("glossary research") if args and args[0] == "research" else None
+        _emit(glossary_word(repo, args, payload), plain=plain)
+        return 0
+    if command == "recheck":
+        # The repos against the specs (2.0.0-alpha.42): numbered findings; keep and dismiss record them after yes.
+        from crav1_2.recheck import recheck_word  # noqa: PLC0415  loaded only for this word
+
+        _emit(recheck_word(repo, args), plain=plain)
+        return 0
+    if command == "report":
+        # The report words (2.0.0-alpha.42): outside wording, printed in chat; nothing is written in git.
+        from crav1_2.reports import report_word  # noqa: PLC0415  loaded only for this word
+
+        _emit(report_word(repo, args), plain=plain)
         return 0
     if command == "task-add":
         from crav1_2.task_add import task_add_word  # noqa: PLC0415  loaded only for this word (2.0.0-alpha.22)
@@ -1128,6 +1154,19 @@ def _usage() -> None:
         "every name) and then cites the environments page with its dates; with yes it saves the marks. known "
         "keep-note <technology> [in <slug>] reads {\"text\": ...} and with yes writes one AI note marked "
         "ai-summary, and with in one note.marked linking it to the spec.\n"
+        "glossary look-up [<term>] [as-file] shows the glossary or one term with its sources, widened to the notes, "
+        "specs, system notes and code when it has no row; as-file writes only the git-ignored glossary-list.md. "
+        "glossary research [<terms>] reads {\"meanings\": [...]} and with yes captures each as a note first, then "
+        "adds it to the glossary with that note as its source. A glossary gap never opens a question "
+        "(2.0.0-alpha.42).\n"
+        "recheck [changed-since <ref>] [repo <name>] runs the code-check part over the specs and numbers what it "
+        "finds: code no spec covers, and spec claims the code no longer bears out. keep <n>...|all records them as "
+        "finding.recorded kind recheck after yes; dismiss <n|FN> why \"...\" records one struck; bring-back keeps "
+        "a dismissed one again. It writes no repo note (2.0.0-alpha.42).\n"
+        "report feature|change|build short|full <target> [save-copy [to <folder>]] prints one report in outside "
+        "wording, read through known read; it says feature, names no kit word and passes review plain feature. "
+        "Nothing is written in git; save-copy writes one copy outside the repository (2.0.0-alpha.42). review "
+        "plain feature [<name>] adds the check that a text says feature where it names the capability.\n"
         "plain prints text. verbose on add-to-sot keeps the note and the events. Do not pipe the output.",
         file=sys.stderr,
     )

@@ -67,9 +67,11 @@ def review_word(project: Path, args: list[str]) -> dict:
 
         from crav1_2.review_post import plain_word  # noqa: PLC0415
 
-        if rest:
-            raise EngineError("Refused: review plain takes the text on stdin and no other words.")
-        return plain_word(sys.stdin.read())
+        # 2.0.0-alpha.42: `feature [<name>]` adds the positive check that the text says feature.
+        if rest and rest[0] != "feature":
+            raise EngineError("Refused: review plain takes the text on stdin, and only feature [<name>] as words.")
+        feature = (" ".join(rest[1:]) or True) if rest else None
+        return plain_word(sys.stdin.read(), feature)
     rest, name = sg.take_repo(rest)
     yes = bool(rest) and rest[-1] == "yes"
     if yes:

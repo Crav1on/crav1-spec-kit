@@ -54,7 +54,7 @@ _VERDICT_LINE = re.compile(r"^Verdict:\s*(Changes needed|Approve with comments|A
 # it says "feature", and names no kit word, task handle, kit id or kit path. One check for every outside write.
 
 # Command words of the table that are plain English compounds, so they stay allowed in outside text.
-PLAIN_COMPOUNDS = ("catch-up", "go-ahead", "tidy-up", "current-status")
+PLAIN_COMPOUNDS = ("catch-up", "go-ahead", "tidy-up", "current-status", "look-up")
 # Kit words that are not ordinary English. Single-word skill names (build, design, review...) are ordinary English
 # and stay allowed; a skill command (with its prefix) never is.
 KIT_TERMS = ("spec", "specs", "SoT", "Source of Truth", "handover", "handovers", "slice", "slices")
@@ -106,9 +106,38 @@ def plain_problems(text: str) -> list[str]:
     return problems
 
 
-def check_plain(text: str, what: str) -> None:
-    """Refuse outside text that is not plain. ``what`` names it in the refusal (the pull request body...)."""
+_FEATURE = re.compile(r"(?<![\w-])features?(?![\w-])", re.I)
+
+
+def feature_problems(text: str, capability: str | None = None) -> list[str]:
+    """The positive check (2.0.0-alpha.42): outside text that names the capability says "feature" where it does.
+
+    The text says feature at least once; with ``capability`` (its name, such as a feature's title), the first line
+    that names it says feature too, and so does every heading that names it."""
+    lines = str(text).split("\n")
+    problems = []
+    if not any(_FEATURE.search(line) for line in lines):
+        problems.append("line 1: says no feature: name the capability the product gains as a feature")
+    name = " ".join(str(capability or "").split()).lower()
+    if name:
+        first = True
+        for number, line in enumerate(lines, 1):
+            if name not in " ".join(line.split()).lower():
+                continue
+            if (first or line.lstrip().startswith("#")) and not _FEATURE.search(line):
+                problems.append(f"line {number}: names {capability} without saying feature")
+            first = False
+    return problems
+
+
+def check_plain(text: str, what: str, *, feature: str | bool | None = None) -> None:
+    """Refuse outside text that is not plain. ``what`` names it in the refusal (the pull request body...).
+
+    ``feature`` (2.0.0-alpha.42) adds the positive check: True, the text says feature; a name, it says feature
+    where it names that capability too."""
     problems = plain_problems(text)
+    if feature:
+        problems += feature_problems(text, feature if isinstance(feature, str) else None)
     if problems:
         raise EngineError(f"Refused: {what} is written outside the kit and must be plain: it says feature and names no "
                           "kit word, task handle, kit id or kit path. Found:\n" + "\n".join(f"- {line}" for line in
@@ -116,13 +145,13 @@ def check_plain(text: str, what: str) -> None:
                           + "\nReword those lines, then run the same words again. Nothing was posted.")
 
 
-def plain_word(text: str) -> dict:
-    """``review plain`` (2.0.0-alpha.28): the shared check on text read from stdin. Reads only."""
-    problems = plain_problems(text)
-    if problems:
-        check_plain(text, "this text")
+def plain_word(text: str, feature: str | bool | None = None) -> dict:
+    """``review plain [feature [<name>]]`` (2.0.0-alpha.28): the shared check on text read from stdin. Reads only.
+    ``feature`` (2.0.0-alpha.42) adds the positive check that the text says feature where it names the capability."""
+    check_plain(text, "this text", feature=feature)
+    said = " It says feature where it names the capability." if feature else ""
     return {"wrote": False, "ok": True, "lines": len(text.split("\n")),
-            "text": "Plain: no kit word, task handle, kit id or kit path. It can be posted outside the kit.\n"}
+            "text": f"Plain: no kit word, task handle, kit id or kit path.{said} It can be posted outside the kit.\n"}
 
 
 def post_words(project: Path, word: str, number: int, name: str | None, rest: list[str], yes: bool) -> dict:

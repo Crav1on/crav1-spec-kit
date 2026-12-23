@@ -130,6 +130,11 @@ the field with its one warning.
 a branch by ``ship pr for-design <topic>`` (``design``, the host's pull request number ``pr``, the work ``branch``
 name and the signed-in host ``login``, all required). Only that word writes it. ``v`` stays 1; an older reader skips
 the type with its one warning.
+
+2.0.0-alpha.42 (recheck-repos, C019, A10 D11) adds no type. One flagged change to a field: ``finding.recorded``
+``kind`` gains the value ``recheck``, a finding of ``recheck`` (the repos against the specs), recorded with one
+``review.ran`` (check carte-blanche, target system, agent recheck-repos). ``v`` stays 1; an engine before
+2.0.0-alpha.42 does not know the value.
 """
 
 from __future__ import annotations
@@ -382,7 +387,8 @@ SEVERITIES = ("blocker", "major", "minor")
 FINDING_STATES = ("kept", "struck")
 FINDING_BLOCKS = ("plan",)
 # What a finding came from (2.0.0-alpha.39): a kit review (the default when left out) or a pull request review.
-FINDING_KINDS = ("review", "pr")
+# recheck (2.0.0-alpha.42): a finding of recheck-repos, the code against the specs.
+FINDING_KINDS = ("review", "pr", "recheck")
 # A pull request thread's status, set by script (2.0.0-alpha.39, thread.recorded).
 THREAD_STATUSES = ("open", "answered", "resolved", "waiting-on-author", "waiting-on-reviewer")
 # Nominations (2.0.0-alpha.37, A6 D1, D2, D3): what was nominated, how its confirmed cause is fixed, how it closed.
