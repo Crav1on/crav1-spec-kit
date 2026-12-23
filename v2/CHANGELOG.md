@@ -1,5 +1,46 @@
 # Changelog
 
+## 2.0.0-alpha.41 (2026-12-23)
+
+Find out what is known I (C135, C136, C139, C140, C141; decisions 21 to 23 as changed, 54; A10 D1 to D6, D10, D12). One `/crav1-2-what-do-we-know` gives wide answers and live reads: a command word is a starting lens, not a narrow wall.
+
+What changes for you: ask `/crav1-2-what-do-we-know` a question, or name a slug, a topic or a file, with no word, and it answers across the notes, specs, system notes, glossary, code, the event log and the saved reads, naming where each part came from. The card shows only when there is no question and no target. `known-about` widens when the notes hold little. New words `where-stand`, `explain-system`, `explain-tech` and `explain-code`, and the options `focus-security`, `focus-pending`, `only-mine` and `read-live-now`. `explain-tech ... keep-note` keeps the answer as an AI note after a yes.
+
+**What happens**
+
+- One shared read (C135). New `crav1_2/known.py` and engine word `known read [<question or target>] [lens <word>] [options] [repo <name>]`. In one pass, with a size cap (256 KB a file, 4 MB in all, 12 hits an area), it reads the SoT notes (titles, passages, know blocks), facts, decisions and assumptions; each spec's `spec.md` and `plan.md`; the system notes (`security.md` included) and the glossary apart; code by `git grep` in the kit's own repo, outside `crav1/` and the project folder, or in a code repo beside it through `repo <name>`; the folded event log (questions and holds, tasks, findings, nominations, threads); and `crav1/sot/environments.md`. It returns the hits per area, each with its source: a file and line, or the item's handle. A question is matched by its significant words, a one-word target whole and with its hyphens as spaces. `read` writes nothing, and `known` joins `NO_REFRESH` and `NO_SCAN` (as `show-sot` and `show-state` already did).
+- Lenses widen (decision 54). `known-about <topic>` reads the SoT notes first; `where-stand <slug>` one spec's headings and its questions, holds, tasks and nominations; `explain-system` the system notes and glossary; `explain-tech` code and the specs; `explain-code` the code. With fewer than two hits there, the answer widens across the other areas, starts with a line saying the lens found little, and names the areas it came from. A wide or widened answer offers `read-live-now`. `show-sot about-<topic>` stays the quick SoT-only view.
+- No word (decision 54). With a question or a target, the skill runs `known read` and answers widely; with neither, `known read` and the skill show the words card, and only then.
+- Options. `focus-security` puts kept, open security findings and `security.md` first; `focus-pending` open questions, held questions and tasks not yet verified; `only-mine` keeps the items whose events `repo.by_user` returns for your git `user.name` (code, system notes and the glossary have no writer on the log, so they are left out). A focus option alone answers with its focus items; `only-mine` alone shows the card.
+- `read-live-now` (C136, A10 D6). It runs `env read` first, the same read as `/crav1-2-add-to-sot read-environment`, with the production guard on every name: a production resource stops at its name and no data is read. Only then does the answer cite `crav1/sot/environments.md`, each row with its date. Without `yes` it previews and writes nothing; with `yes` it writes what `env read yes` writes (the new `env.marked` and the page), and the run then scans hand edits and refreshes views as any writer does. Without the word nothing is read live.
+- `explain-system [<question>]` (C139): the system notes and glossary first; with no question, their outline, and the specs they do not mention yet.
+- `explain-tech <technology>` (C140): where this project uses it, code and specs first. With `keep-note`, after a yes, `known keep-note <technology> [in <slug>] [yes]` writes one note under `crav1/sot/ai-notes/<date>-<technology>.md`, marked `ai-summary`, the text from chat on stdin with secrets removed, listing where the project uses it. With `in <slug>` one `note.marked` (used_by `spec <slug>`) links it to that 2.0 spec (A10 D10). The same note again writes nothing; a slug that is not a 2.0 spec is refused. A later `known read` cites a kept AI note marked `ai-summary`.
+- `explain-code <file | function | diff>` (C141): a file as its entry point and then its top-level steps in order, a function as its definition and then its callers, a diff (`diff` or `diff <ref>`) as each changed file and hunk. It writes nothing.
+- Words table first: `where-stand`, `explain-system`, `explain-tech` and `explain-code` are new rows, `known-about` now runs `known read <topic> lens known-about`, and every lens row carries `focus-security`, `focus-pending`, `only-mine` and `read-live-now` (`explain-tech` also `keep-note` and `in`). The skill's description changes from "Writes nothing" to "Writes only a kept AI note, after a yes." The help list follows the table.
+- Skill: `SKILL.md` is a thin router (the card only with no word, no question and no target); new `references/known.md` (the shared read, lenses, widening, options, read-live-now), `explain-system.md`, `explain-tech.md` and `explain-code.md`.
+
+**What stays**
+
+- `show-sot`, `show-facts`, `show-decisions` and `show-assumptions` are the quick SoT viewers, never write, and stay in `NO_REFRESH` and `NO_SCAN`. `show-sot about-<topic>` is unchanged.
+- `env read` and `env guard` are unchanged; read-live-now goes through them. Production data is never read.
+- No answer is committed, posted or sent; the skill never commits.
+
+**Compatibility**
+
+- New engine word `known` (`read`, `keep-note`), in the CLI's words and in `SHIP_LIKE`, so it takes `repo <name>` from the client repo record. `known read` is in `NO_REFRESH` and `NO_SCAN`; a `known` run with `yes` scans and refreshes.
+- No new event type and no changed field. New writers: `note.marked` (mark `used_by`, value `spec <slug>`) from `known keep-note ... in <slug> yes`, the existing link a spec written from notes uses, now for an AI note id (`<date>-<technology>`) that has no `note.added`; `env.marked` from `known read ... read-live-now yes`, through `env read`. Both go through the one append path and carry `for`.
+- The first writer under `crav1/sot/ai-notes/` (`paths.classify` already allowed it as `ai-note`): `known keep-note ... yes`, through `paths.guarded_write`.
+- Words-table changes: `known-about` runs `known read`, not `show-sot about-<topic>`; four new words; the what-do-we-know description changes.
+- `v` stays 1.
+
+**Tests**
+
+- New: `test_known_read.py` (`test_reads_specs_sot_system_code_and_log`, `test_every_hit_names_its_source`, `test_known_read_writes_nothing`, `test_beside_reads_code_repo`), both setups.
+- New: `test_known_lenses.py` (`test_no_word_question_cites_at_least_two_areas`, `test_empty_lens_widens_and_names_sources`, `test_card_only_without_question_or_target`, `test_only_mine_filters_by_user`, `test_focus_security_orders_findings_first`), both setups.
+- New: `test_known_live.py` (`test_read_live_now_runs_read_environment_first`, `test_stops_at_production_resource`, `test_cites_environments_md_with_date`), replayed from the Azure and GitHub fixtures, both setups.
+- New: `test_ai_notes.py` (`test_keep_note_writes_only_in_ai_notes_marked_ai_summary`, `test_in_spec_links_by_event`, `test_no_keep_note_writes_nothing`, `test_explain_code_writes_nothing`), both setups. New helper `known_support.py`.
+- Changed: the version asserts are `2.0.0-alpha.41`.
+
 ## 2.0.0-alpha.40 (2026-12-23)
 
 Design finish (C056 to C060, C063; decisions 46, 47, 48 (guard part), 59 (UI trial); A3 D1 to D12; A4 D7, D8; A8 D17). The design session as settled: a sandbox per topic, carte blanche once at a topic's first run, the architecture critic any time, a linked go-ahead, a design topic's pull request only on a branch, and the trial word `ui-design`.
