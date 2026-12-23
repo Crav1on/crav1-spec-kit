@@ -516,8 +516,11 @@ def _todos_present(repo: Path) -> bool:
     return any((repo / rel).is_file() for rel in ONE_X_TODOS)
 
 
-def move_word(repo: Path, words: list[str]) -> dict:
-    """``import-1x [with-designs] [yes]``: the preview, or the move after the yes."""
+def move_word(repo: Path, words: list[str], *, commit: bool = True) -> dict:
+    """``import-1x [with-designs] [yes]``: the preview, or the move after the yes.
+
+    ``commit=False`` (2.0.0-alpha.46) is the swap-over's: the move writes and removes as usual but makes no commit and
+    no record commit, so the swap-over holds it in its own one commit."""
     from crav1_2 import todos  # noqa: PLC0415
     from crav1_2.generated import FAST_CHURN  # noqa: PLC0415
     from crav1_2.import_1x import _commit, _state  # noqa: PLC0415
@@ -598,6 +601,11 @@ def move_word(repo: Path, words: list[str]) -> dict:
     paths = [f"{PROJECT_DIR}/events.jsonl", f"{PROJECT_DIR}/.gitignore", f"{PROJECT_DIR}/.gitattributes",
              f"{PROJECT_DIR}/engine.json", TODOS_TEAM, *ONE_X_TODOS, *written, *removing,
              *[rel for rel in views["wrote"] if rel not in FAST_CHURN]]
+    if not commit:
+        return {"wrote": sorted(set(written + views["wrote"])), "removed": removing, "events": writer.count,
+                "commit": None, "text": f"Moved the repo from kit 1.x: {writer.count} event"
+                f"{'s' if writer.count != 1 else ''}, {len(written)} file{'s' if len(written) != 1 else ''} written "
+                f"and {len(removing)} 1.x file{'s' if len(removing) != 1 else ''} removed; not committed.\n"}
     commit = _commit(repo, sorted(set(paths)), COMMIT_MESSAGE)
     lines = [f"Moved the repo from kit 1.x: {writer.count} event{'s' if writer.count != 1 else ''} "
              f"({writer.local} to the personal log), {len(written)} file{'s' if len(written) != 1 else ''} written "

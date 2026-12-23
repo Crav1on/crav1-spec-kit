@@ -1,6 +1,6 @@
 """Run the whole v2 test suite with a scratch project folder name and content root (2.0.0-alpha.21, alpha.25).
 
-    python v2/tests/scratch_run.py [.kit-scratch] [-q]
+    python v2/tests/scratch_run.py [.kit-scratch] [-q] [test_module ...]
 
 Sets the test-only ``CRAV1_2_PROJECT_DIR_FOR_TESTS`` and
 ``CRAV1_2_CONTENT_ROOT_FOR_TESTS`` before the engine is imported, so every
@@ -40,7 +40,9 @@ def _content_folder(path: Path) -> bool:
 
 def main(argv: list[str]) -> int:
     quiet = "-q" in argv
-    words = [arg for arg in argv if arg != "-q"]
+    # Test module names (2.0.0-alpha.46) run only those modules, so a parallel run can split the suite.
+    modules = [arg for arg in argv if arg.startswith("test_")]
+    words = [arg for arg in argv if arg != "-q" and arg not in modules]
     name = words[0] if words else SCRATCH
     if name == TODAY:
         print(f"Refused: the scratch name must differ from {TODAY}.", file=sys.stderr)
@@ -78,7 +80,8 @@ def main(argv: list[str]) -> int:
         print(f"Refused: the engine did not take the scratch content root ({names.CONTENT_ROOT}).", file=sys.stderr)
         return 2
     try:
-        suite = unittest.defaultTestLoader.discover(str(here), top_level_dir=str(here))
+        suite = (unittest.defaultTestLoader.loadTestsFromNames([module.removesuffix(".py") for module in modules])
+                 if modules else unittest.defaultTestLoader.discover(str(here), top_level_dir=str(here)))
         result = unittest.TextTestRunner(verbosity=1 if quiet else 2).run(suite)
         left = sorted(str(path) for path in Path(run_tmp).rglob(TODAY))
         left += sorted(str(path) for path in Path(run_tmp).rglob(TODAY_CONTENT)

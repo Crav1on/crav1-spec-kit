@@ -1337,7 +1337,8 @@ def load_size_problems(kit, baseline=None):
 
 
 LEDGER = os.path.join("v2", "docs", "parity-ledger.md")
-LEDGER_PARTS = {"Part 0", "carried"} | {f"alpha.{n}" for n in range(20, 32)}
+# 2.0.0-alpha.46: through alpha.46, so a row deferred to a later alpha can name its Part.
+LEDGER_PARTS = {"Part 0", "carried"} | {f"alpha.{n}" for n in range(20, 47)}
 _PORTED = re.compile(r"\|\s*ported \(([^)]*)\)\s*\|")
 _TEST_REF = re.compile(r"([\w.-]+\.py)::(\w+)::(\w+)")
 
@@ -1345,7 +1346,8 @@ _TEST_REF = re.compile(r"([\w.-]+\.py)::(\w+)::(\w+)")
 def ledger_problems(kit):
     """Kit 2.0 parity ledger: one Part per capability, and every `ported` row names a real test.
 
-    The Part ids are the 2.0 full-path plan's (Part 0, alpha.20 to alpha.31, carried).
+    The Part ids are the 2.0 full-path plan's (Part 0, alpha.20 to alpha.31, carried), and from 2.0.0-alpha.46 any
+    alpha up to alpha.46, so a deferred capability can name the alpha it moved to.
     A ported row names `file::Class::test` under v2/tests/ (the ledger's rule "ported needs proof").
     """
     path = os.path.join(kit, LEDGER)
@@ -1383,6 +1385,44 @@ def ledger_problems(kit):
             if not block or not re.search(rf"^    def {test}\(", block.group(0), re.M):
                 out.append(f"{LEDGER}:{lineno}: ported ({ref}) names no test under v2/tests/")
     return out
+
+
+def ledger_gate(kit):
+    """The cutover gate count (2.0.0-alpha.46): the function rows still `not yet`, by capability.
+
+    The gate for 2.0.0 is zero such rows. On this branch it is a report, not a failure: `main` prints it after the
+    problems. Returns {"rows": <count>, "capabilities": {"C001": <count>, ...}}, empty when there is no ledger.
+    """
+    path = os.path.join(kit, LEDGER)
+    out = {"rows": 0, "capabilities": {}}
+    if not os.path.isfile(path):
+        return out
+    cap, status = None, None
+    with open(path, encoding="utf-8") as handle:
+        for line in handle.read().split("\n"):
+            heading = re.match(r"^### (C\d{3}):", line)
+            if heading:
+                cap, status = heading.group(1), None
+                continue
+            cells = [c.strip() for c in re.split(r"(?<!\\)\|", line)[1:-1]]
+            if cells[:1] == ["Function"] and "Status" in cells:
+                status = cells.index("Status")
+            elif cap and status is not None and len(cells) > status and cells[status].startswith("not yet"):
+                out["rows"] += 1
+                out["capabilities"][cap] = out["capabilities"].get(cap, 0) + 1
+            elif not cells:
+                status = None
+    return out
+
+
+def ledger_gate_line(gate):
+    """One report line for the cutover gate; the capabilities with the most rows first."""
+    if not gate["rows"]:
+        return "ledger gate: 0 not yet rows; the 2.0.0 cutover gate is met"
+    worst = sorted(gate["capabilities"].items(), key=lambda item: (-item[1], item[0]))
+    shown = ", ".join(f"{cap} {count}" for cap, count in worst[:5])
+    return (f"ledger gate: {gate['rows']} not yet row(s) in {len(gate['capabilities'])} capabilities "
+            f"(most: {shown}); a report on this branch, the 2.0.0 gate is zero")
 
 
 # Kit 2.0 names (2.0.0-alpha.21): engine code and the installer read the project folder, the skill
@@ -1507,6 +1547,8 @@ def main(argv):
     errs.extend(old_name_problems(kit))
     errs.extend(content_root_problems(kit))
     for e in errs: print("FAIL  " + e)
+    if os.path.isfile(os.path.join(kit, LEDGER)):
+        print(ledger_gate_line(ledger_gate(kit)))
     print(f"kit lint: {len(skills)} skills, {len(errs)} problem(s)")
     return 1 if errs else 0
 

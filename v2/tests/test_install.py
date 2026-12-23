@@ -46,7 +46,7 @@ class Install(unittest.TestCase):
         plugin = self.home / ".cursor" / "plugins" / "local" / "crav1-2" / ".cursor-plugin" / "plugin.json"
         manifest = json.loads(plugin.read_text(encoding="utf-8"))
         self.assertEqual(manifest["name"], "crav1-2")
-        self.assertEqual(manifest["version"], "2.0.0-alpha.45")
+        self.assertEqual(manifest["version"], "2.0.0-alpha.46")
         skill = self.home / ".claude" / "skills" / "crav1-2-help" / "SKILL.md"
         self.assertIn("alpha", skill.read_text(encoding="utf-8").lower())
         self.assertFalse((self.home / ".claude" / "CLAUDE.md").exists())
@@ -57,7 +57,10 @@ class Install(unittest.TestCase):
         self.assertTrue((engine_home / "README.md").is_file())
         self.assertTrue((engine_home / "CHANGELOG.md").is_file())
         self.assertFalse((engine_home / "docs" / "parity-ledger.md").exists())
-        agent = self.home / ".claude" / "agents" / "crav1-2-source-extractor-agent.md"
+        # Nor the release bookkeeping (2.0.0-alpha.46).
+        self.assertFalse((engine_home / "docs" / "release-checklist.md").exists())
+        self.assertFalse((engine_home / "docs" / "token-baseline.md").exists())
+        agent =self.home / ".claude" / "agents" / "crav1-2-source-extractor-agent.md"
         cursor_agent = self.home / ".cursor" / "plugins" / "local" / "crav1-2" / "agents" / agent.name
         self.assertEqual(agent.read_bytes(), cursor_agent.read_bytes())
         gap = self.home / ".claude" / "agents" / "crav1-2-gap-finder-agent.md"
@@ -94,7 +97,7 @@ class Install(unittest.TestCase):
             capture_output=True,
             env={**__import__("os").environ, "PYTHONPATH": str(engine)},
         )
-        self.assertEqual(probe.stdout.strip(), "2.0.0-alpha.45", probe.stderr)
+        self.assertEqual(probe.stdout.strip(), "2.0.0-alpha.46", probe.stderr)
         report = json.loads(run(self.home, "status").stdout)
         self.assertTrue(report["installed"])
         self.assertEqual(report["changed"], [])
