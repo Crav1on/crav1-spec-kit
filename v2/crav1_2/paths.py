@@ -442,6 +442,8 @@ ARCH_SPEC = system_rel("architecture.md")
 # The decision records go-ahead writes (2.0.0-alpha.16): numbered, one file name each, in the system notes or in
 # one spec folder.
 ADR_FILE = re.compile(rf"^(?:{re.escape(SYSTEM_DIR)}|{_SPECS}/{_SLUG})/adr/\d{{4}}-{_SLUG}\.md$")
+# The diagrams drawn in chat that go-ahead stores (2.0.0-alpha.40): one page per topic, under the system notes.
+DIAGRAM_FILE = re.compile(rf"^{re.escape(SYSTEM_DIR)}/diagrams/{_SLUG}\.md$")
 _CONFIRMED = re.compile(r"^## Confirmed[ \t]*$(.*?)(?=^## |\Z)", re.S | re.M)
 
 
@@ -453,7 +455,8 @@ def guarded_goahead_write(repo, rel: str, data: bytes) -> None:
     ``## Confirmed`` section and every 1.x mark line byte for byte.
     """
     rel = normalize_rel(rel)
-    if rel != ARCH_SPEC and not ADR_FILE.fullmatch(rel):
+    # Go-ahead writes only the system notes and per-spec adr/ (2.0.0-alpha.40 adds the topic's diagrams page).
+    if rel != ARCH_SPEC and not ADR_FILE.fullmatch(rel) and not DIAGRAM_FILE.fullmatch(rel):
         raise PathGuardError(f"Refused: {rel} is not a path go-ahead writes.")
     if not repo.is_dir():
         raise PathGuardError("Refused: the project directory does not exist.")

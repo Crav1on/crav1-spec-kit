@@ -53,7 +53,7 @@ from crav1_2.view_model import day
 
 SUBWORDS = ("open", "decide", "current-status", "park", "end", "commit", "stage", "stage-change", "stage-settle",
             "go-ahead")
-FLAGS = {"open": ("text",), "decide": ("reword",), "current-status": (), "park": ("where",), "end": ("where",),
+FLAGS = {"open": ("text", "spec"), "decide": ("reword",), "current-status": (), "park": ("where",), "end": ("where",),
          "commit": (), "stage": ("label", "reads"), "stage-change": ("reads",), "stage-settle": ()}
 EVENTS = f"{PROJECT_DIR}/events.jsonl"
 ATTR = f"{PROJECT_DIR}/.gitattributes"
@@ -90,7 +90,7 @@ def design_word(repo: Path, args: list[str], payload: dict | None = None) -> str
         # A3 D4 (2.0.0-alpha.40): no topic shows the topic list to pick from, never a refusal.
         return topic_list(_state(repo), word)
     if word == "open":
-        return open_topic(repo, _one(word, positional), flags.get("text"))
+        return open_topic(repo, _one(word, positional), flags.get("text"), flags.get("spec"))
     if word == "decide":
         if positional:
             raise EngineError("Refused: design decide reads the decision as JSON on stdin.")
@@ -197,12 +197,12 @@ def _union_line(repo: Path) -> str:
     return f"Added `events.jsonl merge=union` to `{ATTR}`, so two branches' design lines merge without a conflict.\n"
 
 
-def open_topic(repo: Path, topic: str, text: str | None) -> str:
-    text_out = open_known(repo, topic, text)
+def open_topic(repo: Path, topic: str, text: str | None, spec: str | None = None) -> str:
+    text_out = open_known(repo, topic, text, spec)
     return text_out + _union_line(repo)
 
 
-def open_known(repo: Path, topic: str, text: str | None) -> str:
+def open_known(repo: Path, topic: str, text: str | None, spec: str | None = None) -> str:
     state = _state(repo)
     design = resolve(state, topic)
     if design is None:
@@ -211,10 +211,15 @@ def open_known(repo: Path, topic: str, text: str | None) -> str:
         if not text or not text.strip():
             raise EngineError("Refused: a new topic needs its end state in one line, in the user's words: "
                               f"design open {dv.slug(topic)} --text \"<the end state>\".")
-        design = new_id("design")
-        _append(repo, [_event("design.opened", {"design": design, "topic": topic, "end_state": text}, now_utc())])
+        data = {"design": new_id("design"), "topic": topic, "end_state": text}
+        if spec is not None:
+            data["slice"] = _linked_slice(state, spec)
+        design = data["design"]
+        _append(repo, [_event("design.opened", data, now_utc())])
         rec = dv.topics(_state(repo))[design]
-        return f"{dv.status_line(rec, parked=False)}\nEnd state: \"{text}\"\n"
+        return f"{dv.status_line(rec, parked=False)}\nEnd state: \"{text}\"\n" + carte_blanche(repo, design)
+    if spec is not None:
+        raise EngineError("Refused: --spec links a spec when the topic is opened; this topic is open already.")
     rec = dv.topics(state)[design]
     lines = []
     if text and text != rec.get("end_state"):
@@ -224,6 +229,46 @@ def open_known(repo: Path, topic: str, text: str | None) -> str:
         lines.append(f"End state changed: \"{text}\"" + (f" (was: \"{was}\")." if was else "."))
         state = _state(repo)
     return dv.recap(state, design) + ("\n".join(lines) + "\n" if lines else "")
+
+
+def _linked_slice(state: dict, spec: str) -> str:
+    """The slice id of the spec a new topic links (``--spec <slug>``, 2.0.0-alpha.40). Refused when there is none."""
+    from crav1_2.view_model import slices_by_slug  # noqa: PLC0415
+
+    rec = slices_by_slug(state).get(spec)
+    if rec is None:
+        raise EngineError(f"Refused: there is no spec {spec} in the log to link. Open the topic without --spec, or "
+                          "start the spec first.")
+    return rec["slice"]
+
+
+def carte_blanche_ran(state: dict, design: str) -> bool:
+    """A carte-blanche run is already recorded on this topic (``review.ran`` check carte-blanche, target design)."""
+    name = dv.slug(dv.topics(state)[design]["topic"])
+    return any(run.get("check") == "carte-blanche" and run.get("target") == "design" and run.get("ref") == name
+               for run in (state.get("reviews") or {}).values())
+
+
+def carte_blanche(repo: Path, design: str) -> str:
+    """Carte blanche at a topic's first run (2.0.0-alpha.40, A4 D8, decision 46): the packet for one fresh agent, on
+    the topic and its linked spec, through ``critique packet``; its answer goes through ``critique record``.
+
+    It runs once: only the new-topic branch of ``design open`` calls this, and only while no carte-blanche run is
+    recorded on the topic. Go-ahead never calls it. Writes nothing."""
+    import json  # noqa: PLC0415
+
+    from crav1_2 import critique  # noqa: PLC0415  the review engine; it reads this module's resolve
+
+    state = _state(repo)
+    if carte_blanche_ran(state, design):
+        return ""
+    name = dv.slug(dv.topics(state)[design]["topic"])
+    packet = critique.packet_word(repo, ["carte-blanche", "design", name])["packet"]
+    return (f"\nCarte blanche, once at this topic's first run (never at go-ahead): hand this packet to one fresh "
+            f"agent ({packet['agent']}); it reads only the packet and returns the answer shape. Show its findings; "
+            f"on the user's yes record them with `critique record carte-blanche design {name} yes`, the answer on "
+            "stdin. Nothing is written until then.\n"
+            f"Packet: {json.dumps(packet, ensure_ascii=False, separators=(',', ':'))}\n")
 
 
 def _decision(state: dict, design: str, ref: object, what: str) -> dict:

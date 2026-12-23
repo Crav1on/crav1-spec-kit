@@ -60,7 +60,8 @@ _PAYLOAD_KEYS = {
     "title", "date", "added_by", "at", "slug", "vendor", "session_id",
     "captured_from", "extractor", "originals", "source", "card",
     "picks", "compacted", "session_file", "home",
-    # this-session only: the design topic whose captured notes this sweep saves (2.0.0-alpha.13).
+    # The design topic the note is linked into (2.0.0-alpha.40, any capture word, A3 D12); for this-session, also
+    # the topic whose captured notes this sweep saves (2.0.0-alpha.13).
     "design",
     # The commit code was read at; passages may then cite a path and lines (2.0.0-alpha.14).
     "read_commit",
@@ -393,8 +394,8 @@ def _prepare(repo: Path, inv: Invocation, payload: dict, verified: list[int] | N
     if payload.get("design") is not None:
         from crav1_2.design import resolve  # noqa: PLC0415  the design word imports this module's neighbours
 
-        if not inv.this_session:
-            raise EngineError("Refused: design belongs to this-session.")
+        # Any capture word (2.0.0-alpha.40, A3 D12): a requirement found in a design talk is captured as one note and
+        # linked into the design. Only a this-session note (captured_from) sweeps the design's captured notes.
         design = resolve(state, str(payload["design"]))
         if design is None:
             raise EngineError(f"Refused: there is no design topic {payload['design']}.")

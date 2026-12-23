@@ -184,16 +184,21 @@ class GoAhead(Session):
         self.assertIn(REGION, err)
         self.assertEqual(snapshot(self.root), before)
 
-    def test_38_still_open_questions_land_in_open_questions_with_who(self):
+    def test_38_still_open_questions_are_linked_in_open_questions_with_who(self):
+        # 2.0.0-alpha.40 (A3 D9): linked, not copied. The line names the handle and who, and links the design record.
         question = self.ask(REGION)
-        self.ask("Can access logs include client IP addresses?", who="security owner")
-        self.ok("design", "go-ahead", "sample-topic", "--accept-findings", "Both questions stay open; go ahead.")
+        other = self.ask("Can access logs include client IP addresses?", who="security owner")
+        out = self.ok("design", "go-ahead", "sample-topic", "--accept-findings", "Both questions stay open; go ahead.")
+        self.assertIn('2 open questions linked under "Open questions"', out)
         spec = self.read(SPEC)
         section = spec[spec.index("## Open questions"):]
-        self.assertIn(f"- {REGION} (platform owner; design sample-topic, {handle(question)})", section)
-        self.assertIn("- Can access logs include client IP addresses? (security owner; design sample-topic,", section)
+        link = f"[{VIEWS}/designs.md#sample-topic](../../views/designs.md#sample-topic)"
+        self.assertIn(f"- Open question {handle(question)} (design sample-topic; platform owner): {link}", section)
+        self.assertIn(f"- Open question {handle(other)} (design sample-topic; security owner): {link}", section)
+        self.assertNotIn(REGION, spec)
+        self.assertNotIn("client IP addresses", spec)
         self.ok("design", "go-ahead", "sample-topic", "--accept-findings", "Same again.")
-        self.assertEqual(self.read(SPEC).count(REGION), 1)
+        self.assertEqual(self.read(SPEC).count(handle(question)), 1)
 
     def test_39_went_ahead_event_views_and_a_later_reversal(self):
         self.ok("design", "go-ahead", "sample-topic")
