@@ -19,6 +19,13 @@ The log is the memory: no session file, no queue, no stored state. Sub-words:
 - (2.0.0-alpha.16) ``design go-ahead <topic> review|...``: the one reviewed
   write outside the log, in ``crav1_2.design_goahead``. Only on the user's word.
 
+No word, or a sub-word with no topic, shows the topic list (and, with no word, the words table's card) instead
+of refusing (2.0.0-alpha.40, A3 D4).
+
+The sandbox (2.0.0-alpha.40, A3 D1 to D3): each topic owns ``<design>/<topic>/``, with or without a branch. Its
+state is the log, so a topic gives the same files on main and on a branch; only kept reviews (``reviews/``) and
+exports (``exports/``) are written there, ``.md`` only (``paths.design_file_problem``).
+
 Branches (Q11): design lines are lines in the committed log, so they stay on
 the branch until it merges. The union-merge rule and the chain-then-time order
 merge two branches' lines; a clash between them is derived by the fold and
@@ -52,6 +59,8 @@ EVENTS = f"{PROJECT_DIR}/events.jsonl"
 ATTR = f"{PROJECT_DIR}/.gitattributes"
 DESIGNS = f"{VIEWS_DIR}/designs.md"
 DECISIONS = f"{SOT_DIR}/decisions.md"
+# The sub-words that name a topic first; with none they show the topic list (2.0.0-alpha.40, A3 D4).
+TOPIC_WORDS = ("open", "current-status", "park", "end", "commit", "stage")
 DECIDE_KEYS = ("design", "question", "options", "chosen", "why", "who", "replaces", "answers", "no_alternative")
 REWORD_KEYS = ("design", "question", "options", "why", "chosen")
 
@@ -61,7 +70,10 @@ def design_word(repo: Path, args: list[str], payload: dict | None = None) -> str
     from crav1_2.repo import require_init
 
     require_init(repo)
-    if not args or args[0] not in SUBWORDS:
+    if not args:
+        # A3 D4 (2.0.0-alpha.40): no word shows the topics and the table's word card, never a refusal.
+        return topic_list(_state(repo)) + "\n" + wt.card_text("design")
+    if args[0] not in SUBWORDS:
         raise EngineError("Refused: design takes open, decide, current-status, park, commit, stage, stage-change, "
                           "stage-settle, or go-ahead. "
                           "As in `design open sample-topic --text \"<the end state in one line>\"`.")
@@ -70,8 +82,13 @@ def design_word(repo: Path, args: list[str], payload: dict | None = None) -> str
         # Only when the user says go-ahead (2.0.0-alpha.16); the session never offers it.
         from crav1_2 import design_goahead
 
+        if not args[1:]:
+            return topic_list(_state(repo), word)
         return design_goahead.word(repo, args[1:])
     positional, flags = _split(word, args[1:])
+    if not positional and word in TOPIC_WORDS:
+        # A3 D4 (2.0.0-alpha.40): no topic shows the topic list to pick from, never a refusal.
+        return topic_list(_state(repo), word)
     if word == "open":
         return open_topic(repo, _one(word, positional), flags.get("text"))
     if word == "decide":
@@ -109,6 +126,20 @@ def _split(word: str, args: list[str]) -> tuple[list[str], dict[str, str]]:
         positional.append(arg)
         index += 1
     return positional, flags
+
+
+def topic_list(state: dict, word: str | None = None) -> str:
+    """The design topics the log knows, one line each, open first (2.0.0-alpha.40, A3 D4). Reads only."""
+    known = sorted(dv.topics(state).values(), key=lambda rec: (dv.is_parked(rec), dv.slug(rec["topic"])))
+    said = f"design {word} <topic>" if word else wt.command("design", None, "<topic>")
+    if not known:
+        return (f"No design topic yet. Open one with `{said}` and its end state in one line, as in "
+                "`design open sample-topic --text \"<the end state>\"`.\n")
+    lines = [f"Design topics ({len(known)}). Name one: `{said}`."]
+    for rec in known:
+        state_word = "parked" if dv.is_parked(rec) else "open"
+        lines.append(f"- {dv.slug(rec['topic'])} ({state_word}): \"{rec.get('end_state') or 'end state not recorded'}\"")
+    return "\n".join(lines) + "\n"
 
 
 def _one(word: str, positional: list[str]) -> str:

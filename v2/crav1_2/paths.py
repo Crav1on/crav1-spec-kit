@@ -14,8 +14,9 @@ security pages), ``ai-notes/``, the rollup pages (index, facts, decisions,
 assumptions, environments); under ``<root>/views/``: the generated work-state dashboards
 and their .gitignore; under ``<root>/specs/<slug>/``: a 2.0 item edit of an
 existing spec, plan or tasks file, the generated per-spec views, and files
-under manual/, adr/ and ui/; under ``<root>/design/<topic>/``: files under
-reviews/ and exports/.
+under manual/, adr/ and ui/; under ``<root>/design/<topic>/``: ``.md`` files under
+reviews/ and exports/ (2.0.0-alpha.40: any other suffix is refused; a .pdf or .docx export goes to the Downloads
+folder, never into git).
 
 Refused: .crav1/, .cursor/, .claude/, the 1.x and pre-alpha.25 content folders
 (the 1.x docs folders and the old SoT folder at the project root, all spelled in
@@ -153,8 +154,20 @@ SPEC_FILE = re.compile(rf"^{_SPECS}/({_SLUG})/(spec|plan|tasks)\.md$")
 VIEW_FILE = re.compile(rf"^{_SPECS}/({_SLUG})/(verify|status|work-item)\.md$")
 # A spec folder's own parts (2.0.0-alpha.25): the manual, its decision records, the UI files.
 SPEC_PART = re.compile(rf"^{_SPECS}/({_SLUG})/(manual|adr|ui)/[^/]+(?:/[^/]+)*$")
-# The design sandbox (2.0.0-alpha.25): one folder per topic, reviews and exports.
+# The design sandbox (2.0.0-alpha.25): one folder per topic, reviews and exports. Since 2.0.0-alpha.40 (decision 48)
+# both hold only .md files in git; any other suffix is refused by classify with DESIGN_NOT_MD.
 DESIGN_FILE = re.compile(rf"^{re.escape(DESIGN_DIR)}/({_SLUG})/(reviews|exports)/[^/]+(?:/[^/]+)*$")
+DESIGN_SUFFIX = ".md"
+DESIGN_NOT_MD = ("Refused: {rel} is not a .md file. A design topic's reviews and exports keep only .md in git; a "
+                 ".pdf or .docx export goes to the Downloads folder, never into git.")
+
+
+def design_file_problem(rel: str) -> str | None:
+    """Why a path under a design topic's folder is refused (2.0.0-alpha.40), or None. A path that is not under
+    ``<design>/<topic>/(reviews|exports)/`` is not this check's to judge, so it gives None."""
+    if DESIGN_FILE.fullmatch(rel) and not rel.endswith(DESIGN_SUFFIX):
+        return DESIGN_NOT_MD.format(rel=rel)
+    return None
 SESSION_FILE = re.compile(rf"^{re.escape(PROJECT_DIR)}/sessions/(s-\d{{4,}})\.json$")
 
 
@@ -236,6 +249,9 @@ def classify(rel: str) -> str:
     if SPEC_PART.fullmatch(rel):
         return "spec-part"
     if DESIGN_FILE.fullmatch(rel):
+        problem = design_file_problem(rel)
+        if problem:
+            raise PathGuardError(problem)
         return "design"
     raise PathGuardError(f"Refused: {rel} is outside the paths kit 2.0 writes.")
 
