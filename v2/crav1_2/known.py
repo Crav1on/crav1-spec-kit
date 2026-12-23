@@ -1,4 +1,4 @@
-"""``known``: one shared read of what is known (2.0.0-alpha.41, C135, decision 54). Writes nothing.
+"""``known``: one shared read of what is known (2.0.0-alpha.41, C135, decision 54). ``read`` writes nothing.
 
 ``known read [<question or target>] [repo <name>]`` reads, in one pass with a size cap, every area the kit holds:
 
@@ -25,6 +25,13 @@ put their items first; ``only-mine`` keeps the items the log says were written f
 ``read-live-now`` (A10 D6) is the one consent to a live read: it runs ``env read`` first, with the production guard
 on every name, and only then cites the environments page with its dates. Without ``yes`` the read previews and
 writes nothing; with ``yes`` it writes what ``env read yes`` writes (the new marks and the page), and nothing else.
+
+The explain lenses (C139 to C141): ``explain-system`` reads the system notes and glossary first (with no question,
+their outline, and the specs they do not mention); ``explain-tech`` reads code and the specs first; ``explain-code``
+walks a file (the entry point, then each top-level step), a function (its definition, then its callers) or a diff
+(each hunk) in run order. They write nothing. ``known keep-note <technology> [in <slug>] [yes]`` is the one writer:
+after a yes, one note under the AI notes folder (``names.AI_NOTES_DIR``) marked ai-summary, and with ``in`` one
+``note.marked`` (used_by ``spec <slug>``) that links it to the spec (A10 D10).
 """
 
 from __future__ import annotations
@@ -45,18 +52,23 @@ GLOSSARY = system_rel("glossary.md")
 FILE_CAP = 256 * 1024
 READ_CAP = 4 * 1024 * 1024
 PER_AREA = 12
+WALK_CAP = 40  # the steps of one explain-code walk
 LINE_CAP = 200
 GREP_TIMEOUT = 30
 # A lens is a starting area, not a wall (decision 54): with fewer hits than THIN there, the answer widens.
 THIN = 2
 # Each lens word, its primary areas, and whether it needs a target.
-LENSES = {"known-about": (("sot",), True), "where-stand": (("specs", "log"), True)}
+LENSES = {"known-about": (("sot",), True), "where-stand": (("specs", "log"), True),
+          # The explain words (C139 to C141): the system notes and glossary; where the project uses a technology;
+          # a file, a function or a diff walked in run order.
+          "explain-system": (("system", "glossary"), False), "explain-tech": (("code", "specs"), True),
+          "explain-code": (("code",), True)}
 FOCUS = ("focus-security", "focus-pending")
 # read-live-now (A10 D6): the one consent to a live read; nothing is read live without it.
 LIVE = "read-live-now"
 OPTIONS = FOCUS + ("only-mine", LIVE)
 USAGE = ("known read [<question or target>] [lens <word>] [focus-security|focus-pending] [only-mine] "
-         "[read-live-now [yes]] [repo <name>]")
+         "[read-live-now [yes]] [repo <name>] | known keep-note <technology> [in <slug>] [yes]")
 LIVE_OFFER = ("Nothing was read live. `read-live-now` reads the environments first (names only; production stops "
               "at its name), then cites them with their date.")
 
@@ -434,10 +446,10 @@ def gather(project: Path, terms: list[str], *, repo_name: str | None = None, are
             "names": names}
 
 
-def rank(rows: list[dict]) -> list[dict]:
-    """Most terms first, then focus hits first, in a stable order; at most ``PER_AREA``."""
+def rank(rows: list[dict], cap: int = PER_AREA) -> list[dict]:
+    """Focus hits first, then most terms, in a stable order; at most ``cap``."""
     ordered = sorted(enumerate(rows), key=lambda item: (not item[1].get("first"), -item[1]["score"], item[0]))
-    return [row for _index, row in ordered][:PER_AREA]
+    return [row for _index, row in ordered][:cap]
 
 
 def answer_text(title: str, hits: dict[str, list[dict]], order=AREAS, lead: list[str] | None = None,
@@ -640,6 +652,10 @@ def known_read(project: Path, words: list[str], repo_name: str | None = None) ->
         primary = LENSES[lens][0]
         if lens == "where-stand":
             first = stand(project, state, question, reader)
+        elif lens == "explain-code":
+            first = {"code": code_walk(project, repo_name, question, reader)}
+        elif lens == "explain-system" and not question:
+            first = system_outline(project, reader)
         else:
             first = gather(project, terms, repo_name=repo_name, areas=primary, state=state)["hits"]
         found_first = sum(len(first.get(area) or []) for area in primary)
@@ -669,7 +685,14 @@ def known_read(project: Path, words: list[str], repo_name: str | None = None) ->
         hits["live"] = read_live(project, terms, reader, every=True)
         order = ["live"] + [area for area in order if area != "live"]
         lead += live_lines(live, asked["yes"], bool(hits["live"]))
-    hits = {area: rank(rows) for area, rows in hits.items()}
+    if lens == "explain-system":
+        missing = missing_from_picture(project, state, reader)
+        if missing:
+            lead.append("Specs the system notes do not mention yet: " + ", ".join(missing) + ".")
+    if lens == "explain-code" and hits.get("code"):
+        lead.append("The code hits are in run order: the entry point first, then each step as it runs.")
+    hits = {area: rank(rows, WALK_CAP if lens == "explain-code" and area == "code" else PER_AREA)
+            for area, rows in hits.items()}
     cited = [area for area in order if hits.get(area)]
     if widened:
         others = [area for area in cited if area not in primary]
@@ -682,7 +705,8 @@ def known_read(project: Path, words: list[str], repo_name: str | None = None) ->
         tail.append("The read stopped at its size cap; narrow the question for the rest.")
     if live is None and (widened or not lens):
         tail.append(LIVE_OFFER)
-    title = question or (focus or "the environments now").replace("-", " ")
+    title = question or ("the system" if lens == "explain-system" else
+                         (focus or "the environments now").replace("-", " "))
     wrote = bool(live and live.get("wrote"))
     text = answer_text(title, hits, order=order, lead=lead, tail=tail)
     if wrote:
@@ -716,11 +740,229 @@ def live_lines(live: dict, yes: bool, cited: bool) -> list[str]:
     return lines
 
 
-def known_word(project, args: list[str]) -> dict:
-    """``known read ...`` (2.0.0-alpha.41)."""
+# explain-system (C139) --------------------------------------------------------------------------------------------
+
+
+def system_outline(project: Path, reader: Reader) -> dict[str, list[dict]]:
+    """The whole-system ask: every system page's headings and top-level points, and the glossary's terms."""
+    out: dict[str, list[dict]] = {"system": [], "glossary": []}
+    for rel, path in system_pages(project):
+        text = reader.text(path)
+        area = "glossary" if rel == GLOSSARY else "system"
+        for number, line in enumerate((text or "").splitlines(), 1):
+            if line.startswith(("#", "- ")) and not line.startswith("<!--"):
+                out[area].append(hit(area, _BULLET.sub("", line.lstrip("# ").strip()), f"{rel}:{number}"))
+    return out
+
+
+def missing_from_picture(project: Path, state: dict, reader: Reader) -> list[str]:
+    """The 2.0 specs no system page mentions, by slug or by its words."""
+    from crav1_2 import view_model as vm  # noqa: PLC0415
+
+    blob = " ".join((reader.text(path) or "") for _rel, path in system_pages(project)).lower()
+    if not blob:
+        return []
+    return [slug for slug in sorted(vm.slices_by_slug(state))
+            if slug not in blob and slug.replace("-", " ") not in blob]
+
+
+# explain-code (C141) ----------------------------------------------------------------------------------------------
+
+_DEF = re.compile(r"^\s*(?:async\s+)?(?:def|class|function|func|sub|fn)\s+([A-Za-z_][A-Za-z0-9_]*)|"
+                  r"^\s*(?:export\s+)?(?:const|let|var)\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?:async\s*)?(?:function|\()")
+_ENTRY = re.compile(r"^if __name__ == ['\"]__main__['\"]|^main\(\)")
+_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+def code_walk(project: Path, repo_name: str | None, target: str, reader: Reader) -> list[dict]:
+    """A file, a function or a diff, as steps in run order, each with its file and line. Reads only."""
+    root, excludes, _why = code_place(project, repo_name)
+    if root is None:
+        return []
+    prefix = f"{repo_name}:" if repo_name else ""
+    words = target.split()
+    if words and words[0] == "diff":
+        return _diff_walk(root, words[1:], excludes, reader, prefix)
+    path = (root / target).resolve()
+    inside = path == root.resolve() or root.resolve() in path.parents
+    if inside and path.is_file():
+        return _file_walk(root, path, reader, prefix)
+    if _NAME.fullmatch(target):
+        return _function_walk(root, target, excludes, reader, prefix)
+    return []
+
+
+def _file_walk(root: Path, path: Path, reader: Reader, prefix: str) -> list[dict]:
+    """The entry point first, then the top-level steps in file order: what runs on load, and each definition."""
+    rel = path.relative_to(root.resolve()).as_posix()
+    text = reader.text(path) or ""
+    entry, steps = [], []
+    for number, line in enumerate(text.splitlines(), 1):
+        if not line.strip() or line.lstrip().startswith(("#", "//", "/*", "*")):
+            continue
+        if _ENTRY.match(line):
+            entry.append(hit("code", f"entry point: {line.strip()}", f"{prefix}{rel}:{number}", kind="entry"))
+        elif not line[0].isspace():
+            found = _DEF.match(line)
+            what = f"defines {found.group(1) or found.group(2)}" if found else "runs on load"
+            steps.append(hit("code", f"{what}: {line.strip()}", f"{prefix}{rel}:{number}", kind="step"))
+    return entry + steps
+
+
+def _function_walk(root: Path, name: str, excludes: list[str], reader: Reader, prefix: str) -> list[dict]:
+    """Where the function is defined, then the places that call it."""
+    escaped = re.escape(name)
+    defs = grep(root, [rf"(def|class|function|func|sub|fn)[[:space:]]+{escaped}([^A-Za-z0-9_]|$)",
+                       rf"(const|let|var)[[:space:]]+{escaped}[[:space:]]*="], excludes, reader, fixed=False)
+    places = {(path, number) for path, number, _text in defs}
+    calls = [row for row in grep(root, [name + "("], excludes, reader) if (row[0], row[1]) not in places]
+    out = [hit("code", f"defined: {text.strip()}", f"{prefix}{path}:{number}", kind="definition")
+           for path, number, text in defs]
+    out += [hit("code", f"called: {text.strip()}", f"{prefix}{path}:{number}", kind="call")
+            for path, number, text in calls]
+    return out
+
+
+_HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@ ?(.*)$")
+
+
+def _diff_walk(root: Path, refs: list[str], excludes: list[str], reader: Reader, prefix: str) -> list[dict]:
+    """Each changed file and hunk of ``git diff`` (the work tree against HEAD, or against the ref named)."""
+    if len(refs) > 1 or any(ref.startswith("-") for ref in refs):
+        raise EngineError("Refused: explain-code diff takes at most one ref, as in `diff main`.")
+    cmd = ["git", "-C", str(root), "diff", "--no-color", "--unified=0", *refs, "--", ".", *excludes]
+    try:
+        done = subprocess.run(cmd, capture_output=True, timeout=GREP_TIMEOUT, check=False, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    data = done.stdout[:FILE_CAP] if done.returncode == 0 else b""
+    if not reader.take(len(data)):
+        return []
+    out, path, number, shown = [], None, 0, set()
+    for line in data.decode("utf-8", "replace").splitlines():
+        if line.startswith("+++ "):
+            path = line[6:] if line.startswith("+++ b/") else None
+        elif path and (match := _HUNK.match(line)):
+            number, shown = int(match.group(1)), set()
+            context = match.group(3).strip()
+            out.append(hit("code", f"changed in {path}" + (f" ({context})" if context else ""),
+                           f"{prefix}{path}:{number}", kind="hunk"))
+        elif path and line[:1] in ("+", "-") and not line.startswith(("+++", "---")) and line[0] not in shown:
+            # The first removed and the first added line of each hunk.
+            shown.add(line[0])
+            out.append(hit("code", f"{'adds' if line[0] == '+' else 'removes'}: {line[1:].strip()}",
+                           f"{prefix}{path}:{number}", kind="change"))
+    return out
+
+
+# explain-tech keep-note (C140, A10 D10) --------------------------------------------------------------------------
+
+_SLUG_PART = re.compile(r"[^a-z0-9]+")
+
+
+def tech_slug(technology: str) -> str:
+    slug = _SLUG_PART.sub("-", technology.lower()).strip("-")
+    if not slug:
+        raise EngineError("Refused: keep-note takes the technology, as in `keep-note postgres`.")
+    return slug[:60].strip("-")
+
+
+def keep_note(project: Path, words: list[str], payload: dict | None, repo_name: str | None = None) -> dict:
+    """``known keep-note <technology> [in <slug>] [yes]``: one note under the AI notes folder, marked ai-summary.
+
+    The text is the explanation given in chat (``{"text": ...}`` on stdin), redacted for secrets; the note lists
+    where the project uses the technology. With ``in <slug>`` the note is linked to that spec by one
+    ``note.marked`` (used_by ``spec <slug>``, the link a spec written from notes uses). Without yes it previews and
+    writes nothing. Nothing is written outside the AI notes folder but that one event.
+    """
+    from crav1_2 import paths  # noqa: PLC0415
+    from crav1_2 import view_model as vm  # noqa: PLC0415
+    from crav1_2.fold import fold_events  # noqa: PLC0415
+    from crav1_2.redact import redact_text  # noqa: PLC0415
+    from crav1_2.repo import append_events, read_events, require_init  # noqa: PLC0415
+    from crav1_2.schema import now_utc  # noqa: PLC0415
+    from crav1_2.ship_git import event  # noqa: PLC0415
+
+    require_init(project)
+    words = list(words)
+    yes = bool(words) and words[-1] == "yes"
+    if yes:
+        words = words[:-1]
+    slug = None
+    if "in" in words:
+        at = words.index("in")
+        if at + 1 >= len(words):
+            raise EngineError("Refused: in takes a spec slug, as in `in feed-intake`.")
+        slug = words[at + 1]
+        words = words[:at] + words[at + 2:]
+    technology = " ".join(words).strip()
+    name = tech_slug(technology)
+    state = fold_events(read_events(project))
+    if slug is not None and slug not in vm.slices_by_slug(state):
+        raise EngineError(f"Refused: {slug} is not a 2.0 spec; in names the spec the note is for.")
+    text = str((payload or {}).get("text") or "").strip()
+    if yes and not text:
+        raise EngineError('Refused: keep-note reads {"text": "<the explanation>"} on stdin.')
+    text, kinds = redact_text(text)
+    day = now_utc()[:10]
+    reader = Reader()
+    terms = terms_of(technology)
+    where = gather(project, terms, repo_name=repo_name, areas=("code", "specs"), state=state)["hits"]
+    places = [row["source"] for area in ("code", "specs") for row in rank(where[area])]
+    note_id = f"{day}-{name}"
+    rel = f"{kit_names.AI_NOTES_DIR}/{note_id}.md"
+    head = [f"# {technology}: where this project uses it", "",
+            "Marked: ai-summary. An AI explanation kept after a yes, not a source: check it against the places "
+            "below.", f"Kept: {day}." + (f" For spec: {slug}." if slug else ""), ""]
+    body = "\n".join(head + [text or "(the explanation given in chat)", "", "## Where this project uses it", ""]
+                     + ([f"- `{place}`" for place in places] or ["- (no place found)"])) + "\n"
+    target = project / rel
+    count = 2
+    while target.is_file() and target.read_text(encoding="utf-8") != body:
+        note_id = f"{day}-{name}-{count}"
+        rel = f"{kit_names.AI_NOTES_DIR}/{note_id}.md"
+        target = project / rel
+        count += 1
+    link = {"note": note_id, "mark": "used_by", "value": f"spec {slug}"} if slug else None
+    marks = (state.get("marks") or {}).get(note_id) or []
+    linked = bool(link) and any(row.get("mark") == "used_by" and row.get("value") == link["value"] for row in marks)
+    lines = [f"Keep this answer as one AI note: `{rel}`, marked ai-summary."]
+    if kinds:
+        lines.append("Secrets were removed from the text: " + ", ".join(kinds) + ".")
+    if link:
+        lines.append(f"Link it to spec {slug} with one note.marked (used_by spec {slug})."
+                     + (" It is linked already." if linked else ""))
+    if not yes:
+        from crav1_2 import words as wt  # noqa: PLC0415
+        from crav1_2.ending import _check as check_ending  # noqa: PLC0415
+
+        again = wt.command("what-do-we-know", "explain-tech", technology, "keep-note", *(["in", slug] if slug else []))
+        ending = f"Run next:\nSay yes to keep it; the skill adds yes to the same words:\n`{again}`\n"
+        check_ending(ending)
+        return {"wrote": False, "path": rel, "link": link, "text": "\n".join(lines) + "\nWrote nothing.\n",
+                "ending": ending}
+    wrote = []
+    if not (target.is_file() and target.read_text(encoding="utf-8") == body):
+        paths.guarded_write(project, rel, body.encode("utf-8"))
+        wrote.append(rel)
+    appended = []
+    if link and not linked:
+        append_events(project, [event("note.marked", link)])
+        appended.append("note.marked")
+    done = (f"Kept `{rel}`." if wrote else f"`{rel}` was kept already.") + (
+        f" Linked to spec {slug}." if appended else "")
+    removed = f"Secrets were removed from the text: {', '.join(kinds)}.\n" if kinds else ""
+    return {"wrote": bool(wrote or appended), "path": rel, "link": link, "pages": wrote, "appended": appended,
+            "text": removed + done + "\n"}
+
+
+def known_word(project, args: list[str], payload: dict | None = None) -> dict:
+    """``known read ...`` and ``known keep-note ...`` (2.0.0-alpha.41)."""
     from crav1_2.ship_git import take_repo  # noqa: PLC0415
 
-    if not args or args[0] != "read":
-        raise EngineError(f"Refused: known takes a word: read. Words: {USAGE}.")
+    if not args or args[0] not in ("read", "keep-note"):
+        raise EngineError(f"Refused: known takes a word: read or keep-note. Words: {USAGE}.")
     rest, name = take_repo(list(args[1:]))
+    if args[0] == "keep-note":
+        return keep_note(Path(project), rest, payload, name)
     return known_read(Path(project), rest, name)

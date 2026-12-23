@@ -334,7 +334,9 @@ def _main(argv: list[str]) -> int:
         # One shared read of what is known (2.0.0-alpha.41): every area, each hit with its source.
         from crav1_2.known import known_word  # noqa: PLC0415  loaded only for this word
 
-        _emit(known_word(repo, args), plain=plain)
+        # keep-note reads the explanation as {"text": ...} on stdin; read never waits on stdin.
+        payload = _optional_stdin("known keep-note") if args and args[0] == "keep-note" else None
+        _emit(known_word(repo, args, payload), plain=plain)
         return 0
     if command == "task-add":
         from crav1_2.task_add import task_add_word  # noqa: PLC0415  loaded only for this word (2.0.0-alpha.22)
@@ -1120,9 +1122,12 @@ def _usage() -> None:
         "fixed is written only by the shared close-check (2.0.0-alpha.38).\n"
         "known read [<question or target>] [repo <name>] reads the SoT notes, specs, system notes, glossary, "
         "code, the event log and the saved environments page in one pass, each hit with its source; read-only. "
-        "lens known-about|where-stand reads its first area and widens when it holds little; focus-security, "
+        "lens known-about|where-stand|explain-system|explain-tech|explain-code reads its first area and widens "
+        "when it holds little; focus-security, "
         "focus-pending and only-mine order and filter. read-live-now runs env read first (the production guard on "
-        "every name) and then cites the environments page with its dates; with yes it saves the marks.\n"
+        "every name) and then cites the environments page with its dates; with yes it saves the marks. known "
+        "keep-note <technology> [in <slug>] reads {\"text\": ...} and with yes writes one AI note marked "
+        "ai-summary, and with in one note.marked linking it to the spec.\n"
         "plain prints text. verbose on add-to-sot keeps the note and the events. Do not pipe the output.",
         file=sys.stderr,
     )

@@ -4,33 +4,37 @@ description: >-
   Answer what we know from crav1/sot/, the specs, the system notes, the
   glossary, code and the event log. Use when the user runs
   /crav1-2-what-do-we-know with show-sot, show-facts, show-decisions,
-  show-assumptions, known-about <topic> or where-stand <slug>, or with a
+  show-assumptions, known-about <topic>, where-stand <slug>, explain-system,
+  explain-tech <technology> or explain-code <file|function|diff>, or with a
   question or a target and no word. A word is a starting lens: with little
-  there the answer widens. Writes nothing.
+  there the answer widens. Writes only a kept AI note, after a yes.
 ---
 
 # What do we know
 
-Read-only. This skill writes nothing and does not commit. The same words apply in Cursor, Claude Code, and Codex.
+This skill reads. It writes only a kept AI note under `crav1/sot/ai-notes/`, after a yes, and does not commit. The same words apply in Cursor, Claude Code, and Codex.
 
 ## Words
 
-| Word | What it shows | Engine |
+| Word | What it shows | Read |
 | --- | --- | --- |
-| `show-sot` | the index, newest first | `show-sot` |
-| `show-facts` | cited facts and their quotes | `show-sot facts` |
-| `show-decisions` | the decision log, superseded entries marked | `show-sot decisions` |
-| `show-assumptions` | open and closed assumptions | `show-sot assumptions` |
-| `known-about <topic>` | the SoT notes first, widened when they hold little | `known read <topic> lens known-about` |
-| `where-stand <slug>` | one spec's headings, questions, holds and tasks first, widened when they hold little | `known read <slug> lens where-stand` |
+| `show-sot` | the index, newest first | engine `show-sot` |
+| `show-facts` | cited facts and their quotes | engine `show-sot facts` |
+| `show-decisions` | the decision log, superseded entries marked | engine `show-sot decisions` |
+| `show-assumptions` | open and closed assumptions | engine `show-sot assumptions` |
+| `known-about <topic>` | the SoT notes first, widened when they hold little | `references/known.md` |
+| `where-stand <slug>` | one spec's headings, questions, holds and tasks first, widened when they hold little | `references/known.md` |
+| `explain-system [<question>]` | the system notes and glossary first | `references/explain-system.md` |
+| `explain-tech <technology>` | where this project uses it; `keep-note` keeps the answer | `references/explain-tech.md` |
+| `explain-code <target>` | a file, a function or a diff, walked in run order | `references/explain-code.md` |
 
-The options `focus-security`, `focus-pending`, `only-mine` and `read-live-now` go after a lens word or a question. For the lenses, widening and the options, read `references/known.md`. Nothing is read live without `read-live-now`.
+The options `focus-security`, `focus-pending`, `only-mine` and `read-live-now` go after a lens word or a question; they are in `references/known.md`. Nothing is read live without `read-live-now`.
 
 ## Pick the path
 
-A word in the invocation is taken. Do not ask.
+A word in the invocation is taken. Do not ask. Read only the reference its row names, and `references/known.md` for every lens and option.
 
-- A word from the table: run its engine words.
+- A show word: run its engine words.
 - No word, but a question or a target (a slug, a topic, a file): answer directly and widely. Run `known read <the question or target as typed>` and answer from its packet, as `references/known.md` says.
 - No word, no question and no target: run `python -X utf8 -m crav1_2 words card what-do-we-know plain`, print its text, and stop. Only then. Do this in chat and in a headless run.
 

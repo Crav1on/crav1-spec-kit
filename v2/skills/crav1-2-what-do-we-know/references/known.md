@@ -28,6 +28,9 @@ A word is a starting lens, not a wall:
 | --- | --- |
 | `known-about <topic>` | the SoT notes |
 | `where-stand <slug>` | the spec's own headings, and its questions, holds, tasks and nominations on the log |
+| `explain-system [<question>]` | the system notes and the glossary (`references/explain-system.md`) |
+| `explain-tech <technology>` | code and the specs (`references/explain-tech.md`) |
+| `explain-code <target>` | the code walked in run order (`references/explain-code.md`) |
 
 When the first area holds fewer than two hits, the engine widens across the other areas and combines the hits into one answer. Its text then starts with a line saying the lens found little there, and names the areas the answer came from. Keep that line in your answer. A lens with enough hits answers from its first area alone.
 
