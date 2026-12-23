@@ -29,7 +29,7 @@ for _root in (_HERE, _HERE / "engine"):
         break
 from crav1_2 import names  # noqa: E402
 
-ENGINE = "2.0.0-alpha.43"
+ENGINE = "2.0.0-alpha.44"
 MIN_1X = (1, 205, 0)
 VENDOR_WORDS = ("add-vendor", "remove-vendor")
 PROTECTED_EXACT = {

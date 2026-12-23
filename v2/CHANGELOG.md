@@ -1,5 +1,42 @@
 # Changelog
 
+## 2.0.0-alpha.44 (2026-12-23)
+
+Export and import (C050, and the design proposal export of C056; decisions 10, 34, 48, 58; A11 D7; Folder Decision 3). One shared export turns a spec, a plan or a design into files for people outside the kit: `.md` in git only in a design topic's `exports/`, `.pdf` and `.docx` in your Downloads folder. An edited export comes back only through capture.
+
+What changes for you: `/crav1-2-design export-proposal <topic>` writes a short proposal for decision makers and a technical one. `/crav1-2-spec export-spec <slug> as-ears|as-openspec|as-yaml|as-json|as-bmad` exports the requirement lines with stable ids. `/crav1-2-add-to-sot import-file <file>` brings an edited export back as one note. Every run ends with a note that links each written file, as a `file://` URI and the plain path.
+
+**What happens**
+
+- The shared export (new `crav1_2/export.py`, engine word `export design|spec|plan <name> as-md|as-docx|as-pdf [yes]`). There are two targets. In git: only `.md`, only through `paths.guarded_write`, only in `crav1/design/<topic>/exports/`. Outside git: the Downloads folder, `names.downloads_dir()`, which is `~/Downloads`. It is made only when missing, and the note says so. A Downloads folder inside the project or a recorded code repo is refused. Before the ending the engine reads `git status --porcelain --untracked-files=all`; a `.pdf` or `.docx` under the content root, or any non-`.md` file in an exports folder, refuses the run. Nothing is staged or committed.
+- Renderers, standard library only: a `.docx` is a minimal WordprocessingML package written with `zipfile` (document, styles, core properties, fixed timestamps), which the capture's own Word reader reads back to the same Markdown. A `.pdf` is a minimal text-layout PDF 1.4 (Helvetica, A4, wrapped lines, as many pages as it needs). The text is secret-redacted before it is rendered.
+- Outside wording: each line is worded plain as reports are (`reports.plain_line`: a spec is a feature). A line that still names a kit word, task handle, kit id or kit path is left out and counted in the note. The whole text must pass `review_post.check_plain` with the feature check.
+- `export-proposal <topic>` (design, A11 D7, log 12-18 18:21; engine `export proposal <topic> [yes]`) writes a short proposal for decision makers outside the team and a technical one. They come from the log only: the end state, the decisions that stand (pick, options weighed, why), the stages and the open questions. Each says what, why, and what it mitigates or enables. Both `.md` files go to `exports/<YYYY-MM-DD>-short.md` and `-technical.md`, and a second run the same day takes the next free name. The four renders go to Downloads. A stage line carries its number and label, never its handle.
+- `export-spec <slug>` (spec, decision 10; engine `export spec <slug> as-<format>... [yes]`) exports only the requirement lines of the acceptance section, read with `scenarios.parse_spec`. A rule keeps the id it carries (`REQ-<nnn>` or `AC<n>`). A rule without one is `REQ-001` and on, in spec order, never reusing a carried number. A scenario keeps its `AC` id, its Given, When and Then steps, and its examples. The formats are EARS (`SHALL`, WHILE, WHEN, THEN), OpenSpec (ADDED requirements with four-hash scenarios), YAML, JSON and BMAD (Model, API and Data say the requirement lines hold none). `as-md`, `as-docx` and `as-pdf` export the whole spec. Every spec file goes to Downloads, because a spec folder has no exports folder. `as-bdd` is refused: BDD stays dropped. A requirement whose words still name the kit is left out, and the note names its id.
+- `import-file <file>` (add-to-sot; new `crav1_2/import_file.py`, engine `add-to-sot import-file <file> [yes]`) reads a filled or edited export back through the capture path: an `.md`, a `.docx` (through the capture's Word reader), a `.pdf` when a PDF tool is installed, a `.yaml`, `.json` or `.txt`. It becomes one `from-document` note with a flat redacted text copy; the binary is never copied. The export is recognised by its name, `<name>-<YYYY-MM-DD>-<kind>.<suffix>` in Downloads or `<YYYY-MM-DD>-<kind>.md` in an exports folder. Only the lines the export (as written now, or the proposal kept in git that day) did not have become passages. An unknown file is captured whole. The ending offers `/crav1-2-spec link-notes`, on the source spec when it knows one; it never edits a spec, a plan or a design. A proposal's note is linked into its topic.
+- Report `save-copy` (2.0.0-alpha.42) reads the same Downloads folder, the test override included.
+- Skills: `crav1-2-design` gains `references/export-proposal.md` (its `SKILL.md` stays under 3,000 bytes); `crav1-2-spec` gains `references/export-spec.md`; `crav1-2-add-to-sot` gains the `import-file` line; the help words list follows the table. The 1.x name table maps `/crav1-export-spec` to `/crav1-2-spec export-spec`; it was "later".
+- Docs: the README section "Export and import", and the new `docs/design.md` (".md in git, .pdf/.docx in Downloads" and how the links look).
+
+**What stays**
+
+- The design sandbox rule of 2.0.0-alpha.40 is unchanged: `reviews/` and `exports/` take only `.md`. `design commit <topic>` still commits only the log and the design views, never an export.
+- No export or import writes a spec, a plan, or a design decision. Reports still write nothing in git.
+- `from-document` and `pick-word` keep their meaning: an edited export has its own word.
+
+**Compatibility**
+
+- New engine words: `export` (in `NO_REFRESH`) and the add-to-sot sub-word `import-file`. New skill words: `design export-proposal`, `spec export-spec` (options `as-ears`, `as-openspec`, `as-yaml`, `as-json`, `as-bmad`, `as-md`, `as-docx`, `as-pdf`), `add-to-sot import-file`. These are also kit words to the posted-text check.
+- New test-only override `CRAV1_2_DOWNLOADS_FOR_TESTS` in `names.py` (`DOWNLOADS_OVERRIDE`, `downloads_dir()`, read on every call), set by `tests/scratch_run.py`. No skill sets it.
+- No event type and no event field changes. An export appends no event. An import appends what a `from-document` capture does (`note.added`, and its `design` field of 2.0.0-alpha.40 for a proposal); `v` stays 1.
+
+**Tests**
+
+- New: `test_export.py` (`test_md_in_git_binaries_in_downloads`, `test_git_status_shows_only_md_after_export`, `test_note_names_downloads_paths_as_links`, `test_docx_and_pdf_are_valid_minimal_files`, `test_export_refuses_binary_inside_repo`, `test_each_format_round_trips_ids`, `test_bdd_refused`, `test_spec_export_outside_git`).
+- New: `test_proposal_export.py` (`test_short_and_technical_md_in_exports`, `test_no_binary_staged`, `test_note_names_downloads_paths`, `test_short_proposal_passes_posted_text_check_and_says_feature`, `test_nothing_else_written_in_topic_folder`).
+- New: `test_import_file.py` (`test_edited_export_comes_back_as_note`, `test_import_offers_link_notes_never_edits_spec`, `test_binary_never_copied_into_repo`).
+- Changed: `test_design_status.py` (the exact reference list), `test_words_table.py` (the spec words and references); the version asserts are `2.0.0-alpha.44`.
+
 ## 2.0.0-alpha.43 (2026-12-23)
 
 Help and misc (C002, C005, C008, C037, C132 to C134, C143 to C147; kit tooling C148, C151; decisions 8, 20, 24 to 26, 40, 57; A11 D1 to D5; FD3 conflict 8). `/crav1-2-help` guides you through the kit, `/crav1-2-misc` is the one home for upkeep next to the todo words, and the session review and the PR dry run become plain kit tooling under `scripts/`.
