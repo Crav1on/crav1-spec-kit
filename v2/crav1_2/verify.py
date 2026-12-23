@@ -17,6 +17,8 @@
 - ``verify deps`` (``crav1_2.verify_deps``), ``verify fix`` and ``verify bug`` (``crav1_2.verify_fix``).
 - ``verify after-build <slug> [branch <name>] [task <T>]`` (read-only, ``crav1_2.verify_auto``, 2.0.0-alpha.38): the
   automatic verify after a build, with no card, and the proof line of each task from its ``covers``.
+- ``verify suggest`` (``crav1_2.tests_suggest``, C049) and ``verify explore`` (``crav1_2.explore``, C102), both
+  2.0.0-alpha.38: test suggestions kept or dismissed, and an exploratory pass whose real bugs become nominations.
 
 Verify rows are the existing ``verify.recorded`` events; ``build stop`` writes one whose ``how`` starts with
 ``stopped:``, and verify reads that as **stopped**, never as a verify result. No word here writes to a host; only
@@ -36,11 +38,13 @@ from crav1_2 import view_model as vm
 from crav1_2.errors import EngineError
 from crav1_2.paths import spec_rel
 
-WORDS = ("show", "record", "next", "deps", "tick-acceptance", "fix", "bug", "after-build")
+WORDS = ("show", "record", "next", "deps", "tick-acceptance", "fix", "bug", "after-build", "suggest", "explore")
 READ_ONLY = ("show", "next", "deps", "fix", "bug", "after-build")
 USAGE = ("verify show <slug> [branch <name>] [full] | verify record <slug> <T> verified|failed|unverified how "
          "\"<text>\" | verify next <slug> | verify tick-acceptance <slug> | verify deps <slug> | "
-         "verify after-build <slug> [branch <name>] [task <T>] | "
+         "verify after-build <slug> [branch <name>] [task <T>] | verify suggest <slug> [all] | verify suggest <slug> "
+         "keep|dismiss \"<text>\"|<SG> | verify suggest <slug> bring-back <SG> | verify explore <slug> [bug "
+         "\"<text>\"] | "
          "verify fix <slug> [<T>] | verify bug <slug> \"<bug>\" [seen verify|report|production|ci] "
          "[shipping yes|no] [breaks \"<text>\"]; each takes [repo <name>], and the writes yes at the end")
 RESULTS = ("verified", "failed", "unverified")
@@ -92,6 +96,14 @@ def verify_word(project: Path, args: list[str]) -> dict:
         from crav1_2.verify_auto import after_build_word  # noqa: PLC0415  loaded only for this word (alpha.38)
 
         return after_build_word(project, rest, name)
+    if word == "suggest":
+        from crav1_2.tests_suggest import suggest_word  # noqa: PLC0415  C049 (alpha.38)
+
+        return suggest_word(project, rest, name, yes)
+    if word == "explore":
+        from crav1_2.explore import explore_word  # noqa: PLC0415  C102 (alpha.38)
+
+        return explore_word(project, rest, name, yes)
     from crav1_2 import verify_fix  # noqa: PLC0415  loaded only for these words
 
     return {"fix": verify_fix.fix_word, "bug": verify_fix.bug_word}[word](project, rest, name)

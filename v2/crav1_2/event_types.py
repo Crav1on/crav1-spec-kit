@@ -110,6 +110,12 @@ the types with its one warning.
 ``verify record ... verified`` ticks the task (owner decision 2026-12-21 point 6), and the merge tick stays the
 safety net. The shared close-check (``crav1_2.close_check``) is the first writer of ``finding.closed`` (how
 ``verified-and-merged``) and of ``nomination.closed`` how ``fixed``. ``v`` stays 1.
+
+2.0.0-alpha.38 also adds group 12, suggestions (placeholders, A2 D10, A7 D9): ``suggestion.recorded`` (one test
+suggestion, shape ``suggestion-state``: kept or dismissed; optional ``slice`` and ``where``). The latest record of a
+suggestion wins, so ``bring-back`` records a dismissed one again kept. ``verify suggest`` writes it for suggest-tests,
+add-scenarios and make-plan alike. The id kind ``suggestion`` shows as ``SG``. An older reader skips the type with
+its one warning.
 """
 
 from __future__ import annotations
@@ -271,6 +277,10 @@ TYPES: dict[str, tuple[tuple[str, str, bool], ...]] = {
     # Closed by nominate dismiss (dismissed, merged-into) or, how fixed, only by the shared close-check (alpha.38).
     "nomination.closed": (("nomination", "id:nomination", R), ("how", "nomination-how", R),
                           ("into", "id:nomination", O)),
+    # 12. Suggestions (2.0.0-alpha.38, placeholders: A2 D10, A7 D9, C049). One test suggestion kept or dismissed;
+    # the latest record of a suggestion wins, so bring-back records it again kept.
+    "suggestion.recorded": (("suggestion", "id:suggestion", R), ("text", "text", R),
+                            ("state", "suggestion-state", R), ("slice", "id:slice", O), ("where", "text", O)),
 }
 KEYS = {kind: tuple(key for key, _shape, _req in fields) for kind, fields in TYPES.items()}
 # The data key that holds the item a type creates, and its kind. The append command fills it when it is left out.
@@ -292,6 +302,8 @@ CREATES = {
     "finding.recorded": ("finding", "finding"),
     # 2.0.0-alpha.37. A nomination is recorded again when its cause is confirmed or its fix picked; not a clash.
     "nomination.recorded": ("nomination", "nomination"),
+    # 2.0.0-alpha.38. A suggestion is recorded again on a dismiss or a bring-back; not a clash.
+    "suggestion.recorded": ("suggestion", "suggestion"),
 }
 LIST_SHAPES = ("ids:", "refs", "task-refs", "names", "commits")
 # Types only an engine word writes, and that word; `append` refuses them (2.0.0-alpha.13, alpha.15).
@@ -304,7 +316,9 @@ ENGINE_WORDS = {"decision.made": "design decide", "scan.done": "source apply yes
                 "finding.closed": "the shared close-check (2.0.0-alpha.38)",
                 # 2.0.0-alpha.37: nominations. how fixed has no user word; the alpha.38 close-check writes it.
                 "nomination.recorded": "nominate add, build cause, build change or import-changes",
-                "nomination.closed": "nominate dismiss (how fixed: the shared close-check, 2.0.0-alpha.38)"}
+                "nomination.closed": "nominate dismiss (how fixed: the shared close-check, 2.0.0-alpha.38)",
+                # 2.0.0-alpha.38: test suggestions, kept, dismissed or brought back.
+                "suggestion.recorded": "verify suggest keep, dismiss or bring-back"}
 ENGINE_WORD_ONLY = tuple(ENGINE_WORDS)
 NOTE_ID = re.compile(r"^\d{4}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*$")
 CONTENT = re.compile(r"^[0-9a-f]{40}$")
@@ -347,10 +361,12 @@ NOMINATION_FIXES = ("now", "full", "steps")
 NOMINATION_HOWS = ("fixed", "dismissed", "merged-into")
 # Only the shared close-check (2.0.0-alpha.38) closes a nomination as fixed; no user word does.
 CLOSE_CHECK_ONLY = ("fixed",)
+# Suggestions (2.0.0-alpha.38): a test suggestion is kept or dismissed; bring-back records it kept again.
+SUGGESTION_STATES = ("kept", "dismissed")
 _WORD_SHAPES = {"review-check": REVIEW_CHECKS, "review-target": REVIEW_TARGETS, "severity": SEVERITIES,
                 "finding-state": FINDING_STATES, "finding-blocks": FINDING_BLOCKS,
                 "nomination-kind": NOMINATION_KINDS, "nomination-fix": NOMINATION_FIXES,
-                "nomination-how": NOMINATION_HOWS}
+                "nomination-how": NOMINATION_HOWS, "suggestion-state": SUGGESTION_STATES}
 MAX_COVERED = 5000
 NOTE_KINDS = ("concern", "idea")
 POLICY_MODES = ("auto-accept", "review")

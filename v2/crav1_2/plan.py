@@ -191,6 +191,10 @@ def missed(project: Path, slug: str, state: dict, proposed: list[dict] | None = 
             out.append(f"Step {step['id']} has no task: {step['outcome']}")
     for row in open_questions(state=state, slug=slug):
         out.append(f"Question {handle(row['question'])} is still open: {row['text']}")
+    # The kept test suggestions (2.0.0-alpha.38, C049): the same engine as suggest-tests and add-scenarios.
+    from crav1_2.tests_suggest import points as suggested  # noqa: PLC0415
+
+    out += suggested(state, slug)
     out += [point for point in points or [] if point not in out]
     return out
 
@@ -420,12 +424,15 @@ def manual_rel(slug: str, task_handle: str) -> str:
 
 
 def manual_stub(row: dict) -> str:
-    """The steps file of a guided task: a stub the guided runtime (2.0.0-alpha.38) walks a person through."""
+    """The steps file of a guided task: a stub ``build guided`` (2.0.0-alpha.38) walks a person through. Each step
+    gets a ``Check:`` line to fill with its read-only command; the placeholder counts as no check."""
     steps = row.get("steps") or ["Write the first step a person follows here."]
     lines = [f"# Guided steps: {row['label']}", "",
-             "<!-- One step per line. The guided runtime walks a person through them and records each answer. -->",
+             "<!-- One step per line, each with the read-only command that shows it done. build guided shows each "
+             "step with its check; done is one verified row the user ticks, with no pull request. -->",
              ""]
-    lines += [f"{number}. {step}" for number, step in enumerate(steps, 1)]
+    for number, step in enumerate(steps, 1):
+        lines += [f"{number}. {step}", "   Check: `<a read-only command that shows this step done>`"]
     return "\n".join(lines) + "\n"
 
 

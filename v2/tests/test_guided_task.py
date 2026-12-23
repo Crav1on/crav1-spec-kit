@@ -83,6 +83,17 @@ class Guided(BuildCase):
         said = self.refused(build_word, "guided", SLUG, "T4", "done", "how", "`gh run list` shows it", "yes")
         self.assertIn("Each step shows its read-only check", said)
 
+    def test_the_make_plan_stub_is_read_and_its_placeholders_are_no_check(self):
+        from crav1_2.plan import manual_stub  # noqa: PLC0415
+
+        self.write_steps(manual_stub({"label": "Turn on the nightly schedule", "steps": ["Switch it on", "Confirm"]}))
+        shown = self.guided()
+        self.assertEqual([step["what"] for step in shown["steps"]], ["Switch it on", "Confirm"])
+        self.assertEqual(shown["problems"], [f"step {n} has no `Check:` line with its read-only command in a code span"
+                                             for n in (1, 2)])
+        self.write_steps("# Guided steps\n\n1. Switch it on\n   Check: `gh run list --limit 1`\n")
+        self.assertEqual(self.guided()["problems"], [])
+
     def test_only_a_guided_task(self):
         self.assertIn("is not a guided task", self.refused(build_word, "guided", SLUG, "T1"))
 

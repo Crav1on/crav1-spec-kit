@@ -36,8 +36,10 @@ from crav1_2.names import INFRA_DIRS, MANUAL_DIR
 from crav1_2.paths import spec_rel
 
 GUIDED, HOST_SETUP = "manual", "host-setup"
-STEP = re.compile(r"^##\s+Step\s+(\d+):\s*(.+?)\s*$")
+# A step is a numbered line (the stub make-plan writes, ``plan.manual_stub``) or a ``## Step <n>: <what>`` heading.
+STEP = re.compile(r"^(?:##\s+Step\s+(\d+):|(\d+)\.)\s+(.+?)\s*$")
 CHECK = re.compile(r"^Check:\s*`([^`]+)`")
+PLACEHOLDER = re.compile(r"<[^>]+>")
 # A check only reads: none of these words may be in its command.
 WRITES = re.compile(r"\b(create|delete|remove|set|update|apply|add|put|post|patch|rm|mv|push|merge|deploy|install|"
                     r"enable|disable|grant|revoke|assign|restart|start|stop|write)\b", re.I)
@@ -69,6 +71,7 @@ def _task(project: Path, slug: str, ref: str, kind: str) -> tuple[dict, dict, st
 
 
 def steps_rel(slug: str, handle: str) -> str:
+    """The steps file make-plan writes for a guided task (``plan.manual_rel``)."""
     return spec_rel(slug, f"{MANUAL_DIR}/{handle}.md")
 
 
@@ -78,14 +81,14 @@ def read_steps(text: str) -> tuple[list[dict], list[str]]:
     for line in text.splitlines():
         head = STEP.match(line)
         if head:
-            steps.append({"n": int(head.group(1)), "what": head.group(2), "check": None})
+            steps.append({"n": int(head.group(1) or head.group(2)), "what": head.group(3), "check": None})
             continue
         found = CHECK.match(line.strip())
-        if found and steps and steps[-1]["check"] is None:
+        if found and steps and steps[-1]["check"] is None and not PLACEHOLDER.search(found.group(1)):
             steps[-1]["check"] = found.group(1).strip()
     problems = []
     if not steps:
-        problems.append("it has no `## Step <n>: <what>` heading")
+        problems.append("it has no numbered step (`1. <what>`)")
     for step in steps:
         if not step["check"]:
             problems.append(f"step {step['n']} has no `Check:` line with its read-only command in a code span")
@@ -106,8 +109,8 @@ def guided_word(project: Path, rest: list[str], name: str | None, yes: bool) -> 
     rel = steps_rel(slug, handle)
     path = Path(project) / rel
     if not path.is_file():
-        raise EngineError(f"Refused: {handle} has no steps file yet. Write {rel}: one `## Step <n>: <what>` heading "
-                          "per step, each with a `Check:` line naming its read-only command in a code span.")
+        raise EngineError(f"Refused: {handle} has no steps file yet. Write {rel}: one numbered step per line "
+                          "(`1. <what>`), each followed by a `Check:` line naming its read-only command in a code span.")
     steps, problems = read_steps(path.read_text(encoding="utf-8"))
     lines = [f"Guided steps for {handle} {cut(vm.label(state, task), 60)} ({rel}):"]
     lines += [f"{step['n']}. {cut(step['what'], 80)}. Check (read-only): `{step['check']}`" if step["check"] else

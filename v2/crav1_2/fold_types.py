@@ -37,13 +37,15 @@ STATE_KEYS = (
     "reviews", "findings",
     # Nominated items for the fix queue, by id (2.0.0-alpha.37); the latest record of a nomination wins.
     "nominations",
+    # Test suggestions, by id (2.0.0-alpha.38); the latest record of a suggestion wins.
+    "suggestions",
 )
 # Which state map holds an item of each id kind, for item.renamed.
 _MAP = {
     "slice": "slices", "task": "tasks", "branch": "branches", "pr": "prs", "question": "questions",
     "approval": "approvals", "claim": "claims", "todo": "todos", "design": "designs", "stage": "stages",
     "decision": "decisions", "asked": "asked", "review": "reviews", "finding": "findings",
-    "nomination": "nominations",
+    "nomination": "nominations", "suggestion": "suggestions",
 }
 
 
@@ -200,6 +202,12 @@ def apply(state: dict, event: dict, index: int, moved: dict[str, int]) -> None:
             **data, "at": at, "first_at": before.get("first_at") or at,
             "position": before.get("position", index), "closed": before.get("closed"),
             "records": int(before.get("records") or 0) + 1}
+    elif kind == "suggestion.recorded":
+        # The latest record of a suggestion wins (2.0.0-alpha.38): kept, dismissed, kept again by bring-back.
+        before = state["suggestions"].get(data["suggestion"]) or {}
+        state["suggestions"][data["suggestion"]] = {
+            **data, "at": at, "first_at": before.get("first_at") or at, "position": before.get("position", index),
+            "history": list(before.get("history") or []) + [{"state": data["state"], "at": at}]}
     elif kind == "nomination.closed":
         # nominate dismiss, or (how fixed) only the shared close-check of 2.0.0-alpha.38.
         rec = state["nominations"].setdefault(data["nomination"], {"nomination": data["nomination"],

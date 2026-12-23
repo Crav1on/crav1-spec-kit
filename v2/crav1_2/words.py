@@ -241,6 +241,14 @@ WORDS = (
     # 2.0.0-alpha.38: a build runs the same verify itself, with no card (verify after-build).
     _row("verify", "verify-tasks", "<slug>", (), "Verify each task in a fresh worker and record each row.",
          "verify next|record|after-build <slug>", A + "24"),
+    # 2.0.0-alpha.38 (C049, A2 D10, A7 D9): one suggestion engine for suggest-tests, add-scenarios and make-plan.
+    _row("verify", "suggest-tests", "<slug>", ("keep", "dismiss", "bring-back"),
+         "Suggest the tests a spec still needs; keep or dismiss each one, and bring a dismissed one back.",
+         "verify suggest <slug>", A + "38"),
+    # 2.0.0-alpha.38 (C102): an exploratory pass; each real bug becomes a nomination for fix-bug.
+    _row("verify", "explore-test", "<slug>", (),
+         "Explore a built spec as a person would; each real bug found becomes a nomination for fix-bug.",
+         "verify explore <slug>", A + "38"),
     # ship (final words in 2.0.0-alpha.28).
     _row("ship", "new-branch", "<slug>", ("from-branch",), "Make the work branch for a spec.", "ship branch <slug>",
          A + "22"),
