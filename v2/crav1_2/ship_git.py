@@ -40,7 +40,6 @@ from pathlib import Path
 from crav1_2 import repos as repos_record
 from crav1_2 import view_model as vm
 from crav1_2 import words as wt
-from crav1_2.ending import _check as check_ending
 from crav1_2.errors import EngineError, PathGuardError
 from crav1_2.event_types import BRANCH_NAME, SLUG
 from crav1_2.ids import new_id
@@ -260,9 +259,8 @@ def command_for(word: str, *args: str) -> str:
 
 
 def ending(text: str, word: str, slug: str | None) -> str:
-    done = f"Run next:\n{text}\n`{command_for(word, slug)}`\n"
-    check_ending(done)
-    return done
+    skill, text_word = SKILL_WORDS[word]
+    return wt.run_next(text, skill, text_word, *((slug,) if slug else ()))
 
 
 def preview_ending(slug: str | None, word: str) -> str:

@@ -226,6 +226,14 @@ class Commands(unittest.TestCase):
         self.assertIn("Result: no problems. 10 parts", checked.stdout)
         self.assertEqual(list(self.project.iterdir()), [])
 
+    def test_flow_show_names_no_1x_command(self):
+        # 2.0.0-alpha.47 (2.1): a part names only its 2.0 word, from the words table, never the 1.x step.
+        shown = run(self.project, "flow", "show", "tighten-and-plan")
+        self.assertEqual(shown.returncode, 0, shown.stderr)
+        self.assertNotIn("(1.x)", shown.stdout)
+        self.assertNotIn("/crav1-tighten", shown.stdout)
+        self.assertIn("   Done by: `/crav1-2-", shown.stdout)
+
     def test_word_refusals(self):
         for args, needle in (
             (("flow",), "show, check, plan, or next"),

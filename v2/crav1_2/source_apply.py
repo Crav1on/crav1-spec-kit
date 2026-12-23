@@ -282,7 +282,7 @@ def _change_lines(number: int, change: dict) -> list[str]:
         if info["governing"]:
             lines.append("   SoT that probably governs it: " + "; ".join(
                 f"{item['label']} ({item['ref']})" for item in info["governing"]))
-        lines.append(f"   Suggest: create a feature or spec from that SoT, with links ({wt.one_x('crav1-spark-to-spec')}).")
+        lines.append(f"   Suggest: create a feature or spec from that SoT, with links ({wt.command('spec', 'new-spec', info.get('suggested') or '<slug>')}).")
     if change.get("summary"):
         lines.append(f"   Summary (inferred): {change['summary']}")
     lines.append(f"   SoT entry: {SOT_DIR}/{_note_id(change)}/note.md, pointing at commit {change['commit']}; "

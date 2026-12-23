@@ -24,7 +24,6 @@ from crav1_2 import host_write
 from crav1_2 import words as wt
 from crav1_2 import ship_git as sg
 from crav1_2 import view_model as vm
-from crav1_2.ending import _check as check_ending
 from crav1_2.errors import EngineError
 from crav1_2.event_types import BRANCH_NAME
 from crav1_2.ids import new_id
@@ -113,9 +112,8 @@ def _ref(root: Path, remote_name: str | None, branch: str) -> str | None:
 
 
 def _ending(text: str, words: str) -> str:
-    done = f"Run next:\n{text}\n`{sg.command_for('release', words)}`\n"
-    check_ending(done)
-    return done
+    skill, word = sg.SKILL_WORDS["release"]
+    return wt.run_next(text, skill, word, words)
 
 
 def record(state: dict, root: Path, repo_name: str | None, source_ref: str, target_ref: str) -> dict:

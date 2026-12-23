@@ -537,7 +537,7 @@ def show_text(flow: dict) -> str:
             by_id = {item["id"]: item for item in flow["parts"]}
             lines.append("   After: " + ", ".join(show_part(by_id[pid]) for pid in part["after"] if pid in by_id))
         if part["step"]:
-            lines.append(f"   Done today by: `/{part['step']}` (1.x); in 2.0: `{wt.one_x(part['step'])}`")
+            lines.append(f"   Done by: `{wt.one_x(part['step'])}`")
     lines += ["", "Wrote nothing."]
     return "\n".join(lines) + "\n"
 
