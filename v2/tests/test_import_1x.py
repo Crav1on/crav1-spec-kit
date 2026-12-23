@@ -136,7 +136,8 @@ class Import1x(unittest.TestCase):
         for kind in ("slice.created", "task.created", "task.ticked", "branch.created", "pr.opened", "pr.merged",
                      "verify.recorded", "question.opened", "claim.taken"):
             self.assertIn(kind, kinds)
-        # The 1.x todo files stay where they are and no todo.* event is written (2.0.0-alpha.26).
+        # No todo.* event is written (2.0.0-alpha.26); since 2.0.0-alpha.43 the move converts the Markdown todos
+        # into the JSONL files instead, and removes them.
         self.assertFalse([kind for kind in kinds if kind.startswith("todo.")])
         self.assertEqual(kinds.count("task.created"), 3)
         merged = next(event for event in events if event["type"] == "pr.merged")
@@ -146,8 +147,10 @@ class Import1x(unittest.TestCase):
         claim = next(event for event in events if event["type"] == "claim.taken")
         self.assertEqual((claim["data"]["owner"], claim["data"]["until"]), ("person A", "2026-11-29T00:00:00Z"))
         self.assertFalse(any(event["type"].startswith("todo.") for event in self.events("events.local.jsonl")))
-        self.assertEqual((self.root / ".crav1" / "todos.md").read_text(encoding="utf-8"), self.team_todos)
-        self.assertEqual((self.root / ".crav1" / "todos.local.md").read_text(encoding="utf-8"), self.personal_todos)
+        self.assertFalse((self.root / ".crav1" / "todos.md").exists())
+        self.assertFalse((self.root / ".crav1" / "todos.local.md").exists())
+        self.assertIn("td-abc234", (self.root / PROJECT_DIR / "todos.jsonl").read_text(encoding="utf-8"))
+        self.assertIn("td-def567", (self.root / PROJECT_DIR / "todos.local.jsonl").read_text(encoding="utf-8"))
         # The record files are gone, and one commit holds the removal and the events.
         for rel in (f"{SPECS}/feed-intake/build-progress/feat--feed-intake.md", f"{SPECS}/feed-intake/walk-progress.md",
                     f"{SPECS}/feed-intake/claims.md"):
@@ -159,7 +162,9 @@ class Import1x(unittest.TestCase):
         self.assertEqual(self.events()[-1]["data"]["commit"], self.git("rev-parse", "HEAD~1").strip()[:12])
         changed = self.git("show", "--name-status", "--format=", "HEAD~1")
         self.assertIn(f"D\t{SPECS}/feed-intake/claims.md", changed)
-        self.assertNotIn(".crav1/todos.md", changed)
+        self.assertIn("D\t.crav1/todos.md", changed)
+        self.assertIn(f"{PROJECT_DIR}/todos.jsonl", changed)
+        self.assertNotIn("todos.local", changed)
         self.assertIn(f"{PROJECT_DIR}/events.jsonl", changed)
         self.assertNotIn("events.local.jsonl", changed)
         self.assertNotIn(f"{VIEWS}/ready.md", changed)
@@ -176,6 +181,9 @@ class Import1x(unittest.TestCase):
         self.assertFalse((self.root / VIEWS / "todos.md").exists())
         state = json.loads(run(self.root, "show-state").stdout)
         self.assertEqual(state["todos"], {})
+        # The todos are in the JSONL files now, folded the same.
+        listed = json.loads(run(self.root, "todo", "list").stdout)["text"]
+        self.assertIn("Read the feed notes", listed)
         # A second run finds nothing to do.
         count = len(self.events())
         again = run(self.root, "import-1x", "yes")

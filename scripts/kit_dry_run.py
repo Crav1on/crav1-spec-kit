@@ -22,6 +22,18 @@ saved in the temp folder and copied to the clipboard when a clipboard tool
 is there. The worktree and both temp folders are removed in a finally block.
 It never commits, pushes or fetches into the project, and writes only under
 the temp folder (git's own worktree bookkeeping is removed again).
+
+2.0 mode (C148, owner decision 2026-12-21, point 12), kit tooling with no
+skill and no install:
+
+    python -X utf8 kit_dry_run.py --v2 --pr 364 --spec feed-intake
+
+clones the same way, then installs that head's own v2/install.py at user
+level into a scratch home folder (never your home, and never an overlay of
+the project), adds a vendor with --add codex, adds the same detached
+temporary worktree, and runs the installed engine's `ready-check <spec>`
+there (plus any --extra engine words, such as "known read {spec}"). The
+scratch home is removed with the other temp folders.
 """
 from __future__ import annotations
 
@@ -600,6 +612,48 @@ def checks(worktree: Path, kit: Path, spec: str, extras: list[str]) -> list[str]
     return lines
 
 
+def install_v2(kit: Path, home: Path, adds: list[str]) -> list[str]:
+    """2.0 mode: the kit head's own v2/install.py, at user level in the scratch home; never an overlay."""
+    script = kit / "v2" / "install.py"
+    if not script.is_file():
+        return ["v2/install.py was not found at this kit head; nothing was installed."]
+    py = [sys.executable, "-X", "utf8"]
+    lines = []
+    for words in (["install"], *[["add-vendor", name] for name in adds]):
+        with Step("install " + " ".join(words)):
+            code, out = run(py + [str(script), "--home", str(home), *words], env_extra={"HOME": str(home)})
+        try:
+            data = json.loads(out)
+            summary = (f"kit {data.get('version')}, {len(data.get('files') or [])} files, vendors "
+                       f"{', '.join(data.get('vendors') or [])}")
+        except ValueError:
+            summary = _quiet(out)
+        lines.append(f"$ v2/install.py {' '.join(words)} (scratch home, exit {code})\n{summary}")
+    return lines
+
+
+def engine_dir(home: Path) -> Path | None:
+    """The installed engine in the scratch home: the folder that holds the crav1_2 package."""
+    found = sorted(home.glob("*/engine/crav1_2/__init__.py"))
+    return found[0].parent.parent if found else None
+
+
+def checks_v2(worktree: Path, home: Path, spec: str, extras: list[str]) -> list[str]:
+    """2.0 mode: the installed engine's ready check on the detached worktree, then any extra engine words."""
+    engine = engine_dir(home)
+    if engine is None:
+        return ["The 2.0 engine was not installed in the scratch home; the ready check did not run."]
+    env = {"PYTHONPATH": str(engine), "HOME": str(home)}
+    py = [sys.executable, "-X", "utf8", "-m", "crav1_2"]
+    lines = []
+    for words in (["ready-check", spec], *[shlex.split(extra.replace("{spec}", spec), posix=os.name != "nt")
+                                           for extra in extras]):
+        with Step(" ".join(words[:2])):
+            code, out = run(py + words + ["plain"], cwd=worktree, env_extra=env)
+        lines.append(f"$ {' '.join(words)} (installed engine, exit {code})\n{_quiet(out)}")
+    return lines
+
+
 def snapshot(repo: Path) -> dict:
     """What the dry run must leave as it was: branch, HEAD, status, stashes, worktrees."""
     out = {}
@@ -662,6 +716,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--extra", action="append", default=[], help='another kit script and its args, e.g. "build_map.py --root {folder}"; repeatable')
     parser.add_argument("--add", action="append", default=[], help="after the update, plan and apply this vendor in the temp worktree; repeatable")
     parser.add_argument("--repo", default=".", help="the project root (default: current folder)")
+    parser.add_argument("--v2", action="store_true",
+                        help="2.0: install the head's v2/install.py at user level in a scratch home, then ready-check")
     parser.add_argument("--kit-source", help=argparse.SUPPRESS)  # tests: a local kit repo instead of GitHub
     args = parser.parse_args(argv)
 
@@ -670,13 +726,15 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Not a git repository: {Path(args.repo).resolve()}")
         return 2
     repo = Path(top.splitlines()[-1].strip())
-    problem = spec_problem(repo, args.spec)
+    problem = None if args.v2 else spec_problem(repo, args.spec)
     if problem:
         print(problem)
         return 2
     stamp = time.strftime("%Y%m%d-%H%M%S")
     tmp_kit = Path(tempfile.mkdtemp(prefix="crk"))
     tmp_wt = Path(tempfile.mkdtemp(prefix="crw"))
+    # 2.0 mode: the scratch home the kit head installs into at user level (C148); removed in the finally block.
+    tmp_home = Path(tempfile.mkdtemp(prefix="crh")) if args.v2 else None
     worktree = tmp_wt / "w"
     cleanup: list[str] = []
     before = snapshot(repo)
@@ -697,10 +755,11 @@ def main(argv: list[str] | None = None) -> int:
             scratch_added = scratch.exists()
             _c, sha = run(["git", "-C", str(kit_tree), "rev-parse", "--short", "HEAD"])
             _c, head = run(["git", "-C", str(repo), "rev-parse", "--short", "HEAD"])
-            block = [f"Kit: {kit_version(kit_tree)} at {sha} ({which_ref})", f"Project HEAD: {head}", f"Spec: {args.spec}"]
+            version = "2.0 mode" if args.v2 else kit_version(kit_tree)
+            block = [f"Kit: {version} at {sha} ({which_ref})", f"Project HEAD: {head}", f"Spec: {args.spec}"]
             if warning:
                 block.append(warning)
-            banner = flags_banner(repo, kit_tree)
+            banner = None if args.v2 else flags_banner(repo, kit_tree)
             if banner:
                 block.append(banner)
             block.append("")
@@ -708,6 +767,10 @@ def main(argv: list[str] | None = None) -> int:
                 code, out = run(GIT + ["-C", str(repo), "worktree", "add", "--detach", "--quiet", str(worktree), "HEAD"])
             if code != 0:
                 block.append(f"git worktree add failed:\n{out}")
+            elif args.v2:
+                added = True
+                block += ["--- Install (2.0, scratch home) ---", *install_v2(kit_tree, tmp_home, args.add)]
+                block += ["", "--- Checks ---", *checks_v2(worktree, tmp_home, args.spec, args.extra)]
             else:
                 added = True
                 module = _flags_api(kit_tree)
@@ -730,7 +793,7 @@ def main(argv: list[str] | None = None) -> int:
             code, out = run(["git", "-C", str(repo), "worktree", "prune"])
             if code != 0:
                 cleanup.append(f"git worktree prune failed: {out}")
-            for folder in (tmp_wt, tmp_kit):
+            for folder in (tmp_wt, tmp_kit, *([tmp_home] if tmp_home else [])):
                 problem = remove_tree(folder)
                 if problem:
                     cleanup.append(problem)

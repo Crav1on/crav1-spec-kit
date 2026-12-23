@@ -314,13 +314,15 @@ class RankRule(unittest.TestCase):
 
 class NoPromotionFile(unittest.TestCase):
     def test_no_promotion_md_read_outside_import(self):
-        """Only names.py spells the 1.x promotion file or its folder, kept for the import (move-from-1x)."""
+        """Only names.py spells the 1.x promotion file or its folder, kept for the import; only the move from 1.x
+        (2.0.0-alpha.43) reads it."""
         hits = []
         for path in sorted((V2 / "crav1_2").rglob("*.py")):
             text = path.read_text(encoding="utf-8")
             if re.search(r"LEGACY_1X_PROMOTION|docs/environments|PROMOTION\b", text):
                 hits.append(path.name)
-        self.assertEqual(hits, ["names.py"])
+        self.assertEqual(hits, ["move_1x.py", "names.py"])
+        self.assertNotIn("docs/environments", (V2 / "crav1_2" / "move_1x.py").read_text(encoding="utf-8"))
 
 
 class FieldShape(unittest.TestCase):

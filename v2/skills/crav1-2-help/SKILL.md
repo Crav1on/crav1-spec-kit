@@ -1,17 +1,34 @@
 ---
 name: crav1-2-help
 description: >-
-  Alpha help for kit 2.0. Use when someone asks what this crav1-2 install
-  can do. Names add-to-sot, spec, walk, design, build, verify, ship, commit,
-  review, review-pr, what-do-we-know, help and misc, with their words, from the
-  words table. Writes nothing.
+  Kit 2.0 help. Use when someone asks about the kit itself: a question about
+  it (ask-kit), what to do next (next-step), the skills and their words
+  (list-skills), the name table from 1.x (name-table), or what is new
+  (whats-new). Answers from the words table, the kit docs and the event log,
+  and names the file and line. Writes nothing.
 ---
 
 # crav1-2 help (alpha)
 
-This install is an alpha. It is not a release. It writes nothing from this skill.
+This install is an alpha. It is not a release. This skill writes nothing, commits nothing and runs no other skill.
 
-Print the list below as it is. It comes from the words table: `python -X utf8 -m crav1_2 words list plain` prints the same list. A skill run with no word prints its own card from the same table: `words card <skill>`.
+## Words
+
+Take a word that is already in the invocation. Do not ask which word it was.
+
+| Word | What it does | Engine |
+| --- | --- | --- |
+| `ask-kit <question>` | answer from the words table, the README, the kit docs and the skill files, in that order, each line with its file and line | `guide ask <question>` |
+| `next-step` with `only-mine`, `with-designs` | rank what to do next by rule from the log, with where the walk stands | `guide next [only-mine] [with-designs]` |
+| `list-skills` | every skill and its words, and the starters | `guide skills` |
+| `name-table` | every 1.x command and earlier 2.0 skill, and what it is now | `guide names` |
+| `whats-new [<version>]` | what is new in this build, or in one version | `guide news [<version>]` |
+
+Read `references/ask-kit.md` for `ask-kit`, `list-skills`, `name-table` and `whats-new`, and `references/next-step.md` for `next-step`.
+
+With no word, or a word that is not in this table, run `python -X utf8 -m crav1_2 words card help plain`, print its text, and stop. Do not guess a word. Print the engine `text` as it is, then the `ending` when there is one; quote the cited file and line, never an answer from memory. Every help answer ends with the reminder: A feature is the capability the product gains, and a spec is the document that describes it.
+
+The skills of this build, from the words table (`python -X utf8 -m crav1_2 words list plain` prints the same list):
 
 <!-- words list: start -->
 - `/crav1-2-add-to-sot`: Capture one source as one note in the Source of Truth, or import a repo and its changes. Words: `from-mail <file.eml>`, `from-chat`, `from-meeting`, `from-session`, `from-document`, `add-fact`, `this-session`, `from-pr <pr>`, `pick-word [<source>]`, `system-picture`, `import-repo [<paths>]`, `import-changes`, `read-environment`, `map-cicd`.
@@ -25,8 +42,8 @@ Print the list below as it is. It comes from the words table: `python -X utf8 -m
 - `/crav1-2-review`: Review kit work with one fresh agent: the architecture, the security or a plan, or an open look; the findings you keep are recorded. Words: `check-architecture [<target>]`, `check-security [<target>]`, `carte-blanche [<target>]`, `check-plan <slug>`.
 - `/crav1-2-review-pr`: Review a pull request against the spec, the tasks and the verify report. Words: `review-pr <pr>`, `re-review <pr>`, `pr-status <pr>`, `answer-threads <pr>`.
 - `/crav1-2-what-do-we-know`: Answer what we know from the notes, specs, system notes, glossary, code and the event log; a word is a starting lens that widens. Writes only a kept AI note, the glossary and recheck findings, after a yes, and the glossary's working copy when asked. Words: `show-sot`, `show-facts`, `show-decisions`, `show-assumptions`, `known-about <topic>`, `where-stand <slug>`, `explain-system [<question>]`, `explain-tech <technology>`, `explain-code <file|function|diff>`, `look-up [<term>]`, `research-terms [<terms>]`, `recheck-repos [<repo>] [changed-since <ref>]`, `report-feature <slug> short|full`, `report-change <change> short|full`, `report-build <slug> short|full`.
-- `/crav1-2-help`: What this install can do, from this table. Writes nothing.
-- `/crav1-2-misc`: Team and personal todos with reminders. Words: `add-todo`, `list-todos`, `show-reminders [<date>]`, `close-todo <code>`, `reopen-todo <code>`, `set-reminder <code> <date>`, `move-todo <code>`, `sweep-done`, `pickup-todos`, `convert-todos`.
+- `/crav1-2-help`: Find your way in the kit: ask about it, see the next step, list the skills and the name table, and what is new. Writes nothing. Words: `ask-kit <question>`, `next-step`, `list-skills`, `name-table`, `whats-new [<version>]`.
+- `/crav1-2-misc`: Upkeep: update the kit, its vendors and flags, move a repo from kit 1.x, and team and personal todos with reminders. Words: `move-from 1x`, `update-kit [to-version <v>]`, `add-vendor codex`, `remove-vendor codex`, `list-flags`, `flag-on <flag>`, `flag-off <flag>`, `add-todo`, `list-todos`, `show-reminders [<date>]`, `close-todo <code>`, `reopen-todo <code>`, `set-reminder <code> <date>`, `move-todo <code>`, `sweep-done`, `pickup-todos`, `convert-todos`.
 <!-- words list: end -->
 
 `import-repo` asks nothing first, scans, shows one preview, and after one yes writes notes, events, one decision per imported decision you confirm, and the copies judged worth storing (text only, flat in each note's folder under `crav1/sot/`). It cites code and files in place, at the commit read, unless judged worth storing; `repos list` shows the repos it read. `import-changes` records each committed change made outside the kit as an SoT entry that points at its commit. Neither commits.

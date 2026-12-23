@@ -94,6 +94,24 @@ INFRA_DIRS = {"ado": "infra/ado", "github": "infra/github"}
 LEGACY_1X_PROMOTION = "docs/environments/promotion.md"
 LEGACY_1X_SOURCES = "docs/sources"  # the 1.x import reads the 1.x source folders (add-to-sot no longer does)
 LEGACY_1X_NOTES = "docs/notes"
+# Import-only 1.x paths for move-from-1x (2.0.0-alpha.43): read once by the move, which writes their content under the
+# content root and then removes them. No other engine code reads them, and there is no runtime path map.
+LEGACY_1X_SPECS = "docs/specs"
+LEGACY_1X_SYSTEM = "docs/system"
+LEGACY_1X_RESEARCH = "docs/research"
+LEGACY_1X_ENVIRONMENTS = "docs/environments"
+LEGACY_1X_MARKS = f"{LEGACY_1X_ENVIRONMENTS}/marks.md"
+LEGACY_1X_DESIGNS = "docs/architecture/designs"
+LEGACY_1X_DIR = ".crav1"
+LEGACY_1X_KIT = f"{LEGACY_1X_DIR}/kit.json"
+LEGACY_1X_FLAGS = f"{LEGACY_1X_DIR}/flags.local.json"
+LEGACY_1X_CHAIN = f"{LEGACY_1X_DIR}/chain.json"
+# The 1.x early-access flag that only 1.x reads (C147): the move leaves it out; it goes at 2.0.0.
+LEGACY_1X_KIT2_FLAG = "kit2"
+# The folders and files the move reads from and removes once their content is in 2.0.
+MOVE_FROM = (LEGACY_1X_SPECS, LEGACY_1X_SYSTEM, LEGACY_1X_NOTES, LEGACY_1X_SOURCES, LEGACY_1X_RESEARCH,
+             LEGACY_1X_ENVIRONMENTS, LEGACY_1X_DESIGNS)
+MOVE_FILES = (LEGACY_1X_KIT, LEGACY_1X_FLAGS, LEGACY_1X_CHAIN)
 # Content folders kit 2.0 never writes: the 1.x docs folders and the pre-alpha.25 root sot/ (the path guard refuses).
 REFUSED_CONTENT = ("docs/system", "docs/specs", "docs/architecture", "docs/notes", "docs/sources", "sot")
 # A path segment the guard refuses anywhere: stored copies sit flat in their note folder (2.0.0-alpha.25).
@@ -103,8 +121,16 @@ REFUSED_SEGMENT = "originals"
 CURSOR_PLUGIN = f".cursor/plugins/local/{PLUGIN_ID}"
 CLAUDE_SKILLS = ".claude/skills"
 CLAUDE_AGENTS = ".claude/agents"
+# Codex at user level (2.0.0-alpha.43, C145, decision 25): the skills only, with $-prefixed commands until the
+# swap-over. Added and removed with add-vendor codex and remove-vendor codex; the install record lists the vendors.
+CODEX_SKILLS = ".codex/skills"
+CODEX_COMMAND_PREFIX = "$" + SKILL_PREFIX
+VENDORS = ("claude", "cursor", "codex")
+DEFAULT_VENDORS = ("claude", "cursor")
 ENGINE_HOME = f"{USER_DIR}/engine"
 INSTALL_RECORD = f"{USER_DIR}/installed.json"
+# Kit docs the install does not copy beside the engine and ask-kit does not read (2.0.0-alpha.43): bookkeeping.
+DOCS_SKIPPED = ("parity-ledger.md",)
 
 
 def command(skill: str) -> str:

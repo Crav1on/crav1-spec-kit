@@ -9,6 +9,8 @@
 - ``commit_style``: a hyphenated word; the default is ``house`` (alpha.28 reads it). Personal: it may also be set in
   the local file, which then wins.
 - ``chain``: an object whose ``method`` must be ``merge``.
+- ``flags`` (2.0.0-alpha.43, C146): the early-access flags a person turned on, a sorted list of hyphenated words.
+  Personal and local only: it is refused in the shared file.
 - ``data_policy`` (2.0.0-alpha.29, decision 6): ``on`` or ``off``, shared, default ``on``. On, add-to-sot removes
   phone numbers and mail addresses from what it writes. ``settings data-policy on|off [yes]`` sets it.
 
@@ -31,10 +33,12 @@ from crav1_2.paths import OLD_SETTINGS, SETTINGS, SETTINGS_LOCAL, guarded_settin
 from crav1_2.version import version_key
 
 IP_KEYS = ("ip_allow", "ip_redact")
-KEYS = ("chain", "commit_style", "data_policy", "ip_allow", "ip_redact", "version_pin")
-# The keys a person may set for themselves in the git-ignored local file.
-PERSONAL = ("commit_style",)
-DEFAULTS = {"chain": {"method": "merge"}, "commit_style": "house", "data_policy": "on", "ip_allow": [],
+KEYS = ("chain", "commit_style", "data_policy", "flags", "ip_allow", "ip_redact", "version_pin")
+# The keys a person may set for themselves in the git-ignored local file. flags (2.0.0-alpha.43, C146) is personal
+# only: the early-access flags you turned on, kept in the local file.
+PERSONAL = ("commit_style", "flags")
+LOCAL_ONLY = ("flags",)
+DEFAULTS = {"chain": {"method": "merge"}, "commit_style": "house", "data_policy": "on", "flags": [], "ip_allow": [],
             "ip_redact": [], "version_pin": None}
 # The data policy (2.0.0-alpha.29, decision 6): on removes phone numbers and mail addresses from what add-to-sot
 # writes. Shared by the team; on by default.
@@ -69,6 +73,8 @@ def parse(text: str, *, local: bool = False) -> dict:
         if local and key not in PERSONAL:
             raise ValueError(f"has {key}, which is not a personal key. The local file takes only "
                              f"{', '.join(PERSONAL)}; {key} goes in {SETTINGS}.")
+        if not local and key in LOCAL_ONLY:
+            raise ValueError(f"has {key}, which is personal. It goes in {SETTINGS_LOCAL}, never in the shared file.")
     out: dict = {}
     for key in IP_KEYS:
         if local and key not in data:
@@ -93,6 +99,11 @@ def parse(text: str, *, local: bool = False) -> dict:
         if not _word(data["commit_style"]):
             raise ValueError("has commit_style that is not one hyphenated word, like house.")
         out["commit_style"] = data["commit_style"]
+    if "flags" in data:
+        flags = data["flags"]
+        if not isinstance(flags, list) or any(not _word(flag) for flag in flags) or len(set(flags)) != len(flags):
+            raise ValueError("has flags that is not a list of distinct hyphenated words, like early-words.")
+        out["flags"] = sorted(flags)
     if "chain" in data:
         chain = data["chain"]
         if not isinstance(chain, dict) or set(chain) != {"method"}:
@@ -202,6 +213,16 @@ def load_ip_lists(repo: Path):
 
 def write(repo: Path, stored: dict) -> None:
     guarded_write(repo, SETTINGS, to_bytes(stored))
+
+
+def local_to_bytes(stored: dict) -> bytes:
+    """The personal file: only the personal keys it sets, sorted, UTF-8, LF, one trailing newline."""
+    data = {key: value for key, value in stored.items() if key in PERSONAL}
+    return (json.dumps(data, indent=2, sort_keys=True, ensure_ascii=False) + "\n").encode("utf-8")
+
+
+def write_local(repo: Path, stored: dict) -> None:
+    guarded_write(repo, SETTINGS_LOCAL, local_to_bytes(stored))
 
 
 # The one-time move ----------------------------------------------------------------------------------------------

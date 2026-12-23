@@ -292,7 +292,8 @@ def evaluate(repo: Path, slug: str, user: str | None = None, now: str | None = N
         "held": [row["task"] for row in ordered if row["bucket"] == "waiting"],
         "questions": sorted({row["question"] for row in rows if row.get("question")}),
         "findings": sorted({row["finding"] for row in rows if row.get("finding")}),
-        "warnings": [],
+        # 2.0.0-alpha.43 (C144): a project pinned to another kit version than the engine that runs says so.
+        "warnings": _pin_warnings(repo),
         "problems": problems + ([] if rows or problems else [f"{slug} has no tasks in the event log yet."]),
         "not_checked": [NOT_CHECKED["host"]],
         "scenarios": {"checked": False, "reason": SCENARIOS_ELSEWHERE},
@@ -303,6 +304,13 @@ def evaluate(repo: Path, slug: str, user: str | None = None, now: str | None = N
     out["run_next"] = ready_ending(out)
     out["text"] = render(out)
     return out
+
+
+def _pin_warnings(repo: Path) -> list[str]:
+    from crav1_2.update import pin_warning  # noqa: PLC0415
+
+    found = pin_warning(repo)
+    return [found] if found else []
 
 
 def _stopped_spec(repo: Path, slug: str) -> dict | None:

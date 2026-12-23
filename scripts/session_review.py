@@ -1,30 +1,64 @@
 #!/usr/bin/env python3
-"""Turn a Claude Code session .jsonl into a small, anonymised kit digest (kit 1.221.0).
+"""The kit session review (C151; A11 D4, 2026-12-20): plain kit tooling, one script, no skill and no install.
 
-Maintainer tool, opt-in. It runs on the machine that already has the raw
-session; only the digest it writes is copied off that machine.
+Until 2.0.0-alpha.43 this was the opt-in maintainer skill ``maintainer/crav1-session-review/`` with two scripts.
+It is now this one script under ``scripts/``. No install copies it (neither ``v2/install.py`` nor the 1.x
+``--with maintainer`` opt-in, which finds no skill in ``maintainer/`` any more), and nothing writes it into a
+project repo. Three sub-words, in this order:
 
-    session_digest.py --session <file.jsonl> --terms <term list> --out <digest.md>
+    session_review.py digest --session <file.jsonl> --terms <term list> --out <digest.md>
         [--item-cap 3000] [--budget 80000]
+    session_review.py checklist
+    session_review.py report --findings <findings.json> --known maintainer/known-and-queued.md --out <report.md>
 
-Kept, in this order: kit script calls and their results, errors and
-retries, overrides of kit checks, endings and cards, spec-file edits, push
-rejections, and rebase mentions. Dropped: ordinary file reads and searches,
-test logs that are not a kit script's result, and worker (sidechain)
-chatter. Each kept item is capped (`--item-cap`, default 3,000 bytes) and the
-whole digest is capped (`--budget`, default 80,000 bytes); a cut is marked.
-A `--full` dump is never inlined.
+With no sub-word, ``--session`` runs ``digest`` and ``--findings`` runs ``report``, as the two old scripts did.
+``checklist`` prints the fixed questions the review answers from the digest, read-only, on the build laptop
+through the launcher (simple tier, fast mode off); the answers go into the findings JSON.
 
-Anonymisation: the local term list (`--terms`, one `name => placeholder`
-per line, `#` comments) maps names to placeholders such as contoso or
-person A, then the generic scrubber always runs (emails, IP addresses,
-hostnames, likely tokens, home folders). Without a readable term list the
-script refuses to write the digest. The term list never goes in this repo.
+digest:
 
-Parser notes: it walks the raw .jsonl, not a compacted summary; unknown line
-types are skipped; tool results come as `tool_result` blocks (and sometimes
-a denormalised `toolUseResult`) and are paired with their call by id;
-consecutive assistant lines of one turn are grouped. Standard library only.
+    Maintainer tool, opt-in. It runs on the machine that already has the raw
+    session; only the digest it writes is copied off that machine.
+
+        session_digest.py --session <file.jsonl> --terms <term list> --out <digest.md>
+            [--item-cap 3000] [--budget 80000]
+
+    Kept, in this order: kit script calls and their results, errors and
+    retries, overrides of kit checks, endings and cards, spec-file edits, push
+    rejections, and rebase mentions. Dropped: ordinary file reads and searches,
+    test logs that are not a kit script's result, and worker (sidechain)
+    chatter. Each kept item is capped (`--item-cap`, default 3,000 bytes) and the
+    whole digest is capped (`--budget`, default 80,000 bytes); a cut is marked.
+    A `--full` dump is never inlined.
+
+    Anonymisation: the local term list (`--terms`, one `name => placeholder`
+    per line, `#` comments) maps names to placeholders such as contoso or
+    person A, then the generic scrubber always runs (emails, IP addresses,
+    hostnames, likely tokens, home folders). Without a readable term list the
+    script refuses to write the digest. The term list never goes in this repo.
+
+    Parser notes: it walks the raw .jsonl, not a compacted summary; unknown line
+    types are skipped; tool results come as `tool_result` blocks (and sometimes
+    a denormalised `toolUseResult`) and are paired with their call by id;
+    consecutive assistant lines of one turn are grouped. Standard library only.
+
+report:
+
+    Maintainer tool, opt-in. The review fills a findings JSON; this script does
+    the structure: it checks each finding against the known-and-queued list,
+    marks the matches known, and writes a short report with a findings table and
+    one escalate or no-escalate line. It never queues work.
+
+        review_report.py --findings <findings.json> --known <known-and-queued.md> --out <report.md>
+
+    findings.json: {"session": "<digest id>", "findings": [
+        {"question": 2, "summary": "...", "evidence": ["N3", "C7"], "severity": "high|medium|low",
+         "known": "K4" | null, "regression": false}]}
+
+    A finding with `known` set to an id in the list is marked known and is not
+    recommended for queueing again. A finding marked `regression` is new, even
+    when it names a known id. Escalate when any new finding is high severity or
+    a regression. Standard library only.
 """
 from __future__ import annotations
 
@@ -36,6 +70,7 @@ import sys
 from pathlib import Path
 
 sys.dont_write_bytecode = True
+
 
 ITEM_CAP = 3000
 BUDGET = 80000
@@ -383,7 +418,7 @@ def build(session: Path, terms_path: str | None, item_cap: int = ITEM_CAP, budge
             "terms_matched": len(matched), "term_problems": problems}
 
 
-def main(argv: list[str] | None = None) -> int:
+def digest_main(argv: list[str] | None = None) -> int:
     reconfigure = getattr(sys.stdout, "reconfigure", None)
     if callable(reconfigure):
         try:
@@ -419,5 +454,150 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
+# The report ----------------------------------------------------------------------------------------------------
+
+
+KNOWN_ROW = re.compile(r"^\|\s*(K\d+)\s*\|(.*)\|\s*$")
+QUESTIONS = 10
+
+
+def known_items(text: str) -> dict:
+    """{id: {description, release, state}} from the known-and-queued table."""
+    out = {}
+    for line in (text or "").splitlines():
+        match = KNOWN_ROW.match(line.strip())
+        if not match:
+            continue
+        cells = [cell.strip() for cell in match.group(2).split("|")]
+        cells += [""] * 3
+        out[match.group(1)] = {"description": cells[0], "release": cells[1], "state": cells[2]}
+    return out
+
+
+def mark(findings: list[dict], known: dict) -> list[dict]:
+    rows = []
+    for item in findings:
+        row = dict(item)
+        ref = str(row.get("known") or "").strip() or None
+        if row.get("regression"):
+            row["status"] = "new (regression" + (f" of {ref})" if ref else ")")
+            row["queue"] = True
+        elif ref and ref in known:
+            row["status"] = f"known ({ref}, {known[ref]['release'] or 'todo'}, {known[ref]['state'] or 'queued'})"
+            row["queue"] = False
+        elif ref:
+            row["status"] = f"new (no {ref} in the known list)"
+            row["queue"] = True
+        else:
+            row["status"] = "new"
+            row["queue"] = True
+        rows.append(row)
+    return rows
+
+
+def escalate_line(rows: list[dict]) -> str:
+    hits = [row for row in rows if row["queue"] and (row.get("regression") or row.get("severity") == "high")]
+    if hits:
+        which = ", ".join(f"Q{row.get('question')}" for row in hits)
+        return f"Escalate: yes. {len(hits)} new high or regression finding{'s' if len(hits) != 1 else ''} ({which})."
+    new = sum(1 for row in rows if row["queue"])
+    return f"Escalate: no. {new} new finding{'s' if new != 1 else ''} to consider, none high, no regression."
+
+
+def report_render(data: dict, rows: list[dict]) -> str:
+    lines = ["# Session review", "", f"Digest: {data.get('session') or 'unnamed'}", ""]
+    answered = sorted({int(row.get("question") or 0) for row in rows})
+    lines.append(f"Questions with a finding: {', '.join(f'Q{n}' for n in answered) or 'none'} of {QUESTIONS}.")
+    lines += ["", "| Q | Finding | Evidence | Severity | Status |", "| --- | --- | --- | --- | --- |"]
+    for row in rows:
+        evidence = ", ".join(row.get("evidence") or []) or "none"
+        summary = str(row.get("summary") or "").replace("|", "/").strip()
+        lines.append(f"| Q{row.get('question')} | {summary} | {evidence} | {row.get('severity') or 'low'} | {row['status']} |")
+    if not rows:
+        lines.append("| - | No findings. | - | - | - |")
+    lines += ["", escalate_line(rows), ""]
+    lines.append("On escalation, read this report and the flagged digest items first; read the full session only "
+                 "when the cause cannot be found from those.")
+    return "\n".join(lines) + "\n"
+
+
+def report_main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Session review report (maintainer, 1.221.0)")
+    parser.add_argument("--findings", required=True)
+    parser.add_argument("--known", required=True)
+    parser.add_argument("--out", required=True)
+    args = parser.parse_args(argv)
+    try:
+        data = json.loads(Path(args.findings).read_text(encoding="utf-8"))
+        known = known_items(Path(args.known).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        sys.stdout.write(json.dumps({"ok": False, "line": f"input is not usable: {exc}"}) + "\n")
+        return 2
+    rows = mark(data.get("findings") or [], known)
+    text = report_render(data, rows)
+    Path(args.out).write_text(text, encoding="utf-8")
+    sys.stdout.write(json.dumps({"ok": True, "out": args.out, "known": sum(1 for r in rows if not r["queue"]),
+                                 "new": sum(1 for r in rows if r["queue"]), "escalate": escalate_line(rows)},
+                                indent=2) + "\n")
+    return 0
+
+
+# The review checklist ----------------------------------------------------------------------------------------------
+
+CHECKLIST = """## The checklist
+
+Answer each question, every time, in this order. A question with nothing to report is `none`. Grow this list only by adding a numbered item at the end.
+
+1. **Stale waits.** Did an ending keep a wait, stop or merge step that the run state or the host had already moved past?
+2. **Wrong next step.** Did a Run next or Next name a step the routes or the run state did not support?
+3. **Missing end writes.** Did a run end without writing what it should at the source (a `Synced at` line, a verify row, a tick, a PR note), or without saying it in a `Written:` line?
+4. **Rebase advice.** Did any text or command advise or run a rebase?
+5. **Hand-edit endings.** Did an ending tell the user to edit a spec file by hand instead of offering to write it?
+6. **Wasted turns and token dumps.** Were turns spent re-running the same call, or was a large output (a `--full` dump, a path list) pasted into the chat?
+7. **Script usage errors.** Did a kit script fail on a missing or wrong argument, or a usage error?
+8. **Scripts that disagree.** Did two kit scripts give answers that contradict each other in the same run?
+9. **Push and sync failures.** Was a push rejected, or a sync left the specs repo behind or diverged?
+10. **Skipped cards or drafts.** Was a confirm card, an exact-text preview or a draft skipped before a write or a post?
+
+## Findings
+
+One finding per real problem: `question`, a one-line `summary`, the `evidence` ids, `severity` (`high` when the user was misled or work was lost, `medium` when time was lost, `low` otherwise), `known` (the matching `K#` from `known-and-queued.md`, or null) and `regression` (true when a known item marked fixed happened again). A finding that matches a known item is marked known by the script and is not recommended for queueing again. A regression is a new finding.
+
+## Escalation
+
+When the report says `Escalate: yes`, the next look reads the report and the flagged digest items first. The full session is a last resort, only when the cause cannot be found from those.
+
+## Rules
+
+- Never read anything but the digest, this checklist and `known-and-queued.md`.
+- Quote the digest only by item id and short excerpt; it is already anonymised, and nothing new is added to it.
+- Never write to `known-and-queued.md`; the maintainer updates it.
+"""
+
+
+def checklist_main(argv: list[str] | None = None) -> int:
+    if argv:
+        print("checklist takes no options.", file=sys.stderr)
+        return 2
+    sys.stdout.write(CHECKLIST)
+    return 0
+
+
+SUBWORDS = {"digest": digest_main, "report": report_main, "checklist": checklist_main}
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] in SUBWORDS:
+        return SUBWORDS[argv[0]](argv[1:])
+    if "--findings" in argv:
+        return report_main(argv)
+    if "--session" in argv:
+        return digest_main(argv)
+    print("Say digest, checklist or report: " + __doc__.split("Three sub-words, in this order:", 1)[1]
+          .split("With no sub-word", 1)[0].rstrip(), file=sys.stderr)
+    return 2
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    raise SystemExit(main())

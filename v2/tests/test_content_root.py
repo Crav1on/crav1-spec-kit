@@ -71,8 +71,14 @@ class Helpers(unittest.TestCase):
 
     def test_the_old_paths_are_named_once(self):
         # 2.0.0-alpha.34: the 1.x spec folder and the tuple went with the 1.x compare; the ready check reads the log.
-        self.assertFalse(hasattr(names, "LEGACY_1X_SPECS"))
+        # 2.0.0-alpha.43: the 1.x spec folder is named again, as an import-only constant that only the move from 1.x
+        # reads (there is no runtime path map).
         self.assertFalse(hasattr(names, "LEGACY_1X"))
+        self.assertEqual(names.LEGACY_1X_SPECS, "/".join(("docs", "specs")))
+        readers = sorted(path.name for path in (V2 / "crav1_2").rglob("*.py")
+                         if "LEGACY_1X_SPECS" in path.read_text(encoding="utf-8") or "MOVE_FROM" in
+                         path.read_text(encoding="utf-8"))
+        self.assertEqual(readers, ["move_1x.py", "names.py", "paths.py"])
         self.assertEqual((names.LEGACY_1X_PROMOTION, names.LEGACY_1X_SOURCES, names.LEGACY_1X_NOTES),
                          ("docs/environments/promotion.md", "docs/sources", "docs/notes"))
         # 2.0.0-alpha.30: release-pr takes its pair from promotion.lined; the 1.x file is named only for the import.

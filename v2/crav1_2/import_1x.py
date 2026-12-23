@@ -55,6 +55,8 @@ class _Writer:
         self.lines: list[str] = []
         self.count = 0
         self.local = 0
+        self.slices: dict[str, str] = {}
+        self.questions: dict[tuple[str, str], str] = {}
 
     def add(self, kind: str, data: dict, why: str, *, local: bool = False) -> str | None:
         from crav1_2.event_types import CREATES
@@ -103,80 +105,104 @@ def _merge_commit(repo: Path, number: int) -> tuple[str, str] | None:
     return None
 
 
-def record_files(repo: Path) -> list[str]:
-    """Every 1.x record file present, repo-relative."""
+def _spec_folders(repo: Path, base: str) -> list[Path]:
+    specs = repo / base
+    return sorted(path for path in specs.iterdir() if path.is_dir() and not path.name.startswith("_")) \
+        if specs.is_dir() else []
+
+
+def record_files(repo: Path, base: str = SPECS_DIR) -> list[str]:
+    """Every 1.x record file present, repo-relative: under the content root's specs, or (move-from-1x,
+    2.0.0-alpha.43) under the 1.x specs folder ``base``."""
     found = []
-    specs = repo / SPECS_DIR
-    for folder in sorted(path for path in specs.iterdir() if path.is_dir()) if specs.is_dir() else []:
+    for folder in _spec_folders(repo, base):
         slug = folder.name
         for path in sorted((folder / "build-progress").glob("*.md")) if (folder / "build-progress").is_dir() else []:
-            found.append(f"{SPECS_DIR}/{slug}/build-progress/{path.name}")
+            found.append(f"{base}/{slug}/build-progress/{path.name}")
         for name in ("walk-progress.md", "claims.md"):
             if (folder / name).is_file():
-                found.append(f"{SPECS_DIR}/{slug}/{name}")
+                found.append(f"{base}/{slug}/{name}")
     return found
 
 
-def _authored_tasks(repo: Path) -> list[str]:
+def _authored_tasks(repo: Path, base: str = SPECS_DIR) -> list[str]:
     out = []
-    specs = repo / SPECS_DIR
-    for folder in sorted(path for path in specs.iterdir() if path.is_dir()) if specs.is_dir() else []:
+    for folder in _spec_folders(repo, base):
         path = folder / "tasks.md"
         if path.is_file() and not is_generated(path.read_text(encoding="utf-8", errors="replace")):
-            out.append(f"{SPECS_DIR}/{folder.name}/tasks.md")
+            out.append(f"{base}/{folder.name}/tasks.md")
     return out
 
 
-def _run(repo: Path, write: bool) -> dict:
-    files = record_files(repo)
-    authored = _authored_tasks(repo)
-    writer = _Writer(repo, write)
+def _slug_of(rel: str, base: str) -> tuple[str, str]:
+    """(slug, the rest of the path inside the spec folder) of a path under ``base``."""
+    slug, _sep, rest = rel[len(base) + 1:].partition("/")
+    return slug, rest
+
+
+def _run(repo: Path, write: bool, base: str = SPECS_DIR, writer: "_Writer | None" = None,
+         state: dict | None = None) -> dict:
+    files = record_files(repo, base)
+    authored = _authored_tasks(repo, base)
+    writer = writer or _Writer(repo, write)
     kept: list[str] = []
     notes: list[str] = []
     if not files and not authored:
-        return {"files": [], "authored": [], "writer": writer, "kept": kept, "notes": notes}
-    state = _state(repo)
-    slugs = sorted({rel[len(SPECS_DIR) + 1 :].split("/")[0] for rel in files + authored
-                    if rel.startswith(SPECS_DIR + "/")})
+        return {"files": [], "authored": [], "writer": writer, "kept": kept, "notes": notes, "slice_of": {},
+                "task_of": {}, "state": state}
+    state = state if state is not None else _state(repo)
+    slugs = sorted({_slug_of(rel, base)[0] for rel in files + authored if rel.startswith(base + "/")})
     slice_of: dict[str, str] = {}
     task_of: dict[tuple[str, str], str] = {}
     for slug in slugs:
-        slice_of[slug] = _slice(repo, state, slug, writer)
+        slice_of[slug] = _slice(repo, state, slug, writer, base)
         for number, task in enumerate(vm.slice_tasks(state, slice_of[slug]), 1):
             task_of[(slug, f"T{number}")] = task["task"]
-        rel = f"{SPECS_DIR}/{slug}/tasks.md"
+        rel = f"{base}/{slug}/tasks.md"
         if rel in authored:
-            _tasks(repo, slug, slice_of[slug], state, task_of, writer)
+            _tasks(repo, slug, slice_of[slug], state, task_of, writer, base)
     branch_of = {rec.get("name"): rec["branch"] for rec in (state.get("branches") or {}).values()}
     for rel in files:
-        parts = rel.split("/")
-        slug = parts[2]
+        slug, rest = _slug_of(rel, base)
         text = (repo / rel).read_text(encoding="utf-8")
-        if parts[3] == "build-progress":
+        if rest.startswith("build-progress/"):
             _progress(repo, rel, slug, text, state, slice_of, task_of, branch_of, writer, notes)
-        elif parts[3] == "walk-progress.md":
+        elif rest == "walk-progress.md":
             if not _walk(rel, slug, text, state, slice_of, writer, notes):
                 kept.append(rel)
-        elif parts[3] == "claims.md":
+        elif rest == "claims.md":
             _claims(slug, text, state, slice_of, task_of, branch_of, writer, notes)
-    return {"files": files, "authored": authored, "writer": writer, "kept": kept, "notes": notes}
+    return {"files": files, "authored": authored, "writer": writer, "kept": kept, "notes": notes,
+            "slice_of": slice_of, "task_of": task_of, "state": state, "branch_of": branch_of}
 
 
-def _slice(repo: Path, state: dict, slug: str, writer: _Writer) -> str:
+def slice_for(repo: Path, state: dict, slug: str, writer: _Writer, base: str = SPECS_DIR) -> str:
+    """The slice of a spec slug: the one the log knows, else a new slice.created named from its spec title."""
+    return _slice(repo, state, slug, writer, base)
+
+
+def _slice(repo: Path, state: dict, slug: str, writer: _Writer, base: str = SPECS_DIR) -> str:
     existing = vm.slices_by_slug(state).get(slug)
     if existing:
         return existing["slice"]
-    spec = repo / SPECS_DIR / slug / "spec.md"
+    made = getattr(writer, "slices", {})
+    if slug in made:
+        return made[slug]
+    spec = repo / base / slug / "spec.md"
     title = None
     if spec.is_file():
         match = _TITLE.search(spec.read_text(encoding="utf-8", errors="replace"))
         title = match.group(1).strip() if match else None
     label = title or slug.replace("-", " ").capitalize()
-    return writer.add("slice.created", {"slug": slug, "label": label}, f"slice {label} ({slug})")
+    made[slug] = writer.add("slice.created", {"slug": slug, "label": label}, f"slice {label} ({slug})")
+    writer.slices = made
+    return made[slug]
 
 
-def _tasks(repo, slug, slice_id, state, task_of, writer) -> None:
-    rows = sr.parse_tasks((repo / SPECS_DIR / slug / "tasks.md").read_text(encoding="utf-8"))
+def _tasks(repo, slug, slice_id, state, task_of, writer, base: str = SPECS_DIR) -> None:
+    # A 1.x task with no (after:) waits on the task just before it (the 1.x ready check's rule, sr.parse_tasks);
+    # the import writes that wait as an explicit after_tasks, since 2.0 never infers a wait from order (A5 P17).
+    rows = sr.parse_tasks((repo / base / slug / "tasks.md").read_text(encoding="utf-8"))
     done = {task: rec for task, rec in (state.get("tasks") or {}).items()}
     for row in rows:
         key = (slug, f"T{row['id']}")
@@ -251,7 +277,8 @@ def _walk(rel, slug, text, state, slice_of, writer, notes) -> bool:
         text_q = row["text"].strip()
         if text_q and text_q not in known:
             known.add(text_q)
-            writer.add("question.opened", {"slice": slice_of[slug], "text": text_q}, f"question \"{text_q}\"")
+            writer.questions[(slice_of[slug], text_q)] = writer.add(
+                "question.opened", {"slice": slice_of[slug], "text": text_q}, f"question \"{text_q}\"")
     others = [name for name in parsed["steps"] if name != "resolve-open-questions"]
     if others:
         notes.append(f"`{rel}`: {len(others)} walk step stamp{'s' if len(others) != 1 else ''} not carried over; "
@@ -278,7 +305,7 @@ def _git(repo: Path, *args: str) -> subprocess.CompletedProcess:
     return subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, timeout=60, check=False)
 
 
-def _commit(repo: Path, paths: list[str]) -> str | None:
+def _commit(repo: Path, paths: list[str], message: str = COMMIT_MESSAGE) -> str | None:
     """Commit exactly ``paths`` in one commit. None when this is not a git work tree."""
     inside = _git(repo, "rev-parse", "--is-inside-work-tree")
     if inside.returncode != 0 or inside.stdout.strip() != "true":
@@ -294,7 +321,7 @@ def _commit(repo: Path, paths: list[str]) -> str | None:
     added = _git(repo, "add", "-A", "--", *keep)
     if added.returncode != 0:
         raise EngineError(f"Refused: git add failed: {added.stderr.strip()}")
-    done = _git(repo, "commit", "-q", "-m", COMMIT_MESSAGE, "--", *keep)
+    done = _git(repo, "commit", "-q", "-m", message, "--", *keep)
     if done.returncode != 0:
         raise EngineError(f"Refused: git commit failed: {done.stderr.strip() or done.stdout.strip()}")
     short = _git(repo, "rev-parse", "--short", "HEAD").stdout.strip()
@@ -305,43 +332,8 @@ def _commit(repo: Path, paths: list[str]) -> str | None:
 
 
 def import_word(repo: Path, words: list[str]) -> dict:
-    """`import-1x` shows what would be imported; `import-1x yes` does it in one commit."""
-    from crav1_2.repo import require_init
-    from crav1_2.view_run import log_tip, view_state, write_views
+    """`import-1x [with-designs] [yes]`: since 2.0.0-alpha.43 the whole move from 1.x (``crav1_2.move_1x``), which
+    imports the record files above as one of its parts."""
+    from crav1_2.move_1x import move_word  # noqa: PLC0415
 
-    require_init(repo)
-    if words not in ([], ["yes"]):
-        raise EngineError("Refused: import-1x takes no other words than yes.")
-    write = words == ["yes"]
-    run = _run(repo, write)
-    writer = run["writer"]
-    if not run["files"] and not run["authored"]:
-        return {"wrote": [], "events": 0, "text": "Nothing to import: no 1.x record files are left.\n"}
-    if not write:
-        lines = [f"The import would write {writer.count} event{'s' if writer.count != 1 else ''} "
-                 f"({writer.local} to the personal log) and remove {len(run['files'])} 1.x file"
-                 f"{'s' if len(run['files']) != 1 else ''}:", *writer.lines, "", "Files it removes:",
-                 *[f"- `{rel}`" for rel in run["files"] if rel not in run["kept"]], *run["notes"], "",
-                 "Import the 1.x record files now?",
-                 "1. Import them into the log, remove them and commit both in one commit (Recommended): "
-                 "`python -m crav1_2 import-1x yes`",
-                 "2. Keep the 1.x files for now: nothing changes"]
-        return {"wrote": [], "events": writer.count, "text": "\n".join(lines) + "\n"}
-    removed = []
-    for rel in run["files"]:
-        if rel in run["kept"]:
-            continue
-        guarded_remove(repo, rel)
-        removed.append(rel)
-    views = write_views(repo, view_state(repo), upto=log_tip(repo), replace_1x=set(run["authored"]))
-    paths = [f"{PROJECT_DIR}/events.jsonl", f"{PROJECT_DIR}/.gitignore", f"{PROJECT_DIR}/engine.json", *removed,
-             *[rel for rel in views["wrote"] if rel not in FAST_CHURN]]
-    commit = _commit(repo, sorted(set(paths)))
-    lines = [f"Imported {writer.count} event{'s' if writer.count != 1 else ''} "
-             f"({writer.local} to the personal log) and removed {len(removed)} 1.x file"
-             f"{'s' if len(removed) != 1 else ''}.", *run["notes"]]
-    lines.append(f"Committed both in one commit ({commit}), then recorded it as kit work in a record commit "
-                 "that holds only the log line (commit.created)." if commit else
-                 "Not a git work tree, so nothing was committed.")
-    return {"wrote": views["wrote"], "removed": removed, "events": writer.count, "commit": commit,
-            "text": "\n".join(lines) + "\n"}
+    return move_word(repo, words)

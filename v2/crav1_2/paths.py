@@ -699,6 +699,56 @@ def guarded_remove(repo, rel: str) -> None:
             folder.rmdir()
 
 
+def _move_source(rel: str) -> bool:
+    return rel in names.MOVE_FILES or any(rel.startswith(root + "/") for root in names.MOVE_FROM)
+
+
+def guarded_move_write(repo, rel: str, data: bytes) -> None:
+    """Write one file move-from-1x carries over (2.0.0-alpha.43): a 1.x spec, plan or spec part, a system notes page
+    or a design export, as the 1.x text (secret-redacted by the caller). It never writes over a file, and only
+    those kinds; a note and its copies go through ``guarded_write``."""
+    rel, path = locate(repo, rel)
+    kind = classify(rel)
+    if kind == "spec" and not rel.endswith(("/spec.md", "/plan.md")):
+        raise PathGuardError(f"Refused: {rel} is a generated view; the move writes its events instead.")
+    if kind not in ("spec", "spec-part", "system", "design"):
+        raise PathGuardError(f"Refused: {rel} is not a path the move from 1.x writes.")
+    _no_symlink(repo, rel)
+    if path.exists():
+        raise PathGuardError(f"Refused: {rel} already exists; the move never writes over a file.")
+    if b"\x00" in data:
+        raise PathGuardError(f"Refused: {rel} is not UTF-8 text.")
+    try:
+        data.decode("utf-8")
+    except UnicodeError as exc:
+        raise PathGuardError(f"Refused: {rel} is not UTF-8 text.") from exc
+    _stamp_first(repo)
+    atomic_write(path, data)
+
+
+def guarded_move_retire(repo, rel: str) -> None:
+    """Remove one 1.x file move-from-1x carried over (2.0.0-alpha.43), then its empty folders. Only a file under the
+    1.x folders the move reads, or one of the 1.x settings files, is ever removed."""
+    rel = normalize_rel(rel)
+    if not _move_source(rel):
+        raise PathGuardError(f"Refused: {rel} is not a 1.x file the move from 1.x retires.")
+    if not repo.is_dir():
+        raise PathGuardError("Refused: the project directory does not exist.")
+    _no_symlink(repo, rel)
+    _rel, path = _resolve(repo, rel)
+    if not path.is_file():
+        return
+    _stamp_first(repo)
+    path.unlink()
+    root = repo.resolve()
+    folder = path.parent
+    while folder != root and root in folder.parents and folder.is_dir() and not any(folder.iterdir()):
+        if folder.name == names.LEGACY_1X_DIR:
+            break
+        folder.rmdir()
+        folder = folder.parent
+
+
 def guarded_settings_retire(repo) -> None:
     """Remove the pre-alpha.26 settings file, after `settings move yes` read back the same lists. Nothing else."""
     rel = normalize_rel(OLD_SETTINGS)
