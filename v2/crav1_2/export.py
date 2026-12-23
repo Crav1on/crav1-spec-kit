@@ -214,9 +214,11 @@ def git_check(project: Path, outside: list[Path]) -> bool:
         if rel in ours or export_path_problem(own):
             bad.append(rel)
     if bad:
-        for path in outside:
-            if path.exists() and _inside(path, [base]):
-                path.unlink()
+        # 2.0.0-alpha.47 (3.14): only the exact resolved files this run wrote are removed, each once; a same-named
+        # earlier export, a folder, a link and every other file stay.
+        for target in sorted({Path(path).resolve() for path in outside}):
+            if target.is_file() and not target.is_symlink() and _inside(target, [base]):
+                target.unlink()
         raise EngineError("Refused: git shows a non-.md export, and no binary goes into git: "
                           + ", ".join(sorted(bad)) + ". Move or remove it; only .md exports are kept in git.")
     return True

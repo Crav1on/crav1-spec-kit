@@ -445,7 +445,7 @@ def _tick_after(project: Path, slug: str, result: dict, name: str | None, root: 
         out = {"ticked": names, "appended": result["appended"] + ticked["appended"],
                "text": result["text"] + f"Ticked {', '.join(handles.get(task, task) for task in names)} (merged).\n"}
     closed = close_check.run(project, host_root=root)
-    if closed["appended"]:
+    if closed["appended"] or closed["text"]:
         out.update(close_check.fold_into({"appended": out.get("appended", result["appended"]),
                                           "text": out.get("text", result["text"])}, closed))
     return out

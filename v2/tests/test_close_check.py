@@ -74,6 +74,54 @@ class CloseCheck(ShipCase):
     def page(self) -> str:
         return (self.project / SECURITY_VIEW).read_text(encoding="utf-8")
 
+    def test_unlinked_finding_and_nomination_listed(self):
+        # 2.0.0-alpha.47 (rollup 3.15): a kept finding or full-fix nomination no task links is named, with the
+        # edit-task words that link it; once linked it is no longer listed.
+        review, finding, nomination = ids.new_id("review"), ids.new_id("finding"), ids.new_id("nomination")
+        slice_id = self.of("slice.created")[0]["slice"]
+        append_events(self.project, [
+            ship_git.event("review.ran", {"review": review, "check": "security", "target": "system",
+                                          "agent": "sample-security-agent"}),
+            ship_git.event("finding.recorded", {"finding": finding, "review": review, "severity": "major",
+                                                "text": "The import logs the token", "state": "kept"}),
+            ship_git.event("nomination.recorded", {"nomination": nomination, "kind": "bug", "slice": slice_id,
+                                                   "text": "The import drops the last row", "fix": "full",
+                                                   "cause": "the loop stops one row early",
+                                                   "evidence": "`python3 -m unittest tests.test_rows` fails",
+                                                   "test": "tests/test_rows.py::test_last_row"})])
+        state = show_state(self.project)
+        rows = close_check.unlinked(state)
+        self.assertEqual([(row["handle"], row["kind"]) for row in rows],
+                         [(ids.handle(finding), "finding"), (ids.handle(nomination), "nomination")])
+        self.assertEqual(rows[1]["slug"], SLUG)
+        from crav1_2 import names  # noqa: PLC0415
+
+        walk = names.command("walk")
+        self.assertEqual(close_check.link_command(rows[1]),
+                         f"{walk} edit-task {SLUG} <T#> links {ids.handle(nomination)}")
+        # The close-check line names both, after the merge and after a verify record, though nothing closes.
+        merged = self.merge()
+        self.assertIn("Not linked to a task that fixes it", merged["text"])
+        done = self.verify()
+        self.assertNotIn("finding.closed", done["appended"])
+        self.assertIn("Not linked to a task that fixes it", done["text"])
+        self.assertIn(f"{ids.handle(finding)} (finding)", done["text"])
+        self.assertIn(f"{ids.handle(nomination)} (nomination)", done["text"])
+        self.assertEqual(done["unlinked"], [ids.handle(finding), ids.handle(nomination)])
+        # The design current-status names them too, with the edit-task Run next.
+        from crav1_2 import design_views  # noqa: PLC0415
+
+        topic = ids.new_id("design")
+        append_events(self.project, [ship_git.event("design.opened", {"design": topic, "topic": "Sample topic"})])
+        status = design_views.current_status(show_state(self.project), topic)
+        self.assertIn("Not linked to a task yet (2)", status)
+        self.assertIn(f"- {ids.handle(finding)} (finding): The import logs the token", status)
+        self.assertIn("Run next:\nLink it to the task that fixes it", status)
+        self.assertIn(f"`{walk} edit-task <slug> <T#> links {ids.handle(finding)}`", status)
+        # Linked: no longer listed.
+        self.ok_in(self.project, "task-add", SLUG, "T1", "links", ids.handle(nomination), "yes")
+        self.assertEqual([row["kind"] for row in close_check.unlinked(show_state(self.project))], ["finding"])
+
     def test_security_finding_stays_open_after_merge_until_verified(self):
         finding = self.security_finding()
         out = self.merge()

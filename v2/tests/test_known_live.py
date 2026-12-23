@@ -74,6 +74,33 @@ class LiveInside(KnownCase):
         with self.assertRaises(EngineError):
             self.read("environments", "yes")
 
+    def test_read_live_now_goes_through_guarded_read(self):
+        # 2.0.0-alpha.47 (rollup 3.15): every environment's read goes through env.guarded_read, once per environment,
+        # and a production name stops before its read runs.
+        real_guard = env.guarded_read
+        guarded, detailed = [], []
+        real_detail = env.env_detail
+
+        def guard(name, read):
+            guarded.append(name)
+            return real_guard(name, read)
+
+        def detail(mark):
+            detailed.append(mark["env"])
+            return real_detail(mark)
+
+        with mock.patch.object(env, "guarded_read", guard), mock.patch.object(env, "env_detail", detail):
+            out, _hosts = self.live(PROD, "read-live-now")
+        names = [mark["env"] for mark in out["live"]["marks"]]
+        self.assertTrue(names)
+        self.assertEqual(sorted(guarded), sorted(names))  # one call per environment
+        self.assertEqual(len(guarded), len(set(guarded)))
+        production = {mark["env"] for mark in out["live"]["marks"] if mark["production"]}
+        self.assertEqual(production, {"prod", "production"})
+        self.assertFalse(production & set(detailed))  # stopped before its read ran
+        self.assertEqual(sorted(detailed), sorted(set(names) - production))
+        self.assertEqual(sorted(out["live"]["stopped"]), sorted(production))
+
     def test_stops_at_production_resource(self):
         out, hosts = self.live(PROD, "read-live-now", "yes")
         self.assertIn("prod", out["live"]["stopped"])

@@ -100,6 +100,42 @@ def candidates(state: dict) -> tuple[list[dict], list[dict]]:
     return (sorted(findings, key=lambda rec: rec["finding"]), sorted(nominations, key=lambda rec: rec["nomination"]))
 
 
+def unlinked(state: dict) -> list[dict]:
+    """The open kept security findings and full-fix nominations that no task links yet (2.0.0-alpha.47, 3.15):
+    nothing can close them, so they are named. Each: item, handle, kind, text and the spec slug when known."""
+    from crav1_2 import view_model as vm  # noqa: PLC0415
+
+    slugs = {rec["slice"]: slug for slug, rec in vm.slices_by_slug(state).items()}
+    reviews = state.get("reviews") or {}
+    findings, nominations = candidates(state)
+    out = []
+    for rec, key in [(rec, "finding") for rec in findings] + [(rec, "nomination") for rec in nominations]:
+        item = rec[key]
+        if linked_tasks(state, item):
+            continue
+        slice_id = rec.get("slice") or (reviews.get(rec.get("review")) or {}).get("slice")
+        out.append({"item": item, "handle": ids.handle(item), "kind": key, "text": rec.get("text") or "",
+                    "slug": slugs.get(slice_id)})
+    return out
+
+
+def link_command(row: dict) -> str:
+    """The edit-task words that link one unlinked item to the task that fixes it."""
+    from crav1_2 import words as wt  # noqa: PLC0415
+
+    return wt.command("walk", "edit-task", row["slug"] or "<slug>", "<T#>", "links", row["handle"])
+
+
+def unlinked_text(state: dict) -> str:
+    """The close-check line for the unlinked items, or nothing when every one is linked."""
+    rows = unlinked(state)
+    if not rows:
+        return ""
+    shown = ", ".join(f"{row['handle']} ({row['kind']})" for row in rows)
+    return (f"Not linked to a task that fixes it, so the close-check cannot close it: {shown}. Link each with "
+            f"`{link_command(rows[0])}`.\n")
+
+
 def due(state: dict, events: list[dict], user: str | None) -> list[dict]:
     """The close events the check would append now (no write)."""
     from crav1_2.ship_git import event  # noqa: PLC0415
@@ -123,24 +159,30 @@ def run(project: Path, host_root: Path | None = None) -> dict:
     state = show_state(project)
     events = due(state, ordered_events(project), git_user(project))
     if not events:
-        return {"closed": [], "appended": [], "text": ""}
+        left = unlinked_text(state)
+        return {"closed": [], "appended": [], "text": left, "unlinked": [row["handle"] for row in unlinked(state)]}
     append_events(project, events, host_root=host_root)
     closed = [ids.handle(item["data"].get("finding") or item["data"].get("nomination")) for item in events]
     if any(item["type"] == "finding.closed" for item in events):
         from crav1_2.critique import _after_write  # noqa: PLC0415
 
         _after_write(project, "security")
+    after = show_state(project)
     return {"closed": closed, "appended": [item["type"] for item in events],
-            "text": f"Closed {', '.join(closed)} (verified and merged).\n"}
+            "text": f"Closed {', '.join(closed)} (verified and merged).\n" + unlinked_text(after),
+            "unlinked": [row["handle"] for row in unlinked(after)]}
 
 
 def fold_into(result: dict, closed: dict) -> dict:
     """``result`` with the close-check's appends and line added, for a word's reply."""
     if not closed.get("appended"):
-        return result
-    return {**result, "closed": closed["closed"],
+        if not closed.get("text"):
+            return result
+        return {**result, "unlinked": closed.get("unlinked") or [], "text": result.get("text", "") + closed["text"]}
+    return {**result, "closed": closed["closed"], "unlinked": closed.get("unlinked") or [],
             "appended": list(result.get("appended") or []) + closed["appended"],
             "text": result.get("text", "") + closed["text"]}
 
 
-__all__ = ["run", "due", "facts", "linked_tasks", "fold_into", "FINDING_HOW", "NOMINATION_HOW"]
+__all__ = ["run", "due", "facts", "linked_tasks", "unlinked", "unlinked_text", "link_command", "fold_into",
+           "FINDING_HOW", "NOMINATION_HOW"]

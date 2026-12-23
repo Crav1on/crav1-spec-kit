@@ -83,6 +83,20 @@ class ImportFile(ExportSession):
         self.assertFalse(again["wrote"])
         self.assertIn("no line the export did not have", again["text"])
 
+    def test_import_ending_counts_the_new_lines(self):
+        # 2.0.0-alpha.47 (rollup 3.13): the ending says how many lines the export did not have.
+        template = (support.V2 / "crav1_2" / "templates" / "spec.md").read_text(encoding="utf-8")
+        support.make_2_0_spec(self.root, SLUG, template.replace("# Change title", "# Partner feed"))
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-q", "-m", "sample spec")
+        self.ok("export", "spec", SLUG, "as-md", "yes")
+        path = self.downloads / f"{SLUG}-{TODAY}-feature.md"
+        path.write_text(path.read_text(encoding="utf-8") + "\n- A partner sees the last sync time.\n"
+                        "- A partner can pause the sync.\n", encoding="utf-8")
+        out = self.imported(path, "yes")
+        self.assertEqual(out["new_lines"], 2)
+        self.assertIn(f"Link the 2 new lines into the {SLUG} spec, card by card:", out["ending"])
+
     def test_import_offers_link_notes_never_edits_spec(self):
         template = (support.V2 / "crav1_2" / "templates" / "spec.md").read_text(encoding="utf-8")
         support.make_2_0_spec(self.root, SLUG, template.replace("# Change title", "# Partner feed"))
@@ -99,7 +113,8 @@ class ImportFile(ExportSession):
                 self.assertTrue(out["wrote"])
                 self.assertIn("1 changed line", out["text"])
                 self.assertEqual(out["ending"], words.run_next(
-                    f"Link the changed lines into the {SLUG} spec, card by card:", "spec", "link-notes", SLUG))
+                    f"Link the 1 new line into the {SLUG} spec, card by card:", "spec", "link-notes", SLUG))
+                self.assertEqual(out["new_lines"], 1)
                 self.assertIn("No spec, plan or design was edited", out["text"])
         after = {rel: data for rel, data in support.snapshot(self.root).items() if rel.startswith(support.SPECS)}
         self.assertEqual(after, specs)

@@ -196,7 +196,10 @@ def import_file(project: Path, args: list[str]) -> dict:
     note = out["note_id"]
     out["text"] = (f"Captured the {what}: {said}, as note {note}.\n{stays}\n"
                    "No spec, plan or design was edited: the changed lines wait in the note.\n")
+    # 2.0.0-alpha.47 (3.13): the ending counts the lines the note holds that the export did not.
+    new = f"{len(lines)} new line{'s' if len(lines) != 1 else ''}"
     out["ending"] = wt.run_next(
-        f"Link the changed lines into {'the ' + slug + ' spec' if slug else 'a spec'}, card by card:", "spec",
+        f"Link the {new} into {'the ' + slug + ' spec' if slug else 'a spec'}, card by card:", "spec",
         "link-notes", *([slug] if slug else []))
+    out["new_lines"] = len(lines)
     return out
