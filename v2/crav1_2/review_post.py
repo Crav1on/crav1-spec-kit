@@ -242,6 +242,7 @@ def parse_findings(text: str) -> dict:
         raise EngineError(f"Refused: the findings file has more than {MAX_LINES} lines. Keep the findings short.")
     out = {key: [] for key, _ in SECTIONS}
     opening = None
+    point = 0  # each finding's number in the file, so a skipped point is named as the user wrote it (alpha.39)
     for number, line in enumerate(lines, 1):
         line = line.strip()
         if not line or line.startswith("#"):
@@ -253,9 +254,124 @@ def parse_findings(text: str) -> dict:
         if not match:
             raise EngineError(f"Refused: findings line {number} is not `blocker:`, `bug:`, `test:`, `question:` or "
                               "`opening:`, then optional <path>:<line> and the text.")
+        point += 1
         out[match.group(1).lower()].append({"path": match.group(2), "line": int(match.group(3)) if match.group(3)
-                                            else None, "text": match.group(4).strip()})
+                                            else None, "text": match.group(4).strip(), "n": point,
+                                            "kind": match.group(1).lower()})
     return {"items": out, "opening": opening}
+
+
+# Dedup (2.0.0-alpha.39, owner rule of log 12-19 21:38) --------------------------------------------------------
+# A review never repeats a point already raised on the pull request. The script matches first: the same file and
+# line range as a thread, or the same claim in plain words. A weaker likeness is shown for the model to judge.
+
+AROUND = 2
+SAME_CLAIM, MAYBE = 0.75, 0.4
+_STOP = frozenset((
+    "the and for not but with from this that these those are was were has have had should would could will can its "
+    "into onto than then there here when what which who why how all any each one two also only just very more most "
+    "less our your you they them their please does did make made add").split())
+_PLACE = re.compile(r"/blob/[0-9a-f]+/(?P<a>[^#\s]+)(?:#L(?P<al>\d+))?|\?path=/(?P<b>[^&\s]+)&version=GC[0-9a-f]+"
+                    r"(?:&line=(?P<bl>\d+))?|^(?P<c>[^\s:]+\.[^\s:]+):(?P<cl>\d+)$|^(?P<d>[^\s:]+\.[A-Za-z0-9]+)$")
+
+
+def claim_words(text: str) -> set[str]:
+    return {word for word in re.findall(r"[a-z0-9]+", str(text).lower()) if len(word) > 2 and word not in _STOP}
+
+
+def _likeness(words: set[str], text: str) -> float:
+    """How much of a point's words one earlier text (or one sentence of it) holds: 0 to 1."""
+    best = 0.0
+    for part in [text, *re.split(r"[\n.;!?]+", text)]:
+        other = claim_words(part)
+        if words and other:
+            best = max(best, len(words & other) / len(words))
+    return best
+
+
+def _same_place(item: dict, row: dict) -> bool:
+    if not item.get("path") or not row.get("file") or not item.get("line") or not row.get("line"):
+        return False
+    return (str(item["path"]).lstrip("/") == str(row["file"]).lstrip("/")
+            and abs(int(item["line"]) - int(row["line"])) <= AROUND)
+
+
+def raised(item: dict, rows: list[dict]) -> tuple[dict | None, dict | None]:
+    """The earlier point this one repeats (with why), else None; and a weaker likeness for the model to judge."""
+    words = claim_words(item["text"])
+    weak = None
+    for row in rows:
+        if _same_place(item, row):
+            return {**row, "why": "the same file and lines"}, None
+        score = _likeness(words, row["text"])
+        if score >= SAME_CLAIM:
+            return {**row, "why": "the same point in plain words"}, None
+        same_file = item.get("path") and row.get("file") and \
+            str(item["path"]).lstrip("/") == str(row["file"]).lstrip("/")
+        if weak is None and (score >= MAYBE or same_file):
+            weak = {**row, "why": "the same file" if same_file and score < MAYBE else "some of the same words"}
+    return None, weak
+
+
+def read_feedback(ctx: dict) -> dict:
+    """Everything already said on the pull request, read-only (host_read pr-feedback)."""
+    return host_read.host_word(ctx["root"], "pr-feedback", [str(ctx["number"])])
+
+
+def dedup(found: dict, rows: list[dict]) -> tuple[dict, list[dict], list[dict]]:
+    """The findings without the points already raised, the skipped points, and the ones for the model to judge."""
+    kept = {key: [] for key, _ in SECTIONS}
+    skipped, maybe = [], []
+    for key, _title in SECTIONS:
+        for item in found["items"][key]:
+            hit, weak = raised(item, rows)
+            if hit:
+                skipped.append({**item, "raised": hit})
+                continue
+            kept[key].append(item)
+            if weak:
+                maybe.append({**item, "raised": weak})
+    return {"items": kept, "opening": found["opening"]}, sorted(skipped, key=lambda row: row["n"]), \
+        sorted(maybe, key=lambda row: row["n"])
+
+
+def _by(row: dict) -> str:
+    raised_ = row["raised"]
+    where = raised_.get("where") or "the pull request"
+    return f"by {raised_.get('author') or 'someone'} in {where}"
+
+
+def skipped_lines(skipped: list[dict], maybe: list[dict]) -> list[str]:
+    lines = [f"Skipped point {row['n']} ({row['kind']}: {row['text']}): already raised {_by(row)} "
+             f"({row['raised']['why']})." for row in skipped]
+    lines += [f"Point {row['n']} may repeat what was said {_by(row)} ({row['raised']['why']}): judge it; if it "
+              "does, drop it from the findings file and draft again." for row in maybe]
+    return lines
+
+
+def body_points(body: str) -> list[dict]:
+    """The points of a review block: each ``- `` line under Blockers, Bugs, Tests to add or Questions, with the
+    file and line of the link under it."""
+    titles = {title for _key, title in SECTIONS}
+    lines = body.split("\n")
+    out, inside = [], False
+    for index, line in enumerate(lines):
+        if line.strip() in titles:
+            inside = True
+            continue
+        if line.strip().endswith(":") and not line.startswith(("-", " ")):
+            inside = False
+        if not inside or not line.startswith("- "):
+            continue
+        under = lines[index + 1].strip() if index + 1 < len(lines) else ""
+        match = _PLACE.search(under)
+        path = line_no = None
+        if match:
+            path = next((match.group(key) for key in "abcd" if match.group(key)), None)
+            raw = next((match.group(key) for key in ("al", "bl", "cl") if match.group(key)), None)
+            line_no = int(raw) if raw else None
+        out.append({"n": len(out) + 1, "kind": "point", "text": line[2:].strip(), "path": path, "line": line_no})
+    return out
 
 
 def verdict_of(items: dict) -> str:
@@ -277,9 +393,12 @@ def link(place: dict, head: str, path: str, line: int | None) -> str:
     return f"{path}:{line}" if line else path
 
 
-def block(found: dict, head: str, place: dict, since: dict | None = None) -> tuple[str, str]:
+def block(found: dict, head: str, place: dict, since: dict | None = None, verdict: str | None = None,
+          skipped: int = 0) -> tuple[str, str]:
+    """The review block. ``verdict`` (2.0.0-alpha.39) is the verdict of every point, the skipped ones too, so a
+    point already raised still counts; ``skipped`` says how many were left out as already raised."""
     items = found["items"]
-    verdict = verdict_of(items)
+    verdict = verdict or verdict_of(items)
     lines = []
     if since is not None:
         lines += [f"Re-review at {head[:12]}", "", "Since last time:"]
@@ -287,6 +406,8 @@ def block(found: dict, head: str, place: dict, since: dict | None = None) -> tup
         lines.append("")
     lines.append(found["opening"] or f"I read the change at {head[:12]}.")
     lines += ["", f"Verdict: {VERDICT_TEXT[verdict]}"]
+    if skipped:
+        lines += ["", "I agree with the points already raised here and do not repeat them."]
     if not any(items.values()):
         lines += ["", "I have nothing to add."]
     for key, title in SECTIONS:
@@ -310,9 +431,26 @@ def draft_word(project: Path, number: int, name: str | None, rest: list[str], ye
     found = parse_findings(_outside(project, ctx["root"], keys["findings-file"], "findings file"))
     head = rv.refs(ctx)["head_sha"] or ctx["pr"].get("head") or ""
     since = rereview_plan(project, ctx, False) if kind == "re-review" else None
-    text, verdict = block(found, head, rv._remote_place(ctx["root"]), since)
-    return {"wrote": False, "number": number, "verdict": verdict, "block": text, "head": head,
-            "text": f"Verdict: {VERDICT_TEXT[verdict]}. The review block (paste-ready; nothing is posted):\n\n" + text,
+    # Dedup (2.0.0-alpha.39): read what is already said, skip every point already raised, and say which.
+    earlier = read_feedback(ctx)
+    kept, skipped, maybe = dedup(found, earlier.get("feedback") or [])
+    told = skipped_lines(skipped, maybe)
+    if earlier["read"] != "ok":
+        told = [f"Earlier comments not read: {earlier['reason']}. Nothing was skipped; read them on the host before "
+                "you post."]
+    out = {"wrote": False, "number": number, "head": head, "skipped": skipped, "maybe": maybe,
+           "feedback_read": earlier["read"]}
+    if skipped and not any(kept["items"].values()):
+        return {**out, "verdict": verdict_of(found["items"]), "block": None,
+                "text": "\n".join(told) + "\nNothing new to post: every point was already raised. Nothing is "
+                        "posted.\n",
+                "ending": "Run next: nothing needed now.\n"}
+    text, verdict = block(kept, head, rv._remote_place(ctx["root"]), since, verdict_of(found["items"]),
+                          len(skipped))
+    said = ("\n".join(told) + "\n\n") if told else ""
+    return {**out, "verdict": verdict, "block": text,
+            "text": said + f"Verdict: {VERDICT_TEXT[verdict]}. The review block (paste-ready; nothing is posted):\n\n"
+                    + text,
             "ending": rv.ending("Save the block outside the repo, then post it after one yes, or post it yourself:",
                                 "post", number, ctx["repo"]).replace(
                 f"`review post {number}", f"`review post {number} body-file <path>" + (f" head {head[:12]}" if head
@@ -487,6 +625,22 @@ def head_read(ctx: dict, given: str | None = None) -> str:
     return disk
 
 
+def repeat_guard(ctx: dict, body: str) -> None:
+    """Refuse a review block that repeats a point already raised (2.0.0-alpha.39); nothing is posted."""
+    earlier = read_feedback(ctx)
+    if earlier["read"] != "ok":
+        return
+    rows = earlier.get("feedback") or []
+    repeats = [(item, raised(item, rows)[0]) for item in body_points(body)]
+    repeats = [(item, hit) for item, hit in repeats if hit]
+    if repeats:
+        item, hit = repeats[0]
+        raise EngineError(f"Refused: the review repeats {len(repeats)} point{'s' if len(repeats) != 1 else ''} already "
+                          f"raised: \"{item['text']}\" was raised by {hit.get('author') or 'someone'} in "
+                          f"{hit.get('where') or 'the pull request'} ({hit['why']}). Nothing was posted or recorded. "
+                          "Draft it again (`review draft` skips it), then post.")
+
+
 def post_word(project: Path, number: int, name: str | None, rest: list[str], yes: bool) -> dict:
     from crav1_2.repo import append_events, show_state  # noqa: PLC0415
 
@@ -503,6 +657,7 @@ def post_word(project: Path, number: int, name: str | None, rest: list[str], yes
     check_plain(body, "the review")  # 2.0.0-alpha.28: before the preview too, so nothing unplain is ever shown as ready
     verdict = _verdict(keys, body)
     head = head_read(ctx, keys.get("head"))
+    repeat_guard(ctx, body)
     who = reviewer(root)
     own = ctx["host"] == "github" and bool(ctx["pr"].get("author")) and ctx["pr"].get("author") == who
     vote = "comment-only" if own else VOTE[verdict]

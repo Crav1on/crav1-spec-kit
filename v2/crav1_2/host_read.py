@@ -49,13 +49,21 @@ CALLS = {
     ("ci-status", "azure", "branch"): ("runs",),
     ("pr-threads", "github", "pr"): ("threads",),
     ("pr-threads", "azure", "pr"): ("threads",),
+    # 2.0.0-alpha.39: everything already said on a pull request, so a review never repeats a point. GitHub: every
+    # thread comment, the conversation comments and the review bodies; Azure DevOps: every thread comment.
+    ("pr-feedback", "github", "pr"): ("threads", "conversation"),
+    ("pr-feedback", "azure", "pr"): ("threads",),
 }
+# What one earlier point on a pull request is (2.0.0-alpha.39): a thread comment, a conversation comment, a review body.
+FEEDBACK_KINDS = ("thread", "comment", "review")
 
 # Every command this module may start begins with one of these. All are reads.
 READ_ONLY = (
     ("gh", "pr", "checks"),
     ("gh", "run", "list"),
     ("gh", "api", "graphql"),
+    # 2.0.0-alpha.39, pr-feedback: the conversation comments and the review bodies, as JSON.
+    ("gh", "pr", "view"),
     ("az", "repos", "pr", "policy", "list"),
     ("az", "pipelines", "runs", "list"),
     ("az", "devops", "invoke"),
@@ -107,7 +115,8 @@ _GH_THREADS = (
     "query($owner: String!, $name: String!, $number: Int!) {"
     " repository(owner: $owner, name: $name) { pullRequest(number: $number) {"
     " reviewThreads(first: 100) { nodes { id isResolved path line originalLine"
-    " comments(first: 1) { nodes { author { login } body url } } } } } } }"
+    # 2.0.0-alpha.39: every comment of a thread, not only the first, so a review never repeats a reply.
+    " comments(first: 100) { nodes { author { login } body url } } } } } } }"
 )
 _AZ_RESOLVED = {"fixed", "wontfix", "closed", "bydesign"}
 _AZ_DECLINED = {"wontfix", "bydesign"}
@@ -167,6 +176,8 @@ def host_word(repo: Path, word: str, args: list[str]) -> dict:
         raw = _gather(repo, word, host, place, target, recorded)
         if word == "ci-status":
             rows = _checks(host, place, target, raw)
+        elif word == "pr-feedback":
+            rows = feedback(host, raw)
         else:
             rows = _threads(host, raw)
         result = {"read": "ok", "reason": ""}
@@ -185,6 +196,9 @@ def host_word(repo: Path, word: str, args: list[str]) -> dict:
     if word == "ci-status":
         out["checks"] = rows
         out["counts"] = {state: sum(1 for row in rows if row["state"] == state) for state in STATES}
+    elif word == "pr-feedback":
+        out["feedback"] = rows
+        out["counts"] = {kind: sum(1 for row in rows if row["kind"] == kind) for kind in FEEDBACK_KINDS}
     else:
         out["threads"] = rows
         out["counts"] = {
@@ -208,7 +222,7 @@ def _parse(word: str, args: list[str]) -> tuple[dict, str | None]:
             raise EngineError(f"Refused: from-file takes a JSON file, as in `{word} 41 from-file recorded.json`.")
         from_file = words[at + 1]
         del words[at:at + 2]
-    usage = (f"`{word} <pr-number or pr-url>`" if word == "pr-threads"
+    usage = (f"`{word} <pr-number or pr-url>`" if word in ("pr-threads", "pr-feedback")
              else f"`{word} <pr-number or pr-url>` or `{word} branch <name>`")
     if len(words) == 2 and words[0] == "branch" and word == "ci-status":
         if not _BRANCH.fullmatch(words[1]) or words[1].startswith("-") or ".." in words[1]:
@@ -321,9 +335,12 @@ def commands(word: str, host: str, place: dict, target: dict) -> dict[str, list[
         return {"runs": ["az", "pipelines", "runs", "list", "--branch", f"refs/heads/{target['branch']}",
                          "--top", "30", "--detect", "false", "--output", "json", *org, *project]}
     if host == "github":
-        return {"threads": ["gh", "api", "graphql", "-f", f"query={_GH_THREADS}",
-                            "-F", f"owner={place.get('owner', '')}", "-F", f"name={place.get('repo', '')}",
-                            "-F", f"number={number}"]}
+        out = {"threads": ["gh", "api", "graphql", "-f", f"query={_GH_THREADS}",
+                           "-F", f"owner={place.get('owner', '')}", "-F", f"name={place.get('repo', '')}",
+                           "-F", f"number={number}"]}
+        if word == "pr-feedback":
+            out["conversation"] = ["gh", "pr", "view", target.get("url") or number, "--json", "comments,reviews"]
+        return out
     route = [f"pullRequestId={number}"]
     if place.get("project"):
         route.append(f"project={place['project']}")
@@ -542,6 +559,54 @@ def _threads(host: str, raw: dict) -> list[dict]:
     return rows
 
 
+def feedback(host: str, raw: dict) -> list[dict]:
+    """Everything already said on a pull request (2.0.0-alpha.39), one row per comment or review body.
+
+    A row: ``kind`` (thread, comment or review), ``author``, ``file`` and ``line`` (a thread's anchor, else None),
+    ``text`` (the whole body) and ``where`` (its link, else the thread id). Empty bodies are left out."""
+    rows = []
+
+    def add(kind: str, author, file, line, text, where) -> None:
+        if isinstance(text, str) and text.strip():
+            rows.append({"kind": kind, "author": author or None, "file": file or None, "line": line or None,
+                         "text": text.strip(), "where": where or None})
+
+    data = raw.get("threads")
+    if host == "github":
+        nodes = (((((data or {}).get("data") or {}).get("repository") or {}).get("pullRequest") or {})
+                 .get("reviewThreads") or {}).get("nodes") or []
+        for node in nodes:
+            if not isinstance(node, dict):
+                continue
+            for comment in (node.get("comments") or {}).get("nodes") or []:
+                if isinstance(comment, dict):
+                    add("thread", (comment.get("author") or {}).get("login"), node.get("path"),
+                        node.get("line") or node.get("originalLine"), comment.get("body"),
+                        comment.get("url") or f"thread {node.get('id')}")
+        talk = raw.get("conversation") if isinstance(raw.get("conversation"), dict) else {}
+        for comment in talk.get("comments") or []:
+            if isinstance(comment, dict):
+                add("comment", (comment.get("author") or {}).get("login"), None, None, comment.get("body"),
+                    comment.get("url"))
+        for review in talk.get("reviews") or []:
+            if isinstance(review, dict):
+                add("review", (review.get("author") or {}).get("login"), None, None, review.get("body"),
+                    review.get("url") or "a review")
+        return rows
+    threads = data.get("value") if isinstance(data, dict) else data
+    for thread in threads or []:
+        if not isinstance(thread, dict) or thread.get("isDeleted"):
+            continue
+        context = thread.get("threadContext") or {}
+        start = context.get("rightFileStart") or context.get("leftFileStart") or {}
+        for comment in thread.get("comments") or []:
+            if not isinstance(comment, dict) or comment.get("isDeleted") or comment.get("commentType") == "system":
+                continue
+            add("thread" if context.get("filePath") else "comment", (comment.get("author") or {}).get("displayName"),
+                context.get("filePath"), start.get("line"), comment.get("content"), f"thread {thread.get('id')}")
+    return rows
+
+
 def _rows(value) -> list[dict]:
     if isinstance(value, dict):
         value = value.get("value") or []
@@ -618,6 +683,10 @@ def _text(out: dict) -> str:
             link = f" {row['link']}" if row["link"] else ""
             lines.append(f"- {row['state']}: {row['name']}{need}{link}")
         return "\n".join(lines) + "\n"
+    if out["word"] == "pr-feedback":
+        counts = out["counts"]
+        return (f"{where.capitalize()}: {len(out['feedback'])} earlier points ({counts['thread']} in threads, "
+                f"{counts['comment']} comments, {counts['review']} review bodies).\n")
     rows = out["threads"]
     if not rows:
         return f"{where.capitalize()}: no review threads.\n"

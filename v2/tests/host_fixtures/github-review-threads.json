@@ -14,6 +14,18 @@
          "comments": {"nodes": [{"author": {"login": "person-a"}, "body": "Typo in the heading.", "url": "https://github.com/sample-org/sample-repo/pull/41#discussion_r1002"}]}}
       ]}}}}}
     },
+    "point-2": {
+      "exit": 0,
+      "stdout": {"data": {"repository": {"pullRequest": {"reviewThreads": {"nodes": [
+        {"id": "PRRT_sample0003", "isResolved": false, "path": "tests/test_module.py", "line": 1, "originalLine": 1,
+         "comments": {"nodes": [{"author": {"login": "person-a"}, "body": "Please add a test here.", "url": "https://github.com/sample-org/sample-repo/pull/41#discussion_r1003"},
+                                {"author": {"login": "person-b"}, "body": "Agreed, the late file needs one.", "url": "https://github.com/sample-org/sample-repo/pull/41#discussion_r1004"}]}}
+      ]}}}}}
+    },
+    "none": {
+      "exit": 0,
+      "stdout": {"data": {"repository": {"pullRequest": {"reviewThreads": {"nodes": []}}}}}
+    },
     "all-resolved": {
       "exit": 0,
       "stdout": {"data": {"repository": {"pullRequest": {"reviewThreads": {"nodes": [
