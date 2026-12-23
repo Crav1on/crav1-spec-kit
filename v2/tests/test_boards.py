@@ -145,6 +145,127 @@ class WhereBeside(WhereAndSuggest):
     beside = True
 
 
+SIGNED_IN = ("azure-account-user", "person-a")
+FIRST_PUSH = [SIGNED_IN, ("azure-boards-work-item-create", "feature"), ("azure-boards-work-item-create", "child"),
+              ("azure-boards-relation-add", "parent")]
+SECOND_PUSH = [SIGNED_IN, ("azure-boards-work-item-update", "feature"), ("azure-boards-work-item-update", "child")]
+TASK = "Write the failover runbook"
+
+
+def sent_texts(calls: list[list[str]]) -> list[str]:
+    """Every title and description an az boards write sent."""
+    out = []
+    for call in calls:
+        if call[:2] == ["az", "boards"] and call[3:4] in (["create"], ["update"]):
+            out += [call[call.index(flag) + 1] for flag in ("--title", "--description") if flag in call]
+    return out
+
+
+class Push(BoardsCase):
+    def setUp(self):
+        super().setUp()
+        done = run(self.project, "task-add", SPEC, TASK, "yes")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.task = next(iter(show_state(self.project)["tasks"]))
+
+    def writes(self, fake) -> list[list[str]]:
+        return [call for call in fake.hosts if call[:2] == ["az", "boards"]]
+
+    def test_first_push_creates_features_once(self):
+        out, fake = self.boards(FIRST_PUSH, "push", SPEC, "with-tasks", "yes")
+        self.assertTrue(out["wrote"])
+        self.assertEqual([call[:4] for call in self.writes(fake)],
+                         [["az", "boards", "work-item", "create"], ["az", "boards", "work-item", "create"],
+                          ["az", "boards", "work-item", "relation"]])
+        feature, child, relation = self.writes(fake)
+        self.assertEqual(feature[feature.index("--type") + 1], "Feature")
+        self.assertEqual(child[child.index("--type") + 1], "User Story")
+        self.assertEqual(relation[relation.index("--target-id") + 1], "52")
+        links = [event["data"] for event in self.events("workitem.linked")]
+        self.assertEqual(links, [
+            {"slice": self.slice, "workitem": 52, "host": "azure", "kind": "feature", "login": LOGIN},
+            {"slice": self.slice, "task": self.task, "workitem": 53, "host": "azure", "kind": "child", "login": LOGIN}])
+        self.assertTrue(all(event["for"] == "tester" for event in self.events("workitem.linked")))
+        self.assertIn("Created feature 52: The Gateway failover feature.", out["text"])
+        # The view and the commit mention read the link.
+        self.assertEqual(run(self.project, "view").returncode, 0)
+        self.assertEqual(ship_git.work_item(self.project, SPEC), "52")
+        self.assertIn("sync-boards gateway-failover pull-changes", out["ending"])
+
+    def test_second_push_updates_never_duplicates(self):
+        self.boards(FIRST_PUSH, "push", SPEC, "with-tasks", "yes")
+        before = self.events("workitem.linked")
+        preview, fake = self.boards([SIGNED_IN], "push", SPEC, "with-tasks")
+        self.assertIn("Update feature 52: The Gateway failover feature", preview["text"])
+        self.assertIn("Update child item 53 under it: Write the failover runbook", preview["text"])
+        self.assertEqual(fake.hosts, [])
+        out, fake = self.boards(SECOND_PUSH, "push", SPEC, "with-tasks", "yes")
+        self.assertEqual([call[:4] for call in self.writes(fake)],
+                         [["az", "boards", "work-item", "update"], ["az", "boards", "work-item", "update"]])
+        self.assertEqual([call[call.index("--id") + 1] for call in self.writes(fake)], ["52", "53"])
+        self.assertNotIn("create", [call[3] for call in self.writes(fake)])
+        self.assertEqual(self.events("workitem.linked"), before)
+        self.assertIn("Updated feature 52", out["text"])
+        # A push without with-tasks touches only the feature.
+        out, fake = self.boards([SIGNED_IN, ("azure-boards-work-item-update", "feature")], "push", SPEC, "yes")
+        self.assertEqual(len(self.writes(fake)), 1)
+
+    def test_pushed_text_has_no_kit_words(self):
+        from crav1_2 import review_post  # noqa: PLC0415
+
+        spec = self.project / spec_rel(SPEC)
+        spec.write_text(spec.read_text(encoding="utf-8").replace(
+            "## Acceptance checks", "- Each task handover names the slice and T1 in crav1/specs.\n\n"
+            "## Acceptance checks"), encoding="utf-8")
+        out, fake = self.boards(FIRST_PUSH, "push", SPEC, "with-tasks", "yes")
+        texts = sent_texts(fake.hosts)
+        self.assertEqual(len(texts), 4)
+        for text in texts:
+            with self.subTest(text=text[:40]):
+                self.assertEqual(review_post.plain_problems(text), [])
+                for needle in ("T1", "task_", "slice_", "crav1/", "verify", "workitem.linked", "handover"):
+                    self.assertNotIn(needle, text)
+        self.assertTrue(any("feature" in text for text in texts[:2]))
+        self.assertNotIn(self.events("workitem.linked")[0]["id"], " ".join(texts))
+        # A task whose label names the kit is refused before anything is sent.
+        done = run(self.project, "task-add", SPEC, "Update the spec parser", "yes")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        with self.assertRaises(EngineError) as caught:
+            self.boards(SECOND_PUSH, "push", SPEC, "with-tasks", "yes")
+        self.assertIn("not plain yet", str(caught.exception))
+        self.assertIn("Nothing was sent.", str(caught.exception))
+
+    def test_push_refused_without_yes(self):
+        before = kept(self.project)
+        out, fake = self.boards(FIRST_PUSH, "push", SPEC, "with-tasks")
+        self.assertFalse(out["wrote"])
+        self.assertEqual(fake.hosts, [])  # a preview asks nothing of the board
+        self.assertEqual(kept(self.project), before)
+        self.assertIn("Nothing was sent. Wrote nothing.", out["text"])
+        self.assertIn("Create a feature: The Gateway failover feature", out["text"])
+        self.assertIn(f"sync-boards {SPEC} with-tasks yes", out["ending"])
+        # Not signed in: refused at the yes, nothing sent.
+        with self.assertRaises(EngineError) as caught:
+            self.boards([("azure-account-user", "not-signed-in")], "push", SPEC, "yes")
+        self.assertIn("Nothing was sent.", str(caught.exception))
+        self.assertEqual(self.events("workitem.linked"), [])
+        # Only the create, the update and a parent relation are written to the board.
+        from crav1_2 import host_write  # noqa: PLC0415
+
+        for cmd in (["az", "boards", "work-item", "delete", "--id", "52"],
+                    ["az", "boards", "area", "project", "create", "--name", "Team C"],
+                    ["az", "boards", "work-item", "relation", "add", "--id", "53", "--relation-type", "related",
+                     "--target-id", "52"],
+                    ["az", "boards", "query", "--wiql", "SELECT [System.Id] FROM WorkItems"]):
+            with self.subTest(cmd=cmd[2:4]), self.assertRaises(EngineError):
+                host_write.check_command(cmd)
+        host_write.check_command(["az", "boards", "work-item", "update", "--id", "52", "--title", "x"])
+
+
+class PushBeside(Push):
+    beside = True
+
+
 def linked(slice_id: str, workitem: int, *, task: str | None = None, login: str | None = LOGIN) -> dict:
     data = {"slice": slice_id, "workitem": workitem, "host": "azure", "kind": "child" if task else "feature"}
     if task:

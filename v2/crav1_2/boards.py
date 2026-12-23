@@ -7,6 +7,9 @@ The engine word ``boards``; the ship skill's word for it is in the words table.
   read-only ``az boards`` listing. With a choice and yes it records it in the shared settings under ``boards``.
 - ``boards suggest [<slug>]`` (C120): one candidate feature per spec, from the spec's plain export text (the
   alpha.44 shared export), with what the board already holds. Reads only.
+- ``boards push [<slug>] [with-tasks] [yes]`` (C121, C122): previews each feature from the spec's plain export text
+  and, with ``with-tasks``, each task's child item; after the yes it creates what has no ``workitem.linked`` (and
+  records one) and updates what has one. A re-run updates and never duplicates.
 
 Every host call is an argument list with a timeout, read through ``host_read`` (reads) or ``host_write`` (writes).
 Everything written to the board says "feature", names no kit word, task handle, kit path or kit bookkeeping, and
@@ -25,9 +28,9 @@ from crav1_2 import words as wt
 from crav1_2.errors import EngineError
 
 HOST = "azure"
-WORDS = ("where", "suggest")
+WORDS = ("where", "suggest", "push")
 USAGE = ("boards where [area \"<path>\"] [iteration \"<path>\"] [child-type \"<type>\"] [yes] | boards suggest "
-         "[<slug>]; each takes [repo <name>]")
+         "[<slug>] | boards push [<slug>] [with-tasks] [yes]; each takes [repo <name>]")
 SKILL, WORD = "ship", "sync-boards"
 DEFAULT_CHILD = "User Story"
 _SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
@@ -338,8 +341,171 @@ def suggest_word(project: Path, args: list[str], name: str | None) -> dict:
     return out
 
 
+# Push -------------------------------------------------------------------------------------------------------
+
+
+def child_text(feature_name: str, label: str) -> dict:
+    """A task's child item as the board gets it: its label as the title, one plain line naming its feature. Never
+    the task handle, its verify line or any kit bookkeeping."""
+    from crav1_2.review_post import feature_problems, plain_problems  # noqa: PLC0415
+
+    description = f"Part of the {feature_name} feature."
+    sent = f"{label}\n{description}\n"
+    return {"title": label, "text": description, "html": f"<p>{html.escape(description)}</p>",
+            "problems": plain_problems(sent) + feature_problems(sent)}
+
+
+def plan(project: Path, state: dict, slugs: list[str], with_tasks: bool) -> tuple[list[dict], list[str]]:
+    """The items a push sends, features first with their children after, and what is not plain yet."""
+    items, problems = [], []
+    for slug in slugs:
+        rec = vm.slices_by_slug(state)[slug]
+        feature = feature_text(project, slug)
+        linked = links(state, slug)
+        problems += [f"{slug}, the feature: {line}" for line in feature["problems"]]
+        item = {"slug": slug, "slice": rec["slice"], "kind": "feature", "task": None, **feature,
+                "workitem": (linked["feature"] or {}).get("workitem"), "children": []}
+        items.append(item)
+        if not with_tasks:
+            continue
+        for task in vm.slice_tasks(state, rec["slice"]):
+            if task.get("removed"):
+                continue
+            label = vm.label(state, task["task"])
+            child = child_text(feature["name"], label)
+            problems += [f"{slug}, the child item {label!r}: {line}" for line in child["problems"]]
+            item["children"].append({"slug": slug, "slice": rec["slice"], "kind": "child", "task": task["task"],
+                                     **child, "workitem": (linked["tasks"].get(task["task"]) or {}).get("workitem")})
+    return items, problems
+
+
+def _fields(now: dict) -> list[str]:
+    out = []
+    if now.get("area"):
+        out += ["--area", now["area"]]
+    if now.get("iteration"):
+        out += ["--iteration", now["iteration"]]
+    return out
+
+
+def commands_for(item: dict, where: dict, now: dict, *, kind_type: str) -> list[str]:
+    """The one az boards write for an item: create when it has no link, update when it has one."""
+    text = ["--title", item["title"], "--description", item["html"], *_fields(now)]
+    if item["workitem"]:
+        return ["az", "boards", "work-item", "update", "--id", str(item["workitem"]), *text,
+                *_scope(where, project=False)]
+    return ["az", "boards", "work-item", "create", "--type", kind_type, *text, *_scope(where)]
+
+
+def _write(project: Path, cmd: list[str]):
+    from crav1_2 import host_write as hw  # noqa: PLC0415
+
+    return hw._json(HOST, hw._run(project, HOST, cmd))
+
+
+def push_word(project: Path, args: list[str], name: str | None) -> dict:
+    """``boards push [<slug>] [with-tasks] [yes]`` (C121, C122): preview, then after one yes create or update."""
+    from crav1_2.repo import append_events, show_state  # noqa: PLC0415
+    from crav1_2.review_post import check_plain  # noqa: PLC0415
+    from crav1_2.ship_git import event  # noqa: PLC0415
+
+    yes = bool(args) and args[-1] == "yes"
+    words = args[:-1] if yes else list(args)
+    with_tasks = "with-tasks" in words
+    rest = [word for word in words if word != "with-tasks"]
+    if len(rest) > 1 or (rest and not _SLUG.fullmatch(rest[0])):
+        raise EngineError(f"Refused: boards push takes at most one slug, then with-tasks. Words: {USAGE}.")
+    state = show_state(project)
+    slugs = specs(project, state, rest[0] if rest else None)
+    if not slugs:
+        return {"wrote": False, "text": "No active 2.0 spec to push. Wrote nothing.\n",
+                "ending": "Run next: nothing needed now.\n"}
+    where = place(project, name)
+    now = chosen(project)
+    items, problems = plan(project, state, slugs, with_tasks)
+    if problems:
+        raise EngineError("Refused: what would go to the board is not plain yet. It must say feature and name no kit "
+                          "word, task handle, kit id or kit path. Found:\n" + "\n".join(f"- {line}" for line in
+                                                                                       problems[:20])
+                          + "\nReword the spec, or rename the task, then run the same words again. Nothing was sent.")
+    default = "the project default"
+    lines = [f"Board: {where['org']}/{where['project']}. Area: {now['area'] or default}. Iteration: "
+             f"{now['iteration'] or default}." + (f" A task becomes a {now['child_type']}." if with_tasks else "")]
+    for item in items:
+        lines.append(f"- {'Update feature ' + str(item['workitem']) if item['workitem'] else 'Create a feature'}: "
+                     f"{item['title']}")
+        lines += [f"    {line}" for line in item["text"].split("\n")[:40]]
+        for child in item["children"]:
+            lines.append(f"  - {'Update child item ' + str(child['workitem']) if child['workitem'] else 'Create a child item'}"
+                         f" under it: {child['title']}")
+    lines.append("Checked with the shared posted-text check: it says feature and names no kit word, task handle, "
+                 "kit path, verify line or event id.")
+    tail = [*rest, *(["with-tasks"] if with_tasks else [])]
+    if not yes:
+        return {"wrote": False, "board": where, "items": _shown(items),
+                "text": "Would send to the board:\n" + "\n".join(lines) + "\nNothing was sent. Wrote nothing.\n",
+                "ending": wt.run_next("Say yes to send exactly this; the skill adds yes to the same words:", SKILL,
+                                      WORD, *tail, "yes")}
+    try:
+        login = read(project, hr.AZ_USER)
+    except hr.Unreadable as exc:
+        raise EngineError(f"Refused: {exc.message}, so nothing can be sent. Nothing was sent.") from exc
+    if not isinstance(login, str) or not login.strip() or "\n" in login:
+        raise EngineError("Refused: az names no signed-in user, so nothing can be sent. Nothing was sent.")
+    done, failed, appended = [], [], []
+    for item in items:
+        for one in (item, *item["children"]):
+            if one["kind"] == "child" and not item["workitem"]:
+                failed.append(f"{one['title']}: not sent, its feature is not on the board")
+                continue
+            check_plain(f"{one['title']}\n{one['text']}\n", "the work item text", feature=True)
+            cmd = commands_for(one, where, now, kind_type="Feature" if one["kind"] == "feature" else now["child_type"])
+            try:
+                raw = _write(project, cmd)
+            except hr.Unreadable as exc:
+                failed.append(f"{one['title']}: {exc.message}")
+                continue
+            if one["workitem"]:
+                done.append(f"Updated {'feature' if one['kind'] == 'feature' else 'child item'} {one['workitem']}: "
+                            f"{one['title']}.")
+                continue
+            made = raw.get("id") if isinstance(raw, dict) else None
+            if type(made) is not int or made < 1:
+                failed.append(f"{one['title']}: the board gave no work item id")
+                continue
+            one["workitem"] = made
+            data = {"slice": one["slice"], **({"task": one["task"]} if one["task"] else {}), "workitem": made,
+                    "host": HOST, "kind": one["kind"], "login": login.strip()}
+            append_events(project, [event("workitem.linked", data)])
+            appended.append("workitem.linked")
+            said = f"Created {'feature' if one['kind'] == 'feature' else 'child item'} {made}: {one['title']}."
+            if one["kind"] == "child":
+                try:
+                    _write(project, ["az", "boards", "work-item", "relation", "add", "--id", str(made),
+                                     "--relation-type", "parent", "--target-id", str(item["workitem"]),
+                                     "--organization", org_url(where), "--detect", "false", "--output", "json"])
+                except hr.Unreadable as exc:
+                    said += f" It is not under its feature yet ({exc.message}); the next push leaves it as it is."
+            done.append(said)
+    text = "\n".join(done + [f"Not sent: {line}." for line in failed]) + "\n"
+    if appended:
+        text += f"Recorded {len(appended)} workitem.linked; the spec's work-item view shows the ids.\n"
+    return {"wrote": bool(done), "board": where, "items": _shown(items), "appended": appended, "failed": failed,
+            "text": text,
+            "ending": wt.run_next("Bring the board's changes back as one note when there are some:", SKILL, WORD,
+                                  *rest, "pull-changes")}
+
+
+def _shown(items: list[dict]) -> list[dict]:
+    out = []
+    for item in items:
+        for one in (item, *item["children"]):
+            out.append({"slug": one["slug"], "kind": one["kind"], "title": one["title"], "workitem": one["workitem"]})
+    return out
+
+
 def boards_word(project: Path, args: list[str]) -> dict:
-    """``boards where|suggest ...`` (2.0.0-alpha.45)."""
+    """``boards where|suggest|push ...`` (2.0.0-alpha.45)."""
     from crav1_2.repo import require_init  # noqa: PLC0415
     from crav1_2.ship_git import take_repo  # noqa: PLC0415
 
@@ -348,5 +514,5 @@ def boards_word(project: Path, args: list[str]) -> dict:
     words, name = take_repo(list(args))
     if not words or words[0] not in WORDS:
         raise EngineError(f"Refused: boards takes {', '.join(WORDS)} first. Words: {USAGE}.")
-    handler = {"where": where_word, "suggest": suggest_word}[words[0]]
+    handler = {"where": where_word, "suggest": suggest_word, "push": push_word}[words[0]]
     return handler(project, words[1:], name)

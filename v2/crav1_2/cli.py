@@ -1213,7 +1213,8 @@ def _usage() -> None:
         "BDD export. export proposal <topic> writes a short and a technical proposal (2.0.0-alpha.44).\n"
         "boards where [area \"<path>\"] [iteration \"<path>\"] [child-type \"<type>\"] [yes] reads the board's areas "
         "and iterations and records the choice in the shared settings; boards suggest [<slug>] lists one feature "
-        "per spec, read only (2.0.0-alpha.45).\n"
+        "per spec, read only; boards push [<slug>] [with-tasks] [yes] previews each feature (and its child items), "
+        "then after yes creates what has no workitem.linked and updates what has one (2.0.0-alpha.45).\n"
         "plain prints text. verbose on add-to-sot keeps the note and the events. Do not pipe the output.",
         file=sys.stderr,
     )

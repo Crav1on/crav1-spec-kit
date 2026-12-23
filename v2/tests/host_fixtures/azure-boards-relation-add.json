@@ -1,0 +1,16 @@
+{
+  "_sample": "Hand-written sample output in the shape `az boards work-item relation add --id <child> --relation-type parent --target-id <feature> --output json` prints; not recorded from a real host. Every id and URL is made up.",
+  "host": "azure",
+  "remote": "https://dev.azure.com/sample-org/sample-project/_git/sample-repo",
+  "match": ["az", "boards", "work-item", "relation", "add"],
+  "command": ["az", "boards", "work-item", "relation", "add", "--id", "53", "--relation-type", "parent", "--target-id", "52", "--organization", "https://dev.azure.com/sample-org", "--detect", "false", "--output", "json"],
+  "cases": {
+    "parent": {
+      "exit": 0,
+      "stdout": {
+        "id": 53, "rev": 2,
+        "relations": [{"rel": "System.LinkTypes.Hierarchy-Reverse", "url": "https://dev.azure.com/sample-org/_apis/wit/workItems/52", "attributes": {"isLocked": false, "name": "Parent"}}]
+      }
+    }
+  }
+}
