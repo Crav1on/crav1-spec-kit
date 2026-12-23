@@ -1,5 +1,58 @@
 # Changelog
 
+## 2.0.0-alpha.46 (2026-12-23)
+
+Swap-over rehearsal. The whole 2.0.0 swap-over and its rollback run on scratch copies only. Nothing real is renamed in this alpha: this branch keeps `.crav1-2/`, the `/crav1-2-` commands, the `crav1-2` plugin, the kit repo layout and the 1.x folders. The real swap is 2.0.0. The rehearsal proves three things. `swap-preview` equals the real rename, byte for byte. The dry run and the rollback are clean. The cutover gate can be counted.
+
+What changes for you: nothing in a real project. On a scratch copy, `swap-over dry-run` shows the swap, `swap-over apply yes` makes it in one commit, and `swap-over rollback yes` undoes it.
+
+**What happens**
+
+- New engine word `swap-over` (new `crav1_2/swap_over.py`): `dry-run`, `apply [yes]` and `rollback [yes]`.
+  - `apply yes` makes one commit. If 1.x files remain, it moves them first with `move-from 1x`, with no commit and no record commit of the move's own (`move_word(commit=False)`). It refreshes the engine stamp and runs `lint`; the findings are reported and never block. Then it removes the 1.x `.gitignore` the move leaves in `.crav1/`, moves `.crav1-2/` to `.crav1/` with `git mv`, and fixes every line that names the folder. Those lines are the first line of each generated view (the ignored fast-churn ones too), the views `.gitignore`, and the files in the folder. The event logs are moved, never rewritten.
+  - `rollback yes` reverts that commit with `git revert`, so history is kept. It puts back the ignored files the apply moved or removed, from a backup in the git folder. It pins the release the project was on before the swap (`version_pin`, written to the settings file and not committed, as `update` writes it).
+  - In this alpha `apply` and `rollback` refuse outside a scratch copy. A scratch copy is one whose git folder holds the rehearsal's marker `names.SWAP_OVER_SCRATCH`, or a test run with `CRAV1_2_SWAP_OVER_FOR_TESTS=1`. 2.0.0 lifts this.
+  - The plan runs the rename first. Here the move, the stamp and the lint run before the `git mv`. The engine still reads its folder as `.crav1-2/`, and the 1.x `.crav1/` folder must be emptied before the project folder can take its name. 2.0.0, whose engine reads `.crav1/`, runs them after.
+- `swap-preview` lists every rename the swap makes:
+  - the words-table renames: every built word, every 1.x command (the clash names `/crav1-help` and `/crav1-review-pr` among them) and every skill an earlier alpha built (`words.BUILT_TO_FINAL`);
+  - the Codex user-level path and its `$` command prefix, beside the five install paths and the plugin id;
+  - `work-item.md` and the other generated views;
+  - the kit-side moves (`names.KIT_MOVES`).
+- In a project with a commit and a clean tree, `swap-preview` also lists the paths the swap-over commit would change (`name_status`), as `git diff --name-status -M` prints them. It works them out by running the swap on a throwaway copy, so they are the real commit's, byte for byte.
+- New maintainer tool `scripts/swap_over_kit.py`: no skill, no install, never shipped, never run on the checkout. On a temporary copy of the kit repo it:
+  - moves the 1.x trees into `v1/`, in the order of `names.KIT_MOVES`: the 1.x skills, agents and agent assets in `.claude/` and `.cursor/`, `plugins/crav1/`, `vendors/`, `scripts/`, `docs/`, the 1.x changelog and readme;
+  - moves `v2/` to the root and renames `crav1-2-*` to `crav1-*`, with the prefix and the plugin id in the engine names, the plugin file and the skill text. With 1.x out of the way, its `crav1-help` and `crav1-review-pr` folders no longer clash with the final 2.0 names;
+  - drops the `kit2` flag and the `install-kit2` and `uninstall-kit2` cards from every moved 1.x update-kit copy, and the moved 1.x kit lint's case for that card (decision 26);
+  - commits once, runs `install.py install dry-run` with a temporary home, the moved 1.x kit lint and the scratch suite, and rolls back with `git revert`.
+- Token baseline: `python -m crav1_2.measure baseline write` records each skill's `SKILL.md` plus the reference its common word loads (the reference most rows of its word table name), in `v2/docs/token-baseline.md`. Today that is 24,853 tokens over 13 skills, at characters / 4.
+- The cutover gate: `scripts/kit-lint.py` prints a `ledger gate` line with the parity ledger's `not yet` function rows, by capability (`ledger_gate`). On this branch it is a report, not a failure. At this alpha it counts 1,696 `not yet` rows in 120 capabilities, against the 2.0.0 gate of zero. The in-repo ledger is still the pre-reconciliation file, so the gate needs the reconciled ledger before 2.0.0.
+- New `v2/docs/release-checklist.md`, in order: the dry run, one yes, one commit, the rollback, the pin, 1.x fix-only in `v1/`, and the ledger gate.
+- `v2/tests/scratch_run.py` takes test module names, so the scratch run can be split across processes.
+
+**What stays**
+
+- No real project, no 1.x file and nothing on this branch is renamed. The real swap is 2.0.0.
+- `move-from 1x` keeps its own preview, one commit and record commit when it runs by itself.
+- No runtime legacy path map is added. The swap-over reads the 1.x folder only through the import-only names that `move-from 1x` already uses.
+
+**Compatibility**
+
+- No event type or field changes. The swap-over appends no event of its own. When 1.x files remain, the events it appends are those of `move-from 1x`, each with its `for`.
+- New engine word `swap-over`, rehearsal only. It is in `NO_REFRESH`, `NO_SCAN` and `NO_STAMP_LINE`: a view refresh or a hand-edit scan after it would make the old folder again.
+- `swap-preview` gains the result keys `words`, `codex_prefix`, `kit`, `name_status` and `name_status_why`, and one more `install` row (Codex). Its ending now says the swap-over is rehearsed on scratch copies.
+- New names: `NEW_CODEX_COMMAND_PREFIX`, `SWAP_OVER_SCRATCH`, `SWAP_OVER_BACKUP`, the test-only `SWAP_OVER_OVERRIDE` (`CRAV1_2_SWAP_OVER_FOR_TESTS`), `V1_DIR`, `KIT_MOVES` and `KIT2_CARDS`. `DOCS_SKIPPED` adds `release-checklist.md` and `token-baseline.md`, which are not installed and not read by ask-kit.
+- New kit tooling `scripts/swap_over_kit.py`. `scripts/kit-lint.py` adds `ledger_gate` and `ledger_gate_line`, and `LEDGER_PARTS` now runs through `alpha.46`.
+
+**Tests**
+
+- New: `test_swap_over.py` (`test_dry_run_writes_nothing`, `test_apply_one_commit_on_2_0_repo`, `test_apply_runs_move_from_1x_when_1x_files_remain`, `test_rollback_restores_tree_byte_for_byte`, `test_apply_refused_outside_scratch`), on scratch copies of a 2.0 repo and of a repo with 1.x files.
+- New: `test_swap_preview.py` `SwapPreviewRealRename` (`test_lists_every_rename`, `test_swap_preview_matches_real_rename_byte_for_byte` on both scratch repos, `test_no_commit_yet_says_why`).
+- New: `test_token_baseline.py`.
+- New: `scripts/tests/test_swap_over_kit.py` (`test_rehearsal_on_temp_copy_only`, `test_no_name_clash_after_move`, `test_kit2_flag_and_cards_gone_in_copy`, `test_rollback_clean`, `test_stray_word_refused`).
+- New in `scripts/tests/test_parity_ledger_lint.py`: `test_not_yet_count_reported` and `test_parts_through_alpha_46_accepted`. The unknown-Part case now uses `alpha.47`.
+- Changed: `test_swap_preview.py` (the plain-text length allows one line per kit-side move); `test_install.py` (the two new docs are not installed); the version asserts are `2.0.0-alpha.46`.
+- Ledger: no row changes status in this alpha. No `not yet` row is proven by a `v2/tests` test here, and the `kit2` rows wait for decision 26 at 2.0.0.
+
 ## 2.0.0-alpha.45 (2026-12-23)
 
 Azure Boards sync, redesigned (C119 to C123, and the commit mention of C107; settled decisions 33, 34 and 58; A11 D8; owner decision 2026-12-21 point 1 puts it before 2.0.0). Specs go to Azure Boards as plain features and child items, built on the shared export of 2.0.0-alpha.44. A re-run updates and never duplicates. The board's changes come back only through capture and `link-notes`.

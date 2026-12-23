@@ -89,6 +89,12 @@ Decisions 11 and 19 keep the 1.x skill text and correct the 1.x reference page i
 
 Decisions 8, 20 and 26 lead to the swap-over, when the 2.0 names replace the 1.x ones. 2.0.0-alpha.21 makes the names changeable and renames nothing; no row changes status. Every 2.0 name and the rename table live in `v2/crav1_2/names.py` (test: `test_names.py::NamesTest::test_rename_table`), and the read-only `swap-preview` word lists what the swap-over would rename (test: `test_swap_preview.py::SwapPreviewTest::test_lists_the_renames_and_writes_nothing`).
 
+2.0.0-alpha.46 rehearses the swap-over on scratch copies only. It renames nothing on this branch, and no row changes status. The project side is the engine word `swap-over`, with a dry run, one commit, and a rollback that reverts the commit and pins the release (tests: `test_swap_over.py::SwapOver::test_dry_run_writes_nothing`, `test_swap_over.py::SwapOver::test_apply_one_commit_on_2_0_repo`, `test_swap_over.py::SwapOver::test_apply_runs_move_from_1x_when_1x_files_remain`, `test_swap_over.py::SwapOver::test_rollback_restores_tree_byte_for_byte`, `test_swap_over.py::SwapOver::test_apply_refused_outside_scratch`). `swap-preview` now lists every rename, and its paths equal the swap-over commit's, byte for byte (test: `test_swap_preview.py::SwapPreviewRealRename::test_swap_preview_matches_real_rename_byte_for_byte`).
+
+The kit side is the maintainer tool `scripts/swap_over_kit.py`. It moves 1.x into `v1/` and drops the `kit2` flag and cards in a temporary copy (`scripts/tests/test_swap_over_kit.py`). The C147 rows for `kit2`, `install-kit2` and `uninstall-kit2` stay `not yet` until the owner's decision 26 drops them at 2.0.0.
+
+The cutover gate is counted by `scripts/kit-lint.py` (`ledger_gate`). At 2.0.0-alpha.46 it reports 1,696 `not yet` function rows in 120 capabilities, against the 2.0.0 gate of zero. This file is still the pre-reconciliation ledger, so the gate needs the reconciled ledger before 2.0.0.
+
 ## Needs your call
 
 A capability added later for a new 1.x function, or a row that needs an owner decision, is listed here with its question. Three are open, added for 1.220.0 to 1.230.0:
