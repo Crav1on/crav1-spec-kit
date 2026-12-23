@@ -24,7 +24,6 @@ from crav1_2 import host_write
 from crav1_2 import words as wt
 from crav1_2 import ship_git as sg
 from crav1_2 import view_model as vm
-from crav1_2.ending import _check as check_ending
 from crav1_2.errors import EngineError
 from crav1_2.event_types import BRANCH_NAME
 from crav1_2.ids import new_id
@@ -113,9 +112,8 @@ def _ref(root: Path, remote_name: str | None, branch: str) -> str | None:
 
 
 def _ending(text: str, words: str) -> str:
-    done = f"Run next:\n{text}\n`{sg.command_for('release', words)}`\n"
-    check_ending(done)
-    return done
+    skill, word = sg.SKILL_WORDS["release"]
+    return wt.run_next(text, skill, word, words)
 
 
 def record(state: dict, root: Path, repo_name: str | None, source_ref: str, target_ref: str) -> dict:
@@ -149,9 +147,11 @@ def record(state: dict, root: Path, repo_name: str | None, source_ref: str, targ
 
 def body(state: dict, found: dict) -> str:
     """The release body (2.0.0-alpha.28: plain; no task handles, no kit words): the pull requests that go in, what
-    each feature changes by its plain label, and the merges with nothing recorded."""
+    each feature changes by its plain label, and the merges with nothing recorded. A pull request is named by its
+    number and its feature's plain label, never its branch (2.0.0-alpha.47: a spec/<slug> branch is a kit word)."""
     lines = ["Pull requests merged into the source since the target last moved:"]
-    lines += [f"- #{pr['number']} {pr['branch']}" for pr in found["prs"]] or ["- none recorded"]
+    lines += [f"- #{pr['number']} {vm.label(state, pr['slice']) if pr.get('slice') else 'a change with no feature'}"
+              for pr in found["prs"]] or ["- none recorded"]
     lines += ["", "What changes:"]
     lines += [f"- {vm.label(state, task)}" for task in found["tasks"]] or ["- none recorded"]
     if found["loose"]:

@@ -2,7 +2,8 @@
 
 A hold is a ``question.held`` event with a scope: ``full`` holds every task of the question's spec, and a spec
 step (``S2``) holds only the tasks whose ``step`` is S2. ``question.unheld`` lifts every hold of the question
-(answered, met or lifted), and an answered question holds nothing. **An open question with no hold blocks
+(answered, met or lifted), or with its ``scope`` (2.0.0-alpha.47) only that one, and an answered question holds
+nothing. **An open question with no hold blocks
 nothing.**
 
 ``task_states`` (``crav1_2.view_model``), ``held_matches`` (link-notes and add-to-sot) and the question words read
@@ -54,13 +55,12 @@ def holding(state: dict, slice_id: str, task: dict) -> list[dict]:
 
 
 def waits_met(waits_for: str | None, number: int | None, names: tuple[str, ...] = ()) -> bool:
-    """Whether a release merge meets a hold's ``waits_for`` (A8 D12): it names a release, the merged pull request
-    (``pull request 12``, ``PR 12``, ``#12``) or one of the branch names. A hold with no waits_for is not met."""
+    """Whether a release merge meets a hold's ``waits_for`` (A8 D12): it names the merged pull request (``pull
+    request 12``, ``PR 12``, ``#12``), its branch or its target branch. A hold with no waits_for is not met, and
+    since 2.0.0-alpha.47 neither is one that only says release: it must name this merge."""
     text = " ".join(str(waits_for or "").lower().split())
     if not text:
         return False
-    if re.search(r"\brelease\b", text):
-        return True
     if number is not None and re.search(rf"(?:\b(?:pr|pull request)\s*#?|#){number}\b", text):
         return True
     return any(name and re.search(rf"(?<![\w/.-]){re.escape(name.lower())}(?![\w/-])", text) for name in names)

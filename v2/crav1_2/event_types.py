@@ -86,7 +86,8 @@ the pull request review and stays apart. ``v`` stays 1; an older reader skips th
 
 2.0.0-alpha.35 adds holds to group 4 (placeholders, A2 D12, decision 42): ``question.held`` (shape ``hold-scope``:
 full or a spec step such as S2; the optional ``waits_for`` names an outside pull request or release in plain words)
-and ``question.unheld`` (shape ``unheld-how``: answered, met or lifted). An open question with no hold blocks
+and ``question.unheld`` (shape ``unheld-how``: answered, met or lifted; since 2.0.0-alpha.47 an optional ``scope``,
+shape ``hold-scope``, lifts only the hold of that scope). An open question with no hold blocks
 nothing. One optional field is added: ``step`` (shape ``step-id``) on ``task.created`` and ``task.changed``, the
 spec step a task builds. ``v`` stays 1; an older reader skips the types and drops the field with its one warning.
 
@@ -134,7 +135,8 @@ the type with its one warning.
 2.0.0-alpha.42 (recheck-repos, C019, A10 D11) adds no type. One flagged change to a field: ``finding.recorded``
 ``kind`` gains the value ``recheck``, a finding of ``recheck`` (the repos against the specs), recorded with one
 ``review.ran`` (check carte-blanche, target system, agent recheck-repos). ``v`` stays 1; an engine before
-2.0.0-alpha.42 does not know the value.
+2.0.0-alpha.42 does not know the value. Since 2.0.0-alpha.47 that ``review.ran`` says check ``recheck``, a new
+value of ``check``; readers still take the earlier pair (carte-blanche with agent recheck-repos).
 
 2.0.0-alpha.45 (Azure Boards sync, C121, C122, placeholder) adds group 13, work items: ``workitem.linked`` (one work
 item on the board for a spec, ``kind`` feature, or for one of its tasks, ``kind`` child with ``task``; ``workitem``
@@ -224,9 +226,10 @@ TYPES: dict[str, tuple[tuple[str, str, bool], ...]] = {
                           ("quote", "text", O)),
     # Holds (2.0.0-alpha.35, placeholders: A2 D12, decision 42). An open question with no hold blocks nothing. A hold
     # names its scope: full (every task of the spec) or one spec step (S2: the tasks whose step is S2). waits_for is
-    # an outside pull request or release, in plain words. unheld lifts every hold of the question.
+    # an outside pull request or release, in plain words. unheld lifts every hold of the question, or with the
+    # optional scope (2.0.0-alpha.47) only the hold of that scope.
     "question.held": (("question", "id:question", R), ("scope", "hold-scope", R), ("waits_for", "text", O)),
-    "question.unheld": (("question", "id:question", R), ("how", "unheld-how", R)),
+    "question.unheld": (("question", "id:question", R), ("how", "unheld-how", R), ("scope", "hold-scope", O)),
     # 5. Claims and todos.
     "claim.taken": (("claim", "id:claim", R), ("branch", "id:branch", R), ("tasks", "ids:task", R),
                     ("owner", "text", R), ("until", "utc", R), ("login", "text", O)),
@@ -394,7 +397,9 @@ MAX_TASK_LIST = 50
 # How a spec is retired (2.0.0-alpha.32, slice.retired): the same words as spec_lifecycle.HOWS.
 RETIRE_HOWS = ("retired", "merged", "converted")
 # Reviews (2.0.0-alpha.33): the check a run made, what it read, how bad a finding is, and its state.
-REVIEW_CHECKS = ("architecture", "security", "carte-blanche", "plan")
+# recheck (2.0.0-alpha.47, 3.21): a recheck-repos run has its own check value; earlier logs say carte-blanche with
+# agent recheck-repos, and readers take both (recheck.is_recheck_run).
+REVIEW_CHECKS = ("architecture", "security", "carte-blanche", "plan", "recheck")
 # pr (2.0.0-alpha.39): a pull request review's own run, written by review findings.
 REVIEW_TARGETS = ("system", "spec", "design", "change", "pr")
 SEVERITIES = ("blocker", "major", "minor")

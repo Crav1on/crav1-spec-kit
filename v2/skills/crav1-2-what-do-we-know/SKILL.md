@@ -4,10 +4,12 @@ description: >-
   Answer what we know from crav1/sot/, the specs, the system notes, the
   glossary, code and the event log, and the glossary. Use when the user runs
   /crav1-2-what-do-we-know with show-sot, show-facts, show-decisions,
-  show-assumptions, known-about <topic>, where-stand <slug>, explain-system,
-  explain-tech <technology>, explain-code <file|function|diff>, look-up,
-  research-terms, recheck-repos, report-feature, report-change or
-  report-build, or with a question or a target and no word. A word is a
+  show-assumptions, known-about <topic>, where-we-stand <slug>,
+  explain-system, explain-tech <technology>, explain-code
+  <file|function|diff>, look-up, research-terms, recheck-repos, or a report
+  word (report-feature-short, report-feature-full, report-change-short,
+  report-change-full, report-build-short, report-build-full), or with a
+  question or a target and no word. A word is a
   starting lens: with little there the answer widens. Writes only a kept AI
   note, the glossary and recheck findings, after a yes.
 ---
@@ -25,16 +27,16 @@ This skill reads. It writes only a kept AI note under `crav1/sot/ai-notes/`, the
 | `show-decisions` | the decision log, superseded entries marked | engine `show-sot decisions` |
 | `show-assumptions` | open and closed assumptions | engine `show-sot assumptions` |
 | `known-about <topic>` | the SoT notes first, widened when they hold little | `references/known.md` |
-| `where-stand <slug>` | one spec's headings, questions, holds and tasks first, widened when they hold little | `references/known.md` |
+| `where-we-stand <slug>` | one spec's headings, questions, holds and tasks first, widened when they hold little | `references/known.md` |
 | `explain-system [<question>]` | the system notes and glossary first | `references/explain-system.md` |
 | `explain-tech <technology>` | where this project uses it; `keep-note` keeps the answer | `references/explain-tech.md` |
 | `explain-code <target>` | a file, a function or a diff, walked in run order | `references/explain-code.md` |
 | `look-up [<term>]` | the glossary, or one term with its sources; `as-file` writes the working copy | `references/glossary.md` |
 | `research-terms [<terms>]` | what is known about each term; a meaning found is kept as a note, then added | `references/glossary.md` |
 | `recheck-repos [<repo>]` | code no spec covers, and spec claims the code no longer bears out, as numbered findings | `references/recheck-repos.md` |
-| `report-feature <slug>` | one feature for people outside the kit; `short` or `full` | `references/reports.md` |
-| `report-change <change>` | one change: a branch, a pull request or a commit range; `short` or `full` | `references/reports.md` |
-| `report-build <slug>` | one feature's build, in dependency order; `short` or `full` | `references/reports.md` |
+| `report-feature-short <slug>`, `report-feature-full <slug>` | one feature for people outside the kit | `references/reports.md` |
+| `report-change-short <change>`, `report-change-full <change>` | one change: a branch, a pull request or a commit range | `references/reports.md` |
+| `report-build-short <slug>`, `report-build-full <slug>` | one feature's build, in dependency order | `references/reports.md` |
 
 The options `focus-security`, `focus-pending`, `only-mine` and `read-live-now` go after a lens word or a question; they are in `references/known.md`. Nothing is read live without `read-live-now`.
 

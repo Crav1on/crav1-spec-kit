@@ -101,7 +101,6 @@ class GoAhead(Session):
         self.assertIn("Run next:", out)
         # 2.0.0-alpha.28: one push path, through the commit word; never a raw git push or gh call.
         self.assertIn(f"`{names.COMMAND_PREFIX}commit and-push`", out)
-        self.assertLess(out.index("commit and-push"), out.index(f"{names.COMMAND_PREFIX}ship open-pr"))
         self.assertNotIn("git push", out)
         self.assertNotIn("gh pr create", out)
         self.assertNotIn("plan-from-spec", out)
@@ -121,6 +120,29 @@ class GoAhead(Session):
         self.assertIn("The gateway fails over across two regions.", spec)
         self.assertEqual(spec[spec.index("## Confirmed"):spec.index("## Decided")], confirmed)
         self.assertTrue(spec.endswith("- Who owns the runbook? (platform owner)\n"))
+
+    def test_goahead_on_base_branch_names_new_branch(self):
+        # 2.0.0-alpha.47 (2.1): on a base branch the work branch comes first, and never open-pr for-design.
+        if not (self.root / ".git").is_dir():
+            self.skipTest("git is not installed")
+        here = subprocess.run(["git", "symbolic-ref", "--short", "HEAD"], cwd=self.root, capture_output=True,
+                              text=True, check=True).stdout.strip()
+        self.assertIn(here, ("main", "master"))
+        out = self.ok("design", "go-ahead", "sample-topic")
+        ship = names.command("ship")
+        self.assertIn(f"`{ship} new-branch sample-topic`", out)
+        self.assertLess(out.index(f"{ship} new-branch"), out.index("commit and-push"))
+        self.assertNotIn("open-pr for-design", out)
+        self.assertNotIn(f"{ship} open-pr", out)
+
+    def test_goahead_on_a_work_branch_opens_for_design(self):
+        if not (self.root / ".git").is_dir():
+            self.skipTest("git is not installed")
+        subprocess.run(["git", "checkout", "-q", "-b", "design/sample-topic"], cwd=self.root, check=True)
+        out = self.ok("design", "go-ahead", "sample-topic")
+        ship = names.command("ship")
+        self.assertNotIn("new-branch", out)
+        self.assertLess(out.index("commit and-push"), out.index(f"{ship} open-pr for-design sample-topic"))
 
     def test_35_a_block_under_confirmed_is_refused_and_nothing_is_written(self):
         (self.root / SYSTEM).mkdir(parents=True)

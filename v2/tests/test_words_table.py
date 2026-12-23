@@ -16,7 +16,16 @@ from crav1_2 import cards, names, words
 from crav1_2.errors import EngineError
 
 SKILLS = V2 / "skills"
-_TWO = re.compile(r"^[a-z]+-[a-z]+$")
+# A word is a hyphenated multi-word name (2.0.0-alpha.47, 3.1): two or more lowercase words, digits allowed. One
+# hyphen at least, so a word is never misread as prose.
+_WORD = re.compile(r"^[a-z][a-z0-9]*(?:-[a-z0-9]+)+$")
+# The names 2.0.0-alpha.47 restored, and the shortened ones they replace (no alias).
+RESTORED = {"what-do-we-know": ("where-we-stand", "report-feature-short", "report-feature-full",
+                                "report-change-short", "report-change-full", "report-build-short",
+                                "report-build-full"),
+            "misc": ("move-from-1x",)}
+REPLACED = {"what-do-we-know": ("where-stand", "report-feature", "report-change", "report-build"),
+            "misc": ("move-from",)}
 
 
 # The spec lifecycle words (2.0.0-alpha.32): one reference, references/lifecycle.md.
@@ -94,10 +103,42 @@ class WordsTableTest(unittest.TestCase):
         block = text.split("<!-- words list: start -->\n", 1)[1].split("<!-- words list: end -->", 1)[0]
         self.assertEqual(block, words.list_text())
 
-    def test_words_are_two_words_joined_by_a_hyphen(self):
+    def test_words_are_hyphenated_multi_word_names(self):
         for row in words.WORDS:  # no exemption since 2.0.0-alpha.28
             with self.subTest(skill=row.skill, word=row.word):
-                self.assertRegex(row.word, _TWO)
+                self.assertRegex(row.word, _WORD)
+        for bad in ("guide", "move-", "-from", "Move-from", "1x-move", "move from"):
+            self.assertNotRegex(bad, _WORD)
+        self.assertRegex("move-from-1x", _WORD)
+
+    def test_restored_readable_words(self):
+        # 2.0.0-alpha.47 (3.1): the nine briefed names are back, with no argument where one was folded in.
+        for name, restored in RESTORED.items():
+            listed = {row.word: row for row in words.rows(name)}
+            for text in restored:
+                with self.subTest(word=text):
+                    self.assertIn(text, listed)
+                    self.assertTrue(listed[text].built)
+                    self.assertNotIn("short|full", listed[text].args)
+            for text in REPLACED[name]:
+                self.assertNotIn(text, listed, f"{text} is gone, with no alias")
+        self.assertEqual(words.word("misc", "move-from-1x").args, "")
+        self.assertEqual(words.word("misc", "move-from-1x").engine, "import-1x [with-designs] [yes]")
+        self.assertEqual(words.word("what-do-we-know", "where-we-stand").engine,
+                         "known read <slug> lens where-we-stand")
+        self.assertEqual(words.word("what-do-we-know", "report-change-full").engine, "report change full <change>")
+        self.assertNotIn("short", words.REPORT_OPTIONS)
+        self.assertNotIn("full", words.REPORT_OPTIONS)
+        self.assertEqual({row.word for row in words.rows("what-do-we-know") if row.word.startswith("report-playbook")},
+                         {"report-playbook-short", "report-playbook-full"})
+        # The skill text and the help list name the new words, never the old ones.
+        listing = words.list_text() + "".join(
+            (SKILLS / (names.SKILL_PREFIX + name) / "SKILL.md").read_text(encoding="utf-8") for name in RESTORED)
+        for text in ("`where-stand", "`move-from 1x", "`move-from`", "`report-feature <", "`report-change <",
+                     "`report-build <"):
+            self.assertNotIn(text, listing)
+        self.assertIn("`move-from-1x`", listing)
+        self.assertIn("`where-we-stand <slug>`", listing)
 
     def test_words_unique_per_skill(self):
         for name in words.SKILL_NAMES:

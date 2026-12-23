@@ -178,7 +178,10 @@ class Bug(VerifyCase):
                 self.assertTrue(out["ending"].startswith("Run next:"))
         # new-spec is built (2.0.0-alpha.31): the Specify lane offers it from the words table.
         self.assertIn(f"`{COMMAND_PREFIX}spec new-spec`", self.bug(cases["Specify"][0], "seen", "production")["ending"])
-        self.assertIn("the plan step (it arrives in a later release)", self.bug(cases["Plan"][0], "seen", "report")["ending"])
+        # 2.0.0-alpha.47: the Plan lane names the built make-plan word, never a later release.
+        plan_ending = self.bug(cases["Plan"][0], "seen", "report")["ending"]
+        self.assertIn(f"`{COMMAND_PREFIX}walk make-plan {SLUG}`", plan_ending)
+        self.assertNotIn("later release", plan_ending)
         # 2.0.0-alpha.37: the Build lane goes to the shared root-cause page, not straight to a build.
         self.assertIn(f'`build cause {SLUG} "The import drops the last row" seen production`',
                       self.bug(cases["Build"][0], "seen", "production")["ending"])

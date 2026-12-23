@@ -172,6 +172,25 @@ class ExportTest(ExportSession):
         self.assertIn("git shows a non-.md export", refused)
         self.assertIn(f"{TOPIC}/exports/left.pdf", refused)
 
+    def test_export_cleanup_deletes_only_the_file_it_wrote(self):
+        # 2.0.0-alpha.47 (rollup 3.14): when git refuses, only the exact resolved file this run wrote is removed.
+        if not (self.root / ".git").is_dir():
+            self.skipTest("git is not installed")
+        folder = self.root / "scratch-exports"
+        (folder / "sub").mkdir(parents=True)
+        earlier = folder / f"sample-topic-{TODAY}-design.docx"  # the same name, from an earlier run
+        mine = folder / f"sample-topic-{TODAY}-design-2.docx"  # what this run wrote
+        other = folder / "notes.txt"
+        for path, data in ((earlier, b"earlier"), (mine, b"mine"), (other, b"other")):
+            path.write_bytes(data)
+        unresolved = folder / "sub" / ".." / mine.name
+        with self.assertRaises(EngineError) as caught:
+            export.git_check(self.root, [unresolved, unresolved])
+        self.assertIn("git shows a non-.md export", caught.exception.message)
+        self.assertFalse(mine.exists())
+        self.assertEqual((earlier.read_bytes(), other.read_bytes()), (b"earlier", b"other"))
+        self.assertTrue((folder / "sub").is_dir())
+
 
 SLUG = "partner-feed"
 IDS = ["REQ-001", "REQ-007", "AC1", "AC2"]

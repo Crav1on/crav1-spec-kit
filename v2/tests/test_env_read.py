@@ -15,10 +15,11 @@ from crav1_2.errors import EngineError
 from host_replay import replay_many
 from ship_support import ShipCase
 
+# The listing's az account show comes first, then (2.0.0-alpha.47) the Azure login read for the Azure marks.
 GITHUB = [("github-environments", "sample"), ("azure-account-show", "signed-in"), ("azure-group-list", "sample"),
-          ("github-viewer", "person-a")]
+          ("github-viewer", "person-a"), ("azure-account-user", "person-a")]
 AZURE = [("azure-devops-environments", "sample"), ("azure-account-show", "signed-in"),
-         ("azure-group-list", "sample")]
+         ("azure-group-list", "sample"), ("azure-account-user", "person-b")]
 # The listing reads env read may start: names only, never a data read.
 LISTINGS = (("az", "account", "show"), ("az", "group", "list"), ("az", "devops", "invoke"), ("gh", "api", "graphql"))
 
@@ -53,7 +54,7 @@ class ReadInside(ShipCase):
         self.assertFalse(marks[("azure", "resource-group", "product-api")]["production"])
         self.assertEqual(marks[("azure", "resource-group", "product-api")]["source"], "az group list")
         self.assertEqual(marks[("github", "environment", "staging")]["login"], "person-a")
-        self.assertNotIn("login", marks[("azure", "subscription", "sample-subscription")])
+        self.assertEqual(marks[("azure", "subscription", "sample-subscription")]["login"], "person-a@example.com")
         self.assertTrue(all(event.get("for") for event in self.events() if event["type"] == "env.marked"))
         page = (self.project / generated.ENV_VIEW).read_text(encoding="utf-8")
         self.assertRegex(page, r"\| production \| - \| - \| - \| yes \| \d{4}-")
@@ -69,6 +70,24 @@ class ReadInside(ShipCase):
         devops = [mark for mark in self.of("env.marked") if mark["host"] == "azure-devops"]
         self.assertEqual([(mark["env"], mark["production"]) for mark in devops],
                          [("sample-test", False), ("sample-prod", True)])
+
+    def test_azure_env_marked_carries_login(self):
+        # 2.0.0-alpha.47 (rollup 3.6): an Azure or Azure DevOps mark names the signed-in Azure login, read once.
+        out, hosts = self.read(AZURE, "yes")
+        self.assertTrue(out["wrote"])
+        marks = [event for event in self.events() if event["type"] == "env.marked"]
+        self.assertTrue(marks)
+        self.assertEqual({event["data"]["host"] for event in marks}, {"azure", "azure-devops"})
+        self.assertEqual({event["data"]["login"] for event in marks}, {"person-b@example.com"})
+        self.assertTrue(all(event["for"] for event in marks))
+        self.assertEqual(len([call for call in hosts if "user.name" in call]), 1)
+
+    def test_azure_login_not_read_keeps_the_mark_without_one(self):
+        # Signed out of Azure for the login read: the marks are kept, with no login and no made-up name.
+        self.read([*AZURE[:3], ("azure-account-user", "not-signed-in")], "yes")
+        marks = [event["data"] for event in self.events() if event["type"] == "env.marked"]
+        self.assertTrue(marks)
+        self.assertFalse([data for data in marks if "login" in data])
 
     def test_resource_group_named_prod_stops_before_data_read(self):
         pairs = [("github-environments", "sample"), ("azure-account-show", "signed-in"), ("azure-group-list", "prod"),

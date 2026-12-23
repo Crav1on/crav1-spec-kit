@@ -393,12 +393,31 @@ def _fields(now: dict) -> list[str]:
 
 
 def commands_for(item: dict, where: dict, now: dict, *, kind_type: str) -> list[str]:
-    """The one az boards write for an item: create when it has no link, update when it has one."""
-    text = ["--title", item["title"], "--description", item["html"], *_fields(now)]
+    """The one az boards write for an item: create when it has no link, update when it has one.
+
+    Since 2.0.0-alpha.47 an update sends only what the kit owns, the title and the description: the area and the
+    iteration go with the create alone, so an item someone moved on the board is never moved back."""
+    text = ["--title", item["title"], "--description", item["html"]]
     if item["workitem"]:
         return ["az", "boards", "work-item", "update", "--id", str(item["workitem"]), *text,
                 *_scope(where, project=False)]
-    return ["az", "boards", "work-item", "create", "--type", kind_type, *text, *_scope(where)]
+    return ["az", "boards", "work-item", "create", "--type", kind_type, *text, *_fields(now), *_scope(where)]
+
+
+def _link_parent(project: Path, where: dict, child: int, feature: int) -> str | None:
+    """Put one child item under its feature (parent only). None when it worked, else why it did not."""
+    try:
+        _write(project, ["az", "boards", "work-item", "relation", "add", "--id", str(child), "--relation-type",
+                         "parent", "--target-id", str(feature), "--organization", org_url(where), "--detect",
+                         "false", "--output", "json"])
+    except hr.Unreadable as exc:
+        return exc.message
+    return None
+
+
+def _parent_of(raw: object) -> object:
+    """The parent id an az boards write printed for a work item, or None when it has none."""
+    return ((raw.get("fields") or {}).get("System.Parent") if isinstance(raw, dict) else None) or None
 
 
 def _write(project: Path, cmd: list[str]):
@@ -470,8 +489,15 @@ def push_word(project: Path, args: list[str], name: str | None) -> dict:
                 failed.append(f"{one['title']}: {exc.message}")
                 continue
             if one["workitem"]:
-                done.append(f"Updated {'feature' if one['kind'] == 'feature' else 'child item'} {one['workitem']}: "
-                            f"{one['title']}.")
+                said = (f"Updated {'feature' if one['kind'] == 'feature' else 'child item'} {one['workitem']}: "
+                        f"{one['title']}.")
+                if one["kind"] == "child" and not _parent_of(raw):
+                    # 2.0.0-alpha.47: a parent link that failed on an earlier push is tried again on this one.
+                    why = _link_parent(project, where, one["workitem"], item["workitem"])
+                    said += (f" It was not under its feature, so it was put under feature {item['workitem']} now."
+                             if why is None else f" It is still not under its feature ({why}); the next push tries "
+                                                 "again.")
+                done.append(said)
                 continue
             made = raw.get("id") if isinstance(raw, dict) else None
             if type(made) is not int or made < 1:
@@ -484,12 +510,9 @@ def push_word(project: Path, args: list[str], name: str | None) -> dict:
             appended.append("workitem.linked")
             said = f"Created {'feature' if one['kind'] == 'feature' else 'child item'} {made}: {one['title']}."
             if one["kind"] == "child":
-                try:
-                    _write(project, ["az", "boards", "work-item", "relation", "add", "--id", str(made),
-                                     "--relation-type", "parent", "--target-id", str(item["workitem"]),
-                                     "--organization", org_url(where), "--detect", "false", "--output", "json"])
-                except hr.Unreadable as exc:
-                    said += f" It is not under its feature yet ({exc.message}); the next push leaves it as it is."
+                why = _link_parent(project, where, made, item["workitem"])
+                if why is not None:
+                    said += f" It is not under its feature yet ({why}); the next push tries again."
             done.append(said)
     text = "\n".join(done + [f"Not sent: {line}." for line in failed]) + "\n"
     if appended:
@@ -519,11 +542,14 @@ def comments(project: Path, where: dict, workitem: int) -> list[dict]:
                          f"project={where['project']}", f"workItemId={workitem}", "--http-method", "GET",
                          "--api-version", "7.1-preview", "--organization", org_url(where), "--detect", "false",
                          "--output", "json"])
+    from crav1_2.settings import data_policy_on  # noqa: PLC0415
+
     rows = (raw or {}).get("comments") or [] if isinstance(raw, dict) else []
+    neutral = data_policy_on(project)  # 2.0.0-alpha.47: with the data policy on, no commenter is named
     out = []
     for row in rows:
         text = " ".join(html_lines((row or {}).get("text")))
-        who = (((row or {}).get("createdBy") or {}).get("displayName") or "").strip()
+        who = "" if neutral else (((row or {}).get("createdBy") or {}).get("displayName") or "").strip()
         if text:
             out.append({"text": text, "who": who or WHO})
     return out

@@ -1202,7 +1202,7 @@ def _usage() -> None:
         "fixed is written only by the shared close-check (2.0.0-alpha.38).\n"
         "known read [<question or target>] [repo <name>] reads the SoT notes, specs, system notes, glossary, "
         "code, the event log and the saved environments page in one pass, each hit with its source; read-only. "
-        "lens known-about|where-stand|explain-system|explain-tech|explain-code reads its first area and widens "
+        "lens known-about|where-we-stand|explain-system|explain-tech|explain-code reads its first area and widens "
         "when it holds little; focus-security, "
         "focus-pending and only-mine order and filter. read-live-now runs env read first (the production guard on "
         "every name) and then cites the environments page with its dates; with yes it saves the marks. known "

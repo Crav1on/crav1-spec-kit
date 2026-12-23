@@ -302,13 +302,14 @@ def verify_for(text: str | None, tid: str) -> tuple[str, str | None]:
 
 # ---------------------------------------------------------------- plan.md
 
-def reviewed_warning(plan_text: str) -> str | None:
+def reviewed_warning(plan_text: str, slug: str = "<slug>") -> str | None:
     found = sp.reviewed(plan_text)
+    review = wt.command("walk", "review-plan", slug)
     if not found:
-        return f"plan review unknown (inferred), run {wt.one_x('crav1-review-plan')}"
+        return f"plan review unknown (inferred), run {review}"
     count = found["open"]
     if count > 0:
-        return f"plan review has {count} open P# (recorded), see {wt.one_x('crav1-tighten-plan')}"
+        return f"plan review has {count} open P# (recorded), see {review}"
     return None
 
 

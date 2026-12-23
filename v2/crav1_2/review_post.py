@@ -196,10 +196,17 @@ def _outside(project: Path, root: Path, raw: str, what: str) -> str:
         raise EngineError(f"Refused: {raw} is not UTF-8 text.") from exc
 
 
+SIGN_IN = ("Sign the host CLI in (gh auth login, or az login), then run the same words again.")
+
+
 def reviewer(root: Path) -> str:
-    """The signed-in host login, else git user.name."""
+    """The signed-in host login. Since 2.0.0-alpha.47 a review names it as a thread record does: with none, this
+    refuses, so nothing is posted or recorded (no fallback to git user.name or a made-up name)."""
     login = host_read.signed_in(root)
-    return login or sg.out(root, "config", "user.name") or "unknown"
+    if not login:
+        raise EngineError("Refused: no signed-in host user was read, and a review record names the signed-in login. "
+                          f"{SIGN_IN} Nothing was posted or recorded.")
+    return login
 
 
 def reviews(state: dict, number: int, repo_name: str | None) -> list[dict]:
@@ -229,7 +236,7 @@ def rereview_plan(project: Path, ctx: dict, full: bool) -> dict:
     state = show_state(project)
     root = ctx["root"]
     found = reviews(state, ctx["number"], ctx["repo"])
-    me = reviewer(root)
+    me = host_read.signed_in(root)  # a read: with no login there is no review of yours to start from
     head = rv.refs(ctx)["head_sha"] or ctx["pr"].get("head")
     if not found:
         return {"mode": "full", "reason": "no recorded review", "reviewer": me,

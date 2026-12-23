@@ -1,14 +1,17 @@
 # Reports in outside wording
 
-Use this path for the report words (C137): three words, each `short` or `full`, so six reports. A report is for people outside the kit: it says "feature", never "spec", and has no kit words, task handles, kit paths or kit bookkeeping.
+Use this path for the six report words (C137). A report is for people outside the kit: it says "feature", never "spec", and has no kit words, task handles, kit paths or kit bookkeeping.
 
 | Word | Reports on | Run |
 | --- | --- | --- |
-| `report-feature <slug>` | one feature | `report feature <slug> short` or `full` |
-| `report-change <change>` | a branch, a pull request (`pr12`) or a commit range | `report change <change> short` or `full` |
-| `report-build <slug>` | one feature's build | `report build <slug> short` or `full` |
+| `report-feature-short <slug>` | one feature, the verdict and a few lines | `report feature short <slug>` |
+| `report-feature-full <slug>` | one feature, every section | `report feature full <slug>` |
+| `report-change-short <change>` | a branch, a pull request (`pr12`) or a commit range, the verdict and a few lines | `report change short <change>` |
+| `report-change-full <change>` | the same change, what changed, where and for which feature | `report change full <change>` |
+| `report-build-short <slug>` | one feature's build, the verdict and what is next | `report build short <slug>` |
+| `report-build-full <slug>` | one feature's build, its parts in dependency order | `report build full <slug>` |
 
-With no depth, take `short` and say so. Add `repo <name>` when the code is in a repo beside the kit. The data-model and playbook reports come later; say so when one is asked for.
+Add `repo <name>` when the code is in a repo beside the kit. The data-model and playbook reports come later; say so when one is asked for.
 
 ## Run
 

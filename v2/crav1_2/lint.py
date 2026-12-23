@@ -57,6 +57,7 @@ def lint_events(events: list[dict], repo: Path | None = None) -> list[dict]:
     state = fold_events(events)
     names = names_for(state=state)
     n = names.short
+    held: dict[str, set[str]] = {}
 
     for event in events:
         data = event["data"]
@@ -78,6 +79,18 @@ def lint_events(events: list[dict], repo: Path | None = None) -> list[dict]:
                     f"{names.passage(data['note'], data['passage'])} is not in {n(data['note'])}.",
                     data["passage"],
                 )
+        elif kind == "question.held":
+            held.setdefault(data["question"], set()).add(data["scope"])
+        elif kind == "question.unheld":
+            # 2.0.0-alpha.47: an unheld with a scope lifts that one hold, so the question must hold that scope.
+            scopes = held.setdefault(data["question"], set())
+            if "scope" in data:
+                if data["scope"] not in scopes:
+                    add("unresolved-id", f"{n(data['question'])} holds no {data['scope']} scope to lift.",
+                        data["question"])
+                scopes.discard(data["scope"])
+            else:
+                scopes.clear()
         elif kind == "fact.cited":
             _pointer(add, state["notes"], data, repo, names)
         elif kind == "gap.found":

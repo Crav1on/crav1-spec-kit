@@ -27,7 +27,7 @@ A word is a starting lens, not a wall:
 | Lens | Reads first |
 | --- | --- |
 | `known-about <topic>` | the SoT notes |
-| `where-stand <slug>` | the spec's own headings, and its questions, holds, tasks and nominations on the log |
+| `where-we-stand <slug>` | the spec's own headings, and its questions, holds, tasks and nominations on the log |
 | `explain-system [<question>]` | the system notes and the glossary (`references/explain-system.md`) |
 | `explain-tech <technology>` | code and the specs (`references/explain-tech.md`) |
 | `explain-code <target>` | the code walked in run order (`references/explain-code.md`) |

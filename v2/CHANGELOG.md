@@ -1,5 +1,70 @@
 # Changelog
 
+## 2.0.0-alpha.47 (2026-12-23)
+
+Command-word rule, engine correctness and safety fixes. The first of three cleanup alphas before 2.0.0. Command words are readable names again, every ending names a 2.0 word with its slug, and a set of engine fixes closes gaps in holds, host logins, outside text, Azure Boards, exports and live reads. Nothing is renamed on disk and no swap-over runs.
+
+What changes for you: type `where-we-stand <slug>`, `move-from-1x` and the six report words such as `report-feature-short <slug>`. The shortened words are gone. A review is posted only when the host CLI is signed in.
+
+**What happens**
+
+- Command words (3.1): a word is a hyphenated multi-word name, two or more lowercase words with digits allowed. The briefed names are back: `where-we-stand <slug>` (lens `where-we-stand`), `move-from-1x` with no argument, and `report-feature-short`, `report-feature-full`, `report-change-short`, `report-change-full`, `report-build-short`, `report-build-full`. The planned playbook report takes the same shape. The engine words stay `report <what> short|full <target>` and `import-1x`.
+- Endings (2.1, 3.19):
+  - `flow show` names only the 2.0 word of a part.
+  - The design go-ahead on a base branch names `ship new-branch` first and never `open-pr for-design`.
+  - The plan review warning and the no-spec change line carry their slug.
+  - The ship, release-pr and bug-lane endings go through `words.run_next`. The plan and spec lanes name the built word, or nothing needed now, never a later release.
+- Build, plan and verify (2.2, 2.5, 2.9): `plan write` offers each built piece `finish`, `add-a-test` or `leave` in the recap and the new payload key `pieces`. `finish` cuts one build task, `add-a-test` one unit or integration test task, and `leave` cuts nothing. The Built pieces line records the choice, and the yes is refused while a piece has no choice.
+- `whats-new since <version>` (2.11): every newer changelog section, newest first, with its summary and cite.
+- Holds (3.4): a bare "release" wait is no longer met. A wait is met by the merged pull request's number, its branch or its target branch. `merge-pr for-release` lifts only the holds it met.
+- Host login and outside text (3.6, 3.8):
+  - `review post` and `review posted` refuse with the sign-in line when no host login is read, and post and record nothing.
+  - `env.marked` carries the Azure login on Azure marks.
+  - The release pull request body names each merged pull request by number and feature, never by branch.
+  - A thread reply that is not plain is refused.
+- Azure Boards (3.12):
+  - An update sends only the title and the description, so an item moved on the board is never moved back.
+  - With the data policy on, the pull names no commenter.
+  - A failed parent link is tried again on the next push.
+- Import, export, close-check and live reads (3.13 to 3.15):
+  - The import-file ending counts the new lines.
+  - The export cleanup removes only the exact files the run wrote.
+  - The close-check line and the design `current-status` name the kept findings and full-fix nominations that no task links, with the `walk edit-task … links <handle>` words.
+  - Every `read-live-now` environment read goes through `env.guarded_read`.
+- Install (3.17): the install record keeps no credential from the origin URL.
+- Event model (3.21, 3.22): a recheck run records `review.ran` check `recheck`.
+
+**What stays**
+
+- The step-only hold scope (`full|S#`), the posted-text allowlist, the export drop-and-count, the opt-in feature check, the parent-only `relation add`, the linked-only `work-item.md`, the comment GET, `retired_kept` and the pre-`alpha.43` update refusal.
+- The ready-check scenario change and the "Changes needed" verdict rule.
+- The Codex user-level skills path `names.CODEX_SKILLS` (`.codex/skills`) is unchanged and kept in one constant. It could not be checked against the current Codex docs from this build. The 1.x vendor tree uses the project folder `.agents/skills/`.
+- No 1.x file changes, and no runtime legacy path map. Old changelog sections keep the old word names as history.
+
+**Compatibility**
+
+- Renamed words, with no alias: `where-stand` is `where-we-stand` (and the lens `where-stand` is `where-we-stand`); `move-from 1x` is `move-from-1x`; `report-feature|change|build <target> short|full` are the six `report-<what>-short|full <target>` words. `REPORT_OPTIONS` loses `short` and `full`.
+- `question.unheld` gains the optional field `scope` (shape `hold-scope`): with it only the hold of that scope is lifted. `merge-pr for-release` writes it. Lint flags a scope the question does not hold.
+- `review.ran` `check` gains the value `recheck`. Earlier logs with check `carte-blanche` and agent `recheck-repos` still read as recheck runs.
+- `plan write` reads the optional payload key `pieces` (`{"<piece>": "finish" | "add-a-test" | "leave"}`, or `{"choice": "add-a-test", "checks": "integration"}`), and returns `pieces`.
+- `review.posted` is refused without a signed-in host login. Its `reviewer` is never git `user.name` or a made-up name.
+- `env.marked` carries `login` on Azure and Azure DevOps marks too.
+- `whats-new` takes the new option `since` (`guide news since <version>`).
+- Result keys: `import-file` returns `new_lines`, and a word that runs the close-check returns `unlinked`.
+
+**Tests**
+
+- New: `test_words_table.py` `test_words_are_hyphenated_multi_word_names` (renamed) and `test_restored_readable_words`; `test_ending_words.py` (`test_endings_name_their_slug`, `test_no_ending_names_a_1x_or_retired_word`); `test_flows.py` `test_flow_show_names_no_1x_command`; `test_design_goahead.py` `test_goahead_on_base_branch_names_new_branch` and `test_goahead_on_a_work_branch_opens_for_design`.
+- New: `test_auto_verify.py` `RangeFailure.test_failed_task_in_a_range_build`; `test_plan_write.py` `test_built_piece_finish_cuts_a_task`, `test_built_piece_add_a_test_cuts_a_test_task`, `test_built_piece_leave_cuts_nothing`, `test_built_piece_without_choice_refused`; the no-yes pull request assert in `test_single_task_verifies_and_ticks_push_still_asks`.
+- New: `test_help_words.py` `test_whats_new_since_lists_newer_sections`, `test_whats_new_since_newest_says_nothing_newer`, `test_whats_new_since_bad_version_refused`.
+- New: `test_holds_events.py` `test_release_merge_lifts_only_the_matching_hold`, `test_unrelated_hold_stays_after_release_merge`, `test_unheld_with_scope_lifts_one_scope`; `test_waits_met_rule` now expects a bare release to be unmet.
+- New: `test_review_post.py` `test_review_posted_refused_without_login`; `test_env_read.py` `test_azure_env_marked_carries_login` and `test_azure_login_not_read_keeps_the_mark_without_one`; `test_ship_release.py` `test_release_pr_with_merged_spec_branch`; `test_thread_events.py` `test_thread_reply_not_plain_refused`. Gate A checks the login on every host event.
+- New: `test_boards.py` `test_update_leaves_unchanged_area_and_iteration`, `test_pull_commenters_neutral_with_policy_on`, `test_failed_parent_link_retried_on_next_push`, with the synthetic fixture case `azure-boards-work-item-update` `child-under-feature`.
+- New: `test_import_file.py` `test_import_ending_counts_the_new_lines`; `test_export.py` `test_export_cleanup_deletes_only_the_file_it_wrote`; `test_close_check.py` `test_unlinked_finding_and_nomination_listed`; `test_known_live.py` `test_read_live_now_goes_through_guarded_read`.
+- New: `test_install.py` `test_install_record_strips_origin_credentials`; `test_recheck.py` `test_recheck_run_has_its_own_check`; `test_ai_notes.py` `test_ai_note_marked_without_note_added_passes_lint_and_folds`.
+- Changed: the review tests read the signed-in login from the viewer fixture (the Azure one is `azure-account-user`); the version asserts are `2.0.0-alpha.47`.
+- Ledger: two `crav1-plan-from-spec` built-piece rows are now ported (choice A and choice B).
+
 ## 2.0.0-alpha.46 (2026-12-23)
 
 Swap-over rehearsal. The whole 2.0.0 swap-over and its rollback run on scratch copies only. Nothing real is renamed in this alpha: this branch keeps `.crav1-2/`, the `/crav1-2-` commands, the `crav1-2` plugin, the kit repo layout and the 1.x folders. The real swap is 2.0.0. The rehearsal proves three things. `swap-preview` equals the real rename, byte for byte. The dry run and the rollback are clean. The cutover gate can be counted.

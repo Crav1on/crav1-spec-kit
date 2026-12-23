@@ -1,6 +1,6 @@
-# move-from 1x
+# move-from-1x
 
-Read only when the word is `move-from`.
+Read only when the word is `move-from-1x`.
 
 Run `python -X utf8 -m crav1_2 import-1x`, with `with-designs` when the user asked for the design topics. Show its `text`: one preview of every event, carried file, note, setting, removal and file left as it is, with the reason for each. Ask once, with the card the text ends with. After the user's yes, run the same words with `yes`.
 

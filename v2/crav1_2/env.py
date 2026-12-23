@@ -164,6 +164,24 @@ def _mark_data(mark: dict) -> dict:
     return {key: mark[key] for key in ("env", "host", "kind", "production", "source")}
 
 
+def env_detail(mark: dict) -> dict:
+    """What the live read takes for one environment once the guard let it through: its mark, and nothing past it.
+    The one place a later data read of an environment goes; it runs only inside ``guarded_read``."""
+    return _mark_data(mark)
+
+
+def environment_reads(marks: list[dict]) -> dict:
+    """Every environment's read through the one door (2.0.0-alpha.47, 3.15): ``guarded_read`` once per environment,
+    so a production name stops before its read runs. Returns what was read and what stopped."""
+    read, stopped = [], []
+    for mark in marks:
+        try:
+            read.append(guarded_read(mark["env"], lambda mark=mark: env_detail(mark)))
+        except ProductionStop:
+            stopped.append(mark["env"])
+    return {"read": read, "stopped": stopped}
+
+
 def new_marks(state: dict, marks: list[dict]) -> list[dict]:
     """The marks whose environment has no mark yet, or a different one."""
     from crav1_2.fold_types import env_key  # noqa: PLC0415
@@ -202,7 +220,8 @@ def read_word(project: Path, rest: list[str], name: str | None, yes: bool) -> di
     root, repo_name = sg.code_root(project, name)
     place = host_read.host_of(host_read._remote_url(root))  # noqa: SLF001
     found = listing(root, place)
-    marks, unread, stopped = found["marks"], found["unread"], found["stopped"]
+    marks, unread = found["marks"], found["unread"]
+    stopped = environment_reads(marks)["stopped"]  # the guard on every environment's read, production stops
     fresh = new_marks(show_state(project), marks)
     lines = [f"Read {len(marks)} environment name{'s' if len(marks) != 1 else ''}"
              f"{' in repo ' + repo_name if repo_name else ''}; nothing but names was read."]
@@ -230,11 +249,16 @@ def read_word(project: Path, rest: list[str], name: str | None, yes: bool) -> di
         return {"wrote": False, **result, "appended": [], "text": "\n".join(lines) + f"\n{what} Wrote nothing.\n",
                 "ending": ending}
     events = []
-    login = host_read.signed_in(root) if any(mark["host"] == "github" for mark in fresh) else None
+    # Every host event names the signed-in login: GitHub marks the GitHub login, and since 2.0.0-alpha.47 Azure and
+    # Azure DevOps marks the Azure login (az account show), each read once.
+    logins: dict[str, str | None] = {}
     for mark in fresh:
         data = _mark_data(mark)
-        if login and mark["host"] == "github":
-            data["login"] = login
+        family = "github" if mark["host"] == "github" else "azure"
+        if family not in logins:
+            logins[family] = host_read.signed_in_on(root, family)
+        if logins[family]:
+            data["login"] = logins[family]
         events.append(sg.event("env.marked", data))
     if events:
         append_events(project, events, host_root=root)

@@ -248,7 +248,19 @@ def current_status(state: dict, design: str) -> str:
     if rec.get("went_ahead"):
         lines.append(f"Went ahead {day(rec['went_ahead'][-1]['at'])}.")
     lines.append(f"Notes not yet swept: {unswept(rec)}")
-    return "\n".join(lines) + "\n"
+    # 2.0.0-alpha.47 (3.15): the kept findings and full-fix nominations no task links, so nothing can close them.
+    from crav1_2 import close_check  # noqa: PLC0415  close_check reads the view model, not this module
+
+    left = close_check.unlinked(state)
+    if not left:
+        return "\n".join(lines) + "\n"
+    lines += ["", f"Not linked to a task yet ({len(left)})"]
+    lines += [f"- {row['handle']} ({row['kind']}): {row['text']}" for row in left]
+    from crav1_2.claims import run_next  # noqa: PLC0415
+
+    return "\n".join(lines) + "\n\n" + run_next(
+        [("Link it to the task that fixes it, so the close-check can close it:", close_check.link_command(row))
+         for row in left[:3]])
 
 
 def _sentence(text: str) -> str:

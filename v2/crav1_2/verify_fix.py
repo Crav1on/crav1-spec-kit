@@ -101,7 +101,8 @@ def fix_word(project: Path, rest: list[str], name: str | None) -> dict:
     slug = rest[0]
     found = _read(project, slug, name)
     items = queue(found["rows"], found["nominations"])
-    after_next = nm.with_line(cl.run_next([("Get the result and the next step in one reply:", f"verify next {slug}")]),
+    after_next = nm.with_line(words.run_next("Get the result and the next step in one reply:", "verify",
+                                             "verify-tasks", slug),
                               found["state"], slug) if found["slice"] else "Run next: nothing needed now.\n"
     if len(rest) == 2 and nm.is_handle(rest[1]):
         rec = nm.find(found["state"], rest[1])
@@ -258,9 +259,12 @@ def _bug_words(rest: list[str]) -> dict:
     return out
 
 
-def _spec_skill() -> bool:
-    """Whether the words table has built ``spec new-spec`` yet (2.0.0-alpha.27: the table, not the folder, says)."""
-    return bool(words.word("spec", "new-spec").built)
+def _built_or_nothing(why: str, skill: str, word: str, *args: str) -> str:
+    """The ``Run next:`` ending for one built word of the table, or nothing needed now while it is not built
+    (2.0.0-alpha.47: an ending names only what runs today, never a later release)."""
+    if not words.word(skill, word).built:
+        return "Run next: nothing needed now.\n"
+    return words.run_next(why, skill, word, *args)
 
 
 def classify(bug: dict, rows: list[dict], has_spec: bool) -> tuple[str, str, str]:
@@ -272,7 +276,7 @@ def classify(bug: dict, rows: list[dict], has_spec: bool) -> tuple[str, str, str
         return ("not a real bug", "a one-off flaky check is a note, unless you say it keeps blocking.", nothing)
     if seen == "verify" and bug["shipping"] != "yes":
         return ("fix queue", "a verify failure on work that is not shipping yet stays in the fix queue.",
-                cl.run_next([("Take it from the fix queue, one gap at a time:", words.command("build", "fix-item", slug))]))
+                words.run_next("Take it from the fix queue, one gap at a time:", "build", "fix-item", slug))
     named = {f"T{number}" for number in _TASK.findall(text)}
     unfinished = [row["handle"] for row in rows if row["handle"] in named and row["status"] in
                   (vf.NOT_BUILT, vf.WAITING, vf.STOPPED)]
@@ -286,15 +290,15 @@ def classify(bug: dict, rows: list[dict], has_spec: bool) -> tuple[str, str, str
                 "it on the pull request's own branch.", cause_next(slug, text, seen))
     if _DESIGN.search(text) and not built:
         return ("not a real bug", "a design gap found before build stays in the spec.", nothing)
-    specify = (words.run_next("Start the spec for it:", "spec", "new-spec") if _spec_skill()
-               else "Run next: start a spec (the spec skill arrives in a later release).\n")
+    specify = _built_or_nothing("Start the spec for it:", "spec", "new-spec")
     if _SPEC.search(text):
         return ("Specify", "a spec miss: the spec is silent, or disagrees with how it ships.", specify)
     if not has_spec and seen in ("report", "production"):
         return ("Specify", "an outside defect with no spec: it starts in Specify.", specify)
     if _PLAN.search(text):
         return ("Plan", "a plan miss: the plan never named the file or the check.",
-                "Run next: the plan step (it arrives in a later release).\n")
+                _built_or_nothing("Plan it again, so the plan names the file and the check:", "walk", "make-plan",
+                                  slug))
     return ("Build", "a verify miss or a broken implementation against a right spec and plan.",
             cause_next(slug, text, seen))
 

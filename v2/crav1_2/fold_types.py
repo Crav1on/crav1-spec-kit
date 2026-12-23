@@ -153,11 +153,14 @@ def apply(state: dict, event: dict, index: int, moved: dict[str, int]) -> None:
                       "position": index})
         rec["holds"] = holds
     elif kind == "question.unheld":
-        # Every hold of the question is lifted; the lifted ones are kept with how and when.
+        # Every hold of the question is lifted, or with scope (2.0.0-alpha.47) only that one; the lifted ones are
+        # kept with how and when.
         rec = _question(state, data["question"])
         lifted = list(rec.get("lifted") or [])
-        lifted += [{**hold, "how": data["how"], "lifted_at": at} for hold in rec.get("holds") or []]
-        rec["holds"] = []
+        holds = rec.get("holds") or []
+        gone = [hold for hold in holds if "scope" not in data or hold["scope"] == data["scope"]]
+        lifted += [{**hold, "how": data["how"], "lifted_at": at} for hold in gone]
+        rec["holds"] = [hold for hold in holds if hold not in gone]
         rec["lifted"] = lifted
     elif kind == "approval.requested":
         state["approvals"][data["approval"]] = {**data, "recorded": None, "at": at}

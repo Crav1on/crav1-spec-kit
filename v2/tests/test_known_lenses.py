@@ -56,14 +56,14 @@ class LensesInside(KnownCase):
         full = self.read("retry-window", "lens", "known-about")
         self.assertFalse(full["widened"])
         self.assertEqual(full["areas"], ["sot"])
-        # where-stand reads the spec and its log items first; an unknown slug widens on its words.
-        stand = self.read(SLUG, "lens", "where-stand")
+        # where-we-stand reads the spec and its log items first; an unknown slug widens on its words.
+        stand = self.read(SLUG, "lens", "where-we-stand")
         self.assertFalse(stand["widened"])
         self.assertIn("Who owns the retry window? (open)", stand["text"])
         self.assertIn("Feed intake", stand["text"])
-        other = self.read("partner-feed", "lens", "where-stand")
+        other = self.read("partner-feed", "lens", "where-we-stand")
         self.assertTrue(other["widened"])
-        self.assertIn("The where-stand lens found little in specs and the event log (0 hits)", other["text"])
+        self.assertIn("The where-we-stand lens found little in specs and the event log (0 hits)", other["text"])
         self.assertIn("specs", other["areas"])
 
     def test_card_only_without_question_or_target(self):

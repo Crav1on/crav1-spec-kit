@@ -67,6 +67,35 @@ class Holds(unittest.TestCase):
         self.assertEqual(found["T1"]["state"], "ready")
         self.assertEqual(len(out["questions"]), 1)
 
+    def test_unheld_with_scope_lifts_one_scope(self):
+        # 2.0.0-alpha.47 (rollup 3.4): question.unheld takes an optional scope; with it only that hold is lifted.
+        from crav1_2.lint import lint_events  # noqa: PLC0415
+        from crav1_2.schema import validate_event  # noqa: PLC0415
+        from crav1_2.ulid import ulid  # noqa: PLC0415
+
+        slice_id, question = new_id("slice"), new_id("question")
+        made = [ship_git.event("slice.created", {"slice": slice_id, "slug": "sample-feature", "label": "Sample"}),
+                ship_git.event("question.opened", {"question": question, "slice": slice_id, "text": "Ready?"}),
+                ship_git.event("question.held", {"question": question, "scope": "full"}),
+                ship_git.event("question.held", {"question": question, "scope": "S2"})]
+        one = ship_git.event("question.unheld", {"question": question, "how": "met", "scope": "S2"})
+        every = ship_git.event("question.unheld", {"question": question, "how": "lifted"})
+        stray = ship_git.event("question.unheld", {"question": question, "how": "met", "scope": "S3"})
+        for number, event in enumerate([*made, one, every, stray], 1):
+            event["id"] = ulid(1_800_000_000_000 + number)  # in log order: one id per millisecond
+            validate_event(event)
+        state = fold_events([*made, one])
+        self.assertEqual([hold["scope"] for hold in state["questions"][question]["holds"]], ["full"])
+        self.assertEqual([(hold["scope"], hold["how"]) for hold in state["questions"][question]["lifted"]],
+                         [("S2", "met")])
+        self.assertEqual(lint_events([*made, one]), [])
+        # Without scope every hold is lifted, as before.
+        self.assertEqual(fold_events([*made, every])["questions"][question]["holds"], [])
+        # A scope the question does not hold is a lint finding; a bad scope is refused by the shape.
+        self.assertEqual([row["code"] for row in lint_events([*made, stray])], ["unresolved-id"])
+        with self.assertRaises(Exception):
+            validate_event(ship_git.event("question.unheld", {"question": question, "how": "met", "scope": "part"}))
+
     def test_unheld_releases_tasks(self):
         for how in ("lifted", "answered"):
             with self.subTest(how=how):
@@ -208,7 +237,7 @@ class ForRelease(ShipCase):
         append_events(self.project, [
             ship_git.event("question.opened", {"question": met, "slice": slice_id, "text": "Is the partner ready?"}),
             ship_git.event("question.held", {"question": met, "scope": "full",
-                                             "waits_for": "the release of this feature"}),
+                                             "waits_for": f"the merge of feat/{SLUG}"}),
             ship_git.event("question.opened", {"question": other, "slice": slice_id, "text": "Who signs it?"}),
             ship_git.event("question.held", {"question": other, "scope": "full", "waits_for": "person B's yes"}),
             ship_git.event("question.opened", {"question": plain, "slice": slice_id, "text": "Which window?"}),
@@ -221,12 +250,50 @@ class ForRelease(ShipCase):
         done = self.ship(GH_GREEN, "merge", SLUG, "for-release", "yes")
         self.assertIn("question.unheld", done["appended"])
         unheld = [event for event in self.events() if event["type"] == "question.unheld"]
-        self.assertEqual([(event["data"]["question"], event["data"]["how"]) for event in unheld], [(met, "met")])
+        self.assertEqual([(event["data"]["question"], event["data"]["how"], event["data"]["scope"])
+                          for event in unheld], [(met, "met", "full")])
         self.assertTrue(all(event["for"] for event in unheld))
         state = fold_events(read_events(self.project))
         self.assertEqual(state["questions"][met]["holds"], [])
         self.assertEqual(len(state["questions"][other]["holds"]), 1)
         self.assertEqual(len(state["questions"][plain]["holds"]), 1)
+
+    # 2.0.0-alpha.47 (rollup 3.4): a release merge lifts only the holds it meets, by number or branch name.
+    def test_release_merge_lifts_only_the_matching_hold(self):
+        slice_id = self.of("branch.created")[-1]["slice"]
+        question = new_id("question")
+        append_events(self.project, [
+            ship_git.event("question.opened", {"question": question, "slice": slice_id, "text": "Is it ready?"}),
+            ship_git.event("question.held", {"question": question, "scope": "full",
+                                             "waits_for": f"the merge of feat/{SLUG}"}),
+            ship_git.event("question.held", {"question": question, "scope": "S2",
+                                             "waits_for": "the merge of feat/other-feature"})])
+        done = self.ship(GH_GREEN, "merge", SLUG, "for-release", "yes")
+        unheld = [event["data"] for event in self.events() if event["type"] == "question.unheld"]
+        self.assertEqual(unheld, [{"question": question, "how": "met", "scope": "full"}])
+        self.assertIn("question.unheld", done["appended"])
+        state = fold_events(read_events(self.project))
+        self.assertEqual([hold["scope"] for hold in state["questions"][question]["holds"]], ["S2"])
+        self.assertEqual([hold["scope"] for hold in state["questions"][question]["lifted"]], ["full"])
+        self.assertEqual(holds.live_holds(state, slice_id)[0]["scope"], "S2")
+
+    def test_unrelated_hold_stays_after_release_merge(self):
+        slice_id = self.of("branch.created")[-1]["slice"]
+        bare, other = new_id("question"), new_id("question")
+        append_events(self.project, [
+            ship_git.event("question.opened", {"question": bare, "slice": slice_id, "text": "Is the partner ready?"}),
+            ship_git.event("question.held", {"question": bare, "scope": "full", "waits_for": "the release"}),
+            ship_git.event("question.opened", {"question": other, "slice": slice_id, "text": "Which release?"}),
+            ship_git.event("question.held", {"question": other, "scope": "full",
+                                             "waits_for": "pull request 4100 in sample-repo"})])
+        preview = self.ship(GH_GREEN, "merge", SLUG, "for-release")
+        self.assertNotIn("question.unheld", preview["text"])
+        self.assertIn("no hold of this spec waits for this release", preview["text"])
+        done = self.ship(GH_GREEN, "merge", SLUG, "for-release", "yes")
+        self.assertNotIn("question.unheld", done["appended"])
+        state = fold_events(read_events(self.project))
+        self.assertEqual(len(state["questions"][bare]["holds"]), 1)
+        self.assertEqual(len(state["questions"][other]["holds"]), 1)
 
     def test_merge_without_for_release_lifts_nothing(self):
         slice_id = self.of("branch.created")[-1]["slice"]
@@ -238,7 +305,8 @@ class ForRelease(ShipCase):
         self.assertNotIn("question.unheld", done["appended"])
 
     def test_waits_met_rule(self):
-        self.assertTrue(holds.waits_met("the next release", 41))
+        self.assertFalse(holds.waits_met("the next release", 41))  # 2.0.0-alpha.47: a bare release is not met
+        self.assertTrue(holds.waits_met("the release into main", 41, ("feat/sample", "main")))
         self.assertTrue(holds.waits_met("pull request 41 in sample-repo", 41))
         self.assertTrue(holds.waits_met("PR #41", 41))
         self.assertFalse(holds.waits_met("pull request 410", 41))

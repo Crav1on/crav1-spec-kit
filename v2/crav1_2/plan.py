@@ -46,7 +46,11 @@ MAX_LINES = 20
 LINE_CAP = 300
 PLAN_KEYS = ("constraints", "approach", "risks")
 TASK_KEYS = {"label", "step", "covers", "checks", "files", "after", "steps"}
-PAYLOAD_KEYS = {"plan", "linter", "missed", "tasks"}
+PAYLOAD_KEYS = {"plan", "linter", "missed", "tasks", "pieces"}
+# What a plan does with each built piece (2.0.0-alpha.47, rollup 2.5): finish it, add a test for it, or leave it.
+# finish and add-a-test cut one task each; leave cuts nothing. add-a-test takes unit (the default) or integration.
+PIECE_CHOICES = ("finish", "add-a-test", "leave")
+PIECE_TEST_CHECKS = ("unit", "integration")
 # The plan.md sections, in order: build reasoning only (A5 D8). Files likely touched stays the code-check part's.
 SECTIONS = ("Build constraints", "Approach", "Built pieces", "Risks")  # not "Constraints": the spec has that
 FILES_SECTION = "Files likely touched"
@@ -242,7 +246,7 @@ def parse_payload(payload: dict | None, facts: dict, ids: set[str]) -> dict:
     if not isinstance(payload, dict) or not set(payload) <= PAYLOAD_KEYS or "plan" not in payload \
             or "tasks" not in payload:
         raise EngineError('Refused: plan write reads one JSON object: {"plan": {"constraints", "approach", '
-                          '"risks"}, "linter"?, "missed"?, "tasks": [...]}.')
+                          '"risks"}, "linter"?, "missed"?, "tasks": [...], "pieces"?}.')
     plan = payload["plan"]
     if not isinstance(plan, dict) or not set(plan) <= set(PLAN_KEYS):
         raise EngineError(f"Refused: plan holds only {', '.join(PLAN_KEYS)}: build reasoning, no tasks.")
@@ -313,8 +317,8 @@ def _ordered(tasks: list[dict], step_ids: list[str]) -> list[dict]:
     return order
 
 
-def built_pieces(state: dict, slug: str) -> list[str]:
-    """The slice's work branches on the log and what they hold: the built pieces a plan plans around. Read only."""
+def built_piece_rows(state: dict, slug: str) -> list[dict]:
+    """The slice's work branches on the log, each a built piece: its name (the branch) and its plan.md line."""
     slice_rec = vm.slices_by_slug(state).get(slug)
     if not slice_rec:
         return []
@@ -327,8 +331,67 @@ def built_pieces(state: dict, slug: str) -> list[str]:
         held = ", ".join(f"{handles.get(task, task)} {vm.label(state, task)}" for task in rec.get("tasks") or [])
         pr = next(iter(prs.get(bid) or []), None)
         where = f"; pull request {pr.get('number')} {vm.pr_state(pr)}" if pr else "; no pull request yet"
-        out.append(f"{rec.get('name')}: {held or 'no task yet'}{where}")
+        out.append({"name": rec.get("name"), "line": f"{rec.get('name')}: {held or 'no task yet'}{where}"})
     return out
+
+
+def built_pieces(state: dict, slug: str) -> list[str]:
+    """The slice's work branches on the log and what they hold: the built pieces a plan plans around. Read only."""
+    return [row["line"] for row in built_piece_rows(state, slug)]
+
+
+def parse_pieces(value: object, pieces: list[dict], slug: str, *, need: bool) -> dict[str, dict]:
+    """The choice for each built piece (2.0.0-alpha.47): ``{"<piece>": "finish" | "add-a-test" | "leave"}``, or
+    ``{"choice": "add-a-test", "checks": "integration"}``. With ``need`` a piece with no choice is refused by name."""
+    names = [row["name"] for row in pieces]
+    if value is None:
+        value = {}
+    if not isinstance(value, dict):
+        raise EngineError('Refused: pieces is one object, a choice per built piece: {"<piece>": "finish"}, '
+                          f"with {', '.join(PIECE_CHOICES)}.")
+    unknown = [name for name in value if name not in names]
+    if unknown:
+        raise EngineError(f"Refused: pieces names {', '.join(map(str, unknown))}, which is not a built piece of "
+                          f"{slug}. Built pieces: {', '.join(names) or 'none'}.")
+    out = {}
+    for name, raw in value.items():
+        choice, checks = raw, None
+        if isinstance(raw, dict):
+            if not set(raw) <= {"choice", "checks"}:
+                raise EngineError(f"Refused: the choice for {name} holds only choice and checks.")
+            choice, checks = raw.get("choice"), raw.get("checks")
+        if choice not in PIECE_CHOICES:
+            raise EngineError(f"Refused: the choice for {name} is one of {', '.join(PIECE_CHOICES)}.")
+        if checks is not None and (choice != "add-a-test" or checks not in PIECE_TEST_CHECKS):
+            raise EngineError(f"Refused: only add-a-test takes checks, {' or '.join(PIECE_TEST_CHECKS)}.")
+        out[name] = {"choice": choice, "checks": checks or "unit"}
+    missing = [name for name in names if name not in out]
+    if need and missing:
+        raise EngineError(f"Refused: the built piece {missing[0]} has no choice; give it one of "
+                          f"{', '.join(PIECE_CHOICES)} in pieces. Nothing was written.")
+    return out
+
+
+def piece_tasks(pieces: list[dict], choices: dict[str, dict], first: int) -> list[dict]:
+    """One task per piece to finish or to test, numbered after the cut: finish is a build task, add-a-test a test."""
+    out = []
+    for row in pieces:
+        picked = choices.get(row["name"])
+        if not picked or picked["choice"] == "leave":
+            continue
+        if picked["choice"] == "finish":
+            label, checks = f"Finish the built piece {row['name']}", ["lint", "unit"]
+        else:
+            label, checks = f"Add a test for the built piece {row['name']}", [picked["checks"]]
+        out.append({"label": label, "checks": checks, "covers": [], "after": [], "steps": [],
+                    "number": first + len(out), "piece": row["name"]})
+    return out
+
+
+def piece_lines(pieces: list[dict], choices: dict[str, dict]) -> list[str]:
+    """The plan.md Built pieces lines, each with the choice made for it."""
+    return [row["line"] + (f"; choice: {choices[row['name']]['choice']}" if row["name"] in choices else "")
+            for row in pieces]
 
 
 def kept_files(old: str | None) -> list[str]:
@@ -436,15 +499,24 @@ def manual_stub(row: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
-def recap(slug: str, points: list[str], plan_text: str, rows: list[dict], steps: list[dict]) -> str:
-    """The one plain recap card: the missed points first, then plan.md, then the tasks by spec step."""
+def recap(slug: str, points: list[str], plan_text: str, rows: list[dict], steps: list[dict],
+          pieces: list[dict] | None = None, choices: dict[str, dict] | None = None) -> str:
+    """The one plain recap card: the missed points first, then plan.md, the built pieces with their three choices,
+    then the tasks by spec step."""
     from crav1_2.task_fields import kind  # noqa: PLC0415
 
     outcome = {step["id"]: step["outcome"] for step in steps}
     lines = ["What may this plan miss? (checked before the cut)"]
     lines += [f"- {point}" for point in points] or ["- nothing the spec and the log show"]
     sections = [line[3:] for line in plan_text.splitlines() if line.startswith("## ")]
-    lines += ["", f"plan.md, build reasoning only: {', '.join(sections)}.", "", f"Tasks for {slug}, by step:"]
+    lines += ["", f"plan.md, build reasoning only: {', '.join(sections)}."]
+    if pieces:
+        lines += ["", "Built pieces, each finish (one task), add-a-test (one test task) or leave (nothing):"]
+        for row in pieces:
+            picked = (choices or {}).get(row["name"])
+            said = f"chosen: {picked['choice']}" if picked else "no choice yet"
+            lines.append(f"- {row['name']}: {' | '.join(PIECE_CHOICES)} ({said})")
+    lines += ["", f"Tasks for {slug}, by step:"]
     group = object()
     for row in rows:
         if row.get("step") != group:
@@ -455,7 +527,8 @@ def recap(slug: str, points: list[str], plan_text: str, rows: list[dict], steps:
         if row.get("kept"):
             lines.append(f"- {row['handle']} {row['label']} (already cut; kept as it is, change it with edit-task)")
             continue
-        lines.append(f"- {row['handle']} {row['label']} ({kind(row)}; covers {', '.join(row['covers'])}; checks "
+        covers = f"covers {', '.join(row['covers'])}" if row["covers"] else f"for the built piece {row.get('piece')}"
+        lines.append(f"- {row['handle']} {row['label']} ({kind(row)}; {covers}; checks "
                      f"{', '.join(row['checks'])}{files}{waits})")
         if kind(row) == "guided":
             lines.append(f"  steps file: {manual_rel(slug, row['handle'])}")
@@ -488,18 +561,24 @@ def write_word(project: Path, args: list[str], payload: dict | None) -> dict:
     order = _ordered(parsed["tasks"], step_ids)
     # What have I missed runs before the cut (A5 D7); its points go to the user on the card.
     points = missed(project, slug, state, order, parsed["missed"])
+    # Each built piece gets finish, add-a-test or leave (2.0.0-alpha.47); the yes refuses a piece with no choice.
+    pieces = built_piece_rows(state, slug)
+    choices = parse_pieces(payload.get("pieces"), pieces, slug, need=yes)
+    order = order + piece_tasks(pieces, choices, len(order) + 1)
     slice_rec = vm.slices_by_slug(state)[slug]
     events, rows = _cut(state, slug, slice_rec["slice"], order)
     title = vm.label(state, slice_rec["slice"])
     old_plan = project / spec_rel(slug, "plan.md")
-    text = render_plan(title, parsed["plan"], built_pieces(state, slug), parsed["linter"],
+    text = render_plan(title, parsed["plan"], piece_lines(pieces, choices), parsed["linter"],
                        old_plan.read_text(encoding="utf-8") if old_plan.is_file() else None)
-    card = recap(slug, points, text, rows, facts["steps"])
+    card = recap(slug, points, text, rows, facts["steps"], pieces, choices)
     guided = [row for row in rows if "manual" in row["checks"] and not row.get("kept")]
     manual = [manual_rel(slug, row["handle"]) for row in guided]
     out = {"slug": slug, "missed": points, "plan": spec_rel(slug, "plan.md"), "plan_text": text,
            "tasks": [{key: row.get(key) for key in ("handle", "label", "step", "covers", "checks", "files", "waits",
-                                                    "kept")} for row in rows], "manual": manual, "card_text": card}
+                                                    "kept")} for row in rows], "manual": manual, "card_text": card,
+           "pieces": [{"name": row["name"], "choice": (choices.get(row["name"]) or {}).get("choice")}
+                      for row in pieces]}
     if not yes:
         return {**out, "wrote": False,
                 "text": card + f"Would write {spec_rel(slug, 'plan.md')} and append {len(events)} task.created. "

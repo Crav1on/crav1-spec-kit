@@ -300,11 +300,28 @@ def go_ahead(repo: Path, design: str, slice_slug: str | None, accepted: list[str
 
     # A topic with no spec opens its pull request with for-design (2.0.0-alpha.40, A8 D17), only on a branch.
     pr_words = (slice_slug,) if slice_slug else (wt.FOR_DESIGN, name)
-    ending = ("Run next:\nGo-ahead wrote these files on this branch; commit them with the log. Do not plan until "
-              f"this pull request is merged.\n\nCommit and push this branch:\n`{wt.command('commit', 'and-push')}`\n\n"
-              f"Open its pull request:\n`{wt.command('ship', 'open-pr', *pr_words)}`\n")
+    commit = f"Commit and push this branch:\n`{wt.command('commit', 'and-push')}`\n"
+    if _on_base(repo):
+        # 2.0.0-alpha.47 (2.1): on a base branch the work branch comes first, and never open-pr for-design.
+        ending = ("Run next:\nGo-ahead wrote these files on a base branch; make the work branch first, then commit "
+                  "them with the log. Do not plan until its pull request is merged.\n\n"
+                  f"Make the work branch:\n`{wt.command('ship', 'new-branch', slice_slug or name)}`\n\n{commit}")
+        if slice_slug:
+            ending += f"\nOpen its pull request:\n`{wt.command('ship', 'open-pr', slice_slug)}`\n"
+    else:
+        ending = ("Run next:\nGo-ahead wrote these files on this branch; commit them with the log. Do not plan until "
+                  f"this pull request is merged.\n\n{commit}\n"
+                  f"Open its pull request:\n`{wt.command('ship', 'open-pr', *pr_words)}`\n")
     check_ending(ending)
     return "\n".join(lines) + "\n\n" + ending
+
+
+def _on_base(repo: Path) -> bool:
+    """Whether the project is on a base branch (main, master, develop, the default branch or release/*)."""
+    from crav1_2 import ship_git as sg  # noqa: PLC0415  ship_git reads the design views
+
+    here = sg.current(repo)
+    return bool(here) and sg.is_base(here, sg.default_branch(repo, sg.remote(repo)))
 
 
 def _valid(event: dict) -> None:

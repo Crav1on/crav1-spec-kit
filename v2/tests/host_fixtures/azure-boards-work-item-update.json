@@ -20,6 +20,14 @@
         "fields": {"System.Id": 53, "System.WorkItemType": "User Story", "System.State": "New", "System.Title": "Write the failover runbook", "System.ChangedBy": {"displayName": "person A", "uniqueName": "person-a@example.com"}},
         "url": "https://dev.azure.com/sample-org/_apis/wit/workItems/53"
       }
+    },
+    "child-under-feature": {
+      "exit": 0,
+      "stdout": {
+        "id": 53, "rev": 3,
+        "fields": {"System.Id": 53, "System.WorkItemType": "User Story", "System.State": "New", "System.Title": "Write the failover runbook", "System.Parent": 52, "System.ChangedBy": {"displayName": "person A", "uniqueName": "person-a@example.com"}},
+        "url": "https://dev.azure.com/sample-org/_apis/wit/workItems/53"
+      }
     }
   }
 }

@@ -43,7 +43,7 @@ Print the engine text as it is. It shows:
 - `scope full` holds every task of the spec;
 - `scope S2` holds only the tasks whose step is S2.
 
-`waits-for` names an outside pull request or release in plain words. `merge-pr ... for-release` lifts a hold whose `waits-for` it meets (`question.unheld`, `how: met`).
+`waits-for` names an outside pull request or release in plain words: its number, its branch or its target branch. `merge-pr ... for-release` lifts only a hold whose `waits-for` names that merge (`question.unheld`, `how: met`, with its `scope`); the bare word release meets nothing.
 
 Run `question hold <Q> scope <scope> [waits-for <text>]` and show which tasks it holds now. Ask one closing yes, then run the same words with `yes`. It appends `question.held`.
 
