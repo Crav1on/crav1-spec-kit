@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
-"""Install kit 2.0 next to 1.x, at user level. Words: install, uninstall, status, dry-run.
+"""Install kit 2.0 next to 1.x, at user level. Words: install, uninstall, status, add-vendor codex,
+remove-vendor codex, dry-run.
 
 --home is an internal test hook. It is not a user-facing option.
 The installer never writes a project's content root (crav1/, 2.0.0-alpha.25) or the project folder's events.jsonl.
-Codex is skipped: 1.x installs Codex into the project .agents/skills/ tree.
+Claude Code and Cursor are always installed. Codex (2.0.0-alpha.43, C145) is installed at user level, its skills
+only, with $-prefixed commands until the swap-over (decision 25), once add-vendor codex adds it; the install record
+lists the vendors, and install keeps the list of the previous record.
 Every folder name, prefix, and install path comes from crav1_2/names.py (2.0.0-alpha.21).
 """
 
@@ -28,9 +31,7 @@ from crav1_2 import names  # noqa: E402
 
 ENGINE = "2.0.0-alpha.42"
 MIN_1X = (1, 205, 0)
-CODEX_NOTE = (
-    "skipped: 1.x Codex install writes project .agents/skills/ and has no user-level skills path"
-)
+VENDOR_WORDS = ("add-vendor", "remove-vendor")
 PROTECTED_EXACT = {
     f"{names.PROJECT_DIR}/events.jsonl",
     f"{names.PROJECT_DIR}/.gitattributes",
@@ -54,7 +55,7 @@ def source_root() -> Path:
     raise SystemExit("Refused: run install from the kit v2/ directory.")
 
 
-def payloads(root: Path) -> list[tuple[str, bytes]]:
+def payloads(root: Path, vendors: tuple[str, ...] | list[str] = names.DEFAULT_VENDORS) -> list[tuple[str, bytes]]:
     files: list[tuple[str, bytes]] = []
     engine_files = (
         list((root / "crav1_2").rglob("*.py"))
@@ -83,6 +84,8 @@ def payloads(root: Path) -> list[tuple[str, bytes]]:
             data = filled(path)
             files.append((f"{names.CURSOR_PLUGIN}/skills/{skill.name}/{rel}", data))
             files.append((f"{names.CLAUDE_SKILLS}/{skill.name}/{rel}", data))
+            if "codex" in vendors:
+                files.append((f"{names.CODEX_SKILLS}/{skill.name}/{rel}", codex_text(path, data)))
     agents = root / "agents"
     if agents.is_dir():
         for path in sorted(agents.glob(f"{names.SKILL_PREFIX}*.md")):
@@ -90,6 +93,21 @@ def payloads(root: Path) -> list[tuple[str, bytes]]:
             files.append((f"{names.CURSOR_PLUGIN}/agents/{path.name}", data))
             files.append((f"{names.CLAUDE_AGENTS}/{path.name}", data))
     return files
+
+
+def codex_text(path: Path, data: bytes) -> bytes:
+    """A skill file as Codex reads it: every command is $-prefixed until the swap-over (decision 25)."""
+    if path.suffix != ".md":
+        return data
+    return data.replace(names.COMMAND_PREFIX.encode("utf-8"), names.CODEX_COMMAND_PREFIX.encode("utf-8"))
+
+
+def record_vendors(record: dict | None) -> list[str]:
+    """The vendors an install record lists; a record from before 2.0.0-alpha.43 lists Claude Code and Cursor."""
+    listed = (record or {}).get("vendors")
+    if not isinstance(listed, list) or any(item not in names.VENDORS for item in listed):
+        return list(names.DEFAULT_VENDORS)
+    return sorted(set(listed) | set(names.DEFAULT_VENDORS))
 
 
 def filled(path: Path) -> bytes:
@@ -239,23 +257,45 @@ def _load_record(home: Path) -> dict | None:
     return data
 
 
-def _write_record(home: Path, files: dict[str, str]) -> None:
+def kit_source(root: Path) -> str | None:
+    """Where this kit came from (2.0.0-alpha.43): the origin of the git checkout that holds v2/, or that checkout's
+    folder when it has no origin. update-kit fetches a release tag from it. None outside a git checkout."""
+    import subprocess  # noqa: PLC0415
+
+    def git(*args: str) -> str | None:
+        try:
+            done = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, timeout=30,
+                                  check=False, stdin=subprocess.DEVNULL)
+        except (OSError, subprocess.SubprocessError):
+            return None
+        return done.stdout.strip() if done.returncode == 0 and done.stdout.strip() else None
+
+    top = git("rev-parse", "--show-toplevel")
+    if top is None:
+        return None
+    return git("remote", "get-url", "origin") or top
+
+
+def _write_record(home: Path, files: dict[str, str], vendors: list[str] | None = None,
+                  source: str | None = None) -> None:
     body = {
         "version": ENGINE,
         "engine": ENGINE,
         "installed_at": _now(),
-        "codex": CODEX_NOTE,
+        "vendors": sorted(vendors or names.DEFAULT_VENDORS),
         "files": files,
     }
+    if source:
+        body["source"] = source
     path = _record_path(home)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes((json.dumps(body, indent=2, sort_keys=True) + "\n").encode("utf-8"))
 
 
 def _prune(home: Path, rels: list[str]) -> None:
-    """Remove empty directories that held installed files. Never remove home, .cursor, or .claude."""
+    """Remove empty directories that held installed files. Never remove home, .cursor, .claude or .codex."""
     stop = {home.resolve()}
-    for name in (".cursor", ".claude"):
+    for name in (".cursor", ".claude", ".codex"):
         candidate = home / name
         if candidate.exists():
             stop.add(candidate.resolve())
@@ -290,7 +330,7 @@ def _prune(home: Path, rels: list[str]) -> None:
 
 def _skill_folder(rel: str) -> str | None:
     """The kit-prefixed skill folder an installed file sits in, for example ``.claude/skills/<prefix>walk``."""
-    for base in (f"{names.CLAUDE_SKILLS}/", f"{names.CURSOR_PLUGIN}/skills/"):
+    for base in (f"{names.CLAUDE_SKILLS}/", f"{names.CURSOR_PLUGIN}/skills/", f"{names.CODEX_SKILLS}/"):
         rest = rel[len(base):] if rel.startswith(base) else ""
         name, _sep, inner = rest.partition("/")
         if inner and name.startswith(names.SKILL_PREFIX):
@@ -330,18 +370,24 @@ def _remove_retired(home: Path, retired: list[str]) -> list[dict]:
     return kept
 
 
-def install(home: Path, dry_run: bool) -> dict:
+def install(home: Path, dry_run: bool, vendors: list[str] | None = None, action: str = "install") -> dict:
     block = one_x_block(one_x_installs(home))
     _refuse_old(block)
-    files = payloads(source_root())
+    try:
+        previous = _load_record(home)
+    except SystemExit:
+        previous = None
+    vendors = sorted(set(vendors if vendors is not None else record_vendors(previous)) | set(names.DEFAULT_VENDORS))
+    files = payloads(source_root(), vendors)
     listed = [rel for rel, _data in files]
     if any(_protected(rel) for rel in listed):
         raise SystemExit("Refused: the install list includes project SoT state.")
     result = {
-        "action": "install",
+        "action": action,
         "dry_run": dry_run,
         "version": ENGINE,
-        "codex": CODEX_NOTE,
+        "vendors": vendors,
+        "codex": codex_line(vendors),
         "one_x": block,
         "files": listed,
     }
@@ -362,9 +408,30 @@ def install(home: Path, dry_run: bool) -> dict:
             path.unlink(missing_ok=True)
             raise SystemExit(f"Refused: {rel} is outside the home directory.")
         written[rel] = _digest(data)
-    _write_record(home, written)
+    source = kit_source(source_root()) or (previous or {}).get("source")
+    _write_record(home, written, vendors, source if isinstance(source, str) else None)
     result["installed"] = True
     return result
+
+
+def codex_line(vendors: list[str]) -> str:
+    if "codex" in vendors:
+        return f"installed at user level: ~/{names.CODEX_SKILLS}/, commands start with {names.CODEX_COMMAND_PREFIX}"
+    return "not installed; add-vendor codex adds it at user level"
+
+
+def vendor(home: Path, word: str, name: str, dry_run: bool) -> dict:
+    """``add-vendor codex`` or ``remove-vendor codex``: install again with the vendor list changed. Removing a
+    vendor removes its files as the install wrote them (a changed file stays)."""
+    if name != "codex":
+        raise SystemExit("Refused: the vendor that can be added or removed is codex; Claude Code and Cursor are "
+                         "always installed.")
+    record = _load_record(home)
+    if record is None and word == "remove-vendor":
+        raise SystemExit("Refused: kit 2.0 is not installed.")
+    current = record_vendors(record)
+    wanted = sorted(set(current) | {name}) if word == "add-vendor" else sorted(set(current) - {name})
+    return install(home, dry_run, wanted, action=word)
 
 
 def _changed(path: Path, digest: str) -> bool:
@@ -381,7 +448,8 @@ def status(home: Path) -> dict:
             "action": "status",
             "installed": False,
             "version": None,
-            "codex": CODEX_NOTE,
+            "vendors": [],
+            "codex": codex_line([]),
             "one_x": block,
             "changed": [],
         }
@@ -394,7 +462,8 @@ def status(home: Path) -> dict:
         "action": "status",
         "installed": True,
         "version": record.get("version"),
-        "codex": record.get("codex") or CODEX_NOTE,
+        "vendors": record_vendors(record),
+        "codex": codex_line(record_vendors(record)),
         "one_x": block,
         "changed": changed,
         "files": len(record["files"]),
@@ -426,7 +495,7 @@ def uninstall(home: Path, dry_run: bool) -> dict:
     if not dry_run:
         if kept:
             remaining = {item["path"]: record["files"][item["path"]] for item in kept if item["path"] in record["files"]}
-            _write_record(home, remaining)
+            _write_record(home, remaining, record_vendors(record), record.get("source"))
         else:
             record_path = _record_path(home)
             if record_path.is_file():
@@ -435,7 +504,6 @@ def uninstall(home: Path, dry_run: bool) -> dict:
     return {
         "action": "uninstall",
         "dry_run": dry_run,
-        "codex": CODEX_NOTE,
         "deleted": deleted,
         "kept": kept,
     }
@@ -443,6 +511,9 @@ def uninstall(home: Path, dry_run: bool) -> dict:
 
 def _emit(payload: dict) -> None:
     sys.stdout.write(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True) + "\n")
+
+
+USAGE = "Refused: words are install, uninstall, status, add-vendor codex, remove-vendor codex, and dry-run."
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -453,19 +524,20 @@ def main(argv: list[str] | None = None) -> int:
     try:
         args, unknown = parser.parse_known_args(argv)
     except SystemExit:
-        print("Refused: words are install, uninstall, status, and dry-run.", file=sys.stderr)
+        print(USAGE, file=sys.stderr)
         return 2
-    if unknown:
-        print("Refused: words are install, uninstall, status, and dry-run.", file=sys.stderr)
+    words = list(args.words)
+    if unknown or not words or words[0] not in {"install", "uninstall", "status", *VENDOR_WORDS}:
+        print(USAGE, file=sys.stderr)
         return 2
-    words = args.words
-    if not words or words[0] not in {"install", "uninstall", "status"}:
-        print("Refused: words are install, uninstall, status, and dry-run.", file=sys.stderr)
-        return 2
-    dry = False
-    if len(words) == 2 and words[1] == "dry-run" and words[0] in {"install", "uninstall"}:
-        dry = True
-    elif len(words) != 1 or words[0] == "dry-run":
+    dry = words[-1] == "dry-run" and words[0] != "status"
+    if dry:
+        words = words[:-1]
+    if words[0] in VENDOR_WORDS:
+        if len(words) != 2:
+            print(USAGE, file=sys.stderr)
+            return 2
+    elif len(words) != 1:
         print("Refused: say install, uninstall, status, or install dry-run, or uninstall dry-run.", file=sys.stderr)
         return 2
     home = Path(args.home).expanduser() if args.home else Path.home()
@@ -474,6 +546,8 @@ def main(argv: list[str] | None = None) -> int:
             _emit(install(home, dry))
         elif words[0] == "status":
             _emit(status(home))
+        elif words[0] in VENDOR_WORDS:
+            _emit(vendor(home, words[0], words[1], dry))
         else:
             _emit(uninstall(home, dry))
     except SystemExit as exc:

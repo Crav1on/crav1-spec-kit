@@ -74,7 +74,7 @@ class Helpers(unittest.TestCase):
         # 2.0.0-alpha.43: the 1.x spec folder is named again, as an import-only constant that only the move from 1.x
         # reads (there is no runtime path map).
         self.assertFalse(hasattr(names, "LEGACY_1X"))
-        self.assertEqual(names.LEGACY_1X_SPECS, "docs/specs")
+        self.assertEqual(names.LEGACY_1X_SPECS, "/".join(("docs", "specs")))
         readers = sorted(path.name for path in (V2 / "crav1_2").rglob("*.py")
                          if "LEGACY_1X_SPECS" in path.read_text(encoding="utf-8") or "MOVE_FROM" in
                          path.read_text(encoding="utf-8"))

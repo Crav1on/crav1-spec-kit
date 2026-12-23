@@ -38,7 +38,9 @@ class Install(unittest.TestCase):
         body = json.loads(dry.stdout)
         self.assertFalse(body["one_x"]["found"])
         self.assertIn("No installed 1.x", body["one_x"]["note"])
-        self.assertIn("no user-level", body["codex"])
+        # 2.0.0-alpha.43 (C145): Codex is a vendor added at user level with add-vendor codex, not a skip note.
+        self.assertEqual(body["vendors"], ["claude", "cursor"])
+        self.assertIn("add-vendor codex", body["codex"])
         installed = run(self.home, "install")
         self.assertEqual(installed.returncode, 0, installed.stderr)
         plugin = self.home / ".cursor" / "plugins" / "local" / "crav1-2" / ".cursor-plugin" / "plugin.json"
@@ -49,6 +51,12 @@ class Install(unittest.TestCase):
         self.assertIn("alpha", skill.read_text(encoding="utf-8").lower())
         self.assertFalse((self.home / ".claude" / "CLAUDE.md").exists())
         self.assertFalse((self.home / ".agents").exists())
+        self.assertFalse((self.home / names.CODEX_SKILLS).exists())
+        # The kit docs the help words read sit beside the engine; the parity ledger does not.
+        engine_home = self.home / names.ENGINE_HOME
+        self.assertTrue((engine_home / "README.md").is_file())
+        self.assertTrue((engine_home / "CHANGELOG.md").is_file())
+        self.assertFalse((engine_home / "docs" / "parity-ledger.md").exists())
         agent = self.home / ".claude" / "agents" / "crav1-2-source-extractor-agent.md"
         cursor_agent = self.home / ".cursor" / "plugins" / "local" / "crav1-2" / "agents" / agent.name
         self.assertEqual(agent.read_bytes(), cursor_agent.read_bytes())
@@ -90,7 +98,7 @@ class Install(unittest.TestCase):
         report = json.loads(run(self.home, "status").stdout)
         self.assertTrue(report["installed"])
         self.assertEqual(report["changed"], [])
-        self.assertIn("skipped", report["codex"])
+        self.assertEqual(report["vendors"], ["claude", "cursor"])
         skill.write_text(skill.read_text(encoding="utf-8") + "\nlocal edit\n", encoding="utf-8")
         removed = run(self.home, "uninstall")
         self.assertEqual(removed.returncode, 0, removed.stderr)

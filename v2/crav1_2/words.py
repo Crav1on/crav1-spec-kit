@@ -64,7 +64,8 @@ SKILLS = (
                              "asked."),
     Skill("help", "Find your way in the kit: ask about it, see the next step, list the skills and the name table, and "
                   "what is new. Writes nothing."),
-    Skill("misc", "Upkeep: move a repo from kit 1.x, and team and personal todos with reminders."),
+    Skill("misc", "Upkeep: update the kit, its vendors and flags, move a repo from kit 1.x, and team and personal "
+                  "todos with reminders."),
 )
 SKILL_NAMES = tuple(skill.name for skill in SKILLS)
 
@@ -396,6 +397,22 @@ WORDS = (
     _row("misc", "move-from", "1x", ("with-designs",),
          "Move this repo from kit 1.x: specs, notes, system notes, environments, settings and todos, after one "
          "preview and one yes, in one commit.", "import-1x [with-designs] [yes]", A + "43"),
+    # misc: the kit itself (2.0.0-alpha.43, C143 to C146). update-kit reruns install.py from a release tag at user
+    # level and pins the version after the same yes; Codex comes and goes at user level with $-commands until the
+    # swap-over (decision 25); the flags are personal settings.
+    _row("misc", "update-kit", "[to-version <v>]", ("to-version",),
+         "Update the kit at user level from a release tag, the newest or the one you name, and pin this project to "
+         "it, after one yes.", "update kit [to-version <v>] [yes]", A + "43"),
+    _row("misc", "add-vendor", "codex", (), "Add Codex at user level, with $-prefixed commands, after one yes.",
+         "update add-vendor codex [yes]", A + "43"),
+    _row("misc", "remove-vendor", "codex", (), "Remove the kit's Codex files at user level, after one yes.",
+         "update remove-vendor codex [yes]", A + "43"),
+    _row("misc", "list-flags", "", (), "Show the early-access flags you turned on in this project. Writes nothing.",
+         "update flags", A + "43"),
+    _row("misc", "flag-on", "<flag>", (), "Turn one early-access flag on for you, in your personal settings.",
+         "update flag-on <flag> [yes]", A + "43"),
+    _row("misc", "flag-off", "<flag>", (), "Turn one early-access flag off for you.", "update flag-off <flag> [yes]",
+         A + "43"),
     # misc: todos.
     _row("misc", "add-todo", "", _LISTS, "Add one todo; personal unless you say team-list.", "todo add", A + "6"),
     _row("misc", "list-todos", "", _LISTS, "Show open and done todos.", "todo list", A + "6"),
@@ -460,7 +477,7 @@ ONE_X = {
     "/crav1-run-exploratory-test": ("verify", "explore-test"),
     "/crav1-suggest-tests-for-code": ("verify", "suggest-tests"),
     "/crav1-tighten-and-plan-ready-to-build": ("walk", "look-ahead"),
-    "/crav1-update-kit": ("misc", None),
+    "/crav1-update-kit": ("misc", "update-kit"),
     "/crav1-update-specs-from-changes-and-prs": ("add-to-sot", "import-changes"),
     "/crav1-what-do-we-know-about-this": ("what-do-we-know", "known-about"),
 }

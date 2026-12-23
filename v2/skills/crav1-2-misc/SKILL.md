@@ -1,8 +1,9 @@
 ---
 name: crav1-2-misc
 description: >-
-  Upkeep and todos. Use when the user runs /crav1-2-misc with move-from 1x
-  to move a 1.x repo to kit 2.0, or with add-todo, list-todos,
+  Upkeep and todos. Use when the user runs /crav1-2-misc with update-kit,
+  add-vendor, remove-vendor, list-flags, flag-on or flag-off for the kit
+  itself, move-from 1x to move a 1.x repo to kit 2.0, or with add-todo, list-todos,
   show-reminders, close-todo, reopen-todo, set-reminder, move-todo,
   sweep-done, pickup-todos, or convert-todos, or answers a todo pickup card.
   The todo words append to the project folder's todos.jsonl or
@@ -28,6 +29,12 @@ Take a word that is already in the invocation. Do not ask which word it was.
 | `move-todo <code>` | offer to move it into the spec or the plan | `todo move <code>` |
 | `pickup-todos` with `add-all`, `add-team`, `pick-some` and numbers, or `skip` | the answer to a pickup card | `todo pickup <answer>` |
 | `sweep-done` | record a close line for every todo that is done | `todo sweep` |
+| `update-kit [to-version <v>]` | update the kit at user level from a release tag and pin this project to it, after one yes | `update kit [to-version <v>]`, then `yes` |
+| `add-vendor codex` | add Codex at user level, with `$`-prefixed commands | `update add-vendor codex`, then `yes` |
+| `remove-vendor codex` | remove the kit's Codex files at user level | `update remove-vendor codex`, then `yes` |
+| `list-flags` | the early-access flags you turned on here. Writes nothing | `update flags` |
+| `flag-on <flag>` | turn one flag on for you (personal settings) | `update flag-on <flag>`, then `yes` |
+| `flag-off <flag>` | turn one flag off for you | `update flag-off <flag>`, then `yes` |
 | `move-from 1x` with `with-designs` | move this repo from kit 1.x: one preview, one yes, one commit | `import-1x [with-designs]`, then the same words and `yes` |
 | `convert-todos` | once, after one yes: turn the Markdown todos of an earlier version (`.crav1/todos.md`, `.crav1/todos.local.md`) into the JSONL files | `todo convert`, then `todo convert yes` |
 
@@ -36,6 +43,10 @@ The option words `team-list` and `personal-list` pick one list; pass them to the
 With no word, or a word that is not in this table, run `python -X utf8 -m crav1_2 words card misc plain`, print its text, and stop. Do not guess a word.
 
 A todo may be named by its code (`td-ab12cd`) or by its readable form (`Ask partner B about the window (td-ab12cd)`).
+
+## The kit itself
+
+`update-kit`, the vendor words and the flag words each print what they would do and write nothing; after the user's yes run the same words with `yes`. `update-kit` installs at user level from a release tag (never a branch or a pull request), keeps your vendors, and pins this project's `version_pin`; it never fetches into, commits or pushes the project. A pin that differs from the engine that runs is a warning here and in `/crav1-2-walk ready-check`. Codex gets the skills at user level with `$crav1-2-` commands until the swap-over.
 
 ## Move from 1.x
 

@@ -121,6 +121,12 @@ REFUSED_SEGMENT = "originals"
 CURSOR_PLUGIN = f".cursor/plugins/local/{PLUGIN_ID}"
 CLAUDE_SKILLS = ".claude/skills"
 CLAUDE_AGENTS = ".claude/agents"
+# Codex at user level (2.0.0-alpha.43, C145, decision 25): the skills only, with $-prefixed commands until the
+# swap-over. Added and removed with add-vendor codex and remove-vendor codex; the install record lists the vendors.
+CODEX_SKILLS = ".codex/skills"
+CODEX_COMMAND_PREFIX = "$" + SKILL_PREFIX
+VENDORS = ("claude", "cursor", "codex")
+DEFAULT_VENDORS = ("claude", "cursor")
 ENGINE_HOME = f"{USER_DIR}/engine"
 INSTALL_RECORD = f"{USER_DIR}/installed.json"
 # Kit docs the install does not copy beside the engine and ask-kit does not read (2.0.0-alpha.43): bookkeeping.
