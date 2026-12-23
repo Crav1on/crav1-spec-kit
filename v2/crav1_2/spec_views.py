@@ -8,6 +8,9 @@ and 2; content root 2.0.0-alpha.25).
 - ``status.md``: branches and pull requests, open questions with answers,
   approvals, and claims for the spec. It is the branch-state report, and its first line under the title is
   the feature-and-spec reminder (2.0.0-alpha.31).
+- ``work-item.md`` (2.0.0-alpha.45, C107): the spec's feature on Azure Boards and its tasks' child items, from
+  ``workitem.linked``; the latest link wins. Written only once the spec has a linked feature. Its first body line
+  is ``Work item: <id>``, which the commit mention reads. A hand-written one is replaced on the next view run.
 
 ``spec.md`` is authored only: problem, goals, acceptance checks, constraints.
 It links to status.md and never holds state, so its fingerprint
@@ -174,7 +177,43 @@ def render_status(state: dict, slice_rec: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
-RENDER = {"tasks.md": render_tasks, "verify.md": render_verify, "status.md": render_status}
+WORK_ITEM_LINE = "Work item: {id}"
+
+
+def work_item_links(state: dict, slice_id: str) -> dict:
+    """The spec's latest links on the board (2.0.0-alpha.45): {"feature": link or None, "tasks": {task: link}}."""
+    rec = (state.get("workitems") or {}).get(slice_id) or {}
+    return {"feature": rec.get("feature"), "tasks": dict(rec.get("tasks") or {})}
+
+
+def render_work_item(state: dict, slice_rec: dict) -> str:
+    """``work-item.md`` (2.0.0-alpha.45, C107): the spec's feature on the board, then its tasks' child items.
+
+    Its first body line is ``Work item: <id>``, the line the commit mention reads. The latest link wins.
+    """
+    links = work_item_links(state, slice_rec["slice"])
+    feature = links["feature"] or {}
+    handles = vm.task_handles(state)
+    lines = [WORK_ITEM_LINE.format(id=feature.get("workitem")), "",
+             f"# Work items: {vm.label(state, slice_rec['slice'])}", "",
+             f"The feature on Azure Boards, linked {vm.day(feature.get('at'))}.", "",
+             "## Child items", ""]
+    tasks = [(task, link) for task, link in links["tasks"].items()]
+    tasks.sort(key=lambda pair: (handles.get(pair[0], handle(pair[0])), pair[0]))
+    if tasks:
+        lines += ["| Task | Work item | Linked |", "| --- | --- | --- |"]
+        for task, link in tasks:
+            lines.append(f"| {handles.get(task, handle(task))} {_cell(vm.label(state, task))} | {link['workitem']} | "
+                         f"{vm.day(link.get('at'))} |")
+    else:
+        lines.append("(none)")
+    return "\n".join(lines) + "\n"
+
+
+RENDER = {"tasks.md": render_tasks, "verify.md": render_verify, "status.md": render_status,
+          "work-item.md": render_work_item}
+# A view written only when the spec has what it shows (2.0.0-alpha.45): work-item.md once a feature is linked.
+_ONLY_WHEN = {"work-item.md": lambda state, rec: bool(work_item_links(state, rec["slice"])["feature"])}
 
 
 def spec_bodies(state: dict) -> dict[str, str]:
@@ -182,6 +221,8 @@ def spec_bodies(state: dict) -> dict[str, str]:
     out = {}
     for slug, rec in sorted(vm.slices_by_slug(state).items()):
         for name, render in RENDER.items():
+            if name in _ONLY_WHEN and not _ONLY_WHEN[name](state, rec):
+                continue
             out[f"{SPECS_DIR}/{slug}/{name}"] = render(state, rec)
     return out
 

@@ -119,6 +119,9 @@ SAMPLES = {
     # Pull request threads (2.0.0-alpha.39): the status is set by script, the login is the signed-in host user.
     "thread.recorded": {"pr": PR, "thread": "PRRT_sample0001", "status": "answered", "login": "person-a",
                         "reply": "I named the timeout in the fix commit."},
+    # Work items (2.0.0-alpha.45): one item on the board for a spec (feature) or a task (child); the latest wins.
+    "workitem.linked": {"slice": SLICE, "workitem": 52, "host": "azure", "kind": "feature",
+                        "login": "person-a@example.com"},
 }
 
 
@@ -188,6 +191,10 @@ class Schema(unittest.TestCase):
             ("nomination.closed", {**SAMPLES["nomination.closed"], "how": "done"}),
             # 2.0.0-alpha.39: a thread status is one of the script's five words; a login is required.
             ("thread.recorded", {**SAMPLES["thread.recorded"], "status": "fine"}),
+            ("workitem.linked", {**SAMPLES["workitem.linked"], "kind": "child"}),
+            ("workitem.linked", {**SAMPLES["workitem.linked"], "task": TASK}),
+            ("workitem.linked", {**SAMPLES["workitem.linked"], "host": "github"}),
+            ("workitem.linked", {**SAMPLES["workitem.linked"], "workitem": "52"}),
             ("thread.recorded", {key: value for key, value in SAMPLES["thread.recorded"].items() if key != "login"}),
             ("finding.recorded", {**SAMPLES["finding.recorded"], "kind": "recheck"}),
             ("review.posted", {"pr": PR, "number": 41, "head": "a" * 40, "reviewer": "person-a",

@@ -1,0 +1,110 @@
+"""Azure Boards sync (2.0.0-alpha.45, C119 to C123; A11 D8; settled decisions 33, 34 and 58).
+
+Part 1: a work item id is an event, ``workitem.linked``, and the spec's ``work-item.md`` is its generated view. The
+commit mention reads that view, unchanged at its call site. Every remote is a local bare repo or a sample address
+that is never reached; every host call is replayed from ``host_fixtures/``. Synthetic data only.
+"""
+
+from __future__ import annotations
+
+import unittest
+
+import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
+from crav1_2 import generated as gen
+from crav1_2 import hand_edits, ship_git
+from crav1_2.errors import SchemaError
+from crav1_2.paths import spec_rel
+from crav1_2.repo import append_events, by_user, show_state
+from ship_support import SLUG, ShipCase, git
+
+AZURE_REMOTE = "https://dev.azure.com/sample-org/sample-project/_git/sample-repo"
+LOGIN = "person-a@example.com"
+
+
+def linked(slice_id: str, workitem: int, *, task: str | None = None, login: str | None = LOGIN) -> dict:
+    data = {"slice": slice_id, "workitem": workitem, "host": "azure", "kind": "child" if task else "feature"}
+    if task:
+        data["task"] = task
+    if login:
+        data["login"] = login
+    return ship_git.event("workitem.linked", data)
+
+
+class WorkItemView(ShipCase):
+    """The kit inside the source repo; the spec's slice comes from ``ship branch``."""
+
+    def slice_id(self) -> str:
+        return next(rec["slice"] for rec in show_state(self.project)["slices"].values() if rec["slug"] == SLUG)
+
+    def link(self, workitem: int, task: str | None = None) -> None:
+        append_events(self.project, [linked(self.slice_id(), workitem, task=task)])
+
+    def view_file(self) -> str:
+        return (self.project / spec_rel(SLUG, "work-item.md")).read_text(encoding="utf-8")
+
+    def test_workitem_linked_generates_work_item_md(self):
+        path = self.project / spec_rel(SLUG, "work-item.md")
+        self.ok("view")
+        self.assertFalse(path.exists())  # no link, no view
+        # A hand-written file from before is replaced by the view once the spec has a link.
+        path.write_text("Work item: 7\n", encoding="utf-8")
+        self.link(52)
+        shown = self.ok("view")
+        self.assertIn(f"Replaced the hand-written `{spec_rel(SLUG, 'work-item.md')}`", shown["text"])
+        text = self.view_file()
+        self.assertTrue(gen.is_generated(text))
+        _upto, body = gen.split(text)
+        self.assertEqual(body.split("\n", 1)[0], "Work item: 52")
+        self.assertIn("work-item.md", gen.SPEC_VIEWS)
+        self.assertNotIn(LOGIN, text)  # the login stays in the log
+        # A hand edit of the view is read like any other view's: a card, never a silent change.
+        path.write_text(text.replace("Work item: 52", "Work item: 99"), encoding="utf-8")
+        found = hand_edits.scan(self.project)
+        self.assertIn(spec_rel(SLUG, "work-item.md"), found["files"])
+        self.assertTrue(any("99" in row.get("line", "") for row in found["unclear"]))
+
+    def test_commit_mention_reads_generated_view(self):
+        self.link(52)
+        self.ok("view")
+        self.assertEqual(ship_git.work_item(self.project, SLUG), "52")
+        # The remote names Azure DevOps; a preview never reaches it.
+        git(self.code, "remote", "set-url", "origin", AZURE_REMOTE)
+        (self.code / "src" / "app.py").write_text("print('linked')\n", encoding="utf-8")
+        preview = self.ok("commit", "files", "src/app.py", "message", "Use the board")
+        self.assertFalse(preview["wrote"])
+        self.assertEqual(preview["message"].splitlines()[-1], "#52")
+
+    def test_latest_link_wins(self):
+        self.ok_in(self.project, "task-add", SLUG, "Write the runbook", "yes")
+        task = next(iter(show_state(self.project)["tasks"]))
+        self.link(52)
+        self.link(53, task)
+        self.link(60)
+        self.link(61, task)
+        self.ok("view")
+        _upto, body = gen.split(self.view_file())
+        self.assertTrue(body.startswith("Work item: 60\n"))
+        self.assertIn("| T1 Write the runbook | 61 |", body)
+        self.assertNotIn("| 53 |", body)
+        self.assertEqual(ship_git.work_item(self.project, SLUG), "60")
+        links = show_state(self.project)["workitems"][self.slice_id()]
+        self.assertEqual((links["feature"]["workitem"], links["feature"]["links"]), (60, 2))
+        self.assertEqual((links["tasks"][task]["workitem"], links["tasks"][task]["links"]), (61, 2))
+
+    def test_event_has_for_and_login(self):
+        self.link(52)
+        rows = [event for event in self.events() if event["type"] == "workitem.linked"]
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["for"], "tester")
+        self.assertEqual(rows[0]["data"]["login"], LOGIN)
+        self.assertEqual(by_user(rows, "tester"), rows)
+        self.assertEqual(by_user(rows, "person B"), [])
+        # No login and no host to ask: refused, nothing written.
+        before = self.log_bytes()
+        with self.assertRaises(SchemaError):
+            append_events(self.project, [linked(self.slice_id(), 53, login=None)])
+        self.assertEqual(self.log_bytes(), before)
+
+
+if __name__ == "__main__":
+    unittest.main()

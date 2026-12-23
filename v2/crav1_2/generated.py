@@ -19,8 +19,12 @@ from crav1_2.names import PROJECT_DIR, SOT_DIR, SYSTEM_DIR, VIEWS_DIR
 HEADER = f"<!-- generated from {PROJECT_DIR}/events.jsonl, edits are picked up. Rebuild: python -m crav1_2 view -->"
 _UPTO = re.compile(r"^<!-- upto (?P<upto>[0-9A-HJKMNP-TV-Z]{26}|none) -->$")
 
-# Per-spec views, in place in each spec folder (placement 1 and 2).
-SPEC_VIEWS = ("tasks.md", "verify.md", "status.md")
+# Per-spec views, in place in each spec folder (placement 1 and 2). work-item.md (2.0.0-alpha.45, C107) is the spec's
+# work items on the board, from workitem.linked; it is written only for a spec with a linked feature.
+SPEC_VIEWS = ("tasks.md", "verify.md", "status.md", "work-item.md")
+# A per-spec view an older kit let people write by hand (2.0.0-alpha.45): a hand-written one is replaced by the view
+# on the next view run once the spec has a link, so the commit mention reads the board's id from the log.
+REPLACES_HAND_WRITTEN = ("work-item.md",)
 # Repo-wide work-state dashboards in the views folder (placement 3; 2.0.0-alpha.25 moves them out of the SoT).
 # Fast-churn ones are gitignored (placement 4).
 # The client repos page (2.0.0-alpha.26) is generated too, from the project folder's repos.json, into the system notes.
@@ -38,6 +42,11 @@ FAST_CHURN = tuple(f"{VIEWS_DIR}/{name}" for name in ("claims.md", "ready.md", "
 SOT_IGNORE = f"{VIEWS_DIR}/.gitignore"
 SOT_IGNORE_TEXT = (f"# Generated from {PROJECT_DIR}/events.jsonl on every engine command; never committed.\n"
                    "claims.md\nready.md\nbuild-map.md\n").encode("utf-8")
+
+
+def replaces_hand_written(rel: str) -> bool:
+    """A spec view whose hand-written file the view replaces (2.0.0-alpha.45: work-item.md)."""
+    return rel.rsplit("/", 1)[-1] in REPLACES_HAND_WRITTEN
 
 
 def wrap(body: str, upto: str | None) -> str:

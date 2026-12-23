@@ -495,7 +495,10 @@ def _spec_context(project: Path, state: dict, slug: str | None, branch: str) -> 
 
 
 def work_item(project: Path, slug: str | None) -> str | None:
-    """The ``Work item: <id>`` line of a spec's work-item file, when it has one."""
+    """The ``Work item: <id>`` line of a spec's work-item file, when it has one.
+
+    Since 2.0.0-alpha.45 the file is the generated view of the spec's ``workitem.linked`` (``boards push``); its
+    first body line is this line, so the reader is unchanged."""
     if not slug:
         return None
     from crav1_2.paths import spec_rel  # noqa: PLC0415

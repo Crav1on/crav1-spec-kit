@@ -15,7 +15,7 @@ from pathlib import Path
 from crav1_2 import names
 from crav1_2.ending import _check as check_ending
 from crav1_2.errors import EngineError
-from crav1_2.generated import is_generated
+from crav1_2.generated import SPEC_VIEWS, is_generated
 
 ENGINE_ROOT = Path(__file__).resolve().parent.parent
 
@@ -69,7 +69,7 @@ def _generated(repo: Path) -> list[str]:
     places = [path for folder in (names.SOT_DIR, names.VIEWS_DIR) for path in (repo / folder).glob("*.md")]
     specs = repo / names.SPECS_DIR
     if specs.is_dir():
-        places += [path for path in specs.glob("*/*.md") if path.name in ("tasks.md", "verify.md", "status.md")]
+        places += [path for path in specs.glob("*/*.md") if path.name in SPEC_VIEWS]
     out = []
     for path in sorted(places):
         try:

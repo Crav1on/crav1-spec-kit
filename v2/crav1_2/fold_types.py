@@ -41,6 +41,9 @@ STATE_KEYS = (
     "suggestions",
     # Pull request threads, by "<pr id> <thread>" (2.0.0-alpha.39); the latest record of a thread wins.
     "threads",
+    # Work items on the board, by slice id (2.0.0-alpha.45): {"feature": link, "tasks": {task id: link}}. The latest
+    # link of a spec or a task wins.
+    "workitems",
 )
 # Which state map holds an item of each id kind, for item.renamed.
 _MAP = {
@@ -119,6 +122,17 @@ def apply(state: dict, event: dict, index: int, moved: dict[str, int]) -> None:
         before = state["threads"].get(key) or {}
         state["threads"][key] = {**data, "at": at, "for": event.get("for"),
                                  "records": int(before.get("records") or 0) + 1}
+    elif kind == "workitem.linked":
+        # A work item on the board (2.0.0-alpha.45): the latest link of a spec (kind feature) or a task (kind child)
+        # wins; links counts how many records there were.
+        rec = state["workitems"].setdefault(data["slice"], {"feature": None, "tasks": {}})
+        link = {**data, "at": at, "for": event.get("for")}
+        if data["kind"] == "feature":
+            link["links"] = int((rec["feature"] or {}).get("links") or 0) + 1
+            rec["feature"] = link
+        else:
+            link["links"] = int((rec["tasks"].get(data["task"]) or {}).get("links") or 0) + 1
+            rec["tasks"][data["task"]] = link
     elif kind == "question.opened":
         # A hold that came first (a log merged out of order) stays on the question (2.0.0-alpha.35).
         prior = state["questions"].get(data["question"]) or {}
