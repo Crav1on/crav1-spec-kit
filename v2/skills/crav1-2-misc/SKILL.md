@@ -46,9 +46,13 @@ A todo may be named by its code (`td-ab12cd`) or by its readable form (`Ask part
 
 ## The kit itself
 
+Read `references/update-kit.md` for these words.
+
 `update-kit`, the vendor words and the flag words each print what they would do and write nothing; after the user's yes run the same words with `yes`. `update-kit` installs at user level from a release tag (never a branch or a pull request), keeps your vendors, and pins this project's `version_pin`; it never fetches into, commits or pushes the project. A pin that differs from the engine that runs is a warning here and in `/crav1-2-walk ready-check`. Codex gets the skills at user level with `$crav1-2-` commands until the swap-over.
 
 ## Move from 1.x
+
+Read `references/move-from-1x.md` for this word.
 
 `move-from 1x` runs `import-1x` (add `with-designs` when the user asked for the design topics). Show its `text`: one preview of every event, file, note, setting and removal. Ask once. After the user's yes run the same words with `yes`: the engine writes everything, removes the 1.x files and commits once, then makes the kit's record commit that names it. A second run finds nothing to do.
 
