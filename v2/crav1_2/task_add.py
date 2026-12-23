@@ -16,10 +16,18 @@ The same field checks as the event table apply, so a bad value is refused before
 
 It stays after the plan step exists, for a task added by hand, and ``edit-task`` runs it. It never edits
 ``tasks.md`` by hand; a hand edit to that view goes through the hand-edit rules.
+
+The same word changes a task the slice already has: ``task-add <slug> <T#|task_id> [after ...] [step ...]
+[covers ...] [checks ...] [files ...] [yes]``. When the slice exists and the second word is the handle or the id of
+one of its active tasks, it appends one ``task.changed`` carrying only the options said (``after`` as
+``after_tasks``), so every field not said stays as it is, and rebuilds ``tasks.md``. A handle or id that names no
+active task of the slice is refused, and so is a change with no option, a task that would wait on itself, and an
+order that would hold a cycle. A new label is not set here.
 """
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from crav1_2 import words as wt  # the words table (2.0.0-alpha.27)
@@ -31,9 +39,12 @@ from crav1_2.ids import new_id
 from crav1_2.names import SPECS_DIR
 
 USAGE = ('task-add <slug> "<label>" [after <task|S#>...] [step <S#>] [covers <ids>] [checks <words>] '
-         '[files <globs>] [yes]')
+         '[files <globs>] [yes] adds a task; task-add <slug> <T#|task_id> [after ...] [step ...] [covers ...] '
+         '[checks ...] [files ...] [yes] changes one with task.changed')
 OPTIONS = ("after", "step", "covers", "checks", "files")
 FIELDS = ("step", "covers", "checks", "files")
+# The second word as a task reference: a handle (T1) or a task id. With an existing slice it means a change.
+TASK_REF = re.compile(r"^(?:T\d+|task_[A-Za-z0-9]+)$")
 
 
 def _event(kind: str, data: dict) -> dict:
@@ -84,13 +95,15 @@ def parse(args: list[str]) -> dict:
         if len(found["step"]) != 1:
             raise EngineError("Refused: step takes one spec step, as in `step S2`.")
         fields["step"] = found["step"][0]
+    raw = dict(fields)
     fields = check_fields(fields)
-    return {"slug": slug, "label": label, "after": found.get("after", []), "fields": fields, "yes": yes}
+    return {"slug": slug, "label": label, "ref": words[1], "after": found.get("after", []), "fields": fields,
+            "raw": raw, "yes": yes}
 
 
-def check_fields(fields: dict) -> dict:
-    """The task fields, checked by the event table's own shapes. Refuses a bad value."""
-    return {key: check(key, shape_of("task.created", key), value, _refuse) for key, value in fields.items()}
+def check_fields(fields: dict, kind: str = "task.created") -> dict:
+    """The task fields, checked by the event table's own shapes for ``kind``. Refuses a bad value."""
+    return {key: check(key, shape_of(kind, key), value, _refuse) for key, value in fields.items()}
 
 
 def step_tasks(tasks: list[dict], step: str) -> list[dict]:
@@ -137,6 +150,8 @@ def plan(repo: Path, args: list[str]) -> dict:
     slice_rec = vm.slices_by_slug(state).get(slug)
     tasks = [task for task in vm.slice_tasks(state, slice_rec["slice"]) if not task.get("removed")] if slice_rec else []
     handles = vm.task_handles(state)
+    if slice_rec and TASK_REF.fullmatch(found["ref"]):
+        return change_plan(state, slug, tasks, found)
     for task in tasks:
         if vm.label(state, task["task"]).strip().casefold() == label.casefold():
             raise EngineError(f"Refused: {slug} already has this task: {handles[task['task']]} "
@@ -158,6 +173,39 @@ def plan(repo: Path, args: list[str]) -> dict:
     handle = f"T{len(vm.slice_tasks(state, slice_id)) + 1}" if slice_rec else "T1"
     return {"slug": slug, "label": label, "after": [handles[item] for item in waits], "new_slice": not slice_rec,
             "fields": fields, "events": events, "handle": handle, "yes": found["yes"]}
+
+
+def change_plan(state: dict, slug: str, tasks: list[dict], found: dict) -> dict:
+    """The one task.changed the change form would append: only the options said, checked by its own shapes."""
+    handles = vm.task_handles(state)
+    ref = found["ref"]
+    task = next((t for t in tasks if ref in (t["task"], handles.get(t["task"]))), None)
+    if task is None:
+        known = ", ".join(handles[t["task"]] for t in tasks) or "none"
+        _refuse(f"{ref} is not an active task of {slug}. Its active tasks: {known}.")
+    task_id, handle = task["task"], handles[task["task"]]
+    if not found["after"] and not found["raw"]:
+        _refuse(f"say what changes for {handle} of {slug}: at least one of {', '.join(OPTIONS)}. "
+                "A new label is not set here.")
+    fields = check_fields(found["raw"], "task.changed")
+    data: dict = {"task": task_id}
+    shown: list[str] = []
+    if found["after"]:
+        waits = resolve_after(state, slug, tasks, found["after"], fields.get("step") or task.get("step"))
+        if task_id in waits:
+            _refuse(f"{handle} cannot wait on itself.")
+        waits = check("after_tasks", shape_of("task.changed", "after_tasks"), waits, _refuse)
+        trial_tasks = dict(state.get("tasks") or {})
+        trial_tasks[task_id] = {**trial_tasks[task_id], "after_tasks": waits}
+        cycle = _cycle({**state, "tasks": trial_tasks}, [task_id])
+        if cycle:
+            _refuse("the order would hold a cycle: " + " waits on ".join(handles.get(item, item) for item in cycle)
+                    + ". Fix that order first.")
+        data["after_tasks"] = waits
+        shown = [handles[item] for item in waits]
+    data.update({key: fields[key] for key in FIELDS if key in fields})
+    return {"change": True, "slug": slug, "label": vm.label(state, task_id), "after": shown, "fields": fields,
+            "events": [_event("task.changed", data)], "handle": handle, "task_id": task_id, "yes": found["yes"]}
 
 
 def _check_step(repo: Path, slug: str, step: str | None, after: list[str]) -> None:
@@ -218,6 +266,8 @@ def task_add_word(repo: Path, args: list[str]) -> dict:
 
     found = plan(repo, args)
     slug = found["slug"]
+    if found.get("change"):
+        return _change_word(repo, found)
     waits = f", after {', '.join(found['after'])}" if found["after"] else ""
     what = f"{found['handle']} {found['label']}{waits}{fields_text(found['fields'])}"
     first = f"slice.created for {slug}, then " if found["new_slice"] else ""
@@ -235,6 +285,28 @@ def task_add_word(repo: Path, args: list[str]) -> dict:
     return {"wrote": True, "slug": slug, "task": task_id, "handle": found["handle"],
             "appended": [event["type"] for event in found["events"]], "views": wrote,
             "text": f"Added to {slug}: {what} ({task_id}). Appended {first}task.created.\n", "ending": ending}
+
+
+def _change_word(repo: Path, found: dict) -> dict:
+    """The change form: preview the one task.changed, or with yes append it and rebuild the slice's tasks.md."""
+    from crav1_2.repo import append_events  # noqa: PLC0415
+
+    slug, handle, task_id = found["slug"], found["handle"], found["task_id"]
+    changes = (f"; after {', '.join(found['after'])}" if found["after"] else "") + fields_text(found["fields"])
+    what = f"{handle} {found['label']}{changes}"
+    if not found["yes"]:
+        ending = wt.run_next("Say yes to change the task; the skill adds yes to the same words:", "walk",
+                             "edit-task", slug)
+        return {"wrote": False, "slug": slug, "task": what,
+                "text": f"Would change in {slug}: {what}. Would append task.changed, then rebuild "
+                        f"{SPECS_DIR}/{slug}/tasks.md. Fields not said stay as they are. Wrote nothing.\n",
+                "ending": ending}
+    append_events(repo, found["events"])
+    wrote = _view(repo, slug)
+    ending = wt.run_next("When the work for it is done, commit the named files:", "commit", None, slug)
+    return {"wrote": True, "slug": slug, "task": task_id, "handle": handle, "appended": ["task.changed"],
+            "views": wrote, "text": f"Changed in {slug}: {what} ({task_id}). Appended task.changed.\n",
+            "ending": ending}
 
 
 def _view(repo: Path, slug: str) -> list[str]:
