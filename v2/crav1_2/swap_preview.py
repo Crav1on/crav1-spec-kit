@@ -1,11 +1,18 @@
-"""swap-preview: what the later swap-over would rename (2.0.0-alpha.21).
+"""swap-preview: what the swap-over would rename (2.0.0-alpha.21; every rename from 2.0.0-alpha.46).
 
 A dry run of the rename table in ``crav1_2.names``: the project folder, the
 skill folders and command words, the agent files, the user-level install
-paths, the plugin id, and every ``{{PROJECT_DIR}}`` token in skill and agent
-text. It reads only; it writes no file, runs no git command, needs no git
-identity, and never asks a host. The engine package keeps its name
-(decision C).
+paths (Codex included), the plugin id, every ``{{PROJECT_DIR}}`` token in skill
+and agent text, the words-table renames (every built word, every 1.x command
+and every skill an earlier alpha built, from ``crav1_2.words``), the generated
+views and the kit-side moves (``names.KIT_MOVES``). The engine package keeps
+its name (decision C).
+
+From 2.0.0-alpha.46 it also lists the paths the swap-over commit would change,
+as ``git diff --name-status -M`` prints them (``name_status``): the swap is
+worked out on a throwaway copy of the repo (``crav1_2.swap_over.changes``), so
+the list is the real rename, byte for byte. It reads the repo only: it writes
+no file in it, needs no git identity, and never asks a host.
 """
 
 from __future__ import annotations
@@ -98,8 +105,12 @@ def swap_preview(repo: Path, args: list[str]) -> dict:
     install = [
         {"from": f"~/{old}", "to": f"~/{_install_new(old)}"}
         for old in (names.CURSOR_PLUGIN + "/", f"{names.CLAUDE_SKILLS}/{names.SKILL_PREFIX}*/",
-                    f"{names.CLAUDE_AGENTS}/{names.SKILL_PREFIX}*.md", names.ENGINE_HOME + "/", names.INSTALL_RECORD)
+                    f"{names.CLAUDE_AGENTS}/{names.SKILL_PREFIX}*.md", f"{names.CODEX_SKILLS}/{names.SKILL_PREFIX}*/",
+                    names.ENGINE_HOME + "/", names.INSTALL_RECORD)
     ]
+    from crav1_2.swap_over import changes  # noqa: PLC0415  swap_over reads this module
+
+    diff = changes(repo)
     out = {
         "wrote": False,
         "word": "swap-preview",
@@ -115,10 +126,35 @@ def swap_preview(repo: Path, args: list[str]) -> dict:
         "package": {"from": names.ENGINE_PACKAGE, "to": names.ENGINE_PACKAGE},
         "tokens": _tokens(root),
         "generated": _generated(repo),
+        # 2.0.0-alpha.46: the words table, the Codex command prefix, the kit-side moves, and the real commit's paths.
+        "words": _words(),
+        "codex_prefix": {"from": names.CODEX_COMMAND_PREFIX, "to": names.NEW_CODEX_COMMAND_PREFIX},
+        "kit": [{"what": what, "from": old, "to": new} for what, old, new in names.KIT_MOVES],
+        "name_status": diff["name_status"],
+        "name_status_why": diff["why"],
     }
     out["text"] = _text(out, root is not None)
-    out["ending"] = "Run next: nothing. This release renames nothing; the swap-over is a later release.\n"
+    out["ending"] = ("Run next: nothing. This release renames nothing here; swap-over rehearses it on scratch copies "
+                     "and 2.0.0 runs it.\n")
     check_ending(out["ending"])
+    return out
+
+
+def _words() -> list[dict]:
+    """The words-table renames: every built word's command, then the name table (each 1.x command and each skill an
+    earlier alpha built, ``words.BUILT_TO_FINAL``), each with the command it becomes after the swap-over."""
+    from crav1_2 import words  # noqa: PLC0415
+
+    out = []
+    for row in words.rows(built_only=True):
+        try:
+            now = words.command(row.skill, row.word)
+        except EngineError:
+            continue  # a skill whose folder ships later
+        out.append({"what": "word", "from": now, "to": _new(now)})
+    for row in words.name_rows():
+        if row["new"]:
+            out.append({"what": row["status"], "from": row["old"], "to": _new(row["new"])})
     return out
 
 
@@ -155,6 +191,9 @@ def _text(out: dict, kit: bool) -> str:
         lines += [f"  {row['from']} -> {row['to']}" for row in out["folds"]]
     lines.append("Install paths:")
     lines += [f"  {row['from']} -> {row['to']}" for row in out["install"]]
+    lines.append(f"Codex command prefix: {out['codex_prefix']['from']}<x> -> {out['codex_prefix']['to']}<x>")
+    lines.append(f"Words-table renames (built words, 1.x commands, earlier skills): {len(out['words'])}, "
+                 "each listed in the JSON result")
     lines.append(f"Plugin id: {out['plugin']['from']} -> {out['plugin']['to']}")
     lines.append(f"Engine package: {out['package']['from']} (unchanged)")
     count = sum(row["tokens"] for row in out["tokens"])
@@ -164,4 +203,14 @@ def _text(out: dict, kit: bool) -> str:
         lines += [f"  {row['file']} ({row['tokens']})" for row in out["tokens"]]
     else:
         lines.append(f"{names.PROJECT_DIR_TOKEN} tokens: filled at install; the swap-over fills them in the kit text.")
+    if kit:
+        lines.append(f"Kit-side moves: {len(out['kit'])}")
+        lines += [f"  {row['from']} -> {row['to']}" for row in out["kit"]]
+    if out["name_status"] is not None:
+        rows = out["name_status"].splitlines()
+        lines.append(f"The swap-over commit here (git diff --name-status -M): {len(rows)} path"
+                     f"{'s' if len(rows) != 1 else ''}")
+        lines += [f"  {row}" for row in rows]
+    else:
+        lines.append("The swap-over commit here: not worked out. " + " ".join(out["name_status_why"]))
     return "\n".join(lines) + "\n"
