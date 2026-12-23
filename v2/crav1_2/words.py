@@ -88,6 +88,20 @@ _QUESTION_TARGETS = (FOR_DESIGN, "all-open")
 # The what-do-we-know options (2.0.0-alpha.41): what comes first, only the caller's own items, and the one consent
 # to a live read (read-environment first, then the saved page is cited with its date; A10 D6).
 KNOW_OPTIONS = ("focus-security", "focus-pending", "only-mine", "read-live-now")
+# The report words (2.0.0-alpha.42): what each one reports on, in outside wording, and its two depths.
+REPORT_OPTIONS = ("short", "full", "save-copy", "to")
+REPORTS = (("feature", "<slug>", "A plain report of one feature for people outside the kit; short is the verdict and "
+                                 "a few lines, full every section with C4 levels 1 and 2, and 3 when the plan "
+                                 "describes the pieces."),
+           ("change", "<change>", "A plain report of one change (a branch, a pull request or a commit range); short "
+                                  "is the verdict and a few lines, full what changed, where and for which feature."),
+           ("build", "<slug>", "A plain report of one feature's build; short is the verdict and what is next, full "
+                               "its parts in dependency order, what is left and what is checked."))
+# Later (C142): the data-model and playbook reports.
+REPORTS_LATER = (("report-model", "<model>", "A plain report of one saved data model.",
+                  "report data-model full <model>"),
+                 ("report-playbook", "<topic> short|full", "A playbook for one topic.",
+                  "report playbook short|full <topic>"))
 
 
 def _row(skill: str, word: str, args: str, options: tuple[str, ...], description: str, engine: str,
@@ -351,6 +365,14 @@ WORDS = (
          "Check the code against the specs: code no spec covers, and spec claims the code no longer bears out; keep "
          "or dismiss each finding.", "recheck [repo <name>] [changed-since <ref>] [keep|dismiss|bring-back]",
          A + "42"),
+    # The report words (2.0.0-alpha.42, C142, decision 10): outside wording, printed in chat, nothing in git;
+    # save-copy writes one copy outside the repository. The data-model and playbook reports stay later.
+    # A word is two words joined by a hyphen (no exemption since 2.0.0-alpha.28), so the depth is an option word:
+    # report-feature short and report-feature full are the plan's report-feature-short and report-feature-full.
+    *(_row("what-do-we-know", f"report-{kind}", f"{target} short|full", REPORT_OPTIONS, what,
+           f"report {kind} short|full {target}", A + "42") for kind, target, what in REPORTS),
+    *(_row("what-do-we-know", word, target, REPORT_OPTIONS, what, engine, None)
+      for word, target, what, engine in REPORTS_LATER),
     # misc: todos.
     _row("misc", "add-todo", "", _LISTS, "Add one todo; personal unless you say team-list.", "todo add", A + "6"),
     _row("misc", "list-todos", "", _LISTS, "Show open and done todos.", "todo list", A + "6"),

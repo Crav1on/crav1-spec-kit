@@ -30,6 +30,9 @@ This skill reads. It writes only a kept AI note under `crav1/sot/ai-notes/`, the
 | `look-up [<term>]` | the glossary, or one term with its sources; `as-file` writes the working copy | `references/glossary.md` |
 | `research-terms [<terms>]` | what is known about each term; a meaning found is kept as a note, then added | `references/glossary.md` |
 | `recheck-repos [<repo>]` | code no spec covers, and spec claims the code no longer bears out, as numbered findings | `references/recheck-repos.md` |
+| `report-feature <slug>` | one feature for people outside the kit; `short` or `full` | `references/reports.md` |
+| `report-change <change>` | one change: a branch, a pull request or a commit range; `short` or `full` | `references/reports.md` |
+| `report-build <slug>` | one feature's build, in dependency order; `short` or `full` | `references/reports.md` |
 
 The options `focus-security`, `focus-pending`, `only-mine` and `read-live-now` go after a lens word or a question; they are in `references/known.md`. Nothing is read live without `read-live-now`.
 
