@@ -148,7 +148,8 @@ class WhereBeside(WhereAndSuggest):
 SIGNED_IN = ("azure-account-user", "person-a")
 FIRST_PUSH = [SIGNED_IN, ("azure-boards-work-item-create", "feature"), ("azure-boards-work-item-create", "child"),
               ("azure-boards-relation-add", "parent")]
-SECOND_PUSH = [SIGNED_IN, ("azure-boards-work-item-update", "feature"), ("azure-boards-work-item-update", "child")]
+SECOND_PUSH = [SIGNED_IN, ("azure-boards-work-item-update", "feature"),
+               ("azure-boards-work-item-update", "child-under-feature")]
 TASK = "Write the failover runbook"
 
 
@@ -211,6 +212,45 @@ class Push(WithTask):
         # A push without with-tasks touches only the feature.
         out, fake = self.boards([SIGNED_IN, ("azure-boards-work-item-update", "feature")], "push", SPEC, "yes")
         self.assertEqual(len(self.writes(fake)), 1)
+
+    # 2.0.0-alpha.47 (rollup 3.12): an update sends only what the kit owns; a moved item is never moved back.
+    def test_update_leaves_unchanged_area_and_iteration(self):
+        self.boards(WHERE, "where", "area", "sample-project\\Team A", "iteration", "sample-project\\Sprint 2", "yes")
+        out, fake = self.boards(FIRST_PUSH, "push", SPEC, "with-tasks", "yes")
+        creates = [call for call in self.writes(fake) if call[3] == "create"]
+        self.assertEqual(len(creates), 2)
+        for call in creates:
+            self.assertEqual(call[call.index("--area") + 1], "sample-project\\Team A")
+            self.assertEqual(call[call.index("--iteration") + 1], "sample-project\\Sprint 2")
+        out, fake = self.boards(SECOND_PUSH, "push", SPEC, "with-tasks", "yes")
+        updates = [call for call in self.writes(fake) if call[3] == "update"]
+        self.assertEqual(len(updates), 2)
+        for call in updates:
+            self.assertNotIn("--area", call)
+            self.assertNotIn("--iteration", call)
+            self.assertIn("--title", call)
+        self.assertIn("Updated feature 52", out["text"])
+
+    def test_failed_parent_link_retried_on_next_push(self):
+        first = [SIGNED_IN, ("azure-boards-work-item-create", "feature"), ("azure-boards-work-item-create", "child")]
+        out, fake = self.boards(first, "push", SPEC, "with-tasks", "yes")  # no answer for the relation: it fails
+        self.assertIn("Created child item 53", out["text"])
+        self.assertIn("It is not under its feature yet", out["text"])
+        self.assertIn("the next push tries again", out["text"])
+        # The next push reads no parent on the child's update, so it tries the parent link again, parent only.
+        again = [SIGNED_IN, ("azure-boards-work-item-update", "feature"), ("azure-boards-work-item-update", "child"),
+                 ("azure-boards-relation-add", "parent")]
+        out, fake = self.boards(again, "push", SPEC, "with-tasks", "yes")
+        relations = [call for call in self.writes(fake) if call[3] == "relation"]
+        self.assertEqual(len(relations), 1)
+        relation = relations[0]
+        self.assertEqual((relation[relation.index("--id") + 1], relation[relation.index("--relation-type") + 1],
+                          relation[relation.index("--target-id") + 1]), ("53", "parent", "52"))
+        self.assertIn("so it was put under feature 52 now", out["text"])
+        # Once it is under its feature, a push sends no relation.
+        out, fake = self.boards(SECOND_PUSH, "push", SPEC, "with-tasks", "yes")
+        self.assertEqual([call for call in self.writes(fake) if call[3] == "relation"], [])
+        self.assertEqual(len(self.events("workitem.linked")), 2)
 
     def test_pushed_text_has_no_kit_words(self):
         from crav1_2 import review_post  # noqa: PLC0415
@@ -280,6 +320,24 @@ class Pull(WithTask):
 
     def notes(self) -> list[dict]:
         return self.events("note.added")
+
+    def test_pull_commenters_neutral_with_policy_on(self):
+        # 2.0.0-alpha.47 (rollup 3.12): commenter names go through the data policy; with it on (the default) the
+        # comment is kept and its author is the people on the board.
+        self.assertTrue(settings.data_policy_on(self.project))
+        out, _fake = self.boards(PULL, "pull", SPEC, "yes")
+        page = (self.project / support.SOT / out["note_id"] / "note.md").read_text(encoding="utf-8")
+        copy = (self.project / support.SOT / out["note_id"] / f"azure-boards-{SPEC}.md").read_text(encoding="utf-8")
+        self.assertIn("Can the failover also cover the second standby region?", page)
+        for text in (page, copy, out["text"]):
+            self.assertNotIn("person B", text)
+        self.assertIn(f"Comment by {boards.WHO}:", copy)
+        # With the policy off, the board's display name is kept as the board shows it.
+        settings_off = run(self.project, "settings", "data-policy", "off", "yes")
+        self.assertEqual(settings_off.returncode, 0, settings_off.stderr)
+        with replay_many([("azure-boards-comments", "one")]):
+            found = boards.comments(self.project, boards.place(self.project, None), 52)
+        self.assertEqual([row["who"] for row in found], ["person B"])
 
     def test_pull_comes_in_as_one_note(self):
         before = len(self.events())

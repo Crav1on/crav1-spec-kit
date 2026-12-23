@@ -11,6 +11,8 @@ Azure Boards sync. Specs go to the board as plain features. Nothing is written t
 `boards push [<slug>]` previews each feature from its spec's plain export text: create when the spec has no work item yet, update when it has one. With `with-tasks` (`boards push [<slug>] with-tasks`) each task becomes a child item under its feature, its label as the title. Nothing is sent and nothing is asked of the board in the preview. Show the preview, then the one closing question: **Yes, send it (Recommended)**, **Change**, **Stop**. On yes, run the same words with `yes` added at the end.
 
 - A re-run updates and never duplicates: the work item id is recorded as an event when the item is created, and the spec's `work-item.md` is its generated view. The commit mention reads that view. Never edit it by hand.
+- An update sends only the title and the description. The area and the iteration go with the create alone, so an item someone moved on the board is never moved back. A child item whose parent link failed is put under its feature on the next push, and the push says so.
+- With the data policy on, the pull names no commenter: a comment's author is "the people on the board".
 - A spec or a task whose text is not plain yet is refused before anything is sent, with the lines to reword. Ask the user to reword the spec, or to rename the task on its line in the spec's `tasks.md` (the engine reads that edit as a rename), then preview again.
 - A state on the board is never sent from here, and nothing on the board is deleted.
 
