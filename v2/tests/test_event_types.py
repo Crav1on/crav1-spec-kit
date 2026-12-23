@@ -114,6 +114,9 @@ SAMPLES = {
     # Suggestions (2.0.0-alpha.38): one test suggestion, kept or dismissed; the latest record wins.
     "suggestion.recorded": {"suggestion": iid("suggestion", 1), "text": "Test an empty nightly file.",
                             "state": "kept", "slice": SLICE, "where": "AC4"},
+    # Pull request threads (2.0.0-alpha.39): the status is set by script, the login is the signed-in host user.
+    "thread.recorded": {"pr": PR, "thread": "PRRT_sample0001", "status": "answered", "login": "person-a",
+                        "reply": "I named the timeout in the fix commit."},
 }
 
 
@@ -181,6 +184,12 @@ class Schema(unittest.TestCase):
             ("nomination.closed", {**SAMPLES["nomination.closed"], "how": "merged-into"}),
             ("nomination.closed", {**SAMPLES["nomination.closed"], "into": iid("nomination", 2)}),
             ("nomination.closed", {**SAMPLES["nomination.closed"], "how": "done"}),
+            # 2.0.0-alpha.39: a thread status is one of the script's five words; a login is required.
+            ("thread.recorded", {**SAMPLES["thread.recorded"], "status": "fine"}),
+            ("thread.recorded", {key: value for key, value in SAMPLES["thread.recorded"].items() if key != "login"}),
+            ("finding.recorded", {**SAMPLES["finding.recorded"], "kind": "recheck"}),
+            ("review.posted", {"pr": PR, "number": 41, "head": "a" * 40, "reviewer": "person-a",
+                               "verdict": "approve", "kind": "reply"}),
         ):
             with self.assertRaises(SchemaError, msg=kind):
                 built.add(kind, data)

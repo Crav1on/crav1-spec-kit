@@ -116,6 +116,15 @@ suggestion, shape ``suggestion-state``: kept or dismissed; optional ``slice`` an
 suggestion wins, so ``bring-back`` records a dismissed one again kept. ``verify suggest`` writes it for suggest-tests,
 add-scenarios and make-plan alike. The id kind ``suggestion`` shows as ``SG``. An older reader skips the type with
 its one warning.
+
+2.0.0-alpha.39 (pull request review, A9 D1 to D13) adds ``thread.recorded`` to group 1: one pull request thread as
+the script read it (``status``, shape ``thread-status``: open, answered, resolved, waiting-on-author or
+waiting-on-reviewer, set by script, never typed), the signed-in host ``login`` (required) and the optional ``reply``
+the user posted on it. The latest record of a thread wins. Two changed fields, both additive: ``finding.recorded``
+gains the optional ``kind`` (shape ``finding-kind``: review, the default, or pr, a finding of a pull request
+review) and ``review.ran``'s ``target`` gains the value ``pr``. One flagged change: ``review.posted`` ``kind`` no
+longer takes ``reply`` (a thread reply is not a review). ``v`` stays 1; an older reader skips the type and drops
+the field with its one warning.
 """
 
 from __future__ import annotations
@@ -130,7 +139,9 @@ SEEN = ("git", "host", "walk", "user", "verify")
 SEEN_VERIFY_ONLY = ("task.ticked", "task.unticked")
 RESULTS = ("verified", "failed", "unverified")
 VERDICTS = ("approve", "approve-with-comments", "changes-needed")
-REVIEW_KINDS = ("review", "re-review", "reply")
+# 2.0.0-alpha.39: a thread reply is not a review (it is thread.recorded), so review.posted takes these two only, and
+# every reader that counts reviews (the fold, review record, the re-review base, the merge gate) counts only these.
+REVIEW_KINDS = ("review", "re-review")
 UTC = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?Z$")
 COMMIT = re.compile(r"^[0-9a-f]{7,40}$")
 SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
@@ -153,6 +164,10 @@ TYPES: dict[str, tuple[tuple[str, str, bool], ...]] = {
     # verdict and the kind. A re-review compares against the reviewer's latest one (C115). A new type; v stays 1.
     "review.posted": (("pr", "id:pr", R), ("repo", "text", O), ("number", "number", R), ("head", "commit", R),
                       ("reviewer", "text", R), ("verdict", "verdict", R), ("kind", "review-kind", R)),
+    # One pull request thread as the script read it (2.0.0-alpha.39, A9 D2): the status is set by script, the login
+    # is the signed-in host user, reply is what the user posted on it. The latest record of a thread wins.
+    "thread.recorded": (("pr", "id:pr", R), ("thread", "text", R), ("status", "thread-status", R),
+                        ("login", "text", R), ("reply", "text", O)),
     "branch.deleted": (("branch", "id:branch", R), ("seen", "seen", R)),
     # 2. Tasks and verify.
     # step (2.0.0-alpha.35): the spec step (S2) the task builds, so a hold scoped to that step holds it.
@@ -266,7 +281,7 @@ TYPES: dict[str, tuple[tuple[str, str, bool], ...]] = {
     # bring-back writes it again kept. blocks plan opens one question that names its handle.
     "finding.recorded": (("finding", "id:finding", R), ("review", "id:review", R), ("severity", "severity", R),
                          ("text", "text", R), ("where", "text", O), ("state", "finding-state", R), ("why", "text", O),
-                         ("blocks", "finding-blocks", O)),
+                         ("blocks", "finding-blocks", O), ("kind", "finding-kind", O)),
     # Closed only by the shared close-check (2.0.0-alpha.38, owner decision 2026-12-21 point 6); no user word.
     "finding.closed": (("finding", "id:finding", R), ("how", "text", R)),
     # 11. Nominations (2.0.0-alpha.37, placeholders: A6 D2, C103). One item for the fix queue; the latest record of a
@@ -310,6 +325,7 @@ LIST_SHAPES = ("ids:", "refs", "task-refs", "names", "commits")
 ENGINE_WORDS = {"decision.made": "design decide", "scan.done": "source apply yes",
                 "change.imported": "source apply yes", "design.went_ahead": "design go-ahead",
                 "copy.redacted": "starter apply yes", "review.posted": "review post or review posted",
+                "thread.recorded": "review thread (2.0.0-alpha.39)",
                 "env.marked": "env read yes", "promotion.lined": "env map yes",
                 # 2.0.0-alpha.33: reviews. finding.closed has no user word; the alpha.38 close-check writes it.
                 "review.ran": "critique record", "finding.recorded": "critique record, strike or bring-back",
@@ -351,10 +367,15 @@ MAX_TASK_LIST = 50
 RETIRE_HOWS = ("retired", "merged", "converted")
 # Reviews (2.0.0-alpha.33): the check a run made, what it read, how bad a finding is, and its state.
 REVIEW_CHECKS = ("architecture", "security", "carte-blanche", "plan")
-REVIEW_TARGETS = ("system", "spec", "design", "change")
+# pr (2.0.0-alpha.39): a pull request review's own run, written by review findings.
+REVIEW_TARGETS = ("system", "spec", "design", "change", "pr")
 SEVERITIES = ("blocker", "major", "minor")
 FINDING_STATES = ("kept", "struck")
 FINDING_BLOCKS = ("plan",)
+# What a finding came from (2.0.0-alpha.39): a kit review (the default when left out) or a pull request review.
+FINDING_KINDS = ("review", "pr")
+# A pull request thread's status, set by script (2.0.0-alpha.39, thread.recorded).
+THREAD_STATUSES = ("open", "answered", "resolved", "waiting-on-author", "waiting-on-reviewer")
 # Nominations (2.0.0-alpha.37, A6 D1, D2, D3): what was nominated, how its confirmed cause is fixed, how it closed.
 NOMINATION_KINDS = ("bug", "change", "finding", "thread", "small-fix")
 NOMINATION_FIXES = ("now", "full", "steps")
@@ -366,7 +387,8 @@ SUGGESTION_STATES = ("kept", "dismissed")
 _WORD_SHAPES = {"review-check": REVIEW_CHECKS, "review-target": REVIEW_TARGETS, "severity": SEVERITIES,
                 "finding-state": FINDING_STATES, "finding-blocks": FINDING_BLOCKS,
                 "nomination-kind": NOMINATION_KINDS, "nomination-fix": NOMINATION_FIXES,
-                "nomination-how": NOMINATION_HOWS, "suggestion-state": SUGGESTION_STATES}
+                "nomination-how": NOMINATION_HOWS, "suggestion-state": SUGGESTION_STATES,
+                "finding-kind": FINDING_KINDS, "thread-status": THREAD_STATUSES}
 MAX_COVERED = 5000
 NOTE_KINDS = ("concern", "idea")
 POLICY_MODES = ("auto-accept", "review")

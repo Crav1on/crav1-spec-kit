@@ -200,7 +200,8 @@ class WriteSideFields(unittest.TestCase):
             for field in (*AZ_PR_FIELDS, "lastMergeCommit", "closedDate", "completionOptions"):
                 self.assertIn(field, row["stdout"], f"{which}: {field}")
             states[which] = (row["stdout"]["status"], row["stdout"]["isDraft"])
-        self.assertEqual(states, {"active": ("active", False), "draft": ("active", True),
+        self.assertEqual(states, {"active": ("active", False), "active-by-person-a": ("active", False),
+                                  "draft": ("active", True),
                                   "completed": ("completed", False), "abandoned": ("abandoned", False)})
 
     def test_azure_complete(self):

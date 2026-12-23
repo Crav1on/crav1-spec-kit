@@ -5,6 +5,15 @@
   "match": ["az", "repos", "pr", "show"],
   "command": ["az", "repos", "pr", "show", "--id", "41", "--detect", "false", "--output", "json"],
   "cases": {
+    "active-by-person-a": {
+      "exit": 0,
+      "stdout": {"pullRequestId": 41, "status": "active", "isDraft": false, "mergeStatus": "succeeded",
+                 "sourceRefName": "refs/heads/work/sample-change", "targetRefName": "refs/heads/main",
+                 "lastMergeSourceCommit": {"commitId": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"},
+                 "lastMergeCommit": {"commitId": "1a2b3c4d5e6f708192a3b4c5d6e7f80912345678"},
+                 "createdBy": {"displayName": "person A", "uniqueName": "person-a@example.com"},
+                 "closedDate": null, "completionOptions": null}
+    },
     "active": {
       "exit": 0,
       "stdout": {"pullRequestId": 41, "status": "active", "isDraft": false, "mergeStatus": "succeeded",

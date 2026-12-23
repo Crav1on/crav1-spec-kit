@@ -1,0 +1,24 @@
+{
+  "_sample": "Hand-written sample output in the shape gh prints for `gh pr view --json comments,reviews`; not recorded from a real host. Every name, id and URL is made up.",
+  "host": "github",
+  "remote": "https://github.com/sample-org/sample-repo.git",
+  "match": ["gh", "pr", "view"],
+  "command": ["gh", "pr", "view", "41", "--json", "comments,reviews"],
+  "cases": {
+    "none": {"exit": 0, "stdout": {"comments": [], "reviews": []}},
+    "point-2": {
+      "exit": 0,
+      "stdout": {"comments": [{"author": {"login": "person-b"}, "body": "Thanks, I will read it today.",
+                               "url": "https://github.com/sample-org/sample-repo/pull/41#issuecomment-2001"}],
+                 "reviews": []}
+    },
+    "all-raised": {
+      "exit": 0,
+      "stdout": {"comments": [{"author": {"login": "person-b"}, "body": "Should the default stay at thirty seconds?",
+                               "url": "https://github.com/sample-org/sample-repo/pull/41#issuecomment-2002"}],
+                 "reviews": [{"author": {"login": "person-a"}, "state": "CHANGES_REQUESTED",
+                              "body": "The timeout is not named. Name it in the settings.",
+                              "submittedAt": "2026-12-20T09:00:00Z"}]}
+    }
+  }
+}

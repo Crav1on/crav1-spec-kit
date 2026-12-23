@@ -18,6 +18,7 @@ from crav1_2.ids import new_id
 from crav1_2.paths import PROJECT_DIR
 from crav1_2.repo import append_events, show_state
 from crav1_2.schema import validate_event
+from host_replay import replay_many
 from test_review import AZ, BRANCH, GH, ReviewCase, commit_files
 from ship_support import CODE, git, tree, write
 
@@ -94,6 +95,8 @@ class GitHubInside(ReviewCase):
         self.body = self.tmp / "review.md"
         self.body.write_text("I read the change at a1b2c3d4e5f6.\n\nVerdict: Changes needed\n\nBugs\n"
                              "- The timeout is not named.\n  src/sample/module.py:1\n", encoding="utf-8")
+        # The host's head is the head on disk (2.0.0-alpha.39): a host head that is not here is a moved head.
+        self.host_head = self.first
 
     def record(self, head: str, reviewer: str = "tester", verdict: str = "changes-needed") -> None:
         state = show_state(self.project)
@@ -105,6 +108,7 @@ class GitHubInside(ReviewCase):
         write(self.code, {path: f"# fixup {path}\n" for path in files})
         sha = commit_files(self.code, "Fixup", *files)
         git(self.code, "push", "-q", "origin", BRANCH)
+        self.host_head = sha
         return sha
 
     def posted(self) -> list[dict]:
@@ -144,7 +148,7 @@ class GitHubInside(ReviewCase):
         self.assertEqual(len(posted), 1)
         self.assertEqual((posted[0]["number"], posted[0]["verdict"], posted[0]["kind"]),
                          (41, "changes-needed", "review"))
-        self.assertEqual(posted[0]["head"], "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678")
+        self.assertEqual(posted[0]["head"], self.first)
         self.assertEqual(posted[0].get("repo"), CODE if self.beside else None)
         if self.HOST is GH_P:
             self.assertEqual(posted[0]["reviewer"], "person-b")
@@ -169,13 +173,89 @@ class GitHubInside(ReviewCase):
 
     def test_review_posted_records_a_hand_post(self):
         before = self.log_bytes()
-        out, hosts = self.review(["open"], "posted", "41", "verdict", "approve", "kind", "reply")
+        out, hosts = self.review(["open"], "posted", "41", "verdict", "approve", "kind", "re-review")
         self.assertFalse(out["wrote"])
         self.assertEqual(self.log_bytes(), before)
-        out, hosts = self.review(["open"], "posted", "41", "verdict", "approve", "kind", "reply", "yes")
+        out, hosts = self.review(["open"], "posted", "41", "verdict", "approve", "kind", "re-review", "yes")
         self.assertFalse([named for named in hosts if "review" in named or "comment" in named or "POST" in named])
-        self.assertEqual([(item["verdict"], item["kind"]) for item in self.posted()], [("approve", "reply")])
+        self.assertEqual([(item["verdict"], item["kind"]) for item in self.posted()], [("approve", "re-review")])
         self.assertIn("verdict", self.refused_review(["open"], "posted", "41", "yes"))
+        # 2.0.0-alpha.39: a thread reply is not a review.
+        self.assertIn("not a review", self.refused_review(["open"], "posted", "41", "verdict", "approve", "kind",
+                                                          "reply", "yes"))
+
+    def test_reply_is_not_counted_as_review(self):
+        """A reply is refused as a review.posted kind, and every reader counts only review and re-review."""
+        data = {"pr": new_id("pr"), "number": 41, "head": "a" * 40, "reviewer": "person-b",
+                "verdict": "approve", "kind": "reply"}
+        with self.assertRaises(SchemaError):
+            validate_event(event("review.posted", data))
+        self.assertNotIn("reply", event_types.REVIEW_KINDS)
+        self.record(self.first, reviewer=self.reviewer_login(), verdict="changes-needed")
+        before = self.log_bytes()
+        self.refused_review(["open", "viewer"], "posted", "41", "verdict", "approve", "kind", "reply", "yes")
+        self.assertEqual(self.log_bytes(), before)
+        # A reply item in a folded state (as an older log could hold) is not a review to any reader.
+        state = show_state(self.project)
+        rec = next(iter(state["prs"].values()))
+        rec["reviews"].append({**rec["reviews"][0], "kind": "reply", "verdict": "approve", "at": "9999"})
+        self.assertEqual([item["kind"] for item in review_post.reviews(state, 41, CODE if self.beside else None)],
+                         ["review"])
+        from crav1_2 import ship_pr  # noqa: PLC0415
+        self.assertEqual([item["user"] for item in ship_pr.changes_needed(self.project, rec)], ["tester"])
+
+    def test_reply_leaves_rereview_incremental(self):
+        self.record(self.first, reviewer=self.reviewer_login())
+        fixup = self.fixup()
+        self.refused_review(["open", "viewer"], "posted", "41", "verdict", "approve", "kind", "reply", "yes")
+        out, _ = self.review(["open", "viewer"], "pick", "41")
+        self.assertEqual(out["rereview"]["mode"], "re-review")
+        self.assertEqual(out["rereview"]["since"], self.first)
+        self.assertEqual([line.split()[0] for line in out["rereview"]["commits"]], [fixup[:7]])
+
+    def test_recorded_head_equals_head_read(self):
+        from crav1_2 import review as rv  # noqa: PLC0415
+        out, _ = self.review(["open", "viewer", "post"], "post", "41", "body-file", str(self.body), "yes")
+        self.assertTrue(out["wrote"])
+        disk = git(self.code, "rev-parse", f"refs/remotes/origin/{BRANCH}").strip()
+        self.assertEqual(self.posted()[-1]["head"], disk)
+        with replay_many(self.pairs("open")):
+            ctx = rv.open_pr(self.project, 41, CODE if self.beside else None)
+            self.assertEqual(rv.refs(ctx)["head_sha"], disk)
+        draft, _ = self.review(["open"], "draft", "41", "findings-file", str(self.findings))
+        self.assertEqual(draft["head"], disk)
+        self.assertIn(f"head {disk[:12]}", draft["ending"])
+        self.review(["open"], "posted", "41", "verdict", "approve", "head", disk[:12], "yes")
+        self.assertEqual(self.posted()[-1]["head"], disk)
+
+    def test_moved_head_refused(self):
+        # The host's head is not on disk: it moved since the read.
+        self.host_head = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
+        before = self.log_bytes()
+        with replay_many(self.pairs("open", "viewer", "post")) as fake:
+            with self.assertRaises(Exception) as caught:
+                from crav1_2 import review as rv  # noqa: PLC0415
+                rv.review_word(self.project, ["post", "41", "body-file", str(self.body), *self.where, "yes"])
+        message = caught.exception.message
+        self.assertTrue(message.startswith("Refused: the head moved since the read"), message)
+        self.assertEqual(len(message.splitlines()), 1)
+        self.assertIn("re-review 41", message)
+        self.assertFalse([named for named in fake.hosts if named[:3] in (["gh", "pr", "review"],
+                                                                         ["gh", "pr", "comment"]) or "POST" in named])
+        self.assertEqual(self.log_bytes(), before)
+        # The head the draft printed is not the head on disk now: refused the same way.
+        self.host_head = self.first
+        old = self.first
+        self.fixup()
+        message = self.refused_review(["open", "viewer", "post"], "post", "41", "body-file", str(self.body), "head",
+                                      old[:12], "yes")
+        self.assertIn("moved since the read", message)
+        self.assertIn("re-review", self.refused_review(["open"], "posted", "41", "verdict", "approve", "head",
+                                                       old[:12], "yes"))
+
+    def reviewer_login(self) -> str:
+        return "person-b" if self.HOST.get("viewer") == ("github-viewer", "person-b") else (
+            "person-a" if self.HOST.get("viewer") == ("github-viewer", "person-a") else "tester")
 
     def test_the_rereview_plan(self):
         out, _ = self.review(["open"], "pick", "41")

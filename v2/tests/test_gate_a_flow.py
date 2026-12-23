@@ -39,7 +39,7 @@ from crav1_2.spec_new import new_spec
 from crav1_2.spec_steps import split_steps_word
 from crav1_2.verify import verify_word
 from crav1_2.walk_runner import flow_next
-from host_replay import replay_many
+from host_replay import replay_many, with_head
 from ship_support import CODE, SLUG, bare, commit_all, git, new_repo, write
 from test_add_show import run
 
@@ -215,7 +215,10 @@ class GateAInside(unittest.TestCase):
         self.assertEqual(opened["number"], 41)
         notes = self.outside / "review.md"
         notes.write_text("I read the change.\n\nVerdict: Approve\n", encoding="utf-8")
-        self.hosts(GH_REVIEW, review.review_word, "post", "41", "body-file", str(notes), "yes")
+        # The recorded head is the head read (2.0.0-alpha.39): the host reports the pushed head that is on disk.
+        pushed = git(self.code, "rev-parse", "HEAD").strip()
+        self.hosts([(*GH_REVIEW[0], with_head(pushed)), *GH_REVIEW[1:]], review.review_word, "post", "41",
+                   "body-file", str(notes), "yes")
         # 6. merge-pr: a merge commit once every check is green.
         merged = self.hosts(GH_GREEN, ship_git.ship_word, "merge", SLUG, "yes")
         self.assertIn("pr.merged", merged["appended"])

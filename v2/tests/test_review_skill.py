@@ -76,6 +76,23 @@ class SkillText(unittest.TestCase):
         self.assertIn("never check out, commit or push in a review", files["SKILL.md"])
         self.assertIn("never edit code, `spec.md`, `plan.md`, `tasks.md` or `verify.md`", files["SKILL.md"])
 
+    def test_alpha39_dedup_security_line_and_threads(self):
+        """2.0.0-alpha.39: never repeat a point, the security line in chat only, threads and fixes as events."""
+        files = texts()
+        review = files["references/review-pr.md"]
+        for needle in ("**Never repeat a point.**", "`Skipped point N`", "`Point N may repeat`",
+                       "nothing new to post", "**The security line**", "in chat only", "Never put it",
+                       "`review findings <pr> findings-file <path> yes`", "head <sha>"):
+            self.assertIn(needle, review)
+        self.assertIn("your own latest review or re-review", files["references/re-review.md"])
+        fix = files["references/answer-threads.md"]
+        for needle in ("`review nominate <pr>`", "`fix-item`", "`review thread <pr> <thread> reply \"<text>\" yes`",
+                       "never record it with `review posted`"):
+            self.assertIn(needle, fix)
+        self.assertNotIn("kind reply", fix)
+        self.assertIn("`Signed in as`", files["references/pr-status.md"])
+        self.assertLessEqual(len(files["SKILL.md"].encode("utf-8")), 3000)
+
     def test_each_word_follows_the_plan(self):
         files = texts()
         review = files["references/review-pr.md"]
@@ -92,7 +109,7 @@ class SkillText(unittest.TestCase):
             self.assertIn(needle, status)
         fix = files["references/answer-threads.md"]
         for needle in ("`review fix-plan <pr>`", "Apply this fix plan?", "`commit <slug> files", "`commit <slug> and-push`",
-                       "one commit per thread", "Never on a base branch", "kind reply"):
+                       "one commit per thread", "Never on a base branch", "A reply is never a review"):
             self.assertIn(needle, fix)
         self.assertIn("A later rework hands one area to one fresh reviewer worker", files["SKILL.md"])
 

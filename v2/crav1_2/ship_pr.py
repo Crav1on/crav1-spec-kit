@@ -270,21 +270,29 @@ def changes_needed(project: Path, pr: dict) -> list[dict]:
     """The latest review.posted of each reviewer on this pull request that says changes-needed (2.0.0-alpha.28).
 
     Each reviewer's own lines are read through ``repo.by_user``; a later approve by the same reviewer lifts their
-    changes-needed, another reviewer's does not."""
+    changes-needed, another reviewer's does not. Only a review or a re-review counts (2.0.0-alpha.39): a thread reply
+    is thread.recorded, never a review, so it never lifts anyone's changes-needed."""
+    from crav1_2.event_types import REVIEW_KINDS  # noqa: PLC0415
     from crav1_2.repo import by_user, read_events  # noqa: PLC0415
 
     posted = [event for event in read_events(project) if event.get("type") == "review.posted"
-              and (event.get("data") or {}).get("pr") == pr["pr"]]
+              and (event.get("data") or {}).get("pr") == pr["pr"]
+              and (event.get("data") or {}).get("kind") in REVIEW_KINDS]
     users = []
     for event in posted:
         if event.get("for") and event["for"] not in users:
             users.append(event["for"])
     blocking = []
     for user in users:
-        latest = by_user(posted, user)[-1]
-        if latest["data"].get("verdict") == "changes-needed":
-            blocking.append({"user": user, "reviewer": latest["data"].get("reviewer") or user,
-                             "head": latest["data"].get("head"), "at": latest.get("at")})
+        # Per reviewer too (2.0.0-alpha.39): within one user's lines, each host login keeps its own latest review, so
+        # one reviewer's approve never lifts another reviewer's changes-needed.
+        latest: dict[str, dict] = {}
+        for event in by_user(posted, user):
+            latest[event["data"].get("reviewer") or user] = event
+        for who, event in latest.items():
+            if event["data"].get("verdict") == "changes-needed":
+                blocking.append({"user": user, "reviewer": who, "head": event["data"].get("head"),
+                                 "at": event.get("at")})
     return blocking
 
 

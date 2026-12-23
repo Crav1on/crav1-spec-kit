@@ -1,0 +1,40 @@
+{
+  "_sample": "Hand-written sample output in the shape `az devops invoke --area git --resource pullRequestThreads --http-method GET` prints, every comment of every thread; not recorded from a real host. Every name, id and path is made up.",
+  "host": "azure",
+  "remote": "https://dev.azure.com/sample-org/sample-project/_git/sample-repo",
+  "match": ["az", "devops", "invoke"],
+  "command": ["az", "devops", "invoke", "--area", "git", "--resource", "pullRequestThreads", "--route-parameters", "pullRequestId=41", "project=sample-project", "repositoryId=sample-repo", "--http-method", "GET", "--api-version", "7.1", "--output", "json"],
+  "cases": {
+    "none": {"exit": 0, "stdout": {"count": 0, "value": []}},
+    "point-2": {
+      "exit": 0,
+      "stdout": {"count": 2, "value": [
+        {"id": 201, "status": "active", "isDeleted": false,
+         "threadContext": {"filePath": "/tests/test_module.py", "rightFileStart": {"line": 1, "offset": 1}},
+         "comments": [{"id": 1, "author": {"displayName": "person A"}, "content": "Please add a test here.", "commentType": "text"},
+                      {"id": 2, "author": {"displayName": "person B"}, "content": "Agreed, the late file needs one.", "commentType": "text"}]},
+        {"id": 202, "status": null, "isDeleted": false, "threadContext": null,
+         "comments": [{"id": 1, "author": {"displayName": "Sample Build Service"}, "content": "Policy status changed.", "commentType": "system"}]}
+      ]}
+    },
+    "review-body": {
+      "exit": 0,
+      "stdout": {"count": 1, "value": [
+        {"id": 203, "status": "active", "isDeleted": false, "threadContext": null,
+         "comments": [{"id": 1, "author": {"displayName": "person A"}, "content": "I read the change.\n\nVerdict: Changes needed\n\nBugs\n- The timeout is not named. Name it in the settings.", "commentType": "text"}]}
+      ]}
+    },
+    "all-raised": {
+      "exit": 0,
+      "stdout": {"count": 3, "value": [
+        {"id": 201, "status": "active", "isDeleted": false,
+         "threadContext": {"filePath": "/tests/test_module.py", "rightFileStart": {"line": 1, "offset": 1}},
+         "comments": [{"id": 1, "author": {"displayName": "person A"}, "content": "Please add a test here.", "commentType": "text"}]},
+        {"id": 203, "status": "active", "isDeleted": false, "threadContext": null,
+         "comments": [{"id": 1, "author": {"displayName": "person A"}, "content": "The timeout is not named. Name it in the settings.", "commentType": "text"}]},
+        {"id": 204, "status": "active", "isDeleted": false, "threadContext": null,
+         "comments": [{"id": 1, "author": {"displayName": "person B"}, "content": "Should the default stay at thirty seconds?", "commentType": "text"}]}
+      ]}
+    }
+  }
+}

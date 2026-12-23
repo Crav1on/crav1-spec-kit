@@ -8,18 +8,22 @@
   question is **Approve with comments**; nothing is **Approve** with one plain line. First person, no praise, no
   table; the block never names the kit or a lane. A re-review starts ``Re-review at <sha>`` with ``Since last time``.
 - ``review record <pr>`` (read-only): every ``review.posted`` for the pull request, newest last.
-- ``review post <pr> body-file <path> [verdict <v>] [kind review|re-review] [yes]``: without yes the exact text
-  and the vote, nothing posted; with yes one comment through ``host_write.post_comment`` (the vote follows the
-  verdict, never reject; your own pull request on GitHub is a plain comment, and said so), the posted text compared
+- ``review post <pr> body-file <path> [verdict <v>] [kind review|re-review] [head <sha>] [yes]``: without yes the
+  exact text and the vote, nothing posted; with yes one comment through ``host_write.post_comment`` (the vote follows
+  the verdict, never reject; your own pull request on GitHub is a plain comment, and said so), the posted text compared
   with the draft when the host returns it, then one ``review.posted``. A failed post appends nothing and is not
   retried by another route.
-- ``review posted <pr> verdict <v> [kind review|re-review|reply] [yes]``: records a review posted by hand. Nothing
-  is sent to the host.
+- ``review posted <pr> verdict <v> [kind review|re-review] [head <sha>] [yes]``: records a review posted by hand.
+  Nothing is sent to the host.
 - ``rereview_plan`` is what ``review pick`` prints when the last review was by the same reviewer: the commits and
   files since that head, read only these; else a full review with the reason.
 
-Replying inside a thread is not built: the fix plan drafts replies, you post them, ``review posted ... kind reply``
-records them.
+The recorded head is the head read (2.0.0-alpha.39): the head on disk that the draft was made from, never the host's.
+When the host's head moved since the read (it is not the head on disk, or ``head <sha>`` from the draft is not the
+head on disk), the post is refused with one line naming re-review, and nothing is posted or recorded.
+
+A thread reply is not a review (2.0.0-alpha.39): ``review.posted`` takes kind review or re-review only, and every
+reader that counts reviews counts only these two.
 """
 
 from __future__ import annotations
@@ -31,6 +35,7 @@ from pathlib import Path
 from crav1_2 import host_read, host_write
 from crav1_2 import review as rv
 from crav1_2 import ship_git as sg
+from crav1_2 import words as wt
 from crav1_2.errors import EngineError
 from crav1_2.event_types import REVIEW_KINDS, VERDICTS
 from crav1_2.ids import new_id
@@ -55,7 +60,10 @@ PLAIN_COMPOUNDS = ("catch-up", "go-ahead", "tidy-up", "current-status")
 KIT_TERMS = ("spec", "specs", "SoT", "Source of Truth", "handover", "handovers", "slice", "slices")
 _HANDLE = re.compile(r"(?<![\w/#-])T\d{1,4}(?![\w-])")
 _KIT_ID = re.compile(r"\b(?:task|slice|branch|pr|claim|note|todo|design|question|decision|approval|stage|copy)_"
-                     r"[0-9A-Za-z]+\b")
+                     r"[0-9A-Za-z]+\b|\b(?:finding|review|nomination|suggestion|asked)_[0-7][0-9A-HJKMNP-TV-Z]{25}\b")
+# 2.0.0-alpha.39: the kit's other handles (FN-1JA6, NM-..., RV-...), and the security line, which is kit bookkeeping.
+_KIT_HANDLE = re.compile(r"(?<![\w-])(?:FN|NM|RV|SG|AQ|CL|TD|DS|AP)-[0-9A-HJKMNP-TV-Z]{4}(?![\w-])")
+_SECURITY_LINE = re.compile(r"^\s*Security \(shown here only, never posted\)", re.I)
 
 
 def _kit_words() -> list[str]:
@@ -86,6 +94,9 @@ def plain_problems(text: str) -> list[str]:
         hits += [f"kit path {path}" for path in paths if path in line]
         hits += [f"kit id {match.group(0)}" for match in _KIT_ID.finditer(line)]
         hits += [f"task handle {match.group(0)}" for match in _HANDLE.finditer(line)]
+        hits += [f"kit handle {match.group(0)}" for match in _KIT_HANDLE.finditer(line)]
+        if _SECURITY_LINE.search(line):
+            hits.append("kit bookkeeping (the security line)")
         hits += [f"kit word {match.group(0)}" for pattern in terms + words for match in pattern.finditer(line)]
         seen = []
         for hit in hits:
@@ -115,7 +126,8 @@ def plain_word(text: str) -> dict:
 
 
 def post_words(project: Path, word: str, number: int, name: str | None, rest: list[str], yes: bool) -> dict:
-    handler = {"draft": draft_word, "record": record_word, "post": post_word, "posted": posted_word}[word]
+    handler = {"draft": draft_word, "record": record_word, "post": post_word, "posted": posted_word,
+               "findings": findings_word}[word]
     return handler(project, number, name, rest, yes)
 
 
@@ -162,11 +174,11 @@ def reviewer(root: Path) -> str:
 
 
 def reviews(state: dict, number: int, repo_name: str | None) -> list[dict]:
-    """The folded review.posted records of this pull request, oldest first."""
+    """The folded review.posted records of this pull request, oldest first: a review or a re-review only."""
     out = []
     for rec in (state.get("prs") or {}).values():
         for item in rec.get("reviews") or []:
-            if item.get("number") == number and item.get("repo") == repo_name:
+            if item.get("number") == number and item.get("repo") == repo_name and item.get("kind") in REVIEW_KINDS:
                 out.append(item)
     return sorted(out, key=lambda item: item.get("at", ""))
 
@@ -193,17 +205,18 @@ def rereview_plan(project: Path, ctx: dict, full: bool) -> dict:
     if not found:
         return {"mode": "full", "reason": "no recorded review", "reviewer": me,
                 "lines": ["Full review: no recorded review for it."]}
-    last = found[-1]
-    # The re-review base is the caller's own line (2.0.0-alpha.26): the newest review.posted of this pull request must
-    # be written for the caller (repo.by_user) as well as name them; an older line with no for counts by its reviewer.
+    # The re-review base is your own latest review or re-review (2.0.0-alpha.39): written for you (repo.by_user) and
+    # by your host login, never the newest of anyone. A thread reply is no review and never moves it.
     events = [event for event in read_all_events(project) if event["type"] == "review.posted"
-              and event["data"].get("number") == ctx["number"] and event["data"].get("repo") == ctx["repo"]]
-    newest = events[-1] if events else {}
-    written = not newest.get("for") or newest in by_user(events, git_user(project))
-    if last.get("reviewer") != me or not written:
+              and event["data"].get("number") == ctx["number"] and event["data"].get("repo") == ctx["repo"]
+              and event["data"].get("kind") in REVIEW_KINDS]
+    yours = [event for event in by_user(events, git_user(project)) if event["data"].get("reviewer") == me]
+    if not yours:
+        other = found[-1]
         return {"mode": "full", "reason": "another reviewer", "reviewer": me,
-                "lines": [f"Earlier review by another reviewer on {str(last.get('at'))[:10]}.",
-                          "Full review: the last review is not yours."]}
+                "lines": [f"Earlier review by another reviewer on {str(other.get('at'))[:10]}.",
+                          "Full review: you have no recorded review of it."]}
+    last = {**yours[-1]["data"], "at": yours[-1].get("at")}
     if full:
         return {"mode": "full", "reason": "full was given", "reviewer": me, "lines": ["Full review: full was given."]}
     since = last["head"]
@@ -236,6 +249,7 @@ def parse_findings(text: str) -> dict:
         raise EngineError(f"Refused: the findings file has more than {MAX_LINES} lines. Keep the findings short.")
     out = {key: [] for key, _ in SECTIONS}
     opening = None
+    point = 0  # each finding's number in the file, so a skipped point is named as the user wrote it (alpha.39)
     for number, line in enumerate(lines, 1):
         line = line.strip()
         if not line or line.startswith("#"):
@@ -247,9 +261,147 @@ def parse_findings(text: str) -> dict:
         if not match:
             raise EngineError(f"Refused: findings line {number} is not `blocker:`, `bug:`, `test:`, `question:` or "
                               "`opening:`, then optional <path>:<line> and the text.")
+        point += 1
         out[match.group(1).lower()].append({"path": match.group(2), "line": int(match.group(3)) if match.group(3)
-                                            else None, "text": match.group(4).strip()})
+                                            else None, "text": match.group(4).strip(), "n": point,
+                                            "kind": match.group(1).lower()})
     return {"items": out, "opening": opening}
+
+
+# Dedup (2.0.0-alpha.39, owner rule of log 12-19 21:38) --------------------------------------------------------
+# A review never repeats a point already raised on the pull request. The script matches first: the same file and
+# line range as a thread, or the same claim in plain words. A weaker likeness is shown for the model to judge.
+
+AROUND = 2
+SAME_CLAIM, MAYBE = 0.75, 0.4
+_STOP = frozenset((
+    "the and for not but with from this that these those are was were has have had should would could will can its "
+    "into onto than then there here when what which who why how all any each one two also only just very more most "
+    "less our your you they them their please does did make made add").split())
+_PLACE = re.compile(r"/blob/[0-9a-f]+/(?P<a>[^#\s]+)(?:#L(?P<al>\d+))?|\?path=/(?P<b>[^&\s]+)&version=GC[0-9a-f]+"
+                    r"(?:&line=(?P<bl>\d+))?|^(?P<c>[^\s:]+\.[^\s:]+):(?P<cl>\d+)$|^(?P<d>[^\s:]+\.[A-Za-z0-9]+)$")
+
+
+def claim_words(text: str) -> set[str]:
+    return {word for word in re.findall(r"[a-z0-9]+", str(text).lower()) if len(word) > 2 and word not in _STOP}
+
+
+def _likeness(words: set[str], text: str) -> float:
+    """How much of a point's words one earlier text (or one sentence of it) holds: 0 to 1."""
+    best = 0.0
+    for part in [text, *re.split(r"[\n.;!?]+", text)]:
+        other = claim_words(part)
+        if words and other:
+            best = max(best, len(words & other) / len(words))
+    return best
+
+
+def _same_place(item: dict, row: dict) -> bool:
+    if not item.get("path") or not row.get("file") or not item.get("line") or not row.get("line"):
+        return False
+    return (str(item["path"]).lstrip("/") == str(row["file"]).lstrip("/")
+            and abs(int(item["line"]) - int(row["line"])) <= AROUND)
+
+
+def raised(item: dict, rows: list[dict]) -> tuple[dict | None, dict | None]:
+    """The earlier point this one repeats (with why), else None; and a weaker likeness for the model to judge."""
+    words = claim_words(item["text"])
+    weak = None
+    for row in rows:
+        if _same_place(item, row):
+            return {**row, "why": "the same file and lines"}, None
+        score = _likeness(words, row["text"])
+        if score >= SAME_CLAIM:
+            return {**row, "why": "the same point in plain words"}, None
+        same_file = item.get("path") and row.get("file") and \
+            str(item["path"]).lstrip("/") == str(row["file"]).lstrip("/")
+        if weak is None and (score >= MAYBE or same_file):
+            weak = {**row, "why": "the same file" if same_file and score < MAYBE else "some of the same words"}
+    return None, weak
+
+
+def security_line(project: Path, ctx: dict) -> str:
+    """One chat line with the open security findings that bear on this pull request (2.0.0-alpha.39, A4 D9).
+
+    The system's, the pull request's (or its head branch's) and its slice's. Shown in the chat review card only,
+    never posted: it is kit bookkeeping, and the posted-text check refuses it."""
+    from crav1_2 import ids  # noqa: PLC0415
+    from crav1_2.critique import security_findings  # noqa: PLC0415
+    from crav1_2.repo import show_state  # noqa: PLC0415
+
+    state = show_state(project)
+    runs = state.get("reviews") or {}
+    slug = rv.slice_files(project, state, ctx["pr"].get("branch"), ctx["repo"])["slug"]
+    refs = {pr_target_ref(ctx["number"]), ctx["pr"].get("branch"), slug} - {None}
+    rows = [rec for rec in security_findings(state) if not rec.get("closed")
+            and ((runs.get(rec.get("review")) or {}).get("target") == "system"
+                 or (runs.get(rec.get("review")) or {}).get("ref") in refs)]
+    if not rows:
+        return "Security (shown here only, never posted): no open security finding."
+    listed = "; ".join(f"{ids.handle(rec['finding'])} [{rec['severity']}] {rec['text']}" for rec in rows)
+    return (f"Security (shown here only, never posted): {len(rows)} open security finding"
+            f"{'s' if len(rows) != 1 else ''}: {listed}.")
+
+
+def read_feedback(ctx: dict) -> dict:
+    """Everything already said on the pull request, read-only (host_read pr-feedback)."""
+    return host_read.host_word(ctx["root"], "pr-feedback", [str(ctx["number"])])
+
+
+def dedup(found: dict, rows: list[dict]) -> tuple[dict, list[dict], list[dict]]:
+    """The findings without the points already raised, the skipped points, and the ones for the model to judge."""
+    kept = {key: [] for key, _ in SECTIONS}
+    skipped, maybe = [], []
+    for key, _title in SECTIONS:
+        for item in found["items"][key]:
+            hit, weak = raised(item, rows)
+            if hit:
+                skipped.append({**item, "raised": hit})
+                continue
+            kept[key].append(item)
+            if weak:
+                maybe.append({**item, "raised": weak})
+    return {"items": kept, "opening": found["opening"]}, sorted(skipped, key=lambda row: row["n"]), \
+        sorted(maybe, key=lambda row: row["n"])
+
+
+def _by(row: dict) -> str:
+    raised_ = row["raised"]
+    where = raised_.get("where") or "the pull request"
+    return f"by {raised_.get('author') or 'someone'} in {where}"
+
+
+def skipped_lines(skipped: list[dict], maybe: list[dict]) -> list[str]:
+    lines = [f"Skipped point {row['n']} ({row['kind']}: {row['text']}): already raised {_by(row)} "
+             f"({row['raised']['why']})." for row in skipped]
+    lines += [f"Point {row['n']} may repeat what was said {_by(row)} ({row['raised']['why']}): judge it; if it "
+              "does, drop it from the findings file and draft again." for row in maybe]
+    return lines
+
+
+def body_points(body: str) -> list[dict]:
+    """The points of a review block: each ``- `` line under Blockers, Bugs, Tests to add or Questions, with the
+    file and line of the link under it."""
+    titles = {title for _key, title in SECTIONS}
+    lines = body.split("\n")
+    out, inside = [], False
+    for index, line in enumerate(lines):
+        if line.strip() in titles:
+            inside = True
+            continue
+        if line.strip().endswith(":") and not line.startswith(("-", " ")):
+            inside = False
+        if not inside or not line.startswith("- "):
+            continue
+        under = lines[index + 1].strip() if index + 1 < len(lines) else ""
+        match = _PLACE.search(under)
+        path = line_no = None
+        if match:
+            path = next((match.group(key) for key in "abcd" if match.group(key)), None)
+            raw = next((match.group(key) for key in ("al", "bl", "cl") if match.group(key)), None)
+            line_no = int(raw) if raw else None
+        out.append({"n": len(out) + 1, "kind": "point", "text": line[2:].strip(), "path": path, "line": line_no})
+    return out
 
 
 def verdict_of(items: dict) -> str:
@@ -271,9 +423,12 @@ def link(place: dict, head: str, path: str, line: int | None) -> str:
     return f"{path}:{line}" if line else path
 
 
-def block(found: dict, head: str, place: dict, since: dict | None = None) -> tuple[str, str]:
+def block(found: dict, head: str, place: dict, since: dict | None = None, verdict: str | None = None,
+          skipped: int = 0) -> tuple[str, str]:
+    """The review block. ``verdict`` (2.0.0-alpha.39) is the verdict of every point, the skipped ones too, so a
+    point already raised still counts; ``skipped`` says how many were left out as already raised."""
     items = found["items"]
-    verdict = verdict_of(items)
+    verdict = verdict or verdict_of(items)
     lines = []
     if since is not None:
         lines += [f"Re-review at {head[:12]}", "", "Since last time:"]
@@ -281,6 +436,8 @@ def block(found: dict, head: str, place: dict, since: dict | None = None) -> tup
         lines.append("")
     lines.append(found["opening"] or f"I read the change at {head[:12]}.")
     lines += ["", f"Verdict: {VERDICT_TEXT[verdict]}"]
+    if skipped:
+        lines += ["", "I agree with the points already raised here and do not repeat them."]
     if not any(items.values()):
         lines += ["", "I have nothing to add."]
     for key, title in SECTIONS:
@@ -304,12 +461,114 @@ def draft_word(project: Path, number: int, name: str | None, rest: list[str], ye
     found = parse_findings(_outside(project, ctx["root"], keys["findings-file"], "findings file"))
     head = rv.refs(ctx)["head_sha"] or ctx["pr"].get("head") or ""
     since = rereview_plan(project, ctx, False) if kind == "re-review" else None
-    text, verdict = block(found, head, rv._remote_place(ctx["root"]), since)
-    return {"wrote": False, "number": number, "verdict": verdict, "block": text, "head": head,
-            "text": f"Verdict: {VERDICT_TEXT[verdict]}. The review block (paste-ready; nothing is posted):\n\n" + text,
+    # Dedup (2.0.0-alpha.39): read what is already said, skip every point already raised, and say which.
+    earlier = read_feedback(ctx)
+    kept, skipped, maybe = dedup(found, earlier.get("feedback") or [])
+    told = skipped_lines(skipped, maybe)
+    if earlier["read"] != "ok":
+        told = [f"Earlier comments not read: {earlier['reason']}. Nothing was skipped; read them on the host before "
+                "you post."]
+    # The security line (2.0.0-alpha.39, A4 D9): in the chat review card only, never in the block.
+    security = security_line(project, ctx)
+    out = {"wrote": False, "number": number, "head": head, "skipped": skipped, "maybe": maybe,
+           "feedback_read": earlier["read"], "security": security}
+    if skipped and not any(kept["items"].values()):
+        return {**out, "verdict": verdict_of(found["items"]), "block": None,
+                "text": "\n".join([*told, security]) + "\nNothing new to post: every point was already raised. "
+                        "Nothing is posted.\n",
+                "ending": "Run next: nothing needed now.\n"}
+    text, verdict = block(kept, head, rv._remote_place(ctx["root"]), since, verdict_of(found["items"]),
+                          len(skipped))
+    said = "\n".join([*told, security]) + "\n\n"
+    return {**out, "verdict": verdict, "block": text,
+            "text": said + f"Verdict: {VERDICT_TEXT[verdict]}. The review block (paste-ready; nothing is posted):\n\n"
+                    + text,
             "ending": rv.ending("Save the block outside the repo, then post it after one yes, or post it yourself:",
-                                "post", number, ctx["repo"]).replace(f"`review post {number}",
-                                                                     f"`review post {number} body-file <path>")}
+                                "post", number, ctx["repo"]).replace(
+                f"`review post {number}", f"`review post {number} body-file <path>" + (f" head {head[:12]}" if head
+                                                                                       else ""))}
+
+
+# Findings as events (2.0.0-alpha.39) --------------------------------------------------
+
+
+# The severity of a pull request finding, from its findings-file kind.
+SEVERITY = {"blocker": "blocker", "bug": "major", "test": "minor", "question": "minor"}
+# The run of a pull request review: an open read with no checklist, by the review-pr skill itself.
+PR_CHECK, PR_AGENT = "carte-blanche", "review-pr"
+
+
+def pr_target_ref(number: int) -> str:
+    """The ref of a pull request review's run, the same words a kit review of that pull request uses."""
+    return f"pull request {number}"
+
+
+def pr_findings(state: dict, number: int) -> list[dict]:
+    """The pull request findings (kind pr) recorded on this pull request, oldest first."""
+    runs = state.get("reviews") or {}
+    out = [rec for rec in (state.get("findings") or {}).values()
+           if rec.get("kind") == "pr" and (runs.get(rec.get("review")) or {}).get("ref") == pr_target_ref(number)
+           and (runs.get(rec.get("review")) or {}).get("target") == "pr"]
+    return sorted(out, key=lambda rec: (rec.get("first_at") or "", rec.get("position", 0)))
+
+
+def _where(item: dict) -> str | None:
+    if not item.get("path"):
+        return None
+    return f"{item['path'].lstrip('/')}:{item['line']}" if item.get("line") else item["path"].lstrip("/")
+
+
+def findings_word(project: Path, number: int, name: str | None, rest: list[str], yes: bool) -> dict:
+    """``review findings <pr> findings-file <path> [yes]``: the review's findings as events (2.0.0-alpha.39, C113).
+
+    One ``review.ran`` (target pr) and one ``finding.recorded`` (kind pr, kept) per finding, each with its FN handle,
+    so the alpha.33 strike and bring-back work on it. A finding already recorded on this pull request (the same text
+    and place) is not recorded again."""
+    from crav1_2 import ids  # noqa: PLC0415
+    from crav1_2.repo import append_events, show_state  # noqa: PLC0415
+
+    keys = _keys(rest, ("findings-file",))
+    if "findings-file" not in keys:
+        raise EngineError("Refused: review findings needs the findings: findings-file <path>, written outside the repo.")
+    ctx = rv.open_pr(project, number, name)
+    found = parse_findings(_outside(project, ctx["root"], keys["findings-file"], "findings file"))
+    state = show_state(project)
+    known = {(rec.get("text"), rec.get("where")) for rec in pr_findings(state, number) if rec.get("state") == "kept"}
+    rows, again = [], []
+    for key, _title in SECTIONS:
+        for item in found["items"][key]:
+            row = {"severity": SEVERITY[key], "text": item["text"], **({"where": _where(item)} if _where(item) else {})}
+            (again if (row["text"], row.get("where")) in known else rows).append(row)
+    listed = "".join(f"- [{row['severity']}] {row['text']}" + (f" ({row['where']})" if row.get("where") else "")
+                     + "\n" for row in rows)
+    said = f"{len(again)} already recorded on pull request {number}, not again.\n" if again else ""
+    if not rows:
+        return {"wrote": False, "number": number, "handles": [], "again": len(again),
+                "text": f"No new finding to record.\n{said}", "ending": "Run next: nothing needed now.\n"}
+    if not yes:
+        return {"wrote": False, "number": number, "handles": [], "again": len(again),
+                "text": f"Would record {len(rows)} finding{'s' if len(rows) != 1 else ''} of pull request {number} "
+                        f"(review.ran, finding.recorded kind pr, every one kept):\n{listed}{said}Wrote nothing.\n",
+                "ending": rv.ending("Say yes to record exactly these; the skill adds yes to the same words:",
+                                    "findings", number, ctx["repo"]).replace(
+                    f"`review findings {number}", f"`review findings {number} findings-file <path>")}
+    review = ids.new_id("review")
+    events = [sg.event("review.ran", {"review": review, "check": PR_CHECK, "target": "pr",
+                                      "ref": pr_target_ref(number), "agent": PR_AGENT})]
+    handles = []
+    for row in rows:
+        finding = ids.new_id("finding")
+        handles.append(ids.handle(finding))
+        events.append(sg.event("finding.recorded", {"finding": finding, "review": review, **row, "state": "kept",
+                                                    "kind": "pr"}))
+    append_events(project, events)
+    return {"wrote": True, "number": number, "review": review, "handles": handles, "again": len(again),
+            "appended": [event["type"] for event in events],
+            "text": f"Recorded {len(rows)} finding{'s' if len(rows) != 1 else ''} of pull request {number}, every one "
+                    "kept:\n" + "".join(f"- {handle} " + line[2:] for handle, line in
+                                        zip(handles, listed.splitlines(keepends=True))) + said,
+            "ending": rv.ending("Draft the review block from the same findings:", "draft", number, ctx["repo"])
+            .replace(f"`review draft {number}", f"`review draft {number} findings-file <path>")}
 
 
 # Record --------------------------------------------------------------------------
@@ -369,17 +628,59 @@ def _event(state: dict, number: int, repo_name: str | None, head: str, who: str,
     return sg.event("review.posted", data)
 
 
+def _kind(keys: dict) -> str:
+    kind = keys.get("kind", "review")
+    if kind not in REVIEW_KINDS:
+        raise EngineError(f"Refused: kind is one of {', '.join(REVIEW_KINDS)}. A thread reply is not a review and is "
+                          "never recorded as review.posted.")
+    return kind
+
+
+def head_read(ctx: dict, given: str | None = None) -> str:
+    """The head the review read: the head on disk the draft was made from (2.0.0-alpha.39), never the host's.
+
+    Refused in one line naming re-review when the host's head moved since the read: the host's head is not the head
+    on disk, or ``given`` (the head the draft printed) is not the head on disk."""
+    disk = rv.refs(ctx)["head_sha"]
+    if not disk:
+        raise EngineError(f"Refused: the head {ctx['pr'].get('branch')} is not here, so no review read it. Fetch it, "
+                          "read it, then draft the review. Nothing was posted or recorded.")
+    host = ctx["pr"].get("head")
+    if given is not None and not re.fullmatch(r"[0-9a-f]{7,40}", given):
+        raise EngineError(f"Refused: head takes the commit the draft printed. Got {given}.")
+    moved = (host and host != disk and host) or (given and not disk.startswith(given) and given)
+    if moved:
+        where = ["repo", ctx["repo"]] if ctx["repo"] else []
+        raise EngineError(f"Refused: the head moved since the read ({str(moved)[:12]}, the read was {disk[:12]}); "
+                          f"nothing was posted or recorded: fetch it, then "
+                          f"`{wt.command('review-pr', 're-review', str(ctx['number']), *where)}`.")
+    return disk
+
+
+def repeat_guard(ctx: dict, body: str) -> None:
+    """Refuse a review block that repeats a point already raised (2.0.0-alpha.39); nothing is posted."""
+    earlier = read_feedback(ctx)
+    if earlier["read"] != "ok":
+        return
+    rows = earlier.get("feedback") or []
+    repeats = [(item, raised(item, rows)[0]) for item in body_points(body)]
+    repeats = [(item, hit) for item, hit in repeats if hit]
+    if repeats:
+        item, hit = repeats[0]
+        raise EngineError(f"Refused: the review repeats {len(repeats)} point{'s' if len(repeats) != 1 else ''} already "
+                          f"raised: \"{item['text']}\" was raised by {hit.get('author') or 'someone'} in "
+                          f"{hit.get('where') or 'the pull request'} ({hit['why']}). Nothing was posted or recorded. "
+                          "Draft it again (`review draft` skips it), then post.")
+
+
 def post_word(project: Path, number: int, name: str | None, rest: list[str], yes: bool) -> dict:
     from crav1_2.repo import append_events, show_state  # noqa: PLC0415
 
-    keys = _keys(rest, ("body-file", "verdict", "kind"))
+    keys = _keys(rest, ("body-file", "verdict", "kind", "head"))
     if "body-file" not in keys:
         raise EngineError("Refused: review post needs the review block: body-file <path>, outside the repo "
                           "(`review draft` prints it).")
-    kind = keys.get("kind", "review")
-    if kind not in ("review", "re-review"):
-        raise EngineError("Refused: review post takes kind review or re-review; a thread reply is posted by you and "
-                          "recorded with `review posted ... kind reply`.")
+    kind = _kind(keys)
     ctx = rv.open_pr(project, number, name)
     root = ctx["root"]
     body = _outside(project, root, keys["body-file"], "review block")
@@ -387,7 +688,8 @@ def post_word(project: Path, number: int, name: str | None, rest: list[str], yes
         raise EngineError(f"Refused: {keys['body-file']} is empty.")
     check_plain(body, "the review")  # 2.0.0-alpha.28: before the preview too, so nothing unplain is ever shown as ready
     verdict = _verdict(keys, body)
-    head = ctx["pr"].get("head") or rv.refs(ctx)["head_sha"]
+    head = head_read(ctx, keys.get("head"))
+    repeat_guard(ctx, body)
     who = reviewer(root)
     own = ctx["host"] == "github" and bool(ctx["pr"].get("author")) and ctx["pr"].get("author") == who
     vote = "comment-only" if own else VOTE[verdict]
@@ -396,7 +698,8 @@ def post_word(project: Path, number: int, name: str | None, rest: list[str], yes
                   if ctx["host"] == "azure" else f"vote: {VOTE[verdict]}"))
     where = f" in repo {ctx['repo']}" if ctx["repo"] else ""
     lines = [f"Would post one comment on pull request {number}{where} ({said}), verdict {VERDICT_TEXT[verdict]}, "
-             f"kind {kind}, head {str(head)[:12]}, then append review.posted. Exactly this text:", "", body.rstrip("\n")]
+             f"kind {kind}, head {str(head)[:12]}, then append review.posted. Exactly this text:", "", body.rstrip("\n"),
+             "", security_line(project, ctx)]
     if not yes:
         return {"wrote": False, "number": number, "verdict": verdict, "vote": vote, "own": own, "body": body,
                 "text": "\n".join(lines) + "\n\nPosted nothing. Wrote nothing.\n",
@@ -426,13 +729,11 @@ def post_word(project: Path, number: int, name: str | None, rest: list[str], yes
 def posted_word(project: Path, number: int, name: str | None, rest: list[str], yes: bool) -> dict:
     from crav1_2.repo import append_events, show_state  # noqa: PLC0415
 
-    keys = _keys(rest, ("verdict", "kind"))
+    keys = _keys(rest, ("verdict", "kind", "head"))
     verdict = _verdict(keys, None)
-    kind = keys.get("kind", "review")
-    if kind not in REVIEW_KINDS:
-        raise EngineError(f"Refused: kind is one of {', '.join(REVIEW_KINDS)}.")
+    kind = _kind(keys)
     ctx = rv.open_pr(project, number, name)
-    head = ctx["pr"].get("head") or rv.refs(ctx)["head_sha"]
+    head = head_read(ctx, keys.get("head"))
     who = reviewer(ctx["root"])
     text = (f"Would record a {kind} you posted yourself on pull request {number}: verdict {verdict}, head "
             f"{str(head)[:12]}, reviewer {who}. Appends review.posted; nothing is sent to the host.")

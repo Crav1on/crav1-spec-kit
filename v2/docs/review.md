@@ -17,8 +17,11 @@ Every word takes the pull request as `123`, `pr82`, `PR 82`, `#82`, a GitHub or 
 | `review fix-plan <pr>` | One fix, skip, pushback or decision row per thread waiting on the author; asks "Apply this fix plan?". | nothing |
 | `review draft <pr> findings-file <path> [kind re-review]` | The paste-ready review block and its verdict. | nothing |
 | `review record <pr>` | The reviews recorded for the pull request, newest last. | nothing |
-| `review post <pr> body-file <path> [verdict <v>] [kind review\|re-review] [yes]` | Without `yes`: the exact text and the vote. With `yes`: one comment on the host, then `review.posted`. | the host comment, `review.posted` |
-| `review posted <pr> verdict <v> [kind review\|re-review\|reply] [yes]` | Records a review you posted yourself. Nothing is sent to the host. | `review.posted` |
+| `review post <pr> body-file <path> [verdict <v>] [kind review\|re-review] [head <sha>] [yes]` | Without `yes`: the exact text and the vote. With `yes`: one comment on the host, then `review.posted`. | the host comment, `review.posted` |
+| `review posted <pr> verdict <v> [kind review\|re-review] [head <sha>] [yes]` | Records a review you posted yourself. Nothing is sent to the host. | `review.posted` |
+| `review findings <pr> findings-file <path> [yes]` | The review's findings as events, each with its `FN` handle; one already recorded on the pull request is not recorded again (2.0.0-alpha.39). | `review.ran` (target `pr`), `finding.recorded` (kind `pr`) |
+| `review thread <pr> <thread> [reply "<text>"] [yes]` | One thread as the script read it: its status, the signed-in login, and the reply you posted (2.0.0-alpha.39). | `thread.recorded` |
+| `review nominate <pr> [yes]` | Each fix row of the fix plan in the fix queue for `fix-item`; a thread already nominated and open is not nominated again (2.0.0-alpha.39). | `nomination.recorded` (kind `thread`) |
 
 ## Pick and read
 
@@ -38,17 +41,41 @@ Each thread gets one status: **open**, **waiting on <name>**, **needs <name>** (
 
 The findings file sits outside the repository, at most 120 lines, one finding per line: `blocker:`, `bug:`, `test:` or `question:`, then an optional `<path>:<line>` and the text; `opening:` sets the opening line. The block: the opening line, `Verdict:`, then Blockers, Bugs, Tests to add and Questions, each item two lines with a link to the file and line on the head commit (GitHub and Azure DevOps link forms). Any blocker or bug is **Changes needed**; only tests or a question is **Approve with comments**; nothing is **Approve** with one plain line. First person, no praise, no table, and the block never names the kit or a lane. A re-review starts `Re-review at <sha>` with `Since last time`.
 
+## Never repeat a point (2.0.0-alpha.39)
+
+When a pull request already has comments or reviews, the review reads them first and never posts a point already raised. `review draft` reads, read-only, everything already said (`pr-feedback`): on GitHub every comment of every thread (not only the first), the conversation comments and the review bodies (`gh pr view --json comments,reviews` and the threads read); on Azure DevOps every comment of every thread. The script matches first: a point on the same file within two lines of a thread, or the same claim in plain words (most of the point's words in one earlier comment or one sentence of it), is already raised. It is dropped from the block, and the draft says which: `Skipped point 2 (...): already raised by <who> in <where> (...)`. A weaker likeness (the same file, or some of the same words) is shown as `Point N may repeat ...` for the model to judge; drop it from the findings file and draft again if it does. The verdict still counts the skipped points, and the block says once that it does not repeat them. When every point was already raised the draft has no block and nothing is posted. `review post` reads the same and refuses a block that repeats a point. When the earlier comments cannot be read, the draft says so and skips nothing.
+
 ## Posting after a yes
 
 The skill asks one question before anything is posted: **post**, **I'll post it myself**, **do not post**. `review post ... yes` posts one comment: on GitHub `gh pr review` with the vote that follows the verdict (request changes, comment, approve; never reject), or `gh pr comment` on your own pull request, which it says; on Azure DevOps one new thread (`az devops invoke`, POST to pull request threads only), with the vote left to you on the host. No inline threads. When the host returns the posted text, it is compared with the draft and the counts are printed (as drafted, changed, not in posted, added). A failed post appends nothing and is not retried by another route. Only the review block is posted, never the kit record.
 
 ## The `review.posted` event
 
-`review.posted`: `pr`, `number`, `head` (the head commit reviewed), `reviewer` (the signed-in GitHub login, else git `user.name`), `verdict` (`approve`, `approve-with-comments`, `changes-needed`), `kind` (`review`, `re-review`, `reply`), optional `repo`. Only `review post` and `review posted` write it. The fold keeps a list per pull request. An alpha.23 engine skips the type with its one warning and reads the rest. No pull request note file is written: the log is the record.
+`review.posted`: `pr`, `number`, `head` (the head commit reviewed), `reviewer` (the signed-in GitHub login, else git `user.name`), `verdict` (`approve`, `approve-with-comments`, `changes-needed`), `kind` (`review` or `re-review`; from 2.0.0-alpha.39 a thread reply is not a review and `reply` is refused), optional `repo`. Only `review post` and `review posted` write it. The fold, `review record`, the re-review base and the merge gate count only `review` and `re-review`. The fold keeps a list per pull request.
+
+The recorded head is the head read (2.0.0-alpha.39): the head on disk the draft was made from, never the host's. `review draft` prints it, and its `Run next:` line passes it as `head <sha>`. When the host's head moved since the read (the host's head is not the one on disk, or `head <sha>` is not the head on disk now), `review post` and `review posted` refuse in one line that names `re-review`, and nothing is posted or recorded. An alpha.23 engine skips the type with its one warning and reads the rest. No pull request note file is written: the log is the record.
+
+## Threads and findings as events (2.0.0-alpha.39)
+
+`thread.recorded`: `pr`, `thread` (the host's thread id), `status`, `login`, optional `reply`. The status is set by script, never typed: `open` (nobody named), `answered` (a reply you recorded on a thread that is not resolved), `resolved` (resolved on the host), `waiting-on-author` or `waiting-on-reviewer`. The login is the signed-in host user (GitHub: the viewer login; Azure DevOps: `az account show --query user.name`); with none, `review thread` refuses. The latest record of a thread wins. A reply is outside text, so it passes `review plain` first.
+
+`review findings` records the review's findings: one `review.ran` (check `carte-blanche`, target `pr`, ref `pull request <n>`, agent `review-pr`) and one `finding.recorded` per finding with `kind: pr` (blocker is blocker, bug is major, a test or a question is minor). Each has its `FN` handle, and the kit review's `strike` and `bring-back` work on it (`bring-back pr<n>`); the kind stays `pr`.
+
+`review nominate` turns each **fix** row of the fix plan into `nomination.recorded` with kind `thread`, the slice of the head branch and the ref `pull request <n> thread <id>`, so `fix-item` takes it.
+
+`review threads` (pr-status) reads the signed-in host user: the mode is guessed from whether that user is the pull request's author (then from the checked-out branch when no user is read), it says `Signed in as <login>.`, and as a reviewer only your own threads wait on you. Each row carries the script's status, and a `States (set by script):` line counts them.
 
 ## Re-review
 
-`review pick` prints the re-review plan when the last `review.posted` for the pull request was yours: the commits since that head and the files they touched, and "Re-review reads only these". It is a full review, with the reason, when there is no recorded review, the recorded head is not an ancestor of the current head, half the files or more changed, or `full` was given. Another reviewer's last review gives a full review and "Earlier review by another reviewer on <date>".
+`review pick` prints the re-review plan from your own latest `review` or `re-review` (2.0.0-alpha.39: written for you, `repo.by_user`, and by your host login; never the newest review of anyone, and a thread reply never moves it): the commits since that head and the files they touched, and "Re-review reads only these". It is a full review, with the reason, when there is no recorded review, the recorded head is not an ancestor of the current head, half the files or more changed, or `full` was given (the skill word `re-review full-review`). With no review of yours, another reviewer's review gives a full review and "Earlier review by another reviewer on <date>". `review threads` takes its request point (`done`, `since-last`) from your own latest review the same way.
+
+## The merge gate per reviewer (2.0.0-alpha.39, decision 33)
+
+`ship merge` is refused while any reviewer's latest review or re-review says changes needed. Each reviewer is read on their own: per user (`repo.by_user`), then per host login within that user's lines. A review by person B never clears person A's changes needed, and a thread reply is never a review.
+
+## The security line (2.0.0-alpha.39, A4 D9)
+
+`review draft` and the `review post` preview show one line in chat: `Security (shown here only, never posted): ...`, the open security findings of the system, the pull request (or its head branch) and its slice, by handle. It is kit bookkeeping and is never posted: it is not in the block, and the posted-text check refuses it (as it refuses any kit handle such as `FN-1JA6`).
 
 ## The fix plan
 
@@ -56,7 +83,7 @@ The skill asks one question before anything is posted: **post**, **I'll post it 
 
 ## Not built in this release
 
-- Replying inside a thread and setting a thread's status: the fix plan drafts the replies, you post them, and `review posted ... kind reply` records them.
+- Replying inside a thread and setting a thread's status: the fix plan drafts the replies and you post them. A reply is never recorded as a review.
 - The vote as a separate call on Azure DevOps, inline review threads, a branch review without a pull request, pipeline test results for a pull request outside the kit, and the after-merge system-notes refresh.
 - One reviewer worker per area (the later rework above).
 

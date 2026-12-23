@@ -16,7 +16,7 @@ from crav1_2.errors import EngineError
 from crav1_2.ids import new_id
 from crav1_2.paths import spec_rel
 from crav1_2.repo import append_events, show_state
-from host_replay import replay_many
+from host_replay import replay_many, with_head
 from ship_support import CODE, SLUG, ShipCase, git, tree, write
 
 BRANCH = "work/sample-change"
@@ -68,8 +68,12 @@ class ReviewCase(ShipCase):
                                   "notes.txt")
         git(self.code, "push", "-q", "-u", "origin", BRANCH)
 
-    def pairs(self, *keys: str) -> list[tuple[str, str]]:
-        return [self.HOST[key] for key in keys]
+    # When set (2.0.0-alpha.39), the pull request read reports this head, so the host's head is the one on disk.
+    host_head: str | None = None
+
+    def pairs(self, *keys: str) -> list[tuple]:
+        return [(*self.HOST[key], with_head(self.host_head)) if self.host_head and key in ("open", "draft")
+                else self.HOST[key] for key in keys]
 
     def review(self, keys, *words):
         with replay_many(self.pairs(*keys)) as fake:
