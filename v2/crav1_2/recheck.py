@@ -12,7 +12,7 @@ kit's own repo or of a code repo beside it. It finds two things:
 ``name()`` claim is then checked only when its spec also names a changed file.
 
 The findings are numbered and nothing is written. ``keep <n>...`` (or ``keep all``) records the picks, after a yes,
-as one ``review.ran`` (check carte-blanche, target system, agent recheck-repos) and one ``finding.recorded`` each
+as one ``review.ran`` (check recheck since 2.0.0-alpha.47, target system, agent recheck-repos) and one ``finding.recorded`` each
 with ``kind: recheck``, kept. ``dismiss <n|FN-xxxx> why "..."`` is the same record struck with its why: a shown
 finding is recorded struck, a kept one is recorded again struck. ``bring-back [<FN-xxxx>...]`` lists the struck
 recheck findings and keeps the picks again, as in 2.0.0-alpha.33. A finding already recorded (the same text and
@@ -33,7 +33,14 @@ from crav1_2 import names as kit_names
 from crav1_2.errors import EngineError
 
 FLOW, PART = "tighten-and-plan", "code-check"
-CHECK, TARGET, AGENT, KIND = "carte-blanche", "system", "recheck-repos", "recheck"
+CHECK, TARGET, AGENT, KIND = "recheck", "system", "recheck-repos", "recheck"
+# The check an earlier log (2.0.0-alpha.42 to .46) wrote for a recheck run, with its agent.
+OLD_CHECK = ("carte-blanche", AGENT)
+
+
+def is_recheck_run(run: dict) -> bool:
+    """A ``review.ran`` of recheck-repos: check recheck (2.0.0-alpha.47), or the earlier carte-blanche pair."""
+    return run.get("check") == CHECK or (run.get("check"), run.get("agent")) == OLD_CHECK
 CAP = 40
 GIT_TIMEOUT = 60
 USAGE = ('recheck [changed-since <ref>] [keep <n>...|keep all] [dismiss <n|FN-xxxx> why "<why>"] '

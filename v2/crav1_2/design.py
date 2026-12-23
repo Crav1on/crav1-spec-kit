@@ -250,8 +250,10 @@ def _linked_slice(state: dict, spec: str) -> str:
 def carte_blanche_ran(state: dict, design: str) -> bool:
     """A carte-blanche run is already recorded on this topic (``review.ran`` check carte-blanche, target design)."""
     name = dv.slug(dv.topics(state)[design]["topic"])
+    from crav1_2.recheck import is_recheck_run  # noqa: PLC0415  a recheck run is never a topic's carte blanche
+
     return any(run.get("check") == "carte-blanche" and run.get("target") == "design" and run.get("ref") == name
-               for run in (state.get("reviews") or {}).values())
+               and not is_recheck_run(run) for run in (state.get("reviews") or {}).values())
 
 
 def carte_blanche(repo: Path, design: str) -> str:

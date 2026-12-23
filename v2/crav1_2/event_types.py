@@ -135,7 +135,8 @@ the type with its one warning.
 2.0.0-alpha.42 (recheck-repos, C019, A10 D11) adds no type. One flagged change to a field: ``finding.recorded``
 ``kind`` gains the value ``recheck``, a finding of ``recheck`` (the repos against the specs), recorded with one
 ``review.ran`` (check carte-blanche, target system, agent recheck-repos). ``v`` stays 1; an engine before
-2.0.0-alpha.42 does not know the value.
+2.0.0-alpha.42 does not know the value. Since 2.0.0-alpha.47 that ``review.ran`` says check ``recheck``, a new
+value of ``check``; readers still take the earlier pair (carte-blanche with agent recheck-repos).
 
 2.0.0-alpha.45 (Azure Boards sync, C121, C122, placeholder) adds group 13, work items: ``workitem.linked`` (one work
 item on the board for a spec, ``kind`` feature, or for one of its tasks, ``kind`` child with ``task``; ``workitem``
@@ -396,7 +397,9 @@ MAX_TASK_LIST = 50
 # How a spec is retired (2.0.0-alpha.32, slice.retired): the same words as spec_lifecycle.HOWS.
 RETIRE_HOWS = ("retired", "merged", "converted")
 # Reviews (2.0.0-alpha.33): the check a run made, what it read, how bad a finding is, and its state.
-REVIEW_CHECKS = ("architecture", "security", "carte-blanche", "plan")
+# recheck (2.0.0-alpha.47, 3.21): a recheck-repos run has its own check value; earlier logs say carte-blanche with
+# agent recheck-repos, and readers take both (recheck.is_recheck_run).
+REVIEW_CHECKS = ("architecture", "security", "carte-blanche", "plan", "recheck")
 # pr (2.0.0-alpha.39): a pull request review's own run, written by review findings.
 REVIEW_TARGETS = ("system", "spec", "design", "change", "pr")
 SEVERITIES = ("blocker", "major", "minor")

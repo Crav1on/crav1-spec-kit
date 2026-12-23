@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import unittest
+from unittest import mock
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
 from crav1_2 import names, recheck
@@ -77,6 +78,30 @@ class RecheckInside(ShipCase):
         again = self.run_words()
         self.assertEqual(again["findings"], [])
         self.assertEqual(len(again["kept"]), 4)
+
+    def test_recheck_run_has_its_own_check(self):
+        # 2.0.0-alpha.47 (rollup 3.21): a recheck run says check recheck; the earlier pair still reads as one.
+        from crav1_2 import design, event_types  # noqa: PLC0415
+        from crav1_2.repo import show_state  # noqa: PLC0415
+
+        self.assertIn("recheck", event_types.REVIEW_CHECKS)
+        self.run_words("keep", "1", "yes")
+        [run] = [event["data"] for event in self.events() if event["type"] == "review.ran"]
+        self.assertEqual((run["check"], run["target"], run["agent"]), ("recheck", "system", "recheck-repos"))
+        self.assertTrue(recheck.is_recheck_run(run))
+        self.assertTrue(recheck.is_recheck_run({"check": "carte-blanche", "agent": "recheck-repos"}))
+        self.assertFalse(recheck.is_recheck_run({"check": "carte-blanche", "agent": "architecture-critic-agent"}))
+        # A design topic's carte blanche never counts a recheck run, in either form.
+        state = show_state(self.project)
+        state["designs"] = {"design_x": {"design": "design_x", "topic": "Sample topic"}}
+        state["reviews"] = {"a": {**run, "target": "design", "ref": "sample-topic"},
+                            "b": {"check": "carte-blanche", "agent": "recheck-repos", "target": "design",
+                                  "ref": "sample-topic"}}
+        with mock.patch.object(design.dv, "topics", lambda _state: state["designs"]):
+            self.assertFalse(design.carte_blanche_ran(state, "design_x"))
+            state["reviews"]["c"] = {"check": "carte-blanche", "agent": "architecture-critic-agent",
+                                     "target": "design", "ref": "sample-topic"}
+            self.assertTrue(design.carte_blanche_ran(state, "design_x"))
 
     def test_dismissal_is_struck_finding(self):
         shown = self.run_words()

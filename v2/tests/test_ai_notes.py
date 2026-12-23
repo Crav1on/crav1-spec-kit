@@ -100,6 +100,27 @@ class AiNotesInside(KnownCase):
         with self.assertRaises(EngineError):
             self.keep("retry", "in", "no-such-spec", "yes")
 
+    def test_ai_note_marked_without_note_added_passes_lint_and_folds(self):
+        # 2.0.0-alpha.47 (rollup 3.22): a kept AI note is a file with no note.added; its note.marked still passes
+        # lint and folds under the note's id.
+        from crav1_2.fold import fold_events  # noqa: PLC0415
+        from crav1_2.lint import lint_events  # noqa: PLC0415
+        from crav1_2.repo import read_events  # noqa: PLC0415
+
+        out = self.keep("retry", "window", "in", SLUG, "yes")
+        note_id = out["path"].rsplit("/", 1)[1][:-3]
+        events = read_events(self.project)
+        self.assertEqual([event for event in events if event["type"] == "note.added"
+                          and event["data"].get("note") == note_id], [])
+        self.assertEqual(len([event for event in events if event["type"] == "note.marked"]), 1)
+        self.assertEqual(lint_events(events, self.project), [])
+        state = fold_events(events)
+        self.assertEqual([(row["mark"], row["value"]) for row in state["marks"][note_id]],
+                         [("used_by", f"spec {SLUG}")])
+        self.assertNotIn(note_id, state["notes"])
+        done = run(self.project, "lint")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
     def test_no_keep_note_writes_nothing(self):
         before, code = snapshot(self.project), snapshot(self.code)
         out = self.read("retry", "lens", "explain-tech")
