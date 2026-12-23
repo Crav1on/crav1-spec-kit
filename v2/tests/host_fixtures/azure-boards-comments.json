@@ -1,0 +1,19 @@
+{
+  "_sample": "Hand-written sample output in the shape `az devops invoke --area wit --resource comments --route-parameters project=<project> workItemId=<id> --http-method GET --output json` prints: a work item's comments; not recorded from a real host. Every name, id, date and URL is made up.",
+  "host": "azure",
+  "remote": "https://dev.azure.com/sample-org/sample-project/_git/sample-repo",
+  "match": ["az", "devops", "invoke"],
+  "command": ["az", "devops", "invoke", "--area", "wit", "--resource", "comments", "--route-parameters", "project=sample-project", "workItemId=52", "--http-method", "GET", "--api-version", "7.1-preview", "--organization", "https://dev.azure.com/sample-org", "--detect", "false", "--output", "json"],
+  "cases": {
+    "one": {
+      "exit": 0,
+      "stdout": {
+        "totalCount": 1, "count": 1,
+        "comments": [
+          {"id": 1, "workItemId": 52, "version": 1, "text": "<div>Can the failover also cover the second standby region?</div>", "createdBy": {"displayName": "person B", "uniqueName": "person-b@example.com"}, "createdDate": "2026-12-21T09:30:00Z", "url": "https://dev.azure.com/sample-org/_apis/wit/workItems/52/comments/1"}
+        ]
+      }
+    },
+    "none": {"exit": 0, "stdout": {"totalCount": 0, "count": 0, "comments": []}}
+  }
+}

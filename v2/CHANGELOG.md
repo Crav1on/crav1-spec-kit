@@ -1,5 +1,43 @@
 # Changelog
 
+## 2.0.0-alpha.45 (2026-12-23)
+
+Azure Boards sync, redesigned (C119 to C123, and the commit mention of C107; settled decisions 33, 34 and 58; A11 D8; owner decision 2026-12-21 point 1 puts it before 2.0.0). Specs go to Azure Boards as plain features and child items, built on the shared export of 2.0.0-alpha.44. A re-run updates and never duplicates. The board's changes come back only through capture and `link-notes`.
+
+What changes for you: `/crav1-2-ship sync-boards [<slug>]` previews the features (and with `with-tasks` each task's child item) and, after your yes, creates or updates them. `suggest-only` lists them read-only, `pick-where` sets the area and the iteration, and `pull-changes` brings the board's changes back as one note. The 1.x `/crav1-ado-sync` maps to this word; it was "later".
+
+**What happens**
+
+- Work item ids are events. The new type `workitem.linked` records one item on the board for a spec (`kind feature`) or one of its tasks (`kind child` with `task`). The latest link of a spec or a task wins. `crav1/specs/<slug>/work-item.md` is now a generated spec view (`generated.SPEC_VIEWS`, `spec_views.RENDER`, `swap_preview`), written once the spec has a linked feature. Its first body line is `Work item: <id>`, so the commit mention (`ship_git.work_item`, `_WORK_ITEM`) reads it unchanged at its call site. A hand edit of the view is read like any other view's.
+- `boards where` (C119; new `crav1_2/boards.py`, engine word `boards`) reads the organisation and project from the client repo record (the repo's Azure DevOps remote; two projects there ask for `repo <name>`). It reads the areas and iterations read-only with `az boards area project list` and `az boards iteration project list`. A pick is checked against those lists, previewed, and on yes recorded in the shared `settings.json` under the new key `boards`.
+- `boards suggest [<slug>]` (C120) lists one feature per active 2.0 spec from the spec's plain export text (`export.spec_document`, redacted and worded plain). It says what the board already holds: linked (read with `az boards work-item show`), a feature with the same title (read with `az boards query`), or none. Reads only.
+- `boards push [<slug>] [with-tasks] [yes]` (C121, C122) previews each feature and child item and asks nothing of the board. After the yes it reads the signed-in user (`az account show`). An item with no `workitem.linked` is created with `az boards work-item create`, and the link is recorded right away. An item with one is updated with `az boards work-item update` (title, description, and the recorded area and iteration; never a state). A new child item is put under its feature with `az boards work-item relation add --relation-type parent`. A failed link is reported, and the item stays recorded.
+- Outside wording: a feature's title is the export heading ("The <title> feature"), and its description is the plain export text as small HTML. A child item's title is the task label, and its description is one line naming its feature. Every title and description passes `review_post.check_plain` with the feature check. No task handle, kit path, verify line or event id is sent. A text that is not plain is refused before anything is sent, with the lines to reword.
+- `boards pull [<slug>] [yes]` (C123) reads each linked feature's title, description, state and comments (`az devops invoke ... comments`, GET only, api `7.1-preview`) and each child item's title and state. What the kit did not send becomes one `from-document` note through the add-to-sot capture, with a flat redacted text copy beside `note.md`. The ending names `/crav1-2-spec link-notes`. It never edits a spec or a task. A child item done on the board is shown, never ticked.
+- Skills: `crav1-2-ship` gains `references/boards.md` and the `sync-boards` row. The help words list follows the table.
+- Docs: the README section "Azure Boards sync"; the generated views list and the commit mention name `work-item.md`.
+
+**What stays**
+
+- Nothing is written to Azure DevOps without the yes in that turn, and only through `host_write`. A preview makes no host call.
+- The commit word's `item <id>` still overrides the view, and its mention form is unchanged: `#<id>` on Azure DevOps, `AB#<id>` on GitHub.
+- No spec, plan or task is edited by a push or a pull. A task is ticked only by verify, and the merge stays the safety net.
+
+**Compatibility**
+
+- New event type `workitem.linked` (group 13): `slice`, optional `task`, `workitem` (a whole number), `host` (`azure`), `kind` (`feature` or `child`; a child names its task, a feature none) and `login`. All but `task` are required, and it needs `for`. Only `boards push yes` writes it (`append` refuses it). It is in `repo.LOGIN_TYPES`. `v` stays 1; an older reader skips the type with its one warning.
+- `work-item.md` becomes generated. A hand-written `work-item.md` in a spec with a linked feature is replaced on the next view run, and the view run says so. A hand-written one in a spec with no link is left as it is, and the commit mention still reads it. The view guard now takes a hyphenated view name.
+- New shared settings key `boards`: an object of `area`, `iteration` and `child_type`, each one line. Any other key under it is refused, as unknown keys are.
+- New read-only allowlist entries (`host_read.READ_ONLY`): `az boards query`, `az boards work-item show`, `az boards area project list` and `az boards iteration project list`. The comments read uses the existing `az devops invoke` entry with GET.
+- New write allowlist entries (`host_write.WRITE`): `az boards work-item create`, `az boards work-item update` and `az boards work-item relation add` (with `--relation-type parent` only). `check_command` refuses any other `az boards` write.
+- New engine word `boards` and skill word `ship sync-boards` (options `suggest-only`, `with-tasks`, `pick-where`, `pull-changes`). These are kit words to the posted-text check. The fold gains the state key `workitems`.
+
+**Tests**
+
+- New: `test_boards.py` (`test_workitem_linked_generates_work_item_md`, `test_commit_mention_reads_generated_view`, `test_latest_link_wins`, `test_event_has_for_and_login`; `test_where_reads_only`, `test_suggest_lists_features_read_only`; `test_first_push_creates_features_once`, `test_second_push_updates_never_duplicates`, `test_pushed_text_has_no_kit_words`, `test_push_refused_without_yes`; `test_pull_comes_in_as_one_note`, `test_pull_offers_link_notes_never_edits_spec`, `test_pull_never_ticks`). Where, suggest, push and pull run with the kit inside the source repo and beside it.
+- New host fixtures: `azure-boards-area-list.json`, `azure-boards-iteration-list.json`, `azure-boards-query.json`, `azure-boards-work-item-show.json`, `azure-boards-work-item-create.json`, `azure-boards-work-item-update.json`, `azure-boards-relation-add.json` and `azure-boards-comments.json`.
+- Changed: `test_event_types.py` (the `workitem.linked` sample and its refusals), `test_words_table.py`, `test_ship_skill.py` and `test_commit_skill.py` (the ship word and reference); the version asserts are `2.0.0-alpha.45`.
+
 ## 2.0.0-alpha.44 (2026-12-23)
 
 Export and import (C050, and the design proposal export of C056; decisions 10, 34, 48, 58; A11 D7; Folder Decision 3). One shared export turns a spec, a plan or a design into files for people outside the kit: `.md` in git only in a design topic's `exports/`, `.pdf` and `.docx` in your Downloads folder. An edited export comes back only through capture.

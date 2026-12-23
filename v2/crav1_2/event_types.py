@@ -135,6 +135,13 @@ the type with its one warning.
 ``kind`` gains the value ``recheck``, a finding of ``recheck`` (the repos against the specs), recorded with one
 ``review.ran`` (check carte-blanche, target system, agent recheck-repos). ``v`` stays 1; an engine before
 2.0.0-alpha.42 does not know the value.
+
+2.0.0-alpha.45 (Azure Boards sync, C121, C122, placeholder) adds group 13, work items: ``workitem.linked`` (one work
+item on the board for a spec, ``kind`` feature, or for one of its tasks, ``kind`` child with ``task``; ``workitem``
+is the board's numeric id, ``host`` the shape ``workitem-host``, azure, and ``login`` the signed-in host identity,
+all required but ``task``). The latest link of a spec or a task wins. Only ``boards push`` writes it, after the
+yes. The spec's ``work-item.md`` is its generated view. ``v`` stays 1; an older reader skips the type with its one
+warning.
 """
 
 from __future__ import annotations
@@ -309,6 +316,11 @@ TYPES: dict[str, tuple[tuple[str, str, bool], ...]] = {
     # the latest record of a suggestion wins, so bring-back records it again kept.
     "suggestion.recorded": (("suggestion", "id:suggestion", R), ("text", "text", R),
                             ("state", "suggestion-state", R), ("slice", "id:slice", O), ("where", "text", O)),
+    # 13. Work items (2.0.0-alpha.45, C121, C122, placeholder). One work item on the board: the spec's feature, or
+    # (kind child, with task) one task's child item. workitem is the board's numeric id, login the signed-in host
+    # identity. The latest link of a spec or a task wins; boards push updates a linked item, never a second one.
+    "workitem.linked": (("slice", "id:slice", R), ("task", "id:task", O), ("workitem", "number", R),
+                        ("host", "workitem-host", R), ("kind", "workitem-kind", R), ("login", "text", R)),
 }
 KEYS = {kind: tuple(key for key, _shape, _req in fields) for kind, fields in TYPES.items()}
 # The data key that holds the item a type creates, and its kind. The append command fills it when it is left out.
@@ -348,7 +360,9 @@ ENGINE_WORDS = {"decision.made": "design decide", "scan.done": "source apply yes
                 "nomination.recorded": "nominate add, build cause, build change or import-changes",
                 "nomination.closed": "nominate dismiss (how fixed: the shared close-check, 2.0.0-alpha.38)",
                 # 2.0.0-alpha.38: test suggestions, kept, dismissed or brought back.
-                "suggestion.recorded": "verify suggest keep, dismiss or bring-back"}
+                "suggestion.recorded": "verify suggest keep, dismiss or bring-back",
+                # 2.0.0-alpha.45: a work item the board created for a spec or a task.
+                "workitem.linked": "boards push yes (2.0.0-alpha.45)"}
 ENGINE_WORD_ONLY = tuple(ENGINE_WORDS)
 NOTE_ID = re.compile(r"^\d{4}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*$")
 CONTENT = re.compile(r"^[0-9a-f]{40}$")
@@ -399,11 +413,15 @@ NOMINATION_HOWS = ("fixed", "dismissed", "merged-into")
 CLOSE_CHECK_ONLY = ("fixed",)
 # Suggestions (2.0.0-alpha.38): a test suggestion is kept or dismissed; bring-back records it kept again.
 SUGGESTION_STATES = ("kept", "dismissed")
+# Work items (2.0.0-alpha.45): the board's host, and a spec's feature or a task's child item.
+WORKITEM_HOSTS = ("azure",)
+WORKITEM_KINDS = ("feature", "child")
 _WORD_SHAPES = {"review-check": REVIEW_CHECKS, "review-target": REVIEW_TARGETS, "severity": SEVERITIES,
                 "finding-state": FINDING_STATES, "finding-blocks": FINDING_BLOCKS,
                 "nomination-kind": NOMINATION_KINDS, "nomination-fix": NOMINATION_FIXES,
                 "nomination-how": NOMINATION_HOWS, "suggestion-state": SUGGESTION_STATES,
-                "finding-kind": FINDING_KINDS, "thread-status": THREAD_STATUSES}
+                "finding-kind": FINDING_KINDS, "thread-status": THREAD_STATUSES,
+                "workitem-host": WORKITEM_HOSTS, "workitem-kind": WORKITEM_KINDS}
 MAX_COVERED = 5000
 NOTE_KINDS = ("concern", "idea")
 POLICY_MODES = ("auto-accept", "review")
@@ -457,6 +475,8 @@ def validate(kind: str, data: dict, fail) -> dict:
         fail("a fix is picked only for a confirmed cause: record the cause first (build cause).")
     if kind == "nomination.recorded" and out.get("fix") == "full" and "test" not in out:
         fail("a full fix names its regression test (test).")
+    if kind == "workitem.linked" and (out["kind"] == "child") != ("task" in out):
+        fail("a child work item names its task, and a feature work item names none.")
     if out.get("seen") == "verify" and kind not in SEEN_VERIFY_ONLY:
         fail("seen verify is only for task.ticked and task.unticked (verify record ticks a verified task).")
     return out

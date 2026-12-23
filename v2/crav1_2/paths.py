@@ -504,7 +504,7 @@ def guarded_view_write(repo, rel: str, data: bytes, *, replace_1x: bool = False)
         if data != SOT_IGNORE_TEXT:
             raise PathGuardError(f"Refused: {SOT_IGNORE} must list the fast-churn views.")
     else:
-        spec = re.fullmatch(rf"{_SPECS}/{_SLUG}/([a-z]+\.md)", rel)
+        spec = re.fullmatch(rf"{_SPECS}/{_SLUG}/([a-z]+(?:-[a-z]+)*\.md)", rel)  # work-item.md (2.0.0-alpha.45)
         if not (rel in SOT_VIEWS or (spec and spec.group(1) in SPEC_VIEWS)):
             raise PathGuardError(f"Refused: {rel} is not a generated view.")
         try:

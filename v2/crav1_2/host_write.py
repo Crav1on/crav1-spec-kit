@@ -17,6 +17,10 @@ exception is ``--squash false`` on ``az repos pr update``, which is how Azure De
 
 A refused merge (checks, branch protection, policy, a moved head) comes back as ``merged: false`` with the
 host's reason in plain words, and is never retried.
+
+2.0.0-alpha.45 (``boards push``) adds three Azure Boards writes: ``az boards work-item create`` and ``update`` (one
+work item each), and ``relation add`` with ``--relation-type parent`` only (a new child item under its feature).
+Any other ``az boards`` command is refused here.
 """
 
 from __future__ import annotations
@@ -45,7 +49,15 @@ WRITE = (
     ("gh", "pr", "review"),
     ("gh", "pr", "comment"),
     ("az", "devops", "invoke"),
+    # 2.0.0-alpha.45, boards push (C121, C122): create or update one work item, and link a new child item to its
+    # feature. No other az boards write runs (checked below).
+    ("az", "boards", "work-item", "create"),
+    ("az", "boards", "work-item", "update"),
+    ("az", "boards", "work-item", "relation", "add"),
 )
+# The az boards writes, and the one relation a child item gets (2.0.0-alpha.45).
+BOARDS_WRITES = (("az", "boards", "work-item", "create"), ("az", "boards", "work-item", "update"),
+                 ("az", "boards", "work-item", "relation", "add"))
 # Flags that never appear in a command here: no force, no squash, no rebase, no bypass, no auto-merge.
 REFUSED = ("--force", "--force-with-lease", "--squash", "--rebase", "--admin", "--auto", "--auto-complete",
            "--bypass-policy", "--bypass-policy-reason", "--no-verify", "--disable-auto", "-s", "-r", "-f")
@@ -64,6 +76,14 @@ def check_command(cmd: list[str]) -> list[str]:
     if not isinstance(cmd, list) or not cmd or not all(isinstance(part, str) for part in cmd):
         raise EngineError("Refused: a host write is an argument list.")
     named = [Path(cmd[0]).name.removesuffix(".exe").removesuffix(".cmd").removesuffix(".bat"), *cmd[1:]]
+    if named[:2] == ["az", "boards"]:
+        if not any(tuple(named[:len(prefix)]) == prefix for prefix in BOARDS_WRITES):
+            raise EngineError("Refused: az boards writes here only to create or update one work item, or to link a "
+                              "child item to its feature. Nothing else is written to the board.")
+        if named[3:5] == ["relation", "add"]:
+            kind = named[named.index("--relation-type") + 1:][:1] if "--relation-type" in named else []
+            if kind != ["parent"]:
+                raise EngineError("Refused: a work item relation is added here only as a child item's parent.")
     if not any(tuple(named[:len(prefix)]) == prefix for prefix in WRITE):
         raise EngineError("Refused: only the ship host commands run here.")
     if named[:3] == ["az", "devops", "invoke"]:

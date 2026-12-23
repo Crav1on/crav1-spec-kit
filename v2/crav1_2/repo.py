@@ -84,7 +84,8 @@ def read_all_events(repo: Path) -> list[dict]:
 
 NO_USER = ("Refused: git has no user.name here. Set it with `git config user.name \"Your Name\"` and run again.")
 # The host events that carry the signed-in login (2.0.0-alpha.26), when a writer names the code repo to ask.
-LOGIN_TYPES = ("pr.opened", "pr.merged", "pr.closed", "claim.taken", "claim.released")
+# workitem.linked (2.0.0-alpha.45) requires its login; boards push gives it, and a writer that left it out gets it here.
+LOGIN_TYPES = ("pr.opened", "pr.merged", "pr.closed", "claim.taken", "claim.released", "workitem.linked")
 
 
 def append_events(repo: Path, raw_events: list[dict], *, local: bool = False, host_root: Path | None = None) -> dict:

@@ -62,6 +62,7 @@ def write_views(repo: Path, state: dict, *, upto: str | None, hold: set[str] | N
     wrote: list[str] = []
     kept: list[str] = []
     rebuilt: list[str] = []
+    replaced: list[str] = []
     ignore = repo / gen.SOT_IGNORE
     if not ignore.is_file() or ignore.read_bytes() != gen.SOT_IGNORE_TEXT:
         guarded_view_write(repo, gen.SOT_IGNORE, gen.SOT_IGNORE_TEXT)
@@ -77,7 +78,9 @@ def write_views(repo: Path, state: dict, *, upto: str | None, hold: set[str] | N
             except (OSError, UnicodeError):
                 old = None
             if old is not None and not gen.is_generated(old) and rel not in replace_1x:
-                if gen.has_conflict(old) and gen.HEADER in old:
+                if gen.replaces_hand_written(rel):
+                    replaced.append(rel)  # a hand-written work-item.md: the view replaces it (2.0.0-alpha.45)
+                elif gen.has_conflict(old) and gen.HEADER in old:
                     rebuilt.append(rel)
                 else:
                     kept.append(rel)
@@ -95,9 +98,12 @@ def write_views(repo: Path, state: dict, *, upto: str | None, hold: set[str] | N
             write_system_page(repo, rel, gen.wrap(body, upto), kind="generated")
         else:
             guarded_view_write(repo, rel, gen.wrap(body, upto).encode("utf-8"),
-                               replace_1x=rel in replace_1x or rel in rebuilt)
+                               replace_1x=rel in replace_1x or rel in rebuilt or rel in replaced)
         wrote.append(rel)
-    return {"wrote": wrote, "kept_authored": kept, "rebuilt_after_merge": rebuilt}
+    out = {"wrote": wrote, "kept_authored": kept, "rebuilt_after_merge": rebuilt}
+    if replaced:
+        out["replaced_hand_written"] = replaced
+    return out
 
 
 def view_word(repo: Path, hold: set[str] | None = None, force: set[str] | None = None) -> dict:
@@ -191,6 +197,8 @@ def view_text(result: dict) -> str:
                  else "Every generated view already matches the log.")
     for rel in result.get("rebuilt_after_merge") or []:
         lines.append(f"Rebuilt `{rel}` from the merged log; a merge conflict in a view is never resolved by hand.")
+    for rel in result.get("replaced_hand_written") or []:
+        lines.append(f"Replaced the hand-written `{rel}` with its view: the work item ids come from the log now.")
     for rel in result.get("kept_authored") or []:
         lines.append(f"Kept `{rel}`: it is a 1.x file. `python -m crav1_2 import-1x` turns it into a view.")
     return "\n".join(lines) + "\n"

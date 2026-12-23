@@ -1,0 +1,21 @@
+{
+  "_sample": "Hand-written sample output in the shape `az boards area project list --depth 5 --output json` prints: the area tree of one project; not recorded from a real host. Every name and id is made up.",
+  "host": "azure",
+  "remote": "https://dev.azure.com/sample-org/sample-project/_git/sample-repo",
+  "match": ["az", "boards", "area", "project", "list"],
+  "command": ["az", "boards", "area", "project", "list", "--depth", "5", "--organization", "https://dev.azure.com/sample-org", "--project", "sample-project", "--detect", "false", "--output", "json"],
+  "cases": {
+    "two-teams": {
+      "exit": 0,
+      "stdout": {
+        "id": 1, "identifier": "00000000-0000-4000-8000-000000000011", "name": "sample-project", "structureType": "area",
+        "path": "\\sample-project\\Area", "hasChildren": true,
+        "children": [
+          {"id": 2, "identifier": "00000000-0000-4000-8000-000000000012", "name": "Team A", "structureType": "area", "path": "\\sample-project\\Area\\Team A", "hasChildren": false},
+          {"id": 3, "identifier": "00000000-0000-4000-8000-000000000013", "name": "Team B", "structureType": "area", "path": "\\sample-project\\Area\\Team B", "hasChildren": false}
+        ]
+      }
+    },
+    "not-signed-in": {"exit": 1, "stdout": "", "stderr": "ERROR: Please run 'az login' to setup account.\n"}
+  }
+}
