@@ -20,7 +20,7 @@ from test_ship_skill import kit_lint
 
 SKILL = V2 / "skills" / f"{names.SKILL_PREFIX}verify"
 # 2.0.0-alpha.28: the final word; fix and bug moved to /crav1-2-build fix-item and fix-bug.
-WORDS = ["verify-tasks"]
+WORDS = ["verify-tasks", "suggest-tests", "explore-test"]  # the two later words: 2.0.0-alpha.38
 REFERENCES = sorted(f"{word}.md" for word in WORDS)
 
 
@@ -89,7 +89,8 @@ class SkillText(unittest.TestCase):
                                                                               r"after its pull request", before
                                                                               + text[found.start():found.end() + 40]),
                                     f"{name}: {found.group(0)}")
-        self.assertIn("**Never tick, never edit the spec.**", texts()["SKILL.md"])
+        # 2.0.0-alpha.38 (owner decision point 6): the verified row ticks; the merge tick is the safety net.
+        self.assertIn("**A verified row ticks; never edit the spec.**", texts()["SKILL.md"])
 
     def test_each_word_follows_the_plan(self):
         files = texts()
@@ -102,7 +103,8 @@ class SkillText(unittest.TestCase):
     def test_help_and_manifest_name_the_skill_and_the_words(self):
         help_text = (V2 / "skills" / f"{names.SKILL_PREFIX}help" / "SKILL.md").read_text(encoding="utf-8")
         self.assertIn(f"`{names.COMMAND_PREFIX}verify`", help_text)
-        self.assertIn("`verify show|record|next|deps|tick-acceptance|fix|bug <slug>`", help_text)
+        self.assertIn("`verify show|record|next|deps|tick-acceptance|fix|bug|after-build|suggest|explore <slug>`",
+                      help_text)
         manifest = json.loads((V2 / "cursor-plugin" / "plugin.json").read_text(encoding="utf-8"))
         self.assertIn("verify", manifest["description"])
 

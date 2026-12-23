@@ -111,6 +111,9 @@ SAMPLES = {
                             "cause": "The loop stops one row early.", "evidence": "tests/test_rows.py fails",
                             "test": "tests/test_rows.py::test_last_row"},
     "nomination.closed": {"nomination": iid("nomination", 1), "how": "dismissed"},
+    # Suggestions (2.0.0-alpha.38): one test suggestion, kept or dismissed; the latest record wins.
+    "suggestion.recorded": {"suggestion": iid("suggestion", 1), "text": "Test an empty nightly file.",
+                            "state": "kept", "slice": SLICE, "where": "AC4"},
 }
 
 

@@ -39,9 +39,12 @@ from crav1_2.ids import new_id
 from crav1_2.names import SPECS_DIR
 
 USAGE = ('task-add <slug> "<label>" [after <task|S#>...] [step <S#>] [covers <ids>] [checks <words>] '
-         '[files <globs>] [yes] adds a task; task-add <slug> <T#|task_id> [after ...] [step ...] [covers ...] '
-         '[checks ...] [files ...] [yes] changes one with task.changed')
-OPTIONS = ("after", "step", "covers", "checks", "files")
+         '[files <globs>] [links <FN-|NM-handles>] [yes] adds a task; task-add <slug> <T#|task_id> [after ...] '
+         '[step ...] [covers ...] [checks ...] [files ...] [links ...] [yes] changes one with task.changed')
+# links (2.0.0-alpha.38): the finding (FN-1JA6) or nomination (NM-1JA6) the task fixes; the shared close-check
+# closes it once every linked task is verified and merged. task.created has no links, so a new task gets a
+# task.changed (links) right after it, as build cause steps does.
+OPTIONS = ("after", "step", "covers", "checks", "files", "links")
 FIELDS = ("step", "covers", "checks", "files")
 # The second word as a task reference: a handle (T1) or a task id. With an existing slice it means a change.
 TASK_REF = re.compile(r"^(?:T\d+|task_[A-Za-z0-9]+)$")
@@ -98,7 +101,28 @@ def parse(args: list[str]) -> dict:
     raw = dict(fields)
     fields = check_fields(fields)
     return {"slug": slug, "label": label, "ref": words[1], "after": found.get("after", []), "fields": fields,
-            "raw": raw, "yes": yes}
+            "raw": raw, "links": found.get("links", []), "yes": yes}
+
+
+def resolve_links(state: dict, words: list[str], before: list[str] | None = None) -> list[str]:
+    """The finding and nomination ids the words after ``links`` name (handles or ids), after any links before."""
+    from crav1_2 import ids  # noqa: PLC0415
+    from crav1_2.critique import _find  # noqa: PLC0415
+    from crav1_2.nominate import find  # noqa: PLC0415
+
+    out = list(before or [])
+    for word in words:
+        upper = word.upper()
+        if upper.startswith("FN-") or ids.is_id(word, "finding"):
+            item = _find(state, word)["finding"]
+        elif upper.startswith("NM-") or ids.is_id(word, "nomination"):
+            item = find(state, word)["nomination"]
+        else:
+            raise EngineError(f"Refused: links names a finding (FN-1JA6) or a nomination (NM-1JA6), not {word}.")
+        if item in out:
+            raise EngineError(f"Refused: links names {word} twice, or the task already links it.")
+        out.append(item)
+    return out
 
 
 def check_fields(fields: dict, kind: str = "task.created") -> dict:
@@ -170,9 +194,12 @@ def plan(repo: Path, args: list[str]) -> dict:
         data["after_tasks"] = waits
     data.update({key: fields[key] for key in FIELDS if key in fields})
     events.append(_event("task.created", data))
+    links = resolve_links(state, found["links"])
+    if links:
+        events.append(_event("task.changed", {"task": data["task"], "links": links}))
     handle = f"T{len(vm.slice_tasks(state, slice_id)) + 1}" if slice_rec else "T1"
     return {"slug": slug, "label": label, "after": [handles[item] for item in waits], "new_slice": not slice_rec,
-            "fields": fields, "events": events, "handle": handle, "yes": found["yes"]}
+            "fields": fields, "events": events, "handle": handle, "yes": found["yes"], "links": links}
 
 
 def change_plan(state: dict, slug: str, tasks: list[dict], found: dict) -> dict:
@@ -184,11 +211,13 @@ def change_plan(state: dict, slug: str, tasks: list[dict], found: dict) -> dict:
         known = ", ".join(handles[t["task"]] for t in tasks) or "none"
         _refuse(f"{ref} is not an active task of {slug}. Its active tasks: {known}.")
     task_id, handle = task["task"], handles[task["task"]]
-    if not found["after"] and not found["raw"]:
+    if not found["after"] and not found["raw"] and not found["links"]:
         _refuse(f"say what changes for {handle} of {slug}: at least one of {', '.join(OPTIONS)}. "
                 "A new label is not set here.")
     fields = check_fields(found["raw"], "task.changed")
     data: dict = {"task": task_id}
+    if found["links"]:
+        data["links"] = resolve_links(state, found["links"], list(task.get("links") or []))
     shown: list[str] = []
     if found["after"]:
         waits = resolve_after(state, slug, tasks, found["after"], fields.get("step") or task.get("step"))
@@ -261,6 +290,13 @@ def fields_text(fields: dict) -> str:
     return out
 
 
+def links_text(links: list[str] | None) -> str:
+    """`; links FN-1JA6` for the finding and nomination handles a task fixes, or nothing."""
+    from crav1_2.ids import handle  # noqa: PLC0415
+
+    return f"; links {', '.join(handle(item) for item in links)}" if links else ""
+
+
 def task_add_word(repo: Path, args: list[str]) -> dict:
     from crav1_2.repo import append_events  # noqa: PLC0415
 
@@ -269,8 +305,9 @@ def task_add_word(repo: Path, args: list[str]) -> dict:
     if found.get("change"):
         return _change_word(repo, found)
     waits = f", after {', '.join(found['after'])}" if found["after"] else ""
-    what = f"{found['handle']} {found['label']}{waits}{fields_text(found['fields'])}"
-    first = f"slice.created for {slug}, then " if found["new_slice"] else ""
+    what = f"{found['handle']} {found['label']}{waits}{fields_text(found['fields'])}{links_text(found.get('links'))}"
+    first = (f"slice.created for {slug}, then " if found["new_slice"] else "") + (
+        "task.changed (links) after " if found.get("links") else "")
     if not found["yes"]:
         ending = wt.run_next("Say yes to add the task; the skill adds yes to the same words:", "walk", "edit-task",
                              slug)
@@ -292,7 +329,8 @@ def _change_word(repo: Path, found: dict) -> dict:
     from crav1_2.repo import append_events  # noqa: PLC0415
 
     slug, handle, task_id = found["slug"], found["handle"], found["task_id"]
-    changes = (f"; after {', '.join(found['after'])}" if found["after"] else "") + fields_text(found["fields"])
+    changes = ((f"; after {', '.join(found['after'])}" if found["after"] else "") + fields_text(found["fields"])
+               + links_text(found["events"][0]["data"].get("links")))
     what = f"{handle} {found['label']}{changes}"
     if not found["yes"]:
         ending = wt.run_next("Say yes to change the task; the skill adds yes to the same words:", "walk",

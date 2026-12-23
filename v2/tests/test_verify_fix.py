@@ -129,7 +129,8 @@ class Acceptance(VerifyCase):
         self.assertEqual(after, SPEC.replace("- [ ] A nightly file is imported", "- [x] A nightly file is imported"))
         self.assertIn("### AC4: The import is reported", after)  # a scenario is never rewritten
         self.assertIn("Nothing to tick", self.verify("tick-acceptance", SLUG)["text"])
-        self.assertEqual(self.of("task.ticked"), [])  # verify never ticks a task
+        # tick-acceptance ticks no task; the verified rows ticked theirs (seen verify, 2.0.0-alpha.38).
+        self.assertEqual({row["seen"] for row in self.of("task.ticked")}, {"verify"})
         self.record("T2", "verified", self.proof("T2", two) + " A2")
         self.assertEqual(self.verify("tick-acceptance", SLUG)["would_tick"], ["A2"])
 

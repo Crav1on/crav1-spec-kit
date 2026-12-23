@@ -48,6 +48,9 @@ KINDS = {
     # A nominated item for the fix queue (2.0.0-alpha.37, nomination.recorded): a bug, change, finding, thread or
     # small fix. N alone is unused, but NM keeps it apart from the note ids.
     "nomination": "NM",
+    # A test suggestion kept or dismissed (2.0.0-alpha.38, suggestion.recorded): suggest-tests, add-scenarios and
+    # make-plan share it.
+    "suggestion": "SG",
 }
 ITEM_ID = re.compile(r"^(" + "|".join(sorted(KINDS, key=len, reverse=True)) + r")_([0-7][0-9A-HJKMNP-TV-Z]{25})$")
 # Counting ids from alpha logs, and the event type that created each one.

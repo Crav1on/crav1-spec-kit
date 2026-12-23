@@ -35,7 +35,7 @@ class Utc(unittest.TestCase):
         self.assertEqual(state["notes"]["2026-11-25-outbound-channel"]["at"], "2026-11-25T11:41:00+01:00")
 
     def test_seen_values(self):
-        self.assertEqual(SEEN, ("git", "host", "walk", "user"))
+        self.assertEqual(SEEN, ("git", "host", "walk", "user", "verify"))  # verify: 2.0.0-alpha.38
         for value in SEEN:
             self.assertIsNone(seen_problem(value))
         for value in ("evidence", "", None, "Host"):

@@ -179,7 +179,8 @@ WORDS = (
          "Walk the plan review's findings one at a time: fix each from the plan patch catalog, send a spec "
          "finding back to the spec, or strike it with a why.", "plan review|patch <slug>", A + "36"),
     # step, covers, checks and files since 2.0.0-alpha.36; checks manual makes a guided task.
-    _row("walk", "edit-task", "<slug>", ("after", "step", "covers", "checks", "files"),
+    # links (2.0.0-alpha.38): the finding or nomination the task fixes, for the shared close-check.
+    _row("walk", "edit-task", "<slug>", ("after", "step", "covers", "checks", "files", "links"),
          "Add the tasks you say in chat to a spec's task list.",
          'task-add <slug> "<label>" [after <T>...]', A + "22"),
     # The open questions (2.0.0-alpha.35, A11 D6): one shared function on the event log. A target is a spec slug,
@@ -237,8 +238,17 @@ WORDS = (
          "Build a change under an existing spec, or under a new one-sentence spec written first.",
          "build change <slug>", A + "37"),
     # verify (final words in 2.0.0-alpha.28).
+    # 2.0.0-alpha.38: a build runs the same verify itself, with no card (verify after-build).
     _row("verify", "verify-tasks", "<slug>", (), "Verify each task in a fresh worker and record each row.",
-         "verify next|record <slug>", A + "24"),
+         "verify next|record|after-build <slug>", A + "24"),
+    # 2.0.0-alpha.38 (C049, A2 D10, A7 D9): one suggestion engine for suggest-tests, add-scenarios and make-plan.
+    _row("verify", "suggest-tests", "<slug>", ("keep", "dismiss", "bring-back"),
+         "Suggest the tests a spec still needs; keep or dismiss each one, and bring a dismissed one back.",
+         "verify suggest <slug>", A + "38"),
+    # 2.0.0-alpha.38 (C102): an exploratory pass; each real bug becomes a nomination for fix-bug.
+    _row("verify", "explore-test", "<slug>", (),
+         "Explore a built spec as a person would; each real bug found becomes a nomination for fix-bug.",
+         "verify explore <slug>", A + "38"),
     # ship (final words in 2.0.0-alpha.28).
     _row("ship", "new-branch", "<slug>", ("from-branch",), "Make the work branch for a spec.", "ship branch <slug>",
          A + "22"),

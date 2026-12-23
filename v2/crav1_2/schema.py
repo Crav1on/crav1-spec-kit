@@ -201,7 +201,7 @@ SEEN = event_types.SEEN
 
 def seen_problem(value: object) -> str | None:
     if value not in SEEN:
-        return "seen must be git, host, walk, or user."
+        return "seen must be git, host, walk, user, or verify."
     return None
 
 

@@ -26,7 +26,8 @@ The walk gives you: the slice slug, the task id and handle (`T3`), the branch, t
 The card is the first block of that text, `# Task card: T3 <label>`. It names the task handle and id, `covers` (the spec items and steps the task proves), `checks` (how it is checked), `files` (where it builds), `waits` (the tasks it waits on) and the spec lines it covers. Build only what the card names: touch the `files`, prove the `covers`, run the `checks`. A spec line the card does not show is not yours to read.
 
 - **On resume**, when the task came from a bug, the card adds the root-cause line, `Root cause (NM-1JA6): <the cause>`. Make the smallest change that removes the confirmed cause, and keep the regression test the fix names.
-- A card that says `Not built here` (a guided or host-setup task, a `checks` value) is not built by you: stop with `STATUS: blocked`, reason "not a build task", and change nothing.
+- A card that says `Not built here` (a guided task, `checks: manual`) is not built by you: stop with `STATUS: blocked`, reason "not a build task", and change nothing.
+- A card with `checks: host-setup` is yours: draft an idempotent apply script and a read-only check script under `infra/github/<slug>/` or `infra/ado/<slug>/` (`<t>-apply.sh`, `<t>-check.sh`) and commit them. Never run apply without the recorded live yes, and never script a secret: a secret is a guided step.
 
 ## 4. Base guard
 

@@ -1,5 +1,52 @@
 # Changelog
 
+## 2.0.0-alpha.38 (2026-12-23)
+
+Build II and verify (C042, C049, C091, C093, C097, C099 to C102, C131, C150; decisions 51, 52, 56, 60; A6 D5, D8; A7 D1, D2, D5 to D10; A11 D10). Builds verify themselves, a task ticks when it is verified, one shared close-check closes what a fix finished, guided and host-setup tasks work, and verify gains two words.
+
+What changes for you: a build no longer stops for a verify card. Range and spec builds verify the tasks they built, then push and open a normal pull request under the one start yes; a single-task build verifies and ticks its task, and the push and the pull request still ask. Two new verify words: `/crav1-2-verify suggest-tests <slug>` and `/crav1-2-verify explore-test <slug>`.
+
+**What happens**
+
+- Ticking at verify (owner decision 2026-12-21, point 6). `verify record ... verified` ticks the task (`task.ticked seen: verify`). A failed or unverified row on a done task whose branch is not merged unticks it (`task.unticked seen: verify`). `build tick` stays the merge safety net that `merge-pr` calls; its refusal for an unmerged task now names `verify record`. `verify next` says "not merged yet" for verified tasks whose pull request is open.
+- The shared close-check (new `crav1_2/close_check.py`). It runs after `merge-pr` (engine merge and host-merged) and after `verify record` and `build guided ... done`.
+  - A kept security finding closes with `finding.closed how: verified-and-merged`; a full-fix bug nomination closes with `nomination.closed how: fixed`.
+  - An item closes once every task that links it (its `links`, or for a finding a nomination whose `ref` is the finding) is both verified and merged. An item no task links stays open. A guided task needs no merge.
+  - Both facts are the current user's, read through `repo.by_user`: that user's latest verify row, and the host-recorded merge (`pr.merged seen: host`) in that user's log. Another user's row never closes anything. It is idempotent.
+  - `crav1/sot/system/security.md` moves a closed finding to its Closed table.
+- `task-add` takes `links <FN-|NM-handles>` (and `edit-task` the option word `links`), so a fix task names the finding or nomination it fixes. A new task with links gets a `task.changed` (links) right after its `task.created`.
+- The automatic verify (new `crav1_2/verify_auto.py`, engine word `verify after-build <slug> [branch <name>] [task <T>]`, read-only). It lists the tasks a build just built with no verify row yet, each with its proof line from `covers` (A7 D6), and, once every row is in, names the push and the pull request: under the one start yes for a range or spec build, each with its own yes for a single task. A failed task prints a `Told:` line that suggests `fix-item` and does not stop; the pull request is never a draft (decision 52). `verify record` prints the proof line too. Acceptance boxes still tick only from passing rows (C042).
+- Guided tasks (`checks: manual`, C150, A6 D5, A7 D7; new `crav1_2/build_guided.py`). `build guided <slug> <T>` shows each step of `crav1/specs/<slug>/manual/<T>.md` with its read-only check and names a step with no check or a check that writes. `build guided <slug> <T> done how "<evidence>"` records one verified row and ticks it (`seen: user`), with no pull request. The build stops at a guided task without counting it as a failure: it waits in `build next` and is not in the fix queue. The make-plan stub gains a `Check:` line per step.
+- Host-setup tasks (`checks: host-setup`, C131, C097, A11 D10). A worker builds it: an idempotent apply and a read-only check under `infra/github/<slug>/` or `infra/ado/<slug>/` in the code repo. `build host-setup <slug> <T> [apply|check]` is read-only: apply is refused until the live yes is recorded (`build live`), check is the only script verify runs, and a script that sets or holds a secret is refused. The engine runs neither.
+- `suggest-tests` (C049, A2 D10, A7 D9; new `crav1_2/tests_suggest.py`, engine word `verify suggest`). Each suggestion is kept or dismissed as `suggestion.recorded`; the latest record wins and `bring-back` brings a dismissed one back. `scenarios <slug>` (add-scenarios) and `plan missed` (make-plan) list the kept ones from the same engine.
+- `explore-test` (C102; new `crav1_2/explore.py`, engine word `verify explore`). The packet for an exploratory pass of a built spec, and each real bug recorded as `nomination.recorded` kind bug for fix-bug's root-cause page. Nothing else is written.
+- Skills: `crav1-2-build` gains `references/guided.md` and `references/host-setup.md`; `build-branch.md`, `build-task.md`, `fix-item.md` and `launch-result.md` describe the automatic verify and the tick at verify. `crav1-2-verify` gains `suggest-tests` and `explore-test` with their references. The build-task agent drafts host-setup scripts.
+
+**What stays**
+
+- `merge-pr` still ticks what is unticked after the merge (the safety net) and releases the finished claims.
+- The engine never runs a script or a live step itself; the live yes is still `build live ... approve`.
+- `verify-tasks` run by hand keeps its one closing question for the batch.
+- No user word writes `finding.closed` or `nomination.closed how: fixed`; `nominate dismiss` is unchanged.
+
+**Compatibility**
+
+- New event type `suggestion.recorded` (group 12, placeholders): `suggestion`, `text` and `state` (`kept`, `dismissed`) are required; `slice` and `where` are optional. It is engine-word-only, so `append` refuses it. New id kind `suggestion` (handle `SG`). Lint treats a suggestion recorded again as its latest state.
+- `task.ticked` and `task.unticked` gain the value `seen: verify` (the shape `seen` is now git, host, walk, user or verify; `verify` is refused on any other type).
+- The first writers of `finding.closed` (how `verified-and-merged`) and `nomination.closed how: fixed`: the shared close-check.
+- `task.changed` `links` may name a finding; `task-add ... links` writes it.
+- New engine words `verify after-build`, `verify suggest`, `verify explore`, `build guided` and `build host-setup`. New verify skill words `suggest-tests` and `explore-test`; `edit-task` gains the option `links`.
+- Changed behaviour: `verify record` ticks; `verify next` and the verify view show a verified task as done; a host-setup task is no longer "not built here".
+- `v` stays 1; an older reader skips `suggestion.recorded` with its one warning. Every new event goes through the one append path and carries `for`.
+
+**Tests**
+
+- New: `test_close_check.py` (`test_security_finding_stays_open_after_merge_until_verified`, `test_closes_when_verified_then_merged`, `test_closes_when_merged_then_verified`, `test_full_fix_nomination_closes_once`, `test_idempotent`, `test_other_users_verify_does_not_close`, `test_an_unlinked_finding_stays_open`).
+- New: `test_auto_verify.py` (`test_two_task_range_ends_with_normal_pr_and_two_verify_rows_no_card`, `test_single_task_verifies_and_ticks_push_still_asks`, `test_failure_suggests_fix_item_and_opens_no_draft`, `test_proof_line_from_covers`).
+- New: `test_guided_task.py` (`test_guided_task_ticks_with_no_pr`, `test_each_step_shows_read_only_check`, `test_the_make_plan_stub_is_read_and_its_placeholders_are_no_check`, `test_only_a_guided_task`) and `test_host_setup_task.py` (`test_apply_refused_without_live_yes`, `test_verify_runs_check_only`, `test_secrets_never_scripted`, `test_only_a_host_setup_task`).
+- New: `test_suggestions.py` (`test_kept_and_dismissed_recorded`, `test_bring_back_dismissed`, `test_shared_with_add_scenarios_and_make_plan`, `test_explore_bug_becomes_nomination`).
+- Changed: the verify, verify-fix, handover, critique, append, time, event-type, build-skill and verify-skill tests follow the tick at verify, the new `seen` value, the close-check writer and the new words. Every class with a setup runs in both setups.
+
 ## 2.0.0-alpha.37 (2026-12-22)
 
 Build I: fixes and nominations (C086 to C088, C090, C094, C096, C098, C103, C104; decisions 50, 51; A6 D1 to D11; A7 D3, D4). Building starts in four ways (tasks, `fix-bug`, `build-change` and nominated items), and every fix goes through one shared root-cause page.

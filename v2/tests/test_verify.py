@@ -106,7 +106,7 @@ class Show(VerifyCase):
             self.assertLessEqual(len(line), 120, line)
         full = self.verify("show", SLUG, "full")["text"]
         self.assertIn("| Task | Status | Unit | How | Date | Notes |", full)
-        self.assertIn(f"| T1 Add the nightly import | verified | built ({one}) |", full)
+        self.assertIn("| T1 Add the nightly import | verified | done |", full)  # ticked at verify (alpha.38)
         self.assertEqual(len(self.verify("show", SLUG, "branch", self.branch)["tasks"]), 3)
         self.assertIn("no task of", self.refused(verify_word, "show", SLUG, "branch", "feat/other"))
         self.assertTrue(out["ending"].startswith("Run next:"))
@@ -173,9 +173,12 @@ class Record(VerifyCase):
         self.assertIn("Would record T1 as verified", preview["text"])
         self.assertEqual(self.log_bytes(), before)
         done = self.record("T1", "verified", how)
-        self.assertEqual(done["appended"], ["verify.recorded"])
+        self.assertEqual(done["appended"], ["verify.recorded", "task.ticked"])
         self.assertEqual(self.of("verify.recorded")[-1], {"task": self.task("T1"), "result": "verified", "how": how})
-        self.assertFalse(self.state()["tasks"][self.task("T1")]["done"])  # verify never ticks
+        # A task ticks when it is verified (2.0.0-alpha.38, owner decision point 6).
+        self.assertTrue(self.state()["tasks"][self.task("T1")]["done"])
+        self.assertEqual(self.of("task.ticked"), [{"task": self.task("T1"), "seen": "verify"}])
+        self.assertIn("Would record T1 as verified: " + how + "; T1 ticks done (verified)", preview["text"])
         after = self.log_bytes()
         again = self.record("T1", "verified", how)
         self.assertFalse(again["wrote"])
@@ -216,14 +219,14 @@ class Next(VerifyCase):
         self.record("T1", "verified", self.proof("T1", one))
         out = self.next()
         self.assertIn(f"`{COMMAND_PREFIX}build fix-item {SLUG} T2`", out["ending"])
-        self.assertTrue(out["text"].startswith("Result: 1 verified (T1); 1 waiting for their tick"))
+        self.assertTrue(out["text"].startswith("Result: 1 verified (T1); 1 not merged yet (T1)"))
         self.record("T2", "verified", self.proof("T2", two))
         self.assertIn(f"`{COMMAND_PREFIX}build build-branch {SLUG} {self.branch}`", self.next()["ending"])
         three = self.build("T3")
         self.record("T3", "verified", self.proof("T3", three))
         out = self.next()
         self.assertIn(f"`{COMMAND_PREFIX}ship open-pr {SLUG}`", out["ending"])
-        self.assertIn("Waiting: T1 Add the nightly import: verified, ticked after its pull request merges",
+        self.assertIn("Waiting: T1 Add the nightly import: verified and ticked; its pull request is not merged yet",
                       out["ending"])
         branch = self.state()["branches"]
         bid = next(iter(branch))
@@ -235,7 +238,10 @@ class Next(VerifyCase):
         self.assertEqual(out["ending"], "Run next: Nothing needed now.\n")
         for state in (out,):
             self.assertNotIn("verify show", state["ending"])  # never verify again as the next step
-        self.assertEqual(self.of("task.ticked"), [])  # next never ticks
+        ticked = len(self.of("task.ticked"))
+        self.next()
+        self.assertEqual(len(self.of("task.ticked")), ticked)  # next never ticks; verify record did, seen verify
+        self.assertEqual({row["seen"] for row in self.of("task.ticked")}, {"verify"})
 
 
 class View(VerifyCase):
@@ -248,7 +254,7 @@ class View(VerifyCase):
         self.assertIn("TL;DR: 1 verified (T1); 1 failed (T2); 1 not built (T3).", text)
         self.assertIn("| Task | Result | How | Date | Status | Unit |", text)
         self.assertIn(f"| T1 Add the nightly import | verified | {self.proof('T1', one)} |", text)
-        self.assertIn(f"| verified | built ({one}) |", text)
+        self.assertIn("| verified | done |", text)  # ticked at verify (alpha.38)
         self.assertIn("| not built; depends on T2 (failed) | not started |", text)
         self.assertNotIn("Next:", text)
 

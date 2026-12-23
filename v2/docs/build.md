@@ -92,6 +92,14 @@ Workers keep tool output quiet: small reads, failures-only test output, the hand
 
 Run `build next` again. It shows the built and stopped tasks from the log and a stopped task's first `left` line as its resume line. The next worker starts from the branch's commits and the handovers.
 
+## Builds verify themselves (2.0.0-alpha.38)
+
+- After the last task a range or spec build runs `verify after-build <slug> branch <name>` and records each row with no card, then pushes and opens a normal pull request under the one start yes. A single-task build verifies its task the same way; its push and pull request keep their own yes. A failed task informs and suggests `fix-item`; the pull request is never a draft.
+- A verified row ticks the task (`task.ticked seen: verify`). `build tick` is the merge safety net that `ship merge` calls.
+- After the merge and after each verify row, the shared close-check closes each kept security finding and full-fix bug nomination whose linked tasks are all verified and merged.
+- A guided task (`checks: manual`) is the user's steps: `build guided <slug> <T>` shows each step with its read-only check, and `build guided <slug> <T> done how "<evidence>"` records it done with no pull request. The build stops there without counting a failure.
+- A host-setup task (`checks: host-setup`) is a worker's: an idempotent apply and a read-only check under `infra/github/<slug>/` or `infra/ado/<slug>/`. `build host-setup <slug> <T> apply` is refused until the live yes is recorded; verify runs `check` only; a scripted secret is refused.
+
 ## Two setups
 
 The kit inside the source repo, or the kit in its own repo beside it. Every `build` and `claim` word takes `repo <name>` from `.crav1-2/repos.json`, as the ship words do. The specs and the log live where the kit lives; a branch or pull request in the code repo is recorded in the kit's log with its `repo` field.

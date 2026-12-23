@@ -26,8 +26,9 @@ Words: ``build handover check <path>`` and ``build handover show <slug> <T>...|b
 
 The task card (2.0.0-alpha.37, A6 D7): ``build handover show <slug> <T>`` prints one card per task before its
 handovers: the handle, ``covers``, ``checks``, ``files``, the tasks it waits on and the spec lines it covers, plus the
-root-cause line when the task was cut from a bug (``build cause ... steps``). A guided or host-setup task (a
-``checks`` value) is not built by a build worker; the card and ``build next`` name 2.0.0-alpha.38 for it.
+root-cause line when the task was cut from a bug (``build cause ... steps``). A guided task (``checks: manual``)
+is not built by a build worker: the card and ``build next`` name ``build guided`` for it (2.0.0-alpha.38), and the
+build stops there without counting it as a failure. A host-setup task is built by a worker.
 """
 
 from __future__ import annotations
@@ -321,17 +322,20 @@ def show_word(project: Path, rest: list[str], name: str | None) -> dict:
                                  f"build next {slug}")])}
 
 
-# The checks values that make a task something other than a build worker's (owner decision 2026-12-21 point 7):
-# a guided task and a host-setup task. Neither is built here; both are named for 2.0.0-alpha.38.
-NOT_BUILT_HERE = {"manual": "a guided task (checks manual)", "host-setup": "a host-setup task (checks host-setup)"}
-NOT_HERE_ALPHA = "2.0.0-alpha.38"
+# The checks value that makes a task something other than a build worker's (owner decision 2026-12-21 point 7):
+# a guided task, the user's steps (2.0.0-alpha.38, C150). A host-setup task is built by a worker, who drafts its
+# apply and check scripts (crav1_2.build_guided). A guided task is not a worker stop and not a failure, so it has
+# no stop reason: the build stops there because it waits in build next.
+NOT_BUILT_HERE = {"manual": "a guided task (checks manual)"}
 
 
-def not_built_here(task: dict) -> str | None:
-    """Why a build worker does not build this task, or None (2.0.0-alpha.37)."""
+def not_built_here(task: dict, slug: str | None = None, handle: str | None = None) -> str | None:
+    """Why a build worker does not build this task, or None (2.0.0-alpha.37; the guided word since alpha.38)."""
     for word in task.get("checks") or []:
         if word in NOT_BUILT_HERE:
-            return f"{NOT_BUILT_HERE[word]}: not built by a build worker; it arrives in {NOT_HERE_ALPHA}"
+            follow = f"`build guided {slug} {handle}`" if slug and handle else "build guided"
+            return (f"{NOT_BUILT_HERE[word]}: the user follows its steps, no build worker and no pull request; "
+                    f"not a failure: {follow}")
     return None
 
 
@@ -378,7 +382,7 @@ def task_card(state: dict, handles: dict, slug: str, task_id: str, project: Path
     cause = cause_line(state, task_id)
     if cause:
         lines.append(cause)
-    elsewhere = not_built_here(task)
+    elsewhere = not_built_here(task, slug, handles.get(task_id, task_id))
     if elsewhere:
         lines.append(f"Not built here: {elsewhere}.")
     return "\n".join(lines) + "\n"

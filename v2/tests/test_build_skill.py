@@ -21,7 +21,8 @@ SKILL = V2 / "skills" / f"{names.SKILL_PREFIX}build"
 # 2.0.0-alpha.28: the final words; fix-item and fix-bug moved here from verify.
 WORDS = ["build-task", "build-branch", "launch-build", "launch-result", "fix-item", "fix-bug", "build-change"]
 # 2.0.0-alpha.37: the one shared root-cause page, read only when a word's reference sends the walk there.
-SHARED = ["root-cause.md"]
+# 2.0.0-alpha.38: the guided and host-setup pages, read only when build next or the task card names one.
+SHARED = ["root-cause.md", "guided.md", "host-setup.md"]
 REFERENCES = sorted([f"{word}.md" for word in WORDS] + SHARED)
 WORKER = f"{names.SKILL_PREFIX}build-task-agent"
 
@@ -113,13 +114,16 @@ class SkillText(unittest.TestCase):
         files = texts()
         task = files["references/build-task.md"]
         for needle in ("`build next <slug> task <T>`", "`claim take <slug> branch <name> tasks <T>`",
-                       "`build live <slug> <T> approve yes`", "dry run", "`build tick <slug> <T>`",
-                       "Only after the pull request is merged", "`/crav1-2-commit and-push`",
+                       "`build live <slug> <T> approve yes`", "dry run", "`build tick`",
+                       "ticks what is still unticked as the safety net", "`/crav1-2-commit and-push`",
                        "`/crav1-2-ship open-pr`", "below the floor"):
             self.assertIn(needle.replace("/crav1-2-", names.COMMAND_PREFIX), task)
         branch = files["references/build-branch.md"]
         for needle in ("Build every open task on <branch>, in this order?", "`build next <slug> branch <name>` again",
-                       "Resume.", "`build result <slug> branch <name> no-run`", "Do not open, merge or edit their "
+                       "Resume.", "`build result <slug> branch <name> no-run`",
+                       # 2.0.0-alpha.38: the build verifies itself with no card, then push and pull request.
+                       "`verify after-build <slug> branch <name>`", "Do not ask a card", "Never open a draft",
+                       "Do not open, merge or edit their "
                        "pull request", "Another branch's tasks are never built here", "`Waiting:`", "Never merges",
                        "`build split <slug> <T> into", "needs_yes", "needs_fix", "needs_ready", "needs_dependency",
                        "permission_refused", "blocked", "failed", "overrun"):

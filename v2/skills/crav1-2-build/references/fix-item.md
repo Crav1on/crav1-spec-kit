@@ -26,6 +26,6 @@ One item per worker and per turn, unless one cause covers several rows: then say
 
 1. `build handover check <path>`.
 2. A task: show one line (`T3 fixed: verified`, or `T3 still failing`), then the preview of `verify record <slug> <T> verified|failed how "<the same evidence>"` and one yes.
-3. A nomination: show one line (`NM-1JA6 fixed (abc1234)`). Never close it yourself: it closes only through the shared close-check (2.0.0-alpha.38), once it is both verified and merged.
-4. Never tick here: a task is ticked only after its pull request merges (`build tick <slug>`).
+3. A nomination: show one line (`NM-1JA6 fixed (abc1234)`). Never close it yourself: it closes only through the shared close-check (2.0.0-alpha.38), once every task that links it (`/crav1-2-walk edit-task <slug>` with `links NM-1JA6`) is both verified and merged.
+4. The tick comes with the verify row: `verify record ... verified` ticks the task (2.0.0-alpha.38). Never run `build tick` here; it is the merge safety net.
 5. End with `/crav1-2-build fix-item <slug>` when the queue has more, else `verify next <slug>`; print its `Run next:` as it is.

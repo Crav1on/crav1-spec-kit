@@ -27,7 +27,7 @@ No dry run, no live yes. Never approve before the dry run was shown.
 
 ## 4. One fresh worker
 
-`build handover show <slug> <T>` (read-only) prints the task card (covers, checks, files, waits, the spec lines it covers, and the root-cause line for a task cut from a bug), then the handovers this task depends on. A card that says `Not built here` (a guided or host-setup task) is not given to a worker: print that line and stop. Otherwise start one `crav1-2-build-task-agent` worker and give it only:
+`build handover show <slug> <T>` (read-only) prints the task card (covers, checks, files, waits, the spec lines it covers, and the root-cause line for a task cut from a bug), then the handovers this task depends on. A card that says `Not built here` (a guided task) is not given to a worker: print that line and follow `references/guided.md`. A card with `checks: host-setup` goes to the worker as any task, then follows `references/host-setup.md` for the live yes and the check. Otherwise start one `crav1-2-build-task-agent` worker and give it only:
 
 - the slug, the task id and handle, the branch, and `repo <name>` when the code is beside the kit;
 - the text `build handover show` printed, as it is;
@@ -39,11 +39,11 @@ The claim yes covers the worker's commits for this task (`commit ... yes`, never
 
 Keep one line from the worker's status block: `T3 built (abc1234)` for `done`, else `T3 stopped: <status>`. Print the line, nothing more of its output.
 
-- `done`: offer the push through `/crav1-2-commit and-push`, then the pull request through `/crav1-2-ship open-pr`, each with its own preview and its own yes.
+- `done`: the task verifies itself, with no card (2.0.0-alpha.38, owner decision point 10). `verify after-build <slug> task <T>` (read-only) prints its proof line from `covers`; verify it in one fresh worker as `/crav1-2-verify verify-tasks` does, then record the row at once with `verify record <slug> <T> verified|failed how "<evidence>" yes`. A verified row ticks the task. A failed row prints the engine's `Told:` line with `/crav1-2-build fix-item <slug> <T>`. Then offer the push through `/crav1-2-commit and-push`, then the pull request through `/crav1-2-ship open-pr`, each with its own preview and its own yes.
 - `needs_yes`, `needs_fix`, `needs_ready`, `needs_dependency`, `blocked`, `failed`: show the first `left` line (`build next <slug>` prints it as the resume line) and ask the user what to do.
 - `permission_refused`: show the exact command the worker names; the user runs it or allows it.
 - `overrun`: offer `build split <slug> <T> into "<label>" "<label>"` and say that nothing is compacted.
 
 ## 6. After the merge
 
-Only after the pull request is merged: `build tick <slug> <T>` (preview, one yes). The tick also releases the finished claim. Never tick before the merge.
+The task ticked when its verify row said verified. `/crav1-2-ship merge-pr` ticks what is still unticked as the safety net, releases the finished claim and runs the shared close-check. Never run `build tick` before the merge.

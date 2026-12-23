@@ -504,6 +504,11 @@ def scenarios_command(repo: Path, words: list[str], payload: dict | None) -> dic
         raise EngineError(f"Refused: unknown field {sorted(extra)[0]}.")
     old = _old_checks(parsed)
     listing = _listing(slug, parsed, text, old)
+    # The kept test suggestions (2.0.0-alpha.38, C049): the same engine as suggest-tests and make-plan.
+    listing["suggested_tests"] = _suggested(repo, slug)
+    if listing["suggested_tests"]:
+        listing["text"] += "Kept test suggestions (`verify suggest`):\n" + "".join(
+            f"- {line}\n" for line in listing["suggested_tests"])
     if "proposals" not in payload:
         if answer:
             raise EngineError("Refused: a card word needs the proposals the card showed.")
@@ -561,6 +566,17 @@ def scenarios_command(repo: Path, words: list[str], payload: dict | None) -> dic
         "scenarios": [item.as_dict() for item in parse_spec(updated)["scenarios"]],
     })
     return result
+
+
+def _suggested(repo: Path, slug: str) -> list[str]:
+    """The spec's kept test suggestions, or none when the log cannot be read."""
+    from crav1_2.repo import show_state  # noqa: PLC0415
+    from crav1_2.tests_suggest import kept, line  # noqa: PLC0415
+
+    try:
+        return [line(rec) for rec in kept(show_state(repo), slug)]
+    except (EngineError, OSError, ValueError):
+        return []
 
 
 def _parse_words(words: list[str]) -> tuple[str, bool, str | None, list[int]]:

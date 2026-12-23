@@ -8,7 +8,9 @@
   ``branch.created``, ``pr.opened``, and ``claim.released`` for the caller's claim, whose why carries the
   result in one line (no new event type: the checks are recorded in that line). Tasks are not ticked here.
 - ``build tick <slug> [<T>...] [yes]``: ``task.ticked`` (seen host) for tasks whose branch's pull request is
-  recorded merged, and, in the same batch, ``claim.released`` (finished) for the claims that finished.
+  recorded merged, and, in the same batch, ``claim.released`` (finished) for the claims that finished. Since
+  2.0.0-alpha.38 a task ticks when it is verified (``verify record``, ``seen: verify``); this word stays as the
+  merge safety net that ``ship merge`` calls.
 
 No word here writes to a host.
 """
@@ -260,8 +262,10 @@ def tick_word(project: Path, rest: list[str], name: str | None, yes: bool) -> di
                 mine = [pr for bid in sorted(cl.task_branch_ids(state, task)) for pr in prs.get(bid, [])]
                 said = (f"its pull request {mine[-1].get('number')} is {vm.pr_state(mine[-1])}" if mine
                         else "the log shows no pull request for its branch")
-                raise EngineError(f"Refused: {handles.get(task, task)} is not merged: {said}. A task is ticked after "
-                                  f"its pull request merges: `{sg.command_for('merge', slug)}`.")
+                raise EngineError(f"Refused: {handles.get(task, task)} is not merged: {said}. build tick is the merge "
+                                  "safety net; a task ticks when it is verified (`verify record "
+                                  f"{slug} {handles.get(task, task)} verified how \"...\"`), or after the merge: "
+                                  f"`{sg.command_for('merge', slug)}`.")
     else:
         named = [task["task"] for task in vm.slice_tasks(state, slice_rec["slice"]) if merged_for(task["task"])]
     ticking = [task for task in named if not (tasks.get(task) or {}).get("done")

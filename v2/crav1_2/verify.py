@@ -9,13 +9,21 @@
   status and says ``depends on T7 (failed)``. It says what changed since the last verify row, lists the
   acceptance items no task names, and drops rows that name a task the slice no longer has.
 - ``verify record <slug> <T> verified|failed|unverified how "<text>" [yes]``: appends one ``verify.recorded``.
+  Since 2.0.0-alpha.38 (owner decision 2026-12-21 point 6) a verified row also ticks the task done
+  (``task.ticked seen: verify``), a failed or unverified row on a done task whose branch is not merged unticks it,
+  and the shared close-check (``crav1_2.close_check``) runs after the row.
 - ``verify next <slug>`` (read-only): the Result line and one ``Run next:``.
 - ``verify tick-acceptance <slug> [yes]``: ticks a spec's acceptance box only from a passing verify row.
 - ``verify deps`` (``crav1_2.verify_deps``), ``verify fix`` and ``verify bug`` (``crav1_2.verify_fix``).
+- ``verify after-build <slug> [branch <name>] [task <T>]`` (read-only, ``crav1_2.verify_auto``, 2.0.0-alpha.38): the
+  automatic verify after a build, with no card, and the proof line of each task from its ``covers``.
+- ``verify suggest`` (``crav1_2.tests_suggest``, C049) and ``verify explore`` (``crav1_2.explore``, C102), both
+  2.0.0-alpha.38: test suggestions kept or dismissed, and an exploratory pass whose real bugs become nominations.
 
 Verify rows are the existing ``verify.recorded`` events; ``build stop`` writes one whose ``how`` starts with
-``stopped:``, and verify reads that as **stopped**, never as a verify result. No word here writes to a host, and
-no word here ticks a task. Every word takes ``repo <name>`` from the client repo record as the ship words do.
+``stopped:``, and verify reads that as **stopped**, never as a verify result. No word here writes to a host; only
+``verify record`` ticks a task, when it is verified. Every word takes ``repo <name>`` from the client repo record as
+the ship words do.
 """
 
 from __future__ import annotations
@@ -30,10 +38,13 @@ from crav1_2 import view_model as vm
 from crav1_2.errors import EngineError
 from crav1_2.paths import spec_rel
 
-WORDS = ("show", "record", "next", "deps", "tick-acceptance", "fix", "bug")
-READ_ONLY = ("show", "next", "deps", "fix", "bug")
+WORDS = ("show", "record", "next", "deps", "tick-acceptance", "fix", "bug", "after-build", "suggest", "explore")
+READ_ONLY = ("show", "next", "deps", "fix", "bug", "after-build")
 USAGE = ("verify show <slug> [branch <name>] [full] | verify record <slug> <T> verified|failed|unverified how "
          "\"<text>\" | verify next <slug> | verify tick-acceptance <slug> | verify deps <slug> | "
+         "verify after-build <slug> [branch <name>] [task <T>] | verify suggest <slug> [all] | verify suggest <slug> "
+         "keep|dismiss \"<text>\"|<SG> | verify suggest <slug> bring-back <SG> | verify explore <slug> [bug "
+         "\"<text>\"] | "
          "verify fix <slug> [<T>] | verify bug <slug> \"<bug>\" [seen verify|report|production|ci] "
          "[shipping yes|no] [breaks \"<text>\"]; each takes [repo <name>], and the writes yes at the end")
 RESULTS = ("verified", "failed", "unverified")
@@ -81,6 +92,18 @@ def verify_word(project: Path, args: list[str]) -> dict:
         from crav1_2.verify_deps import deps_word  # noqa: PLC0415  loaded only for this word
 
         return deps_word(project, rest, name)
+    if word == "after-build":
+        from crav1_2.verify_auto import after_build_word  # noqa: PLC0415  loaded only for this word (alpha.38)
+
+        return after_build_word(project, rest, name)
+    if word == "suggest":
+        from crav1_2.tests_suggest import suggest_word  # noqa: PLC0415  C049 (alpha.38)
+
+        return suggest_word(project, rest, name, yes)
+    if word == "explore":
+        from crav1_2.explore import explore_word  # noqa: PLC0415  C102 (alpha.38)
+
+        return explore_word(project, rest, name, yes)
     from crav1_2 import verify_fix  # noqa: PLC0415  loaded only for these words
 
     return {"fix": verify_fix.fix_word, "bug": verify_fix.bug_word}[word](project, rest, name)
@@ -415,16 +438,43 @@ def record_word(project: Path, rest: list[str], name: str | None, yes: bool) -> 
     if last and last["result"] == result and last["how"] == how:
         return {"wrote": False, "task": task, "result": result,
                 "text": f"{handle} already has this row ({result}: {how}). Nothing new to record.\n", "ending": after}
+    tick = tick_events(state, task, result)
     what = f"record {handle} as {result}: {how}"
+    kinds = ["verify.recorded"] + [item["type"] for item in tick]
+    said = {"task.ticked": f"; {handle} ticks done (verified)",
+            "task.unticked": f"; {handle} is no longer done ({result}, not merged)"}
+    what += "".join(said[item["type"]] for item in tick)
     if not yes:
         return {"wrote": False, "task": task, "result": result,
-                "text": f"Would {what}. Appends verify.recorded. Wrote nothing.\n",
+                "text": f"Would {what}. Appends {', '.join(kinds)}. Wrote nothing.\n",
                 "ending": cl.run_next([("Say yes to do exactly this; the skill adds yes to the same words:",
                                         f"verify record {slug} {handle} {result} how \"...\"")])}
-    append_events(project, [sg.event("verify.recorded", {"task": task, "result": result, "how": how})])
+    append_events(project, [sg.event("verify.recorded", {"task": task, "result": result, "how": how}), *tick])
+    from crav1_2 import close_check  # noqa: PLC0415  the shared close-check runs after every verify record
+
+    closed = close_check.run(project)
     views = view(project, slug)
-    return {"wrote": True, "task": task, "result": result, "appended": ["verify.recorded"], "views": views,
-            "text": f"Did {what}. Appended verify.recorded.\n", "ending": after}
+    proof = ""
+    if result == VERIFIED:
+        from crav1_2.verify_auto import proof_line  # noqa: PLC0415  the proof line comes from covers (A7 D6)
+
+        proof = proof_line(project, state, slug, task) + "\n"
+    out = {"wrote": True, "task": task, "result": result, "appended": kinds, "views": views,
+           "ticked": [task] if any(item["type"] == "task.ticked" for item in tick) else [],
+           "text": f"Did {what}. Appended {', '.join(kinds)}.\n{proof}", "ending": after}
+    return close_check.fold_into(out, closed)
+
+
+def tick_events(state: dict, task: str, result: str) -> list[dict]:
+    """The tick that goes with a verify row (owner decision 2026-12-21 point 6): a verified task ticks done
+    (``task.ticked seen: verify``); a failed or unverified row on a done task whose branch is not merged unticks it.
+    The merge tick (``build tick``, called by ship merge) stays as the safety net."""
+    rec = (state.get("tasks") or {}).get(task) or {}
+    if result == VERIFIED and not rec.get("done"):
+        return [sg.event("task.ticked", {"task": task, "seen": "verify"})]
+    if result != VERIFIED and rec.get("done") and cl.merged_branch(state, cl.task_branch_ids(state, task)) is None:
+        return [sg.event("task.unticked", {"task": task, "seen": "verify"})]
+    return []
 
 
 def view(project: Path, slug: str) -> list[str]:
@@ -447,12 +497,15 @@ def next_word(project: Path, rest: list[str], name: str | None) -> dict:
         return [row for row in rows if row["status"] in words]
 
     verified = of(VERIFIED)
-    tick = [row for row in verified if row["unit"]["word"] != "done"]
+    state = found["state"]
+    # Verified tasks are ticked at verify (2.0.0-alpha.38); what is left for them is the merge.
+    tick = [row for row in verified if cl.merged_branch(state, cl.task_branch_ids(state, row["task"])) is None
+            and "manual" not in (((state.get("tasks") or {}).get(row["task"]) or {}).get("checks") or [])]
     parts = []
     if verified:
         parts.append(f"{len(verified)} verified ({', '.join(row['handle'] for row in verified)})")
     if tick:
-        parts.append(f"{len(tick)} waiting for their tick after the merge ({', '.join(row['handle'] for row in tick)})")
+        parts.append(f"{len(tick)} not merged yet ({', '.join(row['handle'] for row in tick)})")
     for word in (FAILED, NOT_BUILT, CLAIMED, STOPPED, WAITING):
         mine = of(word)
         if mine:
@@ -475,7 +528,8 @@ def next_word(project: Path, rest: list[str], name: str | None) -> dict:
     for row in of(WAITING):
         ending += f"Waiting: {row['handle']} {cut(row['label'], 60)}: {'; '.join(row['notes'])}\n"
     for row in tick:
-        ending += f"Waiting: {row['handle']} {cut(row['label'], 60)}: verified, ticked after its pull request merges\n"
+        ending += (f"Waiting: {row['handle']} {cut(row['label'], 60)}: verified and ticked; its pull request is not "
+                   "merged yet\n")
     check_ending(ending)
     return {"wrote": False, "slug": slug, "result": result,
             "counts": {word: len(of(word)) for word in STATUS_ORDER}, "text": result + "\n", "ending": ending}
