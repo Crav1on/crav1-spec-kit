@@ -136,6 +136,12 @@ WORDS = (
     _row("add-to-sot", "from-pr", "<pr>", _CAPTURE,
          "Capture a pull request's description and comment threads as one note. Reads the host only.",
          "add-to-sot from-pr <pr>", A + "29"),
+    # An edited export comes back through capture (2.0.0-alpha.44, C050, A11 D7): a word of its own, so pick-word
+    # and from-document keep their meaning. One document note, a flat redacted copy, never the binary.
+    _row("add-to-sot", "import-file", "<file>", (),
+         "Capture a filled or edited export (.md, .docx, or a known format) as one note: only its changed lines, with "
+         "a flat redacted text copy; the file stays outside git. Offers link-notes and never edits a spec.",
+         "add-to-sot import-file <file> [yes]", A + "44"),
     # The word pick (2.0.0-alpha.29, decision 30): with no word, the script picks it from the input.
     _row("add-to-sot", "pick-word", "[<source>]", (),
          "Say which capture word the input plainly shows, and why. Writes nothing.", "add-to-sot pick-word",

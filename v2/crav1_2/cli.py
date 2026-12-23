@@ -415,6 +415,14 @@ def _main(argv: list[str]) -> int:
 
             _emit(pick_word_command(repo, args[1:], _optional_stdin("add-to-sot pick-word")), plain=plain)
             return 0
+        if args and args[0] == "import-file":
+            # An edited export comes back through capture (2.0.0-alpha.44): one from-document note, a flat
+            # redacted text copy, never the binary; link-notes is offered, no spec is edited.
+            from crav1_2.import_file import import_file  # noqa: PLC0415
+
+            payload = import_file(repo, args[1:])
+            _emit(_with_todos(repo, _compact_add(payload)), plain=plain)
+            return 0
         if args and args[0] == "system-picture":
             # The system picture (2.0.0-alpha.29): one page under the system notes, and one note pointing at it.
             from crav1_2.system_notes import system_picture  # noqa: PLC0415

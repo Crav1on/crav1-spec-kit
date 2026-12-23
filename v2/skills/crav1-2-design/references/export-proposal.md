@@ -16,3 +16,5 @@ Where they go:
 - The `.pdf` and `.docx` of each: the user's Downloads folder, never the repo.
 
 The closing note lists every file as a `file://` link and its plain path. Show it unchanged. Both proposals say "feature", use no kit words, task handles or kit paths, and pass `review plain feature`; a line that would not is left out and counted in the note.
+
+An edited copy comes back only through `/crav1-2-add-to-sot import-file <file>`, never as a hand edit of the design.
