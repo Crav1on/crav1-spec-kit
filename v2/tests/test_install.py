@@ -57,7 +57,10 @@ class Install(unittest.TestCase):
         self.assertTrue((engine_home / "README.md").is_file())
         self.assertTrue((engine_home / "CHANGELOG.md").is_file())
         self.assertFalse((engine_home / "docs" / "parity-ledger.md").exists())
-        agent = self.home / ".claude" / "agents" / "crav1-2-source-extractor-agent.md"
+        # Nor the release bookkeeping (2.0.0-alpha.46).
+        self.assertFalse((engine_home / "docs" / "release-checklist.md").exists())
+        self.assertFalse((engine_home / "docs" / "token-baseline.md").exists())
+        agent =self.home / ".claude" / "agents" / "crav1-2-source-extractor-agent.md"
         cursor_agent = self.home / ".cursor" / "plugins" / "local" / "crav1-2" / "agents" / agent.name
         self.assertEqual(agent.read_bytes(), cursor_agent.read_bytes())
         gap = self.home / ".claude" / "agents" / "crav1-2-gap-finder-agent.md"

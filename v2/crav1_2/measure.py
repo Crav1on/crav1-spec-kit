@@ -10,11 +10,17 @@ UTF-8 text, rounded up. Good enough to compare commands and runs.
   ``card_text``, and on a dry run ``cards`` and ``proposed_items``).
 - ``judgment``: what the model wrote that is not an echo and that reached
   the engine: the finder JSON and the card words.
+
+The token baseline (2.0.0-alpha.46): per shipped skill, its ``SKILL.md`` and
+the reference its common word loads, written to ``v2/docs/token-baseline.md``
+by ``python -m crav1_2.measure baseline write`` (``baseline`` alone prints it).
 """
 
 from __future__ import annotations
 
 import json
+import re
+import sys
 from pathlib import Path
 
 ESTIMATE = "characters / 4, rounded up"
@@ -55,6 +61,72 @@ def judgment_of(answer: str | None, picks: list[int], payload: dict | None) -> i
     return count
 
 
+_REFERENCE = re.compile(r"`(references/[A-Za-z0-9_.-]+\.md)`")
+BASELINE_DOC = "docs/token-baseline.md"
+BASELINE_COMMAND = "python -m crav1_2.measure baseline write"
+
+
+def common_reference(skill_text: str) -> str | None:
+    """The reference the common word loads: the one most word rows of the skill's ``SKILL.md`` name, the first named
+    on a tie. A skill that names none has none."""
+    found = _REFERENCE.findall(skill_text)
+    if not found:
+        return None
+    return max(dict.fromkeys(found), key=found.count)
+
+
+def token_baseline(kit: Path) -> list[dict]:
+    """The token baseline per shipped skill (2.0.0-alpha.46): its ``SKILL.md`` and the reference the common word
+    loads, by the same estimate as ``model_use``."""
+    from crav1_2 import names  # noqa: PLC0415
+
+    rows = []
+    for folder in sorted(path for path in (kit / "skills").iterdir()
+                         if path.is_dir() and path.name.startswith(names.SKILL_PREFIX)):
+        skill_text = (folder / "SKILL.md").read_text(encoding="utf-8")
+        ref = common_reference(skill_text)
+        ref_text = (folder / ref).read_text(encoding="utf-8") if ref and (folder / ref).is_file() else ""
+        rows.append({"skill": folder.name[len(names.SKILL_PREFIX):], "skill_md": tokens(skill_text),
+                     "reference": ref, "reference_tokens": tokens(ref_text),
+                     "total": tokens(skill_text) + tokens(ref_text)})
+    return rows
+
+
+def baseline_text(rows: list[dict]) -> str:
+    lines = [
+        "# Token baseline",
+        "",
+        "The model's load per skill run, first recorded at 2.0.0-alpha.46 for the 2.0.0 release: the skill's "
+        "`SKILL.md` plus the one reference its common word loads (the reference most rows of its word table name, "
+        f"the first on a tie). Tokens are estimated as {ESTIMATE}, the same estimate as `model_use`, on the skill "
+        f"text before install fills its tokens. Rebuild it from `v2/` with `{BASELINE_COMMAND}`; a test checks it "
+        "matches the skill text, so a change to a skill shows here as a diff.",
+        "",
+        "| Skill | SKILL.md | Common reference | Reference | Total |",
+        "| --- | ---: | --- | ---: | ---: |",
+    ]
+    for row in rows:
+        ref = f"`{row['reference']}`" if row["reference"] else "none"
+        lines.append(f"| {row['skill']} | {row['skill_md']} | {ref} | {row['reference_tokens']} | {row['total']} |")
+    total = sum(row["total"] for row in rows)
+    lines += ["", f"All {len(rows)} skills: {total} tokens.", ""]
+    return "\n".join(lines)
+
+
+def _main(argv: list[str]) -> int:
+    kit = Path(__file__).resolve().parent.parent
+    if argv not in (["baseline"], ["baseline", "write"]):
+        print("Refused: words are baseline, or baseline write.", file=sys.stderr)
+        return 2
+    text = baseline_text(token_baseline(kit))
+    if argv[-1] == "write":
+        (kit / BASELINE_DOC).write_text(text, encoding="utf-8", newline="\n")
+        print(f"Wrote {BASELINE_DOC}.")
+    else:
+        print(text, end="")
+    return 0
+
+
 def measured(result: dict, judgment: int | None = None) -> dict:
     """The result with ``model_use`` placed right after ``wrote``."""
     if judgment is None:
@@ -75,3 +147,7 @@ def measured(result: dict, judgment: int | None = None) -> dict:
     if KEY not in out:
         out[KEY] = use
     return out
+
+
+if __name__ == "__main__":
+    raise SystemExit(_main(sys.argv[1:]))

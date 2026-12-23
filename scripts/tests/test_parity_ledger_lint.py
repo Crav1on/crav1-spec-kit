@@ -70,12 +70,47 @@ class LedgerCheck(unittest.TestCase):
 
     def test_a_missing_or_unknown_part_is_flagged(self):
         kit = self.kit("| C001 | Kit | Do it | `not yet` |  | no | 1 | rows |\n"
-                       "| C002 | Kit | Do it | `not yet` | alpha.40 | no | 1 | rows |\n"
+                       "| C002 | Kit | Do it | `not yet` | alpha.47 | no | 1 | rows |\n"
                        "| C003 | Kit | Do it | `not yet` | alpha.22, alpha.23 | no | 1 | rows |\n", "")
         problems = LINT.ledger_problems(kit)
         self.assertEqual(len(problems), 3, problems)
         self.assertIn("C001 Part is empty", problems[0])
-        self.assertIn("C002 Part is alpha.40", problems[1])
+        self.assertIn("C002 Part is alpha.47", problems[1])
+
+    def test_parts_through_alpha_46_accepted(self):
+        # 2.0.0-alpha.46: a deferred capability can name any alpha up to alpha.46 as its Part.
+        caps = "".join(f"| C{n:03d} | Kit | Do it | `not yet` | alpha.{n} | no | 1 | rows |\n" for n in range(20, 47))
+        self.assertEqual(LINT.ledger_problems(self.kit(caps, "")), [])
+        self.assertIn("alpha.46", LINT.LEDGER_PARTS)
+        self.assertNotIn("alpha.47", LINT.LEDGER_PARTS)
+        self.assertNotIn("alpha.19", LINT.LEDGER_PARTS)
+
+    def test_not_yet_count_reported(self):
+        caps = ("| C001 | Kit | Do it | `partial` | alpha.25 | no | 3 | rows |\n"
+                "| C002 | Kit | Do more | `not yet` | alpha.46 | no | 2 | rows |\n")
+        kit = self.kit(caps, "| A | `crav1-docs` | `x.md` | `v2/a.py` | ported (test_sample.py::Sample::test_one) |  |\n"
+                             "| B | `crav1-docs` | `x.md` | none yet | not yet | partial: half |\n"
+                             "| C | `crav1-docs` | `x.md` | none yet | carried |  |\n")
+        path = Path(kit) / "v2" / "docs" / "parity-ledger.md"
+        path.write_text(path.read_text(encoding="utf-8").replace("## Function rows\n\n", "## Function rows\n\n"
+                                                                  "### C001: Do it\n\n")
+                        + "\n### C002: Do more\n\n" + ROW_HEADER
+                        + "| D | none (new) | decision 1 | none yet | not yet (new by decision 1) |  |\n"
+                          "| E | `crav1-docs` | `x.md` | none yet | not yet |  |\n", encoding="utf-8")
+        gate = LINT.ledger_gate(kit)
+        self.assertEqual(gate, {"rows": 3, "capabilities": {"C001": 1, "C002": 2}})
+        # A report, never a problem: the ledger lint stays clean.
+        self.assertEqual(LINT.ledger_problems(kit), [])
+        line = LINT.ledger_gate_line(gate)
+        self.assertIn("3 not yet row(s) in 2 capabilities", line)
+        self.assertIn("most: C002 2, C001 1", line)
+        self.assertEqual(LINT.ledger_gate_line({"rows": 0, "capabilities": {}}),
+                         "ledger gate: 0 not yet rows; the 2.0.0 cutover gate is met")
+        self.assertEqual(LINT.ledger_gate(str(Path(kit) / "nowhere")), {"rows": 0, "capabilities": {}})
+        # The real ledger reports its true count, by capability.
+        real = LINT.ledger_gate(str(ROOT))
+        self.assertEqual(real["rows"], sum(real["capabilities"].values()))
+        self.assertTrue(all(cap.startswith("C") for cap in real["capabilities"]))
 
     def test_a_table_without_the_part_column_is_flagged(self):
         kit = self.kit("", "")

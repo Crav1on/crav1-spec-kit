@@ -132,7 +132,7 @@ DEFAULT_VENDORS = ("claude", "cursor")
 ENGINE_HOME = f"{USER_DIR}/engine"
 INSTALL_RECORD = f"{USER_DIR}/installed.json"
 # Kit docs the install does not copy beside the engine and ask-kit does not read (2.0.0-alpha.43): bookkeeping.
-DOCS_SKIPPED = ("parity-ledger.md",)
+DOCS_SKIPPED = ("parity-ledger.md", "release-checklist.md", "token-baseline.md")  # the last two from 2.0.0-alpha.46
 
 
 # The folder an export writes outside git (2.0.0-alpha.44, decision 48): the Downloads folder under your home. A
