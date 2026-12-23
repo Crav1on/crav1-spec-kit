@@ -62,7 +62,8 @@ SKILLS = (
                              "log; a word is a starting lens that widens. Writes only a kept AI note, the "
                              "glossary and recheck findings, after a yes, and the glossary's working copy when "
                              "asked."),
-    Skill("help", "What this install can do, from this table. Writes nothing."),
+    Skill("help", "Find your way in the kit: ask about it, see the next step, list the skills and the name table, and "
+                  "what is new. Writes nothing."),
     Skill("misc", "Team and personal todos with reminders."),
 )
 SKILL_NAMES = tuple(skill.name for skill in SKILLS)
@@ -97,6 +98,8 @@ REPORTS = (("feature", "<slug>", "A plain report of one feature for people outsi
                                   "is the verdict and a few lines, full what changed, where and for which feature."),
            ("build", "<slug>", "A plain report of one feature's build; short is the verdict and what is next, full "
                                "its parts in dependency order, what is left and what is checked."))
+# The next-step options (2.0.0-alpha.43, C133, C134): only the caller's own items, and the open design topics too.
+NEXT_OPTIONS = ("only-mine", "with-designs")
 # Later (C137, C138): the data-model and playbook reports.
 REPORTS_LATER = (("report-model", "<model>", "A plain report of one saved data model.",
                   "report data-model full <model>"),
@@ -373,6 +376,21 @@ WORDS = (
            f"report {kind} short|full {target}", A + "42") for kind, target, what in REPORTS),
     *(_row("what-do-we-know", word, target, REPORT_OPTIONS, what, engine, None)
       for word, target, what, engine in REPORTS_LATER),
+    # help (2.0.0-alpha.43, C002, C005, C008, C132 to C134): reads only. ask-kit answers from the kit docs in a fixed
+    # order and cites a file and line; next-step ranks the log by rule; the lists come from this table and its maps.
+    _row("help", "ask-kit", "<question>", (),
+         "Answer a question about the kit from the words table, the README, the docs and the skill references, citing "
+         "a file and line.", "guide ask <question>", A + "43"),
+    _row("help", "next-step", "", NEXT_OPTIONS,
+         "What to do next, ranked by rule from the log: held questions, kept security findings, failed or unverified "
+         "tasks, ready tasks, then open nominations, with where the walk stands.", "guide next", A + "43"),
+    _row("help", "list-skills", "", (), "Every skill of this install and its words, from the words table.",
+         "guide skills", A + "43"),
+    _row("help", "name-table", "", (),
+         "Every 1.x command and earlier 2.0 skill with its new name, or where it was folded in or dropped.",
+         "guide names", A + "43"),
+    _row("help", "whats-new", "[<version>]", (), "What is new in this build, or in one version, from the changelog.",
+         "guide news [<version>]", A + "43"),
     # misc: todos.
     _row("misc", "add-todo", "", _LISTS, "Add one todo; personal unless you say team-list.", "todo add", A + "6"),
     _row("misc", "list-todos", "", _LISTS, "Show open and done todos.", "todo list", A + "6"),
@@ -421,6 +439,43 @@ ONE_X = {
     "/crav1-review-architecture": ("design", None),
     "/crav1-design-ui": ("design", None),
     "/crav1-help": ("help", None),
+    # The rest of the 1.x roster (2.0.0-alpha.43, the name table): each folds into a final skill's word.
+    "/crav1-create-feature-branch": ("ship", "new-branch"),
+    "/crav1-design-architecture": ("design", None),
+    "/crav1-explain-existing-system": ("what-do-we-know", "explain-system"),
+    "/crav1-explain-tech": ("what-do-we-know", "explain-tech"),
+    "/crav1-explain-this-code": ("what-do-we-know", "explain-code"),
+    "/crav1-glossary": ("what-do-we-know", "look-up"),
+    "/crav1-host-setup": ("build", "build-task"),
+    "/crav1-map-pipeline-environments": ("add-to-sot", "map-cicd"),
+    "/crav1-read-environment": ("add-to-sot", "read-environment"),
+    "/crav1-refresh-system-notes": ("add-to-sot", "system-picture"),
+    "/crav1-retire-spec": ("spec", "retire-spec"),
+    "/crav1-review-security": ("review", "check-security"),
+    "/crav1-run-exploratory-test": ("verify", "explore-test"),
+    "/crav1-suggest-tests-for-code": ("verify", "suggest-tests"),
+    "/crav1-tighten-and-plan-ready-to-build": ("walk", "look-ahead"),
+    "/crav1-update-kit": ("misc", None),
+    "/crav1-update-specs-from-changes-and-prs": ("add-to-sot", "import-changes"),
+    "/crav1-what-do-we-know-about-this": ("what-do-we-know", "known-about"),
+}
+# A 1.x command with no 2.0 home in this build (2.0.0-alpha.43, the name table): planned for a later alpha, or
+# dropped, with the reason in plain words.
+ONE_X_ELSEWHERE = {
+    "/crav1-ado-sync": ("later", "Azure Boards sync comes back in a later alpha."),
+    "/crav1-export-spec": ("later", "Export comes back in a later alpha."),
+    "/crav1-model-data": ("later", "Data modelling comes back in a later alpha, with the design sign-off."),
+    "/crav1-docs": ("dropped", "The shared docs folder is gone; ask-kit answers from the kit docs."),
+}
+# The starters (C002): the six 1.x starter commands of the workflow order, in that order, and the 2.0 word each
+# starts with.
+STARTERS = {
+    "/crav1-spark-to-spec": ("spec", "new-spec"),
+    "/crav1-ideas-to-spec": ("spec", "from-notes"),
+    "/crav1-bundle-to-specs": ("spec", "from-notes"),
+    "/crav1-existing-to-specs": ("add-to-sot", "import-repo"),
+    "/crav1-read-environment": ("add-to-sot", "read-environment"),
+    "/crav1-fix-bug": ("build", "fix-bug"),
 }
 # A skill an earlier alpha built, and its final skill and word (2.0.0-alpha.27 folds).
 BUILT_TO_FINAL = {old: (skill, word) for old, skill, word in names.FOLDS}
@@ -535,6 +590,29 @@ def list_text() -> str:
         built = rows(found.name, built_only=True)
         words = ", ".join(f"`{_usage(row)}`" for row in built)
         lines.append(f"- `{shown}`: {found.description}" + (f" Words: {words}." if words else ""))
+    return "\n".join(lines) + "\n"
+
+
+def name_rows() -> list[dict]:
+    """The name table (2.0.0-alpha.43, C132): every 1.x command and every skill an earlier alpha built, with its new
+    name (the final skill alone), the skill and word it was folded into, or why it is not here."""
+    out = []
+    for old, (name, text) in sorted(ONE_X.items()):
+        status = "folded in" if text else "new name"
+        out.append({"old": old, "status": status, "new": command(name, text)})
+    for old, (status, why) in sorted(ONE_X_ELSEWHERE.items()):
+        out.append({"old": old, "status": status, "new": None, "why": why})
+    for old, (name, text) in sorted(BUILT_TO_FINAL.items()):
+        out.append({"old": names.command(old), "status": "folded in" if text else "new name",
+                    "new": command(name, text)})
+    return out
+
+
+def name_text() -> str:
+    lines = ["Name table: the earlier name, what it is now, and the command to type.", ""]
+    for row in name_rows():
+        what = f"`{row['new']}`" if row["new"] else row["why"]
+        lines.append(f"- `{row['old']}`: {row['status']}, {what}")
     return "\n".join(lines) + "\n"
 
 

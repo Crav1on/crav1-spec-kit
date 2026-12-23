@@ -100,6 +100,7 @@ WORDS = (
     "glossary",
     "recheck",
     "report",
+    "guide",
 )
 # Words that take `repo <name>` from the client repo record as the ship words do (2.0.0-alpha.23: claim, build;
 # 2.0.0-alpha.24: verify, review; 2.0.0-alpha.28: commit; 2.0.0-alpha.33: critique, for a change in a client repo).
@@ -118,10 +119,10 @@ NO_STAMP_LINE = ("check-lines", "spec-template", "swap-preview", "words")
 # rebuilds the views itself, through add-to-sot); recheck writes only its findings, never a repo note; report
 # writes nothing in git.
 NO_REFRESH = ("check-lines", "spec-template", "stamp", "init", "view", "ip-list", "settings", "repos", "swap-preview",
-              "words", "show-sot", "show-state", "known", "glossary", "recheck", "report")
+              "words", "show-sot", "show-state", "known", "glossary", "recheck", "report", "guide")
 # Words that do not read hand edits first: no project log, or they answer the hand-edit card themselves.
 NO_SCAN = ("check-lines", "spec-template", "stamp", "init", "hand-edits", "undo", "ip-list", "settings", "repos",
-           "swap-preview", "words", "show-sot", "show-state", "known", "glossary", "report")
+           "swap-preview", "words", "show-sot", "show-state", "known", "glossary", "report", "guide")
 # This run: the project, the `repo` word as typed, the command, and whether the stamp line was used.
 _RUN: dict = {}
 
@@ -343,6 +344,12 @@ def _main(argv: list[str]) -> int:
         # keep-note reads the explanation as {"text": ...} on stdin; read never waits on stdin.
         payload = _optional_stdin("known keep-note") if args and args[0] == "keep-note" else None
         _emit(known_word(repo, args, payload), plain=plain)
+        return 0
+    if command == "guide":
+        # The help words (2.0.0-alpha.43): ask, skills, names, news and next; every one reads only.
+        from crav1_2.help_ask import guide_word  # noqa: PLC0415  loaded only for this word
+
+        _emit(guide_word(repo, args), plain=plain)
         return 0
     if command == "glossary":
         # The glossary words (2.0.0-alpha.42): look-up reads (as-file writes only the working copy); research reads

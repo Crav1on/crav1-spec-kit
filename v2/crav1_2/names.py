@@ -105,6 +105,8 @@ CLAUDE_SKILLS = ".claude/skills"
 CLAUDE_AGENTS = ".claude/agents"
 ENGINE_HOME = f"{USER_DIR}/engine"
 INSTALL_RECORD = f"{USER_DIR}/installed.json"
+# Kit docs the install does not copy beside the engine and ask-kit does not read (2.0.0-alpha.43): bookkeeping.
+DOCS_SKIPPED = ("parity-ledger.md",)
 
 
 def command(skill: str) -> str:

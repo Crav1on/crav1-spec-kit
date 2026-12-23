@@ -66,6 +66,13 @@ def payloads(root: Path) -> list[tuple[str, bytes]]:
             continue
         rel = Path(names.ENGINE_HOME) / path.relative_to(root)
         files.append((rel.as_posix(), path.read_bytes()))
+    # The kit docs the help words read (2.0.0-alpha.43): ask-kit and whats-new find them beside the engine package.
+    # The parity ledger is maintainer bookkeeping, not a user doc: it is not installed and ask-kit skips it.
+    docs = [root / "README.md", root / "CHANGELOG.md",
+            *sorted(path for path in (root / "docs").rglob("*.md") if path.name not in names.DOCS_SKIPPED)]
+    for path in docs:
+        if path.is_file():
+            files.append(((Path(names.ENGINE_HOME) / path.relative_to(root)).as_posix(), path.read_bytes()))
     files.append((f"{names.USER_DIR}/install.py", (root / "install.py").read_bytes()))
     plugin = (root / "cursor-plugin" / "plugin.json").read_bytes()
     files.append((f"{names.CURSOR_PLUGIN}/.cursor-plugin/plugin.json", plugin))
