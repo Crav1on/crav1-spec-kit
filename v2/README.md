@@ -217,7 +217,7 @@ PYTHONPATH=v2 python -m crav1_2 plan patch <slug> <FN> split-task|add-verify|add
 
 ### open questions and holds
 
-Since 2.0.0-alpha.35 (A11 D6, A2 D12, decision 42) the open questions live on the event log only: a question is `question.opened` minus `question.answered`, and no reader opens `spec.md` to find one. Holds are events with a scope. `question.held` with scope `full` holds every task of the spec, and with a step (`S2`) only the tasks whose `step` is S2; `question.unheld` (`answered`, `met` or `lifted`) lifts them. **A question with no hold blocks nothing.** A finding that blocks planning opens a question held `full`; `merge-pr ... for-release` lifts a hold whose `waits_for` names the release, the pull request or its branch.
+Since 2.0.0-alpha.35 (A11 D6, A2 D12, decision 42) the open questions live on the event log only: a question is `question.opened` minus `question.answered`, and no reader opens `spec.md` to find one. Holds are events with a scope. `question.held` with scope `full` holds every task of the spec, and with a step (`S2`) only the tasks whose `step` is S2; `question.unheld` (`answered`, `met` or `lifted`) lifts them. **A question with no hold blocks nothing.** A finding that blocks planning opens a question held `full`; `merge-pr ... for-release` lifts a hold whose `waits_for` names the merged pull request's number, its branch or its target branch; since 2.0.0-alpha.47 the bare word release meets nothing, and `question.unheld` carries the `scope` it lifts, so a hold of the same question the merge did not meet stays.
 
 Seven words share one engine word, `question`. Each that reads questions takes a spec slug, `for-design <topic>` (one design topic's questions) or `all-open` (every open question):
 

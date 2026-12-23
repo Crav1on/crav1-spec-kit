@@ -17,8 +17,8 @@
   request merged or closed on the host is recorded (``pr.merged`` or ``pr.closed``), not refused. A task ticks when
   it is verified (2.0.0-alpha.38); after the merge the merged branch's unticked tasks are ticked as the safety net,
   then the shared close-check (``crav1_2.close_check``) runs. ``on-branch`` is accepted.
-  ``for-release`` (2.0.0-alpha.35, A8 D12) also appends ``question.unheld how: met`` for each hold of the spec
-  whose ``waits_for`` this merge meets (it names a release, the pull request or its branch).
+  ``for-release`` (2.0.0-alpha.35, A8 D12) also appends ``question.unheld how: met`` with its ``scope`` for each
+  hold of the spec whose ``waits_for`` this merge meets (it names the pull request, its branch or its target).
 - ``ship merge <slug>`` (as before): a merge commit only, after every check is green. It reads the checks through the
   ``ci-status`` read: each must be ``pass`` or ``skipped``; anything pending, failing or cancelled refuses
   and is listed, and a host that cannot be read refuses (never assumed green). The head commit it checked is
@@ -538,9 +538,10 @@ def merge_word(project: Path, slug: str, rest: list[str], name: str | None, yes:
     events = [sg.event("pr.merged", {"pr": pr["pr"], "commit": done["commit"], "on": now_utc(), "seen": "host"})]
     if done.get("branch_deleted") and not keep:
         events.append(sg.event("branch.deleted", {"branch": branch["branch"], "seen": "host"}))
-    for question in dict.fromkeys(row["question"] for row in met):
-        # A8 D12 (2.0.0-alpha.35): the release this hold waited for is merged, so the hold is met.
-        events.append(sg.event("question.unheld", {"question": question, "how": "met"}))
+    for question, scope in dict.fromkeys((row["question"], row["scope"]) for row in met):
+        # A8 D12 (2.0.0-alpha.35): the release this hold waited for is merged, so the hold is met. Since
+        # 2.0.0-alpha.47 only that hold is lifted (its scope); a hold of the same question this merge did not meet stays.
+        events.append(sg.event("question.unheld", {"question": question, "how": "met", "scope": scope}))
     append_events(project, events, host_root=root)
     result = {"wrote": True, "number": number, "commit": done["commit"], "keep_branch": keep,
               "appended": [e["type"] for e in events],

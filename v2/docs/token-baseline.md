@@ -15,7 +15,7 @@ The model's load per skill run, first recorded at 2.0.0-alpha.46 for the 2.0.0 r
 | ship | 796 | `references/branch.md` | 446 | 1242 |
 | spec | 719 | `references/lifecycle.md` | 920 | 1639 |
 | verify | 978 | `references/verify-tasks.md` | 917 | 1895 |
-| walk | 819 | `references/questions.md` | 1016 | 1835 |
+| walk | 819 | `references/questions.md` | 1044 | 1863 |
 | what-do-we-know | 1143 | `references/known.md` | 954 | 2097 |
 
-All 13 skills: 25033 tokens.
+All 13 skills: 25061 tokens.

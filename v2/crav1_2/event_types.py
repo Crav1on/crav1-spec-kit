@@ -86,7 +86,8 @@ the pull request review and stays apart. ``v`` stays 1; an older reader skips th
 
 2.0.0-alpha.35 adds holds to group 4 (placeholders, A2 D12, decision 42): ``question.held`` (shape ``hold-scope``:
 full or a spec step such as S2; the optional ``waits_for`` names an outside pull request or release in plain words)
-and ``question.unheld`` (shape ``unheld-how``: answered, met or lifted). An open question with no hold blocks
+and ``question.unheld`` (shape ``unheld-how``: answered, met or lifted; since 2.0.0-alpha.47 an optional ``scope``,
+shape ``hold-scope``, lifts only the hold of that scope). An open question with no hold blocks
 nothing. One optional field is added: ``step`` (shape ``step-id``) on ``task.created`` and ``task.changed``, the
 spec step a task builds. ``v`` stays 1; an older reader skips the types and drops the field with its one warning.
 
@@ -224,9 +225,10 @@ TYPES: dict[str, tuple[tuple[str, str, bool], ...]] = {
                           ("quote", "text", O)),
     # Holds (2.0.0-alpha.35, placeholders: A2 D12, decision 42). An open question with no hold blocks nothing. A hold
     # names its scope: full (every task of the spec) or one spec step (S2: the tasks whose step is S2). waits_for is
-    # an outside pull request or release, in plain words. unheld lifts every hold of the question.
+    # an outside pull request or release, in plain words. unheld lifts every hold of the question, or with the
+    # optional scope (2.0.0-alpha.47) only the hold of that scope.
     "question.held": (("question", "id:question", R), ("scope", "hold-scope", R), ("waits_for", "text", O)),
-    "question.unheld": (("question", "id:question", R), ("how", "unheld-how", R)),
+    "question.unheld": (("question", "id:question", R), ("how", "unheld-how", R), ("scope", "hold-scope", O)),
     # 5. Claims and todos.
     "claim.taken": (("claim", "id:claim", R), ("branch", "id:branch", R), ("tasks", "ids:task", R),
                     ("owner", "text", R), ("until", "utc", R), ("login", "text", O)),
