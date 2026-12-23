@@ -496,7 +496,7 @@ class AheadAfterCommit(unittest.TestCase):
 
 # ---------- 7. Session digest and a term list with a byte-order mark ----------
 
-DIGEST = ROOT / "maintainer/crav1-session-review/scripts/session_digest.py"
+DIGEST = ROOT / "scripts/session_review.py"  # 2.0.0-alpha.43 (C151): one plain script, no skill
 SESSION = ROOT / "scripts/tests/fixtures/session-1221.jsonl"
 TERMS = "Fabrikam => contoso\nAvery Sample => person A\navery => person-a\n"
 HEADER = re.compile(r"Term list applied \((\d+) terms, (\d+) matched at least once\); generic scrubber on\.")

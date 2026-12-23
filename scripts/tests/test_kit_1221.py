@@ -735,9 +735,10 @@ class UpdateKitFindings(unittest.TestCase):
 
 # ---------- H. maintainer session-review digest and checklist ----------
 
-MAINT = ROOT / "maintainer/crav1-session-review"
-DIGEST = MAINT / "scripts/session_digest.py"
-REPORT = MAINT / "scripts/review_report.py"
+# 2.0.0-alpha.43 (C151): the session review is one plain script under scripts/, with no skill and no install.
+MAINT = ROOT / "maintainer"
+DIGEST = ROOT / "scripts/session_review.py"
+REPORT = DIGEST
 SESSION = ROOT / "scripts/tests/fixtures/session-1221.jsonl"
 DUMMY_TERMS = "# dummy contoso-style map for tests only\nFabrikam => contoso\nAvery Sample => person A\navery => person-a\n"
 
@@ -846,7 +847,7 @@ class SessionReviewReport(unittest.TestCase):
         self.assertTrue(calm["escalate"].startswith("Escalate: no."))
 
     def test_checklist_is_fixed_and_known_list_has_ids(self):
-        skill = (MAINT / "SKILL.md").read_text(encoding="utf-8")
+        skill = run(DIGEST, "checklist").stdout
         for number, word in enumerate(("Stale waits", "Wrong next step", "Missing end writes", "Rebase advice",
                                        "Hand-edit endings", "Wasted turns", "Script usage errors",
                                        "Scripts that disagree", "Push and sync failures", "Skipped cards"), 1):
@@ -862,22 +863,22 @@ class MaintainerInstall(unittest.TestCase):
         self.home = tmpdir()
 
     def test_a_plain_install_skips_the_maintainer_folder(self):
-        for path in ("maintainer/crav1-session-review/SKILL.md", "maintainer/README.md"):
+        for path in ("scripts/session_review.py", "maintainer/README.md", "maintainer/known-and-queued.md"):
             self.assertFalse(self.uk.is_kit_path(path), path)
             self.assertFalse(self.uk.is_managed(path), path)
         self.assertEqual(self.uk.chosen_extras(self.home), [])
         self.assertFalse((self.home / ".claude/skills/crav1-session-review").exists())
 
     def test_with_maintainer_installs_user_level_and_is_saved(self):
+        # 2.0.0-alpha.43 (C151): maintainer/ holds no skill any more, so the opt-in installs nothing; the choice is
+        # still saved and removed as before.
         out = js(UPDATE_KIT, "maintainer", "--new", str(ROOT), "--home", str(self.home), "--yes")
-        self.assertIn("~/.claude/skills/crav1-session-review", out["skills"])
-        dest = self.home / ".claude/skills/crav1-session-review"
-        self.assertTrue((dest / "SKILL.md").is_file())
-        self.assertTrue((dest / "scripts/session_digest.py").is_file())
+        self.assertEqual(out["skills"], [])
+        self.assertIn("No opt-in tools in this release.", out["line"])
+        self.assertFalse((self.home / ".claude/skills/crav1-session-review").exists())
         self.assertEqual(self.uk.chosen_extras(self.home), ["maintainer"])
         removed = js(UPDATE_KIT, "maintainer", "--without", "--new", str(ROOT), "--home", str(self.home), "--yes")
-        self.assertIn("~/.claude/skills/crav1-session-review", removed["removed"])
-        self.assertFalse(dest.exists())
+        self.assertEqual(removed["removed"], [])
         self.assertEqual(self.uk.chosen_extras(self.home), [])
 
     def test_no_term_list_or_real_session_is_in_the_repo(self):
