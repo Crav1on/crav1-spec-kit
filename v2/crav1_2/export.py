@@ -3,7 +3,11 @@
 One engine word turns a spec, a plan or a design into files for people outside the kit:
 
 - ``export design <topic> as-md|as-docx|as-pdf... [yes]``: what a design topic decided and what is still open;
-- ``export spec <slug> as-md|as-docx|as-pdf... [yes]`` and ``export plan <slug> ...``: a 2.0 spec or its plan.
+- ``export spec <slug> as-md|as-docx|as-pdf... [yes]`` and ``export plan <slug> ...``: a 2.0 spec or its plan;
+- ``export proposal <topic> [yes]`` (the design skill's ``export-proposal``, A11 D7): the design as a short proposal
+  for decision makers outside the team and a technical one, each saying what, why, and what it mitigates or
+  enables; both ``.md`` in ``<design>/<topic>/exports/<YYYY-MM-DD>-short.md`` and ``-technical.md``, their ``.pdf``
+  and ``.docx`` in the Downloads folder.
 
 Two targets, and nothing else:
 
@@ -506,6 +510,110 @@ def design_document(state: dict, design: str) -> str:
     return "\n".join(lines) + "\n"
 
 
+SHORT_ITEMS = 5
+
+
+def _or(items: list[str]) -> str:
+    items = [item for item in items if item]
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " or " + items[-1] if items else ""
+
+
+def _end(text: str) -> str:
+    text = " ".join(str(text or "").split())
+    return text if not text or text[-1] in ".!?" else text + "."
+
+
+def proposal_documents(state: dict, design: str) -> tuple[str, str, str]:
+    """A design topic as two proposals (log 12-18 18:21): a short one for decision makers outside the team and a
+    technical one. Each says what, why, and what it mitigates or enables, from the log only: the end state, the
+    decisions that stand (the pick, the options weighed, the why), the stages and the open questions. Returns the
+    short text, the technical text and the feature name."""
+    from crav1_2 import design_views as dv  # noqa: PLC0415
+
+    rec = dv.topics(state)[design]
+    name = feature_name(dv.slug(rec["topic"]))
+    end = dv.low(_end(rec.get("end_state")))
+    decided = dv.decided(state, design)
+    open_items = dv.open_items(state, design)
+    picks = [f"- {_end(row['question'] + ': ' + dv.low(row['chosen']))}" for row in decided]
+    whys = [f"- {_end(row['why'])}" for row in decided if row.get("why")]
+    avoided = [f"- Mitigates, over {_or([dv.low(item) for item in row['over']])}: {_end(row.get('why'))}"
+               for row in decided if row.get("over") and row.get("why")]
+    still = len(open_items)
+    short = [f"# Proposal: the {name} feature", "", f"Date: {today()}", "", "## What", ""]
+    short += [f"The {name} feature: {end}" if end else f"The {name} feature."]
+    short += (["", "We propose:", ""] + picks[:SHORT_ITEMS]) if picks else ["", "Nothing is decided yet."]
+    short += ["", "## Why", ""] + (whys[:SHORT_ITEMS] or ["No reason is recorded yet."])
+    short += ["", "## What it enables and what it mitigates", ""]
+    short += [f"- Enables: {end}"] if end else []
+    short += avoided[:SHORT_ITEMS] or ["- No other option was weighed."]
+    short += ["", "## What is still open", ""]
+    short += [f"{still} question{'s are' if still != 1 else ' is'} still open; the technical proposal lists "
+              f"{'them' if still != 1 else 'it'}." if still else "Nothing is open."]
+    short += ["", "## What we ask", "",
+              f"A yes to go ahead with the {name} feature as proposed"
+              + (", once the open questions are answered." if still else ".")]
+    tech = [f"# Technical proposal: the {name} feature", "", f"Date: {today()}", "", "## What", ""]
+    tech += [f"The {name} feature: {end}" if end else f"The {name} feature."]
+    tech += ["", "## Decisions", ""]
+    if not decided:
+        tech.append("Nothing is decided yet.")
+    for row in decided:
+        tech += [f"### {row['question']}", "", f"- Chosen: {_end(row['chosen'])}"]
+        if row.get("options"):
+            tech.append(f"- Options weighed: {', '.join(row['options'])}.")
+        if row.get("why"):
+            tech.append(f"- Why: {_end(row['why'])}")
+        if row.get("over"):
+            tech.append(f"- What it mitigates: the reason above counts against "
+                        f"{_or([dv.low(item) for item in row['over']])}.")
+        if row.get("was"):
+            tech.append(f"- Changed from: {_end(row['was'])}")
+        tech.append("")
+    tech += ["## What it enables", ""]
+    tech += [f"- Once built: {end}"] if end else ["- The decisions above, once the open questions are answered."]
+    stages = dv.stages(state, design)
+    if stages:
+        # Label and state only: a stage's handle is kit bookkeeping.
+        states = {"needs-look": "needs another look"}
+        tech += ["", "## Stages", ""] + [f"- Stage {row['number']}, {row['label']}: "
+                                         f"{states.get(row.get('state'), row.get('state') or 'open')}"
+                                         for row in stages]
+    tech += ["", "## Still open", ""]
+    tech += [f"- {item['text']}" + (f" (asked of {item['who']})" if item.get("who") else "") for item in open_items]
+    if not open_items:
+        tech.append("Nothing is open.")
+    return "\n".join(short) + "\n", "\n".join(tech) + "\n", name
+
+
+def export_proposal(project: Path, words: list[str]) -> dict:
+    """``export proposal <topic> [yes]``: the short and the technical proposal, each as ``.md`` in the topic's
+    exports folder (``<YYYY-MM-DD>-short.md``, ``-technical.md``) and as ``.pdf`` and ``.docx`` in Downloads."""
+    yes = "yes" in words
+    rest = [word for word in words if word != "yes"]
+    if len(rest) != 1 or not _SLUG.fullmatch(rest[0]):
+        raise EngineError("Refused: export proposal takes one design topic, as in `export proposal sample-topic`.")
+    state, design, topic = _design(project, rest[0])
+    short_raw, tech_raw, name = proposal_documents(state, design)
+    run = Export(project)
+    for kind, raw, label in (("short", short_raw, "the short proposal"), ("technical", tech_raw,
+                                                                         "the technical proposal")):
+        text, dropped, secrets = outside_text(raw, label, name)
+        run.dropped += dropped
+        run.redacted += secrets
+        run.add_md_in_git(exports_rel(topic), f"{today()}-{kind}", text)
+        for suffix in (".pdf", ".docx"):
+            run.add_outside(f"{topic}-{today()}-{kind}", suffix, render(text, f"Proposal: the {name} feature", suffix))
+    out = run.write(yes, ["The short proposal is for decision makers outside the team; the technical one for the "
+                          "people who build it. Both say feature and pass the posted-text check."] if yes else None)
+    from crav1_2 import words as wt  # noqa: PLC0415
+
+    out["ending"] = ("Run next: nothing needed now.\n" if yes else
+                     wt.run_next("Say yes to write both proposals; the skill adds yes to the same words:", "design",
+                                 "export-proposal", topic, "yes"))
+    return out
+
+
 def _spec_title(text: str, slug: str) -> str:
     for line in text.splitlines():
         found = re.match(r"^#\s+(.+?)\s*$", line)
@@ -627,6 +735,8 @@ def export_word(project: Path, args: list[str]) -> dict:
 
     project = Path(project)
     require_init(project)
+    if args and args[0] == "proposal":
+        return export_proposal(project, list(args[1:]))
     if not args or args[0] not in SOURCES:
         raise EngineError(f"Refused: export takes what to export first. Words: {USAGE}.")
     source = args[0]

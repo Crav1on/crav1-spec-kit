@@ -58,8 +58,9 @@ def pdf_problems(data: bytes) -> list[str]:
     return problems
 
 
-@unittest.skipUnless(shutil.which("git"), "git is not installed")
-class ExportTest(Session):
+class ExportSession(Session):
+    """A committed project with one decided topic, and a scratch Downloads folder that does not exist yet."""
+
     def setUp(self):
         super().setUp()
         self.downloads = support.temp_dir() / "Downloads"
@@ -71,6 +72,12 @@ class ExportTest(Session):
         git(self.root, "add", "-A")
         git(self.root, "commit", "-q", "-m", "sample design")
 
+    def status(self) -> list[str]:
+        return [line[3:] for line in git(self.root, "status", "--porcelain", "--untracked-files=all").splitlines()]
+
+
+@unittest.skipUnless(shutil.which("git"), "git is not installed")
+class ExportTest(ExportSession):
     def export(self, *words: str) -> str:
         return self.ok("export", "design", "sample-topic", *words, "plain")
 

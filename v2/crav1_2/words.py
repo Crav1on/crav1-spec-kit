@@ -249,6 +249,11 @@ WORDS = (
     _row("design", "ui-design", "<slug>", UI_ANSWERS,
          "Trial: decide whether a spec needs a UI and describe its screens; they are stored only after your yes.",
          "design ui-design <slug> no|unclear|screens", A + "40"),
+    # The design proposal export (2.0.0-alpha.44, A11 D7, decision 48): a short and a technical proposal in outside
+    # wording, .md in the topic's exports folder, .pdf and .docx in the Downloads folder, after one yes.
+    _row("design", "export-proposal", "<topic>", (),
+         "Write the design as a short proposal for decision makers and a technical one: .md in the topic's exports "
+         "folder, .pdf and .docx in your Downloads folder, after one yes.", "export proposal <topic> [yes]", A + "44"),
     # build (final words in 2.0.0-alpha.28). fix-item and fix-bug route over the verify fix and bug reads.
     _row("build", "build-task", "<slug> <T>", (), "Build one task in a fresh worker.", "build next|handover <slug>",
          A + "23"),

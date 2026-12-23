@@ -174,11 +174,13 @@ class SkillText(unittest.TestCase):
         self.assertIn("do not recommend a next step", text)
         self.assertIn("Never steer", text)
         self.assertNotIn("Run next", text)
-        # go-ahead.md (2.0.0-alpha.16) and ui-design.md (2.0.0-alpha.40, a trial word) are loaded only for their word.
+        # go-ahead.md (2.0.0-alpha.16), ui-design.md (2.0.0-alpha.40, a trial word) and export-proposal.md
+        # (2.0.0-alpha.44) are loaded only for their word.
         self.assertEqual(sorted(re.findall(r"references/[\w.-]+", text)),
-                         ["references/decide.md"] * 2 + ["references/go-ahead.md", "references/ui-design.md"])
+                         ["references/decide.md"] * 2 + ["references/export-proposal.md", "references/go-ahead.md",
+                                                         "references/ui-design.md"])
         self.assertEqual(sorted(path.name for path in (SKILL / "references").iterdir()),
-                         ["decide.md", "go-ahead.md", "ui-design.md"])
+                         ["decide.md", "export-proposal.md", "go-ahead.md", "ui-design.md"])
         self.assertLessEqual(len((SKILL / "references" / "decide.md").read_bytes()), 1600)
 
     def test_install_lists_and_installs_the_skill(self):

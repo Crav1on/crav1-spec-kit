@@ -9,9 +9,9 @@ description: >-
 
 # Design session
 
-Talk freely about one topic. The log is the memory: no session file, no queue. A topic's sandbox, `crav1/design/<topic>/` (with or without a branch), holds only kept reviews and `.md` exports.
+Talk freely about one topic. The log is the memory: no session file. A topic's sandbox, `crav1/design/<topic>/`, holds only kept reviews and `.md` exports.
 
-Engine: `python -X utf8 -m crav1_2` with `~/{{PROJECT_DIR}}/engine` on `PYTHONPATH` (in this kit repo, `v2`). Print its text as it is; do not pipe it.
+Engine: `python -X utf8 -m crav1_2` with `~/{{PROJECT_DIR}}/engine` on `PYTHONPATH` (in this kit repo `v2`). Print its text as is, unpiped.
 
 ## Words
 
@@ -25,6 +25,7 @@ Take the word already typed. Do not ask which.
 | `park-topic`, `end-session` | `design park <topic> --where "<the user's words>"` |
 | `go-ahead` | read `references/go-ahead.md` |
 | `ui-design` (trial) | read `references/ui-design.md` |
+| `export-proposal` | read `references/export-proposal.md` |
 | the user asks for stages | `design stage <topic> --label "<their name>" --reads D-XXXX`; `design stage-change ST-XXXX --reads ...`; `design stage-settle ST-XXXX` |
 
 No topic and no word: run `python -X utf8 -m crav1_2 words card design plain`, print it, ask for the topic.
