@@ -190,3 +190,42 @@ RENAMES = (
     *(("fold", COMMAND_PREFIX + old, "/" + NEW_SKILL_PREFIX + " ".join(part for part in (skill, word) if part))
       for old, skill, word in FOLDS),
 )
+# Codex at user level after the swap-over: the command prefix loses its 2 like the others.
+NEW_CODEX_COMMAND_PREFIX = "$" + NEW_SKILL_PREFIX
+
+# The swap-over rehearsal (2.0.0-alpha.46). In this alpha `swap-over apply` and `rollback` run only on a scratch
+# copy: one whose git folder holds the marker file below (the rehearsal writes it), or a test run that sets the
+# test-only override to 1. 2.0.0 lifts this. The backup folder, also in the git folder, keeps the ignored files the
+# apply moved or removed, so the rollback puts them back byte for byte.
+SWAP_OVER_SCRATCH = TEMP_PREFIX + "swap-over-scratch"
+SWAP_OVER_BACKUP = TEMP_PREFIX + "swap-over-backup"
+SWAP_OVER_OVERRIDE = "CRAV1_2_SWAP_OVER_FOR_TESTS"
+
+# The kit-side moves of the swap-over (2.0.0-alpha.46), rehearsed by scripts/swap_over_kit.py on a temporary copy of
+# the kit repo and listed by swap-preview: (what, from, to), in the order they run. 1.x goes into v1/ first, so the
+# 1.x skill folders crav1-help and crav1-review-pr are out of the way before the 2.0 skills take those names.
+V1_DIR = "v1"
+KIT_MOVES = (
+    ("1.x Claude skills", ".claude/skills/crav1-*", f"{V1_DIR}/.claude/skills/crav1-*"),
+    ("1.x Claude agents", ".claude/agents/crav1-*.md", f"{V1_DIR}/.claude/agents/crav1-*.md"),
+    ("1.x Claude agent assets", ".claude/agent-assets/", f"{V1_DIR}/.claude/agent-assets/"),
+    ("1.x Cursor skills", ".cursor/skills/crav1/", f"{V1_DIR}/.cursor/skills/crav1/"),
+    ("1.x Cursor agents", ".cursor/agents/", f"{V1_DIR}/.cursor/agents/"),
+    ("1.x Cursor agent assets", ".cursor/agent-assets/", f"{V1_DIR}/.cursor/agent-assets/"),
+    ("1.x Cursor plugin", "plugins/crav1/", f"{V1_DIR}/plugins/crav1/"),
+    ("1.x vendor copies", "vendors/", f"{V1_DIR}/vendors/"),
+    ("1.x kit scripts", "scripts/", f"{V1_DIR}/scripts/"),
+    ("1.x kit docs", "docs/", f"{V1_DIR}/docs/"),
+    ("1.x changelog", "CHANGELOG.md", f"{V1_DIR}/CHANGELOG.md"),
+    ("2.0 skills", "v2/skills/crav1-2-*", "skills/crav1-*"),
+    ("2.0 agents", "v2/agents/crav1-2-*.md", "agents/crav1-*.md"),
+    ("2.0 engine", "v2/crav1_2/", "crav1_2/"),
+    ("2.0 tests", "v2/tests/", "tests/"),
+    ("2.0 docs", "v2/docs/", "docs/"),
+    ("2.0 installer", "v2/install.py", "install.py"),
+    ("2.0 Cursor plugin", "v2/cursor-plugin/", "cursor-plugin/"),
+    ("2.0 changelog", "v2/CHANGELOG.md", "CHANGELOG.md"),
+    ("2.0 readme", "v2/README.md", "README.md"),
+)
+# What the kit side drops from the moved 1.x update-kit copy (decision 26): the kit2 flag and its two cards.
+KIT2_CARDS = ("install-kit2", "uninstall-kit2")

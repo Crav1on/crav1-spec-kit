@@ -82,6 +82,7 @@ WORDS = (
     "settings",
     "repos",
     "swap-preview",
+    "swap-over",
     "task-add",
     "ship",
     "commit",
@@ -115,7 +116,7 @@ READY_WORDS = ("user",)
 FLOW_WORDS = ("show", "check", "plan", "next")  # next: the walk runner (2.0.0-alpha.34)
 TEXT_COMMANDS = ("flow", "parts", "part-start", "part-finish", "part-reopen")
 # Words that do not look at a project print no engine-stamp line.
-NO_STAMP_LINE = ("check-lines", "spec-template", "swap-preview", "words")
+NO_STAMP_LINE = ("check-lines", "spec-template", "swap-preview", "swap-over", "words")
 # Words that never rebuild views at the end: they do not look at a project's log, or they just wrote the views.
 # show-sot and show-state only read (A10 D4, 2.0.0-alpha.27): with views on they still write nothing. known read
 # (2.0.0-alpha.41) only reads too; glossary (2.0.0-alpha.42) writes only what its word says (a research note
@@ -123,10 +124,13 @@ NO_STAMP_LINE = ("check-lines", "spec-template", "swap-preview", "words")
 # writes nothing in git; export (2.0.0-alpha.44) appends no event and writes only its .md exports and outside files.
 NO_REFRESH = ("check-lines", "spec-template", "stamp", "init", "view", "ip-list", "settings", "repos", "swap-preview",
               "words", "show-sot", "show-state", "known", "glossary", "recheck", "report", "guide", "update",
-              "export")
+              "export", "swap-over")
+# swap-over (2.0.0-alpha.46) moves the project folder away: a view refresh or a hand-edit scan after it would make
+# the old folder again, so it does neither.
 # Words that do not read hand edits first: no project log, or they answer the hand-edit card themselves.
 NO_SCAN = ("check-lines", "spec-template", "stamp", "init", "hand-edits", "undo", "ip-list", "settings", "repos",
-           "swap-preview", "words", "show-sot", "show-state", "known", "glossary", "report", "guide", "update")
+           "swap-preview", "swap-over", "words", "show-sot", "show-state", "known", "glossary", "report", "guide",
+           "update")
 # This run: the project, the `repo` word as typed, the command, and whether the stamp line was used.
 _RUN: dict = {}
 
@@ -192,6 +196,12 @@ def _main(argv: list[str]) -> int:
     if command == "swap-preview":
         # Read-only: no hand-edit scan, no stamp line, no view refresh (2.0.0-alpha.21).
         _emit(swap_preview(repo, args), plain=plain)
+        return 0
+    if command == "swap-over":
+        # The rehearsal (2.0.0-alpha.46): apply and rollback refuse outside a scratch copy in this release.
+        from crav1_2.swap_over import swap_over_word  # noqa: PLC0415  loaded only for this word
+
+        _emit(swap_over_word(repo, args), plain=plain)
         return 0
     if command == "words":
         # The words table (2.0.0-alpha.27): read-only, no project needed.
@@ -1093,6 +1103,10 @@ def _usage() -> None:
         "writes each entry from what its scan read.\n"
         "swap-preview lists what the later swap-over would rename (project folder, skills and command words, "
         "install paths, plugin id, {{PROJECT_DIR}} tokens), read-only.\n"
+        "swap-over dry-run shows the swap-over's steps and the paths its commit would change; swap-over apply yes "
+        "swaps the project folder over in one commit (moving any 1.x files first) and swap-over rollback yes "
+        "reverts it and pins the release before it. In this release apply and rollback run only on a scratch "
+        "copy.\n"
         "task-add <slug> \"<label>\" [after <task|S#>...] [step <S#>] [covers <ids>] [checks <words>] "
         "[files <globs>] prints the task it would add; with yes at the end it "
         "appends task.created (and slice.created for a new slice) and rebuilds the slice's tasks.md. "
