@@ -39,9 +39,11 @@ from crav1_2.repo import by_user
 
 # cause (2.0.0-alpha.37, crav1_2.build_cause): the shared root-cause page; change (crav1_2.build_change): a change
 # under an existing spec or a new one-sentence spec.
+# guided and host-setup (2.0.0-alpha.38, crav1_2.build_guided): a guided task's steps and done row, and a host-setup
+# task's apply (only after the recorded live yes) and read-only check.
 WORDS = ("next", "map", "handover", "stop", "split", "brief", "launch", "status", "result", "tick", "live", "cause",
-         "change")
-READ_ONLY = ("next", "handover", "brief", "status")  # map writes build-map.md with yes (2.0.0-alpha.34)
+         "change", "guided", "host-setup")
+READ_ONLY = ("next", "handover", "brief", "status", "host-setup")  # map writes build-map.md with yes (alpha.34)
 USAGE = ("build next <slug> [branch <name> | task <T> | range <T1>-<T3>] | build map <slug> [yes] | "
          "build handover check <path> | build handover show <slug> <T>...|branch <name> | "
          "build stop <slug> <T> reason <word> handover-file <path> | build split <slug> <T> into \"<label>\" "
@@ -49,7 +51,8 @@ USAGE = ("build next <slug> [branch <name> | task <T> | range <T1>-<T3>] | build
          "build status <slug> [branch <name>] | build result <slug> [branch <name>] [no-run] | "
          "build tick <slug> [<T>...] | build live <slug> <T> mark|approve | build cause <slug> \"<bug>\"|<NM> "
          "[evidence \"<text>\" cause \"<one line>\"] | build cause <slug> <NM> full test \"<test>\"|now|steps "
-         "\"<label>\"... | build change <slug> \"<change>\"; each takes [repo <name>], and the writes yes at the end")
+         "\"<label>\"... | build change <slug> \"<change>\" | build guided <slug> <T> [done how \"<evidence>\"] | "
+         "build host-setup <slug> <T> [apply|check]; each takes [repo <name>], and the writes yes at the end")
 TEXT_CUT = 120
 
 
@@ -97,6 +100,11 @@ def build_word(project: Path, args: list[str]) -> dict:
         from crav1_2.build_change import change_word  # noqa: PLC0415
 
         return change_word(project, rest, name, yes)
+    if word in ("guided", "host-setup"):
+        from crav1_2 import build_guided  # noqa: PLC0415
+
+        return {"guided": build_guided.guided_word,
+                "host-setup": build_guided.host_setup_word}[word](project, rest, name, yes)
     from crav1_2 import build_results  # noqa: PLC0415
 
     return {"status": build_results.status_word, "result": build_results.result_word,
@@ -186,8 +194,9 @@ def plan_next(project: Path, slug: str, rest: list[str], name: str | None, word:
         if unit["word"] == "built" or found["state"] in ("built", "verified"):
             built.append({**row, "why": "built, waiting for the merge", "commit": unit.get("commit")})
             continue
-        # A guided or host-setup task (a checks value) is not a build worker's (2.0.0-alpha.37; alpha.38 builds it).
-        why = ho.not_built_here(task) or _waits(found, tid, unit, handles, placed, started_by, slug)
+        # A guided task (checks manual) is the user's steps, not a build worker's; the build stops there without
+        # counting it as a failure (2.0.0-alpha.38). A host-setup task is built by a worker.
+        why = ho.not_built_here(task, slug, handle) or _waits(found, tid, unit, handles, placed, started_by, slug)
         if why:
             waiting.append({**row, "why": why})
             continue

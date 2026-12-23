@@ -250,13 +250,13 @@ class Words(BuildCase):
         for line in ("covers: none", "checks: none", "files: none", "waits: none", "spec lines: none named"):
             self.assertIn(line, plain)
         self.assertNotIn("Root cause", plain)
-        # A guided task is not built by a build worker: the card and build next name 2.0.0-alpha.38.
+        # A guided task is not built by a build worker: the card and build next name build guided (alpha.38).
         self.ok_in(self.project, "task-add", SLUG, "Walk the import by hand", "checks", "manual", "yes")
         guided = self.call(build_word, "handover", "show", SLUG, "T5")["text"]
-        self.assertIn("Not built here: a guided task (checks manual): not built by a build worker; it arrives in "
-                      "2.0.0-alpha.38.", guided)
+        self.assertIn("Not built here: a guided task (checks manual): the user follows its steps, no build worker "
+                      f"and no pull request; not a failure: `build guided {SLUG} T5`.", guided)
         waits = {row["handle"]: row["why"] for row in self.call(build_word, "next", SLUG)["waiting"]}
-        self.assertIn("2.0.0-alpha.38", waits["T5"])
+        self.assertIn(f"`build guided {SLUG} T5`", waits["T5"])
         ending = self.call(build_word, "next", SLUG)["ending"]
         self.assertTrue(ending.startswith("Run next:\n"))
         self.assertIn("Waiting: T5 Walk the import by hand: a guided task", ending)

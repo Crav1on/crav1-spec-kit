@@ -83,6 +83,10 @@ VIEWS_DIR = f"{CONTENT_ROOT}/views"
 SPECS_DIR = f"{CONTENT_ROOT}/specs"
 # The design sandbox: one folder per topic with reviews/ and exports/.
 DESIGN_DIR = f"{CONTENT_ROOT}/design"
+# A guided task's steps file, in its spec folder (2.0.0-alpha.38, C150): manual/<T>.md.
+MANUAL_DIR = "manual"
+# A host-setup task's scripts, in the code repo (2.0.0-alpha.38, C131, A11 D10): infra/<host>/<slug>/<t>-apply|check.
+INFRA_DIRS = {"ado": "infra/ado", "github": "infra/github"}
 
 # Read-only 1.x paths, each spelled once here. The engine never writes them.
 # The 1.x promotion lines: nothing reads them since 2.0.0-alpha.30 (release-pr takes promotion.lined from the log);
