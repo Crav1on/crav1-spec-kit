@@ -12,7 +12,7 @@ description: >-
 
 # What do we know
 
-This skill reads. It writes only a kept AI note under `crav1/sot/ai-notes/` and the glossary with its notes, after a yes, and the glossary's git-ignored working copy when asked. It does not commit. The same words apply in Cursor, Claude Code, and Codex.
+This skill reads. It writes only a kept AI note under `crav1/sot/ai-notes/`, the glossary with its notes, and the recheck findings you keep or dismiss, after a yes, and the glossary's git-ignored working copy when asked. It does not commit. The same words apply in Cursor, Claude Code, and Codex.
 
 ## Words
 
@@ -29,6 +29,7 @@ This skill reads. It writes only a kept AI note under `crav1/sot/ai-notes/` and 
 | `explain-code <target>` | a file, a function or a diff, walked in run order | `references/explain-code.md` |
 | `look-up [<term>]` | the glossary, or one term with its sources; `as-file` writes the working copy | `references/glossary.md` |
 | `research-terms [<terms>]` | what is known about each term; a meaning found is kept as a note, then added | `references/glossary.md` |
+| `recheck-repos [<repo>]` | code no spec covers, and spec claims the code no longer bears out, as numbered findings | `references/recheck-repos.md` |
 
 The options `focus-security`, `focus-pending`, `only-mine` and `read-live-now` go after a lens word or a question; they are in `references/known.md`. Nothing is read live without `read-live-now`.
 

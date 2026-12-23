@@ -59,8 +59,9 @@ SKILLS = (
                     "the findings you keep are recorded."),
     Skill("review-pr", "Review a pull request against the spec, the tasks and the verify report."),
     Skill("what-do-we-know", "Answer what we know from the notes, specs, system notes, glossary, code and the event "
-                             "log; a word is a starting lens that widens. Writes only a kept AI note and the "
-                             "glossary, after a yes, and the glossary's working copy when asked."),
+                             "log; a word is a starting lens that widens. Writes only a kept AI note, the "
+                             "glossary and recheck findings, after a yes, and the glossary's working copy when "
+                             "asked."),
     Skill("help", "What this install can do, from this table. Writes nothing."),
     Skill("misc", "Team and personal todos with reminders."),
 )
@@ -343,6 +344,13 @@ WORDS = (
     _row("what-do-we-know", "research-terms", "[<terms>]", (),
          "Research the terms the glossary lacks: a meaning found in chat or on the web is captured as a note first, "
          "then added with its source.", "glossary research [<terms>] [yes]", A + "42"),
+    # recheck-repos (2.0.0-alpha.42, C019, A10 D11): the walk's code-check part over the specs. Kept findings are
+    # finding.recorded kind recheck; a dismissal is the same record struck with its why. It writes no repo note.
+    _row("what-do-we-know", "recheck-repos", "[<repo>] [changed-since <ref>]", ("keep", "dismiss", "why",
+                                                                                 "bring-back"),
+         "Check the code against the specs: code no spec covers, and spec claims the code no longer bears out; keep "
+         "or dismiss each finding.", "recheck [repo <name>] [changed-since <ref>] [keep|dismiss|bring-back]",
+         A + "42"),
     # misc: todos.
     _row("misc", "add-todo", "", _LISTS, "Add one todo; personal unless you say team-list.", "todo add", A + "6"),
     _row("misc", "list-todos", "", _LISTS, "Show open and done todos.", "todo list", A + "6"),

@@ -98,11 +98,12 @@ WORDS = (
     "nominate",
     "known",
     "glossary",
+    "recheck",
 )
 # Words that take `repo <name>` from the client repo record as the ship words do (2.0.0-alpha.23: claim, build;
 # 2.0.0-alpha.24: verify, review; 2.0.0-alpha.28: commit; 2.0.0-alpha.33: critique, for a change in a client repo).
 SHIP_LIKE = ("ship", "commit", "claim", "build", "verify", "review", "env", "critique", "nominate", "known",
-             "glossary")
+             "glossary", "recheck")
 STARTER_WORDS = ("scan", "convert", "check", "apply")
 SOURCE_WORDS = ("scan", "apply", "start", "include", "signal", "commit-created")
 READY_WORDS = ("user",)
@@ -113,9 +114,9 @@ NO_STAMP_LINE = ("check-lines", "spec-template", "swap-preview", "words")
 # Words that never rebuild views at the end: they do not look at a project's log, or they just wrote the views.
 # show-sot and show-state only read (A10 D4, 2.0.0-alpha.27): with views on they still write nothing. known read
 # (2.0.0-alpha.41) only reads too; glossary (2.0.0-alpha.42) writes only what its word says (a research note
-# rebuilds the views itself, through add-to-sot).
+# rebuilds the views itself, through add-to-sot); recheck writes only its findings, never a repo note.
 NO_REFRESH = ("check-lines", "spec-template", "stamp", "init", "view", "ip-list", "settings", "repos", "swap-preview",
-              "words", "show-sot", "show-state", "known", "glossary")
+              "words", "show-sot", "show-state", "known", "glossary", "recheck")
 # Words that do not read hand edits first: no project log, or they answer the hand-edit card themselves.
 NO_SCAN = ("check-lines", "spec-template", "stamp", "init", "hand-edits", "undo", "ip-list", "settings", "repos",
            "swap-preview", "words", "show-sot", "show-state", "known", "glossary")
@@ -348,6 +349,12 @@ def _main(argv: list[str]) -> int:
 
         payload = _optional_stdin("glossary research") if args and args[0] == "research" else None
         _emit(glossary_word(repo, args, payload), plain=plain)
+        return 0
+    if command == "recheck":
+        # The repos against the specs (2.0.0-alpha.42): numbered findings; keep and dismiss record them after yes.
+        from crav1_2.recheck import recheck_word  # noqa: PLC0415  loaded only for this word
+
+        _emit(recheck_word(repo, args), plain=plain)
         return 0
     if command == "task-add":
         from crav1_2.task_add import task_add_word  # noqa: PLC0415  loaded only for this word (2.0.0-alpha.22)
@@ -1144,6 +1151,10 @@ def _usage() -> None:
         "glossary research [<terms>] reads {\"meanings\": [...]} and with yes captures each as a note first, then "
         "adds it to the glossary with that note as its source. A glossary gap never opens a question "
         "(2.0.0-alpha.42).\n"
+        "recheck [changed-since <ref>] [repo <name>] runs the code-check part over the specs and numbers what it "
+        "finds: code no spec covers, and spec claims the code no longer bears out. keep <n>...|all records them as "
+        "finding.recorded kind recheck after yes; dismiss <n|FN> why \"...\" records one struck; bring-back keeps "
+        "a dismissed one again. It writes no repo note (2.0.0-alpha.42).\n"
         "plain prints text. verbose on add-to-sot keeps the note and the events. Do not pipe the output.",
         file=sys.stderr,
     )
