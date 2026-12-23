@@ -96,10 +96,11 @@ WORDS = (
     "question",
     "plan",
     "nominate",
+    "known",
 )
 # Words that take `repo <name>` from the client repo record as the ship words do (2.0.0-alpha.23: claim, build;
 # 2.0.0-alpha.24: verify, review; 2.0.0-alpha.28: commit; 2.0.0-alpha.33: critique, for a change in a client repo).
-SHIP_LIKE = ("ship", "commit", "claim", "build", "verify", "review", "env", "critique", "nominate")
+SHIP_LIKE = ("ship", "commit", "claim", "build", "verify", "review", "env", "critique", "nominate", "known")
 STARTER_WORDS = ("scan", "convert", "check", "apply")
 SOURCE_WORDS = ("scan", "apply", "start", "include", "signal", "commit-created")
 READY_WORDS = ("user",)
@@ -108,12 +109,13 @@ TEXT_COMMANDS = ("flow", "parts", "part-start", "part-finish", "part-reopen")
 # Words that do not look at a project print no engine-stamp line.
 NO_STAMP_LINE = ("check-lines", "spec-template", "swap-preview", "words")
 # Words that never rebuild views at the end: they do not look at a project's log, or they just wrote the views.
-# show-sot and show-state only read (A10 D4, 2.0.0-alpha.27): with views on they still write nothing.
+# show-sot and show-state only read (A10 D4, 2.0.0-alpha.27): with views on they still write nothing. known read
+# (2.0.0-alpha.41) only reads too.
 NO_REFRESH = ("check-lines", "spec-template", "stamp", "init", "view", "ip-list", "settings", "repos", "swap-preview",
-              "words", "show-sot", "show-state")
+              "words", "show-sot", "show-state", "known")
 # Words that do not read hand edits first: no project log, or they answer the hand-edit card themselves.
 NO_SCAN = ("check-lines", "spec-template", "stamp", "init", "hand-edits", "undo", "ip-list", "settings", "repos",
-           "swap-preview", "words", "show-sot", "show-state")
+           "swap-preview", "words", "show-sot", "show-state", "known")
 # This run: the project, the `repo` word as typed, the command, and whether the stamp line was used.
 _RUN: dict = {}
 
@@ -324,6 +326,12 @@ def _main(argv: list[str]) -> int:
         from crav1_2.nominate import nominate_word  # noqa: PLC0415  loaded only for this word (2.0.0-alpha.37)
 
         _emit(nominate_word(repo, args), plain=plain)
+        return 0
+    if command == "known":
+        # One shared read of what is known (2.0.0-alpha.41): every area, each hit with its source.
+        from crav1_2.known import known_word  # noqa: PLC0415  loaded only for this word
+
+        _emit(known_word(repo, args), plain=plain)
         return 0
     if command == "task-add":
         from crav1_2.task_add import task_add_word  # noqa: PLC0415  loaded only for this word (2.0.0-alpha.22)
@@ -1107,6 +1115,8 @@ def _usage() -> None:
         "finding|thread|small-fix \"<text>\" [spec <slug>] [ref \"<ref>\"] appends nomination.recorded after yes; "
         "nominate dismiss <NM> [into <NM>] appends nomination.closed (dismissed or merged-into) after yes. How "
         "fixed is written only by the shared close-check (2.0.0-alpha.38).\n"
+        "known read [<question or target>] [repo <name>] reads the SoT notes, specs, system notes, glossary, "
+        "code, the event log and the saved environments page in one pass, each hit with its source; read-only.\n"
         "plain prints text. verbose on add-to-sot keeps the note and the events. Do not pipe the output.",
         file=sys.stderr,
     )

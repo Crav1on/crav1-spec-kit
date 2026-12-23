@@ -1,0 +1,466 @@
+"""``known``: one shared read of what is known (2.0.0-alpha.41, C135, decision 54). Writes nothing.
+
+``known read [<question or target>] [repo <name>]`` reads, in one pass with a size cap, every area the kit holds:
+
+- ``sot``: the Source of Truth notes (titles, passages, know blocks), facts, decisions and assumptions;
+- ``specs``: each spec folder's ``spec.md`` and ``plan.md``;
+- ``system``: the system notes, ``security.md`` included, but not the glossary;
+- ``glossary``: the glossary page of the system notes, when there is one;
+- ``code``: ``git grep`` in the kit's own repo (outside the content root and the project folder), or in a code
+  repo beside it through ``repo <name>`` from the client repo record;
+- ``log``: the folded event log: questions and their holds, tasks, review findings, nominations and pull request
+  threads;
+- ``live``: the saved environments page (``generated.ENV_VIEW``), each row with the date it was last read.
+
+The answer packet holds the hits per area, and every hit names its source: a file and line, or the handle (the
+id) of the event-log item.
+A question is cut into its significant words; a target (one word, such as a slug or a topic) is matched whole and
+with its hyphens as spaces. Nothing is written: no event, no view, no file.
+"""
+
+from __future__ import annotations
+
+import re
+import subprocess
+from pathlib import Path
+
+from crav1_2 import names as kit_names
+from crav1_2.errors import EngineError
+from crav1_2.paths import note_rel, spec_dir, system_rel
+
+AREAS = ("sot", "specs", "system", "glossary", "code", "log", "live")
+LABELS = {"sot": "SoT notes", "specs": "specs", "system": "system notes", "glossary": "the glossary",
+          "code": "code", "log": "the event log", "live": "live reads"}
+GLOSSARY = system_rel("glossary.md")
+# The size cap of one pass: bytes read from one file, bytes read in all, hits kept per area, characters per line.
+FILE_CAP = 256 * 1024
+READ_CAP = 4 * 1024 * 1024
+PER_AREA = 12
+LINE_CAP = 200
+GREP_TIMEOUT = 30
+USAGE = "known read [<question or target>] [repo <name>]"
+
+_STOP = {
+    "a", "an", "the", "and", "or", "of", "to", "for", "in", "on", "is", "are", "was", "were", "be", "who", "how",
+    "what", "when", "where", "which", "does", "do", "did", "will", "with", "from", "that", "this", "into", "not",
+    "can", "before", "after", "about", "than", "then", "them", "they", "their", "we", "our", "us", "know", "known",
+    "there", "have", "has", "any", "all", "why", "much", "many", "some", "should", "would", "could", "it", "its",
+}
+_WORD = re.compile(r"[A-Za-z0-9][A-Za-z0-9_]*")
+
+
+class Reader:
+    """The size cap of one pass: each file is read up to ``FILE_CAP``, and the pass stops at ``READ_CAP``."""
+
+    def __init__(self) -> None:
+        self.used = 0
+        self.capped = False
+
+    def take(self, size: int) -> bool:
+        if self.used + size > READ_CAP:
+            self.capped = True
+            return False
+        self.used += size
+        return True
+
+    def text(self, path: Path) -> str | None:
+        try:
+            with path.open("rb") as handle:
+                data = handle.read(FILE_CAP + 1)
+        except OSError:
+            return None
+        if len(data) > FILE_CAP:
+            data = data[:FILE_CAP]
+            self.capped = True
+        if b"\x00" in data or not self.take(len(data)):
+            return None
+        return data.decode("utf-8", "replace")
+
+
+# Terms and matching ---------------------------------------------------------------------------------------------
+
+
+def terms_of(text: str) -> list[str]:
+    """The words a hit must hold. One word (a slug, a topic, a file name) is matched whole and with its hyphens as
+    spaces; a question by its significant words (four letters or more, or an acronym)."""
+    text = " ".join(str(text or "").split())
+    if not text:
+        return []
+    if " " not in text:
+        whole = text.lower()
+        spaced = whole.replace("-", " ").replace("_", " ")
+        return [whole] + ([spaced] if spaced != whole else [])
+    found: list[str] = []
+    for word in _WORD.findall(text):
+        low = word.lower()
+        if low in _STOP or low in found:
+            continue
+        if len(low) >= 4 or (len(word) >= 2 and word.isupper()):
+            found.append(low)
+    return found
+
+
+def score(text: str, terms: list[str]) -> int:
+    """How many of the terms the text holds (0: no hit)."""
+    hay = str(text or "").lower()
+    return sum(1 for term in terms if term in hay)
+
+
+def _clip(text: str) -> str:
+    text = " ".join(str(text or "").split())
+    return text if len(text) <= LINE_CAP else text[: LINE_CAP - 1].rstrip() + "…"
+
+
+def hit(area: str, text: str, source: str, terms: list[str] | None = None, **extra) -> dict:
+    """One hit: its area, the text, where it came from, and how many terms it holds."""
+    row = {"area": area, "text": _clip(text), "source": source,
+           "score": score(text, terms) if terms is not None else 1}
+    row.update({key: value for key, value in extra.items() if value is not None})
+    return row
+
+
+_BULLET = re.compile(r"^(?:[-*+]|\d+\.)\s+")
+
+
+def _lines(area: str, rel: str, text: str, terms: list[str], prefix: str = "") -> list[dict]:
+    out = []
+    for number, line in enumerate(text.splitlines(), 1):
+        if line.strip() and score(line, terms):
+            out.append(hit(area, _BULLET.sub("", line.strip()), f"{prefix}{rel}:{number}", terms))
+    return out
+
+
+# The areas --------------------------------------------------------------------------------------------------------
+
+
+def read_sot(project: Path, state: dict, names, terms: list[str], reader: Reader) -> list[dict]:
+    """Notes (title, passages, know blocks), facts, decisions and assumptions from the fold, and kept AI notes."""
+    out = []
+    for note in sorted(state["notes"].values(), key=lambda item: item["note"]):
+        page = note_rel(note["note"])
+        title = note.get("title") or ""
+        if score(title, terms):
+            out.append(hit("sot", title, page, terms, id=note["note"]))
+        for passage in note.get("passage_list") or []:
+            blob = " ".join(str(passage.get(key) or "") for key in ("quote", "answers"))
+            if score(blob, terms):
+                out.append(hit("sot", passage.get("quote") or blob, f"{page} {passage['id']}", terms,
+                               id=note["note"], weak=passage.get("weak")))
+        for block in note.get("know") or []:
+            blob = f"{block.get('heading') or ''}: {block.get('body') or ''}"
+            if score(blob, terms):
+                out.append(hit("sot", blob, f"{page} know", terms, id=note["note"]))
+    for fact in sorted(state["facts"].values(), key=lambda item: item["fact"]):
+        if score(fact.get("quote") or "", terms):
+            out.append(hit("sot", fact.get("quote") or "", fact["fact"], terms, id=fact["fact"]))
+    for decision in sorted(state["decisions"].values(), key=lambda item: item["decision"]):
+        blob = " ".join(str(decision.get(key) or "") for key in ("question", "chosen", "why", "accepting", "check"))
+        if score(blob, terms):
+            later = decision.get("superseded_by")
+            shown = decision.get("chosen") or blob
+            out.append(hit("sot", shown + (f" (superseded by {names.short(later)})" if later else ""),
+                           decision["decision"], terms, id=decision["decision"]))
+    for row in sorted(state["assumptions"].values(), key=lambda item: item["assumption"]):
+        if score(row.get("text") or "", terms):
+            out.append(hit("sot", row.get("text") or "", row["assumption"], terms, id=row["assumption"]))
+    folder = project / kit_names.AI_NOTES_DIR
+    if folder.is_dir():
+        for path in sorted(folder.glob("*.md")):
+            text = reader.text(path)
+            if text is None:
+                continue
+            rel = f"{kit_names.AI_NOTES_DIR}/{path.name}"
+            for row in _lines("sot", rel, text, terms):
+                row["weak"] = "ai-summary"
+                row["id"] = path.stem
+                out.append(row)
+    return out
+
+
+def spec_files(project: Path, slug: str | None = None) -> list[tuple[str, Path]]:
+    root = project / spec_dir()
+    if not root.is_dir():
+        return []
+    out = []
+    for folder in sorted(path for path in root.iterdir() if path.is_dir()):
+        if slug is not None and folder.name != slug:
+            continue
+        for name in ("spec.md", "plan.md"):
+            path = folder / name
+            if path.is_file():
+                out.append((f"{spec_dir(folder.name)}/{name}", path))
+    return out
+
+
+def read_specs(project: Path, terms: list[str], reader: Reader) -> list[dict]:
+    out = []
+    for rel, path in spec_files(project):
+        text = reader.text(path)
+        if text is not None:
+            for row in _lines("specs", rel, text, terms):
+                row["spec"] = rel.split("/")[-2]
+                out.append(row)
+    return out
+
+
+def system_pages(project: Path) -> list[tuple[str, Path]]:
+    root = project / kit_names.SYSTEM_DIR
+    if not root.is_dir():
+        return []
+    return [(f"{kit_names.SYSTEM_DIR}/{path.relative_to(root).as_posix()}", path)
+            for path in sorted(root.rglob("*.md")) if path.is_file() and not path.is_symlink()]
+
+
+def read_system(project: Path, terms: list[str], reader: Reader) -> tuple[list[dict], list[dict]]:
+    """The system notes and the glossary, apart."""
+    system, glossary = [], []
+    for rel, path in system_pages(project):
+        text = reader.text(path)
+        if text is None:
+            continue
+        area = "glossary" if rel == GLOSSARY else "system"
+        (glossary if area == "glossary" else system).extend(_lines(area, rel, text, terms))
+    return system, glossary
+
+
+def code_place(project: Path, repo_name: str | None) -> tuple[Path | None, list[str], str]:
+    """The work tree to grep, the pathspecs it leaves out, and a plain line when there is none."""
+    from crav1_2 import ship_git as sg  # noqa: PLC0415
+
+    try:
+        root, _name = sg.code_root(project, repo_name)
+    except EngineError as exc:
+        return None, [], exc.message
+    excludes = []
+    try:
+        inside = Path(project).resolve().relative_to(root.resolve()).as_posix()
+    except ValueError:
+        inside = None
+    if inside is not None:
+        lead = "" if inside in ("", ".") else inside + "/"
+        excludes = [f":(exclude){lead}{kit_names.CONTENT_ROOT}", f":(exclude){lead}{kit_names.PROJECT_DIR}"]
+    return root, excludes, ""
+
+
+def grep(root: Path, terms: list[str], excludes: list[str], reader: Reader, *, fixed: bool = True) -> list[tuple]:
+    """``git grep`` lines as (path, line number, text); argument lists, no shell, a timeout, the size cap."""
+    if not terms:
+        return []
+    cmd = ["git", "-C", str(root), "grep", "-n", "-I", "-i", "--untracked", "--no-color"]
+    cmd += ["-F"] if fixed else ["-E"]
+    for term in terms:
+        cmd += ["-e", term]
+    cmd += ["--", ".", *excludes]
+    try:
+        done = subprocess.run(cmd, capture_output=True, timeout=GREP_TIMEOUT, check=False,
+                              stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    if done.returncode not in (0, 1):
+        return []
+    data = done.stdout
+    if not reader.take(min(len(data), FILE_CAP)):
+        return []
+    if len(data) > FILE_CAP:
+        data = data[:FILE_CAP]
+        reader.capped = True
+    out = []
+    for raw in data.decode("utf-8", "replace").splitlines():
+        path, sep, rest = raw.partition(":")
+        number, sep2, text = rest.partition(":")
+        if sep and sep2 and number.isdigit():
+            out.append((path, int(number), text))
+    return out
+
+
+def read_code(project: Path, repo_name: str | None, terms: list[str], reader: Reader) -> tuple[list[dict], str]:
+    root, excludes, why = code_place(project, repo_name)
+    if root is None:
+        return [], why
+    prefix = f"{repo_name}:" if repo_name else ""
+    rows = [hit("code", text.strip(), f"{prefix}{path}:{number}", terms, path=path, line=number)
+            for path, number, text in grep(root, terms, excludes, reader)]
+    return rows, ""
+
+
+def task_state(rec: dict) -> str:
+    if rec.get("removed"):
+        return "removed"
+    result = (rec.get("verify") or {}).get("result") if isinstance(rec.get("verify"), dict) else rec.get("verify")
+    if result:
+        return f"verify {result}"
+    return "done, not verified" if rec.get("done") else "open"
+
+
+def read_log(state: dict, names, terms: list[str]) -> list[dict]:
+    """Questions (with their holds), tasks, findings, nominations and pull request threads from the fold."""
+    from crav1_2 import view_model as vm  # noqa: PLC0415
+
+    slugs = {rec["slice"]: slug for slug, rec in vm.slices_by_slug(state).items()}
+    out = []
+    for rec in sorted((state.get("questions") or {}).values(), key=lambda item: (item.get("at", ""), item["question"])):
+        if rec.get("missing") or not rec.get("text"):
+            continue
+        blob = rec["text"] + " " + str(rec.get("answer") or "")
+        if score(blob, terms):
+            holds = rec.get("holds") or []
+            status = rec.get("status") or "open"
+            mark = f"{status}" + (f", held ({', '.join(hold['scope'] for hold in holds)})" if holds else "")
+            out.append(hit("log", f"{rec['text']} ({mark})", rec["question"], terms, id=rec["question"],
+                           kind="question", status=status, held=bool(holds), spec=slugs.get(rec.get("slice"))))
+    for rec in sorted((state.get("tasks") or {}).values(), key=lambda item: (item.get("at", ""), item["task"])):
+        if rec.get("missing") or not rec.get("label"):
+            continue
+        if score(rec["label"], terms):
+            out.append(hit("log", f"{rec['label']} ({task_state(rec)})", rec["task"], terms,
+                           id=rec["task"], kind="task", status=task_state(rec), spec=slugs.get(rec.get("slice"))))
+    reviews = state.get("reviews") or {}
+    for rec in sorted((state.get("findings") or {}).values(), key=lambda item: item.get("position", 0)):
+        if rec.get("missing") or not rec.get("text"):
+            continue
+        blob = rec["text"] + " " + str(rec.get("where") or "")
+        if score(blob, terms):
+            check = (reviews.get(rec.get("review")) or {}).get("check")
+            out.append(hit("log", f"{rec['text']} ({rec.get('severity', '')}, {rec.get('state', '')})",
+                           rec["finding"], terms, id=rec["finding"], kind="finding",
+                           status=rec.get("state"), check=check))
+    for rec in sorted((state.get("nominations") or {}).values(), key=lambda item: item.get("position", 0)):
+        if rec.get("missing") or not rec.get("text"):
+            continue
+        if score(rec["text"], terms):
+            status = "closed" if rec.get("closed") else "open"
+            out.append(hit("log", f"{rec['text']} ({rec.get('kind', '')}, {status})", rec["nomination"],
+                           terms, id=rec["nomination"], kind="nomination", status=status,
+                           spec=slugs.get(rec.get("slice"))))
+    for key, rec in sorted((state.get("threads") or {}).items()):
+        blob = str(rec.get("thread") or "") + " " + str(rec.get("reply") or "")
+        if score(blob, terms):
+            out.append(hit("log", f"{rec.get('thread')} ({rec.get('status')})", f"pull request thread {key}", terms,
+                           id=key, kind="thread", status=rec.get("status"), owner=rec.get("for")))
+    return out
+
+
+_ROW = re.compile(r"^\|(.+)\|\s*$")
+
+
+def read_live(project: Path, terms: list[str], reader: Reader, *, every: bool = False) -> list[dict]:
+    """The saved environments page: each matching row, with the date it was last read (its Last seen cell)."""
+    from crav1_2.generated import ENV_VIEW  # noqa: PLC0415
+
+    path = project / ENV_VIEW
+    text = reader.text(path) if path.is_file() else None
+    if text is None:
+        return []
+    out = []
+    for number, line in enumerate(text.splitlines(), 1):
+        match = _ROW.match(line.strip())
+        if not match:
+            continue
+        cells = [cell.strip() for cell in match.group(1).split("|")]
+        if len(cells) < 6 or cells[0] in ("Environment", "(none)") or set(cells[0]) <= set("- "):
+            continue
+        if not every and not score(line, terms):
+            continue
+        date = cells[5] if cells[5] not in ("", "-") else None
+        shown = f"{cells[0]}: production {cells[4]}" + (f", branch {cells[1]}" if cells[1] != "-" else "")
+        row = hit("live", shown + (f" (read {date})" if date else ""), f"{ENV_VIEW}:{number}", terms, date=date)
+        if every:
+            row["score"] = max(row["score"], 1)
+        out.append(row)
+    return out
+
+
+# One pass -------------------------------------------------------------------------------------------------------
+
+
+def gather(project: Path, terms: list[str], *, repo_name: str | None = None, areas=AREAS,
+           state: dict | None = None, live_every: bool = False) -> dict:
+    """Every area's hits for the terms, in one pass with the size cap. Reads only."""
+    from crav1_2.fold import fold_events  # noqa: PLC0415
+    from crav1_2.refs import names_for  # noqa: PLC0415
+    from crav1_2.repo import read_events  # noqa: PLC0415
+
+    if state is None:
+        state = fold_events(read_events(project))
+    names = names_for(project, state=state)
+    reader = Reader()
+    found: dict[str, list[dict]] = {area: [] for area in AREAS}
+    notes = []
+    if "sot" in areas:
+        found["sot"] = read_sot(project, state, names, terms, reader)
+    if "specs" in areas:
+        found["specs"] = read_specs(project, terms, reader)
+    if "system" in areas or "glossary" in areas:
+        system, glossary = read_system(project, terms, reader)
+        found["system"] = system if "system" in areas else []
+        found["glossary"] = glossary if "glossary" in areas else []
+    if "code" in areas:
+        found["code"], why = read_code(project, repo_name, terms, reader)
+        if why:
+            notes.append(f"Code not read: {why}")
+    if "log" in areas:
+        found["log"] = read_log(state, names, terms)
+    if "live" in areas:
+        found["live"] = read_live(project, terms, reader, every=live_every)
+    return {"hits": found, "notes": notes, "capped": reader.capped, "read_bytes": reader.used, "state": state,
+            "names": names}
+
+
+def rank(rows: list[dict]) -> list[dict]:
+    """Most terms first, then focus hits first, in a stable order; at most ``PER_AREA``."""
+    ordered = sorted(enumerate(rows), key=lambda item: (not item[1].get("first"), -item[1]["score"], item[0]))
+    return [row for _index, row in ordered][:PER_AREA]
+
+
+def answer_text(title: str, hits: dict[str, list[dict]], order=AREAS, lead: list[str] | None = None,
+                tail: list[str] | None = None) -> str:
+    lines = [f"# What we know: {title}", ""]
+    lines += lead or []
+    cited = [area for area in order if hits.get(area)]
+    if cited:
+        lines.append("Answer from: " + ", ".join(LABELS[area] for area in cited) + ".")
+    else:
+        lines.append("Nothing in the notes, specs, system notes, glossary, code, event log or saved reads mentions "
+                     "it.")
+    for area in cited:
+        lines += ["", f"## From {LABELS[area]}"]
+        for row in hits[area]:
+            weak = f" ({row['weak']})" if row.get("weak") else ""
+            lines.append(f"- {row['text']}{weak} · `{row['source']}`")
+    lines += [""] + (tail or []) + ["Read-only: wrote nothing."]
+    return "\n".join(lines).rstrip("\n") + "\n"
+
+
+def _packet(hits: dict[str, list[dict]]) -> dict[str, list[dict]]:
+    keep = ("area", "text", "source", "score", "id", "kind", "status", "spec", "weak", "date", "check", "path",
+            "line")
+    return {area: [{key: row[key] for key in keep if key in row} for row in rows] for area, rows in hits.items()}
+
+
+def known_read(project: Path, words: list[str], repo_name: str | None = None) -> dict:
+    """``known read [<question or target>]``: every area's hits, each with its source. Writes nothing."""
+    from crav1_2.repo import require_init  # noqa: PLC0415
+
+    require_init(project)
+    question = " ".join(words).strip()
+    if not question:
+        raise EngineError(f"Refused: known read takes a question or a target. Words: {USAGE}.")
+    terms = terms_of(question)
+    found = gather(project, terms, repo_name=repo_name)
+    hits = {area: rank(rows) for area, rows in found["hits"].items()}
+    tail = list(found["notes"])
+    if found["capped"]:
+        tail.append("The read stopped at its size cap; narrow the question for the rest.")
+    return {"wrote": False, "question": question, "terms": terms, "areas": [a for a in AREAS if hits.get(a)],
+            "hits": _packet(hits), "capped": found["capped"],
+            "text": answer_text(question, hits, tail=tail)}
+
+
+def known_word(project, args: list[str]) -> dict:
+    """``known read ...`` (2.0.0-alpha.41)."""
+    from crav1_2.ship_git import take_repo  # noqa: PLC0415
+
+    if not args or args[0] != "read":
+        raise EngineError(f"Refused: known takes a word: read. Words: {USAGE}.")
+    rest, name = take_repo(list(args[1:]))
+    return known_read(Path(project), rest, name)
