@@ -14,7 +14,7 @@
 ## 2. Claim and start
 
 1. `claim take <slug> branch <name>`: preview, one yes, then with `yes`.
-2. One start yes: "Build every open task on <branch>, in this order?" with the handles in order. **Yes, build them (Recommended)**, **Change**, **Stop**. This yes covers each worker's commits on this branch; it never covers a push, a pull request or a merge.
+2. One start yes: "Build every open task on <branch>, in this order?" with the handles in order. **Yes, build them (Recommended)**, **Change**, **Stop**. This yes covers each worker's commits on this branch, the automatic verify of the tasks built, then the push and the normal pull request (2.0.0-alpha.38). It never covers a merge.
 
 A live task waits under `build next` as "needs the live yes": run its dry run, show it, ask the live yes, and only after it `build live <slug> <T> approve yes` (the event is the recorded stamp).
 
@@ -42,8 +42,13 @@ Stop the walk only at a real stop and show the task's line and its first `left` 
 
 ## 5. After the last task
 
-1. Push through `/crav1-2-commit and-push`, then the pull request through `/crav1-2-ship open-pr`, each with its own preview and yes.
-2. `build result <slug> branch <name> no-run`: preview, one yes, then with `yes`. It records the pull request and releases the claim.
-3. Print the walk's lines, one per task, then the engine's `Run next:` and `Waiting:` lines as printed.
+The build verifies itself, with no card: the start yes covers it.
+
+1. `verify after-build <slug> branch <name>` (read-only) lists the tasks just built that have no verify row yet, each with its proof line from `covers`.
+2. Verify each one in a fresh worker as `/crav1-2-verify verify-tasks` does (its section 3), then record its row at once: `verify record <slug> <T> verified|failed how "<evidence>" yes`. A verified row ticks the task. Do not ask a card.
+3. A failed task informs and does not stop: print the engine's `Told:` line, which suggests `/crav1-2-build fix-item <slug> <T>`. Never open a draft pull request for it.
+4. `verify after-build <slug> branch <name>` again: once every row is recorded, it names `/crav1-2-commit and-push`, then `/crav1-2-ship open-pr`. Run both under the same start yes; show each preview in one line and go on. The pull request is a normal one.
+5. `build result <slug> branch <name> no-run`, then the same words with `yes` under the start yes. It records the pull request and releases the claim.
+6. Print the walk's lines, one per task, then the engine's `Run next:` and `Waiting:` lines as printed.
 
 Each task ticked when its verify row said verified. After the merge, `/crav1-2-ship merge-pr` ticks what is still unticked as the safety net and runs the shared close-check.

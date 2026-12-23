@@ -238,8 +238,9 @@ WORDS = (
          "Build a change under an existing spec, or under a new one-sentence spec written first.",
          "build change <slug>", A + "37"),
     # verify (final words in 2.0.0-alpha.28).
+    # 2.0.0-alpha.38: a build runs the same verify itself, with no card (verify after-build).
     _row("verify", "verify-tasks", "<slug>", (), "Verify each task in a fresh worker and record each row.",
-         "verify next|record <slug>", A + "24"),
+         "verify next|record|after-build <slug>", A + "24"),
     # ship (final words in 2.0.0-alpha.28).
     _row("ship", "new-branch", "<slug>", ("from-branch",), "Make the work branch for a spec.", "ship branch <slug>",
          A + "22"),

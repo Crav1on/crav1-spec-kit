@@ -30,8 +30,10 @@ For each task to check, in the order `verify show` prints:
 
 Show the lines, then one closing question for the whole batch. On yes, for each task: `verify record <slug> <T> <status> how "<evidence>" yes`. The how names the command or the file a stranger could rerun, at most 300 characters; on an unmerged branch it names the branch and the commit. A `Refused:` line stops that row: print it.
 
+**After a build** (2.0.0-alpha.38). A build verifies the tasks it just built itself: `/crav1-2-build build-branch`, `launch-result` and `build-task` run `verify after-build <slug> [branch <name>] [task <T>]` and record each row with `yes` and no card, because the build's yes covers it. Run here, `verify-tasks` keeps its one closing question. Either way a verified row ticks its task and the reply prints its proof line from `covers`.
+
 ## 5. Acceptance and the reply
 
 1. `verify show <slug>` again.
-2. `verify tick-acceptance <slug>`: it lists the boxes a passing row proves, the scenarios proven and the items still open. When it would tick, ask one yes, then the same words with `yes`. It is a file edit of the spec, not an event.
+2. `verify tick-acceptance <slug>`: it lists the boxes a passing row proves (only a passing row ticks a box), the scenarios proven and the items still open. When it would tick, ask one yes, then the same words with `yes`. It is a file edit of the spec, not an event.
 3. `verify next <slug>` gives the reply: print the Result line, then its `Run next:` and `Waiting:` lines as they are.

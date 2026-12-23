@@ -119,7 +119,10 @@ class SkillText(unittest.TestCase):
             self.assertIn(needle.replace("/crav1-2-", names.COMMAND_PREFIX), task)
         branch = files["references/build-branch.md"]
         for needle in ("Build every open task on <branch>, in this order?", "`build next <slug> branch <name>` again",
-                       "Resume.", "`build result <slug> branch <name> no-run`", "Do not open, merge or edit their "
+                       "Resume.", "`build result <slug> branch <name> no-run`",
+                       # 2.0.0-alpha.38: the build verifies itself with no card, then push and pull request.
+                       "`verify after-build <slug> branch <name>`", "Do not ask a card", "Never open a draft",
+                       "Do not open, merge or edit their "
                        "pull request", "Another branch's tasks are never built here", "`Waiting:`", "Never merges",
                        "`build split <slug> <T> into", "needs_yes", "needs_fix", "needs_ready", "needs_dependency",
                        "permission_refused", "blocked", "failed", "overrun"):

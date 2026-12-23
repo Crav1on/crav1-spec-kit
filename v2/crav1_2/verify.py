@@ -15,6 +15,8 @@
 - ``verify next <slug>`` (read-only): the Result line and one ``Run next:``.
 - ``verify tick-acceptance <slug> [yes]``: ticks a spec's acceptance box only from a passing verify row.
 - ``verify deps`` (``crav1_2.verify_deps``), ``verify fix`` and ``verify bug`` (``crav1_2.verify_fix``).
+- ``verify after-build <slug> [branch <name>] [task <T>]`` (read-only, ``crav1_2.verify_auto``, 2.0.0-alpha.38): the
+  automatic verify after a build, with no card, and the proof line of each task from its ``covers``.
 
 Verify rows are the existing ``verify.recorded`` events; ``build stop`` writes one whose ``how`` starts with
 ``stopped:``, and verify reads that as **stopped**, never as a verify result. No word here writes to a host; only
@@ -34,10 +36,11 @@ from crav1_2 import view_model as vm
 from crav1_2.errors import EngineError
 from crav1_2.paths import spec_rel
 
-WORDS = ("show", "record", "next", "deps", "tick-acceptance", "fix", "bug")
-READ_ONLY = ("show", "next", "deps", "fix", "bug")
+WORDS = ("show", "record", "next", "deps", "tick-acceptance", "fix", "bug", "after-build")
+READ_ONLY = ("show", "next", "deps", "fix", "bug", "after-build")
 USAGE = ("verify show <slug> [branch <name>] [full] | verify record <slug> <T> verified|failed|unverified how "
          "\"<text>\" | verify next <slug> | verify tick-acceptance <slug> | verify deps <slug> | "
+         "verify after-build <slug> [branch <name>] [task <T>] | "
          "verify fix <slug> [<T>] | verify bug <slug> \"<bug>\" [seen verify|report|production|ci] "
          "[shipping yes|no] [breaks \"<text>\"]; each takes [repo <name>], and the writes yes at the end")
 RESULTS = ("verified", "failed", "unverified")
@@ -85,6 +88,10 @@ def verify_word(project: Path, args: list[str]) -> dict:
         from crav1_2.verify_deps import deps_word  # noqa: PLC0415  loaded only for this word
 
         return deps_word(project, rest, name)
+    if word == "after-build":
+        from crav1_2.verify_auto import after_build_word  # noqa: PLC0415  loaded only for this word (alpha.38)
+
+        return after_build_word(project, rest, name)
     from crav1_2 import verify_fix  # noqa: PLC0415  loaded only for these words
 
     return {"fix": verify_fix.fix_word, "bug": verify_fix.bug_word}[word](project, rest, name)
@@ -435,9 +442,14 @@ def record_word(project: Path, rest: list[str], name: str | None, yes: bool) -> 
 
     closed = close_check.run(project)
     views = view(project, slug)
+    proof = ""
+    if result == VERIFIED:
+        from crav1_2.verify_auto import proof_line  # noqa: PLC0415  the proof line comes from covers (A7 D6)
+
+        proof = proof_line(project, state, slug, task) + "\n"
     out = {"wrote": True, "task": task, "result": result, "appended": kinds, "views": views,
            "ticked": [task] if any(item["type"] == "task.ticked" for item in tick) else [],
-           "text": f"Did {what}. Appended {', '.join(kinds)}.\n", "ending": after}
+           "text": f"Did {what}. Appended {', '.join(kinds)}.\n{proof}", "ending": after}
     return close_check.fold_into(out, closed)
 
 
