@@ -38,7 +38,14 @@ READ_CAP = 4 * 1024 * 1024
 PER_AREA = 12
 LINE_CAP = 200
 GREP_TIMEOUT = 30
-USAGE = "known read [<question or target>] [repo <name>]"
+# A lens is a starting area, not a wall (decision 54): with fewer hits than THIN there, the answer widens.
+THIN = 2
+# Each lens word, its primary areas, and whether it needs a target.
+LENSES = {"known-about": (("sot",), True), "where-stand": (("specs", "log"), True)}
+FOCUS = ("focus-security", "focus-pending")
+OPTIONS = FOCUS + ("only-mine",)
+USAGE = ("known read [<question or target>] [lens <word>] [focus-security|focus-pending] [only-mine] "
+         "[repo <name>]")
 
 _STOP = {
     "a", "an", "the", "and", "or", "of", "to", "for", "in", "on", "is", "are", "was", "were", "be", "who", "how",
@@ -292,17 +299,25 @@ def task_state(rec: dict) -> str:
     return "done, not verified" if rec.get("done") else "open"
 
 
-def read_log(state: dict, names, terms: list[str]) -> list[dict]:
-    """Questions (with their holds), tasks, findings, nominations and pull request threads from the fold."""
-    from crav1_2 import view_model as vm  # noqa: PLC0415
+def slice_slugs(state: dict) -> dict[str, str]:
+    """Every slice id and its slug; a slug made twice keeps both ids, so no item of it is lost."""
+    return {rec["slice"]: rec["slug"] for rec in (state.get("slices") or {}).values() if rec.get("slug")}
 
-    slugs = {rec["slice"]: slug for slug, rec in vm.slices_by_slug(state).items()}
+
+def read_log(state: dict, names, terms: list[str], *, spec: str | None = None) -> list[dict]:
+    """Questions (with their holds), tasks, findings, nominations and pull request threads from the fold. With
+    ``spec``, every question, task and nomination of that spec is a hit, whatever its words."""
+    slugs = slice_slugs(state)
+
+    def matches(blob: str, slice_id: str | None = None) -> bool:
+        return bool(score(blob, terms)) or (spec is not None and slugs.get(slice_id) == spec)
+
     out = []
     for rec in sorted((state.get("questions") or {}).values(), key=lambda item: (item.get("at", ""), item["question"])):
         if rec.get("missing") or not rec.get("text"):
             continue
         blob = rec["text"] + " " + str(rec.get("answer") or "")
-        if score(blob, terms):
+        if matches(blob, rec.get("slice")):
             holds = rec.get("holds") or []
             status = rec.get("status") or "open"
             mark = f"{status}" + (f", held ({', '.join(hold['scope'] for hold in holds)})" if holds else "")
@@ -311,7 +326,7 @@ def read_log(state: dict, names, terms: list[str]) -> list[dict]:
     for rec in sorted((state.get("tasks") or {}).values(), key=lambda item: (item.get("at", ""), item["task"])):
         if rec.get("missing") or not rec.get("label"):
             continue
-        if score(rec["label"], terms):
+        if matches(rec["label"], rec.get("slice")):
             out.append(hit("log", f"{rec['label']} ({task_state(rec)})", rec["task"], terms,
                            id=rec["task"], kind="task", status=task_state(rec), spec=slugs.get(rec.get("slice"))))
     reviews = state.get("reviews") or {}
@@ -327,7 +342,7 @@ def read_log(state: dict, names, terms: list[str]) -> list[dict]:
     for rec in sorted((state.get("nominations") or {}).values(), key=lambda item: item.get("position", 0)):
         if rec.get("missing") or not rec.get("text"):
             continue
-        if score(rec["text"], terms):
+        if matches(rec["text"], rec.get("slice")):
             status = "closed" if rec.get("closed") else "open"
             out.append(hit("log", f"{rec['text']} ({rec.get('kind', '')}, {status})", rec["nomination"],
                            terms, id=rec["nomination"], kind="nomination", status=status,
@@ -374,7 +389,7 @@ def read_live(project: Path, terms: list[str], reader: Reader, *, every: bool = 
 
 
 def gather(project: Path, terms: list[str], *, repo_name: str | None = None, areas=AREAS,
-           state: dict | None = None, live_every: bool = False) -> dict:
+           state: dict | None = None, live_every: bool = False, spec: str | None = None) -> dict:
     """Every area's hits for the terms, in one pass with the size cap. Reads only."""
     from crav1_2.fold import fold_events  # noqa: PLC0415
     from crav1_2.refs import names_for  # noqa: PLC0415
@@ -399,7 +414,7 @@ def gather(project: Path, terms: list[str], *, repo_name: str | None = None, are
         if why:
             notes.append(f"Code not read: {why}")
     if "log" in areas:
-        found["log"] = read_log(state, names, terms)
+        found["log"] = read_log(state, names, terms, spec=spec)
     if "live" in areas:
         found["live"] = read_live(project, terms, reader, every=live_every)
     return {"hits": found, "notes": notes, "capped": reader.capped, "read_bytes": reader.used, "state": state,
@@ -437,23 +452,202 @@ def _packet(hits: dict[str, list[dict]]) -> dict[str, list[dict]]:
     return {area: [{key: row[key] for key in keep if key in row} for row in rows] for area, rows in hits.items()}
 
 
+def _count(n: int) -> str:
+    return f"{n} hit{'s' if n != 1 else ''}"
+
+
+def _plural_areas(areas) -> str:
+    shown = [LABELS[area] for area in areas]
+    return shown[0] if len(shown) == 1 else ", ".join(shown[:-1]) + " and " + shown[-1]
+
+
+def stand(project: Path, state: dict, slug: str, reader: Reader) -> dict[str, list[dict]]:
+    """The where-stand lens: the spec's own headings, and its questions, tasks and nominations on the log."""
+    from crav1_2.refs import names_for  # noqa: PLC0415
+
+    specs = []
+    for rel, path in spec_files(project, slug):
+        text = reader.text(path)
+        for number, line in enumerate((text or "").splitlines(), 1):
+            if line.startswith("#"):
+                specs.append(hit("specs", line.lstrip("# ").strip(), f"{rel}:{number}", spec=slug))
+    return {"specs": specs, "log": read_log(state, names_for(project, state=state), [], spec=slug)}
+
+
+def focus_hits(project: Path, state: dict, focus: str, reader: Reader) -> dict[str, list[dict]]:
+    """What a focus option puts first: kept security findings and the security page, or what is still pending."""
+    from crav1_2.generated import SECURITY_VIEW  # noqa: PLC0415
+    from crav1_2.refs import names_for  # noqa: PLC0415
+
+    names = names_for(project, state=state)
+    every = read_log(state, names, [""])  # the empty term is in every text: every log item
+    out: dict[str, list[dict]] = {}
+    if focus == "focus-security":
+        out["log"] = [row for row in every if row.get("kind") == "finding" and row.get("check") == "security"
+                      and row.get("status") == "kept" and not (state["findings"].get(row["id"]) or {}).get("closed")]
+        path = project / SECURITY_VIEW
+        text = reader.text(path) if path.is_file() else None
+        out["system"] = [hit("system", _BULLET.sub("", line.strip()), f"{SECURITY_VIEW}:{number}")
+                         for number, line in enumerate((text or "").splitlines(), 1)
+                         if line.strip() and not line.startswith(("<!--", "#", "|"))]
+    else:
+        out["log"] = [row for row in every
+                      if (row.get("kind") == "question" and (row.get("status") == "open" or row.get("held")))
+                      or (row.get("kind") == "task" and row.get("status") not in ("removed", "verify verified"))]
+    for rows in out.values():
+        for row in rows:
+            row["first"] = True
+    return out
+
+
+def mine(project: Path, events: list[dict]) -> tuple[str | None, set[str]]:
+    """The caller (git ``user.name``) and every item id named by the events written for them (``repo.by_user``)."""
+    from crav1_2.repo import by_user, git_user  # noqa: PLC0415
+
+    user = git_user(project)
+    ids: set[str] = set()
+    for event in by_user(events, user):
+        for value in (event.get("data") or {}).values():
+            for item in value if isinstance(value, list) else [value]:
+                if isinstance(item, str):
+                    ids.add(item)
+    return user, ids
+
+
+def only_mine(hits: dict[str, list[dict]], state: dict, user: str | None, ids: set[str]) -> dict[str, list[dict]]:
+    """Only the hits the log says were written for the caller; a file with no writer on the log is left out."""
+    slugs = slice_slugs(state)
+    out = {}
+    for area, rows in hits.items():
+        kept = []
+        for row in rows:
+            if row.get("kind") == "thread":
+                keep = bool(user) and row.get("owner") == user
+            elif area == "specs":
+                keep = any(slugs.get(item) == row.get("spec") for item in ids)
+            else:
+                keep = row.get("id") in ids
+            if keep:
+                kept.append(row)
+        out[area] = kept
+    return out
+
+
+def _merge(base: dict[str, list[dict]], extra: dict[str, list[dict]]) -> dict[str, list[dict]]:
+    """``extra`` before ``base`` per area, each source once."""
+    out = {}
+    for area in AREAS:
+        seen, rows = set(), []
+        for row in (extra.get(area) or []) + (base.get(area) or []):
+            key = (row["source"], row["text"])
+            if key not in seen:
+                seen.add(key)
+                rows.append(row)
+        out[area] = rows
+    return out
+
+
+def parse(words: list[str]) -> dict:
+    """The question or target, the lens, and the options, out of the words after ``known read``."""
+    rest, lens, options = [], None, []
+    index = 0
+    while index < len(words):
+        word = words[index]
+        if word == "lens" and index + 1 < len(words) and words[index + 1] in LENSES:
+            if lens:
+                raise EngineError("Refused: say one lens.")
+            lens = words[index + 1]
+            index += 2
+            continue
+        if word in OPTIONS:
+            if word not in options:
+                options.append(word)
+        else:
+            rest.append(word)
+        index += 1
+    if all(option in options for option in FOCUS):
+        raise EngineError("Refused: say focus-security or focus-pending, not both.")
+    return {"question": " ".join(rest).strip(), "lens": lens, "options": options}
+
+
+def card() -> dict:
+    """No question and no target: the words card of the skill, from the words table, and nothing else."""
+    from crav1_2 import words as wt  # noqa: PLC0415
+
+    return {"wrote": False, "card": True, "text": wt.card_text("what-do-we-know")}
+
+
 def known_read(project: Path, words: list[str], repo_name: str | None = None) -> dict:
-    """``known read [<question or target>]``: every area's hits, each with its source. Writes nothing."""
-    from crav1_2.repo import require_init  # noqa: PLC0415
+    """``known read [<question or target>] [lens <word>] [options]``. Writes nothing.
+
+    With no lens the answer is wide: every area. A lens reads its primary areas first; with fewer than ``THIN``
+    hits there it widens across the other areas and says so. With no question, no target and no focus, the card.
+    """
+    from crav1_2.fold import fold_events  # noqa: PLC0415
+    from crav1_2.repo import read_events, require_init  # noqa: PLC0415
 
     require_init(project)
-    question = " ".join(words).strip()
-    if not question:
-        raise EngineError(f"Refused: known read takes a question or a target. Words: {USAGE}.")
+    asked = parse(words)
+    question, lens, options = asked["question"], asked["lens"], asked["options"]
+    focus = next((option for option in options if option in FOCUS), None)
+    if lens and LENSES[lens][1] and not question:
+        raise EngineError(f"Refused: {lens} takes a target, as in `{lens} feed-intake`. Words: {USAGE}.")
+    if not question and not lens and not focus:
+        return card()
+    events = read_events(project)
+    state = fold_events(events)
     terms = terms_of(question)
-    found = gather(project, terms, repo_name=repo_name)
-    hits = {area: rank(rows) for area, rows in found["hits"].items()}
-    tail = list(found["notes"])
-    if found["capped"]:
+    reader = Reader()
+    lead: list[str] = []
+    order = list(AREAS)
+    widened = False
+    primary: tuple[str, ...] = ()
+    found_first = 0
+    if lens:
+        primary = LENSES[lens][0]
+        if lens == "where-stand":
+            first = stand(project, state, question, reader)
+        else:
+            first = gather(project, terms, repo_name=repo_name, areas=primary, state=state)["hits"]
+        found_first = sum(len(first.get(area) or []) for area in primary)
+        if found_first < THIN:
+            widened = True
+            found = gather(project, terms, repo_name=repo_name, state=state)
+            hits = _merge(found["hits"], first)
+        else:
+            found = {"notes": [], "capped": False}
+            hits = {area: list(first.get(area) or []) if area in primary else [] for area in AREAS}
+        order = list(primary) + [area for area in AREAS if area not in primary]
+    else:
+        found = gather(project, terms, repo_name=repo_name, state=state)
+        hits = found["hits"]
+    if focus:
+        hits = _merge(hits, focus_hits(project, state, focus, reader))
+        lead_areas = ("system", "log") if focus == "focus-security" else ("log",)
+        order = list(lead_areas) + [area for area in order if area not in lead_areas]
+        lead.append("Kept security findings and the security page come first." if focus == "focus-security"
+                    else "Open questions, holds and tasks not yet verified come first.")
+    if "only-mine" in options:
+        user, ids = mine(project, events)
+        hits = only_mine(hits, state, user, ids)
+        lead.append(f"Only what the log says was written for {user or 'nobody (git has no user.name)'}; code, "
+                    "system notes and the glossary have no writer on the log, so they are left out.")
+    hits = {area: rank(rows) for area, rows in hits.items()}
+    cited = [area for area in order if hits.get(area)]
+    if widened:
+        others = [area for area in cited if area not in primary]
+        lead.insert(0, f"The {lens} lens found little in {_plural_areas(primary)} ({_count(found_first)}), so the "
+                       "answer "
+                       "widened across the other areas" + (f": {_plural_areas(others)}." if others else
+                                                           ", and they hold nothing more either."))
+    tail = list(found.get("notes") or [])
+    if found.get("capped") or reader.capped:
         tail.append("The read stopped at its size cap; narrow the question for the rest.")
-    return {"wrote": False, "question": question, "terms": terms, "areas": [a for a in AREAS if hits.get(a)],
-            "hits": _packet(hits), "capped": found["capped"],
-            "text": answer_text(question, hits, tail=tail)}
+    title = question or (focus or "").replace("-", " ")
+    return {"wrote": False, "card": False, "question": question, "lens": lens, "options": options,
+            "terms": terms, "widened": widened, "primary": list(primary), "areas": cited,
+            "hits": _packet(hits), "capped": bool(found.get("capped") or reader.capped),
+            "text": answer_text(title, hits, order=order, lead=lead, tail=tail)}
 
 
 def known_word(project, args: list[str]) -> dict:

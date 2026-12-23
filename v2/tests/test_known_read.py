@@ -38,7 +38,7 @@ class ReadInside(KnownCase):
         # A target is matched whole and with its hyphens as spaces.
         self.assertEqual(known.terms_of("retry-window"), ["retry-window", "retry window"])
         with self.assertRaises(EngineError):
-            known.known_word(self.project, ["read", *self.where])
+            known.known_word(self.project, ["look", "retry", *self.where])
 
     def test_every_hit_names_its_source(self):
         out = self.read("retry", "window")

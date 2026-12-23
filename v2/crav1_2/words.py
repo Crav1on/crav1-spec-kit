@@ -58,7 +58,8 @@ SKILLS = (
     Skill("review", "Review kit work with one fresh agent: the architecture, the security or a plan, or an open look; "
                     "the findings you keep are recorded."),
     Skill("review-pr", "Review a pull request against the spec, the tasks and the verify report."),
-    Skill("what-do-we-know", "Read the Source of Truth and answer what we know. Writes nothing."),
+    Skill("what-do-we-know", "Answer what we know from the notes, specs, system notes, glossary, code and the event "
+                             "log; a word is a starting lens that widens. Writes nothing."),
     Skill("help", "What this install can do, from this table. Writes nothing."),
     Skill("misc", "Team and personal todos with reminders."),
 )
@@ -82,6 +83,8 @@ UI_ANSWERS = ("no", "unclear", "screens")
 FOR_DESIGN = "for-design"
 # The targets of the open-questions words (2.0.0-alpha.35) besides a spec slug.
 _QUESTION_TARGETS = (FOR_DESIGN, "all-open")
+# The what-do-we-know options (2.0.0-alpha.41): what comes first, and only the caller's own items.
+KNOW_OPTIONS = ("focus-security", "focus-pending", "only-mine")
 
 
 def _row(skill: str, word: str, args: str, options: tuple[str, ...], description: str, engine: str,
@@ -308,8 +311,14 @@ WORDS = (
          "show-sot decisions", A + "1"),
     _row("what-do-we-know", "show-assumptions", "", (), "Open and closed assumptions.", "show-sot assumptions",
          A + "1"),
-    _row("what-do-we-know", "known-about", "<topic>", (), "Passages and decisions that mention a topic.",
-         "show-sot about-<topic>", A + "5"),
+    # Lenses (2.0.0-alpha.41, decision 54): a starting area, not a wall. With little there, the answer widens across
+    # the other areas and names where each part came from. show-sot about-<topic> stays the quick SoT-only view.
+    _row("what-do-we-know", "known-about", "<topic>", KNOW_OPTIONS,
+         "What we know about a topic: the SoT notes first, widened across the other areas when they hold little.",
+         "known read <topic> lens known-about", A + "5"),
+    _row("what-do-we-know", "where-stand", "<slug>", KNOW_OPTIONS,
+         "Where one spec stands: its headings, questions, holds and tasks first, widened when they hold little.",
+         "known read <slug> lens where-stand", A + "41"),
     # misc: todos.
     _row("misc", "add-todo", "", _LISTS, "Add one todo; personal unless you say team-list.", "todo add", A + "6"),
     _row("misc", "list-todos", "", _LISTS, "Show open and done todos.", "todo list", A + "6"),
