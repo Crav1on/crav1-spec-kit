@@ -16,6 +16,15 @@ The answer packet holds the hits per area, and every hit names its source: a fil
 id) of the event-log item.
 A question is cut into its significant words; a target (one word, such as a slug or a topic) is matched whole and
 with its hyphens as spaces. Nothing is written: no event, no view, no file.
+
+A lens (``lens known-about`` or ``lens where-stand``) is a starting area, not a wall (decision 54): with fewer
+than ``THIN`` hits there the answer widens across the other areas and says where each part came from. With no
+question, no target and no focus option, the words card is the answer. ``focus-security`` and ``focus-pending``
+put their items first; ``only-mine`` keeps the items the log says were written for the caller (``repo.by_user``).
+
+``read-live-now`` (A10 D6) is the one consent to a live read: it runs ``env read`` first, with the production guard
+on every name, and only then cites the environments page with its dates. Without ``yes`` the read previews and
+writes nothing; with ``yes`` it writes what ``env read yes`` writes (the new marks and the page), and nothing else.
 """
 
 from __future__ import annotations
@@ -43,9 +52,13 @@ THIN = 2
 # Each lens word, its primary areas, and whether it needs a target.
 LENSES = {"known-about": (("sot",), True), "where-stand": (("specs", "log"), True)}
 FOCUS = ("focus-security", "focus-pending")
-OPTIONS = FOCUS + ("only-mine",)
+# read-live-now (A10 D6): the one consent to a live read; nothing is read live without it.
+LIVE = "read-live-now"
+OPTIONS = FOCUS + ("only-mine", LIVE)
 USAGE = ("known read [<question or target>] [lens <word>] [focus-security|focus-pending] [only-mine] "
-         "[repo <name>]")
+         "[read-live-now [yes]] [repo <name>]")
+LIVE_OFFER = ("Nothing was read live. `read-live-now` reads the environments first (names only; production stops "
+              "at its name), then cites them with their date.")
 
 _STOP = {
     "a", "an", "the", "and", "or", "of", "to", "for", "in", "on", "is", "are", "was", "were", "be", "who", "how",
@@ -549,7 +562,7 @@ def _merge(base: dict[str, list[dict]], extra: dict[str, list[dict]]) -> dict[st
 
 def parse(words: list[str]) -> dict:
     """The question or target, the lens, and the options, out of the words after ``known read``."""
-    rest, lens, options = [], None, []
+    rest, lens, options, yes = [], None, [], False
     index = 0
     while index < len(words):
         word = words[index]
@@ -562,12 +575,28 @@ def parse(words: list[str]) -> dict:
         if word in OPTIONS:
             if word not in options:
                 options.append(word)
+        elif word == "yes" and index == len(words) - 1:
+            yes = True
         else:
             rest.append(word)
         index += 1
     if all(option in options for option in FOCUS):
         raise EngineError("Refused: say focus-security or focus-pending, not both.")
-    return {"question": " ".join(rest).strip(), "lens": lens, "options": options}
+    if yes and LIVE not in options:
+        raise EngineError(f"Refused: yes goes with {LIVE}: it saves the marks the live read found. Words: {USAGE}.")
+    return {"question": " ".join(rest).strip(), "lens": lens, "options": options, "yes": yes}
+
+
+def live_read(project: Path, repo_name: str | None, yes: bool) -> dict:
+    """read-live-now: run read-environment first (``env read``, the production guard on every name), then say what
+    it found. Without yes it previews and writes nothing; with yes it marks and rebuilds the environments page."""
+    from crav1_2 import env  # noqa: PLC0415
+
+    try:
+        result = env.read_word(project, [], repo_name, yes)
+    except EngineError as exc:
+        return {"ran": False, "wrote": False, "stopped": [], "text": f"Not read live: {exc.message}", "ending": ""}
+    return {"ran": True, **result}
 
 
 def card() -> dict:
@@ -592,8 +621,12 @@ def known_read(project: Path, words: list[str], repo_name: str | None = None) ->
     focus = next((option for option in options if option in FOCUS), None)
     if lens and LENSES[lens][1] and not question:
         raise EngineError(f"Refused: {lens} takes a target, as in `{lens} feed-intake`. Words: {USAGE}.")
-    if not question and not lens and not focus:
+    if not question and not lens and not focus and LIVE not in options:
         return card()
+    # The live read runs first, before anything is cited (A10 D6); only then is the saved page read.
+    live = live_read(project, repo_name, asked["yes"]) if LIVE in options else None
+    # With a live read the saved page is read once, after it, for every row.
+    wide = AREAS if live is None else tuple(area for area in AREAS if area != "live")
     events = read_events(project)
     state = fold_events(events)
     terms = terms_of(question)
@@ -612,14 +645,14 @@ def known_read(project: Path, words: list[str], repo_name: str | None = None) ->
         found_first = sum(len(first.get(area) or []) for area in primary)
         if found_first < THIN:
             widened = True
-            found = gather(project, terms, repo_name=repo_name, state=state)
+            found = gather(project, terms, repo_name=repo_name, state=state, areas=wide)
             hits = _merge(found["hits"], first)
         else:
             found = {"notes": [], "capped": False}
             hits = {area: list(first.get(area) or []) if area in primary else [] for area in AREAS}
         order = list(primary) + [area for area in AREAS if area not in primary]
     else:
-        found = gather(project, terms, repo_name=repo_name, state=state)
+        found = gather(project, terms, repo_name=repo_name, state=state, areas=wide)
         hits = found["hits"]
     if focus:
         hits = _merge(hits, focus_hits(project, state, focus, reader))
@@ -632,6 +665,10 @@ def known_read(project: Path, words: list[str], repo_name: str | None = None) ->
         hits = only_mine(hits, state, user, ids)
         lead.append(f"Only what the log says was written for {user or 'nobody (git has no user.name)'}; code, "
                     "system notes and the glossary have no writer on the log, so they are left out.")
+    if live is not None:
+        hits["live"] = read_live(project, terms, reader, every=True)
+        order = ["live"] + [area for area in order if area != "live"]
+        lead += live_lines(live, asked["yes"], bool(hits["live"]))
     hits = {area: rank(rows) for area, rows in hits.items()}
     cited = [area for area in order if hits.get(area)]
     if widened:
@@ -643,11 +680,40 @@ def known_read(project: Path, words: list[str], repo_name: str | None = None) ->
     tail = list(found.get("notes") or [])
     if found.get("capped") or reader.capped:
         tail.append("The read stopped at its size cap; narrow the question for the rest.")
-    title = question or (focus or "").replace("-", " ")
-    return {"wrote": False, "card": False, "question": question, "lens": lens, "options": options,
-            "terms": terms, "widened": widened, "primary": list(primary), "areas": cited,
-            "hits": _packet(hits), "capped": bool(found.get("capped") or reader.capped),
-            "text": answer_text(title, hits, order=order, lead=lead, tail=tail)}
+    if live is None and (widened or not lens):
+        tail.append(LIVE_OFFER)
+    title = question or (focus or "the environments now").replace("-", " ")
+    wrote = bool(live and live.get("wrote"))
+    text = answer_text(title, hits, order=order, lead=lead, tail=tail)
+    if wrote:
+        text = text.replace("Read-only: wrote nothing.\n", "Wrote only what read-environment writes: the new marks "
+                                                           "and the environments page.\n")
+    out = {"wrote": wrote, "card": False, "question": question, "lens": lens, "options": options,
+           "terms": terms, "widened": widened, "primary": list(primary), "areas": cited,
+           "hits": _packet(hits), "capped": bool(found.get("capped") or reader.capped), "text": text}
+    if live is not None:
+        out["live"] = {key: live.get(key) for key in ("ran", "marks", "stopped", "unread", "new", "appended")
+                       if key in live}
+        if not asked["yes"] and live.get("new"):
+            out["ending"] = live.get("ending") or ""
+    return out
+
+
+def live_lines(live: dict, yes: bool, cited: bool) -> list[str]:
+    """What the live read did, before the answer cites it."""
+    from crav1_2.generated import ENV_VIEW  # noqa: PLC0415
+
+    lines = ["Read live first, through read-environment (names only; the production guard ran on every name):"]
+    lines += [f"  {line}" for line in str(live.get("text") or "").splitlines() if line.strip()]
+    if not live.get("ran"):
+        return lines
+    if yes or not live.get("new"):
+        lines.append(f"Cited from `{ENV_VIEW}`, each row with the date it was last read." if cited else
+                     f"`{ENV_VIEW}` holds no environment yet.")
+    else:
+        lines.append(f"The new marks are not saved yet: say yes to save them; only then does the answer cite them "
+                     f"from `{ENV_VIEW}`. The rows below are the saved ones, with their dates.")
+    return lines
 
 
 def known_word(project, args: list[str]) -> dict:

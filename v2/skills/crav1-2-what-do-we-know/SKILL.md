@@ -24,7 +24,7 @@ Read-only. This skill writes nothing and does not commit. The same words apply i
 | `known-about <topic>` | the SoT notes first, widened when they hold little | `known read <topic> lens known-about` |
 | `where-stand <slug>` | one spec's headings, questions, holds and tasks first, widened when they hold little | `known read <slug> lens where-stand` |
 
-The options `focus-security`, `focus-pending` and `only-mine` go after a lens word or a question. For the lenses, widening and the options, read `references/known.md`.
+The options `focus-security`, `focus-pending`, `only-mine` and `read-live-now` go after a lens word or a question. For the lenses, widening and the options, read `references/known.md`. Nothing is read live without `read-live-now`.
 
 ## Pick the path
 

@@ -83,8 +83,9 @@ UI_ANSWERS = ("no", "unclear", "screens")
 FOR_DESIGN = "for-design"
 # The targets of the open-questions words (2.0.0-alpha.35) besides a spec slug.
 _QUESTION_TARGETS = (FOR_DESIGN, "all-open")
-# The what-do-we-know options (2.0.0-alpha.41): what comes first, and only the caller's own items.
-KNOW_OPTIONS = ("focus-security", "focus-pending", "only-mine")
+# The what-do-we-know options (2.0.0-alpha.41): what comes first, only the caller's own items, and the one consent
+# to a live read (read-environment first, then the saved page is cited with its date; A10 D6).
+KNOW_OPTIONS = ("focus-security", "focus-pending", "only-mine", "read-live-now")
 
 
 def _row(skill: str, word: str, args: str, options: tuple[str, ...], description: str, engine: str,

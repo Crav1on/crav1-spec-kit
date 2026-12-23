@@ -170,7 +170,10 @@ def _main(argv: list[str]) -> int:
     else:
         args, repo = _take_repo(argv[1:])
         repo_word = argv[-1] if len(argv) >= 3 and argv[-2] == "repo" else None
-    _RUN.update(repo=repo, command=command, repo_word=repo_word)
+    # known reads only (2.0.0-alpha.41); with yes it writes (a live read's marks), so it then scans hand edits and
+    # refreshes the views as every writer does.
+    run_as = "known yes" if command == "known" and "yes" in args else command
+    _RUN.update(repo=repo, command=run_as, repo_word=repo_word)
     _scan_hand_edits(repo)
     if command == "stamp":
         _emit(stamp.stamp_word(repo, args, _RUN["repo_word"]), plain=plain)
@@ -1116,7 +1119,10 @@ def _usage() -> None:
         "nominate dismiss <NM> [into <NM>] appends nomination.closed (dismissed or merged-into) after yes. How "
         "fixed is written only by the shared close-check (2.0.0-alpha.38).\n"
         "known read [<question or target>] [repo <name>] reads the SoT notes, specs, system notes, glossary, "
-        "code, the event log and the saved environments page in one pass, each hit with its source; read-only.\n"
+        "code, the event log and the saved environments page in one pass, each hit with its source; read-only. "
+        "lens known-about|where-stand reads its first area and widens when it holds little; focus-security, "
+        "focus-pending and only-mine order and filter. read-live-now runs env read first (the production guard on "
+        "every name) and then cites the environments page with its dates; with yes it saves the marks.\n"
         "plain prints text. verbose on add-to-sot keeps the note and the events. Do not pipe the output.",
         file=sys.stderr,
     )

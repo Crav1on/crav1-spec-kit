@@ -41,4 +41,10 @@ When the first area holds fewer than two hits, the engine widens across the othe
 
 A focus option alone, with no question, answers with its focus items. `only-mine` alone is no question: the card shows.
 
+## Read live now
+
+Nothing is read live without `read-live-now`; an answer cites the saved environments page with its dates, and offers the word. With it, the engine runs read-environment first (`env read`, as `/crav1-2-add-to-sot read-environment` does), with the production rules: the guard runs on every name, and a production resource stops at its name. No data is read, only names. Only then does the answer cite the result from `crav1/sot/environments.md`, each row with its date.
+
+The first run previews: it prints what the read found and the marks it would save, and writes nothing. Show that, then ask one closing question: **Yes, do it (Recommended)**, **Change**, **Stop**. On yes, run the same words with `yes` at the end. That saves the new marks and rebuilds the environments page, as read-environment does, and nothing else. A host that cannot be read is said in plain words; print it and answer from the saved page.
+
 Print the answer. Do not add a `Next:` line.
