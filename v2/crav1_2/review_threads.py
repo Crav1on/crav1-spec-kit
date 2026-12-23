@@ -134,9 +134,16 @@ def read_threads(project: Path, number: int, name: str | None, mode: str | None)
     ctx["refs"] = rv.refs(ctx)
     head = ctx["refs"]["head_sha"]
     reviews = recorded_reviews(project, number, ctx["repo"])
-    since = reviews[-1]["head"] if reviews else None
     # The signed-in host user (2.0.0-alpha.39), never the pull request's author, says who "you" are.
     me = host_read.signed_in(root)
+    # The request point is your own latest review (2.0.0-alpha.39): for you (repo.by_user) and by your login (else
+    # your git name), never the newest review of anyone.
+    from crav1_2.repo import git_user  # noqa: PLC0415
+
+    user = git_user(project)
+    who = me or sg.out(root, "config", "user.name") or user
+    yours = [item for item in reviews if user and item.get("for") == user and item.get("reviewer") == who]
+    since = yours[-1]["head"] if yours else None
     guessed = mode is None
     how = None
     if mode is None and me and pr.get("author_login"):

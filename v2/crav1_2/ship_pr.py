@@ -284,10 +284,15 @@ def changes_needed(project: Path, pr: dict) -> list[dict]:
             users.append(event["for"])
     blocking = []
     for user in users:
-        latest = by_user(posted, user)[-1]
-        if latest["data"].get("verdict") == "changes-needed":
-            blocking.append({"user": user, "reviewer": latest["data"].get("reviewer") or user,
-                             "head": latest["data"].get("head"), "at": latest.get("at")})
+        # Per reviewer too (2.0.0-alpha.39): within one user's lines, each host login keeps its own latest review, so
+        # one reviewer's approve never lifts another reviewer's changes-needed.
+        latest: dict[str, dict] = {}
+        for event in by_user(posted, user):
+            latest[event["data"].get("reviewer") or user] = event
+        for who, event in latest.items():
+            if event["data"].get("verdict") == "changes-needed":
+                blocking.append({"user": user, "reviewer": who, "head": event["data"].get("head"),
+                                 "at": event.get("at")})
     return blocking
 
 

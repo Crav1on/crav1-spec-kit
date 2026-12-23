@@ -67,7 +67,15 @@ The recorded head is the head read (2.0.0-alpha.39): the head on disk the draft 
 
 ## Re-review
 
-`review pick` prints the re-review plan when the last `review.posted` for the pull request was yours: the commits since that head and the files they touched, and "Re-review reads only these". It is a full review, with the reason, when there is no recorded review, the recorded head is not an ancestor of the current head, half the files or more changed, or `full` was given. Another reviewer's last review gives a full review and "Earlier review by another reviewer on <date>".
+`review pick` prints the re-review plan from your own latest `review` or `re-review` (2.0.0-alpha.39: written for you, `repo.by_user`, and by your host login; never the newest review of anyone, and a thread reply never moves it): the commits since that head and the files they touched, and "Re-review reads only these". It is a full review, with the reason, when there is no recorded review, the recorded head is not an ancestor of the current head, half the files or more changed, or `full` was given (the skill word `re-review full-review`). With no review of yours, another reviewer's review gives a full review and "Earlier review by another reviewer on <date>". `review threads` takes its request point (`done`, `since-last`) from your own latest review the same way.
+
+## The merge gate per reviewer (2.0.0-alpha.39, decision 33)
+
+`ship merge` is refused while any reviewer's latest review or re-review says changes needed. Each reviewer is read on their own: per user (`repo.by_user`), then per host login within that user's lines. A review by person B never clears person A's changes needed, and a thread reply is never a review.
+
+## The security line (2.0.0-alpha.39, A4 D9)
+
+`review draft` and the `review post` preview show one line in chat: `Security (shown here only, never posted): ...`, the open security findings of the system, the pull request (or its head branch) and its slice, by handle. It is kit bookkeeping and is never posted: it is not in the block, and the posted-text check refuses it (as it refuses any kit handle such as `FN-1JA6`).
 
 ## The fix plan
 

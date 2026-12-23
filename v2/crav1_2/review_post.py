@@ -60,7 +60,10 @@ PLAIN_COMPOUNDS = ("catch-up", "go-ahead", "tidy-up", "current-status")
 KIT_TERMS = ("spec", "specs", "SoT", "Source of Truth", "handover", "handovers", "slice", "slices")
 _HANDLE = re.compile(r"(?<![\w/#-])T\d{1,4}(?![\w-])")
 _KIT_ID = re.compile(r"\b(?:task|slice|branch|pr|claim|note|todo|design|question|decision|approval|stage|copy)_"
-                     r"[0-9A-Za-z]+\b")
+                     r"[0-9A-Za-z]+\b|\b(?:finding|review|nomination|suggestion|asked)_[0-7][0-9A-HJKMNP-TV-Z]{25}\b")
+# 2.0.0-alpha.39: the kit's other handles (FN-1JA6, NM-..., RV-...), and the security line, which is kit bookkeeping.
+_KIT_HANDLE = re.compile(r"(?<![\w-])(?:FN|NM|RV|SG|AQ|CL|TD|DS|AP)-[0-9A-HJKMNP-TV-Z]{4}(?![\w-])")
+_SECURITY_LINE = re.compile(r"^\s*Security \(shown here only, never posted\)", re.I)
 
 
 def _kit_words() -> list[str]:
@@ -91,6 +94,9 @@ def plain_problems(text: str) -> list[str]:
         hits += [f"kit path {path}" for path in paths if path in line]
         hits += [f"kit id {match.group(0)}" for match in _KIT_ID.finditer(line)]
         hits += [f"task handle {match.group(0)}" for match in _HANDLE.finditer(line)]
+        hits += [f"kit handle {match.group(0)}" for match in _KIT_HANDLE.finditer(line)]
+        if _SECURITY_LINE.search(line):
+            hits.append("kit bookkeeping (the security line)")
         hits += [f"kit word {match.group(0)}" for pattern in terms + words for match in pattern.finditer(line)]
         seen = []
         for hit in hits:
@@ -199,17 +205,18 @@ def rereview_plan(project: Path, ctx: dict, full: bool) -> dict:
     if not found:
         return {"mode": "full", "reason": "no recorded review", "reviewer": me,
                 "lines": ["Full review: no recorded review for it."]}
-    last = found[-1]
-    # The re-review base is the caller's own line (2.0.0-alpha.26): the newest review.posted of this pull request must
-    # be written for the caller (repo.by_user) as well as name them; an older line with no for counts by its reviewer.
+    # The re-review base is your own latest review or re-review (2.0.0-alpha.39): written for you (repo.by_user) and
+    # by your host login, never the newest of anyone. A thread reply is no review and never moves it.
     events = [event for event in read_all_events(project) if event["type"] == "review.posted"
-              and event["data"].get("number") == ctx["number"] and event["data"].get("repo") == ctx["repo"]]
-    newest = events[-1] if events else {}
-    written = not newest.get("for") or newest in by_user(events, git_user(project))
-    if last.get("reviewer") != me or not written:
+              and event["data"].get("number") == ctx["number"] and event["data"].get("repo") == ctx["repo"]
+              and event["data"].get("kind") in REVIEW_KINDS]
+    yours = [event for event in by_user(events, git_user(project)) if event["data"].get("reviewer") == me]
+    if not yours:
+        other = found[-1]
         return {"mode": "full", "reason": "another reviewer", "reviewer": me,
-                "lines": [f"Earlier review by another reviewer on {str(last.get('at'))[:10]}.",
-                          "Full review: the last review is not yours."]}
+                "lines": [f"Earlier review by another reviewer on {str(other.get('at'))[:10]}.",
+                          "Full review: you have no recorded review of it."]}
+    last = {**yours[-1]["data"], "at": yours[-1].get("at")}
     if full:
         return {"mode": "full", "reason": "full was given", "reviewer": me, "lines": ["Full review: full was given."]}
     since = last["head"]
@@ -311,6 +318,29 @@ def raised(item: dict, rows: list[dict]) -> tuple[dict | None, dict | None]:
         if weak is None and (score >= MAYBE or same_file):
             weak = {**row, "why": "the same file" if same_file and score < MAYBE else "some of the same words"}
     return None, weak
+
+
+def security_line(project: Path, ctx: dict) -> str:
+    """One chat line with the open security findings that bear on this pull request (2.0.0-alpha.39, A4 D9).
+
+    The system's, the pull request's (or its head branch's) and its slice's. Shown in the chat review card only,
+    never posted: it is kit bookkeeping, and the posted-text check refuses it."""
+    from crav1_2 import ids  # noqa: PLC0415
+    from crav1_2.critique import security_findings  # noqa: PLC0415
+    from crav1_2.repo import show_state  # noqa: PLC0415
+
+    state = show_state(project)
+    runs = state.get("reviews") or {}
+    slug = rv.slice_files(project, state, ctx["pr"].get("branch"), ctx["repo"])["slug"]
+    refs = {pr_target_ref(ctx["number"]), ctx["pr"].get("branch"), slug} - {None}
+    rows = [rec for rec in security_findings(state) if not rec.get("closed")
+            and ((runs.get(rec.get("review")) or {}).get("target") == "system"
+                 or (runs.get(rec.get("review")) or {}).get("ref") in refs)]
+    if not rows:
+        return "Security (shown here only, never posted): no open security finding."
+    listed = "; ".join(f"{ids.handle(rec['finding'])} [{rec['severity']}] {rec['text']}" for rec in rows)
+    return (f"Security (shown here only, never posted): {len(rows)} open security finding"
+            f"{'s' if len(rows) != 1 else ''}: {listed}.")
 
 
 def read_feedback(ctx: dict) -> dict:
@@ -438,16 +468,18 @@ def draft_word(project: Path, number: int, name: str | None, rest: list[str], ye
     if earlier["read"] != "ok":
         told = [f"Earlier comments not read: {earlier['reason']}. Nothing was skipped; read them on the host before "
                 "you post."]
+    # The security line (2.0.0-alpha.39, A4 D9): in the chat review card only, never in the block.
+    security = security_line(project, ctx)
     out = {"wrote": False, "number": number, "head": head, "skipped": skipped, "maybe": maybe,
-           "feedback_read": earlier["read"]}
+           "feedback_read": earlier["read"], "security": security}
     if skipped and not any(kept["items"].values()):
         return {**out, "verdict": verdict_of(found["items"]), "block": None,
-                "text": "\n".join(told) + "\nNothing new to post: every point was already raised. Nothing is "
-                        "posted.\n",
+                "text": "\n".join([*told, security]) + "\nNothing new to post: every point was already raised. "
+                        "Nothing is posted.\n",
                 "ending": "Run next: nothing needed now.\n"}
     text, verdict = block(kept, head, rv._remote_place(ctx["root"]), since, verdict_of(found["items"]),
                           len(skipped))
-    said = ("\n".join(told) + "\n\n") if told else ""
+    said = "\n".join([*told, security]) + "\n\n"
     return {**out, "verdict": verdict, "block": text,
             "text": said + f"Verdict: {VERDICT_TEXT[verdict]}. The review block (paste-ready; nothing is posted):\n\n"
                     + text,
@@ -666,7 +698,8 @@ def post_word(project: Path, number: int, name: str | None, rest: list[str], yes
                   if ctx["host"] == "azure" else f"vote: {VOTE[verdict]}"))
     where = f" in repo {ctx['repo']}" if ctx["repo"] else ""
     lines = [f"Would post one comment on pull request {number}{where} ({said}), verdict {VERDICT_TEXT[verdict]}, "
-             f"kind {kind}, head {str(head)[:12]}, then append review.posted. Exactly this text:", "", body.rstrip("\n")]
+             f"kind {kind}, head {str(head)[:12]}, then append review.posted. Exactly this text:", "", body.rstrip("\n"),
+             "", security_line(project, ctx)]
     if not yes:
         return {"wrote": False, "number": number, "verdict": verdict, "vote": vote, "own": own, "body": body,
                 "text": "\n".join(lines) + "\n\nPosted nothing. Wrote nothing.\n",
