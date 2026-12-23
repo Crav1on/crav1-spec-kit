@@ -1192,7 +1192,9 @@ def _usage() -> None:
         "plain feature [<name>] adds the check that a text says feature where it names the capability.\n"
         "export design <topic> | spec <slug> | plan <slug> as-md|as-docx|as-pdf [yes] writes one file per format "
         "for people outside the kit: .md in git only in a design topic's exports folder, .pdf, .docx and every spec "
-        "or plan file in the Downloads folder, never staged; the closing note links each file (2.0.0-alpha.44).\n"
+        "or plan file in the Downloads folder, never staged; the closing note links each file. export spec <slug> "
+        "as-ears|as-openspec|as-yaml|as-json|as-bmad writes only the requirement lines with stable ids; there is no "
+        "BDD export. export proposal <topic> writes a short and a technical proposal (2.0.0-alpha.44).\n"
         "plain prints text. verbose on add-to-sot keeps the note and the events. Do not pipe the output.",
         file=sys.stderr,
     )

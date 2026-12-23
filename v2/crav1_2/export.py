@@ -4,6 +4,10 @@ One engine word turns a spec, a plan or a design into files for people outside t
 
 - ``export design <topic> as-md|as-docx|as-pdf... [yes]``: what a design topic decided and what is still open;
 - ``export spec <slug> as-md|as-docx|as-pdf... [yes]`` and ``export plan <slug> ...``: a 2.0 spec or its plan;
+- ``export spec <slug> as-ears|as-openspec|as-yaml|as-json|as-bmad... [yes]`` (the spec skill's ``export-spec``,
+  decision 10): only the requirement lines of the acceptance section, each with a stable id (its own ``AC<n>`` or
+  ``REQ-<nnn>``, else ``REQ-001``... in spec order), always in the Downloads folder. ``as-bdd`` is refused: BDD
+  stays dropped, the scenarios are in the spec itself;
 - ``export proposal <topic> [yes]`` (the design skill's ``export-proposal``, A11 D7): the design as a short proposal
   for decision makers outside the team and a technical one, each saying what, why, and what it mitigates or
   enables; both ``.md`` in ``<design>/<topic>/exports/<YYYY-MM-DD>-short.md`` and ``-technical.md``, their ``.pdf``
@@ -49,8 +53,8 @@ from crav1_2.errors import EngineError
 FILE_FORMATS = {"as-md": ".md", "as-docx": ".docx", "as-pdf": ".pdf"}
 BINARY = (".docx", ".pdf")
 SOURCES = ("design", "spec", "plan")
-USAGE = ("export design <topic> | spec <slug> | plan <slug>, then as-md, as-docx or as-pdf (one or more), and yes "
-         "to write")
+USAGE = ("export design <topic> | spec <slug> | plan <slug>, then as-md, as-docx or as-pdf (one or more; a spec also "
+         "as-ears, as-openspec, as-yaml, as-json or as-bmad), and yes to write; export proposal <topic> [yes]")
 _SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 _COMMENT = re.compile(r"<!--.*?-->", re.S)
 
@@ -614,6 +618,212 @@ def export_proposal(project: Path, words: list[str]) -> dict:
     return out
 
 
+# Spec formats (decision 10): only the requirement lines, with stable ids. BDD stays dropped: the scenarios are in
+# the spec itself (add-scenarios).
+SPEC_FORMATS = {"as-ears": ("requirements-ears", ".md"), "as-openspec": ("requirements-openspec", ".md"),
+                "as-yaml": ("requirements", ".yaml"), "as-json": ("requirements", ".json"),
+                "as-bmad": ("requirements-bmad", ".md")}
+DROPPED_FORMATS = {"as-bdd": "Refused: there is no BDD export (decision 10). The scenarios are Given/When/Then lines "
+                             "in the spec itself; add-scenarios lists them and turns old checks into scenarios."}
+_REQ_ID = re.compile(r"^(REQ-\d{3,})\s*[:.]\s*(.*)$")
+_MUST = ((re.compile(r"\bMUST NOT\b"), "SHALL NOT"), (re.compile(r"\bMUST\b"), "SHALL"))
+
+
+def requirement_lines(text: str) -> list[dict]:
+    """The requirement lines of a spec's acceptance section, in spec order, each with a stable id.
+
+    A rule or limit (a plain bullet) keeps the id it carries (``AC3``, ``REQ-004``); a bullet without one is
+    ``REQ-001``, ``REQ-002``... in order, skipping a number a bullet already carries. A scenario keeps its ``AC`` id,
+    and its Given, When and Then steps (And and But join the step before) and its Examples table."""
+    from crav1_2.scenarios import parse_spec  # noqa: PLC0415  the one scenario reader
+
+    parsed = parse_spec(text)
+    rows: list[dict] = []
+    for item in parsed["statements"]:
+        body, ident = item["text"], item.get("id")
+        found = _REQ_ID.match(body)
+        if found and not ident:
+            ident, body = found.group(1), found.group(2)
+        rows.append({"line": item["line"], "id": ident, "kind": "rule", "text": body})
+    for scenario in parsed["scenarios"]:
+        steps: dict[str, list[str]] = {"given": [], "when": [], "then": []}
+        last = "given"
+        for keyword, step, _line in scenario.steps:
+            key = keyword.lower()
+            last = key if key in steps else last
+            steps[last].append(step)
+        rows.append({"line": scenario.line, "id": scenario.id, "kind": "scenario", "name": scenario.name, **steps,
+                     "examples": scenario.examples})
+    rows.sort(key=lambda row: row["line"])
+    taken = {row["id"] for row in rows if row["id"]}
+    number = 0
+    for row in rows:
+        if row["id"]:
+            continue
+        number += 1
+        while f"REQ-{number:03d}" in taken:
+            number += 1
+        row["id"] = f"REQ-{number:03d}"
+        taken.add(row["id"])
+    return [{key: value for key, value in row.items() if key != "line"} for row in rows]
+
+
+def _plain_rows(rows: list[dict]) -> tuple[list[dict], list[str]]:
+    """Each requirement worded plain; one whose words still are not plain is left out, by id."""
+    from crav1_2.reports import plain_line  # noqa: PLC0415
+
+    kept, left = [], []
+    for row in rows:
+        out = dict(row)
+        fields = ["text"] if row["kind"] == "rule" else ["name"]
+        ok = True
+        for name in fields:
+            value = plain_line(row.get(name) or "")
+            ok = ok and value is not None
+            out[name] = value
+        for key in ("given", "when", "then"):
+            if key in row:
+                steps = [plain_line(step) for step in row[key]]
+                ok = ok and all(step is not None for step in steps)
+                out[key] = steps
+        if row.get("examples"):
+            cells = [plain_line(cell) if cell.strip() else cell for line in
+                     [row["examples"]["header"], *row["examples"]["rows"]] for cell in line]
+            ok = ok and all(cell is not None for cell in cells)
+        if ok:
+            kept.append(out)
+        else:
+            left.append(row["id"])
+    return kept, left
+
+
+def _shall(text: str) -> str:
+    for pattern, word in _MUST:
+        text = pattern.sub(word, text)
+    return _end(text)
+
+
+def _examples_line(examples: dict | None) -> str:
+    if not examples or not examples.get("rows"):
+        return ""
+    header = examples["header"]
+    rows = ["; ".join(f"{name} {value}" for name, value in zip(header, row)) for row in examples["rows"]]
+    return " Examples: " + " | ".join(rows) + "."
+
+
+def _steps_text(row: dict) -> str:
+    parts = []
+    for key, word in (("given", "WHILE"), ("when", "WHEN"), ("then", "THEN")):
+        if row.get(key):
+            parts.append(f"{word} {' and '.join(row[key])}")
+    return ", ".join(parts)
+
+
+def spec_format(slug: str, title: str, rows: list[dict], word: str) -> str:
+    """One spec format from the requirement lines only."""
+    import json  # noqa: PLC0415
+
+    rules = [row for row in rows if row["kind"] == "rule"]
+    scenarios = [row for row in rows if row["kind"] == "scenario"]
+    head = f"The {title} feature"
+    if word in ("as-yaml", "as-json"):
+        data = {"id": slug, "title": head, "requirements": []}
+        for row in rows:
+            item = {"id": row["id"], "kind": row["kind"]}
+            if row["kind"] == "rule":
+                item["text"] = row["text"]
+            else:
+                item.update(name=row["name"], given=row["given"], when=row["when"], then=row["then"])
+                if row.get("examples"):
+                    item["examples"] = row["examples"]
+            data["requirements"].append(item)
+        if word == "as-json":
+            return json.dumps(data, ensure_ascii=False, indent=2) + "\n"
+        return _yaml(data)
+    if word == "as-ears":
+        lines = [f"# {head}: requirements (EARS)", "", "## Ubiquitous", ""]
+        lines += [f"- {row['id']}: {_shall(row['text'])}" for row in rules] or ["None."]
+        lines += ["", "## Event-driven", ""]
+        lines += [f"- {row['id']}, {row['name']}: {_steps_text(row)}.{_examples_line(row.get('examples'))}"
+                  for row in scenarios] or ["None."]
+        return "\n".join(lines) + "\n"
+    if word == "as-openspec":
+        lines = [f"# {head}", "", "## Purpose", "", f"The requirements of the {title} feature, as written.", "",
+                 "## ADDED Requirements", ""]
+        for row in rows:
+            if row["kind"] == "rule":
+                lines += [f"### Requirement: {row['id']}", "", _shall(row["text"]), ""]
+                continue
+            lines += [f"### Requirement: {row['id']} {row['name']}", "", f"#### Scenario: {row['id']} {row['name']}",
+                      ""]
+            lines += [f"- {key.upper()} {step}" for key in ("given", "when", "then") for step in row[key]]
+            if row.get("examples"):
+                lines.append(f"-{_examples_line(row['examples'])}")
+            lines.append("")
+        return "\n".join(lines).rstrip("\n") + "\n"
+    # as-bmad: Behavior, Model, API, Data. Only the requirement lines are exported, so the last three say so.
+    lines = [f"# {head}: Behavior, Model, API, Data", "", "## Behavior", ""]
+    lines += [f"- {row['id']}: {_shall(row['text'])}" for row in rules]
+    lines += [f"- {row['id']}, {row['name']}: {_steps_text(row)}.{_examples_line(row.get('examples'))}"
+              for row in scenarios]
+    for part in ("Model", "API", "Data"):
+        lines += ["", f"## {part}", "", "None in the requirement lines."]
+    return "\n".join(lines) + "\n"
+
+
+def _yaml(value, indent: int = 0) -> str:
+    """A small YAML writer for the export's own shapes: maps, lists and strings, every string double-quoted."""
+    import json  # noqa: PLC0415
+
+    pad = "  " * indent
+    if isinstance(value, dict):
+        out = []
+        for key, item in value.items():
+            if isinstance(item, (dict, list)) and item:
+                out.append(f"{pad}{key}:\n{_yaml(item, indent + 1)}")
+            else:
+                out.append(f"{pad}{key}: {json.dumps(item, ensure_ascii=False)}\n")
+        return "".join(out)
+    out = []
+    for item in value:
+        if isinstance(item, dict):
+            body = _yaml(item, indent + 1)
+            out.append(f"{pad}- {body[len(pad) + 2:]}")
+        else:
+            out.append(f"{pad}- {json.dumps(item, ensure_ascii=False)}\n")
+    return "".join(out)
+
+
+def export_spec_formats(project: Path, slug: str, formats: list[str]) -> Export:
+    """The requested spec formats as files in the Downloads folder (a spec folder has no exports folder)."""
+    from crav1_2.paths import spec_rel  # noqa: PLC0415
+    from crav1_2.spec_new import not_2_0_reason  # noqa: PLC0415
+
+    reason = not_2_0_reason(project, slug)
+    if reason:
+        raise EngineError(f"Refused: {reason}. Only a 2.0 spec is exported.")
+    text = (Path(project) / spec_rel(slug)).read_text(encoding="utf-8")
+    clean, secrets = redacted(text)
+    title = _spec_title(clean, slug)
+    rows = requirement_lines(clean)
+    if not rows:
+        raise EngineError(f"Refused: {slug} has no requirement lines to export yet: its acceptance section has no rule "
+                          "and no scenario. Add them to the spec first; nothing was written.")
+    kept, left = _plain_rows(rows)
+    run = Export(project)
+    run.redacted = secrets
+    run.left = left
+    if not kept:
+        raise EngineError(f"Refused: every requirement line of {slug} names the kit ({', '.join(left)}). Reword them "
+                          "in the spec first; nothing was written.")
+    for word in formats:
+        kind, suffix = SPEC_FORMATS[word]
+        body = spec_format(slug, title, kept, word)
+        check_outside(body, f"the {word[3:]} export", title)
+        run.add_outside(f"{slug}-{today()}-{kind}", suffix, body.encode("utf-8"))
+    return run
+
+
 def _spec_title(text: str, slug: str) -> str:
     for line in text.splitlines():
         found = re.match(r"^#\s+(.+?)\s*$", line)
@@ -656,6 +866,7 @@ class Export:
         self.made: Path | None = None
         self.dropped = 0
         self.redacted = 0
+        self.left: list[str] = []  # requirement ids left out of a spec format
 
     def _folder(self) -> Path:
         if self.folder is None:
@@ -740,30 +951,57 @@ def export_word(project: Path, args: list[str]) -> dict:
     if not args or args[0] not in SOURCES:
         raise EngineError(f"Refused: export takes what to export first. Words: {USAGE}.")
     source = args[0]
-    formats, rest, yes = _take(args[1:], FILE_FORMATS)
+    for word in args[1:]:
+        if word in DROPPED_FORMATS:
+            raise EngineError(DROPPED_FORMATS[word])
+    allowed = {**FILE_FORMATS, **SPEC_FORMATS} if source == "spec" else FILE_FORMATS
+    formats, rest, yes = _take(args[1:], allowed)
     if len(rest) != 1:
         raise EngineError(f"Refused: name one {'topic' if source == 'design' else 'slug'}. Words: {USAGE}.")
     if not formats:
-        raise EngineError(f"Refused: say the format: as-md, as-docx or as-pdf (one or more). Words: {USAGE}.")
+        said = ", ".join(allowed)
+        raise EngineError(f"Refused: say the format, one or more of {said}. Words: {USAGE}.")
     name = rest[0]
     if not _SLUG.fullmatch(name):
         raise EngineError(f"Refused: {name} is not a slug like sample-topic.")
-    run = Export(project)
+    picked = [word for word in formats if word in SPEC_FORMATS]
+    files = [word for word in formats if word in FILE_FORMATS]
+    run = export_spec_formats(project, name, picked) if picked else Export(project)
+    if not files:
+        extra = [f"Left out, its words name the kit: {', '.join(run.left)}. Reword them in the spec."] if run.left \
+            else []
+        out = run.write(yes, extra)
+        out["ending"] = (_spec_ending(name, formats) if not yes else "Run next: nothing needed now.\n")
+        return out
     if source == "design":
         state, design, topic = _design(project, name)
         raw, title = design_document(state, design), feature_name(topic)
     else:
         topic = name
         raw, title = spec_document(project, name, source)
-    text, run.dropped, run.redacted = outside_text(raw, f"the {source} export", title)
+    text, dropped, secrets = outside_text(raw, f"the {source} export", title)
+    run.dropped += dropped
+    run.redacted += secrets
     stem_kind = {"design": "design", "spec": "feature", "plan": "plan"}[source]
-    for word in formats:
+    for word in files:
         suffix = FILE_FORMATS[word]
         if source == "design" and suffix == ".md":
             run.add_md_in_git(exports_rel(topic), f"{today()}-{stem_kind}", text)
         else:
             run.add_outside(f"{topic}-{today()}-{stem_kind}", suffix, render(text, f"The {title} feature", suffix))
-    out = run.write(yes)
-    out["ending"] = ("Run next: nothing needed now.\n" if yes else
-                     "Run next:\nSay yes to write them: the same export words with yes.\n")
+    extra = [f"Left out, its words name the kit: {', '.join(run.left)}. Reword them in the spec."] if run.left else []
+    out = run.write(yes, extra)
+    if yes:
+        out["ending"] = "Run next: nothing needed now.\n"
+    elif source == "spec":
+        out["ending"] = _spec_ending(name, formats)
+    else:
+        out["ending"] = "Run next:\nSay yes to write them: the same export words with yes.\n"
     return out
+
+
+def _spec_ending(slug: str, formats: list[str]) -> str:
+    from crav1_2 import words as wt  # noqa: PLC0415
+
+    return wt.run_next("Say yes to write them; the skill adds yes to the same words:", "spec", "export-spec", slug,
+                       *formats, "yes")

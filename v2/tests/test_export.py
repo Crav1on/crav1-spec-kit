@@ -173,5 +173,96 @@ class ExportTest(ExportSession):
         self.assertIn(f"{TOPIC}/exports/left.pdf", refused)
 
 
+SLUG = "partner-feed"
+IDS = ["REQ-001", "REQ-007", "AC1", "AC2"]
+SPEC_FILES = {"as-ears": "requirements-ears.md", "as-openspec": "requirements-openspec.md",
+              "as-yaml": "requirements.yaml", "as-json": "requirements.json", "as-bmad": "requirements-bmad.md"}
+
+
+def ids_in(name: str, text: str) -> list[str]:
+    """The requirement ids a format file carries, in order, each once."""
+    import json  # noqa: PLC0415
+
+    if name.endswith(".json"):
+        return [row["id"] for row in json.loads(text)["requirements"]]
+    if name.endswith(".yaml"):
+        return re.findall(r'^  - id: "([^"]+)"$', text, re.M)
+    found: list[str] = []
+    for ident in re.findall(r"\b(REQ-\d{3}|AC\d+)\b", text):
+        if ident not in found:
+            found.append(ident)
+    return found
+
+
+@unittest.skipUnless(shutil.which("git"), "git is not installed")
+class SpecExport(ExportSession):
+    def setUp(self):
+        super().setUp()
+        template = (support.V2 / "crav1_2" / "templates" / "spec.md").read_text(encoding="utf-8")
+        # One rule carries its own id; the other is numbered in spec order.
+        self.text = template.replace("# Change title", "# Partner feed").replace(
+            "- The start page loads", "- REQ-007: The start page loads")
+        support.make_2_0_spec(self.root, SLUG, self.text)
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-q", "-m", "sample spec")
+
+    def files(self) -> dict[str, str]:
+        return {path.name: path.read_text(encoding="utf-8") for path in sorted(self.downloads.iterdir())}
+
+    def test_each_format_round_trips_ids(self):
+        self.ok("export", "spec", SLUG, *SPEC_FILES, "yes")
+        first = self.files()
+        self.assertEqual(sorted(first), sorted(f"{SLUG}-{TODAY}-{name}" for name in SPEC_FILES.values()))
+        for name, text in first.items():
+            with self.subTest(name=name):
+                self.assertEqual(ids_in(name, text), IDS)
+                # The text formats say SHALL where the spec says MUST; YAML and JSON keep the spec's words.
+                self.assertIn("MUST NOT" if name.endswith((".json", ".yaml")) else "SHALL NOT", text)
+        # The same spec gives the same ids again; a rule added at the end does not move the others.
+        spec = self.root / support.SPECS / SLUG / "spec.md"
+        spec.write_text(spec.read_text(encoding="utf-8").replace(
+            "### AC1: A person", "- Every sign-in is logged.\n\n### AC1: A person"), encoding="utf-8")
+        shutil.rmtree(self.downloads)
+        self.ok("export", "spec", SLUG, "as-json", "as-yaml", "yes")
+        for name, text in self.files().items():
+            self.assertEqual(ids_in(name, text), ["REQ-001", "REQ-007", "REQ-002", "AC1", "AC2"])
+        from crav1_2.export import requirement_lines  # noqa: PLC0415
+
+        rows = requirement_lines(self.text)
+        self.assertEqual([row["id"] for row in rows], IDS)
+        self.assertEqual(rows[2]["given"], ["a work account for person A"])
+        self.assertEqual(rows[3]["examples"]["rows"][0], ["locked", "Your account is locked"])
+
+    def test_bdd_refused(self):
+        refused = self.no("export", "spec", SLUG, "as-bdd", "yes")
+        self.assertIn("no BDD export (decision 10)", refused)
+        self.assertIn("add-scenarios", refused)
+        self.assertFalse(self.downloads.exists())
+        from crav1_2 import words  # noqa: PLC0415
+
+        row = words.word("spec", "export-spec")
+        self.assertNotIn("as-bdd", row.options)
+        self.assertEqual(row.options[:5], ("as-ears", "as-openspec", "as-yaml", "as-json", "as-bmad"))
+        self.assertEqual(words.ONE_X["/crav1-export-spec"], ("spec", "export-spec"))
+
+    def test_spec_export_outside_git(self):
+        before = support.snapshot(self.root)
+        preview = self.ok("export", "spec", SLUG, "as-ears", "as-pdf", "plain")
+        self.assertIn(f"`{names.command('spec')} export-spec {SLUG} as-ears as-pdf yes`", preview)
+        self.assertFalse(self.downloads.exists())
+        note = self.ok("export", "spec", SLUG, "as-ears", "as-pdf", "yes", "plain")
+        self.assertEqual(support.snapshot(self.root), before)  # nothing in the repo changed, the spec least of all
+        self.assertEqual(self.status(), [])
+        for name in (f"{SLUG}-{TODAY}-requirements-ears.md", f"{SLUG}-{TODAY}-feature.pdf"):
+            self.assertIn((self.downloads / name).resolve().as_uri(), note)
+        ears = (self.downloads / f"{SLUG}-{TODAY}-requirements-ears.md").read_text(encoding="utf-8")
+        self.assertTrue(ears.startswith("# The Partner feed feature: requirements (EARS)\n"))
+        self.assertIn("- REQ-001: The service SHALL NOT store a password in plain text.", ears)
+        from crav1_2.review_post import plain_problems  # noqa: PLC0415
+
+        self.assertEqual(plain_problems(ears), [])
+        self.assertEqual(pdf_problems((self.downloads / f"{SLUG}-{TODAY}-feature.pdf").read_bytes()), [])
+
+
 if __name__ == "__main__":
     unittest.main()
