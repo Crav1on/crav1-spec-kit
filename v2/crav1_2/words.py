@@ -76,6 +76,8 @@ _LISTS = ("team-list", "personal-list")
 SEEN_WORDS = ("seen-in-verify", "seen-in-ci", "seen-in-report", "seen-in-production")
 # The review options (2.0.0-alpha.33): strike a finding, bring a struck one back, keep the review text.
 _REVIEW_OPTIONS = ("strike", "bring-back", "keep-review")
+# The ui-design answers (2.0.0-alpha.40, A3 D6): no UI, not clear yet, or the screens described in chat.
+UI_ANSWERS = ("no", "unclear", "screens")
 # A design topic as the target of a word (2.0.0-alpha.35 questions; 2.0.0-alpha.40 ship open-pr, A8 D17).
 FOR_DESIGN = "for-design"
 # The targets of the open-questions words (2.0.0-alpha.35) besides a spec slug.
@@ -218,6 +220,11 @@ WORDS = (
     _row("design", "end-session", "", (), "End the session; same as park-topic.", "design park <topic>", A + "11"),
     _row("design", "go-ahead", "", (), "Copy the design into the architecture spec after one review.",
          "design go-ahead <topic>", A + "13"),
+    # A trial word (2.0.0-alpha.40, A3 D6, decision 59): does a slice need a UI; its screens are described in chat
+    # and stored under the spec's ui/ only after a yes. Sign-off and data modelling stay later (C064 to C066).
+    _row("design", "ui-design", "<slug>", UI_ANSWERS,
+         "Trial: decide whether a spec needs a UI and describe its screens; they are stored only after your yes.",
+         "design ui-design <slug> no|unclear|screens", A + "40"),
     # build (final words in 2.0.0-alpha.28). fix-item and fix-bug route over the verify fix and bug reads.
     _row("build", "build-task", "<slug> <T>", (), "Build one task in a fresh worker.", "build next|handover <slug>",
          A + "23"),

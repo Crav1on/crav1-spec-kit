@@ -52,7 +52,7 @@ from crav1_2.ulid import ulid
 from crav1_2.view_model import day
 
 SUBWORDS = ("open", "decide", "current-status", "park", "end", "commit", "stage", "stage-change", "stage-settle",
-            "go-ahead")
+            "go-ahead", "ui-design")
 FLAGS = {"open": ("text", "spec"), "decide": ("reword",), "current-status": (), "park": ("where",), "end": ("where",),
          "commit": (), "stage": ("label", "reads"), "stage-change": ("reads",), "stage-settle": ()}
 EVENTS = f"{PROJECT_DIR}/events.jsonl"
@@ -75,7 +75,7 @@ def design_word(repo: Path, args: list[str], payload: dict | None = None) -> str
         return topic_list(_state(repo)) + "\n" + wt.card_text("design")
     if args[0] not in SUBWORDS:
         raise EngineError("Refused: design takes open, decide, current-status, park, commit, stage, stage-change, "
-                          "stage-settle, or go-ahead. "
+                          "stage-settle, go-ahead, or ui-design. "
                           "As in `design open sample-topic --text \"<the end state in one line>\"`.")
     word = args[0]
     if word == "go-ahead":
@@ -85,6 +85,11 @@ def design_word(repo: Path, args: list[str], payload: dict | None = None) -> str
         if not args[1:]:
             return topic_list(_state(repo), word)
         return design_goahead.word(repo, args[1:])
+    if word == "ui-design":
+        # A trial word (2.0.0-alpha.40, A3 D6): a spec's screens, stored under its ui/ only after a yes.
+        from crav1_2 import design_ui
+
+        return design_ui.word(repo, args[1:], payload)
     positional, flags = _split(word, args[1:])
     if not positional and word in TOPIC_WORDS:
         # A3 D4 (2.0.0-alpha.40): no topic shows the topic list to pick from, never a refusal.
