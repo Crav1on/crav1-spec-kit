@@ -28,7 +28,13 @@ test: tests/test_feed.py:1 Add a test for the late file.
 question: Should the default stay at thirty seconds?
 ```
 
-Write the findings in plain words: the review is read outside the kit, so it says "feature" and names no kit word, task handle or kit path; `review post` refuses a block that does. Run `review draft <pr> findings-file <path>`. Show the verdict and the block. Save the block to a temporary file outside the repository. Then ask one question, nothing posted yet:
+Write the findings in plain words: the review is read outside the kit, so it says "feature" and names no kit word, task handle or kit path; `review post` refuses a block that does. Run `review draft <pr> findings-file <path>`.
+
+**Never repeat a point.** The draft reads the comments and reviews already on the pull request and drops every point already raised. Tell the user each `Skipped point N` line: which point, who raised it and where. A `Point N may repeat` line is yours to judge: when it does repeat, drop it from the findings file and draft again. When the draft says there is nothing new to post, say so and stop: nothing is posted.
+
+**The security line** (`Security (shown here only, never posted)`) is for the user, in chat only. Show it under the verdict. Never put it, or any handle it names, in the block.
+
+Show the verdict and the block. Save the block to a temporary file outside the repository. Then ask one question, nothing posted yet:
 
 - **post (Recommended)**: posts exactly this block and the vote.
 - **I'll post it myself**: you paste it; say "posted" when it is up.
@@ -36,6 +42,6 @@ Write the findings in plain words: the review is read outside the kit, so it say
 
 Where the host has no cards, the choice words are `post`, `myself`, `stop`.
 
-- On **post**: `review post <pr> body-file <path> yes`. It prints what it compared with the posted text.
-- On **myself**: wait for "posted", then `review posted <pr> verdict <verdict> yes`.
-- On **do not post**: stop.
+- On **post**: `review findings <pr> findings-file <path> yes` (the findings as events, each with its `FN` handle), then `review post <pr> body-file <path> head <sha> yes` with the head the draft printed. It prints what it compared with the posted text. When it says the head moved since the read, follow `re-review`.
+- On **myself**: wait for "posted", then `review findings <pr> findings-file <path> yes` and `review posted <pr> verdict <verdict> head <sha> yes`.
+- On **do not post**: stop. Nothing is recorded.

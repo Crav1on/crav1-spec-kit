@@ -1,5 +1,50 @@
 # Changelog
 
+## 2.0.0-alpha.39 (2026-12-23)
+
+PR review (C111 to C116; decisions 4, 33, 34, 53; A9 D1 to D13; A4 D9; A6 D9). The pull request review records what it finds as events, never repeats a point, respects per-user gates, and fixes two built bugs.
+
+What changes for you: when a pull request already has comments or reviews, the review reads them first, skips every point already raised and tells you which and where. A thread reply is no longer recorded as a review. A review is refused when the pull request's head moved since you read it, and names `re-review`.
+
+**What happens**
+
+- Bug 1: replies are not reviews. `review.posted` takes kind `review` or `re-review` only. Every reader that counts reviews (the fold, `review record`, the re-review base, the threads' request point and the merge gate) counts only those two, so a reply never lifts a changes-needed and never moves a re-review base.
+- Bug 2: the recorded head is the head read. `review post` and `review posted` record the head on disk the draft was made from, never the host's. When the host's head moved since the read (it is not the head on disk, or the new optional `head <sha>` the draft prints is not the head on disk now), they refuse in one line that names `re-review`; nothing is posted or recorded.
+- Dedup (owner rule, log 12-19 21:38). A new read-only host read, `pr-feedback`, gathers every comment of every thread (the threads read now asks for 100 comments, not 1), and on GitHub also the conversation comments and the review bodies (`gh pr view --json comments,reviews`, added to the read-only allow list). `review draft` drops each point already raised (the same file within two lines of a thread, or the same claim in plain words), prints `Skipped point N (...): already raised by <who> in <where>`, and shows weaker likenesses as `Point N may repeat ...` for the model to judge. The verdict still counts the skipped points. When every point was already raised there is no block and nothing is posted; `review post` refuses a block that repeats a point.
+- Threads as events. New engine word `review thread <pr> <thread> [reply "<text>"] [yes]` writes `thread.recorded`: the status set by script (`open`, `answered`, `resolved`, `waiting-on-author`, `waiting-on-reviewer`), the signed-in login (refused with none) and the reply, which passes `review plain` first. The latest record of a thread wins.
+- Pull request findings. New engine word `review findings <pr> findings-file <path> [yes]` writes one `review.ran` (target `pr`) and one `finding.recorded` with `kind: pr` per finding, each with its `FN` handle; one already recorded on the pull request is not recorded again. The kit review's `strike` and `bring-back` work on them and keep the kind.
+- Thread fixes for fix-item (A6 D9). New engine word `review nominate <pr> [yes]` puts each fix row of the fix plan in the fix queue as `nomination.recorded` kind `thread`, once.
+- The signed-in user. `host_read.signed_in` now reads Azure DevOps too (`az account show --query user.name`). `review threads` (pr-status) says `Signed in as <login>.`, guesses the mode from whether that user is the pull request's author (then from the checked-out branch), lists only your own threads as waiting on you as a reviewer, and counts the script's statuses on a `States (set by script):` line.
+- Per-reviewer gates (decision 33). The re-review base and the threads' request point are your own latest review or re-review, through `repo.by_user` and your host login, never the newest of anyone; with none of yours the re-review is full. The merge gate keeps each reviewer's latest review per user and per login, so a review by person B never clears person A's changes-needed.
+- The security line (A4 D9). `review draft` and the `review post` preview show `Security (shown here only, never posted): ...` with the open security findings of the system, the pull request and its slice. It is never in the block, and the posted-text check refuses it.
+- Plain text. `review plain` also refuses the kit's other handles (`FN-`, `NM-`, `RV-`, `SG-` and the rest) and the ids of findings, reviews, nominations, suggestions and asked questions.
+- Skill: `references/review-pr.md` (dedup, the security line in chat only, `review findings`, `head <sha>`), `re-review.md` (your own base), `answer-threads.md` (`thread.recorded`, no reply kind, `review nominate`) and `pr-status.md` (the signed-in user and the statuses set by script). `SKILL.md` is unchanged (2,999 bytes).
+
+**What stays**
+
+- `full-review` stays an option word on `re-review` (`review pick <pr> full`).
+- Nothing is posted without one yes, thread replies are still posted by you, and a failed post appends nothing.
+- `review pick`, `read`, `areas`, `threads`, `fix-plan`, `draft` and `record` stay read-only.
+
+**Compatibility**
+
+- New event type `thread.recorded` (group 1): `pr`, `thread`, `status` (shape `thread-status`) and `login` are required; `reply` is optional. It is engine-word-only (`review thread`), so `append` refuses it. The fold keeps it in a new `threads` map by pull request and thread.
+- Flagged: `review.posted` `kind` no longer accepts `reply` (shape `review-kind` is `review` or `re-review`). A log line with kind `reply` is refused by the schema.
+- Flagged changed field: `finding.recorded` gains the optional `kind` (shape `finding-kind`: `review`, the default when left out, or `pr`; alpha.42 adds `recheck`).
+- Flagged changed field: `review.ran` `target` gains the value `pr`.
+- `pr_state` gains `author_login` (the GitHub login, or the Azure DevOps unique name), and the `pr-threads` rows gain `login`.
+- New engine words `review findings`, `review thread` and `review nominate`; `review post` and `review posted` take `head <sha>`. New host read `pr-feedback`.
+- `v` stays 1; an older reader skips `thread.recorded` and drops `kind` with its one warning. Every new event goes through the one append path and carries `for`; `thread.recorded` also carries the signed-in login.
+
+**Tests**
+
+- New: `test_thread_events.py` (`test_latest_thread_record_wins`, `test_thread_carries_login_and_for`, `test_pr_finding_kind_pr`, `test_answer_threads_nominates_fix`, `test_pr_status_uses_signed_in_user`).
+- New: `test_review_dedup.py` (`test_existing_comment_on_point_2_skips_point_2_and_says_so`, `test_review_body_counts_as_raised`, `test_nothing_new_posts_nothing`, `test_dedup_reads_are_read_only`, and the matching rules).
+- New: `test_review_gates.py` (`test_review_by_b_does_not_clear_a_changes_needed`, `test_rereview_base_is_my_latest_review`, `test_security_line_shown_not_posted`, `test_full_review_option`), with the second reviewer's fixture.
+- New in `test_review_post.py`: `test_reply_is_not_counted_as_review`, `test_reply_leaves_rereview_incremental`, `test_recorded_head_equals_head_read`, `test_moved_head_refused`; the hand-post test records a re-review, and a reply is refused.
+- New fixtures: `github-pr-existing-comments.json`, `github-pr-second-reviewer.json`, `azure-pr-existing-comments.json` and `azure-account-user.json`; new cases in `github-review-threads.json` and `azure-pr-show.json`. `host_replay` can set the pull request's head for one test (`with_head`).
+- Changed: the event-type, host-read, host-fixture, gate A flow and review-skill tests follow the new type, fields and words. Every class with a setup runs in both setups and on both hosts.
+
 ## 2.0.0-alpha.38 (2026-12-23)
 
 Build II and verify (C042, C049, C091, C093, C097, C099 to C102, C131, C150; decisions 51, 52, 56, 60; A6 D5, D8; A7 D1, D2, D5 to D10; A11 D10). Builds verify themselves, a task ticks when it is verified, one shared close-check closes what a fix finished, guided and host-setup tasks work, and verify gains two words.
