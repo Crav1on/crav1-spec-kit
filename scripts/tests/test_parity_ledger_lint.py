@@ -131,6 +131,7 @@ class LedgerCheck(unittest.TestCase):
         self.assertEqual(LINT.ledger_gate_line({"rows": 0, "capabilities": {}}),
                          "ledger gate: 0 not yet rows; the 2.0.0 cutover gate is met")
         self.assertEqual(LINT.ledger_gate(str(Path(kit) / "nowhere")), {"rows": 0, "capabilities": {}, "items": []})
+        self.assertEqual(gate["items"][0]["title"], "Do it")
         # The real ledger reports its true count, by capability.
         real = LINT.ledger_gate(str(ROOT))
         self.assertEqual(real["rows"], sum(real["capabilities"].values()))
@@ -196,6 +197,39 @@ class LedgerCheck(unittest.TestCase):
         self.assertLess(printed.index("C001: 1 not yet row(s)"), printed.index("C002: 2 not yet row(s)"))
         # The normal run still reports the gate line and exits on problems only.
         self.assertEqual(LINT.ledger_problems(kit), [])
+
+    def test_release_checklist_gate_block_matches_ledger(self):
+        # 2.0.0-alpha.49 (2.13): the checklist holds the full per-row gate list, and lint fails when it is stale.
+        kit, path = self.gate_kit()
+        checklist = Path(kit) / "v2" / "docs" / "release-checklist.md"
+        checklist.write_text("# Release\n\nItem 7.\n\n" + "\n".join(LINT.GATE_BLOCK) + "\n\nAfter.\n", encoding="utf-8")
+        self.assertIn("the ledger gate block is stale", LINT.gate_block_problems(kit)[0])
+        code, out = self.run_main(kit, LINT.WRITE_GATE_BLOCK_FLAG)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(LINT.gate_block_problems(kit), [])
+        text = checklist.read_text(encoding="utf-8")
+        self.assertTrue(text.startswith("# Release\n\nItem 7.\n\n<!-- ledger gate: start -->"))
+        self.assertTrue(text.endswith("<!-- ledger gate: end -->\n\nAfter.\n"))
+        self.assertIn("3 `not yet` rows in 2 capabilities", text)
+        self.assertIn("#### C001: Do it (1 row)", text)
+        self.assertIn("#### C002: Do more (2 rows)", text)
+        for item in LINT.ledger_gate(kit)["items"]:
+            self.assertIn(f"- line {item['line']}: {item['function']}\n", text)
+        # A row that changes makes the block stale again.
+        path.write_text(path.read_text(encoding="utf-8").replace("| E three | `crav1-docs` | `x.md` | none yet | not yet",
+                        "| E three | `crav1-docs` | `x.md` | none yet | ported (test_sample.py::Sample::test_one)"),
+                        encoding="utf-8")
+        self.assertEqual(len(LINT.gate_block_problems(kit)), 1)
+        checklist.write_text("# Release\n", encoding="utf-8")
+        self.assertIn("no ledger gate block", LINT.gate_block_problems(kit)[0])
+        self.assertEqual(self.run_main(kit, LINT.WRITE_GATE_BLOCK_FLAG)[0], 2)
+        # The real checklist lists every gate row of the real ledger, grouped by capability, with the total.
+        self.assertEqual(LINT.gate_block_problems(str(ROOT)), [])
+        real = LINT.ledger_gate(str(ROOT))
+        block = (ROOT / LINT.checklist_rel(str(ROOT))).read_text(encoding="utf-8")
+        listed = [int(line.split(":")[0][len("- line "):]) for line in block.split("\n") if line.startswith("- line ")]
+        self.assertEqual(listed, [item["line"] for item in real["items"]])
+        self.assertIn(f"{real['rows']:,} `not yet` rows in {len(real['capabilities'])} capabilities", block)
 
     def test_a_table_without_the_part_column_is_flagged(self):
         kit = self.kit("", "")

@@ -30,6 +30,7 @@ def load(path: Path, name: str):
 
 
 KIT = load(SCRIPT, "swap_over_kit")
+LINT = load(ROOT / "scripts/kit-lint.py", "kit_lint_for_gate")
 names = KIT.names
 
 
@@ -80,7 +81,7 @@ class KitRehearsal(unittest.TestCase):
         self.assertTrue((ROOT / "v2/skills" / f"{names.SKILL_PREFIX}help").is_dir())
         self.assertIn('"kit2"', (ROOT / CURSOR_KIT / "scripts/flags.py").read_text(encoding="utf-8"))
         checks = {row["check"]: row for row in report["checks"]}
-        self.assertEqual(set(checks), {"install", "lint", "root-lint", "scratch"})
+        self.assertEqual(set(checks), {"install", "lint", "root-lint", "gate", "scratch"})
         for name, row in checks.items():
             self.assertTrue(row["ok"], (name, row.get("tail")))
         self.assertIn("kit lint: ", checks["lint"]["last"])
@@ -156,6 +157,24 @@ class KitRehearsal(unittest.TestCase):
         self.assertEqual(self.report["commits"], "3")
         self.assertGreater(self.report["changed_paths"], 1000)
 
+    def test_swap_over_kit_reports_gate(self):
+        # 2.0.0-alpha.49 (2.13, 1.1): the rehearsal counts the cutover gate on the swapped root; 2.0.0 needs it met.
+        gate = {row["check"]: row for row in self.report["checks"]}["gate"]
+        real = LINT.ledger_gate(str(ROOT))
+        self.assertTrue(gate["ok"], gate.get("tail"))
+        self.assertEqual(gate["rows"], real["rows"], "the swapped copy counts the same ledger")
+        self.assertEqual(gate["met"], real["rows"] == 0)
+        self.assertTrue(gate["last"].startswith("ledger gate: "), gate["last"])
+        self.assertIn("Check gate: " + ("met" if gate["met"] else "not met; 2.0.0 needs 0"), KIT.text(self.report))
+        self.assertEqual(KIT.GATE_FLAG, LINT.GATE_FLAG)
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(KIT.commands(Path(tmp), "gate", [])[0][1:], ["scripts/kit-lint.py", ".", "--gate"])
+        self.assertEqual(KIT.gate_report(1, ["x", "ledger gate: 12 not yet row(s) in 3 capabilities (most: C001 12)"]),
+                         {"ok": True, "met": False, "rows": 12,
+                          "last": "ledger gate: 12 not yet row(s) in 3 capabilities (most: C001 12)"})
+        self.assertEqual(KIT.gate_report(0, ["ledger gate: 0 not yet rows; the 2.0.0 cutover gate is met"])["met"], True)
+        self.assertFalse(KIT.gate_report(1, ["Traceback"])["ok"], "a gate that was not counted fails the check")
+
 
 class KitSide(unittest.TestCase):
     """2.0.0-alpha.48 (3.9): the kit-only constants and the full rehearsal, without running the suite."""
@@ -171,7 +190,7 @@ class KitSide(unittest.TestCase):
         self.assertEqual(KIT.KIT_MOVES[8][1:], ("scripts/", f"{KIT.V1_DIR}/scripts/"))
 
     def test_default_runs_full_scratch_and_root_lint(self):
-        self.assertEqual(KIT.CHECKS, ("install", "lint", "root-lint", "scratch"))
+        self.assertEqual(KIT.CHECKS, ("install", "lint", "root-lint", "gate", "scratch"))
         with tempfile.TemporaryDirectory() as tmp:
             copy = Path(tmp)
             (copy / "tests").mkdir()

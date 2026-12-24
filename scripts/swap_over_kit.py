@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Kit-side swap-over rehearsal (2.0.0-alpha.46). Maintainer tooling: no skill, no install, never shipped.
 
-    python3 scripts/swap_over_kit.py [checks install,lint,root-lint,scratch] [modules test_a,test_b] [keep] [json]
+    python3 scripts/swap_over_kit.py [checks install,lint,root-lint,gate,scratch] [modules test_a,test_b] [keep] [json]
     python3 scripts/swap_over_kit.py preview [json]
 
 ``preview`` (2.0.0-alpha.48) lists the kit-side moves and the 2.0 tooling that stays at the root, and copies nothing.
@@ -19,7 +19,9 @@ On a temporary copy of this repo, never on the checkout itself, it rehearses the
 4. drops the kit2 flag and the install-kit2 / uninstall-kit2 cards from every moved 1.x update-kit copy (decision 26);
 5. commits the swap in one commit;
 6. runs the checks: ``install.py install dry-run`` (with a temporary home), the 1.x kit lint on v1/, the 2.0 lint
-   on the swapped root (``scripts/kit-lint.py .``), and the scratch suite (``tests/scratch_run.py``): by default the
+   on the swapped root (``scripts/kit-lint.py .``), the cutover gate on it (``scripts/kit-lint.py . --gate``,
+   2.0.0-alpha.49: reported, met only at 0 ``not yet`` rows), and the scratch suite (``tests/scratch_run.py``):
+   by default the
    full suite, one process per module, four at a time under one time limit (2.0.0-alpha.48); ``modules`` runs only
    the ones named;
 7. rolls back with ``git revert`` and checks the tree is the one it started from;
@@ -88,7 +90,10 @@ ROOT_TOOLING = (
     ("scripts/tests/test_swap_over_kit.py", False),
 )
 
-CHECKS = ("install", "lint", "root-lint", "scratch")
+# gate (2.0.0-alpha.49, 2.13): the cutover gate on the swapped root, `scripts/kit-lint.py . --gate`. It is reported, and
+# met only at 0 `not yet` rows; the rehearsal passes while it is counted, and 2.0.0 needs it met (release checklist 7).
+CHECKS = ("install", "lint", "root-lint", "gate", "scratch")
+GATE_FLAG = "--gate"  # kit-lint.py's GATE_FLAG
 # The full scratch suite, one process per module (2.0.0-alpha.48): this many at a time, all under one time limit.
 SCRATCH_WORKERS = 4
 SCRATCH_LIMIT = 3300
@@ -363,6 +368,8 @@ def commands(copy: Path, check: str, modules: list[str]) -> list[list[str]]:
         return [[sys.executable, f"{V1_DIR}/scripts/kit-lint.py", V1_DIR]]
     if check == "root-lint":
         return [[sys.executable, "scripts/kit-lint.py", "."]]
+    if check == "gate":
+        return [[sys.executable, "scripts/kit-lint.py", ".", GATE_FLAG]]
     return [[sys.executable, "tests/scratch_run.py", ".kit-scratch", "-q", module]
             for module in scratch_modules(copy, modules)]
 
@@ -402,6 +409,14 @@ def _scratch(copy: Path, env: dict, runs: list[list[str]]) -> dict:
     return out
 
 
+def gate_report(code: int, lines: list[str]) -> dict:
+    """The gate check's row: counted when the lint printed its gate line; met only when it exited 0."""
+    line = next((line for line in reversed(lines) if line.startswith("ledger gate:")), "")
+    rows = 0 if " 0 not yet rows" in line else int(line.split(" not yet")[0].rsplit(" ", 1)[-1]) if line else None
+    return {"ok": bool(line) and code in (0, 1), "met": bool(line) and code == 0, "rows": rows,
+            "last": line or (lines[-1] if lines else "")}
+
+
 def _check(copy: Path, home: Path, check: str, modules: list[str]) -> dict:
     env = {key: value for key, value in os.environ.items() if not key.startswith("CRAV1_2_")}
     env.update(HOME=str(home), PYTHONDONTWRITEBYTECODE="1")
@@ -416,6 +431,8 @@ def _check(copy: Path, home: Path, check: str, modules: list[str]) -> dict:
     if check == "install":
         out["old_names"] = (names.COMMAND_PREFIX in done.stdout or f"/{names.SKILL_PREFIX}" in done.stdout)
         out["ok"] = out["ok"] and not out["old_names"]
+    if check == "gate":
+        out.update(gate_report(done.returncode, lines))
     if not out["ok"]:
         out["tail"] = lines[-30:]
     return out
@@ -476,6 +493,9 @@ def text(report: dict) -> str:
         lines.append(f"Name clashes after the move: {len(report['clashes'])}")
         lines += [f"  {row}" for row in report["clashes"]]
     for row in report.get("checks", []):
+        if row["check"] == "gate" and row["ok"]:
+            lines.append(f"Check gate: {'met' if row['met'] else 'not met; 2.0.0 needs 0'} ({row['last']})")
+            continue
         lines.append(f"Check {row['check']}: {'passed' if row['ok'] else 'failed'} ({row['last']})")
         lines += [f"  {line}" for line in row.get("tail", [])]
     if "rollback_clean" in report:
@@ -517,7 +537,7 @@ def main(argv: list[str]) -> int:
     keep, as_json = "keep" in words, "json" in words
     words = [word for word in words if word not in ("keep", "json")]
     if words or any(check not in CHECKS for check in checks):
-        print("Refused: words are preview, checks install,lint,root-lint,scratch, modules <test_a,test_b>, keep and "
+        print("Refused: words are preview, checks install,lint,root-lint,gate,scratch, modules <test_a,test_b>, keep and "
               "json.",
               file=sys.stderr)
         return 2
