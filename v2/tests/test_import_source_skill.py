@@ -7,8 +7,9 @@ import re
 import unittest
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
+from crav1_2 import names as kit_names  # noqa: E402
 
-SKILL = support.V2 / "skills" / "crav1-2-add-to-sot"
+SKILL = support.V2 / "skills" / f"{kit_names.SKILL_PREFIX}add-to-sot"
 TREE = SKILL / "references" / "import-changes.md"
 WORDS = ["compare.md", "guess.md", "include.md", "no-plan.md", "no-spec.md", "rewritten.md", "signal.md",
          "start.md"]
@@ -51,12 +52,12 @@ class SkillText(unittest.TestCase):
         import install  # noqa: PLC0415  v2/install.py
 
         names = {rel for rel, _data in install.payloads(support.V2)}
-        self.assertIn(".claude/skills/crav1-2-add-to-sot/references/import-changes.md", names)
-        self.assertIn(".claude/skills/crav1-2-add-to-sot/references/import-changes-compare.md", names)
-        self.assertIn(".cursor/plugins/local/crav1-2/skills/crav1-2-add-to-sot/references/import-changes.md", names)
+        self.assertIn(f".claude/skills{kit_names.COMMAND_PREFIX}add-to-sot/references/import-changes.md", names)
+        self.assertIn(f".claude/skills{kit_names.COMMAND_PREFIX}add-to-sot/references/import-changes-compare.md", names)
+        self.assertIn(f"{kit_names.CURSOR_PLUGIN}/skills{kit_names.COMMAND_PREFIX}add-to-sot/references/import-changes.md", names)
 
     def test_help_names_the_skill(self):
-        text = (support.V2 / "skills" / "crav1-2-help" / "SKILL.md").read_text(encoding="utf-8")
+        text = (support.V2 / "skills" / f"{kit_names.SKILL_PREFIX}help" / "SKILL.md").read_text(encoding="utf-8")
         self.assertIn("`import-changes`", text)
 
 

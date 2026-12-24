@@ -316,7 +316,7 @@ class PreviewAndYes(Repo):
                                       "answer": "spec"}]}
         result = self.apply_yes(payload)
         self.assertTrue(result["ending"].startswith("Run next:\n"))
-        self.assertIn("`/crav1-2-build fix-item login`", result["ending"])
+        self.assertIn(f"`{names.COMMAND_PREFIX}build fix-item login`", result["ending"])
         added = [event for event in self.events() if event["type"] == "note.added"][-1]["data"]
         self.assertEqual(added["kinds"], ["fact"])
 
@@ -368,7 +368,7 @@ class FirstRun(unittest.TestCase):
                                                                "quote": "The app keeps sessions short."}]}]}
         preview = run(self.root, "starter", "apply", stdin=json.dumps(payload))
         self.assertEqual(preview.returncode, 0, preview.stderr)
-        self.assertIn("Starting position for /crav1-2-add-to-sot import-changes", json.loads(preview.stdout)["text"])
+        self.assertIn(f"Starting position for {names.COMMAND_PREFIX}add-to-sot import-changes", json.loads(preview.stdout)["text"])
         out = run(self.root, "starter", "apply", "yes", stdin=json.dumps(payload))
         self.assertEqual(out.returncode, 0, out.stderr)
         events = load_jsonl((self.root / PROJECT_DIR /"events.jsonl").read_text(encoding="utf-8"))

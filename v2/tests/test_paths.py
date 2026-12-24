@@ -10,6 +10,7 @@ from crav1_2.errors import PathGuardError
 from crav1_2.lines import one_x_lines_unchanged, owned_mark_lines
 from crav1_2.paths import GITATTRIBUTES, PROJECT_DIR, classify, guarded_append, guarded_write
 from crav1_2.repo import init_repo
+from crav1_2.spec_edit import item_comment
 
 from support import CONTENT, DESIGN, SOT, SPECS, SYSTEM, VIEWS, temp_dir
 
@@ -31,14 +32,14 @@ BEFORE = """## Constraints
 
 AFTER = f"""## Constraints
 - The feed to partner B runs over the existing secure channel.
-- The outbound messaging channel is not built in this slice. [src: F-0031 verbal] <!-- crav1-2:item I-0017 -->
+- The outbound messaging channel is not built in this slice. [src: F-0031 verbal] {item_comment('I-0017')}
   Full source: {SOT}/facts.md#F-0031
 - Security S2: inbound calls are accepted only from listed private networks.
 
 ## Open questions
 - Who gets the certificate-expiry alert, and how early?
   Blocks: T9
-  See also: {SOT}/facts.md#F-0035 <!-- crav1-2:item I-0021 -->
+  See also: {SOT}/facts.md#F-0035 {item_comment('I-0021')}
 """
 
 

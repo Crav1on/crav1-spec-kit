@@ -5,6 +5,7 @@ from __future__ import annotations
 import unittest
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
+from crav1_2 import names as kit_names  # noqa: E402
 from crav1_2.errors import SchemaError
 from crav1_2.event_types import TYPES
 from crav1_2.fold import fold_events
@@ -102,7 +103,7 @@ SAMPLES = {
     "promotion.lined": {"pipeline": "azure-pipelines.yml", "env": "sample-test", "branch": "develop", "order": 1},
     # Reviews (2.0.0-alpha.33): one run and one finding of it, and the close-check's close (alpha.38).
     "review.ran": {"review": iid("review", 1), "check": "security", "target": "spec", "ref": "feed-intake",
-                   "agent": "crav1-2-security-review-agent"},
+                   "agent": f"{kit_names.SKILL_PREFIX}security-review-agent"},
     "finding.recorded": {"finding": iid("finding", 1), "review": iid("review", 1), "severity": "major",
                          "text": "The feed endpoint takes uploads with no size limit.", "where": "spec.md Goals",
                          "state": "kept", "blocks": "plan"},

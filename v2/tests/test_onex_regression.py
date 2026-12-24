@@ -8,6 +8,7 @@ import sys
 import unittest
 
 from support import REPO, SOT, SPECS, VIEWS, temp_dir
+from support import KIT_V2  # noqa: E402
 
 from crav1_2 import names
 
@@ -40,10 +41,10 @@ SHIPPED = {
 }
 
 PLANTED = {
-    ".cursor/skills/crav1/crav1-2-help/SKILL.md": "two skill\n",
-    ".cursor/agents/crav1-2-review.md": "two agent\n",
-    ".crav1-2/events.jsonl": "kit 2 events\n",
-    ".crav1-2/engine.json": '{"engine": "2.0.0-alpha.1", "schema": 1}\n',
+    f".cursor/skills/crav1{names.COMMAND_PREFIX}help/SKILL.md": "two skill\n",
+    f".cursor/agents{names.COMMAND_PREFIX}review.md": "two agent\n",
+    f"{names.PROJECT_DIR}/events.jsonl": "kit 2 events\n",
+    f"{names.PROJECT_DIR}/engine.json": '{"engine": "2.0.0-alpha.1", "schema": 1}\n',
     f"{SOT}/index.md": "source of truth\n",
     f"{SOT}/2026-11-25-outbound-channel/note.md": "note\n",
     f"{VIEWS}/build-map.md": "build map\n",
@@ -55,7 +56,7 @@ class Regression(unittest.TestCase):
     # The 1.x update_kit.py protects today's folder name by its literal; a scratch-name run cannot rename it.
     @unittest.skipIf(names.PROJECT_DIR != names.DEFAULT_PROJECT_DIR, "1.x update_kit.py knows only today's folder name")
     def test_plan_apply_and_remove_leave_v2_bytes(self):
-        self.assertTrue((REPO / "v2" / "crav1_2" / "__init__.py").is_file())
+        self.assertTrue((REPO / KIT_V2 / "crav1_2" / "__init__.py").is_file())
         base = temp_dir()
         self.addCleanup(lambda: __import__("shutil").rmtree(base, ignore_errors=True))
         root, old, new = base / "proj", base / "old", base / "new"

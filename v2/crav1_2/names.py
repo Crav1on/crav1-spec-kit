@@ -134,6 +134,21 @@ VENDORS = ("claude", "cursor", "codex")
 DEFAULT_VENDORS = ("claude", "cursor")
 ENGINE_HOME = f"{USER_DIR}/engine"
 INSTALL_RECORD = f"{USER_DIR}/installed.json"
+# Where a kit tree keeps its engine, installer, skills and tests (2.0.0-alpha.48, 1.2), root first: the kit root
+# from 2.0.0, the v2/ folder before it. Code that needs the kit layout reads it here and never spells the folder.
+KIT_ENGINE_DIRS = ("", "v2")
+KIT_INSTALLER = "install.py"
+
+
+def kit_engine_dir(tree):
+    """The folder of a kit tree (a ``pathlib.Path``) that holds the installer: the root first, then v2/; or None."""
+    for folder in KIT_ENGINE_DIRS:
+        base = tree / folder if folder else tree
+        if (base / KIT_INSTALLER).is_file():
+            return base
+    return None
+
+
 # Kit docs the install does not copy beside the engine and ask-kit does not read (2.0.0-alpha.43): bookkeeping.
 DOCS_SKIPPED = ("parity-ledger.md", "release-checklist.md", "token-baseline.md")  # the last two from 2.0.0-alpha.46
 

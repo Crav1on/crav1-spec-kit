@@ -613,10 +613,13 @@ def checks(worktree: Path, kit: Path, spec: str, extras: list[str]) -> list[str]
 
 
 def install_v2(kit: Path, home: Path, adds: list[str]) -> list[str]:
-    """2.0 mode: the kit head's own v2/install.py, at user level in the scratch home; never an overlay."""
-    script = kit / "v2" / "install.py"
-    if not script.is_file():
-        return ["v2/install.py was not found at this kit head; nothing was installed."]
+    """2.0 mode: the kit head's own installer, at user level in the scratch home; never an overlay. The installer is
+    at the kit root from 2.0.0 and in v2/ before it (2.0.0-alpha.48): the root first."""
+    found = next((kit / folder for folder in ("", "v2") if (kit / folder / "install.py").is_file()), None)
+    if found is None:
+        return ["install.py was not found at this kit head (at the root or in v2/); nothing was installed."]
+    script = found / "install.py"
+    shown = script.relative_to(kit).as_posix()
     py = [sys.executable, "-X", "utf8"]
     lines = []
     for words in (["install"], *[["add-vendor", name] for name in adds]):
@@ -628,7 +631,7 @@ def install_v2(kit: Path, home: Path, adds: list[str]) -> list[str]:
                        f"{', '.join(data.get('vendors') or [])}")
         except ValueError:
             summary = _quiet(out)
-        lines.append(f"$ v2/install.py {' '.join(words)} (scratch home, exit {code})\n{summary}")
+        lines.append(f"$ {shown} {' '.join(words)} (scratch home, exit {code})\n{summary}")
     return lines
 
 

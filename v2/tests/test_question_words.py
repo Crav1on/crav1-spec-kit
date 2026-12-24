@@ -28,7 +28,7 @@ from support import V2, make_2_0_spec, note_event, remove, snapshot, temp_dir
 SLUG, OTHER = "feed-intake", "partner-report"
 SPEC = ("# Spec: Feed intake\n\n## Problem\n\nPartner A sends a daily feed.\n\n## Goals\n\n- Take the feed into a "
         "queue.\n\n## Non-goals\n\n- A second partner.\n\n## Constraints\n\n- Files are kept for 30 days. "
-        "[src: F-0001] <!-- crav1-2:item F-0001 -->\n  Full source: crav1/sot/facts.md#F-0001\n- The feed runs over "
+        "[src: F-0001] <!-- crav1-2:item F-0001 -->\n  Full source: crav1/sot/facts.md#F-0001\n- The feed runs over "  # kit-name literal: the stored item mark
         "the secure channel.\n")
 WINDOW = "Which upload window does partner A use for the daily feed?"
 
@@ -151,7 +151,7 @@ class SettleQuestions(QuestionCase):
         text = path.read_text(encoding="utf-8")
         handle = ids.handle(self.window)
         line = (f"- Partner A uploads in the Monday window. (answer to {handle}, from person B, mail of 2026-12-20) "
-                f"<!-- crav1-2:item {handle} -->")
+                f"<!-- crav1-2:item {handle} -->")  # kit-name literal: the stored item mark
         constraints = text.split("## Constraints", 1)[1]
         self.assertIn(line, constraints)
         self.assertEqual(strip_owned(text), strip_owned(before_spec.decode("utf-8")))
@@ -195,7 +195,7 @@ class SettleQuestions(QuestionCase):
         conflict = next(line for line in text.splitlines() if "**Conflict:**" in line)
         self.assertEqual(conflict, f"  - **Conflict:** Files are kept for 90 days. (answer to {handle}, from person "
                                    "B) disagrees with this line (spec line from F-0001); both are kept until one is "
-                                   f"settled. <!-- crav1-2:item {handle} -->")
+                                   f"settled. <!-- crav1-2:item {handle} -->")  # kit-name literal: the stored item mark
         lines = text.splitlines()
         at = lines.index(conflict)
         self.assertTrue(lines[at - 1].startswith("  Full source:"))  # under the whole quoted bullet

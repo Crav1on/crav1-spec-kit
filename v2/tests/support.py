@@ -28,6 +28,8 @@ from crav1_2.ulid import encode  # noqa: E402
 
 # The content root and its parts (2.0.0-alpha.25), read from the engine so the scratch run can move them. Tests
 # name a content path through these, never by spelling it.
+# The kit's engine folder before 2.0.0 (2.0.0-alpha.48): tests that build a kit tree in the old layout name it here.
+KIT_V2 = _names.KIT_ENGINE_DIRS[-1]
 CONTENT = _names.CONTENT_ROOT
 SOT = _names.SOT_DIR
 SYSTEM = _names.SYSTEM_DIR

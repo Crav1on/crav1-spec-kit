@@ -1336,11 +1336,33 @@ def load_size_problems(kit, baseline=None):
     return out
 
 
-LEDGER = os.path.join("v2", "docs", "parity-ledger.md")
+# 2.0.0-alpha.48 (1.2): the 2.0 checks resolve their paths from the kit root. A kit tree keeps its engine at the
+# root from 2.0.0 and in v2/ before it (crav1_2/names.py, KIT_ENGINE_DIRS); the first that holds the engine wins.
+KIT_ENGINE_DIRS = ("", "v2")
+
+
+def engine_dir(kit):
+    """The 2.0 engine folder of a kit tree, relative to the kit root ("" at the root, "v2" before 2.0.0)."""
+    for folder in KIT_ENGINE_DIRS:
+        if os.path.isfile(os.path.join(kit, folder, "crav1_2", "names.py")):
+            return folder
+    return KIT_ENGINE_DIRS[-1]
+
+
+def _engine_rel(kit, *parts):
+    folder = engine_dir(kit)
+    return "/".join(part for part in (folder, *parts) if part)
+
+
+LEDGER = os.path.join("v2", "docs", "parity-ledger.md")  # the place before 2.0.0; ledger_path(kit) resolves it
 # 2.0.0-alpha.46: through alpha.46, so a row deferred to a later alpha can name its Part.
 LEDGER_PARTS = {"Part 0", "carried"} | {f"alpha.{n}" for n in range(20, 47)}
 _PORTED = re.compile(r"\|\s*ported \(([^)]*)\)\s*\|")
 _TEST_REF = re.compile(r"([\w.-]+\.py)::(\w+)::(\w+)")
+
+
+def ledger_rel(kit):
+    return _engine_rel(kit, "docs", "parity-ledger.md")
 
 
 def ledger_problems(kit):
@@ -1350,6 +1372,7 @@ def ledger_problems(kit):
     alpha up to alpha.46, so a deferred capability can name the alpha it moved to.
     A ported row names `file::Class::test` under v2/tests/ (the ledger's rule "ported needs proof").
     """
+    LEDGER = ledger_rel(kit)  # noqa: N806  the report names the ledger where it is
     path = os.path.join(kit, LEDGER)
     if not os.path.isfile(path):
         return []
@@ -1375,7 +1398,7 @@ def ledger_problems(kit):
                 continue
             name, cls, test = match.groups()
             if name not in tests:
-                test_path = os.path.join(kit, "v2", "tests", name)
+                test_path = os.path.join(kit, _engine_rel(kit, "tests", name))
                 tests[name] = None
                 if os.path.isfile(test_path):
                     with open(test_path, encoding="utf-8") as handle:
@@ -1383,7 +1406,7 @@ def ledger_problems(kit):
             source = tests[name]
             block = source and re.search(rf"^class {cls}\b.*?(?=^class |\Z)", source, re.M | re.S)
             if not block or not re.search(rf"^    def {test}\(", block.group(0), re.M):
-                out.append(f"{LEDGER}:{lineno}: ported ({ref}) names no test under v2/tests/")
+                out.append(f"{LEDGER}:{lineno}: ported ({ref}) names no test under {_engine_rel(kit, 'tests')}/")
     return out
 
 
@@ -1393,7 +1416,7 @@ def ledger_gate(kit):
     The gate for 2.0.0 is zero such rows. On this branch it is a report, not a failure: `main` prints it after the
     problems. Returns {"rows": <count>, "capabilities": {"C001": <count>, ...}}, empty when there is no ledger.
     """
-    path = os.path.join(kit, LEDGER)
+    path = os.path.join(kit, ledger_rel(kit))
     out = {"rows": 0, "capabilities": {}}
     if not os.path.isfile(path):
         return out
@@ -1428,18 +1451,19 @@ def ledger_gate_line(gate):
 # Kit 2.0 names (2.0.0-alpha.21): engine code and the installer read the project folder, the skill
 # prefix, and the install paths from v2/crav1_2/names.py. The scan covers only engine code and
 # install.py, so CHANGELOG, the parity ledger, audits, docs, and skill folder names are outside it.
-OLD_NAME_SCOPE = ("v2/crav1_2/**/*.py", "v2/install.py")
-OLD_NAME_ALLOWED = ("v2/crav1_2/names.py",)  # the names themselves and the rename table
+OLD_NAME_SCOPE = ("crav1_2/**/*.py", "install.py")  # under the engine folder (2.0.0-alpha.48)
+OLD_NAME_ALLOWED = ("crav1_2/names.py",)  # the names themselves and the rename table
 _OLD_NAME = re.compile(r"\.crav1-2(?![\w-])|crav1-2-")
 
 
 def old_name_problems(kit):
     """A literal old project folder name or skill prefix in engine code or install.py outside names.py."""
     out = []
+    allowed = {_engine_rel(kit, rel) for rel in OLD_NAME_ALLOWED}
     for pattern in OLD_NAME_SCOPE:
-        for path in sorted(glob.glob(os.path.join(kit, pattern), recursive=True)):
+        for path in sorted(glob.glob(os.path.join(kit, _engine_rel(kit, pattern)), recursive=True)):
             rel = os.path.relpath(path, kit).replace(os.sep, "/")
-            if rel in OLD_NAME_ALLOWED or "__pycache__" in rel:
+            if rel in allowed or "__pycache__" in rel:
                 continue
             with open(path, encoding="utf-8") as handle:
                 for lineno, line in enumerate(handle, 1):
@@ -1454,9 +1478,9 @@ def old_name_problems(kit):
 # visible folder named in v2/crav1_2/names.py. Engine code, the installer, 2.0 skills and agents, and the 2.0
 # tests never spell an old content path: the 1.x docs folders the engine used before, a root sot/ folder, or
 # the retired sot/originals/ home. Read-only 1.x paths are spelled once, as LEGACY_1X constants in names.py.
-CONTENT_ROOT_SCOPE = ("v2/crav1_2/**/*.py", "v2/crav1_2/**/*.md", "v2/install.py", "v2/skills/**/*.md",
-                      "v2/agents/**/*.md", "v2/tests/**/*.py")
-CONTENT_ROOT_ALLOWED = ("v2/crav1_2/names.py",)
+CONTENT_ROOT_SCOPE = ("crav1_2/**/*.py", "crav1_2/**/*.md", "install.py", "skills/**/*.md",
+                      "agents/**/*.md", "tests/**/*.py")  # under the engine folder (2.0.0-alpha.48)
+CONTENT_ROOT_ALLOWED = ("crav1_2/names.py",)
 # A root sot/ is "sot/" with no path, word, dot or hyphen in front of it: crav1/sot/ and add-to-sot/ pass.
 _OLD_CONTENT = re.compile(r"docs/specs|docs/system|docs/architecture|sot/originals|(?<![\w./-])sot/")
 
@@ -1464,10 +1488,11 @@ _OLD_CONTENT = re.compile(r"docs/specs|docs/system|docs/architecture|sot/origina
 def content_root_problems(kit):
     """An old content path in engine code, the installer, 2.0 skills and agents, or 2.0 tests outside names.py."""
     out = []
+    allowed = {_engine_rel(kit, rel) for rel in CONTENT_ROOT_ALLOWED}
     for pattern in CONTENT_ROOT_SCOPE:
-        for path in sorted(glob.glob(os.path.join(kit, pattern), recursive=True)):
+        for path in sorted(glob.glob(os.path.join(kit, _engine_rel(kit, pattern)), recursive=True)):
             rel = os.path.relpath(path, kit).replace(os.sep, "/")
-            if rel in CONTENT_ROOT_ALLOWED or "__pycache__" in rel:
+            if rel in allowed or "__pycache__" in rel:
                 continue
             with open(path, encoding="utf-8") as handle:
                 for lineno, line in enumerate(handle, 1):
@@ -1478,10 +1503,49 @@ def content_root_problems(kit):
     return out
 
 
+# 2.0 test names (2.0.0-alpha.48, 1.2): a 2.0 test reads the project folder, the skill prefix, the plugin id and the
+# kit layout from crav1_2/names.py (or a shared helper in tests/), so the suite runs the same once they are renamed.
+# A line that is about the literal itself carries the marker comment.
+TEST_NAME_MARK = "kit-name literal"
+_TEST_NAME = re.compile(r'crav1-2|"v2"')
+
+
+def test_name_problems(kit):
+    """A 2.0 test module line that spells crav1-2 or "v2" without the marker comment."""
+    out = []
+    for path in sorted(glob.glob(os.path.join(kit, _engine_rel(kit, "tests", "test_*.py")))):
+        rel = os.path.relpath(path, kit).replace(os.sep, "/")
+        with open(path, encoding="utf-8") as handle:
+            for lineno, line in enumerate(handle, 1):
+                match = _TEST_NAME.search(line)
+                if match and TEST_NAME_MARK not in line:
+                    out.append(f"{rel}:{lineno}: spells {match.group(0)}; read it from crav1_2/names.py or a "
+                               f"tests/ helper, or mark a line about the literal with `# {TEST_NAME_MARK}` "
+                               "(2.0.0-alpha.48)")
+    return out
+
+
+def checks_2_0(kit):
+    """The 2.0 checks: the parity ledger, the names, the content root and the test names."""
+    return [*ledger_problems(kit), *old_name_problems(kit), *content_root_problems(kit), *test_name_problems(kit)]
+
+
+def main_2_0(kit):
+    """The lint of a swapped kit root (2.0.0-alpha.48): only the 2.0 checks; the 1.x lint runs in v1/."""
+    errs = checks_2_0(kit)
+    for e in errs: print("FAIL  " + e)
+    if os.path.isfile(os.path.join(kit, ledger_rel(kit))):
+        print(ledger_gate_line(ledger_gate(kit)))
+    print(f"kit lint (2.0 root): {len(errs)} problem(s)")
+    return 1 if errs else 0
+
+
 def main(argv):
     kit = os.path.abspath(argv[1] if len(argv) > 1 else os.environ.get("KIT_DIR", "."))
     errs = []
     SK = os.path.join(kit, ".cursor", "skills", "crav1")
+    if not os.path.isdir(SK) and engine_dir(kit) == "":
+        return main_2_0(kit)  # a swapped kit root: the 1.x tree is in v1/
     skills = sorted(d for d in os.listdir(SK) if os.path.exists(os.path.join(SK, d, "SKILL.md")))
     for s in skills:
         root = os.path.join(SK, s)
@@ -1543,11 +1607,9 @@ def main(argv):
     errs.extend(guided_step_problems(kit))
     errs.extend(chat_html_problems(kit))
     errs.extend(load_size_problems(kit))
-    errs.extend(ledger_problems(kit))
-    errs.extend(old_name_problems(kit))
-    errs.extend(content_root_problems(kit))
+    errs.extend(checks_2_0(kit))
     for e in errs: print("FAIL  " + e)
-    if os.path.isfile(os.path.join(kit, LEDGER)):
+    if os.path.isfile(os.path.join(kit, ledger_rel(kit))):
         print(ledger_gate_line(ledger_gate(kit)))
     print(f"kit lint: {len(skills)} skills, {len(errs)} problem(s)")
     return 1 if errs else 0

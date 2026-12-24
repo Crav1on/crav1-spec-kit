@@ -12,6 +12,7 @@ import sys
 import unittest
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
+from crav1_2 import names as kit_names  # noqa: E402
 from crav1_2.errors import EngineError, PathGuardError
 from crav1_2.fold import fold_events
 from crav1_2.paths import guarded_spec_create, guarded_write
@@ -138,7 +139,7 @@ class NewSpec(Base):
     def test_offers_new_branch_without_running_it(self):
         done = new_spec(self.root, [SLUG, "yes"], payload(1))
         self.assertTrue(done["ending"].startswith("Run next:"))
-        self.assertIn(f"`/crav1-2-ship new-branch {SLUG}`", done["ending"])
+        self.assertIn(f"`{kit_names.COMMAND_PREFIX}ship new-branch {SLUG}`", done["ending"])
         self.assertEqual(sum(line.startswith("Also recorded:") for line in done["ending"].splitlines()), 1)
         state = fold_events(read_events(self.root))
         self.assertEqual(state["branches"], {}, "no branch.created")

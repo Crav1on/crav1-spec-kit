@@ -1,4 +1,4 @@
-"""/crav1-2-commit and the commit word (2.0.0-alpha.28; owner decision point 11, A8 D11).
+"""The commit skill and the commit word (2.0.0-alpha.28; owner decision point 11, A8 D11).
 
 The commit word commits the named files with or without a spec, in the commit style from the settings, and
 pushes with and-push. main, master and develop stay refused, with the branch named; a task commit on a spec

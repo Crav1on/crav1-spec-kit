@@ -13,6 +13,7 @@ import sys
 import unittest
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
+from crav1_2 import names as kit_names  # noqa: E402
 from crav1_2.intake import stamp_mail_passages
 from crav1_2.mail_parse import format_when, mail_view, read_messages, split_body
 from crav1_2.paths import note_rel
@@ -232,8 +233,8 @@ class MailCaptureUsesTheParser(unittest.TestCase):
 
 class SkillTextLeavesParsingToTheScript(unittest.TestCase):
     def test_extractor_and_capture_text_do_not_ask_the_model_to_date_or_drop(self):
-        agent = (V2 / "agents" / "crav1-2-source-extractor-agent.md").read_text(encoding="utf-8")
-        capture = (V2 / "skills" / "crav1-2-add-to-sot" / "references" / "capture.md").read_text(encoding="utf-8")
+        agent = (V2 / "agents" / f"{kit_names.SKILL_PREFIX}source-extractor-agent.md").read_text(encoding="utf-8")
+        capture = (V2 / "skills" / f"{kit_names.SKILL_PREFIX}add-to-sot" / "references" / "capture.md").read_text(encoding="utf-8")
         for text in (agent, capture):
             self.assertNotIn("Date header", text)
             self.assertNotIn("Omit a signature", text)

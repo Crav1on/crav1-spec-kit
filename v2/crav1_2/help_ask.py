@@ -52,8 +52,9 @@ def skills_root(root: Path | None = None) -> Path:
 
 
 def _shown(path: Path, root: Path) -> str:
-    """A path as a reader types it: under the kit root with its folder name, else under your home."""
-    for base, prefix in ((root, root.name + "/"), (Path.home(), "~/")):
+    """A path as a reader types it: relative to the kit root (2.0.0-alpha.48, so a swapped root cites ``README.md``
+    as it cites ``v2/README.md`` today without the folder), else under your home."""
+    for base, prefix in ((root, ""), (Path.home(), "~/")):
         try:
             return prefix + path.resolve().relative_to(base.resolve()).as_posix()
         except ValueError:

@@ -11,6 +11,7 @@ import unittest
 from datetime import datetime
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
+from crav1_2 import names as kit_names  # noqa: E402
 from crav1_2.cards import build_keep_card, card_problems
 from crav1_2.paths import PROJECT_DIR, note_rel, sot_rel
 from support import REPO, SOT, SPECS, V2, temp_dir
@@ -181,7 +182,7 @@ class Capture(unittest.TestCase):
             self.assertEqual(refused.returncode, 2, word)
             self.assertIn(f"Refused: unknown word {word}.", refused.stderr)
         self.assertEqual(snapshot(self.root), before)
-        self.assertFalse((V2 / "skills" / "crav1-2-add-to-sot" / "references" / "from-sources.md").exists())
+        self.assertFalse((V2 / "skills" / f"{kit_names.SKILL_PREFIX}add-to-sot" / "references" / "from-sources.md").exists())
 
     def test_missing_word_stops_and_lists_the_words(self):
         # 2.0.0-alpha.29: no word and no input the script can read shows the words card once and writes nothing.
@@ -355,7 +356,7 @@ class ThisSession(unittest.TestCase):
         ))
         self.assertTrue(resumed["wrote"])
         self.assertTrue(resumed["ending"].startswith("Run next:"))
-        self.assertIn("`/crav1-2-spec link-notes partner-b-feed`", resumed["ending"])
+        self.assertIn(f"`{kit_names.COMMAND_PREFIX}spec link-notes partner-b-feed`", resumed["ending"])
         self.assertNotRegex(resumed["ending"], r"(?m)^Next:")
         self.assertEqual(resumed["ending"].count("Also recorded:"), 1)
         note = (self.root / SOT / resumed["note_id"] / "note.md").read_text(encoding="utf-8")
@@ -439,7 +440,7 @@ class ThisSession(unittest.TestCase):
         before = snapshot(self.root)
         dry = body_of(run(self.root, "add-to-sot", "this-session", "dry-run", "verbose", stdin=json.dumps(self._payload())))
         self.assertTrue(dry["dry_run"])
-        self.assertIn("`/crav1-2-spec link-notes partner-b-feed`", dry["ending"])
+        self.assertIn(f"`{kit_names.COMMAND_PREFIX}spec link-notes partner-b-feed`", dry["ending"])
         self.assertNotIn("Also recorded:", dry["ending"])
         self.assertIn(ANSWER, dry["note_markdown"])
         self.assertIn("· verified", dry["note_markdown"])
@@ -550,7 +551,7 @@ class MailCapture(unittest.TestCase):
         dry = body_of(run(self.root, "add-to-sot", "from-mail", "dry-run", stdin=json.dumps(self._payload())))
         self.assertFalse(dry["wrote"])
         self.assertTrue(dry["ending"].startswith("Run next:"))
-        self.assertIn('`/crav1-2-spec link-notes partner-b-feed`', dry["ending"])
+        self.assertIn(f'`{kit_names.COMMAND_PREFIX}spec link-notes partner-b-feed`', dry["ending"])
         self.assertNotIn("Pick one:", dry["ending"])
         self.assertNotRegex(dry["ending"], r"(?m)^Next:")
         self.assertFalse((self.root / SOT).exists() and any((self.root / SOT).rglob("thread.eml")))
@@ -581,7 +582,7 @@ class MailCapture(unittest.TestCase):
         self.assertNotIn(b"[redacted: personal data]", blob)
         self.assertIn(b"supersecretvalue", (self.root / "inbox" / "thread.eml").read_bytes())
         self.assertEqual(spec.read_bytes(), before_spec)
-        self.assertIn('`/crav1-2-spec link-notes partner-b-feed`', written["ending"])
+        self.assertIn(f'`{kit_names.COMMAND_PREFIX}spec link-notes partner-b-feed`', written["ending"])
         self.assertEqual(written["ending"].count("Also recorded:"), 1)
         event = json.loads((self.root / PROJECT_DIR /"events.jsonl").read_text(encoding="utf-8").strip())
         self.assertEqual(event["data"]["added"], today)
@@ -599,7 +600,7 @@ class MailCapture(unittest.TestCase):
         copied = self.root / note_rel(written["note_id"], "thread.eml")
         self.assertTrue(copied.is_file())
         self.assertNotIn("supersecretvalue", copied.read_text(encoding="utf-8"))
-        self.assertIn("/crav1-2-spec link-notes", written["ending"])
+        self.assertIn(f"{kit_names.COMMAND_PREFIX}spec link-notes", written["ending"])
 
     def test_added_by_cannot_be_a_speaker(self):
         before = snapshot(self.root)
@@ -665,14 +666,14 @@ class MailCapture(unittest.TestCase):
         vague = body_of(run(self.root, "add-to-sot", "from-mail", stdin=json.dumps(self._payload())))
         ending = vague["ending"]
         self.assertTrue(ending.startswith("Run next:"))
-        self.assertIn('`/crav1-2-spec link-notes <spec-slug>`', ending)
+        self.assertIn(f'`{kit_names.COMMAND_PREFIX}spec link-notes <spec-slug>`', ending)
         self.assertIn("Which spec should this mail go into? Pick one: gateway-options, partner-b-feed.", ending)
         self.assertNotRegex(ending, r"(?m)^Next:")
         self.assertNotIn("edit ", ending)
         named = self._payload()
         named["extractor"]["passages"][0]["quote"] = "The partner-b-feed channel is agreed."
         clear = body_of(run(self.root, "add-to-sot", "from-mail", stdin=json.dumps(named)))
-        self.assertIn('`/crav1-2-spec link-notes partner-b-feed`', clear["ending"])
+        self.assertIn(f'`{kit_names.COMMAND_PREFIX}spec link-notes partner-b-feed`', clear["ending"])
         self.assertNotIn("Pick one:", clear["ending"])
         self.assertNotIn("<spec-slug>", clear["ending"])
 
@@ -697,15 +698,15 @@ class MailCapture(unittest.TestCase):
             }]},
         }
         written = body_of(run(self.root, "add-to-sot", "add-fact", stdin=json.dumps(payload)))
-        self.assertIn("`/crav1-2-spec link-notes partner-b-feed`", written["ending"])
+        self.assertIn(f"`{kit_names.COMMAND_PREFIX}spec link-notes partner-b-feed`", written["ending"])
         self.assertNotIn(".eml", written["ending"])
         note = (self.root / SOT / written["note_id"] / "note.md").read_text(encoding="utf-8")
         self.assertIn("Jordan Example keeps the channel", note)
 
     def test_instructions_keep_names_and_do_not_run_the_suggestion(self):
-        skill = (V2 / "skills" / "crav1-2-add-to-sot" / "SKILL.md").read_text(encoding="utf-8")
-        capture = (V2 / "skills" / "crav1-2-add-to-sot" / "references" / "capture.md").read_text(encoding="utf-8")
-        agent = (V2 / "agents" / "crav1-2-source-extractor-agent.md").read_text(encoding="utf-8")
+        skill = (V2 / "skills" / f"{kit_names.SKILL_PREFIX}add-to-sot" / "SKILL.md").read_text(encoding="utf-8")
+        capture = (V2 / "skills" / f"{kit_names.SKILL_PREFIX}add-to-sot" / "references" / "capture.md").read_text(encoding="utf-8")
+        agent = (V2 / "agents" / f"{kit_names.SKILL_PREFIX}source-extractor-agent.md").read_text(encoding="utf-8")
         self.assertIn("Do not run it.", skill)
         self.assertIn("personal data]", skill)
         self.assertIn("YYYY-MM-DD HH:MM", capture)
@@ -873,7 +874,7 @@ class OneX(unittest.TestCase):
         import re
 
         pattern = re.compile(r"crav1-[a-z]")
-        for name in ("crav1-2-add-to-sot", "crav1-2-what-do-we-know", "crav1-2-spec", "crav1-2-source-extractor-agent", "crav1-2-gap-finder-agent"):
+        for name in (f"{kit_names.SKILL_PREFIX}add-to-sot", f"{kit_names.SKILL_PREFIX}what-do-we-know", f"{kit_names.SKILL_PREFIX}spec", f"{kit_names.SKILL_PREFIX}source-extractor-agent", f"{kit_names.SKILL_PREFIX}gap-finder-agent"):
             self.assertIsNone(pattern.match(name), name)
         self.assertIsNotNone(pattern.match("crav1-help"))
         lint = (REPO / "scripts" / "kit-lint.py").read_text(encoding="utf-8")

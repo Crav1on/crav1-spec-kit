@@ -5,6 +5,7 @@ from __future__ import annotations
 import unittest
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
+from crav1_2 import names as kit_names  # noqa: E402
 from crav1_2 import event_types, ids
 from crav1_2.errors import SchemaError
 from crav1_2.fold import fold_events
@@ -43,7 +44,7 @@ class Log:
 
 
 def ran(review: str = REVIEW, check: str = "security") -> dict:
-    return {"review": review, "check": check, "target": "system", "agent": "crav1-2-security-review-agent"}
+    return {"review": review, "check": check, "target": "system", "agent": f"{kit_names.SKILL_PREFIX}security-review-agent"}
 
 
 def finding(state: str = "kept", **over) -> dict:

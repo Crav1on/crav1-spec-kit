@@ -10,6 +10,7 @@ from pathlib import Path
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
 from crav1_2 import generated as gen
+from crav1_2 import names as kit_names
 from crav1_2.design_views import current_status, render_designs
 from crav1_2.fold import fold_events
 from crav1_2.paths import GITATTRIBUTES, PROJECT_DIR
@@ -277,7 +278,7 @@ class OwnCommit(Project):
         self.assertEqual(git(self.root, "show", "--name-only", "--format=", "HEAD").stdout.split(),
                          [f"{PROJECT_DIR}/events.jsonl"])
         self.assertEqual(git(self.root, "log", "-1", "--format=%s").stdout.strip(),
-                         f"crav1-2: record kit commit {design[:12]}")
+                         f"{kit_names.PLUGIN_ID}: record kit commit {design[:12]}")
         record = self.lines()[-1]
         self.assertEqual((record["type"], record["data"]["commit"]), ("commit.created", design[:12]))
         status = git(self.root, "status", "--porcelain").stdout

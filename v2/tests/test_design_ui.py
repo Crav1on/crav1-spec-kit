@@ -12,13 +12,14 @@ import re
 import unittest
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
+from crav1_2 import names as kit_names  # noqa: E402
 from crav1_2 import words
 from support import SPECS, make_2_0_spec
 from test_cli import snapshot
 from test_design_record import Session
 
 SLUG = "feed-intake"
-SKILL = support.V2 / "skills" / "crav1-2-design"
+SKILL = support.V2 / "skills" / f"{kit_names.SKILL_PREFIX}design"
 SCREENS = {"screens": [
     {"name": "Feed list", "what": "Shows each feed and when it last ran.", "parts": ["A table of feeds", "A filter"]},
     {"name": "Feed detail", "what": "Shows one feed's last runs and its errors."},
@@ -41,7 +42,7 @@ class UiDesign(Session):
         # Screens without the yes only preview.
         preview = self.ok("design", "ui-design", SLUG, "screens", stdin=json.dumps(SCREENS))
         self.assertIn(f"Would store 2 screens for {SLUG}", preview)
-        self.assertIn("/crav1-2-design ui-design feed-intake screens", preview)
+        self.assertIn(f"{kit_names.COMMAND_PREFIX}design ui-design feed-intake screens", preview)
         self.assertEqual(snapshot(self.root), before)
         self.assertIn("no spec", self.no("design", "ui-design", "other-spec", "no"))
         self.assertIn("takes the spec slug and one answer", self.no("design", "ui-design", SLUG, "maybe"))

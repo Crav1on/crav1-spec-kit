@@ -20,12 +20,15 @@ def _run_with(value: str) -> subprocess.CompletedProcess:
 
 class NamesTest(unittest.TestCase):
     def test_todays_names(self):
-        self.assertEqual(names.DEFAULT_PROJECT_DIR, ".crav1-2")
-        self.assertEqual(names.SKILL_PREFIX, "crav1-2-")
-        self.assertEqual(names.COMMAND_PREFIX, "/crav1-2-")
-        self.assertEqual(names.PLUGIN_ID, "crav1-2")
+        # The names as they are pinned for the kit layout this test runs in (2.0.0-alpha.48): today's in the v2/ tree,
+        # the 2.0.0 names once the swap-over moved the engine to the kit root (the kit rehearsal checks that copy).
+        swapped = V2.name != names.KIT_ENGINE_DIRS[-1]
+        pinned = ((".crav1", "crav1-", "crav1") if swapped  # kit-name literal: the names after the swap-over
+                  else (".crav1-2", "crav1-2-", "crav1-2"))  # kit-name literal: the test is about the name
+        self.assertEqual((names.DEFAULT_PROJECT_DIR, names.SKILL_PREFIX, names.PLUGIN_ID), pinned)
+        self.assertEqual(names.COMMAND_PREFIX, "/" + pinned[1])
         self.assertEqual(names.ENGINE_PACKAGE, "crav1_2")
-        self.assertEqual(names.command("todo"), "/crav1-2-todo")
+        self.assertEqual(names.command("todo"), "/" + pinned[1] + "todo")
 
     def test_paths_reads_the_names_module(self):
         self.assertIs(paths.PROJECT_DIR, names.PROJECT_DIR)

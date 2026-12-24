@@ -11,6 +11,7 @@ import unittest
 from pathlib import Path
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
+from crav1_2 import names as kit_names  # noqa: E402
 from crav1_2.link_to_spec import link_to_spec
 from crav1_2.paths import PROJECT_DIR
 from crav1_2.repo import append_events
@@ -100,7 +101,7 @@ class Alpha5(unittest.TestCase):
         return payload
 
     def test_capture_reference_has_a_field_table(self):
-        text = (V2 / "skills" / "crav1-2-add-to-sot" / "references" / "capture.md").read_text(encoding="utf-8")
+        text = (V2 / "skills" / f"{kit_names.SKILL_PREFIX}add-to-sot" / "references" / "capture.md").read_text(encoding="utf-8")
         self.assertIn("## Passage fields", text)
         for field in ("kind", "who", "when", "quote", "label", "answers", "added_by", "source"):
             self.assertIn(f"`{field}`", text)
@@ -334,7 +335,7 @@ class Alpha5(unittest.TestCase):
         })
         self.assertNotIn("nothing needed", covered["ending"])
         self.assertIn("holds Name the window (T1)", covered["ending"])
-        self.assertIn("`/crav1-2-spec link-notes weekly-file`", covered["ending"])
+        self.assertIn(f"`{kit_names.COMMAND_PREFIX}spec link-notes weekly-file`", covered["ending"])
         self.assertFalse(covered["wrote"])
         log = (self.root / PROJECT_DIR /"events.jsonl").read_text(encoding="utf-8")
         self.assertNotIn("note.read", log)
@@ -348,13 +349,13 @@ class Alpha5(unittest.TestCase):
         self.assertIn("note.read", (self.root / PROJECT_DIR /"events.jsonl").read_text(encoding="utf-8"))
 
     def test_skills_say_not_to_pipe_and_merges_use_a_merge_commit(self):
-        for name in ("crav1-2-add-to-sot", "crav1-2-what-do-we-know", "crav1-2-spec", "crav1-2-help"):
+        for name in (f"{kit_names.SKILL_PREFIX}add-to-sot", f"{kit_names.SKILL_PREFIX}what-do-we-know", f"{kit_names.SKILL_PREFIX}spec", f"{kit_names.SKILL_PREFIX}help"):
             text = (V2 / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
             self.assertIn("Do not pipe or redirect the engine output", text, name)
         sentence = "Kit 2.0 merges never use squash."
         paths = [
             V2 / "README.md",
-            V2 / "skills" / "crav1-2-help" / "SKILL.md",
+            V2 / "skills" / f"{kit_names.SKILL_PREFIX}help" / "SKILL.md",
             REPO / ".cursor/skills/crav1/crav1-finalize-commit/SKILL.md",
             REPO / ".cursor/skills/crav1/crav1-build-walk/SKILL.md",
             REPO / ".cursor/skills/crav1/crav1-merge-pr/SKILL.md",

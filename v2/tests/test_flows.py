@@ -8,6 +8,7 @@ import sys
 import unittest
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
+from crav1_2 import names as kit_names  # noqa: E402
 from crav1_2.flow_yaml import FlowYamlError, parse
 from crav1_2.flows import FLOWS_DIR, check_text, flow_names, load, load_clean, ordered_parts, parse_ref
 from support import V2, remove, temp_dir
@@ -211,7 +212,7 @@ class Commands(unittest.TestCase):
         self.assertEqual(done.returncode, 1, done.stderr)
         self.assertIn("Result: 1 problem.", done.stdout)
         self.assertIn("a cycle", done.stdout)
-        self.assertIn("`/crav1-2-walk look-ahead check flows/broken.yaml`", done.stdout)
+        self.assertIn(f"`{kit_names.COMMAND_PREFIX}walk look-ahead check flows/broken.yaml`", done.stdout)
 
     def test_show_and_check_the_shipped_flow(self):
         shown = run(self.project, "flow", "show", "tighten-and-plan")
@@ -232,7 +233,7 @@ class Commands(unittest.TestCase):
         self.assertEqual(shown.returncode, 0, shown.stderr)
         self.assertNotIn("(1.x)", shown.stdout)
         self.assertNotIn("/crav1-tighten", shown.stdout)
-        self.assertIn("   Done by: `/crav1-2-", shown.stdout)
+        self.assertIn(f"   Done by: `{kit_names.COMMAND_PREFIX}", shown.stdout)
 
     def test_word_refusals(self):
         for args, needle in (

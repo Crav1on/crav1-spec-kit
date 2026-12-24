@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from support import SPECS, SYSTEM, V2, make_2_0_spec, remove, snapshot, temp_dir
+from crav1_2 import names as kit_names  # noqa: E402
 
 from crav1_2 import critique, generated, ids, names, view_run
 from crav1_2.errors import EngineError
@@ -342,7 +343,7 @@ class SecurityPageAndKeptText(CritiqueCase):
         self.assertTrue(json.loads(kept.stdout)["path"].startswith("kit-scratch-content/design/gateway-choice/"))
         self.assertTrue((scratch / ".kit-scratch" / "events.jsonl").is_file())
         self.assertFalse((scratch / "crav1").exists())
-        self.assertFalse((scratch / ("." + "crav1-2")).exists())
+        self.assertFalse((scratch / ("." + kit_names.PLUGIN_ID)).exists())
 
 
 if __name__ == "__main__":

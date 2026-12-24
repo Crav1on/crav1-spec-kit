@@ -79,9 +79,11 @@ def fetch(source: str, version: str, into: Path) -> Path:
     if done.returncode != 0:
         raise EngineError(f"Refused: the tag {TAG_PREFIX}{version} could not be fetched "
                           f"({done.stderr.strip() or 'no answer'}). Nothing was installed.")
-    kit = target / "v2"
-    if not (kit / "install.py").is_file():
-        raise EngineError(f"Refused: the tag {TAG_PREFIX}{version} has no v2/install.py. Nothing was installed.")
+    # A tag from 2.0.0 keeps the installer at the root, an earlier one in v2/ (2.0.0-alpha.48): root first.
+    kit = names.kit_engine_dir(target)
+    if kit is None:
+        raise EngineError(f"Refused: the tag {TAG_PREFIX}{version} has no {names.KIT_INSTALLER} (at the root or in "
+                          f"{names.KIT_ENGINE_DIRS[-1]}/). Nothing was installed.")
     return kit
 
 
@@ -124,7 +126,8 @@ def _source(home: Path, found: dict | None) -> str:
     source = (found or {}).get("source")
     if not isinstance(source, str) or not source:
         raise EngineError("Refused: the install record names no kit source to fetch a release from. Install once "
-                          "from a kit checkout (`python v2/install.py install`), then update.")
+                          f"from a kit checkout (`python {names.KIT_INSTALLER} install` in its engine folder), then "
+                          "update.")
     return source
 
 

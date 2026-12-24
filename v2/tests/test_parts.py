@@ -14,6 +14,7 @@ import sys
 import unittest
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
+from crav1_2 import names as kit_names  # noqa: E402
 from crav1_2.errors import EngineError, SchemaError
 from crav1_2.events import load_jsonl
 from crav1_2.fold import fold_events, part_key
@@ -104,7 +105,7 @@ class FreshSlice(unittest.TestCase):
         self.assertEqual(rerun_ids(out), fx.ORDER)
         self.assertEqual(out["skipped"], [])
         self.assertTrue(all(row["reason"] == "it has not finished on this spec yet" for row in out["rerun"]))
-        self.assertIn("`/crav1-2-walk contoso-fresh`", out["text"])  # 2.0.0-alpha.34: the walk runs the parts
+        self.assertIn(f"`{kit_names.COMMAND_PREFIX}walk contoso-fresh`", out["text"])  # 2.0.0-alpha.34: the walk runs the parts
         self.assertEqual(snapshot(self.project), before)
 
     def test_writes_need_init(self):
@@ -131,7 +132,7 @@ class ChangedSection(unittest.TestCase):
         self.assertEqual(out["rerun"], [])
         self.assertEqual([row["part"] for row in out["skipped"]], fx.ORDER)
         self.assertIn("Rerun: none.", out["text"])
-        self.assertIn("`/crav1-2-walk ready-check contoso-changed`", out["text"])
+        self.assertIn(f"`{kit_names.COMMAND_PREFIX}walk ready-check contoso-changed`", out["text"])
 
     def test_one_changed_section_reruns_its_readers_and_their_downstream(self):
         fx.edit(self.project, self.slug, "spec.md", "under 20 MB", "under 10 MB")

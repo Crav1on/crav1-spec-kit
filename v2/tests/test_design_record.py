@@ -12,6 +12,7 @@ import unittest
 from unittest import mock
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
+from crav1_2 import names as kit_names  # noqa: E402
 from crav1_2 import event_types, schema
 from crav1_2.errors import SchemaError
 from crav1_2.events import load_jsonl
@@ -446,8 +447,8 @@ class Word(Session):
         self.assertEqual(line["data"], {"design": self.design, "where": where})
         self.assertTrue(out.startswith("**Design session parked: sample-topic**\n"))
         self.assertIn("Run next:", out)
-        self.assertIn("`/crav1-2-add-to-sot this-session`", out)
-        self.assertIn("`/crav1-2-design sample-topic`", out)
+        self.assertIn(f"`{kit_names.COMMAND_PREFIX}add-to-sot this-session`", out)
+        self.assertIn(f"`{kit_names.COMMAND_PREFIX}design sample-topic`", out)
         self.assertIn("needs --where", self.no("design", "park", "sample-topic"))
 
 

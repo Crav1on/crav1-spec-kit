@@ -15,6 +15,7 @@ import unittest
 from pathlib import Path
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
+from crav1_2 import names as kit_names  # noqa: E402
 from crav1_2.cards import card_problems
 from crav1_2.errors import EngineError
 from crav1_2.fold import fold_events
@@ -219,7 +220,7 @@ class WriteBack(Repo):
         self.assertNotIn("**New:**", after)
         self.assertNotIn("\nNext:", "\n" + result["ending"])
         for line in after.splitlines():
-            if "crav1-2:item" not in line or line.lstrip().startswith("- Blocks:"):
+            if "crav1-2:item" not in line or line.lstrip().startswith("- Blocks:"):  # kit-name literal: the stored item mark
                 continue
             tags = sum(token in line for token in ("[src:", "[dec:", "[asm:"))
             if line.lstrip().startswith("- ") and "Blocks:" not in line:
@@ -409,7 +410,7 @@ class Park(Repo):
         written = _fresh(self.root, "resume", "skip")
         self.assertTrue(written["wrote"])
         self.assertTrue(written["ending"].startswith("Run next:"))
-        self.assertIn("crav1-2:item", self.spec_path().read_text(encoding="utf-8"))
+        self.assertIn("crav1-2:item", self.spec_path().read_text(encoding="utf-8"))  # kit-name literal: the stored item mark
 
     def test_dry_run_writes_nothing(self):
         before = self.snapshot()
@@ -617,7 +618,7 @@ class Sort(Repo):
         self.assertNotIn(lonely, json.dumps([event["data"] for event in done["events"]]))
         self.assertEqual(done["for_new_spec"], [{"note": "2026-11-27-expiry", "passages": ["p-001"], "text": lonely}])
         self.assertTrue(done["ending"].startswith("Run next:"))
-        self.assertIn("`/crav1-2-spec new-spec <slug>`", done["ending"])
+        self.assertIn(f"`{kit_names.COMMAND_PREFIX}spec new-spec <slug>`", done["ending"])
         self.assertEqual(sum(line.startswith("Also recorded:") for line in done["ending"].splitlines()), 1)
         self.assertIn("Card:", opened["card_text"])
         # Only the left item: no card, nothing written into a spec, the same offer.
@@ -732,9 +733,9 @@ class FinderShape(Repo):
 
     def test_the_agent_contract_is_unchanged(self):
         import hashlib
-        agent = (V2 / "agents" / "crav1-2-gap-finder-agent.md").read_text(encoding="utf-8")
+        agent = (V2 / "agents" / f"{kit_names.SKILL_PREFIX}gap-finder-agent.md").read_text(encoding="utf-8")
         # The read text folded into link-notes.md in 2.0.0-alpha.31.
-        read = (V2 / "skills" / "crav1-2-spec" / "references" / "link-notes.md").read_text(encoding="utf-8")
+        read = (V2 / "skills" / f"{kit_names.SKILL_PREFIX}spec" / "references" / "link-notes.md").read_text(encoding="utf-8")
         tail = agent[agent.index("Return one JSON object and no other text."):]
         self.assertEqual(hashlib.sha256(tail.encode("utf-8")).hexdigest()[:16], self.CONTRACT_SHA)
         self.assertIn("YYYY-MM-DD-slug", agent)

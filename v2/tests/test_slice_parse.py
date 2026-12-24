@@ -101,7 +101,7 @@ class Rules(unittest.TestCase):
         cases = {
             "T1, T2": ("tasks", ["T1", "T2"]),
             "T1,T2": ("tasks", ["T1", "T2"]),
-            "T3 <!-- crav1-2:item I-0004 -->": ("tasks", ["T3"]),
+            "T3 <!-- crav1-2:item I-0004 -->": ("tasks", ["T3"]),  # kit-name literal: the stored item mark
             "none": ("none", []),
             "None (later phase)": ("none", []),
             "the whole slice": ("whole", []),
@@ -293,9 +293,9 @@ class Disagreements(unittest.TestCase):
         self.assertEqual(holds.questions_holding_tasks(spec, tasks), [])
 
     def test_the_engines_own_blocks_line_holds_its_task_not_the_slice(self):
-        # Correct: the new reading. link-to-spec writes `  - Blocks: T2 <!-- crav1-2:item ... -->`;
+        # Correct: the new reading. link-to-spec writes `  - Blocks: T2 <!-- crav1-2:item ... -->`;  (kit-name literal)
         # the old ready-check reader saw an unparsed line and blocked the whole slice.
-        spec = "# S\n\n## Open questions\n\n- Which window?\n  - Blocks: T2 <!-- crav1-2:item I-0001 -->\n"
+        spec = "# S\n\n## Open questions\n\n- Which window?\n  - Blocks: T2 <!-- crav1-2:item I-0001 -->\n"  # kit-name literal: the stored item mark
         tasks = "# Tasks\n\n- [ ] T1: Add the table\n- [ ] T2: Add the route\n"
         self.assertEqual(old.open_question_marks(spec, ["T1", "T2"], True)[0]["mark"], "unparsed")
         found = sr.open_questions(spec, ["T1", "T2"], True)[0]

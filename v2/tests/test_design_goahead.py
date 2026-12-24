@@ -26,7 +26,7 @@ ADR = f"{SYSTEM}/adr"
 RETENTION = "Log retention"
 REGION = "Which region pair does the failover use?"
 DAY = r"\d{4}-\d\d-\d\d"
-SKILL = support.V2 / "skills" / "crav1-2-design"
+SKILL = support.V2 / "skills" / f"{names.SKILL_PREFIX}design"
 
 
 class GoAhead(Session):

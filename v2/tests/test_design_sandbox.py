@@ -14,6 +14,7 @@ import subprocess
 import unittest
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
+from crav1_2 import names as kit_names  # noqa: E402
 from crav1_2.errors import PathGuardError
 from crav1_2.paths import PROJECT_DIR, classify, guarded_write
 from test_cli import snapshot
@@ -101,7 +102,7 @@ class Sandbox(Session):
         self.assertIn("Design topics (2).", card)
         self.assertIn('- sample-topic (open): "', card)
         self.assertIn("- other-topic (open): \"Another end state.\"", card)
-        self.assertIn("Card: Which word for /crav1-2-design?", card)
+        self.assertIn(f"Card: Which word for {kit_names.COMMAND_PREFIX}design?", card)
         self.assertIn("`decide-question`", card)
         for word in ("open", "current-status", "park", "commit", "go-ahead"):
             with self.subTest(word=word):

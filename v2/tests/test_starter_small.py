@@ -11,6 +11,7 @@ import unittest
 from pathlib import Path
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
+from crav1_2 import names as kit_names  # noqa: E402
 from crav1_2.paths import note_rel, sot_rel
 from crav1_2.schema import KINDS
 from crav1_2.starter_check import check
@@ -18,7 +19,7 @@ from test_add_show import body_of, run
 from test_starter_alpha20 import OPS
 from test_starter_apply import SmallRepo
 
-SKILL = Path(__file__).resolve().parents[1] / "skills" / "crav1-2-add-to-sot"
+SKILL = Path(__file__).resolve().parents[1] / "skills" / f"{kit_names.SKILL_PREFIX}add-to-sot"
 
 
 class SkillText(unittest.TestCase):

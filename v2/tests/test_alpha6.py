@@ -14,6 +14,7 @@ import unittest
 from pathlib import Path
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
+from crav1_2 import names as kit_names  # noqa: E402
 from crav1_2.ending import render_held
 from crav1_2.link_to_spec import link_to_spec
 from crav1_2.names import USER_DIR
@@ -112,7 +113,7 @@ class ReadableRefs(Project):
     def test_bare_code_finder(self):
         self.assertEqual(bare_codes("Add login page (T3) waits on Approval from person A (C2)"), [])
         self.assertEqual(bare_codes("holds T3"), ["T3"])
-        self.assertEqual(bare_codes("Run `/crav1-2-todo close td-ab12cd`"), [])
+        self.assertEqual(bare_codes(f"Run `{kit_names.COMMAND_PREFIX}todo close td-ab12cd`"), [])
         self.assertEqual(bare_codes('<a id="p-001"></a>"Quote" (p-001)'), [])
         self.assertEqual(bare_codes("Card: C-0001"), ["C-0001"])
 
@@ -379,7 +380,7 @@ class Scenarios(Project):
         self.assertEqual([line for line in after.splitlines() if line in kept and line.strip()], [line for line in kept if line.strip()])
         self.assertFalse(one_x_lines_unchanged(before.decode("utf-8"), after))
         self.assertTrue(done["ending"].startswith("Run next:"))
-        self.assertIn("`/crav1-2-spec contoso-portal`", done["ending"])
+        self.assertIn(f"`{kit_names.COMMAND_PREFIX}spec contoso-portal`", done["ending"])
         self.assertEqual(done["ending"].count("Also recorded:"), 1)
         self.assertEqual(bare_codes(done["ending"]), [], done["ending"])
         again = scenarios_command(self.root, [SLUG], {})
@@ -599,7 +600,7 @@ class Todos(Project):
         work = self.todo("add", "team", stdin={"text": "Add a retry for the partner B feed", "spec": SLUG})
         ident = work["todo"]["id"]
         listing = self.todo("list")
-        self.assertIn(f"`/crav1-2-misc move-todo {ident}`", listing["text"])
+        self.assertIn(f"`{kit_names.COMMAND_PREFIX}misc move-todo {ident}`", listing["text"])
         card = self.todo("move", ident)
         self.assertFalse(card["wrote"])
         self.assertEqual([option["word"] for option in card["card"]["options"]], ["to-spec", "to-plan", "keep-todo"])
@@ -608,8 +609,8 @@ class Todos(Project):
         kept = self.todo("move", ident, "keep-todo")
         self.assertFalse(kept["wrote"])
         moved = self.todo("move", ident, "to-spec")
-        self.assertIn('`/crav1-2-add-to-sot add-fact "Add a retry for the partner B feed"`', moved["ending"])
-        self.assertIn(f"`/crav1-2-spec link-notes {SLUG}`", moved["ending"])
+        self.assertIn(f'`{kit_names.COMMAND_PREFIX}add-to-sot add-fact "Add a retry for the partner B feed"`', moved["ending"])
+        self.assertIn(f"`{kit_names.COMMAND_PREFIX}spec link-notes {SLUG}`", moved["ending"])
         self.assertNotIn("Add a retry", self.spec_path().read_text(encoding="utf-8"))
         self.assertEqual(self.todo("list")["todos"][0]["status"], "moved")
         reopened = self.todo("reopen", f"Add a retry for the partner B feed ({ident})")
@@ -707,7 +708,7 @@ class ReviewFixes(Project):
 
         text = (
             "# Contoso portal\n\n## Acceptance criteria\n\n"
-            "- AC1: Person A sees the start page<!-- crav1-2:item I-0001 -->\n"
+            "- AC1: Person A sees the start page<!-- crav1-2:item I-0001 -->\n"  # kit-name literal: the stored item mark
             "- The user sees the menu\n  after sign-in\n  - and the menu is shown\n\n"
             "```text\n- literal example line\n```\n\n## Open questions\n- none\n\n" + STATUS_LINK + "\n"
         )

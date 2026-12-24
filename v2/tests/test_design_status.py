@@ -7,6 +7,7 @@ import re
 import unittest
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
+from crav1_2 import names as kit_names  # noqa: E402
 from crav1_2 import generated as gen
 from crav1_2.views import render_decisions
 from test_design_record import GATEWAY, Session
@@ -163,14 +164,14 @@ class DecisionsPage(Session):
         self.assertEqual(legacy, LEGACY_DECISIONS)
 
 
-SKILL = support.V2 / "skills" / "crav1-2-design"
+SKILL = support.V2 / "skills" / f"{kit_names.SKILL_PREFIX}design"
 
 
 class SkillText(unittest.TestCase):
     def test_the_skill_is_thin_and_does_not_steer(self):
         text = (SKILL / "SKILL.md").read_text(encoding="utf-8")
         self.assertLessEqual(len(text.encode("utf-8")), 3000)
-        self.assertIn("name: crav1-2-design", text)
+        self.assertIn(f"name: {kit_names.SKILL_PREFIX}design", text)
         self.assertIn("do not recommend a next step", text)
         self.assertIn("Never steer", text)
         self.assertNotIn("Run next", text)
@@ -187,9 +188,9 @@ class SkillText(unittest.TestCase):
         import install  # noqa: PLC0415  v2/install.py
 
         names = {rel for rel, _data in install.payloads(support.V2)}
-        self.assertIn(".claude/skills/crav1-2-design/SKILL.md", names)
-        self.assertIn(".claude/skills/crav1-2-design/references/decide.md", names)
-        self.assertIn(".cursor/plugins/local/crav1-2/skills/crav1-2-design/SKILL.md", names)
+        self.assertIn(f".claude/skills{kit_names.COMMAND_PREFIX}design/SKILL.md", names)
+        self.assertIn(f".claude/skills{kit_names.COMMAND_PREFIX}design/references/decide.md", names)
+        self.assertIn(f"{kit_names.CURSOR_PLUGIN}/skills{kit_names.COMMAND_PREFIX}design/SKILL.md", names)
 
 
 class TopicSlug(Session):
