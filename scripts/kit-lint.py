@@ -1356,7 +1356,9 @@ def _engine_rel(kit, *parts):
 
 LEDGER = os.path.join("v2", "docs", "parity-ledger.md")  # the place before 2.0.0; ledger_path(kit) resolves it
 # 2.0.0-alpha.46: through alpha.46, so a row deferred to a later alpha can name its Part.
-LEDGER_PARTS = {"Part 0", "carried"} | {f"alpha.{n}" for n in range(20, 47)}
+# 2.0.0-alpha.49 (1.1): the reconciled plan's owner Parts `later`, `kit tooling` and `dropped`, and alpha.20 to alpha.49.
+LEDGER_PARTS = ({"Part 0", "carried", "later", "kit tooling", "dropped"}
+                | {f"alpha.{n}" for n in range(20, 50)})
 _PORTED = re.compile(r"\|\s*ported \(([^)]*)\)\s*\|")
 _TEST_REF = re.compile(r"([\w.-]+\.py)::(\w+)::(\w+)")
 
@@ -1368,8 +1370,8 @@ def ledger_rel(kit):
 def ledger_problems(kit):
     """Kit 2.0 parity ledger: one Part per capability, and every `ported` row names a real test.
 
-    The Part ids are the 2.0 full-path plan's (Part 0, alpha.20 to alpha.31, carried), and from 2.0.0-alpha.46 any
-    alpha up to alpha.46, so a deferred capability can name the alpha it moved to.
+    The Part ids are the reconciled full-path plan's (Part 0, alpha.20 to alpha.49, and the owner Parts `later`,
+    `kit tooling` and `dropped`, 2.0.0-alpha.49), so a deferred capability can name the alpha it moved to.
     A ported row names `file::Class::test` under v2/tests/ (the ledger's rule "ported needs proof").
     """
     LEDGER = ledger_rel(kit)  # noqa: N806  the report names the ledger where it is
@@ -1413,16 +1415,18 @@ def ledger_problems(kit):
 def ledger_gate(kit):
     """The cutover gate count (2.0.0-alpha.46): the function rows still `not yet`, by capability.
 
-    The gate for 2.0.0 is zero such rows. On this branch it is a report, not a failure: `main` prints it after the
-    problems. Returns {"rows": <count>, "capabilities": {"C001": <count>, ...}}, empty when there is no ledger.
+    The gate for 2.0.0 is zero such rows. In a normal lint run it is a report, not a failure: `main` prints it after
+    the problems; `kit-lint.py . --gate` (2.0.0-alpha.49) fails while it is not zero. Returns
+    {"rows": <count>, "capabilities": {"C001": <count>, ...}, "items": [{"capability", "line", "function"}, ...]},
+    empty when there is no ledger. `line` is the row's line in the ledger, `function` its Function cell.
     """
     path = os.path.join(kit, ledger_rel(kit))
-    out = {"rows": 0, "capabilities": {}}
+    out = {"rows": 0, "capabilities": {}, "items": []}
     if not os.path.isfile(path):
         return out
     cap, status = None, None
     with open(path, encoding="utf-8") as handle:
-        for line in handle.read().split("\n"):
+        for lineno, line in enumerate(handle.read().split("\n"), 1):
             heading = re.match(r"^### (C\d{3}):", line)
             if heading:
                 cap, status = heading.group(1), None
@@ -1433,19 +1437,53 @@ def ledger_gate(kit):
             elif cap and status is not None and len(cells) > status and cells[status].startswith("not yet"):
                 out["rows"] += 1
                 out["capabilities"][cap] = out["capabilities"].get(cap, 0) + 1
+                out["items"].append({"capability": cap, "line": lineno, "function": cells[0]})
             elif not cells:
                 status = None
     return out
 
 
-def ledger_gate_line(gate):
-    """One report line for the cutover gate; the capabilities with the most rows first."""
+def ledger_gate_line(gate, enforced=False):
+    """One line for the cutover gate; the capabilities with the most rows first. `enforced` is the `--gate` run."""
     if not gate["rows"]:
         return "ledger gate: 0 not yet rows; the 2.0.0 cutover gate is met"
     worst = sorted(gate["capabilities"].items(), key=lambda item: (-item[1], item[0]))
     shown = ", ".join(f"{cap} {count}" for cap, count in worst[:5])
+    tail = "the gate fails until it is zero" if enforced else "a report on this branch, the 2.0.0 gate is zero"
     return (f"ledger gate: {gate['rows']} not yet row(s) in {len(gate['capabilities'])} capabilities "
-            f"(most: {shown}); a report on this branch, the 2.0.0 gate is zero")
+            f"(most: {shown}); {tail}")
+
+
+GATE_FLAG = "--gate"  # 2.0.0-alpha.49 (1.1): the enforced cutover gate
+
+
+def ledger_gate_rows(gate):
+    """Every `not yet` row of the gate, grouped by capability in ledger order: one heading line per capability."""
+    out, cap = [], None
+    for item in gate.get("items", []):
+        if item["capability"] != cap:
+            cap = item["capability"]
+            out.append(f"{cap}: {gate['capabilities'][cap]} not yet row(s)")
+        out.append(f"  line {item['line']}: {item['function']}")
+    return out
+
+
+def main_gate(kit):
+    """`kit-lint.py <kit> --gate`: the 2.0.0 cutover gate, enforced (2.0.0-alpha.49, 1.1).
+
+    Prints every `not yet` row, grouped by capability, then the gate line. Exits 0 only when the ledger exists, has
+    no ledger problem and has no `not yet` row; exits 1 otherwise. A kit tooling row is outside the gate.
+    """
+    rel = ledger_rel(kit)
+    if not os.path.isfile(os.path.join(kit, rel)):
+        print(f"ledger gate: no parity ledger at {rel}; the gate cannot be counted")
+        return 1
+    problems = ledger_problems(kit)
+    for e in problems: print("FAIL  " + e)
+    gate = ledger_gate(kit)
+    for line in ledger_gate_rows(gate): print(line)
+    print(ledger_gate_line(gate, enforced=True))
+    return 1 if problems or gate["rows"] else 0
 
 
 # Kit 2.0 names (2.0.0-alpha.21): engine code and the installer read the project folder, the skill
@@ -1541,7 +1579,11 @@ def main_2_0(kit):
 
 
 def main(argv):
+    gate_mode = GATE_FLAG in argv[1:]
+    argv = [arg for arg in argv if arg != GATE_FLAG]
     kit = os.path.abspath(argv[1] if len(argv) > 1 else os.environ.get("KIT_DIR", "."))
+    if gate_mode:
+        return main_gate(kit)
     errs = []
     SK = os.path.join(kit, ".cursor", "skills", "crav1")
     if not os.path.isdir(SK) and engine_dir(kit) == "":

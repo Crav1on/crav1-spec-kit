@@ -70,20 +70,30 @@ class LedgerCheck(unittest.TestCase):
 
     def test_a_missing_or_unknown_part_is_flagged(self):
         kit = self.kit("| C001 | Kit | Do it | `not yet` |  | no | 1 | rows |\n"
-                       "| C002 | Kit | Do it | `not yet` | alpha.47 | no | 1 | rows |\n"
+                       "| C002 | Kit | Do it | `not yet` | alpha.50 | no | 1 | rows |\n"
                        "| C003 | Kit | Do it | `not yet` | alpha.22, alpha.23 | no | 1 | rows |\n", "")
         problems = LINT.ledger_problems(kit)
         self.assertEqual(len(problems), 3, problems)
         self.assertIn("C001 Part is empty", problems[0])
-        self.assertIn("C002 Part is alpha.47", problems[1])
+        self.assertIn("C002 Part is alpha.50", problems[1])
 
-    def test_parts_through_alpha_46_accepted(self):
-        # 2.0.0-alpha.46: a deferred capability can name any alpha up to alpha.46 as its Part.
-        caps = "".join(f"| C{n:03d} | Kit | Do it | `not yet` | alpha.{n} | no | 1 | rows |\n" for n in range(20, 47))
+    def test_parts_through_alpha_49_accepted(self):
+        # 2.0.0-alpha.46 to alpha.49: a deferred capability can name any alpha up to alpha.49 as its Part.
+        caps = "".join(f"| C{n:03d} | Kit | Do it | `not yet` | alpha.{n} | no | 1 | rows |\n" for n in range(20, 50))
         self.assertEqual(LINT.ledger_problems(self.kit(caps, "")), [])
-        self.assertIn("alpha.46", LINT.LEDGER_PARTS)
-        self.assertNotIn("alpha.47", LINT.LEDGER_PARTS)
+        self.assertIn("alpha.49", LINT.LEDGER_PARTS)
+        self.assertNotIn("alpha.50", LINT.LEDGER_PARTS)
         self.assertNotIn("alpha.19", LINT.LEDGER_PARTS)
+
+    def test_reconciled_part_values_accepted(self):
+        # 2.0.0-alpha.49 (1.1): the reconciled plan's owner Parts, in or out of a code span.
+        caps = ("| C001 | Kit | Do it | `later` | later | no | 1 | rows |\n"
+                "| C002 | Kit | Do it | `kit tooling` | `kit tooling` | no | 1 | rows |\n"
+                "| C003 | Kit | Do it | `dropped` | dropped | no | 1 | rows |\n"
+                "| C004 | Kit | Do it | `not yet` | Part 0 | no | 1 | rows |\n")
+        self.assertEqual(LINT.ledger_problems(self.kit(caps, "")), [])
+        self.assertIn("later (owner)", LINT.ledger_problems(self.kit(
+            "| C001 | Kit | Do it | `later` | later (owner) | no | 1 | rows |\n", ""))[0])
 
     def test_not_yet_count_reported(self):
         caps = ("| C001 | Kit | Do it | `partial` | alpha.25 | no | 3 | rows |\n"
@@ -98,7 +108,8 @@ class LedgerCheck(unittest.TestCase):
                         + "| D | none (new) | decision 1 | none yet | not yet (new by decision 1) |  |\n"
                           "| E | `crav1-docs` | `x.md` | none yet | not yet |  |\n", encoding="utf-8")
         gate = LINT.ledger_gate(kit)
-        self.assertEqual(gate, {"rows": 3, "capabilities": {"C001": 1, "C002": 2}})
+        self.assertEqual({key: gate[key] for key in ("rows", "capabilities")},
+                         {"rows": 3, "capabilities": {"C001": 1, "C002": 2}})
         # A report, never a problem: the ledger lint stays clean.
         self.assertEqual(LINT.ledger_problems(kit), [])
         line = LINT.ledger_gate_line(gate)
@@ -106,11 +117,72 @@ class LedgerCheck(unittest.TestCase):
         self.assertIn("most: C002 2, C001 1", line)
         self.assertEqual(LINT.ledger_gate_line({"rows": 0, "capabilities": {}}),
                          "ledger gate: 0 not yet rows; the 2.0.0 cutover gate is met")
-        self.assertEqual(LINT.ledger_gate(str(Path(kit) / "nowhere")), {"rows": 0, "capabilities": {}})
+        self.assertEqual(LINT.ledger_gate(str(Path(kit) / "nowhere")), {"rows": 0, "capabilities": {}, "items": []})
         # The real ledger reports its true count, by capability.
         real = LINT.ledger_gate(str(ROOT))
         self.assertEqual(real["rows"], sum(real["capabilities"].values()))
         self.assertTrue(all(cap.startswith("C") for cap in real["capabilities"]))
+
+    def gate_kit(self):
+        caps = ("| C001 | Kit | Do it | `partial` | alpha.25 | no | 2 | rows |\n"
+                "| C002 | Kit | Do more | `not yet` | alpha.46 | no | 3 | rows |\n")
+        kit = self.kit(caps, "")
+        path = Path(kit) / "v2" / "docs" / "parity-ledger.md"
+        path.write_text(path.read_text(encoding="utf-8") + "### C001: Do it\n\n" + ROW_HEADER
+                        + "| A | `crav1-docs` | `x.md` | `v2/a.py` | ported (test_sample.py::Sample::test_one) |  |\n"
+                          "| B one | `crav1-docs` | `x.md` | none yet | not yet | partial: half |\n"
+                        + "\n### C002: Do more\n\n" + ROW_HEADER
+                        + "| C two | none (new) | decision 1 | none yet | not yet (new by decision 1) |  |\n"
+                          "| D | `crav1-docs` | `x.md` | kit tooling: `scripts/` | kit tooling (A11 D4, 2026-12-20) |  |\n"
+                          "| E three | `crav1-docs` | `x.md` | none yet | not yet |  |\n", encoding="utf-8")
+        return kit, path
+
+    def run_main(self, *argv):
+        import contextlib  # noqa: PLC0415
+        import io  # noqa: PLC0415
+
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = LINT.main(["kit-lint.py", *argv])
+        return code, out.getvalue()
+
+    def test_gate_mode_fails_on_not_yet_rows(self):
+        # 2.0.0-alpha.49 (1.1): `--gate` exits 1 while any row is `not yet`; kit tooling is outside the gate.
+        kit, path = self.gate_kit()
+        code, out = self.run_main(kit, LINT.GATE_FLAG)
+        self.assertEqual(code, 1, out)
+        self.assertIn("ledger gate: 3 not yet row(s) in 2 capabilities", out)
+        self.assertIn("the gate fails until it is zero", out)
+        path.write_text(path.read_text(encoding="utf-8").replace("| not yet (new by decision 1) |", "| later (A11 D12, "
+                        "2026-12-20) |").replace("| not yet |", "| dropped (decision 1, 2026-12-02) |"), encoding="utf-8")
+        code, out = self.run_main(LINT.GATE_FLAG, kit)
+        self.assertEqual(code, 0, out)
+        self.assertIn("ledger gate: 0 not yet rows; the 2.0.0 cutover gate is met", out)
+        # A ledger problem fails the gate too, so a row cannot pass on a test that is not there.
+        path.write_text(path.read_text(encoding="utf-8").replace("test_one", "test_gone"), encoding="utf-8")
+        self.assertEqual(self.run_main(kit, LINT.GATE_FLAG)[0], 1)
+        with tempfile.TemporaryDirectory() as tmp:
+            code, out = self.run_main(tmp, LINT.GATE_FLAG)
+        self.assertEqual(code, 1)
+        self.assertIn("no parity ledger", out)
+
+    def test_gate_lists_every_row(self):
+        kit, path = self.gate_kit()
+        gate = LINT.ledger_gate(kit)
+        lines = path.read_text(encoding="utf-8").split("\n")
+        self.assertEqual([(item["capability"], item["function"]) for item in gate["items"]],
+                         [("C001", "B one"), ("C002", "C two"), ("C002", "E three")])
+        for item in gate["items"]:
+            self.assertTrue(lines[item["line"] - 1].startswith(f"| {item['function']} |"), item)
+        code, out = self.run_main(kit, LINT.GATE_FLAG)
+        printed = out.split("\n")
+        self.assertIn("C001: 1 not yet row(s)", printed)
+        self.assertIn("C002: 2 not yet row(s)", printed)
+        for item in gate["items"]:
+            self.assertIn(f"  line {item['line']}: {item['function']}", printed)
+        self.assertLess(printed.index("C001: 1 not yet row(s)"), printed.index("C002: 2 not yet row(s)"))
+        # The normal run still reports the gate line and exits on problems only.
+        self.assertEqual(LINT.ledger_problems(kit), [])
 
     def test_a_table_without_the_part_column_is_flagged(self):
         kit = self.kit("", "")
