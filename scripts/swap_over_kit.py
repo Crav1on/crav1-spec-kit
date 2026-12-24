@@ -1,19 +1,26 @@
 #!/usr/bin/env python3
 """Kit-side swap-over rehearsal (2.0.0-alpha.46). Maintainer tooling: no skill, no install, never shipped.
 
-    python3 scripts/swap_over_kit.py [checks install,lint,scratch] [modules test_a,test_b] [keep] [json]
+    python3 scripts/swap_over_kit.py [checks install,lint,root-lint,scratch] [modules test_a,test_b] [keep] [json]
+    python3 scripts/swap_over_kit.py preview [json]
+
+``preview`` (2.0.0-alpha.48) lists the kit-side moves and the 2.0 tooling that stays at the root, and copies nothing.
 
 On a temporary copy of this repo, never on the checkout itself, it rehearses the kit side of the 2.0.0 swap-over:
 
 1. copies the tracked and untracked (not ignored) files into a new temporary git repo and commits them;
 2. moves the 1.x trees into v1/ and v2/ to the root, renaming the 2.0 skill folders and agent files from the
-   2.0 prefix to the final one, in the order of ``names.KIT_MOVES`` (1.x first, so the 1.x folders crav1-help and
-   crav1-review-pr are out of the way before the 2.0 skills take those names);
-3. renames the prefix and the plugin id in the moved engine names, the plugin file and the skill and agent text;
+   2.0 prefix to the final one, in the order of ``KIT_MOVES`` (1.x first, so the 1.x folders crav1-help and
+   crav1-review-pr are out of the way before the 2.0 skills take those names); the 2.0 tooling in ``ROOT_TOOLING``
+   comes back to the root ``scripts/`` (2.0.0-alpha.48), and a file that serves both lines stays in v1/ too;
+3. renames the project folder, the prefix and the plugin id in the moved engine names (the user-level paths follow
+   them), the plugin file and the skill and agent text (the project folder from 2.0.0-alpha.48);
 4. drops the kit2 flag and the install-kit2 / uninstall-kit2 cards from every moved 1.x update-kit copy (decision 26);
 5. commits the swap in one commit;
-6. runs the checks: ``install.py install dry-run`` (with a temporary home), the 1.x kit lint on v1/, and the
-   scratch suite (``tests/scratch_run.py``, all modules or the ones named);
+6. runs the checks: ``install.py install dry-run`` (with a temporary home), the 1.x kit lint on v1/, the 2.0 lint
+   on the swapped root (``scripts/kit-lint.py .``), and the scratch suite (``tests/scratch_run.py``): by default the
+   full suite, one process per module, four at a time under one time limit (2.0.0-alpha.48); ``modules`` runs only
+   the ones named;
 7. rolls back with ``git revert`` and checks the tree is the one it started from;
 8. removes the copy (unless ``keep``) and checks the checkout was not changed.
 
@@ -32,14 +39,62 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "v2"))
+# The engine sits in v2/ before the swap-over and at the root after it (crav1_2.names.KIT_ENGINE_DIRS): root first.
+sys.path.insert(0, str(next((ROOT / d for d in ("", "v2") if (ROOT / d / "crav1_2" / "names.py").is_file()),
+                            ROOT / "v2")))
 from crav1_2 import names  # noqa: E402
 
-CHECKS = ("install", "lint", "scratch")
+# The kit-side moves of the swap-over (2.0.0-alpha.46; out of the shipped engine names since 2.0.0-alpha.48, 3.9):
+# (what, from, to), in the order they run. 1.x goes into v1/ first, so the 1.x skill folders crav1-help and
+# crav1-review-pr are out of the way before the 2.0 skills take those names.
+V1_DIR = "v1"
+KIT_MOVES = (
+    ("1.x Claude skills", ".claude/skills/crav1-*", f"{V1_DIR}/.claude/skills/crav1-*"),
+    ("1.x Claude agents", ".claude/agents/crav1-*.md", f"{V1_DIR}/.claude/agents/crav1-*.md"),
+    ("1.x Claude agent assets", ".claude/agent-assets/", f"{V1_DIR}/.claude/agent-assets/"),
+    ("1.x Cursor skills", ".cursor/skills/crav1/", f"{V1_DIR}/.cursor/skills/crav1/"),
+    ("1.x Cursor agents", ".cursor/agents/", f"{V1_DIR}/.cursor/agents/"),
+    ("1.x Cursor agent assets", ".cursor/agent-assets/", f"{V1_DIR}/.cursor/agent-assets/"),
+    ("1.x Cursor plugin", "plugins/crav1/", f"{V1_DIR}/plugins/crav1/"),
+    ("1.x vendor copies", "vendors/", f"{V1_DIR}/vendors/"),
+    ("1.x kit scripts", "scripts/", f"{V1_DIR}/scripts/"),
+    ("1.x kit docs", "docs/", f"{V1_DIR}/docs/"),
+    ("1.x changelog", "CHANGELOG.md", f"{V1_DIR}/CHANGELOG.md"),
+    ("1.x readme", "README.md", f"{V1_DIR}/README.md"),
+    ("2.0 skills", f"v2/skills/{names.SKILL_PREFIX}*", f"skills/{names.NEW_SKILL_PREFIX}*"),
+    ("2.0 agents", f"v2/agents/{names.SKILL_PREFIX}*.md", f"agents/{names.NEW_SKILL_PREFIX}*.md"),
+    ("2.0 engine", "v2/crav1_2/", "crav1_2/"),
+    ("2.0 tests", "v2/tests/", "tests/"),
+    ("2.0 docs", "v2/docs/", "docs/"),
+    ("2.0 installer", "v2/install.py", "install.py"),
+    ("2.0 Cursor plugin", "v2/cursor-plugin/", "cursor-plugin/"),
+    ("2.0 changelog", "v2/CHANGELOG.md", "CHANGELOG.md"),
+    ("2.0 readme", "v2/README.md", "README.md"),
+)
+# What the kit side drops from the moved 1.x update-kit copy (decision 26): the kit2 flag and its two cards.
+KIT2_CARDS = ("install-kit2", "uninstall-kit2")
+# The 2.0 kit tooling that stays at the root scripts/ once 1.x is in v1/ (2.0.0-alpha.48, 1.2): (file, both lines).
+# A file that serves both lines is kept in v1/scripts/ as well; a 2.0-only file leaves v1/.
+ROOT_TOOLING = (
+    ("scripts/kit-lint.py", True),
+    ("scripts/kit_dry_run.py", True),
+    ("scripts/session_review.py", False),
+    ("scripts/swap_over_kit.py", False),
+    ("scripts/tests/test_kit_dry_run_v2.py", False),
+    ("scripts/tests/test_old_name_lint.py", False),
+    ("scripts/tests/test_parity_ledger_lint.py", False),
+    ("scripts/tests/test_session_review.py", False),
+    ("scripts/tests/test_swap_over_kit.py", False),
+)
+
+CHECKS = ("install", "lint", "root-lint", "scratch")
+# The full scratch suite, one process per module (2.0.0-alpha.48): this many at a time, all under one time limit.
+SCRATCH_WORKERS = 4
+SCRATCH_LIMIT = 3300
 IDENTITY = ("-c", "user.name=kit rehearsal", "-c", "user.email=rehearsal@example.com", "-c", "commit.gpgsign=false")
 UPDATE_KIT = "crav1-update-kit"
 # Every 1.x update-kit copy, as it sits once 1.x is in v1/.
-UPDATE_KIT_COPIES = tuple(f"{names.V1_DIR}/{base}/{UPDATE_KIT}" for base in (
+UPDATE_KIT_COPIES = tuple(f"{V1_DIR}/{base}/{UPDATE_KIT}" for base in (
     ".claude/skills", ".cursor/skills/crav1", "plugins/crav1/skills", "vendors/copilot/.github/skills",
     "vendors/codex/.agents/skills"))
 # The kit2 flag and its cards in the 1.x update-kit code (decision 26). Each patch must apply exactly once, so a 1.x
@@ -67,9 +122,9 @@ CODE_PATCHES = {
     ),
 }
 # The moved 1.x kit lint checks the kit2 install card's labels; with the card gone, that case goes too.
-LINT_PATCH = (f"{names.V1_DIR}/scripts/kit-lint.py", 'for args in ((3, False, "develop"), (0, True, None)):',
+LINT_PATCH = (f"{V1_DIR}/scripts/kit-lint.py", 'for args in ((3, False, "develop"), (0, True, None)):',
               'for args in ((3, False, "develop"),):')
-CARD_WORDS = tuple(names.KIT2_CARDS) + ("keep-kit2",)
+CARD_WORDS = tuple(KIT2_CARDS) + ("keep-kit2",)
 KIT2_SECTION = "## kit2 on an update"
 KIT2_ROW = "| `kit2` |"
 KIT2_SENTENCE = ("`flags-on kit2` turns on kit 2.0 for this repo. The update that follows installs it at user level "
@@ -129,9 +184,9 @@ def _expand(copy: Path, src: str, dst: str) -> list[tuple[str, str]]:
 
 
 def move_layout(copy: Path) -> list[dict]:
-    """``names.KIT_MOVES`` with git mv, in order. A move whose source is missing is reported."""
+    """``KIT_MOVES`` with git mv, in order. A move whose source is missing is reported."""
     done = []
-    for what, src, dst in names.KIT_MOVES:
+    for what, src, dst in KIT_MOVES:
         pairs = _expand(copy, src, dst)
         if not pairs:
             done.append({"what": what, "from": src, "to": dst, "moved": 0, "missing": True})
@@ -148,6 +203,26 @@ def move_layout(copy: Path) -> list[dict]:
         if left:
             raise Rehearsal("v2/ still holds " + ", ".join(left[:5]))
         shutil.rmtree(v2)
+    done += root_tooling(copy)
+    return done
+
+
+def root_tooling(copy: Path) -> list[dict]:
+    """The 2.0 tooling back at the root scripts/ (2.0.0-alpha.48): a 2.0-only file with git mv out of v1/, a file
+    that serves both lines copied, so v1/scripts/ keeps it too."""
+    done = []
+    for rel, both in ROOT_TOOLING:
+        moved = copy / V1_DIR / rel
+        if not moved.is_file():
+            done.append({"what": "2.0 tooling", "from": f"{V1_DIR}/{rel}", "to": rel, "moved": 0, "missing": True})
+            continue
+        (copy / rel).parent.mkdir(parents=True, exist_ok=True)
+        if both:
+            shutil.copy2(moved, copy / rel)
+        else:
+            _git(copy, "mv", f"{V1_DIR}/{rel}", rel)
+        done.append({"what": "2.0 tooling" + (" (both lines)" if both else ""), "from": f"{V1_DIR}/{rel}", "to": rel,
+                     "moved": 1, "missing": False})
     return done
 
 
@@ -235,7 +310,7 @@ def clashes(copy: Path) -> list[str]:
     skills = {path.name for path in (copy / "skills").iterdir() if path.is_dir()} if (copy / "skills").is_dir() else set()
     for path in copy.rglob("*"):
         rel = path.relative_to(copy)
-        if rel.parts[0] in (".git", names.V1_DIR) or "__pycache__" in rel.parts:
+        if rel.parts[0] in (".git", V1_DIR) or "__pycache__" in rel.parts:
             continue
         if names.SKILL_PREFIX in path.name:
             out.append(f"{rel.as_posix()} still carries {names.SKILL_PREFIX}")
@@ -244,15 +319,64 @@ def clashes(copy: Path) -> list[str]:
     return sorted(out)
 
 
+def scratch_modules(copy: Path, modules: list[str]) -> list[str]:
+    """The modules the scratch check runs: the ones named, else every tests/test_*.py of the swapped copy."""
+    return list(modules) or sorted(path.stem for path in (copy / "tests").glob("test_*.py"))
+
+
+def commands(copy: Path, check: str, modules: list[str]) -> list[list[str]]:
+    """The commands one check runs in the swapped copy (2.0.0-alpha.48): the scratch check one per module."""
+    if check == "install":
+        return [[sys.executable, "install.py", "install", "dry-run"]]
+    if check == "lint":
+        return [[sys.executable, f"{V1_DIR}/scripts/kit-lint.py", V1_DIR]]
+    if check == "root-lint":
+        return [[sys.executable, "scripts/kit-lint.py", "."]]
+    return [[sys.executable, "tests/scratch_run.py", ".kit-scratch", "-q", module]
+            for module in scratch_modules(copy, modules)]
+
+
+def _scratch(copy: Path, env: dict, runs: list[list[str]]) -> dict:
+    """Every module in its own process, SCRATCH_WORKERS at a time, all under the one SCRATCH_LIMIT."""
+    import time  # noqa: PLC0415
+    from concurrent.futures import ThreadPoolExecutor  # noqa: PLC0415
+
+    deadline = time.monotonic() + SCRATCH_LIMIT
+
+    def one(command: list[str]) -> tuple[str, int, str]:
+        left = deadline - time.monotonic()
+        if left <= 0:
+            return command[-1], -1, "not run: the time limit was reached"
+        try:
+            done = subprocess.run(command, cwd=copy, capture_output=True, text=True, env=env, check=False,
+                                  stdin=subprocess.DEVNULL, timeout=left)
+        except subprocess.TimeoutExpired:
+            return command[-1], -1, "stopped: the time limit was reached"
+        return command[-1], done.returncode, (done.stderr + "\n" + done.stdout).strip()
+
+    with ThreadPoolExecutor(SCRATCH_WORKERS) as pool:
+        results = list(pool.map(one, runs))
+    failed = [name for name, code, _out in results if code != 0]
+    tests = 0
+    for _name, _code, out in results:
+        found = [line for line in out.splitlines() if line.startswith("scratch run:")]
+        if found and " tests, " in found[-1]:
+            tests += int(found[-1].split(" tests, ")[0].rsplit(" ", 1)[-1])
+    out = {"check": "scratch", "ok": not failed and bool(results), "code": 1 if failed else 0, "modules": len(results),
+           "tests": tests, "failed": failed,
+           "last": f"{len(results)} modules, {tests} tests, {len(failed)} failing module(s)"}
+    if failed:
+        out["tail"] = [f"{name}: " + " | ".join(text.splitlines()[-3:]) for name, _code, text in results
+                       if name in failed][:40]
+    return out
+
+
 def _check(copy: Path, home: Path, check: str, modules: list[str]) -> dict:
     env = {key: value for key, value in os.environ.items() if not key.startswith("CRAV1_2_")}
     env.update(HOME=str(home), PYTHONDONTWRITEBYTECODE="1")
-    if check == "install":
-        command = [sys.executable, "install.py", "install", "dry-run"]
-    elif check == "lint":
-        command = [sys.executable, f"{names.V1_DIR}/scripts/kit-lint.py", names.V1_DIR]
-    else:
-        command = [sys.executable, "tests/scratch_run.py", ".kit-scratch", "-q", *modules]
+    if check == "scratch":
+        return _scratch(copy, env, commands(copy, check, modules))
+    (command,) = commands(copy, check, modules)
     done = subprocess.run(command, cwd=copy, capture_output=True, text=True, env=env, check=False,
                           stdin=subprocess.DEVNULL, timeout=3600)
     # The summary line is on stdout (the scratch run prints the unittest lines on stderr first).
@@ -328,8 +452,26 @@ def text(report: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+def preview() -> dict:
+    """The kit-side moves and the 2.0 tooling at the root, as the rehearsal runs them; nothing is copied."""
+    moves = [{"what": what, "from": old, "to": new} for what, old, new in KIT_MOVES]
+    tooling = [{"file": rel, "both_lines": both} for rel, both in ROOT_TOOLING]
+    lines = ["Kit-side swap-over moves, in order. Nothing was copied or moved.", ""]
+    lines += [f"- {row['what']}: {row['from']} -> {row['to']}" for row in moves]
+    lines += ["", "2.0 tooling that stays at the root scripts/ (a file for both lines stays in v1/scripts/ too):"]
+    lines += [f"- {row['file']}" + (" (both lines)" if row["both_lines"] else "") for row in tooling]
+    return {"moves": moves, "tooling": tooling, "text": "\n".join(lines) + "\n"}
+
+
 def main(argv: list[str]) -> int:
     words = list(argv)
+    if words[:1] == ["preview"]:
+        if words[1:] not in ([], ["json"]):
+            print("Refused: preview takes only json.", file=sys.stderr)
+            return 2
+        shown = preview()
+        print(json.dumps(shown, indent=2) if words[1:] else shown["text"], end="\n" if words[1:] else "")
+        return 0
     checks, modules = CHECKS, []
     if "checks" in words:
         at = words.index("checks")
@@ -342,7 +484,8 @@ def main(argv: list[str]) -> int:
     keep, as_json = "keep" in words, "json" in words
     words = [word for word in words if word not in ("keep", "json")]
     if words or any(check not in CHECKS for check in checks):
-        print("Refused: words are checks install,lint,scratch, modules <test_a,test_b>, keep and json.",
+        print("Refused: words are preview, checks install,lint,root-lint,scratch, modules <test_a,test_b>, keep and "
+              "json.",
               file=sys.stderr)
         return 2
     report = rehearse(ROOT, checks, modules, keep)

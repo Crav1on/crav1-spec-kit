@@ -82,9 +82,13 @@ class SwapPreviewTest(unittest.TestCase):
         self.assertIn("Engine package: crav1_2 (unchanged)", text)
         self.assertIn(names.PROJECT_DIR_TOKEN + " tokens to fill:", text)
         # One line per skill, agent and token file; commit ships from 2.0.0-alpha.28, review and its three agents from
-        # 2.0.0-alpha.33; one line per kit-side move from 2.0.0-alpha.46 (the words table is a count only).
-        self.assertLess(len(text.splitlines()), 86 + len(names.KIT_MOVES))
-        self.assertIn("Kit-side moves:", text)
+        # 2.0.0-alpha.33 (the words table is a count only). The kit-side moves left the shipped engine in
+        # 2.0.0-alpha.48 (scripts/swap_over_kit.py preview lists them), so the project preview fits the 80-line cap.
+        # Run from the kit checkout it also lists the kit text's token files, one line each; an installed engine
+        # prints none of them. The project lines are what the cap counts.
+        body = json.loads(run(self.repo, "swap-preview").stdout)
+        self.assertLessEqual(len(text.splitlines()) - len(body["tokens"]), PREVIEW_CAP)
+        self.assertNotIn("Kit-side moves", text)
         self.assertIn("Words-table renames", text)
 
     def test_no_project_folder_and_a_stray_word(self):
@@ -97,6 +101,9 @@ class SwapPreviewTest(unittest.TestCase):
         refused = run(empty, "swap-preview", "now")
         self.assertEqual(refused.returncode, 2)
         self.assertIn("swap-preview takes no words", refused.stderr)
+
+
+PREVIEW_CAP = 80  # 2.0.0-alpha.48: the project preview's line cap
 
 
 class SwapPreviewRealRename(unittest.TestCase):
@@ -128,10 +135,7 @@ class SwapPreviewRealRename(unittest.TestCase):
         self.assertEqual(body["codex_prefix"], {"from": "$" + names.SKILL_PREFIX, "to": "$crav1-"})
         self.assertEqual(body["plugin"], {"from": kit_names.PLUGIN_ID, "to": "crav1"})
         self.assertIn(f"{names.SPECS_DIR}/feed-intake/status.md", body["generated"])
-        self.assertEqual([(row["from"], row["to"]) for row in body["kit"]],
-                         [(old, new) for _what, old, new in names.KIT_MOVES])
-        self.assertIn({"what": "1.x Cursor skills", "from": ".cursor/skills/crav1/", "to": "v1/.cursor/skills/crav1/"},
-                      body["kit"])
+        self.assertNotIn("kit", body)  # 2.0.0-alpha.48: the kit-side moves are the kit helper's own
         self.assertTrue(body["ending"].startswith("Run next:"))
 
     def test_swap_preview_matches_real_rename_byte_for_byte(self):

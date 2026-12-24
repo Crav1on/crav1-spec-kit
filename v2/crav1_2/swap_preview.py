@@ -5,8 +5,9 @@ skill folders and command words, the agent files, the user-level install
 paths (Codex included), the plugin id, every ``{{PROJECT_DIR}}`` token in skill
 and agent text, the words-table renames (every built word, every 1.x command
 and every skill an earlier alpha built, from ``crav1_2.words``), the generated
-views and the kit-side moves (``names.KIT_MOVES``). The engine package keeps
-its name (decision C).
+views. The engine package keeps its name (decision C). The kit-side moves are
+the kit's own (``scripts/swap_over_kit.py preview``, 2.0.0-alpha.48); the shipped
+engine does not list them.
 
 From 2.0.0-alpha.46 it also lists the paths the swap-over commit would change,
 as ``git diff --name-status -M`` prints them (``name_status``): the swap is
@@ -126,10 +127,10 @@ def swap_preview(repo: Path, args: list[str]) -> dict:
         "package": {"from": names.ENGINE_PACKAGE, "to": names.ENGINE_PACKAGE},
         "tokens": _tokens(root),
         "generated": _generated(repo),
-        # 2.0.0-alpha.46: the words table, the Codex command prefix, the kit-side moves, and the real commit's paths.
+        # 2.0.0-alpha.46: the words table, the Codex command prefix and the real commit's paths. The kit-side moves
+        # left for `scripts/swap_over_kit.py preview` (2.0.0-alpha.48), which the shipped engine does not carry.
         "words": _words(),
         "codex_prefix": {"from": names.CODEX_COMMAND_PREFIX, "to": names.NEW_CODEX_COMMAND_PREFIX},
-        "kit": [{"what": what, "from": old, "to": new} for what, old, new in names.KIT_MOVES],
         "name_status": diff["name_status"],
         "name_status_why": diff["why"],
     }
@@ -203,9 +204,6 @@ def _text(out: dict, kit: bool) -> str:
         lines += [f"  {row['file']} ({row['tokens']})" for row in out["tokens"]]
     else:
         lines.append(f"{names.PROJECT_DIR_TOKEN} tokens: filled at install; the swap-over fills them in the kit text.")
-    if kit:
-        lines.append(f"Kit-side moves: {len(out['kit'])}")
-        lines += [f"  {row['from']} -> {row['to']}" for row in out["kit"]]
     if out["name_status"] is not None:
         rows = out["name_status"].splitlines()
         lines.append(f"The swap-over commit here (git diff --name-status -M): {len(rows)} path"
