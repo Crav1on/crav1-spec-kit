@@ -10,7 +10,6 @@ import tempfile
 from pathlib import Path
 
 V2 = Path(__file__).resolve().parents[1]
-REPO = V2.parent
 if str(V2) not in sys.path:
     sys.path.insert(0, str(V2))
 
@@ -30,6 +29,11 @@ from crav1_2.ulid import encode  # noqa: E402
 # name a content path through these, never by spelling it.
 # The kit's engine folder before 2.0.0 (2.0.0-alpha.48): tests that build a kit tree in the old layout name it here.
 KIT_V2 = _names.KIT_ENGINE_DIRS[-1]
+# The kit root (2.0.0-alpha.48): the parent of v2/ before the swap-over, the engine folder itself once it sits at the
+# root. The 1.x tree is at the kit root before the swap-over and in v1/ after it.
+SWAPPED = V2.name != KIT_V2
+REPO = V2 if SWAPPED else V2.parent
+ONE_X_TREE = REPO / "v1" if SWAPPED else REPO
 CONTENT = _names.CONTENT_ROOT
 SOT = _names.SOT_DIR
 SYSTEM = _names.SYSTEM_DIR

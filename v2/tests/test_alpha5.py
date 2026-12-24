@@ -19,7 +19,7 @@ from crav1_2.schema import validate_event
 from crav1_2.show_sot import _broken
 from crav1_2.spec_views import STATUS_LINK
 
-from support import REPO, SOT, SPECS, V2, make_2_0_spec, note_event, temp_dir, ulid_n
+from support import ONE_X_TREE, REPO, SOT, SPECS, V2, make_2_0_spec, note_event, temp_dir, ulid_n
 
 
 def run(repo, *args, stdin=None, cwd=None):
@@ -356,11 +356,11 @@ class Alpha5(unittest.TestCase):
         paths = [
             V2 / "README.md",
             V2 / "skills" / f"{kit_names.SKILL_PREFIX}help" / "SKILL.md",
-            REPO / ".cursor/skills/crav1/crav1-finalize-commit/SKILL.md",
-            REPO / ".cursor/skills/crav1/crav1-build-walk/SKILL.md",
-            REPO / ".cursor/skills/crav1/crav1-merge-pr/SKILL.md",
-            REPO / "docs/from-commit.md",
-            REPO / "docs/from-build-walk.md",
+            ONE_X_TREE / ".cursor/skills/crav1/crav1-finalize-commit/SKILL.md",
+            ONE_X_TREE / ".cursor/skills/crav1/crav1-build-walk/SKILL.md",
+            ONE_X_TREE / ".cursor/skills/crav1/crav1-merge-pr/SKILL.md",
+            ONE_X_TREE / "docs/from-commit.md",
+            ONE_X_TREE / "docs/from-build-walk.md",
         ]
         for path in paths:
             self.assertIn(sentence, path.read_text(encoding="utf-8"), str(path))

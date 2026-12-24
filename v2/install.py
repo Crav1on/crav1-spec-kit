@@ -144,7 +144,8 @@ def _recorded_folders(home: Path) -> set[str]:
 
 def one_x_plugin(home: Path, path: Path, recorded: set[str] | None = None) -> bool:
     """A Cursor plugin.json is a 1.x kit's by what it says (2.0.0-alpha.48, 1.3), never by its folder name: its
-    version is 1.*, or no 2.0 install record names its plugin folder. The final 2.0 plugin folder is named crav1."""
+    version is 1.*; a 2.* version is kit 2.0's; with no readable version, it is 1.x unless a 2.0 install record names
+    its plugin folder. The final 2.0 plugin folder is named crav1."""
     folder = path.parent.parent
     if path.parent.name != ".cursor-plugin" or folder.name not in (names.NEW_PLUGIN_ID, names.LEGACY_1X_USER_PARKED):
         return False
@@ -155,6 +156,8 @@ def one_x_plugin(home: Path, path: Path, recorded: set[str] | None = None) -> bo
     version = data.get("version") if isinstance(data, dict) else None
     if isinstance(version, str) and version.strip().lstrip("v").startswith("1."):
         return True
+    if isinstance(version, str) and re.match(r"v?[2-9]\d*\.", version.strip()):
+        return False
     recorded = _recorded_folders(home) if recorded is None else recorded
     return _safe_rel(home, folder) not in recorded
 

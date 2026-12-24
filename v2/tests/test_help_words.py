@@ -17,7 +17,7 @@ from pathlib import Path
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
 from crav1_2 import help_ask, names, words
 from crav1_2.errors import EngineError
-from support import V2, remove, snapshot, temp_dir
+from support import ONE_X_TREE, V2, remove, snapshot, temp_dir
 
 SKILL = V2 / "skills" / (names.SKILL_PREFIX + "help")
 CITE = re.compile(r"\(`([^`]+):(\d+)`\)$")
@@ -79,7 +79,7 @@ class HelpWordsTest(unittest.TestCase):
             self.assertIn(why, table["text"])
         self.assertEqual({row["status"] for row in table["rows"]}, {"folded in", "new name", "later", "dropped"})
         # Every 1.x skill folder of this kit repo is in the name table: renamed, folded in, later or dropped.
-        one_x = V2.parent / "plugins" / "crav1" / "skills"
+        one_x = ONE_X_TREE / "plugins" / "crav1" / "skills"
         if one_x.is_dir():
             for folder in sorted(path.name for path in one_x.iterdir() if path.is_dir()):
                 self.assertIn("/" + folder, rows, folder)

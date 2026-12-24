@@ -15,6 +15,7 @@ On a temporary copy of this repo, never on the checkout itself, it rehearses the
    comes back to the root ``scripts/`` (2.0.0-alpha.48), and a file that serves both lines stays in v1/ too;
 3. renames the project folder, the prefix and the plugin id in the moved engine names (the user-level paths follow
    them), the plugin file and the skill and agent text (the project folder from 2.0.0-alpha.48);
+   and rebuilds the token baseline from the renamed skill text (2.0.0-alpha.48);
 4. drops the kit2 flag and the install-kit2 / uninstall-kit2 cards from every moved 1.x update-kit copy (decision 26);
 5. commits the swap in one commit;
 6. runs the checks: ``install.py install dry-run`` (with a temporary home), the 1.x kit lint on v1/, the 2.0 lint
@@ -277,6 +278,18 @@ def rename_text(copy: Path) -> list[str]:
     return changed
 
 
+def rebuild_baseline(copy: Path) -> str:
+    """The token baseline rebuilt from the renamed skill text in the copy (2.0.0-alpha.48): the shorter prefix lowers
+    every count, so the swap commit carries the rebuilt page. It only ever lowers or keeps a count."""
+    env = {key: value for key, value in os.environ.items() if not key.startswith("CRAV1_2_")}
+    done = subprocess.run([sys.executable, "-m", f"{names.ENGINE_PACKAGE}.measure", "baseline", "write"], cwd=copy,
+                          capture_output=True, text=True, check=False, stdin=subprocess.DEVNULL, timeout=600,
+                          env={**env, "PYTHONPATH": str(copy), "PYTHONDONTWRITEBYTECODE": "1"})
+    if done.returncode != 0:
+        raise Rehearsal(f"the token baseline was not rebuilt: {(done.stderr or done.stdout).strip()[-300:]}")
+    return "docs/token-baseline.md"
+
+
 def _drop_md(text: str) -> str:
     out, skipping = [], False
     for line in text.split("\n"):
@@ -423,6 +436,7 @@ def rehearse(source: Path = ROOT, checks: tuple[str, ...] = CHECKS, modules: lis
         report["moves"] = move_layout(copy)
         report["renamed_text"] = len(rename_text(copy))
         report["renamed_names"] = renamed_names(copy)
+        report["baseline"] = rebuild_baseline(copy)
         report["kit2_dropped"] = drop_kit2(copy)
         report["clashes"] = clashes(copy)
         _git(copy, "add", "-A")

@@ -15,7 +15,7 @@ TREE = SKILL / "references" / "import-repo.md"
 WORDS = ["addresses.md", "binaries.md", "candidates.md", "decisions.md", "documents.md", "judge.md", "owner.md",
          "rerun.md", "two-pass.md"]
 BRANCHES = ["import-repo-" + name for name in WORDS]
-LINT = support.V2.parent / "scripts" / "kit-lint.py"
+LINT = support.REPO / "scripts" / "kit-lint.py"
 
 
 def kit_lint():

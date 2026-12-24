@@ -327,13 +327,17 @@ class OneXFolders(unittest.TestCase):
         record = home / names.INSTALL_RECORD
         record.parent.mkdir(parents=True)
         rel = f".cursor/plugins/local/{names.NEW_PLUGIN_ID}/.cursor-plugin/plugin.json"
-        for version, recorded, one_x in (("2.0.0", True, False), ("2.0.0", False, True), ("1.230.0", True, True)):
-            manifest.write_text(json.dumps({"name": names.NEW_PLUGIN_ID, "version": version}), encoding="utf-8")
+        # A 1.* version is 1.x, a 2.* version is 2.0, and with no readable version the record decides.
+        for version, recorded, one_x in ((None, True, False), (None, False, True), ("2.0.0", False, False),
+                                         ("2.0.0", True, False), ("1.230.0", True, True)):
+            body = {"name": names.NEW_PLUGIN_ID, **({"version": version} if version else {})}
+            manifest.write_text(json.dumps(body), encoding="utf-8")
             record.write_text(json.dumps({"files": {rel: "0" * 64} if recorded else {}}), encoding="utf-8")
             self.assertEqual(bool(install.one_x_installs(home)), one_x, (version, recorded))
         # The user-level cutover step on a scratch home: once the 2.0 plugin folder takes the name, a confirmed
-        # 1.x plugin there is parked as crav1x. Today's plugin id differs, so the real step changes nothing.
-        self.assertEqual(install.park_one_x_plugin(home, False), [])
+        # 1.x plugin there is parked as crav1x. While today's plugin id differs, the real step changes nothing.
+        if names.PLUGIN_ID != names.NEW_PLUGIN_ID:
+            self.assertEqual(install.park_one_x_plugin(home, False), [])
         final = f".cursor/plugins/local/{names.NEW_PLUGIN_ID}"
         with mock.patch.object(install.names, "CURSOR_PLUGIN", final):
             self.assertEqual(install.park_one_x_plugin(home, True), [{"from": final, "to": final[:-len(

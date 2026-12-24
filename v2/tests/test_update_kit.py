@@ -22,7 +22,7 @@ from crav1_2.repo import append_events, init_repo
 from crav1_2.ship_git import event
 from crav1_2.version import ENGINE
 from ship_support import git, new_repo
-from support import KIT_V2, V2, make_2_0_spec, remove, temp_dir
+from support import KIT_V2, SWAPPED, V2, make_2_0_spec, remove, temp_dir
 
 SLUG = "feed-intake"
 
@@ -48,14 +48,17 @@ class UpdateKit(unittest.TestCase):
         # The kit source: a checkout of this kit's v2/ tree with a release tag, and its bare origin.
         self.kit = self.tmp / "kit"
         new_repo(self.kit)
-        shutil.copytree(V2, self.kit / KIT_V2, ignore=shutil.ignore_patterns("__pycache__", "tests"))
+        # The kit layout this suite runs in (2.0.0-alpha.48): v2/ before the swap-over, the root after it.
+        layout = self.kit if SWAPPED else self.kit / KIT_V2
+        shutil.copytree(V2, layout, ignore=shutil.ignore_patterns("__pycache__", "tests", ".git", "v1"),
+                        dirs_exist_ok=True)
         git(self.kit, "add", "-A")
         git(self.kit, "commit", "-q", "-m", "kit")
         git(self.kit, "tag", "v" + ENGINE)
         self.origin = self.tmp / "origin.git"
         git(self.tmp, "clone", "-q", "--bare", str(self.kit), str(self.origin))
         git(self.kit, "remote", "add", "origin", str(self.origin))
-        first = subprocess.run([sys.executable, str(self.kit / KIT_V2 / names.KIT_INSTALLER), "--home", str(self.home),
+        first = subprocess.run([sys.executable, str(names.kit_engine_dir(self.kit) / names.KIT_INSTALLER), "--home", str(self.home),
                                 "install"], capture_output=True, text=True, timeout=600)
         self.assertEqual(first.returncode, 0, first.stderr)
         self.project = self.tmp / "work"
