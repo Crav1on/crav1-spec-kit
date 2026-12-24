@@ -159,7 +159,8 @@ def kit_engine_dir(tree):
 
 
 # Kit docs the install does not copy beside the engine and ask-kit does not read (2.0.0-alpha.43): bookkeeping.
-DOCS_SKIPPED = ("parity-ledger.md", "release-checklist.md", "token-baseline.md")  # the last two from 2.0.0-alpha.46
+# release-checklist.md and token-baseline.md from 2.0.0-alpha.46; the draft release notes from 2.0.0-alpha.49, until 2.0.0.
+DOCS_SKIPPED = ("parity-ledger.md", "release-checklist.md", "token-baseline.md", "release-notes-2.0.0.md")
 
 
 # The folder an export writes outside git (2.0.0-alpha.44, decision 48): the Downloads folder under your home. A
