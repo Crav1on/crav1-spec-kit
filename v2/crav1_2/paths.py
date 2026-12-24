@@ -660,6 +660,66 @@ def guarded_todo_append(repo, rel: str, tail: bytes) -> None:
         os.close(fd)
 
 
+def _todo_lines_ok(rel: str, data: bytes) -> None:
+    import json  # noqa: PLC0415
+
+    if b"\x00" in data or (data and not data.endswith(b"\n")):
+        raise PathGuardError(f"Refused: {rel} must be UTF-8 lines that end in a newline.")
+    try:
+        text = data.decode("utf-8")
+    except UnicodeError as exc:
+        raise PathGuardError(f"Refused: {rel} must be UTF-8.") from exc
+    for line in text.split("\n")[:-1]:
+        try:
+            row = json.loads(line)
+        except ValueError:
+            row = None
+        if not isinstance(row, dict) or not isinstance(row.get("id"), str) or not row["id"]:
+            raise PathGuardError(f"Refused: {rel} takes only JSON object lines with an id.")
+        if line_has_mark(line):
+            raise PathGuardError(f"Refused: {rel} would write a 1.x mark.")
+
+
+def guarded_todo_stage(repo, rel: str, data: bytes):
+    """Write the whole new todos.jsonl or todos.local.jsonl to a staged file beside it (2.0.0-alpha.48, 3.18), for
+    ``todo convert``: the lines already there, then the new ones. Returns the staged path; the target is untouched."""
+    rel = normalize_rel(rel)
+    if rel not in TODO_FILES:
+        raise PathGuardError(f"Refused: {rel} is not a kit 2.0 todo file.")
+    if not repo.is_dir():
+        raise PathGuardError("Refused: the project directory does not exist.")
+    _no_symlink(repo, rel)
+    _rel, path = _resolve(repo, rel)
+    current = path.read_bytes() if path.is_file() else b""
+    if not data.startswith(current):
+        raise PathGuardError(f"Refused: {rel} is append-only; the staged file must start with its lines.")
+    _todo_lines_ok(rel, data)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    staged = path.with_name(f".{path.name}.{os.getpid()}.staged")
+    staged.write_bytes(data)
+    return staged
+
+
+def guarded_todo_replace(repo, rel: str, staged) -> None:
+    """Move one staged todo file into place with ``os.replace`` (2.0.0-alpha.48): only a file guarded_todo_stage
+    wrote, and only while the target still holds exactly the lines the staged file starts with."""
+    rel = normalize_rel(rel)
+    if rel not in TODO_FILES:
+        raise PathGuardError(f"Refused: {rel} is not a kit 2.0 todo file.")
+    _no_symlink(repo, rel)
+    _rel, path = _resolve(repo, rel)
+    if staged.parent != path.parent or not staged.name.startswith(f".{path.name}.") \
+            or not staged.name.endswith(".staged"):
+        raise PathGuardError(f"Refused: {staged.name} is not a staged {path.name}.")
+    data = staged.read_bytes()
+    current = path.read_bytes() if path.is_file() else b""
+    if not data.startswith(current):
+        raise PathGuardError(f"Refused: {rel} changed while the conversion ran; nothing was replaced.")
+    _todo_lines_ok(rel, data)
+    _stamp_first(repo)
+    os.replace(staged, path)
+
+
 def guarded_todo_retire(repo, rel: str) -> None:
     """Remove one Markdown todo file of an earlier version, after `todo convert yes` read the JSONL back the same."""
     rel = normalize_rel(rel)

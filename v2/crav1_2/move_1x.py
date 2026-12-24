@@ -118,6 +118,7 @@ class Plan:
         self.designs: list[tuple[str, str]] = []     # (topic slug, title)
         self.specs: list[str] = []                   # 1.x spec slugs under the 1.x specs folder
         self.used_notes: set[str] = set()
+        self.clashes: list[str] = []                 # slugs in both spec folders (2.0.0-alpha.48: listed, not raised)
 
     def note(self, name: str, title: str, sources: list[tuple[str, str]], text: str = "") -> None:
         match = _DATED.match(name)
@@ -173,10 +174,7 @@ def _gather_specs(repo: Path, plan: Plan) -> None:
             plan.removes.append(rel)
         if extras:
             plan.note(f"{slug}-1x-files", f"{slug} 1.x files", extras)
-    if clashes:
-        raise EngineError("Refused: both the 1.x specs folder and the 2.0 specs hold "
-                          + ", ".join(clashes) + f". Keep one of each ({names.LEGACY_1X_SPECS}/<slug>/ or "
-                          f"{SPECS_DIR}/<slug>/) and run the move again; nothing changed.")
+    plan.clashes = clashes
 
 
 def _gather_notes(repo: Path, plan: Plan, root: str) -> None:
@@ -510,6 +508,40 @@ def _events(repo: Path, plan: Plan, writer: _Writer, state: dict) -> dict:
     return {"runs": runs, "notes": notes, "files": files}
 
 
+# The all-targets pre-check (2.0.0-alpha.48, 2.10, 3.18) ----------------------------------------------------------
+
+
+def _nearest(path: Path) -> Path:
+    while not path.exists() and path.parent != path:
+        path = path.parent
+    return path
+
+
+def target_problems(repo: Path, plan: Plan, files: list[tuple[str, bytes]]) -> list[str]:
+    """Every reason the move could not write all its targets, worked out before anything is written: a target that
+    already exists (design exports and note files included), a parent that is not a writable folder, and a slug in
+    both spec folders. Empty when every target is free."""
+    import os  # noqa: PLC0415
+
+    out = [f"both the 1.x specs folder and the 2.0 specs hold {slug}: keep one ({names.LEGACY_1X_SPECS}/{slug}/ or "
+           f"{SPECS_DIR}/{slug}/)" for slug in plan.clashes]
+    seen = set()
+    for rel in [dst for _src, dst in plan.moves] + [rel for rel, _data in files]:
+        if rel in seen:
+            out.append(f"`{rel}` is written twice by the move")
+            continue
+        seen.add(rel)
+        path = repo / rel
+        if path.exists() or path.is_symlink():
+            out.append(f"`{rel}` already exists; the move never writes over a file")
+            continue
+        parent = _nearest(path.parent)
+        if not parent.is_dir() or not os.access(parent, os.W_OK | os.X_OK):
+            shown = parent.relative_to(repo).as_posix() if parent.is_relative_to(repo) else parent.name
+            out.append(f"`{rel}`: `{shown or '.'}` is not a writable folder")
+    return out
+
+
 # The word ---------------------------------------------------------------------------------------------------------
 
 
@@ -545,8 +577,17 @@ def move_word(repo: Path, words: list[str], *, commit: bool = True, one_x_dir: s
     state = _state(repo)
     plan = _gather(repo, state, WITH_DESIGNS in options, one_x_dir == names.LEGACY_1X_PARKED)
     todo_files = _todo_files(one_x_dir)
-    writer = _Writer(repo, write)
+    # The plan runs as a dry pass first (2.0.0-alpha.48): every target is checked before any event or file is
+    # written, and any problem refuses with the full list.
+    writer = _Writer(repo, False)
     done = _events(repo, plan, writer, state)
+    problems = target_problems(repo, plan, done["files"])
+    if problems:
+        raise EngineError("Refused: the move would not write every target, so nothing was written: "
+                          + "; ".join(problems) + ". Move or remove them and run the move again.")
+    if write:
+        writer = _Writer(repo, True)
+        done = _events(repo, plan, writer, state)
     runs = done["runs"]
     records = [rel for run in runs for rel in run["files"] if rel not in run["kept"]]
     kept = [rel for run in runs for rel in run["kept"]]

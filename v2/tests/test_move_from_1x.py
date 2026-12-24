@@ -17,7 +17,7 @@ from crav1_2 import names, todos
 from crav1_2.paths import ONE_X_TODOS, PROJECT_DIR, SETTINGS, SETTINGS_LOCAL, SPECS_DIR, SYSTEM_DIR
 from crav1_2.import_1x import record_files
 from ship_support import commit_all, git, new_repo, write
-from support import remove, temp_dir
+from support import make_2_0_spec, remove, temp_dir
 from test_cli import run
 
 SLUG = "feed-intake"
@@ -169,6 +169,30 @@ class MoveFrom1x(unittest.TestCase):
         self.assertEqual(self.of("scan.done"), [{"repo": "sample-repo", "covered": ["00344be"], "imported": 0}])
         self.assertEqual([rec["number"] for rec in self.of("pr.opened")], [12])
         self.assertEqual(len(self.of("claim.taken")), 1)
+
+    def test_move_refuses_before_any_write_when_a_target_exists(self):
+        """2.0.0-alpha.48 (2.10, 3.18): every target is checked before the first write; a clash writes nothing."""
+        export = f"{names.DESIGN_DIR}/checkout/exports/design.md"
+        write(self.root, {export: "# Already here\n", f"{SPECS_DIR}/{SLUG}/notes.md": "2.0 side\n"})
+        # A slug in both spec folders, too: the refusal lists every problem at once.
+        make_2_0_spec(self.root, SLUG, "# Feed intake\n")
+        commit_all(self.root, "a clashing export and spec")
+        log = self.root / PROJECT_DIR / "events.jsonl"
+        before_log = log.read_bytes()
+        before = {path.relative_to(self.root).as_posix(): path.read_bytes() for path in self.root.rglob("*")
+                  if path.is_file() and ".git" not in path.parts}
+        head = git(self.root, "rev-parse", "HEAD")
+        for words in (("with-designs",), ("with-designs", "yes")):
+            refused = run(self.root, "import-1x", *words)
+            self.assertEqual(refused.returncode, 2, refused.stdout)
+            self.assertIn("nothing was written", refused.stderr)
+            self.assertIn(f"both the 1.x specs folder and the 2.0 specs hold {SLUG}", refused.stderr)
+            self.assertIn(f"`{export}` already exists", refused.stderr)
+        self.assertEqual(log.read_bytes(), before_log)
+        after = {path.relative_to(self.root).as_posix(): path.read_bytes() for path in self.root.rglob("*")
+                 if path.is_file() and ".git" not in path.parts}
+        self.assertEqual(after, before)
+        self.assertEqual(git(self.root, "rev-parse", "HEAD"), head)
 
     def test_no_1x_file_left_that_2_0_reads(self):
         self.move("with-designs", "yes")

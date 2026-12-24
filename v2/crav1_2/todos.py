@@ -894,9 +894,10 @@ def convert(repo: Path, yes: bool, markdown: tuple[str, str] | None = None) -> d
     """``todo convert [yes]``: the Markdown todos of earlier versions become JSONL once.
 
     The preview counts the items in each Markdown file. With yes the JSONL lines are written to a temporary file
-    outside the project and both forms are folded; only when they are identical are the lines appended to the
-    JSONL files, read back, folded again, and the Markdown removed. A mismatch changes nothing and says what
-    differed. Nothing is committed. ``markdown`` (2.0.0-alpha.48) is the swap-over's: the same two files in the
+    outside the project and both forms are folded; only when they are identical are the full new JSONL files written
+    to staged files beside the targets (2.0.0-alpha.48), read back and folded again, then moved into place with
+    ``os.replace``, and the Markdown removed. A mismatch or a failed read-back changes nothing (no partial write)
+    and says what differed. Nothing is committed. ``markdown`` (2.0.0-alpha.48) is the swap-over's: the same two files in the
     parked 1.x folder.
     """
     import tempfile  # noqa: PLC0415
@@ -932,14 +933,30 @@ def convert(repo: Path, yes: bool, markdown: tuple[str, str] | None = None) -> d
     if problems:
         raise EngineError("Refused: the JSONL would not read the same as the Markdown todos, so nothing changed: "
                           + "; ".join(problems[:10]) + ".")
-    for scope, rel in SCOPES.items():
-        if lines[scope]:
+    from crav1_2.paths import guarded_todo_replace, guarded_todo_stage  # noqa: PLC0415
+
+    staged: dict[str, Path] = {}
+    try:
+        for scope, rel in SCOPES.items():
+            if lines[scope]:
+                old = _read(repo / rel) or ""
+                staged[rel] = guarded_todo_stage(repo, rel, (old + lines[scope]).encode("utf-8"))
+        back: list[dict] = []
+        for scope, rel in SCOPES.items():
+            text = staged[rel].read_text(encoding="utf-8") if rel in staged else (_read(repo / rel) or "")
+            back += parse_jsonl(text, scope, len(back))
+        problems = _differences(want, _folded(back))
+        if problems:
+            raise EngineError("Refused: the JSONL did not read back the same as the Markdown todos, so nothing was "
+                              "written and the Markdown files stay: " + "; ".join(problems[:10]) + ".")
+        if staged:
             _ensure_rules(repo)
-            guarded_todo_append(repo, rel, lines[scope].encode("utf-8"))
-    problems = _differences(want, _folded(read_records(repo)))
-    if problems:
-        raise EngineError("Refused: the JSONL did not read back the same as the Markdown todos, so the Markdown "
-                          "files stay: " + "; ".join(problems[:10]) + ".")
+        for rel, path in staged.items():
+            guarded_todo_replace(repo, rel, path)
+    finally:
+        for path in staged.values():
+            if path.exists():
+                path.unlink()
     for rel in present:
         guarded_todo_retire(repo, rel)
     return {"wrote": [rel for scope, rel in SCOPES.items() if lines[scope]] + present, "converted": len(markdown),
