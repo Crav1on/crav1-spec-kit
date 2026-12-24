@@ -41,12 +41,12 @@ def _events() -> list[dict]:
     }
     later["at"] = "2026-11-26T09:00:00+01:00"
     fact = fact_event()
-    fact["data"]["quote"] = "café — partner B says yes"
+    fact["data"]["quote"] = "café — person B says yes"
     gap = validate_event({
         "v": 1, "id": ulid_n(3), "at": "2026-11-25T12:02:11+01:00", "by": "engine", "run": "s-0008",
         "type": "gap.found",
         "data": {
-            "gap": "G-0012", "spec": "partner-b-feed", "kind": "conflicting",
+            "gap": "G-0012", "spec": "person-b-feed", "kind": "conflicting",
             "facts": ["F-0031"], "impact": 3, "uncertainty": 3, "holds": ["T12"],
         },
     })
@@ -54,7 +54,7 @@ def _events() -> list[dict]:
         "v": 1, "id": ulid_n(4), "at": "2026-11-25T12:03:00+01:00", "by": "engine", "run": "s-0008",
         "type": "card.asked",
         "data": {
-            "card": "C-0003", "gap": "G-0012", "question": "Which way does partner B go?",
+            "card": "C-0003", "gap": "G-0012", "question": "Which way does person B go?",
             "options": [
                 {"word": "ask-security-owner", "impact": "T12 waits", "undo": "ask again"},
                 {"word": "keep-current-rule", "impact": "no change", "undo": "reopen"},
@@ -80,7 +80,7 @@ def _events() -> list[dict]:
         "v": 1, "id": ulid_n(7), "at": "2026-11-25T12:06:00+01:00", "by": "engine", "run": "s-0008",
         "type": "assumption.recorded",
         "data": {
-            "assumption": "A-0001", "gap": "G-0012", "text": "Partner B can wait.",
+            "assumption": "A-0001", "gap": "G-0012", "text": "Person B can wait.",
             "owner": "person A", "confirms_if": "a mail arrives", "breaks_if": "the date moves",
         },
     })
@@ -104,8 +104,8 @@ class Render(unittest.TestCase):
             files[f"{SOT}/index.md"].index("2026-11-26-gateway"),
             files[f"{SOT}/index.md"].index("2026-11-25-outbound-channel"),
         )
-        self.assertIn(f'**café — partner B says yes (F-0031)** → [{SOT}/2026-11-25-outbound-channel/note.md#p-001]', files[f"{SOT}/facts.md"])
-        self.assertIn("café — partner B says yes", files[f"{SOT}/facts.md"])
+        self.assertIn(f'**café — person B says yes (F-0031)** → [{SOT}/2026-11-25-outbound-channel/note.md#p-001]', files[f"{SOT}/facts.md"])
+        self.assertIn("café — person B says yes", files[f"{SOT}/facts.md"])
         self.assertRegex(files[f"{SOT}/decisions.md"], r"Superseded by \S.* \(D-0005\)")
         self.assertIn("## Closed", files[f"{SOT}/assumptions.md"])
         self.assertRegex(files[f"{SOT}/assumptions.md"], r"closed by \S.* \(D-0005\)")

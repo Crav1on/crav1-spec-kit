@@ -15,8 +15,8 @@ from support import V2, remove, temp_dir
 
 from flow_fixtures import ORDER
 
-HEAD = """flow: contoso-flow
-name: Contoso flow
+HEAD = """flow: sample-org-flow
+name: Sample-org flow
 files:
   - kind: spec
     path: spec.md

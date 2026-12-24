@@ -26,11 +26,11 @@ from ship_support import git, new_repo
 from support import V2, make_2_0_spec, note_event, remove, snapshot, temp_dir
 
 SLUG, OTHER = "feed-intake", "partner-report"
-SPEC = ("# Spec: Feed intake\n\n## Problem\n\nPartner A sends a daily feed.\n\n## Goals\n\n- Take the feed into a "
+SPEC = ("# Spec: Feed intake\n\n## Problem\n\nPerson A sends a daily feed.\n\n## Goals\n\n- Take the feed into a "
         "queue.\n\n## Non-goals\n\n- A second partner.\n\n## Constraints\n\n- Files are kept for 30 days. "
         "[src: F-0001] <!-- crav1-2:item F-0001 -->\n  Full source: crav1/sot/facts.md#F-0001\n- The feed runs over "  # kit-name literal: the stored item mark
         "the secure channel.\n")
-WINDOW = "Which upload window does partner A use for the daily feed?"
+WINDOW = "Which upload window does person A use for the daily feed?"
 
 
 _CLOCK = [0]
@@ -90,7 +90,7 @@ class ListQuestions(QuestionCase):
                                          "holds": [self.t2], "slice": self.slice}),
             note_event(1, note="2026-12-20-partner-mail", date="2026-12-20", passage_list=[{
                 "id": "p-001", "kind": "mail", "who": "person B", "quote": "We upload in the Monday window.",
-                "answers": "which upload window partner A uses for the daily feed"}]),
+                "answers": "which upload window person A uses for the daily feed"}]),
         ])
         spec = self.q("list", SLUG)
         self.assertEqual([row["id"] for row in spec["questions"]], [self.window])
@@ -139,7 +139,7 @@ class SettleQuestions(QuestionCase):
         self.assertIn("- keep-open:", card["card_text"])
         path = self.root / spec_rel(SLUG)
         before_spec, before_log = path.read_bytes(), read_events(self.root)
-        answer = {"question": ids.handle(self.window), "answer": "Partner A uploads in the Monday window.",
+        answer = {"question": ids.handle(self.window), "answer": "Person A uploads in the Monday window.",
                   "section": "Constraints", "source": "person B, mail of 2026-12-20"}
         preview = self.q("settle", SLUG, "answer", payload=answer)
         self.assertFalse(preview["wrote"])
@@ -150,7 +150,7 @@ class SettleQuestions(QuestionCase):
         self.assertEqual(done["appended"], ["question.answered", "question.unheld"])
         text = path.read_text(encoding="utf-8")
         handle = ids.handle(self.window)
-        line = (f"- Partner A uploads in the Monday window. (answer to {handle}, from person B, mail of 2026-12-20) "
+        line = (f"- Person A uploads in the Monday window. (answer to {handle}, from person B, mail of 2026-12-20) "
                 f"<!-- crav1-2:item {handle} -->")  # kit-name literal: the stored item mark
         constraints = text.split("## Constraints", 1)[1]
         self.assertIn(line, constraints)
@@ -262,7 +262,7 @@ class RecordApproval(QuestionCase):
             self.q("approval", SLUG, handle, "role", "security lead", "who", "person B", "yes")
         self.assertIn("already recorded (you recorded it)", caught.exception.message)
         # Another user sees the yes as recorded, but not as theirs (repo.by_user).
-        git(self.root, "config", "user.name", "person C")
+        git(self.root, "config", "user.name", "person B")
         listed = self.q("approval", SLUG)["text"]
         self.assertIn("yes recorded from person B", listed)
         self.assertNotIn("(you recorded it)", listed)

@@ -9,13 +9,15 @@ import sys
 import tempfile
 from pathlib import Path
 
+import samples  # the listed sample names (2.0.0-alpha.48)
+
 V2 = Path(__file__).resolve().parents[1]
 if str(V2) not in sys.path:
     sys.path.insert(0, str(V2))
 
 # A git identity for every test (2.0.0-alpha.26): every appended event needs a name in ``for``. A scratch global
 # config holds it; a test repo's own user.name still wins, and child processes inherit it through the environment.
-TEST_USER = "person A"
+TEST_USER = samples.PERSON_A
 TEST_EMAIL = "person-a@example.com"
 _IDENTITY = Path(tempfile.mkdtemp(prefix="crav1-test-identity-"))
 (_IDENTITY / "gitconfig").write_text(f"[user]\n\tname = {TEST_USER}\n\temail = {TEST_EMAIL}\n", encoding="utf-8")

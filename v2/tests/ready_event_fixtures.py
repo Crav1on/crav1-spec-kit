@@ -256,7 +256,7 @@ def build_all() -> dict[str, dict]:
     # An open question with no hold blocks nothing (2.0.0-alpha.35, decision 42).
     log = Log("sample-question-open")
     log.task("T1", "Store the orders").task("T2", "Read the feed")
-    log.question("Which window does partner B use?", who=B)
+    log.question("Which window does person B use?", who=B)
     out["question_no_hold"] = _fixture(log, {"result": "ready", "run_next": "Run next:\n2 tasks can start.",
                                              "buckets": {"T1": "ready", "T2": "ready"}})
 
@@ -264,7 +264,7 @@ def build_all() -> dict[str, dict]:
     log = Log("sample-question-step")
     log.task("T1", "Store the orders", step="S1").task("T2", "Read the feed", step="S2")
     log.task("T3", "Report the import", after=("T2",), step="S1")
-    held = log.question("Which window does partner B use?", who=B)
+    held = log.question("Which window does person B use?", who=B)
     log.hold(held, "S2")
     out["question_step"] = _fixture(log, {"result": "ready-partial", "run_next": "Run next:\n1 task can start.",
                                           "buckets": {"T1": "ready", "T2": "waiting", "T3": "waiting"},

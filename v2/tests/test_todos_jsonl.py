@@ -59,7 +59,7 @@ class TodoCase(unittest.TestCase):
 class RoundTrip(TodoCase):
     def test_add_close_move_round_trip_through_jsonl(self):
         team = self.todo("add", "team", payload={"text": "Check the feed window", "remind": "2026-12-30"})["todo"]
-        mine = self.todo("add", payload={"text": "Read the partner B thread"})["todo"]
+        mine = self.todo("add", payload={"text": "Read the person B thread"})["todo"]
         work = self.todo("add", "team", payload={"text": "Add a retry for the feed", "spec": SLUG})["todo"]
         self.todo("close", team["id"], payload={"why": "the window is known"})
         self.todo("move", work["id"], "to-plan")

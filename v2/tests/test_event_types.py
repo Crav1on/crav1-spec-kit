@@ -36,7 +36,7 @@ DECISION = iid("decision", 1)
 
 SAMPLES = {
     "branch.created": {"branch": BRANCH, "name": "feature/some-feature", "base": "main", "slice": SLICE, "tasks": [TASK]},
-    "pr.opened": {"pr": PR, "number": 87, "branch": BRANCH, "into": "main", "repo": "contoso/code"},
+    "pr.opened": {"pr": PR, "number": 87, "branch": BRANCH, "into": "main", "repo": "sample-org/code"},
     "pr.merged": {"pr": PR, "commit": "1a2b3c4d", "on": "2026-12-09T00:50:00Z", "seen": "git"},
     "pr.closed": {"pr": PR, "reason": "replaced by another pull request"},
     "branch.deleted": {"branch": BRANCH, "seen": "host"},
@@ -51,11 +51,11 @@ SAMPLES = {
     "verify.recorded": {"task": TASK, "result": "verified", "how": "unit tests pass"},
     "slice.created": {"slice": SLICE, "slug": "feed-intake", "label": "Feed intake"},
     # The spec lifecycle (2.0.0-alpha.32).
-    "slice.parked": {"slice": SLICE, "why": "Waiting for partner A's file format."},
+    "slice.parked": {"slice": SLICE, "why": "Waiting for person A's file format."},
     "slice.resumed": {"slice": SLICE},
     "slice.retired": {"slice": SLICE, "how": "merged", "into": iid("slice", 2), "why": "Same feature as feed-store."},
     "item.renamed": {"item": TASK, "label": "Write the feed runbook"},
-    "question.opened": {"question": QUESTION, "slice": SLICE, "text": "Which format does partner A send?"},
+    "question.opened": {"question": QUESTION, "slice": SLICE, "text": "Which format does person A send?"},
     "question.answered": {"question": QUESTION, "answer": "CSV", "refs": [DECISION]},
     # Holds (2.0.0-alpha.35): a scope (full or a spec step) and how a hold is lifted.
     "question.held": {"question": QUESTION, "scope": "S2", "waits_for": "the partner release"},
@@ -64,7 +64,7 @@ SAMPLES = {
     "approval.recorded": {"approval": APPROVAL, "role": "reviewer"},
     "claim.taken": {"claim": CLAIM, "branch": BRANCH, "tasks": [TASK], "owner": "person A", "until": "2026-12-09T02:00:00Z"},
     "claim.released": {"claim": CLAIM, "why": "done for today"},
-    "todo.added": {"todo": TODO, "slice": SLICE, "text": "Ask partner A about the header", "remind": "2026-12-10"},
+    "todo.added": {"todo": TODO, "slice": SLICE, "text": "Ask person A about the header", "remind": "2026-12-10"},
     "todo.closed": {"todo": TODO, "why": "asked"},
     "todo.reopened": {"todo": TODO},
     "design.opened": {"design": DESIGN, "slice": SLICE, "topic": "Feed storage"},
@@ -259,7 +259,7 @@ class Groups(unittest.TestCase):
         self.assertEqual(state["answers"], [])
         b.add("question.answered", SAMPLES["question.answered"])
         b.add("answer.matched", {"note": "2026-11-25-outbound-channel", "passage": "p-001",
-                                 "spec": "feed-intake", "question": "Which header does partner A send?"})
+                                 "spec": "feed-intake", "question": "Which header does person A send?"})
         state = b.state()
         self.assertEqual(state["questions"][QUESTION]["status"], "answered")
         self.assertEqual(state["questions"][QUESTION]["answer"], "CSV")

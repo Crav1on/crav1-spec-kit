@@ -47,7 +47,7 @@ class Cli(unittest.TestCase):
         self.assertEqual(bad.returncode, 2, bad.stderr)
         self.assertEqual((self.root / PROJECT_DIR /"events.jsonl").read_bytes(), b"")
         event = note_event()
-        event["data"]["passage_list"][0]["quote"] = "café — partner B says yes"
+        event["data"]["passage_list"][0]["quote"] = "café — person B says yes"
         event["data"]["passages"] = 1
         ok = run(self.root, "append", stdin=json.dumps(event, ensure_ascii=False) + "\n")
         self.assertEqual(ok.returncode, 0, ok.stderr)
@@ -70,7 +70,7 @@ class Cli(unittest.TestCase):
         self.assertEqual(before, snapshot(self.root))
         body = json.loads(state.stdout)
         self.assertIn("2026-11-25-outbound-channel", body["notes"])
-        self.assertIn("café — partner B says yes", json.dumps(body, ensure_ascii=False))
+        self.assertIn("café — person B says yes", json.dumps(body, ensure_ascii=False))
         rebuilt = run(self.root, "rebuild-views")
         self.assertEqual(rebuilt.returncode, 0, rebuilt.stderr)
         self.assertTrue((self.root / SOT / "index.md").is_file())

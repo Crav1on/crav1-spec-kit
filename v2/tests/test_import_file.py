@@ -37,7 +37,7 @@ class ImportFile(ExportSession):
     def setUp(self):
         super().setUp()
         # The capture records the person running it by name, never a placeholder like person A.
-        git(self.root, "config", "user.name", "Alex Example")
+        git(self.root, "config", "user.name", "tester")
 
     def imported(self, path, *more: str) -> dict:
         return json.loads(self.ok("add-to-sot", "import-file", str(path), *more))

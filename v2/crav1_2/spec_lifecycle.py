@@ -175,7 +175,7 @@ def take_why(words: list[str]) -> tuple[list[str], str | None]:
     yes = bool(tail) and tail[-1] == "yes"
     text = " ".join(" ".join(tail[:-1] if yes else tail).split())
     if not text:
-        raise EngineError('Refused: why takes the reason, as in why "Waiting for partner A".')
+        raise EngineError('Refused: why takes the reason, as in why "Waiting for person A".')
     if len(text) > 300:
         raise EngineError("Refused: why is one line of at most 300 characters.")
     return words[:at] + (["yes"] if yes else []), text

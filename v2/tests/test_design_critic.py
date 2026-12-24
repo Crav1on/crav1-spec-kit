@@ -167,7 +167,7 @@ class Critic(Session):
                    "extractor": {"passages": [{"kind": "fact", "who": "person A",
                                                "quote": "The gateway must fail over within one minute."}]}}
         # Capture names the person running it, never a placeholder: the synthetic identity the capture tests use.
-        subprocess.run(["git", "config", "user.name", "Alex Example"], cwd=self.root, check=True)
+        subprocess.run(["git", "config", "user.name", "tester"], cwd=self.root, check=True)
         self.ok("add-to-sot", "add-fact", stdin=json.dumps(payload))
         added = self.of("note.added")
         self.assertEqual(len(added), 1)

@@ -22,7 +22,7 @@ def _item(origin: str, refs: list[str], text: str, n: int = 11) -> dict:
         "type": "item.linked",
         "data": {
             "item": "I-0017",
-            "spec": "partner-b-feed",
+            "spec": "person-b-feed",
             "file": "spec.md",
             "section": "Constraints",
             "text": text,
@@ -56,7 +56,7 @@ class Lint(unittest.TestCase):
             "v": 1, "id": ulid_n(13), "at": "2026-11-25T12:01:00+01:00", "by": "engine", "run": "s-0008",
             "type": "assumption.recorded",
             "data": {
-                "assumption": "A-0001", "gap": "G-0012", "text": "Partner B can wait.",
+                "assumption": "A-0001", "gap": "G-0012", "text": "Person B can wait.",
                 "owner": "person A", "confirms_if": "a mail arrives", "breaks_if": "the date moves",
             },
         })
@@ -64,7 +64,7 @@ class Lint(unittest.TestCase):
             "v": 1, "id": ulid_n(14), "at": "2026-11-25T12:00:00+01:00", "by": "engine", "run": "s-0008",
             "type": "gap.found",
             "data": {
-                "gap": "G-0012", "spec": "partner-b-feed", "kind": "vague",
+                "gap": "G-0012", "spec": "person-b-feed", "kind": "vague",
                 "facts": ["F-0031"], "impact": 1, "uncertainty": 2, "holds": [],
             },
         })

@@ -30,7 +30,7 @@ Return one JSON object and no other text.
   "items": [
     {
       "status": "silent",
-      "spec": "partner-b-feed",
+      "spec": "person-b-feed",
       "note": "2026-11-25-outbound-channel",
       "passages": ["p-001"],
       "impact": 3,
@@ -60,8 +60,8 @@ Rules:
 - `file` is `spec.md` or `plan.md`. Do not name `tasks.md`.
 - `section` is a heading that already exists in that file, without the hashes.
 - `text` is one line of proposed spec text. Do not include an origin tag, a `Full source:` line, or a `crav1-2:item` comment. The engine adds those.
-- `who` is the person who could confirm the line. Use person A or partner B.
+- `who` is the person who could confirm the line. Use person A or person B.
 - `attach` is `new`, or `see-also` when the line only points at one of the spec's `open_questions`. `see-also` sets `question` to that question's words.
 - `weak` is optional: `verbal`, `unmerged`, `ai-summary`, or `inferred`. Omit it when the passage already says.
-- Use person A, person B, and partner B. Do not invent a customer or a person's name.
+- Use person A, person B, and person B. Do not invent a customer or a person's name.
 - Do not copy a secret value. Do not repeat one.

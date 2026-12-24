@@ -26,7 +26,7 @@ from ship_support import commit_all, git, new_repo, write
 
 ANSWERS = json.loads((Path(__file__).parent / "review_fixtures" / "answers.json").read_text(encoding="utf-8"))
 SLUG = "feed-intake"
-SPEC = ("# Spec: Feed intake\n\n## Problem\n\nPartner A sends a daily feed.\n\n## Goals\n\n"
+SPEC = ("# Spec: Feed intake\n\n## Problem\n\nPerson A sends a daily feed.\n\n## Goals\n\n"
         "- Take the feed into a queue.\n- Keep each file for 30 days.\n")
 PICTURE = "# System picture\n\n## Components\n\n- **Gateway**: takes uploads\n- **Store**: keeps the files\n"
 

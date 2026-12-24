@@ -58,12 +58,12 @@ class Fold(unittest.TestCase):
     def test_park_resume_retire_fold_to_state(self):
         log = two_specs()
         self.assertEqual(sl.state_of(log.state(), "feed-intake"), "active")
-        log.add("slice.parked", {"slice": FEED, "why": "Waiting for partner A."})
+        log.add("slice.parked", {"slice": FEED, "why": "Waiting for person A."})
         state = log.state()
         self.assertEqual(sl.state_of(state, "feed-intake"), "parked")
         self.assertFalse(sl.is_active(state, "feed-intake"))
         self.assertTrue(sl.is_active(state, "feed-store"))
-        self.assertEqual(sl.state_line(state, "feed-intake"), "State: parked since 2026-12-09: Waiting for partner A.")
+        self.assertEqual(sl.state_line(state, "feed-intake"), "State: parked since 2026-12-09: Waiting for person A.")
         log.add("slice.resumed", {"slice": FEED})
         self.assertTrue(sl.is_active(log.state(), "feed-intake"))
         self.assertIsNone(sl.state_line(log.state(), "feed-intake"))
@@ -115,7 +115,7 @@ class Fold(unittest.TestCase):
         self.assertEqual(sl.state_of(log.state(), "feed-intake"), "parked")
 
 
-SENTENCE = "Partner B gets the weekly file over the secure channel."
+SENTENCE = "Person B gets the weekly file over the secure channel."
 
 
 class Repo(unittest.TestCase):
@@ -127,8 +127,8 @@ class Repo(unittest.TestCase):
 
         self.root = temp_dir()
         self.addCleanup(lambda: remove(self.root))
-        for args in (["init", "-q", "-b", "main"], ["config", "user.name", "Alex Example"],
-                     ["config", "user.email", "alex@example.com"]):
+        for args in (["init", "-q", "-b", "main"], ["config", "user.name", "tester"],
+                     ["config", "user.email", "tester@example.com"]):
             subprocess.run(["git", "-C", str(self.root), *args], check=True, capture_output=True)
         init_repo(self.root)
         for slug, title in (("feed-intake", "Feed intake"), ("feed-store", "Feed store")):
@@ -171,11 +171,11 @@ class Words(Repo):
         from crav1_2.verify import verify_word  # noqa: PLC0415
 
         before = snapshot(self.root)
-        preview = self.word("park", "feed-intake", "why", "Waiting for partner A")
+        preview = self.word("park", "feed-intake", "why", "Waiting for person A")
         self.assertFalse(preview["wrote"])
         self.assertEqual(snapshot(self.root), before, "without yes nothing is written")
-        self.assertIn('park-spec feed-intake why "Waiting for partner A"', preview["ending"])
-        done = self.word("park", "feed-intake", "why", "Waiting for partner A", "yes")
+        self.assertIn('park-spec feed-intake why "Waiting for person A"', preview["ending"])
+        done = self.word("park", "feed-intake", "why", "Waiting for person A", "yes")
         self.assertEqual(done["appended"], ["slice.parked"])
         changed = {rel for rel, data in snapshot(self.root).items() if before.get(rel) != data}
         self.assertTrue(changed and all(rel.startswith(PROJECT_DIR + "/") for rel in changed), changed)
@@ -333,7 +333,7 @@ class MergeConvertSteps(Repo):
         from crav1_2.spec_steps import steps  # noqa: PLC0415
 
         path = self.root / SPECS / "feed-store" / "spec.md"
-        body = {"steps": [{"outcome": "Partner B's file arrives in the Monday window."},
+        body = {"steps": [{"outcome": "Person B's file arrives in the Monday window."},
                           {"outcome": "A late file is reported the same day."},
                           {"outcome": "Each file is kept for a week."}]}
         before = path.read_bytes()
@@ -344,7 +344,7 @@ class MergeConvertSteps(Repo):
         spec_word_with(self.root, ["split-steps", "feed-store", "yes"], body)
         found = steps(path.read_text(encoding="utf-8"))
         self.assertEqual([(step["id"], step["outcome"]) for step in found],
-                         [("S1", "Partner B's file arrives in the Monday window."),
+                         [("S1", "Person B's file arrives in the Monday window."),
                           ("S2", "A late file is reported the same day."), ("S3", "Each file is kept for a week.")])
         # Split S2, merge S1 and S3, keep nothing else: the ids never move, and new ones take the next number.
         again = {"steps": [{"outcome": "The file arrives and is kept for a week.", "from": ["S1", "S3"]},

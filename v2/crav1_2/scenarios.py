@@ -5,7 +5,7 @@ A behaviour check is a scenario with a stable id::
     ### AC1: Person A signs in with a work account
     Given a work account for person A
     When person A signs in
-    Then the contoso portal shows the start page
+    Then the sample-org portal shows the start page
 
 Data variations use one scenario and an example table (Scenario Outline
 style). A step names a column as ``<column>``::

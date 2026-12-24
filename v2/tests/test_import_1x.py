@@ -95,7 +95,7 @@ class Import1x(unittest.TestCase):
         self.write(self.root / ".crav1" / ".gitignore", "todos.local.md\n")
         self.git("add", "-A")
         self.git("commit", "-q", "-m", "1.x state")
-        self.git("commit", "-q", "--allow-empty", "-m", "Merge pull request #87 from contoso/feat/feed-intake")
+        self.git("commit", "-q", "--allow-empty", "-m", "Merge pull request #87 from sample-org/feat/feed-intake")
         self.git("add", "-A")
 
     def git(self, *args, env: dict | None = None) -> str:

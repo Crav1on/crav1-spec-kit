@@ -1,7 +1,7 @@
 """Audit item 8: ci-status and pr-threads, read-only host reads.
 
-Recorded JSON fixtures for GitHub and Azure DevOps (contoso, person A,
-partner B) and an unreadable host. No test needs a network: the live path is
+Recorded JSON fixtures for GitHub and Azure DevOps (sample-org, person A,
+person B) and an unreadable host. No test needs a network: the live path is
 driven through a stand-in for subprocess.run.
 """
 
@@ -58,7 +58,7 @@ class Recorded(unittest.TestCase):
         self.assertEqual(out["target"], {"pr": 41})
         self.assertEqual(out["checks"][0], {
             "name": "CI / unit", "state": "pass", "required": True,
-            "link": "https://github.com/contoso/feed/actions/runs/101/job/1",
+            "link": "https://github.com/sample-org/feed/actions/runs/101/job/1",
         })
         self.assertEqual([(row["name"], row["state"], row["required"]) for row in out["checks"]], [
             ("CI / unit", "pass", True), ("CI / lint", "fail", True),
@@ -79,11 +79,11 @@ class Recorded(unittest.TestCase):
         self.assertEqual(out["ending"], "Run next: nothing needed now.\n")
 
     def test_github_threads(self):
-        out = self.read("pr-threads", "https://github.com/contoso/feed/pull/41", "from-file",
+        out = self.read("pr-threads", "https://github.com/sample-org/feed/pull/41", "from-file",
                         str(FIXTURES / "github-pr-threads.json"))
-        self.assertEqual(out["target"], {"pr": 41, "url": "https://github.com/contoso/feed/pull/41"})
+        self.assertEqual(out["target"], {"pr": 41, "url": "https://github.com/sample-org/feed/pull/41"})
         self.assertEqual(out["threads"][0], {
-            "id": "PRRT_contoso1", "author": "person-a", "login": "person-a", "file": "src/feed/import.py",
+            "id": "PRRT_sample-org1", "author": "person-a", "login": "person-a", "file": "src/feed/import.py",
             "line": 42, "first_line": "The retry count should come from settings.", "resolved": False,
             "declined": False,
         })
@@ -100,7 +100,7 @@ class Recorded(unittest.TestCase):
             ("Build: feed-ci", "pass", True), ("Minimum number of reviewers", "fail", True),
             ("Build: feed-smoke", "pending", False), ("Comment requirements", "skipped", False),
         ])
-        self.assertEqual(out["checks"][0]["link"], "https://dev.azure.com/contoso/Feed/_build/results?buildId=3101")
+        self.assertEqual(out["checks"][0]["link"], "https://dev.azure.com/sample-org/Feed/_build/results?buildId=3101")
         self.assertIsNone(out["checks"][1]["link"])
 
     def test_azure_branch_runs(self):
@@ -108,7 +108,7 @@ class Recorded(unittest.TestCase):
                         str(FIXTURES / "azure-branch-runs.json"))
         self.assertEqual([(row["name"], row["state"]) for row in out["checks"]],
                          [("feed-ci", "fail"), ("feed-smoke", "pending")])
-        self.assertEqual(out["checks"][0]["link"], "https://dev.azure.com/contoso/Feed/_build/results?buildId=3201")
+        self.assertEqual(out["checks"][0]["link"], "https://dev.azure.com/sample-org/Feed/_build/results?buildId=3201")
 
     def test_azure_threads_skip_system_comments(self):
         out = self.read("pr-threads", "7", "from-file", str(FIXTURES / "azure-pr-threads.json"))
@@ -215,18 +215,18 @@ class Live(unittest.TestCase):
     def test_every_call_is_a_read_only_argument_list_without_a_shell(self):
         gh = self._fixture("github-pr-checks.json")
         cases = [
-            ("https://github.com/contoso/feed.git", {("gh", "pr", "checks"): gh["checks"],
+            ("https://github.com/sample-org/feed.git", {("gh", "pr", "checks"): gh["checks"],
                                                      ("gh", "pr", "checks", "--required"): gh["required"]},
              "ci-status", ["41"]),
-            ("https://github.com/contoso/feed.git", {("gh", "run", "list"): self._fixture("github-branch-runs.json")["runs"]},
+            ("https://github.com/sample-org/feed.git", {("gh", "run", "list"): self._fixture("github-branch-runs.json")["runs"]},
              "ci-status", ["branch", "feature/some-feature"]),
-            ("https://github.com/contoso/feed.git", {("gh", "api", "graphql"): self._fixture("github-pr-threads.json")["threads"]},
+            ("https://github.com/sample-org/feed.git", {("gh", "api", "graphql"): self._fixture("github-pr-threads.json")["threads"]},
              "pr-threads", ["41"]),
-            ("https://dev.azure.com/contoso/Feed/_git/feed", {("az", "repos", "pr", "policy", "list"): self._fixture("azure-pr-policies.json")["policies"]},
+            ("https://dev.azure.com/sample-org/Feed/_git/feed", {("az", "repos", "pr", "policy", "list"): self._fixture("azure-pr-policies.json")["policies"]},
              "ci-status", ["7"]),
-            ("https://dev.azure.com/contoso/Feed/_git/feed", {("az", "pipelines", "runs", "list"): self._fixture("azure-branch-runs.json")["runs"]},
+            ("https://dev.azure.com/sample-org/Feed/_git/feed", {("az", "pipelines", "runs", "list"): self._fixture("azure-branch-runs.json")["runs"]},
              "ci-status", ["branch", "feature/some-feature"]),
-            ("https://dev.azure.com/contoso/Feed/_git/feed", {("az", "devops", "invoke"): self._fixture("azure-pr-threads.json")["threads"]},
+            ("https://dev.azure.com/sample-org/Feed/_git/feed", {("az", "devops", "invoke"): self._fixture("azure-pr-threads.json")["threads"]},
              "pr-threads", ["7"]),
         ]
         for remote, answers, word, words in cases:
@@ -282,7 +282,7 @@ class Live(unittest.TestCase):
     def test_timeout_says_so_plainly(self):
         def slow(cmd, **kwargs):
             if Path(cmd[0]).name == "git":
-                out = "origin\n" if len(cmd) == 2 else "https://github.com/contoso/feed.git\n"
+                out = "origin\n" if len(cmd) == 2 else "https://github.com/sample-org/feed.git\n"
                 return subprocess.CompletedProcess(cmd, 0, out, "")
             raise subprocess.TimeoutExpired(cmd, kwargs["timeout"])
         out = self._drive(slow, "ci-status", "41")
@@ -292,13 +292,13 @@ class Live(unittest.TestCase):
         self.assertEqual(out["checks"], [])
 
     def test_missing_cli_no_remote_and_lookup_off(self):
-        fake = FakeRun({}, "https://github.com/contoso/feed.git")
+        fake = FakeRun({}, "https://github.com/sample-org/feed.git")
         with mock.patch.object(host_read.subprocess, "run", fake), \
                 mock.patch.object(host_read.shutil, "which", lambda name: None):
             out = host_read.host_word(self.root, "pr-threads", ["41"])
         self.assertEqual((out["read"], out["error"]), ("host-unreadable", "cli-missing"))
         self.assertIn("gh is not installed", out["reason"])
-        other = FakeRun({}, "https://git.example/contoso/feed.git")
+        other = FakeRun({}, "https://git.example/sample-org/feed.git")
         out = self._drive(other, "ci-status", "41")
         self.assertEqual(out["error"], "no-host")
         with mock.patch.dict(os.environ, {"CRAV1_NO_HOST_LOOKUP": "1"}):
@@ -308,7 +308,7 @@ class Live(unittest.TestCase):
     def test_not_signed_in_is_classified(self):
         def denied(cmd, **kwargs):
             if Path(cmd[0]).name == "git":
-                out = "origin\n" if len(cmd) == 2 else "https://dev.azure.com/contoso/Feed/_git/feed\n"
+                out = "origin\n" if len(cmd) == 2 else "https://dev.azure.com/sample-org/Feed/_git/feed\n"
                 return subprocess.CompletedProcess(cmd, 0, out, "")
             return subprocess.CompletedProcess(cmd, 1, "", "ERROR: Please run 'az login' to setup account.")
         out = self._drive(denied, "pr-threads", "7")

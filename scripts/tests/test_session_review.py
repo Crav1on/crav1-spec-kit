@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts/session_review.py"
 SESSION = ROOT / "scripts/tests/fixtures/session-1221.jsonl"
 KNOWN = ROOT / "maintainer/known-and-queued.md"
-TERMS = "Fabrikam => contoso\nAvery Sample => person A\navery => person-a\n"
+TERMS = "Fabrikam => sample-org\nAvery Sample => person A\navery => person-a\n"
 
 
 def run(*args: str, cwd: Path = ROOT) -> subprocess.CompletedProcess:

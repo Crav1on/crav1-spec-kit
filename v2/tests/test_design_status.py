@@ -138,8 +138,8 @@ LEGACY_DECISIONS = (
     "# Decisions\n\nGenerated from the event log. Do not edit. Entries are never edited, only superseded.\n\n"
     '<a id="D-0005"></a>\n**T12 waits for the answer (D-0005)** · 2026-11-25T12:04:40+01:00 · chosen '
     "ask-security-owner · over keep-current-rule\nAccepting: T12 waits for the answer\n"
-    "Facts: café — partner B says yes (F-0031)\nAffects: Unnamed task (T12)\n"
-    "Check: T12 has a recorded security answer before it starts\nCard: Which way does partner B go? (C-0003)\n"
+    "Facts: café — person B says yes (F-0031)\nAffects: Unnamed task (T12)\n"
+    "Check: T12 has a recorded security answer before it starts\nCard: Which way does person B go? (C-0003)\n"
     "Superseded by T12 waits for the answer (D-0005)\n"
 )
 

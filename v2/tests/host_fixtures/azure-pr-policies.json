@@ -1,6 +1,6 @@
 {
   "host": "azure",
-  "remote": "https://dev.azure.com/contoso/Feed/_git/feed",
+  "remote": "https://dev.azure.com/sample-org/Feed/_git/feed",
   "policies": [
     {"status": "approved", "configuration": {"isBlocking": true, "type": {"displayName": "Build"}, "settings": {"displayName": "feed-ci"}}, "context": {"buildId": 3101}},
     {"status": "rejected", "configuration": {"isBlocking": true, "type": {"displayName": "Minimum number of reviewers"}, "settings": {}}},

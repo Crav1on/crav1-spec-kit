@@ -30,31 +30,31 @@ from crav1_2.view_run import view_word
 from support import SOT, SPECS, V2, VIEWS, make_2_0_spec, note_event, open_question, remove, temp_dir, ulid_n
 
 
-SLUG = "partner-b-feed"
+SLUG = "person-b-feed"
 NOTE = "2026-11-25-outbound-channel"
 ALERT = "Who gets the certificate-expiry alert, and how early?"
-WINDOW = "Which window does partner B use for the weekly file?"
+WINDOW = "Which window does person B use for the weekly file?"
 OUTBOUND = (
     "The outbound messaging channel is agreed long term, likely before go-live, "
     "and is not built in this slice."
 )
-SPEC = f"""# Partner B feed
+SPEC = f"""# Person B feed
 
 ## Problem
 
-The weekly file to partner B has no named window.
+The weekly file to person B has no named window.
 
 ## Acceptance criteria
 
-- AC1: The feed to partner B stays on the existing secure channel.
+- AC1: The feed to person B stays on the existing secure channel.
 
 ## Constraints
-- The feed to partner B runs over the existing secure channel.
+- The feed to person B runs over the existing secure channel.
 - Security S2: inbound calls are accepted only from listed private networks.
 
 {STATUS_LINK}
 """
-PLAN_MD = """# Plan: partner-b-feed
+PLAN_MD = """# Plan: person-b-feed
 
 ## Approach
 
@@ -72,7 +72,7 @@ TASKS = """# Tasks
 """
 QUOTE = "Agreed long term, likely before go-live, not in this slice."
 ALERT_QUOTE = "The certificate expiry alert goes to person A two weeks before it lapses."
-WINDOW_QUOTE = "Partner B uses the Monday window for the weekly file."
+WINDOW_QUOTE = "Person B uses the Monday window for the weekly file."
 
 
 def _passages():
@@ -125,10 +125,10 @@ class Repo(unittest.TestCase):
         folder.mkdir(parents=True)
         (folder / "plan.md").write_text(PLAN_MD, encoding="utf-8")
         (folder / "tasks.md").write_text(TASKS, encoding="utf-8")
-        (self.root / "readme.md").write_text("partner B feed\n", encoding="utf-8")
+        (self.root / "readme.md").write_text("person B feed\n", encoding="utf-8")
         note = note_event(1, passage_list=_passages(), kinds=["session"], title="Outbound")
         append_events(self.root, [validate_event(note)])
-        self.slice = make_2_0_spec(self.root, SLUG, SPEC, "Partner B feed")
+        self.slice = make_2_0_spec(self.root, SLUG, SPEC, "Person B feed")
         # The open questions are events, each matched by a passage of the note (by id).
         self.alert = open_question(self.root, self.slice, ALERT, 2, match=(NOTE, "p-002"))
         self.window = open_question(self.root, self.slice, WINDOW, 3, match=(NOTE, "p-003"))
@@ -299,7 +299,7 @@ class WriteBack(Repo):
     def test_question_becomes_event_not_spec_line(self):
         before = self.tasks_path().read_text(encoding="utf-8")
         before_spec = self.spec_path().read_text(encoding="utf-8")
-        text = "Can partner B's static address be listed without breaking Security S2?"
+        text = "Can person B's static address be listed without breaking Security S2?"
         result = self.drive([
             {
                 "status": "conflicting",
@@ -466,7 +466,7 @@ class Views(Repo):
                 title="Weekly window",
                 date="2026-11-26",
                 passage_list=[{
-                    "id": "p-001", "kind": "chat", "who": "partner B",
+                    "id": "p-001", "kind": "chat", "who": "person B",
                     "quote": "The window is Monday.",
                 }],
             )),
@@ -554,7 +554,7 @@ class Sort(Repo):
     def setUp(self):
         super().setUp()
         make_2_0_spec(self.root, self.OTHER, self.OTHER_SPEC, "Expiry alert")
-        for n, (note, quote) in enumerate((("2026-11-26-weekly-window", "Partner B sends the file on Mondays."),
+        for n, (note, quote) in enumerate((("2026-11-26-weekly-window", "Person B sends the file on Mondays."),
                                            ("2026-11-27-expiry", "The alert goes out two weeks before expiry.")),
                                           start=20):
             append_events(self.root, [validate_event(note_event(
@@ -565,7 +565,7 @@ class Sort(Repo):
         return [
             self.silent(holds=[], spec=SLUG),
             self.silent(holds=[], spec=SLUG, note="2026-11-26-weekly-window",
-                        text="Partner B sends the weekly file on Mondays.", impact=2),
+                        text="Person B sends the weekly file on Mondays.", impact=2),
             self.silent(holds=[], spec=self.OTHER, note="2026-11-27-expiry",
                         text="The alert goes out two weeks before the certificate expires."),
         ]
@@ -585,7 +585,7 @@ class Sort(Repo):
         asked = [event for event in done["events"] if event["type"] == "card.asked"]
         self.assertEqual(len(asked), 1)
         self.assertIn(OUTBOUND, self.spec_path().read_text(encoding="utf-8"))
-        self.assertIn("Partner B sends the weekly file on Mondays.", self.spec_path().read_text(encoding="utf-8"))
+        self.assertIn("Person B sends the weekly file on Mondays.", self.spec_path().read_text(encoding="utf-8"))
         other = (self.root / SPECS / self.OTHER / "spec.md").read_text(encoding="utf-8")
         self.assertIn("The alert goes out two weeks before the certificate expires. [src: F-", other)
         self.assertNotIn(OUTBOUND, other)
@@ -657,7 +657,8 @@ class FinderShape(Repo):
     # 2.0.0-alpha.9 replaced the file-based finder input (finder_files) with a script result.
     # The agent's output contract, from "Return one JSON object" to the end, is frozen. 2.0.0-alpha.31 adds `spec`
     # per item (the sort) and points see-also at the spec's open questions from the log.
-    CONTRACT_SHA = "c724bb7979c3019e"
+    # 2.0.0-alpha.48 (1.4): only the sample label in the example changed (person B); the shape is the same.
+    CONTRACT_SHA = "f391d7cb14ea3567"
 
     def test_finder_input_is_a_short_script_result(self):
         extra = "\n## Payroll calendar\n\nThe payroll calendar lists pay dates for the year.\n"
@@ -739,7 +740,7 @@ class FinderShape(Repo):
         tail = agent[agent.index("Return one JSON object and no other text."):]
         self.assertEqual(hashlib.sha256(tail.encode("utf-8")).hexdigest()[:16], self.CONTRACT_SHA)
         self.assertIn("YYYY-MM-DD-slug", agent)
-        self.assertIn('"spec": "partner-b-feed"', agent)
+        self.assertIn('"spec": "person-b-feed"', agent)
         self.assertIn("send `null`", agent)
         self.assertNotIn("1.x spec", agent)
         self.assertIn("Do not write the `note-` prefix", agent)

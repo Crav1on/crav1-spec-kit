@@ -101,7 +101,7 @@ class Holds(unittest.TestCase):
             with self.subTest(how=how):
                 log = fx.Log("sample-question-lift")
                 log.task("T1", "Store the orders").task("T2", "Read the feed")
-                asked = log.question("Which window does partner B use?")
+                asked = log.question("Which window does person B use?")
                 log.hold(asked, "full")
                 project = fx.make_project({"log": log})
                 try:
@@ -127,7 +127,7 @@ class Holds(unittest.TestCase):
     def test_an_answered_question_holds_nothing_even_before_unheld(self):
         log = fx.Log("sample-question-answered")
         log.task("T1", "Store the orders")
-        asked = log.question("Which window does partner B use?")
+        asked = log.question("Which window does person B use?")
         log.hold(asked, "full")
         log.add("question.answered", {"question": asked, "answer": "The Monday window."})
         project = fx.make_project({"log": log})
@@ -164,7 +164,7 @@ class FromTheLog(unittest.TestCase):
         init_repo(self.root)
 
     def test_open_questions_read_from_log_not_spec(self):
-        spec_text = "# Weekly file\n\n## Open questions\n- Which window does partner B use?\n  - Blocks: T1\n"
+        spec_text = "# Weekly file\n\n## Open questions\n- Which window does person B use?\n  - Blocks: T1\n"
         slice_id = make_2_0_spec(self.root, "weekly-file", spec_text)
         state = fold_events(read_events(self.root))
         real_read_text, real_read_bytes, real_open = Path.read_text, Path.read_bytes, Path.open
@@ -176,14 +176,14 @@ class FromTheLog(unittest.TestCase):
                 return method(path, *args, **kwargs)
             return wrapped
 
-        passages = [{"id": "p-001", "quote": "Partner B uses the Monday window for the weekly file."}]
+        passages = [{"id": "p-001", "quote": "Person B uses the Monday window for the weekly file."}]
         with mock.patch.object(Path, "read_text", guard(real_read_text)), \
                 mock.patch.object(Path, "read_bytes", guard(real_read_bytes)), \
                 mock.patch.object(Path, "open", guard(real_open)):
             # The spec's Open questions line is not a question: only the log is.
             self.assertEqual(questions.open_questions(self.root), [])
             self.assertEqual(holds.held_matches(self.root, passages), [])
-        asked = open_question(self.root, slice_id, "Which window does partner B use?", 1)
+        asked = open_question(self.root, slice_id, "Which window does person B use?", 1)
         append_events(self.root, [ship_git.event("task.created", {"task": new_id("task"), "slice": slice_id,
                                                                   "label": "Name the window"}),
                                   ship_git.event("question.held", {"question": asked, "scope": "full"})])

@@ -200,8 +200,8 @@ class Position(Repo):
         other = temp_dir()
         self.addCleanup(lambda: shutil.rmtree(other, ignore_errors=True))
         git(other, "clone", "-q", str(self.root), ".")
-        git(other, "config", "user.name", "teammate")
-        git(other, "config", "user.email", "teammate@example.test")
+        git(other, "config", "user.name", "tester")
+        git(other, "config", "user.email", "tester@example.com")
         git(other, "checkout", "-q", "-b", "fix/login-typo")
         (other / "src" / "login").mkdir(parents=True)
         (other / "src" / "login" / "form.py").write_text("typo = 0\n", encoding="utf-8")
@@ -212,7 +212,7 @@ class Position(Repo):
         plan = self.plan()
         self.assertEqual(sorted(item["commit"] for item in plan["plan"]["changes"]), sorted([local[:12], pushed[:12]]))
         self.assertEqual(self.change(plan, pushed)["branch"], "fix/login-typo")
-        self.assertEqual(self.change(plan, pushed)["author"], "teammate")
+        self.assertEqual(self.change(plan, pushed)["author"], "tester")
 
     def test_rewritten_history_falls_back_to_content(self):
         self.branch("feature/login")

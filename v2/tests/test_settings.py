@@ -89,7 +89,7 @@ class SettingsCase(unittest.TestCase):
         self.assertFalse(ensure_ignore(self.root))
 
     def test_move_reads_once_and_removes_after_identical_readback(self):
-        old = {"ip_allow": ["203.0.113.7", "10.0.0.0/8"], "ip_redact": ["198.51.100.9"]}
+        old = {"ip_allow": ["203.0.113.7", "198.51.100.0/24"], "ip_redact": ["198.51.100.9"]}
         self.put(OLD_SETTINGS, old)
         # Readers never read the old file silently: one line names the move word.
         for reader in (settings.read, settings.load_ip_lists, settings.effective):

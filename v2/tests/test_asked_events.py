@@ -38,8 +38,8 @@ class AskedEvents(unittest.TestCase):
         self.root = temp_dir()
         self.addCleanup(lambda: shutil.rmtree(self.root, ignore_errors=True))
         subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
-        subprocess.run(["git", "config", "user.name", "Alex Example"], cwd=self.root, check=True)
-        subprocess.run(["git", "config", "user.email", "alex@example.com"], cwd=self.root, check=True)
+        subprocess.run(["git", "config", "user.name", "tester"], cwd=self.root, check=True)
+        subprocess.run(["git", "config", "user.email", "tester@example.com"], cwd=self.root, check=True)
         ok(run(self.root, "init"))
 
     def capture(self):

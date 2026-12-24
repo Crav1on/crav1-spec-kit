@@ -70,7 +70,7 @@ ADD_FACT = json.dumps(
         "title": "Outbound channel",
         "slug": "outbound-channel",
         "date": "2026-11-25",
-        "added_by": "Alex Example",
+        "added_by": "tester",
         "extractor": {"passages": [{"kind": "fact", "who": "person A", "quote": "Agreed long term, not in this slice."}]},
     }
 )
@@ -82,9 +82,9 @@ def git(repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProce
         "GIT_CONFIG_GLOBAL": os.devnull,
         "GIT_CONFIG_NOSYSTEM": "1",
         "GIT_AUTHOR_NAME": "person A",
-        "GIT_AUTHOR_EMAIL": "person-a@contoso.example",
+        "GIT_AUTHOR_EMAIL": "person-a@sample-org.example",
         "GIT_COMMITTER_NAME": "person A",
-        "GIT_COMMITTER_EMAIL": "person-a@contoso.example",
+        "GIT_COMMITTER_EMAIL": "person-a@sample-org.example",
     }
     out = subprocess.run(["git", *args], cwd=repo, text=True, capture_output=True, env=env)
     if check and out.returncode != 0:
@@ -180,7 +180,7 @@ class Writers(unittest.TestCase):
         project = make_project(FINDING)
         self.addCleanup(remove, project)
         set_stamp(project, OLD)
-        out = run(project, "part-finish", "tighten-and-plan", "partner-b-feed", "tighten-scope")
+        out = run(project, "part-finish", "tighten-and-plan", "person-b-feed", "tighten-scope")
         self.assertEqual(out.returncode, 0, out.stderr)
         self.assertEqual(stamp_of(project), ENGINE)
         self.assertEqual(stamp_lines(out.stdout), [f"Engine stamp: {OLD} to {ENGINE} (one line in `{STAMP}`)."])
@@ -213,10 +213,10 @@ class Readers(unittest.TestCase):
         cases = [
             ("show-sot", "plain"),
             ("show-state", "plain"),
-            ("ready-check", "partner-b-feed", "plain"),
-            ("flow", "plan", "tighten-and-plan", "partner-b-feed"),
+            ("ready-check", "person-b-feed", "plain"),
+            ("flow", "plan", "tighten-and-plan", "person-b-feed"),
             ("flow", "show", "tighten-and-plan"),
-            ("parts", "partner-b-feed"),
+            ("parts", "person-b-feed"),
             ("lint", "plain"),
             ("add-to-sot", "add-fact", "dry-run", "plain"),
         ]
@@ -233,7 +233,7 @@ class Readers(unittest.TestCase):
                 self.assertIn(ENGINE, lines[0])
 
     def test_json_carries_the_line_in_a_field(self):
-        for words in (("show-sot",), ("show-state",), ("ready-check", "partner-b-feed"), ("lint",)):
+        for words in (("show-sot",), ("show-state",), ("ready-check", "person-b-feed"), ("lint",)):
             with self.subTest(words=words):
                 before = snapshot(self.root)
                 out = run(self.root, *words)
@@ -251,7 +251,7 @@ class Readers(unittest.TestCase):
         self.assertIn(f"`python -m crav1_2 stamp yes repo {self.root}`", out.stdout)
 
     def test_the_line_comes_after_run_next(self):
-        for words in (("ready-check", "partner-b-feed", "plain"), ("flow", "plan", "tighten-and-plan", "partner-b-feed")):
+        for words in (("ready-check", "person-b-feed", "plain"), ("flow", "plan", "tighten-and-plan", "person-b-feed")):
             with self.subTest(words=words):
                 out = run(self.root, *words)
                 self.assertEqual(out.returncode, 0, out.stderr)
@@ -354,9 +354,9 @@ class Equal(unittest.TestCase):
             (("append",), events_text(note_event())),
             (("rebuild-views",), None),
             (("show-sot", "plain"), None),
-            (("ready-check", "partner-b-feed"), None),
-            (("flow", "plan", "tighten-and-plan", "partner-b-feed"), None),
-            (("part-finish", "tighten-and-plan", "partner-b-feed", "tighten-scope"), None),
+            (("ready-check", "person-b-feed"), None),
+            (("flow", "plan", "tighten-and-plan", "person-b-feed"), None),
+            (("part-finish", "tighten-and-plan", "person-b-feed", "tighten-scope"), None),
         ):
             with self.subTest(words=words):
                 out = run(root, *words, stdin=stdin)
@@ -462,7 +462,7 @@ class LineEndings(unittest.TestCase):
                 path.write_bytes(stamp_text(OLD, eol))
                 added = git(root, "add", "-A")
                 self.assertEqual(stamp_warnings(added.stderr), [])
-                git(root, "commit", "-q", "-m", "contoso stamp at alpha.3")
+                git(root, "commit", "-q", "-m", "sample-org stamp at alpha.3")
                 out = run(root, "rebuild-views")
                 self.assertEqual(out.returncode, 0, out.stderr)
                 self.assert_only(path.read_bytes(), eol.encode())
@@ -501,7 +501,7 @@ class MergeAndFold(unittest.TestCase):
         init_repo(root)
         set_stamp(root, OLD)
         git(root, "add", "-A")
-        git(root, "commit", "-q", "-m", "contoso base at alpha.3")
+        git(root, "commit", "-q", "-m", "sample-org base at alpha.3")
         git(root, "checkout", "-q", "-b", "feature/some-feature")
         self.assertEqual(run(root, "append", stdin=events_text(note_event(1))).returncode, 0)
         git(root, "commit", "-q", "-am", "note on the feature branch")

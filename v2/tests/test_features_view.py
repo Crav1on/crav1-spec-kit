@@ -26,7 +26,7 @@ FEATURES = f"{VIEWS}/features.md"
 
 def payload(sentence: str, title: str) -> dict:
     return {"sentence": sentence, "title": title,
-            "answers": [{"question": "Which window does partner B use?", "answer": "The Monday window."}],
+            "answers": [{"question": "Which window does person B use?", "answer": "The Monday window."}],
             "sections": {"Goals": [{"text": "Send the file in the Monday window.", "from": [1]}]}}
 
 
@@ -34,8 +34,8 @@ class Base(unittest.TestCase):
     def setUp(self):
         self.root = temp_dir()
         self.addCleanup(lambda: remove(self.root))
-        for args in (["init", "-q", "-b", "main"], ["config", "user.name", "Alex Example"],
-                     ["config", "user.email", "alex@example.com"]):
+        for args in (["init", "-q", "-b", "main"], ["config", "user.name", "tester"],
+                     ["config", "user.email", "tester@example.com"]):
             subprocess.run(["git", "-C", str(self.root), *args], check=True, capture_output=True)
         init_repo(self.root)
 
@@ -45,7 +45,7 @@ class Base(unittest.TestCase):
 
 class FeatureList(Base):
     def test_features_lists_each_2_0_spec(self):
-        new_spec(self.root, ["partner-feed", "yes"], payload("Partner B gets the weekly file.", "Partner B weekly file"))
+        new_spec(self.root, ["partner-feed", "yes"], payload("Person B gets the weekly file.", "Person B weekly file"))
         new_spec(self.root, ["expiry-alert", "yes"], payload("Person A hears of expiry early.", "Expiry alert"))
         old = self.root / SPECS / "old-feed"
         old.mkdir(parents=True)
@@ -73,28 +73,28 @@ class FeatureList(Base):
 
 class Reminder(Base):
     def test_reminder_on_status_page_once(self):
-        new_spec(self.root, ["partner-feed", "yes"], payload("Partner B gets the weekly file.", "Partner B weekly file"))
+        new_spec(self.root, ["partner-feed", "yes"], payload("Person B gets the weekly file.", "Person B weekly file"))
         view_word(self.root)
         status = self.read(f"{SPECS}/partner-feed/status.md")
         _upto, body = generated.split(status)
         lines = body.split("\n")
-        self.assertEqual(lines[0], "# Status: Partner B weekly file")
+        self.assertEqual(lines[0], "# Status: Person B weekly file")
         self.assertEqual(lines[2], REMINDER, "the first line under the title")
         self.assertEqual(status.count(REMINDER), 1)
         for name in ("tasks.md", "verify.md"):
             self.assertNotIn(REMINDER, self.read(f"{SPECS}/partner-feed/{name}"))
 
     def test_reminder_printed_at_spec_start(self):
-        preview = new_spec(self.root, ["partner-feed"], payload("Partner B gets the file.", "Partner B weekly file"))
+        preview = new_spec(self.root, ["partner-feed"], payload("Person B gets the file.", "Person B weekly file"))
         self.assertNotIn(REMINDER, preview["text"] + preview["ending"])
-        started = new_spec(self.root, ["partner-feed", "yes"], payload("Partner B gets the file.",
-                                                                       "Partner B weekly file"))
+        started = new_spec(self.root, ["partner-feed", "yes"], payload("Person B gets the file.",
+                                                                       "Person B weekly file"))
         printed = started["text"] + started["ending"]
         self.assertEqual(printed.count(REMINDER), 1)
         self.assertTrue(started["text"].startswith(REMINDER))
 
     def test_reminder_absent_from_spec_and_outside_text(self):
-        new_spec(self.root, ["partner-feed", "yes"], payload("Partner B gets the weekly file.", "Partner B weekly file"))
+        new_spec(self.root, ["partner-feed", "yes"], payload("Person B gets the weekly file.", "Person B weekly file"))
         view_word(self.root)
         self.assertNotIn(REMINDER, self.read(f"{SPECS}/partner-feed/spec.md"))
         self.assertNotIn(REMINDER, self.read(FEATURES))

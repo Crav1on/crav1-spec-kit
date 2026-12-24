@@ -772,7 +772,7 @@ def part_reopen(repo: Path, flow_name: str, slug: str, words: list[str]) -> dict
         reason_words = words[at + 1:]
         words = words[:at]
         if not reason_words:
-            raise FlowError("Refused: because takes the reason, as in `because partner B changed the window`.")
+            raise FlowError("Refused: because takes the reason, as in `because person B changed the window`.")
     if words and words[0] == "finding":
         words = words[1:]
     if not words:

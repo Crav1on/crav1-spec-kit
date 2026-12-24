@@ -36,13 +36,13 @@ class Bundle(unittest.TestCase):
     def setUp(self):
         self.root = temp_dir()
         self.addCleanup(lambda: remove(self.root))
-        for args in (["init", "-q", "-b", "main"], ["config", "user.name", "Alex Example"],
-                     ["config", "user.email", "alex@example.com"]):
+        for args in (["init", "-q", "-b", "main"], ["config", "user.name", "tester"],
+                     ["config", "user.email", "tester@example.com"]):
             subprocess.run(["git", "-C", str(self.root), *args], check=True, capture_output=True)
         init_repo(self.root)
         append_events(self.root, [
             note_event(1, note=CALL, date=CALL[:10], title="Partner call", passage_list=passages(
-                "Partner B sends the weekly file on Monday.", "It must stay on the secure channel.",
+                "Person B sends the weekly file on Monday.", "It must stay on the secure channel.",
                 "Someone should hear about a late file.")),
             note_event(2, note=OPS, date=OPS[:10], title="Ops notes", passage_list=passages(
                 "Files vanish after the run; keep them a week.", "A weekly report would help."))])
@@ -81,7 +81,7 @@ class Bundle(unittest.TestCase):
         self.assertTrue(card.startswith("Card: Start 2 specs from 2 notes and 1 repos"))
         for text in (f"note {CALL}: intent", f"note {OPS}: context", "repo app: context", "feed-intake",
                      "feed-store", "Features (later, suggested only):", "feed-report",
-                     "Question: Who is told about a late file?", "1. Partner B sends one file a week.",
+                     "Question: Who is told about a late file?", "1. Person B sends one file a week.",
                      "- app (checkouts/app): feed-intake"):
             self.assertIn(text, card)
         self.assertEqual(card.count("Question:"), 1, "only the mushy slug gets a question")
@@ -104,9 +104,9 @@ class Bundle(unittest.TestCase):
         for slug in ("feed-intake", "feed-store"):
             self.assertTrue(is_2_0_spec(self.root, slug), slug)
         intake_spec = (self.root / SPECS / "feed-intake" / "spec.md").read_text(encoding="utf-8")
-        self.assertIn(f"- Take in partner B's file in the Monday window. ([p-001](../../sot/{CALL}/note.md#p-001))",
+        self.assertIn(f"- Take in person B's file in the Monday window. ([p-001](../../sot/{CALL}/note.md#p-001))",
                       intake_spec)
-        self.assertIn(f"Partner B's weekly file is taken in on Monday. ([p-001](../../sot/{CALL}/note.md#p-001))",
+        self.assertIn(f"Person B's weekly file is taken in on Monday. ([p-001](../../sot/{CALL}/note.md#p-001))",
                       intake_spec, "with no Problem line the sentence is the problem, linked to its first passage")
         store_spec = (self.root / SPECS / "feed-store" / "spec.md").read_text(encoding="utf-8")
         self.assertIn(f"Files are lost after the run today. ([p-001](../../sot/{OPS}/note.md#p-001))", store_spec)

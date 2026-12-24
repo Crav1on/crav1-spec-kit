@@ -20,7 +20,7 @@ from support import SPECS, V2, make_2_0_spec, remove, snapshot, temp_dir
 from crav1_2.ready_check import evaluate
 from crav1_2.scenarios import parse_spec, scenario_report, scenarios_without_tests
 
-GOOD = """# Contoso feed
+GOOD = """# Sample-org feed
 
 ## Constraints
 
@@ -30,11 +30,11 @@ GOOD = """# Contoso feed
 
 - The feed MUST keep every row.
 
-### AC1: Partner B sends the nightly file
+### AC1: Person B sends the nightly file
 Given the nightly window from C1 is open
-And partner B has a signed certificate
-When partner B sends the file
-Then contoso stores every row
+And person B has a signed certificate
+When person B sends the file
+Then sample-org stores every row
 But no row is sent twice
 
 ### AC2: A late file is accepted once
@@ -45,8 +45,8 @@ And the late flag is set
 
 ### AC3: The file carries a <state> header
 Given a file with a <state> header
-When partner B sends it
-Then contoso answers <reply>
+When person B sends it
+Then sample-org answers <reply>
 
 Examples:
 | state | reply |
@@ -55,13 +55,13 @@ Examples:
 | broken | refused |
 """
 
-BAD = """# Contoso feed
+BAD = """# Sample-org feed
 
 ## Acceptance checks
 
-### AC1: Partner B sends the nightly file
+### AC1: Person B sends the nightly file
 Given the nightly window is open
-When partner B sends the file
+When person B sends the file
 
 ### AC2: Person A reads the report
 Given a stored file
@@ -82,11 +82,11 @@ def lines_of(report, code):
 
 class Parser(unittest.TestCase):
     def test_well_formed_scenarios_parse_to_plain_data(self):
-        report = scenario_report(GOOD, "contoso-feed")
+        report = scenario_report(GOOD, "sample-org-feed")
         self.assertTrue(report["ok"], report["problems"])
         self.assertEqual([row["id"] for row in report["scenarios"]], ["AC1", "AC2", "AC3"])
         first = report["scenarios"][0]
-        self.assertEqual(first["name"], "Partner B sends the nightly file")
+        self.assertEqual(first["name"], "Person B sends the nightly file")
         self.assertEqual([step["keyword"] for step in first["steps"]], ["Given", "And", "When", "Then", "But"])
         self.assertEqual(first["steps"][0], {"keyword": "Given", "text": "the nightly window from C1 is open", "line": 12})
         self.assertEqual(report["scenarios"][2]["examples"]["rows"], [["valid", "accepted"], ["broken", "refused"]])
@@ -95,7 +95,7 @@ class Parser(unittest.TestCase):
         self.assertEqual(report["text"], "3 scenarios, 0 problems.\n")
 
     def test_each_problem_is_reported_with_its_line(self):
-        report = scenario_report(BAD, "contoso-feed")
+        report = scenario_report(BAD, "sample-org-feed")
         self.assertFalse(report["ok"])
         self.assertEqual(lines_of(report, "scenario-then-missing"), [5])
         self.assertEqual(lines_of(report, "scenario-id-duplicate"), [14])
@@ -122,8 +122,8 @@ class Parser(unittest.TestCase):
 
     def test_crlf_specs_give_the_same_report(self):
         for text in (GOOD, BAD):
-            lf = scenario_report(text, "contoso-feed")
-            crlf = scenario_report(text.replace("\n", "\r\n"), "contoso-feed")
+            lf = scenario_report(text, "sample-org-feed")
+            crlf = scenario_report(text.replace("\n", "\r\n"), "sample-org-feed")
             self.assertEqual(lf, crlf)
         self.assertFalse(any("\r" in step["text"] for row in scenario_report(GOOD.replace("\n", "\r\n"))["scenarios"]
                              for step in row["steps"]))
@@ -138,7 +138,7 @@ class Hooks(unittest.TestCase):
     def setUp(self):
         self.root = temp_dir()
         self.addCleanup(lambda: remove(self.root))
-        self.slice = self.root / SPECS / "contoso-feed"
+        self.slice = self.root / SPECS / "sample-org-feed"
         self.slice.mkdir(parents=True)
         (self.slice / "tasks.md").write_text("- [ ] T1: Add the nightly import\n", encoding="utf-8")
 
@@ -160,9 +160,9 @@ class Hooks(unittest.TestCase):
             "scenario-id-duplicate", "scenario-keyword", "scenario-ref-unknown", "scenario-steps",
             "scenario-then-missing",
         ])
-        self.assertIn((5, "Partner B sends the nightly file (AC1) has no Then step."),
+        self.assertIn((5, "Person B sends the nightly file (AC1) has no Then step."),
                       {(row["line"], row["message"]) for row in problems})
-        out = evaluate(self.root, "contoso-feed", "person A")
+        out = evaluate(self.root, "sample-org-feed", "person A")
         self.assertEqual(snapshot(self.root), before)
         self.assertEqual(out["wrote"], [])
         self.assertFalse(out["scenarios"]["checked"])
@@ -179,23 +179,23 @@ class Hooks(unittest.TestCase):
     def test_lint_and_the_scenarios_listing_report_the_lines(self):
         self.assertEqual(self._run("init").returncode, 0)
         # add-scenarios reads only a 2.0 spec (2.0.0-alpha.31): a slice in the log and the status line, kept in CRLF.
-        make_2_0_spec(self.root, "contoso-feed", BAD)
+        make_2_0_spec(self.root, "sample-org-feed", BAD)
         path = self.slice / "spec.md"
         path.write_bytes(path.read_text(encoding="utf-8").replace("\n", "\r\n").encode("utf-8"))
         linted = self._run("lint")
         self.assertEqual(linted.returncode, 1)
         body = json.loads(linted.stdout)
-        self.assertIn("contoso-feed line 12:", body["text"])
+        self.assertIn("sample-org-feed line 12:", body["text"])
         self.assertIn("(scenario-ref-unknown)", body["text"])
-        self.assertEqual(sorted({row["spec"] for row in body["findings"]}), ["contoso-feed"])
-        listed = json.loads(self._run("scenarios", "contoso-feed").stdout)
+        self.assertEqual(sorted({row["spec"] for row in body["findings"]}), ["sample-org-feed"])
+        listed = json.loads(self._run("scenarios", "sample-org-feed").stdout)
         self.assertIn("scenario-then-missing", {row["code"] for row in listed["findings"]})
         self.assertFalse(listed["wrote"])
 
 
 def evaluate_good(case: Hooks) -> str:
     (case.slice / "spec.md").write_text(GOOD, encoding="utf-8")
-    return evaluate(case.root, "contoso-feed", "person A")["text"]
+    return evaluate(case.root, "sample-org-feed", "person A")["text"]
 
 
 if __name__ == "__main__":

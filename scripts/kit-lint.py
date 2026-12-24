@@ -1208,7 +1208,7 @@ def guided_step_problems(kit):
     manual = _kit_module(kit, "crav1-build-walk", "manual_step.py")
     if manual is not None and hasattr(manual, "missing_fields"):
         step = {"kind": "verify", "what": "Check it is there.", "why": "it proves the step", "run": [],
-                "check": "az group show -n rg-contoso", "otherwise": "missing: run the action again"}
+                "check": "az group show -n rg-sample-org", "otherwise": "missing: run the action again"}
         if not any(m.startswith("verify: expected") for m in manual.missing_fields([step])):
             out.append("crav1-build-walk/scripts/manual_step.py: a step whose check has no Expected: line "
                        "is not refused (1.222.0)")

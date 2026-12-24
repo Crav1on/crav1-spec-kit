@@ -23,15 +23,15 @@ from crav1_2.spec_views import STATUS_LINK
 from support import SOT, SPECS, V2, remove, snapshot, temp_dir
 
 SLUG = "partner-feed"
-SENTENCE = "Partner B gets the weekly file over the secure channel."
+SENTENCE = "Person B gets the weekly file over the secure channel."
 
 
 def payload(answers: int = 2, **over) -> dict:
-    rows = [{"question": f"Which window does partner B use for file {n}?", "answer": f"The Monday window, file {n}."}
+    rows = [{"question": f"Which window does person B use for file {n}?", "answer": f"The Monday window, file {n}."}
             for n in range(1, answers + 1)]
     body = {
         "sentence": SENTENCE,
-        "title": "Partner B weekly file",
+        "title": "Person B weekly file",
         "answers": rows,
         "sections": {
             "Goals": [{"text": "Send the weekly file in the Monday window.", "from": [1]}],
@@ -46,8 +46,8 @@ class Base(unittest.TestCase):
     def setUp(self):
         self.root = temp_dir()
         self.addCleanup(lambda: remove(self.root))
-        for args in (["init", "-q", "-b", "main"], ["config", "user.name", "Alex Example"],
-                     ["config", "user.email", "alex@example.com"]):
+        for args in (["init", "-q", "-b", "main"], ["config", "user.name", "tester"],
+                     ["config", "user.email", "tester@example.com"]):
             subprocess.run(["git", "-C", str(self.root), *args], check=True, capture_output=True)
         init_repo(self.root)
 
@@ -65,7 +65,7 @@ class NewSpec(Base):
         done = new_spec(self.root, [SLUG, "yes"], payload(MAX_QUESTIONS))
         self.assertTrue(done["wrote"])
         text = self.spec()
-        self.assertTrue(text.startswith("# Partner B weekly file\n"))
+        self.assertTrue(text.startswith("# Person B weekly file\n"))
         self.assertIn(STATUS_LINK, text.splitlines())
         self.assertIn(SENTENCE, text, "with no Problem section the sentence is the problem")
         self.assertNotIn("person A signs in", text, "the template's sample checks are not copied")
@@ -102,7 +102,7 @@ class NewSpec(Base):
         quotes = [row["quote"] for row in data["passage_list"]]
         self.assertEqual(quotes[0], SENTENCE)
         self.assertEqual([row["id"] for row in data["passage_list"]], ["p-001", "p-002", "p-003", "p-004"])
-        self.assertEqual(data["passage_list"][1]["answers"], "Which window does partner B use for file 1?")
+        self.assertEqual(data["passage_list"][1]["answers"], "Which window does person B use for file 1?")
         self.assertTrue((self.root / SOT / done["note_id"] / "note.md").is_file())
 
     def test_spec_lines_link_to_note_passages(self):
