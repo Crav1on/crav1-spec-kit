@@ -1357,8 +1357,9 @@ def _engine_rel(kit, *parts):
 LEDGER = os.path.join("v2", "docs", "parity-ledger.md")  # the place before 2.0.0; ledger_path(kit) resolves it
 # 2.0.0-alpha.46: through alpha.46, so a row deferred to a later alpha can name its Part.
 # 2.0.0-alpha.49 (1.1): the reconciled plan's owner Parts `later`, `kit tooling` and `dropped`, and alpha.20 to alpha.49.
-LEDGER_PARTS = ({"Part 0", "carried", "later", "kit tooling", "dropped"}
-                | {f"alpha.{n}" for n in range(20, 50)})
+# `carried` was retired on 2026-12-20 (Area 11 D12): it is no Part and no status any more.
+LEDGER_PARTS = {"Part 0", "later", "kit tooling", "dropped"} | {f"alpha.{n}" for n in range(20, 50)}
+RETIRED_STATUS = "carried"
 _PORTED = re.compile(r"\|\s*ported \(([^)]*)\)\s*\|")
 _TEST_REF = re.compile(r"([\w.-]+\.py)::(\w+)::(\w+)")
 
@@ -1380,12 +1381,22 @@ def ledger_problems(kit):
         return []
     with open(path, encoding="utf-8") as handle:
         lines = handle.read().split("\n")
-    out, header, tests = [], None, {}
+    out, header, tests, status = [], None, {}, None
     for lineno, line in enumerate(lines, 1):
         cells = [c.strip() for c in re.split(r"(?<!\\)\|", line)[1:-1]]
+        if cells[:1] == ["Function"] and "Status" in cells:
+            status = cells.index("Status")
+        elif status is not None and not cells:
+            status = None
+        elif status is not None and len(cells) > status and cells[status].startswith(RETIRED_STATUS):
+            out.append(f"{LEDGER}:{lineno}: the status `{RETIRED_STATUS}` was retired on 2026-12-20; the row is "
+                       "`not yet`, `later` or another status of the reconciled ledger")
         if cells[:2] == ["ID", "Area"]:
             header = cells
         elif header and cells and re.fullmatch(r"C\d{3}", cells[0]):
+            if "Status" in header and len(cells) == len(header) and \
+                    cells[header.index("Status")].strip("`").startswith(RETIRED_STATUS):
+                out.append(f"{LEDGER}:{lineno}: {cells[0]} has the retired status `{RETIRED_STATUS}`")
             if "Part" not in header or len(cells) != len(header):
                 out.append(f"{LEDGER}:{lineno}: {cells[0]} has no Part column value")
             elif cells[header.index("Part")].strip("`") not in LEDGER_PARTS:

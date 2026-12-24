@@ -63,10 +63,23 @@ class LedgerCheck(unittest.TestCase):
 
     def test_a_clean_ledger_has_no_problem(self):
         kit = self.kit("| C001 | Kit | Do it | `ported` | alpha.25 | no | 1 | rows |\n"
-                       "| C002 | Kit | Carry it | `carried` | carried | reads | 1 | rows |\n",
+                       "| C002 | Kit | Later it | `later` | later | reads | 1 | rows |\n",
                        "| A | `crav1-docs` | `x.md` | `v2/a.py` | ported (test_sample.py::Sample::test_one) |  |\n"
-                       "| B | `crav1-docs` | `x.md` | none yet | carried |  |\n")
+                       "| B | `crav1-docs` | `x.md` | later: none | later (A11 D12, 2026-12-20) |  |\n")
         self.assertEqual(LINT.ledger_problems(kit), [])
+
+    def test_carried_status_refused(self):
+        # 2.0.0-alpha.49 (1.1): `carried` was retired on 2026-12-20, as a row status, a capability status and a Part.
+        kit = self.kit("| C001 | Kit | Carry it | `carried` | alpha.25 | reads | 1 | rows |\n"
+                       "| C002 | Kit | Carry it | `not yet` | carried | reads | 1 | rows |\n",
+                       "| A | `crav1-docs` | `x.md` | none yet | carried |  |\n"
+                       "| B | `crav1-docs` | `x.md` | none yet | not yet | carried over in 1.x; the note may say it |\n")
+        problems = LINT.ledger_problems(kit)
+        self.assertEqual(len(problems), 3, problems)
+        self.assertIn("C001 has the retired status `carried`", problems[0])
+        self.assertIn("C002 Part is carried", problems[1])
+        self.assertIn("the status `carried` was retired", problems[2])
+        self.assertNotIn("carried", LINT.LEDGER_PARTS)
 
     def test_a_missing_or_unknown_part_is_flagged(self):
         kit = self.kit("| C001 | Kit | Do it | `not yet` |  | no | 1 | rows |\n"
@@ -100,7 +113,7 @@ class LedgerCheck(unittest.TestCase):
                 "| C002 | Kit | Do more | `not yet` | alpha.46 | no | 2 | rows |\n")
         kit = self.kit(caps, "| A | `crav1-docs` | `x.md` | `v2/a.py` | ported (test_sample.py::Sample::test_one) |  |\n"
                              "| B | `crav1-docs` | `x.md` | none yet | not yet | partial: half |\n"
-                             "| C | `crav1-docs` | `x.md` | none yet | carried |  |\n")
+                             "| C | `crav1-docs` | `x.md` | later: none | later (A11 D12, 2026-12-20) |  |\n")
         path = Path(kit) / "v2" / "docs" / "parity-ledger.md"
         path.write_text(path.read_text(encoding="utf-8").replace("## Function rows\n\n", "## Function rows\n\n"
                                                                   "### C001: Do it\n\n")
