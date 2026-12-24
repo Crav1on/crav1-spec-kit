@@ -60,6 +60,14 @@ _DATED = re.compile(r"^(\d{4}-\d{2}-\d{2})-?(.*)$")
 _FIELDS = re.compile(r"\s*\|\s*")
 _PROD = re.compile(r"\b(?:prod|production|live)\b", re.I)
 _PIPELINE = re.compile(r"^pipeline\s+(\S+?\.ya?ml)\b", re.I)
+_SEE_ALSO = re.compile(r"^[ \t]*(?:[-*][ \t]+)?See also:\s*(.*?)\s*$")
+_REF_TOKEN = re.compile(r"[A-Za-z0-9_-]+")
+_LEFT_BINARY = "not UTF-8 text; no binary goes into the 2.0 folders"
+
+
+def _line_of(text: str, needle: str) -> int:
+    """The 1-based line of the first line that holds needle, else 1."""
+    return next((n for n, line in enumerate(text.splitlines(), 1) if needle in line), 1)
 
 
 def _text(path: Path) -> str | None:
@@ -118,6 +126,8 @@ class Plan:
         self.designs: list[tuple[str, str]] = []     # (topic slug, title)
         self.specs: list[str] = []                   # 1.x spec slugs under the 1.x specs folder
         self.used_notes: set[str] = set()
+        self.lossy: list[str] = []                   # what the move does not keep, with file and line (alpha.48)
+        self.lossy_events: list[str] = []            # the same, found while the events are worked out
         self.clashes: list[str] = []                 # slugs in both spec folders (2.0.0-alpha.48: listed, not raised)
 
     def note(self, name: str, title: str, sources: list[tuple[str, str]], text: str = "") -> None:
@@ -165,7 +175,7 @@ def _gather_specs(repo: Path, plan: Plan) -> None:
             rel = f"{names.LEGACY_1X_SPECS}/{slug}/{inside}"
             text = _text(path)
             if text is None:
-                plan.left.append((rel, "not UTF-8 text; no binary goes into the 2.0 folders"))
+                plan.left.append((rel, _LEFT_BINARY))
                 continue
             if inside in ("spec.md", "plan.md") or inside.split("/")[0] in SPEC_PARTS:
                 plan.moves.append((rel, spec_rel(slug, inside)))
@@ -190,7 +200,7 @@ def _gather_notes(repo: Path, plan: Plan, root: str) -> None:
             rel = path.relative_to(repo).as_posix()
             text = _text(path)
             if text is None:
-                plan.left.append((rel, "not UTF-8 text; no binary goes into the 2.0 folders"))
+                plan.left.append((rel, _LEFT_BINARY))
                 continue
             copies.append((rel, _flat(path.relative_to(entry if entry.is_dir() else base).as_posix())))
             first = first or text
@@ -212,7 +222,7 @@ def _gather_system(repo: Path, plan: Plan) -> None:
             continue
         text = _text(path)
         if text is None:
-            plan.left.append((rel, "not UTF-8 text; no binary goes into the 2.0 folders"))
+            plan.left.append((rel, _LEFT_BINARY))
             continue
         if inside in SYSTEM_BUILT:
             plan.lines.append(f"- `{rel}`: 2.0 builds this page from the log and the repo record, so it is not "
@@ -233,7 +243,7 @@ def _gather_environments(repo: Path, plan: Plan) -> None:
     for path in _files(base):
         rel = path.relative_to(repo).as_posix()
         if _text(path) is None:
-            plan.left.append((rel, "not UTF-8 text; no binary goes into the 2.0 folders"))
+            plan.left.append((rel, _LEFT_BINARY))
             continue
         copies.append((rel, _flat(path.relative_to(base).as_posix())))
         plan.removes.append(rel)
@@ -288,6 +298,10 @@ def _gather_settings(repo: Path, plan: Plan) -> None:
     chain = _json(repo, chain_rel)
     if kit is not None:
         vendors = [item for item in kit.get("vendors") or [] if isinstance(item, str)]
+        if vendors:
+            line = _line_of((repo / kit_rel).read_text(encoding="utf-8"), '"vendors"')
+            plan.lossy.append(f"- `{kit_rel}:{line}`: the vendors {', '.join(vendors)} are dropped; kit 2.0 installs "
+                              "its vendors once for you at user level, not per repo.")
         plan.lines.append(f"- `{kit_rel}` lists the vendors {', '.join(vendors) or 'none'}. Kit 2.0 "
                           "installs its vendors once for you at user level, not per repo, so nothing is kept from "
                           "it; the file is cleared.")
@@ -307,6 +321,10 @@ def _gather_settings(repo: Path, plan: Plan) -> None:
     if chain is not None:
         method = chain.get("method") or chain.get("merge_method")
         plan.settings = {**settings.read(repo), "chain": {"method": "merge"}}
+        if method not in (None, "merge"):
+            line = _line_of((repo / chain_rel).read_text(encoding="utf-8"), str(method))
+            plan.lossy.append(f"- `{chain_rel}:{line}`: it said {method}; kit 2.0 merges with a merge commit, so the "
+                              f"{method} setting is dropped.")
         plan.lines.append(f"- `{chain_rel}` goes into `{SETTINGS}` as the chain, which merges with a "
                           "merge commit" + (f" (it said {method}; kit 2.0 never squashes)" if method not in
                                             (None, "merge") else "") + ". The file is cleared.")
@@ -326,6 +344,35 @@ def _moved_text(src: str, dst: str, text: str) -> str:
 # Events from a 1.x spec's text ------------------------------------------------------------------------------------
 
 
+def _question_block(lines: list[str], question) -> range:
+    """The line indexes (0-based) of the indented lines under one top-level question bullet."""
+    end = question.line
+    while end < len(lines) and not lines[end].startswith(("- ", "#")) and (
+            not lines[end].strip() or lines[end][:1] in (" ", "\t")):
+        end += 1
+    return range(question.line, end)
+
+
+def _see_also(lines: list[str], block: range) -> tuple[list[str], list[int]]:
+    """(item refs, 1-based lines) of the See also lines in one question block (2.0.0-alpha.48)."""
+    from crav1_2 import ids  # noqa: PLC0415
+
+    refs, where = [], []
+    for index in block:
+        match = _SEE_ALSO.match(lines[index])
+        if match:
+            where.append(index + 1)
+            refs += [token for token in _REF_TOKEN.findall(sp.strip_comments(match.group(1)))
+                     if ids.is_ref(token) and token not in refs]
+    return refs, where
+
+
+def _answer_text(question) -> str:
+    marks = [mark.split(":", 1)[1].strip() for mark in question.marks if mark.lower().startswith("answered:")]
+    text = " ".join(" ".join(mark.split()) for mark in marks if mark)
+    return (text or "Answered in 1.x.")[:8000]
+
+
 def _spec_events(repo: Path, base: str, slug: str, run: dict, writer: _Writer, notes: list[str],
                  seen: dict) -> None:
     state = run["state"] if run.get("state") is not None else seen["state"]
@@ -340,11 +387,31 @@ def _spec_events(repo: Path, base: str, slug: str, run: dict, writer: _Writer, n
     task_of = run.get("task_of") or {}
     known_questions = {rec.get("text"): rec for rec in (state.get("questions") or {}).values()
                        if rec.get("slice") == slice_id}
-    for question in sp.questions(spec, answered=False):
+    spec_file = f"{base}/{slug}/spec.md"
+    lines = spec.splitlines()
+    attached: set[int] = set()
+    for question in sp.questions(spec):
         text = question.text.strip()
         if not text:
             continue
         rec = known_questions.get(text)
+        block = _question_block(lines, question)
+        refs, where = _see_also(lines, block)
+        if question.answered:
+            # 2.0.0-alpha.48 (3.16): an answered 1.x question becomes question.opened, then question.answered with
+            # the Answered text; a See also line under it gives the answer's refs.
+            attached |= set(where) if refs else set()
+            if (rec and rec.get("status") == "answered") or (slice_id, text) in seen["answered"]:
+                continue
+            qid = rec["question"] if rec else seen["questions"].get((slice_id, text))
+            if qid is None:
+                qid = writer.add("question.opened", {"slice": slice_id, "text": text}, f'question "{text}"')
+                seen["questions"][(slice_id, text)] = qid
+            seen["answered"].add((slice_id, text))
+            body = {"question": qid, "answer": _answer_text(question), **({"refs": refs} if refs else {})}
+            writer.add("question.answered", body, f'"{text}" answered (1.x Answered line'
+                       + (f", see also {', '.join(refs)})" if refs else ")"))
+            continue
         qid = rec["question"] if rec else seen["questions"].get((slice_id, text))
         if qid is None:
             qid = writer.add("question.opened", {"slice": slice_id, "text": text}, f'question "{text}"')
@@ -356,6 +423,13 @@ def _spec_events(repo: Path, base: str, slug: str, run: dict, writer: _Writer, n
             if question.kind == "tasks":
                 notes.append(f'"{text}" blocked {", ".join(question.tasks)} in 1.x; 2.0 holds a whole spec or one '
                              "step, so it holds the whole spec. Hold one step instead with `hold-tasks`.")
+                seen["lossy"].append(f"- `{spec_file}:{question.line}`: Blocks {', '.join(question.tasks)} becomes a "
+                                     "whole-spec hold; 2.0 holds a whole spec or one step.")
+    if base == names.LEGACY_1X_SPECS:
+        for number, line in enumerate(lines, 1):
+            if number not in attached and _SEE_ALSO.match(line):
+                seen["lossy"].append(f"- `{spec_file}:{number}`: a See also line with no answered question to carry "
+                                     "it; it stays in the moved spec text only.")
     _approvals(spec, slice_id, task_of, slug, state, writer)
     for number, status in sorted(sr.verify_statuses(verify_text).items()):
         task = task_of.get((slug, number))
@@ -425,7 +499,8 @@ def _approvals(spec: str, slice_id: str, task_of: dict, slug: str, state: dict, 
                        f"{approved} approved ({role})")
 
 
-def _environment_events(repo: Path, writer: _Writer, notes: list[str], state: dict) -> None:
+def _environment_events(repo: Path, writer: _Writer, notes: list[str], state: dict,
+                        lossy: list[str] | None = None) -> None:
     from crav1_2.event_types import ENV_HOSTS, ENV_KINDS  # noqa: PLC0415
 
     seen_envs = {(rec.get("env"), rec.get("host")) for rec in (state.get("envs") or {}).values()}
@@ -460,6 +535,9 @@ def _environment_events(repo: Path, writer: _Writer, notes: list[str], state: di
                          "environments note. Map it again with `map-cicd`.")
             continue
         order += 1
+        if "(after " in env and lossy is not None:
+            lossy.append(f"- `{names.LEGACY_1X_PROMOTION}:{number}`: `{env}` names an order; 2.0 ranks promotion "
+                         f"lines by their order in the file, so the `({env.split(' (', 1)[1]}` part is dropped.")
         writer.add("promotion.lined", {"pipeline": match.group(1), "repo": repo_name, "env": env.split(" (")[0],
                                        "branch": branch, "order": order, "source": f"1.x promotion.md line {number}"},
                    f"{branch} goes to {env.split(' (')[0]} through {match.group(1)}")
@@ -487,7 +565,9 @@ def _note_events(plan: Plan, writer: _Writer) -> list[tuple[str, bytes]]:
 def _events(repo: Path, plan: Plan, writer: _Writer, state: dict) -> dict:
     notes: list[str] = []
     runs = []
+    plan.lossy_events = []  # worked out again on each pass (the dry pass, then the write)
     seen = {"questions": writer.questions, "verify": set(), "synced": set(), "prs": set(), "state": state,
+            "answered": set(), "lossy": plan.lossy_events,
             "branches": {rec.get("name"): rec["branch"] for rec in (state.get("branches") or {}).values()}}
     for base in (SPECS_DIR, names.LEGACY_1X_SPECS):
         run = _run(repo, writer.write, base, writer, state)
@@ -499,7 +579,7 @@ def _events(repo: Path, plan: Plan, writer: _Writer, state: dict) -> dict:
             slugs = sorted(set(slugs) | set(plan.specs))
         for slug in slugs:
             _spec_events(repo, base, slug, run, writer, notes, seen)
-    _environment_events(repo, writer, notes, state)
+    _environment_events(repo, writer, notes, state, plan.lossy_events)
     known_topics = {rec.get("topic") for rec in (state.get("designs") or {}).values()}
     for topic, title in plan.designs:
         if topic not in known_topics:
@@ -614,6 +694,11 @@ def move_word(repo: Path, words: list[str], *, commit: bool = True, one_x_dir: s
         if plan.lines:
             lines += ["", "Settings and pages:", *plan.lines]
         lines += ["", "Files it removes:", *[f"- `{rel}`" for rel in removing]]
+        binaries = [f"- `{rel}`: a binary or non-UTF-8 file; it is left out of the 2.0 folders."
+                     for rel, why in plan.left if why == _LEFT_BINARY]
+        if plan.lossy or plan.lossy_events or binaries:
+            # 2.0.0-alpha.48 (3.3, 3.15, 3.18): every point the move loses, with the file and line it comes from.
+            lines += ["", "What the move does not keep:", *plan.lossy, *plan.lossy_events, *binaries]
         if plan.left or kept:
             lines += ["", "Left as they are:", *[f"- `{rel}`: {why}" for rel, why in plan.left],
                       *[f"- `{rel}`: it could not be read" for rel in kept]]
@@ -622,6 +707,7 @@ def move_word(repo: Path, words: list[str], *, commit: bool = True, one_x_dir: s
                   f"then record that commit (Recommended): `{yes}`",
                   "2. Keep the 1.x files for now: nothing changes"]
         return {"wrote": [], "events": writer.count, "moves": plan.moves, "removes": removing,
+                "not_kept": plan.lossy + plan.lossy_events + binaries,
                 "notes": [note["note"] for note in plan.notes], "text": "\n".join(lines) + "\n"}
     written = []
     for src, dst in plan.moves:
