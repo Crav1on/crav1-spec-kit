@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 import unittest
@@ -280,12 +281,27 @@ class SkillText(unittest.TestCase):
     """Skill and agent text names the project folder only through the token (2.0.0-alpha.21)."""
 
     def test_no_literal_project_folder_in_skill_or_agent_text(self):
-        literal = "." + kit_names.PLUGIN_ID
+        # 2.0.0-alpha.49: the text may name the 1.x record files (the Markdown todos, kit.json, flags.local.json,
+        # chain.json): from the swap-over they sit under the same folder name, but a 1.x file is not the 2.0 project
+        # folder written without its token. Told apart by what the text names, the 1.x record files.
+        from crav1_2.paths import ONE_X_TODOS  # noqa: PLC0415
+
+        literal = re.compile(re.escape("." + kit_names.PLUGIN_ID) + r"(?![\w-])")
+        one_x_files = (*ONE_X_TODOS, kit_names.LEGACY_1X_KIT, kit_names.LEGACY_1X_FLAGS, kit_names.LEGACY_1X_CHAIN)
+
+        def without_one_x(text: str) -> str:
+            for name in one_x_files:
+                text = re.sub(re.escape(name) + r"(?![\w.-])", "", text)
+            return text
+
+        # The check still catches a real literal 2.0 project folder, beside a 1.x file or alone.
+        real = f"`.{kit_names.PLUGIN_ID}/events.jsonl` and `{ONE_X_TODOS[0]}`"
+        self.assertIsNotNone(literal.search(without_one_x(real)))
         files = [*(V2 / "skills").rglob("*.md"), *(V2 / "agents").glob("*.md"), V2 / "cursor-plugin" / "plugin.json"]
         self.assertTrue(files)
         for path in files:
             with self.subTest(path=path.relative_to(V2).as_posix()):
-                self.assertNotIn(literal, path.read_text(encoding="utf-8"))
+                self.assertIsNone(literal.search(without_one_x(path.read_text(encoding="utf-8"))))
 
     def test_every_token_is_filled_at_install(self):
         sys.path.insert(0, str(V2))

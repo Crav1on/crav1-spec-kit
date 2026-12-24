@@ -81,10 +81,15 @@ class EndingWords(unittest.TestCase):
         with mock.patch.object(names, "COMMAND_PREFIX", NEW):
             texts = rendered()
         self.assertGreater(len(texts), 100)
+        # 2.0.0-alpha.49: an ending is told apart from a 1.x command by the command it names, never by the prefix
+        # alone. The interim built prefix must not leak while there is one; from the swap-over the built prefix is
+        # the final one, which every 2.0 command holds, and the 1.x commands (below) are checked by name.
+        interim = names.SKILL_PREFIX if names.SKILL_PREFIX != names.NEW_SKILL_PREFIX else None
         for text in texts:
             self.assertNotIn("(1.x)", text)
             self.assertNotIn("later release", text)
-            self.assertNotIn(names.SKILL_PREFIX, text)
+            if interim:
+                self.assertNotIn(interim, text)
             for match in _COMMAND.finditer(text):
                 skill, word = match.group(1), match.group(2)
                 with self.subTest(command=match.group(0)):

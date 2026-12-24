@@ -14,7 +14,7 @@ import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
 from crav1_2 import names as kit_names  # noqa: E402
 from crav1_2.cards import build_keep_card, card_problems
 from crav1_2.paths import PROJECT_DIR, note_rel, sot_rel
-from support import REPO, SOT, SPECS, V2, temp_dir
+from support import ONE_X_TREE, SOT, SPECS, SWAPPED, V2, temp_dir
 
 SPEC = """## Constraints
 - The feed to person B runs over the existing secure channel.
@@ -873,15 +873,23 @@ class OneX(unittest.TestCase):
     def test_v1_names_do_not_match_crav1_2(self):
         import re
 
+        # 2.0.0-alpha.49: a 1.x name is told apart by what the 1.x tree holds, never by the prefix alone. Before the
+        # swap-over the interim 2.0 prefix also keeps a 2.0 name out of the 1.x pattern; from it, the final 2.0 names
+        # share the 1.x prefix, and the 1.x scripts read only the 1.x tree (v1/), which holds no 2.0 skill or agent.
         pattern = re.compile(r"crav1-[a-z]")
-        for name in (f"{kit_names.SKILL_PREFIX}add-to-sot", f"{kit_names.SKILL_PREFIX}what-do-we-know", f"{kit_names.SKILL_PREFIX}spec", f"{kit_names.SKILL_PREFIX}source-extractor-agent", f"{kit_names.SKILL_PREFIX}gap-finder-agent"):
-            self.assertIsNone(pattern.match(name), name)
         self.assertIsNotNone(pattern.match("crav1-help"))
-        lint = (REPO / "scripts" / "kit-lint.py").read_text(encoding="utf-8")
-        docs = (REPO / "scripts" / "gen-skill-docs.py").read_text(encoding="utf-8")
-        sync = (REPO / "scripts" / "sync-crav1-claude.py").read_text(encoding="utf-8")
-        for text in (lint, docs, sync):
-            self.assertIn("crav1-[a-z]", text)
+        one_x_skills = {path.name for path in (ONE_X_TREE / ".cursor" / "skills" / "crav1").iterdir()
+                        if (path / "SKILL.md").is_file()}
+        one_x_agents = {path.stem for path in (ONE_X_TREE / ".cursor" / "agents").glob("*.md")}
+        self.assertIn("crav1-help", one_x_skills)
+        self.assertIn("crav1-spec-reviewer-agent", one_x_agents)
+        for name in (f"{kit_names.SKILL_PREFIX}add-to-sot", f"{kit_names.SKILL_PREFIX}what-do-we-know", f"{kit_names.SKILL_PREFIX}spec", f"{kit_names.SKILL_PREFIX}source-extractor-agent", f"{kit_names.SKILL_PREFIX}gap-finder-agent"):
+            with self.subTest(name=name):
+                self.assertNotIn(name, one_x_skills | one_x_agents, "a 2.0 name that is a 1.x skill or agent name")
+                if not SWAPPED:
+                    self.assertIsNone(pattern.match(name), name)
+        for script in ("kit-lint.py", "gen-skill-docs.py", "sync-crav1-claude.py"):
+            self.assertIn("crav1-[a-z]", (ONE_X_TREE / "scripts" / script).read_text(encoding="utf-8"), script)
 
 
 if __name__ == "__main__":
