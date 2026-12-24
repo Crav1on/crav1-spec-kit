@@ -226,11 +226,29 @@ def root_tooling(copy: Path) -> list[dict]:
     return done
 
 
+def renamed_names(copy: Path) -> dict:
+    """The swapped copy's names as its own engine reads them (2.0.0-alpha.48): the folders and the user paths."""
+    code = ("import json; from crav1_2 import names as n; print(json.dumps({k: getattr(n, k) for k in ("
+            "'PROJECT_DIR', 'USER_DIR', 'SKILL_PREFIX', 'PLUGIN_ID', 'CURSOR_PLUGIN', 'ENGINE_HOME', "
+            "'INSTALL_RECORD', 'CODEX_COMMAND_PREFIX')}))")
+    env = {key: value for key, value in os.environ.items() if not key.startswith("CRAV1_2_")}
+    done = subprocess.run([sys.executable, "-c", code], cwd=copy, capture_output=True, text=True, check=False,
+                          env={**env, "PYTHONPATH": str(copy), "PYTHONDONTWRITEBYTECODE": "1"},
+                          stdin=subprocess.DEVNULL, timeout=60)
+    if done.returncode != 0:
+        raise Rehearsal(f"the swapped engine names do not load: {done.stderr.strip()[-300:]}")
+    return json.loads(done.stdout)
+
+
 def rename_text(copy: Path) -> list[str]:
-    """The prefix and the plugin id in the moved engine names, the plugin file, and the skill and agent text."""
+    """The project folder, the prefix and the plugin id in the moved engine names, the plugin file, and the skill and
+    agent text. Only in the copy: nothing real is renamed."""
     changed = []
     patches = {
         f"{names.ENGINE_PACKAGE}/names.py": (
+            # The project folder (2.0.0-alpha.48, 1.3); the user-level folder, the engine home and the install
+            # record follow it, and the Cursor plugin path follows the plugin id.
+            (f'DEFAULT_PROJECT_DIR = "{names.DEFAULT_PROJECT_DIR}"', f'DEFAULT_PROJECT_DIR = "{names.NEW_PROJECT_DIR}"'),
             (f'SKILL_PREFIX = "{names.SKILL_PREFIX}"', f'SKILL_PREFIX = "{names.NEW_SKILL_PREFIX}"'),
             (f'PLUGIN_ID = "{names.PLUGIN_ID}"', f'PLUGIN_ID = "{names.NEW_PLUGIN_ID}"'),
         ),
@@ -404,6 +422,7 @@ def rehearse(source: Path = ROOT, checks: tuple[str, ...] = CHECKS, modules: lis
         base_tree = _git(copy, "rev-parse", "HEAD^{tree}").stdout.strip()
         report["moves"] = move_layout(copy)
         report["renamed_text"] = len(rename_text(copy))
+        report["renamed_names"] = renamed_names(copy)
         report["kit2_dropped"] = drop_kit2(copy)
         report["clashes"] = clashes(copy)
         _git(copy, "add", "-A")

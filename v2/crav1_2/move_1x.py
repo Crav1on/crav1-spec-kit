@@ -130,8 +130,9 @@ class Plan:
         self.notes.append({"note": note_id, "title": _title(text, title), "date": when, "copies": sources})
 
 
-def _gather(repo: Path, state: dict, with_designs: bool) -> Plan:
+def _gather(repo: Path, state: dict, with_designs: bool, parked: bool = False) -> Plan:
     plan = Plan(repo, with_designs)
+    plan.parked = parked
     plan.used_notes |= set((state.get("notes") or {}))
     _gather_specs(repo, plan)
     for root in (names.LEGACY_1X_NOTES, names.LEGACY_1X_SOURCES, names.LEGACY_1X_RESEARCH):
@@ -282,15 +283,17 @@ def _json(repo: Path, rel: str) -> dict | None:
 def _gather_settings(repo: Path, plan: Plan) -> None:
     from crav1_2 import settings  # noqa: PLC0415
 
-    kit = _json(repo, names.LEGACY_1X_KIT)
-    flags = _json(repo, names.LEGACY_1X_FLAGS)
-    chain = _json(repo, names.LEGACY_1X_CHAIN)
+    # The swap-over reads the parked 1.x folder (2.0.0-alpha.48); a move on its own reads .crav1/.
+    kit_rel, flags_rel, chain_rel = names.PARKED_MOVE_FILES if getattr(plan, "parked", False) else names.MOVE_FILES
+    kit = _json(repo, kit_rel)
+    flags = _json(repo, flags_rel)
+    chain = _json(repo, chain_rel)
     if kit is not None:
         vendors = [item for item in kit.get("vendors") or [] if isinstance(item, str)]
-        plan.lines.append(f"- `{names.LEGACY_1X_KIT}` lists the vendors {', '.join(vendors) or 'none'}. Kit 2.0 "
+        plan.lines.append(f"- `{kit_rel}` lists the vendors {', '.join(vendors) or 'none'}. Kit 2.0 "
                           "installs its vendors once for you at user level, not per repo, so nothing is kept from "
                           "it; the file is cleared.")
-        plan.removes.append(names.LEGACY_1X_KIT)
+        plan.removes.append(kit_rel)
     if flags is not None:
         on = sorted(name for name, value in flags.items() if value is True and name != names.LEGACY_1X_KIT2_FLAG
                     and settings._word(name))
@@ -298,18 +301,18 @@ def _gather_settings(repo: Path, plan: Plan) -> None:
         if on:
             current = settings.read_local(repo)
             plan.local = {**current, "flags": sorted(set(current.get("flags") or []) | set(on))}
-        plan.lines.append(f"- `{names.LEGACY_1X_FLAGS}`: " + (f"the flags {', '.join(on)} go into `{SETTINGS_LOCAL}`"
+        plan.lines.append(f"- `{flags_rel}`: " + (f"the flags {', '.join(on)} go into `{SETTINGS_LOCAL}`"
                                                               if on else "no flag to keep")
                           + (f"; {', '.join(dropped)} is left out (only 1.x reads it)" if dropped else "")
                           + ". The file is cleared.")
-        plan.removes.append(names.LEGACY_1X_FLAGS)
+        plan.removes.append(flags_rel)
     if chain is not None:
         method = chain.get("method") or chain.get("merge_method")
         plan.settings = {**settings.read(repo), "chain": {"method": "merge"}}
-        plan.lines.append(f"- `{names.LEGACY_1X_CHAIN}` goes into `{SETTINGS}` as the chain, which merges with a "
+        plan.lines.append(f"- `{chain_rel}` goes into `{SETTINGS}` as the chain, which merges with a "
                           "merge commit" + (f" (it said {method}; kit 2.0 never squashes)" if method not in
                                             (None, "merge") else "") + ". The file is cleared.")
-        plan.removes.append(names.LEGACY_1X_CHAIN)
+        plan.removes.append(chain_rel)
 
 
 def _moved_text(src: str, dst: str, text: str) -> str:
@@ -510,17 +513,24 @@ def _events(repo: Path, plan: Plan, writer: _Writer, state: dict) -> dict:
 # The word ---------------------------------------------------------------------------------------------------------
 
 
-def _todos_present(repo: Path) -> bool:
-    from crav1_2.paths import ONE_X_TODOS  # noqa: PLC0415
+def _todo_files(folder: str) -> tuple[str, str]:
+    from crav1_2.paths import ONE_X_TODOS, PARKED_TODOS  # noqa: PLC0415
 
-    return any((repo / rel).is_file() for rel in ONE_X_TODOS)
+    return PARKED_TODOS if folder == names.LEGACY_1X_PARKED else ONE_X_TODOS
 
 
-def move_word(repo: Path, words: list[str], *, commit: bool = True) -> dict:
+def _todos_present(repo: Path, folder: str = names.LEGACY_1X_DIR) -> bool:
+    return any((repo / rel).is_file() for rel in _todo_files(folder))
+
+
+def move_word(repo: Path, words: list[str], *, commit: bool = True, one_x_dir: str = names.LEGACY_1X_DIR) -> dict:
     """``import-1x [with-designs] [yes]``: the preview, or the move after the yes.
 
     ``commit=False`` (2.0.0-alpha.46) is the swap-over's: the move writes and removes as usual but makes no commit and
-    no record commit, so the swap-over holds it in its own one commit."""
+    no record commit, so the swap-over holds it in its own one commit. ``one_x_dir`` (2.0.0-alpha.48) is the
+    swap-over's too: ``names.LEGACY_1X_PARKED`` reads the 1.x settings and todos from the parked folder."""
+    if one_x_dir not in (names.LEGACY_1X_DIR, names.LEGACY_1X_PARKED):
+        raise EngineError("Refused: the move reads only the 1.x folder or the swap-over's parked one.")
     from crav1_2 import todos  # noqa: PLC0415
     from crav1_2.generated import FAST_CHURN  # noqa: PLC0415
     from crav1_2.import_1x import _commit, _state  # noqa: PLC0415
@@ -533,14 +543,15 @@ def move_word(repo: Path, words: list[str], *, commit: bool = True) -> dict:
         raise EngineError(f"Refused: import-1x takes {WITH_DESIGNS}, then optional yes.")
     write = words[-1:] == ["yes"]
     state = _state(repo)
-    plan = _gather(repo, state, WITH_DESIGNS in options)
+    plan = _gather(repo, state, WITH_DESIGNS in options, one_x_dir == names.LEGACY_1X_PARKED)
+    todo_files = _todo_files(one_x_dir)
     writer = _Writer(repo, write)
     done = _events(repo, plan, writer, state)
     runs = done["runs"]
     records = [rel for run in runs for rel in run["files"] if rel not in run["kept"]]
     kept = [rel for run in runs for rel in run["kept"]]
     authored = [rel for run in runs for rel in run["authored"]]
-    todo_preview = todos.convert(repo, False) if _todos_present(repo) else None
+    todo_preview = todos.convert(repo, False, todo_files) if _todos_present(repo, one_x_dir) else None
     if not (writer.count or plan.moves or plan.removes or records or todo_preview or authored):
         return {"wrote": [], "events": 0, "text": "Nothing to import: no 1.x record files are left.\n"}
     removing = sorted(set(records + [rel for rel in authored if not rel.startswith(SPECS_DIR + "/")]
@@ -586,7 +597,7 @@ def move_word(repo: Path, words: list[str], *, commit: bool = True) -> dict:
     if plan.local:
         settings.write_local(repo, plan.local)
         written.append(SETTINGS_LOCAL)
-    converted = todos.convert(repo, True) if todo_preview else None
+    converted = todos.convert(repo, True, todo_files) if todo_preview else None
     if converted:
         written += [rel for rel in converted["wrote"] if rel.startswith(PROJECT_DIR + "/")]
     for rel in removing:

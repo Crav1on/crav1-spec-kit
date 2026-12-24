@@ -121,10 +121,11 @@ def parse_jsonl(text: str, scope: str, start: int = 0) -> list[dict]:
     return records
 
 
-def read_markdown_records(repo: Path) -> list[dict]:
+def read_markdown_records(repo: Path, markdown: tuple[str, str] | None = None) -> list[dict]:
     """The change records of the Markdown todo files of earlier versions (read by `todo convert` only)."""
     records: list[dict] = []
-    for scope, rel in (("team", MARKDOWN[0]), ("personal", MARKDOWN[1])):
+    markdown = markdown or MARKDOWN
+    for scope, rel in (("team", markdown[0]), ("personal", markdown[1])):
         for line in (_read(repo / rel) or "").splitlines():
             match = _DATA.search(line)
             if not match:
@@ -889,23 +890,26 @@ def _differences(want: dict[str, dict], got: dict[str, dict]) -> list[str]:
     return out
 
 
-def convert(repo: Path, yes: bool) -> dict:
+def convert(repo: Path, yes: bool, markdown: tuple[str, str] | None = None) -> dict:
     """``todo convert [yes]``: the Markdown todos of earlier versions become JSONL once.
 
     The preview counts the items in each Markdown file. With yes the JSONL lines are written to a temporary file
     outside the project and both forms are folded; only when they are identical are the lines appended to the
     JSONL files, read back, folded again, and the Markdown removed. A mismatch changes nothing and says what
-    differed. Nothing is committed.
+    differed. Nothing is committed. ``markdown`` (2.0.0-alpha.48) is the swap-over's: the same two files in the
+    parked 1.x folder.
     """
     import tempfile  # noqa: PLC0415
 
-    present = [rel for rel in MARKDOWN if (repo / rel).is_file()]
+    markdown = markdown or MARKDOWN
+    present = [rel for rel in markdown if (repo / rel).is_file()]
     if not present:
         return {"wrote": False, "converted": 0, "text": "Nothing to convert: there are no Markdown todo files.\n",
                 "ending": "Run next: nothing needed now.\n"}
-    markdown = read_markdown_records(repo)
+    files = markdown
+    markdown = read_markdown_records(repo, files)
     counts = {scope: len({row["id"] for row in markdown if row["scope"] == scope}) for scope in SCOPES}
-    where = ", ".join(f"{counts[scope]} in {rel}" for scope, rel in zip(SCOPES, MARKDOWN))
+    where = ", ".join(f"{counts[scope]} in {rel}" for scope, rel in zip(SCOPES, files))
     if not yes:
         return {"wrote": False, "converted": 0, "items": counts,
                 "text": f"Would convert the Markdown todos ({where}) to {TEAM} and {PERSONAL}, check both read "

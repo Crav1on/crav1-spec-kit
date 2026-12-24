@@ -134,6 +134,22 @@ class KitRehearsal(unittest.TestCase):
         self.assertEqual(len(self.seen["scratch_commands"]), len([rel for rel in tree if rel.startswith("tests/test_")
                                                                   and rel.endswith(".py")]))
 
+    def test_folder_and_user_path_rename_rehearsed(self):
+        """2.0.0-alpha.48 (1.3): the copy's engine takes the 2.0.0 project folder, prefix, plugin id and user paths."""
+        got = self.report["renamed_names"]
+        self.assertEqual(got["PROJECT_DIR"], names.NEW_PROJECT_DIR)
+        self.assertEqual(got["USER_DIR"], names.NEW_PROJECT_DIR)
+        self.assertEqual(got["SKILL_PREFIX"], names.NEW_SKILL_PREFIX)
+        self.assertEqual(got["PLUGIN_ID"], names.NEW_PLUGIN_ID)
+        self.assertEqual(got["CURSOR_PLUGIN"], f".cursor/plugins/local/{names.NEW_PLUGIN_ID}")
+        self.assertEqual(got["ENGINE_HOME"], f"{names.NEW_PROJECT_DIR}/engine")
+        self.assertEqual(got["INSTALL_RECORD"], f"{names.NEW_PROJECT_DIR}/installed.json")
+        self.assertEqual(got["CODEX_COMMAND_PREFIX"], names.NEW_CODEX_COMMAND_PREFIX)
+        # Nothing real is renamed: the checkout keeps today's names and has no parked folder.
+        self.assertEqual(names.DEFAULT_PROJECT_DIR, names.PROJECT_DIR)
+        self.assertNotEqual(names.DEFAULT_PROJECT_DIR, names.NEW_PROJECT_DIR)
+        self.assertFalse((ROOT / names.LEGACY_1X_PARKED).exists())
+
     def test_rollback_clean(self):
         self.assertTrue(self.report["rollback_clean"])
         # Before, the swap, and its revert: history is never rewritten.

@@ -203,5 +203,146 @@ class SwapOver(unittest.TestCase):
         self.assertEqual(run(root, "swap-over", "apply", "yes").returncode, 2)
 
 
+@unittest.skipUnless(shutil.which("git"), "the swap-over commits through git")
+class OneXFolders(unittest.TestCase):
+    """2.0.0-alpha.48 (1.3): a .crav1/ folder or a crav1 plugin is 1.x by what it holds, never by its name."""
+
+    def setUp(self):
+        self.root = temp_dir()
+        self.addCleanup(lambda: remove(self.root))
+
+    def repo(self) -> Path:
+        root = self.root / "one-x"
+        make_1x(root)
+        mark_scratch(root)
+        return root
+
+    def test_one_x_detected_by_contents_not_name(self):
+        from crav1_2.swap_over import one_x_folder  # noqa: PLC0415
+
+        cases = {
+            "kit-only": {"kit.json": "{}"},
+            "todos-and-ignore": {"todos.md": "# Team todos\n", ".gitignore": "flags.local.json\n"},
+            "two-o": {"engine.json": "{}", "events.jsonl": ""},
+            "mixed": {"kit.json": "{}", "events.jsonl": ""},
+            "ignore-only": {".gitignore": "x\n"},
+            "stray": {"kit.json": "{}", "notes.txt": "x\n"},
+        }
+        for name, held in cases.items():
+            # Every case sits in a folder named like the 1.x folder: the name decides nothing.
+            folder = self.root / name / names.LEGACY_1X_DIR
+            folder.mkdir(parents=True)
+            for rel, text in held.items():
+                (folder / rel).write_text(text, encoding="utf-8")
+        found = {name: one_x_folder(self.root / name / names.LEGACY_1X_DIR) for name in cases}
+        self.assertEqual(found, {"kit-only": True, "todos-and-ignore": True, "two-o": False, "mixed": False,
+                                 "ignore-only": False, "stray": False})
+        # A folder with another name and 1.x contents is 1.x too; a missing one is not.
+        other = self.root / "elsewhere"
+        other.mkdir()
+        (other / "chain.json").write_text("{}", encoding="utf-8")
+        self.assertTrue(one_x_folder(other))
+        self.assertFalse(one_x_folder(self.root / "missing"))
+
+    def test_2_0_crav1_not_treated_as_1x(self):
+        root = self.root / "two"
+        make_2_0(root)
+        mark_scratch(root)
+        # A .crav1/ that holds 2.0 files (an engine stamp and a log) is a 2.0 folder, never parked or cleared.
+        write(root, {f"{names.LEGACY_1X_DIR}/engine.json": "{}\n", f"{names.LEGACY_1X_DIR}/events.jsonl": "",
+                     f"{names.LEGACY_1X_DIR}/kit.json": "{}\n"})
+        commit_all(root, "a 2.0 folder under the 2.0.0 name")
+        before, head = files(root), git(root, "rev-parse", "HEAD")
+        body = json.loads(run(root, "swap-over", "dry-run").stdout)
+        self.assertTrue(any("is not a 1.x folder" in why for why in body["blockers"]), body["blockers"])
+        self.assertFalse(body["moves_from_1x"])
+        refused = run(root, "swap-over", "apply", "yes")
+        self.assertEqual(refused.returncode, 2)
+        self.assertIn("is not a 1.x folder", refused.stderr)
+        self.assertEqual((files(root), git(root, "rev-parse", "HEAD")), (before, head))
+        self.assertFalse((root / names.LEGACY_1X_PARKED).exists())
+
+    def test_one_x_parked_as_crav1x_then_extracted(self):
+        from crav1_2 import settings, swap_over  # noqa: PLC0415
+
+        root = self.repo()
+        body = json.loads(run(root, "swap-over", "dry-run").stdout)
+        self.assertTrue(body["steps"][0].startswith(f"Park the 1.x {names.LEGACY_1X_DIR}/ folder"), body["steps"])
+        self.assertIn(f"reading the parked {names.LEGACY_1X_PARKED}/", body["steps"][1])
+        done = swap_over._steps(root)
+        # The move read the parked folder: its settings files are the ones it removed, and the chain arrived.
+        removed = done["moved"]["removed"]
+        self.assertIn(names.PARKED_KIT, removed)
+        self.assertIn(names.PARKED_CHAIN, removed)
+        self.assertNotIn(names.LEGACY_1X_KIT, removed)
+        self.assertFalse((root / names.LEGACY_1X_PARKED).exists())
+        moved_settings = json.loads((root / names.NEW_PROJECT_DIR / "settings.json").read_text(encoding="utf-8"))
+        self.assertEqual(moved_settings.get("chain"), {"method": "merge"})
+        self.assertTrue(settings is not None)
+        staged = git(root, "diff", "--cached", "--name-status", "--no-renames")
+        self.assertNotIn(names.LEGACY_1X_PARKED + "/", staged)
+        self.assertIn(f"D\t{names.LEGACY_1X_KIT}", staged)
+
+    def test_crav1x_removed_in_cutover_commit(self):
+        root = self.repo()
+        head = git(root, "rev-parse", "HEAD").strip()
+        body = json.loads(run(root, "swap-over", "apply", "yes").stdout)
+        self.assertTrue(body["moved_from_1x"])
+        self.assertEqual(git(root, "rev-list", "--count", f"{head}..HEAD").strip(), "1")
+        self.assertFalse((root / names.LEGACY_1X_PARKED).exists())
+        changed = git(root, "show", "--name-status", "--no-renames", "--format=", "HEAD")
+        self.assertNotIn(names.LEGACY_1X_PARKED + "/", changed)
+        self.assertIn(f"D\t{names.LEGACY_1X_KIT}", changed)
+        self.assertIn(f"D\t{names.LEGACY_1X_DIR}/todos.md", changed)
+        self.assertEqual(git(root, "status", "--porcelain"), "")
+
+    def test_failed_extraction_keeps_crav1x_and_commits_nothing(self):
+        root = self.repo()
+        write(root, {names.LEGACY_1X_CHAIN: "{not json\n"})
+        commit_all(root, "a broken 1.x chain file")
+        before, head = files(root), git(root, "rev-parse", "HEAD")
+        refused = run(root, "swap-over", "apply", "yes")
+        self.assertEqual(refused.returncode, 2)
+        self.assertIn(f"parked as {names.LEGACY_1X_PARKED}/", refused.stderr)
+        self.assertIn("Nothing was committed", refused.stderr)
+        self.assertEqual(git(root, "rev-parse", "HEAD"), head)
+        self.assertTrue((root / names.LEGACY_1X_PARKED / "kit.json").is_file())
+        self.assertFalse((root / names.LEGACY_1X_DIR).exists())
+        # Rollback puts the 1.x folder back byte for byte, and nothing else changed.
+        back = json.loads(run(root, "swap-over", "rollback", "yes").stdout)
+        self.assertIsNone(back["reverted"])
+        self.assertEqual(files(root), before)
+        self.assertEqual(git(root, "rev-parse", "HEAD"), head)
+        self.assertEqual(git(root, "status", "--porcelain"), "")
+
+    def test_plugin_named_crav1_with_2_0_record_is_not_1x(self):
+        from unittest import mock  # noqa: PLC0415
+
+        import install  # noqa: PLC0415  the installer beside the engine package
+
+        home = self.root / "home"
+        plugin = home / ".cursor" / "plugins" / "local" / names.NEW_PLUGIN_ID
+        manifest = plugin / ".cursor-plugin" / "plugin.json"
+        manifest.parent.mkdir(parents=True)
+        record = home / names.INSTALL_RECORD
+        record.parent.mkdir(parents=True)
+        rel = f".cursor/plugins/local/{names.NEW_PLUGIN_ID}/.cursor-plugin/plugin.json"
+        for version, recorded, one_x in (("2.0.0", True, False), ("2.0.0", False, True), ("1.230.0", True, True)):
+            manifest.write_text(json.dumps({"name": names.NEW_PLUGIN_ID, "version": version}), encoding="utf-8")
+            record.write_text(json.dumps({"files": {rel: "0" * 64} if recorded else {}}), encoding="utf-8")
+            self.assertEqual(bool(install.one_x_installs(home)), one_x, (version, recorded))
+        # The user-level cutover step on a scratch home: once the 2.0 plugin folder takes the name, a confirmed
+        # 1.x plugin there is parked as crav1x. Today's plugin id differs, so the real step changes nothing.
+        self.assertEqual(install.park_one_x_plugin(home, False), [])
+        final = f".cursor/plugins/local/{names.NEW_PLUGIN_ID}"
+        with mock.patch.object(install.names, "CURSOR_PLUGIN", final):
+            self.assertEqual(install.park_one_x_plugin(home, True), [{"from": final, "to": final[:-len(
+                names.NEW_PLUGIN_ID)] + names.LEGACY_1X_USER_PARKED}])
+            self.assertTrue(plugin.is_dir())
+            install.park_one_x_plugin(home, False)
+        self.assertFalse(plugin.exists())
+        self.assertTrue((plugin.with_name(names.LEGACY_1X_USER_PARKED) / ".cursor-plugin" / "plugin.json").is_file())
+
+
 if __name__ == "__main__":
     unittest.main()

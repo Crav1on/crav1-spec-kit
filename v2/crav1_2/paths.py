@@ -122,7 +122,9 @@ TODOS_TEAM = f"{PROJECT_DIR}/todos.jsonl"
 TODOS_PERSONAL = f"{PROJECT_DIR}/todos.local.jsonl"
 TODO_FILES = {TODOS_TEAM: "team", TODOS_PERSONAL: "personal"}
 # The Markdown todo files of earlier versions: read and removed only by `todo convert yes`.
-ONE_X_TODOS = (".crav1/todos.md", ".crav1/todos.local.md")
+ONE_X_TODOS = (f"{names.LEGACY_1X_DIR}/todos.md", f"{names.LEGACY_1X_DIR}/todos.local.md")
+# The same files in the parked 1.x folder the swap-over's move reads (2.0.0-alpha.48, 1.3).
+PARKED_TODOS = (f"{names.LEGACY_1X_PARKED}/todos.md", f"{names.LEGACY_1X_PARKED}/todos.local.md")
 STAMP = f"{PROJECT_DIR}/engine.json"
 # The glossary's working copy (2.0.0-alpha.42): written only by `glossary look-up ... as-file`, git-ignored since
 # 2.0.0-alpha.26 (snapshot.IGNORE_TEXT). The glossary itself is a system notes page.
@@ -661,7 +663,7 @@ def guarded_todo_append(repo, rel: str, tail: bytes) -> None:
 def guarded_todo_retire(repo, rel: str) -> None:
     """Remove one Markdown todo file of an earlier version, after `todo convert yes` read the JSONL back the same."""
     rel = normalize_rel(rel)
-    if rel not in ONE_X_TODOS:
+    if rel not in ONE_X_TODOS + PARKED_TODOS:
         raise PathGuardError(f"Refused: {rel} is not a Markdown todo file the conversion retires.")
     if not repo.is_dir():
         raise PathGuardError("Refused: the project directory does not exist.")
@@ -700,7 +702,8 @@ def guarded_remove(repo, rel: str) -> None:
 
 
 def _move_source(rel: str) -> bool:
-    return rel in names.MOVE_FILES or any(rel.startswith(root + "/") for root in names.MOVE_FROM)
+    return rel in names.MOVE_FILES + names.PARKED_MOVE_FILES or any(rel.startswith(root + "/")
+                                                                     for root in names.MOVE_FROM)
 
 
 def guarded_move_write(repo, rel: str, data: bytes) -> None:
@@ -743,7 +746,7 @@ def guarded_move_retire(repo, rel: str) -> None:
     root = repo.resolve()
     folder = path.parent
     while folder != root and root in folder.parents and folder.is_dir() and not any(folder.iterdir()):
-        if folder.name == names.LEGACY_1X_DIR:
+        if folder.name in (names.LEGACY_1X_DIR, names.LEGACY_1X_PARKED):
             break
         folder.rmdir()
         folder = folder.parent

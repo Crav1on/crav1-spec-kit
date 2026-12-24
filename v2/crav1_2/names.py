@@ -108,6 +108,15 @@ LEGACY_1X_DIR = ".crav1"
 LEGACY_1X_KIT = f"{LEGACY_1X_DIR}/kit.json"
 LEGACY_1X_FLAGS = f"{LEGACY_1X_DIR}/flags.local.json"
 LEGACY_1X_CHAIN = f"{LEGACY_1X_DIR}/chain.json"
+# The cutover's parking places (2.0.0-alpha.48, 1.3), import-only: the swap-over renames a 1.x .crav1/ folder (1.x by
+# what it holds, never by its name) to this one, move-from-1x extracts from it, and the same commit removes it. The
+# install renames a 1.x crav1 Cursor plugin folder the 2.0 plugin would take to the second. Nothing else reads them.
+LEGACY_1X_PARKED = ".crav1x"
+LEGACY_1X_USER_PARKED = "crav1x"
+PARKED_KIT = f"{LEGACY_1X_PARKED}/kit.json"
+PARKED_FLAGS = f"{LEGACY_1X_PARKED}/flags.local.json"
+PARKED_CHAIN = f"{LEGACY_1X_PARKED}/chain.json"
+PARKED_MOVE_FILES = (PARKED_KIT, PARKED_FLAGS, PARKED_CHAIN)
 # The 1.x early-access flag that only 1.x reads (C147): the move leaves it out; it goes at 2.0.0.
 LEGACY_1X_KIT2_FLAG = "kit2"
 # The folders and files the move reads from and removes once their content is in 2.0.
