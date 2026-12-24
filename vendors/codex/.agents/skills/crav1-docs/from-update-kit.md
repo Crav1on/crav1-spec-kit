@@ -3,17 +3,25 @@
 # Update the installed kit
 
 ```bash
-curl -fsSL -o crav1-update-kit.py https://github.com/Crav1on/crav1-spec-kit/releases/latest/download/crav1-update-kit.py
+curl -fsSL -o crav1-update-kit.py https://github.com/Crav1on/crav1-spec-kit/releases/download/v1.231.0/crav1-update-kit.py
 PYTHONUTF8=1 python3 -X utf8 crav1-update-kit.py detect
 ```
 
 On Windows PowerShell 5.1, `curl` is an alias for `Invoke-WebRequest`, so the curl flags fail. On Windows, `python3` is often missing. Use `python` or `py`.
 
 ```powershell
-Invoke-WebRequest -Uri https://github.com/Crav1on/crav1-spec-kit/releases/latest/download/crav1-update-kit.py -OutFile crav1-update-kit.py
+Invoke-WebRequest -Uri https://github.com/Crav1on/crav1-spec-kit/releases/download/v1.231.0/crav1-update-kit.py -OutFile crav1-update-kit.py
 $env:PYTHONUTF8 = "1"
 python -X utf8 crav1-update-kit.py detect
 ```
+
+The link names a 1.x release on purpose. A `releases/latest` link gives the newest release of any line, and once kit 2.0 is out that is 2.0. The script from 1.231.0 on picks the newest 1.x release itself, so the link stays right when later 1.x fixes come out.
+
+## Staying on 1.x after kit 2.0 (1.231.0)
+
+The command keeps a 1.x project on the 1.x line. It offers and installs only `v1.Y.Z` tags, even when 2.0 is the newest release on GitHub, and a request such as `to v2.0.0` stops with one line.
+
+Once kit 2.0 is on `main`, a 1.x release can keep its files in a `v1/` folder instead of at the root of the tag. The command reads a release from its root when the root holds the 1.x files, and from `v1/` otherwise. It never reads the 2.0 files at the root as 1.x. `fetch` prints `root`, the folder that holds the 1.x files, and `layout`, `root` or `v1`. A tag with 1.x files in neither place stops with one line, and nothing is written.
 
 `$crav1-update-kit` takes an optional `to vX.Y.Z`. With no version, the target is the latest published 1.x release tag. A 2.0 tag is not offered.
 
@@ -109,4 +117,4 @@ When kit 2.0 is the only change: **Install kit 2.0 in your user folder; this rep
 
 The plan and apply answers stay short: counts, clashes, the card and the kit 2.0 line. When more than 40 paths changed, the full lists are saved to a file named in `paths_file`, so the assistant never hides the answer as too large. After the update the kit 2.0 line reads `Now 2.0.0-alpha.10; was 2.0.0-alpha.4`, and the ending says kit 2.0 was updated, not installed, when it was already there. The ending's last line says what was written, for example `Written: a local commit on develop (not pushed, only you); `~/.crav1-2` (your user folder, only you).` The heads-up no longer shows a line meant for the assistant; it names only the branch you are on and still says never rebase. `update_kit.py fetch --help --vendor codex` shows how to fetch one release, such as `update_kit.py fetch --tag v1.221.0 --vendor codex`.
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.230.1/docs/from-update-kit.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.231.0/docs/from-update-kit.md

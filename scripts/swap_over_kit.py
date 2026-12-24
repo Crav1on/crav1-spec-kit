@@ -12,7 +12,8 @@ On a temporary copy of this repo, never on the checkout itself, it rehearses the
 2. moves the 1.x trees into v1/ and v2/ to the root, renaming the 2.0 skill folders and agent files from the
    2.0 prefix to the final one, in the order of ``KIT_MOVES`` (1.x first, so the 1.x folders crav1-help and
    crav1-review-pr are out of the way before the 2.0 skills take those names); the 2.0 tooling in ``ROOT_TOOLING``
-   comes back to the root ``scripts/`` (2.0.0-alpha.48), and a file that serves both lines stays in v1/ too;
+   comes back to the root ``scripts/`` (2.0.0-alpha.48), and a file that serves both lines stays in v1/ too; the
+   1.x rule files in ``V1_RULE_FILES`` stay at the root and are copied into v1/ (kit 1.231.0);
 3. renames the project folder, the prefix and the plugin id in the moved engine names (the user-level paths follow
    them), the plugin file and the skill and agent text (the project folder from 2.0.0-alpha.48);
    and rebuilds the token baseline from the renamed skill text (2.0.0-alpha.48);
@@ -210,6 +211,28 @@ def move_layout(copy: Path) -> list[dict]:
             raise Rehearsal("v2/ still holds " + ", ".join(left[:5]))
         shutil.rmtree(v2)
     done += root_tooling(copy)
+    done += v1_rule_files(copy)
+    return done
+
+
+# The 1.x project instruction files stay at the root (the kit repo's own editor reads them) and are copied into v1/
+# as well (kit 1.231.0), so a 1.x release made from v1/ still ships them and the 1.x update does not delete them.
+V1_RULE_FILES = (".cursor/rules/crav1.mdc", ".claude/CLAUDE.md")
+
+
+def v1_rule_files(copy: Path) -> list[dict]:
+    """Copy each file in ``V1_RULE_FILES`` into v1/, keeping the root copy (kit 1.231.0)."""
+    done = []
+    for rel in V1_RULE_FILES:
+        source = copy / rel
+        if not source.is_file():
+            done.append({"what": "1.x rule file (both places)", "from": rel, "to": f"{V1_DIR}/{rel}", "moved": 0,
+                         "missing": True})
+            continue
+        (copy / V1_DIR / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, copy / V1_DIR / rel)
+        done.append({"what": "1.x rule file (both places)", "from": rel, "to": f"{V1_DIR}/{rel}", "moved": 1,
+                     "missing": False})
     return done
 
 
@@ -513,7 +536,9 @@ def preview() -> dict:
     lines += [f"- {row['what']}: {row['from']} -> {row['to']}" for row in moves]
     lines += ["", "2.0 tooling that stays at the root scripts/ (a file for both lines stays in v1/scripts/ too):"]
     lines += [f"- {row['file']}" + (" (both lines)" if row["both_lines"] else "") for row in tooling]
-    return {"moves": moves, "tooling": tooling, "text": "\n".join(lines) + "\n"}
+    lines += ["", "1.x rule files that stay at the root and are copied into v1/ too (kit 1.231.0):"]
+    lines += [f"- {rel} -> {V1_DIR}/{rel}" for rel in V1_RULE_FILES]
+    return {"moves": moves, "tooling": tooling, "rule_files": list(V1_RULE_FILES), "text": "\n".join(lines) + "\n"}
 
 
 def main(argv: list[str]) -> int:

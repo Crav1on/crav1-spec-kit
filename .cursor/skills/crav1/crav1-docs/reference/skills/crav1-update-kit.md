@@ -10,6 +10,10 @@ writes: Writes kit-owned files on the current branch after a yes, including the 
 leaves alone: Leaves specs, `walk-progress.md`, `build-progress/`, plans, tasks, notes, playbooks, the build map, persist rules (except a stale commit-style rule, 1.176.0), the transfer data policy, `kit-maintainer.mdc`, the project's `.gitignore`, and the project's `AGENTS.md` alone. A skill folder that does not start with `crav1-` stays a project file. A `crav1-2-` skill or agent, `.crav1-2/`, and `sot/` stay. Copilot is not installed by this release. Does not switch branches, rebase, or push. A plugin install gets no kit commit. With no flag file, kit 2.0 is not mentioned.
 limits: a target that is not a published release tag stops in one line. A clash is not overwritten. An edited template is listed and left. The kit source checkout is refused. An agent's yes does not write, commit, or push.
 flow:
+- stays on 1.x after kit 2.0 is released.
+- A release tree is read from its root, or from `v1/` when 1.x lives there; 2.0 files are never read as 1.x, and a tree with neither stops in one line.
+- `fetch` prints `root` and `layout`.
+- The first jump downloads from a named 1.x release, not `releases/latest`.
 - `plan` and `apply` print counts, the clashes, the card, the heads-up, migrations, `kit2_line` and `ending_args`; when the changed paths are more than 40 they go to the file named in `paths_file`, and `--list-paths` prints them.
 - After apply the kit 2.0 line says `Now X; was Y`, and the ending says updated, not installed, when kit 2.0 was already there; the plan keeps its future tense.
 - The heads-up names only the real branch and keeps `Never rebase`, with no line meant for the agent.
@@ -78,4 +82,4 @@ runs by itself: Calls no skill. Runs `scripts/update_kit.py`.
 you run next: nothing needed now
 first: `/crav1-update-kit Update the kit in this consumer project.`
 walkthrough: from-update-kit.md
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.230.1/docs/reference/skills/crav1-update-kit.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.231.0/docs/reference/skills/crav1-update-kit.md

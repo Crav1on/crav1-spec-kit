@@ -2,6 +2,18 @@
 
 Notable changes to **CRAV1 Spec Kit** (`crav1`). Version matches `plugins/crav1/.cursor-plugin/plugin.json`.
 
+## 1.231.0 (2026-12-24)
+
+The 1.x update command keeps a 1.x project on 1.x once kit 2.0 is released. A minor release because the update command behaves differently: it reads a release from a second place, and the first download comes from a named 1.x release.
+
+- **Stays on 1.x.** `/crav1-update-kit` offers and installs only 1.x releases (`v1.Y.Z`), also when 2.0 is the newest release on GitHub or marked as its Latest release. With no version it picks the newest 1.x release. A request such as `to v2.0.0` stops with one line, and the `Kit update available` notice names only a newer 1.x release. This was already so; tests now hold it in place.
+- **Reads a 1.x release from the root of its tag or from `v1/`.** Once kit 2.0 is on `main`, a release can keep the 1.x files in a `v1/` folder, with the 2.0 files at the root. The command reads the root first, and `v1/` when the root does not hold the 1.x files. Every later step (the version, the vendor trees, the templates and the docs) then comes from that folder, and the 2.0 files at the root are never read as 1.x. A release with 1.x files in neither place stops with one line, and nothing is written. `fetch` prints `root`, the folder that holds the 1.x files, and `layout` (`root` or `v1`).
+- **Downloading the update script once 2.0 is the newest release.** The first-jump download used `releases/latest`, which gives the newest release of any line; once 2.0 is out that is 2.0. The install page, the update walkthrough and the command's heads-up now download `crav1-update-kit.py` from the 1.231.0 release: `https://github.com/Crav1on/crav1-spec-kit/releases/download/v1.231.0/crav1-update-kit.py`, with the same bash and Windows PowerShell 5.1 forms as before. That script moves the project to the newest 1.x release itself, so the link stays right when later 1.x fixes come out.
+- **The release asset.** The workflow that attaches `crav1-update-kit.py` to a published release now finds the script at the root of the tag or in `v1/`, and skips any release that is not 1.x, so a 2.0 release never gets the 1.x script.
+- **Later 1.x fixes.** The 2.0.0 release checklist says how 1.x fixes are released once 2.0 is on `main`: each is a tag with the 1.x files at its root, made from `v1/`, with the script attached and not marked as Latest, so a 1.x update command older than 1.231.0 can read and install it too. The 2.0 readme and release notes tell anyone still on 1.x where the newest 1.x release is.
+
+Tests: `scripts/tests/test_kit_1231.py`.
+
 ## 1.230.1 (2026-12-17)
 
 A fix to the tick offer. A patch release: the tick still waits for its yes card, and the printed command now runs as written.

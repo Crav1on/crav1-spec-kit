@@ -3,17 +3,21 @@
 When this command is not installed yet, the first jump downloads the release asset. A kit script's interpreter is `running-scripts.md`. On bash:
 
 ```bash
-curl -fsSL -o crav1-update-kit.py https://github.com/Crav1on/crav1-spec-kit/releases/latest/download/crav1-update-kit.py
+curl -fsSL -o crav1-update-kit.py https://github.com/Crav1on/crav1-spec-kit/releases/download/v1.231.0/crav1-update-kit.py
 PYTHONUTF8=1 python3 -X utf8 crav1-update-kit.py detect
 ```
 
 On Windows PowerShell 5.1, `curl` is an alias for `Invoke-WebRequest`, so the curl flags fail. On Windows, `python3` is often missing. Use `python` or `py`.
 
 ```powershell
-Invoke-WebRequest -Uri https://github.com/Crav1on/crav1-spec-kit/releases/latest/download/crav1-update-kit.py -OutFile crav1-update-kit.py
+Invoke-WebRequest -Uri https://github.com/Crav1on/crav1-spec-kit/releases/download/v1.231.0/crav1-update-kit.py -OutFile crav1-update-kit.py
 $env:PYTHONUTF8 = "1"
 python -X utf8 crav1-update-kit.py detect
 ```
+
+The link names a 1.x release on purpose (1.231.0). A `releases/latest` link gives the newest release of any line, and once kit 2.0 is out that is 2.0. The 1.231.0 script, and every later 1.x one, still picks the newest 1.x release as the target, so this link stays right when later 1.x fixes come out.
+
+A release keeps 1.x at the root of its tag, or in `v1/` once kit 2.0 is on `main`. `fetch` prints `root` (the 1.x folder) and `layout` (`root` or `v1`). `plan`, `apply`, `commit`, `add` and `remove` read the root first, then `v1/`, and take the version, vendor trees, templates and docs from that folder, never the 2.0 files at the root. A plan from `v1/` says `release_layout: v1`. A tag or tree with neither stops: `Refused: <tag or tree> holds no 1.x kit release, at its root or in v1/.` Nothing is written.
 
 Run `detect` and `resolve-target` first. They do not write. For a drop-in, also run `plan` (it does not write) so the card can name the files. Never pipe or redirect that output (`| python -c`, `| head`, `>`). Read it directly. Then stop and show this card. Pass `--yes` only after the user answers `yes` or `write only` in this run. `apply` follows that yes. Never pipe or redirect its output either. Read it directly.
 

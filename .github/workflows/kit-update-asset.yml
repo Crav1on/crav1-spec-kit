@@ -17,12 +17,37 @@ jobs:
       - name: Attach crav1-update-kit.py when the release has none
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
         run: |
           set -euo pipefail
-          tag="${{ github.event.release.tag_name }}"
+          tag="$TAG"
+          # crav1-update-kit.py is the 1.x update script. Only a 1.x release (v1.*) gets it; a 2.x release, and a
+          # v2.0.0-* pre-release, is skipped, so a 2.0 release never carries the 1.x script (kit 1.231.0).
+          case "$tag" in
+            v1.*) ;;
+            *)
+              echo "Skipped: $tag is not a 1.x release, so it gets no 1.x crav1-update-kit.py"
+              exit 0
+              ;;
+          esac
           if gh release view "$tag" --json assets --jq '.assets[].name' | grep -qx 'crav1-update-kit.py'; then
             echo "crav1-update-kit.py already attached"
             exit 0
           fi
-          cp .cursor/skills/crav1/crav1-update-kit/scripts/update_kit.py crav1-update-kit.py
+          # The 1.x files sit at the root of the tag, or in v1/ on a tag made after kit 2.0 moved to the root.
+          script=""
+          for path in \
+            ".cursor/skills/crav1/crav1-update-kit/scripts/update_kit.py" \
+            "v1/.cursor/skills/crav1/crav1-update-kit/scripts/update_kit.py"; do
+            if [ -f "$path" ]; then
+              script="$path"
+              break
+            fi
+          done
+          if [ -z "$script" ]; then
+            echo "No 1.x update_kit.py at the root of $tag or in v1/; nothing attached" >&2
+            exit 1
+          fi
+          echo "Attaching $script as crav1-update-kit.py"
+          cp "$script" crav1-update-kit.py
           gh release upload "$tag" crav1-update-kit.py

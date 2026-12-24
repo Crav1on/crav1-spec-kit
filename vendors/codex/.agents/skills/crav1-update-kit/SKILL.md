@@ -8,7 +8,7 @@ description: >-
 license: MIT
 metadata:
   crav1-vendor: codex
-  crav1-version: 1.230.1
+  crav1-version: 1.231.0
 ---
 
 Read `../crav1-docs/reference/kit-rules.md` first.
@@ -17,7 +17,7 @@ Read `../crav1-docs/reference/kit-rules.md` first.
 
 # Update the kit
 
-Bring the installed CRAV1 kit on the current branch up to a published release. Command: `$crav1-update-kit`. Optional `to vX.Y.Z`. With no version, the target is the latest published 1.x release tag. A 2.0 tag is not offered.
+Bring the installed CRAV1 kit on the current branch up to a published release. Command: `$crav1-update-kit`. Optional `to vX.Y.Z`. With no version, the target is the latest published 1.x release tag. A 2.0 tag is not offered, also when 2.0 is the newest release (1.231.0). A release keeps 1.x at the root of its tag or in `v1/`; the script reads the root first, then `v1/`, and never reads 2.0 files as 1.x.
 
 This is cross-cutting. It is not a starter option. It does not move work into a lane. It does not switch branches. A paused walk stays on this branch.
 
