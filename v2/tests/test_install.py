@@ -48,7 +48,7 @@ class Install(unittest.TestCase):
         plugin = self.home / ".cursor" / "plugins" / "local" / kit_names.PLUGIN_ID / ".cursor-plugin" / "plugin.json"
         manifest = json.loads(plugin.read_text(encoding="utf-8"))
         self.assertEqual(manifest["name"], kit_names.PLUGIN_ID)
-        self.assertEqual(manifest["version"], "2.0.0-alpha.48")
+        self.assertEqual(manifest["version"], "2.0.0-alpha.49")
         skill = self.home / ".claude" / "skills" / f"{kit_names.SKILL_PREFIX}help" / "SKILL.md"
         self.assertIn("alpha", skill.read_text(encoding="utf-8").lower())
         self.assertFalse((self.home / ".claude" / "CLAUDE.md").exists())
@@ -99,7 +99,7 @@ class Install(unittest.TestCase):
             capture_output=True,
             env={**__import__("os").environ, "PYTHONPATH": str(engine)},
         )
-        self.assertEqual(probe.stdout.strip(), "2.0.0-alpha.48", probe.stderr)
+        self.assertEqual(probe.stdout.strip(), "2.0.0-alpha.49", probe.stderr)
         report = json.loads(run(self.home, "status").stdout)
         self.assertTrue(report["installed"])
         self.assertEqual(report["changed"], [])
