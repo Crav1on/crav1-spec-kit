@@ -53,7 +53,7 @@ class DraftQuestions(DraftCase):
                 draft = out["draft"]
                 self.assert_plain(draft)
                 self.assertIn("Feed intake feature", draft)
-                self.assertIn("Which upload window does partner A use for the daily feed?", draft)
+                self.assertIn("Which upload window does person A use for the daily feed?", draft)
                 self.assertIn("Does feature Feed intake need one step before the import?", draft)
                 self.assertIn("the feature waits on the hand-off notes", draft)
                 self.assertIn("Nothing was sent and no file was written.", out["text"])
@@ -146,8 +146,8 @@ class ResearchRequest(DraftCase):
         self.assertEqual(snapshot(self.root), before)
         draft = preview["draft"]
         self.assert_plain(draft)
-        self.assertTrue(draft.startswith("Research request: Which upload window does partner A use"))
-        self.assertIn("Background: we are working on the Feed intake feature. Partner A sends a daily feed.", draft)
+        self.assertTrue(draft.startswith("Research request: Which upload window does person A use"))
+        self.assertIn("Background: we are working on the Feed intake feature. Person A sends a daily feed.", draft)
         self.assertIn("What to bring back:", draft)
         done = self.q("research", ids.handle(self.window), "role", "data team", "yes")
         self.assertEqual(done["appended"], ["question.opened"])

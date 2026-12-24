@@ -36,6 +36,18 @@ Do not put `kit-maintainer.mdc` under `plugins/crav1/` or `.claude/`. CI rejects
 
 The longer maintainer rule is `.cursor/rules/kit-maintainer.mdc`.
 
+## Sample names (kit 2.0 tests, 2.0.0-alpha.48)
+
+Every name, label, address and git identity in `v2/tests/` (fixtures and host fixtures included) and in the 2.0 kit tooling samples is synthetic, and comes from this list. `v2/tests/samples.py` holds the same list as constants the tests import, and `test_samples.py` fails on a git user name a test sets that is not listed, and on the old labels the sample-name pass replaced.
+
+- Organisation, repository and domain: `sample-org`, `sample-repo`, `example.com`.
+- People in test text: `person A`, `person B` (the intake refuses both as a git identity, which is what some tests check).
+- Address: `203.0.113.7`; a block in a test comes from the documentation ranges (RFC 5737, RFC 3849).
+- The one git user name a test sets for a real identity: `tester` (with `tester@example.com`). It is neutral, not a person's name, and not a placeholder the intake refuses. A test that needs a second real identity (a git user equal to a mail's sender) uses `sample-org`.
+- The one redaction-test domain: `sample-org.se`, with the neutral local part `contact`. Example domains are never redacted, so a redaction test needs one domain that is not one.
+
+Never write a customer, partner, project, company, repository, host, machine or person name, a user name, a token, or an address outside the documentation ranges in a test.
+
 ## Pull requests
 
 - One concern per PR when you can.

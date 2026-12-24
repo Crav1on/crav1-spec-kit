@@ -17,7 +17,7 @@ from pathlib import Path
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
 from crav1_2 import help_ask, names, words
 from crav1_2.errors import EngineError
-from support import V2, remove, snapshot, temp_dir
+from support import ONE_X_TREE, V2, remove, snapshot, temp_dir
 
 SKILL = V2 / "skills" / (names.SKILL_PREFIX + "help")
 CITE = re.compile(r"\(`([^`]+):(\d+)`\)$")
@@ -43,13 +43,13 @@ class HelpWordsTest(unittest.TestCase):
             match = CITE.search(line)
             self.assertIsNotNone(match, line)
             rel, number = match.group(1), int(match.group(2))
-            path = V2.parent / rel
+            path = V2 / rel  # 2.0.0-alpha.48: cited from the kit root
             self.assertTrue(path.is_file(), rel)
             self.assertGreaterEqual(len(path.read_text(encoding="utf-8").splitlines()), number)
         first = out["answers"][0]
         rel, number = first["cite"].rsplit(":", 1)
-        self.assertEqual(rel, "v2/crav1_2/words.py")
-        self.assertIn('"park-spec"', (V2.parent / rel).read_text(encoding="utf-8").splitlines()[int(number) - 1])
+        self.assertEqual(rel, "crav1_2/words.py")
+        self.assertIn('"park-spec"', (V2 / rel).read_text(encoding="utf-8").splitlines()[int(number) - 1])
         # A word no kit file holds gets no answer line, and says so.
         skill = help_ask.ask("todopickupcard")
         self.assertEqual(skill["answers"], [])
@@ -58,7 +58,7 @@ class HelpWordsTest(unittest.TestCase):
             help_ask.ask("")
         shown = run("guide", "ask", "how", "do", "I", "park", "a", "spec", "plain")
         self.assertEqual(shown.returncode, 0, shown.stderr)
-        self.assertIn("`v2/crav1_2/words.py:", shown.stdout)
+        self.assertIn("`crav1_2/words.py:", shown.stdout)
 
     def test_list_skills_and_name_table_from_words(self):
         out = help_ask.skills_text()
@@ -79,7 +79,7 @@ class HelpWordsTest(unittest.TestCase):
             self.assertIn(why, table["text"])
         self.assertEqual({row["status"] for row in table["rows"]}, {"folded in", "new name", "later", "dropped"})
         # Every 1.x skill folder of this kit repo is in the name table: renamed, folded in, later or dropped.
-        one_x = V2.parent / "plugins" / "crav1" / "skills"
+        one_x = ONE_X_TREE / "plugins" / "crav1" / "skills"
         if one_x.is_dir():
             for folder in sorted(path.name for path in one_x.iterdir() if path.is_dir()):
                 self.assertIn("/" + folder, rows, folder)
@@ -94,7 +94,7 @@ class HelpWordsTest(unittest.TestCase):
         out = help_ask.news()
         changelog = (V2 / "CHANGELOG.md").read_text(encoding="utf-8").splitlines()
         first = next(number for number, line in enumerate(changelog, 1) if line.startswith("## "))
-        self.assertEqual(out["cite"], f"v2/CHANGELOG.md:{first}")
+        self.assertEqual(out["cite"], f"CHANGELOG.md:{first}")
         self.assertEqual(out["version"], changelog[first - 1].split()[1])
         self.assertIn(changelog[first + 1], out["text"])
         older = help_ask.news("2.0.0-alpha.41")
@@ -151,7 +151,7 @@ class HelpWordsTest(unittest.TestCase):
         # The real changelog, through the guide word the skill runs: newest first, each with its cite.
         real = help_ask.guide_word(root, ["news", "since", "2.0.0-alpha.44"])
         self.assertEqual([row["version"] for row in real["versions"]][-2:], ["2.0.0-alpha.46", "2.0.0-alpha.45"])
-        self.assertTrue(all(row["cite"].startswith("v2/CHANGELOG.md:") for row in real["versions"]))
+        self.assertTrue(all(row["cite"].startswith("CHANGELOG.md:") for row in real["versions"]))
         self.assertIn("since", words.word("help", "whats-new").options)
 
     def test_whats_new_since_newest_says_nothing_newer(self):
@@ -186,6 +186,22 @@ class HelpWordsTest(unittest.TestCase):
         shown = json.loads(run("guide", "skills", cwd=root).stdout)
         self.assertFalse(shown["wrote"])
         self.assertEqual(sorted(path.name for path in root.iterdir()), [])
+
+
+class KitRootCites(unittest.TestCase):
+    """2.0.0-alpha.48 (1.2): ask-kit cites from the kit root, so a swapped root cites README.md, not v2/README.md."""
+
+    def test_ask_kit_cites_from_kit_root(self):
+        root = temp_dir()
+        self.addCleanup(lambda: remove(root))
+        (root / "README.md").write_text("# kit\n", encoding="utf-8")
+        self.assertEqual(help_ask._shown(root / "README.md", root), "README.md")
+        self.assertEqual(help_ask._shown(V2 / "CHANGELOG.md", V2), "CHANGELOG.md")
+        out = help_ask.ask("park a spec")
+        for answer in out["answers"]:
+            rel = answer["cite"].rsplit(":", 1)[0]
+            self.assertFalse(rel.startswith(V2.name + "/"), rel)
+            self.assertTrue((V2 / rel).is_file() or rel.startswith("~/"), rel)
 
 
 if __name__ == "__main__":

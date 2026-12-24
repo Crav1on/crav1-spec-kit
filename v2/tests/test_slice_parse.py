@@ -1,7 +1,7 @@
 """The shared slice parser (2.0.0-alpha.9): its rules, parity with the readers it
 replaced, and each known disagreement with the new reading named as the correct one.
 
-Generic names only (contoso, person A, partner B).
+Generic names only (sample-org, person A, person B).
 """
 
 from __future__ import annotations
@@ -43,14 +43,14 @@ class Rules(unittest.TestCase):
     TASKS = (
         "# Tasks\n\n"
         "- [x] T1: Add the order table (PR 41, merged)\n"
-        "- [ ]  T2: Add the refund route (after: T1) (verify: unit — refund route test) (branch: feat/contoso-feed)\n"
+        "- [ ]  T2: Add the refund route (after: T1) (verify: unit — refund route test) (branch: feat/sample-org-feed)\n"
         "- [ ] T3: Close what T2's PR 12 left open (after: T2, PR 9)\n"
         "  - note under T3\n"
         "```\n- [ ] T9: an example row\n```\n"
     )
 
     def test_crlf_and_lf_read_the_same(self):
-        spec = "## Open questions\n\n- Which window does partner B use?\n  - Blocks: T2\n"
+        spec = "## Open questions\n\n- Which window does person B use?\n  - Blocks: T2\n"
         plan = "# Plan\n\nReviewed: 2026-11-20, P# open: 1\n\n## Risks\n\n- T2 waits for the release.\n"
         lf = sp.parse_slice(spec, plan, self.TASKS)
         crlf = sp.parse_slice(*(text.replace("\n", "\r\n") for text in (spec, plan, self.TASKS)))
@@ -67,7 +67,7 @@ class Rules(unittest.TestCase):
         self.assertEqual(two.line, 4)
         self.assertEqual(two.after, ["T1"])
         self.assertEqual(two.verify, "unit — refund route test")
-        self.assertEqual(two.branch_mark, "feat/contoso-feed")
+        self.assertEqual(two.branch_mark, "feat/sample-org-feed")
         self.assertEqual(three.after, ["T2"])
         self.assertEqual(three.after_prs, [9])
 
@@ -75,7 +75,7 @@ class Rules(unittest.TestCase):
         three = sp.task_rows(self.TASKS)[2]
         self.assertEqual(three.pr_notes, [])
         self.assertIsNone(three.pr)
-        record = "# Build progress\n\nBranch: feat/contoso-feed\nTasks: T2 carries PR 87's merge, T3 closes T2's PR 12\n\n- Step: build T2\n  Result: done (T2: route)\n"
+        record = "# Build progress\n\nBranch: feat/sample-org-feed\nTasks: T2 carries PR 87's merge, T3 closes T2's PR 12\n\n- Step: build T2\n  Result: done (T2: route)\n"
         self.assertIsNone(sp.record_pr(record))
         self.assertEqual(sp.record_pr(record + "- Step: open-pr\n  Result: opened PR 91\n"), 91)
         self.assertEqual(sp.record_pr("PR: 77\n" + record), 77)
@@ -91,7 +91,7 @@ class Rules(unittest.TestCase):
         self.assertEqual(sp.parse_slice(spec, "", None)["missing"], [], "no tasks.md: nothing to check against")
 
     def test_an_open_question_without_blocks_is_reported_as_such(self):
-        spec = "## Open questions\n\n- Which window does partner B use?\n- Which currency?\n  - Blocks: none (later phase)\n"
+        spec = "## Open questions\n\n- Which window does person B use?\n- Which currency?\n  - Blocks: none (later phase)\n"
         first, second = sp.questions(spec)
         self.assertEqual((first.kind, first.blocks, first.tasks), ("missing", None, []))
         self.assertEqual((second.kind, second.reason), ("none", "later phase"))
@@ -101,7 +101,7 @@ class Rules(unittest.TestCase):
         cases = {
             "T1, T2": ("tasks", ["T1", "T2"]),
             "T1,T2": ("tasks", ["T1", "T2"]),
-            "T3 <!-- crav1-2:item I-0004 -->": ("tasks", ["T3"]),
+            "T3 <!-- crav1-2:item I-0004 -->": ("tasks", ["T3"]),  # kit-name literal: the stored item mark
             "none": ("none", []),
             "None (later phase)": ("none", []),
             "the whole slice": ("whole", []),
@@ -234,7 +234,7 @@ class Parity(unittest.TestCase):
                 self.assertEqual(task["pr_notes"], sp.pr_notes(task["rest"]), name)
 
     def test_todo_pull_request(self):
-        for text in ("Watch PR #12 for the contoso feed", "Mark step #1", "Ask about pull request 7 today"):
+        for text in ("Watch PR #12 for the sample-org feed", "Mark step #1", "Ask about pull request 7 today"):
             named = sp.named_prs(text)
             self.assertEqual(old.todo_pr(text), named[0] if named else None)
 
@@ -264,7 +264,7 @@ class Disagreements(unittest.TestCase):
 
     def test_a_walk_record_without_a_pr_field_names_no_pull_request(self):
         # Correct: the new reading, the record's own fields only (1.x task_state.pr_of, 1.222.0).
-        record = "# Build progress\n\nBranch: feat/contoso-a\nTasks: T2 carries PR 87's merge\n\n- Step: build T2\n  Result: done\n"
+        record = "# Build progress\n\nBranch: feat/sample-org-a\nTasks: T2 carries PR 87's merge\n\n- Step: build T2\n  Result: done\n"
         self.assertEqual(old.file_pr(record), 87)
         self.assertEqual(old.walk_pr(record), 87)
         self.assertIsNone(sr.file_pr(record))
@@ -293,9 +293,9 @@ class Disagreements(unittest.TestCase):
         self.assertEqual(holds.questions_holding_tasks(spec, tasks), [])
 
     def test_the_engines_own_blocks_line_holds_its_task_not_the_slice(self):
-        # Correct: the new reading. link-to-spec writes `  - Blocks: T2 <!-- crav1-2:item ... -->`;
+        # Correct: the new reading. link-to-spec writes `  - Blocks: T2 <!-- crav1-2:item ... -->`;  (kit-name literal)
         # the old ready-check reader saw an unparsed line and blocked the whole slice.
-        spec = "# S\n\n## Open questions\n\n- Which window?\n  - Blocks: T2 <!-- crav1-2:item I-0001 -->\n"
+        spec = "# S\n\n## Open questions\n\n- Which window?\n  - Blocks: T2 <!-- crav1-2:item I-0001 -->\n"  # kit-name literal: the stored item mark
         tasks = "# Tasks\n\n- [ ] T1: Add the table\n- [ ] T2: Add the route\n"
         self.assertEqual(old.open_question_marks(spec, ["T1", "T2"], True)[0]["mark"], "unparsed")
         found = sr.open_questions(spec, ["T1", "T2"], True)[0]

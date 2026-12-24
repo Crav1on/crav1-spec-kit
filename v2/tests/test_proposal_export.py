@@ -1,6 +1,6 @@
 """The design proposal export (2.0.0-alpha.44, A11 D7, log 12-18 18:21, decision 48).
 
-``/crav1-2-design export-proposal <topic>`` runs ``export proposal <topic> [yes]``: a short proposal for decision
+The design word ``export-proposal <topic>`` runs ``export proposal <topic> [yes]``: a short proposal for decision
 makers outside the team and a technical one, each saying what, why, and what it mitigates or enables. Both ``.md``
 files go to ``<design>/<topic>/exports/<YYYY-MM-DD>-short.md`` and ``-technical.md``; their ``.pdf`` and ``.docx``
 go to the Downloads folder. Both say feature and pass the shared posted-text check. Synthetic fixtures only.

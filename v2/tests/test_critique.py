@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from support import SPECS, SYSTEM, V2, make_2_0_spec, remove, snapshot, temp_dir
+from crav1_2 import names as kit_names  # noqa: E402
 
 from crav1_2 import critique, generated, ids, names, view_run
 from crav1_2.errors import EngineError
@@ -25,7 +26,7 @@ from ship_support import commit_all, git, new_repo, write
 
 ANSWERS = json.loads((Path(__file__).parent / "review_fixtures" / "answers.json").read_text(encoding="utf-8"))
 SLUG = "feed-intake"
-SPEC = ("# Spec: Feed intake\n\n## Problem\n\nPartner A sends a daily feed.\n\n## Goals\n\n"
+SPEC = ("# Spec: Feed intake\n\n## Problem\n\nPerson A sends a daily feed.\n\n## Goals\n\n"
         "- Take the feed into a queue.\n- Keep each file for 30 days.\n")
 PICTURE = "# System picture\n\n## Components\n\n- **Gateway**: takes uploads\n- **Store**: keeps the files\n"
 
@@ -342,7 +343,7 @@ class SecurityPageAndKeptText(CritiqueCase):
         self.assertTrue(json.loads(kept.stdout)["path"].startswith("kit-scratch-content/design/gateway-choice/"))
         self.assertTrue((scratch / ".kit-scratch" / "events.jsonl").is_file())
         self.assertFalse((scratch / "crav1").exists())
-        self.assertFalse((scratch / ("." + "crav1-2")).exists())
+        self.assertFalse((scratch / ("." + kit_names.PLUGIN_ID)).exists())
 
 
 if __name__ == "__main__":

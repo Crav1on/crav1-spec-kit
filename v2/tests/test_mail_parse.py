@@ -1,6 +1,6 @@
 """Audit item 6: mail capture uses the engine's one date and signature parser.
 
-Invented content and generic names only (contoso, person A, partner B).
+Invented content and generic names only (sample-org, person A, person B).
 """
 
 from __future__ import annotations
@@ -13,6 +13,7 @@ import sys
 import unittest
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
+from crav1_2 import names as kit_names  # noqa: E402
 from crav1_2.intake import stamp_mail_passages
 from crav1_2.mail_parse import format_when, mail_view, read_messages, split_body
 from crav1_2.paths import note_rel
@@ -45,7 +46,7 @@ class MailParser(unittest.TestCase):
         self.assertEqual(len(messages), 15)
         self.assertEqual([message.when for message in messages], fx.WHENS)
         self.assertEqual(messages[8].date_problem, "the message has no Date header")
-        self.assertEqual({message.who for message in messages}, {"Person A", "Partner B", "Person C"})
+        self.assertEqual({message.who for message in messages}, {"Person A", "Person B", "Person C"})
 
     def test_signature_boilerplate_and_quoted_history_are_left_out(self):
         messages = read_messages(fx.thread())
@@ -71,15 +72,15 @@ class MailParser(unittest.TestCase):
         own, signature, _boiler, _quoted = split_body("Thanks!\n\nThe retry count is three.\n")
         self.assertEqual(own, ["The retry count is three."])
         self.assertEqual(signature, ["Thanks!"])
-        own, signature, _boiler, _quoted = split_body("Thanks, this works.\nRegards,\nPerson A\nContoso\n")
+        own, signature, _boiler, _quoted = split_body("Thanks, this works.\nRegards,\nPerson A\nSample-org\n")
         self.assertEqual(own, ["Thanks, this works."])
-        self.assertEqual(signature, ["Regards,", "Person A", "Contoso"])
+        self.assertEqual(signature, ["Regards,", "Person A", "Sample-org"])
 
     def test_a_long_tail_after_a_sign_off_is_not_a_signature(self):
-        body = "Hi.\nBest,\n" + "\n".join(f"Step {n} of the contoso runbook." for n in range(1, 9)) + "\n"
+        body = "Hi.\nBest,\n" + "\n".join(f"Step {n} of the sample-org runbook." for n in range(1, 9)) + "\n"
         own, signature, _boiler, _quoted = split_body(body)
         self.assertEqual(signature, ["Best,"])
-        self.assertIn("Step 8 of the contoso runbook.", own[-1])
+        self.assertIn("Step 8 of the sample-org runbook.", own[-1])
 
     def test_dates(self):
         self.assertEqual(format_when("Tue, 24 Nov 2026 15:57:00 +0100"), "2026-11-24 15:57+01:00")
@@ -89,13 +90,13 @@ class MailParser(unittest.TestCase):
         self.assertIsNone(format_when(None))
 
     def test_unreadable_date_is_named_not_guessed(self):
-        raw = b"From: Person A <a@contoso.example>\nDate: sometime soon\n\nThe window moves.\n"
+        raw = b"From: Person A <a@sample-org.example>\nDate: sometime soon\n\nThe window moves.\n"
         [message] = read_messages(raw)
         self.assertIsNone(message.when)
         self.assertEqual(message.date_problem, "the message's Date header cannot be read")
 
     def test_secret_values_never_reach_the_extractor(self):
-        raw = b"From: Person A <a@contoso.example>\nDate: Tue, 24 Nov 2026 15:57:00 +0100\n\napi_key=supersecretvalue for the feed\n"
+        raw = b"From: Person A <a@sample-org.example>\nDate: Tue, 24 Nov 2026 15:57:00 +0100\n\napi_key=supersecretvalue for the feed\n"
         view = mail_view(raw, "inbox/key.eml")
         self.assertNotIn("supersecretvalue", json.dumps(view))
         passages = [{"kind": "mail", "who": "Person A", "quote": view["messages"][0]["paragraphs"][0]}]
@@ -112,7 +113,7 @@ class MailCaptureUsesTheParser(unittest.TestCase):
         self.addCleanup(lambda: shutil.rmtree(self.root, ignore_errors=True))
         self.assertEqual(run(self.root, "init").returncode, 0)
         subprocess.run(["git", "init"], cwd=self.root, check=True, capture_output=True)
-        subprocess.run(["git", "config", "user.name", "Alex Example"], cwd=self.root, check=True)
+        subprocess.run(["git", "config", "user.name", "tester"], cwd=self.root, check=True)
         (self.root / "inbox").mkdir()
 
     def _write(self, name, data):
@@ -159,13 +160,13 @@ class MailCaptureUsesTheParser(unittest.TestCase):
         view = body_of(run(self.root, "mail-messages", source))
         passages = self._extractor_from_view(view)
         # The model also sent signature lines and wrong times; the script decides.
-        passages.append({"kind": "mail", "who": "Person A", "quote": "Person A | Contoso data team"})
-        passages.append({"kind": "mail", "who": "Person A", "quote": "Contoso data team"})
-        passages.append({"kind": "mail", "who": "Partner B", "quote": "Sent from my iPhone"})
+        passages.append({"kind": "mail", "who": "Person A", "quote": "Person A | Sample-org data team"})
+        passages.append({"kind": "mail", "who": "Person A", "quote": "Sample-org data team"})
+        passages.append({"kind": "mail", "who": "Person B", "quote": "Sent from my iPhone"})
         for passage in passages:
             passage["when"] = "2026-11-28 09:00"
         agreed = next(i for i, p in enumerate(passages) if "agreed long term" in p["quote"])
-        signature = next(i for i, p in enumerate(passages) if p["quote"] == "Contoso data team")
+        signature = next(i for i, p in enumerate(passages) if p["quote"] == "Sample-org data team")
         know = [{"heading": "What was agreed?", "body": "The channel is agreed long term.",
                  "cites": [signature, agreed]}]
         result = self._capture(source, passages, know, "dry-run", "verbose")
@@ -182,7 +183,7 @@ class MailCaptureUsesTheParser(unittest.TestCase):
         self.assertEqual(report["stamped"], len(expected) - 1)
         self.assertEqual([row["message"] for row in report["undated"]], [9])
         self.assertEqual(sorted(row["quote"] for row in report["dropped"]),
-                         ["Contoso data team", "Person A | Contoso data team"])
+                         ["Person A | Sample-org data team", "Sample-org data team"])
         self.assertEqual(report["unmatched"], [])
         self.assertIn("No time set: message 9", result["mail_text"])
         # The know block's cite on a dropped signature line is gone; the other one moved with its passage.
@@ -224,7 +225,7 @@ class MailCaptureUsesTheParser(unittest.TestCase):
 
     def test_only_signature_passages_are_refused(self):
         source = self._write("thread.eml", fx.thread())
-        payload = self._payload(source, [{"kind": "mail", "who": "Person A", "quote": "Person A | Contoso data team"}])
+        payload = self._payload(source, [{"kind": "mail", "who": "Person A", "quote": "Person A | Sample-org data team"}])
         refused = run(self.root, "add-to-sot", "from-mail", stdin=json.dumps(payload))
         self.assertEqual(refused.returncode, 2)
         self.assertIn("signature", refused.stderr)
@@ -232,8 +233,8 @@ class MailCaptureUsesTheParser(unittest.TestCase):
 
 class SkillTextLeavesParsingToTheScript(unittest.TestCase):
     def test_extractor_and_capture_text_do_not_ask_the_model_to_date_or_drop(self):
-        agent = (V2 / "agents" / "crav1-2-source-extractor-agent.md").read_text(encoding="utf-8")
-        capture = (V2 / "skills" / "crav1-2-add-to-sot" / "references" / "capture.md").read_text(encoding="utf-8")
+        agent = (V2 / "agents" / f"{kit_names.SKILL_PREFIX}source-extractor-agent.md").read_text(encoding="utf-8")
+        capture = (V2 / "skills" / f"{kit_names.SKILL_PREFIX}add-to-sot" / "references" / "capture.md").read_text(encoding="utf-8")
         for text in (agent, capture):
             self.assertNotIn("Date header", text)
             self.assertNotIn("Omit a signature", text)

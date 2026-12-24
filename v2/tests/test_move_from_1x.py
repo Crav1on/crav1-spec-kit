@@ -17,7 +17,7 @@ from crav1_2 import names, todos
 from crav1_2.paths import ONE_X_TODOS, PROJECT_DIR, SETTINGS, SETTINGS_LOCAL, SPECS_DIR, SYSTEM_DIR
 from crav1_2.import_1x import record_files
 from ship_support import commit_all, git, new_repo, write
-from support import remove, temp_dir
+from support import make_2_0_spec, remove, temp_dir
 from test_cli import run
 
 SLUG = "feed-intake"
@@ -75,6 +75,26 @@ ONE_X = {
     f"{names.LEGACY_1X_DIR}/.gitignore": "todos.local.md\nflags.local.json\n",
 }
 BINARY = f"{names.LEGACY_1X_SOURCES}/partner-mail/logo.png"
+# 2.0.0-alpha.48: a promotion line in the x (after y) form that names its YAML file, and a spec with an answered
+# question, a See also line under it and one under no question.
+PROMOTION_AFTER = ("# Promotion\n\n- sample-repo | develop | test | pipeline pipelines/cd.yml, stage Test\n"
+                   "- sample-repo | main | prod (after test) | pipeline pipelines/cd.yml, stage Prod\n")
+SPEC_ANSWERED = """# Feed intake
+
+## Problem
+
+The partner feed arrives late.
+
+See also: the partner mail from person B
+
+## Open questions
+
+- Which feed format comes first?
+  - Blocks: T2
+- Which window does the feed use?
+  - Answered: Nightly at 02:00, from person B.
+  - See also: F-0035
+"""
 
 
 @unittest.skipUnless(shutil.which("git"), "the move commits through git")
@@ -169,6 +189,109 @@ class MoveFrom1x(unittest.TestCase):
         self.assertEqual(self.of("scan.done"), [{"repo": "sample-repo", "covered": ["00344be"], "imported": 0}])
         self.assertEqual([rec["number"] for rec in self.of("pr.opened")], [12])
         self.assertEqual(len(self.of("claim.taken")), 1)
+
+    def test_move_refuses_before_any_write_when_a_target_exists(self):
+        """2.0.0-alpha.48 (2.10, 3.18): every target is checked before the first write; a clash writes nothing."""
+        export = f"{names.DESIGN_DIR}/checkout/exports/design.md"
+        write(self.root, {export: "# Already here\n", f"{SPECS_DIR}/{SLUG}/notes.md": "2.0 side\n"})
+        # A slug in both spec folders, too: the refusal lists every problem at once.
+        make_2_0_spec(self.root, SLUG, "# Feed intake\n")
+        commit_all(self.root, "a clashing export and spec")
+        log = self.root / PROJECT_DIR / "events.jsonl"
+        before_log = log.read_bytes()
+        before = {path.relative_to(self.root).as_posix(): path.read_bytes() for path in self.root.rglob("*")
+                  if path.is_file() and ".git" not in path.parts}
+        head = git(self.root, "rev-parse", "HEAD")
+        for words in (("with-designs",), ("with-designs", "yes")):
+            refused = run(self.root, "import-1x", *words)
+            self.assertEqual(refused.returncode, 2, refused.stdout)
+            self.assertIn("nothing was written", refused.stderr)
+            self.assertIn(f"both the 1.x specs folder and the 2.0 specs hold {SLUG}", refused.stderr)
+            self.assertIn(f"`{export}` already exists", refused.stderr)
+        self.assertEqual(log.read_bytes(), before_log)
+        after = {path.relative_to(self.root).as_posix(): path.read_bytes() for path in self.root.rglob("*")
+                 if path.is_file() and ".git" not in path.parts}
+        self.assertEqual(after, before)
+        self.assertEqual(git(self.root, "rev-parse", "HEAD"), head)
+
+    def not_kept(self, *words: str) -> list[str]:
+        preview = self.move(*words)
+        text = preview["text"]
+        self.assertIn("What the move does not keep:", text)
+        section = text.split("What the move does not keep:\n", 1)[1].split("\n\n", 1)[0].splitlines()
+        self.assertEqual(section, preview["not_kept"])
+        return section
+
+    def test_preview_lists_every_lossy_point(self):
+        """2.0.0-alpha.48 (3.3, 3.15, 3.18): one line per lossy point, with the file and line it comes from."""
+        write(self.root, {names.LEGACY_1X_PROMOTION: PROMOTION_AFTER})
+        commit_all(self.root, "a yaml promotion line in the after form")
+        rows = self.not_kept("with-designs")
+        joined = "\n".join(rows)
+        self.assertIn(f"`{names.LEGACY_1X_KIT}:1`: the vendors cursor, claude, codex are dropped", joined)
+        self.assertIn(f"`{names.LEGACY_1X_CHAIN}:1`: it said squash; kit 2.0 merges", joined)
+        self.assertIn(f"`{names.LEGACY_1X_SPECS}/{SLUG}/spec.md:9`: Blocks T2 becomes a whole-spec hold", joined)
+        self.assertIn(f"`{names.LEGACY_1X_PROMOTION}:4`: `prod (after test)`", joined)
+        self.assertIn(f"`{BINARY}`: a binary or non-UTF-8 file", joined)
+        self.assertEqual(len(rows), 5, rows)
+        # The 1.x move itself is as built: the same preview still lists what stays and what it carries.
+        self.assertIn("Left as they are:", self.move("with-designs")["text"])
+
+    def test_after_form_promotion_line_flagged(self):
+        write(self.root, {names.LEGACY_1X_PROMOTION: PROMOTION_AFTER})
+        commit_all(self.root, "a yaml promotion line in the after form")
+        rows = [row for row in self.not_kept() if names.LEGACY_1X_PROMOTION in row]
+        self.assertEqual(len(rows), 1, rows)
+        self.assertIn("2.0 ranks promotion lines by their order in the file", rows[0])
+        self.assertIn("`(after test)` part is dropped", rows[0])
+        # The line still becomes a promotion line, without the after part.
+        self.move("yes")
+        lined = self.of("promotion.lined")
+        self.assertIn("prod", [row["env"] for row in lined])
+
+    def test_binary_left_out_named_in_preview(self):
+        rows = self.not_kept()
+        self.assertIn(f"- `{BINARY}`: a binary or non-UTF-8 file; it is left out of the 2.0 folders.", rows)
+        self.move("yes")
+        self.assertFalse(any(path.name == Path(BINARY).name for path in (self.root / names.CONTENT_ROOT).rglob("*")))
+
+    def answered_spec(self) -> None:
+        write(self.root, {f"{names.LEGACY_1X_SPECS}/{SLUG}/spec.md": SPEC_ANSWERED})
+        commit_all(self.root, "an answered 1.x question")
+
+    def test_answered_question_becomes_events(self):
+        """2.0.0-alpha.48 (3.16): an answered 1.x question arrives as question.opened, then question.answered."""
+        self.answered_spec()
+        preview = self.move()
+        self.assertIn('- question.answered: "Which window does the feed use?" answered', preview["text"])
+        self.move("yes")
+        events = self.events()
+        opened = [event for event in events if event["type"] == "question.opened"
+                  and event["data"]["text"] == "Which window does the feed use?"]
+        self.assertEqual(len(opened), 1)
+        qid = opened[0]["data"]["question"]
+        answered = [event for event in events if event["type"] == "question.answered"]
+        self.assertEqual([event["data"]["question"] for event in answered], [qid])
+        self.assertEqual(answered[0]["data"]["answer"], "Nightly at 02:00, from person B.")
+        self.assertLess(events.index(opened[0]), events.index(answered[0]))
+        # No hold for an answered question, and every event carries the importing user.
+        self.assertNotIn(qid, [row["question"] for row in self.of("question.held")])
+        self.assertTrue(all(event.get("for") for event in events))
+        again = self.move()
+        self.assertNotIn("question.answered", again["text"])
+
+    def test_see_also_becomes_refs(self):
+        self.answered_spec()
+        rows = self.not_kept()
+        # The see-also under no answered question stays in the spec text and is listed; the attached one is not.
+        self.assertIn(f"- `{names.LEGACY_1X_SPECS}/{SLUG}/spec.md:7`: a See also line with no answered question",
+                      "\n".join(rows))
+        self.assertFalse(any(":15`" in row for row in rows), rows)
+        self.move("yes")
+        answered = self.of("question.answered")
+        self.assertEqual(answered[0]["refs"], ["F-0035"])
+        moved = (self.root / SPECS_DIR / SLUG / "spec.md").read_text(encoding="utf-8")
+        self.assertIn("See also: the partner mail from person B", moved)
 
     def test_no_1x_file_left_that_2_0_reads(self):
         self.move("with-designs", "yes")

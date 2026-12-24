@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import subprocess
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from support import SPECS, VIEWS, remove, temp_dir
@@ -58,7 +59,7 @@ class TodoCase(unittest.TestCase):
 class RoundTrip(TodoCase):
     def test_add_close_move_round_trip_through_jsonl(self):
         team = self.todo("add", "team", payload={"text": "Check the feed window", "remind": "2026-12-30"})["todo"]
-        mine = self.todo("add", payload={"text": "Read the partner B thread"})["todo"]
+        mine = self.todo("add", payload={"text": "Read the person B thread"})["todo"]
         work = self.todo("add", "team", payload={"text": "Add a retry for the feed", "spec": SLUG})["todo"]
         self.todo("close", team["id"], payload={"why": "the window is known"})
         self.todo("move", work["id"], "to-plan")
@@ -166,6 +167,54 @@ class Convert(TodoCase):
         again = self.todo("convert", "yes")
         self.assertEqual(again["converted"], 0)
         self.assertIn("Nothing to convert", again["text"])
+
+    def test_todo_conversion_failed_readback_leaves_no_partial_write(self):
+        """2.0.0-alpha.48 (3.18): the staged files fold differently, so nothing is written and nothing is left."""
+        self.markdown()
+        before = {path: path.read_bytes() for path in self.root.rglob("*") if path.is_file() and ".git" not in path.parts}
+        real = todos._differences
+        calls = []
+
+        def second_differs(want, got):
+            calls.append(1)
+            return real(want, got) if len(calls) == 1 else ["td-abc234 differs in why"]
+
+        with mock.patch.object(todos, "_differences", second_differs), self.assertRaises(EngineError) as caught:
+            self.todo("convert", "yes")
+        self.assertEqual(len(calls), 2)
+        self.assertIn("did not read back the same", caught.exception.message)
+        self.assertIn("nothing was written", caught.exception.message)
+        after = {path: path.read_bytes() for path in self.root.rglob("*") if path.is_file() and ".git" not in path.parts}
+        self.assertEqual(after, before)
+        self.assertFalse((self.root / TODOS_TEAM).exists())
+        self.assertEqual(list((self.root / PROJECT_DIR).glob(".*.staged")), [])
+
+    def test_todo_conversion_moves_staged_files_into_place(self):
+        """2.0.0-alpha.48 (3.18): the full new files are staged beside the targets, then moved in with os.replace."""
+        self.markdown()
+        self.todo("add", "team", payload={"text": "Already here"})
+        kept = (self.root / TODOS_TEAM).read_bytes()
+        import os  # noqa: PLC0415
+
+        real = os.replace
+        moves = []
+
+        def watched(src, dst):
+            moves.append((Path(src).name, Path(dst)))
+            return real(src, dst)
+
+        with mock.patch("crav1_2.paths.os.replace", watched):
+            done = self.todo("convert", "yes")
+        self.assertEqual(done["converted"], 4)
+        targets = {self.root / TODOS_TEAM, self.root / TODOS_PERSONAL}
+        self.assertEqual({dst for _src, dst in moves if dst in targets}, targets)
+        for src, dst in moves:
+            if dst in targets:
+                self.assertTrue(src.startswith(f".{dst.name}.") and src.endswith(".staged"), src)
+        # The lines already there come first and are kept byte for byte; no staged file is left.
+        self.assertTrue((self.root / TODOS_TEAM).read_bytes().startswith(kept))
+        self.assertEqual(list((self.root / PROJECT_DIR).glob(".*.staged")), [])
+        self.assertFalse((self.root / ".crav1" / "todos.md").exists())
 
     def test_convert_mismatch_changes_nothing(self):
         self.markdown()

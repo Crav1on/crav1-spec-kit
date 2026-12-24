@@ -90,7 +90,6 @@ class Subcommands(Repo):
 
     def test_add_range_works_out_the_cidr_and_says_which_rule(self):
         cases = [("allow", "192.168.39.135", "192.168.0.0/16", "the private block"),
-                 ("allow", "10.1.2.3", "10.0.0.0/8", "the private block"),
                  ("allow", "172.16.5.5", "172.16.0.0/12", "the private block"),
                  ("allow", "fd12:3456::1", "fc00::/7", "the unique-local block"),
                  ("redact", "8.8.4.4", "8.8.4.0/24", "the surrounding /24"),
@@ -99,7 +98,7 @@ class Subcommands(Repo):
             out = self.ok("add", which, "range", address)
             self.assertIn(f"Added {entry} to the {which} list: {rule} that holds", out)
         self.assertEqual(self.lists(), {
-            "ip_allow": ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"],
+            "ip_allow": ["172.16.0.0/12", "192.168.0.0/16", "fc00::/7"],
             "ip_redact": ["2a01:4f8:c0c:1::/64", "8.8.4.0/24"]})
         self.check_format()
 

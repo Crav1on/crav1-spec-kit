@@ -39,7 +39,7 @@ class Cache(unittest.TestCase):
     def test_deleting_the_cache_changes_no_output_and_reads_write_nothing(self):
         append_events(self.root, [note_event(1)])
         run(self.root, "append", "task.created", "--slice", ids.new_id("slice"), "--label", "Feed intake", "--by", "engine")
-        run(self.root, "append", "todo.added", "--text", "Ask partner A", "--by", "hand")
+        run(self.root, "append", "todo.added", "--text", "Ask person A", "--by", "hand")
         with_cache = [run(self.root, word).stdout for word in ("show-state", "log", "lint")]
         self.cache.unlink()
         log_bytes = self.log.read_bytes()

@@ -10,6 +10,7 @@ from crav1_2.errors import PathGuardError
 from crav1_2.lines import one_x_lines_unchanged, owned_mark_lines
 from crav1_2.paths import GITATTRIBUTES, PROJECT_DIR, classify, guarded_append, guarded_write
 from crav1_2.repo import init_repo
+from crav1_2.spec_edit import item_comment
 
 from support import CONTENT, DESIGN, SOT, SPECS, SYSTEM, VIEWS, temp_dir
 
@@ -21,7 +22,7 @@ PNG = b"\x89PNG\r\n\x1a\n\x00\x00"
 
 
 BEFORE = """## Constraints
-- The feed to partner B runs over the existing secure channel.
+- The feed to person B runs over the existing secure channel.
 - Security S2: inbound calls are accepted only from listed private networks.
 
 ## Open questions
@@ -30,22 +31,22 @@ BEFORE = """## Constraints
 """
 
 AFTER = f"""## Constraints
-- The feed to partner B runs over the existing secure channel.
-- The outbound messaging channel is not built in this slice. [src: F-0031 verbal] <!-- crav1-2:item I-0017 -->
+- The feed to person B runs over the existing secure channel.
+- The outbound messaging channel is not built in this slice. [src: F-0031 verbal] {item_comment('I-0017')}
   Full source: {SOT}/facts.md#F-0031
 - Security S2: inbound calls are accepted only from listed private networks.
 
 ## Open questions
 - Who gets the certificate-expiry alert, and how early?
   Blocks: T9
-  See also: {SOT}/facts.md#F-0035 <!-- crav1-2:item I-0021 -->
+  See also: {SOT}/facts.md#F-0035 {item_comment('I-0021')}
 """
 
 
 class Lines(unittest.TestCase):
     def test_owned_lines_do_not_count_as_a_1x_change(self):
         self.assertTrue(one_x_lines_unchanged(BEFORE, AFTER))
-        changed = AFTER.replace("partner B", "partner C")
+        changed = AFTER.replace("person B", "partner C")
         self.assertFalse(one_x_lines_unchanged(BEFORE, changed))
         marked = AFTER.replace(
             "The outbound messaging channel is not built in this slice.",
@@ -71,13 +72,13 @@ class Classify(unittest.TestCase):
             f"{SOT}/ai-notes/summary.md": "ai-note",
             f"{SOT}/{NOTE}/note.md": "note",
             f"{SOT}/{NOTE}/mail.md": "copy",
-            f"{SPECS}/partner-b-feed/spec.md": "spec",
-            f"{SPECS}/partner-b-feed/tasks.md": "spec",
-            f"{SPECS}/partner-b-feed/verify.md": "view",
-            f"{SPECS}/partner-b-feed/work-item.md": "view",
-            f"{SPECS}/partner-b-feed/manual/setup.md": "spec-part",
-            f"{SPECS}/partner-b-feed/adr/0001-feed.md": "spec-part",
-            f"{SPECS}/partner-b-feed/ui/screens/home.md": "spec-part",
+            f"{SPECS}/person-b-feed/spec.md": "spec",
+            f"{SPECS}/person-b-feed/tasks.md": "spec",
+            f"{SPECS}/person-b-feed/verify.md": "view",
+            f"{SPECS}/person-b-feed/work-item.md": "view",
+            f"{SPECS}/person-b-feed/manual/setup.md": "spec-part",
+            f"{SPECS}/person-b-feed/adr/0001-feed.md": "spec-part",
+            f"{SPECS}/person-b-feed/ui/screens/home.md": "spec-part",
             f"{DESIGN}/partner-feed/reviews/r1.md": "design",
             f"{DESIGN}/partner-feed/exports/board.md": "design",
         }
@@ -87,7 +88,7 @@ class Classify(unittest.TestCase):
 
     def test_the_old_content_folders_are_refused(self):
         for folder in names.REFUSED_CONTENT:
-            for tail in ("index.md", "x.md", f"{NOTE}/note.md", "partner-b-feed/spec.md"):
+            for tail in ("index.md", "x.md", f"{NOTE}/note.md", "person-b-feed/spec.md"):
                 rel = f"{folder}/{tail}"
                 with self.subTest(rel=rel), self.assertRaises(PathGuardError):
                     classify(rel)
@@ -98,7 +99,7 @@ class Classify(unittest.TestCase):
             f"{SOT}/{NOTE}/{_ORIGINALS}/a.md",
             f"{SYSTEM}/{_ORIGINALS}/a.md",
             f"{SOT}/ai-notes/{_ORIGINALS}/a.md",
-            f"{SPECS}/partner-b-feed/manual/{_ORIGINALS}/a.md",
+            f"{SPECS}/person-b-feed/manual/{_ORIGINALS}/a.md",
             f"{DESIGN}/partner-feed/exports/{_ORIGINALS}/a.md",
         ):
             with self.subTest(rel=rel), self.assertRaises(PathGuardError):
@@ -110,7 +111,7 @@ class Guard(unittest.TestCase):
         self.root = temp_dir()
         self.addCleanup(lambda: __import__("shutil").rmtree(self.root, ignore_errors=True))
         init_repo(self.root)
-        spec = self.root / SPECS / "partner-b-feed" / "spec.md"
+        spec = self.root / SPECS / "person-b-feed" / "spec.md"
         spec.parent.mkdir(parents=True)
         spec.write_text(BEFORE, encoding="utf-8")
 
@@ -122,7 +123,7 @@ class Guard(unittest.TestCase):
             f"{_OLD['notes']}/2026-11/note.md",
             f"{_OLD['sources']}/{NOTE}/README.md",
             f"{_OLD['system']}/repos.md",
-            f"{_OLD['specs']}/partner-b-feed/spec.md",
+            f"{_OLD['specs']}/person-b-feed/spec.md",
             f"{_OLD['architecture']}/spec.md",
             f"{_OLD['sot']}/index.md",
             f"{_OLD['sot']}/{NOTE}/note.md",
@@ -135,7 +136,7 @@ class Guard(unittest.TestCase):
             f"{CONTENT}/README.md",
             f"{VIEWS}/other.md",
             f"{SOT}/other.md",
-            f"{SPECS}/partner-b-feed/notes.md",
+            f"{SPECS}/person-b-feed/notes.md",
             f"{DESIGN}/partner-feed/notes.md",
             f"{SOT}/not-a-date/note.md",
             f"{PROJECT_DIR}/secret.txt",
@@ -145,11 +146,11 @@ class Guard(unittest.TestCase):
             self.assertFalse((self.root / rel).exists(), rel)
 
     def test_spec_write_allows_only_2_0_lines(self):
-        rel = f"{SPECS}/partner-b-feed/spec.md"
+        rel = f"{SPECS}/person-b-feed/spec.md"
         guarded_write(self.root, rel, AFTER.encode("utf-8"))
         self.assertEqual((self.root / rel).read_text(encoding="utf-8"), AFTER)
         with self.assertRaises(PathGuardError):
-            guarded_write(self.root, rel, AFTER.replace("partner B", "partner C").encode())
+            guarded_write(self.root, rel, AFTER.replace("person B", "partner C").encode())
         with self.assertRaises(PathGuardError):
             guarded_write(self.root, rel, AFTER.replace("The outbound", "**New:** The outbound").encode())
         missing = self.root / SPECS / "other-feed"

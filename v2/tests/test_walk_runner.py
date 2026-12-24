@@ -10,6 +10,7 @@ from __future__ import annotations
 import unittest
 
 from support import SPECS, remove, snapshot, ulid_n
+from crav1_2 import names as kit_names  # noqa: E402
 
 import flow_fixtures as fx
 from crav1_2.errors import SchemaError
@@ -126,7 +127,7 @@ class Runner(WalkCase):
         self.assertEqual([gate["check"] for gate in first["gates"]],
                          ["check-architecture", "check-security", "carte-blanche"])
         self.assertEqual([gate["runs"] for gate in first["gates"]], [True, False, True])
-        self.assertIn(f"`/crav1-2-review check-architecture {self.slug}`", first["run_next"])
+        self.assertIn(f"`{kit_names.COMMAND_PREFIX}review check-architecture {self.slug}`", first["run_next"])
         self.review("architecture")
         self.review("carte-blanche")
         self.assertEqual([gate["check"] for gate in self.next()["gates"]], ["check-security"])

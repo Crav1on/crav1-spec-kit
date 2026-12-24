@@ -108,6 +108,15 @@ LEGACY_1X_DIR = ".crav1"
 LEGACY_1X_KIT = f"{LEGACY_1X_DIR}/kit.json"
 LEGACY_1X_FLAGS = f"{LEGACY_1X_DIR}/flags.local.json"
 LEGACY_1X_CHAIN = f"{LEGACY_1X_DIR}/chain.json"
+# The cutover's parking places (2.0.0-alpha.48, 1.3), import-only: the swap-over renames a 1.x .crav1/ folder (1.x by
+# what it holds, never by its name) to this one, move-from-1x extracts from it, and the same commit removes it. The
+# install renames a 1.x crav1 Cursor plugin folder the 2.0 plugin would take to the second. Nothing else reads them.
+LEGACY_1X_PARKED = ".crav1x"
+LEGACY_1X_USER_PARKED = "crav1x"
+PARKED_KIT = f"{LEGACY_1X_PARKED}/kit.json"
+PARKED_FLAGS = f"{LEGACY_1X_PARKED}/flags.local.json"
+PARKED_CHAIN = f"{LEGACY_1X_PARKED}/chain.json"
+PARKED_MOVE_FILES = (PARKED_KIT, PARKED_FLAGS, PARKED_CHAIN)
 # The 1.x early-access flag that only 1.x reads (C147): the move leaves it out; it goes at 2.0.0.
 LEGACY_1X_KIT2_FLAG = "kit2"
 # The folders and files the move reads from and removes once their content is in 2.0.
@@ -134,6 +143,21 @@ VENDORS = ("claude", "cursor", "codex")
 DEFAULT_VENDORS = ("claude", "cursor")
 ENGINE_HOME = f"{USER_DIR}/engine"
 INSTALL_RECORD = f"{USER_DIR}/installed.json"
+# Where a kit tree keeps its engine, installer, skills and tests (2.0.0-alpha.48, 1.2), root first: the kit root
+# from 2.0.0, the v2/ folder before it. Code that needs the kit layout reads it here and never spells the folder.
+KIT_ENGINE_DIRS = ("", "v2")
+KIT_INSTALLER = "install.py"
+
+
+def kit_engine_dir(tree):
+    """The folder of a kit tree (a ``pathlib.Path``) that holds the installer: the root first, then v2/; or None."""
+    for folder in KIT_ENGINE_DIRS:
+        base = tree / folder if folder else tree
+        if (base / KIT_INSTALLER).is_file():
+            return base
+    return None
+
+
 # Kit docs the install does not copy beside the engine and ask-kit does not read (2.0.0-alpha.43): bookkeeping.
 DOCS_SKIPPED = ("parity-ledger.md", "release-checklist.md", "token-baseline.md")  # the last two from 2.0.0-alpha.46
 
@@ -204,32 +228,5 @@ SWAP_OVER_SCRATCH = TEMP_PREFIX + "swap-over-scratch"
 SWAP_OVER_BACKUP = TEMP_PREFIX + "swap-over-backup"
 SWAP_OVER_OVERRIDE = "CRAV1_2_SWAP_OVER_FOR_TESTS"
 
-# The kit-side moves of the swap-over (2.0.0-alpha.46), rehearsed by scripts/swap_over_kit.py on a temporary copy of
-# the kit repo and listed by swap-preview: (what, from, to), in the order they run. 1.x goes into v1/ first, so the
-# 1.x skill folders crav1-help and crav1-review-pr are out of the way before the 2.0 skills take those names.
-V1_DIR = "v1"
-KIT_MOVES = (
-    ("1.x Claude skills", ".claude/skills/crav1-*", f"{V1_DIR}/.claude/skills/crav1-*"),
-    ("1.x Claude agents", ".claude/agents/crav1-*.md", f"{V1_DIR}/.claude/agents/crav1-*.md"),
-    ("1.x Claude agent assets", ".claude/agent-assets/", f"{V1_DIR}/.claude/agent-assets/"),
-    ("1.x Cursor skills", ".cursor/skills/crav1/", f"{V1_DIR}/.cursor/skills/crav1/"),
-    ("1.x Cursor agents", ".cursor/agents/", f"{V1_DIR}/.cursor/agents/"),
-    ("1.x Cursor agent assets", ".cursor/agent-assets/", f"{V1_DIR}/.cursor/agent-assets/"),
-    ("1.x Cursor plugin", "plugins/crav1/", f"{V1_DIR}/plugins/crav1/"),
-    ("1.x vendor copies", "vendors/", f"{V1_DIR}/vendors/"),
-    ("1.x kit scripts", "scripts/", f"{V1_DIR}/scripts/"),
-    ("1.x kit docs", "docs/", f"{V1_DIR}/docs/"),
-    ("1.x changelog", "CHANGELOG.md", f"{V1_DIR}/CHANGELOG.md"),
-    ("1.x readme", "README.md", f"{V1_DIR}/README.md"),
-    ("2.0 skills", f"v2/skills/{SKILL_PREFIX}*", f"skills/{NEW_SKILL_PREFIX}*"),
-    ("2.0 agents", f"v2/agents/{SKILL_PREFIX}*.md", f"agents/{NEW_SKILL_PREFIX}*.md"),
-    ("2.0 engine", "v2/crav1_2/", "crav1_2/"),
-    ("2.0 tests", "v2/tests/", "tests/"),
-    ("2.0 docs", "v2/docs/", "docs/"),
-    ("2.0 installer", "v2/install.py", "install.py"),
-    ("2.0 Cursor plugin", "v2/cursor-plugin/", "cursor-plugin/"),
-    ("2.0 changelog", "v2/CHANGELOG.md", "CHANGELOG.md"),
-    ("2.0 readme", "v2/README.md", "README.md"),
-)
-# What the kit side drops from the moved 1.x update-kit copy (decision 26): the kit2 flag and its two cards.
-KIT2_CARDS = ("install-kit2", "uninstall-kit2")
+# The kit-side moves of the swap-over live in scripts/swap_over_kit.py (2.0.0-alpha.48, 3.9): the shipped engine does
+# not list them.

@@ -1,4 +1,4 @@
-"""The /crav1-2-ship skill (2.0.0-alpha.22): a decision tree on the first word that loads one reference."""
+"""The ship skill (2.0.0-alpha.22): a decision tree on the first word that loads one reference."""
 
 from __future__ import annotations
 

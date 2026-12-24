@@ -6,7 +6,7 @@
       {"repo": "app", "label": "context"}
     ],
     "specs": [
-      {"slug": "feed-intake", "title": "Feed intake", "sentence": "Partner B's weekly file is taken in on Monday.",
+      {"slug": "feed-intake", "title": "Feed intake", "sentence": "Person B's weekly file is taken in on Monday.",
        "release": "v0", "from": ["2026-12-18-partner-call#p-001", "2026-12-18-partner-call#p-002"],
        "repos": ["app"], "code": "partial"},
       {"slug": "feed-store", "title": "Feed store", "sentence": "Each weekly file is kept for a week.",
@@ -16,13 +16,13 @@
       {"slug": "feed-alerts", "title": "Feed alerts", "sentence": "Someone hears about a late file.",
        "release": "v0", "from": ["2026-12-18-partner-call#p-003"], "question": "Who is told about a late file?"}
     ],
-    "assumptions": ["Partner B sends one file a week.", "The secure channel stays as it is."],
+    "assumptions": ["Person B sends one file a week.", "The secure channel stays as it is."],
     "landscape": "One partner feed, taken in, kept and reported on."
   },
   "workers": {
     "feed-intake": {
       "sections": {
-        "Goals": [{"text": "Take in partner B's file in the Monday window.", "from": ["2026-12-18-partner-call#p-001"]}],
+        "Goals": [{"text": "Take in person B's file in the Monday window.", "from": ["2026-12-18-partner-call#p-001"]}],
         "Constraints": [{"text": "The file stays on the secure channel.", "from": ["2026-12-18-partner-call#p-002"]}]
       },
       "handover": "done: wrote the feed-intake spec sections\nchecked: every line links to a packet passage\ndecided: none\nwatch: the Monday window may move\nleft: none"

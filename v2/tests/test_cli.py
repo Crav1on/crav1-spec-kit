@@ -41,13 +41,13 @@ class Cli(unittest.TestCase):
         self.assertEqual(init.returncode, 0, init.stderr)
         self.assertEqual((self.root / PROJECT_DIR /".gitattributes").read_bytes(), GITATTRIBUTES)
         engine = json.loads((self.root / PROJECT_DIR /"engine.json").read_text(encoding="utf-8"))
-        self.assertEqual(engine["engine"], "2.0.0-alpha.47")
+        self.assertEqual(engine["engine"], "2.0.0-alpha.48")
         self.assertEqual(engine["schema"], 1)
         bad = run(self.root, "append", stdin='{"v": 9}\n')
         self.assertEqual(bad.returncode, 2, bad.stderr)
         self.assertEqual((self.root / PROJECT_DIR /"events.jsonl").read_bytes(), b"")
         event = note_event()
-        event["data"]["passage_list"][0]["quote"] = "café — partner B says yes"
+        event["data"]["passage_list"][0]["quote"] = "café — person B says yes"
         event["data"]["passages"] = 1
         ok = run(self.root, "append", stdin=json.dumps(event, ensure_ascii=False) + "\n")
         self.assertEqual(ok.returncode, 0, ok.stderr)
@@ -70,7 +70,7 @@ class Cli(unittest.TestCase):
         self.assertEqual(before, snapshot(self.root))
         body = json.loads(state.stdout)
         self.assertIn("2026-11-25-outbound-channel", body["notes"])
-        self.assertIn("café — partner B says yes", json.dumps(body, ensure_ascii=False))
+        self.assertIn("café — person B says yes", json.dumps(body, ensure_ascii=False))
         rebuilt = run(self.root, "rebuild-views")
         self.assertEqual(rebuilt.returncode, 0, rebuilt.stderr)
         self.assertTrue((self.root / SOT / "index.md").is_file())

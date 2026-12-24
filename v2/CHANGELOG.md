@@ -1,5 +1,45 @@
 # Changelog
 
+## 2.0.0-alpha.48 (2026-12-24)
+
+Cutover safety, the 1.x-to-2.0 move, swapped-root paths and synthetic test names. The second of three cleanup alphas before 2.0.0. Nothing real is renamed: this build keeps `.crav1-2/`, the `/crav1-2-` commands, the `crav1-2` plugin and the 1.x folders where they are, and every rename runs on scratch copies only. `swap-over apply` and `rollback` still refuse outside a scratch copy.
+
+What changes for you: `move-from-1x` checks every target before it writes anything, its preview lists what the move does not keep, and answered 1.x questions arrive as answers. `swap-preview` no longer lists the kit-side moves.
+
+**What happens**
+
+- Kit layout (1.2): one names constant, `KIT_ENGINE_DIRS`, says where a kit tree keeps its engine: the root from 2.0.0, `v2/` before it. `update-kit` accepts a release tag with `install.py` at the root or in `v2/`, root first. `ask-kit` and `whats-new` cite paths from the kit root (`README.md:<n>`). The 2.0 tests read the 2.0 names and the layout from `names` or a `tests/` helper.
+- The 2.0 tooling home and the full rehearsal (1.2, 3.9): `V1_DIR`, `KIT_MOVES` and `KIT2_CARDS` leave the shipped `names.py` for `scripts/swap_over_kit.py`, which gains `preview`. The 2.0 tooling stays at the swapped root `scripts/`. The rehearsal runs the full scratch suite, the 2.0 lint on the swapped root and the 1.x lint on `v1/`, renames the project folder too, and rebuilds the token baseline in the copy. The apply order is unchanged: `move-from-1x`, stamp, lint, `git mv`, one commit.
+- 1.x and 2.0 folders (1.3): a `.crav1/` is 1.x by what it holds, never by its name. The swap-over parks a confirmed 1.x `.crav1/` as `.crav1x/`, extracts from it and removes it in the same one commit. A failed extraction commits nothing, keeps `.crav1x/` and names it; `rollback yes` puts `.crav1/` back byte for byte. A `crav1` Cursor plugin is 1.x when its version is `1.*`, or when it has no readable version and no install record names it.
+- The move fails safely (2.10, 3.18): `move-from-1x` runs its plan as a dry pass first and checks every target (no existing file, a writable parent, no slug in both spec folders); any problem refuses with the full list and writes nothing. `todo convert` stages the full new JSONL files beside the targets, reads them back, and only then moves them into place.
+- The move preview (3.3, 3.15, 3.18): a new section, "What the move does not keep", names each dropped `kit.json` vendor, the `chain.json` squash override, each `Blocks:` hold that becomes a whole-spec hold, each promotion line in the `x (after y)` form and each binary or non-UTF-8 file left out, with the file and line.
+- Old answers (3.16): an answered 1.x question becomes `question.opened`, then `question.answered` with its `Answered:` text; the item ids of a `See also:` line under it become the answer's `refs`. A `See also:` line with no answered question stays in the moved spec text and is listed in the preview.
+- Sample names (1.4): the tests use only the listed samples (`v2/tests/samples.py`, `CONTRIBUTING.md`): `sample-org`, `sample-repo`, `example.com`, `person A`, `person B`, `203.0.113.7`, the git user `tester` and the redaction-test domain `sample-org.se`.
+
+**What stays**
+
+- The 1.x move as built, the binary refusal in `guarded_write`, every event's `for` (and `login` on host events), and the 80-line cap of the project preview.
+- `LEGACY_1X_NOTES` stays: the move reads it.
+- No 1.x file changes and no runtime legacy path map. The `.crav1x` step is a cutover step, not a path reader. The 2.0.0 swap-over stays held.
+
+**Compatibility**
+
+- No event type changes.
+- `swap-preview` drops its kit-side moves (the `kit` key and the "Kit-side moves" lines).
+- `names.py` loses `V1_DIR`, `KIT_MOVES` and `KIT2_CARDS`, and gains `KIT_ENGINE_DIRS`, `KIT_INSTALLER`, `kit_engine_dir`, `LEGACY_1X_PARKED`, `LEGACY_1X_USER_PARKED` and the parked settings files; `paths.py` gains `PARKED_TODOS`, `guarded_todo_stage` and `guarded_todo_replace`.
+- The todo conversion uses a staged replace instead of an append. The move's preview result gains `not_kept`; the install result gains `parked_1x`.
+- The record commit after an import of source changes names the plugin id through `names`.
+
+**Tests**
+
+- New: `test_update_kit.py` `test_update_accepts_root_or_v2_install`; `test_help_words.py` `test_ask_kit_cites_from_kit_root`; `test_parity_ledger_lint.py` `test_tests_spell_no_2_0_names`.
+- New: `test_swap_over_kit.py` `test_kit_constants_not_in_shipped_names`, `test_2_0_tooling_stays_at_root_after_move`, `test_default_runs_full_scratch_and_root_lint`, `test_helper_preview_lists_kit_moves`, `test_folder_and_user_path_rename_rehearsed`.
+- New: `test_swap_over.py` `test_one_x_detected_by_contents_not_name`, `test_2_0_crav1_not_treated_as_1x`, `test_one_x_parked_as_crav1x_then_extracted`, `test_crav1x_removed_in_cutover_commit`, `test_failed_extraction_keeps_crav1x_and_commits_nothing`, `test_plugin_named_crav1_with_2_0_record_is_not_1x`.
+- New: `test_move_from_1x.py` `test_move_refuses_before_any_write_when_a_target_exists`, `test_preview_lists_every_lossy_point`, `test_after_form_promotion_line_flagged`, `test_binary_left_out_named_in_preview`, `test_answered_question_becomes_events`, `test_see_also_becomes_refs`; `test_todos_jsonl.py` `test_todo_conversion_failed_readback_leaves_no_partial_write`, `test_todo_conversion_moves_staged_files_into_place`.
+- New: `test_samples.py` `test_tests_use_only_listed_samples`.
+- Changed: the swap-preview line cap counts the project lines; `test_names.py` pins the names for the layout it runs in; the version asserts are `2.0.0-alpha.48`.
+- Ledger: no row changes status.
+
 ## 2.0.0-alpha.47 (2026-12-23)
 
 Command-word rule, engine correctness and safety fixes. The first of three cleanup alphas before 2.0.0. Command words are readable names again, every ending names a 2.0 word with its slug, and a set of engine fixes closes gaps in holds, host logins, outside text, Azure Boards, exports and live reads. Nothing is renamed on disk and no swap-over runs.

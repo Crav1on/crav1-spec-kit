@@ -8,6 +8,7 @@ from __future__ import annotations
 import unittest
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
+from crav1_2 import names as kit_names  # noqa: E402
 from crav1_2.fold import fold_events
 from crav1_2.ids import handle
 from test_design_record import D1, D2, DESIGN, Log, Session, iid, made
@@ -200,7 +201,7 @@ class Words(Session):
 
 class SkillText(unittest.TestCase):
     def test_32_the_skill_never_suggests_staging(self):
-        text = (support.V2 / "skills" / "crav1-2-design" / "SKILL.md").read_text(encoding="utf-8")
+        text = (support.V2 / "skills" / f"{kit_names.SKILL_PREFIX}design" / "SKILL.md").read_text(encoding="utf-8")
         mentions = [line for line in text.splitlines() if "stage" in line.lower()]
         # The words-table row (only from the user's words) and the never-steer line, nothing else.
         self.assertEqual(len(mentions), 2, mentions)

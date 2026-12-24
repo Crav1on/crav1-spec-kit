@@ -10,6 +10,7 @@ import unittest
 from pathlib import Path
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
+from crav1_2 import names as kit_names  # noqa: E402
 from crav1_2 import host_read, schema, words
 from crav1_2.errors import EngineError
 from crav1_2.paths import PROJECT_DIR, note_rel
@@ -25,8 +26,8 @@ class FromPr(unittest.TestCase):
         self.root = temp_dir()
         self.addCleanup(lambda: shutil.rmtree(self.root, ignore_errors=True))
         subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
-        subprocess.run(["git", "config", "user.name", "Alex Example"], cwd=self.root, check=True)
-        subprocess.run(["git", "config", "user.email", "alex@example.com"], cwd=self.root, check=True)
+        subprocess.run(["git", "config", "user.name", "tester"], cwd=self.root, check=True)
+        subprocess.run(["git", "config", "user.email", "tester@example.com"], cwd=self.root, check=True)
         from crav1_2.repo import init_repo
 
         init_repo(self.root)
@@ -105,7 +106,7 @@ class FromPr(unittest.TestCase):
         self.assertNotIn("from-pr", words.KIND_WORDS)
         self.assertIn(("gh", "api", "graphql"), host_read.READ_ONLY)
         self.assertEqual(words.word("add-to-sot", "from-pr").built, "2.0.0-alpha.29")
-        skill = (V2 / "skills" / "crav1-2-add-to-sot" / "SKILL.md").read_text(encoding="utf-8")
+        skill = (V2 / "skills" / f"{kit_names.SKILL_PREFIX}add-to-sot" / "SKILL.md").read_text(encoding="utf-8")
         self.assertIn("`from-pr`", skill)
 
 

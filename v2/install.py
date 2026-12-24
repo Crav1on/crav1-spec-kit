@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import sys
 from datetime import datetime
@@ -29,7 +30,7 @@ for _root in (_HERE, _HERE / "engine"):
         break
 from crav1_2 import names  # noqa: E402
 
-ENGINE = "2.0.0-alpha.47"
+ENGINE = "2.0.0-alpha.48"
 MIN_1X = (1, 205, 0)
 VENDOR_WORDS = ("add-vendor", "remove-vendor")
 PROTECTED_EXACT = {
@@ -128,13 +129,63 @@ def _parse_version(value: str | None) -> tuple[int, int, int] | None:
     return tuple(int(part) for part in match.groups())
 
 
+def _recorded_folders(home: Path) -> set[str]:
+    """The folders a 2.0 install record names a file in (2.0.0-alpha.48), as paths under your home."""
+    try:
+        record = _load_record(home)
+    except SystemExit:
+        return set()
+    out = set()
+    for rel in (record or {}).get("files") or {}:
+        parts = rel.replace("\\", "/").split("/")
+        out |= {"/".join(parts[:n]) for n in range(1, len(parts))}
+    return out
+
+
+def one_x_plugin(home: Path, path: Path, recorded: set[str] | None = None) -> bool:
+    """A Cursor plugin.json is a 1.x kit's by what it says (2.0.0-alpha.48, 1.3), never by its folder name: its
+    version is 1.*; a 2.* version is kit 2.0's; with no readable version, it is 1.x unless a 2.0 install record names
+    its plugin folder. The final 2.0 plugin folder is named crav1."""
+    folder = path.parent.parent
+    if path.parent.name != ".cursor-plugin" or folder.name not in (names.NEW_PLUGIN_ID, names.LEGACY_1X_USER_PARKED):
+        return False
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        data = None
+    version = data.get("version") if isinstance(data, dict) else None
+    if isinstance(version, str) and version.strip().lstrip("v").startswith("1."):
+        return True
+    if isinstance(version, str) and re.match(r"v?[2-9]\d*\.", version.strip()):
+        return False
+    recorded = _recorded_folders(home) if recorded is None else recorded
+    return _safe_rel(home, folder) not in recorded
+
+
+def park_one_x_plugin(home: Path, dry_run: bool) -> list[dict]:
+    """The cutover step at user level (2.0.0-alpha.48, 1.3): a confirmed 1.x crav1 plugin folder where the 2.0 plugin
+    goes is renamed to crav1x, so the 2.0 plugin can take the name. Nothing else is renamed; with dry_run nothing."""
+    target = home / names.CURSOR_PLUGIN
+    manifest = target / ".cursor-plugin" / "plugin.json"
+    if target.name != names.NEW_PLUGIN_ID or not manifest.is_file() or not one_x_plugin(home, manifest):
+        return []
+    parked = target.with_name(names.LEGACY_1X_USER_PARKED)
+    if parked.exists():
+        raise SystemExit(f"Refused: ~/{_safe_rel(home, parked)} already exists; move it away first.")
+    if not dry_run:
+        os.rename(target, parked)
+    return [{"from": _safe_rel(home, target), "to": _safe_rel(home, parked)}]
+
+
 def one_x_installs(home: Path) -> list[dict]:
-    """1.x plugin.json and the Claude user kit record. crav1-2 is not 1.x."""
+    """1.x plugin.json and the Claude user kit record. A plugin is 1.x by its contents or the install record
+    (2.0.0-alpha.48), never by its folder name; crav1-2 is not 1.x."""
     found = []
     plugins = home / ".cursor" / "plugins"
+    recorded = _recorded_folders(home)
     if plugins.is_dir():
         for path in sorted(plugins.rglob("plugin.json")):
-            if path.parent.name != ".cursor-plugin" or path.parent.parent.name != "crav1":
+            if not one_x_plugin(home, path, recorded):
                 continue
             item = {"path": _safe_rel(home, path), "version": None, "parsed": None}
             try:
@@ -384,6 +435,8 @@ def _remove_retired(home: Path, retired: list[str]) -> list[dict]:
 def install(home: Path, dry_run: bool, vendors: list[str] | None = None, action: str = "install") -> dict:
     block = one_x_block(one_x_installs(home))
     _refuse_old(block)
+    # The cutover step at user level (2.0.0-alpha.48): only when the 2.0 plugin folder takes a 1.x plugin's name.
+    parked = park_one_x_plugin(home, dry_run)
     try:
         previous = _load_record(home)
     except SystemExit:
@@ -398,6 +451,7 @@ def install(home: Path, dry_run: bool, vendors: list[str] | None = None, action:
         "dry_run": dry_run,
         "version": ENGINE,
         "vendors": vendors,
+        "parked_1x": parked,
         "codex": codex_line(vendors),
         "one_x": block,
         "files": listed,

@@ -2,12 +2,12 @@
 
 The trial-slice shape on synthetic data, in both setups (the kit inside the code repo, and the kit beside it):
 
-1. ``/crav1-2-spec new-spec`` from one sentence (then ``split-steps``);
-2. ``/crav1-2-walk``: the gates, the parts, ``make-plan``, ``review-plan`` and ``ready-check``;
+1. the spec skill's ``new-spec`` from one sentence (then ``split-steps``);
+2. the walk skill: the gates, the parts, ``make-plan``, ``review-plan`` and ``ready-check``;
 3. ``build-task`` (``ship branch``, ``build next``, one commit per task with its handover);
 4. ``verify-tasks`` (one ``verify record`` per task);
-5. ``/crav1-2-commit and-push``, the pull request, ``review-pr`` (one review posted);
-6. ``/crav1-2-ship merge-pr``.
+5. the commit skill's ``and-push``, the pull request, ``review-pr`` (one review posted);
+6. the ship skill's ``merge-pr``.
 
 Every host call is answered from ``host_fixtures/`` through ``host_replay.replay_many``; git runs for real on
 temporary repos with a local bare remote. No 1.x skill or script runs, and no real host tool or launcher starts.

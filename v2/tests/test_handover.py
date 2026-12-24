@@ -18,6 +18,8 @@ from unittest import mock
 
 from build_support import OPEN_ITEMS, SAMPLE, SLUG, BuildCase, raw, write
 from support import REPO, remove, temp_dir
+from crav1_2 import names as kit_names  # noqa: E402
+from support import KIT_V2  # noqa: E402
 
 from crav1_2 import event_types, handover, schema
 from crav1_2.build_plan import build_word
@@ -121,7 +123,7 @@ def _alpha22_engine() -> str | None:
     with tarfile.open(fileobj=io.BytesIO(blob.stdout)) as tar:
         # Our own repo's tree; the data filter where this Python has it.
         tar.extractall(where, **({"filter": "data"} if hasattr(tarfile, "data_filter") else {}))  # noqa: S202
-    return str(where / "v2")
+    return str(where / KIT_V2)
 
 
 class Words(BuildCase):

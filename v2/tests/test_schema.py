@@ -29,12 +29,12 @@ class Ulid(unittest.TestCase):
 class Accept(unittest.TestCase):
     def test_note_and_fact_with_utf8(self):
         event = note_event()
-        event["data"]["passage_list"][0]["quote"] = "café — partner B says yes"
+        event["data"]["passage_list"][0]["quote"] = "café — person B says yes"
         cleaned = validate_event(event)
         self.assertEqual(cleaned["v"], 1)
-        self.assertEqual(cleaned["data"]["passage_list"][0]["quote"], "café — partner B says yes")
+        self.assertEqual(cleaned["data"]["passage_list"][0]["quote"], "café — person B says yes")
         fact = fact_event()
-        fact["data"]["quote"] = "café — partner B says yes"
+        fact["data"]["quote"] = "café — person B says yes"
         self.assertEqual(validate_event(fact)["data"]["weak"], "verbal")
 
     def test_from_sources_trailing_slash(self):
@@ -111,7 +111,7 @@ class Refuse(unittest.TestCase):
             "type": "item.linked",
             "data": {
                 "item": "I-0017",
-                "spec": "partner-b-feed",
+                "spec": "person-b-feed",
                 "file": "spec.md",
                 "section": "Constraints",
                 "text": "The channel is not built in this slice.",

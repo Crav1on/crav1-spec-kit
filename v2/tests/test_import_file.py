@@ -1,8 +1,8 @@
 """An edited export comes back through capture (2.0.0-alpha.44, C050, A11 D7).
 
-``/crav1-2-add-to-sot import-file <file> [yes]`` reads a filled or edited export (``.md``, ``.docx``, or a known
+The add-to-sot word ``import-file <file> [yes]`` reads a filled or edited export (``.md``, ``.docx``, or a known
 format) back as one ``from-document`` note: only the lines the export did not have, with a flat secret-redacted
-text copy beside ``note.md``. The binary is never copied into the repository. It offers ``/crav1-2-spec link-notes``
+text copy beside ``note.md``. The binary is never copied into the repository. It offers the spec skill's ``link-notes``
 and never edits a spec. Synthetic fixtures only; the sample key is not a real one.
 """
 
@@ -37,7 +37,7 @@ class ImportFile(ExportSession):
     def setUp(self):
         super().setUp()
         # The capture records the person running it by name, never a placeholder like person A.
-        git(self.root, "config", "user.name", "Alex Example")
+        git(self.root, "config", "user.name", "tester")
 
     def imported(self, path, *more: str) -> dict:
         return json.loads(self.ok("add-to-sot", "import-file", str(path), *more))

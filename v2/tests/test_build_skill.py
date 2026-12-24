@@ -1,4 +1,4 @@
-"""The /crav1-2-build skill (2.0.0-alpha.23; decision N, C086, C091, C093, C094, C096, C098).
+"""The build skill (2.0.0-alpha.23; decision N, C086, C091, C093, C094, C096, C098).
 
 A decision tree on the first word that loads one reference. The walk never builds a task in its own chat: one
 fresh worker per task, one status line per task, never compacting.
@@ -11,6 +11,7 @@ import re
 import unittest
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
+from crav1_2 import names as kit_names  # noqa: E402
 from support import V2, remove, temp_dir
 
 from crav1_2 import names
@@ -115,9 +116,9 @@ class SkillText(unittest.TestCase):
         task = files["references/build-task.md"]
         for needle in ("`build next <slug> task <T>`", "`claim take <slug> branch <name> tasks <T>`",
                        "`build live <slug> <T> approve yes`", "dry run", "`build tick`",
-                       "ticks what is still unticked as the safety net", "`/crav1-2-commit and-push`",
-                       "`/crav1-2-ship open-pr`", "below the floor"):
-            self.assertIn(needle.replace("/crav1-2-", names.COMMAND_PREFIX), task)
+                       "ticks what is still unticked as the safety net", f"`{kit_names.COMMAND_PREFIX}commit and-push`",
+                       f"`{kit_names.COMMAND_PREFIX}ship open-pr`", "below the floor"):
+            self.assertIn(needle.replace(f"{kit_names.COMMAND_PREFIX}", names.COMMAND_PREFIX), task)
         branch = files["references/build-branch.md"]
         for needle in ("Build every open task on <branch>, in this order?", "`build next <slug> branch <name>` again",
                        "Resume.", "`build result <slug> branch <name> no-run`",

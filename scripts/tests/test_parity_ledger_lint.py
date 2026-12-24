@@ -138,5 +138,35 @@ class LedgerCheck(unittest.TestCase):
         self.assertEqual(LINT.ledger_problems(str(ROOT)), [])
 
 
+class TestNames(unittest.TestCase):
+    """2.0.0-alpha.48 (1.2): a 2.0 test reads the 2.0 names and the kit layout from names.py or a tests/ helper."""
+
+    def kit(self, engine: str, body: str) -> str:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        base = root / engine if engine else root
+        (base / "crav1_2").mkdir(parents=True)
+        (base / "crav1_2" / "names.py").write_text("", encoding="utf-8")
+        (base / "tests").mkdir()
+        (base / "tests" / "test_sample.py").write_text(body, encoding="utf-8")
+        (base / "tests" / "support.py").write_text('V2 = "v2"\n', encoding="utf-8")
+        return str(root)
+
+    def test_tests_spell_no_2_0_names(self):
+        spelled = 'import names\nSKILL = "crav1-2-help"\nKIT = root / "v2"\nok = names.SKILL_PREFIX + "help"\n'
+        for engine in ("v2", ""):
+            kit = self.kit(engine, spelled)
+            found = LINT.test_name_problems(kit)
+            self.assertEqual([row.split(":")[1] for row in found], ["2", "3"], found)
+            self.assertTrue(all(row.startswith(f"{engine + '/' if engine else ''}tests/test_sample.py:")
+                                for row in found), found)
+            self.assertEqual(LINT.test_name_problems(self.kit(engine, 'NAME = "crav1-2"  # kit-name literal\n')), [])
+        # The real suite spells none of them unmarked, and the swapped-root lint runs only the 2.0 checks.
+        self.assertEqual(LINT.test_name_problems(str(ROOT)), [])
+        root = self.kit("", 'x = 1\n')
+        self.assertEqual(LINT.main(["kit-lint.py", root]), 0)
+
+
 if __name__ == "__main__":
     unittest.main()

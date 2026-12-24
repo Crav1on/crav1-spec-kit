@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import random
 
-BRANCHES = ("feat/contoso-a", "feat/contoso-b", "feat/contoso-c")
+BRANCHES = ("feat/sample-org-a", "feat/sample-org-b", "feat/sample-org-c")
 PEOPLE = ("person A", "person B", "person C")
 STATUSES = (
     "Implemented, verified", "Implemented, verified, tick pending", "Implemented, verified on branch",
@@ -42,13 +42,13 @@ def slice_for(seed: int) -> dict:
             bits.append(f"(PR {rng.randint(70, 79)})")
         lines.append(" ".join(bits))
     files = {"tasks.md": "# Tasks\n\n" + "\n".join(lines) + "\n"}
-    spec = ["# Contoso slice", "", "## Requirements", "", "- R1 It works.", ""]
+    spec = ["# Sample-org slice", "", "## Requirements", "", "- R1 It works.", ""]
     if rng.random() < 0.2:
         spec += ["## Match", "", f"- Branch: {rng.choice(BRANCHES)} (PR 80, merged)", ""]
     questions = []
     for q in range(rng.randint(0, 3)):
         roll = rng.random()
-        text = f"- Which {rng.choice(WORDS)} does Contoso want for item {q}?"
+        text = f"- Which {rng.choice(WORDS)} does Sample-org want for item {q}?"
         marks = []
         if roll < 0.4:
             marks.append(f"  - Blocks: {', '.join(f'T{t}' for t in sorted(rng.sample(ids, 1)))}")
@@ -116,4 +116,4 @@ def slice_for(seed: int) -> dict:
         header = (f"# Build progress\n\nWalk: build-walk\nBranch: {branch}\nOwner: {rng.choice(('self', 'other'))}\n"
                   f"Tasks: work ({', '.join(f'T{t}' for t in tasks)})\n\n")
         files[f"build-progress/{branch.replace('/', '--')}.md"] = header + "\n\n".join(steps) + "\n"
-    return {"slug": f"contoso-sweep-{seed}", "files": files}
+    return {"slug": f"sample-org-sweep-{seed}", "files": files}

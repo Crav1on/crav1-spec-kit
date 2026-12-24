@@ -38,8 +38,8 @@ class SystemNotes(unittest.TestCase):
         self.root = temp_dir()
         self.addCleanup(lambda: shutil.rmtree(self.root, ignore_errors=True))
         subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
-        subprocess.run(["git", "config", "user.name", "Alex Example"], cwd=self.root, check=True)
-        subprocess.run(["git", "config", "user.email", "alex@example.com"], cwd=self.root, check=True)
+        subprocess.run(["git", "config", "user.name", "tester"], cwd=self.root, check=True)
+        subprocess.run(["git", "config", "user.email", "tester@example.com"], cwd=self.root, check=True)
         ok(run(self.root, "init"))
 
     def files(self):
@@ -112,8 +112,8 @@ class SystemNotes(unittest.TestCase):
         self.addCleanup(lambda: shutil.rmtree(root, ignore_errors=True))
         env = {"CRAV1_2_PROJECT_DIR_FOR_TESTS": ".kit-scratch", "CRAV1_2_CONTENT_ROOT_FOR_TESTS": "kit-scratch-content"}
         subprocess.run(["git", "init", "-q"], cwd=root, check=True)
-        subprocess.run(["git", "config", "user.name", "Alex Example"], cwd=root, check=True)
-        subprocess.run(["git", "config", "user.email", "alex@example.com"], cwd=root, check=True)
+        subprocess.run(["git", "config", "user.name", "tester"], cwd=root, check=True)
+        subprocess.run(["git", "config", "user.email", "tester@example.com"], cwd=root, check=True)
         ok(run(root, "init", env=env))
         result = ok(run(root, "add-to-sot", "system-picture", stdin=json.dumps({"picture": PICTURE_JSON}), env=env))
         self.assertEqual(result["picture"], "kit-scratch-content/sot/system/picture.md")

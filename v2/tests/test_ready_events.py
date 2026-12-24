@@ -10,6 +10,7 @@ from __future__ import annotations
 import unittest
 
 from support import SPECS, remove, snapshot
+from crav1_2 import names as kit_names  # noqa: E402
 
 import ready_event_fixtures as fx
 from build_support import BuildCase, raw
@@ -60,8 +61,8 @@ class SameRunNext(unittest.TestCase):
 
     def test_same_run_next_as_old_parity_fixture_all_ready(self):
         out = self.check("all_ready")
-        self.assertIn("`/crav1-2-build build-branch sample-all-ready`", out["run_next"])
-        self.assertTrue(out["text"].rstrip().endswith("`/crav1-2-build build-branch sample-all-ready`"))
+        self.assertIn(f"`{kit_names.COMMAND_PREFIX}build build-branch sample-all-ready`", out["run_next"])
+        self.assertTrue(out["text"].rstrip().endswith(f"`{kit_names.COMMAND_PREFIX}build build-branch sample-all-ready`"))
         self.assertEqual(out["counts"], {"ready": 2, "waiting": 0, "waits_in_order": 1, "blocked": 0,
                                          "needs_verify": 0, "done": 1})
 
@@ -73,7 +74,7 @@ class SameRunNext(unittest.TestCase):
 
     def test_same_run_next_as_old_parity_fixture_same_branch(self):
         out = self.check("same_branch")
-        self.assertIn("`/crav1-2-walk look-ahead sample-same-branch`", out["run_next"])
+        self.assertIn(f"`{kit_names.COMMAND_PREFIX}walk look-ahead sample-same-branch`", out["run_next"])
 
     def test_same_run_next_as_old_parity_fixture_approval(self):
         self.check("approval")
@@ -122,7 +123,7 @@ class SameRunNext(unittest.TestCase):
     def test_kept_finding_that_blocks_the_plan_holds_open_tasks(self):
         out = self.check("finding")
         self.assertEqual(len(out["findings"]), 1)
-        self.assertIn("`/crav1-2-walk look-ahead sample-finding`", out["run_next"])
+        self.assertIn(f"`{kit_names.COMMAND_PREFIX}walk look-ahead sample-finding`", out["run_next"])
 
     def test_task_without_after_waits_on_nothing(self):
         out = self.check("no_after")
@@ -177,7 +178,7 @@ class OneStateFunction(BuildCase):
         self.assertEqual(rows["T3"]["reason"], "waits on T2 (recorded)")
         self.assertIn("| ready |", view)
         self.assertIn("T3 Report the import result | waiting | waits on T2 |", view)
-        self.assertIn("`/crav1-2-build build-branch", out["run_next"])
+        self.assertIn(f"`{kit_names.COMMAND_PREFIX}build build-branch", out["run_next"])
 
     def test_one_state_function_with_a_claim_by_someone_else(self):
         tid = self.task("T1")

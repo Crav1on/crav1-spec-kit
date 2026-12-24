@@ -1,4 +1,4 @@
-"""The /crav1-2-review-pr skill (2.0.0-alpha.24; C111 to C116; decision N shape), and release in the ship skill.
+"""The review-pr skill (2.0.0-alpha.24; C111 to C116; decision N shape), and release in the ship skill.
 
 A decision tree on the first word that loads one reference. Nothing is posted without the user's one yes; the skill
 never edits code, specs, tasks or verify.md while reviewing.

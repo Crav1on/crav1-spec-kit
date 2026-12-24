@@ -64,7 +64,7 @@ class Append(unittest.TestCase):
         self.assertEqual(data["label"], "Write the runbook plain")
         self.assertEqual(data["after_tasks"], [one, two])
         pr = self.append("pr.opened", "--number", "87", "--branch", ids.new_id("branch"), "--into", "main",
-                         "--repo", "contoso/code", "--by", "chain")
+                         "--repo", "sample-org/code", "--by", "chain")
         self.assertEqual(pr.returncode, 0, pr.stderr)
         self.assertEqual(lines(self.root)[1]["data"]["number"], 87)
 
@@ -104,7 +104,7 @@ class Append(unittest.TestCase):
     def test_engine_writers_go_through_the_same_funnel(self):
         out = run(self.root, "append", stdin=json.dumps(note_event(1)) + "\n")
         self.assertEqual(out.returncode, 0, out.stderr)
-        typed = self.append("todo.added", "--text", "Ask partner A about the header", "--by", "hand")
+        typed = self.append("todo.added", "--text", "Ask person A about the header", "--by", "hand")
         self.assertEqual(typed.returncode, 0, typed.stderr)
         events = read_events(self.root)
         self.assertEqual(events[1]["after"], events[0]["id"])

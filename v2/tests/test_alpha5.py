@@ -11,6 +11,7 @@ import unittest
 from pathlib import Path
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
+from crav1_2 import names as kit_names  # noqa: E402
 from crav1_2.link_to_spec import link_to_spec
 from crav1_2.paths import PROJECT_DIR
 from crav1_2.repo import append_events
@@ -18,7 +19,7 @@ from crav1_2.schema import validate_event
 from crav1_2.show_sot import _broken
 from crav1_2.spec_views import STATUS_LINK
 
-from support import REPO, SOT, SPECS, V2, make_2_0_spec, note_event, temp_dir, ulid_n
+from support import ONE_X_TREE, REPO, SOT, SPECS, V2, make_2_0_spec, note_event, temp_dir, ulid_n
 
 
 def run(repo, *args, stdin=None, cwd=None):
@@ -42,10 +43,10 @@ def init(repo):
     assert created.returncode == 0, created.stderr
 
 
-def git_identity(repo, name="Alex Example"):
+def git_identity(repo, name="tester"):
     subprocess.run(["git", "init"], cwd=repo, check=True, capture_output=True)
     subprocess.run(["git", "config", "user.name", name], cwd=repo, check=True)
-    subprocess.run(["git", "config", "user.email", "alex@example.com"], cwd=repo, check=True)
+    subprocess.run(["git", "config", "user.email", "tester@example.com"], cwd=repo, check=True)
 
 
 THREAD = """From jordan@example.com Tue Nov 24 15:57:00 2026
@@ -100,7 +101,7 @@ class Alpha5(unittest.TestCase):
         return payload
 
     def test_capture_reference_has_a_field_table(self):
-        text = (V2 / "skills" / "crav1-2-add-to-sot" / "references" / "capture.md").read_text(encoding="utf-8")
+        text = (V2 / "skills" / f"{kit_names.SKILL_PREFIX}add-to-sot" / "references" / "capture.md").read_text(encoding="utf-8")
         self.assertIn("## Passage fields", text)
         for field in ("kind", "who", "when", "quote", "label", "answers", "added_by", "source"):
             self.assertIn(f"`{field}`", text)
@@ -167,7 +168,7 @@ class Alpha5(unittest.TestCase):
         }
         written = body_of(run(self.root, "add-to-sot", "add-fact", stdin=json.dumps(payload)))
         note = (self.root / SOT / written["note_id"] / "note.md").read_text(encoding="utf-8")
-        self.assertIn("by Alex Example", note)
+        self.assertIn("by tester", note)
         self.assertNotIn("by person A", note)
         subprocess.run(["git", "config", "user.name", "person A"], cwd=self.root, check=True)
         refused = run(self.root, "add-to-sot", "add-fact", stdin=json.dumps({
@@ -312,7 +313,7 @@ class Alpha5(unittest.TestCase):
         slug = "weekly-file"
         spec = self.root / SPECS / slug
         spec.mkdir(parents=True)
-        question = "Which window does partner B use for the weekly file?"
+        question = "Which window does person B use for the weekly file?"
         # A 2.0 spec (2.0.0-alpha.31): link-notes refuses a 1.x folder. Since 2.0.0-alpha.35 the question and its
         # hold are events (question.held, scope full); no Blocks line is read.
         from crav1_2.ids import new_id
@@ -324,7 +325,7 @@ class Alpha5(unittest.TestCase):
         append_events(self.root, [event("task.created", {"task": new_id("task"), "slice": slice_id,
                                                          "label": "Name the window"}),
                                   event("question.held", {"question": asked, "scope": "full"})])
-        quote = "Partner B uses the Monday window for the weekly file."
+        quote = "Person B uses the Monday window for the weekly file."
         append_events(self.root, [validate_event(note_event(passage_list=[{
             "id": "p-001", "kind": "mail", "who": "Jordan Example", "quote": quote,
         }]))])
@@ -334,7 +335,7 @@ class Alpha5(unittest.TestCase):
         })
         self.assertNotIn("nothing needed", covered["ending"])
         self.assertIn("holds Name the window (T1)", covered["ending"])
-        self.assertIn("`/crav1-2-spec link-notes weekly-file`", covered["ending"])
+        self.assertIn(f"`{kit_names.COMMAND_PREFIX}spec link-notes weekly-file`", covered["ending"])
         self.assertFalse(covered["wrote"])
         log = (self.root / PROJECT_DIR /"events.jsonl").read_text(encoding="utf-8")
         self.assertNotIn("note.read", log)
@@ -348,18 +349,18 @@ class Alpha5(unittest.TestCase):
         self.assertIn("note.read", (self.root / PROJECT_DIR /"events.jsonl").read_text(encoding="utf-8"))
 
     def test_skills_say_not_to_pipe_and_merges_use_a_merge_commit(self):
-        for name in ("crav1-2-add-to-sot", "crav1-2-what-do-we-know", "crav1-2-spec", "crav1-2-help"):
+        for name in (f"{kit_names.SKILL_PREFIX}add-to-sot", f"{kit_names.SKILL_PREFIX}what-do-we-know", f"{kit_names.SKILL_PREFIX}spec", f"{kit_names.SKILL_PREFIX}help"):
             text = (V2 / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
             self.assertIn("Do not pipe or redirect the engine output", text, name)
         sentence = "Kit 2.0 merges never use squash."
         paths = [
             V2 / "README.md",
-            V2 / "skills" / "crav1-2-help" / "SKILL.md",
-            REPO / ".cursor/skills/crav1/crav1-finalize-commit/SKILL.md",
-            REPO / ".cursor/skills/crav1/crav1-build-walk/SKILL.md",
-            REPO / ".cursor/skills/crav1/crav1-merge-pr/SKILL.md",
-            REPO / "docs/from-commit.md",
-            REPO / "docs/from-build-walk.md",
+            V2 / "skills" / f"{kit_names.SKILL_PREFIX}help" / "SKILL.md",
+            ONE_X_TREE / ".cursor/skills/crav1/crav1-finalize-commit/SKILL.md",
+            ONE_X_TREE / ".cursor/skills/crav1/crav1-build-walk/SKILL.md",
+            ONE_X_TREE / ".cursor/skills/crav1/crav1-merge-pr/SKILL.md",
+            ONE_X_TREE / "docs/from-commit.md",
+            ONE_X_TREE / "docs/from-build-walk.md",
         ]
         for path in paths:
             self.assertIn(sentence, path.read_text(encoding="utf-8"), str(path))

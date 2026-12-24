@@ -8,6 +8,7 @@ import sys
 import unittest
 
 from support import SOT, V2, VIEWS, temp_dir
+from crav1_2 import names as kit_names  # noqa: E402
 from crav1_2 import names
 
 INSTALL = V2 / "install.py"
@@ -43,11 +44,11 @@ class Install(unittest.TestCase):
         self.assertIn("add-vendor codex", body["codex"])
         installed = run(self.home, "install")
         self.assertEqual(installed.returncode, 0, installed.stderr)
-        plugin = self.home / ".cursor" / "plugins" / "local" / "crav1-2" / ".cursor-plugin" / "plugin.json"
+        plugin = self.home / ".cursor" / "plugins" / "local" / kit_names.PLUGIN_ID / ".cursor-plugin" / "plugin.json"
         manifest = json.loads(plugin.read_text(encoding="utf-8"))
-        self.assertEqual(manifest["name"], "crav1-2")
-        self.assertEqual(manifest["version"], "2.0.0-alpha.47")
-        skill = self.home / ".claude" / "skills" / "crav1-2-help" / "SKILL.md"
+        self.assertEqual(manifest["name"], kit_names.PLUGIN_ID)
+        self.assertEqual(manifest["version"], "2.0.0-alpha.48")
+        skill = self.home / ".claude" / "skills" / f"{kit_names.SKILL_PREFIX}help" / "SKILL.md"
         self.assertIn("alpha", skill.read_text(encoding="utf-8").lower())
         self.assertFalse((self.home / ".claude" / "CLAUDE.md").exists())
         self.assertFalse((self.home / ".agents").exists())
@@ -60,13 +61,13 @@ class Install(unittest.TestCase):
         # Nor the release bookkeeping (2.0.0-alpha.46).
         self.assertFalse((engine_home / "docs" / "release-checklist.md").exists())
         self.assertFalse((engine_home / "docs" / "token-baseline.md").exists())
-        agent =self.home / ".claude" / "agents" / "crav1-2-source-extractor-agent.md"
-        cursor_agent = self.home / ".cursor" / "plugins" / "local" / "crav1-2" / "agents" / agent.name
+        agent =self.home / ".claude" / "agents" / f"{kit_names.SKILL_PREFIX}source-extractor-agent.md"
+        cursor_agent = self.home / ".cursor" / "plugins" / "local" / kit_names.PLUGIN_ID / "agents" / agent.name
         self.assertEqual(agent.read_bytes(), cursor_agent.read_bytes())
-        gap = self.home / ".claude" / "agents" / "crav1-2-gap-finder-agent.md"
-        cursor_gap = self.home / ".cursor" / "plugins" / "local" / "crav1-2" / "agents" / gap.name
+        gap = self.home / ".claude" / "agents" / f"{kit_names.SKILL_PREFIX}gap-finder-agent.md"
+        cursor_gap = self.home / ".cursor" / "plugins" / "local" / kit_names.PLUGIN_ID / "agents" / gap.name
         self.assertEqual(gap.read_bytes(), cursor_gap.read_bytes())
-        self.assertIn("crav1-2-gap-finder-agent", gap.read_text(encoding="utf-8"))
+        self.assertIn(f"{kit_names.SKILL_PREFIX}gap-finder-agent", gap.read_text(encoding="utf-8"))
         installed_skills = sorted(path.name for path in (self.home / ".claude" / "skills").iterdir()
                                   if path.name.startswith(names.SKILL_PREFIX))
         # The 2.0.0-alpha.33 roster: 13 folders, review new (commit came in alpha.28).
@@ -79,11 +80,11 @@ class Install(unittest.TestCase):
         self.assertEqual(installed_agents, [names.SKILL_PREFIX + name + "-agent.md" for name in (
             "architecture-critic", "build-task", "gap-finder", "plan-review", "security-review", "source-extractor")])
         for name in installed_agents:
-            cursor_copy = self.home / ".cursor" / "plugins" / "local" / "crav1-2" / "agents" / name
+            cursor_copy = self.home / ".cursor" / "plugins" / "local" / kit_names.PLUGIN_ID / "agents" / name
             self.assertEqual((self.home / ".claude" / "agents" / name).read_bytes(), cursor_copy.read_bytes())
         for name in installed_skills:
             claude_skill = self.home / ".claude" / "skills" / name / "SKILL.md"
-            cursor_skill = self.home / ".cursor" / "plugins" / "local" / "crav1-2" / "skills" / name / "SKILL.md"
+            cursor_skill = self.home / ".cursor" / "plugins" / "local" / kit_names.PLUGIN_ID / "skills" / name / "SKILL.md"
             self.assertEqual(claude_skill.read_bytes(), cursor_skill.read_bytes())
             # Installed text names the real folder where the kit text carries the token (2.0.0-alpha.21).
             source = (V2 / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
@@ -97,7 +98,7 @@ class Install(unittest.TestCase):
             capture_output=True,
             env={**__import__("os").environ, "PYTHONPATH": str(engine)},
         )
-        self.assertEqual(probe.stdout.strip(), "2.0.0-alpha.47", probe.stderr)
+        self.assertEqual(probe.stdout.strip(), "2.0.0-alpha.48", probe.stderr)
         report = json.loads(run(self.home, "status").stdout)
         self.assertTrue(report["installed"])
         self.assertEqual(report["changed"], [])
@@ -118,7 +119,7 @@ class Install(unittest.TestCase):
         self.assertEqual(refused.returncode, 2)
         self.assertIn("1.205.0", refused.stderr)
         self.assertFalse((self.home / names.USER_DIR).exists())
-        self.assertFalse((self.home / ".claude" / "skills" / "crav1-2-help").exists())
+        self.assertFalse((self.home / ".claude" / "skills" / f"{kit_names.SKILL_PREFIX}help").exists())
         plugin.write_text(json.dumps({"name": "crav1", "version": "1.205.0"}) + "\n", encoding="utf-8")
         workflow = self.home / ".claude" / "skills" / "crav1-docs" / "reference" / "workflow.md"
         write(workflow, "Kit version: 1.204.0\n")
@@ -206,8 +207,8 @@ class Install(unittest.TestCase):
                        "references/check.md", "references/parts.md"]
         self.assertIn(flow, dry["files"])
         for rel in skill_files:
-            self.assertIn(f".claude/skills/crav1-2-walk/{rel}", dry["files"])
-            self.assertIn(f".cursor/plugins/local/crav1-2/skills/crav1-2-walk/{rel}", dry["files"])
+            self.assertIn(f".claude/skills{kit_names.COMMAND_PREFIX}walk/{rel}", dry["files"])
+            self.assertIn(f"{kit_names.CURSOR_PLUGIN}/skills{kit_names.COMMAND_PREFIX}walk/{rel}", dry["files"])
         self.assertFalse(any("__pycache__" in rel for rel in dry["files"]))
         self.assertEqual(run(self.home, "install").returncode, 0)
         installed = self.home / flow
@@ -221,15 +222,15 @@ class Install(unittest.TestCase):
         self.assertEqual(checked.returncode, 0, checked.stderr)
         self.assertIn("no problems", checked.stdout)
         installed.write_text(installed.read_text(encoding="utf-8") + "# local edit\n", encoding="utf-8")
-        stray = self.home / ".claude" / "skills" / "crav1-2-walk" / "notes.md"
+        stray = self.home / ".claude" / "skills" / f"{kit_names.SKILL_PREFIX}walk" / "notes.md"
         stray.write_text("not listed\n", encoding="utf-8")
         removed = json.loads(run(self.home, "uninstall").stdout)
         self.assertIn({"path": flow, "reason": "hash differs"}, removed["kept"])
-        self.assertIn(".claude/skills/crav1-2-walk/SKILL.md", removed["deleted"])
+        self.assertIn(f".claude/skills{kit_names.COMMAND_PREFIX}walk/SKILL.md", removed["deleted"])
         self.assertTrue(installed.is_file())
         self.assertTrue(stray.is_file())
-        self.assertFalse((self.home / ".claude" / "skills" / "crav1-2-walk" / "SKILL.md").exists())
-        self.assertFalse((self.home / ".claude" / "skills" / "crav1-2-walk" / "references").exists())
+        self.assertFalse((self.home / ".claude" / "skills" / f"{kit_names.SKILL_PREFIX}walk" / "SKILL.md").exists())
+        self.assertFalse((self.home / ".claude" / "skills" / f"{kit_names.SKILL_PREFIX}walk" / "references").exists())
 
     def test_dry_run_uninstall_deletes_nothing(self):
         self.assertEqual(run(self.home, "install").returncode, 0)
@@ -279,7 +280,7 @@ class SkillText(unittest.TestCase):
     """Skill and agent text names the project folder only through the token (2.0.0-alpha.21)."""
 
     def test_no_literal_project_folder_in_skill_or_agent_text(self):
-        literal = "." + "crav1-2"
+        literal = "." + kit_names.PLUGIN_ID
         files = [*(V2 / "skills").rglob("*.md"), *(V2 / "agents").glob("*.md"), V2 / "cursor-plugin" / "plugin.json"]
         self.assertTrue(files)
         for path in files:

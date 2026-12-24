@@ -1,7 +1,7 @@
 """2.0.0-alpha.8: the rerun planner, content fingerprints, and the part walk record.
 
-Three synthetic slices: contoso-fresh (no events), contoso-changed (one section
-changes after every part finished), and partner-b-feed (a finding names a part).
+Three synthetic slices: sample-org-fresh (no events), sample-org-changed (one section
+changes after every part finished), and person-b-feed (a finding names a part).
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ import sys
 import unittest
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
+from crav1_2 import names as kit_names  # noqa: E402
 from crav1_2.errors import EngineError, SchemaError
 from crav1_2.events import load_jsonl
 from crav1_2.fold import fold_events, part_key
@@ -79,7 +80,7 @@ class Fingerprints(unittest.TestCase):
         self.assertIn("Given the day's orders", found["acceptance-checks"])
         self.assertNotIn("- C1:", found["acceptance-checks"])
         block, section = item_block(fx.SPEC, "AC1")
-        self.assertTrue(block.startswith("### AC1: Partner B gets the daily feed"))
+        self.assertTrue(block.startswith("### AC1: Person B gets the daily feed"))
         self.assertEqual(section, "acceptance-checks")
         block, section = item_block(fx.SPEC, "C2")
         self.assertEqual(block.strip(), "- C2: The file is under 20 MB.")
@@ -100,26 +101,26 @@ class FreshSlice(unittest.TestCase):
 
     def test_first_run_runs_every_part_in_order_and_writes_nothing(self):
         before = snapshot(self.project)
-        out = plan(self.project, FLOW, "contoso-fresh")
+        out = plan(self.project, FLOW, "sample-org-fresh")
         self.assertEqual(rerun_ids(out), fx.ORDER)
         self.assertEqual(out["skipped"], [])
         self.assertTrue(all(row["reason"] == "it has not finished on this spec yet" for row in out["rerun"]))
-        self.assertIn("`/crav1-2-walk contoso-fresh`", out["text"])  # 2.0.0-alpha.34: the walk runs the parts
+        self.assertIn(f"`{kit_names.COMMAND_PREFIX}walk sample-org-fresh`", out["text"])  # 2.0.0-alpha.34: the walk runs the parts
         self.assertEqual(snapshot(self.project), before)
 
     def test_writes_need_init(self):
         with self.assertRaises(EngineError) as caught:
-            part_finish(self.project, FLOW, "contoso-fresh", "tighten-scope")
+            part_finish(self.project, FLOW, "sample-org-fresh", "tighten-scope")
         self.assertIn("run init first", caught.exception.message)
 
     def test_parts_lists_not_run_yet(self):
-        out = parts_view(self.project, "contoso-fresh")
+        out = parts_view(self.project, "sample-org-fresh")
         self.assertIn("- Cut the tasks (cut-tasks): not run yet.", out["text"])
         self.assertIn("Source: no event log yet", out["text"])
 
 
 class ChangedSection(unittest.TestCase):
-    slug = "contoso-changed"
+    slug = "sample-org-changed"
 
     def setUp(self):
         self.project = fx.make_project(fx.CHANGED)
@@ -131,7 +132,7 @@ class ChangedSection(unittest.TestCase):
         self.assertEqual(out["rerun"], [])
         self.assertEqual([row["part"] for row in out["skipped"]], fx.ORDER)
         self.assertIn("Rerun: none.", out["text"])
-        self.assertIn("`/crav1-2-walk ready-check contoso-changed`", out["text"])
+        self.assertIn(f"`{kit_names.COMMAND_PREFIX}walk ready-check sample-org-changed`", out["text"])
 
     def test_one_changed_section_reruns_its_readers_and_their_downstream(self):
         fx.edit(self.project, self.slug, "spec.md", "under 20 MB", "under 10 MB")
@@ -146,7 +147,7 @@ class ChangedSection(unittest.TestCase):
                          ["tighten", "tighten-scope", "tighten-checks", "patch-catalog", "settle-questions"])
 
     def test_the_1x_heading_alias_is_read(self):
-        fx.edit(self.project, self.slug, "spec.md", "Then partner B gets one file", "Then partner B gets two files")
+        fx.edit(self.project, self.slug, "spec.md", "Then person B gets one file", "Then person B gets two files")
         out = plan(self.project, FLOW, self.slug)
         self.assertEqual(rerun_ids(out), ["tighten-checks", "code-check", "plan-approach", "cut-tasks", "review-plan"])
         self.assertIn("Acceptance checks (spec:acceptance-checks)", out["rerun"][0]["reason"])
@@ -191,7 +192,7 @@ class ChangedSection(unittest.TestCase):
 
 
 class FindingNamesAPart(unittest.TestCase):
-    slug = "partner-b-feed"
+    slug = "person-b-feed"
 
     def setUp(self):
         self.project = fx.make_project(fx.FINDING)
@@ -251,7 +252,7 @@ class FindingNamesAPart(unittest.TestCase):
 
         slice_id = new_id("slice")
         append_events(self.project, [
-            event("slice.created", {"slice": slice_id, "slug": self.slug, "label": "Partner B feed"}),
+            event("slice.created", {"slice": slice_id, "slug": self.slug, "label": "Person B feed"}),
             event("question.opened", {"slice": slice_id, "question": new_id("question"),
                                       "text": "Who is told when the certificate is about to expire?"})])
         part_finish(self.project, FLOW, self.slug, "settle-questions")
@@ -261,8 +262,8 @@ class FindingNamesAPart(unittest.TestCase):
                          "it reads Open questions (questions:all), which changed since it finished")
 
     def test_reopen_with_a_reason_only(self):
-        out = part_reopen(self.project, FLOW, self.slug, ["cut-tasks", "because", "partner", "B", "split", "the", "file"])
-        self.assertEqual(out["event"]["data"]["reason"], "partner B split the file")
+        out = part_reopen(self.project, FLOW, self.slug, ["cut-tasks", "because", "person", "B", "split", "the", "file"])
+        self.assertEqual(out["event"]["data"]["reason"], "person B split the file")
         self.assertNotIn("finding", out["event"]["data"])
         self.assertEqual(rerun_ids(plan(self.project, FLOW, self.slug)), ["cut-tasks", "review-plan"])
 
@@ -298,8 +299,8 @@ class Events(unittest.TestCase):
         self.addCleanup(remove, self.project)
 
     def test_new_kinds_append_fold_and_load(self):
-        fx.finish_all(self.project, "partner-b-feed")
-        part_reopen(self.project, FLOW, "partner-b-feed", ["plan-approach", "Risks"])
+        fx.finish_all(self.project, "person-b-feed")
+        part_reopen(self.project, FLOW, "person-b-feed", ["plan-approach", "Risks"])
         events = load_jsonl((self.project / PROJECT_DIR /"events.jsonl").read_text(encoding="utf-8"))
         self.assertEqual([event["type"] for event in events], ["part.finished"] * len(fx.ORDER) + ["part.reopened"])
         finished = events[1]["data"]  # tighten-scope; tighten comes first since 2.0.0-alpha.34
@@ -307,7 +308,7 @@ class Events(unittest.TestCase):
         self.assertEqual(sorted(finished["inputs"]), ["sot:all", "spec:goals", "spec:non-goals", "spec:problem"])
         self.assertTrue(all(re.fullmatch(r"[0-9a-f]{16}|absent", value) for value in finished["inputs"].values()))
         state = fold_events(events)
-        rec = state["parts"][part_key(FLOW, "partner-b-feed", "plan-approach")]
+        rec = state["parts"][part_key(FLOW, "person-b-feed", "plan-approach")]
         self.assertEqual(rec["state"], "reopened")
         self.assertEqual(rec["reopened"]["finding"], {"part": "plan-approach", "what": "plan:risks"})
         self.assertTrue(rec["inputs"])
@@ -316,9 +317,9 @@ class Events(unittest.TestCase):
         self.assertEqual(reversed_state["parts"], state["parts"])
 
     def test_part_started_folds(self):
-        events = [validate_event(part_event(1, "part.started", {"flow": FLOW, "spec": "partner-b-feed",
+        events = [validate_event(part_event(1, "part.started", {"flow": FLOW, "spec": "person-b-feed",
                                                                  "part": "cut-tasks"}))]
-        rec = fold_events(events)["parts"][part_key(FLOW, "partner-b-feed", "cut-tasks")]
+        rec = fold_events(events)["parts"][part_key(FLOW, "person-b-feed", "cut-tasks")]
         self.assertEqual(rec["state"], "started")
         self.assertEqual(lint_events(events), [])
 
@@ -327,7 +328,7 @@ class Events(unittest.TestCase):
         state = fold_events(old)
         self.assertEqual(state["parts"], {})
         finished = validate_event(part_event(5, "part.finished", {
-            "flow": FLOW, "spec": "partner-b-feed", "part": "cut-tasks",
+            "flow": FLOW, "spec": "person-b-feed", "part": "cut-tasks",
             "inputs": {"tasks:all": "0123456789abcdef"}, "outputs": {"tasks:all": "absent"},
         }))
         self.assertEqual(view_files(fold_events(old)), view_files(fold_events(old + [finished])))
@@ -342,7 +343,7 @@ class Events(unittest.TestCase):
         self.assertEqual(pages, {rel: (self.project / rel).read_bytes() for rel in second["wrote"]})
 
     def test_schema_refuses_bad_part_events(self):
-        good = {"flow": FLOW, "spec": "partner-b-feed", "part": "cut-tasks",
+        good = {"flow": FLOW, "spec": "person-b-feed", "part": "cut-tasks",
                 "inputs": {"tasks:all": "0123456789abcdef"}, "outputs": {"tasks:all": "absent"}}
         cases = [
             ("part.finished", {**good, "inputs": {"tasks:all": "nothex"}}, "fingerprint"),
@@ -350,10 +351,10 @@ class Events(unittest.TestCase):
             ("part.finished", {**good, "outputs": {}}, "outputs is empty"),
             ("part.finished", {**good, "extra": 1}, "unknown data field"),
             ("part.finished", {**good, "part": "Cut Tasks"}, "part has the wrong id shape"),
-            ("part.reopened", {"flow": FLOW, "spec": "partner-b-feed", "part": "cut-tasks"}, "missing data field reason"),
-            ("part.reopened", {"flow": FLOW, "spec": "partner-b-feed", "part": "cut-tasks", "reason": "x",
+            ("part.reopened", {"flow": FLOW, "spec": "person-b-feed", "part": "cut-tasks"}, "missing data field reason"),
+            ("part.reopened", {"flow": FLOW, "spec": "person-b-feed", "part": "cut-tasks", "reason": "x",
                                "finding": {"part": "cut-tasks"}}, "finding needs"),
-            ("part.started", {"flow": FLOW, "spec": "Partner B", "part": "cut-tasks"}, "spec has the wrong id shape"),
+            ("part.started", {"flow": FLOW, "spec": "Person B", "part": "cut-tasks"}, "spec has the wrong id shape"),
         ]
         for kind, data, needle in cases:
             with self.subTest(kind=kind, needle=needle):
@@ -385,7 +386,7 @@ class EndingsAndReferences(unittest.TestCase):
     def setUp(self):
         self.project = fx.make_project(fx.FRESH, fx.FINDING)
         self.addCleanup(remove, self.project)
-        fx.finish_all(self.project, "partner-b-feed")
+        fx.finish_all(self.project, "person-b-feed")
         broken = self.project / "broken.yaml"
         broken.write_text("flow: b\nname: B\nfiles: []\nparts: []\n", encoding="utf-8")
 
@@ -394,13 +395,13 @@ class EndingsAndReferences(unittest.TestCase):
             "flow show": ("flow", "show", FLOW),
             "flow check": ("flow", "check", FLOW),
             "flow check problems": ("flow", "check", "broken.yaml"),
-            "flow plan fresh": ("flow", "plan", FLOW, "contoso-fresh"),
-            "flow plan none": ("flow", "plan", FLOW, "partner-b-feed"),
-            "flow plan finding": ("flow", "plan", FLOW, "partner-b-feed", "finding", "plan-approach", "Risks"),
-            "flow plan changed": ("flow", "plan", FLOW, "partner-b-feed", "changed", "Constraints", "plain"),
-            "parts": ("parts", "partner-b-feed"),
-            "part-reopen": ("part-reopen", FLOW, "partner-b-feed", "cut-tasks", "because", "partner", "B", "asked"),
-            "part-finish": ("part-finish", FLOW, "partner-b-feed", "cut-tasks"),
+            "flow plan fresh": ("flow", "plan", FLOW, "sample-org-fresh"),
+            "flow plan none": ("flow", "plan", FLOW, "person-b-feed"),
+            "flow plan finding": ("flow", "plan", FLOW, "person-b-feed", "finding", "plan-approach", "Risks"),
+            "flow plan changed": ("flow", "plan", FLOW, "person-b-feed", "changed", "Constraints", "plain"),
+            "parts": ("parts", "person-b-feed"),
+            "part-reopen": ("part-reopen", FLOW, "person-b-feed", "cut-tasks", "because", "person", "B", "asked"),
+            "part-finish": ("part-finish", FLOW, "person-b-feed", "cut-tasks"),
         }
         out = {}
         for label, args in calls.items():
@@ -432,8 +433,8 @@ class EndingsAndReferences(unittest.TestCase):
 
     def test_read_only_commands_write_nothing(self):
         before = snapshot(self.project)
-        for args in (("flow", "show", FLOW), ("flow", "check", FLOW), ("parts", "partner-b-feed"),
-                     ("flow", "plan", FLOW, "partner-b-feed", "changed", "Goals")):
+        for args in (("flow", "show", FLOW), ("flow", "check", FLOW), ("parts", "person-b-feed"),
+                     ("flow", "plan", FLOW, "person-b-feed", "changed", "Goals")):
             done = run(self.project, *args)
             self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(snapshot(self.project), before)

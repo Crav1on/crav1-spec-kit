@@ -1,4 +1,4 @@
-"""The crav1-2-build-task-agent worker (2.0.0-alpha.23, decision N): one task in one isolated run.
+"""The build-task agent worker (2.0.0-alpha.23, decision N): one task in one isolated run.
 
 Its rules are text: one task, the base guard, quiet tool output, the five-field handover written outside the
 repository, the overrun stop (never compact), and one status block. It never pushes, merges, ticks or edits the

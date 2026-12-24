@@ -1,4 +1,4 @@
-"""The /crav1-2-verify skill (2.0.0-alpha.24; C099 to C104, C042; decision N).
+"""The verify skill (2.0.0-alpha.24; C099 to C104, C042; decision N).
 
 A decision tree on the first word that loads one reference. Verify and fix run one fresh worker per task; the
 skill never ticks a task and never edits spec.md by hand.
@@ -19,7 +19,7 @@ from test_install import run
 from test_ship_skill import kit_lint
 
 SKILL = V2 / "skills" / f"{names.SKILL_PREFIX}verify"
-# 2.0.0-alpha.28: the final word; fix and bug moved to /crav1-2-build fix-item and fix-bug.
+# 2.0.0-alpha.28: the final word; fix and bug moved to the build skill's fix-item and fix-bug.
 WORDS = ["verify-tasks", "suggest-tests", "explore-test"]  # the two later words: 2.0.0-alpha.38
 REFERENCES = sorted(f"{word}.md" for word in WORDS)
 

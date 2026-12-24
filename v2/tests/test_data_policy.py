@@ -11,12 +11,13 @@ import sys
 import unittest
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
+import samples
 from crav1_2 import redact, settings
 from crav1_2.paths import PROJECT_DIR, SETTINGS, note_rel
 from support import V2, temp_dir
 
 MOBILE = "+46 70 123 45 67"
-MAIL = "jordan@sample-org.se"
+MAIL = samples.REDACTION_MAIL  # the one redaction-test domain
 
 
 def run(repo, *args, stdin=None):
@@ -35,8 +36,8 @@ class DataPolicy(unittest.TestCase):
         self.root = temp_dir()
         self.addCleanup(lambda: shutil.rmtree(self.root, ignore_errors=True))
         subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
-        subprocess.run(["git", "config", "user.name", "Alex Example"], cwd=self.root, check=True)
-        subprocess.run(["git", "config", "user.email", "alex@example.com"], cwd=self.root, check=True)
+        subprocess.run(["git", "config", "user.name", "tester"], cwd=self.root, check=True)
+        subprocess.run(["git", "config", "user.email", "tester@example.com"], cwd=self.root, check=True)
         ok(run(self.root, "init"))
 
     def capture(self, *words):

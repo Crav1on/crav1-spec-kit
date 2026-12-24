@@ -32,7 +32,7 @@ digest:
     A `--full` dump is never inlined.
 
     Anonymisation: the local term list (`--terms`, one `name => placeholder`
-    per line, `#` comments) maps names to placeholders such as contoso or
+    per line, `#` comments) maps names to placeholders such as sample-org or
     person A, then the generic scrubber always runs (emails, IP addresses,
     hostnames, likely tokens, home folders). Without a readable term list the
     script refuses to write the digest. The term list never goes in this repo.
@@ -110,7 +110,7 @@ TOKEN = re.compile(
 )
 SECRET_ASSIGN = re.compile(r"(?i)\b((?:password|passwd|secret|token|api[_-]?key|pat)\s*[:=]\s*)(\S+)")
 HOME = re.compile(r"(/home/|/Users/|C:\\\\?Users\\\\?)([^/\\\s]+)")
-KEEP_HOSTS = {"example.com", "contoso.com", "github.com", "dev.azure.com", "learn.microsoft.com", "anthropic.com",
+KEEP_HOSTS = {"example.com", "github.com", "dev.azure.com", "learn.microsoft.com", "anthropic.com",
               "claude.com", "python.org"}
 
 

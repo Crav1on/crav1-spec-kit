@@ -31,7 +31,7 @@ from crav1_2 import words as wt  # the words table (2.0.0-alpha.27)
 from crav1_2 import event_types
 from crav1_2 import source_scan as ss
 from crav1_2.errors import EngineError
-from crav1_2.names import PROJECT_DIR, SOT_DIR
+from crav1_2.names import PLUGIN_ID, PROJECT_DIR, SOT_DIR
 from crav1_2.redact import redact_addresses
 from crav1_2.settings import load_ip_lists
 
@@ -553,7 +553,7 @@ def commit_record(repo: Path) -> str | None:
     made = record_commit(repo, "HEAD")
     if not made["wrote"]:
         return None
-    message = f"crav1-2: record kit commit {made['commit']}"
+    message = f"{PLUGIN_ID}: record kit commit {made['commit']}"
     done = _git(repo, "commit", "-q", "-m", message, "--", EVENTS)
     if done.returncode != 0:
         raise EngineError(f"Refused: git commit failed: {done.stderr.strip() or done.stdout.strip()}")

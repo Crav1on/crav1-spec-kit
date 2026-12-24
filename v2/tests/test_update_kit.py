@@ -22,7 +22,7 @@ from crav1_2.repo import append_events, init_repo
 from crav1_2.ship_git import event
 from crav1_2.version import ENGINE
 from ship_support import git, new_repo
-from support import V2, make_2_0_spec, remove, temp_dir
+from support import KIT_V2, SWAPPED, V2, make_2_0_spec, remove, temp_dir
 
 SLUG = "feed-intake"
 
@@ -48,14 +48,17 @@ class UpdateKit(unittest.TestCase):
         # The kit source: a checkout of this kit's v2/ tree with a release tag, and its bare origin.
         self.kit = self.tmp / "kit"
         new_repo(self.kit)
-        shutil.copytree(V2, self.kit / "v2", ignore=shutil.ignore_patterns("__pycache__", "tests"))
+        # The kit layout this suite runs in (2.0.0-alpha.48): v2/ before the swap-over, the root after it.
+        layout = self.kit if SWAPPED else self.kit / KIT_V2
+        shutil.copytree(V2, layout, ignore=shutil.ignore_patterns("__pycache__", "tests", ".git", "v1"),
+                        dirs_exist_ok=True)
         git(self.kit, "add", "-A")
         git(self.kit, "commit", "-q", "-m", "kit")
         git(self.kit, "tag", "v" + ENGINE)
         self.origin = self.tmp / "origin.git"
         git(self.tmp, "clone", "-q", "--bare", str(self.kit), str(self.origin))
         git(self.kit, "remote", "add", "origin", str(self.origin))
-        first = subprocess.run([sys.executable, str(self.kit / "v2" / "install.py"), "--home", str(self.home),
+        first = subprocess.run([sys.executable, str(names.kit_engine_dir(self.kit) / names.KIT_INSTALLER), "--home", str(self.home),
                                 "install"], capture_output=True, text=True, timeout=600)
         self.assertEqual(first.returncode, 0, first.stderr)
         self.project = self.tmp / "work"
@@ -174,6 +177,41 @@ class UpdateKit(unittest.TestCase):
         self.assertIn("personal", settings.problem(json.dumps({"flags": ["early-words"]})))
         self.assertIsNone(settings.problem(json.dumps({"flags": ["early-words"]}), local=True))
         self.assertFalse((self.project / names.PROJECT_DIR / "settings.json").exists())
+
+
+@unittest.skipUnless(shutil.which("git"), "the tag fetch goes through git")
+class FetchLayout(unittest.TestCase):
+    """2.0.0-alpha.48 (1.2): a release tag keeps its installer at the kit root from 2.0.0, in v2/ before it."""
+
+    def test_update_accepts_root_or_v2_install(self):
+        tmp = temp_dir()
+        self.addCleanup(lambda: remove(tmp))
+        for n, folder in enumerate(("", KIT_V2, None)):
+            source = tmp / f"source-{n}"
+            new_repo(source)
+            base = source / folder if folder else source
+            base.mkdir(parents=True, exist_ok=True)
+            (base / (names.KIT_INSTALLER if folder is not None else "README.md")).write_text("# kit\n",
+                                                                                              encoding="utf-8")
+            git(source, "add", "-A")
+            git(source, "commit", "-q", "-m", "kit")
+            git(source, "tag", update.TAG_PREFIX + "2.0.0")
+            into = tmp / f"into-{n}"
+            into.mkdir()
+            if folder is None:
+                with self.assertRaises(EngineError) as caught:
+                    update.fetch(str(source), "2.0.0", into)
+                self.assertIn(names.KIT_INSTALLER, caught.exception.message)
+                continue
+            kit = update.fetch(str(source), "2.0.0", into)
+            self.assertEqual(kit, (into / "kit" / folder) if folder else into / "kit")
+            self.assertTrue((kit / names.KIT_INSTALLER).is_file())
+        # Root first: a tree with both takes the root one.
+        both = tmp / "both"
+        (both / KIT_V2).mkdir(parents=True)
+        for base in (both, both / KIT_V2):
+            (base / names.KIT_INSTALLER).write_text("\n", encoding="utf-8")
+        self.assertEqual(names.kit_engine_dir(both), both)
 
 
 if __name__ == "__main__":

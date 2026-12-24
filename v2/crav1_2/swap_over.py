@@ -11,8 +11,14 @@
 3. ``lint``, whose findings are reported and never block the rename;
 4. ``git mv`` of the project folder to its 2.0.0 name (``names.NEW_PROJECT_DIR``), with the lines that name the
    folder fixed: the first line of every generated view, the views ``.gitignore``, and the files in the folder
-   other than the event logs (which are never rewritten). The 1.x ``.gitignore`` the move leaves in the 1.x folder
-   goes first, because the 1.x folder and the 2.0.0 project folder share a name.
+   other than the event logs (which are never rewritten).
+
+The 1.x folder and the 2.0.0 project folder share a name (2.0.0-alpha.48, 1.3), so a ``.crav1/`` is told apart by
+what it holds, never by its name (``one_x_folder``): 1.x record files and no 2.0 engine stamp or event log. A
+confirmed 1.x folder is parked first as ``names.LEGACY_1X_PARKED``; ``move-from-1x`` extracts from there into the
+2.0 folders, and once that succeeds the parked folder is removed in the same one commit. When the extraction
+fails nothing is committed, the parked folder stays, the refusal names it, and ``rollback yes`` puts it back as
+``.crav1/`` byte for byte.
 
 The plan lists the rename first. In this alpha the engine still reads its folder as ``names.PROJECT_DIR``, and the 1.x
 folder has to be emptied before the project folder can take its name, so the move, the stamp and the lint run
@@ -78,11 +84,33 @@ def _files(repo: Path, folder: str) -> list[str]:
     return sorted(path.relative_to(repo).as_posix() for path in base.rglob("*") if path.is_file() or path.is_symlink())
 
 
-def _one_x_left(repo: Path) -> bool:
+# What a 2.0 project folder holds and a 1.x one never does (2.0.0-alpha.48): the engine stamp and the event logs.
+_TWO_O = ("engine.json", *_LOGS)
+
+
+def one_x_folder(path: Path) -> bool:
+    """True when ``path`` is a 1.x kit folder by its contents (2.0.0-alpha.48, 1.3), never by its name: at least one
+    1.x record file (``names.MOVE_FILES``, the Markdown todos), only files the move from 1.x knows, and no 2.0 engine
+    stamp or event log."""
+    if not path.is_dir() or path.is_symlink():
+        return False
+    held = sorted(item.relative_to(path).as_posix() for item in path.rglob("*") if item.is_file() or item.is_symlink())
+    known = {rel.split("/", 1)[1] for rel in _ONE_X_KNOWN}
+    if any(rel in _TWO_O for rel in held):
+        return False
+    records = known - {".gitignore"}
+    return any(rel in records for rel in held) and all(rel in known for rel in held)
+
+
+def _parked(repo: Path) -> Path:
+    return repo / names.LEGACY_1X_PARKED
+
+
+def _one_x_left(repo: Path, folder: str = names.LEGACY_1X_DIR) -> bool:
     """1.x files remain when move-from-1x has something to do (its own preview says so)."""
     from crav1_2.move_1x import move_word  # noqa: PLC0415
 
-    return not move_word(repo, [])["text"].startswith("Nothing to import")
+    return not move_word(repo, [], one_x_dir=folder)["text"].startswith("Nothing to import")
 
 
 def blockers(repo: Path) -> list[str]:
@@ -98,12 +126,15 @@ def blockers(repo: Path) -> list[str]:
     status = _git(repo, "status", "--porcelain", "--untracked-files=all").stdout
     if status.strip():
         out.append("The work tree has changes: commit or stash them first, so the swap-over commit holds only the swap.")
-    if names.NEW_PROJECT_DIR != names.LEGACY_1X_DIR and (repo / names.NEW_PROJECT_DIR).exists():
-        out.append(f"{names.NEW_PROJECT_DIR}/ already exists.")
-    stray = [rel for rel in _files(repo, names.NEW_PROJECT_DIR) if rel not in _ONE_X_KNOWN]
-    if stray:
-        out.append(f"{names.NEW_PROJECT_DIR}/ holds files the move from 1.x does not clear: "
-                   + ", ".join(f"`{rel}`" for rel in stray) + ". Move or remove them first.")
+    if _parked(repo).exists():
+        out.append(f"{names.LEGACY_1X_PARKED}/ already exists: an earlier swap-over stopped after parking the 1.x "
+                   "folder; roll it back first.")
+    new = repo / names.NEW_PROJECT_DIR
+    if names.NEW_PROJECT_DIR != names.PROJECT_DIR and new.exists() and not one_x_folder(new):
+        stray = [rel for rel in _files(repo, names.NEW_PROJECT_DIR) if rel not in _ONE_X_KNOWN]
+        out.append(f"{names.NEW_PROJECT_DIR}/ already exists and is not a 1.x folder (it holds "
+                   + (", ".join(f"`{rel}`" for rel in stray[:5]) if stray else "no 1.x record file")
+                   + "). Move or remove it first.")
     return out
 
 
@@ -153,18 +184,29 @@ def _steps(repo: Path) -> dict:
     from crav1_2.move_1x import move_word  # noqa: PLC0415
 
     moved = None
-    if _one_x_left(repo):
-        moved = move_word(repo, ["yes"], commit=False)
+    # 1. Park a confirmed 1.x folder (by its contents), so the 2.0.0 project folder can take its name.
+    parked = one_x_folder(repo / names.LEGACY_1X_DIR)
+    if parked:
+        os.rename(repo / names.LEGACY_1X_DIR, _parked(repo))
+    # 2. Extract from the parked folder (or, with none, from the 1.x paths outside it) into the 2.0 folders.
+    folder = names.LEGACY_1X_PARKED if parked else names.LEGACY_1X_DIR
+    try:
+        if _one_x_left(repo, folder):
+            moved = move_word(repo, ["yes"], commit=False, one_x_dir=folder)
+    except EngineError as exc:
+        if parked:
+            raise EngineError(f"{exc.message.rstrip()} Nothing was committed: the 1.x folder stays parked as "
+                              f"{names.LEGACY_1X_PARKED}/; `{WORD} rollback yes` puts it back as "
+                              f"{names.LEGACY_1X_DIR}/.") from exc
+        raise
+    # 3. The extraction succeeded: the parked folder goes in the same one commit.
+    if parked:
+        shutil.rmtree(_parked(repo))
+    elif one_x_folder(repo / names.LEGACY_1X_DIR):
+        shutil.rmtree(repo / names.LEGACY_1X_DIR)  # only the .gitignore a standalone move left
     stamp.refresh(repo)
     findings = lint_repo(repo)
     lines = _line_files(repo)
-    # The 1.x folder shares the new name; once the move has cleared it only its .gitignore can be left.
-    for rel in _files(repo, names.LEGACY_1X_DIR):
-        if rel not in _ONE_X_KNOWN:
-            raise EngineError(f"Refused: {rel} is still in {names.LEGACY_1X_DIR}/ after the move from 1.x.")
-        (repo / rel).unlink()
-    if (repo / names.LEGACY_1X_DIR).is_dir():
-        shutil.rmtree(repo / names.LEGACY_1X_DIR)
     _git(repo, "mv", names.PROJECT_DIR, names.NEW_PROJECT_DIR, check=True)
     for rel in lines:
         path = repo / _new_name(rel) if rel.startswith(names.PROJECT_DIR + "/") else repo / rel
@@ -223,6 +265,9 @@ def _apply(repo: Path) -> dict:
     previous = _previous(repo)
     ignored = _ignored(repo)
     folder = _backup(repo, git_dir, ignored)
+    # Written before the steps (2.0.0-alpha.48): a failed extraction leaves the parked folder for rollback.
+    (folder / MANIFEST).write_text(json.dumps({"commit": None, "parent": before, "previous": previous,
+                                               "ignored": ignored}, indent=2) + "\n", encoding="utf-8")
     done = _steps(repo)
     _git(repo, "commit", "-q", "-m", COMMIT_MESSAGE, check=True)
     commit = _git(repo, "rev-parse", "HEAD", check=True).stdout.strip()
@@ -256,6 +301,8 @@ def _rollback(repo: Path) -> dict:
                           "real project.")
     folder, manifest = _manifest(repo)
     commit = manifest["commit"]
+    if commit is None:
+        return _rollback_parked(repo, folder, manifest)
     if _git(repo, "merge-base", "--is-ancestor", commit, "HEAD").returncode != 0:
         raise EngineError(f"Refused: the swap-over commit {commit[:7]} is not on this branch.")
     if _git(repo, "status", "--porcelain").stdout.strip():
@@ -291,12 +338,33 @@ def _rollback(repo: Path) -> dict:
             "ending": "Run next: nothing. The scratch copy is back as it was before the swap-over.\n"}
 
 
+def _rollback_parked(repo: Path, folder: Path, manifest: dict) -> dict:
+    """After a failed extraction (2.0.0-alpha.48): nothing was committed; the parked 1.x folder goes back as it was."""
+    parked = _parked(repo)
+    if not parked.is_dir():
+        raise EngineError(f"Refused: no {names.LEGACY_1X_PARKED}/ folder to put back.")
+    if (repo / names.LEGACY_1X_DIR).exists():
+        raise EngineError(f"Refused: {names.LEGACY_1X_DIR}/ exists again; move it away first.")
+    os.rename(parked, repo / names.LEGACY_1X_DIR)
+    shutil.rmtree(folder)
+    head = _git(repo, "rev-parse", "HEAD", check=True).stdout.strip()
+    return {"wrote": True, "word": WORD, "reverted": None, "commit": head, "pinned": None,
+            "text": f"Put the parked {names.LEGACY_1X_PARKED}/ back as {names.LEGACY_1X_DIR}/; nothing had been "
+                    "committed.\n",
+            "ending": "Run next: nothing. The scratch copy is back as it was before the swap-over.\n"}
+
+
 def _preview(repo: Path, word: str) -> dict:
     found = blockers(repo)
-    one_x = not found and _one_x_left(repo)
+    one_x = not found and (one_x_folder(repo / names.LEGACY_1X_DIR) or _one_x_left(repo))
     diff = changes(repo) if not found else {"name_status": None, "why": found}
+    parks = not found and one_x_folder(repo / names.LEGACY_1X_DIR)
     steps = [
-        *(["Move the 1.x files to 2.0 (move-from-1x), with no commit of its own."] if one_x else []),
+        *([f"Park the 1.x {names.LEGACY_1X_DIR}/ folder (1.x by what it holds) as {names.LEGACY_1X_PARKED}/."]
+          if parks else []),
+        *([f"Move the 1.x files to 2.0 (move-from-1x), with no commit of its own"
+           + (f", reading the parked {names.LEGACY_1X_PARKED}/, which then goes." if parks else ".")]
+          if one_x else []),
         "Refresh the engine stamp.",
         "Run lint and report its findings.",
         f"git mv {names.PROJECT_DIR}/ {names.NEW_PROJECT_DIR}/ and fix the lines that name the folder.",

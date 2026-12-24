@@ -11,6 +11,7 @@ import json
 import unittest
 
 from support import remove, temp_dir
+from crav1_2 import names as kit_names  # noqa: E402
 
 from crav1_2 import ship_git, words
 from crav1_2.errors import EngineError
@@ -80,7 +81,7 @@ class DesignPr(unittest.TestCase):
         preview = self.ship(OPEN, "pr", words.FOR_DESIGN, TOPIC, "title", TITLE)
         self.assertFalse(preview["wrote"])
         self.assertEqual((self.root / PROJECT_DIR / "events.jsonl").read_bytes(), before)
-        self.assertIn("/crav1-2-ship open-pr for-design sample-topic", preview["ending"])
+        self.assertIn(f"{kit_names.COMMAND_PREFIX}ship open-pr for-design sample-topic", preview["ending"])
         # The body is plain: it says feature and passes the shared posted-text check.
         self.assertIn("feature", preview["body"])
         check_plain(preview["body"], "the pull request body")

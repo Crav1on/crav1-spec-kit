@@ -11,12 +11,13 @@ import unittest
 from datetime import datetime
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
+from crav1_2 import names as kit_names  # noqa: E402
 from crav1_2.cards import build_keep_card, card_problems
 from crav1_2.paths import PROJECT_DIR, note_rel, sot_rel
 from support import REPO, SOT, SPECS, V2, temp_dir
 
 SPEC = """## Constraints
-- The feed to partner B runs over the existing secure channel.
+- The feed to person B runs over the existing secure channel.
 
 ## Open questions
 - Who gets the certificate-expiry alert, and how early?
@@ -25,7 +26,7 @@ SPEC = """## Constraints
 
 ANSWER = "The certificate expiry alert goes to person A two weeks before it lapses."
 FINDING = "The gateway stays on the current channel for this slice."
-ASSISTANT = "Partner B already signed the gateway change."
+ASSISTANT = "Person B already signed the gateway change."
 QUESTION = "Who gets the certificate-expiry alert, and how early?"
 
 
@@ -63,10 +64,10 @@ def init(repo):
     assert built.returncode == 0, built.stderr
 
 
-def git_identity(repo, name="Alex Example"):
+def git_identity(repo, name="tester"):
     subprocess.run(["git", "init"], cwd=repo, check=True, capture_output=True)
     subprocess.run(["git", "config", "user.name", name], cwd=repo, check=True)
-    subprocess.run(["git", "config", "user.email", "alex@example.com"], cwd=repo, check=True)
+    subprocess.run(["git", "config", "user.email", "tester@example.com"], cwd=repo, check=True)
 
 
 def body_of(result):
@@ -181,7 +182,7 @@ class Capture(unittest.TestCase):
             self.assertEqual(refused.returncode, 2, word)
             self.assertIn(f"Refused: unknown word {word}.", refused.stderr)
         self.assertEqual(snapshot(self.root), before)
-        self.assertFalse((V2 / "skills" / "crav1-2-add-to-sot" / "references" / "from-sources.md").exists())
+        self.assertFalse((V2 / "skills" / f"{kit_names.SKILL_PREFIX}add-to-sot" / "references" / "from-sources.md").exists())
 
     def test_missing_word_stops_and_lists_the_words(self):
         # 2.0.0-alpha.29: no word and no input the script can read shows the words card once and writes nothing.
@@ -281,7 +282,7 @@ class ThisSession(unittest.TestCase):
         self.addCleanup(lambda: shutil.rmtree(self.home, ignore_errors=True))
         init(self.root)
         git_identity(self.root)
-        spec = self.root / SPECS / "partner-b-feed" / "spec.md"
+        spec = self.root / SPECS / "person-b-feed" / "spec.md"
         spec.parent.mkdir(parents=True)
         spec.write_text(SPEC, encoding="utf-8")
         self.spec_bytes = spec.read_bytes()
@@ -292,7 +293,7 @@ class ThisSession(unittest.TestCase):
 
         slice_id, self.question_id = new_id("slice"), new_id("question")
         append_events(self.root, [
-            event("slice.created", {"slice": slice_id, "slug": "partner-b-feed", "label": "Partner B feed"}),
+            event("slice.created", {"slice": slice_id, "slug": "person-b-feed", "label": "Person B feed"}),
             event("question.opened", {"question": self.question_id, "slice": slice_id, "text": QUESTION})])
         self.setup_events = 2
         encoded = self.root.resolve().as_posix().replace("/", "-")
@@ -355,7 +356,7 @@ class ThisSession(unittest.TestCase):
         ))
         self.assertTrue(resumed["wrote"])
         self.assertTrue(resumed["ending"].startswith("Run next:"))
-        self.assertIn("`/crav1-2-spec link-notes partner-b-feed`", resumed["ending"])
+        self.assertIn(f"`{kit_names.COMMAND_PREFIX}spec link-notes person-b-feed`", resumed["ending"])
         self.assertNotRegex(resumed["ending"], r"(?m)^Next:")
         self.assertEqual(resumed["ending"].count("Also recorded:"), 1)
         note = (self.root / SOT / resumed["note_id"] / "note.md").read_text(encoding="utf-8")
@@ -377,8 +378,8 @@ class ThisSession(unittest.TestCase):
         self.assertIn("answer.matched", kinds)
         matched = next(event for event in events if event["type"] == "answer.matched")
         self.assertEqual(matched["data"]["question"], self.question_id)
-        self.assertEqual(matched["data"]["spec"], "partner-b-feed")
-        self.assertEqual((self.root / SPECS / "partner-b-feed" / "spec.md").read_bytes(), self.spec_bytes)
+        self.assertEqual(matched["data"]["spec"], "person-b-feed")
+        self.assertEqual((self.root / SPECS / "person-b-feed" / "spec.md").read_bytes(), self.spec_bytes)
         self.assertNotIn(b"Answered:", self.spec_bytes)
         ended = json.loads(session.read_text(encoding="utf-8"))
         self.assertEqual(ended["status"], "ended")
@@ -415,7 +416,7 @@ class ThisSession(unittest.TestCase):
         events = (self.root / PROJECT_DIR /"events.jsonl").read_text(encoding="utf-8")
         self.assertIn("answer.matched", events)
         self.assertNotIn("fact.cited", events)
-        self.assertEqual((self.root / SPECS / "partner-b-feed" / "spec.md").read_bytes(), self.spec_bytes)
+        self.assertEqual((self.root / SPECS / "person-b-feed" / "spec.md").read_bytes(), self.spec_bytes)
 
     def test_codex_session_file_verifies_a_quote(self):
         quote = "Person A keeps the feed on the current channel."
@@ -439,7 +440,7 @@ class ThisSession(unittest.TestCase):
         before = snapshot(self.root)
         dry = body_of(run(self.root, "add-to-sot", "this-session", "dry-run", "verbose", stdin=json.dumps(self._payload())))
         self.assertTrue(dry["dry_run"])
-        self.assertIn("`/crav1-2-spec link-notes partner-b-feed`", dry["ending"])
+        self.assertIn(f"`{kit_names.COMMAND_PREFIX}spec link-notes person-b-feed`", dry["ending"])
         self.assertNotIn("Also recorded:", dry["ending"])
         self.assertIn(ANSWER, dry["note_markdown"])
         self.assertIn("· verified", dry["note_markdown"])
@@ -502,14 +503,14 @@ class MailCapture(unittest.TestCase):
         self.inbox.mkdir()
         self.eml = self.inbox / "thread.eml"
         self.eml.write_text(
-            "From: Jordan Example <jordan@example.com>\n"
+            "From: sample-org <sample-org@example.com>\n"
             "Date: Tue, 24 Nov 2026 15:57:00 +0100\n"
             "\n"
-            "Jordan Example <jordan@example.com> said the channel is agreed.\n"
+            "sample-org <sample-org@example.com> said the channel is agreed.\n"
             "api_key=supersecretvalue\n",
             encoding="utf-8",
         )
-        self.quote = "Jordan Example <jordan@example.com> said the channel is agreed."
+        self.quote = "sample-org <sample-org@example.com> said the channel is agreed."
 
     def _spec(self, slug):
         path = self.root / SPECS / slug / "spec.md"
@@ -527,13 +528,13 @@ class MailCapture(unittest.TestCase):
                 "passages": [
                     {
                         "kind": "mail",
-                        "who": "Jordan Example",
+                        "who": "sample-org",
                         "when": "2026-11-24 15:57+01:00",
                         "quote": self.quote,
                     },
                     {
                         "kind": "mail",
-                        "who": "Jordan Example",
+                        "who": "sample-org",
                         "when": "09:12",
                         "quote": "The same-day line keeps the clock time.",
                     },
@@ -544,13 +545,13 @@ class MailCapture(unittest.TestCase):
         return payload
 
     def test_mail_keeps_the_day_the_runner_the_file_and_the_names(self):
-        spec = self._spec("partner-b-feed")
+        spec = self._spec("person-b-feed")
         before_spec = spec.read_bytes()
         today = datetime.now().astimezone().date().isoformat()
         dry = body_of(run(self.root, "add-to-sot", "from-mail", "dry-run", stdin=json.dumps(self._payload())))
         self.assertFalse(dry["wrote"])
         self.assertTrue(dry["ending"].startswith("Run next:"))
-        self.assertIn('`/crav1-2-spec link-notes partner-b-feed`', dry["ending"])
+        self.assertIn(f'`{kit_names.COMMAND_PREFIX}spec link-notes person-b-feed`', dry["ending"])
         self.assertNotIn("Pick one:", dry["ending"])
         self.assertNotRegex(dry["ending"], r"(?m)^Next:")
         self.assertFalse((self.root / SOT).exists() and any((self.root / SOT).rglob("thread.eml")))
@@ -558,17 +559,17 @@ class MailCapture(unittest.TestCase):
         self.assertTrue(written["wrote"])
         self.assertEqual(written["note_id"], "2026-11-24-outbound-channel")
         note = (self.root / SOT / written["note_id"] / "note.md").read_text(encoding="utf-8")
-        self.assertIn("Date: 2026-11-24 · Added: %s by Alex Example" % today, note)
+        self.assertIn("Date: 2026-11-24 · Added: %s by tester" % today, note)
         if today != "2026-11-24":
             self.assertNotIn("Added: 2026-11-24 by", note)
-        self.assertIn("Jordan Example, 2026-11-24 15:57+01:00", note)
-        self.assertIn("Jordan Example, 09:12", note)
+        self.assertIn("sample-org, 2026-11-24 15:57+01:00", note)
+        self.assertIn("sample-org, 09:12", note)
         self.assertIn(self.quote, note)
         self.assertIn("Originals: thread.eml", note)
         self.assertNotIn("[redacted: personal data]", note)
         copied = (self.root / note_rel(written["note_id"], "thread.eml")).read_text(encoding="utf-8")
-        self.assertIn("Jordan Example", copied)
-        self.assertIn("jordan@example.com", copied)
+        self.assertIn("sample-org", copied)
+        self.assertIn("sample-org@example.com", copied)
         self.assertNotIn("supersecretvalue", copied)
         self.assertIn("[redacted: secret]", copied)
         stored = {
@@ -581,11 +582,11 @@ class MailCapture(unittest.TestCase):
         self.assertNotIn(b"[redacted: personal data]", blob)
         self.assertIn(b"supersecretvalue", (self.root / "inbox" / "thread.eml").read_bytes())
         self.assertEqual(spec.read_bytes(), before_spec)
-        self.assertIn('`/crav1-2-spec link-notes partner-b-feed`', written["ending"])
+        self.assertIn(f'`{kit_names.COMMAND_PREFIX}spec link-notes person-b-feed`', written["ending"])
         self.assertEqual(written["ending"].count("Also recorded:"), 1)
         event = json.loads((self.root / PROJECT_DIR /"events.jsonl").read_text(encoding="utf-8").strip())
         self.assertEqual(event["data"]["added"], today)
-        self.assertEqual(event["data"]["added_by"], "Alex Example")
+        self.assertEqual(event["data"]["added_by"], "tester")
         self.assertEqual(event["data"]["date"], "2026-11-24")
         self.assertEqual(event["data"]["passage_list"][0]["when"], "2026-11-24 15:57+01:00")
         self.assertEqual(event["data"]["files"], ["thread.eml"])
@@ -599,15 +600,15 @@ class MailCapture(unittest.TestCase):
         copied = self.root / note_rel(written["note_id"], "thread.eml")
         self.assertTrue(copied.is_file())
         self.assertNotIn("supersecretvalue", copied.read_text(encoding="utf-8"))
-        self.assertIn("/crav1-2-spec link-notes", written["ending"])
+        self.assertIn(f"{kit_names.COMMAND_PREFIX}spec link-notes", written["ending"])
 
     def test_added_by_cannot_be_a_speaker(self):
         before = snapshot(self.root)
-        refused = run(self.root, "add-to-sot", "from-mail", stdin=json.dumps(self._payload(added_by="jordan example")))
+        refused = run(self.root, "add-to-sot", "from-mail", stdin=json.dumps(self._payload(added_by="SAMPLE-ORG")))
         self.assertEqual(refused.returncode, 2)
         self.assertIn("not a speaker label", refused.stderr)
         self.assertEqual(changed(before, snapshot(self.root)), [])
-        subprocess.run(["git", "config", "user.name", "Jordan Example"], cwd=self.root, check=True)
+        subprocess.run(["git", "config", "user.name", "sample-org"], cwd=self.root, check=True)
         after_rename = snapshot(self.root)
         again = run(self.root, "add-to-sot", "from-mail", stdin=json.dumps(self._payload()))
         self.assertEqual(again.returncode, 2, again.stderr)
@@ -618,8 +619,8 @@ class MailCapture(unittest.TestCase):
         ))
         note = (self.root / SOT / named["note_id"] / "note.md").read_text(encoding="utf-8")
         self.assertIn("by Sam Example", note)
-        self.assertNotIn("by Jordan Example", note)
-        self.assertNotIn("by Alex Example", note)
+        self.assertNotIn("by sample-org", note)
+        self.assertNotIn("by tester", note)
 
     def test_missing_runner_name_is_refused(self):
         root = temp_dir()
@@ -629,7 +630,7 @@ class MailCapture(unittest.TestCase):
         init(root)
         inbox = root / "inbox"
         inbox.mkdir()
-        (inbox / "thread.eml").write_text("Hello from Jordan Example.\n", encoding="utf-8")
+        (inbox / "thread.eml").write_text("Hello from sample-org.\n", encoding="utf-8")
         payload = {
             "title": "Outbound channel",
             "date": "2026-11-24",
@@ -638,9 +639,9 @@ class MailCapture(unittest.TestCase):
             "extractor": {
                 "passages": [{
                     "kind": "mail",
-                    "who": "Jordan Example",
+                    "who": "sample-org",
                     "when": "2026-11-24 15:57",
-                    "quote": "Hello from Jordan Example.",
+                    "quote": "Hello from sample-org.",
                 }]
             },
         }
@@ -661,28 +662,28 @@ class MailCapture(unittest.TestCase):
 
     def test_run_next_asks_when_the_spec_is_not_clear(self):
         self._spec("gateway-options")
-        self._spec("partner-b-feed")
+        self._spec("person-b-feed")
         vague = body_of(run(self.root, "add-to-sot", "from-mail", stdin=json.dumps(self._payload())))
         ending = vague["ending"]
         self.assertTrue(ending.startswith("Run next:"))
-        self.assertIn('`/crav1-2-spec link-notes <spec-slug>`', ending)
-        self.assertIn("Which spec should this mail go into? Pick one: gateway-options, partner-b-feed.", ending)
+        self.assertIn(f'`{kit_names.COMMAND_PREFIX}spec link-notes <spec-slug>`', ending)
+        self.assertIn("Which spec should this mail go into? Pick one: gateway-options, person-b-feed.", ending)
         self.assertNotRegex(ending, r"(?m)^Next:")
         self.assertNotIn("edit ", ending)
         named = self._payload()
-        named["extractor"]["passages"][0]["quote"] = "The partner-b-feed channel is agreed."
+        named["extractor"]["passages"][0]["quote"] = "The person-b-feed channel is agreed."
         clear = body_of(run(self.root, "add-to-sot", "from-mail", stdin=json.dumps(named)))
-        self.assertIn('`/crav1-2-spec link-notes partner-b-feed`', clear["ending"])
+        self.assertIn(f'`{kit_names.COMMAND_PREFIX}spec link-notes person-b-feed`', clear["ending"])
         self.assertNotIn("Pick one:", clear["ending"])
         self.assertNotIn("<spec-slug>", clear["ending"])
 
     def test_fact_suggestion_has_no_file_and_names_are_not_redacted(self):
         from crav1_2.redact import redact_text
 
-        self._spec("partner-b-feed")
-        text, kinds = redact_text("Jordan Example <jordan@example.com> set api_key=supersecretvalue")
-        self.assertIn("Jordan Example", text)
-        self.assertIn("jordan@example.com", text)
+        self._spec("person-b-feed")
+        text, kinds = redact_text("sample-org <sample-org@example.com> set api_key=supersecretvalue")
+        self.assertIn("sample-org", text)
+        self.assertIn("sample-org@example.com", text)
         self.assertNotIn("supersecretvalue", text)
         self.assertNotIn("[redacted: personal data]", text)
         self.assertEqual(kinds, ["secret"])
@@ -692,20 +693,20 @@ class MailCapture(unittest.TestCase):
             "slug": "outbound-channel",
             "extractor": {"passages": [{
                 "kind": "fact",
-                "who": "Jordan Example",
-                "quote": "Jordan Example keeps the channel on the current path.",
+                "who": "sample-org",
+                "quote": "sample-org keeps the channel on the current path.",
             }]},
         }
         written = body_of(run(self.root, "add-to-sot", "add-fact", stdin=json.dumps(payload)))
-        self.assertIn("`/crav1-2-spec link-notes partner-b-feed`", written["ending"])
+        self.assertIn(f"`{kit_names.COMMAND_PREFIX}spec link-notes person-b-feed`", written["ending"])
         self.assertNotIn(".eml", written["ending"])
         note = (self.root / SOT / written["note_id"] / "note.md").read_text(encoding="utf-8")
-        self.assertIn("Jordan Example keeps the channel", note)
+        self.assertIn("sample-org keeps the channel", note)
 
     def test_instructions_keep_names_and_do_not_run_the_suggestion(self):
-        skill = (V2 / "skills" / "crav1-2-add-to-sot" / "SKILL.md").read_text(encoding="utf-8")
-        capture = (V2 / "skills" / "crav1-2-add-to-sot" / "references" / "capture.md").read_text(encoding="utf-8")
-        agent = (V2 / "agents" / "crav1-2-source-extractor-agent.md").read_text(encoding="utf-8")
+        skill = (V2 / "skills" / f"{kit_names.SKILL_PREFIX}add-to-sot" / "SKILL.md").read_text(encoding="utf-8")
+        capture = (V2 / "skills" / f"{kit_names.SKILL_PREFIX}add-to-sot" / "references" / "capture.md").read_text(encoding="utf-8")
+        agent = (V2 / "agents" / f"{kit_names.SKILL_PREFIX}source-extractor-agent.md").read_text(encoding="utf-8")
         self.assertIn("Do not run it.", skill)
         self.assertIn("personal data]", skill)
         self.assertIn("YYYY-MM-DD HH:MM", capture)
@@ -715,7 +716,7 @@ class MailCapture(unittest.TestCase):
         self.assertNotIn("Use person A, person B", capture)
         self.assertIn("YYYY-MM-DD HH:MM", agent)
         self.assertIn("[redacted: personal data]", agent)
-        self.assertNotIn("Use person A, person B, and partner B.", agent)
+        self.assertNotIn("Use person A, person B, and person B.", agent)
 
 
 class WordPick(unittest.TestCase):
@@ -728,7 +729,7 @@ class WordPick(unittest.TestCase):
         git_identity(self.root)
         (self.root / "inbox").mkdir()
         (self.root / "inbox" / "thread.eml").write_text(
-            "From: Jordan Example <jordan@example.com>\n"
+            "From: sample-org <sample-org@example.com>\n"
             "Date: Tue, 24 Nov 2026 15:57:00 +0100\n"
             "Subject: The channel\n"
             "\n"
@@ -739,7 +740,7 @@ class WordPick(unittest.TestCase):
     def _payload(self):
         return {"title": "Channel agreed", "date": "2026-11-24", "slug": "channel-agreed",
                 "source": "inbox/thread.eml",
-                "extractor": {"passages": [{"kind": "mail", "who": "Jordan Example",
+                "extractor": {"passages": [{"kind": "mail", "who": "sample-org",
                                             "quote": "The channel is agreed for the feed."}]}}
 
     def test_mail_with_no_word_is_from_mail(self):
@@ -873,7 +874,7 @@ class OneX(unittest.TestCase):
         import re
 
         pattern = re.compile(r"crav1-[a-z]")
-        for name in ("crav1-2-add-to-sot", "crav1-2-what-do-we-know", "crav1-2-spec", "crav1-2-source-extractor-agent", "crav1-2-gap-finder-agent"):
+        for name in (f"{kit_names.SKILL_PREFIX}add-to-sot", f"{kit_names.SKILL_PREFIX}what-do-we-know", f"{kit_names.SKILL_PREFIX}spec", f"{kit_names.SKILL_PREFIX}source-extractor-agent", f"{kit_names.SKILL_PREFIX}gap-finder-agent"):
             self.assertIsNone(pattern.match(name), name)
         self.assertIsNotNone(pattern.match("crav1-help"))
         lint = (REPO / "scripts" / "kit-lint.py").read_text(encoding="utf-8")
