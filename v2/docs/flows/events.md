@@ -41,6 +41,19 @@ Since 2.0.0-alpha.11 the log has these rules. There is one log per repo, `.crav1
 - Host events (2.0.0-alpha.26): `pr.opened`, `pr.merged`, `pr.closed`, `claim.taken` and `claim.released` written by a host word (ship, build, claim) carry an optional `login` in `data`, the signed-in GitHub login read with the read-only `gh api graphql` viewer call. It is left out when no host is signed in, on Azure DevOps, and when host reads are off. `review.posted` keeps its `reviewer` field as it was.
 - `repo.by_user(events, user)` keeps the lines written for one person. The gates that read another person's event go through it: the re-review base in `review pick` (the newest review must be the caller's own line), the own-claim check in `claim take`, `claim release`, `build launch` and `build result`, and "started by" in `build next`. A line with no `for` is nobody's; an old claim.taken without `for` still counts by its owner.
 
+Which readers are per user and which read shared project state (2.0.0-alpha.49):
+
+| Reader | Reads | What it reads |
+| --- | --- | --- |
+| Claims (`claim take`, `claim release`, `build launch`, `build result`) | per user, `repo.by_user` | your own `claim.taken` lines |
+| The close-check (after every `verify record`) | per user, `repo.by_user` | your own verify rows and recorded merges, which close what they prove |
+| The re-review "yours" (`review pick`, `review post`) | per user, `repo.by_user` | your own `review.posted` lines, by the signed-in login |
+| The walk resume (`flow next`) | per user, `repo.by_user` | your own `part.*` lines |
+| The merge gates (`ship merge`) | per user, `repo.by_user` | each person's latest review per login: one person's approve never lifts another's changes-needed |
+| Approvals (the record-approval gate) | shared project state | every `approval.recorded` for the spec, whoever recorded it; the list only marks yours |
+| The plan review's handled findings (`plan_review.handled`) | shared project state | a kept finding is handled once any task links it or it is struck |
+| Azure Boards link lookups (`workitem.linked`) | shared project state | the board item a spec or task is linked to, whoever pushed it |
+
 ### Only the engine appends
 
 ```text

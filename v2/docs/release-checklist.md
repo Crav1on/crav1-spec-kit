@@ -4,11 +4,11 @@ The swap-over is the 2.0.0 release: kit 2.0 takes the final names, and kit 1.x m
 
 | # | Step | How | Met when |
 | ---: | --- | --- | --- |
-| 1 | The dry run | Run `swap-preview` and `swap-over dry-run` in a copy of a 2.0 project and of a project that still has 1.x files. On the kit, run `python3 scripts/swap_over_kit.py`: from 2.0.0-alpha.48 it runs the full scratch suite on the swapped copy and the 2.0 lint on the swapped root. | Nothing is written. The paths the swap-over commit would change are listed. The kit rehearsal passes its install check, the 1.x lint on `v1/`, the root lint with 0 problems, and the full scratch suite with 0 failing modules. |
+| 1 | The dry run | Run `swap-preview` and `swap-over dry-run` in a copy of a 2.0 project and of a project that still has 1.x files. On the kit, run `python3 scripts/swap_over_kit.py`: from 2.0.0-alpha.48 it runs the full scratch suite on the swapped copy and the 2.0 lint on the swapped root. `swap-preview` needs a commit and a clean work tree, and each run copies the whole repo, `.git` included, to a temporary folder and runs git there, so it takes as long as copying the repo. | Nothing is written. The paths the swap-over commit would change are listed. The kit rehearsal passes its install check, the 1.x lint on `v1/`, the root lint with 0 problems, and the full scratch suite with 0 failing modules. |
 | 2 | One yes | The person releasing reads the dry run and answers one yes. | That yes is the only one asked. |
 | 3 | One commit | Run `swap-over apply yes` in the project. On the kit, the swap is one commit on the release branch. | One commit holds the whole swap, any move from 1.x included. Its `git diff --name-status -M` equals the dry run's list, byte for byte. |
 | 4 | The rollback | Run `swap-over rollback yes`, and revert the kit commit. | The tree is back byte for byte, and the history keeps both commits. The only change left is the pin. |
-| 5 | The pin | The rollback writes `version_pin` with the release the project was on. | The project stays on that release until the pin is cleared. |
+| 5 | The pin | The rollback writes `version_pin` with the release the project was on, and does not commit it. Commit `version_pin` in `settings.json` so the pin holds for everyone. | The project stays on that release until the pin is cleared. |
 | 6 | 1.x fix-only in `v1/` | 1.x lives under `v1/`. It takes fixes only, with no new functions. Its `crav1-help` and `crav1-review-pr` folders no longer share a name with a 2.0 skill. | No 1.x folder outside `v1/` has a 2.0 skill's name. The `kit2` flag and the `install-kit2` and `uninstall-kit2` cards are gone (decision 26). |
 | 7 | The ledger gate | Run `python3 scripts/kit-lint.py . --gate`. The kit rehearsal (`python3 scripts/swap_over_kit.py`) runs the same gate on the swapped root as its check `gate`. | `kit-lint.py . --gate` exits 0, and the rehearsal's gate check says `met`. Every kept function is ported, folded, superseded, `later` or `dropped` by an owner decision. `kit tooling` rows are outside the gate. `carried` is gone: kit lint refuses it. 2.0.0 needs the gate at 0. |
 
@@ -18,6 +18,7 @@ The swap-over is the 2.0.0 release: kit 2.0 takes the final names, and kit 1.x m
 - The swap-over refuses to apply or roll back outside a scratch copy. 2.0.0 lifts that.
 - Item 7 is not met. The parity ledger is the reconciled file, reconciled again against 2.0.0-alpha.48. The full list of the rows that still block the gate is below, by capability. Kit lint fails when the list is stale. Rebuild it with `python3 scripts/kit-lint.py . --write-gate-block`.
 - The token baseline for the release is `token-baseline.md`.
+- The project preview of `swap-preview` is capped at 80 lines (`v2/tests/test_swap_preview.py`). The owner approved the 80-line cap on 2026-12-23. It is a cap on the preview's length, not a load-size baseline.
 
 ## The rows that block the gate
 

@@ -67,8 +67,9 @@ BASELINE_COMMAND = "python -m crav1_2.measure baseline write"
 
 
 def common_reference(skill_text: str) -> str | None:
-    """The reference the common word loads: the one most word rows of the skill's ``SKILL.md`` name, the first named
-    on a tie. A skill that names none has none."""
+    """The reference the common word loads: the ``references/<file>.md`` the skill's ``SKILL.md`` names most often in
+    a code span, anywhere in the file (most of them sit in its word table), the first named on a tie. A skill that
+    names none has none."""
     found = _REFERENCE.findall(skill_text)
     if not found:
         return None
@@ -97,8 +98,9 @@ def baseline_text(rows: list[dict]) -> str:
         "# Token baseline",
         "",
         "The model's load per skill run, first recorded at 2.0.0-alpha.46 for the 2.0.0 release: the skill's "
-        "`SKILL.md` plus the one reference its common word loads (the reference most rows of its word table name, "
-        f"the first on a tie). Tokens are estimated as {ESTIMATE}, the same estimate as `model_use`, on the skill "
+        "`SKILL.md` plus the one reference its common word loads. The reference rule (`measure.common_reference`): "
+        "the `references/<file>.md` that `SKILL.md` names most often in a code span, anywhere in the file, and the "
+        f"first one named on a tie; a skill that names none has none. Tokens are estimated as {ESTIMATE}, the same estimate as `model_use`, on the skill "
         f"text before install fills its tokens. Rebuild it from `v2/` with `{BASELINE_COMMAND}`; a test checks it "
         "matches the skill text, so a change to a skill shows here as a diff.",
         "",

@@ -55,6 +55,8 @@ The skill asks one question before anything is posted: **post**, **I'll post it 
 
 The recorded head is the head read (2.0.0-alpha.39): the head on disk the draft was made from, never the host's. `review draft` prints it, and its `Run next:` line passes it as `head <sha>`. When the host's head moved since the read (the host's head is not the one on disk, or `head <sha>` is not the head on disk now), `review post` and `review posted` refuse in one line that names `re-review`, and nothing is posted or recorded. An alpha.23 engine skips the type with its one warning and reads the rest. No pull request note file is written: the log is the record.
 
+Compatibility on Azure DevOps (2.0.0-alpha.49): `signed_in` reads the Azure account, so `review.posted.reviewer` there is the account name, not the git name an earlier record may hold. An older record under the git name stops counting as yours, so your next re-review is a full review. An older changes-needed under the git name is not cleared by a newer approve under the account name: the merge gate keeps each reviewer's latest review apart.
+
 ## Threads and findings as events (2.0.0-alpha.39)
 
 `thread.recorded`: `pr`, `thread` (the host's thread id), `status`, `login`, optional `reply`. The status is set by script, never typed: `open` (nobody named), `answered` (a reply you recorded on a thread that is not resolved), `resolved` (resolved on the host), `waiting-on-author` or `waiting-on-reviewer`. The login is the signed-in host user (GitHub: the viewer login; Azure DevOps: `az account show --query user.name`); with none, `review thread` refuses. The latest record of a thread wins. A reply is outside text, so it passes `review plain` first.

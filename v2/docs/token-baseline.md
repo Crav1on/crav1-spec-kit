@@ -1,6 +1,6 @@
 # Token baseline
 
-The model's load per skill run, first recorded at 2.0.0-alpha.46 for the 2.0.0 release: the skill's `SKILL.md` plus the one reference its common word loads (the reference most rows of its word table name, the first on a tie). Tokens are estimated as characters / 4, rounded up, the same estimate as `model_use`, on the skill text before install fills its tokens. Rebuild it from `v2/` with `python -m crav1_2.measure baseline write`; a test checks it matches the skill text, so a change to a skill shows here as a diff.
+The model's load per skill run, first recorded at 2.0.0-alpha.46 for the 2.0.0 release: the skill's `SKILL.md` plus the one reference its common word loads. The reference rule (`measure.common_reference`): the `references/<file>.md` that `SKILL.md` names most often in a code span, anywhere in the file, and the first one named on a tie; a skill that names none has none. Tokens are estimated as characters / 4, rounded up, the same estimate as `model_use`, on the skill text before install fills its tokens. Rebuild it from `v2/` with `python -m crav1_2.measure baseline write`; a test checks it matches the skill text, so a change to a skill shows here as a diff.
 
 | Skill | SKILL.md | Common reference | Reference | Total |
 | --- | ---: | --- | ---: | ---: |

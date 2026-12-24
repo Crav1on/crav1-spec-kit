@@ -16,7 +16,7 @@ import unittest
 from pathlib import Path
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
-from crav1_2 import names
+from crav1_2 import names, swap_over
 from crav1_2.version import ENGINE
 from ship_support import commit_all, git, new_repo, write
 from support import V2, make_2_0_spec, remove, temp_dir
@@ -178,6 +178,19 @@ class SwapOver(unittest.TestCase):
                 refused = run(root, "swap-over", "rollback", "yes")
                 self.assertEqual(refused.returncode, 2)
                 self.assertIn("no swap-over to roll back", refused.stderr)
+                self.assertEqual(body["ending"], swap_over.rollback_ending(ENGINE))
+
+    def test_rollback_ending_says_commit_the_pin(self):
+        # 2.0.0-alpha.49 (3.11): the pin is written, not committed; the ending says to commit it for everyone.
+        ending = swap_over.rollback_ending("2.0.0-alpha.48")
+        self.assertTrue(ending.startswith(f"Run next: commit `version_pin` in `{names.PROJECT_DIR}/settings.json` "
+                                          "so the pin holds for everyone."), ending)
+        self.assertEqual(ending.count("Run next:"), 1)
+        self.assertEqual(swap_over.rollback_ending(None),
+                         "Run next: nothing. The scratch copy is back as it was before the swap-over.\n")
+        readme = (V2 / "README.md").read_text(encoding="utf-8")
+        line = next(line for line in readme.splitlines() if line.startswith("- To roll back, run `swap-over rollback"))
+        self.assertIn("Commit `version_pin` in `settings.json` so the pin holds for everyone.", line)
 
     def test_apply_refused_outside_scratch(self):
         root = self.root / "real"
