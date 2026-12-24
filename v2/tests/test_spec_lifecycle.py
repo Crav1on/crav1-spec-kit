@@ -408,5 +408,23 @@ def spec_word_with(root, args: list[str], payload: dict) -> dict:
     return spec_word(root, args, payload)
 
 
+class Docs(unittest.TestCase):
+    def test_lifecycle_words_table_renders(self):
+        # 2.0.0-alpha.49 (3.20): one Markdown table, no blank line inside it, so every word renders as a row.
+        from support import V2  # noqa: PLC0415
+
+        from crav1_2 import names  # noqa: PLC0415
+
+        lines = (V2 / "skills" / f"{names.SKILL_PREFIX}spec" / "references" / "lifecycle.md").read_text(
+            encoding="utf-8").split("\n")
+        start = lines.index("| Word | Engine | What it does |")
+        end = next(i for i in range(start, len(lines)) if not lines[i].startswith("|"))
+        self.assertEqual(lines[end], "", "the table ends at a blank line")
+        self.assertTrue(lines[end + 1] and not lines[end + 1].startswith("|"), "no table row after the blank line")
+        rows = [line.split(" | ")[0].strip("| `").split(" ")[0] for line in lines[start + 2:end]]
+        self.assertEqual(rows, ["park-spec", "resume-spec", "retire-spec", "merge-specs", "convert-spec",
+                                "split-steps"])
+
+
 if __name__ == "__main__":
     unittest.main()

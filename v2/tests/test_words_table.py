@@ -68,6 +68,20 @@ class WordsTableTest(unittest.TestCase):
         self.assertTrue(all(row.skill in words.SKILL_NAMES for row in words.WORDS))
         self.assertFalse(names.SKILL_PREFIX in (V2 / "crav1_2" / "words.py").read_text(encoding="utf-8"))
 
+    def test_split_rule_and_the_edit_task_example(self):
+        # 2.0.0-alpha.49 (3.2): user words live in this table, engine sub-words in the CLI usage text.
+        self.assertIn("live in this table. The engine sub-words a skill word runs", words.__doc__)
+        self.assertIn("``cli._usage``", words.__doc__)
+        readme = (V2 / "README.md").read_text(encoding="utf-8")
+        self.assertIn("the engine sub-words they run (`report <what> short|full <target>`, `import-1x`) live in the "
+                      "engine's usage text (`crav1_2/cli.py`)", readme)
+        for engine_word in ("report", "import-1x"):
+            self.assertNotIn(engine_word, {row.word for row in words.WORDS})
+        # 3.20: a new `after` replaces the task's waits, so the example names every wait.
+        edit = (V2 / "skills" / f"{names.SKILL_PREFIX}walk" / "references" / "edit-task.md").read_text(encoding="utf-8")
+        self.assertIn('"T3 waits on T1 and T2": `after T1 T2`', edit)
+        self.assertNotIn("waits on T1 too", edit)
+
     def test_every_skill_md_word_is_in_the_table(self):
         checked = 0
         for folder in sorted(SKILLS.iterdir()):

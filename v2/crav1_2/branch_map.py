@@ -4,12 +4,14 @@ The event part: ``event_map`` renders one spec's build map from ``view_model.tas
 ``branch.created`` records (a branch waits for its ``base`` when the base is another work branch, and for the
 branches that hold the tasks its own tasks wait on). ``write_map`` writes ``crav1/views/build-map.md`` only when
 asked (``build map <slug> yes``, C085, decision 16); no view rebuild writes it, and plans write no branch or step
-marks. ``suggest`` names a new work branch from the names the log already holds.
+marks. ``suggest`` names a new work branch from the names the log already holds. The build words import this
+module for the event part only: ``build_plan._suggest`` takes ``suggest``, and ``build map`` takes ``event_map``
+and ``write_map``.
 
 The 1.x part, below it: 1.x puts each task on a branch (its `(map:)` or `(branch:)` mark, a Branches paragraph
 in tasks.md, its plan step under `## Approach`, or a suggested name) and blocks the open tasks on branches that
 wait for each other. It stays only for the 1.x import (``slice_parse`` and ``slice_read`` are imported lazily
-there); no ready path, and no build word, imports it.
+there); no ready path and no build word calls it.
 """
 
 from __future__ import annotations

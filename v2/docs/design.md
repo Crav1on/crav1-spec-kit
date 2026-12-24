@@ -1,6 +1,6 @@
 # Design: the sandbox, the proposal export and what comes back (2.0.0-alpha.44)
 
-`/crav1-2-design` is a talk about one topic that saves only what you confirm. The log is the memory. Each topic owns one sandbox folder, `crav1/design/<topic>/`, with or without a branch (2.0.0-alpha.40). It holds two parts, and both keep only `.md` files in git:
+`/crav1-2-design` is a talk about one topic that saves only what you confirm. The log is the memory. This page owns the sandbox and the exports; the session itself (its words, decisions, stages and go-ahead) is in [flows/design.md](flows/design.md). Each topic owns one sandbox folder, `crav1/design/<topic>/`, with or without a branch (2.0.0-alpha.40). It holds two parts, and both keep only `.md` files in git:
 
 | Folder | Holds | Written by |
 | --- | --- | --- |

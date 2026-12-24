@@ -1,6 +1,6 @@
 # edit-task
 
-`/crav1-2-walk edit-task <slug>` adds the tasks you say in chat to a slice, or changes a task it already has. Tasks can be said in chat ("add a task to write the runbook after the import", "T3 waits on T1 too"). Turn each one into an engine call; never edit `tasks.md` by hand. A hand edit to that view goes through the hand-edit rules.
+`/crav1-2-walk edit-task <slug>` adds the tasks you say in chat to a slice, or changes a task it already has. Tasks can be said in chat ("add a task to write the runbook after the import", "T3 waits on T1 and T2": `after T1 T2`, since a new `after` replaces the task's waits, so name every one). Turn each one into an engine call; never edit `tasks.md` by hand. A hand edit to that view goes through the hand-edit rules.
 
 1. For a new task, keep the owner's own words as a short one-line label. For a change, name the task by its handle (`T1`) or id instead of a label.
 2. Order: when a task waits on another of the slice, add `after <T>` with the task's handle (`T1`) or id. Only tasks that already exist in the slice can be named. A task of a later spec step may wait on a whole earlier step: `after S1` waits on every task of S1. Add a wait only when the work really needs the other task first; never infer one from the order.

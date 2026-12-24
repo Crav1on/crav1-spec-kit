@@ -2,7 +2,7 @@
 name: crav1-2-what-do-we-know
 description: >-
   Answer what we know from crav1/sot/, the specs, the system notes, the
-  glossary, code and the event log, and the glossary. Use when the user runs
+  glossary, code and the event log. Use when the user runs
   /crav1-2-what-do-we-know with show-sot, show-facts, show-decisions,
   show-assumptions, known-about <topic>, where-we-stand <slug>,
   explain-system, explain-tech <technology>, explain-code
@@ -11,12 +11,13 @@ description: >-
   report-change-full, report-build-short, report-build-full), or with a
   question or a target and no word. A word is a
   starting lens: with little there the answer widens. Writes only a kept AI
-  note, the glossary and recheck findings, after a yes.
+  note, the glossary, recheck findings and, with read-live-now, env.marked
+  and the environments page, after a yes.
 ---
 
 # What do we know
 
-This skill reads. It writes only a kept AI note under `crav1/sot/ai-notes/`, the glossary with its notes, and the recheck findings you keep or dismiss, after a yes, and the glossary's git-ignored working copy when asked. It does not commit. The same words apply in Cursor, Claude Code, and Codex.
+This skill reads. After a yes it writes only a kept AI note under `crav1/sot/ai-notes/`, the glossary with its notes, the recheck findings you keep or drop, and, for `read-live-now … yes`, the `env.marked` events and the environments page; and the glossary's ignored working copy when asked. It does not commit. The same words apply in Cursor, Claude Code and Codex.
 
 ## Words
 
@@ -50,12 +51,12 @@ A word in the invocation is taken. Do not ask. Read only the reference its row n
 
 Run `python -X utf8 -m crav1_2` and the engine words. `PYTHONPATH` is `~/{{PROJECT_DIR}}/engine`, or `v2` in this kit repo. The project is the working directory. Add `repo <path>` only when it is somewhere else; add `repo <name>` to read the code of a repo beside the kit.
 
-Do not pipe or redirect the engine output (`| head`, `| python -c`, `>`). Read it directly. `plain` prints the text instead of JSON.
+Do not pipe or redirect the engine output (`| head`, `| python -c`, `>`). `plain` prints the text instead of JSON.
 
-When this is the first kit 2.0 command in the session, run `todo reminders` first and print its `text` when it is not empty. That command writes nothing either.
+When this is the first kit 2.0 command in the session, run `todo reminders` first and print its `text` when it is not empty; it writes nothing.
 
 ## The show words
 
-Print the `text` field. If it has a broken-pointer section, include it. That section names a missing note file, a passage anchor that is gone, a cite that is not a passage, and a source quote that is gone. Do not tell the user to edit a file.
+Print the `text` field, with its broken-pointer section when it has one (a missing note, anchor, passage or quote). Do not tell the user to edit a file.
 
 Do not add a `Next:` line. There is no card after an answer.
