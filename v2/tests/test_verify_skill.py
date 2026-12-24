@@ -128,5 +128,17 @@ class Install(unittest.TestCase):
                 self.assertEqual(installed, names.fill((SKILL / rel).read_text(encoding="utf-8")))
 
 
+class VerifyDoc(unittest.TestCase):
+    def test_verify_doc_says_a_passing_row_ticks(self):
+        # 2.0.0-alpha.49 (2.8): verify record ticks the task on a passing row and unticks it on a later failed or
+        # unverified row (verify.tick_events); the doc no longer says it never ticks.
+        text = (V2 / "docs" / "verify.md").read_text(encoding="utf-8")
+        row = next(line for line in text.splitlines() if line.startswith("| `verify record "))
+        self.assertIn("A passing row ticks the task (`task.ticked seen: verify`)", row)
+        self.assertIn("a later failed or unverified row unticks it while its branch is not merged", row)
+        self.assertNotIn("never ticks", text)
+        self.assertNotIn("tick only after the merge", text)
+
+
 if __name__ == "__main__":
     unittest.main()

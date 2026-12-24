@@ -1356,7 +1356,10 @@ def _engine_rel(kit, *parts):
 
 LEDGER = os.path.join("v2", "docs", "parity-ledger.md")  # the place before 2.0.0; ledger_path(kit) resolves it
 # 2.0.0-alpha.46: through alpha.46, so a row deferred to a later alpha can name its Part.
-LEDGER_PARTS = {"Part 0", "carried"} | {f"alpha.{n}" for n in range(20, 47)}
+# 2.0.0-alpha.49 (1.1): the reconciled plan's owner Parts `later`, `kit tooling` and `dropped`, and alpha.20 to alpha.49.
+# `carried` was retired on 2026-12-20 (Area 11 D12): it is no Part and no status any more.
+LEDGER_PARTS = {"Part 0", "later", "kit tooling", "dropped"} | {f"alpha.{n}" for n in range(20, 50)}
+RETIRED_STATUS = "carried"
 _PORTED = re.compile(r"\|\s*ported \(([^)]*)\)\s*\|")
 _TEST_REF = re.compile(r"([\w.-]+\.py)::(\w+)::(\w+)")
 
@@ -1368,8 +1371,8 @@ def ledger_rel(kit):
 def ledger_problems(kit):
     """Kit 2.0 parity ledger: one Part per capability, and every `ported` row names a real test.
 
-    The Part ids are the 2.0 full-path plan's (Part 0, alpha.20 to alpha.31, carried), and from 2.0.0-alpha.46 any
-    alpha up to alpha.46, so a deferred capability can name the alpha it moved to.
+    The Part ids are the reconciled full-path plan's (Part 0, alpha.20 to alpha.49, and the owner Parts `later`,
+    `kit tooling` and `dropped`, 2.0.0-alpha.49), so a deferred capability can name the alpha it moved to.
     A ported row names `file::Class::test` under v2/tests/ (the ledger's rule "ported needs proof").
     """
     LEDGER = ledger_rel(kit)  # noqa: N806  the report names the ledger where it is
@@ -1378,12 +1381,22 @@ def ledger_problems(kit):
         return []
     with open(path, encoding="utf-8") as handle:
         lines = handle.read().split("\n")
-    out, header, tests = [], None, {}
+    out, header, tests, status = [], None, {}, None
     for lineno, line in enumerate(lines, 1):
         cells = [c.strip() for c in re.split(r"(?<!\\)\|", line)[1:-1]]
+        if cells[:1] == ["Function"] and "Status" in cells:
+            status = cells.index("Status")
+        elif status is not None and not cells:
+            status = None
+        elif status is not None and len(cells) > status and cells[status].startswith(RETIRED_STATUS):
+            out.append(f"{LEDGER}:{lineno}: the status `{RETIRED_STATUS}` was retired on 2026-12-20; the row is "
+                       "`not yet`, `later` or another status of the reconciled ledger")
         if cells[:2] == ["ID", "Area"]:
             header = cells
         elif header and cells and re.fullmatch(r"C\d{3}", cells[0]):
+            if "Status" in header and len(cells) == len(header) and \
+                    cells[header.index("Status")].strip("`").startswith(RETIRED_STATUS):
+                out.append(f"{LEDGER}:{lineno}: {cells[0]} has the retired status `{RETIRED_STATUS}`")
             if "Part" not in header or len(cells) != len(header):
                 out.append(f"{LEDGER}:{lineno}: {cells[0]} has no Part column value")
             elif cells[header.index("Part")].strip("`") not in LEDGER_PARTS:
@@ -1413,19 +1426,22 @@ def ledger_problems(kit):
 def ledger_gate(kit):
     """The cutover gate count (2.0.0-alpha.46): the function rows still `not yet`, by capability.
 
-    The gate for 2.0.0 is zero such rows. On this branch it is a report, not a failure: `main` prints it after the
-    problems. Returns {"rows": <count>, "capabilities": {"C001": <count>, ...}}, empty when there is no ledger.
+    The gate for 2.0.0 is zero such rows. In a normal lint run it is a report, not a failure: `main` prints it after
+    the problems; `kit-lint.py . --gate` (2.0.0-alpha.49) fails while it is not zero. Returns
+    {"rows": <count>, "capabilities": {"C001": <count>, ...}, "items": [{"capability", "title", "line", "function"}]},
+    empty when there is no ledger. `line` is the row's line in the ledger, `function` its Function cell, `title` the
+    capability's heading.
     """
     path = os.path.join(kit, ledger_rel(kit))
-    out = {"rows": 0, "capabilities": {}}
+    out = {"rows": 0, "capabilities": {}, "items": []}
     if not os.path.isfile(path):
         return out
     cap, status = None, None
     with open(path, encoding="utf-8") as handle:
-        for line in handle.read().split("\n"):
-            heading = re.match(r"^### (C\d{3}):", line)
+        for lineno, line in enumerate(handle.read().split("\n"), 1):
+            heading = re.match(r"^### (C\d{3}): (.*)$", line)
             if heading:
-                cap, status = heading.group(1), None
+                cap, status, title = heading.group(1), None, heading.group(2).strip()
                 continue
             cells = [c.strip() for c in re.split(r"(?<!\\)\|", line)[1:-1]]
             if cells[:1] == ["Function"] and "Status" in cells:
@@ -1433,19 +1449,121 @@ def ledger_gate(kit):
             elif cap and status is not None and len(cells) > status and cells[status].startswith("not yet"):
                 out["rows"] += 1
                 out["capabilities"][cap] = out["capabilities"].get(cap, 0) + 1
+                out["items"].append({"capability": cap, "title": title, "line": lineno, "function": cells[0]})
             elif not cells:
                 status = None
     return out
 
 
-def ledger_gate_line(gate):
-    """One report line for the cutover gate; the capabilities with the most rows first."""
+def ledger_gate_line(gate, enforced=False):
+    """One line for the cutover gate; the capabilities with the most rows first. `enforced` is the `--gate` run."""
     if not gate["rows"]:
         return "ledger gate: 0 not yet rows; the 2.0.0 cutover gate is met"
     worst = sorted(gate["capabilities"].items(), key=lambda item: (-item[1], item[0]))
     shown = ", ".join(f"{cap} {count}" for cap, count in worst[:5])
+    tail = "the gate fails until it is zero" if enforced else "a report on this branch, the 2.0.0 gate is zero"
     return (f"ledger gate: {gate['rows']} not yet row(s) in {len(gate['capabilities'])} capabilities "
-            f"(most: {shown}); a report on this branch, the 2.0.0 gate is zero")
+            f"(most: {shown}); {tail}")
+
+
+GATE_FLAG = "--gate"  # 2.0.0-alpha.49 (1.1): the enforced cutover gate
+
+
+def ledger_gate_rows(gate):
+    """Every `not yet` row of the gate, grouped by capability in ledger order: one heading line per capability."""
+    out, cap = [], None
+    for item in gate.get("items", []):
+        if item["capability"] != cap:
+            cap = item["capability"]
+            out.append(f"{cap}: {gate['capabilities'][cap]} not yet row(s)")
+        out.append(f"  line {item['line']}: {item['function']}")
+    return out
+
+
+# 2.0.0-alpha.49 (2.13): the full per-row gate list lives in the release checklist, between these two lines, and
+# kit lint fails when it is stale. `kit-lint.py . --write-gate-block` writes it from the ledger.
+GATE_BLOCK = ("<!-- ledger gate: start -->", "<!-- ledger gate: end -->")
+WRITE_GATE_BLOCK_FLAG = "--write-gate-block"
+
+
+def checklist_rel(kit):
+    return _engine_rel(kit, "docs", "release-checklist.md")
+
+
+def ledger_gate_block(gate, ledger):
+    """The checklist block: the total, then every `not yet` row grouped by capability, with its ledger line."""
+    if not gate["rows"]:
+        body = ["The gate is met: no function row is `not yet`."]
+    else:
+        body = [f"{gate['rows']:,} `not yet` rows in {len(gate['capabilities'])} capabilities, in ledger order. "
+                f"Each row names its line in `{os.path.basename(ledger)}`, beside this checklist. Generated by "
+                f"`kit-lint.py . {WRITE_GATE_BLOCK_FLAG}`; "
+                "kit lint fails when this list is stale."]
+        cap = None
+        for item in gate["items"]:
+            if item["capability"] != cap:
+                cap = item["capability"]
+                count = gate["capabilities"][cap]
+                body += ["", f"#### {cap}: {item['title']} ({count} row{'s' if count != 1 else ''})", ""]
+            body.append(f"- line {item['line']}: {item['function']}")
+    return "\n".join([GATE_BLOCK[0], "", *body, "", GATE_BLOCK[1]])
+
+
+def _gate_block_span(text):
+    start, end = text.find(GATE_BLOCK[0]), text.find(GATE_BLOCK[1])
+    if start < 0 or end < start:
+        return None
+    return start, end + len(GATE_BLOCK[1])
+
+
+def gate_block_problems(kit):
+    """The release checklist's gate block matches the ledger (2.0.0-alpha.49). No checklist or no ledger: nothing."""
+    path, ledger = os.path.join(kit, checklist_rel(kit)), ledger_rel(kit)
+    if not os.path.isfile(path) or not os.path.isfile(os.path.join(kit, ledger)):
+        return []
+    with open(path, encoding="utf-8") as handle:
+        text = handle.read()
+    span = _gate_block_span(text)
+    if span is None:
+        return [f"{checklist_rel(kit)}: no ledger gate block ({GATE_BLOCK[0]} ... {GATE_BLOCK[1]})"]
+    if text[span[0]:span[1]] != ledger_gate_block(ledger_gate(kit), ledger):
+        return [f"{checklist_rel(kit)}: the ledger gate block is stale; run "
+                f"`python3 scripts/kit-lint.py . {WRITE_GATE_BLOCK_FLAG}`"]
+    return []
+
+
+def write_gate_block(kit):
+    """Write the gate block into the release checklist, between its two marker lines; nothing else changes."""
+    path = os.path.join(kit, checklist_rel(kit))
+    with open(path, encoding="utf-8") as handle:
+        text = handle.read()
+    span = _gate_block_span(text)
+    if span is None:
+        print(f"Refused: {checklist_rel(kit)} has no {GATE_BLOCK[0]} and {GATE_BLOCK[1]} lines.")
+        return 2
+    block = ledger_gate_block(ledger_gate(kit), ledger_rel(kit))
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(text[:span[0]] + block + text[span[1]:])
+    print(f"Wrote the ledger gate block in {checklist_rel(kit)}.")
+    return 0
+
+
+def main_gate(kit):
+    """`kit-lint.py <kit> --gate`: the 2.0.0 cutover gate, enforced (2.0.0-alpha.49, 1.1).
+
+    Prints every `not yet` row, grouped by capability, then the gate line. Exits 0 only when the ledger exists, has
+    no ledger problem and has no `not yet` row; exits 1 otherwise. A kit tooling row is outside the gate.
+    """
+    rel = ledger_rel(kit)
+    if not os.path.isfile(os.path.join(kit, rel)):
+        print(f"ledger gate: no parity ledger at {rel}; the gate cannot be counted")
+        return 1
+    problems = ledger_problems(kit)
+    for e in problems: print("FAIL  " + e)
+    gate = ledger_gate(kit)
+    for line in ledger_gate_rows(gate): print(line)
+    print(ledger_gate_line(gate, enforced=True))
+    return 1 if problems or gate["rows"] else 0
 
 
 # Kit 2.0 names (2.0.0-alpha.21): engine code and the installer read the project folder, the skill
@@ -1527,7 +1645,8 @@ def test_name_problems(kit):
 
 def checks_2_0(kit):
     """The 2.0 checks: the parity ledger, the names, the content root and the test names."""
-    return [*ledger_problems(kit), *old_name_problems(kit), *content_root_problems(kit), *test_name_problems(kit)]
+    return [*ledger_problems(kit), *gate_block_problems(kit), *old_name_problems(kit), *content_root_problems(kit),
+            *test_name_problems(kit)]
 
 
 def main_2_0(kit):
@@ -1541,7 +1660,13 @@ def main_2_0(kit):
 
 
 def main(argv):
+    gate_mode, write_block = GATE_FLAG in argv[1:], WRITE_GATE_BLOCK_FLAG in argv[1:]
+    argv = [arg for arg in argv if arg not in (GATE_FLAG, WRITE_GATE_BLOCK_FLAG)]
     kit = os.path.abspath(argv[1] if len(argv) > 1 else os.environ.get("KIT_DIR", "."))
+    if write_block:
+        return write_gate_block(kit)
+    if gate_mode:
+        return main_gate(kit)
     errs = []
     SK = os.path.join(kit, ".cursor", "skills", "crav1")
     if not os.path.isdir(SK) and engine_dir(kit) == "":

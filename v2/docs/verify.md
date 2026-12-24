@@ -11,7 +11,7 @@ A write word given without `yes` prints a short plain preview of exactly what it
 | Word | Reads or writes | What it does |
 | --- | --- | --- |
 | `verify show <slug> [branch <name>] [full]` | reads | Each task in dependency order with its status, the TL;DR counts, what changed since the last verify row, the acceptance with no task, and rows dropped for removed tasks. `full` prints the whole table. |
-| `verify record <slug> <T> verified\|failed\|unverified how "<text>"` | appends `verify.recorded` | One verify row. A repeat of the latest row appends nothing. It never ticks a task and never edits `spec.md`. |
+| `verify record <slug> <T> verified\|failed\|unverified how "<text>"` | appends `verify.recorded` | One verify row. A repeat of the latest row appends nothing. A passing row ticks the task (`task.ticked seen: verify`); a later failed or unverified row unticks it while its branch is not merged. It never edits `spec.md`. |
 | `verify next <slug>` | reads | The Result line and one `Run next:`, then `Waiting:` lines. |
 | `verify deps <slug>` | reads | Each test dependency and whether it is running. |
 | `verify tick-acceptance <slug>` | edits `spec.md` | Ticks an acceptance box only from a passing verify row. A file edit: no event. |
@@ -42,7 +42,7 @@ The acceptance items are the checkbox lines (`- [ ]`) under the spec's acceptanc
 
 ## The fix queue
 
-`verify fix` orders the queue the inner-loop way: failed, then claimed done unverified, then stopped; from 2.0.0-alpha.37 the open nominations follow, oldest first (A7 D3), and a nominated bug with no confirmed cause goes to the root-cause page (`build cause`) first. Not built tasks go to build, and acceptance with no task goes to the plan. It refuses a base branch. The rules: the smallest change that removes the confirmed cause (2.0.0-alpha.37; it was "the smallest fix only"), one fresh worker per item, never edit `spec.md`, never weaken the failing check, no unrelated refactor; rerun the row's evidence once before and quote the failure; rerun the same evidence and the repository tests after, in the same turn; commit with `ship commit`; `verify record` the new result; tick only after the merge (`build tick`). One item per turn unless one cause covers several rows. There is no `fix-log.md`: the handover and the verify row carry the before and the after.
+`verify fix` orders the queue the inner-loop way: failed, then claimed done unverified, then stopped; from 2.0.0-alpha.37 the open nominations follow, oldest first (A7 D3), and a nominated bug with no confirmed cause goes to the root-cause page (`build cause`) first. Not built tasks go to build, and acceptance with no task goes to the plan. It refuses a base branch. The rules: the smallest change that removes the confirmed cause (2.0.0-alpha.37; it was "the smallest fix only"), one fresh worker per item, never edit `spec.md`, never weaken the failing check, no unrelated refactor; rerun the row's evidence once before and quote the failure; rerun the same evidence and the repository tests after, in the same turn; commit with `ship commit`; `verify record` the new result, which ticks the task when it passes (the merge tick, `build tick`, stays as the safety net). One item per turn unless one cause covers several rows. There is no `fix-log.md`: the handover and the verify row carry the before and the after.
 
 ## The bug lane
 

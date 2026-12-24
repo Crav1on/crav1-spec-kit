@@ -66,7 +66,31 @@ class WordsTableTest(unittest.TestCase):
                           "show-promotion", "sync-boards"])  # sync-boards: 2.0.0-alpha.45
         self.assertEqual([row.word for row in words.rows("commit")], ["and-push"])
         self.assertTrue(all(row.skill in words.SKILL_NAMES for row in words.WORDS))
-        self.assertFalse(names.SKILL_PREFIX in (V2 / "crav1_2" / "words.py").read_text(encoding="utf-8"))
+        # No skill prefix is spelled in words.py (the commands come from names.command). The 1.x map is the one
+        # exception: its keys are the 1.x commands themselves, which from the swap-over share the final prefix.
+        # 2.0.0-alpha.49: told apart by what the string is, a key of the 1.x maps, never by the prefix alone.
+        import ast  # noqa: PLC0415
+
+        one_x = set(words.ONE_X) | set(words.ONE_X_ELSEWHERE)
+        self.assertTrue(one_x)
+        spelled = {node.value for node in ast.walk(ast.parse((V2 / "crav1_2" / "words.py").read_text(encoding="utf-8")))
+                   if isinstance(node, ast.Constant) and isinstance(node.value, str) and names.SKILL_PREFIX in node.value}
+        self.assertEqual(spelled - one_x, set(), "a skill prefix spelled outside the 1.x map")
+        self.assertTrue(all(key.startswith("/crav1-") for key in one_x), "the 1.x map holds 1.x commands only")
+
+    def test_split_rule_and_the_edit_task_example(self):
+        # 2.0.0-alpha.49 (3.2): user words live in this table, engine sub-words in the CLI usage text.
+        self.assertIn("live in this table. The engine sub-words a skill word runs", words.__doc__)
+        self.assertIn("``cli._usage``", words.__doc__)
+        readme = (V2 / "README.md").read_text(encoding="utf-8")
+        self.assertIn("the engine sub-words they run (`report <what> short|full <target>`, `import-1x`) live in the "
+                      "engine's usage text (`crav1_2/cli.py`)", readme)
+        for engine_word in ("report", "import-1x"):
+            self.assertNotIn(engine_word, {row.word for row in words.WORDS})
+        # 3.20: a new `after` replaces the task's waits, so the example names every wait.
+        edit = (V2 / "skills" / f"{names.SKILL_PREFIX}walk" / "references" / "edit-task.md").read_text(encoding="utf-8")
+        self.assertIn('"T3 waits on T1 and T2": `after T1 T2`', edit)
+        self.assertNotIn("waits on T1 too", edit)
 
     def test_every_skill_md_word_is_in_the_table(self):
         checked = 0

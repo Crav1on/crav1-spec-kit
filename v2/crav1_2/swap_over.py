@@ -335,7 +335,15 @@ def _rollback(repo: Path) -> dict:
                     f"{len(manifest['ignored'])} ignored file{'s' if len(manifest['ignored']) != 1 else ''}"
                     + (f" and pinned {previous} in {names.PROJECT_DIR}/settings.json (not committed)." if previous
                        else ".") + "\n",
-            "ending": "Run next: nothing. The scratch copy is back as it was before the swap-over.\n"}
+            "ending": rollback_ending(previous)}
+
+
+def rollback_ending(previous: str | None) -> str:
+    """The rollback's ending (2.0.0-alpha.49, 3.11): with a pin written, commit it so the pin holds for everyone."""
+    if not previous:
+        return "Run next: nothing. The scratch copy is back as it was before the swap-over.\n"
+    return (f"Run next: commit `version_pin` in `{names.PROJECT_DIR}/settings.json` so the pin holds for everyone. "
+            "The scratch copy is otherwise back as it was before the swap-over.\n")
 
 
 def _rollback_parked(repo: Path, folder: Path, manifest: dict) -> dict:

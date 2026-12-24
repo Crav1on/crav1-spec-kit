@@ -1,5 +1,62 @@
 # Changelog
 
+## 2.0.0-alpha.49 (2026-12-24)
+
+Parity ledger reconciliation, the enforced ledger gate and the pre-2.0.0 docs pass. The last of three cleanup alphas before 2.0.0. Nothing is renamed and no swap-over runs: this build keeps `.crav1-2/`, the `/crav1-2-` commands and the `crav1-2` plugin, and the 2.0.0 swap-over waits for the owner's yes. The cutover gate can now be counted and enforced. It is not met: 1,712 function rows are still `not yet`.
+
+What changes for you: nothing in a project. The read-out skill says what `read-live-now … yes` writes, and the rehearsal's rollback ending says to commit the pin.
+
+**What happens**
+
+- The parity ledger (1.1, 2.3, 2.4, 2.6, 2.7, 2.12, 3.5). `v2/docs/parity-ledger.md` is now the reconciled ledger: C001 to C151, 2,817 function rows. It is reconciled against this branch:
+  - 308 proved `ported` marks of the old ledger are carried to the same rows (7 rows matched by hand where only the settled path changed), and the test names that had gone are fixed to the tests that prove the rows;
+  - the rows alpha.47 and alpha.48 fixed are marked;
+  - every open row of C017, C027, C029, C033 to C035, C038, C086 to C088, C090, C094, C096, C098, C100, C103, C104 and C124 to C130 is marked `ported`, or its note starts `partial:` or `not built:`;
+  - 60 overstatements are demoted to `not yet` with a `partial:` note;
+  - the 12 rows of the `kit2` flag and the `install-kit2` and `uninstall-kit2` cards are `dropped (decision 26, 2026-12-02)`;
+  - the retired folder names and the stale notes are fixed, among them verify's tick note;
+  - the capability statuses, the summary line and Appendix A are worked out again from the rows. A `not yet` row whose note starts `partial:` makes its capability `partial`.
+- The rows now: ported 446, folded 54, superseded 236, later 130, kit tooling 15, dropped 224, not yet 1,712.
+- The gate (1.1, 2.13). `python3 scripts/kit-lint.py . --gate` prints every `not yet` row, by capability, and exits 1 while any is left, or when the ledger is missing or has a problem. The normal lint run still prints the gate line as a report and fails on problems only. The gate counts 1,712 `not yet` rows in 134 capabilities; the most are in C075 (38), C030 (34), C129 (34), C111 (32) and C017 (30).
+  - The release checklist holds the full per-row list, between `<!-- ledger gate: start -->` and `<!-- ledger gate: end -->`. `kit-lint.py . --write-gate-block` writes it, and kit lint fails when it is stale. Item 7 now reads that `--gate` exits 0.
+  - `scripts/swap_over_kit.py` gains the check `gate`. It reports the gate on the swapped root as met or not met. 2.0.0 needs it met.
+- Kit lint takes the Parts `later`, `kit tooling` and `dropped`, and alpha.20 to alpha.49. It refuses `carried`, retired on 2026-12-20, as a row status, a capability status and a Part.
+- Docs (2.8, 3.2, 3.20):
+  - `verify record` ticks the task on a passing row, and unticks it on a later failed or unverified row while its branch is not merged.
+  - The words rule: the words a user types after a skill live in the words table; the engine sub-words they run live in the engine's usage text (`cli._usage`) and the table's engine column.
+  - The spec lifecycle table has no blank line inside it. `branch_map.py` says the build words import its event part. The README history names alpha.35, alpha.45 and alpha.46. The edit-task example names every wait, since a new `after` replaces them.
+  - The read-out skill names the glossary once, and says `read-live-now … yes` also writes `env.marked` and the environments page.
+  - `docs/design.md` owns the sandbox and the exports, and `docs/flows/design.md` the session; each links the other.
+- Readers and the swap docs (3.6, 3.7, 3.10, 3.11):
+  - `docs/flows/events.md` lists which readers go per user through `repo.by_user` (claims, the close-check, the re-review base, the walk resume, the merge gates), and which read shared project state (approvals, the plan review's handled findings, Azure Boards link lookups).
+  - `swap-preview` copies the whole repo, `.git` included, to a temporary folder and runs git there; it needs a commit and a clean work tree. Its docstring and release checklist item 1 say so.
+  - The 80-line cap of the project preview was approved by the owner on 2026-12-23. It is a cap on the preview's length, not a load-size baseline.
+  - The rollback ending says: commit `version_pin` in `settings.json` so the pin holds for everyone.
+  - `token-baseline.md` states the reference rule as `measure.common_reference` applies it.
+- Release notes (3.3, 3.15): the new `v2/docs/release-notes-2.0.0.md` is the plain draft for the 2.0.0 section. It lists every lossy point of the 1.x move as the move preview names them: the dropped `kit.json` vendors, the `chain.json` squash override, `Blocks:` holds that become whole-spec holds, the dropped `x (after y)` promotion form, binary and non-UTF-8 files, and a `See also:` line with no answered question. It is in `names.DOCS_SKIPPED` until 2.0.0.
+- Critique (3.16): `critique` takes only pull requests the log knows as a change target. A number with no recorded pull request is no target: name its branch or its commit range.
+- The 1.x maintainer opt-in (3.17): the 1.x `--with maintainer` opt-in installs nothing since 2.0.0-alpha.43, because the maintainer skill and its two scripts became `scripts/session_review.py`, which has no skill and no install. This note is here and not in the 1.x changelog: appending it to the 1.230.1 section makes the three bundled 1.x skill changelogs (the newest 15 releases) stale, and rebuilding them would change 1.x skill and plugin files.
+- Swapped-copy tests: four tests that took the `crav1-` prefix, the `.crav1` folder or the `/crav1-` keys of the 1.x map as a 1.x mark now tell 1.x from 2.0 by contents, so they pass on the swapped copy with the final names.
+
+**What stays**
+
+- No rename, no swap-over and no 1.x file change. The final 2.0 names are unchanged.
+- No event type or field changes.
+- The 80-line preview cap. The token baseline only goes down (25,061 to 25,057 tokens).
+
+**Compatibility**
+
+- On Azure DevOps (3.6), `signed_in` reads the Azure account, so `review.posted.reviewer` is the account name, not the git name. Older records under the git name stop counting as yours, so the next re-review is a full review. An older changes-needed under the git name is not cleared by a newer approve under the account name.
+- `ledger_gate` returns `items` (capability, title, line, function) beside its counts. Kit lint gains `--gate` and `--write-gate-block`, and the 2.0 checks gain the stale-block check. The rehearsal's `CHECKS` gain `gate`.
+- `names.DOCS_SKIPPED` adds `release-notes-2.0.0.md`. `swap_over.rollback_ending` is new; with a pin written the ending names the pin commit.
+
+**Tests**
+
+- New in `scripts/tests/test_parity_ledger_lint.py`: `test_reconciled_part_values_accepted`, `test_carried_status_refused`, `test_gate_mode_fails_on_not_yet_rows`, `test_gate_lists_every_row`, `test_release_checklist_gate_block_matches_ledger`; `test_parts_through_alpha_46_accepted` is now `test_parts_through_alpha_49_accepted`, and the unknown Part is `alpha.50`. New in `scripts/tests/test_swap_over_kit.py`: `test_swap_over_kit_reports_gate`.
+- New: `v2/tests/test_ledger.py` (`test_capability_status_follows_rows`, `test_appendix_a_counts_match_rows`, `test_no_carried_rows`, `test_kit2_rows_dropped`, `test_every_ported_row_names_a_real_test`); `test_release_notes.py` (`test_release_notes_list_every_move_lossy_point`, `test_release_notes_are_plain`); `test_swap_over.py` `test_rollback_ending_says_commit_the_pin`; `test_spec_lifecycle.py` `test_lifecycle_words_table_renders`; `test_words_table.py` `test_split_rule_and_the_edit_task_example`; `test_verify_skill.py` `test_verify_doc_says_a_passing_row_ticks`.
+- Changed: `test_add_show.py` `OneX.test_v1_names_do_not_match_crav1_2`, `test_ending_words.py` `test_no_ending_names_a_1x_or_retired_word`, `test_install.py` `SkillText.test_no_literal_project_folder_in_skill_or_agent_text` and `test_words_table.py` `test_the_roster_is_thirteen_skills` pass on the swapped copy; `test_swap_preview.py` asserts the cap is 80; the version asserts are `2.0.0-alpha.49`.
+- Ledger: the rows change as above.
+
 ## 2.0.0-alpha.48 (2026-12-24)
 
 Cutover safety, the 1.x-to-2.0 move, swapped-root paths and synthetic test names. The second of three cleanup alphas before 2.0.0. Nothing real is renamed: this build keeps `.crav1-2/`, the `/crav1-2-` commands, the `crav1-2` plugin and the 1.x folders where they are, and every rename runs on scratch copies only. `swap-over apply` and `rollback` still refuse outside a scratch copy.

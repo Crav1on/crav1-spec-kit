@@ -87,6 +87,7 @@ class SwapPreviewTest(unittest.TestCase):
         # Run from the kit checkout it also lists the kit text's token files, one line each; an installed engine
         # prints none of them. The project lines are what the cap counts.
         body = json.loads(run(self.repo, "swap-preview").stdout)
+        self.assertEqual(PREVIEW_CAP, 80, "the owner approved the 80-line cap on 2026-12-23")
         self.assertLessEqual(len(text.splitlines()) - len(body["tokens"]), PREVIEW_CAP)
         self.assertNotIn("Kit-side moves", text)
         self.assertIn("Words-table renames", text)
@@ -103,7 +104,7 @@ class SwapPreviewTest(unittest.TestCase):
         self.assertIn("swap-preview takes no words", refused.stderr)
 
 
-PREVIEW_CAP = 80  # 2.0.0-alpha.48: the project preview's line cap
+PREVIEW_CAP = 80  # 2.0.0-alpha.48: the project preview's line cap; approved 2026-12-23, not a load-size baseline
 
 
 class SwapPreviewRealRename(unittest.TestCase):

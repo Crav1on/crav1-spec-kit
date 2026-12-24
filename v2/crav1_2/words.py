@@ -12,6 +12,11 @@ build, verify, ship, review-pr and design their final words; the engine sub-word
 Two maps sit beside the table. ``ONE_X`` turns a 1.x command into its 2.0 skill and word; a 1.x step
 with no built 2.0 word yet names the final skill alone, with the spec. ``BUILT_TO_FINAL``
 turns a skill that an earlier alpha built into its final skill and word, from ``names.FOLDS``.
+
+The split (2.0.0-alpha.49, rollup 3.2): the words a user types after a skill (``report-feature-short``,
+``move-from-1x``) live in this table. The engine sub-words a skill word runs (``report <what> short|full
+<target>``, ``import-1x``) live in the engine's usage text, ``cli._usage``, and in the table's ``engine``
+column, never as rows of their own.
 """
 
 from __future__ import annotations

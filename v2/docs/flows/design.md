@@ -20,7 +20,7 @@ Notes and questions go through `append note.captured --design <topic> --kind con
 
 ## The sandbox (2.0.0-alpha.40)
 
-Each topic owns `crav1/design/<topic>/`, with or without a branch. Its state stays events, so the same topic gives the same files on `main` and on a branch. Nothing is written there except kept reviews (`reviews/`, through `keep-review`) and exports (`exports/`). Exports keep only `.md` in git: the guard refuses any other suffix under `reviews/` and `exports/` in one line, and a `.pdf` or `.docx` goes to the Downloads folder, never into git. (The export word itself arrives in 2.0.0-alpha.44.)
+This page owns the session. The sandbox folder, the proposal exports (2.0.0-alpha.44) and what comes back from them are in [design.md](../design.md). In short: each topic owns `crav1/design/<topic>/`, with or without a branch, and the session's state stays events, so the same topic gives the same files on `main` and on a branch.
 
 A design topic with no spec opens its pull request with `/crav1-2-ship open-pr for-design <topic>` (`ship pr for-design <topic> title "<text>" [body-file <path>]`), and only on a branch: on a base branch it refuses and the design goes on in the log. It records `design.pr` (the topic, the pull request number, the branch and the signed-in login). The body says "feature" and passes `review plain`.
 
@@ -72,7 +72,7 @@ Go-ahead is the one step that writes outside the log and the generated views, an
    - one decision record per live decision into `crav1/sot/system/adr/` (or `crav1/specs/<slug>/adr/`), numbered after the records already there, marked `accepted`, with a "Designed in" link. The template is `crav1_2/templates/adr.md`, the MADR shape of 1.x trimmed to what the log holds (question, options, pick and why, who, the decision id). A wording fix keeps its record. A new pick gets a new record, and the record of the decision it replaced is marked `superseded by` the new one. A replaced decision gets no record;
    - one `design.went_ahead` event with the paths it wrote and the accepted findings. `current-status` and `crav1/views/designs.md` then show `went ahead <date>`.
 
-Go-ahead writes only `crav1/sot/system/` and per-spec `adr/`; `architecture.md` stays in `crav1/sot/system/`. It does not commit, push, open a pull request, merge, tag or release, and never runs carte blanche. Its ending names pushing the branch first, then opening its pull request (`open-pr <slug>` with `--slice`, else `open-pr for-design <topic>`), and no planning step: planning starts after that pull request is merged. A competing design is its own topic with its own go-ahead; going ahead on one does not touch another. Not in 2.0 yet: choosing among several designs, comparison scores, linked topics and proposal exports (2.0.0-alpha.44).
+Go-ahead writes only `crav1/sot/system/` and per-spec `adr/`; `architecture.md` stays in `crav1/sot/system/`. It does not commit, push, open a pull request, merge, tag or release, and never runs carte blanche. Its ending names pushing the branch first, then opening its pull request (`open-pr <slug>` with `--slice`, else `open-pr for-design <topic>`), and no planning step: planning starts after that pull request is merged. A competing design is its own topic with its own go-ahead; going ahead on one does not touch another. Not in 2.0 yet: choosing among several designs, comparison scores and linked topics. The proposal exports are `export-proposal` (2.0.0-alpha.44, [design.md](../design.md)).
 
 ## Branches
 

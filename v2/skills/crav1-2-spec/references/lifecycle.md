@@ -9,7 +9,6 @@
 | `park-spec <slug>` | `spec park <slug>` | The spec waits. The feature list shows it parked, after the active ones; the ready view, the ready check, build, verify and link-notes skip it and name `resume-spec`. Option `why`. |
 | `resume-spec <slug>` | `spec resume <slug>` | A parked spec is active again. Lists the notes marked as waiting for it and offers them to `link-notes`; they are never folded in without a card. |
 | `retire-spec <slug>` | `spec retire <slug>` | The spec is no longer wanted. Lists the links in other specs and notes that still point at it ("links to fix") and edits none of them. Option `why`. |
-
 | `merge-specs <from> into <to>` | `spec merge <from> into <to>` | The first spec is retired as merged into the second. Both histories stay: the merged spec's events and files are untouched, and the status page of the second lists it under "Merged from". Lists the links to fix. Option `why`. |
 | `convert-spec <slug>` | `spec convert <slug>` | The spec becomes one Source of Truth note through the capture path, one passage per filled line of its sections, and is retired as converted. The spec folder stays. |
 | `split-steps <slug>` | `spec split-steps <slug>` | Writes the spec's Steps section: one line per step, `- S1: <outcome>`, each id stable. A plan groups its tasks by these ids. |

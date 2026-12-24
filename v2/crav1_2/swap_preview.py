@@ -12,8 +12,11 @@ engine does not list them.
 From 2.0.0-alpha.46 it also lists the paths the swap-over commit would change,
 as ``git diff --name-status -M`` prints them (``name_status``): the swap is
 worked out on a throwaway copy of the repo (``crav1_2.swap_over.changes``), so
-the list is the real rename, byte for byte. It reads the repo only: it writes
-no file in it, needs no git identity, and never asks a host.
+the list is the real rename, byte for byte. That copy is the whole repo, its
+``.git`` folder included, copied into a temporary folder, and git runs there;
+so it costs a full copy of the repo each run, and it needs a commit and a clean
+work tree (``swap_over.blockers`` says why when either is missing). It reads the
+repo only: it writes no file in it, needs no git identity, and never asks a host.
 """
 
 from __future__ import annotations
