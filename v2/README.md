@@ -6,6 +6,19 @@ The engine is Python 3.10 or newer, standard library only. It appends `.crav1-2/
 
 Phase 1 is complete in this alpha: add-to-sot, show-sot, and link-to-spec. Phase 2, released as 2.0.0-alpha.6, adds readable references, scenarios, and todos. Phase 3 adds a read-only ready check that owns a slice's state. Phase 4, part 1, adds granular parts and the read-only tighten-and-plan flow. 2.0.0-alpha.9 starts "scripts before the LLM": one shared parser for slice files, and a script result for the gap finder. 2.0.0-alpha.10 keeps the engine stamp in `.crav1-2/engine.json` current. 2.0.0-alpha.11 builds the events log layer: one append command, stable ids, chain order, and the event types for branches, pull requests, tasks, questions, claims, todos and designs. 2.0.0-alpha.25 puts every readable file in `crav1/` ("Folder shape I: the content root"). 2.0.0-alpha.26 is "Folder shape II: machine state, one settings file, JSONL todos and the per-user event envelope". 2.0.0-alpha.27 is "Words I: the words table, the roster skeleton and 2.0 endings". 2.0.0-alpha.28 is "Words II and the shipping rules". 2.0.0-alpha.29 is "Capture: add-to-sot as settled". 2.0.0-alpha.30 is "Environment capture and release lines". 2.0.0-alpha.31 is "Specs I: new-spec, link-notes, add-scenarios". 2.0.0-alpha.32 is "Specs II: from-notes and the spec lifecycle". 2.0.0-alpha.33 is "Review: one review skill, fresh agents that judge and scripts that check". 2.0.0-alpha.34 is "Walk I: the walk runs a spec part by part, and the ready check reads the event log only". 2.0.0-alpha.35 is "Walk II: the open questions get their words". 2.0.0-alpha.36 is "Walk III: the plan (Gate A)". 2.0.0-alpha.37 is "Build I: fixes and nominations". 2.0.0-alpha.38 is "Build II and verify". 2.0.0-alpha.39 is "PR review". 2.0.0-alpha.40 is "Design finish". 2.0.0-alpha.41 is "Find out what is known I". 2.0.0-alpha.42 is "Find out what is known II". 2.0.0-alpha.43 is "Help and misc". 2.0.0-alpha.44 is "Export and import". 2.0.0-alpha.45 is "Azure Boards sync, redesigned". 2.0.0-alpha.46 is "Swap-over rehearsal". 2.0.0-alpha.47 is "Command-word rule, engine correctness and safety fixes". 2.0.0-alpha.48 is "Cutover safety, the 1.x-to-2.0 move, swapped-root paths and synthetic test names". This build is 2.0.0-alpha.49, "Parity ledger reconciliation, the enforced ledger gate and the pre-2.0.0 docs pass".
 
+## Still on 1.x
+
+A project on 1.x can stay there. Once 2.0.0 is released, 1.x lives in `v1/` on `main` and takes fixes only, and each 1.x fix is its own 1.x release: the newest release whose tag starts with `v1.` on the [releases page](https://github.com/Crav1on/crav1-spec-kit/releases). The 1.x update command, `/crav1-update-kit`, moves a project only to a newer 1.x release, never to 2.0, also when the project missed 1.231.0. It reads a 1.x release whether its files are at the root of the tag or in `v1/`.
+
+A project on 1.205.0 or later runs `/crav1-update-kit` as before. A project on an older 1.x release, or one without the command yet, downloads the 1.x update script from a 1.x release, not from `releases/latest`, which is the newest release of any line and so 2.0:
+
+```bash
+curl -fsSL -o crav1-update-kit.py https://github.com/Crav1on/crav1-spec-kit/releases/download/v1.231.0/crav1-update-kit.py
+PYTHONUTF8=1 python3 -X utf8 crav1-update-kit.py detect
+```
+
+On Windows PowerShell 5.1: `Invoke-WebRequest -Uri https://github.com/Crav1on/crav1-spec-kit/releases/download/v1.231.0/crav1-update-kit.py -OutFile crav1-update-kit.py`, then `python -X utf8 crav1-update-kit.py detect`. An update command older than 1.205.0 takes the newest release of any line, which is 2.0, so use this script or name the 1.x version (`to v1.231.0`).
+
 ## Layout
 
 Since 2.0.0-alpha.25 every readable file the engine reads or writes sits in one visible folder at the project root, `crav1/`:

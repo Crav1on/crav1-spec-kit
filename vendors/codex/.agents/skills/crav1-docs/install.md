@@ -200,22 +200,24 @@ If this window is the **kit repo**, drop-in skills are already under `.cursor/` 
 
 ## Keeping the kit updated
 
-In a consumer project that already has the command, run `$crav1-update-kit`. Optional `to vX.Y.Z`. It will not take `main`, a branch, a commit, or an open pull request.
+In a consumer project that already has the command, run `$crav1-update-kit`. Optional `to vX.Y.Z`. With no version, the target is the latest published 1.x release tag, also once kit 2.0 is released. It will not take `main`, a branch, a commit, or an open pull request.
 
 **First jump, when the command is not installed yet.** Each GitHub release attaches `crav1-update-kit.py` (the same script the command runs). From 1.131.0 on, the release is created with that file attached, and `.github/workflows/kit-update-asset.yml` attaches it if the release was published without it. From the product repo:
 
 ```bash
-curl -fsSL -o crav1-update-kit.py https://github.com/Crav1on/crav1-spec-kit/releases/latest/download/crav1-update-kit.py
+curl -fsSL -o crav1-update-kit.py https://github.com/Crav1on/crav1-spec-kit/releases/download/v1.231.0/crav1-update-kit.py
 PYTHONUTF8=1 python3 -X utf8 crav1-update-kit.py detect
 ```
 
 On Windows PowerShell 5.1, `curl` is an alias for `Invoke-WebRequest`, so the curl flags fail. On Windows, `python3` is often missing. Use `python` or `py`.
 
 ```powershell
-Invoke-WebRequest -Uri https://github.com/Crav1on/crav1-spec-kit/releases/latest/download/crav1-update-kit.py -OutFile crav1-update-kit.py
+Invoke-WebRequest -Uri https://github.com/Crav1on/crav1-spec-kit/releases/download/v1.231.0/crav1-update-kit.py -OutFile crav1-update-kit.py
 $env:PYTHONUTF8 = "1"
 python -X utf8 crav1-update-kit.py detect
 ```
+
+The link names a 1.x release on purpose. A `releases/latest` link gives the newest release of any line, and once kit 2.0 is out that is 2.0. The script from 1.231.0 on picks the newest 1.x release itself, so the link stays right when later 1.x fixes come out. It reads a 1.x release whether its files are at the root of the tag or in `v1/`.
 
 A release older than 1.131.0 has no asset; copy the drop-in by hand from that tag, then use the command for the next jump.
 
@@ -260,4 +262,4 @@ The kit is at [https://github.com/Crav1on/crav1-spec-kit](https://github.com/Cra
 | Cursor plugin just installed, want the command order | [plugins/crav1/README.md](../plugins/crav1/README.md) |
 | Every other page: walkthroughs, reference, and concepts, by type and by reader | [Docs index](README.md) |
 
-human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.230.1/docs/install.md
+human: https://github.com/Crav1on/crav1-spec-kit/blob/v1.231.0/docs/install.md

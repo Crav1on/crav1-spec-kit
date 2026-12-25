@@ -2,6 +2,18 @@
 
 Notable changes to **CRAV1 Spec Kit** (`crav1`). Version matches `plugins/crav1/.cursor-plugin/plugin.json`.
 
+## 1.231.0 (2026-12-24)
+
+The 1.x update command keeps a 1.x project on 1.x once kit 2.0 is released. A minor release because the update command behaves differently: it reads a release from a second place, and the first download comes from a named 1.x release.
+
+- **Stays on 1.x.** `/crav1-update-kit` offers and installs only 1.x releases (`v1.Y.Z`), also when 2.0 is the newest release on GitHub or marked as its Latest release. With no version it picks the newest 1.x release. A request such as `to v2.0.0` stops with one line, and the `Kit update available` notice names only a newer 1.x release. This was already so; tests now hold it in place.
+- **Reads a 1.x release from the root of its tag or from `v1/`.** Once kit 2.0 is on `main`, a release can keep the 1.x files in a `v1/` folder, with the 2.0 files at the root. The command reads the root first, and `v1/` when the root does not hold the 1.x files. Every later step (the version, the vendor trees, the templates and the docs) then comes from that folder, and the 2.0 files at the root are never read as 1.x. A release with 1.x files in neither place stops with one line, and nothing is written. `fetch` prints `root`, the folder that holds the 1.x files, and `layout` (`root` or `v1`).
+- **Downloading the update script once 2.0 is the newest release.** The first-jump download used `releases/latest`, which gives the newest release of any line; once 2.0 is out that is 2.0. The install page, the update walkthrough and the command's heads-up now download `crav1-update-kit.py` from the 1.231.0 release: `https://github.com/Crav1on/crav1-spec-kit/releases/download/v1.231.0/crav1-update-kit.py`, with the same bash and Windows PowerShell 5.1 forms as before. That script moves the project to the newest 1.x release itself, so the link stays right when later 1.x fixes come out.
+- **The release asset.** The workflow that attaches `crav1-update-kit.py` to a published release now finds the script at the root of the tag or in `v1/`, and skips any release that is not 1.x, so a 2.0 release never gets the 1.x script.
+- **Later 1.x fixes.** The 2.0.0 release checklist says how 1.x fixes are released once 2.0 is on `main`: each is a tag with the 1.x files at its root, made from `v1/`, with the script attached and not marked as Latest, so a 1.x update command older than 1.231.0 can read and install it too. The 2.0 readme and release notes tell anyone still on 1.x where the newest 1.x release is.
+
+Tests: `scripts/tests/test_kit_1231.py`.
+
 ## 1.230.1 (2026-12-17)
 
 A fix to the tick offer. A patch release: the tick still waits for its yes card, and the printed command now runs as written.
@@ -207,27 +219,5 @@ The kit writes to the spec where the work happens, not later in a sweep. Every s
 - **Always-on rule for the terminal app.** `/crav1-update-kit` also writes the kit's always-on rule into one marked block of the project's `AGENTS.md` (or `.grok/rules/crav1.md` when the project has a `.grok/` folder), so the terminal app and the editor both load it. `crav1.mdc` stays for the editor. Text outside the block is never changed.
 
 Tests: `scripts/tests/test_kit_1219.py`.
-
-## 1.218.0 (2026-12-03)
-
-Fixes from a review of a real session on 1.217.0, and one clear path for a gap or bug found in the middle of other work.
-
-- **Gap and fix path.** One shared flow (`crav1-docs/reference/gap-path.md`, `scripts/gap_path.py` in `crav1-fix-bug`) for the build walk and its branch runs, add-to-spec, verify, fix-bug, review-pr and the ready check. First a read-only check: is it a real gap, already covered by a task, working as designed, or not a kit or project issue? Only a real gap gets the **Add as work?** card, with a recommended size: a small fix (one or two task rows) or a spec change (one acceptance line, then plan). On yes the kit writes the rows or the line itself and gives one ready-to-copy Run next. Skills read the page only when a gap turns up.
-- **Fix a bug looks at the tasks first.** `/crav1-fix-bug` looks once at `tasks.md`: a row that covers the fix goes to `/crav1-build-tasks <slug> T<n>`, and a missing row gets small-fix rows, never "go run plan-from-spec". After add-to-spec adds a spec line, its ending says plainly whether that creates work.
-- **A live yes does not reopen the plan.** The tasks stamp ignores a `(live yes: …)` note, as it already ignored a checkbox and `(PR n)`. One function owns what the stamp ignores.
-- **Verify counts tick pending once.** The Result line no longer prints it twice, and the total counts each task once.
-- **Pipeline run after a merge.** `scripts/pipeline_run.py` in `crav1-merge-pr` checks that the pipeline started a run for the merge commit, matching by commit and queue time. A run that has not started yet, or a host that cannot be read, is never a failed check. `watch` stops on a stage's display name, and `approvals` says plainly, before any approval card, when you are not on the stage's approver list, which is fixed when the stage is created. It is read-only by design, uses your existing `az` login, and never approves.
-- **Pull other slices' commits.** When the specs repo is behind only with commits to other slices, the walk and the ready check pull them (`git pull --no-rebase`) and say one line of what came in. They stop only for changes to this slice, and a stopped ready check no longer prints a counts row of zeros.
-- **Plan review packet.** Each spec section is capped to the lines around the match, and the packet stays under 64 KB, with a section index instead of the text when it would be larger.
-- **Work item on commits.** The mention follows Task, then Feature, then Spec: the Feature on every commit, plus the task's own work item when it has one. It asks only when that is ambiguous, and the run remembers the answer (`Work item answer:` in the progress file).
-- **Verify rows in one write.** `verify_rows.py rerun --plan <file> --yes` writes a batch of rows at once and skips a header row; `rerun-unchanged` re-dates only rows whose inputs did not change.
-- **One field, no pipes.** `--get <field>` on `build_walk.py next`, `repo_sync.py status`, `verify_rows.py set` and `walk_progress.py readiness`.
-- **Pull request risks.** The body lists only the risks that touch its own tasks, and the rest as one line with a count.
-- **Pushed ending.** `finalize-commit` `scripts/ending.py --pushed` says the branch is in step with origin and has no push entry.
-- **Merge the base into the branch.** `/crav1-build-walk merge-base <branch>` shows the incoming commits, and one yes merges the base in with a merge commit, runs the plan's new `Checks:` line (on by default, `skip-checks` to leave it out), stops before the push when a check fails and says what broke, pushes, records the step, and offers to switch the checkout back. Never a rebase.
-- **Small things.** A script that only needs your yes exits 0 and says so in its JSON. `running-scripts.md` says to set `MSYS_NO_PATHCONV=1` for a `rev:path` argument on Git Bash. `/crav1-help` quotes the readiness script's counts, never its own. A build-map rewrite that changed only generated text is put back, so there is nothing to commit.
-- **Commits in text.** Endings describe a commit by what it did, with the short hash in parentheses at the end, for example `Merged base into the branch (88c478c).`
-
-Tests: `scripts/tests/test_kit_1218.py`.
 
 The newest 15 releases are above. The full changelog is https://github.com/Crav1on/crav1-spec-kit/blob/main/CHANGELOG.md.

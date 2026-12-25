@@ -539,11 +539,11 @@ def _resolve_tree(explicit: str | None) -> Path:
         path = Path(explicit)
         if not path.is_dir():
             refuse(f"Refused: {explicit} is not a release tree.")
-        return path.resolve()
+        return release_root(path.resolve())
     found = _checkout_root()
     if found is None:
         refuse("Refused: add needs the release tree (--new).")
-    return found
+    return release_root(found)
 
 
 def _tree_version(tree: Path) -> str:
@@ -561,6 +561,59 @@ def _tree_version(tree: Path) -> str:
             if found:
                 return found
     return ""
+
+
+# 1.231.0: once kit 2.0 is on main, a kit tree keeps 1.x under v1/ and 2.0 at the root. A release
+# checkout is read from its root when the root holds the 1.x layout, else from v1/ when that does.
+V1_RELEASE_DIR = "v1"
+V1_LAYOUT_MARKERS = (
+    "plugins/crav1/.cursor-plugin/plugin.json",
+    ".cursor/skills/crav1",
+    ".claude/skills/crav1-docs",
+    "vendors/codex/.agents/skills",
+    "vendors/copilot/.github/skills",
+)
+
+
+def _is_v2_root(folder: Path) -> bool:
+    """The root of a kit tree after the 2.0.0 swap-over: the 2.0 engine or the 2.0 plugin file is there."""
+    if (folder / "crav1_2").is_dir():
+        return True
+    plugin = folder / "cursor-plugin/plugin.json"
+    version = version_in_plugin(plugin) if plugin.is_file() else None
+    return bool(version) and not _is_v1_version(version)
+
+
+def holds_v1_layout(folder: Path) -> bool:
+    """True when folder holds the 1.x kit layout, and no other line's version, at its top."""
+    if not folder.is_dir() or _is_v2_root(folder):
+        return False
+    if not any((folder / rel).exists() for rel in V1_LAYOUT_MARKERS):
+        return False
+    version = _tree_version(folder)
+    return not version or _is_v1_version(version)
+
+
+def release_root(tree: Path) -> Path:
+    """The folder that holds the 1.x release in a checkout (1.231.0): its root first, then v1/.
+
+    Every later step (version, vendor trees, templates, docs, the commit list) reads from it. The 2.0
+    files at the root of a tree that keeps 1.x under v1/ are never read as 1.x.
+    """
+    tree = Path(tree)
+    if holds_v1_layout(tree):
+        return tree
+    nested = tree / V1_RELEASE_DIR
+    if holds_v1_layout(nested):
+        return nested
+    refuse(f"Refused: {tree} holds no 1.x kit release, at its root or in v1/.")
+    raise AssertionError("unreachable")
+
+
+def release_layout(tree: Path) -> str:
+    """`root` or `v1`: where release_root found the 1.x files."""
+    found = release_root(tree)
+    return "v1" if found != Path(tree) else "root"
 
 
 def _source_has_vendor(tree: Path, row: dict) -> bool:
@@ -2345,6 +2398,14 @@ def fetch_release(tag: str, dest: Path | None, url: str) -> Path:
     return dest
 
 
+def fetched_root(tag: str, dest: Path) -> Path:
+    """The fetched tag's 1.x folder: dest, or dest/v1 (1.231.0). A tag with neither is refused and removed."""
+    if not holds_v1_layout(dest) and not holds_v1_layout(dest / V1_RELEASE_DIR):
+        shutil.rmtree(dest, ignore_errors=True)
+        refuse(f"Refused: {tag} holds no 1.x kit release, at its root or in v1/.")
+    return release_root(dest)
+
+
 def verify_checkout(dest: Path) -> None:
     """The clone must be complete before a plan reads it (1.190.0): git status in it is clean."""
     status = subprocess.run(["git", "-C", str(dest), "status", "--porcelain"], check=False, capture_output=True, text=True)
@@ -2852,7 +2913,10 @@ def main(argv: list[str] | None = None) -> int:
             if not args.tag:
                 refuse("Refused: fetch needs a published release tag.")
             dest = fetch_release(args.tag, Path(args.dest) if args.dest else None, args.url)
-            _print({"fetched": normalize_request(args.tag), "dest": str(dest), "complete": True})
+            # 1.231.0: root is the folder that holds the 1.x files (dest, or dest/v1); either works as --old or --new.
+            found = fetched_root(normalize_request(args.tag), dest)
+            _print({"fetched": normalize_request(args.tag), "dest": str(dest), "complete": True,
+                    "root": str(found), "layout": "v1" if found != dest else "root"})
             return 0
         if args.command == "vendors":
             _print(vendor_report(root))
@@ -2927,8 +2991,9 @@ def main(argv: list[str] | None = None) -> int:
                 return 0
             if not args.old or not args.new:
                 refuse("Refused: a drop-in plan needs the old release tree and the new release tree.")
+            old_tree, new_tree = release_root(Path(args.old)), release_root(Path(args.new))  # 1.231.0
             hosts = hosts_for_update(root, info)
-            actions = build_actions(root, Path(args.old), Path(args.new), hosts)
+            actions = build_actions(root, old_tree, new_tree, hosts)
             names, source = read_selection(root)
             ensure_kit_json(root, actions, sorted(hosts) if source == "inferred" else names)
             view = plan_view(
@@ -2938,7 +3003,7 @@ def main(argv: list[str] | None = None) -> int:
                 list_unchanged=args.list_unchanged,
             )
             view["vendors_from"] = source
-            registry = migration_registry(Path(args.new), Path(args.migrations) if args.migrations else None)
+            registry = migration_registry(new_tree, Path(args.migrations) if args.migrations else None)
             if registry and registry.is_file() and info.get("version") and target:
                 view["migration_ids"] = [
                     item["id"]
@@ -2946,7 +3011,9 @@ def main(argv: list[str] | None = None) -> int:
                 ]
             else:
                 view["migration_ids"] = []
-            view = _attach_early(view, root, Path(args.new), home, True, args.releases_file, args.url)
+            if release_layout(Path(args.new)) == "v1":
+                view["release_layout"] = "v1"  # 1.231.0: the target keeps 1.x in v1/; a root release adds no key
+            view = _attach_early(view, root, new_tree, home, True, args.releases_file, args.url)
             view["card"] = update_card(int(view.get("repo_writes") or 0), kit2_install_planned(view), view.get("branch"))
             if view.get("card") is None:
                 view["ending_args"] = ending_args(int(view.get("repo_writes") or 0), view.get("kit2_line"))
@@ -2957,14 +3024,15 @@ def main(argv: list[str] | None = None) -> int:
                 refuse("Refused: a plugin install is not updated by a kit commit.")
             if not args.old or not args.new:
                 refuse("Refused: apply needs the old release tree and the new release tree.")
+            old_tree, new_tree = release_root(Path(args.old)), release_root(Path(args.new))  # 1.231.0
             hosts = hosts_for_update(root, info)
             names, source = read_selection(root)
             import os
 
             applied = apply_overlay(
                 root,
-                Path(args.old),
-                Path(args.new),
+                old_tree,
+                new_tree,
                 hosts,
                 args.yes,
                 set(args.keep),
@@ -2972,12 +3040,12 @@ def main(argv: list[str] | None = None) -> int:
                 sorted(hosts) if source == "inferred" else names,
             )
             dry = os.environ.get("CRAV1_KIT2_DRY_RUN") == "1"
-            merged = _attach_early(applied, root, Path(args.new), home, dry, args.releases_file, args.url)
+            merged = _attach_early(applied, root, new_tree, home, dry, args.releases_file, args.url)
             merged["ending_args"] = ending_args(len(merged.get("touched") or []), merged.get("kit2_line"))
             extras = chosen_extras(home, args.with_extras)
             if extras:
                 # 1.221.0: only on an opt-in, saved or asked now; never into the project repo.
-                merged["extras"] = install_extras(Path(args.new), home, extras, args.yes)
+                merged["extras"] = install_extras(new_tree, home, extras, args.yes)
                 if args.yes:
                     save_extras(home, extras)
             _print(slim_paths(merged, "apply", args.list_paths))
@@ -3002,8 +3070,8 @@ def main(argv: list[str] | None = None) -> int:
                     args.yes,
                     vendors=vendor_names or None,
                     removing=bool(args.remove),
-                    old_root=Path(args.old) if args.old else None,
-                    new_root=Path(args.new) if args.new else None,
+                    old_root=release_root(Path(args.old)) if args.old else None,
+                    new_root=release_root(Path(args.new)) if args.new else None,
                 )
             )
             return 0
