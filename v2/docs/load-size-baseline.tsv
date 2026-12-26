@@ -1,4 +1,5 @@
 # kit-lint 2.0 load-size baseline (C005, 2.0.0-alpha.50). Files already over a limit when the 2.0 check arrived.
 # A reference over 6 KB, or a skill's read-first files over 15 KB (<skill>/read-first), is flagged when it is not
-# listed here or grows past the bytes listed. Split a file and delete its row; never raise a number.
-crav1-2-add-to-sot/references/capture.md	6694
+# listed here or grows past the bytes listed. Split a file and delete its row; never raise a number. Skill folders
+# are named without their prefix, so a row holds before and after the swap-over rename.
+add-to-sot/references/capture.md	6694

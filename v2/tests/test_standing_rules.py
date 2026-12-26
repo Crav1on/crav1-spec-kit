@@ -28,6 +28,11 @@ FULL = (HELP / names.STANDING_RULES).read_text(encoding="utf-8")
 SHORT = (HELP / names.ALWAYS_ON_SOURCE).read_text(encoding="utf-8")
 
 
+def _tail(path: str) -> str:
+    """A content path without its content root: the part a scratch run does not rename."""
+    return path.split("/", 1)[1]
+
+
 def _install():
     sys.path.insert(0, str(V2))
     import install  # noqa: PLC0415
@@ -51,8 +56,9 @@ class AlwaysOn(unittest.TestCase):
         self.assertFalse(claude.startswith("---"))
         for text in (claude, cursor):
             self.assertIn("Specs, not chat history, are the source of truth", text)
-            self.assertIn(f"`{names.SPECS_DIR}/<slug>/`", text)
-            self.assertIn(f"`{names.SYSTEM_DIR}/`", text)
+            # The rule text spells the settled content root; a scratch run renames it, so check the part after it.
+            self.assertIn(f"/{_tail(names.SPECS_DIR)}/<slug>/`", text)
+            self.assertIn(f"/{_tail(names.SYSTEM_DIR)}/`", text)
             self.assertIn(names.STANDING_RULES, text)  # the short form names the full text
             self.assertIn(f"`{names.PROJECT_DIR}/`", text)  # the token is filled
         home = temp_dir()
@@ -67,15 +73,16 @@ class AlwaysOn(unittest.TestCase):
         self.assertFalse((home / names.CLAUDE_RULE).exists() or (home / names.CURSOR_RULE).exists())
 
     def test_layout_and_shared_conventions_are_stated(self):
-        self.assertIn(f"Change work lives under `{names.SPECS_DIR}/<slug>/`", FULL)
-        self.assertIn(f"`{names.SYSTEM_DIR}/`", FULL)
+        self.assertIn("Change work lives under `", FULL)
+        self.assertIn(f"/{_tail(names.SPECS_DIR)}/<slug>/`", FULL)
+        self.assertIn(f"/{_tail(names.SYSTEM_DIR)}/`", FULL)
         for word in ("landscape", "glossary", "`Synced at`", "`scan.done`"):
             self.assertIn(word, FULL)
         picture = (V2 / "skills" / f"{names.SKILL_PREFIX}add-to-sot" / "references" / "system-picture.md").read_text(
             encoding="utf-8")
         self.assertIn("The system notes folder is always part of the layout. Its landscape is the generated repos "
                       "page, its glossary is written by `glossary research`", picture)
-        for word in (f"`{names.SOT_DIR}/<YYYY-MM-DD-slug>/`", "data policy", "`Pending:`", "`Asked:`", "`Answered:`",
+        for word in (f"/{_tail(names.SOT_DIR)}/<YYYY-MM-DD-slug>/`", "data policy", "`Pending:`", "`Asked:`", "`Answered:`",
                      "stale mark", "`Used by <slug>`"):
             self.assertIn(word, FULL)
 

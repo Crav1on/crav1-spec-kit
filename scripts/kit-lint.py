@@ -1743,7 +1743,8 @@ def load_size_problems_2_0(kit):
         for ref in sorted(glob.glob(os.path.join(folder, "references", "**", "*.md"), recursive=True)):
             rel = os.path.relpath(ref, root).replace(os.sep, "/")
             size = os.path.getsize(ref)
-            allowed = baseline.get(rel)
+            # Keyed without the skill prefix, so the same row holds before and after the swap-over rename.
+            allowed = baseline.get(re.sub(r"^crav1(?:-2)?-", "", rel))
             if size > REF_MAX and allowed is None:
                 out.append(f"{rel}: {size} bytes, over the 6 KB reference limit; move the rest into the reference "
                            "that uses it (C005)")
@@ -1751,7 +1752,7 @@ def load_size_problems_2_0(kit):
                 out.append(f"{rel}: {size} bytes, grew past its baseline of {allowed}; split it (C005)")
         files = read_first_files(folder)
         total = sum(os.path.getsize(os.path.join(folder, name)) for name in files)
-        if total > READ_FIRST_MAX and total > baseline.get(f"{skill}/read-first", 0):
+        if total > READ_FIRST_MAX and total > baseline.get(re.sub(r"^crav1(?:-2)?-", "", skill) + "/read-first", 0):
             out.append(f"{skill}: the read-first files ({', '.join(files)}) are {total} bytes, over 15 KB (C005)")
     return out
 
