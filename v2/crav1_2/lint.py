@@ -249,8 +249,10 @@ def _repo_pointer(add, fact: str, data: dict, project: Path, match: dict) -> Non
     if not base.is_dir():
         return
     if match.get("commit"):
+        from crav1_2.run_rules import git_env  # noqa: PLC0415  rev:path stays as written on Git Bash (C005)
+
         done = subprocess.run(["git", "-C", str(base), "show", f"{match['commit']}:{match['path']}"],
-                              capture_output=True, check=False)
+                              capture_output=True, check=False, env=git_env())
         if done.returncode != 0:
             add("broken-pointer", f"{fact} passage file is missing at its commit.", data["fact"])
             return
@@ -279,5 +281,7 @@ def lint_repo(repo: Path) -> list[dict]:
     from crav1_2.repo import read_events, require_init
     from crav1_2.scenarios import lint_repo_specs
 
+    from crav1_2.folder_lint import folder_problems  # the one folder shape (C001)
+
     require_init(repo)
-    return lint_events(read_events(repo), repo) + lint_repo_specs(repo)
+    return lint_events(read_events(repo), repo) + lint_repo_specs(repo) + folder_problems(repo)

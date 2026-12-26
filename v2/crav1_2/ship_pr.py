@@ -442,8 +442,12 @@ def _tick_after(project: Path, slug: str, result: dict, name: str | None, root: 
     out: dict = {"ticked": []}
     if ticked.get("wrote"):
         handles = vm.task_handles(sg.slice_of(project, slug)[0])
-        out = {"ticked": names, "appended": result["appended"] + ticked["appended"],
-               "text": result["text"] + f"Ticked {', '.join(handles.get(task, task) for task in names)} (merged).\n"}
+        said = f"Ticked {', '.join(handles.get(task, task) for task in names)} (merged).\n" if names else ""
+        cleared = ticked.get("cleared") or 0
+        if cleared:
+            # C095: after the confirmed merge the finished claims are cleared with no card, in one summary line.
+            said += f"Cleared {cleared} finished claim{'s' if cleared != 1 else ''}.\n"
+        out = {"ticked": names, "appended": result["appended"] + ticked["appended"], "text": result["text"] + said}
     closed = close_check.run(project, host_root=root)
     if closed["appended"] or closed["text"]:
         out.update(close_check.fold_into({"appended": out.get("appended", result["appended"]),

@@ -723,6 +723,11 @@ def post_word(project: Path, number: int, name: str | None, rest: list[str], yes
     if not body.strip():
         raise EngineError(f"Refused: {keys['body-file']} is empty.")
     check_plain(body, "the review")  # 2.0.0-alpha.28: before the preview too, so nothing unplain is ever shown as ready
+    # C031, A9 D3: the personal-data and secrets check before the preview and the post: a secret is always removed,
+    # by kind, never a choice; personal data goes while the data policy is on.
+    from crav1_2.redact import project_data_check  # noqa: PLC0415
+
+    body, removed = project_data_check(project, body)
     verdict = _verdict(keys, body)
     head = head_read(ctx, keys.get("head"))
     repeat_guard(ctx, body)
@@ -736,6 +741,8 @@ def post_word(project: Path, number: int, name: str | None, rest: list[str], yes
     lines = [f"Would post one comment on pull request {number}{where} ({said}), verdict {VERDICT_TEXT[verdict]}, "
              f"kind {kind}, head {str(head)[:12]}, then append review.posted. Exactly this text:", "", body.rstrip("\n"),
              "", security_line(project, ctx)]
+    if removed:
+        lines.append("Removed before posting: " + ", ".join(removed) + ".")
     if not yes:
         return {"wrote": False, "number": number, "verdict": verdict, "vote": vote, "own": own, "body": body,
                 "text": "\n".join(lines) + "\n\nPosted nothing. Wrote nothing.\n",

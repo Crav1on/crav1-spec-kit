@@ -37,6 +37,10 @@ USAGE = ("boards where [area \"<path>\"] [iteration \"<path>\"] [child-type \"<t
          "[<slug>] | boards push [<slug>] [with-tasks] [yes] | boards pull [<slug>] [yes]; each takes [repo <name>]")
 SKILL, WORD = "ship", "sync-boards"
 DEFAULT_CHILD = "User Story"
+# The done state of the work item type a task becomes, by the project's process (C126): Closed on Agile and CMMI,
+# Done on Scrum and Basic. Recorded once per project, beside the type, when the type is picked.
+DONE_STATES = {"User Story": "Closed", "Requirement": "Closed", "Product Backlog Item": "Done", "Issue": "Done",
+               "Task": "Closed"}
 _SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 _FEATURES = ("SELECT [System.Id], [System.Title], [System.State] FROM WorkItems WHERE [System.TeamProject] = "
              "'{project}' AND [System.WorkItemType] = 'Feature' ORDER BY [System.Id]")
@@ -119,8 +123,9 @@ def chosen(project: Path) -> dict:
     from crav1_2.settings import effective  # noqa: PLC0415
 
     stored = effective(project).get("boards") or {}
-    return {"area": stored.get("area"), "iteration": stored.get("iteration"),
-            "child_type": stored.get("child_type") or DEFAULT_CHILD}
+    child = stored.get("child_type") or DEFAULT_CHILD
+    return {"area": stored.get("area"), "iteration": stored.get("iteration"), "child_type": child,
+            "done_state": stored.get("done_state") or DONE_STATES.get(child)}
 
 
 def _take(words: list[str], keys: tuple[str, ...]) -> tuple[dict, list[str]]:
@@ -143,7 +148,16 @@ def where_word(project: Path, args: list[str], name: str | None) -> dict:
     from crav1_2.paths import SETTINGS  # noqa: PLC0415
 
     yes = bool(args) and args[-1] == "yes"
-    picks, rest = _take(args[:-1] if yes else args, ("area", "iteration", "child-type"))
+    picks, rest = _take(args[:-1] if yes else args, ("area", "iteration", "child-type", "done-state"))
+    if "done-state" in picks and "child-type" not in picks:
+        raise EngineError("Refused: the done state goes with the type a task becomes; say child-type too.")
+    if "child-type" in picks:
+        # The task type and its done state are recorded together, once per project (C126).
+        done = picks.get("done-state") or DONE_STATES.get(picks["child-type"])
+        if not done:
+            raise EngineError(f"Refused: the done state of {picks['child-type']} is not known here; say done-state "
+                              "with the state the board uses for a finished item.")
+        picks["done-state"] = done
     if rest:
         raise EngineError(f"Refused: boards where takes area, iteration and child-type. Got {rest[0]}. "
                           f"Words: {USAGE}.")
@@ -153,7 +167,7 @@ def where_word(project: Path, args: list[str], name: str | None) -> dict:
     default = "the project default"
     lines = [f"Board: {where['org']}/{where['project']} (from the client repo record, repo {where['repo']}).",
              f"Area now: {now['area'] or default}. Iteration now: {now['iteration'] or default}. A task becomes: "
-             f"{now['child_type']}."]
+             f"{now['child_type']}, done at {now['done_state'] or 'a state not recorded yet'}."]
     if lists["read"] != "ok":
         lines.append(f"The board could not be read: {lists['reason']}.")
     else:
@@ -178,6 +192,10 @@ def where_word(project: Path, args: list[str], name: str | None) -> dict:
     stored = settings.read(project)
     boards = {**(stored.get("boards") or {}), **{key.replace("-", "_"): value for key, value in picks.items()}}
     said = ", ".join(f"{key} {value}" for key, value in sorted(picks.items()))
+    if boards == (stored.get("boards") or {}):
+        out["text"] = "\n".join(lines) + f"\nAlready recorded in {SETTINGS} under boards: {said}. Wrote nothing.\n"
+        out["ending"] = wt.run_next("See the features each spec would push, read-only:", SKILL, WORD, "suggest-only")
+        return out
     if not yes:
         out["text"] = "\n".join(lines) + f"\nWould record {said} in {SETTINGS} under boards. Nothing is committed. " \
                                          "Wrote nothing.\n"

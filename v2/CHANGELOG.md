@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+Safety, data-policy and core guardrails built before 2.0.0. 118 parity ledger rows move off `not yet`; the cutover gate goes from 773 to 655 rows. No swap-over runs.
+
+- Environments: pre-prod is told apart from production. Pre-prod, shared-with-prod and prod-only resources are read for shape and connections only, after one yes, and naming production stops the read before anything is listed.
+- Personal data: imports, drafts and posted reviews keep work contact details, remove private ones and always remove secrets, with no per-import card.
+- Approvals: a constraint that needs a person's yes becomes an approval holding the right tasks; a recorded yes keeps who, when, where and the quote; a material change voids it; test, docs and chore changes are implied approvals; a skip needs a reason.
+- Planning: the 1.x check kinds are back, a missing linter stops before the build, production writes must be their own owned task, and `plan lint` flags any that slip through. Plan check reads decision records and diagrams and refuses code.
+- Branches: the build checks the branch before any worker starts, never stays on a base branch and never stashes; spec and doc commits may land on a base.
+- Claims and branch runs: finished claims clear on their own, old claims warn but are never released, a plan rewrite leaves a claimed task alone, and a branch run guards each task, catches up by merging and stops after a fair try of three attempts.
+- Cards and rules: one set of card rules checked by kit lint, one closing yes that lists every write, a short always-on rule installed beside the skills, a folder-shape lint, and the engine call rules (UTF-8, one interpreter, host temp folder, `get <field>`, capped output).
+
 ## 2.0.0-alpha.49 (2026-12-24)
 
 Parity ledger reconciliation, the enforced ledger gate and the pre-2.0.0 docs pass. The last of three cleanup alphas before 2.0.0. Nothing is renamed and no swap-over runs: this build keeps `.crav1-2/`, the `/crav1-2-` commands and the `crav1-2` plugin, and the 2.0.0 swap-over waits for the owner's yes. The cutover gate can now be counted and enforced. It is not met: 1,712 function rows are still `not yet`.

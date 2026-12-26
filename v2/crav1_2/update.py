@@ -89,8 +89,12 @@ def fetch(source: str, version: str, into: Path) -> Path:
 
 def run_install(kit: Path, home: Path, *words: str) -> dict:
     """Run one kit's install.py at user level, in ``home``; its JSON answer, or a refusal with its words."""
-    done = subprocess.run([sys.executable, str(kit / "install.py"), "--home", str(home), *words],
-                          capture_output=True, text=True, timeout=600, check=False, stdin=subprocess.DEVNULL)
+    from crav1_2 import run_rules  # noqa: PLC0415
+
+    # The same interpreter as this run, with -X utf8 and PYTHONUTF8=1 (C005).
+    done = subprocess.run(run_rules.python_call(str(kit / "install.py"), "--home", str(home), *words),
+                          capture_output=True, text=True, encoding="utf-8", timeout=600, check=False,
+                          stdin=subprocess.DEVNULL, env=run_rules.child_env())
     if done.returncode != 0:
         raise EngineError((done.stderr.strip() or "Refused: install did not run.").splitlines()[-1])
     return json.loads(done.stdout)

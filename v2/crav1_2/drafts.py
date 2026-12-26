@@ -79,6 +79,16 @@ def _checked(text: str, what: str) -> str:
     return text
 
 
+def _data_checked(project: Path, draft: str) -> tuple[str, str]:
+    """C031: the personal-data and secrets check on a draft before it is shown: a secret is always removed and never
+    a choice; private and unplaceable personal data goes while the data policy is on (decision 6, nothing asked).
+    Returns the draft and one line naming the kinds removed, or an empty line."""
+    from crav1_2.redact import project_data_check  # noqa: PLC0415
+
+    out, removed = project_data_check(project, draft)
+    return out, ("Removed from the draft before showing it: " + ", ".join(removed) + ".\n") if removed else ""
+
+
 def _feature(state: dict, row: dict) -> str:
     """The plain feature name of a question: its spec's label, or its design topic."""
     if row.get("spec"):
@@ -130,9 +140,9 @@ def draft_questions(project: Path, args: list[str]) -> dict:
         rows = [row for row in rows if (row.get("who") or NOBODY) in (person, NOBODY)]
     if not rows:
         raise EngineError(f"Refused: no open question of {picked['shown']} is for {person or 'anyone'}.")
-    draft = _render(state, rows, form, person)
+    draft, removed = _data_checked(project, _render(state, rows, form, person))
     return {"wrote": False, "form": form, "to": person, "questions": [row["id"] for row in rows], "draft": draft,
-            "text": draft + "\n" + NOTHING_SENT + "\n",
+            "text": draft + "\n" + removed + NOTHING_SENT + "\n",
             "ending": wt.run_next("When the answers come back, settle them one card at a time:", "walk",
                                   "settle-questions", *picked["args"])}
 
@@ -221,9 +231,9 @@ def draft_reply(project: Path, args: list[str], payload: dict | None) -> dict:
     for number, rec in enumerate(mine, 1):
         lines += [f"{number}. {plain(rec.get('text'), state)}", f"   {answers.get(rec['asked']) or BLANK}"]
     lines += ["", "Best regards"]
-    draft = _checked("\n".join(lines) + "\n", "the reply")
+    draft, removed = _data_checked(project, _checked("\n".join(lines) + "\n", "the reply"))
     return {"wrote": False, "asked": [rec["asked"] for rec in every], "to": person, "draft": draft,
-            "text": f"Open questions asked of you:\n{listing}\n\n{draft}\n{NOTHING_SENT}\n",
+            "text": f"Open questions asked of you:\n{listing}\n\n{draft}\n{removed}{NOTHING_SENT}\n",
             "ending": wt.run_next("Once you have sent it, say so; the skill adds sent and yes to the same words:",
                                   "walk", "draft-reply", "to", person)}
 
@@ -300,6 +310,7 @@ def research_request(project: Path, args: list[str]) -> dict:
         "What to bring back: a short answer, where it comes from (a link or a document), and how sure it is.",
         "Please keep it to what is needed to decide; a page is plenty.",
     ]) + "\n", "the research request")
+    draft, _removed = _data_checked(project, draft)
     data = {"question": ids.new_id("question"), "text": f"Research request: {question}", "who": role,
             **({"slice": rec["slice"]} if rec.get("slice") else {}),
             **({"design": rec["design"]} if rec.get("design") else {})}

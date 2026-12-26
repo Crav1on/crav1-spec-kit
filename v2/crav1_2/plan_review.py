@@ -329,6 +329,21 @@ def patch_word(project: Path, args: list[str]) -> dict:
     if patch not in PATCHES:
         raise EngineError(f"Refused: the plan patch catalog has {', '.join(PATCHES)}, and nothing else.")
     found, what = _patch_events(project, state, slug, patch, words[3:], rec["finding"])
+    # C095: a task someone else claimed is left unchanged by a plan rewrite (no renumber, reorder, rewrite or
+    # removal). Your own claim does not stop it: the patch is the one edit you saw on its card.
+    from crav1_2 import claims as cl  # noqa: PLC0415
+    from crav1_2.repo import git_user  # noqa: PLC0415
+
+    touched = [event["data"]["task"] for event in found if event["type"] in ("task.changed", "task.removed")
+               and event["data"]["task"] in (state.get("tasks") or {})]
+    claimed = cl.claimed_tasks(state, touched, git_user(project))
+    if claimed:
+        handles = vm.task_handles(state)
+        kept = ", ".join(sorted({f"{handles.get(task, task)} (claimed by {item.get('owner')} until "
+                                 f"{item.get('until')})" for task, item in claimed}))
+        raise EngineError(f"Refused: the patch would change a claimed task, which is kept as it is: {kept}. Nothing "
+                          f"was written. Ask them to release it (`claim release {slug} branch <name>`), or wait for "
+                          "its claim to end.")
     if not yes:
         return {"wrote": False, "slug": slug, "finding": rec["finding"], "patch": patch,
                 "text": f"Would {what} for finding {name}, and link the finding to the task. Would append "

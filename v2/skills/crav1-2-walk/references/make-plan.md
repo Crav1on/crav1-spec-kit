@@ -11,6 +11,8 @@ Run `python -X utf8 -m crav1_2 plan check <slug> plain`. It writes nothing. It s
 - **non-goals**: at least one filled line under Non-goals;
 - an answer to a question that **holds planning** (a finding with `blocks: plan`).
 
+With no slug, `plan check plain` takes the latest edited 2.0 spec and says which (`Using <slug>, the latest edited spec`); when several were edited last at the same time it stops and asks which slug. The check also reads the spec's `adr/` records and its diagrams page in the system notes, and lists them under `Also read:`. The spec is the source of truth: a page that names an acceptance id or step the spec does not have stops the check, with a pointer to tighten the spec (or to fix the page). A spec export lives outside git, so there is none to read; export it again with `export-spec` after the spec changes.
+
 On a stop, print the line and end: the spec is tightened first, through the walk.
 
 ## 2. What have I missed
@@ -38,7 +40,8 @@ Draft one JSON object and give it on stdin to `plan write <slug> plain`:
 - **One choice per built piece.** The recap lists each built piece with `finish`, `add-a-test` and `leave`. Ask the user for each piece and put the answer in `pieces`, keyed by the piece name the recap shows. `finish` cuts one build task, `add-a-test` one test task (`{"choice": "add-a-test", "checks": "integration"}` for an integration test; `unit` is the default), and `leave` cuts nothing. The Built pieces line in plan.md records the choice. The yes is refused while a piece has no choice, and the refusal names it.
 - **Tasks are events.** Each task is small, testable on its own and tied to the spec: `covers` names the acceptance ids or step ids it proves. When the spec has steps, each task names its `step`; the engine groups the cut by step.
 - **Only real waits.** `after` names an existing task (`T1`), an earlier task of this cut (`#1`, its place in the list) or an earlier step (`S1`, all its tasks). Never add a wait for order alone; the engine infers none.
-- **Checks per task.** A build task names the linter (`lint`, with the repo's linter in `linter`) and at least one verify kind: `unit`, `integration` or `e2e`. A **guided** task, steps a person follows, has `manual` in its checks and its steps in `steps`; the engine writes them to `crav1/specs/<slug>/manual/<task>.md`. A **host-setup** task has `host-setup`. The kind is only ever a checks value; there is no kind field. The guided and host-setup runs come in a later version.
+- **Checks per task.** A build task names the linter (`lint`, with the repo's linter in `linter`) and at least one verify kind. A **guided** task, steps a person follows, has `manual` in its checks and its steps in `steps`; the engine writes them to `crav1/specs/<slug>/manual/<task>.md`. A **host-setup** task has `host-setup`. The kind is only ever a checks value; there is no kind field.
+- **The checks each task needs**, prod verify, the lint, and what make-plan never does: read `make-plan-checks.md`.
 
 Without `yes` the engine prints the one recap card: the missed points first, then the plan.md sections, then the tasks by step, each with its kind, covers, checks, files and waits. Show it as it is and ask one closing question: **Yes, do it (Recommended)**, **Change**, **Stop** (`yes`, `change`, `stop` where the host has no cards). On yes, run the same words with `yes` and the same JSON. On change, redraft and show the card again.
 

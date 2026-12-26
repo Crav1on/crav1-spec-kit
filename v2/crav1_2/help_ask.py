@@ -176,8 +176,14 @@ def skills_text() -> dict:
              "To start, from the workflow order:"]
     for old, (name, text) in wt.STARTERS.items():
         lines.append(f"- `{wt.command(name, text)}` (was `{old}`)")
-    lines += ["", f"Every kit script runs the same way on every host: `{ENGINE_CALL} <words>`.", "", wt.REMINDER,
-              "Wrote nothing."]
+    from crav1_2 import run_rules  # noqa: PLC0415
+
+    lines += ["", f"Every kit script runs the same way on every host: `{ENGINE_CALL} <words>`.",
+              "Pick the interpreter once for the run: on Windows "
+              + ", then ".join(f"`{name}`" for name in run_rules.interpreters("win32")) + "; elsewhere "
+              + ", then ".join(f"`{name}`" for name in run_rules.interpreters("linux"))
+              + f". `{run_rules.STORE_ALIAS}` means not found. Set `PYTHONUTF8=1`; never pipe the output, add "
+              "`get <field>` for one value.", "", wt.REMINDER, "Wrote nothing."]
     return {"wrote": False, "starters": [wt.command(*pair) for pair in wt.STARTERS.values()],
             "text": "\n".join(lines) + "\n"}
 

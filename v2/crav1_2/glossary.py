@@ -420,5 +420,11 @@ def glossary_word(project, args: list[str], payload: dict | None = None) -> dict
         raise EngineError(f"Refused: glossary takes a word: look-up or research. Words: {USAGE}.")
     rest, name = take_repo(list(args[1:]))
     if args[0] == "look-up":
-        return look_up(Path(project), rest, name)
-    return research(Path(project), rest, payload, name)
+        out = look_up(Path(project), rest, name)
+    else:
+        out = research(Path(project), rest, payload, name)
+    # The glossary says the unit once, as help, spec start and the status page do (C001, vault 2026-12-18 22:59).
+    from crav1_2 import words as wt  # noqa: PLC0415
+
+    out["text"] = out["text"].rstrip("\n") + "\n\n" + wt.REMINDER + "\n"
+    return out

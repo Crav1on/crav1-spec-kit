@@ -6,8 +6,9 @@ import json
 import sys
 from pathlib import Path
 
-from crav1_2 import event_types, flows, parts, schema, snapshot, stamp, words
+from crav1_2 import event_types, flows, parts, run_rules, schema, snapshot, stamp, words
 from crav1_2.add_to_sot import add_to_sot, parse_invocation
+from crav1_2.cards import open_cards
 from crav1_2.design import design_word
 from crav1_2.ending import _check as check_ending
 from crav1_2.link_to_spec import link_to_spec
@@ -163,6 +164,10 @@ def main(argv: list[str] | None = None) -> int:
 
 def _main(argv: list[str]) -> int:
     plain, argv = _take_plain(argv)
+    # `get <field>` (C005): print one field of the answer, so no pipe is needed.
+    get_field, argv = run_rules.take_get(argv)
+    if get_field:
+        _RUN["get"] = get_field
     if not argv or argv[0] in {"help"}:
         _usage()
         return 0 if argv and argv[0] == "help" else 2
@@ -960,11 +965,14 @@ def _write_text(text: str) -> None:
     line, _wrote = _stamp_line()
     if line:
         text = text.rstrip("\n") + "\n\n" + line + "\n"
-    sys.stdout.write(text)
+    sys.stdout.write(open_cards(text))  # no questions tool: every printed card opens with one line (C003)
 
 
 def _emit(payload: dict, plain: bool = False) -> None:
-    payload = _with_stamp(payload)
+    payload = open_cards(_with_stamp(payload))  # no questions tool: every printed card opens with one line (C003)
+    if _RUN.get("get"):
+        sys.stdout.write(run_rules.field(payload, _RUN["get"]))
+        return
     if plain:
         sys.stdout.write(_plain_text(payload))
         return
@@ -1023,7 +1031,7 @@ def _plain_text(payload: dict) -> str:
         parts.append(proposal.rstrip())
     text = payload.get("text")
     if isinstance(text, str) and text.strip():
-        parts.append(text.rstrip())
+        parts.append(run_rules.cap_text(text.rstrip()))
     note = payload.get("note_markdown")
     if isinstance(note, str) and note.strip():
         parts.append(note.rstrip())
@@ -1130,8 +1138,10 @@ def _usage() -> None:
         "release true. After a merge, ship merge lists the runs on the base branch of the pipelines mapped to it. "
         "ship promotion <branch> says where the branch's commits stand per environment, read-only.\n"
         "claim take <slug> branch <name> [tasks <T>...] [hours <N>], claim release <slug> branch <name> "
-        "[why \"<text>\"] and claim prune <slug> print what they would append; with yes at the end they append "
-        "claim.taken or claim.released. claim list <slug> shows the active claims, read-only.\n"
+        "[why \"<text>\"] print what they would append; with yes at the end they append claim.taken or "
+        "claim.released. claim prune <slug> takes no card: it clears only finished claims and prints Cleared N "
+        "finished claims. claim list <slug> shows the active claims, read-only, and warns on a claim held longer "
+        "than claim_max_age days (default 3).\n"
         "build handover check <path> checks a worker's five-field handover; build handover show <slug> <T>... "
         "(or branch <name>) prints only the handovers those tasks depend on; both read-only. build stop <slug> "
         "<T> reason <word> handover-file <path> appends verify.recorded with the handover; build split <slug> "
@@ -1167,7 +1177,9 @@ def _usage() -> None:
         "review post <pr> body-file <path> [verdict <v>] [kind review|re-review] posts one review comment and "
         "review posted <pr> verdict <v> [kind ...] records one posted by hand; both append review.posted after yes.\n"
         "env guard <name>... says which names the production guard marks (whole-word prod, production, prd or "
-        "live; prod wins), read-only. env read [repo <name>] lists the Azure subscription and resource groups and "
+        "live; prod wins; pre-prod is not production), read-only. env read [repo <name>] [<environment word>...] "
+        "[read-shape|skip-shape] (naming production stops it; pre-prod, shared and prod-only resources are read for "
+        "shape only after read-shape) lists the Azure subscription and resource groups and "
         "the Azure DevOps or GitHub environments, names only, guards every name, and with yes appends one "
         "env.marked per new or changed mark. env map [repo <name>] reads the pipeline YAML (GitHub workflows, "
         "azure-pipelines*.yml and the files they name) and with yes appends one promotion.lined per new or "
@@ -1193,7 +1205,8 @@ def _usage() -> None:
         "2.0 spec; plan missed <slug> lists what the plan may miss; both read-only. plan write <slug> reads "
         "{\"plan\", \"linter\"?, \"missed\"?, \"tasks\"} and prints one recap card; with yes it writes plan.md "
         "(build reasoning only), appends one task.created per task with covers, checks and files, and writes a "
-        "steps file for each guided task. plan review <slug> shows the first open plan finding and its card, "
+        "steps file for each guided task. plan lint <slug> flags a prod verify that writes and a prod-write task "
+        "with no owner or Risks line, read-only, and ends with Lint: N problems. plan review <slug> shows the first open plan finding and its card, "
         "read-only; plan patch <slug> <FN> split-task|add-verify|add-wait|fix-covers ... fixes it from the plan "
         "patch catalog after yes and links the finding to the task.\n"
         "nominate list [<slug>] lists the open nominations, oldest first, read-only; nominate add bug|change|"
@@ -1232,6 +1245,8 @@ def _usage() -> None:
         "then after yes creates what has no workitem.linked and updates what has one; boards pull [<slug>] [yes] "
         "captures the board's changes as one from-document note and offers link-notes, never a spec edit "
         "(2.0.0-alpha.45).\n"
-        "plain prints text. verbose on add-to-sot keeps the note and the events. Do not pipe the output.",
+        "plain prints text. verbose on add-to-sot keeps the note and the events. Do not pipe the output.\n"
+        "get <field> at the end prints one field of the answer (a dotted path such as ending or counts.ready) in full, "
+        "so no pipe is needed; long plain text is capped and says so.",
         file=sys.stderr,
     )

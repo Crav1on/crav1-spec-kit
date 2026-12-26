@@ -138,7 +138,10 @@ def svg(repo: Path, paths: list[str]) -> list[dict]:
 
 def _git(repo: Path, *args: str) -> str | None:
     try:
-        done = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, check=False, timeout=60)
+        from crav1_2.run_rules import git_env  # noqa: PLC0415  rev:path stays as written on Git Bash (C005)
+
+        done = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, check=False, timeout=60,
+                              env=git_env())
     except (OSError, subprocess.TimeoutExpired):
         return None
     return done.stdout if done.returncode == 0 else None

@@ -132,6 +132,13 @@ REFUSED_SEGMENT = "originals"
 CURSOR_PLUGIN = f".cursor/plugins/local/{PLUGIN_ID}"
 CLAUDE_SKILLS = ".claude/skills"
 CLAUDE_AGENTS = ".claude/agents"
+# The always-on rule (C001, 2.0.0-alpha.50): the short form of the standing rules, from the help skill's
+# rules/always-on.md, installed as a Claude Code user rule and a Cursor plugin rule. The full text is the help skill's
+# references/standing-rules.md.
+ALWAYS_ON_SOURCE = "rules/always-on.md"
+STANDING_RULES = "references/standing-rules.md"
+CLAUDE_RULE = f".claude/rules/{SKILL_PREFIX}standing-rules.md"
+CURSOR_RULE = f"{CURSOR_PLUGIN}/rules/{SKILL_PREFIX}standing-rules.mdc"
 # Codex at user level (2.0.0-alpha.43, C145, decision 25): the skills only, with $-prefixed commands until the
 # swap-over. Added and removed with add-vendor codex and remove-vendor codex; the install record lists the vendors.
 # 2.0.0-alpha.47 (3.17): not confirmed against the current Codex docs (not reachable from the build). The 1.x vendor

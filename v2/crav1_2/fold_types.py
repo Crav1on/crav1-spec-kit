@@ -172,6 +172,17 @@ def apply(state: dict, event: dict, index: int, moved: dict[str, int]) -> None:
             rec.setdefault("other_roles", []).append(yes)
         elif not rec.get("recorded"):
             rec["recorded"] = yes
+    elif kind == "approval.cleared":
+        # C046: a material change voids the recorded yes; it is kept under voided, and the next yes counts.
+        rec = state["approvals"].setdefault(data["approval"], {"approval": data["approval"], "holds": [], "missing": True})
+        if rec.get("recorded"):
+            rec.setdefault("voided", []).append({**rec["recorded"], "cleared": data["why"], "cleared_at": at})
+        rec["recorded"] = None
+        rec["cleared"] = {"why": data["why"], "at": at}
+    elif kind == "approval.skipped":
+        # C046: a recorded skip, with its reason, releases the hold on its tasks.
+        rec = state["approvals"].setdefault(data["approval"], {"approval": data["approval"], "holds": [], "missing": True})
+        rec["skipped"] = {"why": data["why"], "at": at}
     elif kind == "claim.taken":
         rec = state["claims"].get(data["claim"])
         if rec is None or rec.get("released"):

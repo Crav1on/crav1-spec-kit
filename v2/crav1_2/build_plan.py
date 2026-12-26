@@ -42,8 +42,9 @@ from crav1_2.repo import by_user
 # guided and host-setup (2.0.0-alpha.38, crav1_2.build_guided): a guided task's steps and done row, and a host-setup
 # task's apply (only after the recorded live yes) and read-only check.
 WORDS = ("next", "map", "handover", "stop", "split", "brief", "launch", "status", "result", "tick", "live", "cause",
-         "change", "guided", "host-setup")
-READ_ONLY = ("next", "handover", "brief", "status", "host-setup")  # map writes build-map.md with yes (alpha.34)
+         "change", "guided", "host-setup", "start-branch", "guard", "after")
+# guard and after (C096, crav1_2.branch_run): before each task of a branch run, and the fix-continue-stop decision.
+READ_ONLY = ("next", "handover", "brief", "status", "host-setup", "after")  # map writes build-map.md with yes (alpha.34)
 USAGE = ("build next <slug> [branch <name> | task <T> | range <T1>-<T3>] | build map <slug> [yes] | "
          "build handover check <path> | build handover show <slug> <T>...|branch <name> | "
          "build stop <slug> <T> reason <word> handover-file <path> | build split <slug> <T> into \"<label>\" "
@@ -52,7 +53,9 @@ USAGE = ("build next <slug> [branch <name> | task <T> | range <T1>-<T3>] | build
          "build tick <slug> [<T>...] | build live <slug> <T> mark|approve | build cause <slug> \"<bug>\"|<NM> "
          "[evidence \"<text>\" cause \"<one line>\"] | build cause <slug> <NM> full test \"<test>\"|now|steps "
          "\"<label>\"... | build change <slug> \"<change>\" | build guided <slug> <T> [done how \"<evidence>\"] | "
-         "build host-setup <slug> <T> [apply|check]; each takes [repo <name>], and the writes yes at the end")
+         "build host-setup <slug> <T> [apply|check] | build start-branch <slug> [fix] [new-branch | stay | stop | "
+         "pick <name>] [headless] | build guard <slug> branch <name> | "
+         "build after <slug> <T> green|red|out-of-scope|push-rejected|conflict [branch <name>]; each takes [repo <name>], and the writes yes at the end")
 TEXT_CUT = 120
 
 
@@ -76,6 +79,12 @@ def build_word(project: Path, args: list[str]) -> dict:
         return next_word(project, rest, name)
     if word == "map":
         return map_word(project, rest, name, yes)
+    if word in ("guard", "after"):
+        from crav1_2 import branch_run  # noqa: PLC0415
+
+        if word == "after":
+            return branch_run.after_word(project, rest, name)
+        return branch_run.guard_word(project, rest, name, yes)
     if word == "handover":
         from crav1_2.handover import handover_word  # noqa: PLC0415
 
@@ -100,6 +109,10 @@ def build_word(project: Path, args: list[str]) -> dict:
         from crav1_2.build_change import change_word  # noqa: PLC0415
 
         return change_word(project, rest, name, yes)
+    if word == "start-branch":
+        from crav1_2.build_start import start_word  # noqa: PLC0415  the base-branch check before a worker (C089)
+
+        return start_word(project, rest, name, yes)
     if word in ("guided", "host-setup"):
         from crav1_2 import build_guided  # noqa: PLC0415
 
@@ -349,6 +362,10 @@ def next_word(project: Path, rest: list[str], name: str | None) -> dict:
             lines.append(f"- {row['handle']} {row['label']}{place}{extra}")
     if not plan["branches"]:
         lines.append("Nothing is ready to build now.")
+    from crav1_2.branch_run import stack_lines  # noqa: PLC0415  C096: Cut from and the merge order
+
+    stacks = stack_lines(plan)
+    lines += stacks
     if plan["built"]:
         lines.append("Built, waiting for the merge:")
         lines += [f"- {row['handle']} {row['label']} on {row['branch']}" for row in plan["built"]]
@@ -359,7 +376,7 @@ def next_word(project: Path, rest: list[str], name: str | None) -> dict:
                           "new_tasks": entry["new_tasks"]} for entry in plan["branches"]],
             "built": [{key: row[key] for key in ("task", "handle", "branch", "why")} for row in plan["built"]],
             "waiting": [{key: row[key] for key in ("task", "handle", "why")} for row in plan["waiting"]],
-            "text": "\n".join(lines) + "\n", "ending": ending_lines(plan)}
+            "stacks": stacks, "text": "\n".join(lines) + "\n", "ending": ending_lines(plan)}
 
 
 # The map -------------------------------------------------------------------------

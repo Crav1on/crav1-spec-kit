@@ -54,4 +54,10 @@ Run `question hold <Q> scope <scope> [waits-for <text>]` and show which tasks it
 - **Request one:** `question approval <slug> request "<role>" holds T2 T3`. It appends `approval.requested`.
 - **Record a yes:** `question approval <slug> AP-1A2B role "<role>" who "<person>" quote "<their words>"`. It appends `approval.recorded`, with who said yes and what they said.
 
+- **Gates from the constraints:** `question approval <slug> gates` lists each `## Constraints` line where a named person gives a yes, with the tasks it would hold; on yes it requests each one once. A gate with no matching task is asked once, on its card.
+- **The yes:** add `source <where>`, `said-on <YYYY-MM-DD>` and the quote. The preview shows `Approved: <who>, <said on>, <source>, "<quote>" (accepted by <you> <date>)` and the constraint that names the person, or says there is none. A secret in the quote is always removed; personal data goes while the data policy is on.
+- **A material change:** `question approval <slug> AP-1A2B clear <why>` voids the yes; a new yes, even in the same words, counts after it.
+- **Skip:** `question approval <slug> AP-1A2B skip` shows the card **Wait for the approval** or **Skip it, with a reason**; a skip needs `why <reason>` and releases the hold. A test-only, docs-only or chore-only task is an implied approval (`Approval implied: docs-only change (T3)`).
+- A yes for an approval is never an answer to a question. The live yes is the user's own, in the build run.
+
 The role must be the one the approval waits for. One role's yes never clears another role's approval, and your own yes on a card is not the role's yes: name the person. Each preview writes nothing; ask one closing yes, then run the same words with `yes`.

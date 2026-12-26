@@ -218,12 +218,19 @@ TYPES: dict[str, tuple[tuple[str, str, bool], ...]] = {
     "question.opened": (("question", "id:question", R), ("slice", "id:slice", O), ("text", "text", R),
                         ("design", "id:design", O), ("who", "text", O)),
     "question.answered": (("question", "id:question", R), ("answer", "text", R), ("refs", "refs", O)),
+    # what (C046): the constraint the approval gates, so a second request for the same person and what is refused.
     "approval.requested": (("approval", "id:approval", R), ("role", "text", R), ("holds", "ids:task", R),
-                           ("slice", "id:slice", O)),
+                           ("slice", "id:slice", O), ("what", "text", O)),
     # who and quote (2.0.0-alpha.35, C046): the person of the role who said yes, and their words. A record whose role
-    # is not the requested role clears nothing.
+    # is not the requested role clears nothing. source, said_on and accepted_on (C046): where and when the person
+    # said it, and the day it was accepted, for the line `Approved: <who>, <said_on>, <source>, "<quote>" ...`.
     "approval.recorded": (("approval", "id:approval", R), ("role", "text", R), ("who", "text", O),
-                          ("quote", "text", O)),
+                          ("quote", "text", O), ("source", "text", O), ("said_on", "date", O),
+                          ("accepted_on", "date", O)),
+    # C046: a material change voids the recorded yes (it is kept, not counted), so a new yes is needed and counts
+    # even when its words match; a skip releases the hold without a yes, always with its reason.
+    "approval.cleared": (("approval", "id:approval", R), ("why", "text", R)),
+    "approval.skipped": (("approval", "id:approval", R), ("why", "text", R)),
     # Holds (2.0.0-alpha.35, placeholders: A2 D12, decision 42). An open question with no hold blocks nothing. A hold
     # names its scope: full (every task of the spec) or one spec step (S2: the tasks whose step is S2). waits_for is
     # an outside pull request or release, in plain words. unheld lifts every hold of the question, or with the
@@ -291,7 +298,7 @@ TYPES: dict[str, tuple[tuple[str, str, bool], ...]] = {
     # 9. Environments (2.0.0-alpha.30, placeholders: A1 D13). One environment a read-only listing saw: its name, the
     # host, the kind, whether the guard marks it production, and the read that saw it (never any data).
     "env.marked": (("env", "text", R), ("host", "env-host", R), ("kind", "env-kind", R), ("production", "bool", R),
-                   ("source", "text", R), ("login", "text", O)),
+                   ("source", "text", R), ("login", "text", O), ("class", "env-class", O), ("sources", "text", O)),
     # One pipeline, environment and branch from the pipeline YAML, with the stage order. repo names a repo from the
     # client repo record (as on pr.opened); unresolved names the fields that hold an unresolved value as written.
     "promotion.lined": (("pipeline", "yaml-path", R), ("repo", "text", O), ("env", "text", R), ("branch", "text", R),
@@ -382,6 +389,8 @@ PASSAGE = re.compile(r"^p-\d{3,}$")
 # Environments (2.0.0-alpha.30): where a mark was read, what it is, and which promotion fields stay unresolved.
 ENV_HOSTS = ("azure", "azure-devops", "github")
 ENV_KINDS = ("subscription", "resource-group", "environment")
+# A resource's class across its sources (C126; the same tuple as crav1_2.env.CLASSES).
+ENV_CLASSES = ("prod-only", "shared", "pre-prod", "taken", "unmarked")
 UNRESOLVED_FIELDS = ("env", "branch")
 # Holds (2.0.0-alpha.35): the scope of a hold, a spec step on a task, and how a hold is lifted.
 STEP_ID = re.compile(r"^S[1-9]\d*$")
@@ -391,7 +400,10 @@ UNHELD_HOWS = ("answered", "met", "lifted")
 # Task fields (2.0.0-alpha.36): a covered spec item or step id, the fixed checks vocabulary, and the fields one
 # task.changed may carry. manual is a guided task and host-setup a host-setup task (owner decision point 7).
 COVER_ID = re.compile(r"^(?:AC|A|S)[1-9]\d*$")
-CHECKS = ("unit", "integration", "e2e", "lint", "typecheck", "manual", "host-setup")
+# The 1.x verify kinds join them (owner decision 2026-12-26, C071): system, browser, contract, load, speed,
+# accessibility, ui, golden, property and regression, and prod-write marks a task that writes to production.
+CHECKS = ("unit", "integration", "e2e", "lint", "typecheck", "manual", "host-setup", "system", "browser",
+          "contract", "load", "speed", "accessibility", "ui", "golden", "property", "regression", "prod-write")
 TASK_CHANGES = ("after_tasks", "links", "step", "covers", "checks", "files")
 MAX_TASK_LIST = 50
 # How a spec is retired (2.0.0-alpha.32, slice.retired): the same words as spec_lifecycle.HOWS.
@@ -426,7 +438,7 @@ _WORD_SHAPES = {"review-check": REVIEW_CHECKS, "review-target": REVIEW_TARGETS, 
                 "nomination-kind": NOMINATION_KINDS, "nomination-fix": NOMINATION_FIXES,
                 "nomination-how": NOMINATION_HOWS, "suggestion-state": SUGGESTION_STATES,
                 "finding-kind": FINDING_KINDS, "thread-status": THREAD_STATUSES,
-                "workitem-host": WORKITEM_HOSTS, "workitem-kind": WORKITEM_KINDS}
+                "workitem-host": WORKITEM_HOSTS, "workitem-kind": WORKITEM_KINDS, "env-class": ENV_CLASSES}
 MAX_COVERED = 5000
 NOTE_KINDS = ("concern", "idea")
 POLICY_MODES = ("auto-accept", "review")

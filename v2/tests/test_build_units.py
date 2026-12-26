@@ -41,6 +41,28 @@ class Units(BuildCase):
             self.assertEqual(self.status("T1")["text"], f"stopped: {reason}")
         self.assertIn("build split", out["ending"])
 
+    def test_needs_yes_is_waiting_with_the_item_card_and_the_yes_to_record(self):
+        # C046: needs_yes is waiting, not blocked; with no approval item the card offers write the item or leave it.
+        out = self.stop("T1", "needs_yes", "yes")
+        self.assertIn("Waiting, not blocked: T1 needs a person's yes", out["text"])
+        self.assertIn("**write the item** (Recommended)", out["text"])
+        self.assertIn("**leave it**", out["text"])
+        self.assertIn(f"`question draft {SLUG} as-mail`", out["ending"])
+        self.assertIn(f"`question approval {SLUG} request \"<role>\" holds T1`", out["ending"])
+        # With an approval that holds the task, Waiting names that person's yes and Run next records it.
+        from crav1_2.ids import new_id
+        from crav1_2.repo import append_events
+        from crav1_2.ship_git import event
+
+        slice_id = self.state()["tasks"][self.task("T1")]["slice"]
+        append_events(self.project, [event("approval.requested", {"approval": new_id("approval"),
+                                                                  "role": "security lead",
+                                                                  "holds": [self.task("T1")], "slice": slice_id})])
+        again = self.stop("T1", "needs_yes", "yes")
+        self.assertIn("Waiting, not blocked: T1 waits for the yes of security lead.", again["text"])
+        self.assertNotIn("write the item", again["text"])
+        self.assertIn(f"`question approval {SLUG}`", again["ending"])
+
     def test_built_then_stopped_then_built_again(self):
         write(self.code, {"src/app.py": "print('one')\n"})
         self.call(commit_command,SLUG, "files", "src/app.py", "message", "T1", "tasks", "T1",

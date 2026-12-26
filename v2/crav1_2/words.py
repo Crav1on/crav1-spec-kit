@@ -252,7 +252,7 @@ WORDS = (
     _row("walk", "hold-tasks", "<question> scope <full|S#>", ("waits-for",),
          "Hold the tasks an open question blocks: the whole spec or one step, after one yes.", "question hold",
          A + "35"),
-    _row("walk", "record-approval", "<slug>", ("request",),
+    _row("walk", "record-approval", "<slug>", ("request", "gates", "clear", "skip"),
          "Record the yes of the named role on an approval, or request one; one role's yes never clears "
          "another's.", "question approval <slug>", A + "35"),
     # Drafts (2.0.0-alpha.35, decision 34): plain words for a person outside the kit, printed in chat, never sent.

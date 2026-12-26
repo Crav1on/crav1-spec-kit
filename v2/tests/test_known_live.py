@@ -81,9 +81,10 @@ class LiveInside(KnownCase):
         guarded, detailed = [], []
         real_detail = env.env_detail
 
-        def guard(name, read):
+        def guard(name, read, *cls):
+            # The class of a prod-only or shared resource goes through the same door (C126).
             guarded.append(name)
-            return real_guard(name, read)
+            return real_guard(name, read, *cls)
 
         def detail(mark):
             detailed.append(mark["env"])

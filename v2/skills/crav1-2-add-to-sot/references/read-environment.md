@@ -14,7 +14,15 @@ A key vault, app settings, storage keys, a variable group or any other secret st
 
 ## The production guard
 
-The guard runs on every name as it arrives, before anything else is read. A name is split into whole words on `-`, `_`, `.`, `/` and spaces. `prod`, `production`, `prd` and `live` mark production, and prod wins: `test-prod` is production, `product-api` is not. A production environment is marked and nothing past its name is read. `env guard <name>` shows the verdict for any name and writes nothing.
+Production data is never read. When the user names production, prod or live, pass that word to `env read`: the read stops before it starts and lists no resource, even when a non-prod word is named beside it. A non-prod word (dev, test, qa, stage, uat, pre-prod, or an alias such as development or staging) keeps only the resources that say it.
+
+The guard runs on every name as it arrives, before anything else is read. A name is split into whole words on `-`, `_`, `.`, `/` and spaces. `prod`, `production`, `prd` and `live` mark production, and prod wins: `test-prod` is production, `product-api` is not. `pre` then `prod` (`pre-prod`, `pre_prod`) and `preprod` are pre-prod, not production; `pre-production` and `prod-pre` are production. `env guard <name>` shows the verdict for any name and writes nothing.
+
+Each resource gets one class across its sources (its name, and what an earlier mark of the same resource said): prod-only, shared with prod, pre-prod, taken or unmarked. A resource with a similar name is not a twin. Prod-only and shared trip the production guard: nothing past the name is read. Pre-prod does not trip it.
+
+## Shape and connections only, after one yes
+
+When any resource is pre-prod, shared or prod-only, the preview lists all three classes (a class with none says so) and prints one card. Show it as it is. Yes adds `read-shape` to the same words: those resources are read for shape and connections only (names, types, setting keys, routes, timers, links and secret names; a value only when it is a resource id or a hostname; never data or a secret value). No adds `skip-shape`: they are listed as not read, and a prod-only one stays in Skipped. A shared line says `shared with prod` and shows both sources; a prod-only line read for shape says `Seen in <host> prod.`, `prod only` and `Shape and connections only.`
 
 ## Preview, then one yes
 

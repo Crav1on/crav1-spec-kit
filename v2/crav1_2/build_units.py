@@ -52,22 +52,48 @@ def stop_word(project: Path, rest: list[str], name: str | None, yes: bool) -> di
     block = ho.check(text)
     handle = vm.task_handles(state).get(task, ref)
     data = {"task": task, "result": "unverified", "how": ho.STOPPED + reason, "handover": block}
+    waiting = ""
     if reason == "overrun":
         after = ("Split it into smaller tasks (never compact mid-task):", f"build split {slug} {handle} into "
                  "\"<label>\" \"<label>\"")
+    elif reason == "needs_yes":
+        after, waiting = _needs_yes(state, slug, task, handle)
     else:
         after = ("See what can be built now:", f"build next {slug}")
     if not yes:
         return {"wrote": False, "task": task, "reason": reason,
                 "text": f"Would record {handle} as stopped: {reason}, with the handover:\n"
                         + "".join(f"    {line}\n" for line in block.split("\n"))
-                        + "Appends verify.recorded (unverified). Wrote nothing.\n",
+                        + waiting + "Appends verify.recorded (unverified). Wrote nothing.\n",
                 "ending": run_next([("Say yes to do exactly this; the skill adds yes to the same words:",
                                      f"build stop {slug} {handle} reason {reason}")])}
     append_events(project, [sg.event("verify.recorded", data)])
     return {"wrote": True, "task": task, "reason": reason, "appended": ["verify.recorded"],
-            "text": f"Recorded {handle} as stopped: {reason}. Appended verify.recorded with the handover.\n",
-            "ending": run_next([after])}
+            "text": f"Recorded {handle} as stopped: {reason}. Appended verify.recorded with the handover.\n" + waiting,
+            "ending": run_next(after if isinstance(after, list) else [after])}
+
+
+def _needs_yes(state: dict, slug: str, task: str, handle: str) -> tuple[list[tuple[str, str]], str]:
+    """C046: ``needs_yes`` is waiting, not blocked. With an approval that holds the task, Waiting names that person's
+    yes; with none, the card offers to write the approval item or leave it. Run next is the draft request, then
+    record-approval."""
+    held = [rec for rec in (state.get("approvals") or {}).values()
+            if task in (rec.get("holds") or []) and not rec.get("recorded") and not rec.get("skipped")
+            and rec.get("role") != "live"]
+    if held:
+        who = ", ".join(f"the yes of {rec.get('role')}" for rec in held)
+        text = f"Waiting, not blocked: {handle} waits for {who}.\n"
+    else:
+        text = (f"Waiting, not blocked: {handle} needs a person's yes, and no approval item holds it yet.\n"
+                "Card: Write an approval item that holds this task?\n"
+                f"- **write the item** (Recommended): one approval request goes into the event log; {handle} waits "
+                "for that person's yes.\n"
+                "- **leave it**: nothing is written; the task stays stopped until you say how to go on.\n")
+    after = [("Draft the request to that person, printed in chat and never sent:",
+              f"question draft {slug} as-mail"),
+             ("When the yes comes, record it:", f"question approval {slug}"
+              + ("" if held else f" request \"<role>\" holds {handle}"))]
+    return after, text
 
 
 def _split_words(rest: list[str]) -> tuple[str, str, list[str]]:

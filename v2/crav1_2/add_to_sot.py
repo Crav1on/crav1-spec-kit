@@ -370,7 +370,10 @@ def _prepare(repo: Path, inv: Invocation, payload: dict, verified: list[int] | N
 
         policy = data_policy_on(repo)
         if policy:
-            title, passages, know, originals, personal = _redact_personal(title, passages, know, originals)
+            from crav1_2.redact import work_domains  # noqa: PLC0415
+
+            title, passages, know, originals, personal = _redact_personal(title, passages, know, originals,
+                                                                          work_domains(repo))
     vendor = None
     captured = None
     session_id = None
@@ -464,6 +467,8 @@ def _prepare(repo: Path, inv: Invocation, payload: dict, verified: list[int] | N
         "picked": inv.picked[0] if inv.picked else None,
         "personal": personal,
         "policy": policy,
+        "hosted": _hosted(repo) if policy and personal else None,
+        "hard_cases": _hard_cases(originals),
         "marks": [dict(row) for row in payload.get("marks") or []],
     }
 
@@ -708,16 +713,17 @@ def _redact_passages(passages: list[dict]) -> tuple[list[dict], list[str]]:
     return cleaned, kinds
 
 
-def _redact_personal(title: str, passages: list[dict], know: list[dict], originals: list[tuple[str, bytes]]
-                     ) -> tuple[str, list[dict], list[dict], list[tuple[str, bytes]], int]:
-    """Phone numbers and mail addresses out of everything the note writes (the data policy, 2.0.0-alpha.29)."""
+def _redact_personal(title: str, passages: list[dict], know: list[dict], originals: list[tuple[str, bytes]],
+                     work: tuple[str, ...] = ()) -> tuple[str, list[dict], list[dict], list[tuple[str, bytes]], int]:
+    """Private and unplaceable phone numbers, mail addresses and postal addresses out of everything the note writes
+    (the data policy, 2.0.0-alpha.29); a work contact detail stays (C031)."""
     from crav1_2.redact import redact_personal  # noqa: PLC0415
 
     count = 0
 
     def clean(text: str) -> str:
         nonlocal count
-        text, found = redact_personal(text)
+        text, found = redact_personal(text, work)
         count += found
         return text
 
@@ -1477,9 +1483,31 @@ def _pick_lines(prepared: dict) -> list[str]:
         count = prepared.get("personal") or 0
         what = (f"removed {count} phone number{'s' if count != 1 else ''} or mail address{'es' if count != 1 else ''}"
                 if count else "phone numbers and mail addresses are removed")
-        lines.append(f"Data policy is on: {what}; names stay. To keep them in later captures, turn it off: "
+        # C031: the not-legal-advice note, once, above what was removed, with the place the repo is hosted.
+        from crav1_2.redact import NOT_LEGAL_ADVICE  # noqa: PLC0415
+
+        advice = NOT_LEGAL_ADVICE.format(where=prepared["hosted"]) + " " if count and prepared.get("hosted") else ""
+        lines.append(f"Data policy is on: {advice}{what}; names stay. To keep them in later captures, turn it off: "
                      f"`{POLICY_WORD} off`.")
+    lines.extend(prepared.get("hard_cases") or [])
     return lines
+
+
+def _hard_cases(originals: list[tuple[str, bytes]]) -> list[str]:
+    from crav1_2.redact import hard_case_lines  # noqa: PLC0415
+
+    return hard_case_lines(originals)
+
+
+def _hosted(repo: Path) -> str:
+    """Where this repo is hosted, in plain words, for the data policy's not-legal-advice note."""
+    from crav1_2 import host_read  # noqa: PLC0415
+
+    try:
+        host = host_read.host_of(host_read._remote_url(repo)).get("host")  # noqa: SLF001
+    except Exception:  # noqa: BLE001  a repo with no readable remote is hosted nowhere known
+        host = None
+    return {"github": "GitHub", "azure": "Azure DevOps"}.get(host or "", "no remote host is set; only this machine")
 
 
 def _card_text(prepared: dict) -> str:

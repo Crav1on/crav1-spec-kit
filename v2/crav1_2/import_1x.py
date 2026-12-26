@@ -302,7 +302,10 @@ def _claims(slug, text, state, slice_of, task_of, branch_of, writer, notes) -> N
 
 
 def _git(repo: Path, *args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, timeout=60, check=False)
+    from crav1_2.run_rules import git_env  # noqa: PLC0415  rev:path stays as written on Git Bash (C005)
+
+    return subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, timeout=60, check=False,
+                          env=git_env())
 
 
 def _commit(repo: Path, paths: list[str], message: str = COMMIT_MESSAGE) -> str | None:

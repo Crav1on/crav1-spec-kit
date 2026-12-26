@@ -1643,10 +1643,124 @@ def test_name_problems(kit):
     return out
 
 
+CARD_SCOPE_2_0 = ("skills/**/*.md", "agents/*.md")  # under the engine folder (C003)
+
+
+def card_problems_2_0(kit):
+    """Every `Card:` block in the 2.0 skills and agents follows the question rules (C003, the help skill's
+    `references/question-cards.md`): plain question with no brackets and one question, two to four options with the
+    recommended first, a write or post card that says where it lands, no self-correcting option, and no recommended
+    option on a card about what the user saw. The engine checks the cards it prints (`crav1_2/cards.py`)."""
+    out = []
+    for pattern in CARD_SCOPE_2_0:
+        for path in sorted(glob.glob(os.path.join(kit, _engine_rel(kit, pattern)), recursive=True)):
+            with open(path, encoding="utf-8") as handle:
+                text = handle.read()
+            rel = os.path.relpath(path, kit).replace(os.sep, "/")
+            hits = list(card_text_hits(text))
+            for lineno, _question, options in card_blocks(text):
+                hits += [(lineno, f"option `{label}` only tells the user to type elsewhere; use the free-text "
+                                  "answer, and no `Edits` option")
+                         for label, what in options if EDITS_OPTION.search(label) or ELSEWHERE.search(what)]
+            for lineno, why in sorted(hits):
+                out.append(f"{rel}:{lineno}: card wording: {why} (question-cards.md)")
+    return out
+
+
+EDITS_OPTION = re.compile(r"(?i)^\s*edits?\b(?:\s*\(Recommended\))?\s*$")
+ELSEWHERE = re.compile(r"(?i)\b(?:edit the file|open the file and|type it (?:in|into) (?:the )?(?:chat|file)|"
+                       r"in another (?:chat|window)|by hand in)\b")
+
+
+# The engine call rules in 2.0 skill and agent text (C005, 2.0.0-alpha.50): kit files are changed with the host edit
+# tool, never an inline script; a local file is a code span, never a link or an absolute path; the host temp
+# directory, never /tmp/ as a path. Engine code never spells /tmp/ either.
+RUN_RULE_TEXT = ("skills/**/*.md", "agents/*.md")
+_INLINE_SCRIPT = re.compile(r"(?:^|\s)(?:python3?|py -3)\s+-(?:\s|$)|\bnode\s+-e\b")
+_HEREDOC = re.compile(r"<<-?\s*['\"]?[A-Z]{2,}['\"]?\s*$")
+_LOCAL_LINK = re.compile(r"\]\((?!https?:|mailto:|#)[^)\s]+\)")
+_ABSOLUTE = re.compile(r"(?<![\w.])(?:/home/|/Users/|[A-Za-z]:\\\\?[A-Za-z])")
+_TMP = re.compile(r"(?<![\w.])/tmp/")
+
+
+def run_rule_hits(text, code=False):
+    """(line, why) for each engine call rule a 2.0 skill or agent text (or, with code, an engine file) breaks."""
+    hits, fence = [], False
+    for lineno, line in enumerate(text.splitlines(), 1):
+        if line.lstrip().startswith("```"):
+            fence = not fence
+            continue
+        if _TMP.search(line):
+            hits.append((lineno, "spells /tmp/ as a path; use the host temp directory"))
+        if code:
+            continue
+        if fence and _INLINE_SCRIPT.search(line):
+            hits.append((lineno, "an inline script; change kit files with the host's file edit tool"))
+        if _HEREDOC.search(line):
+            hits.append((lineno, "a heredoc script; change kit files with the host's file edit tool"))
+        if _LOCAL_LINK.search(line):
+            hits.append((lineno, "links a local file; name it as a code span"))
+        if _ABSOLUTE.search(line):
+            hits.append((lineno, "an absolute path; name the file as a code span from the repo root"))
+    return hits
+
+
+def run_rule_problems(kit):
+    """The engine call rules (C005) in 2.0 skill and agent text, and /tmp/ in engine code."""
+    out = []
+    scopes = [(pattern, False) for pattern in RUN_RULE_TEXT] + [("crav1_2/**/*.py", True)]
+    for pattern, code in scopes:
+        for path in sorted(glob.glob(os.path.join(kit, _engine_rel(kit, pattern)), recursive=True)):
+            rel = os.path.relpath(path, kit).replace(os.sep, "/")
+            if "__pycache__" in rel:
+                continue
+            with open(path, encoding="utf-8") as handle:
+                text = handle.read()
+            out.extend(f"{rel}:{lineno}: {why} (C005)" for lineno, why in run_rule_hits(text, code))
+    return out
+
+
+# The 2.0 load sizes (C005): a reference over 6 KB, or a skill whose read-first files are over 15 KB. A file already
+# over when the check arrived is listed in the 2.0 baseline and is flagged only when it grows.
+LOAD_BASELINE_2_0 = ("docs", "load-size-baseline.tsv")
+
+
+def load_size_problems_2_0(kit):
+    path = os.path.join(kit, _engine_rel(kit, *LOAD_BASELINE_2_0))
+    baseline = {}
+    if os.path.isfile(path):
+        with open(path, encoding="utf-8") as handle:
+            for line in handle:
+                parts = line.rstrip("\n").split("\t")
+                if len(parts) == 2 and parts[1].isdigit() and not line.startswith("#"):
+                    baseline[parts[0]] = int(parts[1])
+    out = []
+    root = os.path.join(kit, _engine_rel(kit, "skills"))
+    for skill in sorted(os.listdir(root)) if os.path.isdir(root) else []:
+        folder = os.path.join(root, skill)
+        if not os.path.isfile(os.path.join(folder, "SKILL.md")):
+            continue
+        for ref in sorted(glob.glob(os.path.join(folder, "references", "**", "*.md"), recursive=True)):
+            rel = os.path.relpath(ref, root).replace(os.sep, "/")
+            size = os.path.getsize(ref)
+            allowed = baseline.get(rel)
+            if size > REF_MAX and allowed is None:
+                out.append(f"{rel}: {size} bytes, over the 6 KB reference limit; move the rest into the reference "
+                           "that uses it (C005)")
+            elif allowed is not None and size > allowed:
+                out.append(f"{rel}: {size} bytes, grew past its baseline of {allowed}; split it (C005)")
+        files = read_first_files(folder)
+        total = sum(os.path.getsize(os.path.join(folder, name)) for name in files)
+        if total > READ_FIRST_MAX and total > baseline.get(f"{skill}/read-first", 0):
+            out.append(f"{skill}: the read-first files ({', '.join(files)}) are {total} bytes, over 15 KB (C005)")
+    return out
+
+
 def checks_2_0(kit):
-    """The 2.0 checks: the parity ledger, the names, the content root and the test names."""
+    """The 2.0 checks: the parity ledger, the names, the content root, the test names, the 2.0 cards, the engine call
+    rules and the load sizes."""
     return [*ledger_problems(kit), *gate_block_problems(kit), *old_name_problems(kit), *content_root_problems(kit),
-            *test_name_problems(kit)]
+            *test_name_problems(kit), *card_problems_2_0(kit), *run_rule_problems(kit), *load_size_problems_2_0(kit)]
 
 
 def main_2_0(kit):

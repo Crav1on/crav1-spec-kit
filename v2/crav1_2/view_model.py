@@ -217,7 +217,7 @@ def task_states(state: dict, slug: str, user: str | None = None, *, mine: set[st
     claims = sorted(active_claims(state, now).values(), key=lambda rec: (rec.get("at", ""), rec["claim"]))
     approvals = [rec for rec in sorted((state.get("approvals") or {}).values(),
                                        key=lambda rec: (rec.get("at", ""), rec["approval"]))
-                 if not rec.get("recorded") and not rec.get("missing")]
+                 if not rec.get("recorded") and not rec.get("missing") and not rec.get("skipped")]
     release_out = any(pr.get("release") and pr.get("merged") for pr in (state.get("prs") or {}).values())
     findings = _finding_holds(state, slug)
     # Question holds (2.0.0-alpha.35, decision 42): only a live hold whose scope covers the task holds it; an open
@@ -286,6 +286,13 @@ def task_states(state: dict, slug: str, user: str | None = None, *, mine: set[st
         holds = [item for item in approvals if tid in (item.get("holds") or [])]
         gates = [item for item in holds if item.get("role") == RELEASE_ROLE]
         others = [item for item in holds if item.get("role") != RELEASE_ROLE]
+        # C046: a test-only, docs-only or chore-only change is an implied approval; the live yes is never implied.
+        from crav1_2.approval_gates import implied_kind, implied_line  # noqa: PLC0415
+
+        implied = implied_kind(rec) if others and all(i.get("role") != LIVE_ROLE for i in others) else None
+        if implied:
+            row["implied"] = implied_line(implied, name(tid))
+            others = []
         if others:
             roles = ", ".join(item.get("role", "") for item in others)
             row.update(state="held", kind="live" if any(i.get("role") == LIVE_ROLE for i in others) else "approval",

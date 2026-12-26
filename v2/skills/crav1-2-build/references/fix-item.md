@@ -6,7 +6,7 @@
 
 `verify fix <slug> [<T>|<NM-xxxx>]` (read-only) prints the fix queue in this order: failed tasks, then tasks claimed done but unverified, then stopped tasks, then the open nominations, oldest first (a bug, a change, a finding, a thread or a small fix; `nominate list <slug>` lists them). A not built task goes to build and acceptance with no task goes to the plan; neither is in the queue. With nothing named it takes the next item `F1` and lists the rest as `F2`, `F3`. A named task outside the queue gets the line saying where it belongs: print it and stop.
 
-The engine refuses a base branch. Print the refusal; the fix starts on a work branch (`ship branch <slug>`, through `/crav1-2-ship`).
+The engine refuses a base branch. Print the refusal; the fix starts on a work branch: `build start-branch <slug> fix` offers `fix/<slug>` (on `release/<x>` it is made from, and goes into, `release/<x>`).
 
 **A nominated bug with no confirmed cause** is not fixed yet: its `Run next:` names `build cause`. Read `references/root-cause.md` only then, and follow it. A nomination fixed in steps is built as its tasks: `build-branch`.
 

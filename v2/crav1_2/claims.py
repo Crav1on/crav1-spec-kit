@@ -9,9 +9,13 @@ log is merged by union (``.gitattributes`` from ``init``), so two claims taken o
   branch is renewed under the same claim id. until is now plus hours (default 24, at most 168).
 - ``claim release <slug> branch <name> [why "<text>"] [yes]``: ``claim.released`` for the caller's own claim.
 - ``claim prune <slug> [yes]``: ``claim.released`` (why ``finished``) for every active claim whose tasks are all
-  done or removed, or whose branch has a merged pull request or was deleted.
-- ``claim list <slug>``: read-only. Active claims, a warning for a claim held more than three days, and a double
-  claim (two owners on one task, as a union merge can leave) flagged; the earlier one stands.
+  done or removed, or whose branch has a merged pull request or was deleted. No card (C095): it clears only finished
+  claims and prints ``Cleared N finished claims``. ``ship merge`` and ``plan write`` clear them the same way.
+- ``claim list <slug>``: read-only. Active claims, a warning for a claim held more than ``claim_max_age`` days
+  (settings, default three) that names ``claim release`` and is never cleared on its own, one short line instead
+  when the claim is verified and waits only for its merge, or a not-stale line when its pull request is open; and a
+  double claim (two owners on one task, as a union merge can leave) flagged; the earlier one stands. The kit never
+  releases an open claim: it holds until its owner releases it, its work finishes, or the until its owner chose.
 
 Every word takes ``repo <name>`` from the client repo record as the ship words do. The shared log readers the build
 words use (the caller, the events in true order, every live record of one branch name) live here too.
@@ -207,6 +211,87 @@ def age_text(at: str | None, now: datetime | None = None) -> tuple[str, float]:
     return f"{int(hours // 24)} days", hours / 24
 
 
+def max_age(project: Path) -> int:
+    """The old-claim age in days: ``claim_max_age`` in the shared settings (1.x ``Claim max age:``), else three."""
+    from crav1_2 import settings  # noqa: PLC0415
+
+    try:
+        return int(settings.effective(project).get("claim_max_age") or OLD_DAYS)
+    except EngineError:
+        return OLD_DAYS
+
+
+def open_pr_of(state: dict, ids: set[str]) -> dict | None:
+    """The latest pull request of these branch ids that is neither merged nor closed."""
+    prs = [pr for bid in ids for pr in vm.branch_prs(state).get(bid, []) if not pr.get("merged") and not pr.get("closed")]
+    prs.sort(key=lambda pr: (pr.get("at", ""), pr["pr"]))
+    return prs[-1] if prs else None
+
+
+def claim_note(state: dict, rec: dict, slug: str, days_max: int, now: datetime | None = None) -> dict:
+    """How old one active claim is, and what that means (C095). Never clears anything.
+
+    ``kind`` is ``fresh`` (held up to ``days_max`` days), ``verified`` (older, every task verified and only the
+    merge is left: one short line), ``waits-pr`` (older, its pull request is open: not stale, it waits for that
+    pull request), or ``old`` (older and nothing waits: the warning that names ``claim release``)."""
+    branches = state.get("branches") or {}
+    branch = branches.get(rec.get("branch")) or {}
+    name = branch.get("name") or "?"
+    ids = group_ids(state, name, branch.get("repo")) if branch.get("name") else {rec.get("branch")}
+    age, days = age_text(rec.get("at"), now)
+    out = {"kind": "fresh", "age": age, "branch": name, "line": None, "pr": None}
+    if days <= days_max:
+        return out
+    tasks = state.get("tasks") or {}
+    verified = bool(rec.get("tasks")) and all(((tasks.get(task) or {}).get("verify") or {}).get("result") == "verified"
+                                              for task in rec.get("tasks") or [])
+    pr = open_pr_of(state, ids)
+    if verified:
+        wait = f"pull request {pr['number']}" if pr else "its pull request"
+        out.update(kind="verified", pr=pr.get("number") if pr else None,
+                   line=f"Verified; waits only for {wait} to merge.")
+    elif pr:
+        out.update(kind="waits-pr", pr=pr["number"],
+                   line=f"Not stale: it waits for pull request {pr['number']} to merge.")
+    else:
+        out.update(kind="old", line=f"Warning: held more than {days_max} day{'s' if days_max != 1 else ''}. If "
+                                    "the work stopped, release it: "
+                                    f"`claim release {slug} branch {name}`. It is never cleared on its own.")
+    return out
+
+
+def claim_notes(state: dict, slug: str, slice_id: str, days_max: int, now: datetime | None = None) -> list[dict]:
+    """One note per active claim of the spec that is older than ``days_max`` days, in claim order (read-only)."""
+    branches = state.get("branches") or {}
+    handles = vm.task_handles(state)
+    out = []
+    for rec in sorted(active_claims(state).values(), key=lambda rec: (rec.get("at", ""), rec["claim"])):
+        if (branches.get(rec.get("branch")) or {}).get("slice") != slice_id:
+            continue
+        note = claim_note(state, rec, slug, days_max, now)
+        if note["kind"] != "fresh":
+            names = ", ".join(handles.get(task, task) for task in rec.get("tasks") or [])
+            out.append({**note, "claim": rec["claim"], "owner": rec.get("owner"), "tasks": names,
+                        "text": f"{rec.get('owner')}'s claim on {note['branch']} ({names}), held {note['age']}: "
+                                f"{note['line']}"})
+    return out
+
+
+def prune_events(state: dict, slice_id: str | None) -> tuple[list[dict], str]:
+    """The ``claim.released`` (why ``finished``) events for every finished claim, and one summary line. No card:
+    a finished claim holds nothing (the merge, the plan write and ``claim prune`` use it)."""
+    found = finished_claims(state, slice_id)
+    count = len(found)
+    line = f"Cleared {count} finished claim{'s' if count != 1 else ''}."
+    return [sg.event("claim.released", {"claim": rec["claim"], "why": "finished"}) for rec in found], line
+
+
+def claimed_tasks(state: dict, task_ids: list[str], caller: str | None) -> list[tuple[str, dict]]:
+    """(task, claim) for each of ``task_ids`` that someone other than ``caller`` holds an active claim on. A plan
+    rewrite leaves these tasks unchanged: no renumber, reorder, rewrite or removal (C095)."""
+    return others_on(state, list(task_ids), caller or "")
+
+
 def run_next(lines: list[tuple[str, str]]) -> str:
     """The engine's ending: Run next, then a why line and a command line per entry."""
     text = "Run next:\n" + "".join(f"{why}\n`{command}`\n" for why, command in lines)
@@ -372,15 +457,10 @@ def prune_word(project: Path, slug: str, rest: list[str], name: str | None, yes:
     ending = run_next([("See the claims that still hold:", f"claim list {slug}")])
     if not found:
         return {"wrote": False, "cleared": 0, "text": "Cleared 0 finished claims: none is finished.\n", "ending": ending}
-    owners = ", ".join(sorted({rec.get("owner") or "?" for rec in found}))
-    if not yes:
-        return {"wrote": False, "cleared": 0, "claims": [rec["claim"] for rec in found],
-                "text": f"Would clear {len(found)} finished claim{'s' if len(found) != 1 else ''} ({owners}). "
-                        "Appends claim.released (why finished) for each. Wrote nothing.\n",
-                "ending": run_next([("Say yes to do exactly this; the skill adds yes to the same words:",
-                                     f"claim prune {slug}")])}
-    append_events(project, [sg.event("claim.released", {"claim": rec["claim"], "why": "finished"}) for rec in found],
-                  host_root=root)
+    # No card (C095, 1.196.0): a finished claim holds nothing, so prune clears it with or without yes; it never
+    # touches a claim whose work is still open.
+    events, _line = prune_events(state, slice_rec["slice"] if slice_rec else "")
+    append_events(project, events, host_root=root)
     return {"wrote": True, "cleared": len(found), "claims": [rec["claim"] for rec in found],
             "appended": ["claim.released"] * len(found),
             "text": f"Cleared {len(found)} finished claim{'s' if len(found) != 1 else ''}.\n", "ending": ending}
@@ -418,19 +498,22 @@ def list_word(project: Path, slug: str, rest: list[str], name: str | None, yes: 
     held = [rec for rec in active_claims(state).values() if (branches.get(rec.get("branch")) or {}).get("slice") == slice_id]
     held.sort(key=lambda rec: claim_positions(events).get(rec["claim"], 0))
     rows, lines = [], []
+    days_max = max_age(project)
     for rec in held:
         branch = (branches.get(rec.get("branch")) or {}).get("name", "?")
-        age, days = age_text(rec.get("at"))
+        note = claim_note(state, rec, slug, days_max)
+        age = note["age"]
         names = ", ".join(handles.get(task, task) for task in rec.get("tasks") or [])
         mark = " (yours)" if rec.get("owner") == caller else ""
         line = f"- {branch}: {names} · {rec.get('owner')}{mark} · until {rec.get('until')} · held {age}"
-        old = days > OLD_DAYS
-        if old:
-            line += (f"\n  Warning: held more than {OLD_DAYS} days. If the work stopped, release it: "
-                     f"`claim release {slug} branch {branch}`. It is never cleared on its own.")
+        old = note["kind"] == "old"
+        if note["line"]:
+            # Over the age: the warning, or one short line when only the merge is left (C095, 1.220.0, 1.222.0).
+            line += f"\n  {note['line']}"
         lines.append(line)
         rows.append({"claim": rec["claim"], "branch": branch, "owner": rec.get("owner"), "tasks": rec.get("tasks"),
-                     "until": rec.get("until"), "age": age, "old": old, "yours": rec.get("owner") == caller})
+                     "until": rec.get("until"), "age": age, "old": old, "note": note["kind"],
+                     "yours": rec.get("owner") == caller})
     doubles = double_claims(state, events, slice_id)
     for item in doubles:
         owners = " and ".join(f"{rec.get('owner')} (until {rec.get('until')})" for rec in item["claims"])

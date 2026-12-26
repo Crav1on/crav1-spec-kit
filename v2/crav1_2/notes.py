@@ -46,6 +46,14 @@ def render_note(note: dict, repos: list[dict] | None = None) -> str:
         lines.append("Quotes: checked against the session file.")
     if note.get("redactions"):
         lines.append("Redactions: " + ", ".join(note["redactions"]))
+    personal = any("[redacted: personal data]" in str(item.get("quote") or "")
+                   for item in note.get("passage_list") or [])
+    if personal:
+        lines.append("Redactions under the data policy: personal data")
+    if files and (note.get("redactions") or personal):
+        # C031, decision 5: a redacted text copy says it is no longer the untouched original.
+        lines.append("The text copies are no longer the untouched originals: each redaction is marked in place by "
+                     "kind.")
     # Note marks are note.marked events (2.0.0-alpha.29), shown here and never stored on the note.
     for mark in note.get("marks") or []:
         lines.append(f"{MARK_LABELS.get(mark['mark'], mark['mark'])}: {mark['value']}")

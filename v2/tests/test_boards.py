@@ -115,6 +115,35 @@ class WhereAndSuggest(BoardsCase):
         # An unknown key under boards is refused, as every settings key is.
         self.assertIn("boards", settings.problem(json.dumps({"boards": {"team": "Team A"}})))
 
+    def test_task_type_and_done_state_recorded_once_per_project(self):
+        # C126: the work item type a task becomes and that type's done state are recorded together, once.
+        before = kept(self.project)
+        preview, _fake = self.boards(WHERE, "where", "child-type", "Product Backlog Item")
+        self.assertFalse(preview["wrote"])
+        self.assertIn("done-state Done", preview["text"])
+        self.assertEqual(kept(self.project), before)
+        done, _fake = self.boards(WHERE, "where", "child-type", "Product Backlog Item", "yes")
+        self.assertEqual(done["wrote"], [SETTINGS])
+        self.assertEqual(settings.read(self.project)["boards"],
+                         {"child_type": "Product Backlog Item", "done_state": "Done"})
+        self.assertEqual(boards.chosen(self.project)["done_state"], "Done")
+        # The same pick again writes nothing: the lines are there once per project.
+        once = kept(self.project)
+        again, _fake = self.boards(WHERE, "where", "child-type", "Product Backlog Item", "yes")
+        self.assertFalse(again["wrote"])
+        self.assertIn("Already recorded", again["text"])
+        self.assertEqual(kept(self.project), once)
+        # A type whose done state is not known needs it said; a done state alone is refused.
+        with self.assertRaises(EngineError):
+            self.boards(WHERE, "where", "child-type", "Bug", "yes")
+        with self.assertRaises(EngineError):
+            self.boards(WHERE, "where", "done-state", "Closed", "yes")
+        custom, _fake = self.boards(WHERE, "where", "child-type", "Bug", "done-state", "Resolved", "yes")
+        self.assertEqual(custom["wrote"], [SETTINGS])
+        self.assertEqual(settings.read(self.project)["boards"], {"child_type": "Bug", "done_state": "Resolved"})
+        # The default type has its done state without a write.
+        self.assertEqual(boards.DONE_STATES[boards.DEFAULT_CHILD], "Closed")
+
     def test_suggest_lists_features_read_only(self):
         before = kept(self.project)
         out, fake = self.boards([("azure-boards-query", "same-title")], "suggest")

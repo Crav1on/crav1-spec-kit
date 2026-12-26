@@ -38,6 +38,7 @@ import subprocess
 from pathlib import Path
 
 from crav1_2 import repos as repos_record
+from crav1_2 import run_rules
 from crav1_2 import view_model as vm
 from crav1_2 import words as wt
 from crav1_2.errors import EngineError, PathGuardError
@@ -54,6 +55,12 @@ SKILL_WORDS = {"branch": ("ship", "new-branch"), "commit": ("commit", None), "pu
                "tidy": ("ship", "tidy-up"), "release": ("ship", "release-pr"),
                "promotion": ("ship", "show-promotion")}
 BASE_NAMES = ("main", "master", "develop")
+# The rest of the base set (C089): never a work branch, though never the default either.
+BASE_EXTRA = ("development", "dev", "integration")
+# Work-branch prefixes: a branch with one of them is never a base, even when it is a spec's into branch (stacking).
+WORK_PREFIXES = ("feat/", "fix/", "hotfix/", "chore/", "spec/")
+# Spec and doc paths: a commit of only these may land on a base branch (C089: specs and docs are exempt).
+DOC_SUFFIXES = (".md", ".mdx", ".txt", ".rst")
 GIT_TIMEOUT = 60
 NET_TIMEOUT = 120
 # Never in a git command here: no force, no hook skip, no history rewrite, no forced branch delete.
@@ -86,6 +93,7 @@ def git(root: Path, *args: str, timeout: int = GIT_TIMEOUT, stdin: str | None = 
             raise EngineError(f"Refused: git {arg} never runs here.")
     env = {key: value for key, value in os.environ.items() if not key.startswith(("GIT_AUTHOR_", "GIT_COMMITTER_"))}
     env.update(GIT_TERMINAL_PROMPT="0", GIT_EDITOR="true", GIT_MERGE_AUTOEDIT="no")
+    env.update(run_rules.GIT_ENV)  # MSYS_NO_PATHCONV=1: a rev:path argument stays as written on Git Bash (C005)
     try:
         done = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, encoding="utf-8",
                               errors="replace", input=stdin, stdin=None if stdin is not None else subprocess.DEVNULL,
@@ -170,8 +178,44 @@ def default_branch(root: Path, remote_name: str | None) -> str:
     return "main"
 
 
-def is_base(name: str, default: str) -> bool:
-    return name in (default, *BASE_NAMES) or name.startswith("release/")
+def is_base(name: str, default: str, into: str | None = None) -> bool:
+    """The base set (C089): the spec's into branch (its ``Merges into``), the default branch, ``main``, ``master``,
+    ``develop``, ``development``, ``dev``, ``integration`` and ``release/*``. A work prefix (``feat/``, ``fix/``,
+    ``hotfix/``, ``chore/``, ``spec/``) is never a base, so a stacked branch's into stays a work branch."""
+    if name.startswith(WORK_PREFIXES):
+        return False
+    return name in (default, *BASE_NAMES, *BASE_EXTRA) or name == into or name.startswith("release/")
+
+
+def doc_only(files: list[str]) -> bool:
+    """True when every path is spec or doc text: the kit's content and project folders, ``docs/``, or a text page."""
+    from crav1_2.names import CONTENT_ROOT  # noqa: PLC0415
+
+    homes = (f"{CONTENT_ROOT}/", f"{PROJECT_DIR}/", "docs/")
+    return bool(files) and all(rel.startswith(homes) or rel.lower().endswith(DOC_SUFFIXES) for rel in files)
+
+
+def specs_repo(project: Path, repo_name: str | None) -> bool:
+    """The project's own repo when the code lives in recorded client repos: it holds specs, never code."""
+    return repo_name is None and bool(repos_record.read(project))
+
+
+def into_of(state: dict, slice_rec: dict | None, default: str) -> str:
+    """The branch the spec's work merges into: its latest work branch's recorded base, else the default branch."""
+    rec = recommended_branch(state, slice_rec)
+    return (rec or {}).get("base") or default
+
+
+def recommended_branch(state: dict, slice_rec: dict | None) -> dict | None:
+    """The spec's latest recorded work branch (not a spec branch, not deleted), in any repo."""
+    if not slice_rec:
+        return None
+    found = None
+    for rec in sorted((state.get("branches") or {}).values(), key=lambda rec: (rec.get("at", ""), rec["branch"])):
+        if (rec.get("slice") == slice_rec["slice"] and not rec.get("deleted")
+                and not str(rec.get("name", "")).startswith("spec/")):
+            found = rec
+    return found
 
 
 def current(root: Path) -> str | None:
@@ -179,15 +223,17 @@ def current(root: Path) -> str | None:
     return out(root, "symbolic-ref", "--short", "-q", "HEAD") or None
 
 
-def work_branch(root: Path, word: str) -> tuple[str, str, str | None]:
-    """The current branch, the base, and the remote; refuses a detached head and a base branch."""
+def work_branch(root: Path, word: str, *, into: str | None = None,
+                exempt: bool = False) -> tuple[str, str, str | None]:
+    """The current branch, the base, and the remote; refuses a detached head and a base branch. ``exempt`` lets a
+    spec-and-doc commit, or one in the specs repo, through on a base branch (C089)."""
     name = current(root)
     if name is None:
         raise EngineError(f"Refused: the head is detached. Switch to the work branch first, then run ship {word} "
                           "again.")
     remote_name = remote(root)
     base = default_branch(root, remote_name)
-    if is_base(name, base):
+    if is_base(name, base, into) and not exempt:
         raise EngineError(f"Refused: {name} is a base branch; implementation code is never committed or pushed "
                           f"there. Make a work branch first: `{command_for('branch', '<slug>')}`.")
     return name, base, remote_name
@@ -520,7 +566,12 @@ def commit_word(project: Path, slug: str | None, rest: list[str], name: str | No
     require_init(project)
     state = show_state(project)
     root, repo_name = code_root(project, name)
-    branch, _base, _remote = work_branch(root, "commit")
+    # Implementation code never lands on a base branch; spec and doc files, and the specs repo, are exempt (C089).
+    _said, said_rec = _spec_context(project, state, slug, current(root) or "")
+    into = into_of(state, said_rec, default_branch(root, remote(root)))
+    exempt = bool(keys["files"]) and not keys["tasks"] and not keys["and-push"] and (
+        specs_repo(project, repo_name) or doc_only(_paths(root, keys["files"])))
+    branch, _base, _remote = work_branch(root, "commit", into=into, exempt=exempt)
     slug, slice_rec = _spec_context(project, state, slug, branch)
     if keys["tasks"] and branch.startswith("spec/"):
         raise EngineError(f"Refused: {branch} is a spec branch: it carries spec work only, never a task's commit. "

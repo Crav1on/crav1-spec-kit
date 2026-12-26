@@ -109,10 +109,8 @@ class ClaimsInside(BuildCase):
         self.assertEqual(self.of("claim.released"), [])
         self.as_person("tester", [raw("task.ticked", {"task": self.task(handle), "seen": "host"})
                                   for handle in ("T1", "T2", "T3")])
-        before = self.log_bytes()
-        self.assertFalse(self.call(claim_word, "prune", SLUG)["wrote"])
-        self.assertEqual(self.log_bytes(), before)
-        out = self.call(claim_word, "prune", SLUG, "yes")
+        # No card (C095): prune clears finished claims with or without yes.
+        out = self.call(claim_word, "prune", SLUG)
         self.assertEqual(out["cleared"], 1)
         self.assertIn("Cleared 1 finished claim", out["text"])
         self.assertEqual(self.of("claim.released")[0]["why"], "finished")

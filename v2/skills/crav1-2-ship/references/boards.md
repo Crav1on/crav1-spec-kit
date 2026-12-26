@@ -4,7 +4,7 @@ Azure Boards sync. Specs go to the board as plain features. Nothing is written t
 
 ## pick-where
 
-`boards where` reads the organisation and project from the client repo record (the repo's Azure DevOps remote), and the areas and iterations from the board, read-only. Show them as one card: the area and the iteration, the project default first. With the pick, run `boards where area "<area>" iteration "<iteration>"` (and `child-type "<type>"` when a task should become something other than a User Story). It previews the settings change; on yes it records it in the shared settings under `boards`. Nothing is committed.
+`boards where` reads the organisation and project from the client repo record (the repo's Azure DevOps remote), and the areas and iterations from the board, read-only. Show them as one card: the area and the iteration, the project default first. With the pick, run `boards where area "<area>" iteration "<iteration>"` (and `child-type "<type>"` when a task should become something other than a User Story). The type and its done state are recorded together, once per project: Closed for a User Story, Done for a Product Backlog Item or an Issue; for any other type add `done-state "<state>"`. The same pick again writes nothing. It previews the settings change; on yes it records it in the shared settings under `boards`. Nothing is committed.
 
 ## Push (no option, or with-tasks)
 

@@ -1,6 +1,6 @@
 # Capture the system picture
 
-Use this path for `system-picture`. The picture is the parts of the system and how they connect. It lives in one page, `crav1/sot/system/picture.md`, and nothing else writes there.
+Use this path for `system-picture`. The picture is the parts of the system and how they connect. It lives in one page, `crav1/sot/system/picture.md`, and nothing else writes there. The system notes folder is always part of the layout. Its landscape is the generated repos page, its glossary is written by `glossary research`, and a repo's read state is its `scan.done` events; each is kept by the word that writes it.
 
 Build one JSON object from what the user told you or showed you. Do not invent a part:
 

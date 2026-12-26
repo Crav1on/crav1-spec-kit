@@ -36,7 +36,44 @@ from crav1_2 import words as wt
 from crav1_2.ending import _check as check_ending
 from crav1_2.errors import EngineError
 
-PROD_TOKENS = ("prod", "production", "prd", "live")
+# The environment words and their aliases (C126), one line per word: ``word: alias, alias``. A ``#`` line is a note
+# and is skipped. Every alias is a whole-word token; ``pre prod`` is the pair of neighbouring tokens ``pre`` then
+# ``prod``, which is pre-prod (``pre-production`` and ``prod-pre`` are production).
+WORD_TABLE = """\
+# word: the whole-word tokens that name it
+dev: dev, development
+test: test, testing
+qa: qa
+stage: stage, staging
+uat: uat
+pre-prod: preprod, pre prod
+prod: prod, production, prd
+live: live
+"""
+
+
+def parse_words(text: str) -> dict[str, str]:
+    """An alias table as ``{token or 'pre prod' pair: word}``. Blank and ``#`` lines are skipped."""
+    out: dict[str, str] = {}
+    for line in str(text or "").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or ":" not in line:
+            continue
+        word, aliases = (part.strip().lower() for part in line.split(":", 1))
+        for alias in (alias.strip() for alias in aliases.split(",")):
+            if alias:
+                out[" ".join(alias.split())] = word
+    return out
+
+
+ALIASES = parse_words(WORD_TABLE)
+PROD_WORDS = ("prod", "live")
+PROD_TOKENS = tuple(token for token, word in ALIASES.items() if word in PROD_WORDS and " " not in token)
+# The classes of one resource across its sources (C126; owner decision 2026-12-26). Only prod-only and shared trip
+# the production guard, as a production name does; pre-prod does not, but it is read for shape only, after one yes.
+CLASSES = ("prod-only", "shared", "pre-prod", "taken", "unmarked")
+TRIPS = ("prod-only", "shared")
+SHAPE_CLASSES = ("pre-prod", "shared", "prod-only")
 _SPLIT = re.compile(r"[-_./\s]+")
 T = TypeVar("T")
 
@@ -50,9 +87,66 @@ def tokens(name: str) -> list[str]:
     return [part for part in _SPLIT.split(str(name or "").strip().lower()) if part]
 
 
+def _words_with_tokens(name: str) -> list[tuple[str, str]]:
+    """(word, token) for every environment word in a name, in order. ``pre`` then ``prod`` is one pre-prod pair."""
+    parts, out, at = tokens(name), [], 0
+    while at < len(parts):
+        pair = " ".join(parts[at:at + 2])
+        if at + 1 < len(parts) and pair in ALIASES:
+            out.append((ALIASES[pair], pair))
+            at += 2
+            continue
+        if parts[at] in ALIASES:
+            out.append((ALIASES[parts[at]], parts[at]))
+        at += 1
+    return out
+
+
+def environment_words(name: str) -> list[str]:
+    """The environment words a name says, through the alias table: ``sample-app-development`` gives dev."""
+    return [word for word, _token in _words_with_tokens(name)]
+
+
+def word_of(name: str) -> str | None:
+    """The one environment word of a name: a production word wins, then pre-prod, then the first other word."""
+    found = environment_words(name)
+    return (next((word for word in found if word in PROD_WORDS), None)
+            or ("pre-prod" if "pre-prod" in found else None) or (found[0] if found else None))
+
+
+def class_of_word(word: str | None) -> str | None:
+    """prod, pre-prod or non-prod for one environment word; None for no word."""
+    if not word:
+        return None
+    return "prod" if word in PROD_WORDS else "pre-prod" if word == "pre-prod" else "non-prod"
+
+
+def classify(sources: list[tuple[str, str | None]]) -> dict:
+    """One resource's class across its sources, each ``(where the mark came from, environment word or None)``.
+
+    Prod-only: only production marks, and no other source on this same resource says non-prod or pre-prod (a
+    resource with a similar name is not a twin; only this resource's own sources count). Shared: one source says
+    production and another non-prod or pre-prod. Pre-prod: a source says pre-prod and none says production. Taken:
+    non-prod words only. Unmarked: no source names an environment."""
+    marked = [(where, word) for where, word in sources if word]
+    kinds = {class_of_word(word) for _where, word in marked}
+    if not kinds:
+        cls = "unmarked"
+    elif "prod" in kinds:
+        cls = "shared" if kinds - {"prod"} else "prod-only"
+    elif "pre-prod" in kinds:
+        cls = "pre-prod"
+    else:
+        cls = "taken"
+    said = "; ".join(f"{where} says {word}" for where, word in marked)
+    return {"class": cls, "production": cls in TRIPS, "sources": said,
+            "words": sorted({word for _where, word in marked})}
+
+
 def production_token(name: str) -> str | None:
-    """The token that marks the name production, or None. Prod wins over every other environment word."""
-    return next((token for token in tokens(name) if token in PROD_TOKENS), None)
+    """The token that marks the name production, or None. Prod wins over every other environment word; the ``prod``
+    of a ``pre`` then ``prod`` pair is pre-prod, not production (owner decision 2026-12-26)."""
+    return next((token for word, token in _words_with_tokens(name) if word in PROD_WORDS), None)
 
 
 def is_production(name: str) -> bool:
@@ -62,17 +156,64 @@ def is_production(name: str) -> bool:
 def verdict(name: str) -> dict:
     """One name's guard verdict: its tokens, whether it is production, and why, in plain words."""
     hit = production_token(name)
+    word = word_of(name)
     why = (f"the whole word `{hit}` marks production" if hit
+           else "`pre` then `prod` is pre-prod, not production" if word == "pre-prod"
            else "no whole word marks production (prod, production, prd, live)")
-    return {"name": name, "tokens": tokens(name), "production": hit is not None, "why": why}
+    return {"name": name, "tokens": tokens(name), "production": hit is not None, "why": why, "word": word}
 
 
-def guarded_read(name: str, read: Callable[[], T]) -> T:
-    """The one door for a data read of one environment: a production name stops before ``read`` runs."""
-    if is_production(name):
-        raise ProductionStop(f"Refused: {name} is production ({verdict(name)['why']}). Nothing past its name was "
+def guarded_read(name: str, read: Callable[[], T], cls: str | None = None) -> T:
+    """The one door for a data read of one environment: a production name, or a resource whose class is prod-only
+    or shared with prod, stops before ``read`` runs. A pre-prod resource is not production; it is read for shape
+    only, through ``shape_read`` (owner decision 2026-12-26)."""
+    if is_production(name) or cls in TRIPS:
+        why = verdict(name)["why"] if is_production(name) else f"it is {cls.replace('shared', 'shared with prod')}"
+        raise ProductionStop(f"Refused: {name} is production ({why}). Nothing past its name was "
                              "read, and nothing will be: production data is never read.")
     return read()
+
+
+class ShapeStop(EngineError):
+    """A shape read was asked before the one yes for pre-prod, shared and prod-only resources. Nothing was read."""
+
+
+# Shape and connections (C125): names, types, setting keys, routes, timers, links and secret names. A setting value
+# is shown only when it is a resource id or a hostname; a secret value, a row or a blob is never kept.
+_RESOURCE_ID = re.compile(r"^/subscriptions/[^\s]+$", re.I)
+_HOSTNAME = re.compile(r"^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$", re.I)
+
+
+def shown_value(value: object) -> bool:
+    """True only for a value a shape read may show: a resource id or a hostname."""
+    return isinstance(value, str) and bool(_RESOURCE_ID.match(value) or _HOSTNAME.match(value))
+
+
+def shape_of(resource: dict) -> dict:
+    """The shape of one resource: what a shape read may keep, and nothing else."""
+    out: dict = {key: resource[key] for key in ("env", "name", "type", "host", "kind") if resource.get(key)}
+    settings = resource.get("settings") or {}
+    if isinstance(settings, dict) and settings:
+        out["setting_keys"] = sorted(settings)
+        shown = {key: value for key, value in settings.items() if shown_value(value)}
+        if shown:
+            out["setting_values"] = shown
+    for key in ("routes", "timers", "links"):
+        items = resource.get(key) or []
+        if isinstance(items, list) and items:
+            out[key] = [item for item in items if isinstance(item, str)]
+    secrets = resource.get("secrets") or {}
+    if secrets:
+        out["secret_names"] = sorted(secrets if isinstance(secrets, (dict, list)) else [])
+    return out
+
+
+def shape_read(mark: dict, answered: bool) -> dict:
+    """The one door for a pre-prod, shared or prod-only resource: shape and connections only, after the one yes."""
+    if not answered:
+        raise ShapeStop(f"Refused: {mark['env']} is {mark.get('class')}; it is read for shape and connections only, "
+                        "and only after the one yes for pre-prod, shared and prod-only resources. Nothing was read.")
+    return {**shape_of(env_detail(mark)), "shape_only": True}
 
 
 def guard_word(args: list[str]) -> dict:
@@ -156,12 +297,50 @@ def listing(root: Path, place: dict) -> dict:
         for name in _names_of(read, raw):
             seen = verdict(name)
             marks.append({"env": name, "host": read["host"], "kind": read["kind"],
-                          "production": seen["production"], "source": read["source"], "why": seen["why"]})
+                          "production": seen["production"], "source": read["source"], "why": seen["why"],
+                          "word": seen["word"], **_class_fields(classify([("name", seen["word"])]))})
     return {"marks": marks, "unread": unread, "stopped": [mark["env"] for mark in marks if mark["production"]]}
 
 
+def _class_fields(found: dict) -> dict:
+    return {"class": found["class"], "production": found["production"], "sources": found["sources"]}
+
+
+def _other_sources(rec: dict | None, source: str) -> list[tuple[str, str | None]]:
+    """The sources an earlier mark of this same resource kept, other than its own name (C126): a resource's twin is
+    another source on this resource, never a resource with a similar name."""
+    if not rec:
+        return []
+    if rec.get("sources"):
+        out = []
+        for part in str(rec["sources"]).split("; "):
+            where, _, word = part.rpartition(" says ")
+            if where and where != "name" and word in set(ALIASES.values()):
+                out.append((where, word))
+        return out
+    if rec.get("source") and rec.get("source") != source and rec.get("production"):
+        return [(rec["source"], "prod")]
+    return []
+
+
+def resource_classes(state: dict, marks: list[dict]) -> list[dict]:
+    """Each mark with its class across its sources: its own name, and what earlier marks of the same resource said
+    (a 1.x marks line moved in, for example). Production follows the class: prod-only and shared trip the guard."""
+    from crav1_2.fold_types import env_key  # noqa: PLC0415
+
+    known = state.get("envs") or {}
+    for mark in marks:
+        sources = [("name", word_of(mark["env"])), *_other_sources(known.get(env_key(mark)), mark["source"])]
+        mark.update(_class_fields(classify(sources)))
+    return marks
+
+
 def _mark_data(mark: dict) -> dict:
-    return {key: mark[key] for key in ("env", "host", "kind", "production", "source")}
+    data = {key: mark[key] for key in ("env", "host", "kind", "production", "source")}
+    for key in ("class", "sources"):
+        if mark.get(key):
+            data[key] = mark[key]
+    return data
 
 
 def env_detail(mark: dict) -> dict:
@@ -170,16 +349,29 @@ def env_detail(mark: dict) -> dict:
     return _mark_data(mark)
 
 
-def environment_reads(marks: list[dict]) -> dict:
+def environment_reads(marks: list[dict], shape: bool | None = None) -> dict:
     """Every environment's read through the one door (2.0.0-alpha.47, 3.15): ``guarded_read`` once per environment,
-    so a production name stops before its read runs. Returns what was read and what stopped."""
-    read, stopped = [], []
+    so a production name stops before its read runs. Returns what was read and what stopped.
+
+    A pre-prod, shared or prod-only resource is read for shape and connections only, through ``shape_read``, and only
+    when ``shape`` is True (the one yes); False is the no, and None means the question is not answered yet."""
+    read, stopped, shaped, declined, pending = [], [], [], [], []
     for mark in marks:
-        try:
-            read.append(guarded_read(mark["env"], lambda mark=mark: env_detail(mark)))
-        except ProductionStop:
-            stopped.append(mark["env"])
-    return {"read": read, "stopped": stopped}
+        cls = mark.get("class")
+        if cls != "pre-prod":
+            try:
+                trips = [cls] if cls in TRIPS else []
+                read.append(guarded_read(mark["env"], lambda mark=mark: env_detail(mark), *trips))
+                continue
+            except ProductionStop:
+                stopped.append(mark["env"])
+        if cls not in SHAPE_CLASSES:
+            continue
+        if shape:
+            shaped.append(shape_read(mark, True))
+        else:
+            (declined if shape is False else pending).append(mark["env"])
+    return {"read": read, "stopped": stopped, "shaped": shaped, "declined": declined, "pending": pending}
 
 
 def new_marks(state: dict, marks: list[dict]) -> list[dict]:
@@ -190,14 +382,55 @@ def new_marks(state: dict, marks: list[dict]) -> list[dict]:
     out = []
     for mark in marks:
         before = known.get(env_key(mark)) or {}
-        if any(before.get(key) != mark[key] for key in ("production", "source")):
+        if any(before.get(key) != mark.get(key) for key in ("production", "source", "class")):
             out.append(mark)
     return out
 
 
-def _mark_line(mark: dict) -> str:
-    state = "production: only its name was read" if mark["production"] else "not production"
-    return f"- {mark['env']} ({HOST_LABEL[mark['host']]} {mark['kind'].replace('-', ' ')}): {state}."
+def _mark_line(mark: dict, shaped: bool = False) -> str:
+    """One resource's line. A shared line says ``shared with prod`` and shows both sources; a prod-only line read
+    for shape says ``Seen in <host> prod.``, ``prod only`` and ``Shape and connections only.`` (C125)."""
+    host, cls = HOST_LABEL[mark["host"]], mark.get("class")
+    where = f"- {mark['env']} ({host} {mark['kind'].replace('-', ' ')}): "
+    said = f" ({mark['sources']})" if mark.get("sources") else ""
+    if cls == "prod-only":
+        return where + (f"Seen in {host} prod. prod only{said}. Shape and connections only." if shaped
+                        else f"production, prod only{said}: only its name was read.")
+    if cls == "shared":
+        words = [word for word in (environment_words(mark["env"]) or ["prod"]) if word not in PROD_WORDS]
+        seen = f" Seen in {host} {words[0]}. Shape and connections only." if shaped and words else ""
+        return where + f"shared with prod{said}: production, only its name was read.{seen}"
+    if cls == "pre-prod":
+        return where + (f"Seen in {host} pre-prod{said}. Shape and connections only." if shaped
+                        else f"pre-prod, not production{said}: only its name was read.")
+    if cls == "taken":
+        return where + f"not production. Seen in {host} {word_of(mark['env'])}."
+    if mark["production"]:
+        return where + "production: only its name was read."
+    return where + "not production, no environment word (unmarked)."
+
+
+SHAPE_ANSWERS = ("read-shape", "skip-shape")
+
+
+def shape_card(marks: list[dict]) -> str:
+    """The one yes or no card for pre-prod, shared and prod-only resources together (C125). Every class is listed,
+    and a class with none says so."""
+    names = {cls: [mark["env"] for mark in marks if mark.get("class") == cls] for cls in SHAPE_CLASSES}
+    label = {"pre-prod": "Pre-prod", "shared": "Shared with prod", "prod-only": "Prod-only"}
+    listed = " ".join(f"{label[cls]}: {', '.join(names[cls]) or 'none'}." for cls in SHAPE_CLASSES)
+    return (f"{listed}\nCard: Read these for shape and connections only?\n"
+            "1. **Yes, read them for shape and connections only**: names, types, setting keys, routes, timers, "
+            "links and secret names; a value only when it is a resource id or a hostname; never data or a secret "
+            "value. Add `read-shape` to the same words.\n"
+            "2. **No, leave them unread**: they are listed as not read, and a prod-only one stays in Skipped. Add "
+            "`skip-shape` to the same words.\n")
+
+
+def named_stop(named: list[str]) -> str | None:
+    """The production word a request names, or None (C125): naming production, prod or live stops the whole read,
+    even beside a non-prod word."""
+    return next((word for word in named if production_token(word)), None)
 
 
 def _sign_in(unread: list[dict]) -> str | None:
@@ -210,29 +443,63 @@ def _sign_in(unread: list[dict]) -> str | None:
 
 
 def read_word(project: Path, rest: list[str], name: str | None, yes: bool) -> dict:
-    """``env read [repo <name>] [yes]``: list, guard, and (with yes) mark."""
+    """``env read [repo <name>] [<environment word>...] [read-shape | skip-shape] [yes]``: list, guard, and (with
+    yes) mark. Named environment words keep only the resources that say them; naming production stops the read."""
     from crav1_2 import ship_git as sg  # noqa: PLC0415
     from crav1_2.repo import append_events, require_init, show_state  # noqa: PLC0415
 
-    if rest:
-        raise EngineError(f"Refused: env read takes optional repo <name> and yes. Words: {USAGE}.")
+    answers = [word for word in rest if word in SHAPE_ANSWERS]
+    if len(set(answers)) > 1:
+        raise EngineError("Refused: answer the shape question once: read-shape or skip-shape.")
+    shape = None if not answers else answers[0] == "read-shape"
+    named = [word for word in rest if word not in SHAPE_ANSWERS]
+    command = wt.command("add-to-sot", "read-environment")
+    hit = named_stop(named)
+    if hit:
+        ending = f"Run next:\nRead again, naming only a non-production environment, or none:\n`{command}`\n"
+        check_ending(ending)
+        return {"wrote": False, "marks": [], "stopped": [], "unread": [], "new": [], "appended": [],
+                "named_stop": hit,
+                "text": f"Stopped: you named production (`{hit}`). Production data is never read, so the read "
+                        "stopped before it started and lists no resource. Wrote nothing.\n", "ending": ending}
+    unknown = [word for word in named if not environment_words(word)]
+    if unknown:
+        raise EngineError(f"Refused: {unknown[0]} is not an environment word ({', '.join(sorted(set(ALIASES.values())))}"
+                          f"). Words: {USAGE}.")
     require_init(project)
     root, repo_name = sg.code_root(project, name)
     place = host_read.host_of(host_read._remote_url(root))  # noqa: SLF001
     found = listing(root, place)
     marks, unread = found["marks"], found["unread"]
-    stopped = environment_reads(marks)["stopped"]  # the guard on every environment's read, production stops
-    fresh = new_marks(show_state(project), marks)
+    if named:
+        wanted = {word for item in named for word in environment_words(item)}
+        marks = [mark for mark in marks if set(environment_words(mark["env"])) & wanted]
+    state = show_state(project)
+    resource_classes(state, marks)
+    reads = environment_reads(marks, shape)  # the guard on every environment's read, production stops
+    stopped = reads["stopped"]
+    shaped = {row["env"] for row in reads["shaped"]}
+    fresh = new_marks(state, marks)
     lines = [f"Read {len(marks)} environment name{'s' if len(marks) != 1 else ''}"
              f"{' in repo ' + repo_name if repo_name else ''}; nothing but names was read."]
-    lines += [_mark_line(mark) for mark in marks]
+    lines += [_mark_line(mark, mark["env"] in shaped) for mark in marks]
     if stopped:
         lines.append(f"Stopped before any data read: {', '.join(stopped)} "
                      f"{'is' if len(stopped) == 1 else 'are'} production, so only the name was read.")
+    by_name = {mark["env"]: mark for mark in marks}
+    if reads["declined"]:
+        lines.append("Not read, as you said no to the shape read: " + ", ".join(reads["declined"]) + ".")
+        lines += [f"Skipped: {env_name} ({by_name[env_name].get('sources') or 'name says prod'}), prod only."
+                  for env_name in reads["declined"] if by_name[env_name].get("class") == "prod-only"]
+    if reads["pending"]:
+        lines.append("Not read yet: " + ", ".join(reads["pending"]) + " wait for the shape answer.")
     lines += [f"Not read: {row['what']} ({row['source']}): {row['reason']}." for row in unread]
     result = {"marks": [_mark_data(mark) for mark in marks], "stopped": stopped, "unread": unread,
-              "new": [_mark_data(mark) for mark in fresh]}
-    command = wt.command("add-to-sot", "read-environment")
+              "new": [_mark_data(mark) for mark in fresh], "shaped": reads["shaped"],
+              "declined": reads["declined"], "pending": reads["pending"],
+              "skipped": [env_name for env_name in reads["declined"] if by_name[env_name].get("class") == "prod-only"]}
+    if reads["pending"]:
+        lines.append(shape_card(marks).rstrip("\n"))
     if not marks:
         fix = _sign_in(unread)
         ending = (f"Run next:\nSign the host CLI in, then read again:\n{fix}\n" if fix else
@@ -600,4 +867,5 @@ def env_word(project, args: list[str]) -> dict:
 
 
 WORDS = ("guard", "read", "map")
-USAGE = "env guard <name>... | env read [repo <name>] [yes] | env map [repo <name>] [yes]"
+USAGE = ("env guard <name>... | env read [repo <name>] [<environment word>...] [read-shape | skip-shape] [yes] | "
+         "env map [repo <name>] [yes]")

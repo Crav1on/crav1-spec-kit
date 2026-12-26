@@ -9,11 +9,12 @@
 - **Context line.** Below the floor, say in one line that tasks must be smaller for this setup and offer `build split` for the big ones first.
 - **Too big.** A task under Waiting as "too big" is not built; offer `build split <slug> <T> into "<label>" "<label>"`.
 - **New branch.** When the branch is marked `new`, make it first with `ship branch <slug>` (preview, its own yes). When the name is not `feat/<slug>`, say so and stop: offer `launch-build`, which records it.
+- **Stacked branch.** A `Cut from:` line names the unmerged work branch a task needs and the merge order. Offer `ship branch <slug> from-branch <branch>` for it, and merge in that order.
 - **Someone else's branch.** A task that waits "started by <person> on <branch>", or "claimed by <person>", is theirs. Name who, and offer two ways: switch to their branch and work with them, or make your own branch for other tasks. Do not open, merge or edit their pull request. Another branch's tasks are never built here.
 
 ## 2. Claim and start
 
-1. `claim take <slug> branch <name>`: preview, one yes, then with `yes`.
+1. `claim prune <slug>` (no card: it clears only finished claims and says `Cleared N finished claims`), then `claim take <slug> branch <name>`: preview, one yes, then with `yes`. The one claim holds every open task of the branch, and the event log records the run; commit and push it with the branch's first commit, so others see it.
 2. One start yes: "Build every open task on <branch>, in this order?" with the handles in order. **Yes, build them (Recommended)**, **Change**, **Stop**. This yes covers each worker's commits on this branch, the automatic verify of the tasks built, then the push and the normal pull request (2.0.0-alpha.38). It never covers a merge.
 
 A live task waits under `build next` as "needs the live yes": run its dry run, show it, ask the live yes, and only after it `build live <slug> <T> approve yes` (the event is the recorded stamp).
@@ -22,10 +23,12 @@ A live task waits under `build next` as "needs the live yes": run its dry run, s
 
 For each task, in the order the engine gives:
 
-1. `build handover show <slug> <T>` (read-only): the task card, then only the handovers this task depends on.
-2. Start one fresh `crav1-2-build-task-agent` worker with only: the slug, the task id and handle, the branch, `repo <name>` when the code is beside the kit, that handover text, and the resume word (`start`, or `fix`, `ready`, `stop` on a resume).
-3. Keep one line: `T3 built (abc1234)` or `T4 stopped: needs_fix`. Nothing else of its output stays in this chat.
-4. `build next <slug> branch <name>` again, so the order and the waits stay the engine's.
+1. `build guard <slug> branch <name>`, then with `yes` under the start yes. It stops when someone else claimed or changed one of the run's tasks since the claim, and catches the branch up by merging origin in when it is behind, never a rebase; a conflict is a stop.
+2. `build handover show <slug> <T>` (read-only): the task card, then only the handovers this task depends on.
+3. Start one fresh `crav1-2-build-task-agent` worker with only: the slug, the task id and handle, the branch, `repo <name>` when the code is beside the kit, that handover text, and the resume word (`start`, or `fix`, `ready`, `stop` on a resume).
+4. Keep one line: `T3 built (abc1234)` or `T4 stopped: needs_fix`. Nothing else of its output stays in this chat.
+5. `build after <slug> <T> green|red|out-of-scope|push-rejected|conflict branch <name>` (read-only) decides fix, continue or stop. A red try is recorded first with `build stop <slug> <T> reason needs_fix`; a fair try is three attempts, then the run stops.
+6. `build next <slug> branch <name>` again, so the order and the waits stay the engine's.
 
 Never build a task in this chat. Never run two tasks in one worker. Never pass a worker this chat.
 
@@ -37,6 +40,7 @@ Stop the walk only at a real stop and show the task's line and its first `left` 
 - `needs_ready`, `needs_dependency`, `blocked`, `failed`: say what it waits on; the walk ends here.
 - `permission_refused`: show the exact command; the user runs it or allows it.
 - `overrun`: offer `build split <slug> <T> into "<label>" "<label>"` and say that nothing is compacted.
+- `build after` says stop: tests or lint red after a fair try, a change outside the task, a rejected push, or a sync conflict. `build guard` says stop: someone else claimed or changed a task, or the catch-up hit a conflict. A stop keeps your claim; release it only when you give the work up.
 
 **Resume.** Run `build next <slug> branch <name>` again. It shows the built and stopped tasks from the log and a stopped task's first `left` line as its resume line. The next worker starts from the branch's commits and the handovers, with the resume word.
 

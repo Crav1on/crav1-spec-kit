@@ -305,17 +305,117 @@ def personal_spans(text: str) -> list[tuple[str, int, int]]:
     return spans
 
 
-def redact_personal(text: str) -> tuple[str, int]:
-    """``text`` with each phone number and mail address replaced whole by ``[redacted: personal data]``, and how
-    many were replaced. Names and everything else stay as written."""
+def redact_personal(text: str, work_domains: tuple[str, ...] | frozenset = ()) -> tuple[str, int]:
+    """``text`` with each private or unplaceable phone number, mail address and postal address replaced whole by
+    ``[redacted: personal data]``, and how many were replaced. A work contact detail stays (C031: a work email on one
+    of ``work_domains``, a phone or address its line calls the office's). Names and everything else stay as written.
+    Decision 6: nothing is asked; an item the policy cannot place is redacted."""
     taken: list[tuple[int, int]] = []
-    for _kind, start, end in sorted(personal_spans(text), key=lambda span: span[1]):
-        if taken and start < taken[-1][1]:
+    for find in personal_finds(text, work_domains):
+        if find["recommended"] == "keep" or (taken and find["start"] < taken[-1][1]):
             continue
-        taken.append((start, end))
+        taken.append((find["start"], find["end"]))
     for start, end in reversed(taken):
         text = text[:start] + PERSONAL + text[end:]
     return text, len(taken)
+
+
+# Work or private (C031, the 1.x personal-data table, under decision 6): a work email, an office phone and an office
+# address are kept; a private one is redacted; one the policy cannot place is redacted too, never asked.
+FREE_MAIL = ("gmail.com", "googlemail.com", "hotmail.com", "outlook.com", "live.com", "msn.com", "yahoo.com",
+             "icloud.com", "me.com", "proton.me", "protonmail.com", "gmx.com", "gmx.de", "aol.com", "mail.com")
+_WORK_CUE = re.compile(r"(?i)\b(?:office|switchboard|reception|front desk|main line|work phone|direct line|"
+                       r"visiting address|head office|headquarters|HQ|registered address|company address)\b")
+_PRIVATE_CUE = re.compile(r"(?i)\b(?:mobile|cell|cellphone|home|private|personal|lives at)\b")
+_STREET = (r"(?:street|st\.|road|rd\.|avenue|ave\.|lane|way|drive|boulevard|square|gatan|vägen|gränd|torget|"
+           r"strasse|straße|weg|platz)")
+_POSTAL = re.compile(r"(?i)\b\d{1,5}\s+(?:[A-Z][\w'-]*\s+){1,3}" + _STREET + r"(?![\w])"
+                     r"|\b[A-ZÅÄÖ][\wåäö'-]*" + r"(?:gatan|vägen|gränd|torget|strasse|straße|weg|platz)\s+\d{1,5}[A-Za-z]?\b")
+PERSONAL_KINDS = ("email", "phone", "address")
+
+
+def _line_of(text: str, start: int, end: int) -> str:
+    return text[text.rfind("\n", 0, start) + 1:(text.find("\n", end) if text.find("\n", end) >= 0 else len(text))]
+
+
+def personal_finds(text: str, work_domains: tuple[str, ...] | frozenset = ()) -> list[dict]:
+    """Each phone number, mail address and postal address, in text order, with its place and the recommendation:
+    {kind, place (work, private or unplaced), recommended (keep or redact), start, end}. Never the value."""
+    spans = list(personal_spans(text))
+    spans += [("address", match.start(), match.end()) for match in _POSTAL.finditer(text)]
+    work = {domain.lower() for domain in work_domains}
+    out = []
+    for kind, start, end in sorted(spans, key=lambda span: (span[1], span[2])):
+        line = _line_of(text, start, end)
+        if kind == "email":
+            domain = text[start:end].rsplit("@", 1)[-1].lower()
+            place = ("private" if domain in FREE_MAIL else
+                     "work" if any(domain == item or domain.endswith("." + item) for item in work) else "unplaced")
+        else:
+            place = ("private" if _PRIVATE_CUE.search(line) else "work" if _WORK_CUE.search(line) else "unplaced")
+        out.append({"kind": kind, "place": place, "recommended": "keep" if place == "work" else "redact",
+                    "start": start, "end": end})
+    return out
+
+
+def work_domains(root) -> tuple[str, ...]:
+    """The team's work mail domain: the domain of this repo's git ``user.email``, unless it is free mail or an
+    example domain. Read-only."""
+    import subprocess  # noqa: PLC0415
+
+    try:
+        done = subprocess.run(["git", "config", "user.email"], cwd=root, capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return ()
+    mail = done.stdout.strip()
+    if "@" not in mail or example_email(mail):
+        return ()
+    domain = mail.rsplit("@", 1)[-1].lower()
+    return () if domain in FREE_MAIL else (domain,)
+
+
+_BLACK_BOX = re.compile(r"[█■▇▆]{3,}|\[(?:REDACTED|BLACKED OUT|HIDDEN)\]")
+_PARTIAL = re.compile(r"(?i)\[(?:page \d+ not extracted|not extracted[^\]]*|check the original[^\]]*)\]")
+
+
+def hard_case_lines(copies: list[tuple[str, bytes]]) -> list[str]:
+    """C031 import hard cases on the text copies: text black-boxed in the original is never guessed at, and a part
+    the extract could not read is marked so the original is checked. One line per copy and case; never the text."""
+    out = []
+    for name, data in copies:
+        try:
+            text = data.decode("utf-8")
+        except UnicodeError:
+            continue
+        if _BLACK_BOX.search(text):
+            out.append(f"Black-boxed text in {name}: it was hidden in the original and is kept hidden, never guessed.")
+        if _PARTIAL.search(text):
+            out.append(f"Partial extract of {name}: a part was not read; check the original for it.")
+    return out
+
+
+NOT_LEGAL_ADVICE ="Not legal advice: check what may be kept where this repo is hosted ({where})."
+
+
+def data_check(text: str, policy_on: bool = True, work: tuple[str, ...] | frozenset = ()) -> tuple[str, list[str]]:
+    """The one personal-data and secrets check on a draft or on text posted outside the kit (C031, A9 D3): a secret
+    is always removed, by kind, and never a choice; private and unplaceable personal data is removed while the data
+    policy is on (decision 6). Returns the text and the kinds removed, never a value."""
+    out, kinds = redact_text(text)
+    removed = [f"secret ({kind})" for kind in sorted(set(kinds))]
+    if policy_on:
+        found = [find["kind"] for find in personal_finds(out, work) if find["recommended"] == "redact"]
+        out, _count = redact_personal(out, work)
+        removed += [f"personal data ({kind})" for kind in PERSONAL_KINDS if kind in found]
+    return out, removed
+
+
+def project_data_check(project, text: str) -> tuple[str, list[str]]:
+    """``data_check`` with this project's data policy setting and work domain."""
+    from crav1_2.settings import data_policy_on  # noqa: PLC0415
+
+    on = data_policy_on(project)
+    return data_check(text, on, work_domains(project) if on else ())
 
 
 # IP addresses (2.0.0-alpha.17). An address with its prefix length, if any, is one token: a redaction never

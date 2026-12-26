@@ -33,20 +33,36 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from crav1_2 import plan_checks as pc
 from crav1_2 import view_model as vm
 from crav1_2 import words as wt
 from crav1_2.errors import EngineError
 from crav1_2.event_types import CHECKS, COVER_ID, STEP_ID
 from crav1_2.ids import handle
 
-USAGE = "plan check|missed|write|review <slug> [yes], plan patch <slug> <FN> <patch> ... [yes]"
-VERIFY_KINDS = ("unit", "integration", "e2e", "manual", "host-setup")
+USAGE = ("plan check|missed [<slug>], plan write|review|lint <slug> [yes], "
+         "plan patch <slug> <FN> <patch> ... [yes]")
+# The verify kinds (C071, owner decision 2026-12-26): every checks word but lint and typecheck.
+VERIFY_KINDS = tuple(word for word in CHECKS if word not in ("lint", "typecheck"))
 MAX_TASKS = 40
 MAX_LINES = 20
 LINE_CAP = 300
 PLAN_KEYS = ("constraints", "approach", "risks")
-TASK_KEYS = {"label", "step", "covers", "checks", "files", "after", "steps"}
-PAYLOAD_KEYS = {"plan", "linter", "missed", "tasks", "pieces"}
+TASK_KEYS = {"label", "step", "covers", "checks", "files", "after", "steps",
+             # The check reasoning of a task (C071): plan.md's Checks line, never an event field.
+             "verify", "edge", "limit", "algorithm", "touches", "owner", "suggestions"}
+TASK_TEXT_KEYS = ("verify", "edge", "limit", "algorithm", "touches", "owner")
+PAYLOAD_KEYS = {"plan", "linter", "missed", "tasks", "pieces", "security"}
+# make-plan writes no code and invents nothing (C068): a line that holds code, an endpoint or a performance number
+# the spec does not state is refused.
+_CODE = re.compile(r"```|^\s*(?:def|class|import|function|const|let|var|package|#include)\s|^\s*from\s+\S+\s+import\s"
+                   r"|\(\)\s*;|=>\s*\{|\{\s*return\b")
+_ENDPOINT = re.compile(r"\b(?:GET|POST|PUT|PATCH|DELETE)\s+/\S*|(?<![\w.])/api/\S+")
+_PERFORMANCE = re.compile(r"\b\d+(?:\.\d+)?\s*(?:ms|milliseconds?|seconds?|rps|requests per second|req/s)\b"
+                          r"|\bp9[059]\b", re.I)
+# What plan check reads beside spec.md (C068): the spec's ADRs and its diagrams page. An id a page names that the
+# spec does not have is a contradiction: the spec is the source of truth.
+_PAGE_ID = re.compile(r"\bAC[1-9]\d*\b|\bstep (S[1-9]\d*)\b", re.I)
 # What a plan does with each built piece (2.0.0-alpha.47, rollup 2.5): finish it, add a test for it, or leave it.
 # finish and add-a-test cut one task each; leave cuts nothing. add-a-test takes unit (the default) or integration.
 PIECE_CHOICES = ("finish", "add-a-test", "leave")
@@ -147,7 +163,59 @@ def check(project: Path, slug: str, state: dict | None = None) -> dict:
         missing.append("non-goals (at least one filled line under Non-goals)")
     for hold in _blocking_holds(state, slug):
         missing.append(f"an answer to question {handle(hold['question'])}, which holds planning: {hold['text']}")
-    return {"slug": slug, "facts": facts, "missing": missing}
+    pages = related_pages(project, slug)
+    ids = {item["id"] for item in _items(project, slug)} | {step["id"] for step in facts["steps"]}
+    for rel, text in pages.items():
+        for match in _PAGE_ID.finditer(text):
+            ref = (match.group(1) or match.group(0)).upper()
+            if ref not in ids:
+                missing.append(f"agreement with {rel}: it names {ref}, which the spec does not have. The spec is the "
+                               f"source of truth, so fix {rel} or tighten the spec")
+                break
+    return {"slug": slug, "facts": facts, "missing": missing, "read": sorted(pages)}
+
+
+def related_pages(project: Path, slug: str) -> dict[str, str]:
+    """What plan check reads beside spec.md: the spec's ``adr/`` records and the diagrams page named for the spec.
+    A spec or plan export lives outside git (Folder Decision 3), so there is none to read here."""
+    from crav1_2.names import SYSTEM_DIR  # noqa: PLC0415
+    from crav1_2.paths import spec_rel  # noqa: PLC0415
+
+    out = {}
+    folder = project / spec_rel(slug, "adr")
+    paths = sorted(folder.glob("*.md")) if folder.is_dir() else []
+    diagram = project / SYSTEM_DIR / "diagrams" / f"{slug}.md"
+    paths += [diagram] if diagram.is_file() else []
+    for path in paths:
+        out[path.relative_to(project).as_posix()] = path.read_text(encoding="utf-8")
+    return out
+
+
+def pick_slug(project: Path, args: list[str], word: str) -> tuple[str, str | None]:
+    """The spec to plan: the slug named, else the latest edited active 2.0 spec (never ``_template``). Several specs
+    edited last at the same time are not guessed: the run stops and asks which slug."""
+    if args:
+        return _one_slug(args, word), None
+    from crav1_2.paths import spec_rel  # noqa: PLC0415
+    from crav1_2.spec_lifecycle import inactive_problem  # noqa: PLC0415
+
+    state = _state(project)
+    found = []
+    for slug in sorted(vm.slices_by_slug(state)):
+        path = project / spec_rel(slug)
+        if slug.startswith("_") or not path.is_file() or inactive_problem(state, slug, "make-plan"):
+            continue
+        found.append((path.stat().st_mtime_ns, slug))
+    if not found:
+        raise EngineError(f"Refused: no active 2.0 spec to plan. Words: `{USAGE}`.")
+    found.sort(reverse=True)
+    latest = sorted(slug for stamp, slug in found if stamp == found[0][0])
+    if len(latest) > 1:
+        raise EngineError(f"Refused: several specs could be planned ({', '.join(latest)}). Say which: "
+                          f"`plan {word} <slug>`.")
+    others = [slug for _stamp, slug in found[1:]]
+    said = f"Using {found[0][1]}, the latest edited spec" + (f" (also: {', '.join(others)})" if others else "") + "."
+    return found[0][1], said
 
 
 def _stop(found: dict) -> None:
@@ -157,13 +225,15 @@ def _stop(found: dict) -> None:
 
 
 def check_word(project: Path, args: list[str]) -> dict:
-    slug = _one_slug(args, "check")
+    slug, said = pick_slug(project, args, "check")
     found = check(project, slug)
     _stop(found)
     facts = found["facts"]
-    text = (f"Plan check for {slug}: ready to plan.\n- Primary user: {facts['primary_user']}\n- v0: {facts['v0']}\n"
-            f"- Non-goals: {len(facts['non_goals'])}\n- Steps: {len(facts['steps'])}\nWrote nothing.\n")
-    return {"wrote": False, "slug": slug, "ready": True, "facts": facts, "text": text,
+    read = f"- Also read: {', '.join(found['read'])}\n" if found["read"] else ""
+    text = ((f"{said}\n" if said else "")
+            + f"Plan check for {slug}: ready to plan.\n- Primary user: {facts['primary_user']}\n- v0: {facts['v0']}\n"
+            f"- Non-goals: {len(facts['non_goals'])}\n- Steps: {len(facts['steps'])}\n{read}Wrote nothing.\n")
+    return {"wrote": False, "slug": slug, "ready": True, "facts": facts, "read": found["read"], "text": text,
             "ending": wt.run_next("Next, see what the plan may miss before the cut:", "walk", "make-plan", slug)}
 
 
@@ -194,7 +264,7 @@ def missed(project: Path, slug: str, state: dict, proposed: list[dict] | None = 
         if step["id"] not in covered and step["id"] not in by_step:
             out.append(f"Step {step['id']} has no task: {step['outcome']}")
     for row in open_questions(state=state, slug=slug):
-        out.append(f"Question {handle(row['question'])} is still open: {row['text']}")
+        out.append(f"Question {handle(row['id'])} is still open: {row['question']}")
     # The kept test suggestions (2.0.0-alpha.38, C049): the same engine as suggest-tests and add-scenarios.
     from crav1_2.tests_suggest import points as suggested  # noqa: PLC0415
 
@@ -204,7 +274,7 @@ def missed(project: Path, slug: str, state: dict, proposed: list[dict] | None = 
 
 
 def missed_word(project: Path, args: list[str]) -> dict:
-    slug = _one_slug(args, "missed")
+    slug, _said = pick_slug(project, args, "missed")
     state = _state(project)
     _stop(check(project, slug, state))
     points = missed(project, slug, state)
@@ -238,9 +308,76 @@ def _lines(value: object, what: str, *, need: bool) -> list[str]:
     return out
 
 
-def parse_payload(payload: dict | None, facts: dict, ids: set[str]) -> dict:
+def _invented(what: str, line: str, spec_text: str) -> None:
+    """make-plan writes no application code and invents no endpoint or performance goal the spec does not state."""
+    if _CODE.search(line):
+        raise EngineError(f"Refused: {what} holds application code. make-plan writes the plan, never code: no "
+                          "feature files, refactors or scaffolds. To build, start a new chat with the plan and run "
+                          "the build skill there.")
+    said = " ".join(spec_text.split()).casefold()
+    for pattern, kind in ((_ENDPOINT, "an endpoint"), (_PERFORMANCE, "a performance goal")):
+        for match in pattern.finditer(line):
+            if " ".join(match.group(0).split()).casefold() not in said:
+                raise EngineError(f"Refused: {what} names {kind}, {match.group(0)}, which the spec does not state. "
+                                  "The plan invents no endpoint, entity, screen or performance goal; add it to the "
+                                  "spec first.")
+
+
+def security_lines(project: Path, slug: str, state: dict) -> dict[str, str]:
+    """The kept security checks a plan maps (C071): each open kept security finding of a review of this spec, by its
+    handle, and each filled line of the spec's Security section, as ``Security <n>``."""
+    from crav1_2.critique import security_findings  # noqa: PLC0415
+    from crav1_2.finder_input import spec_lines  # noqa: PLC0415
+
+    reviews = state.get("reviews") or {}
+    out = {}
+    for rec in security_findings(state):
+        run = reviews.get(rec.get("review")) or {}
+        if not rec.get("closed") and run.get("target") == "spec" and run.get("ref") == slug:
+            out[handle(rec["finding"])] = rec.get("text") or ""
+    lines = [_filled(row["text"]) for row in spec_lines(_spec_text(project, slug))
+             if row["section"].strip().casefold() == "security"]
+    for number, line in enumerate((line for line in lines if line and not line.startswith("<!--")), 1):
+        out[f"Security {number}"] = line
+    return out
+
+
+def parse_security(value: object, wanted: dict[str, str], tasks: list[dict], existing: set[str], slug: str,
+                   *, need: bool) -> dict[str, str]:
+    """``{"<check>": "#2" | "T3" | "clash"}``: each kept security check maps to a task of the cut or ``covered by``
+    an existing task. A clash with a non-goal goes to the spec first."""
+    from crav1_2 import words as wt  # noqa: PLC0415
+
+    value = {} if value is None else value
+    if not isinstance(value, dict) or any(not isinstance(item, str) for item in value.values()):
+        raise EngineError('Refused: security is one object, each kept security check to a task: {"Security 1": '
+                          '"#2"} or {"F-1A2B": "T3"}.')
+    out = {}
+    for key, target in value.items():
+        if key not in wanted:
+            raise EngineError(f"Refused: security names {key}, which is not a kept security check of {slug}. "
+                              f"Checks: {', '.join(wanted) or 'none'}.")
+        if target == "clash":
+            raise EngineError(f"Refused: the security check {key} clashes with a non-goal of {slug}. Settle it in "
+                              f"the spec first: `{wt.command('walk', None, slug)}`.")
+        index = _INDEX.fullmatch(target)
+        if not ((index and int(index.group(1)) <= len(tasks)) or target in existing):
+            raise EngineError(f"Refused: security maps {key} to {target}, which is neither a task of this cut "
+                              "(#1, #2...) nor an existing task.")
+        out[key] = target
+    missing = [key for key in wanted if key not in out]
+    if need and missing:
+        raise EngineError(f"Refused: the kept security check {missing[0]} ({wanted[missing[0]]}) maps to no task. "
+                          "Map it in security to a task of this cut or to the task that covers it. Nothing was "
+                          "written.")
+    return out
+
+
+def parse_payload(payload: dict | None, facts: dict, ids: set[str], spec_text: str = "",
+                  kept: dict | None = None, dismissed: dict | None = None) -> dict:
     """The checked plan and tasks. Refuses a field the shape does not have, a task with no covers, a covers id the
-    spec does not have, a build task with no lint or verify kind, and an after that names a later task."""
+    spec does not have, a build task with no lint or verify kind, and an after that names a later task. The checks
+    of each task follow ``plan_checks.task_problem`` (C071); no line holds code or an invented goal (C068)."""
     from crav1_2.task_add import check_fields  # noqa: PLC0415
 
     if not isinstance(payload, dict) or not set(payload) <= PAYLOAD_KEYS or "plan" not in payload \
@@ -268,9 +405,10 @@ def parse_payload(payload: dict | None, facts: dict, ids: set[str]) -> dict:
         if label.casefold() in labels:
             raise EngineError(f"Refused: two tasks are called {label}.")
         labels.add(label.casefold())
+        name = f"task #{number} ({label})"
+        pc.out_of_plan(name, row.get("checks"))
         fields = {key: row[key] for key in ("step", "covers", "checks", "files") if key in row}
         fields = check_fields(fields)
-        name = f"task #{number} ({label})"
         if step_ids and "step" not in fields:
             raise EngineError(f"Refused: {name} names no step; the spec has steps {', '.join(step_ids)}.")
         if "step" in fields and fields["step"] not in step_ids:
@@ -283,9 +421,18 @@ def parse_payload(payload: dict | None, facts: dict, ids: set[str]) -> dict:
         checks = fields.get("checks") or []
         if not set(checks) & set(VERIFY_KINDS):
             raise EngineError(f"Refused: {name} names no verify kind ({', '.join(VERIFY_KINDS)}).")
-        if "manual" not in checks and "host-setup" not in checks and "lint" not in checks:
+        if not set(checks) & {"manual", "host-setup", "prod-write"} and "lint" not in checks \
+                and linter != pc.NO_LINTER:
             raise EngineError(f"Refused: {name} is a build task with no lint check; each build task names the "
                               "linter and its verify kinds.")
+        text = {key: _lines([row[key]], f"the {key} of {name}", need=True)[0]
+                for key in TASK_TEXT_KEYS if row.get(key) is not None}
+        refs = row.get("suggestions") or []
+        if not isinstance(refs, list) or any(not isinstance(ref, str) for ref in refs):
+            raise EngineError(f"Refused: suggestions of {name} is a list of kept test suggestions such as SG-1A2B.")
+        pc.task_problem(name, {**row, **text}, checks, spec_text)
+        if kept is not None:
+            pc.suggestion_problem(name, row, checks, kept, dismissed or {})
         after = row.get("after") or []
         if not isinstance(after, list) or any(not isinstance(ref, str) for ref in after):
             raise EngineError(f"Refused: after of {name} is a list such as [\"T1\", \"#1\", \"S1\"].")
@@ -297,7 +444,19 @@ def parse_payload(payload: dict | None, facts: dict, ids: set[str]) -> dict:
         steps = _lines(row.get("steps"), f"the guided steps of {name}", need=False)
         if steps and not guided:
             raise EngineError(f"Refused: {name} has guided steps but no manual check.")
-        tasks.append({"label": label, **fields, "after": list(after), "steps": steps, "number": number})
+        tasks.append({"label": label, **fields, "after": list(after), "steps": steps, "number": number, **text,
+                      "suggestions": [ref.upper() for ref in refs]})
+    if linter is None and any(not set(task.get("checks") or []) & {"manual", "host-setup", "prod-write"}
+                              for task in tasks):
+        raise EngineError("Refused: the plan names no linter for the code these tasks touch, so the build does not "
+                          "start. Add a linter to the repo and name it in linter, or go on without one: give linter "
+                          f"{pc.NO_LINTER}. Nothing is installed.")
+    for key in PLAN_KEYS:
+        for line in out_plan[key]:
+            _invented(f"plan {key}", line, spec_text)
+    for task in tasks:
+        for line in [task["label"], *task["steps"], task.get("verify") or ""]:
+            _invented(f"the task {task['label']}", line, spec_text)
     points = _lines(payload.get("missed"), "missed", need=False)
     return {"plan": out_plan, "linter": linter, "tasks": tasks, "missed": points}
 
@@ -406,9 +565,38 @@ def kept_files(old: str | None) -> list[str]:
     return out
 
 
+def _with_check_reasoning(state: dict, slug: str, plan: dict, rows: list[dict], security: dict[str, str]) -> dict:
+    """The plan's reasoning with what the engine adds (C068, C071): a Risks entry for each question kept open (a
+    question that held planning has stopped the check already, so none is asked about parking or answering it), a
+    Risks line naming each task that writes to production, and the Checks lines of the tasks and security checks."""
+    from crav1_2.questions import open_questions  # noqa: PLC0415
+
+    risks = list(plan["risks"])
+    for row in open_questions(state=state, slug=slug):
+        line = (f"Question {handle(row['id'])} is kept open and does not block a first demo: "
+                f"{' '.join(str(row['question']).split())}")
+        if line not in risks:
+            risks.append(line)
+    fresh = [row for row in rows if not row.get("kept")]
+    risks += [pc.risk_line(row) for row in fresh if pc.writes_prod(row)]
+    checks = [line for line in (pc.check_line(row) for row in fresh) if line]
+    by_number = {row["number"]: row["handle"] for row in rows if row.get("number")}
+    for key, target in security.items():
+        index = _INDEX.fullmatch(target)
+        checks.append(f"- {key}: " + (f"mapped to {by_number[int(index.group(1))]}" if index
+                                      else f"covered by {target}"))
+    return {**plan, "risks": risks, "checks": checks}
+
+
 def render_plan(title: str, plan: dict, built: list[str], linter: str | None, old: str | None = None) -> str:
-    """plan.md: build reasoning only. No task, check box or acceptance line."""
-    constraints = list(plan["constraints"]) + ([f"Lint with {linter}."] if linter else [])
+    """plan.md: build reasoning only. No task, check box or acceptance line. The Checks section, when the cut says
+    more than each task's checks words, holds one line per task (its handle and kinds, then its ``;`` verify items)
+    for ``plan lint``."""
+    from crav1_2.plan_checks import NO_LINTER  # noqa: PLC0415
+
+    lint = [] if not linter else (["No linter: the user chose to go on without one; nothing is installed."]
+                                  if linter == NO_LINTER else [f"Lint with {linter}."])
+    constraints = list(plan["constraints"]) + lint
     body = {"Build constraints": constraints, "Approach": plan["approach"],
             "Built pieces": built or ["Nothing is built yet for this spec."], "Risks": plan["risks"]}
     lines = [f"# Plan: {title}", "",
@@ -420,6 +608,8 @@ def render_plan(title: str, plan: dict, built: list[str], linter: str | None, ol
         lines.append("")
         if section == "Approach" and files:
             lines += [f"## {FILES_SECTION}", "", *files, ""]
+        if section == "Approach" and plan.get("checks"):
+            lines += ["## Checks", "", *plan["checks"], ""]
     return "\n".join(lines).rstrip("\n") + "\n"
 
 
@@ -556,9 +746,18 @@ def write_word(project: Path, args: list[str], payload: dict | None) -> dict:
     _stop(found)
     facts = found["facts"]
     ids = {item["id"] for item in _items(project, slug)}
-    parsed = parse_payload(payload, facts, ids)
+    from crav1_2 import tests_suggest as ts  # noqa: PLC0415
+
+    kept = {handle(rec["suggestion"]): rec.get("text") or "" for rec in ts.kept(state, slug)}
+    dropped = {handle(rec["suggestion"]): rec.get("text") or "" for rec in ts.dismissed(state, slug)}
+    parsed = parse_payload(payload, facts, ids, _spec_text(project, slug), kept, dropped)
     step_ids = [step["id"] for step in facts["steps"]]
     order = _ordered(parsed["tasks"], step_ids)
+    slice_id = vm.slices_by_slug(state)[slug]["slice"]
+    existing = {vm.task_handles(state)[rec["task"]] for rec in vm.slice_tasks(state, slice_id)
+                if not rec.get("removed")}
+    security = parse_security(payload.get("security"), security_lines(project, slug, state), parsed["tasks"],
+                              existing, slug, need=yes)
     # What have I missed runs before the cut (A5 D7); its points go to the user on the card.
     points = missed(project, slug, state, order, parsed["missed"])
     # Each built piece gets finish, add-a-test or leave (2.0.0-alpha.47); the yes refuses a piece with no choice.
@@ -567,11 +766,18 @@ def write_word(project: Path, args: list[str], payload: dict | None) -> dict:
     order = order + piece_tasks(pieces, choices, len(order) + 1)
     slice_rec = vm.slices_by_slug(state)[slug]
     events, rows = _cut(state, slug, slice_rec["slice"], order)
+    claim_lines, pruned = _claim_lines(project, state, slice_rec["slice"])
     title = vm.label(state, slice_rec["slice"])
     old_plan = project / spec_rel(slug, "plan.md")
-    text = render_plan(title, parsed["plan"], piece_lines(pieces, choices), parsed["linter"],
+    reasoning = _with_check_reasoning(state, slug, parsed["plan"], rows, security)
+    text = render_plan(title, reasoning, piece_lines(pieces, choices), parsed["linter"],
                        old_plan.read_text(encoding="utf-8") if old_plan.is_file() else None)
     card = recap(slug, points, text, rows, facts["steps"], pieces, choices)
+    prod = [row for row in rows if not row.get("kept") and pc.writes_prod(row)]
+    if prod:
+        card = card.replace("\nCard: ", "\nWrites to production: " + "; ".join(
+            f"{row['handle']} {row['label']} (owner: {row['owner']})" for row in prod)
+            + ". The yes on this card is your own yes for that write, and plan.md's Risks name it.\n\nCard: ", 1)
     guided = [row for row in rows if "manual" in row["checks"] and not row.get("kept")]
     manual = [manual_rel(slug, row["handle"]) for row in guided]
     out = {"slug": slug, "missed": points, "plan": spec_rel(slug, "plan.md"), "plan_text": text,
@@ -579,26 +785,55 @@ def write_word(project: Path, args: list[str], payload: dict | None) -> dict:
                                                     "kept")} for row in rows], "manual": manual, "card_text": card,
            "pieces": [{"name": row["name"], "choice": (choices.get(row["name"]) or {}).get("choice")}
                       for row in pieces]}
+    out["claims"] = claim_lines
+    said = "".join(f"{line}\n" for line in claim_lines)
     if not yes:
         return {**out, "wrote": False,
-                "text": card + f"Would write {spec_rel(slug, 'plan.md')} and append {len(events)} task.created. "
-                               "Wrote nothing.\n",
+                "text": card + said.replace("Cleared ", "Would clear ")
+                        + f"Would write {spec_rel(slug, 'plan.md')} and append {len(events)} task.created. "
+                          "Wrote nothing.\n",
                 "ending": wt.run_next("Say yes to write the plan and cut the tasks; the skill adds yes to the same "
                                       "words:", "walk", "make-plan", slug)}
     for rel in manual:
         if (project / rel).exists():
             raise EngineError(f"Refused: {rel} already exists; a cut never writes over a steps file.")
-    if events:
-        append_events(project, events)
+    if events or pruned:
+        # At the start of the write, the finished claims are cleared with no card, in the same batch (C095).
+        append_events(project, pruned + events)
     guarded_plan_write(project, slug, text)
     for rel, row in zip(manual, guided):
         guarded_write(project, rel, manual_stub(row).encode("utf-8"))
     views = _views(project, slug)
-    return {**out, "wrote": True, "appended": [event["type"] for event in events], "views": views,
-            "text": f"Wrote {spec_rel(slug, 'plan.md')} (build reasoning only) and cut {len(events)} tasks as "
+    return {**out, "wrote": True, "appended": [event["type"] for event in pruned + events], "views": views,
+            "text": said + f"Wrote {spec_rel(slug, 'plan.md')} (build reasoning only) and cut {len(events)} tasks as "
                     "task.created events" + (f", with {len(manual)} guided steps files" if manual else "") + ".\n",
             "ending": wt.run_next("Review the plan with one fresh agent, then walk its findings one at a time:",
                                   "walk", "review-plan", slug)}
+
+
+def _claim_lines(project: Path, state: dict, slice_id: str) -> tuple[list[str], list[dict]]:
+    """The claim lines a plan write says once, and the finished claims it clears (C095).
+
+    A plan write never renumbers, reorders, rewrites or removes a task the log already has (``_cut`` keeps it), so
+    a task someone else claimed is left unchanged; the write says once which claimed tasks were kept. At its start
+    it clears the finished claims with no card (``claims.prune_events``), in one summary line."""
+    from crav1_2 import claims as cl  # noqa: PLC0415
+    from crav1_2.repo import git_user  # noqa: PLC0415
+
+    handles = vm.task_handles(state)
+    open_ids = [rec["task"] for rec in vm.slice_tasks(state, slice_id) if not rec.get("removed")]
+    pruned, line = cl.prune_events(state, slice_id)
+    gone = {event["data"]["claim"] for event in pruned}
+    kept = [(task, rec) for task, rec in cl.claimed_tasks(state, open_ids, git_user(project)) if rec["claim"] not in gone]
+    lines = [line] if pruned else []
+    slug = (state.get("slices") or {}).get(slice_id, {}).get("slug") or ""
+    # An old claim is named here too, and never cleared: only its owner releases it (claims.claim_notes).
+    lines += [note["text"] for note in cl.claim_notes(state, slug, slice_id, cl.max_age(project))
+              if note["kind"] != "fresh" and not any(event["data"]["claim"] == note.get("claim") for event in pruned)]
+    if kept:
+        lines.append("Kept claimed tasks as they are: " + ", ".join(
+            f"{handles.get(task, task)} (claimed by {rec.get('owner')})" for task, rec in kept) + ".")
+    return lines, pruned
 
 
 def _views(project: Path, slug: str) -> list[str]:
@@ -625,11 +860,13 @@ def plan_word(project: Path, args: list[str], payload: dict | None) -> dict:
         return missed_word(project, args[1:])
     if args and args[0] == "write":
         return write_word(project, args[1:], payload)
+    if args and args[0] == "lint":
+        return pc.lint_word(project, _one_slug(args[1:], "lint"))
     if args and args[0] in ("review", "patch"):
         from crav1_2.plan_review import patch_word, review_word  # noqa: PLC0415  the review-plan part
 
         return (review_word if args[0] == "review" else patch_word)(project, args[1:])
-    raise EngineError(f"Refused: plan takes check, missed, write, review or patch. Words: `{USAGE}`.")
+    raise EngineError(f"Refused: plan takes check, missed, write, lint, review or patch. Words: `{USAGE}`.")
 
 
 __all__ = ["CHECKS", "COVER_ID", "SECTIONS", "built_pieces", "check", "missed", "plan_word", "render_plan",

@@ -62,6 +62,8 @@ SAMPLES = {
     "question.unheld": {"question": QUESTION, "how": "met"},
     "approval.requested": {"approval": APPROVAL, "role": "reviewer", "holds": [TASK]},
     "approval.recorded": {"approval": APPROVAL, "role": "reviewer"},
+    "approval.cleared": {"approval": APPROVAL, "why": "material change: the feed format changed"},
+    "approval.skipped": {"approval": APPROVAL, "why": "the reviewer is away and the change is behind a flag"},
     "claim.taken": {"claim": CLAIM, "branch": BRANCH, "tasks": [TASK], "owner": "person A", "until": "2026-12-09T02:00:00Z"},
     "claim.released": {"claim": CLAIM, "why": "done for today"},
     "todo.added": {"todo": TODO, "slice": SLICE, "text": "Ask person A about the header", "remind": "2026-12-10"},
@@ -135,7 +137,7 @@ class Builder:
     def add(self, kind: str, data: dict) -> dict:
         self.n += 1
         event = {
-            "v": 1, "id": ulid_n(self.n), "after": self.last, "at": f"2026-12-09T00:{self.n - 100:02d}:00Z",
+            "v": 1, "id": ulid_n(self.n), "after": self.last, "at": f"2026-12-09T{(self.n - 100) // 60:02d}:{(self.n - 100) % 60:02d}:00Z",
             "by": "engine", "for": "person A", "type": kind, "data": data,
         }
         event = validate_event(event)
@@ -197,7 +199,8 @@ class Schema(unittest.TestCase):
             ("workitem.linked", {**SAMPLES["workitem.linked"], "host": "github"}),
             ("workitem.linked", {**SAMPLES["workitem.linked"], "workitem": "52"}),
             ("thread.recorded", {key: value for key, value in SAMPLES["thread.recorded"].items() if key != "login"}),
-            ("finding.recorded", {**SAMPLES["finding.recorded"], "kind": "recheck"}),
+            # recheck is a finding kind since 2.0.0-alpha.42; a word outside the list is refused.
+            ("finding.recorded", {**SAMPLES["finding.recorded"], "kind": "a-made-up-kind"}),
             ("review.posted", {"pr": PR, "number": 41, "head": "a" * 40, "reviewer": "person-a",
                                "verdict": "approve", "kind": "reply"}),
         ):

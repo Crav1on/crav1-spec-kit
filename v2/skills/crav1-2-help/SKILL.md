@@ -24,7 +24,7 @@ Take a word that is already in the invocation. Do not ask which word it was.
 | `name-table` | every 1.x command and earlier 2.0 skill, and what it is now | `guide names` |
 | `whats-new [<version>]` with `since` | what is new in this build, in one version, or with `since <version>` in every newer version | `guide news [<version>]`, `guide news since <version>` |
 
-Read `references/ask-kit.md` for `ask-kit`, `list-skills`, `name-table` and `whats-new`, and `references/next-step.md` for `next-step`.
+Read `references/ask-kit.md` for `ask-kit`, `list-skills`, `name-table` and `whats-new`, and `references/next-step.md` for `next-step`. Every skill asks the user by `references/question-cards.md` and follows the standing rules in `references/standing-rules.md`, whose short form is the always-on rule `rules/always-on.md`.
 
 With no word, or a word that is not in this table, run `python -X utf8 -m crav1_2 words card help plain`, print its text, and stop. Do not guess a word. Print the engine `text` as it is, then the `ending` when there is one; quote the cited file and line, never an answer from memory. Every help answer ends with the reminder: A feature is the capability the product gains, and a spec is the document that describes it.
 

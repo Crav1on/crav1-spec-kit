@@ -31,7 +31,7 @@ The card is the first block of that text, `# Task card: T3 <label>`. It names th
 
 ## 4. Base guard
 
-Before the first edit and before every commit, check the checkout. On a base branch (the repo's default branch, `main`, `master`, `develop`, a `release/` branch) stop with `STATUS: blocked`, reason "on base branch <b>". Never commit implementation code there.
+Before the first edit and before every commit, check the checkout. On a base branch (the spec's into branch, the repo's default branch, `main`, `master`, `develop`, `development`, `dev`, `integration`, a `release/` branch) stop with `STATUS: blocked`, reason "on base branch <b>". Never commit implementation code there.
 
 ## 5. Work
 

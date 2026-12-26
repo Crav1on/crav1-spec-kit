@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 from pathlib import Path
 
-from crav1_2.cards import card_problems
+from crav1_2.cards import card_problems, card_wording, one_prompt
 from crav1_2.ending import render_covered, render_held, render_settled
 from crav1_2.errors import EngineError
 from crav1_2 import view_model as vm
@@ -776,6 +776,9 @@ def _end(text: str) -> str:
 
 def _render(card: dict, preamble: str, names: Names | None = None) -> str:
     names = names or Names()
+    problems = card_wording(card)  # the shared question rules (C003)
+    if problems:
+        raise EngineError("Refused: " + problems[0])
     lines = []
     if preamble.strip():
         lines.append(preamble.rstrip())
@@ -852,6 +855,7 @@ def _preview(plan: dict) -> dict:
     else:
         ending = None
     return {
+        "prompt": _one_prompt(plan["cards"], proposed),
         "wrote": False,
         "dry_run": True,
         "needs_finder": False,
@@ -865,6 +869,22 @@ def _preview(plan: dict) -> dict:
         "session": None,
         "events": [],
     }
+
+
+def _one_prompt(cards: list[dict], proposed: list[dict]) -> str:
+    """The dry run's one prompt (C003): every card together, then one closing yes that lists each write and the
+    file it lands in. Empty when there is no card."""
+    if not cards:
+        return ""
+    counts: dict[tuple[str, str], int] = {}
+    for item in proposed:
+        key = (item["file"], item.get("section") or "")
+        counts[key] = counts.get(key, 0) + 1
+    writes = [(f"{count} line{'s' if count != 1 else ''} under {section or 'the spec'}", f"`{path}`")
+              for (path, section), count in counts.items()]
+    texts = [{"key": card["card_id"], "question": card["card"]["question"], "text": card["card_text"]}
+             for card in cards]
+    return one_prompt(cards=texts, writes=writes)
 
 
 def _quiet_ending(plan: dict) -> str:

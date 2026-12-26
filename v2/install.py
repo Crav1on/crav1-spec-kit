@@ -87,6 +87,16 @@ def payloads(root: Path, vendors: tuple[str, ...] | list[str] = names.DEFAULT_VE
             files.append((f"{names.CLAUDE_SKILLS}/{skill.name}/{rel}", data))
             if "codex" in vendors:
                 files.append((f"{names.CODEX_SKILLS}/{skill.name}/{rel}", codex_text(path, data)))
+    # The always-on rule (C001): the short form, beside the skills. Cursor reads its front matter (alwaysApply);
+    # Claude Code loads every user rule, so its copy has no front matter.
+    rule = skills_root / f"{names.SKILL_PREFIX}help" / names.ALWAYS_ON_SOURCE
+    if rule.is_file():
+        data = filled(rule)
+        problem = always_on_problem(data.decode("utf-8"))
+        if problem:
+            raise SystemExit(f"Refused: the always-on rule {problem}.")
+        files.append((names.CURSOR_RULE, data))
+        files.append((names.CLAUDE_RULE, without_front_matter(data)))
     agents = root / "agents"
     if agents.is_dir():
         for path in sorted(agents.glob(f"{names.SKILL_PREFIX}*.md")):
@@ -94,6 +104,32 @@ def payloads(root: Path, vendors: tuple[str, ...] | list[str] = names.DEFAULT_VE
             files.append((f"{names.CURSOR_PLUGIN}/agents/{path.name}", data))
             files.append((f"{names.CLAUDE_AGENTS}/{path.name}", data))
     return files
+
+
+ALWAYS_ON_MAX = 2560
+# Sections a spec has; none of them belongs in an always-on rule (instructions, skills and specs are kept apart).
+SPEC_HEADINGS = ("## Acceptance", "## Non-goals", "## Primary user", "## Scenarios", "## Constraints", "## Tasks")
+
+
+def always_on_problem(text: str) -> str | None:
+    """Why an always-on rule text is refused: over its size, or holding spec text. None when it is the short form."""
+    size = len(text.encode("utf-8"))
+    if size > ALWAYS_ON_MAX:
+        return f"is {size} bytes, over {ALWAYS_ON_MAX}; it holds the short form only, the full text is a reference"
+    held = [heading for heading in SPEC_HEADINGS if heading.lower() in text.lower()]
+    if held:
+        return f"holds spec text ({', '.join(held)}); a spec stays in its spec folder"
+    return None
+
+
+def without_front_matter(data: bytes) -> bytes:
+    """Rule text without its leading ``---`` front matter block."""
+    text = data.decode("utf-8")
+    if text.startswith("---\n"):
+        end = text.find("\n---\n", 4)
+        if end >= 0:
+            text = text[end + 5:].lstrip("\n")
+    return text.encode("utf-8")
 
 
 def codex_text(path: Path, data: bytes) -> bytes:

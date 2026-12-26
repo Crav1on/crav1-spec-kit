@@ -294,6 +294,9 @@ def evaluate(repo: Path, slug: str, user: str | None = None, now: str | None = N
         "findings": sorted({row["finding"] for row in rows if row.get("finding")}),
         # 2.0.0-alpha.43 (C144): a project pinned to another kit version than the engine that runs says so.
         "warnings": _pin_warnings(repo),
+        # C095: a claim held past claim_max_age days is named; one whose pull request is open, or that is verified
+        # and waits only for its merge, is said to wait for that pull request, not called stale. Never cleared here.
+        "claims": _claim_lines(repo, state, slug),
         "problems": problems + ([] if rows or problems else [f"{slug} has no tasks in the event log yet."]),
         "not_checked": [NOT_CHECKED["host"]],
         "scenarios": {"checked": False, "reason": SCENARIOS_ELSEWHERE},
@@ -304,6 +307,17 @@ def evaluate(repo: Path, slug: str, user: str | None = None, now: str | None = N
     out["run_next"] = ready_ending(out)
     out["text"] = render(out)
     return out
+
+
+def _claim_lines(repo: Path, state: dict | None, slug: str) -> list[str]:
+    """The old-claim lines of the spec (C095), read from the claim events. Writes nothing."""
+    from crav1_2 import claims as cl  # noqa: PLC0415
+    from crav1_2 import view_model as vm  # noqa: PLC0415
+
+    slice_rec = vm.slices_by_slug(state).get(slug) if state is not None else None
+    if not slice_rec:
+        return []
+    return [note["text"] for note in cl.claim_notes(state, slug, slice_rec["slice"], cl.max_age(repo))]
 
 
 def _pin_warnings(repo: Path) -> list[str]:
@@ -395,6 +409,8 @@ def render(out: dict) -> str:
             lines.append(f"- {label(row)}" + (f": {why}" if why and bucket != "done" else ""))
     for warning in out["warnings"]:
         lines += ["", f"Warning: {warning}."]
+    for claim in out.get("claims") or []:
+        lines += ["", f"Claim: {claim}"]
     for problem in out["problems"]:
         lines += ["", f"Problem: {problem}"]
     lines += ["", "Not checked here:"] + [f"- {item}" for item in out["not_checked"]]

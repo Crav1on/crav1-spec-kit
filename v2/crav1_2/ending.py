@@ -176,6 +176,9 @@ def _check(text: str) -> None:
     if not text.startswith("Run next:"):
         raise EngineError("Refused: the ending must start with Run next.")
     also = 0
+    if sum(1 for line in text.splitlines() if line.startswith("Run next:")) > 1:
+        # One Run next block per run (C005): a word opened inside another prints no Run next of its own.
+        raise EngineError("Refused: the ending has more than one Run next block.")
     for line in text.splitlines():
         if line.startswith("Next:"):
             raise EngineError("Refused: the ending must not use a Next line.")

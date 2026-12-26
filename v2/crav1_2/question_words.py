@@ -256,6 +256,13 @@ def _settle_answer(project: Path, state: dict, picked: dict, payload: dict, yes:
                           + ", ".join(extra) + ".")
     word = _one_line(payload, "question", True)
     answer = _one_line(payload, "answer", True)
+    approval = next((item for item in (state.get("approvals") or {}).values()
+                     if word in (item["approval"], ids.handle(item["approval"]))), None)
+    if approval is not None:
+        # C046: a yes for an approval is not an answer, and no Approved line is ever written as one.
+        raise EngineError(f"Refused: {word} is an approval, not a question. A yes for it is not an answer: record it "
+                          f"with `{wt.command('walk', 'record-approval', picked.get('slug') or '<slug>')}`, naming "
+                          "who said yes and their words.")
     rec = find_question(state, word)
     row = next((item for item in picked["rows"] if item["id"] == rec["question"]), None)
     if row is None:
@@ -379,6 +386,12 @@ def approval_word(project: Path, args: list[str]) -> dict:
     handles = vm.task_handles(state)
     user = git_user(project)
     mine = {item["data"].get("approval") for item in by_user(events, user) if item["type"] == "approval.recorded"}
+    recorders = {item["data"].get("approval"): item.get("for") for item in events
+                 if item.get("type") == "approval.recorded"}
+    if rest and rest[0] == "gates":
+        return _gates(project, state, slug, slice_rec, rest[1:], yes)
+    if len(rest) >= 2 and rest[1] in ("clear", "skip"):
+        return _clear_or_skip(project, state, slug, slice_rec, rest, yes)
     if not rest:
         rows = sorted((rec for rec in (state.get("approvals") or {}).values()
                        if rec.get("slice") == slice_rec["slice"] and not rec.get("missing")),
@@ -389,9 +402,14 @@ def approval_word(project: Path, args: list[str]) -> dict:
             done = rec.get("recorded")
             state_text = (f"yes recorded from {done.get('who') or done.get('role')}"
                           + (" (you recorded it)" if rec["approval"] in mine else "") if done else "waiting")
+            if rec.get("skipped") and not done:
+                state_text = "skipped, with a reason; the hold is released"
             lines.append(f"- {ids.handle(rec['approval'])}: the yes of {rec.get('role')}, holds {held}: {state_text}")
+            lines += _approval_detail(rec, recorders)
         if not rows:
             lines.append("No approval is requested.")
+        implied = [row["implied"] for row in vm.task_states(state, slug, user).values() if row.get("implied")]
+        lines += implied
         return {"wrote": False, "approvals": [rec["approval"] for rec in rows], "text": "\n".join(lines) + "\n",
                 "ending": wt.run_next("See which tasks are ready:", "walk", "ready-check", slug)}
     if rest[0] == "request":
@@ -402,6 +420,12 @@ def approval_word(project: Path, args: list[str]) -> dict:
         tasks = _task_ids(state, slice_rec["slice"], rest[at + 1:])
         if not tasks:
             raise EngineError("Refused: an approval holds at least one task.")
+        twin = next((rec for rec in (state.get("approvals") or {}).values()
+                     if rec.get("slice") == slice_rec["slice"] and _same(rec.get("role"), role)
+                     and set(rec.get("holds") or []) == set(tasks) and not rec.get("missing")), None)
+        if twin:
+            raise EngineError(f"Refused: {ids.handle(twin['approval'])} already waits for the yes of {role} on these "
+                              "tasks; there is no second item for the same person and what.")
         data = {"approval": ids.new_id("approval"), "role": role, "holds": tasks, "slice": slice_rec["slice"]}
         shown = f"request the yes of {role}, holding " + ", ".join(handles.get(task, task) for task in tasks)
         if not yes:
@@ -426,7 +450,7 @@ def _record(project: Path, state: dict, slug: str, slice_rec: dict, rest: list[s
         raise EngineError(f"Refused: {rest[0]} is not an approval of {slug}. `record-approval {slug}` lists them.")
     rec = found[0]
     handle = ids.handle(rec["approval"])
-    marks = ("role", "who", "quote")
+    marks = ("role", "who", "quote", "source", "said-on", "accepted-on")
     said: dict[str, str] = {}
     key = None
     for word in rest[1:]:
@@ -446,20 +470,229 @@ def _record(project: Path, state: dict, slug: str, slice_rec: dict, rest: list[s
     if rec.get("recorded"):
         whose = " (you recorded it)" if rec["approval"] in mine else ""
         raise EngineError(f"Refused: the yes of {rec.get('role')} on {handle} is already recorded{whose}.")
+    if _same(rec.get("role"), LIVE):
+        raise EngineError(f"Refused: {handle} waits for the live yes, which is your own, given in the build run "
+                          "after its dry run is shown: `build live <slug> <T> approve`. A recorded approval is never "
+                          "that yes.")
+    for key in ("said-on", "accepted-on"):
+        if said.get(key) is not None and not _real_date(said[key]):
+            raise EngineError(f"Refused: {key} {said[key] or '(empty)'} is not a date as YYYY-MM-DD.")
+    if '"' in (said.get("quote") or ""):
+        raise EngineError("Refused: the quote holds a double quote. Say the person's words without one; the line "
+                          "puts the quote in double quotes.")
+    quote, removed = _checked_quote(project, said.get("quote"))
+    from crav1_2.repo import git_user  # noqa: PLC0415
+    from crav1_2.schema import now_utc  # noqa: PLC0415
+
     data = {"approval": rec["approval"], "role": rec["role"], "who": said["who"],
-            **({"quote": said["quote"]} if said.get("quote") else {})}
+            **({"quote": quote} if quote else {}),
+            **({"source": said["source"]} if said.get("source") else {}),
+            **({"said_on": said["said-on"]} if said.get("said-on") else {}),
+            "accepted_on": said.get("accepted-on") or now_utc()[:10]}
     if any(not value.strip() for value in data.values() if isinstance(value, str)):
-        raise EngineError("Refused: role, who and quote must not be empty.")
-    shown = f"record the yes of {rec['role']} from {said['who']} on {handle}" + (
-        f": \"{said['quote']}\"" if said.get("quote") else "")
+        raise EngineError("Refused: role, who, quote and source must not be empty.")
+    from crav1_2.approval_gates import approved_line, constraints_naming  # noqa: PLC0415
+
+    recorder = git_user(project)
+    line = approved_line(data, recorder)
+    spec_text = _spec_text(project, slug)
+    named = constraints_naming(spec_text, said["who"], rec.get("role"))
+    shown_lines = [line]
+    shown_lines += ([f"Constraint: {item}" for item in named] if named else
+                    [f"No line under ## Constraints names {said['who']} or {rec.get('role')}; the yes is still "
+                     "recorded only on your closing yes."])
+    shown_lines += [f"Removed from the quote before the write: {kind}." for kind in removed]
+    shown = f"record the yes of {rec['role']} from {said['who']} on {handle}"
     if not yes:
-        return {"wrote": False, "event": data, "text": f"Would {shown}. Would append approval.recorded. Wrote "
-                                                        "nothing.\n",
+        return {"wrote": False, "event": data, "line": line, "constraints": named, "removed": removed,
+                "text": f"Would {shown}:\n" + "\n".join(shown_lines)
+                        + "\nThe quote counts only after your closing yes. Would append approval.recorded. Wrote "
+                          "nothing.\n",
                 "ending": wt.run_next("Say yes to record it; the skill adds yes to the same words:", "walk",
                                       "record-approval", slug)}
-    append_events(project, [event("approval.recorded", data)])
-    return {"wrote": True, "approval": rec["approval"], "appended": ["approval.recorded"],
-            "text": f"Did: {shown}. Appended approval.recorded.\n",
+    new = event("approval.recorded", data)
+    append_events(project, [new])
+    after, _events = _state(project)
+    rows = vm.task_states(after, slug)
+    handles = vm.task_handles(after)
+    unblocked = [task for task in rec.get("holds") or [] if (rows.get(task) or {}).get("state") == "ready"]
+    still_live = [task for task in rec.get("holds") or [] if (rows.get(task) or {}).get("kind") == "live"]
+    text = [f"Did: {shown}.", line, f"For: the yes of {rec['role']}."]
+    if unblocked:
+        text.append("It unblocks " + ", ".join(f"{vm.label(after, t)} ({handles.get(t, t)})" for t in unblocked)
+                    + ".")
+    for task in still_live:
+        text.append(f"{handles.get(task, task)} still needs your own live yes in the build run, after its dry run; "
+                    "it stays unticked until then.")
+    text.append("Appended approval.recorded.")
+    if unblocked:
+        ending = wt.run_next("That approval is on record and the task can start:", "build", "build-task", slug,
+                             handles.get(unblocked[0], unblocked[0]))
+    else:
+        ending = wt.run_next("See which tasks are ready now:", "walk", "ready-check", slug)
+    ending += f"Uncommitted: the event log holds the new yes. Commit it: `{wt.command('commit')}`\n"
+    return {"wrote": True, "approval": rec["approval"], "appended": ["approval.recorded"], "line": line,
+            "unblocked": unblocked, "removed": removed, "text": "\n".join(text) + "\n", "ending": ending}
+
+
+LIVE = "live"  # build_live.LIVE_ROLE: the live yes is the user's own, recorded by `build live ... approve`
+
+
+def _real_date(value: str) -> bool:
+    from datetime import date  # noqa: PLC0415
+    import re  # noqa: PLC0415
+
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value or ""):
+        return False
+    try:
+        date.fromisoformat(value)
+    except ValueError:
+        return False
+    return True
+
+
+def _checked_quote(project: Path, quote: str | None) -> tuple[str | None, list[str]]:
+    """The quote after the personal-data and secrets check: a secret is always removed, never a choice; personal
+    data is removed while the data policy is on (decision 6). Returns the quote and the kinds removed."""
+    from crav1_2 import redact  # noqa: PLC0415
+    from crav1_2.settings import data_policy_on  # noqa: PLC0415
+
+    if not quote:
+        return quote, []
+    text, kinds = redact.redact_text(quote)
+    removed = [f"secret ({kind})" for kind in kinds]
+    if data_policy_on(project):
+        text, count = redact.redact_personal(text)
+        removed += ["personal data"] * bool(count)
+    return text, removed
+
+
+def _spec_text(project: Path, slug: str) -> str | None:
+    from crav1_2.paths import spec_rel  # noqa: PLC0415
+
+    path = project / spec_rel(slug)
+    return path.read_text(encoding="utf-8") if path.is_file() else None
+
+
+def _approval_detail(rec: dict, recorders: dict) -> list[str]:
+    from crav1_2.approval_gates import approved_line  # noqa: PLC0415
+
+    out = []
+    for old in rec.get("voided") or []:
+        out.append("  " + approved_line(old, recorders.get(rec["approval"])))
+        out.append(f"  Cleared: {str(old.get('cleared_at') or '')[:10]}, {old.get('cleared')}: the yes above no "
+                   "longer counts.")
+    if rec.get("recorded"):
+        out.append("  " + approved_line(rec["recorded"], recorders.get(rec["approval"])))
+    if rec.get("skipped"):
+        out.append(f"  Skipped: {rec['skipped']['why']} (recorded, so the hold on its tasks is released).")
+    return out
+
+
+def _find_approval(state: dict, slug: str, slice_rec: dict, word: str) -> dict:
+    found = [rec for rec in (state.get("approvals") or {}).values()
+             if word in (rec["approval"], ids.handle(rec["approval"])) and not rec.get("missing")]
+    if not found or found[0].get("slice") != slice_rec["slice"]:
+        raise EngineError(f"Refused: {word} is not an approval of {slug}. `record-approval {slug}` lists them.")
+    return found[0]
+
+
+SKIP_CARD = ("Card: Wait for this approval, or go on without it?\n"
+             "- **Wait for the approval** (Recommended): nothing is written; its tasks stay held until the yes is "
+             "recorded.\n"
+             "- **Skip it, with a reason**: type the reason; it is recorded in the event log, shown in the approval "
+             "list and the ready check, and the hold on its tasks is released.\n")
+
+
+def _clear_or_skip(project: Path, state: dict, slug: str, slice_rec: dict, rest: list[str], yes: bool) -> dict:
+    """``<AP> clear <why>``: a material change voids the yes. ``<AP> skip [why <reason>]``: the card, or the skip."""
+    from crav1_2.repo import append_events  # noqa: PLC0415
+    from crav1_2.ship_git import event  # noqa: PLC0415
+
+    rec = _find_approval(state, slug, slice_rec, rest[0])
+    handle = ids.handle(rec["approval"])
+    word, why = rest[1], " ".join(rest[2:]).strip()
+    if word == "clear":
+        if not rec.get("recorded"):
+            raise EngineError(f"Refused: {handle} has no recorded yes to clear.")
+        if not why:
+            raise EngineError(f"Refused: say the material change: `record-approval {slug} {handle} clear <why>`.")
+        data = {"approval": rec["approval"], "why": f"material change: {why}"}
+        kind, shown = "approval.cleared", (f"clear the yes of {rec['role']} on {handle} ({data['why']}): it no "
+                                           "longer counts, its tasks are held again, and a new yes, even in the same "
+                                           "words, is recorded after it")
+    else:
+        if rec.get("recorded") or rec.get("skipped"):
+            raise EngineError(f"Refused: {handle} is not waiting; there is nothing to skip.")
+        if not why.startswith("why ") or not why[4:].strip():
+            return {"wrote": False, "approval": rec["approval"], "card_text": SKIP_CARD,
+                    "text": f"{handle} waits for the yes of {rec['role']}. A skip is never silent: it needs a reason. "
+                            "Wrote nothing.\n",
+                    "ending": wt.run_next("Say the reason, then yes; the skill adds why and the reason:", "walk",
+                                          "record-approval", slug)}
+        data = {"approval": rec["approval"], "why": why[4:].strip()}
+        kind, shown = "approval.skipped", (f"skip the yes of {rec['role']} on {handle} because {data['why']}: the "
+                                           "reason is recorded and the hold on its tasks is released")
+    if not yes:
+        return {"wrote": False, "event": data, "text": f"Would {shown}. Would append {kind}. Wrote nothing.\n",
+                "ending": wt.run_next("Say yes to do it; the skill adds yes to the same words:", "walk",
+                                      "record-approval", slug)}
+    append_events(project, [event(kind, data)])
+    return {"wrote": True, "approval": rec["approval"], "appended": [kind], "text": f"Did: {shown}. Appended {kind}.\n",
+            "ending": wt.run_next("See which tasks are ready now:", "walk", "ready-check", slug)}
+
+
+def _gates(project: Path, state: dict, slug: str, slice_rec: dict, rest: list[str], yes: bool) -> dict:
+    """``gates [yes]``: each constraint that asks a named person's yes, with the suggested holds. With yes it appends
+    one approval.requested per gate that has a suggestion and no item yet; a gate with no match is asked once."""
+    from crav1_2.approval_gates import gates  # noqa: PLC0415
+    from crav1_2.repo import append_events  # noqa: PLC0415
+    from crav1_2.ship_git import event  # noqa: PLC0415
+
+    if rest:
+        raise EngineError(f"Refused: gates takes only yes: `record-approval {slug} gates`.")
+    handles = vm.task_handles(state)
+    tasks = [{"task": rec["task"], "label": vm.label(state, rec["task"])}
+             for rec in vm.slice_tasks(state, slice_rec["slice"]) if not rec.get("removed")]
+    found = gates(_spec_text(project, slug), tasks)
+    known = [rec for rec in (state.get("approvals") or {}).values()
+             if rec.get("slice") == slice_rec["slice"] and not rec.get("missing")]
+    lines, events, ask = [f"Approval gates in the constraints of {slug} (an Approved line is never written here)"], [], []
+    for gate in found:
+        twin = next((rec for rec in known if _same(rec.get("role"), gate["person"])
+                     and (_same(rec.get("what"), gate["what"]) or not rec.get("what"))), None)
+        held = ", ".join(handles.get(task, task) for task in gate["holds"])
+        if twin:
+            lines.append(f"- {gate['person']}: already {ids.handle(twin['approval'])}; no second item for the same "
+                         f"person and what. ({gate['what']})")
+        elif gate["holds"]:
+            lines.append(f"- {gate['person']} gives a yes before: {gate['what']} Suggested holds: {held}.")
+            events.append(event("approval.requested", {"approval": ids.new_id("approval"), "role": gate["person"],
+                                                       "holds": gate["holds"], "slice": slice_rec["slice"],
+                                                       "what": gate["what"]}))
+        else:
+            lines.append(f"- {gate['person']} gives a yes before: {gate['what']} No task matches.")
+            ask.append(gate)
+    if not found:
+        lines.append("No constraint asks a named person's yes.")
+    card = ""
+    if ask:
+        names = " and ".join(gate["person"] for gate in ask)
+        card = (f"Card: Which tasks wait for the yes of {names}?\n"
+                "- **Name the tasks** (Recommended): type the task numbers; each becomes held until that yes is "
+                "recorded in the event log.\n"
+                "- **Leave it**: nothing is written; no task waits for that yes.\n")
+    if not yes:
+        what = f"Would append {len(events)} approval.requested." if events else "Would append nothing."
+        return {"wrote": False, "gates": found, "ask": [gate["person"] for gate in ask], "card_text": card,
+                "text": "\n".join(lines) + f"\n{what} Wrote nothing.\n",
+                "ending": wt.run_next("Say yes to request them; the skill adds yes to the same words:", "walk",
+                                      "record-approval", slug, "gates")}
+    if events:
+        append_events(project, events)
+    return {"wrote": bool(events), "gates": found, "ask": [gate["person"] for gate in ask], "card_text": card,
+            "appended": [item["type"] for item in events],
+            "text": "\n".join(lines) + f"\nAppended {len(events)} approval.requested.\n",
             "ending": wt.run_next("See which tasks are ready now:", "walk", "ready-check", slug)}
 
 

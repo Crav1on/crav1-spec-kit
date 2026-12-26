@@ -15,6 +15,8 @@
   phone numbers and mail addresses from what it writes. ``settings data-policy on|off [yes]`` sets it.
 - ``boards`` (2.0.0-alpha.45, C119): where work items go on Azure Boards, shared: ``area``, ``iteration`` and
   ``child_type`` (the work item type a task becomes), each one line. ``boards where ... yes`` sets it.
+- ``claim_max_age`` (C095): a whole number of days from 1 to 365, shared, default 3. A claim held longer gets the
+  old-claim warning in ``claim list`` and the ready check; it is never cleared on its own (1.x ``Claim max age:``).
 
 An unknown key is refused with the key named. Only personal keys may be in the local file; any other key there is
 refused. Every read goes through ``read``/``effective`` and every write through ``paths.guarded_write``, which asks
@@ -35,15 +37,16 @@ from crav1_2.paths import OLD_SETTINGS, SETTINGS, SETTINGS_LOCAL, guarded_settin
 from crav1_2.version import version_key
 
 IP_KEYS = ("ip_allow", "ip_redact")
-KEYS = ("boards", "chain", "commit_style", "data_policy", "flags", "ip_allow", "ip_redact", "version_pin")
+KEYS = ("boards", "chain", "claim_max_age", "commit_style", "data_policy", "flags", "ip_allow", "ip_redact",
+        "version_pin")
 # Where work items go on Azure Boards (2.0.0-alpha.45, C119): shared, set by boards where after a yes. The
 # organisation and project come from the client repo record, never from here.
-BOARDS_KEYS = ("area", "child_type", "iteration")
+BOARDS_KEYS = ("area", "child_type", "done_state", "iteration")
 # The keys a person may set for themselves in the git-ignored local file. flags (2.0.0-alpha.43, C146) is personal
 # only: the early-access flags you turned on, kept in the local file.
 PERSONAL = ("commit_style", "flags")
 LOCAL_ONLY = ("flags",)
-DEFAULTS = {"boards": {}, "chain": {"method": "merge"}, "commit_style": "house", "data_policy": "on", "flags": [], "ip_allow": [],
+DEFAULTS = {"boards": {}, "chain": {"method": "merge"}, "claim_max_age": 3, "commit_style": "house", "data_policy": "on", "flags": [], "ip_allow": [],
             "ip_redact": [], "version_pin": None}
 # The data policy (2.0.0-alpha.29, decision 6): on removes phone numbers and mail addresses from what add-to-sot
 # writes. Shared by the team; on by default.
@@ -100,6 +103,11 @@ def parse(text: str, *, local: bool = False) -> dict:
         if data["data_policy"] not in DATA_POLICY:
             raise ValueError(f"has data_policy {data['data_policy']!r}; it is on or off.")
         out["data_policy"] = data["data_policy"]
+    if "claim_max_age" in data:
+        days = data["claim_max_age"]
+        if isinstance(days, bool) or not isinstance(days, int) or not 1 <= days <= 365:
+            raise ValueError(f"has claim_max_age {days!r}; it is a whole number of days from 1 to 365.")
+        out["claim_max_age"] = days
     if "commit_style" in data:
         if not _word(data["commit_style"]):
             raise ValueError("has commit_style that is not one hyphenated word, like house.")

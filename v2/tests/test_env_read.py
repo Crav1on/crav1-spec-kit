@@ -105,6 +105,87 @@ class ReadInside(ShipCase):
         with self.assertRaises(env.ProductionStop):
             env.guarded_read("prod", lambda: self.fail("a data read ran past a production name"))
 
+    def test_naming_production_stops_and_lists_nothing(self):
+        # C125: naming production, prod or live stops the read before it starts, even beside a non-prod word.
+        before = self.log_bytes()
+        for words in (("prod",), ("test", "live"), ("dev", "production", "yes")):
+            with self.subTest(words=words):
+                out, hosts = self.read(GITHUB, *words)
+                self.assertEqual(hosts, [])
+                self.assertEqual(out["marks"], [])
+                self.assertFalse(out["wrote"])
+                self.assertIn("Stopped: you named production", out["text"])
+                self.assertIn("lists no resource", out["text"])
+        self.assertEqual(self.log_bytes(), before)
+        # A non-prod word keeps only the resources that say it; an unknown word is refused.
+        out, _ = self.read([("azure-account-show", "signed-in"), ("azure-group-list", "classes")], "test")
+        self.assertEqual([mark["env"] for mark in out["marks"]], ["sample-app-test"])
+        with self.assertRaises(EngineError):
+            self.read(GITHUB, "nightly")
+
+    def test_one_shape_card_for_three_classes(self):
+        # C125: one yes or no card for pre-prod, shared and prod-only together; a class with none says so.
+        out, hosts = self.read([("azure-account-show", "signed-in"), ("azure-group-list", "classes")])
+        classes = {mark["env"]: mark["class"] for mark in out["marks"]}
+        self.assertEqual(classes, {"sample-subscription": "unmarked", "sample-app-test": "taken",
+                                   "sample-app-pre-prod": "pre-prod", "sample-app-prod": "prod-only",
+                                   "sample-api-dev": "taken"})
+        self.assertEqual(out["text"].count("Card: Read these for shape and connections only?"), 1)
+        self.assertIn("Pre-prod: sample-app-pre-prod. Shared with prod: none. Prod-only: sample-app-prod.",
+                      out["text"])
+        self.assertEqual(sorted(out["pending"]), ["sample-app-pre-prod", "sample-app-prod"])
+        self.assertEqual(out["shaped"], [])
+        self.assertTrue(all(tuple(call[:3]) in LISTINGS for call in hosts), hosts)
+        # The pre-prod name is not production now (owner decision 2026-12-26); prod-only is.
+        marks = {mark["env"]: mark for mark in out["marks"]}
+        self.assertFalse(marks["sample-app-pre-prod"]["production"])
+        self.assertTrue(marks["sample-app-prod"]["production"])
+        self.assertEqual(out["stopped"], ["sample-app-prod"])
+
+    def test_no_lists_them_not_read_and_prod_only_stays_skipped(self):
+        out, _ = self.read([("azure-account-show", "signed-in"), ("azure-group-list", "classes"),
+                            ("azure-account-user", "person-a")], "skip-shape", "yes")
+        self.assertEqual(sorted(out["declined"]), ["sample-app-pre-prod", "sample-app-prod"])
+        self.assertEqual(out["skipped"], ["sample-app-prod"])
+        self.assertEqual(out["shaped"], [])
+        self.assertIn("Not read, as you said no to the shape read: sample-app-pre-prod, sample-app-prod.",
+                      out["text"])
+        self.assertIn("Skipped: sample-app-prod (name says prod), prod only.", out["text"])
+        self.assertNotIn("Card:", out["text"])
+        marks = {data["env"]: data for data in self.of("env.marked")}
+        self.assertEqual(marks["sample-app-prod"]["class"], "prod-only")
+
+    def test_prod_only_line_after_the_yes(self):
+        out, _ = self.read([("azure-account-show", "signed-in"), ("azure-group-list", "classes")], "read-shape")
+        self.assertEqual(sorted(row["env"] for row in out["shaped"]), ["sample-app-pre-prod", "sample-app-prod"])
+        self.assertTrue(all(row["shape_only"] for row in out["shaped"]))
+        self.assertIn("- sample-app-prod (Azure resource group): Seen in Azure prod. prod only (name says prod). "
+                      "Shape and connections only.", out["text"])
+        self.assertIn("Seen in Azure pre-prod (name says pre-prod). Shape and connections only.", out["text"])
+        self.assertIn("Stopped before any data read: sample-app-prod is production", out["text"])
+
+    def test_shared_line_shows_both_sources(self):
+        # A 1.x marks line said prod for a resource whose own name says dev: shared with prod, both sources shown.
+        from crav1_2 import ship_git as sg  # noqa: PLC0415
+        from crav1_2.repo import append_events  # noqa: PLC0415
+
+        append_events(self.project, [sg.event("env.marked", {"env": "sample-api-dev", "host": "azure",
+                                                             "kind": "resource-group", "production": True,
+                                                             "source": "1.x marks.md line 3"})])
+        out, _ = self.read([("azure-account-show", "signed-in"), ("azure-group-list", "classes"),
+                            ("azure-account-user", "person-a")], "read-shape", "yes")
+        line = next(line for line in out["text"].splitlines() if line.startswith("- sample-api-dev"))
+        self.assertIn("shared with prod (name says dev; 1.x marks.md line 3 says prod)", line)
+        self.assertIn("Seen in Azure dev. Shape and connections only.", line)
+        self.assertIn("sample-api-dev", out["stopped"])  # shared trips the production guard
+        mark = next(data for data in self.of("env.marked") if data["env"] == "sample-api-dev"
+                    and data.get("class"))
+        self.assertEqual((mark["class"], mark["production"]), ("shared", True))
+        self.assertEqual(mark["sources"], "name says dev; 1.x marks.md line 3 says prod")
+        # The next read keeps the other source, so the resource stays shared.
+        again, _ = self.read([("azure-account-show", "signed-in"), ("azure-group-list", "classes")])
+        self.assertEqual(next(m["class"] for m in again["marks"] if m["env"] == "sample-api-dev"), "shared")
+
     def test_signed_out_says_so_and_writes_nothing(self):
         before = self.log_bytes()
         pairs = [("github-environments", "not-signed-in"), ("azure-account-show-signed-out", "not-signed-in")]
