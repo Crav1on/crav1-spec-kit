@@ -236,6 +236,72 @@ class NamesOnly(unittest.TestCase):
         self.assertEqual(run.call_count, 4)
 
 
+class ShapeQueryOnly(unittest.TestCase):
+    """A resource read passes the allow list only with the shape read's own projection, asked once with --query."""
+
+    SHOW = ["az", "resource", "show", "--ids", "/subscriptions/0/x"]
+    LIST = ["az", "resource", "list", "--resource-group", "sample-preprod"]
+
+    def test_the_engine_and_the_allow_list_use_the_same_projections(self):
+        self.assertEqual(host_read.SHAPE_PROJECTIONS, {("az", "resource", "list"): env.RESOURCE_LIST_QUERY,
+                                                       ("az", "resource", "show"): env.SHAPE_QUERY})
+        self.assertEqual(env.RESOURCE_LIST_QUERY, "[].{name:name, type:type, id:id}")
+
+    def test_the_shape_queries_pass(self):
+        with mock.patch.object(host_read.subprocess, "run") as run:
+            for cmd in (self.LIST + ["--query", env.RESOURCE_LIST_QUERY, "--output", "json"],
+                        self.SHOW + ["--query", env.SHAPE_QUERY, "--output", "json"],
+                        ["az", "resource", "show", "--query", env.SHAPE_QUERY, "--ids", "/subscriptions/0/x"]):
+                with self.subTest(cmd=" ".join(cmd)[:60]):
+                    host_read.run_read_only(cmd, cwd=support.V2, timeout=5)
+        self.assertEqual(run.call_count, 3)
+
+    def test_any_other_query_is_refused_before_a_command_starts(self):
+        show, listed = env.SHAPE_QUERY, env.RESOURCE_LIST_QUERY
+        refused = []
+        for base, allowed, other in ((self.SHOW, show, listed), (self.LIST, listed, show)):
+            refused += [
+                base,                                                   # no --query at all
+                base + ["--query", "properties.connectionString"],      # a connection string
+                base + ["--query", "properties"],                       # every property, values and all
+                base + ["--query", "[]"], base + ["--query", "*"], base + ["--query", "@"],
+                base + ["--query", "properties.siteConfig.appSettings[].value"],
+                base + ["--query", "[].properties"],
+                base + ["--query", other],                              # the other read's projection
+                base + ["--query=properties.connectionString"],         # the equals form
+                base + [f"--query={allowed}"],                          # the equals form, even with the shape one
+                base + ["-q", allowed], base + ["-q", "properties"],    # the short form
+                base + ["--query", allowed, "--query", "properties"],   # a doubled --query
+                base + ["--query", "properties", "--query", allowed],
+                base + ["--query", allowed, "-q", "properties"],
+                base + ["--query", allowed + ".properties"],            # starts with the allowed one
+                base + ["--query", allowed[:-1] + ", secrets: properties}"],
+                base + ["--query", f"[{allowed}, properties]"],         # contains the allowed one
+                base + ["--query"],                                     # a --query with no projection
+                base + ["--quer", "properties", "--query", allowed],    # a shortened flag
+            ]
+        with mock.patch.object(host_read.subprocess, "run") as run:
+            for cmd in refused:
+                with self.subTest(cmd=" ".join(cmd)[:80]):
+                    with self.assertRaises(EngineError) as caught:
+                        host_read.run_read_only(cmd, cwd=support.V2, timeout=5)
+                    self.assertTrue(caught.exception.message.startswith("Refused:"))
+            run.assert_not_called()
+
+    def test_the_secret_store_refusals_still_hold(self):
+        vault = ["az", "keyvault", "secret", "list", "--vault-name", "sample-vault"]
+        site = ["az", "webapp", "config", "appsettings", "list", "--ids", "/subscriptions/0/x"]
+        with mock.patch.object(host_read.subprocess, "run") as run:
+            for cmd in (vault + ["--query", env.SHAPE_QUERY], site + ["--query", env.RESOURCE_LIST_QUERY],
+                        vault + ["-q", "[].name"], site + ["--query", "[].value"],
+                        ["az", "keyvault", "secret", "show", "--vault-name", "v", "--name", "a"],
+                        ["az", "storage", "account", "keys", "list", "--query", "[].name"],
+                        ["az", "resource", "show", "--ids", "/subscriptions/0/x", "--query", "[].name"]):
+                with self.subTest(cmd=" ".join(cmd)[:60]), self.assertRaises(EngineError):
+                    host_read.run_read_only(cmd, cwd=support.V2, timeout=5)
+            run.assert_not_called()
+
+
 class SkillText(unittest.TestCase):
     TEXT = READ_ENVIRONMENT.read_text(encoding="utf-8")
 

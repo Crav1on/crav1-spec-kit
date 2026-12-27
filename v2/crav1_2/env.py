@@ -329,16 +329,10 @@ def card_lines(held: list[dict]) -> list[str]:
 
 # Shape means names, types, setting keys, routes, timers, links and secret names. Every read below asks the host for
 # those fields alone (a --query projection), so no value comes back but a resource id or a hostname; what does come
-# back is checked again before it is shown.
-RESOURCE_LIST_QUERY = "[].{name:name, type:type, id:id}"
-SHAPE_QUERY = ("{type: type, settingKeys: keys(properties || `{}`), "
-               "hosts: [properties.defaultHostName, properties.fullyQualifiedDomainName, properties.fqdn, "
-               "properties.hostName], hostNames: properties.hostNames, "
-               "links: values(properties || `{}`)[?type(@) == 'string' && starts_with(@, '/subscriptions/')], "
-               "routes: [properties.routes[].name, properties.routingRules[].name, "
-               "properties.requestRoutingRules[].name][], "
-               "triggerNames: keys(properties.definition.triggers || `{}`), "
-               "triggerTypes: values(properties.definition.triggers || `{}`)[*].type}")
+# back is checked again before it is shown. The two projections live with the read-only allow list in host_read,
+# which lets a resource read through with exactly these and no other.
+RESOURCE_LIST_QUERY = host_read.RESOURCE_LIST_QUERY
+SHAPE_QUERY = host_read.SHAPE_QUERY
 NAMES_ONLY = "[].name"
 _RESOURCE_ID = re.compile(r"^/subscriptions/[^/\s]+(?:/[^/\s]+)+$")
 _HOSTNAME = re.compile(r"^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{1,62}$", re.I)
