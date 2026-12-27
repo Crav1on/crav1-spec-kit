@@ -348,7 +348,8 @@ def _prepare(repo: Path, inv: Invocation, payload: dict, verified: list[int] | N
         redactions.extend(more)
     added_by = _added_by(repo, payload, passages)
     added = datetime.now().astimezone().date().isoformat()
-    originals, more = _originals(payload.get("originals") or [], repo, secrets_checked)
+    left_out: dict[str, list[dict]] = {}
+    originals, more = _originals(payload.get("originals") or [], repo, secrets_checked, left_out)
     redactions.extend(more)
     originals, more, source_display, mail_path = _attach_mail(repo, inv, payload, originals)
     redactions.extend(more)
@@ -363,14 +364,23 @@ def _prepare(repo: Path, inv: Invocation, payload: dict, verified: list[int] | N
         ]
     personal = 0
     policy = False
+    policy_finds: list[dict] = []
+    in_source: list[dict] = []
     if not secrets_checked:
-        # The data policy (2.0.0-alpha.29, decision 6): on by default, phone numbers and mail addresses are removed
-        # from the quotes, the know blocks and the copies. Names stay. The starter keeps its own answers.
+        from crav1_2.redact import redact_black_boxes, redact_contacts  # noqa: PLC0415
         from crav1_2.settings import data_policy_on  # noqa: PLC0415
 
+        # Text the source already blacked out is never copied (2.0.0-alpha.49, C031), policy or not.
+        title, passages, know, originals, in_source = _clean_all(title, passages, know, originals,
+                                                                 redact_black_boxes)
+        # The data policy (2.0.0-alpha.29, decision 6): on by default, private contact details are removed from the
+        # quotes, the know blocks and the copies, and so is one it cannot place; a work email, office phone or office
+        # address stays (2.0.0-alpha.49). Nothing is asked. Names stay. The starter keeps its own answers.
         policy = data_policy_on(repo)
         if policy:
-            title, passages, know, originals, personal = _redact_personal(title, passages, know, originals)
+            title, passages, know, originals, policy_finds = _clean_all(title, passages, know, originals,
+                                                                        redact_contacts)
+            personal = sum(1 for item in policy_finds if item["done"] == "redacted")
     vendor = None
     captured = None
     session_id = None
@@ -464,8 +474,25 @@ def _prepare(repo: Path, inv: Invocation, payload: dict, verified: list[int] | N
         "picked": inv.picked[0] if inv.picked else None,
         "personal": personal,
         "policy": policy,
+        "policy_finds": policy_finds,
+        "in_source": in_source,
+        "left_out": left_out,
+        "hosted": _hosted(repo) if policy else None,
         "marks": [dict(row) for row in payload.get("marks") or []],
     }
+
+
+def _hosted(repo: Path) -> str:
+    """Where the repo is hosted, by service only (no owner or repo name): for the not-legal-advice line."""
+    from crav1_2 import host_read  # noqa: PLC0415
+
+    url = host_read._remote_url(repo)
+    host = host_read.host_of(url).get("host")
+    if host == "github":
+        return "on GitHub"
+    if host == "azure":
+        return "on Azure DevOps"
+    return "on another git host" if url else "nowhere yet (no git remote)"
 
 
 def _address_check(repo: Path, inv: Invocation, payload: dict, prepared: dict) -> dict | None:
@@ -518,8 +545,14 @@ def _address_check(repo: Path, inv: Invocation, payload: dict, prepared: dict) -
     prepared["title"] = clean(prepared["title"])
     prepared["know"] = [{**block, "heading": clean(block["heading"]), "body": clean(block["body"])}
                         for block in prepared["know"]]
-    prepared["_originals"] = [(name, clean(data.decode("utf-8")).encode("utf-8"))
-                              for name, data in prepared.get("_originals") or []]
+    copies, ip_files = [], []
+    for name, data in prepared.get("_originals") or []:
+        before = count
+        copies.append((name, clean(data.decode("utf-8")).encode("utf-8")))
+        if count > before:
+            ip_files.append(name)  # the note page says this copy is no longer the untouched original
+    prepared["_originals"] = copies
+    prepared["ip_files"] = ip_files
     prepared["ip_changes"] = [list(change) for change in address_changes(items)]
     lines = []
     if count:
@@ -708,35 +741,64 @@ def _redact_passages(passages: list[dict]) -> tuple[list[dict], list[str]]:
     return cleaned, kinds
 
 
-def _redact_personal(title: str, passages: list[dict], know: list[dict], originals: list[tuple[str, bytes]]
-                     ) -> tuple[str, list[dict], list[dict], list[tuple[str, bytes]], int]:
-    """Phone numbers and mail addresses out of everything the note writes (the data policy, 2.0.0-alpha.29)."""
-    from crav1_2.redact import redact_personal  # noqa: PLC0415
+def _clean_all(title: str, passages: list[dict], know: list[dict], originals: list[tuple[str, bytes]], check
+               ) -> tuple[str, list[dict], list[dict], list[tuple[str, bytes]], list[dict]]:
+    """``check(text) -> (text, finds)`` over everything the note writes: the title, the quotes, the know blocks and
+    the copies. Each find comes back with where it is (``title``, ``passage 2``, ``know 1``, ``chat.txt line 3``)
+    and, for a copy, its file. The data policy (2.0.0-alpha.29) and black-boxed text (2.0.0-alpha.49) use it."""
+    found: list[dict] = []
 
-    count = 0
-
-    def clean(text: str) -> str:
-        nonlocal count
-        text, found = redact_personal(text)
-        count += found
+    def clean(text: str, where: str, file: str | None = None) -> str:
+        text, finds = check(text)
+        for item in finds:
+            place = {"where": f"{file} line {item['line']}", "file": file} if file else {"where": where}
+            found.append({**item, **place})
         return text
 
-    title = clean(title)
+    title = clean(title, "title")
     cleaned = []
-    for passage in passages:
+    for number, passage in enumerate(passages, 1):
         passage = dict(passage)
         for key in ("quote", "answers"):
             if isinstance(passage.get(key), str):
-                passage[key] = clean(passage[key])
+                passage[key] = clean(passage[key], f"passage {number}")
         cleaned.append(passage)
-    know = [{**block, "heading": clean(block["heading"]), "body": clean(block["body"])} for block in know]
+    know = [{**block, "heading": clean(block["heading"], f"know {number}"),
+             "body": clean(block["body"], f"know {number}")} for number, block in enumerate(know, 1)]
     copies = []
     for name, data in originals:
         try:
-            copies.append((name, clean(data.decode("utf-8")).encode("utf-8")))
+            copies.append((name, clean(data.decode("utf-8"), name, name).encode("utf-8")))
         except UnicodeError:
             copies.append((name, data))
-    return title, cleaned, know, copies, count
+    return title, cleaned, know, copies, found
+
+
+_SECRET_MARK = re.compile(r"\[redacted: (access-key|private-key|secret|token)\]")
+
+
+def _copies_changed(prepared: dict) -> list[dict]:
+    """Each stored copy that is no longer the untouched original (2.0.0-alpha.49, C031): what was removed by kind
+    (a secret kind, a personal-data kind or an address), the places the source had blacked out, and the parts a
+    partial extract left out. The note page lists them, as a 1.x source README did."""
+    rows = []
+    policy = [item for item in prepared.get("policy_finds") or [] if item["done"] == "redacted"]
+    for name, data in prepared.get("_originals") or []:
+        text = data.decode("utf-8", errors="replace")
+        kinds = set(_SECRET_MARK.findall(text)) | {item["kind"] for item in policy if item.get("file") == name}
+        if name in (prepared.get("ip_files") or []):
+            kinds.add("ip-address")
+        row: dict = {"file": name}
+        if kinds:
+            row["redacted"] = sorted(kinds)
+        boxed = sum(1 for item in prepared.get("in_source") or [] if item.get("file") == name)
+        if boxed:
+            row["in_source"] = boxed
+        if (prepared.get("left_out") or {}).get(name):
+            row["left_out"] = [dict(part) for part in prepared["left_out"][name]]
+        if len(row) > 1:
+            rows.append(row)
+    return rows
 
 
 def _redact_know(know: list[dict]) -> tuple[list[dict], list[str]]:
@@ -751,7 +813,37 @@ def _redact_know(know: list[dict]) -> tuple[list[dict], list[str]]:
     return cleaned, kinds
 
 
-def _originals(items: object, repo: Path, checked: bool = False) -> tuple[list[tuple[str, bytes]], list[str]]:
+def _left_out(item: dict) -> list[dict]:
+    """A partial extract's ``left_out`` (2.0.0-alpha.49, C031): each part not in the copy, with why."""
+    parts = item.get("left_out")
+    if parts is None:
+        return []
+    ok = isinstance(parts, list) and parts and all(
+        isinstance(part, dict) and set(part) == {"part", "why"}
+        and all(isinstance(part[key], str) and part[key].strip() and "\n" not in part[key] for key in ("part", "why"))
+        for part in parts)
+    if not ok:
+        raise EngineError('Refused: left_out lists each part the extract skipped, with why, as in '
+                          '[{"part": "page 3", "why": "a scan with no text layer"}].')
+    found = []
+    for part in parts:
+        text = f"{part['part']} {part['why']}"
+        if redact_text(text)[1] or _personal_in(text):
+            raise EngineError(f"Refused: a left_out part of {item.get('name')} carries personal data or a secret.")
+        found.append({"part": " ".join(part["part"].split()), "why": " ".join(part["why"].split())})
+    return found
+
+
+def _personal_in(text: str) -> bool:
+    from crav1_2.redact import contact_finds  # noqa: PLC0415
+
+    return bool(contact_finds(text))
+
+
+def _originals(items: object, repo: Path, checked: bool = False,
+               left_out: dict | None = None) -> tuple[list[tuple[str, bytes]], list[str]]:
+    """The copies to store, and the secret kinds removed. ``left_out`` collects each partial extract's skipped
+    parts by stored copy name (2.0.0-alpha.49)."""
     if not isinstance(items, list):
         raise EngineError("Refused: originals must be a list.")
     loaded = []
@@ -760,7 +852,7 @@ def _originals(items: object, repo: Path, checked: bool = False) -> tuple[list[t
     for item in items:
         if not isinstance(item, dict) or "name" not in item:
             raise EngineError("Refused: an original needs a name and from or text.")
-        extra = set(item) - {"name", "from", "text"}
+        extra = set(item) - {"name", "from", "text", "left_out"}
         if extra:
             raise EngineError(f"Refused: unknown original field {sorted(extra)[0]}.")
         name = item["name"]
@@ -784,6 +876,9 @@ def _originals(items: object, repo: Path, checked: bool = False) -> tuple[list[t
             raise EngineError(f"Refused: {name} is too large.")
         # No binary is stored (2.0.0-alpha.14): Word, spreadsheet, slide and PDF files become text, or are refused.
         pieces = [(name, data)] if _is_text(data) or "from" not in item else _converted(repo, name, path)
+        parts = _left_out(item)
+        if parts and left_out is not None:
+            left_out[pieces[0][0]] = parts
         for piece_name, piece in pieces:
             if piece_name != name and (piece_name in seen or piece_name == "note.md"):
                 raise EngineError(f"Refused: {piece_name} is repeated.")
@@ -1275,6 +1370,9 @@ def _events_for(prepared: dict, selected: list[tuple[int, dict]], run: str, stat
             note_body[key] = prepared[key]
     if prepared.get("redactions"):
         note_body["redactions"] = list(prepared["redactions"])
+    changed = _copies_changed(prepared)
+    if changed:
+        note_body["copies_changed"] = changed
     if prepared.get("extend"):
         event_data = {
             "note": prepared["note_id"],
@@ -1285,6 +1383,8 @@ def _events_for(prepared: dict, selected: list[tuple[int, dict]], run: str, stat
             event_data["files"] = list(prepared["files"])
         if know:
             event_data["know"] = know
+        if changed:
+            event_data["copies_changed"] = changed
         event_type = "note.extended"
     else:
         event_data = note_body
@@ -1319,6 +1419,8 @@ def _events_for(prepared: dict, selected: list[tuple[int, dict]], run: str, stat
             render_source.pop("added", None)
         if current.get("files") and not prepared.get("files"):
             render_source["files"] = list(current["files"])
+        if current.get("copies_changed"):
+            render_source["copies_changed"] = list(current["copies_changed"]) + changed
     verified = [passage for passage in assigned if passage.get("verified") is True]
     fact_ids = _next_facts(state, len(verified))
     matches = []
@@ -1471,14 +1573,51 @@ def _pick_lines(prepared: dict) -> list[str]:
     """The line that says the script picked the word, and the data policy's one line: it is on, what it removed,
     and how to turn it off (2.0.0-alpha.29; decision 6: on every capture ending while it is on)."""
     lines = [pick_line(prepared["picked"])] if prepared.get("picked") else []
+    boxed = len(prepared.get("in_source") or [])
+    if boxed:
+        lines.append(f"Blacked out in the source: {boxed} place{'s' if boxed != 1 else ''}, never copied, marked "
+                     "`[redacted in source]`.")
+    for name, parts in sorted((prepared.get("left_out") or {}).items()):
+        lines.append(f"Left out of {name} (a partial extract): "
+                     + "; ".join(f"{part['part']} ({part['why']})" for part in parts) + ".")
     if prepared.get("policy"):
         from crav1_2.settings import POLICY_WORD  # noqa: PLC0415
 
         count = prepared.get("personal") or 0
         what = (f"removed {count} phone number{'s' if count != 1 else ''} or mail address{'es' if count != 1 else ''}"
                 if count else "phone numbers and mail addresses are removed")
+        listed = _policy_list(prepared)
+        if listed:
+            # Once, above the list (2.0.0-alpha.49, C031): not legal advice, with where the repo is hosted.
+            from crav1_2.redact import not_legal_line  # noqa: PLC0415
+
+            lines.append(not_legal_line(prepared.get("hosted")))
         lines.append(f"Data policy is on: {what}; names stay. To keep them in later captures, turn it off: "
                      f"`{POLICY_WORD} off`.")
+        lines += listed
+    return lines
+
+
+MAX_POLICY_LISTED = 20
+
+
+def _policy_list(prepared: dict) -> list[str]:
+    """What the data policy removed and kept, by kind and place, never the value (2.0.0-alpha.49, C031). A detail it
+    could not place as work or private is removed and listed as unplaced: nothing is asked (decision 6)."""
+
+    def shown(items: list[dict]) -> str:
+        text = "; ".join(f"{item['kind']} ({item['place']}) in {item['where']}" for item in items[:MAX_POLICY_LISTED])
+        more = len(items) - MAX_POLICY_LISTED
+        return text + (f"; and {more} more" if more > 0 else "") + "."
+
+    finds = prepared.get("policy_finds") or []
+    removed = [item for item in finds if item["done"] == "redacted"]
+    kept = [item for item in finds if item["done"] == "kept"]
+    lines = []
+    if removed:
+        lines.append("Removed, by kind and place: " + shown(removed))
+    if kept:
+        lines.append("Kept as work contact details: " + shown(kept))
     return lines
 
 

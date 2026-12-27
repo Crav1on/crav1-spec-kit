@@ -4,6 +4,8 @@ Three words draft text for a person outside the kit (since 2.0.0-alpha.35). The 
 
 Every draft is plain. It says "feature", and has no kit word, no task handle and no kit path. The engine runs the shared posted-text check on it before it prints it. A draft that fails the check is refused and nothing is shown. Do not add kit words when you pass a draft on: print it as the engine gives it.
 
+Before that, the engine runs the personal-data and secrets check on the draft. A secret is always removed and is never a choice. Under the data policy (on unless `settings data-policy off` turned it off), a private phone number, mail address or postal address is removed, and so is one it cannot place as work or private; a work one stays. Nothing is asked about an item: the lines under the draft name each removal by kind and line, never the value. Print them with the draft. Do not put a removed value back.
+
 ## draft-questions
 
 `/crav1-2-walk draft-questions <slug> | for-design <topic> | all-open as-mail | as-agenda | as-chat [to <person>]`

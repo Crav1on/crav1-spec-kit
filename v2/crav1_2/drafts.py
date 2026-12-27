@@ -1,7 +1,9 @@
 """Drafts for people outside the kit (2.0.0-alpha.35, decision 34, C054, C149, C055).
 
 Every draft is plain text for a person outside the kit: it says "feature", names no kit word, task handle, kit
-id or kit path, and passes the shared posted-text check (``review_post.check_plain``). A draft is printed in chat.
+id or kit path, and passes the shared posted-text check (``review_post.check_plain``). Before that check it passes the
+personal-data and secrets check (``redact.data_check``, 2.0.0-alpha.49, C031): a secret is always removed, and personal
+data follows the data policy. A draft is printed in chat.
 Nothing is sent and no file is written; the user sends it.
 
 - ``question draft <target> as-mail|as-agenda|as-chat [to <person>]`` (``draft-questions``, C054): every open
@@ -72,11 +74,24 @@ def plain(text: str, state: dict | None = None) -> str:
     return re.sub(r"\s+([,.;:?!])", r"\1", " ".join(out.split())).strip()
 
 
-def _checked(text: str, what: str) -> str:
-    from crav1_2.review_post import check_plain  # noqa: PLC0415
+def _checked(text: str, what: str, project: Path) -> tuple[str, list[str]]:
+    """The draft after the personal-data and secrets check (2.0.0-alpha.49, C031), then the shared posted-text check.
 
+    A secret is always removed and is never a choice. With the data policy on (``settings data-policy``, on by
+    default) a private contact detail is removed, and so is one the check cannot place as work or private; a work
+    one stays. Nothing is asked: each removal is listed by kind and line, never the value. Returns the text and those
+    lines."""
+    from crav1_2.redact import check_lines, data_check  # noqa: PLC0415
+    from crav1_2.review_post import check_plain  # noqa: PLC0415
+    from crav1_2.settings import data_policy_on  # noqa: PLC0415
+
+    text, finds = data_check(text, data_policy_on(project))
     check_plain(text, what)
-    return text
+    return text, check_lines(finds, what)
+
+
+def _said(lines: list[str]) -> str:
+    return "".join(line + "\n" for line in lines)
 
 
 def _feature(state: dict, row: dict) -> str:
@@ -130,14 +145,14 @@ def draft_questions(project: Path, args: list[str]) -> dict:
         rows = [row for row in rows if (row.get("who") or NOBODY) in (person, NOBODY)]
     if not rows:
         raise EngineError(f"Refused: no open question of {picked['shown']} is for {person or 'anyone'}.")
-    draft = _render(state, rows, form, person)
+    draft, said = _render(project, state, rows, form, person)
     return {"wrote": False, "form": form, "to": person, "questions": [row["id"] for row in rows], "draft": draft,
-            "text": draft + "\n" + NOTHING_SENT + "\n",
+            "data_check": said, "text": draft + "\n" + _said(said) + NOTHING_SENT + "\n",
             "ending": wt.run_next("When the answers come back, settle them one card at a time:", "walk",
                                   "settle-questions", *picked["args"])}
 
 
-def _render(state: dict, rows: list[dict], form: str, person: str | None) -> str:
+def _render(project: Path, state: dict, rows: list[dict], form: str, person: str | None) -> tuple[str, list[str]]:
     features: dict[str, list[str]] = {}
     for row in rows:
         features.setdefault(_feature(state, row), []).append(plain(row["question"], state))
@@ -169,7 +184,7 @@ def _render(state: dict, rows: list[dict], form: str, person: str | None) -> str
                 if person else f"Hi, {'a few quick questions' if count != 1 else 'a quick question'} about {about}:",
                 *[f"- {line.split('. ', 1)[1]}" if ". " in line and line[0].isdigit() else line
                   for line in numbered()]]
-    return _checked("\n".join(body) + "\n", "the draft")
+    return _checked("\n".join(body) + "\n", "the draft", project)
 
 
 # ---------------------------------------------------------------- draft-reply
@@ -221,9 +236,9 @@ def draft_reply(project: Path, args: list[str], payload: dict | None) -> dict:
     for number, rec in enumerate(mine, 1):
         lines += [f"{number}. {plain(rec.get('text'), state)}", f"   {answers.get(rec['asked']) or BLANK}"]
     lines += ["", "Best regards"]
-    draft = _checked("\n".join(lines) + "\n", "the reply")
+    draft, said = _checked("\n".join(lines) + "\n", "the reply", project)
     return {"wrote": False, "asked": [rec["asked"] for rec in every], "to": person, "draft": draft,
-            "text": f"Open questions asked of you:\n{listing}\n\n{draft}\n{NOTHING_SENT}\n",
+            "data_check": said, "text": f"Open questions asked of you:\n{listing}\n\n{draft}\n{_said(said)}{NOTHING_SENT}\n",
             "ending": wt.run_next("Once you have sent it, say so; the skill adds sent and yes to the same words:",
                                   "walk", "draft-reply", "to", person)}
 
@@ -293,19 +308,20 @@ def research_request(project: Path, args: list[str]) -> dict:
     feature = _feature(state, row)
     question = plain(row["question"], state)
     background = _problem(project, row.get("spec"))
-    draft = _checked("\n".join([
+    draft, said = _checked("\n".join([
         f"Research request: {question}", "",
         f"Background: we are working on the {feature} feature." + (f" {background}" if background else ""),
         f"What we need to know: {question}",
         "What to bring back: a short answer, where it comes from (a link or a document), and how sure it is.",
         "Please keep it to what is needed to decide; a page is plenty.",
-    ]) + "\n", "the research request")
-    data = {"question": ids.new_id("question"), "text": f"Research request: {question}", "who": role,
+    ]) + "\n", "the research request", project)
+    # The saved text gets the same check as the draft (2.0.0-alpha.49): the first draft line is the request.
+    data = {"question": ids.new_id("question"), "text": draft.split("\n", 1)[0], "who": role,
             **({"slice": rec["slice"]} if rec.get("slice") else {}),
             **({"design": rec["design"]} if rec.get("design") else {})}
     if not yes:
-        return {"wrote": False, "draft": draft, "event": data,
-                "text": f"{draft}\n{NOTHING_SENT} With yes it is tracked as one open question for {role} "
+        return {"wrote": False, "draft": draft, "event": data, "data_check": said,
+                "text": f"{draft}\n{_said(said)}{NOTHING_SENT} With yes it is tracked as one open question for {role} "
                         "(question.opened).\n",
                 "ending": wt.run_next("Say yes to track it; the skill adds yes to the same words:", "walk",
                                       "research-request", ids.handle(rec["question"]))}

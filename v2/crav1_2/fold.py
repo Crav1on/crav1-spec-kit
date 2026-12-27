@@ -153,6 +153,7 @@ def _apply(state: dict, event: dict) -> None:
         for key in (
             "title", "added_by", "added", "passage_list", "know",
             "vendor", "captured_from", "session_id", "quotes", "redactions", "design", "read_commit",
+            "copies_changed",
         ):
             if key in data:
                 rec[key] = copy.deepcopy(data[key])
@@ -203,6 +204,10 @@ def _apply(state: dict, event: dict) -> None:
             rec["know"].extend(copy.deepcopy(data["know"]))
         if data.get("read_commit"):
             rec["read_commit"] = data["read_commit"]
+        if data.get("copies_changed"):
+            # A copy stored later that is not the untouched original (2.0.0-alpha.49).
+            rec.setdefault("copies_changed", [])
+            rec["copies_changed"].extend(copy.deepcopy(data["copies_changed"]))
         return
     if kind == "note.read":
         state["reads"][f"{data['note']}|{data['spec']}"] = {

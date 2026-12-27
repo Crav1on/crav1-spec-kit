@@ -1,0 +1,415 @@
+"""The personal-data and secrets check (2.0.0-alpha.49, C031, decision 6): work and private contact details, postal
+addresses, the not-legal-advice line, the note page that says a copy is no longer the untouched original, the import
+hard cases, and the same check on drafts and on a posted review. Synthetic data only.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
+import samples
+from crav1_2 import add_to_sot as ats
+from crav1_2 import host_write, ids, redact
+from crav1_2.errors import EngineError
+from crav1_2.names import TEMP_PREFIX
+from crav1_2.paths import PROJECT_DIR, note_rel
+from crav1_2.repo import append_events
+from starter_fixtures import docx
+from support import V2, temp_dir
+from test_question_words import QuestionCase, event
+from test_review import ReviewCase
+from test_review_post import GH_P
+
+ORG = samples.REDACTION_DOMAIN
+MOBILE = "+46 70 123 45 67"
+OFFICE = "+46 8 555 010 20"
+WORK_MAIL = f"anna.berg@{ORG}"
+PRIVATE_MAIL = "anna.berg77@gmail.com"
+HOME = "Storgatan 12, 111 22 Stockholm"
+OFFICE_ADDRESS = "12 Harbour Road, Springfield"
+KEY = "AKIA" + "ABCDEFGHIJKLMNOP"  # an access-key shape, synthetic
+BOX = "█" * 6
+
+
+def run(repo, *args, stdin=None):
+    env = {**os.environ, "PYTHONPATH": str(V2)}
+    return subprocess.run([sys.executable, "-X", "utf8", "-m", "crav1_2", *args], cwd=repo, input=stdin, text=True,
+                          capture_output=True, env=env, timeout=120)
+
+
+def ok(result):
+    assert result.returncode == 0, result.stderr
+    return json.loads(result.stdout)
+
+
+def stored(root: Path) -> bytes:
+    return b"".join(path.read_bytes() for path in sorted(root.rglob("*")) if path.is_file() and ".git" not in path.parts)
+
+
+class ImportCase(unittest.TestCase):
+    def setUp(self):
+        self.root = temp_dir()
+        self.addCleanup(lambda: shutil.rmtree(self.root, ignore_errors=True))
+        subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
+        subprocess.run(["git", "config", "user.name", samples.GIT_USER], cwd=self.root, check=True)
+        subprocess.run(["git", "config", "user.email", samples.GIT_EMAIL], cwd=self.root, check=True)
+        ok(run(self.root, "init"))
+
+    def capture(self, original: dict, quote: str, *words: str) -> dict:
+        payload = {"title": "Supplier contact", "date": "2026-12-20", "slug": "supplier-contact",
+                   "extractor": {"passages": [{"kind": "document", "who": "supplier sheet", "quote": quote}]},
+                   "originals": [original]}
+        return ok(run(self.root, "add-to-sot", "from-document", *words, stdin=json.dumps(payload)))
+
+    def note(self, result: dict, name: str = "note.md") -> str:
+        return (self.root / note_rel(result["note_id"], name)).read_text(encoding="utf-8")
+
+
+SHEET = (f"Office: {OFFICE}, Mobile: {MOBILE}\n"
+         f"Work email: {WORK_MAIL}\n"
+         f"Private: {PRIVATE_MAIL}\n"
+         f"Office address: {OFFICE_ADDRESS}\n"
+         f"Home: {HOME}\n"
+         "The depot is 2 minutes drive from the station.\n")
+
+
+class ContactDetails(ImportCase):
+    """C031 lines 1300 and 1318: work details kept, private and unplaced ones removed, postal addresses found."""
+
+    def test_work_details_kept_private_ones_redacted(self):
+        result = self.capture({"name": "contacts.txt", "text": SHEET}, f"Call the office on {OFFICE}.")
+        copy = self.note(result, "contacts.txt")
+        for kept in (OFFICE, WORK_MAIL, OFFICE_ADDRESS, "2 minutes drive from the station"):
+            self.assertIn(kept, copy)
+        blob = stored(self.root)
+        for gone in (MOBILE, PRIVATE_MAIL, HOME):
+            self.assertNotIn(gone.encode(), blob)
+        self.assertIn(f"Mobile: {redact.PERSONAL}", copy)
+        self.assertIn(f"Home: {redact.PERSONAL}", copy)
+        self.assertIn(f"Call the office on {OFFICE}.", self.note(result))  # an office phone in a quote stays
+        self.assertEqual(result["personal"], 3)
+        ending = result["ending"]
+        self.assertIn("Removed, by kind and place: phone (private) in contacts.txt line 1; email (private) in "
+                      "contacts.txt line 3; postal-address (private) in contacts.txt line 5.", ending)
+        self.assertIn("Kept as work contact details: phone (work) in passage 1; phone (work) in contacts.txt line 1; "
+                      "email (work) in contacts.txt line 2; postal-address (work) in contacts.txt line 4.", ending)
+
+    def test_unplaced_detail_is_redacted_and_listed_without_a_question(self):
+        result = self.capture({"name": "chat.txt", "text": f"Reach Anna on {MOBILE[:3]} 70 765 43 21.\n"},
+                              "Reach Anna later.")
+        self.assertNotIn(b"70 765 43 21", stored(self.root))
+        self.assertIn("Removed, by kind and place: phone (unplaced) in chat.txt line 1.", result["ending"])
+        self.assertFalse(result.get("card"))  # decision 6: nothing is asked per import
+        self.assertFalse(result.get("card_text"))
+
+    def test_postal_address_matching_is_precise(self):
+        for text in ("It is 2 minutes drive from here.", "Section 4 lane changes.", "We met at 3 pm on Drive day.",
+                     "Version 2 Road map", "Take 10 minutes walk to the old town."):
+            with self.subTest(text=text):
+                self.assertEqual(redact.contact_finds(text), [])
+        for text, place in ((f"Office address: {OFFICE_ADDRESS}", "work"), (f"Home: {HOME}", "private"),
+                            ("Lives at 221B Baker Street, London NW1 6XE", "unplaced"),
+                            ("Visiting address Hauptstraße 5, 10115 Berlin", "work")):
+            with self.subTest(text=text):
+                finds = redact.contact_finds(text)
+                self.assertEqual([(item["kind"], item["place"]) for item in finds], [("postal-address", place)])
+                if place != "work":
+                    self.assertTrue(redact.redact_personal(text)[0].endswith(redact.PERSONAL))
+
+    def test_image_is_never_stored_and_its_text_is_checked(self):
+        image = self.root / "whiteboard.png"
+        image.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * 64)
+        payload = {"title": "Whiteboard", "date": "2026-12-20", "slug": "whiteboard",
+                   "extractor": {"passages": [{"kind": "document", "who": "whiteboard", "quote": "Ship Monday."}]},
+                   "originals": [{"name": "whiteboard.png", "from": "whiteboard.png"}]}
+        refused = run(self.root, "add-to-sot", "from-document", stdin=json.dumps(payload))
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn("No binary is stored", refused.stdout + refused.stderr)
+        # The text read off the image is the copy, and the same policy runs on it.
+        result = self.capture({"name": "whiteboard.txt", "text": f"Ship Monday. Call Anna, mobile {MOBILE}.\n"},
+                              "Ship Monday.")
+        self.assertNotIn(MOBILE, self.note(result, "whiteboard.txt"))
+        folder = (self.root / note_rel(result["note_id"], "note.md")).parent
+        self.assertEqual(sorted(path.name for path in folder.iterdir()), ["note.md", "whiteboard.txt"])
+        self.assertNotIn(b"\x89PNG", stored(folder.parent))
+
+    def test_policy_off_keeps_every_contact_detail(self):
+        ok(run(self.root, "settings", "data-policy", "off", "yes"))
+        result = self.capture({"name": "contacts.txt", "text": SHEET}, "Call the office.")
+        copy = self.note(result, "contacts.txt")
+        for kept in (MOBILE, PRIVATE_MAIL, HOME):
+            self.assertIn(kept, copy)
+        self.assertNotIn("Removed, by kind and place", result["ending"])
+        self.assertNotIn("Not legal advice", result["ending"])
+
+
+class LegalNote(ImportCase):
+    """C031 line 1310: the not-legal-advice line with the hosted place, once, above the list, on the import path."""
+
+    def test_note_with_hosted_place_once_above_the_list(self):
+        result = self.capture({"name": "contacts.txt", "text": SHEET}, "Call the office.", "dry-run")
+        ending = result["ending"]
+        self.assertEqual(ending.count("Not legal advice."), 1)
+        self.assertIn("Not legal advice. This repo is hosted nowhere yet (no git remote);", ending)
+        self.assertLess(ending.index("Not legal advice."), ending.index("Removed, by kind and place:"))
+        self.assertLess(ending.index("Not legal advice."), ending.index("Kept as work contact details:"))
+        subprocess.run(["git", "remote", "add", "origin", f"https://github.com/{samples.ORG}/{samples.REPO}.git"],
+                       cwd=self.root, check=True)
+        hosted = self.capture({"name": "contacts.txt", "text": SHEET}, "Call the office.", "dry-run")["ending"]
+        self.assertIn("Not legal advice. This repo is hosted on GitHub;", hosted)
+        self.assertNotIn(samples.REPO, hosted)  # the service only, never the owner or repo name
+
+    def test_no_note_when_nothing_is_listed(self):
+        result = self.capture({"name": "plain.txt", "text": "The feed runs nightly.\n"}, "The feed runs nightly.",
+                              "dry-run")
+        self.assertNotIn("Not legal advice", result["ending"])
+        self.assertIn("Data policy is on:", result["ending"])
+
+
+class ChangedCopies(ImportCase):
+    """C031 line 1314: the note page (the note folder's README) notes each redaction by kind and says the copy is no
+    longer the untouched original. Nothing is asked first (decision 6)."""
+
+    def test_note_page_says_the_copy_is_not_the_untouched_original(self):
+        text = SHEET + f"api_key={KEY}\n"
+        result = self.capture({"name": "contacts.txt", "text": text}, "Call the office.")
+        note = self.note(result)
+        self.assertIn("Changed copies (each is no longer the untouched original):\n- contacts.txt: not the untouched "
+                      "original; redacted by kind: access-key, email, phone, postal-address", note)
+        self.assertNotIn(KEY, note + self.note(result, "contacts.txt"))
+        added = [json.loads(line) for line in (self.root / PROJECT_DIR / "events.jsonl").read_text(
+            encoding="utf-8").splitlines() if '"note.added"' in line][-1]
+        self.assertEqual(added["data"]["copies_changed"],
+                         [{"file": "contacts.txt", "redacted": ["access-key", "email", "phone", "postal-address"]}])
+        # The page is rebuilt from the log with the same lines.
+        (self.root / note_rel(result["note_id"], "note.md")).unlink()
+        ok(run(self.root, "rebuild-views"))
+        self.assertIn("- contacts.txt: not the untouched original; redacted by kind:", self.note(result))
+
+    def test_untouched_copy_is_not_listed(self):
+        result = self.capture({"name": "plain.txt", "text": "The feed runs nightly.\n"}, "The feed runs nightly.")
+        self.assertNotIn("Changed copies", self.note(result))
+
+
+class ImportHardCases(ImportCase):
+    """C031 line 1321: temp files outside the repo, unviewable images, partial extracts and black-boxed text on the
+    add-to-sot path (headless two-pass is the starter's: test_starter_apply.py::Starter::
+    test_two_pass_leaves_questions_in_temp_and_finishes)."""
+
+    def test_convert_temp_folder_is_outside_the_repo_and_removed(self):
+        source = self.root / "overview.docx"
+        source.write_bytes(docx(["The feed runs nightly."]))
+        made = []
+        real = tempfile.mkdtemp
+
+        def record(*args, **kwargs):
+            path = real(*args, **kwargs)
+            made.append(Path(path))
+            return path
+
+        payload = {"title": "Overview", "date": "2026-12-20", "slug": "overview",
+                   "extractor": {"passages": [{"kind": "document", "who": "overview", "quote": "The feed runs nightly."}]},
+                   "originals": [{"name": "overview.docx", "from": "overview.docx"}]}
+        with mock.patch.object(tempfile, "mkdtemp", side_effect=record):
+            result = ats.add_to_sot(self.root, ["from-document"], payload)
+        self.assertTrue(result["wrote"])
+        temp = [path for path in made if path.name.startswith(TEMP_PREFIX)]
+        self.assertTrue(temp)
+        for path in temp:
+            self.assertFalse(path.resolve().is_relative_to(self.root.resolve()))
+            self.assertFalse(path.exists())  # removed at the end
+        # Removed when the conversion fails too.
+        made.clear()
+        source.write_bytes(b"PK\x03\x04\x00\x00not a real archive")
+        with mock.patch.object(tempfile, "mkdtemp", side_effect=record), self.assertRaises(EngineError):
+            ats.add_to_sot(self.root, ["from-document"], {**payload, "slug": "overview-two"})
+        self.assertTrue(made)
+        self.assertFalse(any(path.exists() for path in made))
+
+    def test_unviewable_image_is_left_out_never_guessed(self):
+        image = self.root / "sketch.png"
+        image.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * 64)
+        before = stored(self.root)
+        payload = {"title": "Sketch", "date": "2026-12-20", "slug": "sketch",
+                   "extractor": {"passages": [{"kind": "document", "who": "sketch", "quote": "Not viewed."}]},
+                   "originals": [{"name": "sketch.png", "from": "sketch.png"}]}
+        refused = run(self.root, "add-to-sot", "from-document", stdin=json.dumps(payload))
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn("leave it out and give its name and a description", refused.stdout + refused.stderr)
+        self.assertEqual(stored(self.root), before)
+
+    def test_partial_extract_lists_what_was_left_out(self):
+        original = {"name": "report.txt", "text": "Page 1: the feed runs nightly.\n",
+                    "left_out": [{"part": "page 3", "why": "a scan with no text layer"},
+                                 {"part": "appendix B", "why": "a table the extract could not read"}]}
+        result = self.capture(original, "Page 1: the feed runs nightly.")
+        self.assertIn("- report.txt: not the untouched original; left out: page 3 (a scan with no text layer); "
+                      "appendix B (a table the extract could not read)", self.note(result))
+        self.assertIn("Left out of report.txt (a partial extract): page 3 (a scan with no text layer); appendix B "
+                      "(a table the extract could not read).", result["ending"])
+        bad = {**original, "left_out": [{"part": "page 2", "why": f"Anna's mobile {MOBILE}"}]}
+        refused = run(self.root, "add-to-sot", "from-document", stdin=json.dumps({
+            "title": "Report", "date": "2026-12-20", "slug": "report-two", "originals": [bad],
+            "extractor": {"passages": [{"kind": "document", "who": "report", "quote": "Page 1."}]}}))
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn("carries personal data or a secret", refused.stdout + refused.stderr)
+
+    def test_black_boxed_text_is_never_copied(self):
+        original = {"name": "letter.txt", "text": f"The contract value is {BOX} {BOX} per year.\n"}
+        result = self.capture(original, f"The value is {BOX} per year.", "dry-run")
+        self.assertIn("Blacked out in the source: 2 places, never copied, marked `[redacted in source]`.",
+                      result["ending"])
+        result = self.capture(original, f"The value is {BOX} per year.")
+        copy = self.note(result, "letter.txt")
+        self.assertEqual(copy, "The contract value is [redacted in source] per year.\n")
+        self.assertIn('"The value is [redacted in source] per year."', self.note(result))
+        self.assertIn("blacked out in the source: 1 place, marked [redacted in source]", self.note(result))
+        self.assertNotIn(BOX.encode(), stored(self.root))
+
+
+class DraftCheck(QuestionCase):
+    """C031 lines 1323 and 1324: the check runs on a reply or question draft through the real draft words; a secret
+    is always removed and is never a choice; personal data follows the data policy, including when it is off."""
+
+    def add_asked(self) -> str:
+        made = ids.new_id("asked")
+        append_events(self.root, [event("asked.opened", {"asked": made, "text": "Who do we call about the feed?",
+                                                         "who": "person B"})])
+        return made
+
+    def reply(self, made: str, answer: str) -> dict:
+        return ok(run(self.root, "question", "reply", "to", "person B",
+                      stdin=json.dumps({"answers": {ids.handle(made): answer}})))
+
+    def test_reply_draft_secret_removed_and_private_details_redacted(self):
+        made = self.add_asked()
+        out = self.reply(made, f"Call the office on {OFFICE} or Anna on mobile {MOBILE}; the key is api_key={KEY}.")
+        draft = out["draft"]
+        self.assertNotIn(KEY, draft + out["text"])
+        self.assertNotIn(MOBILE, draft + out["text"])
+        self.assertIn(OFFICE, draft)
+        self.assertIn("api_key=[redacted: access-key]", draft)
+        self.assertIn("Secrets removed from the reply (always, never a choice), by kind: access-key line 6.",
+                      out["text"])
+        self.assertIn("Personal data removed from the reply under the data policy: private phone line 6.", out["text"])
+        self.assertIn("Work contact details kept in the reply: phone line 6.", out["text"])
+
+    def test_unplaced_detail_in_a_draft_is_redacted_and_listed_not_asked(self):
+        made = self.add_asked()
+        out = self.reply(made, f"Write to {WORK_MAIL} about it.")
+        self.assertNotIn(WORK_MAIL, out["draft"])
+        self.assertIn("Personal data removed from the reply under the data policy: unplaced email line 6.",
+                      out["text"])
+        self.assertNotIn("card_text", out)
+
+    def test_policy_off_keeps_personal_data_but_never_a_secret(self):
+        made = self.add_asked()
+        ok(run(self.root, "settings", "data-policy", "off", "yes"))
+        out = self.reply(made, f"Anna is on mobile {MOBILE}; the key is api_key={KEY}.")
+        self.assertIn(MOBILE, out["draft"])
+        self.assertNotIn(KEY, out["draft"])
+        self.assertNotIn("Personal data removed", out["text"])
+        self.assertIn("Secrets removed from the reply", out["text"])
+
+    def test_question_draft_and_research_request_are_checked(self):
+        secret_q = ids.new_id("question")
+        append_events(self.root, [event("question.opened", {
+            "question": secret_q, "slice": self.slice, "who": "person B",
+            "text": f"Can Anna on mobile {MOBILE} share the token: {KEY}?"})])
+        out = ok(run(self.root, "question", "draft", "all-open", "as-mail", "to", "person B"))
+        self.assertNotIn(KEY, out["draft"])
+        self.assertNotIn(MOBILE, out["draft"])
+        self.assertIn("Secrets removed from the draft", out["text"])
+        research = ok(run(self.root, "question", "research", ids.handle(secret_q), "yes"))
+        self.assertNotIn(KEY, research["draft"])
+        opened = [json.loads(line) for line in (self.root / PROJECT_DIR / "events.jsonl").read_text(
+            encoding="utf-8").splitlines() if research["question"] in line][-1]
+        self.assertNotIn(KEY, opened["data"]["text"])
+        self.assertNotIn(MOBILE, opened["data"]["text"])
+
+
+class ReviewPostCheck(ReviewCase):
+    """C031 line 1322: the check runs on the drafted review and on the posted text before the record is saved,
+    through `review draft` and `review post`; secrets are always removed and named by kind, never by value."""
+
+    HOST = GH_P
+
+    def setUp(self):
+        super().setUp()
+        self.host_head = self.first
+        self.body = self.tmp / "review.md"
+        self.body.write_text(f"I read the change.\n\nVerdict: Changes needed\n\nBugs\n- The config holds "
+                             f"api_key={KEY}; ask Anna on mobile {MOBILE}.\n  src/sample/module.py:1\n",
+                             encoding="utf-8")
+
+    def sent(self, fake_calls) -> str:
+        return "".join(str(kwargs.get("input") or kwargs.get("stdin_text") or "") for _cmd, kwargs in fake_calls)
+
+    def test_post_removes_the_secret_and_private_number_before_posting(self):
+        from host_replay import replay_many  # noqa: PLC0415
+        from crav1_2 import review  # noqa: PLC0415
+
+        preview, _ = self.review(["open", "viewer", "post"], "post", "41", "body-file", str(self.body))
+        self.assertNotIn(KEY, preview["body"] + preview["text"])
+        self.assertNotIn(MOBILE, preview["body"])
+        self.assertIn("api_key=[redacted: access-key]", preview["body"])
+        self.assertIn("Secrets removed from the review (always, never a choice), by kind: access-key line 6.",
+                      preview["text"])
+        with replay_many(self.pairs("open", "viewer", "post")) as fake:
+            done = review.review_word(self.project, ["post", "41", "body-file", str(self.body), "yes"])
+        self.assertTrue(done["wrote"])
+        sent = self.sent(fake.calls)
+        self.assertIn("[redacted: access-key]", sent)
+        self.assertNotIn(KEY, sent)
+        self.assertNotIn(MOBILE, sent)
+        self.assertEqual(len(self.of("review.posted")), 1)
+
+    def test_posted_text_from_the_host_is_checked_by_kind(self):
+        echoed = {"ok": True, "posted": True, "text": f"I read the change.\nThe token: {KEY}\n"}
+        with mock.patch.object(host_write, "post_comment", return_value=echoed):
+            done, _ = self.review(["open", "viewer"], "post", "41", "body-file", str(self.body), "yes")
+        self.assertIn("Secrets removed from the posted text on the host (always, never a choice), by kind: "
+                      "access-key line 2.", done["text"])
+        self.assertIn("Edit the comment on the host to remove them.", done["text"])
+        self.assertNotIn(KEY, done["text"])
+
+    def test_policy_off_keeps_the_number_but_never_the_secret(self):
+        from crav1_2 import settings  # noqa: PLC0415
+
+        settings.settings_word(self.project, ["data-policy", "off", "yes"])
+        preview, _ = self.review(["open", "viewer", "post"], "post", "41", "body-file", str(self.body))
+        self.assertIn(MOBILE, preview["body"])
+        self.assertNotIn(KEY, preview["body"])
+
+    def test_review_draft_block_is_checked(self):
+        findings = self.tmp / "findings.md"
+        findings.write_text(f"bug: src/sample/module.py:1 The config holds password={KEY}.\n", encoding="utf-8")
+        out, _ = self.review(["open", "threads"], "draft", "41", "findings-file", str(findings))
+        self.assertNotIn(KEY, out["block"] + out["text"])
+        self.assertIn("password=[redacted: access-key]", out["block"])
+        self.assertTrue(any(line.startswith("Secrets removed from the review block") for line in out["data_check"]))
+
+
+class SharedShapes(unittest.TestCase):
+    def test_data_check_secret_always_personal_by_policy(self):
+        text = f"token: {KEY}\nmobile {MOBILE}\n"
+        on, finds_on = redact.data_check(text, True)
+        off, finds_off = redact.data_check(text, False)
+        self.assertNotIn(KEY, on + off)
+        self.assertNotIn(MOBILE, on)
+        self.assertIn(MOBILE, off)
+        self.assertEqual([item["kind"] for item in finds_off], ["access-key"])
+        self.assertTrue(all(KEY not in json.dumps(item) and MOBILE not in json.dumps(item) for item in finds_on))
+
+
+if __name__ == "__main__":
+    unittest.main()
