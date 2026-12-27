@@ -177,6 +177,33 @@ class ShapeInside(ShipCase):
                 env.shape_read(self.project, {**marks["sample-preprod"], "class": None}, "shape")
         self.assertEqual(fake.hosts, [])
 
+    def test_shared_line_is_labelled_and_shows_both_sources(self):
+        out, _ = self.read(LIST + SHAPE + LOGIN, "shape", "yes")
+        line = self.line(out, "- sample-app-dev (Azure resource group): shared with prod", after=READ_SHAPE)
+        self.assertIn("shared with prod (the name says dev (az group list); 1.x marks.md line 3 says prod)", line)
+        self.assertIn("Shape and connections only.", line)
+        self.assertNotIn("prod only", line)
+        # A shared resource trips the production guard: its mark is production.
+        mark = next(data for data in self.of("env.marked")
+                    if data["env"] == "sample-app-dev" and data["source"] == "az group list")
+        self.assertTrue(mark["production"])
+        # The card and the not-read list carry the same label and both sources.
+        out, _ = self.read(LIST + SHAPE, "no-shape")
+        self.assertIn("sample-app-dev (Azure resource group): shared with prod (the name says dev (az group list); "
+                      "1.x marks.md line 3 says prod)", self.line(out, "Not read (you said no"))
+
+    def test_prod_only_line_says_seen_in_host_prod(self):
+        out, _ = self.read(LIST + SHAPE, "shape")
+        for start, host in (("- sample-app-prod (Azure resource group): ", "Azure"),
+                            ("- sample-prod (Azure DevOps environment): ", "Azure DevOps")):
+            with self.subTest(host=host):
+                line = self.line(out, start, after=READ_SHAPE)
+                self.assertIn("prod only", line)
+                self.assertIn(f"Seen in {host} prod.", line)
+                self.assertIn("Shape and connections only.", line)
+        for start in ("- sample-preprod (Azure resource group): ", "- sample-app-dev (Azure resource group): "):
+            self.assertNotIn("Seen in", self.line(out, start, after=READ_SHAPE))
+
 
 class ShapeBeside(ShapeInside):
     beside = True
@@ -220,6 +247,7 @@ class SkillText(unittest.TestCase):
                      "shown only when it is a resource id or a hostname.",
                      "A no lists those resources as not read, and a declined prod-only resource stays in Skipped.",
                      "Its line is labelled `shared with prod` and shows both sources.",
+                     "A prod-only line says `Seen in <host> prod.`, `prod only` and `Shape and connections only.`",
                      "Production data is never read."):
             with self.subTest(text=text[:40]):
                 self.assertIn(text, self.TEXT)

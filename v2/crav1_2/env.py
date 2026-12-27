@@ -424,9 +424,13 @@ def _listed(values: list[str]) -> str:
 
 
 def shape_lines(shape: dict) -> list[str]:
-    """What the shape read saw for one mark, with its class and every source, and `Shape and connections only.`"""
+    """What the shape read saw for one mark. A prod-only line says `Seen in <host> prod.`, `prod only` and
+    `Shape and connections only.`"""
     mark = {key: shape[key] for key in ("env", "host", "kind", "class", "sources")}
-    head = f"- {_who(mark)}: {_class_text(mark)}. Shape and connections only."
+    head = f"- {_who(mark)}: {_class_text(mark)}."
+    if shape["class"] == "prod-only":
+        head += f" Seen in {HOST_LABEL[shape['host']]} prod."
+    head += " Shape and connections only."
     lines = [head]
     if (shape["host"], shape["kind"]) != ("azure", "resource-group"):
         lines.append(f"  - Its shape on {HOST_LABEL[shape['host']]} is its name and kind; nothing more is read there.")

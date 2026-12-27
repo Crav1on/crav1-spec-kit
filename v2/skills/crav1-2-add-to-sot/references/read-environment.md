@@ -30,7 +30,7 @@ When the preview lists any of them, it returns `card`: one yes or no card for al
 - **Yes. Read these for shape and connections only.** Run the same words with `shape` first: `env read shape`.
 - **No. List them as not read.** Run the same words with `no-shape` first: `env read no-shape`.
 
-The card recommends neither: only the user can say whether these resources are read at all. Shape means names, types, setting keys, routes, timers, links and secret names. A value is shown only when it is a resource id or a hostname. Never data, never a secret value, never rows or blobs. A no lists those resources as not read, and a declined prod-only resource stays in Skipped. Print the lines as the engine gives them.
+The card recommends neither: only the user can say whether these resources are read at all. Shape means names, types, setting keys, routes, timers, links and secret names. A value is shown only when it is a resource id or a hostname. Never data, never a secret value, never rows or blobs. A no lists those resources as not read, and a declined prod-only resource stays in Skipped. A prod-only line says `Seen in <host> prod.`, `prod only` and `Shape and connections only.` Print the lines as the engine gives them.
 
 ## Preview, then one yes
 
