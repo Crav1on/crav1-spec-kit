@@ -269,8 +269,8 @@ class LegalNote(ImportCase):
 
 
 class ChangedCopies(ImportCase):
-    """C031 line 1314: the note page (the note folder's README) notes each redaction by kind and says the copy is no
-    longer the untouched original. Nothing is asked first (decision 6)."""
+    """C031 line 1314: note.md, the page that carries the README note, notes each redaction by kind and says the
+    copy is no longer the untouched original. Nothing is asked first (decision 6)."""
 
     def test_note_page_says_the_copy_is_not_the_untouched_original(self):
         text = SHEET + f"api_key={KEY}\n"
@@ -288,43 +288,40 @@ class ChangedCopies(ImportCase):
         ok(run(self.root, "rebuild-views"))
         self.assertIn("- contacts.txt: not the untouched original; redacted by kind:", self.note(result))
 
-    def test_redacted_copy_carries_its_own_readme_note_by_kind(self):
-        """Line 1314: the README note is written into the redacted text copy itself, as its last line (README.md is
-        a stored copy name in a note folder, so no separate README is written). By kind, never the value; every
-        source line keeps its number; nothing is asked first (decision 6)."""
-        text = SHEET + f"api_key={KEY}\n"
-        result = self.capture({"name": "contacts.txt", "text": text}, "Call the office.")
+    def test_readme_note_is_on_the_note_page_by_kind_and_comes_back_after_a_rebuild(self):
+        """Line 1314: the README note is written on note.md, the one page the engine writes for a note folder. No
+        separate README.md is written, because README.md is a name a stored copy takes in a note folder: here a
+        source's own README.md is stored as a copy and stays the redacted source text. By kind, never the value;
+        nothing is asked first (decision 6); the copies are not changed beyond the redaction."""
+        contacts = SHEET + f"api_key={KEY}\n"
+        readme = f"# Supplier\nAnna's mobile: {MOBILE}\n"
+        payload = {"title": "Supplier contact", "date": "2026-12-20", "slug": "supplier-contact",
+                   "extractor": {"passages": [{"kind": "document", "who": "supplier sheet",
+                                               "quote": "Call the office."}]},
+                   "originals": [{"name": "contacts.txt", "text": contacts}, {"name": "README.md", "text": readme}]}
+        result = ok(run(self.root, "add-to-sot", "from-document", stdin=json.dumps(payload)))
         self.assertFalse(result.get("card"))
-        path = self.root / note_rel(result["note_id"], "contacts.txt")
-        note_line = ("Import note: this copy is no longer the untouched original; redacted by kind: access-key, "
-                     "email, phone, postal-address. The removed values are not kept.")
-        lines = path.read_text(encoding="utf-8").split("\n")
-        self.assertEqual(lines[-3:], ["", note_line, ""])
-        self.assertEqual(len(lines) - 3, len(text.splitlines()))  # the source lines come first, each in its place
-        self.assertEqual(lines[2], f"Private: {redact.PERSONAL}")
-        self.assertEqual(lines[6], "api_key=[redacted: access-key]")
+        readme_note = ("Changed copies (each is no longer the untouched original):\n"
+                       "- contacts.txt: not the untouched original; redacted by kind: access-key, email, phone, "
+                       "postal-address\n"
+                       "- README.md: not the untouched original; redacted by kind: phone\n")
+        note = self.note(result)
+        self.assertIn(readme_note, note)
         for value in (KEY, MOBILE, PRIVATE_MAIL, HOME):
-            self.assertNotIn(value, note_line)
-        # Views are rebuilt from the log; the copy keeps its note, and the note page's list comes back.
-        (self.root / note_rel(result["note_id"], "note.md")).unlink()
+            self.assertNotIn(value, note)
+        folder = (self.root / note_rel(result["note_id"], "note.md")).parent
+        self.assertEqual(sorted(path.name for path in folder.iterdir()), ["README.md", "contacts.txt", "note.md"])
+        self.assertEqual(self.note(result, "README.md"), f"# Supplier\nAnna's mobile: {redact.PERSONAL}\n")
+        self.assertTrue(self.note(result, "contacts.txt").endswith("api_key=[redacted: access-key]\n"))
+        # note.md is rebuilt from the log, and the README note comes back whole.
+        (folder / "note.md").unlink()
         ok(run(self.root, "rebuild-views"))
-        self.assertEqual(path.read_text(encoding="utf-8").split("\n")[-2], note_line)
-        self.assertIn("- contacts.txt: not the untouched original; redacted by kind: access-key, email, phone, "
-                      "postal-address", self.note(result))
-
-    def test_copy_note_on_a_copy_with_crlf_or_no_last_line_break(self):
-        crlf = self.capture({"name": "crlf.txt", "text": f"Mobile: {MOBILE}\r\nSee you.\r\n"}, "See you.")
-        self.assertTrue((self.root / note_rel(crlf["note_id"], "crlf.txt")).read_bytes().endswith(
-            b"See you.\r\n\r\nImport note: this copy is no longer the untouched original; redacted by kind: phone. "
-            b"The removed values are not kept.\r\n"))
-        bare = self.capture({"name": "bare.txt", "text": f"Mobile: {MOBILE}"}, "Mobile.")
-        self.assertEqual(self.note(bare, "bare.txt"), f"Mobile: {redact.PERSONAL}\n\nImport note: this copy is no "
-                         "longer the untouched original; redacted by kind: phone. The removed values are not kept.\n")
+        self.assertIn(readme_note, self.note(result))
 
     def test_untouched_copy_is_not_listed(self):
         result = self.capture({"name": "plain.txt", "text": "The feed runs nightly.\n"}, "The feed runs nightly.")
         self.assertNotIn("Changed copies", self.note(result))
-        self.assertNotIn("Import note", self.note(result, "plain.txt"))
+        self.assertEqual(self.note(result, "plain.txt"), "The feed runs nightly.\n")
 
 
 class ImportHardCases(ImportCase):

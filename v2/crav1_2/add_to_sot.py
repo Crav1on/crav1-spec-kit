@@ -813,19 +813,6 @@ def _redact_know(know: list[dict]) -> tuple[list[dict], list[str]]:
     return cleaned, kinds
 
 
-def _with_copy_note(data: bytes, row: dict) -> bytes:
-    """A copy the engine redacted says so itself (C031, line 1314): one ``Import note:`` line after a blank line at
-    the end, by kind, never the value. Every source line keeps its number, so a place such as ``contacts.txt line 3``
-    and a passage's copy lines stay true. A CRLF copy gets CRLF."""
-    from crav1_2.notes import copy_note  # noqa: PLC0415
-
-    text = data.decode("utf-8")
-    eol = "\r\n" if "\r\n" in text else "\n"
-    if text and not text.endswith(("\n", "\r")):
-        text += eol
-    return (text + eol + copy_note(row) + eol).encode("utf-8")
-
-
 def _left_out(item: dict) -> list[dict]:
     """A partial extract's ``left_out`` (2.0.0-alpha.49, C031): each part not in the copy, with why."""
     parts = item.get("left_out")
@@ -1288,14 +1275,12 @@ def _write(repo: Path, prepared: dict, inv: Invocation) -> dict:
         read_settings(repo)  # a settings file the engine cannot read stops the run before the note is written
     append_events(repo, events)
     written = []
-    redacted = {row["file"]: row for row in _copies_changed(prepared) if row.get("redacted")}
     for name, data in prepared.get("_originals") or []:
         # Redacted text copies sit flat in the note's own folder, beside note.md (2.0.0-alpha.25).
         from crav1_2.paths import guarded_write, note_rel
 
         rel = note_rel(prepared["note_id"], name)
-        if name in redacted:
-            data = _with_copy_note(data, redacted[name])
+
         guarded_write(repo, rel, data)
         written.append(rel)
     rebuild_views(repo)

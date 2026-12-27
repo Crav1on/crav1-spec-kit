@@ -74,40 +74,28 @@ def render_note(note: dict, repos: list[dict] | None = None) -> str:
 
 
 def changed_copy_lines(rows: list[dict] | None) -> list[str]:
-    """The note page's list of changed copies (2.0.0-alpha.49, C031), rebuilt from ``copies_changed``: each stored
-    copy that is not the untouched original says so, with what was removed by kind, never the value, and the parts a
-    partial extract left out. The copy the engine redacted carries its own note too (``copy_note``)."""
+    """The README note on note.md (2.0.0-alpha.49, C031, ledger line 1314): each stored copy that is not the untouched
+    original says so, with what was removed by kind, never the value, and the parts a partial extract left out.
+
+    note.md carries it because it is the one page the engine writes for a note folder, rebuilt from the log, and
+    already holds what a 1.x source README held about the folder's files (kinds, date, added by, the originals, the
+    redaction kinds). A separate README.md cannot be written: a note folder holds note.md and flat text copies only,
+    and README.md is a name a stored copy takes there. The copy itself is not changed, so it stays as redacted."""
     if not rows:
         return []
     lines = ["Changed copies (each is no longer the untouched original):"]
     for row in rows:
-        lines.append(f"- {row['file']}: not the untouched original; " + "; ".join(_changed_bits(row)))
+        bits = []
+        if row.get("redacted"):
+            bits.append("redacted by kind: " + ", ".join(row["redacted"]))
+        if row.get("in_source"):
+            count = row["in_source"]
+            bits.append(f"blacked out in the source: {count} place{'s' if count != 1 else ''}, marked "
+                        "[redacted in source]")
+        if row.get("left_out"):
+            bits.append("left out: " + "; ".join(f"{part['part']} ({part['why']})" for part in row["left_out"]))
+        lines.append(f"- {row['file']}: not the untouched original; " + "; ".join(bits))
     return lines
-
-
-# The note a redacted text copy carries as its own last line (C031, line 1314). A note folder holds note.md and flat
-# text copies only, and README.md is a name a stored copy already takes there (the starter stores a repo's README.md
-# as one), so no separate README is written. Decision 5 has the text copy record what a 1.x source README said about
-# its file; this is that record for a redaction.
-COPY_NOTE = "Import note: this copy is no longer the untouched original"
-
-
-def copy_note(row: dict) -> str:
-    """One line for the end of a copy the engine redacted: by kind, never the value."""
-    return f"{COPY_NOTE}; " + "; ".join(_changed_bits(row)) + ". The removed values are not kept."
-
-
-def _changed_bits(row: dict) -> list[str]:
-    bits = []
-    if row.get("redacted"):
-        bits.append("redacted by kind: " + ", ".join(row["redacted"]))
-    if row.get("in_source"):
-        count = row["in_source"]
-        bits.append(f"blacked out in the source: {count} place{'s' if count != 1 else ''}, marked "
-                    "[redacted in source]")
-    if row.get("left_out"):
-        bits.append("left out: " + "; ".join(f"{part['part']} ({part['why']})" for part in row["left_out"]))
-    return bits
 
 
 def _and(kinds: list[str]) -> str:
