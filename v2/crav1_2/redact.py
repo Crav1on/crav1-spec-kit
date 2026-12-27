@@ -3,6 +3,9 @@
 Names stay as written. A project's SoT does not anonymise. A secret is never a choice.
 2.0.0-alpha.29 (decision 6): phone numbers and mail addresses are removed by add-to-sot under the data policy,
 on by default (``settings`` key ``data_policy``); ``personal_spans`` finds them, for the starter too.
+2.0.0-alpha.49 (C031): ``contact_finds`` also finds postal addresses and places each detail as work, private or
+unplaced; the policy keeps work ones and removes the rest, with no question. ``data_check`` is the one check for
+outbound text (drafts, reviews): secrets always, personal data by the policy. Black-boxed text is never copied.
 
 One pattern set, shared by add-to-sot and the starter (2.0.0-alpha.14 adds
 connection strings, SAS tokens, VPN config secrets, cloud and code-host token
@@ -305,17 +308,148 @@ def personal_spans(text: str) -> list[tuple[str, int, int]]:
     return spans
 
 
-def redact_personal(text: str) -> tuple[str, int]:
-    """``text`` with each phone number and mail address replaced whole by ``[redacted: personal data]``, and how
-    many were replaced. Names and everything else stay as written."""
-    taken: list[tuple[int, int]] = []
-    for _kind, start, end in sorted(personal_spans(text), key=lambda span: span[1]):
-        if taken and start < taken[-1][1]:
+# Work and private contact details (2.0.0-alpha.49, C031). The data policy keeps a work email, an office phone and an
+# office address, and redacts a private one. One it cannot place as either is redacted too (decision 6: nothing is
+# asked per import) and listed by kind and place. The nearest cue on the same line places a find: the last one
+# before it, else a short label right after it ("(office)"). A free-mail address is private whatever the cue.
+PERSONAL_KINDS = ("email", "phone", "postal-address")
+PLACES = ("work", "private", "unplaced")
+_PRIVATE_CUE = re.compile(r"(?i)(?<![\w-])(?:home|private|personal|mobile|cell(?:phone)?|own number)(?![\w-])")
+_WORK_CUE = re.compile(r"(?i)(?<![\w-])(?:work|office|switchboard|reception|desk|company|business|headquarters|hq|"
+                       r"visiting address|corporate)(?![\w-])")
+_HEADER = re.compile(r"(?i)\s*(?:from|to|cc)\s*:")
+_FREE_MAIL = re.compile(r"(?i)(?:gmail\.com|googlemail\.com|hotmail\.(?:com|co\.[a-z]{2}|[a-z]{2})|"
+                        r"outlook\.(?:com|[a-z]{2})|live\.(?:com|co\.[a-z]{2}|[a-z]{2})|msn\.com|"
+                        r"yahoo\.(?:com|co\.[a-z]{2}|[a-z]{2})|ymail\.com|icloud\.com|me\.com|mac\.com|aol\.com|"
+                        r"proton\.me|protonmail\.(?:com|ch)|pm\.me|gmx\.(?:com|net|[a-z]{2})|web\.de|mail\.com|"
+                        r"yandex\.(?:com|[a-z]{2})|zoho\.com|fastmail\.(?:com|fm)|hey\.com|tutanota\.com|tuta\.io)")
+_CUE_BEFORE = 48
+_CUE_AFTER = 24
+# A postal address: a number, one to three capitalised words and a capitalised street word (12 Harbour Road), or a
+# street name with its own street ending, then the number (Storgatan 12, Hauptstraße 5). A postcode and a town
+# after a comma belong to it. "2 minutes drive" is not one: the words are not capitalised.
+_STREET_WORD = (r"(?:Street|St\.|Road|Rd\.|Avenue|Ave\.|Lane|Ln\.|Drive|Dr\.|Boulevard|Blvd\.|Way|Court|Ct\.|"
+                r"Place|Pl\.|Square|Sq\.|Terrace|Close|Crescent|Parkway|Highway)")
+_STREET_END = r"(?:gatan|gata|vägen|väg|gränd|torget|backe|straße|strasse|gasse|weg|platz|gade|vej|veien|gaten|straat|laan)"
+_TOWN = r"[A-ZÅÄÖÆØÜ][a-zåäöæøüßé]+(?:[ -][A-ZÅÄÖÆØÜ][a-zåäöæøüßé]+)?"
+_POSTCODE = (r"(?:\d{3}\s?\d{2}|\d{4,5}|[A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2}|[A-Z]{2}\s\d{5}(?:-\d{4})?)")
+_TAIL = rf"(?:,\s*(?:{_POSTCODE}\s+{_TOWN}|{_TOWN}(?:,?\s+{_POSTCODE})?))?"
+_POSTAL = re.compile(
+    rf"(?<![\w-])(?:\d{{1,5}}[A-Za-z]?\s+(?:[A-Z][a-z]+\s+){{1,3}}{_STREET_WORD}(?![\w-])"
+    rf"|[A-ZÅÄÖÆØÜ][a-zåäöæøüßé]*{_STREET_END}\s+\d{{1,4}}[A-Za-z]?(?![\w-])){_TAIL}")
+# Text a source already blacked out (block characters, as a PDF's black box reads) is never copied (2.0.0-alpha.49).
+IN_SOURCE = "[redacted in source]"
+_BLACK_BOX = re.compile(r"[█-▏■▮]{2,}(?:[ \t]*[█-▏■▮]{2,})*")
+
+
+def _cue(text: str) -> str | None:
+    found = [(match.start(), "private") for match in _PRIVATE_CUE.finditer(text)]
+    found += [(match.start(), "work") for match in _WORK_CUE.finditer(text)]
+    return max(found)[1] if found else None
+
+
+def _first_cue(text: str) -> str | None:
+    found = [(match.start(), "private") for match in _PRIVATE_CUE.finditer(text)]
+    found += [(match.start(), "work") for match in _WORK_CUE.finditer(text)]
+    return min(found)[1] if found else None
+
+
+def contact_finds(text: str) -> list[dict]:
+    """Each email, phone number and postal address in ``text``, in order: kind, start, end, line and place (work,
+    private or unplaced). Never the value. Example-domain mail addresses are not found."""
+    spans = [(kind, start, end) for kind, start, end in personal_spans(text)]
+    spans += [("postal-address", match.start(), match.end()) for match in _POSTAL.finditer(text)]
+    taken: list[tuple[str, int, int]] = []
+    for span in sorted(spans, key=lambda item: (item[1], -item[2])):
+        if taken and span[1] < taken[-1][2]:
             continue
-        taken.append((start, end))
-    for start, end in reversed(taken):
-        text = text[:start] + PERSONAL + text[end:]
-    return text, len(taken)
+        taken.append(span)
+    finds = []
+    for index, (kind, start, end) in enumerate(taken):
+        line_start = text.rfind("\n", 0, start) + 1
+        line_end = text.find("\n", end)
+        line_end = len(text) if line_end < 0 else line_end
+        prev_end = taken[index - 1][2] if index else 0
+        next_start = taken[index + 1][1] if index + 1 < len(taken) else len(text)
+        place = None
+        if kind == "email" and _FREE_MAIL.fullmatch(text[start:end].rsplit("@", 1)[-1]):
+            place = "private"
+        if place is None:
+            place = _cue(text[max(line_start, prev_end, start - _CUE_BEFORE):start])
+        if place is None and line_start >= prev_end and _HEADER.match(text[line_start:start]):
+            place = "work"  # a mail header line: From, To or Cc
+        if place is None:
+            place = _first_cue(text[end:min(line_end, next_start, end + _CUE_AFTER)])
+        finds.append({"kind": kind, "start": start, "end": end, "line": text.count("\n", 0, start) + 1,
+                      "place": place or "unplaced"})
+    return finds
+
+
+def redact_contacts(text: str) -> tuple[str, list[dict]]:
+    """``text`` with each private or unplaced contact detail replaced whole by ``[redacted: personal data]``; work
+    ones stay. Each find by kind, line, place and what was done (``kept`` or ``redacted``), never the value."""
+    finds = contact_finds(text)
+    for item in reversed(finds):
+        if item["place"] != "work":
+            text = text[:item["start"]] + PERSONAL + text[item["end"]:]
+    return text, [{"kind": item["kind"], "line": item["line"], "place": item["place"],
+                   "done": "kept" if item["place"] == "work" else "redacted"} for item in finds]
+
+
+def redact_personal(text: str) -> tuple[str, int]:
+    """``text`` with each private or unplaced phone number, mail address and postal address replaced whole by
+    ``[redacted: personal data]``, and how many were replaced. Work contact details, names and everything else stay
+    as written (2.0.0-alpha.49: work details are kept)."""
+    text, finds = redact_contacts(text)
+    return text, sum(1 for item in finds if item["done"] == "redacted")
+
+
+def redact_black_boxes(text: str) -> tuple[str, list[dict]]:
+    """Text a source already blacked out, replaced by ``[redacted in source]``, and each place by line. Never
+    copied, whatever the data policy says."""
+    finds = [{"kind": "in-source", "line": text.count("\n", 0, match.start()) + 1, "done": "redacted"}
+             for match in _BLACK_BOX.finditer(text)]
+    return _BLACK_BOX.sub(IN_SOURCE, text), finds
+
+
+def data_check(text: str, policy_on: bool = True) -> tuple[str, list[dict]]:
+    """The personal-data and secrets check on outbound text (a draft, a review, a reply; 2.0.0-alpha.49, C031).
+
+    A secret is always removed and is never a choice; with the data policy on, private and unplaced contact
+    details are removed and work ones kept. Returns the text and each find by kind and line (with place and what was
+    done for personal data), never the value."""
+    finds = [{"kind": item["kind"], "line": item["line"], "done": "redacted"} for item in secret_finds(text)]
+    text = redact_text(text)[0]
+    if policy_on:
+        text, contacts = redact_contacts(text)
+        finds += contacts
+    return text, sorted(finds, key=lambda item: (item["line"], item["kind"]))
+
+
+def not_legal_line(hosted: str | None) -> str:
+    """The data policy's note (2.0.0-alpha.49, C031), shown once above what it removed and kept: not legal advice,
+    with where the repo is hosted (``on GitHub``), by service only."""
+    return (f"Not legal advice. This repo is hosted {hosted or 'somewhere not known'}; removing something after a "
+            "push means rewriting history, so the check runs before anything is written.")
+
+
+def check_lines(finds: list[dict], what: str) -> list[str]:
+    """What the check did to ``what``, one line each, by kind and line, never the value. Nothing when it found
+    nothing."""
+    secrets = [item for item in finds if item["kind"] not in PERSONAL_KINDS]
+    removed = [item for item in finds if item["kind"] in PERSONAL_KINDS and item["done"] == "redacted"]
+    kept = [item for item in finds if item["kind"] in PERSONAL_KINDS and item["done"] == "kept"]
+    lines = []
+    if secrets:
+        lines.append(f"Secrets removed from {what} (always, never a choice), by kind: "
+                     + ", ".join(f"{item['kind']} line {item['line']}" for item in secrets) + ".")
+    if removed:
+        lines.append(f"Personal data removed from {what} under the data policy: "
+                     + ", ".join(f"{item['place']} {item['kind']} line {item['line']}" for item in removed) + ".")
+    if kept:
+        lines.append(f"Work contact details kept in {what}: "
+                     + ", ".join(f"{item['kind']} line {item['line']}" for item in kept) + ".")
+    return lines
 
 
 # IP addresses (2.0.0-alpha.17). An address with its prefix length, if any, is one token: a redaction never

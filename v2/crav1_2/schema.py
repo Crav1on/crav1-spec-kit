@@ -47,6 +47,8 @@ VENDORS = ("cursor", "claude", "codex")
 CAPTURED = ("live-context", "file")
 QUOTE_STATE = ("checked", "unchecked")
 REDACTION_KINDS = ("access-key", "private-key", "secret", "token")
+# What a stored copy can have had removed (2.0.0-alpha.49, C031): a secret kind, a personal-data kind or an address.
+COPY_REDACTION_KINDS = REDACTION_KINDS + ("email", "phone", "postal-address", "ip-address")
 WEAK = ("verbal", "unmerged", "ai-summary", "inferred")
 GAP_KINDS = ("silent", "conflicting", "vague")
 ORIGINS = ("src", "dec", "asm")
@@ -113,6 +115,9 @@ NOTE_KEYS = (
     "read_commit",
     # Where each passage points (2.0.0-alpha.19): repo and commit, or a stored copy and lines.
     "located",
+    # Each stored copy that is not the untouched original (2.0.0-alpha.49): what was removed by kind, how many
+    # places the source had blacked out, and the parts a partial extract left out.
+    "copies_changed",
 )
 PASSAGE_KEYS = ("id", "kind", "who", "when", "quote", "path", "lines", "label", "verified", "weak", "answers")
 KNOW_KEYS = ("heading", "body", "cites", "inferred")
@@ -123,7 +128,7 @@ DATA_KEYS = {
     "note.extended": ("note", "passages", "passage_list", "files", "know", "design", "read_commit",
                       # 2.0.0-alpha.20: the starter's rerun replaces a changed know block by its heading, and
                       # points passages already in the note at a copy stored later.
-                      "know_replaced", "located"),
+                      "know_replaced", "located", "copies_changed"),
     "answer.matched": ("note", "passage", "spec", "question"),
     "note.read": ("note", "spec"),
     "fact.cited": ("fact", "note", "passage", "quote", "weak"),
@@ -607,6 +612,7 @@ def _note(data: dict, fail) -> dict:
     _read_commit(data, cleaned, fail)
     if "located" in data:
         cleaned["located"] = _located(data["located"], cleaned.get("passage_list"), fail)
+    _copies_changed(data, cleaned["files"], cleaned, fail)
     return _order(cleaned, NOTE_KEYS)
 
 
@@ -648,6 +654,45 @@ def _located(value: object, passages: list[dict] | None, fail) -> dict:
                 fail("passage lines must look like L40-L42.")
         out[pid] = dict(sorted(where.items()))
     return out
+
+
+def _copies_changed(data: dict, files: list[str], cleaned: dict, fail) -> None:
+    """Each stored copy that is not the untouched original (2.0.0-alpha.49): ``file`` (one of ``files``), then
+    ``redacted`` (kinds), ``in_source`` (places the source blacked out) and ``left_out`` (each part with why)."""
+    if "copies_changed" not in data:
+        return
+    value = data["copies_changed"]
+    message = ("copies_changed lists stored copies, each once: file, then redacted kinds, in_source places, or "
+               "left_out parts with why.")
+    if not isinstance(value, list) or not value:
+        fail(message)
+    out, seen = [], set()
+    for row in value:
+        if (not isinstance(row, dict) or set(row) - {"file", "redacted", "in_source", "left_out"}
+                or row.get("file") not in files or row["file"] in seen or len(row) < 2):
+            fail(message)
+        seen.add(row["file"])
+        item = {"file": row["file"]}
+        if "redacted" in row:
+            kinds = row["redacted"]
+            if (not isinstance(kinds, list) or not kinds or len(set(kinds)) != len(kinds)
+                    or any(kind not in COPY_REDACTION_KINDS for kind in kinds)):
+                fail("copies_changed redacted kinds are " + ", ".join(COPY_REDACTION_KINDS) + ".")
+            item["redacted"] = list(kinds)
+        if "in_source" in row:
+            if type(row["in_source"]) is not int or row["in_source"] < 1:
+                fail("copies_changed in_source is a count of places.")
+            item["in_source"] = row["in_source"]
+        if "left_out" in row:
+            parts = row["left_out"]
+            if (not isinstance(parts, list) or not parts
+                    or any(not isinstance(part, dict) or set(part) != {"part", "why"}
+                           or any(not isinstance(part[key], str) or not part[key].strip() or "\n" in part[key]
+                                  for key in ("part", "why")) for part in parts)):
+                fail("copies_changed left_out lists each part with why, one line each.")
+            item["left_out"] = [{"part": part["part"], "why": part["why"]} for part in parts]
+        out.append(item)
+    cleaned["copies_changed"] = out
 
 
 def _read_commit(data: dict, cleaned: dict, fail) -> None:
@@ -696,6 +741,7 @@ def _extended(data: dict, fail) -> dict:
         if any(not isinstance(where, dict) or "copy" not in where for where in value.values()):
             fail("located on note.extended names a stored copy and lines.")
         cleaned["located"] = _located(value, [{"id": pid} for pid in value], fail)
+    _copies_changed(data, cleaned.get("files") or [], cleaned, fail)
     return _order(cleaned, DATA_KEYS["note.extended"])
 
 

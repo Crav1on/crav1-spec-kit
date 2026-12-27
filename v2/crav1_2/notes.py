@@ -46,6 +46,7 @@ def render_note(note: dict, repos: list[dict] | None = None) -> str:
         lines.append("Quotes: checked against the session file.")
     if note.get("redactions"):
         lines.append("Redactions: " + ", ".join(note["redactions"]))
+    lines.extend(changed_copy_lines(note.get("copies_changed")))
     # Note marks are note.marked events (2.0.0-alpha.29), shown here and never stored on the note.
     for mark in note.get("marks") or []:
         lines.append(f"{MARK_LABELS.get(mark['mark'], mark['mark'])}: {mark['value']}")
@@ -70,6 +71,31 @@ def render_note(note: dict, repos: list[dict] | None = None) -> str:
                 lines.append("Cites: " + ", ".join(short(quotes.get(cite), cite) for cite in cites))
     lines.append("")
     return "\n".join(lines)
+
+
+def changed_copy_lines(rows: list[dict] | None) -> list[str]:
+    """The README note on note.md (2.0.0-alpha.49, C031, ledger line 1314): each stored copy that is not the untouched
+    original says so, with what was removed by kind, never the value, and the parts a partial extract left out.
+
+    note.md carries it because it is the one page the engine writes for a note folder, rebuilt from the log, and
+    already holds what a 1.x source README held about the folder's files (kinds, date, added by, the originals, the
+    redaction kinds). A separate README.md cannot be written: a note folder holds note.md and flat text copies only,
+    and README.md is a name a stored copy takes there. The copy itself is not changed, so it stays as redacted."""
+    if not rows:
+        return []
+    lines = ["Changed copies (each is no longer the untouched original):"]
+    for row in rows:
+        bits = []
+        if row.get("redacted"):
+            bits.append("redacted by kind: " + ", ".join(row["redacted"]))
+        if row.get("in_source"):
+            count = row["in_source"]
+            bits.append(f"blacked out in the source: {count} place{'s' if count != 1 else ''}, marked "
+                        "[redacted in source]")
+        if row.get("left_out"):
+            bits.append("left out: " + "; ".join(f"{part['part']} ({part['why']})" for part in row["left_out"]))
+        lines.append(f"- {row['file']}: not the untouched original; " + "; ".join(bits))
+    return lines
 
 
 def _and(kinds: list[str]) -> str:

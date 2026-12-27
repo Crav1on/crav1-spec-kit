@@ -11,7 +11,8 @@
 - ``review post <pr> body-file <path> [verdict <v>] [kind review|re-review] [head <sha>] [yes]``: without yes the
   exact text and the vote, nothing posted; with yes one comment through ``host_write.post_comment`` (the vote follows
   the verdict, never reject; your own pull request on GitHub is a plain comment, and said so), the posted text compared
-  with the draft when the host returns it, then one ``review.posted``. A failed post appends nothing and is not
+  with the draft when the host returns it, then one ``review.posted``. The block, and the posted text the host
+  returns, pass the personal-data and secrets check first (2.0.0-alpha.49, C031): secrets removed and named by kind. A failed post appends nothing and is not
   retried by another route.
 - ``review posted <pr> verdict <v> [kind review|re-review] [head <sha>] [yes]``: records a review posted by hand.
   Nothing is sent to the host.
@@ -39,6 +40,7 @@ from crav1_2 import words as wt
 from crav1_2.errors import EngineError
 from crav1_2.event_types import REVIEW_KINDS, VERDICTS
 from crav1_2.ids import new_id
+from crav1_2.redact import check_lines
 
 MAX_LINES = 120
 SECTIONS = (("blocker", "Blockers"), ("bug", "Bugs"), ("test", "Tests to add"), ("question", "Questions"))
@@ -143,6 +145,15 @@ def check_plain(text: str, what: str, *, feature: str | bool | None = None) -> N
                           "kit word, task handle, kit id or kit path. Found:\n" + "\n".join(f"- {line}" for line in
                                                                                            problems[:20])
                           + "\nReword those lines, then run the same words again. Nothing was posted.")
+
+
+def _data_checked(project: Path, text: str) -> tuple[str, list[dict]]:
+    """The shared personal-data and secrets check on outside text (2.0.0-alpha.49, C031): ``redact.data_check``
+    under the project's data policy. Secrets are always removed; finds come by kind and line, never the value."""
+    from crav1_2.redact import data_check  # noqa: PLC0415
+    from crav1_2.settings import data_policy_on  # noqa: PLC0415
+
+    return data_check(text, data_policy_on(project))
 
 
 def plain_word(text: str, feature: str | bool | None = None) -> dict:
@@ -515,7 +526,11 @@ def draft_word(project: Path, number: int, name: str | None, rest: list[str], ye
                 "ending": "Run next: nothing needed now.\n"}
     text, verdict = block(kept, head, rv._remote_place(ctx["root"]), since, verdict_of(found["items"]),
                           len(skipped))
-    said = "\n".join([*told, security]) + "\n\n"
+    # The draft gets the personal-data and secrets check before it is shown (2.0.0-alpha.49, C031).
+    text, finds = _data_checked(project, text)
+    checked = check_lines(finds, "the review block")
+    out["data_check"] = checked
+    said = "\n".join([*told, *checked, security]) + "\n\n"
     return {**out, "verdict": verdict, "block": text,
             "text": said + f"Verdict: {VERDICT_TEXT[verdict]}. The review block (paste-ready; nothing is posted):\n\n"
                     + text,
@@ -722,6 +737,9 @@ def post_word(project: Path, number: int, name: str | None, rest: list[str], yes
     body = _outside(project, root, keys["body-file"], "review block")
     if not body.strip():
         raise EngineError(f"Refused: {keys['body-file']} is empty.")
+    # 2.0.0-alpha.49 (C031): the personal-data and secrets check, before the preview, the post and the record. A
+    # secret is always removed, never a choice; personal data follows the data policy, on by default.
+    body, finds = _data_checked(project, body)
     check_plain(body, "the review")  # 2.0.0-alpha.28: before the preview too, so nothing unplain is ever shown as ready
     verdict = _verdict(keys, body)
     head = head_read(ctx, keys.get("head"))
@@ -733,12 +751,13 @@ def post_word(project: Path, number: int, name: str | None, rest: list[str], yes
             else ("the vote is not set here on Azure DevOps (a separate call, not built); set it on the host"
                   if ctx["host"] == "azure" else f"vote: {VOTE[verdict]}"))
     where = f" in repo {ctx['repo']}" if ctx["repo"] else ""
+    checked = check_lines(finds, "the review")
     lines = [f"Would post one comment on pull request {number}{where} ({said}), verdict {VERDICT_TEXT[verdict]}, "
              f"kind {kind}, head {str(head)[:12]}, then append review.posted. Exactly this text:", "", body.rstrip("\n"),
-             "", security_line(project, ctx)]
+             "", *checked, security_line(project, ctx)]
     if not yes:
         return {"wrote": False, "number": number, "verdict": verdict, "vote": vote, "own": own, "body": body,
-                "text": "\n".join(lines) + "\n\nPosted nothing. Wrote nothing.\n",
+                "data_check": checked, "text": "\n".join(lines) + "\n\nPosted nothing. Wrote nothing.\n",
                 "ending": rv.ending("Say yes to post exactly this; the skill adds yes to the same words:", "post",
                                     number, ctx["repo"]).replace(f"`review post {number}",
                                                                  f"`review post {number} body-file <path>")}
@@ -748,17 +767,23 @@ def post_word(project: Path, number: int, name: str | None, rest: list[str], yes
     if not done.get("posted"):
         raise EngineError(f"Refused: the host did not take the review: {done.get('reason')}. Nothing was recorded, "
                           "and it is not retried by another route. Post it yourself, then `review posted`.")
+    # The posted text, as the host returns it, is checked too before the record is saved (2.0.0-alpha.49): what the
+    # host holds cannot be removed from here, so each find is named by kind and line, never the value.
+    on_host = check_lines(_data_checked(project, done["text"])[1], "the posted text on the host") \
+        if done.get("text") is not None else []
     state = show_state(project)
     append_events(project, [_event(state, number, ctx["repo"], head, who, verdict, kind)])
-    text = [f"Posted the review on pull request {number}{where} ({said}). Appended review.posted."]
+    text = [f"Posted the review on pull request {number}{where} ({said}). Appended review.posted.", *checked]
     counts = None
     if done.get("text") is not None:
         counts = compare(body, done["text"])
         text.append("Read back: " + ", ".join(f"{value} {key}" for key, value in counts.items()) + ".")
+        if on_host:
+            text += [*on_host, "Edit the comment on the host to remove them."]
     else:
         text.append("The host did not return the posted text, so it was not compared.")
     return {"wrote": True, "number": number, "verdict": verdict, "vote": vote, "own": own, "compared": counts,
-            "appended": ["review.posted"], "text": "\n".join(text) + "\n",
+            "data_check": checked, "posted_check": on_host, "appended": ["review.posted"], "text": "\n".join(text) + "\n",
             "ending": rv.ending("See where the pull request stands:", "status", number, ctx["repo"])}
 
 

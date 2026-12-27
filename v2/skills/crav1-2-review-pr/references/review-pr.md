@@ -30,6 +30,8 @@ question: Should the default stay at thirty seconds?
 
 Write the findings in plain words: the review is read outside the kit, so it says "feature" and names no kit word, task handle or kit path; `review post` refuses a block that does. Run `review draft <pr> findings-file <path>`.
 
+`review draft` and `review post` run the personal-data and secrets check on the block, and `review post` runs it on the posted text the host returns, before the review is recorded. A secret is always removed, never a choice, and named by kind only. Personal data follows the data policy. Show the `Secrets removed` and `Personal data removed` lines; when the posted text on the host still holds one, tell the user to edit the comment there.
+
 **Never repeat a point.** The draft reads the comments and reviews already on the pull request and drops every point already raised. Tell the user each `Skipped point N` line: which point, who raised it and where. A `Point N may repeat` line is yours to judge: when it does repeat, drop it from the findings file and draft again. When the draft says there is nothing new to post, say so and stop: nothing is posted.
 
 **The security line** (`Security (shown here only, never posted)`) is for the user, in chat only. Show it under the verdict. Never put it, or any handle it names, in the block.

@@ -4,18 +4,18 @@ The model's load per skill run, first recorded at 2.0.0-alpha.46 for the 2.0.0 r
 
 | Skill | SKILL.md | Common reference | Reference | Total |
 | --- | ---: | --- | ---: | ---: |
-| add-to-sot | 1664 | `references/capture.md` | 1674 | 3338 |
+| add-to-sot | 1664 | `references/capture.md` | 1892 | 3556 |
 | build | 1064 | `references/build-task.md` | 1002 | 2066 |
 | commit | 513 | `references/commit.md` | 816 | 1329 |
 | design | 750 | `references/decide.md` | 304 | 1054 |
 | help | 2714 | `references/ask-kit.md` | 491 | 3205 |
 | misc | 1884 | `references/update-kit.md` | 439 | 2323 |
 | review | 631 | `references/run.md` | 746 | 1377 |
-| review-pr | 750 | `references/review-pr.md` | 883 | 1633 |
+| review-pr | 750 | `references/review-pr.md` | 993 | 1743 |
 | ship | 796 | `references/branch.md` | 446 | 1242 |
 | spec | 719 | `references/lifecycle.md` | 919 | 1638 |
 | verify | 978 | `references/verify-tasks.md` | 917 | 1895 |
 | walk | 819 | `references/questions.md` | 1044 | 1863 |
 | what-do-we-know | 1140 | `references/known.md` | 954 | 2094 |
 
-All 13 skills: 25057 tokens.
+All 13 skills: 25385 tokens.
