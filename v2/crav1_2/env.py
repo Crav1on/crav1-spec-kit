@@ -16,7 +16,9 @@ the repo's own host, Azure DevOps (``az devops invoke`` GET) or GitHub (``gh api
 name as it arrives, before the next read. Without ``yes`` it prints the marks it would append and writes nothing;
 with ``yes`` it appends one ``env.marked`` per environment whose mark is new or changed (with the GitHub ``login``
 when one is signed in), so a rerun with nothing new writes nothing. A host that cannot be read is said in plain words;
-when nothing could be read at all, nothing is written.
+when nothing could be read at all, nothing is written. ``for <words>...`` carries the environment words of the
+request that starts the read (C125): when they name production, prod or live (prod wins, beside test or dev too),
+the read stops before any host is asked, lists no resource and writes nothing.
 
 ``env map [repo <name>] [yes]`` (the ``map-cicd`` word) reads the pipeline YAML with a line parser
 (``crav1_2.pipeline_map``) and reads no host. With ``yes`` it appends one ``promotion.lined`` per new or changed
@@ -209,14 +211,44 @@ def _sign_in(unread: list[dict]) -> str | None:
     return None
 
 
+def read_words(rest: list[str]) -> list[str]:
+    """The request's own words after ``for``; any other word is refused."""
+    if not rest:
+        return []
+    if rest[0] != "for" or len(rest) < 2:
+        raise EngineError(f"Refused: env read takes optional for <the request's environment words>, repo <name> and "
+                          f"yes. Words: {USAGE}.")
+    return rest[1:]
+
+
+def request_stop(asked: list[str]) -> str | None:
+    """The word that names production in the request that starts the read, or None (C125). Prod wins: a request
+    that also names test or dev stops all the same."""
+    return production_token(" ".join(asked))
+
+
+def _request_stopped(hit: str, command: str) -> dict:
+    ending = (f"Run next:\nRead again without naming production; one pass reads every environment the hosts show, "
+              f"and production stops at its name:\n`{command}`\n")
+    check_ending(ending)
+    return {"wrote": False, "marks": [], "stopped": [], "unread": [], "new": [], "appended": [], "request_stop": hit,
+            "text": f"Stopped: the request names production (`{hit}`). Production is never read, so the read stopped "
+                    "before any listing: no resource is listed and nothing was read. Wrote nothing.\n",
+            "ending": ending}
+
+
 def read_word(project: Path, rest: list[str], name: str | None, yes: bool) -> dict:
-    """``env read [repo <name>] [yes]``: list, guard, and (with yes) mark."""
+    """``env read [for <words>...] [repo <name>] [yes]``: list, guard, and (with yes) mark."""
     from crav1_2 import ship_git as sg  # noqa: PLC0415
     from crav1_2.repo import append_events, require_init, show_state  # noqa: PLC0415
 
-    if rest:
-        raise EngineError(f"Refused: env read takes optional repo <name> and yes. Words: {USAGE}.")
+    asked = read_words(rest)
     require_init(project)
+    command = wt.command("add-to-sot", "read-environment")
+    hit = request_stop(asked)
+    if hit:
+        # The request names production: stop before any host is asked, so no resource is listed (C125).
+        return _request_stopped(hit, command)
     root, repo_name = sg.code_root(project, name)
     place = host_read.host_of(host_read._remote_url(root))  # noqa: SLF001
     found = listing(root, place)
@@ -232,7 +264,6 @@ def read_word(project: Path, rest: list[str], name: str | None, yes: bool) -> di
     lines += [f"Not read: {row['what']} ({row['source']}): {row['reason']}." for row in unread]
     result = {"marks": [_mark_data(mark) for mark in marks], "stopped": stopped, "unread": unread,
               "new": [_mark_data(mark) for mark in fresh]}
-    command = wt.command("add-to-sot", "read-environment")
     if not marks:
         fix = _sign_in(unread)
         ending = (f"Run next:\nSign the host CLI in, then read again:\n{fix}\n" if fix else
@@ -600,4 +631,4 @@ def env_word(project, args: list[str]) -> dict:
 
 
 WORDS = ("guard", "read", "map")
-USAGE = "env guard <name>... | env read [repo <name>] [yes] | env map [repo <name>] [yes]"
+USAGE = "env guard <name>... | env read [for <words>...] [repo <name>] [yes] | env map [repo <name>] [yes]"
