@@ -8,10 +8,12 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
 import unittest
+import zlib
 from pathlib import Path
 from unittest import mock
 
@@ -82,6 +84,47 @@ SHEET = (f"Office: {OFFICE}, Mobile: {MOBILE}\n"
          "The depot is 2 minutes drive from the station.\n")
 
 
+# The visible text on the whiteboard photo (synthetic): a work line, work contact details and private ones.
+WHITEBOARD = ("Release board: ship Monday",
+              f"Support desk: office {OFFICE}",
+              f"Work email: {WORK_MAIL}",
+              f"Anna after hours, mobile {MOBILE}",
+              f"Private: {PRIVATE_MAIL}",
+              f"Home: {HOME}")
+
+
+def _chunk(kind: bytes, body: bytes) -> bytes:
+    return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body) & 0xFFFFFFFF)
+
+
+def png_with_text(lines: tuple[str, ...], width: int = 24, height: int = 6) -> bytes:
+    """A real PNG (grey, 8-bit) whose text is in a PNG text chunk, so a test can read the text off the image."""
+    rows = b"".join(b"\x00" + bytes((240 if (x + y) % 5 else 40) for x in range(width)) for y in range(height))
+    return (b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 0, 0, 0, 0))
+            + _chunk(b"tEXt", b"Comment\x00" + "\n".join(lines).encode("latin-1"))
+            + _chunk(b"IDAT", zlib.compress(rows)) + _chunk(b"IEND", b""))
+
+
+def png_chunk(data: bytes, kind: bytes) -> bytes:
+    """The body of the first chunk of ``kind``, after checking the signature and every CRC."""
+    assert data[:8] == b"\x89PNG\r\n\x1a\n", "not a PNG"
+    at, found = 8, None
+    while at < len(data):
+        size, = struct.unpack(">I", data[at:at + 4])
+        name, body = data[at + 4:at + 8], data[at + 8:at + 8 + size]
+        assert struct.unpack(">I", data[at + 8 + size:at + 12 + size])[0] == zlib.crc32(name + body) & 0xFFFFFFFF
+        if name == kind and found is None:
+            found = body
+        at += 12 + size
+    assert found is not None, f"no {kind!r} chunk"
+    return found
+
+
+def text_read_off(image: Path) -> list[str]:
+    """What the extractor reads off the image, standing in for its view of the picture."""
+    return png_chunk(image.read_bytes(), b"tEXt").split(b"\x00", 1)[1].decode("latin-1").split("\n")
+
+
 class ContactDetails(ImportCase):
     """C031 lines 1300 and 1318: work details kept, private and unplaced ones removed, postal addresses found."""
 
@@ -143,6 +186,54 @@ class ContactDetails(ImportCase):
         folder = (self.root / note_rel(result["note_id"], "note.md")).parent
         self.assertEqual(sorted(path.name for path in folder.iterdir()), ["note.md", "whiteboard.txt"])
         self.assertNotIn(b"\x89PNG", stored(folder.parent))
+
+    def test_text_read_off_a_png_is_checked_and_the_image_is_never_stored(self):
+        """Line 1300, images. Decision 5: an image is kept as its visible text plus a description, never as a
+        binary. The engine reads no pixels: the extractor reads the image and passes its visible text as quotes and
+        a description in a know block (capture.md). Here the test stands in for the extractor and reads the text off
+        a real PNG on disk, from the PNG's own text chunk."""
+        outside = temp_dir()
+        self.addCleanup(lambda: shutil.rmtree(outside, ignore_errors=True))
+        image = outside / "whiteboard.png"
+        image.write_bytes(png_with_text(WHITEBOARD))
+        read_off = text_read_off(image)
+        self.assertEqual(read_off, list(WHITEBOARD))
+        before = stored(self.root)
+        # The image itself is never an original: refused, nothing written.
+        refused = run(self.root, "add-to-sot", "from-document", stdin=json.dumps({
+            "title": "Whiteboard", "date": "2026-12-20", "slug": "whiteboard",
+            "extractor": {"passages": [{"kind": "document", "who": image.name, "quote": read_off[0]}]},
+            "originals": [{"name": image.name, "from": str(image)}]}))
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn("No binary is stored", refused.stdout + refused.stderr)
+        self.assertEqual(stored(self.root), before)
+        # The capture the skill gives for an image: its visible text as quotes, and a description naming it.
+        passages = [{"kind": "document", "who": image.name, "quote": line} for line in read_off]
+        know = [{"heading": image.name, "body": "A photo of the release whiteboard; the passages quote its "
+                                               "visible text.", "cites": list(range(len(passages)))}]
+        result = ok(run(self.root, "add-to-sot", "from-document", stdin=json.dumps({
+            "title": "Whiteboard", "date": "2026-12-20", "slug": "whiteboard",
+            "extractor": {"passages": passages, "know": know}})))
+        note = self.note(result)
+        blob = stored(self.root)
+        for gone in (MOBILE, PRIVATE_MAIL, HOME):
+            self.assertNotIn(gone.encode(), blob)
+        self.assertIn(f"Anna after hours, mobile {redact.PERSONAL}", note)
+        self.assertIn(f"Private: {redact.PERSONAL}", note)
+        self.assertIn(f"Home: {redact.PERSONAL}", note)
+        for kept in (f"Support desk: office {OFFICE}", f"Work email: {WORK_MAIL}", "Release board: ship Monday"):
+            self.assertIn(kept, note)
+        self.assertIn("Removed, by kind and place: phone (private) in passage 4; email (private) in passage 5; "
+                      "postal-address (private) in passage 6.", result["ending"])
+        self.assertIn("Kept as work contact details: phone (work) in passage 2; email (work) in passage 3.",
+                      result["ending"])
+        self.assertFalse(result.get("card"))  # decision 6: nothing is asked per item
+        # The image bytes are nowhere in the repo; the note folder holds the note page only.
+        data = image.read_bytes()
+        self.assertNotIn(b"\x89PNG", blob)
+        self.assertNotIn(png_chunk(data, b"IDAT"), blob)
+        folder = (self.root / note_rel(result["note_id"], "note.md")).parent
+        self.assertEqual(sorted(path.name for path in folder.iterdir()), ["note.md"])
 
     def test_policy_off_keeps_every_contact_detail(self):
         ok(run(self.root, "settings", "data-policy", "off", "yes"))
