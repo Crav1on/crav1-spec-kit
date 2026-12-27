@@ -192,6 +192,43 @@ class ShapeInside(ShipCase):
         self.assertIn("sample-app-dev (Azure resource group): shared with prod (the name says dev (az group list); "
                       "1.x marks.md line 3 says prod)", self.line(out, "Not read (you said no"))
 
+    def test_stopped_wording_matches_what_was_read(self):
+        trips = ["sample-app-dev", "sample-prod", "sample-app-prod"]  # shared and prod-only trip the guard
+        # After shape: every one of them has its shape printed, so none is said to have had only its name read.
+        out, _ = self.read(LIST + SHAPE, "shape")
+        text = out["text"]
+        self.assertEqual(sorted(out["stopped"]), sorted(trips))
+        self.assertNotIn("only the name was read", text)
+        self.assertNotIn("only its name was read", text)
+        self.assertNotIn("Stopped before any data read", text)
+        line = self.line(out, "Never read in full: ")
+        for name in trips:
+            self.assertIn(name, line)
+            self.assertIn(f"- {name} (", text.split(READ_SHAPE, 1)[1])  # its shape is printed below
+        self.assertIn("are production, so after your yes only the shape was read (names, types, setting keys, "
+                      "routes, timers, links and secret names; no live data, no value and no secret value was read).",
+                      line)
+        self.assertNotIn("sample-preprod", line)  # pre-prod is not production
+        self.assertIn("- sample-app-prod (Azure resource group): production: only its shape was read; prod only",
+                      text)
+        # After no-shape, a bare yes, or no answer: only the names were read, and the output says so.
+        for words in (("no-shape",), ("yes",), ()):
+            with self.subTest(words=words):
+                out, _ = self.read(LIST + SHAPE + LOGIN, *words)
+                stopped = self.line(out, "Stopped before any data read: ")
+                for name in trips:
+                    self.assertIn(name, stopped)
+                self.assertTrue(stopped.endswith("are production, so only the name was read."), stopped)
+                self.assertNotIn("Never read in full", out["text"])
+                self.assertNotIn("only its shape was read", out["text"])
+                self.assertNotIn(READ_SHAPE, out["text"])
+                self.assertIn("- sample-app-prod (Azure resource group): production: only its name was read; prod "
+                              "only", out["text"])
+                if words == ("yes",):
+                    # A bare yes is still a no: the not-read list, never a shape read.
+                    self.assertTrue(self.line(out, "Not read (the shape card was not answered): "))
+                    self.assertEqual(out["shapes"], [])
+
     def test_prod_only_line_says_seen_in_host_prod(self):
         out, _ = self.read(LIST + SHAPE, "shape")
         for start, host in (("- sample-app-prod (Azure resource group): ", "Azure"),

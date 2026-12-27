@@ -469,8 +469,16 @@ def _held_data(mark: dict) -> dict:
     return {**_mark_data(mark), "class": mark["class"], "sources": list(mark["sources"])}
 
 
-def _mark_line(mark: dict) -> str:
-    state = "production: only its name was read" if mark["production"] else "not production"
+SHAPE_READ = ("names, types, setting keys, routes, timers, links and secret names; no live data, no value and no "
+              "secret value was read")
+
+
+def _mark_line(mark: dict, shaped: bool = False) -> str:
+    """One environment's mark. A production mark whose shape is read after the yes (``shaped``) says its shape was
+    read; any other production mark says only its name was read."""
+    state = "not production"
+    if mark["production"]:
+        state = "production: only its shape was read" if shaped else "production: only its name was read"
     if mark.get("class") in SHAPE_ONLY:
         state = (f"{state}; {_class_text(mark)}, read for shape and connections only after one yes"
                  if mark["class"] in TRIPS else
@@ -537,13 +545,21 @@ def read_word(project: Path, rest: list[str], name: str | None, yes: bool) -> di
     fresh = new_marks(show_state(project), marks)
     lines = [f"Read {len(marks)} environment name{'s' if len(marks) != 1 else ''}"
              f"{' in repo ' + repo_name if repo_name else ''}; nothing but names was read."]
-    lines += [_mark_line(mark) for mark in marks]
-    if stopped:
-        lines.append(f"Stopped before any data read: {', '.join(stopped)} "
-                     f"{'is' if len(stopped) == 1 else 'are'} production, so only the name was read.")
-    lines += [f"Not read: {row['what']} ({row['source']}): {row['reason']}." for row in unread]
     # Pre-prod, shared and prod-only: one yes or no card for all three, then a shape read, or a not-read list (C125).
     held = [mark for mark in marks if mark["class"] in SHAPE_ONLY]
+    # After the yes every held resource is read for shape, so a production one among them is never said to have had
+    # only its name read; a production resource that is not shape-read keeps that wording.
+    shaped = {mark["env"] for mark in held} if answer == "shape" else set()
+    lines += [_mark_line(mark, mark["env"] in shaped) for mark in marks]
+    names_only = [who for who in stopped if who not in shaped]
+    shape_only = [who for who in stopped if who in shaped]
+    if names_only:
+        lines.append(f"Stopped before any data read: {', '.join(names_only)} "
+                     f"{'is' if len(names_only) == 1 else 'are'} production, so only the name was read.")
+    if shape_only:
+        lines.append(f"Never read in full: {', '.join(shape_only)} {'is' if len(shape_only) == 1 else 'are'} "
+                     f"production, so after your yes only the shape was read ({SHAPE_READ}).")
+    lines += [f"Not read: {row['what']} ({row['source']}): {row['reason']}." for row in unread]
     card, shapes, not_read, skipped = None, [], [], []
     if held and answer == "shape":
         shapes = [shape_read(root, mark, answer) for mark in held]
