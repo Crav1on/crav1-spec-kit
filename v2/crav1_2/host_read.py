@@ -70,6 +70,12 @@ READ_ONLY = (
     # Environment listings (2.0.0-alpha.30, env read): list and show forms only, each asked for names alone.
     ("az", "account", "show"),
     ("az", "group", "list"),
+    # The shape read (C125): after the one yes, a pre-prod, shared or prod-only resource group's resources and each
+    # resource's shape fields, through a --query projection. A secret store's names only: see _NAMES_ONLY.
+    ("az", "resource", "list"),
+    ("az", "resource", "show"),
+    ("az", "keyvault", "secret", "list"),
+    ("az", "webapp", "config", "appsettings", "list"),
     # Azure Boards (2.0.0-alpha.45, C119 to C123): where work items go, the features on the board, and one work
     # item. Reads only; the writes are in host_write.
     ("az", "boards", "query"),
@@ -96,6 +102,19 @@ def _secret_read(named: list[str]) -> bool:
         if flag in named and named.index(flag) + 1 < len(named):
             words.append(named[named.index(flag) + 1])
     return any(_SECRET_READ.search(word) for word in words)
+
+
+# The two secret-store listings the shape read may run (C125): secret names and app setting names, each asked with
+# --query [].name once, so the host answers with names alone and never a value. Any other form stays refused.
+_NAMES_ONLY = (("az", "keyvault", "secret", "list"), ("az", "webapp", "config", "appsettings", "list"))
+
+
+def _names_only(named: list[str]) -> bool:
+    if not any(tuple(named[:len(prefix)]) == prefix for prefix in _NAMES_ONLY):
+        return False
+    queries = [at for at, part in enumerate(named) if part.startswith("--query") or part.startswith("-q")]
+    return (len(queries) == 1 and named[queries[0]] == "--query" and queries[0] + 1 < len(named)
+            and named[queries[0] + 1] == "[].name")
 
 _GITHUB_PR = re.compile(r"^https?://github\.com/(?P<owner>[^/]+)/(?P<repo>[^/]+)/pull/(?P<n>\d+)/?(?:[?#].*)?$", re.I)
 _AZURE_PR = re.compile(
@@ -414,7 +433,10 @@ def run_read_only(cmd: list[str], *, cwd: Path, timeout: int, env: dict | None =
     named = [tool or Path(cmd[0]).name.removesuffix(".exe").removesuffix(".cmd").removesuffix(".bat"), *cmd[1:]]
     if not any(tuple(named[:len(prefix)]) == prefix for prefix in READ_ONLY):
         raise EngineError("Refused: only read-only host commands run here.")
-    if _secret_read(named):
+    if tuple(named[:2]) == ("az", "resource") and "--query" not in named:
+        # The shape read asks a resource for its shape fields alone; a bare show or list is refused (C125).
+        raise EngineError("Refused: a resource read here asks for its shape fields alone (--query).")
+    if _secret_read(named) and not _names_only(named):
         raise EngineError("Refused: a secret store (a key vault, app settings, storage keys, a variable group) is "
                           "never read here.")
     if named[:3] == ["gh", "api", "graphql"] and any("mutation" in part for part in named):
