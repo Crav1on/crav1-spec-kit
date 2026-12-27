@@ -10,7 +10,7 @@ import unittest
 from unittest import mock
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
-from crav1_2 import env, generated, host_read
+from crav1_2 import env, generated, host_read, names
 from crav1_2.errors import EngineError
 from host_replay import replay_many
 from ship_support import ShipCase
@@ -22,6 +22,8 @@ AZURE = [("azure-devops-environments", "sample"), ("azure-account-show", "signed
          ("azure-group-list", "sample"), ("azure-account-user", "person-b")]
 # The listing reads env read may start: names only, never a data read.
 LISTINGS = (("az", "account", "show"), ("az", "group", "list"), ("az", "devops", "invoke"), ("gh", "api", "graphql"))
+# The path the read-environment word follows (C125: the request stop, the card and the shape rules).
+READ_ENVIRONMENT = support.V2 / "skills" / f"{names.SKILL_PREFIX}add-to-sot" / "references" / "read-environment.md"
 
 
 class ReadInside(ShipCase):
@@ -121,6 +123,33 @@ class ReadInside(ShipCase):
         self.assertEqual(self.log_bytes(), before)
         self.assertEqual(self.of("env.marked"), [])
 
+    def test_request_naming_production_stops_before_any_listing(self):
+        # C125: the request that starts the read names production, prod or live: the read stops and lists no
+        # resource, even beside a non-prod word, and with yes it still writes nothing.
+        before = self.log_bytes()
+        for words in (("for", "prod"), ("for", "test", "and", "prod"), ("for", "dev", "production"),
+                      ("for", "Live",), ("for", "test-prod", "yes")):
+            with self.subTest(words=words):
+                out, hosts = self.read(GITHUB, *words)
+                self.assertEqual(hosts, [])
+                self.assertEqual(out["marks"], [])
+                self.assertFalse(out["wrote"])
+                self.assertEqual(out["appended"], [])
+                self.assertIn("Stopped: the request names production", out["text"])
+                self.assertIn("no resource is listed and nothing was read", out["text"])
+                self.assertNotIn("sample-app-dev", out["text"])
+                self.assertTrue(out["ending"].startswith("Run next:"))
+        self.assertEqual(self.log_bytes(), before)
+        # A request that names only non-prod words reads as before; product is not production.
+        out, hosts = self.read(GITHUB, "for", "test", "and", "dev", "product")
+        self.assertNotIn("request_stop", out)
+        self.assertTrue(hosts)
+        self.assertIn("sample-app-dev", [mark["env"] for mark in out["marks"]])
+        with self.assertRaises(EngineError):
+            env.env_word(self.project, ["read", "for"])
+        with self.assertRaises(EngineError):
+            env.env_word(self.project, ["read", "test", "prod"])
+
     def test_host_reads_off_start_nothing(self):
         before = self.log_bytes()
         with replay_many(GITHUB) as fake, mock.patch.dict("os.environ", {"CRAV1_NO_HOST_LOOKUP": "1"}):
@@ -133,6 +162,18 @@ class ReadInside(ShipCase):
 
 class ReadBeside(ReadInside):
     beside = True
+
+
+class SkillText(unittest.TestCase):
+    """The read-environment path the skill follows carries the C125 rules the engine enforces."""
+
+    TEXT = READ_ENVIRONMENT.read_text(encoding="utf-8")
+
+    def test_request_words_go_after_for_and_production_stops(self):
+        self.assertIn("Pass the environment words of the user's own request after `for`", self.TEXT)
+        self.assertIn("When the request names production, prod or live, the engine stops before any host is asked: "
+                      "it lists no resource", self.TEXT)
+        self.assertIn("even when the request also names a non-prod word such as test or dev", self.TEXT)
 
 
 class AllowList(unittest.TestCase):
