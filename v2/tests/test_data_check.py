@@ -104,10 +104,12 @@ class ContactDetails(ImportCase):
                       "email (work) in contacts.txt line 2; postal-address (work) in contacts.txt line 4.", ending)
 
     def test_unplaced_detail_is_redacted_and_listed_without_a_question(self):
-        result = self.capture({"name": "chat.txt", "text": f"Reach Anna on {MOBILE[:3]} 70 765 43 21.\n"},
-                              "Reach Anna later.")
+        result = self.capture({"name": "chat.txt", "text": f"Reach Anna on {MOBILE[:3]} 70 765 43 21.\n"
+                                                           f"Switchboard {OFFICE}\n"}, "Reach Anna later.")
         self.assertNotIn(b"70 765 43 21", stored(self.root))
+        self.assertIn(f"Switchboard {OFFICE}", self.note(result, "chat.txt"))
         self.assertIn("Removed, by kind and place: phone (unplaced) in chat.txt line 1.", result["ending"])
+        self.assertIn("Kept as work contact details: phone (work) in chat.txt line 2.", result["ending"])
         self.assertFalse(result.get("card"))  # decision 6: nothing is asked per import
         self.assertFalse(result.get("card_text"))
 
