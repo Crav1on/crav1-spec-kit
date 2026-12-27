@@ -18,7 +18,7 @@ from unittest import mock
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
 import samples
 from crav1_2 import add_to_sot as ats
-from crav1_2 import host_write, ids, redact
+from crav1_2 import host_write, ids, names, redact
 from crav1_2.errors import EngineError
 from crav1_2.names import TEMP_PREFIX
 from crav1_2.paths import PROJECT_DIR, note_rel
@@ -399,6 +399,77 @@ class ReviewPostCheck(ReviewCase):
         self.assertNotIn(KEY, out["block"] + out["text"])
         self.assertIn("password=[redacted: access-key]", out["block"])
         self.assertTrue(any(line.startswith("Secrets removed from the review block") for line in out["data_check"]))
+
+
+CAPTURE_GUIDE = f"skills/{names.SKILL_PREFIX}add-to-sot/references/capture.md"
+DRAFTS_GUIDE = f"skills/{names.SKILL_PREFIX}walk/references/drafts.md"
+REVIEW_GUIDE = f"skills/{names.SKILL_PREFIX}review-pr/references/review-pr.md"
+
+
+class SkillText(unittest.TestCase):
+    """The C031 skill text the engine relies on (2.0.0-alpha.49): each sentence must stay in its guide. The
+    partial-extract case only works when the extractor passes ``left_out`` and keeps blacked-out characters."""
+
+    def guide(self, rel: str) -> str:
+        return (V2 / rel).read_text(encoding="utf-8")
+
+    def assert_sentences(self, rel: str, sentences: tuple[str, ...]) -> None:
+        text = self.guide(rel)
+        for sentence in sentences:
+            with self.subTest(guide=rel, sentence=sentence[:60]):
+                self.assertIn(sentence, text)
+
+    def test_capture_guide_tells_the_extractor_to_pass_left_out_and_keep_blacked_out_text(self):
+        self.assert_sentences(CAPTURE_GUIDE, (
+            "Text the source already blacked out is never copied: give the block characters as you read them, or "
+            "write `[redacted in source]` where the box was.",
+            "When your text of a file is a partial extract, give the skipped parts on that original as `left_out`: "
+            '`[{"part": "page 3", "why": "a scan with no text layer"}]`.',
+            "The note page and the ending list them. A part names no person and no value.",
+        ))
+
+    def test_capture_guide_left_out_example_is_what_the_engine_takes(self):
+        text = self.guide(CAPTURE_GUIDE)
+        example = text.split("as `left_out`: `", 1)[1].split("`", 1)[0]
+        parts = json.loads(example)
+        self.assertEqual(ats._left_out({"name": "report.txt", "left_out": parts}),
+                         [{"part": "page 3", "why": "a scan with no text layer"}])
+        # The block characters the guide asks for are the ones the engine replaces.
+        self.assertEqual(redact.redact_black_boxes(f"value {BOX}\n")[0], "value [redacted in source]\n")
+
+    def test_capture_guide_work_and_private_details_legal_line_and_changed_copies(self):
+        self.assert_sentences(CAPTURE_GUIDE, (
+            "Under the data policy, on by default, it also replaces each private phone number, mail address and "
+            "postal address with `[redacted: personal data]` in the quotes, the know blocks and the copies.",
+            "A work email, an office phone and an office address stay.",
+            "One it cannot place as work or private is removed too; nothing is asked.",
+            "When the policy removes or keeps anything, the ending prints `Not legal advice.` once, with where the "
+            "repo is hosted, above the lists `Removed, by kind and place:` and `Kept as work contact details:`. "
+            "Print them as they are.",
+            "The note page lists each copy that is no longer the untouched original, by kind, under "
+            "`Changed copies`.",
+        ))
+
+    def test_drafts_guide_runs_the_check_on_the_draft(self):
+        self.assert_sentences(DRAFTS_GUIDE, (
+            "Before that, the engine runs the personal-data and secrets check on the draft.",
+            "A secret is always removed and is never a choice.",
+            "Under the data policy (on unless `settings data-policy off` turned it off), a private phone number, "
+            "mail address or postal address is removed, and so is one it cannot place as work or private; a work "
+            "one stays.",
+            "Nothing is asked about an item: the lines under the draft name each removal by kind and line, never "
+            "the value. Print them with the draft. Do not put a removed value back.",
+        ))
+
+    def test_review_guide_runs_the_check_on_the_draft_the_post_and_the_posted_text(self):
+        self.assert_sentences(REVIEW_GUIDE, (
+            "`review draft` and `review post` run the personal-data and secrets check on the block, and "
+            "`review post` runs it on the posted text the host returns, before the review is recorded.",
+            "A secret is always removed, never a choice, and named by kind only. Personal data follows the data "
+            "policy.",
+            "Show the `Secrets removed` and `Personal data removed` lines; when the posted text on the host still "
+            "holds one, tell the user to edit the comment there.",
+        ))
 
 
 class SharedShapes(unittest.TestCase):
