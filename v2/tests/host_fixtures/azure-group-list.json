@@ -6,6 +6,8 @@
   "command": ["az", "group", "list", "--query", "[].name", "--output", "json"],
   "cases": {
     "sample": {"exit": 0, "stdout": ["sample-app-dev", "sample-app-test", "product-api"]},
-    "prod": {"exit": 0, "stdout": ["sample-app-test", "prod"]}
+    "prod": {"exit": 0, "stdout": ["sample-app-test", "prod"]},
+    "shape": {"exit": 0, "stdout": ["sample-app-dev", "sample-preprod", "sample-app-prod"]},
+    "plain": {"exit": 0, "stdout": ["sample-app-test", "product-api"]}
   }
 }

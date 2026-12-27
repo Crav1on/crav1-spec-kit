@@ -1,0 +1,13 @@
+{
+  "_sample": "Hand-written sample output in the shape `az resource show --ids <id> --query <the shape projection> --output json` prints: the type, setting keys, hostnames, resource-id links, route names and trigger names and types only; not recorded from a real host. The site case carries one value that is neither a hostname nor a resource id, which the engine must drop. Every name is made up.",
+  "host": "azure",
+  "remote": "https://dev.azure.com/sample-org/sample-project/_git/sample-repo",
+  "match": ["az", "resource", "show"],
+  "command": ["az", "resource", "show", "--ids", "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sample-preprod/providers/Microsoft.Web/sites/sample-func", "--query", "<the shape projection>", "--output", "json"],
+  "cases": {
+    "sql": {"exit": 0, "stdout": {"type": "Microsoft.Sql/servers", "settingKeys": ["administratorLogin", "fullyQualifiedDomainName", "version"], "hosts": ["sample-sql.database.windows.net", null, null, null], "hostNames": null, "links": [], "routes": [], "triggerNames": [], "triggerTypes": []}},
+    "site": {"exit": 0, "stdout": {"type": "Microsoft.Web/sites", "settingKeys": ["defaultHostName", "serverFarmId", "httpsOnly"], "hosts": ["sample-func.azurewebsites.net", null, null, "not a host; key=value"], "hostNames": ["sample-func.azurewebsites.net"], "links": ["/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sample-preprod/providers/Microsoft.Web/serverfarms/sample-plan"], "routes": [], "triggerNames": [], "triggerTypes": []}},
+    "vault": {"exit": 0, "stdout": {"type": "Microsoft.KeyVault/vaults", "settingKeys": ["tenantId", "vaultUri", "sku"], "hosts": [null, null, null, null], "hostNames": null, "links": [], "routes": [], "triggerNames": [], "triggerTypes": []}},
+    "logic": {"exit": 0, "stdout": {"type": "Microsoft.Logic/workflows", "settingKeys": ["definition", "state"], "hosts": [null, null, null, null], "hostNames": null, "links": ["/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sample-app-prod/providers/Microsoft.Web/connections/sample-queue"], "routes": ["nightly-route"], "triggerNames": ["every-night", "on-request"], "triggerTypes": ["Recurrence", "Request"]}}
+  }
+}

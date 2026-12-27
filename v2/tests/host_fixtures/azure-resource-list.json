@@ -1,0 +1,19 @@
+{
+  "_sample": "Hand-written sample output in the shape `az resource list --resource-group <group> --query [].{name:name, type:type, id:id} --output json` prints: names, types and resource ids only; not recorded from a real host. Every name is made up.",
+  "host": "azure",
+  "remote": "https://dev.azure.com/sample-org/sample-project/_git/sample-repo",
+  "match": ["az", "resource", "list"],
+  "command": ["az", "resource", "list", "--resource-group", "sample-preprod", "--query", "[].{name:name, type:type, id:id}", "--output", "json"],
+  "cases": {
+    "shared": {"exit": 0, "stdout": [
+      {"name": "sample-sql", "type": "Microsoft.Sql/servers", "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sample-app-dev/providers/Microsoft.Sql/servers/sample-sql"}
+    ]},
+    "preprod": {"exit": 0, "stdout": [
+      {"name": "sample-func", "type": "Microsoft.Web/sites", "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sample-preprod/providers/Microsoft.Web/sites/sample-func"}
+    ]},
+    "prod": {"exit": 0, "stdout": [
+      {"name": "sample-vault", "type": "Microsoft.KeyVault/vaults", "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sample-app-prod/providers/Microsoft.KeyVault/vaults/sample-vault"},
+      {"name": "sample-flow", "type": "Microsoft.Logic/workflows", "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sample-app-prod/providers/Microsoft.Logic/workflows/sample-flow"}
+    ]}
+  }
+}

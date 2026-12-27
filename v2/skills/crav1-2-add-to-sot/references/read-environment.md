@@ -1,6 +1,6 @@
 # Read the environments
 
-Use this path for `read-environment`. It lists the environments the hosts show and marks each one. It reads names only, and it never reads production data.
+Use this path for `read-environment`. It lists the environments the hosts show and marks each one. It reads names only, and it never reads production data. After one yes, pre-prod, shared and prod-only resources are read for shape and connections only.
 
 ## What the engine reads
 
@@ -9,6 +9,7 @@ Run `env read` (add `repo <name>` when the code lives in a repo beside the kit, 
 - Azure: the signed-in subscription's name and its resource group names.
 - Azure DevOps (when the repo is there): the pipeline environment names.
 - GitHub (when the repo is there): the repository's environment names.
+- Only after the shape yes, for a pre-prod, shared or prod-only Azure resource group: its resources and each one's shape fields (`az resource list` and `az resource show`, each with a `--query` projection), a web app's setting names and a key vault's secret names (`--query [].name`, names alone). An environment or a subscription shows only its name and kind.
 
 A key vault, app settings, storage keys, a variable group or any other secret store is never read; the engine refuses such a read even if asked.
 
@@ -20,9 +21,20 @@ Pass the environment words of the user's own request after `for`, as they wrote 
 
 The guard runs on every name as it arrives, before anything else is read. A name is split into whole words on `-`, `_`, `.`, `/` and spaces. `prod`, `production`, `prd` and `live` mark production, and prod wins: `test-prod` is production, `product-api` is not. A production environment is marked and nothing past its name is read. `env guard <name>` shows the verdict for any name and writes nothing.
 
+## Pre-prod, shared and prod-only: one yes or no card
+
+Production data is never read. A pre-prod, shared-with-prod or prod-only resource is read for shape and connections only, and only after one yes. It is never read in full. A shared resource is one where one source says production and another says non-prod: the name says dev, and a marks line moved from 1.x says prod. Its line is labelled `shared with prod` and shows both sources. A prod-only resource has only production sources.
+
+When the preview lists any of them, it returns `card`: one yes or no card for all three classes together, with every pre-prod, shared and prod-only resource listed (a class with none says none). Ask it once, before the closing yes, with its two options:
+
+- **Yes. Read these for shape and connections only.** Run the same words with `shape` first: `env read shape`.
+- **No. List them as not read.** Run the same words with `no-shape` first: `env read no-shape`.
+
+The card recommends neither: only the user can say whether these resources are read at all. Shape means names, types, setting keys, routes, timers, links and secret names. A value is shown only when it is a resource id or a hostname. Never data, never a secret value, never rows or blobs. A no lists those resources as not read, and a declined prod-only resource stays in Skipped. Print the lines as the engine gives them.
+
 ## Preview, then one yes
 
-Run `env read` without `yes` first. It prints each name, its host and kind, whether it is production, and the marks it would append. Show that, then ask one closing question: **Yes, do it (Recommended)**, **Change**, **Stop**. On yes, run the same words with `yes`. It appends one `env.marked` per environment that has no mark yet or a different one; a rerun with nothing new appends nothing.
+Run `env read` without `yes` first. It prints each name, its host and kind, whether it is production, and the marks it would append. Show that, then ask one closing question: **Yes, do it (Recommended)**, **Change**, **Stop**. On yes, run the same words with `yes`, keeping `shape` or `no-shape` when the card was answered. It appends one `env.marked` per environment that has no mark yet or a different one; a rerun with nothing new appends nothing.
 
 ## When a host cannot be read
 

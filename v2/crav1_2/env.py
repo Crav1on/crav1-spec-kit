@@ -18,7 +18,10 @@ with ``yes`` it appends one ``env.marked`` per environment whose mark is new or 
 when one is signed in), so a rerun with nothing new writes nothing. A host that cannot be read is said in plain words;
 when nothing could be read at all, nothing is written. ``for <words>...`` carries the environment words of the
 request that starts the read (C125): when they name production, prod or live (prod wins, beside test or dev too),
-the read stops before any host is asked, lists no resource and writes nothing.
+the read stops before any host is asked, lists no resource and writes nothing. A pre-prod, shared-with-prod or
+prod-only resource is never read in full: the preview carries one yes or no card for all three together;
+``env read shape`` reads them for shape and connections only (``shape_read``), and ``env read no-shape`` lists them
+as not read, a prod-only resource in Skipped.
 
 ``env map [repo <name>] [yes]`` (the ``map-cicd`` word) reads the pipeline YAML with a line parser
 (``crav1_2.pipeline_map``) and reads no host. With ``yes`` it appends one ``promotion.lined`` per new or changed
@@ -172,16 +175,283 @@ def env_detail(mark: dict) -> dict:
     return _mark_data(mark)
 
 
+# Shape-only classes (C125) ------------------------------------------------------------
+# Pre-prod, shared-with-prod and prod-only resources are read for shape and connections only, and only after one yes;
+# never in full. Shared and prod-only trip the production guard; pre-prod does not, but is never read in full either.
+# A name's own production verdict is the guard's, unchanged; the sources beside it are the earlier marks in the log
+# from another source (a 1.x marks line the move brought over), so a name that says dev with a line that says prod is
+# shared with prod.
+NONPROD_TOKENS = ("dev", "development", "test", "stage", "staging", "uat")
+PREPROD_TOKENS = ("preprod",)
+SHAPE_ONLY = ("pre-prod", "shared", "prod-only")
+TRIPS = ("shared", "prod-only")
+CLASS_LABEL = {"pre-prod": "pre-prod", "shared": "shared with prod", "prod-only": "prod only"}
+
+
+class ShapeOnly(EngineError):
+    """A full read was asked for a pre-prod resource: it is read for shape and connections only. Nothing was read."""
+
+
+def name_says(name: str) -> str | None:
+    """What one name says as a source: the production word (the guard's verdict), preprod, a non-prod word, or None."""
+    hit = production_token(name)
+    if hit:
+        return hit
+    found = tokens(name)
+    return next((token for token in found if token in PREPROD_TOKENS), None) or \
+        next((token for token in found if token in NONPROD_TOKENS), None)
+
+
+def _says_class(word: str | None) -> str | None:
+    if word in PROD_TOKENS or word == "prod":
+        return "prod"
+    if word in PREPROD_TOKENS or word == "pre-prod":
+        return "pre-prod"
+    return "non-prod" if word else None
+
+
+def earlier_sources(project: Path, listed: set[str]) -> dict[str, dict[str, bool]]:
+    """Per mark key, the earlier marks in the log from a source that is not a listing (a 1.x marks line): source to
+    whether it said production. The latest mark of each source wins."""
+    from crav1_2.fold_types import env_key  # noqa: PLC0415
+    from crav1_2.repo import read_all_events  # noqa: PLC0415
+
+    out: dict[str, dict[str, bool]] = {}
+    for event in read_all_events(project):
+        data = event.get("data") or {}
+        if event.get("type") != "env.marked" or data.get("source") in listed or not data.get("source"):
+            continue
+        out.setdefault(env_key(data), {})[data["source"]] = bool(data.get("production"))
+    return out
+
+
+def classify(marks: list[dict], earlier: dict[str, dict[str, bool]]) -> list[dict]:
+    """Give every mark its class and its sources (C125). Prod-only: only production sources. Shared: one source says
+    production and another says non-prod or pre-prod. Pre-prod: a source says pre-prod and none says production.
+    A shared or prod-only mark is production. Every other mark has no class and is read as before."""
+    from crav1_2.fold_types import env_key  # noqa: PLC0415
+
+    for mark in marks:
+        word = name_says(mark["env"])
+        sources = [(_says_class(word), f"the name says {word} ({mark['source']})")] if word else []
+        for source, production in (earlier.get(env_key(mark)) or {}).items():
+            sources.append(("prod" if production else "non-prod",
+                            f"{source} says {'prod' if production else 'not prod'}"))
+        says = {kind for kind, _text in sources}
+        if "prod" in says and says - {"prod"}:
+            mark["class"] = "shared"
+        elif "prod" in says:
+            mark["class"] = "prod-only"
+        elif "pre-prod" in says:
+            mark["class"] = "pre-prod"
+        else:
+            mark["class"] = None
+        mark["sources"] = [text for _kind, text in sources]
+        if mark["class"] in TRIPS:
+            mark["production"] = True
+    return marks
+
+
+def _full_read(mark: dict) -> dict:
+    """A full read of one environment past the guard: a pre-prod, shared or prod-only mark never gets one."""
+    if mark.get("class") in TRIPS:
+        raise ProductionStop(f"Refused: {mark['env']} is {CLASS_LABEL[mark['class']]}; production data is never "
+                             "read. It is read for shape and connections only, after one yes.")
+    if mark.get("class") == "pre-prod":
+        raise ShapeOnly(f"Refused: {mark['env']} is pre-prod. It is read for shape and connections only, after one "
+                        "yes, never in full.")
+    return env_detail(mark)
+
+
 def environment_reads(marks: list[dict]) -> dict:
     """Every environment's read through the one door (2.0.0-alpha.47, 3.15): ``guarded_read`` once per environment,
-    so a production name stops before its read runs. Returns what was read and what stopped."""
-    read, stopped = [], []
+    so a production name stops before its read runs. A shared or prod-only mark stops too, and a pre-prod mark is
+    held for the shape read (C125). Returns what was read, what stopped and what was held."""
+    read, stopped, held = [], [], []
     for mark in marks:
         try:
-            read.append(guarded_read(mark["env"], lambda mark=mark: env_detail(mark)))
+            read.append(guarded_read(mark["env"], lambda mark=mark: _full_read(mark)))
         except ProductionStop:
             stopped.append(mark["env"])
-    return {"read": read, "stopped": stopped}
+        except ShapeOnly:
+            held.append(mark["env"])
+    return {"read": read, "stopped": stopped, "held": held}
+
+
+# The one yes card and the shape read (C125) ---------------------------------------------
+
+ANSWERS = ("shape", "no-shape")
+SHAPE_QUESTION = "Read pre-prod, shared-with-prod and prod-only resources for shape and connections only?"
+SHAPE_OPTIONS = {"shape": "Yes. Read these for shape and connections only.", "no-shape": "No. List them as not read."}
+
+
+def shape_card() -> dict:
+    """The one yes or no card for pre-prod, shared and prod-only together. Only the user can say whether they are
+    read at all, so it recommends neither."""
+    from crav1_2.cards import card_problems  # noqa: PLC0415
+
+    card = {"question": SHAPE_QUESTION,
+            "options": [{"word": "shape", "impact": f"{SHAPE_OPTIONS['shape']} That is names, types, setting keys, "
+                                                    "routes, timers, links and secret names; never data or a secret "
+                                                    "value.",
+                         "undo": "Nothing to undo: the shape read is read-only and writes nothing."},
+                        {"word": "no-shape", "impact": f"{SHAPE_OPTIONS['no-shape']} A prod-only resource stays in "
+                                                       "Skipped.",
+                         "undo": "Read the environments again and answer shape."}],
+            "missing_fact": "whether you allow these resources to be read for shape at all"}
+    problems = card_problems(card)
+    if problems:
+        raise EngineError("Refused: the shape card is not a card: " + " ".join(problems))
+    return card
+
+
+def _who(mark: dict) -> str:
+    return f"{mark['env']} ({HOST_LABEL[mark['host']]} {mark['kind'].replace('-', ' ')})"
+
+
+def _class_text(mark: dict) -> str:
+    """The class with every source: a shared line is labelled `shared with prod` and shows both sources."""
+    return f"{CLASS_LABEL[mark['class']]} ({'; '.join(mark['sources'])})"
+
+
+def card_lines(held: list[dict]) -> list[str]:
+    lines = ["Pre-prod, shared-with-prod and prod-only resources are read for shape and connections only, and only "
+             "after one yes:"]
+    for kind in SHAPE_ONLY:
+        these = [mark for mark in held if mark["class"] == kind]
+        lines.append(f"- {CLASS_LABEL[kind]}: " + (", ".join(f"{_who(mark)}: {_class_text(mark)}" for mark in these)
+                                                     if these else "none") + ".")
+    card = shape_card()
+    lines.append(card["question"])
+    lines += [f"- {SHAPE_OPTIONS[option['word']]} (`{option['word']}`)" for option in card["options"]]
+    return lines
+
+
+# Shape means names, types, setting keys, routes, timers, links and secret names. Every read below asks the host for
+# those fields alone (a --query projection), so no value comes back but a resource id or a hostname; what does come
+# back is checked again before it is shown.
+RESOURCE_LIST_QUERY = "[].{name:name, type:type, id:id}"
+SHAPE_QUERY = ("{type: type, settingKeys: keys(properties || `{}`), "
+               "hosts: [properties.defaultHostName, properties.fullyQualifiedDomainName, properties.fqdn, "
+               "properties.hostName], hostNames: properties.hostNames, "
+               "links: values(properties || `{}`)[?type(@) == 'string' && starts_with(@, '/subscriptions/')], "
+               "routes: [properties.routes[].name, properties.routingRules[].name, "
+               "properties.requestRoutingRules[].name][], "
+               "triggerNames: keys(properties.definition.triggers || `{}`), "
+               "triggerTypes: values(properties.definition.triggers || `{}`)[*].type}")
+NAMES_ONLY = "[].name"
+_RESOURCE_ID = re.compile(r"^/subscriptions/[^/\s]+(?:/[^/\s]+)+$")
+_HOSTNAME = re.compile(r"^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{1,62}$", re.I)
+_KEY = re.compile(r"^[\w.:$@-]{1,128}$")
+
+
+def _strings(raw, keep: re.Pattern) -> list[str]:
+    out = []
+    for value in raw if isinstance(raw, list) else []:
+        if isinstance(value, str) and keep.fullmatch(value) and value not in out:
+            out.append(value)
+    return out
+
+
+def _one_shape(root: Path, row: dict) -> dict:
+    """One resource's shape: its type, setting keys, hostnames, links, routes, timers and secret names."""
+    shape = {"name": row["name"], "type": row["type"], "id": row["id"], "setting_keys": [], "hostnames": [],
+             "links": [], "routes": [], "timers": [], "secret_names": [], "unread": []}
+    try:
+        raw = host_read._call("azure", ["az", "resource", "show", "--ids", row["id"], "--query", SHAPE_QUERY,  # noqa: SLF001
+                                        "--output", "json"], root)
+    except host_read.Unreadable as exc:
+        shape["unread"].append(f"its settings ({exc.message})")
+        raw = {}
+    raw = raw if isinstance(raw, dict) else {}
+    shape["setting_keys"] = _strings(raw.get("settingKeys"), _KEY)
+    shape["hostnames"] = _strings([*(raw.get("hosts") or []), *(raw.get("hostNames") or [])], _HOSTNAME)
+    shape["links"] = [link for link in _strings(raw.get("links"), _RESOURCE_ID) if link != row["id"]]
+    shape["routes"] = _strings(raw.get("routes"), _KEY)
+    names, kinds = raw.get("triggerNames") or [], raw.get("triggerTypes") or []
+    if isinstance(names, list) and isinstance(kinds, list) and len(names) == len(kinds):
+        shape["timers"] = _strings([name for name, kind in zip(names, kinds)
+                                    if isinstance(kind, str) and kind.lower() == "recurrence"], _KEY)
+    kind = row["type"].lower()
+    extra = None
+    if kind == "microsoft.web/sites":
+        extra = ("setting_keys", "its app setting names",
+                 ["az", "webapp", "config", "appsettings", "list", "--ids", row["id"], "--query", NAMES_ONLY,
+                  "--output", "json"])
+    elif kind == "microsoft.keyvault/vaults":
+        extra = ("secret_names", "its secret names",
+                 ["az", "keyvault", "secret", "list", "--vault-name", row["name"], "--query", NAMES_ONLY,
+                  "--output", "json"])
+    if extra:
+        field, what, cmd = extra
+        try:
+            names = _strings(host_read._call("azure", cmd, root), _KEY)  # noqa: SLF001
+            shape[field] += [name for name in names if name not in shape[field]]
+        except host_read.Unreadable as exc:
+            shape["unread"].append(f"{what} ({exc.message})")
+    return shape
+
+
+def shape_read(root: Path, mark: dict, answer: str | None) -> dict:
+    """The one door for a shape read (C125): only after the one yes (``shape``), only for a pre-prod, shared or
+    prod-only mark, and never data. An Azure resource group gives its resources' shape; an environment or a
+    subscription gives its name and kind, the only shape its host shows here."""
+    if answer != "shape":
+        raise EngineError(f"Refused: {mark['env']} is read for shape only after the one yes (shape).")
+    if mark.get("class") not in SHAPE_ONLY:
+        raise EngineError(f"Refused: {mark['env']} is not pre-prod, shared or prod-only; it has no shape read.")
+    out = {"env": mark["env"], "host": mark["host"], "kind": mark["kind"], "class": mark["class"],
+           "sources": list(mark["sources"]), "resources": [], "unread": []}
+    if (mark["host"], mark["kind"]) != ("azure", "resource-group"):
+        return out
+    try:
+        rows = host_read._call("azure", ["az", "resource", "list", "--resource-group", mark["env"], "--query",  # noqa: SLF001
+                                         RESOURCE_LIST_QUERY, "--output", "json"], root)
+    except host_read.Unreadable as exc:
+        out["unread"].append(f"its resources ({exc.message})")
+        return out
+    for row in rows if isinstance(rows, list) else []:
+        if not isinstance(row, dict) or not all(isinstance(row.get(key), str) for key in ("name", "type", "id")):
+            continue
+        if not _RESOURCE_ID.fullmatch(row["id"]) or "\n" in row["name"]:
+            continue
+        out["resources"].append(_one_shape(root, row))
+    return out
+
+
+def _listed(values: list[str]) -> str:
+    return ", ".join(values) if values else "none"
+
+
+def shape_lines(shape: dict) -> list[str]:
+    """What the shape read saw for one mark, with its class and every source, and `Shape and connections only.`"""
+    mark = {key: shape[key] for key in ("env", "host", "kind", "class", "sources")}
+    head = f"- {_who(mark)}: {_class_text(mark)}. Shape and connections only."
+    lines = [head]
+    if (shape["host"], shape["kind"]) != ("azure", "resource-group"):
+        lines.append(f"  - Its shape on {HOST_LABEL[shape['host']]} is its name and kind; nothing more is read there.")
+    elif not shape["resources"] and not shape["unread"]:
+        lines.append("  - It holds no resource.")
+    for row in shape["resources"]:
+        lines.append(f"  - {row['name']} ({row['type']}), id {row['id']}: setting keys {_listed(row['setting_keys'])}; "
+                     f"hostnames {_listed(row['hostnames'])}; links {_listed(row['links'])}; routes "
+                     f"{_listed(row['routes'])}; timers {_listed(row['timers'])}; secret names "
+                     f"{_listed(row['secret_names'])}.")
+        lines += [f"    Not read: {what}." for what in row["unread"]]
+    lines += [f"  - Not read: {what}." for what in shape["unread"]]
+    return lines
+
+
+def not_read_lines(held: list[dict], answer: str | None) -> list[str]:
+    """After a no (or with no answer), the pre-prod, shared and prod-only resources are listed as not read, and a
+    prod-only resource stays in Skipped."""
+    why = "you said no to the shape read" if answer == "no-shape" else "the shape card was not answered"
+    lines = [f"Not read ({why}): " + ", ".join(f"{_who(mark)}: {_class_text(mark)}" for mark in held) + "."]
+    skipped = [mark for mark in held if mark["class"] == "prod-only"]
+    if skipped:
+        lines.append("Skipped (prod only, not read for shape): " +
+                     ", ".join(f"{_who(mark)}: {'; '.join(mark['sources'])}" for mark in skipped) + ".")
+    return lines
 
 
 def new_marks(state: dict, marks: list[dict]) -> list[dict]:
@@ -197,8 +467,16 @@ def new_marks(state: dict, marks: list[dict]) -> list[dict]:
     return out
 
 
+def _held_data(mark: dict) -> dict:
+    return {**_mark_data(mark), "class": mark["class"], "sources": list(mark["sources"])}
+
+
 def _mark_line(mark: dict) -> str:
     state = "production: only its name was read" if mark["production"] else "not production"
+    if mark.get("class") in SHAPE_ONLY:
+        state = (f"{state}; {_class_text(mark)}, read for shape and connections only after one yes"
+                 if mark["class"] in TRIPS else
+                 f"{_class_text(mark)}: never read in full, for shape and connections only after one yes")
     return f"- {mark['env']} ({HOST_LABEL[mark['host']]} {mark['kind'].replace('-', ' ')}): {state}."
 
 
@@ -211,14 +489,17 @@ def _sign_in(unread: list[dict]) -> str | None:
     return None
 
 
-def read_words(rest: list[str]) -> list[str]:
-    """The request's own words after ``for``; any other word is refused."""
+def read_words(rest: list[str]) -> tuple[str | None, list[str]]:
+    """The answer to the shape card (``shape`` or ``no-shape``, first), and the request's own words after ``for``;
+    any other word is refused."""
+    rest = list(rest)
+    answer = rest.pop(0) if rest and rest[0] in ANSWERS else None
     if not rest:
-        return []
+        return answer, []
     if rest[0] != "for" or len(rest) < 2:
-        raise EngineError(f"Refused: env read takes optional for <the request's environment words>, repo <name> and "
-                          f"yes. Words: {USAGE}.")
-    return rest[1:]
+        raise EngineError(f"Refused: env read takes optional shape or no-shape, for <the request's environment "
+                          f"words>, repo <name> and yes. Words: {USAGE}.")
+    return answer, rest[1:]
 
 
 def request_stop(asked: list[str]) -> str | None:
@@ -242,7 +523,7 @@ def read_word(project: Path, rest: list[str], name: str | None, yes: bool) -> di
     from crav1_2 import ship_git as sg  # noqa: PLC0415
     from crav1_2.repo import append_events, require_init, show_state  # noqa: PLC0415
 
-    asked = read_words(rest)
+    answer, asked = read_words(rest)
     require_init(project)
     command = wt.command("add-to-sot", "read-environment")
     hit = request_stop(asked)
@@ -253,6 +534,7 @@ def read_word(project: Path, rest: list[str], name: str | None, yes: bool) -> di
     place = host_read.host_of(host_read._remote_url(root))  # noqa: SLF001
     found = listing(root, place)
     marks, unread = found["marks"], found["unread"]
+    classify(marks, earlier_sources(project, {read["source"] for read in reads(place)}))
     stopped = environment_reads(marks)["stopped"]  # the guard on every environment's read, production stops
     fresh = new_marks(show_state(project), marks)
     lines = [f"Read {len(marks)} environment name{'s' if len(marks) != 1 else ''}"
@@ -262,8 +544,26 @@ def read_word(project: Path, rest: list[str], name: str | None, yes: bool) -> di
         lines.append(f"Stopped before any data read: {', '.join(stopped)} "
                      f"{'is' if len(stopped) == 1 else 'are'} production, so only the name was read.")
     lines += [f"Not read: {row['what']} ({row['source']}): {row['reason']}." for row in unread]
+    # Pre-prod, shared and prod-only: one yes or no card for all three, then a shape read, or a not-read list (C125).
+    held = [mark for mark in marks if mark["class"] in SHAPE_ONLY]
+    card, shapes, not_read, skipped = None, [], [], []
+    if held and answer == "shape":
+        shapes = [shape_read(root, mark, answer) for mark in held]
+        lines.append("Read for shape and connections only, after your yes (never data, never a secret value):")
+        for shape in shapes:
+            lines += shape_lines(shape)
+        if any(mark["class"] == "prod-only" for mark in held):
+            lines.append("Skipped: nothing; every prod-only resource was read for shape.")
+    elif held and (answer == "no-shape" or yes):
+        not_read = [_held_data(mark) for mark in held]
+        skipped = [row for row in not_read if row["class"] == "prod-only"]
+        lines += not_read_lines(held, answer)
+    elif held:
+        card = shape_card()
+        lines += card_lines(held)
     result = {"marks": [_mark_data(mark) for mark in marks], "stopped": stopped, "unread": unread,
-              "new": [_mark_data(mark) for mark in fresh]}
+              "new": [_mark_data(mark) for mark in fresh], "shape_only": [_held_data(mark) for mark in held],
+              "card": card, "shapes": shapes, "not_read": not_read, "skipped": skipped}
     if not marks:
         fix = _sign_in(unread)
         ending = (f"Run next:\nSign the host CLI in, then read again:\n{fix}\n" if fix else
@@ -275,7 +575,9 @@ def read_word(project: Path, rest: list[str], name: str | None, yes: bool) -> di
     if not yes:
         what = (f"Would append {len(fresh)} env.marked ({', '.join(mark['env'] for mark in fresh)})." if fresh
                 else "Every mark is already in the log: would append nothing.")
-        ending = f"Run next:\nSay yes to do exactly this; the skill adds yes to the same words:\n`{command}`\n"
+        ending = (f"Run next:\nAnswer the shape card first, then say yes; the skill adds shape or no-shape, then "
+                  f"yes, to the same words:\n`{command}`\n" if card else
+                  f"Run next:\nSay yes to do exactly this; the skill adds yes to the same words:\n`{command}`\n")
         check_ending(ending)
         return {"wrote": False, **result, "appended": [], "text": "\n".join(lines) + f"\n{what} Wrote nothing.\n",
                 "ending": ending}

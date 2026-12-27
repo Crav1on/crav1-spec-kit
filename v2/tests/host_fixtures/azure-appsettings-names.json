@@ -1,0 +1,10 @@
+{
+  "_sample": "Hand-written sample output in the shape `az webapp config appsettings list --ids <id> --query [].name --output json` prints: setting names only, never a value; not recorded from a real host. Every name is made up.",
+  "host": "azure",
+  "remote": "https://dev.azure.com/sample-org/sample-project/_git/sample-repo",
+  "match": ["az", "webapp", "config", "appsettings", "list"],
+  "command": ["az", "webapp", "config", "appsettings", "list", "--ids", "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sample-preprod/providers/Microsoft.Web/sites/sample-func", "--query", "[].name", "--output", "json"],
+  "cases": {
+    "sample": {"exit": 0, "stdout": ["FUNCTIONS_WORKER_RUNTIME", "SAMPLE_QUEUE_NAME"]}
+  }
+}
