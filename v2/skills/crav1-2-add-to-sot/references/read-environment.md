@@ -25,6 +25,8 @@ The guard runs on every name as it arrives, before anything else is read. A name
 
 Production data is never read. A pre-prod, shared-with-prod or prod-only resource is read for shape and connections only, and only after one yes. It is never read in full. A shared resource is one where one source says production and another says non-prod: the name says dev, and a marks line moved from 1.x says prod. Its line is labelled `shared with prod` and shows both sources. A prod-only resource has only production sources.
 
+Every resource gets exactly one class, the stricter first: prod-only, shared with prod, pre-prod, taken or unmarked. Prod-only means only production marks and no non-prod twin. A twin is another source on this same resource (the same host, kind and name) that says non-prod or pre-prod; with one, the resource is shared with prod. A similar name elsewhere is not a twin. Taken means a source says a non-prod word and none says production or pre-prod. Unmarked means no source says an environment word. Each mark line shows its class.
+
 When the preview lists any of them, it returns `card`: one yes or no card for all three classes together, with every pre-prod, shared and prod-only resource listed (a class with none says none). Ask it once, before the closing yes, with its two options:
 
 - **Yes. Read these for shape and connections only.** Run the same words with `shape` first: `env read shape`.

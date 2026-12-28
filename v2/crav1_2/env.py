@@ -25,7 +25,9 @@ request that starts the read (C125): when they name production, prod or live (pr
 the read stops before any host is asked, lists no resource and writes nothing. A pre-prod, shared-with-prod or
 prod-only resource is never read in full: the preview carries one yes or no card for all three together;
 ``env read shape`` reads them for shape and connections only (``shape_read``), and ``env read no-shape`` lists them
-as not read, a prod-only resource in Skipped.
+as not read, a prod-only resource in Skipped. Every listed resource has exactly one class (``classify``, C126):
+prod-only (production with no non-prod twin), shared with prod, pre-prod, taken (non-prod) or unmarked; its mark
+line shows it.
 
 ``env map [repo <name>] [yes]`` (the ``map-cicd`` word) reads the pipeline YAML with a line parser
 (``crav1_2.pipeline_map``) and reads no host. With ``yes`` it appends one ``promotion.lined`` per new or changed
@@ -217,8 +219,9 @@ def _mark_data(mark: dict) -> dict:
 
 
 def _shown(mark: dict) -> dict:
-    """One mark as the read returns it: its event data and its environment words (C126)."""
-    return {**_mark_data(mark), "words": list(mark.get("words") or [])}
+    """One mark as the read returns it: its event data, its environment words, its class and its twins (C126)."""
+    return {**_mark_data(mark), "words": list(mark.get("words") or []), "class": mark.get("class"),
+            "twins": list(mark.get("twins") or [])}
 
 
 def env_detail(mark: dict) -> dict:
@@ -227,15 +230,17 @@ def env_detail(mark: dict) -> dict:
     return _mark_data(mark)
 
 
-# Shape-only classes (C125) ------------------------------------------------------------
-# Pre-prod, shared-with-prod and prod-only resources are read for shape and connections only, and only after one yes;
-# never in full. Shared and prod-only trip the production guard; pre-prod does not, but is never read in full either.
-# A name's own production verdict is the guard's, unchanged; the sources beside it are the earlier marks in the log
-# from another source (a 1.x marks line the move brought over), so a name that says dev with a line that says prod is
-# shared with prod.
+# The five classes (C125, C126) ----------------------------------------------------------
+# Every resource has one class: prod-only, shared with prod, pre-prod, taken or unmarked. Pre-prod, shared-with-prod
+# and prod-only resources are read for shape and connections only, and only after one yes; never in full. Shared and
+# prod-only trip the production guard; pre-prod does not, but is never read in full either. A name's own production
+# verdict is the guard's, unchanged; the sources beside it are the earlier marks in the log from another source (a
+# 1.x marks line the move brought over), so a name that says dev with a line that says prod is shared with prod.
+CLASSES = ("prod-only", "shared", "pre-prod", "taken", "unmarked")
 SHAPE_ONLY = ("pre-prod", "shared", "prod-only")
 TRIPS = ("shared", "prod-only")
-CLASS_LABEL = {"pre-prod": "pre-prod", "shared": "shared with prod", "prod-only": "prod only"}
+CLASS_LABEL = {"pre-prod": "pre-prod", "shared": "shared with prod", "prod-only": "prod only", "taken": "taken",
+               "unmarked": "unmarked"}
 
 
 class ShapeOnly(EngineError):
@@ -275,27 +280,42 @@ def earlier_sources(project: Path, listed: set[str]) -> dict[str, dict[str, bool
     return out
 
 
-def classify(marks: list[dict], earlier: dict[str, dict[str, bool]]) -> list[dict]:
-    """Give every mark its class and its sources (C125). Prod-only: only production sources. Shared: one source says
-    production and another says non-prod or pre-prod. Pre-prod: a source says pre-prod and none says production.
-    A shared or prod-only mark is production. Every other mark has no class and is read as before."""
+def _sources(mark: dict, earlier: dict[str, dict[str, bool]]) -> list[tuple[str, str]]:
+    """Every source on this one resource, as (what it says, its text): the name, then each earlier mark of the same
+    host, kind and name from another source. A mark on another resource, however alike its name, is not one."""
     from crav1_2.fold_types import env_key  # noqa: PLC0415
 
+    word = name_says(mark["env"])
+    sources = [(_says_class(word), f"the name says {word} ({mark['source']})")] if word else []
+    for source, production in (earlier.get(env_key(mark)) or {}).items():
+        sources.append(("prod" if production else "non-prod", f"{source} says {'prod' if production else 'not prod'}"))
+    return sources
+
+
+def classify(marks: list[dict], earlier: dict[str, dict[str, bool]]) -> list[dict]:
+    """Give every mark exactly one of the five classes, with its sources and its twins (C125, C126), the stricter
+    class first:
+
+    - prod-only: a source says production and the resource has no non-prod twin;
+    - shared (with prod): a source says production and it has a non-prod twin, another source on this same resource
+      (host, kind and name) that says non-prod or pre-prod; a similar name elsewhere is not a twin;
+    - pre-prod: a source says pre-prod and none says production;
+    - taken: a source says non-prod and none says production or pre-prod;
+    - unmarked: no source says an environment word.
+
+    A shared or prod-only mark is production. Taken and unmarked marks are read as before."""
     for mark in marks:
-        word = name_says(mark["env"])
-        sources = [(_says_class(word), f"the name says {word} ({mark['source']})")] if word else []
-        for source, production in (earlier.get(env_key(mark)) or {}).items():
-            sources.append(("prod" if production else "non-prod",
-                            f"{source} says {'prod' if production else 'not prod'}"))
+        sources = _sources(mark, earlier)
         says = {kind for kind, _text in sources}
-        if "prod" in says and says - {"prod"}:
-            mark["class"] = "shared"
-        elif "prod" in says:
-            mark["class"] = "prod-only"
+        mark["twins"] = [text for kind, text in sources if kind in ("non-prod", "pre-prod")] if "prod" in says else []
+        if "prod" in says:
+            mark["class"] = "shared" if mark["twins"] else "prod-only"
         elif "pre-prod" in says:
             mark["class"] = "pre-prod"
+        elif "non-prod" in says:
+            mark["class"] = "taken"
         else:
-            mark["class"] = None
+            mark["class"] = "unmarked"
         mark["sources"] = [text for _kind, text in sources]
         if mark["class"] in TRIPS:
             mark["production"] = True
@@ -360,8 +380,14 @@ def _who(mark: dict) -> str:
 
 
 def _class_text(mark: dict) -> str:
-    """The class with every source: a shared line is labelled `shared with prod` and shows both sources."""
-    return f"{CLASS_LABEL[mark['class']]} ({'; '.join(mark['sources'])})"
+    """The class with every source: a shared line is labelled `shared with prod` and shows both sources; a prod-only
+    line says it has no non-prod twin, and an unmarked one that no source names an environment (C126)."""
+    parts = list(mark["sources"])
+    if mark["class"] == "prod-only":
+        parts.append("no non-prod twin")
+    if not parts:
+        parts.append("no source names an environment")
+    return f"{CLASS_LABEL[mark['class']]} ({'; '.join(parts)})"
 
 
 def card_lines(held: list[dict]) -> list[str]:
@@ -533,6 +559,8 @@ def _mark_line(mark: dict, shaped: bool = False) -> str:
         state = (f"{state}; {_class_text(mark)}, read for shape and connections only after one yes"
                  if mark["class"] in TRIPS else
                  f"{_class_text(mark)}: never read in full, for shape and connections only after one yes")
+    elif mark.get("class") in CLASSES:
+        state = f"{state}; {_class_text(mark)}"
     return f"- {mark['env']} ({HOST_LABEL[mark['host']]} {mark['kind'].replace('-', ' ')}): {state}."
 
 

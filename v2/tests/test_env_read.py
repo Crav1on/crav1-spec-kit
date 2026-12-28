@@ -175,6 +175,68 @@ class ReadInside(ShipCase):
         self.assertEqual((out["request_stop"], hosts), ("prod", []))
         self.assertEqual(env.word_lines("dev\n\n  # prod\nuat"), ["dev", "uat"])
 
+    def earlier_marks(self):
+        """Marks lines the move from 1.x brought over: a second source on some of the listed resources."""
+        from crav1_2 import ship_git as sg  # noqa: PLC0415
+        from crav1_2.repo import append_events  # noqa: PLC0415
+
+        rows = [("sample-api-prod", "azure", "resource-group", False, "1.x marks.md line 4"),
+                # The same name on another host, and a similar name on the same host: neither is a twin.
+                ("sample-web-prod", "github", "environment", False, "1.x marks.md line 5"),
+                ("sample-web-prod-old", "azure", "resource-group", False, "1.x marks.md line 6")]
+        append_events(self.project, [sg.event("env.marked", {"env": name, "host": host, "kind": kind,
+                                                             "production": production, "source": source})
+                                     for name, host, kind, production, source in rows])
+
+    CLASSES = [("azure-account-show", "signed-in"), ("azure-group-list", "classes")]
+
+    def test_every_resource_has_one_of_five_classes(self):
+        # C126: across sources, the real read gives every resource exactly one class: prod-only, shared with prod,
+        # pre-prod, taken or unmarked, printed on its mark line and returned with its mark.
+        self.earlier_marks()
+        out, _hosts = self.read(self.CLASSES)
+        classes = {mark["env"]: mark["class"] for mark in out["marks"]}
+        self.assertEqual(classes, {"sample-subscription": "unmarked", "sample-app-prod": "prod-only",
+                                   "sample-app-dev": "taken", "sample-api-prod": "shared",
+                                   "sample-preprod": "pre-prod", "sample-app-test": "taken",
+                                   "sample-tools": "unmarked", "sample-web-prod": "prod-only"})
+        self.assertEqual(set(classes.values()), set(env.CLASSES))
+        text = out["text"]
+        self.assertIn("- sample-app-test (Azure resource group): not production; taken (the name says test "
+                      "(az group list)).", text)
+        self.assertIn("- sample-tools (Azure resource group): not production; unmarked (no source names an "
+                      "environment).", text)
+        self.assertIn("- sample-subscription (Azure subscription): not production; unmarked", text)
+        self.assertIn("- sample-api-prod (Azure resource group): production: only its name was read; shared with "
+                      "prod (the name says prod (az group list); 1.x marks.md line 4 says not prod)", text)
+        self.assertIn("- sample-preprod (Azure resource group): pre-prod (the name says preprod (az group list)): "
+                      "never read in full", text)
+        self.assertIn("- sample-app-prod (Azure resource group): production: only its name was read; prod only (the "
+                      "name says prod (az group list); no non-prod twin)", text)
+        # Taken and unmarked are not held for the shape card; the other three are.
+        self.assertEqual(sorted(row["env"] for row in out["shape_only"]),
+                         ["sample-api-prod", "sample-app-prod", "sample-preprod", "sample-web-prod"])
+
+    def test_prod_only_needs_no_non_prod_twin(self):
+        # C126: prod-only means only production marks and no non-prod twin. A twin is another source on this same
+        # resource that says non-prod; a similar name elsewhere (sample-app-dev beside sample-app-prod, the same name
+        # on another host, a longer name on the same host) is not a twin.
+        self.earlier_marks()
+        out, _hosts = self.read(self.CLASSES)
+        marks = {mark["env"]: mark for mark in out["marks"]}
+        self.assertEqual((marks["sample-app-prod"]["class"], marks["sample-app-prod"]["twins"]), ("prod-only", []))
+        self.assertEqual((marks["sample-web-prod"]["class"], marks["sample-web-prod"]["twins"]), ("prod-only", []))
+        self.assertEqual((marks["sample-api-prod"]["class"], marks["sample-api-prod"]["twins"]),
+                         ("shared", ["1.x marks.md line 4 says not prod"]))
+        self.assertIn("- sample-web-prod (Azure resource group): production: only its name was read; prod only (the "
+                      "name says prod (az group list); no non-prod twin)", out["text"])
+        # Both stay production: a full read never passes the guard for them.
+        held = {row["env"]: row for row in out["shape_only"]}
+        for name in ("sample-app-prod", "sample-api-prod", "sample-web-prod"):
+            with self.subTest(name=name), self.assertRaises(env.ProductionStop):
+                env.guarded_read(name, lambda name=name: env._full_read(held[name]))  # noqa: SLF001
+        self.assertEqual(sorted(out["stopped"]), ["sample-api-prod", "sample-app-prod", "sample-web-prod"])
+
     def test_pre_prod_pair_is_pre_prod_and_never_read_in_full(self):
         # C126: in the real read, `pre-prod` (and `pre_prod`) is pre-prod, not production: it does not trip the guard,
         # and it is held for the shape read, never read in full. `pre-production` and `prod-pre` are production.
@@ -222,6 +284,13 @@ class ReadBeside(ReadInside):
 
 class SkillText(unittest.TestCase):
     """The read-environment path the skill follows carries the C125 rules the engine enforces."""
+
+    def test_five_classes_and_the_twin_rule_are_in_the_path(self):
+        # C126: the path states the five classes and the twin rule that classify enforces.
+        self.assertIn("Every resource gets exactly one class, the stricter first: prod-only, shared with prod, "
+                      "pre-prod, taken or unmarked.", self.TEXT)
+        self.assertIn("Prod-only means only production marks and no non-prod twin.", self.TEXT)
+        self.assertIn("A similar name elsewhere is not a twin.", self.TEXT)
 
     TEXT = READ_ENVIRONMENT.read_text(encoding="utf-8")
 

@@ -10,6 +10,7 @@
     "shape": {"exit": 0, "stdout": ["sample-app-dev", "sample-preprod", "sample-app-prod"]},
     "plain": {"exit": 0, "stdout": ["sample-app-test", "product-api"]},
     "words": {"exit": 0, "stdout": ["sample-dev", "sample-development", "sample-test", "sample-testing", "sample-stage", "sample-staging", "sample-uat", "sample-preprod", "sample-pre-prod", "sample-prod", "sample-production", "sample-prd", "sample-live", "sample-device", "sample-protest", "sample-backstage", "sample-qa"]},
+    "classes": {"exit": 0, "stdout": ["sample-app-prod", "sample-app-dev", "sample-api-prod", "sample-preprod", "sample-app-test", "sample-tools", "sample-web-prod"]},
     "pre-prod-pair": {"exit": 0, "stdout": ["sample-pre-prod", "sample_pre_prod", "sample-pre-production", "sample-prod-pre"]}
   }
 }
