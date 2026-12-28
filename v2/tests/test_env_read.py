@@ -268,6 +268,65 @@ class ReadInside(ShipCase):
         self.assertEqual((marks["sample-pre-prod"], marks["sample-pre-production"], marks["sample-prod-pre"]),
                          (False, True, True))
 
+    def test_boards_lines_appended_once_per_project(self):
+        # C126: on an Azure DevOps repo the read appends the Azure Boards task type line and its done-state line
+        # once per project; a rerun reads nothing more and appends neither again.
+        def pairs(states):
+            return [AZURE[0], ("azure-boards-type-states", states), *AZURE[1:]]
+
+        def states_reads(hosts):
+            return [call for call in hosts if "workItemTypeStates" in call]
+
+        before = self.log_bytes()
+        out, hosts = self.read(pairs("agile"))
+        self.assertEqual(self.log_bytes(), before)
+        (call,) = states_reads(hosts)
+        self.assertEqual(call[call.index("--http-method") + 1], "GET")
+        self.assertEqual(call[call.index("--query") + 1], env.DONE_QUERY)
+        self.assertIn("type=User Story", call)
+        self.assertIn("Azure Boards task type (sample-org/sample-project): User Story", out["text"])
+        self.assertIn("Azure Boards task done state (sample-org/sample-project): Closed", out["text"])
+        self.assertIn("and 1 boards.lined (the Azure Boards lines of sample-org/sample-project).", out["text"])
+        # The first yes appends both lines in one boards.lined, with the Azure login.
+        out, _ = self.read(pairs("agile"), "yes")
+        self.assertEqual(out["appended"].count("boards.lined"), 1)
+        self.assertEqual(self.of("boards.lined"), [{"project": "sample-org/sample-project", "task_type": "User Story",
+                                                    "done_state": "Closed", "source": env.BOARDS_SOURCE,
+                                                    "login": "person-b@example.com"}])
+        self.assertIn("Appended 1 boards.lined (the Azure Boards lines of sample-org/sample-project).", out["text"])
+        # A rerun: the lines come from the log, the done state is not read again, and nothing more is appended.
+        before = self.log_bytes()
+        out, hosts = self.read(pairs("scrum"), "yes")
+        self.assertEqual(states_reads(hosts), [])
+        self.assertNotIn("boards.lined", out["appended"])
+        self.assertEqual(self.log_bytes(), before)
+        self.assertIn("Azure Boards task done state (sample-org/sample-project): Closed", out["text"])
+        self.assertIn("The Azure Boards lines of sample-org/sample-project are already in the log; they are appended "
+                      "once per project.", out["text"])
+        self.assertEqual(len(self.of("boards.lined")), 1)
+
+    def test_boards_lines_wait_for_a_done_state_and_take_the_chosen_type(self):
+        # C126: the task type is the one boards where recorded; with no done state read, nothing is appended, and
+        # a later read appends the lines once. A GitHub repo has no Azure Boards lines.
+        from crav1_2 import boards  # noqa: PLC0415
+
+        chosen = {"area": None, "iteration": None, "child_type": "Product Backlog Item"}
+        with mock.patch.object(boards, "chosen", lambda project: chosen):
+            out, hosts = self.read([AZURE[0], ("azure-boards-type-states", "none"), *AZURE[1:]], "yes")
+            self.assertNotIn("boards.lined", out["appended"])
+            self.assertIn("Not read: the done state of Product Backlog Item in sample-org/sample-project (the project "
+                          "shows no done state for Product Backlog Item)", out["text"])
+            self.assertIn("type=Product Backlog Item", next(call for call in hosts if "workItemTypeStates" in call))
+            out, _ = self.read([AZURE[0], ("azure-boards-type-states", "scrum"), *AZURE[1:]], "yes")
+        self.assertEqual(out["appended"], ["boards.lined"])
+        self.assertIn("Every mark was already in the log: appended no env.marked. Appended 1 boards.lined",
+                      out["text"])
+        self.assertEqual([(data["task_type"], data["done_state"]) for data in self.of("boards.lined")],
+                         [("Product Backlog Item", "Done")])
+        out, hosts = self.read(GITHUB)
+        self.assertIsNone(out["boards"])
+        self.assertFalse([call for call in hosts if "workItemTypeStates" in call])
+
     def test_host_reads_off_start_nothing(self):
         before = self.log_bytes()
         with replay_many(GITHUB) as fake, mock.patch.dict("os.environ", {"CRAV1_NO_HOST_LOOKUP": "1"}):
@@ -284,6 +343,12 @@ class ReadBeside(ReadInside):
 
 class SkillText(unittest.TestCase):
     """The read-environment path the skill follows carries the C125 rules the engine enforces."""
+
+    def test_boards_lines_once_per_project_are_in_the_path(self):
+        # C126: the path states the Azure Boards lines the read appends once per project.
+        self.assertIn("appends the Azure Boards task type line and the done-state line once per project, as one "
+                      "`boards.lined`", self.TEXT)
+        self.assertIn("A later read prints the lines from the log and never appends them again.", self.TEXT)
 
     def test_five_classes_and_the_twin_rule_are_in_the_path(self):
         # C126: the path states the five classes and the twin rule that classify enforces.

@@ -1,0 +1,12 @@
+{
+  "_sample": "Hand-written sample output in the shape `az devops invoke --area wit --resource workItemTypeStates --http-method GET --query value[?category=='Completed'].name` prints: the done state names of one work item type only; not recorded from a real host. Every name is made up.",
+  "host": "azure",
+  "remote": "https://dev.azure.com/sample-org/sample-project/_git/sample-repo",
+  "match": ["az", "devops", "invoke"],
+  "command": ["az", "devops", "invoke", "--area", "wit", "--resource", "workItemTypeStates", "--route-parameters", "project=sample-project", "type=User Story", "--http-method", "GET", "--api-version", "7.1", "--query", "value[?category=='Completed'].name", "--output", "json", "--org", "https://dev.azure.com/sample-org"],
+  "cases": {
+    "agile": {"exit": 0, "stdout": ["Closed"]},
+    "scrum": {"exit": 0, "stdout": ["Done"]},
+    "none": {"exit": 0, "stdout": []}
+  }
+}

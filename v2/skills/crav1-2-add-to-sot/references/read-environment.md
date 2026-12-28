@@ -7,7 +7,7 @@ Use this path for `read-environment`. It lists the environments the hosts show a
 Run `env read` (add `repo <name>` when the code lives in a repo beside the kit, a name `repos list` prints). The engine runs only list and show forms, each asking the host for names alone:
 
 - Azure: the signed-in subscription's name and its resource group names.
-- Azure DevOps (when the repo is there): the pipeline environment names.
+- Azure DevOps (when the repo is there): the pipeline environment names, and, until the project has its Azure Boards lines, the done state of the work item type a task becomes (one GET, state names alone).
 - GitHub (when the repo is there): the repository's environment names.
 - Only after the shape yes, for a pre-prod, shared or prod-only Azure resource group: its resources and each one's shape fields (`az resource list` and `az resource show`, each with a `--query` projection), a web app's setting names and a key vault's secret names (`--query [].name`, names alone). An environment or a subscription shows only its name and kind.
 
@@ -37,6 +37,8 @@ The card recommends neither: only the user can say whether these resources are r
 ## Preview, then one yes
 
 Run `env read` without `yes` first. It prints each name, its host and kind, whether it is production, and the marks it would append. Show that, then ask one closing question: **Yes, do it (Recommended)**, **Change**, **Stop**. On yes, run the same words with `yes`, keeping `shape` or `no-shape` when the card was answered. It appends one `env.marked` per environment that has no mark yet or a different one; a rerun with nothing new appends nothing.
+
+On an Azure DevOps repo the read also prints and, on yes, appends the Azure Boards task type line and the done-state line once per project, as one `boards.lined`: the type a task becomes (the `child-type` that `boards where` recorded, User Story when none) and that type's done state read from the project. A later read prints the lines from the log and never appends them again. When the done state cannot be read, nothing is appended for Azure Boards until a read can see it.
 
 ## When a host cannot be read
 

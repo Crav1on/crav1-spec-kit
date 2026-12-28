@@ -101,6 +101,9 @@ SAMPLES = {
     "env.marked": {"env": "sample-app-prod", "host": "azure", "kind": "resource-group", "production": True,
                    "source": "az group list"},
     "promotion.lined": {"pipeline": "azure-pipelines.yml", "env": "sample-test", "branch": "develop", "order": 1},
+    # C126: the Azure Boards task type and done-state lines of one project, once per project.
+    "boards.lined": {"project": "sample-org/sample-project", "task_type": "User Story", "done_state": "Closed",
+                     "source": "Azure DevOps work item type states"},
     # Reviews (2.0.0-alpha.33): one run and one finding of it, and the close-check's close (alpha.38).
     "review.ran": {"review": iid("review", 1), "check": "security", "target": "spec", "ref": "feed-intake",
                    "agent": f"{kit_names.SKILL_PREFIX}security-review-agent"},

@@ -27,7 +27,8 @@ prod-only resource is never read in full: the preview carries one yes or no card
 ``env read shape`` reads them for shape and connections only (``shape_read``), and ``env read no-shape`` lists them
 as not read, a prod-only resource in Skipped. Every listed resource has exactly one class (``classify``, C126):
 prod-only (production with no non-prod twin), shared with prod, pre-prod, taken (non-prod) or unmarked; its mark
-line shows it.
+line shows it. On an Azure DevOps repo the read also prints the Azure Boards task type and done-state lines
+(``boards_lines``, C126), and with ``yes`` appends them once per project as one ``boards.lined``.
 
 ``env map [repo <name>] [yes]`` (the ``map-cicd`` word) reads the pipeline YAML with a line parser
 (``crav1_2.pipeline_map``) and reads no host. With ``yes`` it appends one ``promotion.lined`` per new or changed
@@ -573,6 +574,73 @@ def _sign_in(unread: list[dict]) -> str | None:
     return None
 
 
+# The Azure Boards lines (C126) -----------------------------------------------------------
+# On an Azure DevOps repo the environment read appends, once per project, the Azure Boards task type line (the work
+# item type a task becomes: the recorded child-type, default User Story) and that type's done-state line, read from the
+# project with one read-only GET. A project whose lines are in the log is not read or appended again.
+BOARDS_SOURCE = "Azure DevOps work item type states"
+DONE_QUERY = "value[?category=='Completed'].name"
+
+
+def boards_project(place: dict) -> str | None:
+    """The Azure DevOps project (``org/project``) of the repo, or None when the repo is not on Azure DevOps."""
+    if place.get("host") != "azure" or not place.get("project"):
+        return None
+    return f"{place['org']}/{place['project']}" if place.get("org") else place["project"]
+
+
+def boards_lines(project: Path, root: Path, place: dict) -> dict | None:
+    """The Azure Boards task type and done-state lines of the repo's Azure DevOps project (C126), or None off Azure
+    DevOps. Once per project: when a ``boards.lined`` for it is in the log, its lines come from there, nothing is
+    read and ``new`` is false. Otherwise the done state is read; ``unread`` says why when it could not be."""
+    from crav1_2.boards import chosen  # noqa: PLC0415
+    from crav1_2.repo import read_all_events  # noqa: PLC0415
+
+    where = boards_project(place)
+    if not where:
+        return None
+    for event in read_all_events(project):
+        data = event.get("data") or {}
+        if event.get("type") == "boards.lined" and data.get("project") == where:
+            return {"project": where, "task_type": data["task_type"], "done_state": data["done_state"], "new": False,
+                    "unread": None}
+    task_type = chosen(project)["child_type"]
+    org = ["--org", f"https://dev.azure.com/{place['org']}"] if place.get("org") else []
+    cmd = ["az", "devops", "invoke", "--area", "wit", "--resource", "workItemTypeStates", "--route-parameters",
+           f"project={place['project']}", f"type={task_type}", "--http-method", "GET", "--api-version", "7.1",
+           "--query", DONE_QUERY, "--output", "json", *org]
+    out = {"project": where, "task_type": task_type, "done_state": None, "new": True, "unread": None}
+    try:
+        states = _names_of({"host": "azure-devops"}, host_read._call("azure", cmd, root))  # noqa: SLF001
+    except host_read.Unreadable as exc:
+        out["unread"] = exc.message
+        return out
+    if states:
+        out["done_state"] = states[0]
+    else:
+        out["unread"] = f"the project shows no done state for {task_type}"
+    return out
+
+
+def boards_text(boards: dict | None) -> list[str]:
+    """The two Azure Boards lines, as 1.x wrote them, or why the done state was not read."""
+    if not boards:
+        return []
+    where = boards["project"]
+    if boards["done_state"] is None:
+        return [f"Not read: the done state of {boards['task_type']} in {where} ({boards['unread']}); the Azure Boards "
+                "lines are appended once it can be read."]
+    lines = [f"Azure Boards task type ({where}): {boards['task_type']}",
+             f"Azure Boards task done state ({where}): {boards['done_state']}"]
+    if not boards["new"]:
+        lines.append(f"The Azure Boards lines of {where} are already in the log; they are appended once per project.")
+    return lines
+
+
+def _boards_due(boards: dict | None) -> bool:
+    return bool(boards and boards["new"] and boards["done_state"])
+
+
 def read_words(rest: list[str]) -> tuple[str | None, list[str]]:
     """The answer to the shape card (``shape`` or ``no-shape``, first), and the request's own words after ``for``;
     any other word is refused."""
@@ -643,6 +711,9 @@ def read_word(project: Path, rest: list[str], name: str | None, yes: bool) -> di
         lines.append(f"Never read in full: {', '.join(shape_only)} {'is' if len(shape_only) == 1 else 'are'} "
                      f"production, so after your yes only the shape was read ({SHAPE_READ}).")
     lines += [f"Not read: {row['what']} ({row['source']}): {row['reason']}." for row in unread]
+    # The Azure Boards task type and done-state lines, once per Azure DevOps project (C126).
+    boards = boards_lines(project, root, place) if marks else None
+    lines += boards_text(boards)
     card, shapes, not_read, skipped = None, [], [], []
     if held and answer == "shape":
         shapes = [shape_read(root, mark, answer) for mark in held]
@@ -660,7 +731,7 @@ def read_word(project: Path, rest: list[str], name: str | None, yes: bool) -> di
         lines += card_lines(held)
     result = {"marks": [_shown(mark) for mark in marks], "stopped": stopped, "unread": unread,
               "new": [_mark_data(mark) for mark in fresh], "shape_only": [_held_data(mark) for mark in held],
-              "card": card, "shapes": shapes, "not_read": not_read, "skipped": skipped}
+              "card": card, "shapes": shapes, "not_read": not_read, "skipped": skipped, "boards": boards}
     if not marks:
         fix = _sign_in(unread)
         ending = (f"Run next:\nSign the host CLI in, then read again:\n{fix}\n" if fix else
@@ -672,6 +743,9 @@ def read_word(project: Path, rest: list[str], name: str | None, yes: bool) -> di
     if not yes:
         what = (f"Would append {len(fresh)} env.marked ({', '.join(mark['env'] for mark in fresh)})." if fresh
                 else "Every mark is already in the log: would append nothing.")
+        if _boards_due(boards):
+            what = (f"{what[:-1] if fresh else 'Every mark is already in the log: would append no env.marked'}, and "
+                    f"1 boards.lined (the Azure Boards lines of {boards['project']}).")
         ending = (f"Run next:\nAnswer the shape card first, then say yes; the skill adds shape or no-shape, then "
                   f"yes, to the same words:\n`{command}`\n" if card else
                   f"Run next:\nSay yes to do exactly this; the skill adds yes to the same words:\n`{command}`\n")
@@ -690,15 +764,25 @@ def read_word(project: Path, rest: list[str], name: str | None, yes: bool) -> di
         if logins[family]:
             data["login"] = logins[family]
         events.append(sg.event("env.marked", data))
+    marked = len(events)
+    if _boards_due(boards):
+        # Once per project: the task type and its done state, with the Azure login (C126).
+        if "azure" not in logins:
+            logins["azure"] = host_read.signed_in_on(root, "azure")
+        data = {"project": boards["project"], "task_type": boards["task_type"], "done_state": boards["done_state"],
+                "source": BOARDS_SOURCE, **({"login": logins["azure"]} if logins["azure"] else {})}
+        events.append(sg.event("boards.lined", data))
     if events:
         append_events(project, events, host_root=root)
     wrote = write_page(project)
     ending = wt.run_next("Map which branch each pipeline takes to these environments:", "add-to-sot", "map-cicd")
+    said = (f"\nAppended {marked} env.marked." if marked else
+            "\nEvery mark was already in the log: appended no env.marked." if len(events) > marked else
+            "\nEvery mark was already in the log: appended nothing.")
+    if len(events) > marked:
+        said += f" Appended 1 boards.lined (the Azure Boards lines of {boards['project']})."
     return {"wrote": bool(events or wrote), **result, "appended": [event["type"] for event in events],
-            "pages": wrote,
-            "text": "\n".join(lines) + (f"\nAppended {len(events)} env.marked." if events
-                                        else "\nEvery mark was already in the log: appended nothing.")
-                    + (" Rebuilt the environments page.\n" if wrote else "\n"),
+            "pages": wrote, "text": "\n".join(lines) + said + (" Rebuilt the environments page.\n" if wrote else "\n"),
             "ending": ending}
 
 
