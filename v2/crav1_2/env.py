@@ -3,7 +3,9 @@
 ``env guard <name>...`` turns the 1.x production rules into one script. A name is split into whole-word tokens on
 ``-``, ``_``, ``.``, ``/`` and spaces, in lower case. ``prod``, ``production``, ``prd`` and ``live`` mark production;
 a token only counts whole, so ``product-api`` is not production. Prod wins: a name that also says ``test`` (or any
-other environment word) is production all the same. The word writes nothing.
+other environment word) is production all the same. The pair ``pre`` then ``prod`` (``pre-prod``, ``pre_prod``,
+``pre.prod``) is pre-prod, not production (C126); ``pre-production`` and ``prod-pre`` are production. The release
+rank (``ship_release.name_rank``) takes the same verdict. The word writes nothing.
 
 Every data read of one environment goes through ``guarded_read``: a production name stops it before the read
 starts. Only the names that listing commands return are ever read (C125); a production mark ends the reading of that
@@ -55,20 +57,39 @@ def tokens(name: str) -> list[str]:
     return [part for part in _SPLIT.split(str(name or "").strip().lower()) if part]
 
 
+def pre_prod_pair(found: list[str], at: int) -> bool:
+    """Whether the token at ``at`` is the ``prod`` of the pair ``pre`` then ``prod`` (C126): that pair is pre-prod,
+    and its ``prod`` is not production. Order matters: ``prod-pre`` is production, and so is ``pre-production``."""
+    return found[at] == "prod" and at > 0 and found[at - 1] == "pre"
+
+
 def production_token(name: str) -> str | None:
-    """The token that marks the name production, or None. Prod wins over every other environment word."""
-    return next((token for token in tokens(name) if token in PROD_TOKENS), None)
+    """The token that marks the name production, or None. Prod wins over every other environment word; the ``prod``
+    of the pre-prod pair is not a production token."""
+    found = tokens(name)
+    return next((token for at, token in enumerate(found) if token in PROD_TOKENS and not pre_prod_pair(found, at)),
+                None)
 
 
 def is_production(name: str) -> bool:
     return production_token(name) is not None
 
 
+def says_pre_prod(name: str) -> bool:
+    """Whether the name says pre-prod: the token ``preprod``, or the pair ``pre`` then ``prod``."""
+    found = tokens(name)
+    return any(token in PREPROD_TOKENS or pre_prod_pair(found, at) for at, token in enumerate(found))
+
+
 def verdict(name: str) -> dict:
     """One name's guard verdict: its tokens, whether it is production, and why, in plain words."""
     hit = production_token(name)
-    why = (f"the whole word `{hit}` marks production" if hit
-           else "no whole word marks production (prod, production, prd, live)")
+    if hit:
+        why = f"the whole word `{hit}` marks production"
+    elif says_pre_prod(name):
+        why = "it says pre-prod, which is not production (prod, production, prd, live)"
+    else:
+        why = "no whole word marks production (prod, production, prd, live)"
     return {"name": name, "tokens": tokens(name), "production": hit is not None, "why": why}
 
 
@@ -198,6 +219,8 @@ def name_says(name: str) -> str | None:
     if hit:
         return hit
     found = tokens(name)
+    if any(pre_prod_pair(found, at) for at in range(len(found))):
+        return "pre-prod"
     return next((token for token in found if token in PREPROD_TOKENS), None) or \
         next((token for token in found if token in NONPROD_TOKENS), None)
 

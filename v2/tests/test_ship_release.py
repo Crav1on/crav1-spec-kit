@@ -340,6 +340,22 @@ class RankRule(unittest.TestCase):
         self.assertEqual(promotion_pair(self.state(("sample-pre-prod", "release", 1), ("sample-prod", "main", 2)),
                                         None), (("release", "main"), True))
 
+    def test_pre_prod_rank_agrees_with_the_guard(self):
+        # C126: `pre-prod` is pre-prod in both the guard and the rank; `pre-production` and `prod-pre` are production
+        # in both. On every name, the rank says production exactly when the guard does.
+        for name, rank in (("pre-prod", 3), ("sample-pre-prod", 3), ("pre_prod", 3), ("pre.prod", 3),
+                           ("sample-preprod", 3), ("pre-production", 4), ("sample_pre_production", 4),
+                           ("prod-pre", 4), ("sample-prod-pre", 4), ("sample-test", 1), ("product-api", None)):
+            with self.subTest(name=name):
+                self.assertEqual(name_rank(name), rank)
+                self.assertEqual(name_rank(name) == 4, env.is_production(name))
+        # The release pair follows: pre-production is production, so it is the target, above pre-prod.
+        self.assertEqual(promotion_pair(self.state(("sample-pre-production", "main", 1),
+                                                   ("sample-pre-prod", "release", 2)), None),
+                         (("release", "main"), True))
+        self.assertEqual(promotion_pair(self.state(("sample-prod-pre", "main", 1), ("sample-pre-prod", "release", 2)),
+                                        None), (("release", "main"), True))
+
     def test_order_when_a_name_says_no_step(self):
         self.assertEqual(promotion_pair(self.state(("blue", "develop", 1), ("green", "main", 2)), None),
                          (("develop", "main"), True))

@@ -203,7 +203,7 @@ No capability is waiting for a home: the 2.0 walk and the folder decisions place
 
 ## Capabilities
 
-151 capabilities over 2,817 function rows: 2,759 for 1.x functions and 58 new by owner decision. By capability status: not yet 0, partial 130, ported 5, folded 0, superseded 3, later 10, kit tooling 2, dropped 1. By row status: ported 530, folded 149, superseded 338, later 469, kit tooling 15, dropped 559, not yet 757.
+151 capabilities over 2,817 function rows: 2,759 for 1.x functions and 58 new by owner decision. By capability status: not yet 0, partial 130, ported 5, folded 0, superseded 3, later 10, kit tooling 2, dropped 1. By row status: ported 531, folded 149, superseded 338, later 469, kit tooling 15, dropped 559, not yet 756.
 
 Two columns tie each capability to the reconciled full-path plan (2026-12-20):
 
@@ -4142,7 +4142,7 @@ Settled 2.0 home: `/crav1-add-to-sot read-environment` (environment-mark events)
 | Azure Boards task type and done-state lines appended once per project | `crav1-docs` | `crav1-docs/environments-marks.md` | planned: `/crav1-add-to-sot read-environment` (environment-mark events) | not yet | not built: `env read` appends no Azure Boards task type or done-state line |
 | Marks come from name, group, tag, then a matching line in `docs/environments/marks.md`; neighbours and regions give none | `crav1-read-environment` | `crav1-read-environment/references/marks.md` · 1.18.0 | planned: `/crav1-add-to-sot read-environment` (environment-mark events) | later (owner decision, 2026-12-26) | partial: a mark comes only from the name's whole-word tokens (test_env_read.py::ReadInside::test_replayed_read_writes_marks); no group, tag or marks-file source; owner decision 2026-12-26: after 2.0.0 (cloud and environment extras) |
 | Whole-word token table maps dev, test, stage, uat, qa, preprod, prod and live (`device` is not dev) | `crav1-read-environment` | `crav1-read-environment/references/marks.md` · 1.18.0 | `/crav1-add-to-sot read-environment` (environment-mark events) | ported (test_env_guard.py::GuardTest::test_whole_word_only) | tokens split on `-`, `_`, `.`, `/` and spaces (`product-api` is not prod); the chain ranks in test_ship_release.py::RankRule::test_names_rank_before_order |
-| `pre-prod` splits to the pair `pre` then `prod` and is pre-prod; `pre-production` and `prod-pre` are production | `crav1-read-environment` | `crav1-read-environment/references/marks.md` · 1.18.0 | planned: `/crav1-add-to-sot read-environment` (environment-mark events) | not yet | partial: the release rank treats `pre-prod` as pre-prod below prod (test_ship_release.py::RankRule::test_names_rank_before_order); the guard (v2/crav1_2/env.py) splits `pre-prod` to pre, prod and calls it production |
+| `pre-prod` splits to the pair `pre` then `prod` and is pre-prod; `pre-production` and `prod-pre` are production | `crav1-read-environment` | `crav1-read-environment/references/marks.md` · 1.18.0 | `/crav1-add-to-sot read-environment` (environment-mark events) | ported (test_env_guard.py::GuardTest::test_pre_prod_pair_is_pre_prod_not_production) | before this build the release rank treated `pre-prod` as pre-prod below prod (test_ship_release.py::RankRule::test_names_rank_before_order) and `pre-production` as pre-prod too, while the guard (v2/crav1_2/env.py) split `pre-prod` to pre, prod and called it production; now the guard splits `pre-prod` (also `pre_prod`, `pre.prod`) to the pair pre then prod and calls it pre-prod, not production, `pre-production` and `prod-pre` are production (`pre_prod_pair` and `production_token`), and the release rank takes the guard's verdict, so the two agree on every name (`name_rank` in v2/crav1_2/ship_release.py; test_ship_release.py::RankRule::test_pre_prod_rank_agrees_with_the_guard); in `env read` a pre-prod resource does not trip the guard and is still read for shape and connections only after one yes, never in full (test_env_read.py::ReadInside::test_pre_prod_pair_is_pre_prod_and_never_read_in_full) |
 | Inside one source a production token wins over a non-prod token | `crav1-read-environment` | `crav1-read-environment/references/marks.md` · 1.18.0 | `/crav1-add-to-sot read-environment` (environment-mark events) | ported (test_env_guard.py::GuardTest::test_prod_wins_over_test) |  |
 | Across sources a resource is prod-only, shared with prod, pre-prod, taken or unmarked | `crav1-read-environment` | `crav1-read-environment/references/marks.md` · 1.22.0 | planned: `/crav1-add-to-sot read-environment` (environment-mark events) | not yet | not built: no prod-only, shared, pre-prod, taken or unmarked classes; a mark is production or not |
 | Prod-only means only production marks and no non-prod twin; a similar name elsewhere is not a twin | `crav1-read-environment` | `crav1-read-environment/references/marks.md` · 1.22.0 | planned: `/crav1-add-to-sot read-environment` (environment-mark events) | not yet | not built: no prod-only class or twin check |
@@ -4918,7 +4918,7 @@ Counts per 1.x skill, by status, after the reconciliation of 2026-12-20 (Areas 1
 | [crav1-open-pr](#crav1-open-pr) | `/crav1-ship open-pr` | 42 | 6 | 8 | 11 | 3 | 2 | 0 | 12 | C034, C109, C110 |
 | [crav1-plan-from-spec](#crav1-plan-from-spec) | `/crav1-walk make-plan` | 88 | 20 | 0 | 18 | 7 | 8 | 0 | 35 | C046, C064, C068, C069, C070, C071, C072, C073, C095, C150 |
 | [crav1-pr-status](#crav1-pr-status) | `/crav1-review-pr pr-status` | 45 | 2 | 0 | 0 | 11 | 0 | 0 | 32 | C035, C111 |
-| [crav1-read-environment](#crav1-read-environment) | `/crav1-add-to-sot read-environment` | 83 | 14 | 1 | 0 | 0 | 42 | 0 | 26 | C048, C124, C125, C126, C127, C128 |
+| [crav1-read-environment](#crav1-read-environment) | `/crav1-add-to-sot read-environment` | 83 | 15 | 1 | 0 | 0 | 42 | 0 | 25 | C048, C124, C125, C126, C127, C128 |
 | [crav1-record-approval](#crav1-record-approval) | `/crav1-walk record-approval` | 26 | 4 | 1 | 10 | 0 | 1 | 0 | 10 | C046 |
 | [crav1-refresh-system-notes](#crav1-refresh-system-notes) | `/crav1-add-to-sot system-picture` | 22 | 1 | 0 | 0 | 7 | 0 | 0 | 14 | C033, C034, C048 |
 | [crav1-resolve-open-questions](#crav1-resolve-open-questions) | `/crav1-walk settle-questions` | 67 | 4 | 1 | 8 | 2 | 19 | 0 | 33 | C033, C043, C044, C045, C047, C073 |
@@ -4940,9 +4940,9 @@ Counts per 1.x skill, by status, after the reconciliation of 2026-12-20 (Areas 1
 | [crav1-update-specs-from-changes-and-prs](#crav1-update-specs-from-changes-and-prs) | `/crav1-add-to-sot import-changes`, `from-pr` | 56 | 1 | 0 | 0 | 53 | 0 | 0 | 2 | C029, C035 |
 | [crav1-verify-build-against-spec](#crav1-verify-build-against-spec) | `/crav1-verify verify-tasks` | 58 | 26 | 3 | 13 | 6 | 5 | 0 | 5 | C036, C042, C099, C100, C101, C130 |
 | [crav1-what-do-we-know-about-this](#crav1-what-do-we-know-about-this) | `/crav1-what-do-we-know` | 78 | 20 | 2 | 1 | 21 | 34 | 0 | 0 | C135, C136, C137, C138 |
-| Total, 1.x functions | | 2759 | 486 | 148 | 338 | 559 | 469 | 14 | 745 | 151 |
+| Total, 1.x functions | | 2759 | 487 | 148 | 338 | 559 | 469 | 14 | 744 | 151 |
 | New by owner decision (no 1.x skill) | | 58 | 44 | 1 | 0 | 0 | 0 | 1 | 12 | C001, C003, C006, C030, C031, C037, C042, C048, C049, C051, C052, C056, C061, C070, C073, C077, C080, C084, C086, C093, C095, C103, C104, C105, C109, C111, C114, C124, C131, C132, C135, C136, C140, C143, C144, C145, C146, C148, C149, C150 |
-| Total, all rows | | 2817 | 530 | 149 | 338 | 559 | 469 | 15 | 757 | 151 |
+| Total, all rows | | 2817 | 531 | 149 | 338 | 559 | 469 | 15 | 756 | 151 |
 
 ### crav1-add-to-spec
 

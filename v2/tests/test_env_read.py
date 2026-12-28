@@ -150,6 +150,37 @@ class ReadInside(ShipCase):
         with self.assertRaises(EngineError):
             env.env_word(self.project, ["read", "test", "prod"])
 
+    def test_pre_prod_pair_is_pre_prod_and_never_read_in_full(self):
+        # C126: in the real read, `pre-prod` (and `pre_prod`) is pre-prod, not production: it does not trip the guard,
+        # and it is held for the shape read, never read in full. `pre-production` and `prod-pre` are production.
+        pairs = [("azure-account-show", "signed-in"), ("azure-group-list", "pre-prod-pair"),
+                 ("azure-account-user", "person-b")]
+        out, hosts = self.read(pairs)
+        self.assertTrue(all(tuple(call[:3]) in LISTINGS for call in hosts), hosts)
+        production = {mark["env"]: mark["production"] for mark in out["marks"]}
+        self.assertEqual({name: production[name] for name in ("sample-pre-prod", "sample_pre_prod",
+                                                              "sample-pre-production", "sample-prod-pre")},
+                         {"sample-pre-prod": False, "sample_pre_prod": False, "sample-pre-production": True,
+                          "sample-prod-pre": True})
+        self.assertEqual(sorted(out["stopped"]), ["sample-pre-production", "sample-prod-pre"])
+        held = {row["env"]: row for row in out["shape_only"]}
+        self.assertEqual({name: row["class"] for name, row in held.items()},
+                         {"sample-pre-prod": "pre-prod", "sample_pre_prod": "pre-prod",
+                          "sample-pre-production": "prod-only", "sample-prod-pre": "prod-only"})
+        self.assertIn("- sample-pre-prod (Azure resource group): pre-prod (the name says pre-prod (az group list)): "
+                      "never read in full, for shape and connections only after one yes.", out["text"])
+        self.assertIn("- pre-prod: sample-pre-prod (Azure resource group)", out["text"])
+        # A full read never passes the guard for a pre-prod resource: it is shape and connections only.
+        with self.assertRaises(env.ShapeOnly):
+            env.guarded_read("sample-pre-prod", lambda: env._full_read(held["sample-pre-prod"]))  # noqa: SLF001
+        with self.assertRaises(env.ProductionStop):
+            env.guarded_read("sample-pre-production", lambda: self.fail("a data read ran past a production name"))
+        # With yes, the marks say so: pre-prod is not production.
+        self.read(pairs, "no-shape", "yes")
+        marks = {data["env"]: data["production"] for data in self.of("env.marked")}
+        self.assertEqual((marks["sample-pre-prod"], marks["sample-pre-production"], marks["sample-prod-pre"]),
+                         (False, True, True))
+
     def test_host_reads_off_start_nothing(self):
         before = self.log_bytes()
         with replay_many(GITHUB) as fake, mock.patch.dict("os.environ", {"CRAV1_NO_HOST_LOOKUP": "1"}):
@@ -174,6 +205,11 @@ class SkillText(unittest.TestCase):
         self.assertIn("When the request names production, prod or live, the engine stops before any host is asked: "
                       "it lists no resource", self.TEXT)
         self.assertIn("even when the request also names a non-prod word such as test or dev", self.TEXT)
+
+    def test_pre_prod_pair_rule_is_in_the_guard_text(self):
+        # C126: the path states the pre-prod pair the guard enforces (test_env_guard.py).
+        self.assertIn("The pair `pre` then `prod` (`pre-prod`, `pre_prod`, `pre.prod`) is pre-prod, not production; "
+                      "`pre-production` and `prod-pre` are production.", self.TEXT)
 
 
 class AllowList(unittest.TestCase):

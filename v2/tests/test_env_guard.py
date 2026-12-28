@@ -44,6 +44,24 @@ class GuardTest(unittest.TestCase):
         self.assertIn("- product-api: not production", out["text"])
         self.assertTrue(out["ending"].startswith("Run next:"))
 
+    def test_pre_prod_pair_is_pre_prod_not_production(self):
+        # C126: the pair `pre` then `prod` is pre-prod, not production, written with `-`, `_`, `.` or a space;
+        # `pre-production` and `prod-pre` are production. Order matters.
+        for name in ("pre-prod", "sample-pre-prod", "pre_prod", "pre.prod", "Sample-PRE-PROD", "eu/pre prod"):
+            with self.subTest(name=name):
+                self.assertFalse(env.is_production(name))
+                self.assertIsNone(env.production_token(name))
+                self.assertIn("it says pre-prod, which is not production", env.verdict(name)["why"])
+                self.assertEqual(env.guarded_read(name, lambda: "read"), "read")
+        for name in ("pre-production", "sample_pre_production", "prod-pre", "sample-prod-pre", "pre-prod-live"):
+            with self.subTest(name=name):
+                self.assertTrue(env.is_production(name))
+                with self.assertRaises(env.ProductionStop):
+                    env.guarded_read(name, lambda: self.fail("a data read ran past a production name"))
+        out = env.guard_word(["sample-pre-prod", "sample-pre-production", "sample-prod-pre"])
+        self.assertEqual(out["production"], ["sample-pre-production", "sample-prod-pre"])
+        self.assertIn("- sample-pre-prod: not production (it says pre-prod", out["text"])
+
     def test_the_word_from_the_command_line(self):
         cli = [sys.executable, "-X", "utf8", "-m", "crav1_2", "env", "guard", "sample-live", "sample-stage"]
         done = subprocess.run(cli, text=True, capture_output=True, timeout=120, cwd=V2,

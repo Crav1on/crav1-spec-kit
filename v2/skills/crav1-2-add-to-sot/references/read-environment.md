@@ -19,7 +19,7 @@ Pass the environment words of the user's own request after `for`, as they wrote 
 
 ## The production guard
 
-The guard runs on every name as it arrives, before anything else is read. A name is split into whole words on `-`, `_`, `.`, `/` and spaces. `prod`, `production`, `prd` and `live` mark production, and prod wins: `test-prod` is production, `product-api` is not. A production environment is marked and nothing past its name is read. `env guard <name>` shows the verdict for any name and writes nothing.
+The guard runs on every name as it arrives, before anything else is read. A name is split into whole words on `-`, `_`, `.`, `/` and spaces. `prod`, `production`, `prd` and `live` mark production, and prod wins: `test-prod` is production, `product-api` is not. The pair `pre` then `prod` (`pre-prod`, `pre_prod`, `pre.prod`) is pre-prod, not production; `pre-production` and `prod-pre` are production. A production environment is marked and nothing past its name is read. `env guard <name>` shows the verdict for any name and writes nothing.
 
 ## Pre-prod, shared and prod-only: one yes or no card
 
