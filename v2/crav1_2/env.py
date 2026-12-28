@@ -656,12 +656,15 @@ def read_words(rest: list[str]) -> tuple[str | None, list[str]]:
 
 def request_stop(asked: list[str]) -> str | None:
     """The word that names production in the request that starts the read, or None (C125). Prod wins: a request
-    that also names test or dev stops all the same. The request is read as lines, and a `#` line is ignored (C126)."""
-    return production_token(" ".join(word_lines(" ".join(asked))))
+    that also names test or dev stops all the same. Every word of the request counts: the request is the user's own
+    words, not a list with comments, so a request line that starts with `#` still stops the read when it names
+    production."""
+    return production_token(" ".join(asked))
 
 
 def word_lines(text: str) -> list[str]:
-    """The lines of environment words in a text (C126): a blank line and a line that starts with `#` are ignored."""
+    """The lines of a list of environment words or marks lines that carries comments (C126): a blank line and a line
+    that starts with `#` are ignored. Never applied to the request words of ``env read for``."""
     return [line for line in text.splitlines() if line.strip() and not line.lstrip().startswith("#")]
 
 

@@ -164,16 +164,38 @@ class ReadInside(ShipCase):
             "sample-device": [], "sample-protest": [], "sample-backstage": [], "sample-qa": []})
         self.assertEqual(sorted(out["stopped"]), ["sample-live", "sample-prd", "sample-prod", "sample-production"])
 
-    def test_request_hash_lines_are_ignored(self):
-        # C126: the request's words are read as lines; a `#` line is ignored, any other line names production.
+    def test_request_hash_lines_still_stop_on_production(self):
+        # C126 keeps the C125 stop: the request is the user's own words, not a list with comments, so a request line
+        # that starts with `#` and names production stops the read before any host is asked, like any other line.
         pairs = [("azure-account-show", "signed-in"), ("azure-group-list", "plain")]
-        out, hosts = self.read(pairs, "for", "test\n# prod comes later")
+        before = self.log_bytes()
+        for words in (("for", "test\n# prod comes later"), ("for", "# check prod config"),
+                      ("for", "#", "live", "yes"), ("for", "dev\n  # production next")):
+            with self.subTest(words=words):
+                out, hosts = self.read(pairs, *words)
+                self.assertEqual(hosts, [])
+                self.assertIn(out["request_stop"], ("prod", "live", "production"))
+                self.assertEqual(out["marks"], [])
+                self.assertFalse(out["wrote"])
+                self.assertEqual(out["appended"], [])
+                self.assertIn("Stopped: the request names production", out["text"])
+        self.assertEqual(self.log_bytes(), before)
+        # A `#` request line that names no production word reads as before.
+        out, hosts = self.read(pairs, "for", "test\n# dev later")
         self.assertNotIn("request_stop", out)
         self.assertTrue(hosts)
         self.assertIn("sample-app-test", [mark["env"] for mark in out["marks"]])
         out, hosts = self.read(pairs, "for", "test\nprod")
         self.assertEqual((out["request_stop"], hosts), ("prod", []))
+
+    def test_hash_lines_are_ignored_only_in_word_lists(self):
+        # C126: a list of environment words or marks lines that carries comments drops its `#` lines and blank lines;
+        # the request text is never read that way, so the same text names production as a request.
         self.assertEqual(env.word_lines("dev\n\n  # prod\nuat"), ["dev", "uat"])
+        self.assertIsNone(env.production_token(" ".join(env.word_lines("dev\n\n  # prod\nuat"))))
+        self.assertEqual(env.request_stop(["dev\n\n  # prod\nuat"]), "prod")
+        self.assertEqual(env.request_stop(["# check prod config"]), "prod")
+        self.assertIsNone(env.request_stop(["test\n# dev later"]))
 
     def earlier_marks(self):
         """Marks lines the move from 1.x brought over: a second source on some of the listed resources."""
@@ -366,11 +388,15 @@ class SkillText(unittest.TestCase):
         self.assertIn("even when the request also names a non-prod word such as test or dev", self.TEXT)
 
     def test_word_table_and_hash_lines_are_in_the_path(self):
-        # C126: the path states the word table and the `#` line rule the engine enforces.
+        # C126: the path states the word table, that a `#` request line still counts, and where the `#` line rule
+        # applies, as the engine enforces them (test_request_hash_lines_still_stop_on_production).
         self.assertIn("The environment words come from one table, each with its aliases: dev (`development`), test "
                       "(`testing`), stage (`staging`), uat, pre-prod (`preprod`), prod (`production`, `prd`) and live. "
                       "A word counts only whole: `device` is not dev.", self.TEXT)
-        self.assertIn("The request is read as lines: a line that starts with `#` is ignored.", self.TEXT)
+        self.assertIn("Every line of the request counts: a request line that starts with `#` is still part of the "
+                      "request and still stops the read when it names production. The `#` line rule applies only to "
+                      "a list of environment words or marks lines that carries comments.", self.TEXT)
+        self.assertNotIn("a line that starts with `#` is ignored", self.TEXT)
 
     def test_pre_prod_pair_rule_is_in_the_guard_text(self):
         # C126: the path states the pre-prod pair the guard enforces (test_env_guard.py).

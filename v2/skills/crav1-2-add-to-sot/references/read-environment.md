@@ -15,7 +15,7 @@ A key vault, app settings, storage keys, a variable group or any other secret st
 
 ## A request that names production
 
-Pass the environment words of the user's own request after `for`, as they wrote them: `env read for test and prod`. When the request names production, prod or live, the engine stops before any host is asked: it lists no resource, reads nothing and writes nothing, even when the request also names a non-prod word such as test or dev. Print its text and its ending and stop. Do not run the read again without those words yourself. When the request names no environment, run `env read` without `for`. The request is read as lines: a line that starts with `#` is ignored.
+Pass the environment words of the user's own request after `for`, as they wrote them: `env read for test and prod`. When the request names production, prod or live, the engine stops before any host is asked: it lists no resource, reads nothing and writes nothing, even when the request also names a non-prod word such as test or dev. Print its text and its ending and stop. Do not run the read again without those words yourself. When the request names no environment, run `env read` without `for`. Every line of the request counts: a request line that starts with `#` is still part of the request and still stops the read when it names production. The `#` line rule applies only to a list of environment words or marks lines that carries comments.
 
 ## The production guard
 
