@@ -5,7 +5,9 @@
 a token only counts whole, so ``product-api`` is not production. Prod wins: a name that also says ``test`` (or any
 other environment word) is production all the same. The pair ``pre`` then ``prod`` (``pre-prod``, ``pre_prod``,
 ``pre.prod``) is pre-prod, not production (C126); ``pre-production`` and ``prod-pre`` are production. The release
-rank (``ship_release.name_rank``) takes the same verdict. The word writes nothing.
+rank (``ship_release.name_rank``) takes the same verdict. Every environment word is read through one table
+(``ENV_WORDS``, C126): dev (development), test (testing), stage (staging), uat, pre-prod (preprod), prod (production,
+prd) and live; a guard line names the words a name says. The word writes nothing.
 
 Every data read of one environment goes through ``guarded_read``: a production name stops it before the read
 starts. Only the names that listing commands return are ever read (C125); a production mark ends the reading of that
@@ -43,7 +45,17 @@ from crav1_2 import words as wt
 from crav1_2.ending import _check as check_ending
 from crav1_2.errors import EngineError
 
-PROD_TOKENS = ("prod", "production", "prd", "live")
+# The environment words and their aliases (C126): the one table every environment word is read through, whole words
+# only (``device`` is not dev, ``testing`` is test). dev, test, stage and uat are non-prod; pre-prod is pre-prod, and
+# so is the pair ``pre`` then ``prod``; prod and live are production, and prod wins.
+ENV_WORDS = {"dev": ("dev", "development"), "test": ("test", "testing"), "stage": ("stage", "staging"),
+             "uat": ("uat",), "pre-prod": ("preprod",), "prod": ("prod", "production", "prd"), "live": ("live",)}
+WORD_CLASS = {"dev": "non-prod", "test": "non-prod", "stage": "non-prod", "uat": "non-prod", "pre-prod": "pre-prod",
+              "prod": "prod", "live": "prod"}
+ALIASES = {alias: word for word, aliases in ENV_WORDS.items() for alias in aliases}
+PROD_TOKENS = tuple(alias for alias, word in ALIASES.items() if WORD_CLASS[word] == "prod")
+PREPROD_TOKENS = tuple(alias for alias, word in ALIASES.items() if WORD_CLASS[word] == "pre-prod")
+NONPROD_TOKENS = tuple(alias for alias, word in ALIASES.items() if WORD_CLASS[word] == "non-prod")
 _SPLIT = re.compile(r"[-_./\s]+")
 T = TypeVar("T")
 
@@ -63,12 +75,22 @@ def pre_prod_pair(found: list[str], at: int) -> bool:
     return found[at] == "prod" and at > 0 and found[at - 1] == "pre"
 
 
+def env_words(name: str) -> list[tuple[str, str]]:
+    """The environment words of a name, in order, through the one table: (the token as written, its word).
+    ``Sample-Testing.db`` gives (testing, test); the pair ``pre`` then ``prod`` is one word, (pre-prod, pre-prod)."""
+    found, out = tokens(name), []
+    for at, token in enumerate(found):
+        if token == "pre" and at + 1 < len(found) and found[at + 1] == "prod":
+            out.append(("pre-prod", "pre-prod"))
+        elif token in ALIASES and not pre_prod_pair(found, at):
+            out.append((token, ALIASES[token]))
+    return out
+
+
 def production_token(name: str) -> str | None:
     """The token that marks the name production, or None. Prod wins over every other environment word; the ``prod``
     of the pre-prod pair is not a production token."""
-    found = tokens(name)
-    return next((token for at, token in enumerate(found) if token in PROD_TOKENS and not pre_prod_pair(found, at)),
-                None)
+    return next((token for token, word in env_words(name) if WORD_CLASS[word] == "prod"), None)
 
 
 def is_production(name: str) -> bool:
@@ -77,12 +99,11 @@ def is_production(name: str) -> bool:
 
 def says_pre_prod(name: str) -> bool:
     """Whether the name says pre-prod: the token ``preprod``, or the pair ``pre`` then ``prod``."""
-    found = tokens(name)
-    return any(token in PREPROD_TOKENS or pre_prod_pair(found, at) for at, token in enumerate(found))
+    return any(WORD_CLASS[word] == "pre-prod" for _token, word in env_words(name))
 
 
 def verdict(name: str) -> dict:
-    """One name's guard verdict: its tokens, whether it is production, and why, in plain words."""
+    """One name's guard verdict: its tokens, its environment words, whether it is production, and why."""
     hit = production_token(name)
     if hit:
         why = f"the whole word `{hit}` marks production"
@@ -90,7 +111,11 @@ def verdict(name: str) -> dict:
         why = "it says pre-prod, which is not production (prod, production, prd, live)"
     else:
         why = "no whole word marks production (prod, production, prd, live)"
-    return {"name": name, "tokens": tokens(name), "production": hit is not None, "why": why}
+    words = []
+    for _token, word in env_words(name):
+        if word not in words:
+            words.append(word)
+    return {"name": name, "tokens": tokens(name), "words": words, "production": hit is not None, "why": why}
 
 
 def guarded_read(name: str, read: Callable[[], T]) -> T:
@@ -107,7 +132,7 @@ def guard_word(args: list[str]) -> dict:
         raise EngineError("Refused: env guard takes one or more environment names, as in `env guard sample-app-prod`.")
     rows = [verdict(name) for name in args]
     lines = [f"- {row['name']}: {'production' if row['production'] else 'not production'} ({row['why']})."
-             for row in rows]
+             + (f" Environment words: {', '.join(row['words'])}." if row["words"] else "") for row in rows]
     stopped = [row["name"] for row in rows if row["production"]]
     if stopped:
         lines.append(f"A data read stops before it starts for: {', '.join(stopped)}. Only their names are read.")
@@ -182,12 +207,18 @@ def listing(root: Path, place: dict) -> dict:
         for name in _names_of(read, raw):
             seen = verdict(name)
             marks.append({"env": name, "host": read["host"], "kind": read["kind"],
-                          "production": seen["production"], "source": read["source"], "why": seen["why"]})
+                          "production": seen["production"], "source": read["source"], "why": seen["why"],
+                          "words": seen["words"]})
     return {"marks": marks, "unread": unread, "stopped": [mark["env"] for mark in marks if mark["production"]]}
 
 
 def _mark_data(mark: dict) -> dict:
     return {key: mark[key] for key in ("env", "host", "kind", "production", "source")}
+
+
+def _shown(mark: dict) -> dict:
+    """One mark as the read returns it: its event data and its environment words (C126)."""
+    return {**_mark_data(mark), "words": list(mark.get("words") or [])}
 
 
 def env_detail(mark: dict) -> dict:
@@ -202,8 +233,6 @@ def env_detail(mark: dict) -> dict:
 # A name's own production verdict is the guard's, unchanged; the sources beside it are the earlier marks in the log
 # from another source (a 1.x marks line the move brought over), so a name that says dev with a line that says prod is
 # shared with prod.
-NONPROD_TOKENS = ("dev", "development", "test", "stage", "staging", "uat")
-PREPROD_TOKENS = ("preprod",)
 SHAPE_ONLY = ("pre-prod", "shared", "prod-only")
 TRIPS = ("shared", "prod-only")
 CLASS_LABEL = {"pre-prod": "pre-prod", "shared": "shared with prod", "prod-only": "prod only"}
@@ -214,23 +243,21 @@ class ShapeOnly(EngineError):
 
 
 def name_says(name: str) -> str | None:
-    """What one name says as a source: the production word (the guard's verdict), preprod, a non-prod word, or None."""
-    hit = production_token(name)
-    if hit:
-        return hit
-    found = tokens(name)
-    if any(pre_prod_pair(found, at) for at in range(len(found))):
-        return "pre-prod"
-    return next((token for token in found if token in PREPROD_TOKENS), None) or \
-        next((token for token in found if token in NONPROD_TOKENS), None)
+    """What one name says as a source, through the word table: the production word (the guard's verdict), else the
+    pre-prod word, else the first non-prod word, else None. The stricter class wins."""
+    found = env_words(name)
+    for kind in ("prod", "pre-prod", "non-prod"):
+        hit = next((token for token, word in found if WORD_CLASS[word] == kind), None)
+        if hit:
+            return hit
+    return None
 
 
 def _says_class(word: str | None) -> str | None:
-    if word in PROD_TOKENS or word == "prod":
-        return "prod"
-    if word in PREPROD_TOKENS or word == "pre-prod":
+    """The class one token says, through the word table (the pre-prod pair is written ``pre-prod``)."""
+    if word == "pre-prod":
         return "pre-prod"
-    return "non-prod" if word else None
+    return WORD_CLASS[ALIASES[word]] if word in ALIASES else None
 
 
 def earlier_sources(project: Path, listed: set[str]) -> dict[str, dict[str, bool]]:
@@ -533,8 +560,13 @@ def read_words(rest: list[str]) -> tuple[str | None, list[str]]:
 
 def request_stop(asked: list[str]) -> str | None:
     """The word that names production in the request that starts the read, or None (C125). Prod wins: a request
-    that also names test or dev stops all the same."""
-    return production_token(" ".join(asked))
+    that also names test or dev stops all the same. The request is read as lines, and a `#` line is ignored (C126)."""
+    return production_token(" ".join(word_lines(" ".join(asked))))
+
+
+def word_lines(text: str) -> list[str]:
+    """The lines of environment words in a text (C126): a blank line and a line that starts with `#` are ignored."""
+    return [line for line in text.splitlines() if line.strip() and not line.lstrip().startswith("#")]
 
 
 def _request_stopped(hit: str, command: str) -> dict:
@@ -598,7 +630,7 @@ def read_word(project: Path, rest: list[str], name: str | None, yes: bool) -> di
     elif held:
         card = shape_card()
         lines += card_lines(held)
-    result = {"marks": [_mark_data(mark) for mark in marks], "stopped": stopped, "unread": unread,
+    result = {"marks": [_shown(mark) for mark in marks], "stopped": stopped, "unread": unread,
               "new": [_mark_data(mark) for mark in fresh], "shape_only": [_held_data(mark) for mark in held],
               "card": card, "shapes": shapes, "not_read": not_read, "skipped": skipped}
     if not marks:

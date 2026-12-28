@@ -33,7 +33,7 @@ NO_LINES = ("There are no promotion lines for this repo yet, so the release pair
             "first, or name both branches: `ship release <source> into <target>`.")
 # The environment chain, by whole-word token: dev < test < stage, uat, qa < pre-prod < prod. A name the guard calls
 # production (prod, production, prd, live) ranks last; the pair `pre` then `prod` is pre-prod, as in the guard.
-RANK = {"dev": 0, "development": 0, "test": 1, "stage": 2, "staging": 2, "uat": 2, "qa": 2, "preprod": 3}
+RANK = {"dev": 0, "development": 0, "test": 1, "testing": 1, "stage": 2, "staging": 2, "uat": 2, "qa": 2, "preprod": 3}
 USAGE = "ship release [<source>] [into <target>] [draft], then optional repo <name> and yes"
 
 

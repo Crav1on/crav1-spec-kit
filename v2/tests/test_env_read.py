@@ -150,6 +150,31 @@ class ReadInside(ShipCase):
         with self.assertRaises(EngineError):
             env.env_word(self.project, ["read", "test", "prod"])
 
+    def test_environment_words_and_aliases_in_the_read(self):
+        # C126: the real read marks each name through the one word table, aliases and all; whole words only, and qa
+        # is not an environment word of the read.
+        pairs = [("azure-account-show", "signed-in"), ("azure-group-list", "words")]
+        out, _hosts = self.read(pairs)
+        words = {mark["env"]: mark["words"] for mark in out["marks"]}
+        self.assertEqual({name: words[name] for name in words if name != "sample-subscription"}, {
+            "sample-dev": ["dev"], "sample-development": ["dev"], "sample-test": ["test"],
+            "sample-testing": ["test"], "sample-stage": ["stage"], "sample-staging": ["stage"],
+            "sample-uat": ["uat"], "sample-preprod": ["pre-prod"], "sample-pre-prod": ["pre-prod"],
+            "sample-prod": ["prod"], "sample-production": ["prod"], "sample-prd": ["prod"], "sample-live": ["live"],
+            "sample-device": [], "sample-protest": [], "sample-backstage": [], "sample-qa": []})
+        self.assertEqual(sorted(out["stopped"]), ["sample-live", "sample-prd", "sample-prod", "sample-production"])
+
+    def test_request_hash_lines_are_ignored(self):
+        # C126: the request's words are read as lines; a `#` line is ignored, any other line names production.
+        pairs = [("azure-account-show", "signed-in"), ("azure-group-list", "plain")]
+        out, hosts = self.read(pairs, "for", "test\n# prod comes later")
+        self.assertNotIn("request_stop", out)
+        self.assertTrue(hosts)
+        self.assertIn("sample-app-test", [mark["env"] for mark in out["marks"]])
+        out, hosts = self.read(pairs, "for", "test\nprod")
+        self.assertEqual((out["request_stop"], hosts), ("prod", []))
+        self.assertEqual(env.word_lines("dev\n\n  # prod\nuat"), ["dev", "uat"])
+
     def test_pre_prod_pair_is_pre_prod_and_never_read_in_full(self):
         # C126: in the real read, `pre-prod` (and `pre_prod`) is pre-prod, not production: it does not trip the guard,
         # and it is held for the shape read, never read in full. `pre-production` and `prod-pre` are production.
@@ -205,6 +230,13 @@ class SkillText(unittest.TestCase):
         self.assertIn("When the request names production, prod or live, the engine stops before any host is asked: "
                       "it lists no resource", self.TEXT)
         self.assertIn("even when the request also names a non-prod word such as test or dev", self.TEXT)
+
+    def test_word_table_and_hash_lines_are_in_the_path(self):
+        # C126: the path states the word table and the `#` line rule the engine enforces.
+        self.assertIn("The environment words come from one table, each with its aliases: dev (`development`), test "
+                      "(`testing`), stage (`staging`), uat, pre-prod (`preprod`), prod (`production`, `prd`) and live. "
+                      "A word counts only whole: `device` is not dev.", self.TEXT)
+        self.assertIn("The request is read as lines: a line that starts with `#` is ignored.", self.TEXT)
 
     def test_pre_prod_pair_rule_is_in_the_guard_text(self):
         # C126: the path states the pre-prod pair the guard enforces (test_env_guard.py).

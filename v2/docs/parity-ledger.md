@@ -203,7 +203,7 @@ No capability is waiting for a home: the 2.0 walk and the folder decisions place
 
 ## Capabilities
 
-151 capabilities over 2,817 function rows: 2,759 for 1.x functions and 58 new by owner decision. By capability status: not yet 0, partial 130, ported 5, folded 0, superseded 3, later 10, kit tooling 2, dropped 1. By row status: ported 531, folded 149, superseded 338, later 469, kit tooling 15, dropped 559, not yet 756.
+151 capabilities over 2,817 function rows: 2,759 for 1.x functions and 58 new by owner decision. By capability status: not yet 0, partial 130, ported 5, folded 0, superseded 3, later 10, kit tooling 2, dropped 1. By row status: ported 532, folded 149, superseded 338, later 469, kit tooling 15, dropped 559, not yet 755.
 
 Two columns tie each capability to the reconciled full-path plan (2026-12-20):
 
@@ -4137,7 +4137,7 @@ Settled 2.0 home: `/crav1-add-to-sot read-environment` (environment-mark events)
 | Function | 1.x skill | 1.x source | 2.0 home | Status | Note |
 | --- | --- | --- | --- | --- | --- |
 | Environment marks line: four fields `resource \| group \| environment \| source` in `docs/environments/marks.md` | `crav1-docs` | `crav1-docs/environments-marks.md` | planned: `/crav1-add-to-sot read-environment` (environment-mark events) | later (owner decision, 2026-12-26) | partial: marks are `env.marked` events with env, host, kind, production and source (test_env_read.py::ReadInside::test_replayed_read_writes_marks); no group or environment-word field, and no `docs/environments/marks.md`; owner decision 2026-12-26: after 2.0.0 (cloud and environment extras) |
-| Environment words and aliases (dev, test, stage, uat, pre-prod, prod, live); `#` lines ignored | `crav1-docs` | `crav1-docs/environments-marks.md` | planned: `/crav1-add-to-sot read-environment` (environment-mark events) | not yet | partial: the guard's whole-word production words prod, production, prd, live (v2/crav1_2/env.py) and the name rank for dev, qa, pre-prod, live (test_ship_release.py::RankRule::test_names_rank_before_order); no alias table for every environment word |
+| Environment words and aliases (dev, test, stage, uat, pre-prod, prod, live); `#` lines ignored | `crav1-docs` | `crav1-docs/environments-marks.md` | `/crav1-add-to-sot read-environment` (environment-mark events) | ported (test_env_read.py::ReadInside::test_environment_words_and_aliases_in_the_read) | before this build only the guard's whole-word production words prod, production, prd, live (v2/crav1_2/env.py) and the name rank for dev, qa, pre-prod, live (test_ship_release.py::RankRule::test_names_rank_before_order) were there, with no alias table; now one word table in the environment read (`ENV_WORDS` in v2/crav1_2/env.py) holds dev (development), test (testing), stage (staging), uat, pre-prod (preprod, and the pair pre then prod), prod (production, prd) and live, whole words only (`device` is not dev) with prod winning; the guard, the classes and the release rank read through it, each read mark returns its words and a guard line names them (test_env_guard.py::GuardTest::test_environment_words_come_from_one_table); the request words of `env read for` are read as lines and a `#` line is ignored (test_env_read.py::ReadInside::test_request_hash_lines_are_ignored); the read-environment path states both rules |
 | Who writes a mark: user group suggestion, user mark, confirmed pipeline stage; existing lines never rewritten | `crav1-docs` | `crav1-docs/environments-marks.md` | planned: `/crav1-add-to-sot read-environment` (environment-mark events) | later (owner decision, 2026-12-26) | partial: only `env read yes` writes `env.marked`, one per new or changed mark, never rewriting (test_env_read.py::ReadInside::test_replayed_read_writes_marks); no user marks, group suggestions or pipeline-stage marks; owner decision 2026-12-26: after 2.0.0 (cloud and environment extras) |
 | Azure Boards task type and done-state lines appended once per project | `crav1-docs` | `crav1-docs/environments-marks.md` | planned: `/crav1-add-to-sot read-environment` (environment-mark events) | not yet | not built: `env read` appends no Azure Boards task type or done-state line |
 | Marks come from name, group, tag, then a matching line in `docs/environments/marks.md`; neighbours and regions give none | `crav1-read-environment` | `crav1-read-environment/references/marks.md` · 1.18.0 | planned: `/crav1-add-to-sot read-environment` (environment-mark events) | later (owner decision, 2026-12-26) | partial: a mark comes only from the name's whole-word tokens (test_env_read.py::ReadInside::test_replayed_read_writes_marks); no group, tag or marks-file source; owner decision 2026-12-26: after 2.0.0 (cloud and environment extras) |
@@ -4899,7 +4899,7 @@ Counts per 1.x skill, by status, after the reconciliation of 2026-12-20 (Areas 1
 | [crav1-create-feature-branch](#crav1-create-feature-branch) | `/crav1-ship new-branch` | 31 | 0 | 2 | 10 | 1 | 1 | 0 | 17 | C020, C089, C090 |
 | [crav1-design-architecture](#crav1-design-architecture) | `/crav1-design` | 86 | 11 | 0 | 37 | 12 | 12 | 0 | 14 | C056, C057, C058, C059, C060 |
 | [crav1-design-ui](#crav1-design-ui) | `/crav1-design ui-design` (trial); sign-off later | 31 | 1 | 0 | 0 | 5 | 25 | 0 | 0 | C063, C064 |
-| [crav1-docs](#crav1-docs) | engine rules and `/crav1-help` | 177 | 38 | 7 | 6 | 26 | 20 | 3 | 77 | C001, C002, C003, C004, C005, C006, C007, C008, C023, C028, C030, C031, C032, C033, C034, C046, C055, C073, C086, C089, C119, C125, C126, C130, C142, C143, C144, C151 |
+| [crav1-docs](#crav1-docs) | engine rules and `/crav1-help` | 177 | 39 | 7 | 6 | 26 | 20 | 3 | 76 | C001, C002, C003, C004, C005, C006, C007, C008, C023, C028, C030, C031, C032, C033, C034, C046, C055, C073, C086, C089, C119, C125, C126, C130, C142, C143, C144, C151 |
 | [crav1-existing-to-specs](#crav1-existing-to-specs) | `/crav1-add-to-sot import-repo`, then `/crav1-spec from-notes`; recheck in `/crav1-what-do-we-know` | 78 | 7 | 2 | 2 | 10 | 30 | 0 | 27 | C002, C016, C017, C018, C019, C030, C032 |
 | [crav1-explain-existing-system](#crav1-explain-existing-system) | `/crav1-what-do-we-know explain-system` | 16 | 3 | 3 | 1 | 9 | 0 | 0 | 0 | C139 |
 | [crav1-explain-tech](#crav1-explain-tech) | `/crav1-what-do-we-know explain-tech` | 24 | 2 | 2 | 1 | 19 | 0 | 0 | 0 | C140 |
@@ -4940,9 +4940,9 @@ Counts per 1.x skill, by status, after the reconciliation of 2026-12-20 (Areas 1
 | [crav1-update-specs-from-changes-and-prs](#crav1-update-specs-from-changes-and-prs) | `/crav1-add-to-sot import-changes`, `from-pr` | 56 | 1 | 0 | 0 | 53 | 0 | 0 | 2 | C029, C035 |
 | [crav1-verify-build-against-spec](#crav1-verify-build-against-spec) | `/crav1-verify verify-tasks` | 58 | 26 | 3 | 13 | 6 | 5 | 0 | 5 | C036, C042, C099, C100, C101, C130 |
 | [crav1-what-do-we-know-about-this](#crav1-what-do-we-know-about-this) | `/crav1-what-do-we-know` | 78 | 20 | 2 | 1 | 21 | 34 | 0 | 0 | C135, C136, C137, C138 |
-| Total, 1.x functions | | 2759 | 487 | 148 | 338 | 559 | 469 | 14 | 744 | 151 |
+| Total, 1.x functions | | 2759 | 488 | 148 | 338 | 559 | 469 | 14 | 743 | 151 |
 | New by owner decision (no 1.x skill) | | 58 | 44 | 1 | 0 | 0 | 0 | 1 | 12 | C001, C003, C006, C030, C031, C037, C042, C048, C049, C051, C052, C056, C061, C070, C073, C077, C080, C084, C086, C093, C095, C103, C104, C105, C109, C111, C114, C124, C131, C132, C135, C136, C140, C143, C144, C145, C146, C148, C149, C150 |
-| Total, all rows | | 2817 | 531 | 149 | 338 | 559 | 469 | 15 | 756 | 151 |
+| Total, all rows | | 2817 | 532 | 149 | 338 | 559 | 469 | 15 | 755 | 151 |
 
 ### crav1-add-to-spec
 

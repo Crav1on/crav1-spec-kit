@@ -15,11 +15,11 @@ A key vault, app settings, storage keys, a variable group or any other secret st
 
 ## A request that names production
 
-Pass the environment words of the user's own request after `for`, as they wrote them: `env read for test and prod`. When the request names production, prod or live, the engine stops before any host is asked: it lists no resource, reads nothing and writes nothing, even when the request also names a non-prod word such as test or dev. Print its text and its ending and stop. Do not run the read again without those words yourself. When the request names no environment, run `env read` without `for`.
+Pass the environment words of the user's own request after `for`, as they wrote them: `env read for test and prod`. When the request names production, prod or live, the engine stops before any host is asked: it lists no resource, reads nothing and writes nothing, even when the request also names a non-prod word such as test or dev. Print its text and its ending and stop. Do not run the read again without those words yourself. When the request names no environment, run `env read` without `for`. The request is read as lines: a line that starts with `#` is ignored.
 
 ## The production guard
 
-The guard runs on every name as it arrives, before anything else is read. A name is split into whole words on `-`, `_`, `.`, `/` and spaces. `prod`, `production`, `prd` and `live` mark production, and prod wins: `test-prod` is production, `product-api` is not. The pair `pre` then `prod` (`pre-prod`, `pre_prod`, `pre.prod`) is pre-prod, not production; `pre-production` and `prod-pre` are production. A production environment is marked and nothing past its name is read. `env guard <name>` shows the verdict for any name and writes nothing.
+The guard runs on every name as it arrives, before anything else is read. A name is split into whole words on `-`, `_`, `.`, `/` and spaces. The environment words come from one table, each with its aliases: dev (`development`), test (`testing`), stage (`staging`), uat, pre-prod (`preprod`), prod (`production`, `prd`) and live. A word counts only whole: `device` is not dev. `prod`, `production`, `prd` and `live` mark production, and prod wins: `test-prod` is production, `product-api` is not. The pair `pre` then `prod` (`pre-prod`, `pre_prod`, `pre.prod`) is pre-prod, not production; `pre-production` and `prod-pre` are production. A production environment is marked and nothing past its name is read. `env guard <name>` shows the verdict for any name and writes nothing.
 
 ## Pre-prod, shared and prod-only: one yes or no card
 

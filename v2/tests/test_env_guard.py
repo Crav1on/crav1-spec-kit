@@ -44,6 +44,27 @@ class GuardTest(unittest.TestCase):
         self.assertIn("- product-api: not production", out["text"])
         self.assertTrue(out["ending"].startswith("Run next:"))
 
+    def test_environment_words_come_from_one_table(self):
+        # C126: the seven environment words and their aliases, through the one table; whole words only.
+        self.assertEqual(env.ENV_WORDS, {"dev": ("dev", "development"), "test": ("test", "testing"),
+                                         "stage": ("stage", "staging"), "uat": ("uat",), "pre-prod": ("preprod",),
+                                         "prod": ("prod", "production", "prd"), "live": ("live",)})
+        self.assertEqual(env.PROD_TOKENS, ("prod", "production", "prd", "live"))
+        for word, aliases in env.ENV_WORDS.items():
+            for alias in aliases:
+                with self.subTest(alias=alias):
+                    self.assertEqual(env.verdict(f"Sample-{alias.upper()}-db")["words"], [word])
+                    self.assertEqual(env.is_production(f"sample-{alias}"), word in ("prod", "live"))
+        self.assertEqual(env.verdict("sample-pre-prod")["words"], ["pre-prod"])
+        for name in ("sample-device", "sample-protest", "sample-backstage", "sample-equator", "sample-qa"):
+            with self.subTest(name=name):
+                self.assertEqual(env.verdict(name)["words"], [])
+        self.assertEqual(env.verdict("uat-testing-prod")["words"], ["uat", "test", "prod"])
+        out = env.guard_word(["sample-testing", "sample-device"])
+        self.assertIn("- sample-testing: not production (no whole word marks production (prod, production, prd, "
+                      "live)). Environment words: test.", out["text"])
+        self.assertNotIn("Environment words", out["text"].splitlines()[1])
+
     def test_pre_prod_pair_is_pre_prod_not_production(self):
         # C126: the pair `pre` then `prod` is pre-prod, not production, written with `-`, `_`, `.` or a space;
         # `pre-production` and `prod-pre` are production. Order matters.
