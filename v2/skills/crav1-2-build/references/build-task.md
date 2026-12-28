@@ -40,7 +40,8 @@ The claim yes covers the worker's commits for this task (`commit ... yes`, never
 Keep one line from the worker's status block: `T3 built (abc1234)` for `done`, else `T3 stopped: <status>`. Print the line, nothing more of its output.
 
 - `done`: the task verifies itself, with no card (2.0.0-alpha.38, owner decision point 10). `verify after-build <slug> task <T>` (read-only) prints its proof line from `covers`; verify it in one fresh worker as `/crav1-2-verify verify-tasks` does, then record the row at once with `verify record <slug> <T> verified|failed how "<evidence>" yes`. A verified row ticks the task. A failed row prints the engine's `Told:` line with `/crav1-2-build fix-item <slug> <T>`. Then offer the push through `/crav1-2-commit and-push`, then the pull request through `/crav1-2-ship open-pr`, each with its own preview and its own yes.
-- `needs_yes`, `needs_fix`, `needs_ready`, `needs_dependency`, `blocked`, `failed`: show the first `left` line (`build next <slug>` prints it as the resume line) and ask the user what to do.
+- `needs_yes`: a named person's yes is not on record. The task is waiting, not blocked. Run `build stop <slug> <T> reason needs_yes handover-file <path> role "<role>"` and show its Approval needed item card: **Write the item (Recommended)** (`item write`) or **Leave it** (`item leave`). Then run the same words with the choice and `yes`. Never record the yes here and never write `Approved:`. Print its Waiting line and its Run next: record-approval, or the request draft when the item is left.
+- `needs_fix`, `needs_ready`, `needs_dependency`, `blocked`, `failed`: show the first `left` line (`build next <slug>` prints it as the resume line) and ask the user what to do.
 - `permission_refused`: show the exact command the worker names; the user runs it or allows it.
 - `overrun`: offer `build split <slug> <T> into "<label>" "<label>"` and say that nothing is compacted.
 
