@@ -365,6 +365,52 @@ class Security(Base):
         self.assertIn("names no non-goal", text)
 
 
+class Suggestions(Base):
+    extra = {"Dismissed test suggestions": ["Import the feed a hundred times in a row."]}
+
+    def suggest(self, word: str, text: str, where: str | None = None) -> None:
+        from crav1_2.tests_suggest import suggest_word  # noqa: PLC0415
+
+        suggest_word(self.root, [SLUG, word, text, *(["where", where] if where else [])], None, True)
+
+    def test_a_kept_suggestion_maps_to_a_task_and_keeps_its_kind(self):
+        self.suggest("keep", "A unit check that a failed import retries once", "AC2")
+        retry = {"label": "Retry a failed import once", "step": "S2", "covers": ["AC2"]}
+        first = task("Read the partner feed", ["lint", "unit"])
+        preview = self.write([first], yes=False)
+        self.assertIn("Kept test suggestions that are acceptance lines, each with its task and kind:",
+                      preview["card_text"])
+        self.assertIn("A unit check that a failed import retries once (AC2, unit): no task yet", preview["card_text"])
+        text = self.refused([first])
+        self.assertIn("is an acceptance line with no task", text)
+        text = self.refused([first, {**retry, "checks": ["lint", "system"]}])
+        self.assertIn("names unit, but no task that covers AC2 has it in checks", text)
+        self.assertIn("keeps its named kind", text)
+        out = self.write([first, {**retry, "checks": ["lint", "unit"]}])
+        self.assertIn("A unit check that a failed import retries once (AC2, unit): T2", out["card_text"])
+        self.assertEqual(self.created()["Retry a failed import once"]["checks"], ["lint", "unit"])
+
+    def test_a_kept_suggestion_that_is_no_acceptance_line_is_only_a_point(self):
+        self.suggest("keep", "A browser check of the import page", "src/feed/page.py")
+        out = self.write([task("Read the partner feed", ["lint", "unit"])])
+        self.assertNotIn("Kept test suggestions that are acceptance lines", out["card_text"])
+        self.assertTrue(any("A browser check of the import page" in point for point in out["missed"]))
+
+    def test_a_dismissed_suggestion_is_not_planned(self):
+        self.suggest("dismiss", "Retry the import a hundred times", "AC2")
+        preview = self.write([task("Read the partner feed", ["lint", "unit"])], yes=False)
+        self.assertIn("Dismissed test suggestions, not planned:", preview["card_text"])
+        self.assertIn("- Retry the import a hundred times (SG-", preview["card_text"])
+        self.assertIn("- Import the feed a hundred times in a row. (spec)", preview["card_text"])
+        self.assertFalse(any("hundred" in point for point in preview["missed"]))
+        for row in (task("Retry the import a hundred times", ["lint", "unit"]),
+                    task("Read the partner feed", ["lint", "unit"],
+                         verify_note="unit: one row parses; unit: retry the import a hundred times"),
+                    task("Import the feed a hundred times in a row", ["lint", "unit"])):
+            text = self.refused([row])
+            self.assertIn("A dismissed suggestion is not planned", text)
+
+
 class SkillText(unittest.TestCase):
     def read(self) -> str:
         from support import V2  # noqa: PLC0415
@@ -393,6 +439,12 @@ class SkillText(unittest.TestCase):
                       "**Two parts that meet** are named in `edge` and get an `integration` check"):
             self.assertIn(words, text)
         self.assertIn("The guided and host-setup runs come in a later version.", text)
+
+    def test_make_plan_names_the_kept_and_dismissed_suggestions(self):
+        text = self.read()
+        for words in ("**Kept test suggestions**", "is already an acceptance line", "keeps the kind the suggestion "
+                      "names", "`## Dismissed test suggestions`, is not planned"):
+            self.assertIn(words, text)
 
     def test_make_plan_names_the_security_mapping(self):
         text = self.read()

@@ -23,6 +23,9 @@ or many, never one test per kind, so a kind needs no item and may have several.
   ``covered by T#`` (a task that already proves it). A finding mapped so is linked to that task (``task.changed``
   ``links``), the trace the close-check reads. A clash with a non-goal (``clash: <the non-goal>``) stops the cut
   and names tighten-spec; the yes is refused while a check has no task.
+- A kept suggestion from suggest-tests that is already an acceptance line (its ``where`` names a spec item) maps
+  to a task that covers that item and keeps the kind its words name. A dismissed suggestion, or a line under a
+  spec's ``## Dismissed test suggestions``, is not planned.
 """
 
 from __future__ import annotations
@@ -52,6 +55,8 @@ ALGORITHM_WORD = re.compile(r"\balgorithms?\b", re.I)
 _PLACE = re.compile(r"^#([1-9]\d*)$")
 _COVERED = re.compile(r"^covered by (T[1-9]\d*)$", re.I)
 _CLASH = re.compile(r"^clash:\s*(\S.*)$", re.I)
+# A kept suggestion is an acceptance line when its where names a spec item.
+_ITEM_REF = re.compile(r"^(?:AC|A)[1-9]\d*(?![\w])")
 # No linter for the code the tasks touch: the user adds one or goes on without.
 NO_LINTER = "none"
 NO_LINTER_CHOICES = ("add-one", "go-on-without")
@@ -287,5 +292,68 @@ def link_events(state: dict, links: list[tuple[str, str]], after: int) -> list[d
              "data": {"task": task, "links": found}} for offset, (task, found) in enumerate(by_task.items())]
 
 
+def _plain(text: str) -> str:
+    return " ".join(text.split()).rstrip(".").casefold()
+
+
+def named_kinds(text: str) -> list[str]:
+    """The verify kinds a suggestion's own words name, in vocabulary order."""
+    return [kind for kind in (*ALWAYS, "e2e", *WHEN_NEEDED) if re.search(rf"\b{re.escape(kind)}\b", text, re.I)]
+
+
+def suggestion_trace(state: dict, slug: str, spec_text: str, ids: set[str], rows: list[dict],
+                     existing: list[dict], *, need: bool) -> list[str]:
+    """A kept suggestion from suggest-tests that is already an acceptance line (its ``where`` names a spec item)
+    maps to a task that covers that item, and keeps the kind it names: a covering task has that kind in checks. A
+    dismissed suggestion, or a line under a spec's ``## Dismissed test suggestions``, is not planned: a task or a
+    named check that plans it is refused. Returns the card's lines, each part under its own heading; with ``need``
+    a kept one with no task is refused."""
+    from crav1_2.finder_input import spec_lines  # noqa: PLC0415
+    from crav1_2.ids import handle  # noqa: PLC0415
+    from crav1_2.plan import _filled  # noqa: PLC0415
+    from crav1_2.tests_suggest import dismissed, kept  # noqa: PLC0415
+
+    gone = [(handle(rec["suggestion"]), rec["text"]) for rec in dismissed(state, slug)]
+    gone += [("spec", _filled(row["text"])) for row in spec_lines(spec_text)
+             if row["section"].strip().casefold() == "dismissed test suggestions" and _filled(row["text"])]
+    planned = {_plain(row["label"]): row for row in rows}
+    for row in rows:
+        for item in note_items(row.get("verify_note")):
+            found = _ITEM.match(item)
+            planned.setdefault(_plain(found.group("check") if found else item), row)
+    for who, text in gone:
+        row = planned.get(_plain(text))
+        if row is not None and not row.get("kept"):
+            raise EngineError(f"Refused: {row['label']} plans the dismissed test suggestion {text} ({who}). A "
+                              "dismissed suggestion is not planned; bring it back with suggest-tests first.")
+    tasks = [*rows, *existing]
+    lines = []
+    for rec in kept(state, slug):
+        ref = _ITEM_REF.match(rec.get("where") or "")
+        if not ref or ref.group(0) not in ids:
+            continue
+        item, kinds = ref.group(0), named_kinds(rec["text"])
+        name = f"{handle(rec['suggestion'])} {rec['text']} ({item}" + (f", {', '.join(kinds)}" if kinds else "") + ")"
+        covering = [task for task in tasks if item in (task.get("covers") or [])]
+        keeping = [task for task in covering if set(kinds) <= set(task.get("checks") or [])]
+        if covering and not keeping:
+            raise EngineError(f"Refused: the kept suggestion {name} names {', '.join(kinds)}, but no task that "
+                              f"covers {item} has it in checks. A kept suggestion keeps its named kind; never "
+                              "replace it with another.")
+        if keeping:
+            shown = list(dict.fromkeys(task["handle"] for task in keeping if task.get("handle")))
+            lines.append(f"- {name}: {', '.join(shown)}")
+        elif need:
+            raise EngineError(f"Refused: the kept suggestion {name} is an acceptance line with no task. Map it to a "
+                              f"task that covers {item}" + (f" with {', '.join(kinds)} in checks" if kinds else "")
+                              + ". Nothing was written.")
+        else:
+            lines.append(f"- {name}: no task yet; a task that covers {item} maps it")
+    out = ["", "Kept test suggestions that are acceptance lines, each with its task and kind:", *lines] if lines else []
+    if gone:
+        out += ["", "Dismissed test suggestions, not planned:"] + [f"- {text} ({who})" for who, text in gone]
+    return out
+
+
 __all__ = ["ALWAYS", "WHEN_NEEDED", "algorithm_points", "check_note", "check_task", "item_kind", "link_events",
-           "linter_choice", "note_items", "quotes", "security_checks", "security_trace"]
+           "linter_choice", "note_items", "quotes", "security_checks", "security_trace", "suggestion_trace"]

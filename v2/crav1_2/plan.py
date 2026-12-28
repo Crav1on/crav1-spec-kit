@@ -605,6 +605,10 @@ def write_word(project: Path, args: list[str], payload: dict | None) -> dict:
     trace, links = pc.security_trace(pc.security_checks(state, slug, spec_text), payload.get("security"), rows,
                                      existing, facts["non_goals"], slug, need=yes)
     extra = ["", "Kept security checks, each mapped to a task (the trace):", *trace] if trace else []
+    # The kept test suggestions that are acceptance lines map to a task and keep their kind; dismissed ones stay out.
+    active = [{**task, "handle": handles[task["task"]]} for task in vm.slice_tasks(state, slice_rec["slice"])
+              if not task.get("removed")]
+    extra += pc.suggestion_trace(state, slug, spec_text, ids, rows, active, need=yes)
     created = len(events)
     events += pc.link_events(state, links, len(order))
     title = vm.label(state, slice_rec["slice"])
