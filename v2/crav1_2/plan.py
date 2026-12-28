@@ -39,14 +39,18 @@ from crav1_2.errors import EngineError
 from crav1_2.event_types import CHECKS, COVER_ID, STEP_ID
 from crav1_2.ids import handle
 
-USAGE = "plan check|missed|write|review <slug> [yes], plan patch <slug> <FN> <patch> ... [yes]"
-VERIFY_KINDS = ("unit", "integration", "e2e", "manual", "host-setup")
+USAGE = "plan check|missed|write|lint|review <slug> [yes], plan patch <slug> <FN> <patch> ... [yes]"
+# C071: every verify kind proves a task; lint and typecheck are the linter's and prove nothing on their own.
+VERIFY_KINDS = ("unit", "integration", "e2e", "manual", "host-setup", "system", "browser", "contract", "load", "speed",
+                "accessibility", "ui", "golden", "property")
 MAX_TASKS = 40
 MAX_LINES = 20
 LINE_CAP = 300
 PLAN_KEYS = ("constraints", "approach", "risks")
-TASK_KEYS = {"label", "step", "covers", "checks", "files", "after", "steps"}
-PAYLOAD_KEYS = {"plan", "linter", "missed", "tasks", "pieces"}
+# verify_note (the named checks), edge, algorithm and touches (C071, crav1_2.plan_checks).
+TASK_KEYS = {"label", "step", "covers", "checks", "files", "after", "steps", "verify_note", "edge", "algorithm",
+             "touches", "owner"}
+PAYLOAD_KEYS = {"plan", "linter", "missed", "tasks", "pieces", "no_linter", "security"}
 # What a plan does with each built piece (2.0.0-alpha.47, rollup 2.5): finish it, add a test for it, or leave it.
 # finish and add-a-test cut one task each; leave cuts nothing. add-a-test takes unit (the default) or integration.
 PIECE_CHOICES = ("finish", "add-a-test", "leave")
@@ -238,15 +242,16 @@ def _lines(value: object, what: str, *, need: bool) -> list[str]:
     return out
 
 
-def parse_payload(payload: dict | None, facts: dict, ids: set[str]) -> dict:
+def parse_payload(payload: dict | None, facts: dict, ids: set[str], spec_text: str = "") -> dict:
     """The checked plan and tasks. Refuses a field the shape does not have, a task with no covers, a covers id the
     spec does not have, a build task with no lint or verify kind, and an after that names a later task."""
+    from crav1_2 import plan_checks as pc  # noqa: PLC0415
     from crav1_2.task_add import check_fields  # noqa: PLC0415
 
     if not isinstance(payload, dict) or not set(payload) <= PAYLOAD_KEYS or "plan" not in payload \
             or "tasks" not in payload:
         raise EngineError('Refused: plan write reads one JSON object: {"plan": {"constraints", "approach", '
-                          '"risks"}, "linter"?, "missed"?, "tasks": [...], "pieces"?}.')
+                          '"risks"}, "linter"?, "no_linter"?, "missed"?, "tasks": [...], "pieces"?, "security"?}.')
     plan = payload["plan"]
     if not isinstance(plan, dict) or not set(plan) <= set(PLAN_KEYS):
         raise EngineError(f"Refused: plan holds only {', '.join(PLAN_KEYS)}: build reasoning, no tasks.")
@@ -254,6 +259,8 @@ def parse_payload(payload: dict | None, facts: dict, ids: set[str]) -> dict:
     linter = payload.get("linter")
     if linter is not None and not (isinstance(linter, str) and _LINTER.fullmatch(linter)):
         raise EngineError("Refused: linter is one word, the repo's linter, as in ruff.")
+    # No linter (C071): stop before Build until the user adds one or goes on without; nothing is installed.
+    without = pc.linter_choice(linter, payload.get("no_linter"))
     rows = payload["tasks"]
     if not isinstance(rows, list) or not rows or len(rows) > MAX_TASKS:
         raise EngineError(f"Refused: tasks is a list of 1 to {MAX_TASKS} tasks; split a big spec into steps.")
@@ -263,12 +270,12 @@ def parse_payload(payload: dict | None, facts: dict, ids: set[str]) -> dict:
     for number, row in enumerate(rows, 1):
         if not isinstance(row, dict) or not set(row) <= TASK_KEYS or "label" not in row:
             raise EngineError(f"Refused: task #{number} is an object with label, and step, covers, checks, files, "
-                              "after or steps.")
+                              "after, steps, verify_note, edge, algorithm, touches or owner.")
         label = _lines([row["label"]], f"the label of task #{number}", need=True)[0]
         if label.casefold() in labels:
             raise EngineError(f"Refused: two tasks are called {label}.")
         labels.add(label.casefold())
-        fields = {key: row[key] for key in ("step", "covers", "checks", "files") if key in row}
+        fields = {key: row[key] for key in ("step", "covers", "checks", "files", "owner") if key in row}
         fields = check_fields(fields)
         name = f"task #{number} ({label})"
         if step_ids and "step" not in fields:
@@ -283,7 +290,10 @@ def parse_payload(payload: dict | None, facts: dict, ids: set[str]) -> dict:
         checks = fields.get("checks") or []
         if not set(checks) & set(VERIFY_KINDS):
             raise EngineError(f"Refused: {name} names no verify kind ({', '.join(VERIFY_KINDS)}).")
-        if "manual" not in checks and "host-setup" not in checks and "lint" not in checks:
+        if without and "lint" in checks:
+            raise EngineError(f"Refused: {name} has a lint check, but the repo has no linter for this code and the "
+                              "user chose to go on without one.")
+        if not without and "manual" not in checks and "host-setup" not in checks and "lint" not in checks:
             raise EngineError(f"Refused: {name} is a build task with no lint check; each build task names the "
                               "linter and its verify kinds.")
         after = row.get("after") or []
@@ -297,7 +307,14 @@ def parse_payload(payload: dict | None, facts: dict, ids: set[str]) -> dict:
         steps = _lines(row.get("steps"), f"the guided steps of {name}", need=False)
         if steps and not guided:
             raise EngineError(f"Refused: {name} has guided steps but no manual check.")
-        tasks.append({"label": label, **fields, "after": list(after), "steps": steps, "number": number})
+        # The checks this task needs (C071): its kinds, its named checks and what they are for.
+        note = pc.check_note(row.get("verify_note"), name)
+        extras = {key: pc.check_extra(row, key, name) for key in pc.EXTRA_KEYS}
+        pc.check_task(name, label, checks, note, extras, spec_text)
+        if note:
+            fields["verify_note"] = note
+        tasks.append({"label": label, **fields, "after": list(after), "steps": steps, "number": number,
+                      **{key: value for key, value in extras.items() if value}})
     points = _lines(payload.get("missed"), "missed", need=False)
     return {"plan": out_plan, "linter": linter, "tasks": tasks, "missed": points}
 
@@ -408,7 +425,10 @@ def kept_files(old: str | None) -> list[str]:
 
 def render_plan(title: str, plan: dict, built: list[str], linter: str | None, old: str | None = None) -> str:
     """plan.md: build reasoning only. No task, check box or acceptance line."""
-    constraints = list(plan["constraints"]) + ([f"Lint with {linter}."] if linter else [])
+    from crav1_2.plan_checks import NO_LINTER, NO_LINTER_LINE  # noqa: PLC0415
+
+    said = NO_LINTER_LINE if linter == NO_LINTER else f"Lint with {linter}."
+    constraints = list(plan["constraints"]) + ([said] if linter else [])
     body = {"Build constraints": constraints, "Approach": plan["approach"],
             "Built pieces": built or ["Nothing is built yet for this spec."], "Risks": plan["risks"]}
     lines = [f"# Plan: {title}", "",
@@ -471,7 +491,8 @@ def _cut(state: dict, slug: str, slice_id: str, order: list[dict]) -> tuple[list
         data = {"task": tid, "slice": slice_id, "label": task["label"]}
         if waits:
             data["after_tasks"] = waits
-        data.update({key: task[key] for key in ("step", "covers", "checks", "files") if task.get(key)})
+        data.update({key: task[key] for key in ("step", "covers", "checks", "files", "verify_note", "owner")
+                     if task.get(key)})
         events.append({"v": 1, "id": ulid(base + offset), "at": at, "by": "engine", "type": "task.created",
                        "data": data})
         handle_of = {**handles, **{rec["task"]: rec["handle"] for rec in made.values()}}
@@ -500,9 +521,10 @@ def manual_stub(row: dict) -> str:
 
 
 def recap(slug: str, points: list[str], plan_text: str, rows: list[dict], steps: list[dict],
-          pieces: list[dict] | None = None, choices: dict[str, dict] | None = None) -> str:
+          pieces: list[dict] | None = None, choices: dict[str, dict] | None = None,
+          extra: list[str] | None = None) -> str:
     """The one plain recap card: the missed points first, then plan.md, the built pieces with their three choices,
-    then the tasks by spec step."""
+    then the tasks by spec step, then the ``extra`` lines of the checks each task needs (C071)."""
     from crav1_2.task_fields import kind  # noqa: PLC0415
 
     outcome = {step["id"]: step["outcome"] for step in steps}
@@ -530,9 +552,14 @@ def recap(slug: str, points: list[str], plan_text: str, rows: list[dict], steps:
         covers = f"covers {', '.join(row['covers'])}" if row["covers"] else f"for the built piece {row.get('piece')}"
         lines.append(f"- {row['handle']} {row['label']} ({kind(row)}; {covers}; checks "
                      f"{', '.join(row['checks'])}{files}{waits})")
+        for key, said in (("edge", "edge"), ("algorithm", "algorithm"), ("touches", "touches what already works"),
+                          ("verify_note", "named checks")):
+            if row.get(key):
+                lines.append(f"  {said}: {row[key]}")
         if kind(row) == "guided":
             lines.append(f"  steps file: {manual_rel(slug, row['handle'])}")
     new = len([row for row in rows if not row.get("kept")])
+    lines += list(extra or [])
     lines += ["", f"Card: Write plan.md and cut these {new} tasks for {slug}?",
               "- Yes, do it (Recommended): writes plan.md, appends one task.created per task, writes the guided "
               "steps files, and rebuilds tasks.md.",
@@ -556,22 +583,48 @@ def write_word(project: Path, args: list[str], payload: dict | None) -> dict:
     _stop(found)
     facts = found["facts"]
     ids = {item["id"] for item in _items(project, slug)}
-    parsed = parse_payload(payload, facts, ids)
+    spec_text = _spec_text(project, slug)
+    parsed = parse_payload(payload, facts, ids, spec_text)
     step_ids = [step["id"] for step in facts["steps"]]
     order = _ordered(parsed["tasks"], step_ids)
     # What have I missed runs before the cut (A5 D7); its points go to the user on the card.
-    points = missed(project, slug, state, order, parsed["missed"])
+    from crav1_2.plan_checks import algorithm_points  # noqa: PLC0415
+
+    points = missed(project, slug, state, order, parsed["missed"] + algorithm_points(spec_text, order))
     # Each built piece gets finish, add-a-test or leave (2.0.0-alpha.47); the yes refuses a piece with no choice.
     pieces = built_piece_rows(state, slug)
     choices = parse_pieces(payload.get("pieces"), pieces, slug, need=yes)
     order = order + piece_tasks(pieces, choices, len(order) + 1)
     slice_rec = vm.slices_by_slug(state)[slug]
     events, rows = _cut(state, slug, slice_rec["slice"], order)
+    # The checks each task needs (C071): the kept security checks, each mapped to a task, as the card's trace.
+    from crav1_2 import plan_checks as pc  # noqa: PLC0415
+
+    handles = vm.task_handles(state)
+    existing = {handles[task["task"]]: {"task": task["task"], "handle": handles[task["task"]]}
+                for task in vm.slice_tasks(state, slice_rec["slice"]) if not task.get("removed")}
+    trace, links = pc.security_trace(pc.security_checks(state, slug, spec_text), payload.get("security"), rows,
+                                     existing, facts["non_goals"], slug, need=yes)
+    extra = ["", "Kept security checks, each mapped to a task (the trace):", *trace] if trace else []
+    # The kept test suggestions that are acceptance lines map to a task and keep their kind; dismissed ones stay out.
+    active = [{**task, "handle": handles[task["task"]]} for task in vm.slice_tasks(state, slice_rec["slice"])
+              if not task.get("removed")]
+    extra += pc.suggestion_trace(state, slug, spec_text, ids, rows, active, need=yes)
+    # The prod verify rule and its lint: a Risks line's task #N names that task's handle in plan.md.
+    parsed["plan"]["risks"] = pc.resolve_places(parsed["plan"]["risks"], rows)
+    problems = pc.prod_problems(rows, parsed["plan"]["risks"])
+    extra += pc.prod_lines(rows) + ["", "Prod lint before the cut:", *(f"- {line}" for line in problems),
+                                    pc.lint_line(problems)]
+    if yes and problems:
+        raise EngineError(f"Refused: the plan lint found {len(problems)} problem{'s' if len(problems) != 1 else ''}: "
+                          + " ".join(problems) + f" {pc.lint_line(problems)} Nothing was written.")
+    created = len(events)
+    events += pc.link_events(state, links, len(order))
     title = vm.label(state, slice_rec["slice"])
     old_plan = project / spec_rel(slug, "plan.md")
     text = render_plan(title, parsed["plan"], piece_lines(pieces, choices), parsed["linter"],
                        old_plan.read_text(encoding="utf-8") if old_plan.is_file() else None)
-    card = recap(slug, points, text, rows, facts["steps"], pieces, choices)
+    card = recap(slug, points, text, rows, facts["steps"], pieces, choices, extra)
     guided = [row for row in rows if "manual" in row["checks"] and not row.get("kept")]
     manual = [manual_rel(slug, row["handle"]) for row in guided]
     out = {"slug": slug, "missed": points, "plan": spec_rel(slug, "plan.md"), "plan_text": text,
@@ -581,8 +634,9 @@ def write_word(project: Path, args: list[str], payload: dict | None) -> dict:
                       for row in pieces]}
     if not yes:
         return {**out, "wrote": False,
-                "text": card + f"Would write {spec_rel(slug, 'plan.md')} and append {len(events)} task.created. "
-                               "Wrote nothing.\n",
+                "text": card + f"Would write {spec_rel(slug, 'plan.md')} and append {created} task.created"
+                               + (f" and {len(events) - created} task.changed (security links)"
+                                  if len(events) > created else "") + ". Wrote nothing.\n",
                 "ending": wt.run_next("Say yes to write the plan and cut the tasks; the skill adds yes to the same "
                                       "words:", "walk", "make-plan", slug)}
     for rel in manual:
@@ -595,10 +649,28 @@ def write_word(project: Path, args: list[str], payload: dict | None) -> dict:
         guarded_write(project, rel, manual_stub(row).encode("utf-8"))
     views = _views(project, slug)
     return {**out, "wrote": True, "appended": [event["type"] for event in events], "views": views,
-            "text": f"Wrote {spec_rel(slug, 'plan.md')} (build reasoning only) and cut {len(events)} tasks as "
-                    "task.created events" + (f", with {len(manual)} guided steps files" if manual else "") + ".\n",
+            "text": f"Wrote {spec_rel(slug, 'plan.md')} (build reasoning only) and cut {created} tasks as "
+                    "task.created events" + (f", with {len(manual)} guided steps files" if manual else "")
+                    + (f", and linked {len(events) - created} tasks to the kept security findings they prove"
+                       if len(events) > created else "") + ".\n",
             "ending": wt.run_next("Review the plan with one fresh agent, then walk its findings one at a time:",
                                   "walk", "review-plan", slug)}
+
+
+def lint_word(project: Path, args: list[str]) -> dict:
+    """``plan lint <slug>`` (C071): the prod lint of the spec as it is now, its tasks on the log and the Risks of
+    plan.md. One line per problem, then ``Lint: N problems.`` Writes nothing."""
+    from crav1_2.plan_checks import lint_line, slice_lint  # noqa: PLC0415
+
+    slug = _one_slug(args, "lint")
+    state = _state(project)
+    if slug not in vm.slices_by_slug(state):
+        raise EngineError(f"Refused: {slug} has no record yet, so it has no plan to lint.")
+    problems = slice_lint(project, state, slug)
+    text = "".join(f"{line}\n" for line in problems) + lint_line(problems) + "\n"
+    ending = wt.run_next("Fix each problem in the plan, then cut again:", "walk", "make-plan", slug) if problems \
+        else wt.run_next("Review the plan with one fresh agent:", "walk", "review-plan", slug)
+    return {"wrote": False, "slug": slug, "ok": not problems, "problems": problems, "text": text, "ending": ending}
 
 
 def _views(project: Path, slug: str) -> list[str]:
@@ -625,11 +697,13 @@ def plan_word(project: Path, args: list[str], payload: dict | None) -> dict:
         return missed_word(project, args[1:])
     if args and args[0] == "write":
         return write_word(project, args[1:], payload)
+    if args and args[0] == "lint":
+        return lint_word(project, args[1:])
     if args and args[0] in ("review", "patch"):
         from crav1_2.plan_review import patch_word, review_word  # noqa: PLC0415  the review-plan part
 
         return (review_word if args[0] == "review" else patch_word)(project, args[1:])
-    raise EngineError(f"Refused: plan takes check, missed, write, review or patch. Words: `{USAGE}`.")
+    raise EngineError(f"Refused: plan takes check, missed, write, lint, review or patch. Words: `{USAGE}`.")
 
 
 __all__ = ["CHECKS", "COVER_ID", "SECTIONS", "built_pieces", "check", "missed", "plan_word", "render_plan",

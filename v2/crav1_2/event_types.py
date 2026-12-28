@@ -150,6 +150,13 @@ DevOps ``project`` (``org/project``): ``task_type`` (the work item type a task b
 done state, read from the project) and ``source`` (the read), with the optional ``login``. Only ``env read yes``
 writes it, once per project; a later read never writes it again. ``v`` stays 1; an older reader skips the type with
 its one warning.
+
+C071 adds no type. ``CHECKS`` gains the verify kinds ``system``, ``browser``, ``contract``, ``load``, ``speed``,
+``accessibility``, ``ui``, ``golden`` and ``property``; every earlier word stays. ``task.created`` gains two optional
+fields, written only by ``plan write``: ``verify_note`` (shape ``text``: the task's named checks in one line, items
+split by ``;``, each item ``<kind>: <named check>``, or ``prod-write`` on a task that writes to production) and
+``owner`` (shape ``text``: the person who owns a production write). ``v`` stays 1; an older reader drops the fields
+with its one warning, and an engine before C071 refuses the new kinds.
 """
 
 from __future__ import annotations
@@ -200,7 +207,9 @@ TYPES: dict[str, tuple[tuple[str, str, bool], ...]] = {
     # builds. The task kind is a checks value (manual, host-setup), never a field of its own.
     "task.created": (("task", "id:task", R), ("slice", "id:slice", R), ("label", "text", R),
                      ("after_tasks", "ids:task", O), ("step", "step-id", O), ("covers", "covers", O),
-                     ("checks", "checks", O), ("files", "globs", O)),
+                     ("checks", "checks", O), ("files", "globs", O),
+                     # C071: the named checks (items split by ;) and the owner of a production write.
+                     ("verify_note", "text", O), ("owner", "text", O)),
     "task.changed": (("task", "id:task", R), ("after_tasks", "ids:task", O), ("links", "refs", O),
                      ("step", "step-id", O), ("covers", "covers", O), ("checks", "checks", O),
                      ("files", "globs", O)),
@@ -401,7 +410,9 @@ UNHELD_HOWS = ("answered", "met", "lifted")
 # Task fields (2.0.0-alpha.36): a covered spec item or step id, the fixed checks vocabulary, and the fields one
 # task.changed may carry. manual is a guided task and host-setup a host-setup task (owner decision point 7).
 COVER_ID = re.compile(r"^(?:AC|A|S)[1-9]\d*$")
-CHECKS = ("unit", "integration", "e2e", "lint", "typecheck", "manual", "host-setup")
+CHECKS = ("unit", "integration", "e2e", "lint", "typecheck", "manual", "host-setup",
+          # C071: the 1.x verify kinds, beside every earlier word. prod-write and regression are not kinds.
+          "system", "browser", "contract", "load", "speed", "accessibility", "ui", "golden", "property")
 TASK_CHANGES = ("after_tasks", "links", "step", "covers", "checks", "files")
 MAX_TASK_LIST = 50
 # How a spec is retired (2.0.0-alpha.32, slice.retired): the same words as spec_lifecycle.HOWS.
