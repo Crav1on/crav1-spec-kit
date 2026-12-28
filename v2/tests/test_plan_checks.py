@@ -620,5 +620,29 @@ class SkillText(unittest.TestCase):
             self.assertIn(words, text)
 
 
+class HelpAndEvents(unittest.TestCase):
+    def test_the_help_names_plan_lint_and_the_plan_write_keys(self):
+        import contextlib  # noqa: PLC0415
+        import io  # noqa: PLC0415
+
+        from crav1_2 import cli  # noqa: PLC0415
+
+        out = io.StringIO()
+        with contextlib.redirect_stderr(out):
+            cli._usage()
+        text = out.getvalue()
+        self.assertIn("plan lint <slug> reads the spec's plan as it is now", text)
+        self.assertIn("ends with `Lint: N problems.`", text)
+        self.assertIn('{"plan", "linter"?, "no_linter"?, "missed"?, "security"?, "tasks"}', text)
+
+    def test_events_md_names_verify_note_and_owner_on_task_created(self):
+        from support import V2  # noqa: PLC0415
+
+        text = (V2 / "docs" / "flows" / "events.md").read_text(encoding="utf-8")
+        row = next(line for line in text.splitlines() if "| `task.created` |" in line)
+        self.assertIn("`verify_note` (the task's named checks, items split by `;`, C071)", row)
+        self.assertIn("`owner` (who owns a production write, C071)", row)
+
+
 if __name__ == "__main__":
     unittest.main()

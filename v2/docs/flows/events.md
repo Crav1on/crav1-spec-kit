@@ -101,7 +101,7 @@ The log is append-only. `.crav1-2/snapshot.json` is a cache of the folded state 
 | | `pr.merged` | `pr`, `commit`, `on` (UTC), `seen`, optional `login` (2.0.0-alpha.26) |
 | | `pr.closed` | `pr`, `reason`, optional `by`, `seen`, `login` (2.0.0-alpha.26) |
 | | `branch.deleted` | `branch`, `seen` |
-| Tasks and verify | `task.created` | `task`, `slice`, `label`, optional `after_tasks`, `step` (a spec step such as `S2`, 2.0.0-alpha.35) |
+| Tasks and verify | `task.created` | `task`, `slice`, `label`, optional `after_tasks`, `step` (a spec step such as `S2`, 2.0.0-alpha.35), `verify_note` (the task's named checks, items split by `;`, C071), `owner` (who owns a production write, C071) |
 | | `task.changed` | `task`, `after_tasks`, `links` or `step` (a label change is `item.renamed`) |
 | | `task.ticked`, `task.unticked` | `task`, optional `seen` |
 | | `task.removed` | `task`, optional `replaced_by` |
