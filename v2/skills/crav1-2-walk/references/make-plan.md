@@ -38,11 +38,19 @@ Draft one JSON object and give it on stdin to `plan write <slug> plain`:
 - **One choice per built piece.** The recap lists each built piece with `finish`, `add-a-test` and `leave`. Ask the user for each piece and put the answer in `pieces`, keyed by the piece name the recap shows. `finish` cuts one build task, `add-a-test` one test task (`{"choice": "add-a-test", "checks": "integration"}` for an integration test; `unit` is the default), and `leave` cuts nothing. The Built pieces line in plan.md records the choice. The yes is refused while a piece has no choice, and the refusal names it.
 - **Tasks are events.** Each task is small, testable on its own and tied to the spec: `covers` names the acceptance ids or step ids it proves. When the spec has steps, each task names its `step`; the engine groups the cut by step.
 - **Only real waits.** `after` names an existing task (`T1`), an earlier task of this cut (`#1`, its place in the list) or an earlier step (`S1`, all its tasks). Never add a wait for order alone; the engine infers none.
-- **Checks per task.** A build task names the linter (`lint`, with the repo's linter in `linter`) and at least one verify kind: `unit`, `integration` or `e2e`. A **guided** task, steps a person follows, has `manual` in its checks and its steps in `steps`; the engine writes them to `crav1/specs/<slug>/manual/<task>.md`. A **host-setup** task has `host-setup`. The kind is only ever a checks value; there is no kind field. The guided and host-setup runs come in a later version.
+- **Checks per task.** A build task names the linter (`lint`, with the repo's linter in `linter`) and at least one verify kind (section 4). A **guided** task, steps a person follows, has `manual` in its checks and its steps in `steps`; the engine writes them to `crav1/specs/<slug>/manual/<task>.md`. A **host-setup** task has `host-setup`. The kind is only ever a checks value; there is no kind field. The guided and host-setup runs come in a later version.
 
 Without `yes` the engine prints the one recap card: the missed points first, then the plan.md sections, then the tasks by step, each with its kind, covers, checks, files and waits. Show it as it is and ask one closing question: **Yes, do it (Recommended)**, **Change**, **Stop** (`yes`, `change`, `stop` where the host has no cards). On yes, run the same words with `yes` and the same JSON. On change, redraft and show the card again.
 
 With `yes` the engine writes plan.md, appends one `task.created` per task, writes each guided steps file and rebuilds `tasks.md`. When the part reruns, a task the spec already has (the same label) is kept as it is and not cut again; the card says so. To add or change one task later, use `edit-task`.
+
+## 4. The checks each task needs
+
+The plan names the checks; it writes no test code and invents no behaviour. `checks` holds the verify kinds. `verify_note` holds the named checks in one line, items split by `;`, each `<kind>: <named check>`, as in `unit: one row parses; unit: a blank row is skipped`. A kind is one check or many, not one test per kind. The engine refuses a cut that breaks a rule below and names it.
+
+- **Always available**: `unit` (one piece, in process), `system` (the whole path), `browser` (someone uses the screen), and `integration` only when an edge exists: the boundary where two parts meet, named in `edge`.
+- **Only when needed**: `contract` (two parts share a published API or message shape; name it in a `contract:` item), `load` or `speed` (only with a limit the spec states, quoted word for word in its item; never an invented goal), `accessibility` (with the `browser` check), `ui` (a `ui:` item naming the screen's check in its own words), `golden` or `property` (an algorithm with many inputs, named in `algorithm`).
+- **Stay out**: Smoke after deploy, chaos and fuzzing for its own sake stay out; there is no such kind, and a label or item that plans one is refused. A property check for an algorithm stays.
 
 ## Every step
 

@@ -1,0 +1,183 @@
+"""The checks each task needs (C071), through the real make-plan cut (``plan write``): the verify kinds, the named
+checks, the rules for an algorithm, a change to what already works and an edge, the kept security checks, the kept
+test suggestions, and the production rules with their lint. Synthetic names only."""
+
+from __future__ import annotations
+
+import unittest
+
+from plan_fixtures import SLUG, git_repo, plan_payload, spec_payload
+from support import SPECS, remove, snapshot, temp_dir
+
+from crav1_2 import names
+from crav1_2.errors import EngineError
+from crav1_2.event_types import CHECKS
+from crav1_2.plan import plan_word
+from crav1_2.repo import init_repo, read_events
+from crav1_2.spec_new import new_spec
+from crav1_2.spec_steps import split_steps_word
+
+LIMIT = "The nightly import finishes within 5 minutes for 10000 rows."
+
+
+def make_spec(root, extra: dict | None = None) -> None:
+    """The plan fixture's spec, with a stated limit under Constraints and any extra sections."""
+    init_repo(root)
+    body = spec_payload()
+    body["sections"]["Constraints"] = [*body["sections"]["Constraints"], {"text": LIMIT}]
+    for title, lines in (extra or {}).items():
+        if title in body["sections"]:
+            body["sections"][title] = [*body["sections"][title], *({"text": line} for line in lines)]
+    new_spec(root, [SLUG, "yes"], body)
+    # A section new_spec does not write (a spec's own Security section) is the author's own text, added by hand.
+    added = "".join(f"\n## {title}\n\n" + "".join(f"- {line}\n" for line in lines)
+                    for title, lines in (extra or {}).items() if title not in body["sections"])
+    if added:
+        path = root / SPECS / SLUG / "spec.md"
+        path.write_text(path.read_text(encoding="utf-8").rstrip("\n") + "\n" + added, encoding="utf-8")
+    split_steps_word(root, [SLUG, "yes"], {"steps": [{"outcome": "The import reads the feed"},
+                                                     {"outcome": "The import retries"}]})
+
+
+def task(label: str, checks: list[str], **over) -> dict:
+    return {"label": label, "step": "S1", "covers": ["AC1"], "checks": checks, **over}
+
+
+class Base(unittest.TestCase):
+    extra: dict | None = None
+
+    def setUp(self):
+        self.root = temp_dir()
+        self.addCleanup(lambda: remove(self.root))
+        git_repo(self.root)
+        make_spec(self.root, self.extra)
+
+    def write(self, tasks: list[dict], yes: bool = True, **over) -> dict:
+        payload = plan_payload(tasks=tasks, **over)
+        return plan_word(self.root, ["write", SLUG, *(["yes"] if yes else [])], payload)
+
+    def refused(self, tasks: list[dict], **over) -> str:
+        before = snapshot(self.root)
+        with self.assertRaises(EngineError) as caught:
+            self.write(tasks, **over)
+        self.assertEqual(before, snapshot(self.root), "a refused cut writes nothing")
+        return str(caught.exception)
+
+    def created(self) -> dict[str, dict]:
+        return {event["data"]["label"]: event["data"] for event in read_events(self.root)
+                if event["type"] == "task.created"}
+
+
+class Kinds(Base):
+    def test_vocabulary_keeps_every_earlier_kind_and_adds_the_1x_kinds(self):
+        for word in ("unit", "integration", "e2e", "lint", "typecheck", "manual", "host-setup", "system", "browser",
+                     "contract", "load", "speed", "accessibility", "ui", "golden", "property"):
+            self.assertIn(word, CHECKS)
+        for word in ("prod-write", "regression", "smoke", "chaos", "fuzz"):
+            self.assertNotIn(word, CHECKS)
+
+    def test_always_available_kinds_are_written_on_tasks(self):
+        self.write([
+            task("Read the partner feed", ["lint", "unit", "system"],
+                 verify_note="unit: one row parses; unit: a blank row is skipped; system: one night imports"),
+            task("Show the import result", ["lint", "browser"]),
+            task("Hand the rows to the importer", ["lint", "integration"],
+                 edge="the feed reader meets the importer"),
+        ])
+        made = self.created()
+        self.assertEqual(made["Read the partner feed"]["checks"], ["lint", "unit", "system"])
+        # A kind is one check or many: two named unit checks, one system check, on one task.
+        self.assertEqual(made["Read the partner feed"]["verify_note"],
+                         "unit: one row parses; unit: a blank row is skipped; system: one night imports")
+        self.assertEqual(made["Show the import result"]["checks"], ["lint", "browser"])
+        self.assertEqual(made["Hand the rows to the importer"]["checks"], ["lint", "integration"])
+        # No edge on the first two, so no integration check is asked of them.
+        self.assertNotIn("integration", made["Show the import result"]["checks"])
+
+    def test_integration_only_when_an_edge_exists(self):
+        text = self.refused([task("Read the partner feed", ["lint", "integration"])])
+        self.assertIn("integration check but no edge", text)
+
+    def test_a_named_check_needs_its_kind_in_checks(self):
+        text = self.refused([task("Read the partner feed", ["lint", "unit"], verify_note="system: one night")])
+        self.assertIn("names a system check in verify_note", text)
+
+    def test_kinds_only_when_needed_are_written_on_tasks(self):
+        self.write([
+            task("Publish the row message", ["lint", "contract"],
+                 verify_note="contract: the row message keeps its id and amount fields"),
+            task("Import within the stated time", ["lint", "load", "speed"],
+                 verify_note='load: "finishes within 5 minutes for 10000 rows"; speed: "within 5 minutes"'),
+            task("Show the result screen", ["lint", "browser", "accessibility", "ui"],
+                 verify_note="browser: the operator opens the result; accessibility: the table reads in order; "
+                             "ui: an empty import shows No rows yet"),
+            task("Match rows by key", ["lint", "unit", "golden", "property"],
+                 algorithm="rows match by partner key, then by date",
+                 verify_note="unit: one key matches; unit: corner case no rows; golden: the sample night; "
+                             "property: every row matches at most once"),
+        ])
+        made = self.created()
+        self.assertEqual(made["Publish the row message"]["checks"], ["lint", "contract"])
+        self.assertEqual(made["Import within the stated time"]["checks"], ["lint", "load", "speed"])
+        self.assertEqual(made["Show the result screen"]["checks"], ["lint", "browser", "accessibility", "ui"])
+        self.assertEqual(made["Match rows by key"]["checks"], ["lint", "unit", "golden", "property"])
+
+    def test_load_or_speed_needs_a_limit_the_spec_states(self):
+        for kind in ("load", "speed"):
+            for note in (None, f"{kind}: fast enough", f'{kind}: "within 2 minutes"'):
+                over = {"verify_note": note} if note else {}
+                text = self.refused([task("Import within a time", ["lint", kind], **over)])
+                self.assertIn(f"{kind} check with no limit the spec states", text)
+                self.assertIn("never invents a performance goal", text)
+
+    def test_accessibility_comes_with_a_browser_check(self):
+        text = self.refused([task("Read the table", ["lint", "unit", "accessibility"])])
+        self.assertIn("accessibility check with no browser check", text)
+
+    def test_contract_and_ui_name_their_check(self):
+        for kind in ("contract", "ui"):
+            text = self.refused([task("Share the shape", ["lint", kind])])
+            self.assertIn(f"{kind} check with no {kind} item", text)
+
+
+class StayOut(Base):
+    def test_smoke_chaos_and_fuzzing_are_not_planned(self):
+        for word in ("smoke", "chaos", "fuzz"):
+            with self.assertRaises(EngineError) as caught:
+                self.write([task("Read the partner feed", ["lint", word])])
+            self.assertIn("checks must list words from", str(caught.exception))
+        for label, note in (("Smoke test after deploy", None), ("Read the partner feed", "unit: chaos kill a node"),
+                            ("Read the partner feed", "unit: fuzz the parser with random bytes")):
+            over = {"verify_note": note} if note else {}
+            text = self.refused([task(label, ["lint", "unit"], **over)])
+            self.assertIn("stay out of a plan", text)
+        self.assertNotIn("task.created", [event["type"] for event in read_events(self.root)])
+
+    def test_a_property_check_for_an_algorithm_stays(self):
+        self.write([task("Match rows by key", ["lint", "unit", "property"], algorithm="rows match by partner key",
+                         verify_note="unit: one key matches; unit: two keys match; unit: corner case no rows; "
+                                     "property: every row matches at most once")])
+        self.assertIn("property", self.created()["Match rows by key"]["checks"])
+        text = self.refused([task("Check any rows", ["lint", "unit", "property"])])
+        self.assertIn("property check but no algorithm", text)
+
+
+class SkillText(unittest.TestCase):
+    def read(self) -> str:
+        from support import V2  # noqa: PLC0415
+
+        return (V2 / "skills" / f"{names.SKILL_PREFIX}walk" / "references" / "make-plan.md").read_text(encoding="utf-8")
+
+    def test_make_plan_names_the_kinds(self):
+        text = self.read()
+        for word in ("`unit`", "`system`", "`browser`", "`integration`", "`contract`", "`load`", "`speed`",
+                     "`accessibility`", "`ui`", "`golden`", "`property`", "`verify_note`", "`edge`"):
+            self.assertIn(word, text)
+        self.assertIn("A kind is one check or many", text)
+        self.assertIn("Smoke after deploy, chaos and fuzzing for its own sake stay out", text)
+        self.assertIn("A property check for an algorithm stays.", text)
+        self.assertIn("The guided and host-setup runs come in a later version.", text)
+
+
+if __name__ == "__main__":
+    unittest.main()

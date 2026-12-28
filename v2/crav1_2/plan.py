@@ -40,12 +40,15 @@ from crav1_2.event_types import CHECKS, COVER_ID, STEP_ID
 from crav1_2.ids import handle
 
 USAGE = "plan check|missed|write|review <slug> [yes], plan patch <slug> <FN> <patch> ... [yes]"
-VERIFY_KINDS = ("unit", "integration", "e2e", "manual", "host-setup")
+# C071: every verify kind proves a task; lint and typecheck are the linter's and prove nothing on their own.
+VERIFY_KINDS = ("unit", "integration", "e2e", "manual", "host-setup", "system", "browser", "contract", "load", "speed",
+                "accessibility", "ui", "golden", "property")
 MAX_TASKS = 40
 MAX_LINES = 20
 LINE_CAP = 300
 PLAN_KEYS = ("constraints", "approach", "risks")
-TASK_KEYS = {"label", "step", "covers", "checks", "files", "after", "steps"}
+# verify_note (the named checks), edge and algorithm (C071, crav1_2.plan_checks).
+TASK_KEYS = {"label", "step", "covers", "checks", "files", "after", "steps", "verify_note", "edge", "algorithm"}
 PAYLOAD_KEYS = {"plan", "linter", "missed", "tasks", "pieces"}
 # What a plan does with each built piece (2.0.0-alpha.47, rollup 2.5): finish it, add a test for it, or leave it.
 # finish and add-a-test cut one task each; leave cuts nothing. add-a-test takes unit (the default) or integration.
@@ -238,9 +241,10 @@ def _lines(value: object, what: str, *, need: bool) -> list[str]:
     return out
 
 
-def parse_payload(payload: dict | None, facts: dict, ids: set[str]) -> dict:
+def parse_payload(payload: dict | None, facts: dict, ids: set[str], spec_text: str = "") -> dict:
     """The checked plan and tasks. Refuses a field the shape does not have, a task with no covers, a covers id the
     spec does not have, a build task with no lint or verify kind, and an after that names a later task."""
+    from crav1_2 import plan_checks as pc  # noqa: PLC0415
     from crav1_2.task_add import check_fields  # noqa: PLC0415
 
     if not isinstance(payload, dict) or not set(payload) <= PAYLOAD_KEYS or "plan" not in payload \
@@ -263,7 +267,7 @@ def parse_payload(payload: dict | None, facts: dict, ids: set[str]) -> dict:
     for number, row in enumerate(rows, 1):
         if not isinstance(row, dict) or not set(row) <= TASK_KEYS or "label" not in row:
             raise EngineError(f"Refused: task #{number} is an object with label, and step, covers, checks, files, "
-                              "after or steps.")
+                              "after, steps, verify_note, edge or algorithm.")
         label = _lines([row["label"]], f"the label of task #{number}", need=True)[0]
         if label.casefold() in labels:
             raise EngineError(f"Refused: two tasks are called {label}.")
@@ -297,7 +301,14 @@ def parse_payload(payload: dict | None, facts: dict, ids: set[str]) -> dict:
         steps = _lines(row.get("steps"), f"the guided steps of {name}", need=False)
         if steps and not guided:
             raise EngineError(f"Refused: {name} has guided steps but no manual check.")
-        tasks.append({"label": label, **fields, "after": list(after), "steps": steps, "number": number})
+        # The checks this task needs (C071): its kinds, its named checks and what they are for.
+        note = pc.check_note(row.get("verify_note"), name)
+        extras = {key: pc.check_extra(row, key, name) for key in pc.EXTRA_KEYS}
+        pc.check_task(name, label, checks, note, extras, spec_text)
+        if note:
+            fields["verify_note"] = note
+        tasks.append({"label": label, **fields, "after": list(after), "steps": steps, "number": number,
+                      **{key: value for key, value in extras.items() if value}})
     points = _lines(payload.get("missed"), "missed", need=False)
     return {"plan": out_plan, "linter": linter, "tasks": tasks, "missed": points}
 
@@ -471,7 +482,7 @@ def _cut(state: dict, slug: str, slice_id: str, order: list[dict]) -> tuple[list
         data = {"task": tid, "slice": slice_id, "label": task["label"]}
         if waits:
             data["after_tasks"] = waits
-        data.update({key: task[key] for key in ("step", "covers", "checks", "files") if task.get(key)})
+        data.update({key: task[key] for key in ("step", "covers", "checks", "files", "verify_note") if task.get(key)})
         events.append({"v": 1, "id": ulid(base + offset), "at": at, "by": "engine", "type": "task.created",
                        "data": data})
         handle_of = {**handles, **{rec["task"]: rec["handle"] for rec in made.values()}}
@@ -530,6 +541,9 @@ def recap(slug: str, points: list[str], plan_text: str, rows: list[dict], steps:
         covers = f"covers {', '.join(row['covers'])}" if row["covers"] else f"for the built piece {row.get('piece')}"
         lines.append(f"- {row['handle']} {row['label']} ({kind(row)}; {covers}; checks "
                      f"{', '.join(row['checks'])}{files}{waits})")
+        for key, said in (("edge", "edge"), ("algorithm", "algorithm"), ("verify_note", "named checks")):
+            if row.get(key):
+                lines.append(f"  {said}: {row[key]}")
         if kind(row) == "guided":
             lines.append(f"  steps file: {manual_rel(slug, row['handle'])}")
     new = len([row for row in rows if not row.get("kept")])
@@ -556,7 +570,8 @@ def write_word(project: Path, args: list[str], payload: dict | None) -> dict:
     _stop(found)
     facts = found["facts"]
     ids = {item["id"] for item in _items(project, slug)}
-    parsed = parse_payload(payload, facts, ids)
+    spec_text = _spec_text(project, slug)
+    parsed = parse_payload(payload, facts, ids, spec_text)
     step_ids = [step["id"] for step in facts["steps"]]
     order = _ordered(parsed["tasks"], step_ids)
     # What have I missed runs before the cut (A5 D7); its points go to the user on the card.
