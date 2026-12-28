@@ -50,7 +50,7 @@ PLAN_KEYS = ("constraints", "approach", "risks")
 # verify_note (the named checks), edge, algorithm and touches (C071, crav1_2.plan_checks).
 TASK_KEYS = {"label", "step", "covers", "checks", "files", "after", "steps", "verify_note", "edge", "algorithm",
              "touches"}
-PAYLOAD_KEYS = {"plan", "linter", "missed", "tasks", "pieces"}
+PAYLOAD_KEYS = {"plan", "linter", "missed", "tasks", "pieces", "no_linter"}
 # What a plan does with each built piece (2.0.0-alpha.47, rollup 2.5): finish it, add a test for it, or leave it.
 # finish and add-a-test cut one task each; leave cuts nothing. add-a-test takes unit (the default) or integration.
 PIECE_CHOICES = ("finish", "add-a-test", "leave")
@@ -251,7 +251,7 @@ def parse_payload(payload: dict | None, facts: dict, ids: set[str], spec_text: s
     if not isinstance(payload, dict) or not set(payload) <= PAYLOAD_KEYS or "plan" not in payload \
             or "tasks" not in payload:
         raise EngineError('Refused: plan write reads one JSON object: {"plan": {"constraints", "approach", '
-                          '"risks"}, "linter"?, "missed"?, "tasks": [...], "pieces"?}.')
+                          '"risks"}, "linter"?, "no_linter"?, "missed"?, "tasks": [...], "pieces"?}.')
     plan = payload["plan"]
     if not isinstance(plan, dict) or not set(plan) <= set(PLAN_KEYS):
         raise EngineError(f"Refused: plan holds only {', '.join(PLAN_KEYS)}: build reasoning, no tasks.")
@@ -259,6 +259,8 @@ def parse_payload(payload: dict | None, facts: dict, ids: set[str], spec_text: s
     linter = payload.get("linter")
     if linter is not None and not (isinstance(linter, str) and _LINTER.fullmatch(linter)):
         raise EngineError("Refused: linter is one word, the repo's linter, as in ruff.")
+    # No linter (C071): stop before Build until the user adds one or goes on without; nothing is installed.
+    without = pc.linter_choice(linter, payload.get("no_linter"))
     rows = payload["tasks"]
     if not isinstance(rows, list) or not rows or len(rows) > MAX_TASKS:
         raise EngineError(f"Refused: tasks is a list of 1 to {MAX_TASKS} tasks; split a big spec into steps.")
@@ -288,7 +290,10 @@ def parse_payload(payload: dict | None, facts: dict, ids: set[str], spec_text: s
         checks = fields.get("checks") or []
         if not set(checks) & set(VERIFY_KINDS):
             raise EngineError(f"Refused: {name} names no verify kind ({', '.join(VERIFY_KINDS)}).")
-        if "manual" not in checks and "host-setup" not in checks and "lint" not in checks:
+        if without and "lint" in checks:
+            raise EngineError(f"Refused: {name} has a lint check, but the repo has no linter for this code and the "
+                              "user chose to go on without one.")
+        if not without and "manual" not in checks and "host-setup" not in checks and "lint" not in checks:
             raise EngineError(f"Refused: {name} is a build task with no lint check; each build task names the "
                               "linter and its verify kinds.")
         after = row.get("after") or []
@@ -420,7 +425,10 @@ def kept_files(old: str | None) -> list[str]:
 
 def render_plan(title: str, plan: dict, built: list[str], linter: str | None, old: str | None = None) -> str:
     """plan.md: build reasoning only. No task, check box or acceptance line."""
-    constraints = list(plan["constraints"]) + ([f"Lint with {linter}."] if linter else [])
+    from crav1_2.plan_checks import NO_LINTER, NO_LINTER_LINE  # noqa: PLC0415
+
+    said = NO_LINTER_LINE if linter == NO_LINTER else f"Lint with {linter}."
+    constraints = list(plan["constraints"]) + ([said] if linter else [])
     body = {"Build constraints": constraints, "Approach": plan["approach"],
             "Built pieces": built or ["Nothing is built yet for this spec."], "Risks": plan["risks"]}
     lines = [f"# Plan: {title}", "",

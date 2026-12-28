@@ -162,6 +162,82 @@ class StayOut(Base):
         self.assertIn("property check but no algorithm", text)
 
 
+class NoLinter(Base):
+    def build_free(self, text: str) -> None:
+        self.assertNotIn(names.command("build"), text)
+        self.assertNotIn("build-task", text)
+
+    def watched(self, call):
+        """Run call while every subprocess the engine starts is recorded: nothing may install a tool."""
+        import subprocess  # noqa: PLC0415
+        from unittest import mock  # noqa: PLC0415
+
+        seen: list[list[str]] = []
+        real_run, real_popen = subprocess.run, subprocess.Popen
+
+        def run(args, *rest, **kw):
+            seen.append(list(args) if isinstance(args, (list, tuple)) else [str(args)])
+            return real_run(args, *rest, **kw)
+
+        def popen(args, *rest, **kw):
+            seen.append(list(args) if isinstance(args, (list, tuple)) else [str(args)])
+            return real_popen(args, *rest, **kw)
+
+        with mock.patch.object(subprocess, "run", run), mock.patch.object(subprocess, "Popen", popen):
+            out = call()
+        for args in seen:
+            self.assertEqual(args[0], "git", f"only git reads run, nothing installs: {args}")
+        return out
+
+    def test_no_linter_stops_before_build_until_the_user_chooses(self):
+        tasks = [task("Read the partner feed", ["unit"])]
+        for yes in (False, True):
+            before = snapshot(self.root)
+            with self.assertRaises(EngineError) as caught:
+                self.watched(lambda: self.write(tasks, yes=yes, linter="none"))
+            text = str(caught.exception)
+            self.assertIn("no linter or checker for the code these tasks touch", text)
+            self.assertIn("stops before Build", text)
+            self.assertIn("add-one", text)
+            self.assertIn("go-on-without", text)
+            self.assertIn("nothing is installed", text)
+            self.build_free(text)
+            self.assertEqual(before, snapshot(self.root))
+
+    def test_add_one_stops_and_installs_nothing(self):
+        before = snapshot(self.root)
+        with self.assertRaises(EngineError) as caught:
+            self.watched(lambda: self.write([task("Read the partner feed", ["unit"])], linter="none",
+                                            no_linter="add-one"))
+        text = str(caught.exception)
+        self.assertIn("the user adds a linter to the repo first; nothing is installed here", text)
+        self.assertIn("run make-plan again with its name in linter", text)
+        self.build_free(text)
+        self.assertEqual(before, snapshot(self.root))
+
+    def test_go_on_without_cuts_and_the_plan_says_none(self):
+        before = set(snapshot(self.root))
+        out = self.watched(lambda: self.write([task("Read the partner feed", ["unit"])], linter="none",
+                                              no_linter="go-on-without"))
+        self.assertTrue(out["wrote"])
+        self.assertEqual(self.created()["Read the partner feed"]["checks"], ["unit"])
+        plan = (self.root / SPECS / SLUG / "plan.md").read_text(encoding="utf-8")
+        self.assertIn("No linter or checker covers the code these tasks touch; the user chose to go on without "
+                      "one, and none was installed.", plan)
+        self.assertNotIn("Lint with none", plan)
+        self.build_free(out["text"] + out["ending"])
+        added = set(snapshot(self.root)) - before
+        self.assertTrue(all(rel.startswith(("crav1/", ".crav1")) or "/specs/" in rel or rel.startswith(SPECS)
+                            for rel in added), f"only the plan, the views and the log are written: {added}")
+
+    def test_go_on_without_refuses_a_lint_check_and_a_choice_needs_no_linter(self):
+        text = self.refused([task("Read the partner feed", ["lint", "unit"])], linter="none",
+                            no_linter="go-on-without")
+        self.assertIn("has a lint check, but the repo has no linter", text)
+        text = self.refused([task("Read the partner feed", ["lint", "unit"])], no_linter="go-on-without")
+        self.assertIn("no_linter goes only with linter none", text)
+
+
 class Algorithm(Base):
     extra = {"Constraints": ["The matching algorithm: rows match by partner key, then by date; a row with no key is "
                              "set aside."]}
@@ -228,6 +304,12 @@ class SkillText(unittest.TestCase):
         self.assertIn("A kind is one check or many", text)
         self.assertIn("Smoke after deploy, chaos and fuzzing for its own sake stay out", text)
         self.assertIn("A property check for an algorithm stays.", text)
+
+    def test_make_plan_names_the_no_linter_stop(self):
+        text = self.read()
+        for words in ("**No linter.**", "never install one", "set `linter` to `none`", "the cut stops before Build",
+                      "names no build command", "`add-one`", "`go-on-without`", "`no_linter`"):
+            self.assertIn(words, text)
 
     def test_make_plan_names_the_algorithm_regression_and_edge_rules(self):
         text = self.read()

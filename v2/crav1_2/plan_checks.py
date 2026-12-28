@@ -15,6 +15,9 @@ or many, never one test per kind, so a kind needs no item and may have several.
   behaviour among them. A spec line that names an algorithm while no task does is a point before the cut.
 - Touching behaviour that already works (``touches``) gets a regression check: an item that names ``regression``.
   Two parts that meet (``edge``) get an integration check. Regression is a named check, never a kind.
+- No linter: ``linter`` is ``none``. The cut stops before Build until ``no_linter`` holds the user's choice,
+  ``add-one`` (the run stops; the user adds one) or ``go-on-without`` (no task names ``lint``, and plan.md says
+  none). Nothing is installed, and no build command is named.
 """
 
 from __future__ import annotations
@@ -40,6 +43,11 @@ ALGORITHM_CHECKS = 3
 CORNER = re.compile(r"\bcorner\b", re.I)
 REGRESSION = re.compile(r"\bregression\b", re.I)
 ALGORITHM_WORD = re.compile(r"\balgorithms?\b", re.I)
+# No linter for the code the tasks touch: the user adds one or goes on without.
+NO_LINTER = "none"
+NO_LINTER_CHOICES = ("add-one", "go-on-without")
+NO_LINTER_LINE = ("No linter or checker covers the code these tasks touch; the user chose to go on without one, "
+                  "and none was installed.")
 
 
 def note_items(note: str | None) -> list[str]:
@@ -147,5 +155,27 @@ def algorithm_points(spec_text: str, tasks: list[dict]) -> list[str]:
             "named checks and its corner cases." for line in lines if ALGORITHM_WORD.search(line)]
 
 
-__all__ = ["ALWAYS", "WHEN_NEEDED", "algorithm_points", "check_note", "check_task", "item_kind", "note_items",
-           "quotes"]
+def linter_choice(linter: str | None, choice: object) -> bool:
+    """No linter: ``linter`` is ``none`` when the repo has no linter or checker for the code the tasks touch. The
+    plan stops before Build until the user picks ``add-one`` (they add one; this run stops) or ``go-on-without``
+    (the cut goes on and plan.md says none). Nothing is installed and no build command is named. True when the cut
+    goes on without a linter."""
+    if choice is not None and linter != NO_LINTER:
+        raise EngineError("Refused: no_linter goes only with linter none, when the repo has no linter.")
+    if linter != NO_LINTER:
+        return False
+    if choice is None:
+        raise EngineError("Refused: this repo has no linter or checker for the code these tasks touch, so the plan "
+                          "stops before Build. Ask the user: add-one (they add a linter to the repo themselves; "
+                          "nothing is installed here) or go-on-without (the plan says there is none). Put the "
+                          "answer in no_linter. Nothing was written.")
+    if choice not in NO_LINTER_CHOICES:
+        raise EngineError(f"Refused: no_linter is one of {', '.join(NO_LINTER_CHOICES)}.")
+    if choice == "add-one":
+        raise EngineError("Refused: the user adds a linter to the repo first; nothing is installed here. Once it is "
+                          "in, run make-plan again with its name in linter. Nothing was written.")
+    return True
+
+
+__all__ = ["ALWAYS", "WHEN_NEEDED", "algorithm_points", "check_note", "check_task", "item_kind", "linter_choice",
+           "note_items", "quotes"]
