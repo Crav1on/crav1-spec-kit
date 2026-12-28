@@ -411,6 +411,125 @@ class Suggestions(Base):
             self.assertIn("A dismissed suggestion is not planned", text)
 
 
+READS = "system: read the health endpoint on production; system: read the version on production"
+WRITE = "prod-write; system: post one message to production"
+RISK = "Task #2 posts one message to production; Person B says yes before it runs."
+
+
+class Prod(Base):
+    def first(self) -> dict:
+        return task("Read the partner feed", ["lint", "unit", "system"], verify_note=f"unit: one row parses; {READS}")
+
+    def plan(self, risks: list[str]) -> dict:
+        return {"constraints": ["Standard library only."], "approach": ["One reader module."], "risks": risks}
+
+    def test_a_prod_check_may_only_read(self):
+        out = self.write([self.first()])
+        self.assertIn("Prod lint before the cut:\nLint: 0 problems.", out["card_text"])
+        self.assertEqual(self.created()["Read the partner feed"]["verify_note"], f"unit: one row parses; {READS}")
+        writes = task("Read the partner feed again", ["lint", "system"],
+                      verify_note="system: read the health endpoint on production; system: post one message to "
+                                  "production")
+        preview = self.write([writes], yes=False)
+        self.assertIn("- Prod verify: T2 verifies on production with more than a read (system: post one message to "
+                      "production)", preview["card_text"])
+        self.assertIn("Lint: 1 problem.", preview["card_text"])
+        text = self.refused([writes])
+        self.assertIn("verifies on production with more than a read", text)
+        self.assertIn("Lint: 1 problem. Nothing was written.", text)
+
+    def test_a_prod_write_is_its_own_task_with_owner_yes_and_risks_line(self):
+        out = self.write([self.first(), task("Post the first message", ["lint", "system"], verify_note=WRITE,
+                                             owner="Person B")], plan=self.plan([RISK]), yes=False)
+        self.assertIn("Writes to production, each its own task; your yes on this card is your yes for each one:\n"
+                      "- T2 Post the first message (owner: Person B)", out["card_text"])
+        self.assertIn("Lint: 0 problems.", out["card_text"])
+        self.write([self.first(), task("Post the first message", ["lint", "system"], verify_note=WRITE,
+                                       owner="Person B")], plan=self.plan([RISK]))
+        made = self.created()["Post the first message"]
+        self.assertEqual((made["owner"], made["verify_note"]), ("Person B", WRITE))
+        plan = (self.root / SPECS / SLUG / "plan.md").read_text(encoding="utf-8")
+        self.assertIn("- T2 posts one message to production; Person B says yes before it runs.", plan)
+
+    def test_a_prod_write_task_needs_its_owner_and_risks_line(self):
+        for owner, risks, missing in ((None, [RISK], "without an owner:."), ("Person B", [], "without a Risks line."),
+                                      (None, [], "without an owner: and a Risks line.")):
+            row = task("Post the first message", ["lint", "system"], verify_note=WRITE,
+                       **({"owner": owner} if owner else {}))
+            text = self.refused([self.first(), row], plan=self.plan(risks or ["The partner may change columns."]))
+            self.assertIn(f"Prod write: T2 is a prod-write task {missing}", text)
+            self.assertIn("Lint: 1 problem.", text)
+
+    def test_each_item_is_read_and_only_a_prod_target_that_writes_is_flagged(self):
+        edge = "the reader meets the production store"
+        flagged = (("integration: delete rows in production", ["lint", "integration"], {"edge": edge}),
+                   ("lint: delete rows in production", ["lint", "unit"], {}),
+                   ("system: what-if delete rows in production", ["lint", "system"], {}),
+                   ("system: dry-run then delete rows in production", ["lint", "system"], {}))
+        for note, checks, over in flagged:
+            text = self.refused([task("Clean the rows", checks, verify_note=note, **over)])
+            self.assertIn(f"verifies on production with more than a read ({note})", text)
+        never = (task("Clean the rows", ["lint", "unit"], verify_note="unit: delete rows in production"),
+                 task("Share the shape", ["lint", "contract"],
+                      verify_note="contract: post the message shape to production"),
+                 task("Build the script", ["lint", "system"],
+                      verify_note="system: compile the delete script against production"),
+                 task("Seed the copy", ["lint", "integration"], edge="the loader meets the copy",
+                      verify_note="integration: load rows into PROD-like tables"),
+                 task("Write main.prod.bicepparam with the new values", ["manual"]))
+        out = self.write(list(never), yes=False)
+        self.assertIn("Prod lint before the cut:\nLint: 0 problems.", out["card_text"])
+        self.write(list(never))
+
+    def test_a_manual_prod_task_that_changes_data_needs_owner_and_risks(self):
+        row = task("Drop the old rows in production by hand", ["manual"], steps=["Open the production console"])
+        text = self.refused([row])
+        self.assertIn("Prod write: T1 is a manual task that writes to production without an owner: and a Risks line",
+                      text)
+        self.write([{**row, "owner": "Person B"}],
+                   plan=self.plan(["Task #1 drops the old rows in production; Person B says yes first."]))
+        self.assertEqual(self.created()["Drop the old rows in production by hand"]["owner"], "Person B")
+
+    def test_plan_lint_and_the_repo_lint_read_the_spec_as_it_is_now(self):
+        import os  # noqa: PLC0415
+        import subprocess  # noqa: PLC0415
+        import sys  # noqa: PLC0415
+
+        from crav1_2.lint import lint_repo  # noqa: PLC0415
+        from support import V2  # noqa: PLC0415
+
+        self.write([self.first(), task("Post the first message", ["lint", "system"], verify_note=WRITE,
+                                       owner="Person B")], plan=self.plan([RISK]))
+        clean = plan_word(self.root, ["lint", SLUG], None)
+        self.assertEqual((clean["ok"], clean["text"]), (True, "Lint: 0 problems.\n"))
+        self.assertIn("review-plan", clean["ending"])
+        self.assertEqual([row for row in lint_repo(self.root) if row["code"].startswith("prod-")], [])
+        # The Risks line is taken out of plan.md by hand: the lint names the production write again.
+        path = self.root / SPECS / SLUG / "plan.md"
+        path.write_text(path.read_text(encoding="utf-8").replace("- T2 posts one message to production; Person B "
+                                                                 "says yes before it runs.", "- None named."),
+                        encoding="utf-8")
+        env = {**os.environ, "PYTHONPATH": str(V2)}
+        done = subprocess.run([sys.executable, "-X", "utf8", "-m", "crav1_2", "plan", "lint", SLUG, "plain"],
+                              cwd=self.root, env=env, capture_output=True, text=True, timeout=120)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("Prod write: T2 is a prod-write task without a Risks line.", done.stdout)
+        self.assertIn("Lint: 1 problem.", done.stdout)
+        found = [row for row in lint_repo(self.root) if row["code"].startswith("prod-")]
+        self.assertEqual([(row["code"], row["spec"]) for row in found], [("prod-write", SLUG)])
+        self.assertIn("without a Risks line", found[0]["message"])
+
+    def test_the_lint_counts_every_problem(self):
+        from crav1_2.plan_checks import lint_line, prod_problems  # noqa: PLC0415
+
+        rows = [{"handle": "T1", "checks": ["system"], "verify_note": "system: post one message to production"},
+                {"handle": "T2", "checks": ["system"], "verify_note": WRITE}]
+        problems = prod_problems(rows, [])
+        self.assertEqual(len(problems), 2)
+        self.assertEqual(lint_line(problems), "Lint: 2 problems.")
+        self.assertEqual(lint_line([]), "Lint: 0 problems.")
+
+
 class SkillText(unittest.TestCase):
     def read(self) -> str:
         from support import V2  # noqa: PLC0415
@@ -444,6 +563,15 @@ class SkillText(unittest.TestCase):
         text = self.read()
         for words in ("**Kept test suggestions**", "is already an acceptance line", "keeps the kind the suggestion "
                       "names", "`## Dismissed test suggestions`, is not planned"):
+            self.assertIn(words, text)
+
+    def test_make_plan_names_the_prod_rule_and_the_lint(self):
+        text = self.read()
+        for words in ("**Production verify.**", "A check on production may only read: health, version, config, or "
+                      "that a resource exists", "`prod-write` as one item of its `verify_note`, its `owner`, the "
+                      "user's yes on the card, and a Risks line", "**The prod lint** reads each `;` item",
+                      "`integration:` items included", "`main.prod.bicepparam`", "`PROD-like`",
+                      "`plan lint <slug> plain`", "`Lint: N problems.`"):
             self.assertIn(words, text)
 
     def test_make_plan_names_the_security_mapping(self):

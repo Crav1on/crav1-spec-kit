@@ -26,6 +26,14 @@ or many, never one test per kind, so a kind needs no item and may have several.
 - A kept suggestion from suggest-tests that is already an acceptance line (its ``where`` names a spec item) maps
   to a task that covers that item and keeps the kind its words name. A dismissed suggestion, or a line under a
   spec's ``## Dismissed test suggestions``, is not planned.
+- Production: a check on production may only read (health, version, config, existence). A write to production
+  is its own task, ``prod-write`` as one item of its verify note, with ``owner``, the user's yes on the recap card,
+  and a Risks line naming its T# (``task #N`` in a Risks line becomes that task's handle in plan.md). The prod lint
+  reads each ``;`` item and flags only one whose target is production and that writes; a ``main.prod.bicepparam``
+  file name, a ``PROD-like`` setting, a ``unit`` or ``contract`` item and a local compile item are never flagged,
+  and an ``integration`` item is read like any other. A manual task whose words drop or change production data
+  needs ``owner`` and a Risks line too. ``plan write`` shows the lint on the card and refuses the yes while it has a
+  problem; ``plan lint <slug>`` and the repo's ``lint`` read the spec as it is now. It ends ``Lint: N problems.``
 """
 
 from __future__ import annotations
@@ -57,6 +65,21 @@ _COVERED = re.compile(r"^covered by (T[1-9]\d*)$", re.I)
 _CLASH = re.compile(r"^clash:\s*(\S.*)$", re.I)
 # A kept suggestion is an acceptance line when its where names a spec item.
 _ITEM_REF = re.compile(r"^(?:AC|A)[1-9]\d*(?![\w])")
+_TASK_PLACE = re.compile(r"\btask #([1-9]\d*)\b", re.I)
+# Production (C071): the words of the 1.x plan lint, read per ; item and its target.
+PROD_WRITE_MARK = "prod-write"
+PROD = re.compile(r"\b(?:prod|production|prd)\b", re.I)
+PROD_WRITE = re.compile(r"\b(?:write|writes|create|creates|post|posts|put|delete|deletes|insert|inserts|update|"
+                        r"updates|send|sends|publish|publishes|trigger|triggers|run the job|load|loads|import|imports|"
+                        r"submit|change|changes|migrate|seed|drop|drops|alter|truncate|purge)\b", re.I)
+FILE_NAME = re.compile(r"\S+\.(?:bicepparam|bicep|json|ya?ml|tf|tfvars|env|ps1|sh|py|sql|md)\b", re.I)
+PROD_LIKE = re.compile(r"\b(?:prod|production|prd)-(?:like|style|shaped|sized)\b", re.I)
+PROD_TARGET = re.compile(
+    r"\b(?:on|in|against|to|into)\s+(?:the\s+)?(?:prod|production|prd)\b"
+    r"|\b(?:prod|production|prd)\s+(?:stage|environment|env|slot|subscription|resource group|database|db|tables?)\b"
+    r"|\b[\w-]+-(?:prod|prd)\b", re.I)
+# Never flagged: a unit or contract item, and a local compile item. An integration item is read like any other.
+EXEMPT_ITEM = re.compile(r"^\s*(?:unit|contract)\b|\b(?:compiles?|compiled|build-params|bicep build)\b", re.I)
 # No linter for the code the tasks touch: the user adds one or goes on without.
 NO_LINTER = "none"
 NO_LINTER_CHOICES = ("add-one", "go-on-without")
@@ -355,5 +378,129 @@ def suggestion_trace(state: dict, slug: str, spec_text: str, ids: set[str], rows
     return out
 
 
-__all__ = ["ALWAYS", "WHEN_NEEDED", "algorithm_points", "check_note", "check_task", "item_kind", "link_events",
-           "linter_choice", "note_items", "quotes", "security_checks", "security_trace", "suggestion_trace"]
+# The production rules (C071, after the 1.x plan lint of 1.196.0 and 1.197.0) -----------------------------------
+
+
+def _clean(text: str) -> str:
+    """A file name such as main.prod.bicepparam and a PROD-like setting name no production target."""
+    return PROD_LIKE.sub(" ", FILE_NAME.sub(" ", text))
+
+
+def prod_write_items(note: str | None) -> list[str]:
+    """The ``;`` items of a verify note that write to production: the item's target is production and it has a
+    write verb. A unit, contract or local compile item is never one; every other item is read, integration too."""
+    hits = []
+    for item in note_items(_clean(note or "")):
+        if EXEMPT_ITEM.search(item):
+            continue
+        if PROD_TARGET.search(item) and PROD_WRITE.search(item):
+            hits.append(item)
+    return hits
+
+
+def is_prod_write(note: str | None) -> bool:
+    return any(item.casefold() == PROD_WRITE_MARK for item in note_items(note))
+
+
+def _manual_prod_write(task: dict) -> bool:
+    """A manual task whose own words name production and drop, delete or change data."""
+    if "manual" not in (task.get("checks") or []):
+        return False
+    text = _clean(" ".join([task.get("label") or "", *(task.get("steps") or [])]))
+    return bool(PROD.search(text) and PROD_WRITE.search(text))
+
+
+def risk_names(risks: list[str], handle_text: str) -> bool:
+    return any(re.search(rf"\b{re.escape(handle_text)}\b", line) for line in risks)
+
+
+def prod_problems(tasks: list[dict], risks: list[str]) -> list[str]:
+    """The prod verify rule: a check on production may only read (health, version, config, existence). A write is
+    its own task with ``prod-write`` in its verify note, an ``owner`` and a Risks line naming its T#; a manual task
+    that drops or changes production data needs the owner and the Risks line too. One line per problem."""
+    out = []
+    for task in tasks:
+        tid = task.get("handle") or "the task"
+        need = []
+        if is_prod_write(task.get("verify_note")) or _manual_prod_write(task):
+            for what, ok in (("an owner:", bool(task.get("owner"))), ("a Risks line", risk_names(risks, tid))):
+                if not ok:
+                    need.append(what)
+            if need:
+                kind = "prod-write task" if is_prod_write(task.get("verify_note")) else \
+                    "manual task that writes to production"
+                out.append(f"Prod write: {tid} is a {kind} without {' and '.join(need)}. It needs an owner, the "
+                           "user's yes and a Risks line naming it.")
+            continue
+        items = prod_write_items(task.get("verify_note"))
+        if items:
+            out.append(f"Prod verify: {tid} verifies on production with more than a read ({'; '.join(items)}). "
+                       "Verify on DEV or TEST, keep only a read-only production check (health, version, config, "
+                       "existence), and make any production write its own prod-write task with an owner, a yes and "
+                       "a Risks line.")
+    return out
+
+
+def lint_line(problems: list[str]) -> str:
+    return f"Lint: {len(problems)} problem{'s' if len(problems) != 1 else ''}."
+
+
+def resolve_places(lines: list[str], rows: list[dict]) -> list[str]:
+    """``task #N`` in a plan line names the task at place N of this cut; plan.md gets its handle (T#)."""
+    handles = {row["number"]: row["handle"] for row in rows if row.get("number")}
+
+    def swap(found: re.Match) -> str:
+        return handles.get(int(found.group(1)), found.group(0))
+
+    return [_TASK_PLACE.sub(swap, line) for line in lines]
+
+
+def prod_lines(rows: list[dict]) -> list[str]:
+    """The card's production writes: each its own task with its owner; the yes on the card is the user's yes."""
+    writes = [row for row in rows if is_prod_write(row.get("verify_note")) or _manual_prod_write(row)]
+    if not writes:
+        return []
+    return ["", "Writes to production, each its own task; your yes on this card is your yes for each one:",
+            *(f"- {row['handle']} {row['label']} (owner: {row.get('owner') or 'none named'})" for row in writes)]
+
+
+def plan_risks(text: str | None) -> list[str]:
+    """The lines under ``## Risks`` in plan.md."""
+    out, inside = [], False
+    for line in (text or "").splitlines():
+        if line.startswith("## "):
+            inside = line[3:].strip() == "Risks"
+            continue
+        if inside and line.strip():
+            out.append(line.strip())
+    return out
+
+
+def slice_lint(project, state: dict, slug: str) -> list[str]:
+    """The prod lint of one spec as it is now: its open tasks on the log (a guided task's steps file read for its
+    words) and the Risks of its plan.md."""
+    from crav1_2 import view_model as vm  # noqa: PLC0415
+    from crav1_2.paths import spec_rel  # noqa: PLC0415
+
+    rec = vm.slices_by_slug(state).get(slug)
+    if not rec:
+        return []
+    handles = vm.task_handles(state)
+    tasks = []
+    for task in vm.slice_tasks(state, rec["slice"]):
+        if task.get("removed"):
+            continue
+        handle_text = handles[task["task"]]
+        steps_file = project / spec_rel(slug, f"manual/{handle_text}.md")
+        steps = [steps_file.read_text(encoding="utf-8")] if steps_file.is_file() else []
+        tasks.append({**task, "handle": handle_text, "label": vm.label(state, task["task"]), "steps": steps})
+    if not any(task.get("verify_note") or "manual" in (task.get("checks") or []) for task in tasks):
+        return []
+    plan = project / spec_rel(slug, "plan.md")
+    return prod_problems(tasks, plan_risks(plan.read_text(encoding="utf-8") if plan.is_file() else None))
+
+
+__all__ = ["ALWAYS", "WHEN_NEEDED", "algorithm_points", "check_note", "check_task", "is_prod_write", "item_kind",
+           "link_events", "linter_choice", "lint_line", "note_items", "plan_risks", "prod_lines", "prod_problems",
+           "prod_write_items", "quotes", "resolve_places", "security_checks", "security_trace", "slice_lint",
+           "suggestion_trace"]

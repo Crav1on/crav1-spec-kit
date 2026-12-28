@@ -3,7 +3,8 @@
 Ids, pointers, origin kind, and MUST-on-assumption are decided from the whole
 log, so line order does not change the findings. The 1.x line byte check lives
 in crav1_2.lines and the check-lines command. Scenario ids in a spec are
-checked by crav1_2.scenarios (``lint_spec_scenarios``), which lint_repo adds.
+checked by crav1_2.scenarios (``lint_spec_scenarios``), which lint_repo adds, and
+each spec's plan by the prod lint (``lint_repo_plans``, C071).
 
 Every message names an item by its plain name first and its code after it,
 through crav1_2.refs. A finding's ``id`` field keeps the bare code for search.
@@ -280,4 +281,20 @@ def lint_repo(repo: Path) -> list[dict]:
     from crav1_2.scenarios import lint_repo_specs
 
     require_init(repo)
-    return lint_events(read_events(repo), repo) + lint_repo_specs(repo)
+    events = read_events(repo)
+    return lint_events(events, repo) + lint_repo_specs(repo) + lint_repo_plans(repo, events)
+
+
+def lint_repo_plans(repo: Path, events: list[dict]) -> list[dict]:
+    """The prod lint of each spec's plan (C071, ``crav1_2.plan_checks``): a production check that writes, and a
+    production write with no owner or Risks line."""
+    from crav1_2 import view_model as vm
+    from crav1_2.plan_checks import slice_lint
+
+    state = fold_events(events)
+    out = []
+    for slug in sorted(vm.slices_by_slug(state)):
+        for line in slice_lint(repo, state, slug):
+            out.append({"code": "prod-write" if line.startswith("Prod write:") else "prod-verify", "message": line,
+                        "spec": slug})
+    return out

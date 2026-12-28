@@ -39,7 +39,7 @@ from crav1_2.errors import EngineError
 from crav1_2.event_types import CHECKS, COVER_ID, STEP_ID
 from crav1_2.ids import handle
 
-USAGE = "plan check|missed|write|review <slug> [yes], plan patch <slug> <FN> <patch> ... [yes]"
+USAGE = "plan check|missed|write|lint|review <slug> [yes], plan patch <slug> <FN> <patch> ... [yes]"
 # C071: every verify kind proves a task; lint and typecheck are the linter's and prove nothing on their own.
 VERIFY_KINDS = ("unit", "integration", "e2e", "manual", "host-setup", "system", "browser", "contract", "load", "speed",
                 "accessibility", "ui", "golden", "property")
@@ -49,7 +49,7 @@ LINE_CAP = 300
 PLAN_KEYS = ("constraints", "approach", "risks")
 # verify_note (the named checks), edge, algorithm and touches (C071, crav1_2.plan_checks).
 TASK_KEYS = {"label", "step", "covers", "checks", "files", "after", "steps", "verify_note", "edge", "algorithm",
-             "touches"}
+             "touches", "owner"}
 PAYLOAD_KEYS = {"plan", "linter", "missed", "tasks", "pieces", "no_linter", "security"}
 # What a plan does with each built piece (2.0.0-alpha.47, rollup 2.5): finish it, add a test for it, or leave it.
 # finish and add-a-test cut one task each; leave cuts nothing. add-a-test takes unit (the default) or integration.
@@ -270,12 +270,12 @@ def parse_payload(payload: dict | None, facts: dict, ids: set[str], spec_text: s
     for number, row in enumerate(rows, 1):
         if not isinstance(row, dict) or not set(row) <= TASK_KEYS or "label" not in row:
             raise EngineError(f"Refused: task #{number} is an object with label, and step, covers, checks, files, "
-                              "after, steps, verify_note, edge, algorithm or touches.")
+                              "after, steps, verify_note, edge, algorithm, touches or owner.")
         label = _lines([row["label"]], f"the label of task #{number}", need=True)[0]
         if label.casefold() in labels:
             raise EngineError(f"Refused: two tasks are called {label}.")
         labels.add(label.casefold())
-        fields = {key: row[key] for key in ("step", "covers", "checks", "files") if key in row}
+        fields = {key: row[key] for key in ("step", "covers", "checks", "files", "owner") if key in row}
         fields = check_fields(fields)
         name = f"task #{number} ({label})"
         if step_ids and "step" not in fields:
@@ -491,7 +491,8 @@ def _cut(state: dict, slug: str, slice_id: str, order: list[dict]) -> tuple[list
         data = {"task": tid, "slice": slice_id, "label": task["label"]}
         if waits:
             data["after_tasks"] = waits
-        data.update({key: task[key] for key in ("step", "covers", "checks", "files", "verify_note") if task.get(key)})
+        data.update({key: task[key] for key in ("step", "covers", "checks", "files", "verify_note", "owner")
+                     if task.get(key)})
         events.append({"v": 1, "id": ulid(base + offset), "at": at, "by": "engine", "type": "task.created",
                        "data": data})
         handle_of = {**handles, **{rec["task"]: rec["handle"] for rec in made.values()}}
@@ -609,6 +610,14 @@ def write_word(project: Path, args: list[str], payload: dict | None) -> dict:
     active = [{**task, "handle": handles[task["task"]]} for task in vm.slice_tasks(state, slice_rec["slice"])
               if not task.get("removed")]
     extra += pc.suggestion_trace(state, slug, spec_text, ids, rows, active, need=yes)
+    # The prod verify rule and its lint: a Risks line's task #N names that task's handle in plan.md.
+    parsed["plan"]["risks"] = pc.resolve_places(parsed["plan"]["risks"], rows)
+    problems = pc.prod_problems(rows, parsed["plan"]["risks"])
+    extra += pc.prod_lines(rows) + ["", "Prod lint before the cut:", *(f"- {line}" for line in problems),
+                                    pc.lint_line(problems)]
+    if yes and problems:
+        raise EngineError(f"Refused: the plan lint found {len(problems)} problem{'s' if len(problems) != 1 else ''}: "
+                          + " ".join(problems) + f" {pc.lint_line(problems)} Nothing was written.")
     created = len(events)
     events += pc.link_events(state, links, len(order))
     title = vm.label(state, slice_rec["slice"])
@@ -648,6 +657,22 @@ def write_word(project: Path, args: list[str], payload: dict | None) -> dict:
                                   "walk", "review-plan", slug)}
 
 
+def lint_word(project: Path, args: list[str]) -> dict:
+    """``plan lint <slug>`` (C071): the prod lint of the spec as it is now, its tasks on the log and the Risks of
+    plan.md. One line per problem, then ``Lint: N problems.`` Writes nothing."""
+    from crav1_2.plan_checks import lint_line, slice_lint  # noqa: PLC0415
+
+    slug = _one_slug(args, "lint")
+    state = _state(project)
+    if slug not in vm.slices_by_slug(state):
+        raise EngineError(f"Refused: {slug} has no record yet, so it has no plan to lint.")
+    problems = slice_lint(project, state, slug)
+    text = "".join(f"{line}\n" for line in problems) + lint_line(problems) + "\n"
+    ending = wt.run_next("Fix each problem in the plan, then cut again:", "walk", "make-plan", slug) if problems \
+        else wt.run_next("Review the plan with one fresh agent:", "walk", "review-plan", slug)
+    return {"wrote": False, "slug": slug, "ok": not problems, "problems": problems, "text": text, "ending": ending}
+
+
 def _views(project: Path, slug: str) -> list[str]:
     from crav1_2.paths import spec_rel  # noqa: PLC0415
     from crav1_2.view_run import log_tip, view_state, write_views  # noqa: PLC0415
@@ -672,11 +697,13 @@ def plan_word(project: Path, args: list[str], payload: dict | None) -> dict:
         return missed_word(project, args[1:])
     if args and args[0] == "write":
         return write_word(project, args[1:], payload)
+    if args and args[0] == "lint":
+        return lint_word(project, args[1:])
     if args and args[0] in ("review", "patch"):
         from crav1_2.plan_review import patch_word, review_word  # noqa: PLC0415  the review-plan part
 
         return (review_word if args[0] == "review" else patch_word)(project, args[1:])
-    raise EngineError(f"Refused: plan takes check, missed, write, review or patch. Words: `{USAGE}`.")
+    raise EngineError(f"Refused: plan takes check, missed, write, lint, review or patch. Words: `{USAGE}`.")
 
 
 __all__ = ["CHECKS", "COVER_ID", "SECTIONS", "built_pieces", "check", "missed", "plan_word", "render_plan",

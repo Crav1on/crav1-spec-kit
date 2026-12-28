@@ -88,8 +88,8 @@ def apply(state: dict, event: dict, index: int, moved: dict[str, int]) -> None:
             "after_tasks": data.get("after_tasks", []), "links": [], "done": False, "step": data.get("step"),
             # covers, checks and files (2.0.0-alpha.36); the kind is derived from checks (task_fields.kind).
             "covers": data.get("covers", []), "checks": data.get("checks", []), "files": data.get("files", []),
-            # C071: the named checks, from plan write.
-            "verify_note": data.get("verify_note"),
+            # C071: the named checks and the owner of a production write, from plan write.
+            "verify_note": data.get("verify_note"), "owner": data.get("owner"),
             "removed": None, "verify": None, "at": at,
         }
     elif kind.startswith("task.") or kind == "verify.recorded":

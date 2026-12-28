@@ -152,10 +152,11 @@ writes it, once per project; a later read never writes it again. ``v`` stays 1; 
 its one warning.
 
 C071 adds no type. ``CHECKS`` gains the verify kinds ``system``, ``browser``, ``contract``, ``load``, ``speed``,
-``accessibility``, ``ui``, ``golden`` and ``property``; every earlier word stays. ``task.created`` gains one optional
-field, written only by ``plan write``: ``verify_note`` (shape ``text``: the task's named checks in one line, items
-split by ``;``, each item ``<kind>: <named check>``). ``v`` stays 1; an older reader drops the field with its one
-warning, and an engine before C071 refuses the new kinds.
+``accessibility``, ``ui``, ``golden`` and ``property``; every earlier word stays. ``task.created`` gains two optional
+fields, written only by ``plan write``: ``verify_note`` (shape ``text``: the task's named checks in one line, items
+split by ``;``, each item ``<kind>: <named check>``, or ``prod-write`` on a task that writes to production) and
+``owner`` (shape ``text``: the person who owns a production write). ``v`` stays 1; an older reader drops the fields
+with its one warning, and an engine before C071 refuses the new kinds.
 """
 
 from __future__ import annotations
@@ -207,8 +208,8 @@ TYPES: dict[str, tuple[tuple[str, str, bool], ...]] = {
     "task.created": (("task", "id:task", R), ("slice", "id:slice", R), ("label", "text", R),
                      ("after_tasks", "ids:task", O), ("step", "step-id", O), ("covers", "covers", O),
                      ("checks", "checks", O), ("files", "globs", O),
-                     # C071: the named checks, items split by ;.
-                     ("verify_note", "text", O)),
+                     # C071: the named checks (items split by ;) and the owner of a production write.
+                     ("verify_note", "text", O), ("owner", "text", O)),
     "task.changed": (("task", "id:task", R), ("after_tasks", "ids:task", O), ("links", "refs", O),
                      ("step", "step-id", O), ("covers", "covers", O), ("checks", "checks", O),
                      ("files", "globs", O)),
