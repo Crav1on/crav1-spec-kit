@@ -50,6 +50,8 @@ The plan names the checks; it writes no test code and invents no behaviour. `che
 
 - **Always available**: `unit` (one piece, in process), `system` (the whole path), `browser` (someone uses the screen), and `integration` only when an edge exists: the boundary where two parts meet, named in `edge`.
 - **Only when needed**: `contract` (two parts share a published API or message shape; name it in a `contract:` item), `load` or `speed` (only with a limit the spec states, quoted word for word in its item; never an invented goal), `accessibility` (with the `browser` check), `ui` (a `ui:` item naming the screen's check in its own words), `golden` or `property` (an algorithm with many inputs, named in `algorithm`).
+- **An algorithm** the spec states is named in `algorithm` and gets at least three named checks, corner cases of the behaviour the spec states among them (`unit: corner case <the case>`); never a new rule to have a corner case. A spec line that names an algorithm while no task does is a point on the card.
+- **Touching behaviour that already works** is named in `touches` and gets a regression check: an item that names `regression` and fails if that behaviour broke. Regression is a named check, not a kind. **Two parts that meet** are named in `edge` and get an `integration` check.
 - **Stay out**: Smoke after deploy, chaos and fuzzing for its own sake stay out; there is no such kind, and a label or item that plans one is refused. A property check for an algorithm stays.
 
 ## Every step

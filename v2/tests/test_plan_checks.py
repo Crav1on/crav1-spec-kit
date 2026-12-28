@@ -162,6 +162,58 @@ class StayOut(Base):
         self.assertIn("property check but no algorithm", text)
 
 
+class Algorithm(Base):
+    extra = {"Constraints": ["The matching algorithm: rows match by partner key, then by date; a row with no key is "
+                             "set aside."]}
+
+    def test_an_algorithm_gets_several_named_checks_with_corner_cases(self):
+        algorithm = "rows match by partner key, then by date"
+        for note in (None, "unit: one key matches", "unit: one key matches; unit: two keys match; unit: by date"):
+            over = {"verify_note": note} if note else {}
+            text = self.refused([task("Match rows by key", ["lint", "unit"], algorithm=algorithm, **over)])
+            self.assertIn("An algorithm gets at least 3 named checks", text)
+            self.assertIn("corner cases", text)
+        note = "unit: one key matches; unit: a later date wins; unit: corner case a row with no key is set aside"
+        self.write([task("Match rows by key", ["lint", "unit"], algorithm=algorithm, verify_note=note)])
+        self.assertEqual(self.created()["Match rows by key"]["verify_note"], note)
+
+    def test_a_spec_algorithm_no_task_names_is_a_point_before_the_cut(self):
+        out = self.write([task("Match rows by key", ["lint", "unit"])], yes=False)
+        self.assertTrue(any(point.startswith("The spec states an algorithm (The matching algorithm: rows match")
+                            for point in out["missed"]))
+        named = self.write([task("Match rows by key", ["lint", "unit"], algorithm="rows match by key",
+                                 verify_note="unit: a; unit: b; unit: corner case no key")], yes=False)
+        self.assertFalse(any(point.startswith("The spec states an algorithm") for point in named["missed"]))
+
+
+class Regression(Base):
+    def test_touching_what_already_works_gets_a_regression_check(self):
+        touches = "the nightly import already reads the partner feed"
+        text = self.refused([task("Read a second feed", ["lint", "unit"], touches=touches,
+                                  verify_note="unit: the second feed parses")])
+        self.assertIn("touches behaviour that already works", text)
+        self.assertIn("names no regression check", text)
+        self.write([task("Read a second feed", ["lint", "unit"], touches=touches,
+                         verify_note="unit: the second feed parses; unit: regression the first feed still imports")])
+        made = self.created()["Read a second feed"]
+        self.assertIn("regression", made["verify_note"])
+        self.assertNotIn("regression", made["checks"], "regression is a named check, never a kind")
+
+    def test_two_parts_meeting_get_an_integration_check(self):
+        edge = "the feed reader meets the importer"
+        text = self.refused([task("Hand the rows over", ["lint", "unit"], edge=edge)])
+        self.assertIn("two parts that meet", text)
+        self.assertIn("gets an integration check", text)
+        self.write([task("Hand the rows over", ["lint", "unit", "integration"], edge=edge,
+                         verify_note="integration: the importer takes every row the reader hands it")])
+        self.assertIn("integration", self.created()["Hand the rows over"]["checks"])
+
+    def test_regression_is_not_a_kind(self):
+        with self.assertRaises(EngineError) as caught:
+            self.write([task("Read the partner feed", ["lint", "regression"])])
+        self.assertIn("checks must list words from", str(caught.exception))
+
+
 class SkillText(unittest.TestCase):
     def read(self) -> str:
         from support import V2  # noqa: PLC0415
@@ -176,6 +228,13 @@ class SkillText(unittest.TestCase):
         self.assertIn("A kind is one check or many", text)
         self.assertIn("Smoke after deploy, chaos and fuzzing for its own sake stay out", text)
         self.assertIn("A property check for an algorithm stays.", text)
+
+    def test_make_plan_names_the_algorithm_regression_and_edge_rules(self):
+        text = self.read()
+        for words in ("`algorithm`", "at least three named checks", "corner cases of the behaviour the spec states",
+                      "`touches`", "gets a regression check", "Regression is a named check, not a kind",
+                      "**Two parts that meet** are named in `edge` and get an `integration` check"):
+            self.assertIn(words, text)
         self.assertIn("The guided and host-setup runs come in a later version.", text)
 
 

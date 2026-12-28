@@ -11,6 +11,10 @@ or many, never one test per kind, so a kind needs no item and may have several.
   naming the screen's check in its own words), ``golden`` or ``property`` (a task with ``algorithm``).
 - Smoke after deploy, chaos and fuzzing for its own sake stay out: they are no kind, and a label or an item that
   plans one is refused. A property check for an algorithm stays.
+- An algorithm the spec states (``algorithm``) gets at least three named checks, corner cases of the stated
+  behaviour among them. A spec line that names an algorithm while no task does is a point before the cut.
+- Touching behaviour that already works (``touches``) gets a regression check: an item that names ``regression``.
+  Two parts that meet (``edge``) get an integration check. Regression is a named check, never a kind.
 """
 
 from __future__ import annotations
@@ -30,7 +34,12 @@ NOTE_CAP = 600
 STAY_OUT = re.compile(r"\b(?:smoke|chaos|fuzz(?:es|ed|ing|er)?)\b", re.I)
 _ITEM = re.compile(r"^(?P<kind>[a-z][a-z-]*)\s*(?::|—|–)\s*(?P<check>\S.*)$")
 _QUOTE = re.compile(r'"([^"]+)"|`([^`]+)`|“([^”]+)”')
-EXTRA_KEYS = ("edge", "algorithm")
+EXTRA_KEYS = ("edge", "algorithm", "touches")
+# An algorithm gets several named checks, corner cases among them; touching what works gets a regression check.
+ALGORITHM_CHECKS = 3
+CORNER = re.compile(r"\bcorner\b", re.I)
+REGRESSION = re.compile(r"\bregression\b", re.I)
+ALGORITHM_WORD = re.compile(r"\balgorithms?\b", re.I)
 
 
 def note_items(note: str | None) -> list[str]:
@@ -110,6 +119,33 @@ def check_task(name: str, label: str, checks: list[str], note: str | None, extra
                 "the screen's check in its own words"
             raise EngineError(f"Refused: {name} has a {kind} check with no {kind} item in verify_note; name {what}, "
                               f"as in {kind}: <the check>.")
+    if extras.get("algorithm"):
+        corners = [item for item in items if CORNER.search(item)]
+        if len(items) < ALGORITHM_CHECKS or not corners:
+            raise EngineError(f"Refused: {name} builds the algorithm the spec states ({extras['algorithm']}) with "
+                              f"{len(items)} named checks and {len(corners)} corner cases. An algorithm gets at "
+                              f"least {ALGORITHM_CHECKS} named checks in verify_note, including corner cases of the "
+                              "behaviour the spec states, as in unit: corner case <the case>; never a new rule.")
+    if extras.get("touches") and not any(REGRESSION.search(item) for item in items):
+        raise EngineError(f"Refused: {name} touches behaviour that already works ({extras['touches']}) but names no "
+                          "regression check. Name one in verify_note that fails if that behaviour broke, as in "
+                          "unit: regression <what still works>.")
+    if extras.get("edge") and "integration" not in checks:
+        raise EngineError(f"Refused: {name} has two parts that meet ({extras['edge']}) but no integration check; "
+                          "the edge gets an integration check.")
 
 
-__all__ = ["ALWAYS", "WHEN_NEEDED", "check_note", "check_task", "item_kind", "note_items", "quotes"]
+def algorithm_points(spec_text: str, tasks: list[dict]) -> list[str]:
+    """A spec line that states an algorithm, while no task of the cut names one: a point before the cut."""
+    from crav1_2.finder_input import spec_lines  # noqa: PLC0415
+    from crav1_2.plan import _filled  # noqa: PLC0415  the spec line without its list lead and source links
+
+    if any(task.get("algorithm") for task in tasks):
+        return []
+    lines = [_filled(row["text"]) for row in spec_lines(spec_text)]
+    return [f"The spec states an algorithm ({line}); name it in algorithm on the task that builds it, with several "
+            "named checks and its corner cases." for line in lines if ALGORITHM_WORD.search(line)]
+
+
+__all__ = ["ALWAYS", "WHEN_NEEDED", "algorithm_points", "check_note", "check_task", "item_kind", "note_items",
+           "quotes"]

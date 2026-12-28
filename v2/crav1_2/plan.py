@@ -47,8 +47,9 @@ MAX_TASKS = 40
 MAX_LINES = 20
 LINE_CAP = 300
 PLAN_KEYS = ("constraints", "approach", "risks")
-# verify_note (the named checks), edge and algorithm (C071, crav1_2.plan_checks).
-TASK_KEYS = {"label", "step", "covers", "checks", "files", "after", "steps", "verify_note", "edge", "algorithm"}
+# verify_note (the named checks), edge, algorithm and touches (C071, crav1_2.plan_checks).
+TASK_KEYS = {"label", "step", "covers", "checks", "files", "after", "steps", "verify_note", "edge", "algorithm",
+             "touches"}
 PAYLOAD_KEYS = {"plan", "linter", "missed", "tasks", "pieces"}
 # What a plan does with each built piece (2.0.0-alpha.47, rollup 2.5): finish it, add a test for it, or leave it.
 # finish and add-a-test cut one task each; leave cuts nothing. add-a-test takes unit (the default) or integration.
@@ -267,7 +268,7 @@ def parse_payload(payload: dict | None, facts: dict, ids: set[str], spec_text: s
     for number, row in enumerate(rows, 1):
         if not isinstance(row, dict) or not set(row) <= TASK_KEYS or "label" not in row:
             raise EngineError(f"Refused: task #{number} is an object with label, and step, covers, checks, files, "
-                              "after, steps, verify_note, edge or algorithm.")
+                              "after, steps, verify_note, edge, algorithm or touches.")
         label = _lines([row["label"]], f"the label of task #{number}", need=True)[0]
         if label.casefold() in labels:
             raise EngineError(f"Refused: two tasks are called {label}.")
@@ -541,7 +542,8 @@ def recap(slug: str, points: list[str], plan_text: str, rows: list[dict], steps:
         covers = f"covers {', '.join(row['covers'])}" if row["covers"] else f"for the built piece {row.get('piece')}"
         lines.append(f"- {row['handle']} {row['label']} ({kind(row)}; {covers}; checks "
                      f"{', '.join(row['checks'])}{files}{waits})")
-        for key, said in (("edge", "edge"), ("algorithm", "algorithm"), ("verify_note", "named checks")):
+        for key, said in (("edge", "edge"), ("algorithm", "algorithm"), ("touches", "touches what already works"),
+                          ("verify_note", "named checks")):
             if row.get(key):
                 lines.append(f"  {said}: {row[key]}")
         if kind(row) == "guided":
@@ -575,7 +577,9 @@ def write_word(project: Path, args: list[str], payload: dict | None) -> dict:
     step_ids = [step["id"] for step in facts["steps"]]
     order = _ordered(parsed["tasks"], step_ids)
     # What have I missed runs before the cut (A5 D7); its points go to the user on the card.
-    points = missed(project, slug, state, order, parsed["missed"])
+    from crav1_2.plan_checks import algorithm_points  # noqa: PLC0415
+
+    points = missed(project, slug, state, order, parsed["missed"] + algorithm_points(spec_text, order))
     # Each built piece gets finish, add-a-test or leave (2.0.0-alpha.47); the yes refuses a piece with no choice.
     pieces = built_piece_rows(state, slug)
     choices = parse_pieces(payload.get("pieces"), pieces, slug, need=yes)
