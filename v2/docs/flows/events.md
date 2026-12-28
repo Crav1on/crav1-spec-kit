@@ -116,8 +116,10 @@ The log is append-only. `.crav1-2/snapshot.json` is a cache of the folded state 
 | | `question.answered` | `question`, `answer`, optional `refs` |
 | | `question.held` (2.0.0-alpha.35) | `question`, `scope` (`full` or a spec step such as `S2`), optional `waits_for` (an outside pull request or release, in plain words) |
 | | `question.unheld` (2.0.0-alpha.35) | `question`, `how` (`answered`, `met` or `lifted`); lifts every hold of the question |
-| | `approval.requested` | `approval`, `role`, `holds` (task ids), optional `slice` |
-| | `approval.recorded` | `approval`, `role`, optional `who` and `quote` (2.0.0-alpha.35: the person of the role who said yes, and their words); a record whose role is not the requested role clears nothing |
+| | `approval.requested` | `approval`, `role`, `holds` (task ids), optional `slice`, `what` (C046: what the role gives a yes to; one role and one what is one approval) |
+| | `approval.recorded` | `approval`, `role`, optional `who` and `quote` (2.0.0-alpha.35: the person of the role who said yes, and their words), `source`, `said_on`, `accepted_by` and `accepted_on` (C046: where the quote came from and its date, who accepted it and when; both dates are kept); a record whose role is not the requested role clears nothing |
+| | `approval.cleared` (C046) | `approval`, `on` (a date), `why`: a material change; the recorded yes no longer counts and the approval holds its tasks again |
+| | `approval.skipped` (C046) | `approval`, `how` (`implied` or `skipped`), `gate` (`merge`, `verify`, `ready` or `walk`), `reason`, `tasks` (task ids), `on` (a date), optional `who`; the gate did not wait, and the hold on those tasks is released; it is not the yes |
 | Claims and todos | `claim.taken` | `claim`, `branch`, `tasks`, `owner`, `until` (UTC), optional `login` (2.0.0-alpha.26) |
 | | `claim.released` | `claim`, `why`, optional `login` (2.0.0-alpha.26) |
 | | `todo.added` | `todo`, `text`, optional `slice`, `remind` (a date) |

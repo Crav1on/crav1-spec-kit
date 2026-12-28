@@ -36,6 +36,8 @@ Print the engine text as it is. It shows:
 5. The engine folds the answer into that section as one kit line. Every other line of the spec stays as it is. A contradicted line is never overwritten: one `**Conflict:**` line goes under it and names both sources, so both stay until one is settled. Then it appends `question.answered`, and `question.unheld` (`how: answered`) when the question was held. A design question with no spec changes only the log.
 6. Take the next card until none is left.
 
+A yes for an approval is not an answer. Never pass it as `answer`, and never write an `Approved:` line into the spec: the engine refuses both and names `record-approval`. Run `/crav1-2-walk record-approval <slug>` for it.
+
 ## hold-tasks
 
 `/crav1-2-walk hold-tasks <Q> scope full|S<n> [waits-for <text>]` holds the tasks a question blocks:
@@ -52,6 +54,13 @@ Run `question hold <Q> scope <scope> [waits-for <text>]` and show which tasks it
 `/crav1-2-walk record-approval <slug>` runs `question approval <slug>` and lists the approvals, each with the role whose yes it waits for and the tasks it holds.
 
 - **Request one:** `question approval <slug> request "<role>" holds T2 T3`. It appends `approval.requested`.
-- **Record a yes:** `question approval <slug> AP-1A2B role "<role>" who "<person>" quote "<their words>"`. It appends `approval.recorded`, with who said yes and what they said.
+- **Record a yes:** `question approval <slug> AP-1A2B role "<role>" who "<person>" source mail said-on 2026-12-20 quote "<their words>"`. It appends `approval.recorded`, with who said yes, the source (a link, `mail` or `meeting`) and the date on it, their words, and you as the one who accepted it with today's date (`accepted-on <date>` names another day). Both dates are kept. The preview shows the line `Approved: <person>, <source date>, <source>, "<quote>" (accepted by <recorder> <date>)`.
+- **Clear a yes:** `question approval <slug> AP-1A2B clear material-change "<why>"` after a material change. It appends `approval.cleared` (`Cleared: <date>, material change: <why>`): the yes above it no longer counts and the tasks are held again. A new yes recorded after it counts, even in the same words.
 
 The role must be the one the approval waits for. One role's yes never clears another role's approval, and your own yes on a card is not the role's yes: name the person. Each preview writes nothing; ask one closing yes, then run the same words with `yes`.
+
+- **Checked before the write.** A date that is not `YYYY-MM-DD`, or a quote that holds a double quote, is refused and nothing is written. The quote passes the personal-data and secrets check first: a secret is always removed and is never a choice; personal data follows the data policy. Show what the check removed.
+- **The constraint.** The preview shows the `## Constraints` line that names the person or the role next to the quote. With none, it says so, and you still ask. The quote does not satisfy the constraint until the yes is recorded.
+- **A yes is not an answer.** A yes for an approval is never passed to settle-questions as an answer, and no `Approved:` line is written into the spec: record it here.
+- **The live yes.** A task that runs live still needs the user's own yes in that build run (`build live <slug> <T> approve`, after its dry run). An approval on record never replaces it, and the task stays unticked until then; record-approval refuses the live approval.
+- **Ending.** Print the line, who it is for, the tasks it unblocks and the `Uncommitted:` line as the engine prints them. When a task can start, Run next is the build of that task, because that approval is on record and the task can start.

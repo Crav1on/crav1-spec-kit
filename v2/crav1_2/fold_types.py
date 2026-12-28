@@ -168,12 +168,25 @@ def apply(state: dict, event: dict, index: int, moved: dict[str, int]) -> None:
         state["approvals"][data["approval"]] = {**data, "recorded": None, "at": at}
     elif kind == "approval.recorded":
         rec = state["approvals"].setdefault(data["approval"], {"approval": data["approval"], "holds": [], "missing": True})
-        yes = {**{key: data[key] for key in ("role", "who", "quote") if key in data}, "at": at}
+        yes = {**{key: data[key] for key in ("role", "who", "quote", "source", "said_on", "accepted_by",
+                                             "accepted_on") if key in data}, "at": at}
         if rec.get("role") and " ".join(rec["role"].split()).casefold() != " ".join(data["role"].split()).casefold():
             # One role's yes never clears another role's approval (2.0.0-alpha.35, C046): kept, not counted.
             rec.setdefault("other_roles", []).append(yes)
         elif not rec.get("recorded"):
             rec["recorded"] = yes
+    elif kind == "approval.cleared":
+        # C046 (1.x `Cleared:`): the recorded yes no longer counts and is kept as voided; the hold is back.
+        rec = state["approvals"].setdefault(data["approval"], {"approval": data["approval"], "holds": [], "missing": True})
+        mark = {"on": data["on"], "why": data["why"], "at": at}
+        if rec.get("recorded"):
+            rec.setdefault("voided", []).append({**rec["recorded"], "cleared": mark})
+        rec["recorded"] = None
+        rec.setdefault("cleared", []).append(mark)
+    elif kind == "approval.skipped":
+        # C046: a gate that did not wait releases the hold on the tasks it names; it is not the yes.
+        rec = state["approvals"].setdefault(data["approval"], {"approval": data["approval"], "holds": [], "missing": True})
+        rec.setdefault("skipped", []).append({**data, "at": at})
     elif kind == "claim.taken":
         rec = state["claims"].get(data["claim"])
         if rec is None or rec.get("released"):
