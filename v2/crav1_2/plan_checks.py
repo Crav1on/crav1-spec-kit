@@ -78,8 +78,10 @@ PROD_TARGET = re.compile(
     r"\b(?:on|in|against|to|into)\s+(?:the\s+)?(?:prod|production|prd)\b"
     r"|\b(?:prod|production|prd)\s+(?:stage|environment|env|slot|subscription|resource group|database|db|tables?)\b"
     r"|\b[\w-]+-(?:prod|prd)\b", re.I)
-# Never flagged: a unit or contract item, and a local compile item. An integration item is read like any other.
-EXEMPT_ITEM = re.compile(r"^\s*(?:unit|contract)\b|\b(?:compiles?|compiled|build-params|bicep build)\b", re.I)
+# Never flagged: a unit or contract item, and an item that is purely a local compile or build step. A compile or
+# build item that also has a PROD_WRITE verb is read like any other, and so is an integration item.
+EXEMPT_ITEM = re.compile(r"^\s*(?:unit|contract)\b", re.I)
+COMPILE_ITEM = re.compile(r"\b(?:compiles?|compiled|build-params|bicep build)\b", re.I)
 # No linter for the code the tasks touch: the user adds one or goes on without.
 NO_LINTER = "none"
 NO_LINTER_CHOICES = ("add-one", "go-on-without")
@@ -388,10 +390,11 @@ def _clean(text: str) -> str:
 
 def prod_write_items(note: str | None) -> list[str]:
     """The ``;`` items of a verify note that write to production: the item's target is production and it has a
-    write verb. A unit, contract or local compile item is never one; every other item is read, integration too."""
+    write verb. A unit or contract item is never one, nor is an item that is purely a local compile or build step (no
+    write verb); every other item is read, integration and compile-then-write items too."""
     hits = []
     for item in note_items(_clean(note or "")):
-        if EXEMPT_ITEM.search(item):
+        if EXEMPT_ITEM.search(item) or (COMPILE_ITEM.search(item) and not PROD_WRITE.search(item)):
             continue
         if PROD_TARGET.search(item) and PROD_WRITE.search(item):
             hits.append(item)

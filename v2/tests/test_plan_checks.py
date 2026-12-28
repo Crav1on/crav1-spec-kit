@@ -473,13 +473,50 @@ class Prod(Base):
                  task("Share the shape", ["lint", "contract"],
                       verify_note="contract: post the message shape to production"),
                  task("Build the script", ["lint", "system"],
-                      verify_note="system: compile the delete script against production"),
+                      verify_note="system: compile the reader against production"),
                  task("Seed the copy", ["lint", "integration"], edge="the loader meets the copy",
                       verify_note="integration: load rows into PROD-like tables"),
                  task("Write main.prod.bicepparam with the new values", ["manual"]))
         out = self.write(list(never), yes=False)
         self.assertIn("Prod lint before the cut:\nLint: 0 problems.", out["card_text"])
         self.write(list(never))
+
+    def lint_now(self) -> dict:
+        return plan_word(self.root, ["lint", SLUG], None)
+
+    def test_a_pure_compile_or_build_item_is_never_flagged(self):
+        pure = ("system: compile the project locally", "system: bicep build main.bicep",
+                "system: build-params for the local template", "system: compile the reader against production")
+        rows = [task(f"Build step {n}", ["lint", "system"], verify_note=note) for n, note in enumerate(pure, 1)]
+        out = self.write(rows, yes=False)
+        self.assertIn("Prod lint before the cut:\nLint: 0 problems.", out["card_text"])
+        self.write(rows)
+        self.assertEqual({self.created()[row["label"]]["verify_note"] for row in rows}, set(pure))
+        self.assertEqual(self.lint_now()["text"], "Lint: 0 problems.\n")
+
+    def test_a_compile_or_build_item_that_writes_to_production_is_flagged(self):
+        from crav1_2.repo import append_typed  # noqa: PLC0415
+
+        compound = ("system: compile then delete rows in production",
+                    "system: bicep build then update the production database",
+                    "system: compile and drop the old rows in production",
+                    "system: compile the delete script against production")
+        for note in compound:
+            row = task("Build and clean", ["lint", "system"], verify_note=note)
+            preview = self.write([row], yes=False)
+            self.assertIn(f"verifies on production with more than a read ({note})", preview["card_text"])
+            self.assertIn("Lint: 1 problem.", preview["card_text"])
+            text = self.refused([row])
+            self.assertIn(f"verifies on production with more than a read ({note})", text)
+        # A task added after the cut is read by plan lint as the spec is now.
+        self.write([self.first()])
+        self.assertEqual(self.lint_now()["text"], "Lint: 0 problems.\n")
+        slice_id = self.created()["Read the partner feed"]["slice"]
+        append_typed(self.root, "task.created", {"slice": slice_id, "label": "Build and clean", "checks": ["system"],
+                                                 "verify_note": compound[1]}, "hand")
+        later = self.lint_now()["text"]
+        self.assertIn(f"verifies on production with more than a read ({compound[1]})", later)
+        self.assertIn("Lint: 1 problem.", later)
 
     def test_a_manual_prod_task_that_changes_data_needs_owner_and_risks(self):
         row = task("Drop the old rows in production by hand", ["manual"], steps=["Open the production console"])
@@ -571,6 +608,7 @@ class SkillText(unittest.TestCase):
                       "that a resource exists", "`prod-write` as one item of its `verify_note`, its `owner`, the "
                       "user's yes on the card, and a Risks line", "**The prod lint** reads each `;` item",
                       "`integration:` items included", "`main.prod.bicepparam`", "`PROD-like`",
+                      "a local compile item that is purely a compile or build step are never flagged",
                       "`plan lint <slug> plain`", "`Lint: N problems.`"):
             self.assertIn(words, text)
 
