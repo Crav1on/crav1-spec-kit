@@ -18,6 +18,11 @@ or many, never one test per kind, so a kind needs no item and may have several.
 - No linter: ``linter`` is ``none``. The cut stops before Build until ``no_linter`` holds the user's choice,
   ``add-one`` (the run stops; the user adds one) or ``go-on-without`` (no task names ``lint``, and plan.md says
   none). Nothing is installed, and no build command is named.
+- Kept security checks (the open kept security findings on the log, which ``system/security.md`` shows, and the
+  lines of a spec's ``## Security`` section) each map to a task in ``security``: ``#N`` (a task of this cut) or
+  ``covered by T#`` (a task that already proves it). A finding mapped so is linked to that task (``task.changed``
+  ``links``), the trace the close-check reads. A clash with a non-goal (``clash: <the non-goal>``) stops the cut
+  and names tighten-spec; the yes is refused while a check has no task.
 """
 
 from __future__ import annotations
@@ -43,6 +48,10 @@ ALGORITHM_CHECKS = 3
 CORNER = re.compile(r"\bcorner\b", re.I)
 REGRESSION = re.compile(r"\bregression\b", re.I)
 ALGORITHM_WORD = re.compile(r"\balgorithms?\b", re.I)
+# A kept security check maps to a task of the cut (#2) or is covered by one (covered by T1); a clash stops the cut.
+_PLACE = re.compile(r"^#([1-9]\d*)$")
+_COVERED = re.compile(r"^covered by (T[1-9]\d*)$", re.I)
+_CLASH = re.compile(r"^clash:\s*(\S.*)$", re.I)
 # No linter for the code the tasks touch: the user adds one or goes on without.
 NO_LINTER = "none"
 NO_LINTER_CHOICES = ("add-one", "go-on-without")
@@ -177,5 +186,106 @@ def linter_choice(linter: str | None, choice: object) -> bool:
     return True
 
 
-__all__ = ["ALWAYS", "WHEN_NEEDED", "algorithm_points", "check_note", "check_task", "item_kind", "linter_choice",
-           "note_items", "quotes"]
+def security_checks(state: dict, slug: str, spec_text: str) -> list[dict]:
+    """The kept security checks a plan maps: the open kept security findings of this spec, and of the system when no
+    task links them yet (``crav1/sot/system/security.md`` shows them), then each filled line of the spec's own
+    ``## Security`` section (``SEC1``, ``SEC2``, by place). Each: key, finding id or None, text, linked handles."""
+    from crav1_2 import view_model as vm  # noqa: PLC0415
+    from crav1_2.close_check import candidates, linked_tasks  # noqa: PLC0415
+    from crav1_2.finder_input import spec_lines  # noqa: PLC0415
+    from crav1_2.ids import handle  # noqa: PLC0415
+    from crav1_2.plan import _filled  # noqa: PLC0415
+
+    slice_id = (vm.slices_by_slug(state).get(slug) or {}).get("slice")
+    reviews = state.get("reviews") or {}
+    handles = vm.task_handles(state)
+    out = []
+    for rec in candidates(state)[0]:
+        run = reviews.get(rec.get("review")) or {}
+        linked = linked_tasks(state, rec["finding"])
+        mine = (rec.get("slice") or run.get("slice")) == slice_id or (run.get("target") == "spec"
+                                                                       and run.get("ref") == slug)
+        if mine or (run.get("target") == "system" and not linked):
+            out.append({"key": handle(rec["finding"]), "item": rec["finding"], "text": rec.get("text") or "",
+                        "linked": [handles.get(task, task) for task in linked]})
+    lines = [_filled(row["text"]) for row in spec_lines(spec_text) if row["section"].strip().casefold() == "security"]
+    for number, line in enumerate([line for line in lines if line], 1):
+        out.append({"key": f"SEC{number}", "item": None, "text": line, "linked": []})
+    return out
+
+
+def security_trace(checks: list[dict], mapping: object, rows: list[dict], existing: dict[str, dict],
+                   non_goals: list[str], slug: str, *, need: bool) -> tuple[list[str], list[tuple[str, str]]]:
+    """Each kept security check maps to a task: ``#N`` (a task of this cut) or ``covered by T#`` (a task that already
+    proves it). A clash with a non-goal stops the cut for tighten-spec. Returns the card's trace lines and the
+    (task id, finding id) links to write; with ``need`` a check with no task is refused."""
+    from crav1_2 import words as wt  # noqa: PLC0415
+
+    mapping = {} if mapping is None else mapping
+    keys = [row["key"] for row in checks]
+    if not isinstance(mapping, dict) or any(not isinstance(value, str) for value in mapping.values()):
+        raise EngineError('Refused: security is one object, a task per kept security check: {"FN-1JA6": "#2"} or '
+                          '{"SEC1": "covered by T1"}.')
+    unknown = [key for key in mapping if key not in keys]
+    if unknown:
+        raise EngineError(f"Refused: security names {', '.join(unknown)}, which is not a kept security check of "
+                          f"{slug}. Kept security checks: {', '.join(keys) or 'none'}.")
+    by_number = {row["number"]: row for row in rows if row.get("number")}
+    by_handle = {**existing, **{row["handle"]: row for row in rows}}
+    lines, links = [], []
+    for row in checks:
+        said = " ".join(mapping.get(row["key"], "").split())
+        name = f"{row['key']} ({row['text']})"
+        clash = _CLASH.match(said)
+        if clash:
+            words = clash.group(1).casefold()
+            hit = next((goal for goal in non_goals if words in goal.casefold() or goal.casefold() in words), None)
+            if not hit:
+                raise EngineError(f"Refused: the clash for {name} names no non-goal of {slug}. Non-goals: "
+                                  + "; ".join(non_goals) + ".")
+            raise EngineError(f"Refused: the kept security check {name} clashes with the non-goal \"{hit}\". It is "
+                              "not encoded as a task: send it to tighten-spec, "
+                              f"`{wt.one_x('crav1-tighten-spec', slug)}`. Nothing was written.")
+        place, covered = _PLACE.match(said), _COVERED.match(said)
+        target = by_number.get(int(place.group(1))) if place else by_handle.get(covered.group(1).upper()) \
+            if covered else None
+        if said and target is None:
+            raise EngineError(f"Refused: security maps {row['key']} to {said}, which is not a task of this cut "
+                              "(#N) or covered by a task of the spec (covered by T#).")
+        if target is not None:
+            handle_text = target.get("handle") or covered.group(1).upper()
+            lines.append(f"- {name}: {handle_text}" if place else f"- {name}: covered by {handle_text}")
+            if row["item"]:
+                links.append((target["task"], row["item"]))
+        elif row["linked"]:
+            lines.append(f"- {name}: covered by {', '.join(row['linked'])}")
+        elif need:
+            raise EngineError(f"Refused: the kept security check {name} has no task. Map it to a task of this cut "
+                              "(#N) or to the task that already proves it (covered by T#) in security. Nothing was "
+                              "written.")
+        else:
+            lines.append(f"- {name}: no task yet; map it to #N or covered by T#")
+    return lines, links
+
+
+def link_events(state: dict, links: list[tuple[str, str]], after: int) -> list[dict]:
+    """One ``task.changed`` per task a kept security finding maps to, its ``links`` naming the finding beside the
+    links it has, so the close-check closes the finding once that task is verified and merged. ``after`` is the
+    number of task.created the cut made, whose ids come first."""
+    import time  # noqa: PLC0415
+
+    from crav1_2.schema import now_utc  # noqa: PLC0415
+    from crav1_2.ulid import ulid  # noqa: PLC0415
+
+    by_task: dict[str, list[str]] = {}
+    for task, finding in links:
+        have = by_task.setdefault(task, list(((state.get("tasks") or {}).get(task) or {}).get("links") or []))
+        if finding not in have:
+            have.append(finding)
+    base = int(time.time() * 1000) + after + 1  # after the cut's own task.created ids
+    return [{"v": 1, "id": ulid(base + offset), "at": now_utc(), "by": "engine", "type": "task.changed",
+             "data": {"task": task, "links": found}} for offset, (task, found) in enumerate(by_task.items())]
+
+
+__all__ = ["ALWAYS", "WHEN_NEEDED", "algorithm_points", "check_note", "check_task", "item_kind", "link_events",
+           "linter_choice", "note_items", "quotes", "security_checks", "security_trace"]

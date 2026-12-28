@@ -50,7 +50,7 @@ PLAN_KEYS = ("constraints", "approach", "risks")
 # verify_note (the named checks), edge, algorithm and touches (C071, crav1_2.plan_checks).
 TASK_KEYS = {"label", "step", "covers", "checks", "files", "after", "steps", "verify_note", "edge", "algorithm",
              "touches"}
-PAYLOAD_KEYS = {"plan", "linter", "missed", "tasks", "pieces", "no_linter"}
+PAYLOAD_KEYS = {"plan", "linter", "missed", "tasks", "pieces", "no_linter", "security"}
 # What a plan does with each built piece (2.0.0-alpha.47, rollup 2.5): finish it, add a test for it, or leave it.
 # finish and add-a-test cut one task each; leave cuts nothing. add-a-test takes unit (the default) or integration.
 PIECE_CHOICES = ("finish", "add-a-test", "leave")
@@ -251,7 +251,7 @@ def parse_payload(payload: dict | None, facts: dict, ids: set[str], spec_text: s
     if not isinstance(payload, dict) or not set(payload) <= PAYLOAD_KEYS or "plan" not in payload \
             or "tasks" not in payload:
         raise EngineError('Refused: plan write reads one JSON object: {"plan": {"constraints", "approach", '
-                          '"risks"}, "linter"?, "no_linter"?, "missed"?, "tasks": [...], "pieces"?}.')
+                          '"risks"}, "linter"?, "no_linter"?, "missed"?, "tasks": [...], "pieces"?, "security"?}.')
     plan = payload["plan"]
     if not isinstance(plan, dict) or not set(plan) <= set(PLAN_KEYS):
         raise EngineError(f"Refused: plan holds only {', '.join(PLAN_KEYS)}: build reasoning, no tasks.")
@@ -520,9 +520,10 @@ def manual_stub(row: dict) -> str:
 
 
 def recap(slug: str, points: list[str], plan_text: str, rows: list[dict], steps: list[dict],
-          pieces: list[dict] | None = None, choices: dict[str, dict] | None = None) -> str:
+          pieces: list[dict] | None = None, choices: dict[str, dict] | None = None,
+          extra: list[str] | None = None) -> str:
     """The one plain recap card: the missed points first, then plan.md, the built pieces with their three choices,
-    then the tasks by spec step."""
+    then the tasks by spec step, then the ``extra`` lines of the checks each task needs (C071)."""
     from crav1_2.task_fields import kind  # noqa: PLC0415
 
     outcome = {step["id"]: step["outcome"] for step in steps}
@@ -557,6 +558,7 @@ def recap(slug: str, points: list[str], plan_text: str, rows: list[dict], steps:
         if kind(row) == "guided":
             lines.append(f"  steps file: {manual_rel(slug, row['handle'])}")
     new = len([row for row in rows if not row.get("kept")])
+    lines += list(extra or [])
     lines += ["", f"Card: Write plan.md and cut these {new} tasks for {slug}?",
               "- Yes, do it (Recommended): writes plan.md, appends one task.created per task, writes the guided "
               "steps files, and rebuilds tasks.md.",
@@ -594,11 +596,22 @@ def write_word(project: Path, args: list[str], payload: dict | None) -> dict:
     order = order + piece_tasks(pieces, choices, len(order) + 1)
     slice_rec = vm.slices_by_slug(state)[slug]
     events, rows = _cut(state, slug, slice_rec["slice"], order)
+    # The checks each task needs (C071): the kept security checks, each mapped to a task, as the card's trace.
+    from crav1_2 import plan_checks as pc  # noqa: PLC0415
+
+    handles = vm.task_handles(state)
+    existing = {handles[task["task"]]: {"task": task["task"], "handle": handles[task["task"]]}
+                for task in vm.slice_tasks(state, slice_rec["slice"]) if not task.get("removed")}
+    trace, links = pc.security_trace(pc.security_checks(state, slug, spec_text), payload.get("security"), rows,
+                                     existing, facts["non_goals"], slug, need=yes)
+    extra = ["", "Kept security checks, each mapped to a task (the trace):", *trace] if trace else []
+    created = len(events)
+    events += pc.link_events(state, links, len(order))
     title = vm.label(state, slice_rec["slice"])
     old_plan = project / spec_rel(slug, "plan.md")
     text = render_plan(title, parsed["plan"], piece_lines(pieces, choices), parsed["linter"],
                        old_plan.read_text(encoding="utf-8") if old_plan.is_file() else None)
-    card = recap(slug, points, text, rows, facts["steps"], pieces, choices)
+    card = recap(slug, points, text, rows, facts["steps"], pieces, choices, extra)
     guided = [row for row in rows if "manual" in row["checks"] and not row.get("kept")]
     manual = [manual_rel(slug, row["handle"]) for row in guided]
     out = {"slug": slug, "missed": points, "plan": spec_rel(slug, "plan.md"), "plan_text": text,
@@ -608,8 +621,9 @@ def write_word(project: Path, args: list[str], payload: dict | None) -> dict:
                       for row in pieces]}
     if not yes:
         return {**out, "wrote": False,
-                "text": card + f"Would write {spec_rel(slug, 'plan.md')} and append {len(events)} task.created. "
-                               "Wrote nothing.\n",
+                "text": card + f"Would write {spec_rel(slug, 'plan.md')} and append {created} task.created"
+                               + (f" and {len(events) - created} task.changed (security links)"
+                                  if len(events) > created else "") + ". Wrote nothing.\n",
                 "ending": wt.run_next("Say yes to write the plan and cut the tasks; the skill adds yes to the same "
                                       "words:", "walk", "make-plan", slug)}
     for rel in manual:
@@ -622,8 +636,10 @@ def write_word(project: Path, args: list[str], payload: dict | None) -> dict:
         guarded_write(project, rel, manual_stub(row).encode("utf-8"))
     views = _views(project, slug)
     return {**out, "wrote": True, "appended": [event["type"] for event in events], "views": views,
-            "text": f"Wrote {spec_rel(slug, 'plan.md')} (build reasoning only) and cut {len(events)} tasks as "
-                    "task.created events" + (f", with {len(manual)} guided steps files" if manual else "") + ".\n",
+            "text": f"Wrote {spec_rel(slug, 'plan.md')} (build reasoning only) and cut {created} tasks as "
+                    "task.created events" + (f", with {len(manual)} guided steps files" if manual else "")
+                    + (f", and linked {len(events) - created} tasks to the kept security findings they prove"
+                       if len(events) > created else "") + ".\n",
             "ending": wt.run_next("Review the plan with one fresh agent, then walk its findings one at a time:",
                                   "walk", "review-plan", slug)}
 

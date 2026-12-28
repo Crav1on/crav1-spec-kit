@@ -290,6 +290,81 @@ class Regression(Base):
         self.assertIn("checks must list words from", str(caught.exception))
 
 
+class Security(Base):
+    extra = {"Security": ["Check: the feed password never reaches the import log."]}
+
+    def setUp(self):
+        super().setUp()
+        from crav1_2 import ids  # noqa: PLC0415
+        from crav1_2.repo import append_events  # noqa: PLC0415
+        from crav1_2.ulid import ulid  # noqa: PLC0415
+
+        review, self.finding = ids.new_id("review"), ids.new_id("finding")
+        self.handle = ids.handle(self.finding)
+        at = "2026-12-28T09:00:00Z"
+        append_events(self.root, [
+            {"v": 1, "id": ulid(), "at": at, "by": "engine", "type": "review.ran",
+             "data": {"review": review, "check": "security", "target": "spec", "ref": SLUG, "agent": "check-security"}},
+            {"v": 1, "id": ulid(), "at": at, "by": "engine", "type": "finding.recorded",
+             "data": {"finding": self.finding, "review": review, "severity": "major", "state": "kept",
+                      "text": "Check: each feed row is checked against the partner's signature."}}])
+
+    def links(self) -> dict[str, list[str]]:
+        from crav1_2.fold import fold_events  # noqa: PLC0415
+
+        state = fold_events(read_events(self.root))
+        return {rec["label"]: rec.get("links") or [] for rec in state["tasks"].values()}
+
+    def test_each_kept_security_check_maps_to_a_task(self):
+        tasks = [task("Read the partner feed", ["lint", "unit"]),
+                 task("Check each row's signature", ["lint", "unit"])]
+        preview = self.write(tasks, yes=False)
+        self.assertIn("Kept security checks, each mapped to a task (the trace):", preview["card_text"])
+        self.assertIn(f"{self.handle} (Check: each feed row is checked against the partner's signature.): no task "
+                      "yet", preview["card_text"])
+        self.assertIn("SEC1 (Check: the feed password never reaches the import log.): no task yet",
+                      preview["card_text"])
+        text = self.refused(tasks)
+        self.assertIn("has no task. Map it to a task of this cut (#N) or to the task that already proves it "
+                      "(covered by T#)", text)
+        out = self.write(tasks, security={self.handle: "#2", "SEC1": "#1"})
+        self.assertIn(f"{self.handle} (Check: each feed row is checked against the partner's signature.): T2",
+                      out["card_text"])
+        self.assertIn("SEC1 (Check: the feed password never reaches the import log.): T1", out["card_text"])
+        # The finding is linked to its task: the trace the close-check reads, so it closes once T2 is done.
+        self.assertEqual(self.links()["Check each row's signature"], [self.finding])
+        self.assertEqual(self.links()["Read the partner feed"], [])
+
+    def test_covered_by_a_task_that_already_proves_it(self):
+        self.write([task("Read the partner feed", ["lint", "unit"])], security={self.handle: "#1", "SEC1": "#1"})
+        out = self.write([task("Read the partner feed", ["lint", "unit"]), task("Show the import result",
+                                                                               ["lint", "browser"])],
+                         security={"SEC1": "covered by T1"}, yes=False)
+        self.assertIn("SEC1 (Check: the feed password never reaches the import log.): covered by T1",
+                      out["card_text"])
+        # The finding linked on the first cut is covered by that task on the next one, with no entry.
+        self.assertIn(f"{self.handle} (Check: each feed row is checked against the partner's signature.): covered by "
+                      "T1", out["card_text"])
+        text = self.refused([task("Show the import result", ["lint", "browser"])],
+                            security={"SEC1": "covered by T9"})
+        self.assertIn("which is not a task of this cut (#N) or covered by a task of the spec (covered by T#)", text)
+
+    def test_a_clash_with_a_non_goal_goes_to_tighten_spec(self):
+        tasks = [task("Read the partner feed", ["lint", "unit"])]
+        for yes in (False, True):
+            before = snapshot(self.root)
+            with self.assertRaises(EngineError) as caught:
+                self.write(tasks, yes=yes, security={self.handle: "clash: no live streaming", "SEC1": "#1"})
+            text = str(caught.exception)
+            self.assertIn("clashes with the non-goal \"No live streaming of the feed.\"", text)
+            self.assertIn(f"It is not encoded as a task: send it to tighten-spec, `{names.command('spec')} {SLUG}`",
+                          text)
+            self.assertNotIn(names.command("walk"), text)
+            self.assertEqual(before, snapshot(self.root))
+        text = self.refused(tasks, security={self.handle: "clash: a goal the spec does not have", "SEC1": "#1"})
+        self.assertIn("names no non-goal", text)
+
+
 class SkillText(unittest.TestCase):
     def read(self) -> str:
         from support import V2  # noqa: PLC0415
@@ -318,6 +393,13 @@ class SkillText(unittest.TestCase):
                       "**Two parts that meet** are named in `edge` and get an `integration` check"):
             self.assertIn(words, text)
         self.assertIn("The guided and host-setup runs come in a later version.", text)
+
+    def test_make_plan_names_the_security_mapping(self):
+        text = self.read()
+        for words in ("**Kept security checks**", "`crav1/sot/system/security.md`", "`## Security` section",
+                      '`{"FN-1JA6": "#2"}`', '`{"SEC1": "covered by T1"}`', "The yes is refused while a check has no "
+                      "task", "`clash: <the non-goal>`", "names tighten-spec"):
+            self.assertIn(words, text)
 
 
 if __name__ == "__main__":
