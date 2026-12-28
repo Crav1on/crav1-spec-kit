@@ -340,6 +340,42 @@ class RankRule(unittest.TestCase):
         self.assertEqual(promotion_pair(self.state(("sample-pre-prod", "release", 1), ("sample-prod", "main", 2)),
                                         None), (("release", "main"), True))
 
+    def test_pre_prod_rank_agrees_with_the_guard(self):
+        # C126: `pre-prod` is pre-prod in both the guard and the rank; `pre-production` and `prod-pre` are production
+        # in both. On every name, the rank says production exactly when the guard does.
+        for name, rank in (("pre-prod", 3), ("sample-pre-prod", 3), ("pre_prod", 3), ("pre.prod", 3),
+                           ("sample-preprod", 3), ("pre-production", 4), ("sample_pre_production", 4),
+                           ("prod-pre", 4), ("sample-prod-pre", 4), ("sample-test", 1), ("product-api", None)):
+            with self.subTest(name=name):
+                self.assertEqual(name_rank(name), rank)
+                self.assertEqual(name_rank(name) == 4, env.is_production(name))
+        # The release pair follows: pre-production is production, so it is the target, above pre-prod.
+        self.assertEqual(promotion_pair(self.state(("sample-pre-production", "main", 1),
+                                                   ("sample-pre-prod", "release", 2)), None),
+                         (("release", "main"), True))
+        self.assertEqual(promotion_pair(self.state(("sample-prod-pre", "main", 1), ("sample-pre-prod", "release", 2)),
+                                        None), (("release", "main"), True))
+
+    def test_rank_reads_the_shared_word_table(self):
+        # C126: the release rank reads its words through the one table (`ENV_WORDS` in env.py). Every alias of a word
+        # ranks as its word does, production words rank last, and the rank has no word of its own besides qa.
+        from crav1_2.ship_release import RANK, STEPS  # noqa: PLC0415
+
+        self.assertEqual(set(RANK) - set(env.ALIASES), {"qa"})
+        for word, aliases in env.ENV_WORDS.items():
+            for alias in aliases:
+                with self.subTest(word=word, alias=alias):
+                    if env.WORD_CLASS[word] == "prod":
+                        self.assertEqual(name_rank(f"sample-{alias}"), 4)
+                    else:
+                        self.assertEqual(name_rank(f"sample-{alias}"), STEPS[word])
+                        self.assertEqual(RANK[alias], STEPS[word])
+        self.assertEqual({alias: RANK[alias] for alias in ("dev", "development", "test", "testing", "stage",
+                                                           "staging", "uat", "qa", "preprod")},
+                         {"dev": 0, "development": 0, "test": 1, "testing": 1, "stage": 2, "staging": 2, "uat": 2,
+                          "qa": 2, "preprod": 3})
+        self.assertEqual(name_rank("sample-pre-prod"), STEPS["pre-prod"])
+
     def test_order_when_a_name_says_no_step(self):
         self.assertEqual(promotion_pair(self.state(("blue", "develop", 1), ("green", "main", 2)), None),
                          (("develop", "main"), True))

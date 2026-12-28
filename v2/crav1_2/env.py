@@ -3,7 +3,11 @@
 ``env guard <name>...`` turns the 1.x production rules into one script. A name is split into whole-word tokens on
 ``-``, ``_``, ``.``, ``/`` and spaces, in lower case. ``prod``, ``production``, ``prd`` and ``live`` mark production;
 a token only counts whole, so ``product-api`` is not production. Prod wins: a name that also says ``test`` (or any
-other environment word) is production all the same. The word writes nothing.
+other environment word) is production all the same. The pair ``pre`` then ``prod`` (``pre-prod``, ``pre_prod``,
+``pre.prod``) is pre-prod, not production (C126); ``pre-production`` and ``prod-pre`` are production. The release
+rank (``ship_release.name_rank``) takes the same verdict. Every environment word is read through one table
+(``ENV_WORDS``, C126): dev (development), test (testing), stage (staging), uat, pre-prod (preprod), prod (production,
+prd) and live; a guard line names the words a name says. The word writes nothing.
 
 Every data read of one environment goes through ``guarded_read``: a production name stops it before the read
 starts. Only the names that listing commands return are ever read (C125); a production mark ends the reading of that
@@ -21,7 +25,10 @@ request that starts the read (C125): when they name production, prod or live (pr
 the read stops before any host is asked, lists no resource and writes nothing. A pre-prod, shared-with-prod or
 prod-only resource is never read in full: the preview carries one yes or no card for all three together;
 ``env read shape`` reads them for shape and connections only (``shape_read``), and ``env read no-shape`` lists them
-as not read, a prod-only resource in Skipped.
+as not read, a prod-only resource in Skipped. Every listed resource has exactly one class (``classify``, C126):
+prod-only (production with no non-prod twin), shared with prod, pre-prod, taken (non-prod) or unmarked; its mark
+line shows it. On an Azure DevOps repo the read also prints the Azure Boards task type and done-state lines
+(``boards_lines``, C126), and with ``yes`` appends them once per project as one ``boards.lined``.
 
 ``env map [repo <name>] [yes]`` (the ``map-cicd`` word) reads the pipeline YAML with a line parser
 (``crav1_2.pipeline_map``) and reads no host. With ``yes`` it appends one ``promotion.lined`` per new or changed
@@ -41,7 +48,17 @@ from crav1_2 import words as wt
 from crav1_2.ending import _check as check_ending
 from crav1_2.errors import EngineError
 
-PROD_TOKENS = ("prod", "production", "prd", "live")
+# The environment words and their aliases (C126): the one table every environment word is read through, whole words
+# only (``device`` is not dev, ``testing`` is test). dev, test, stage and uat are non-prod; pre-prod is pre-prod, and
+# so is the pair ``pre`` then ``prod``; prod and live are production, and prod wins.
+ENV_WORDS = {"dev": ("dev", "development"), "test": ("test", "testing"), "stage": ("stage", "staging"),
+             "uat": ("uat",), "pre-prod": ("preprod",), "prod": ("prod", "production", "prd"), "live": ("live",)}
+WORD_CLASS = {"dev": "non-prod", "test": "non-prod", "stage": "non-prod", "uat": "non-prod", "pre-prod": "pre-prod",
+              "prod": "prod", "live": "prod"}
+ALIASES = {alias: word for word, aliases in ENV_WORDS.items() for alias in aliases}
+PROD_TOKENS = tuple(alias for alias, word in ALIASES.items() if WORD_CLASS[word] == "prod")
+PREPROD_TOKENS = tuple(alias for alias, word in ALIASES.items() if WORD_CLASS[word] == "pre-prod")
+NONPROD_TOKENS = tuple(alias for alias, word in ALIASES.items() if WORD_CLASS[word] == "non-prod")
 _SPLIT = re.compile(r"[-_./\s]+")
 T = TypeVar("T")
 
@@ -55,21 +72,53 @@ def tokens(name: str) -> list[str]:
     return [part for part in _SPLIT.split(str(name or "").strip().lower()) if part]
 
 
+def pre_prod_pair(found: list[str], at: int) -> bool:
+    """Whether the token at ``at`` is the ``prod`` of the pair ``pre`` then ``prod`` (C126): that pair is pre-prod,
+    and its ``prod`` is not production. Order matters: ``prod-pre`` is production, and so is ``pre-production``."""
+    return found[at] == "prod" and at > 0 and found[at - 1] == "pre"
+
+
+def env_words(name: str) -> list[tuple[str, str]]:
+    """The environment words of a name, in order, through the one table: (the token as written, its word).
+    ``Sample-Testing.db`` gives (testing, test); the pair ``pre`` then ``prod`` is one word, (pre-prod, pre-prod)."""
+    found, out = tokens(name), []
+    for at, token in enumerate(found):
+        if token == "pre" and at + 1 < len(found) and found[at + 1] == "prod":
+            out.append(("pre-prod", "pre-prod"))
+        elif token in ALIASES and not pre_prod_pair(found, at):
+            out.append((token, ALIASES[token]))
+    return out
+
+
 def production_token(name: str) -> str | None:
-    """The token that marks the name production, or None. Prod wins over every other environment word."""
-    return next((token for token in tokens(name) if token in PROD_TOKENS), None)
+    """The token that marks the name production, or None. Prod wins over every other environment word; the ``prod``
+    of the pre-prod pair is not a production token."""
+    return next((token for token, word in env_words(name) if WORD_CLASS[word] == "prod"), None)
 
 
 def is_production(name: str) -> bool:
     return production_token(name) is not None
 
 
+def says_pre_prod(name: str) -> bool:
+    """Whether the name says pre-prod: the token ``preprod``, or the pair ``pre`` then ``prod``."""
+    return any(WORD_CLASS[word] == "pre-prod" for _token, word in env_words(name))
+
+
 def verdict(name: str) -> dict:
-    """One name's guard verdict: its tokens, whether it is production, and why, in plain words."""
+    """One name's guard verdict: its tokens, its environment words, whether it is production, and why."""
     hit = production_token(name)
-    why = (f"the whole word `{hit}` marks production" if hit
-           else "no whole word marks production (prod, production, prd, live)")
-    return {"name": name, "tokens": tokens(name), "production": hit is not None, "why": why}
+    if hit:
+        why = f"the whole word `{hit}` marks production"
+    elif says_pre_prod(name):
+        why = "it says pre-prod, which is not production (prod, production, prd, live)"
+    else:
+        why = "no whole word marks production (prod, production, prd, live)"
+    words = []
+    for _token, word in env_words(name):
+        if word not in words:
+            words.append(word)
+    return {"name": name, "tokens": tokens(name), "words": words, "production": hit is not None, "why": why}
 
 
 def guarded_read(name: str, read: Callable[[], T]) -> T:
@@ -86,7 +135,7 @@ def guard_word(args: list[str]) -> dict:
         raise EngineError("Refused: env guard takes one or more environment names, as in `env guard sample-app-prod`.")
     rows = [verdict(name) for name in args]
     lines = [f"- {row['name']}: {'production' if row['production'] else 'not production'} ({row['why']})."
-             for row in rows]
+             + (f" Environment words: {', '.join(row['words'])}." if row["words"] else "") for row in rows]
     stopped = [row["name"] for row in rows if row["production"]]
     if stopped:
         lines.append(f"A data read stops before it starts for: {', '.join(stopped)}. Only their names are read.")
@@ -161,12 +210,19 @@ def listing(root: Path, place: dict) -> dict:
         for name in _names_of(read, raw):
             seen = verdict(name)
             marks.append({"env": name, "host": read["host"], "kind": read["kind"],
-                          "production": seen["production"], "source": read["source"], "why": seen["why"]})
+                          "production": seen["production"], "source": read["source"], "why": seen["why"],
+                          "words": seen["words"]})
     return {"marks": marks, "unread": unread, "stopped": [mark["env"] for mark in marks if mark["production"]]}
 
 
 def _mark_data(mark: dict) -> dict:
     return {key: mark[key] for key in ("env", "host", "kind", "production", "source")}
+
+
+def _shown(mark: dict) -> dict:
+    """One mark as the read returns it: its event data, its environment words, its class and its twins (C126)."""
+    return {**_mark_data(mark), "words": list(mark.get("words") or []), "class": mark.get("class"),
+            "twins": list(mark.get("twins") or [])}
 
 
 def env_detail(mark: dict) -> dict:
@@ -175,17 +231,17 @@ def env_detail(mark: dict) -> dict:
     return _mark_data(mark)
 
 
-# Shape-only classes (C125) ------------------------------------------------------------
-# Pre-prod, shared-with-prod and prod-only resources are read for shape and connections only, and only after one yes;
-# never in full. Shared and prod-only trip the production guard; pre-prod does not, but is never read in full either.
-# A name's own production verdict is the guard's, unchanged; the sources beside it are the earlier marks in the log
-# from another source (a 1.x marks line the move brought over), so a name that says dev with a line that says prod is
-# shared with prod.
-NONPROD_TOKENS = ("dev", "development", "test", "stage", "staging", "uat")
-PREPROD_TOKENS = ("preprod",)
+# The five classes (C125, C126) ----------------------------------------------------------
+# Every resource has one class: prod-only, shared with prod, pre-prod, taken or unmarked. Pre-prod, shared-with-prod
+# and prod-only resources are read for shape and connections only, and only after one yes; never in full. Shared and
+# prod-only trip the production guard; pre-prod does not, but is never read in full either. A name's own production
+# verdict is the guard's, unchanged; the sources beside it are the earlier marks in the log from another source (a
+# 1.x marks line the move brought over), so a name that says dev with a line that says prod is shared with prod.
+CLASSES = ("prod-only", "shared", "pre-prod", "taken", "unmarked")
 SHAPE_ONLY = ("pre-prod", "shared", "prod-only")
 TRIPS = ("shared", "prod-only")
-CLASS_LABEL = {"pre-prod": "pre-prod", "shared": "shared with prod", "prod-only": "prod only"}
+CLASS_LABEL = {"pre-prod": "pre-prod", "shared": "shared with prod", "prod-only": "prod only", "taken": "taken",
+               "unmarked": "unmarked"}
 
 
 class ShapeOnly(EngineError):
@@ -193,21 +249,21 @@ class ShapeOnly(EngineError):
 
 
 def name_says(name: str) -> str | None:
-    """What one name says as a source: the production word (the guard's verdict), preprod, a non-prod word, or None."""
-    hit = production_token(name)
-    if hit:
-        return hit
-    found = tokens(name)
-    return next((token for token in found if token in PREPROD_TOKENS), None) or \
-        next((token for token in found if token in NONPROD_TOKENS), None)
+    """What one name says as a source, through the word table: the production word (the guard's verdict), else the
+    pre-prod word, else the first non-prod word, else None. The stricter class wins."""
+    found = env_words(name)
+    for kind in ("prod", "pre-prod", "non-prod"):
+        hit = next((token for token, word in found if WORD_CLASS[word] == kind), None)
+        if hit:
+            return hit
+    return None
 
 
 def _says_class(word: str | None) -> str | None:
-    if word in PROD_TOKENS or word == "prod":
-        return "prod"
-    if word in PREPROD_TOKENS or word == "pre-prod":
+    """The class one token says, through the word table (the pre-prod pair is written ``pre-prod``)."""
+    if word == "pre-prod":
         return "pre-prod"
-    return "non-prod" if word else None
+    return WORD_CLASS[ALIASES[word]] if word in ALIASES else None
 
 
 def earlier_sources(project: Path, listed: set[str]) -> dict[str, dict[str, bool]]:
@@ -225,27 +281,42 @@ def earlier_sources(project: Path, listed: set[str]) -> dict[str, dict[str, bool
     return out
 
 
-def classify(marks: list[dict], earlier: dict[str, dict[str, bool]]) -> list[dict]:
-    """Give every mark its class and its sources (C125). Prod-only: only production sources. Shared: one source says
-    production and another says non-prod or pre-prod. Pre-prod: a source says pre-prod and none says production.
-    A shared or prod-only mark is production. Every other mark has no class and is read as before."""
+def _sources(mark: dict, earlier: dict[str, dict[str, bool]]) -> list[tuple[str, str]]:
+    """Every source on this one resource, as (what it says, its text): the name, then each earlier mark of the same
+    host, kind and name from another source. A mark on another resource, however alike its name, is not one."""
     from crav1_2.fold_types import env_key  # noqa: PLC0415
 
+    word = name_says(mark["env"])
+    sources = [(_says_class(word), f"the name says {word} ({mark['source']})")] if word else []
+    for source, production in (earlier.get(env_key(mark)) or {}).items():
+        sources.append(("prod" if production else "non-prod", f"{source} says {'prod' if production else 'not prod'}"))
+    return sources
+
+
+def classify(marks: list[dict], earlier: dict[str, dict[str, bool]]) -> list[dict]:
+    """Give every mark exactly one of the five classes, with its sources and its twins (C125, C126), the stricter
+    class first:
+
+    - prod-only: a source says production and the resource has no non-prod twin;
+    - shared (with prod): a source says production and it has a non-prod twin, another source on this same resource
+      (host, kind and name) that says non-prod or pre-prod; a similar name elsewhere is not a twin;
+    - pre-prod: a source says pre-prod and none says production;
+    - taken: a source says non-prod and none says production or pre-prod;
+    - unmarked: no source says an environment word.
+
+    A shared or prod-only mark is production. Taken and unmarked marks are read as before."""
     for mark in marks:
-        word = name_says(mark["env"])
-        sources = [(_says_class(word), f"the name says {word} ({mark['source']})")] if word else []
-        for source, production in (earlier.get(env_key(mark)) or {}).items():
-            sources.append(("prod" if production else "non-prod",
-                            f"{source} says {'prod' if production else 'not prod'}"))
+        sources = _sources(mark, earlier)
         says = {kind for kind, _text in sources}
-        if "prod" in says and says - {"prod"}:
-            mark["class"] = "shared"
-        elif "prod" in says:
-            mark["class"] = "prod-only"
+        mark["twins"] = [text for kind, text in sources if kind in ("non-prod", "pre-prod")] if "prod" in says else []
+        if "prod" in says:
+            mark["class"] = "shared" if mark["twins"] else "prod-only"
         elif "pre-prod" in says:
             mark["class"] = "pre-prod"
+        elif "non-prod" in says:
+            mark["class"] = "taken"
         else:
-            mark["class"] = None
+            mark["class"] = "unmarked"
         mark["sources"] = [text for _kind, text in sources]
         if mark["class"] in TRIPS:
             mark["production"] = True
@@ -310,8 +381,14 @@ def _who(mark: dict) -> str:
 
 
 def _class_text(mark: dict) -> str:
-    """The class with every source: a shared line is labelled `shared with prod` and shows both sources."""
-    return f"{CLASS_LABEL[mark['class']]} ({'; '.join(mark['sources'])})"
+    """The class with every source: a shared line is labelled `shared with prod` and shows both sources; a prod-only
+    line says it has no non-prod twin, and an unmarked one that no source names an environment (C126)."""
+    parts = list(mark["sources"])
+    if mark["class"] == "prod-only":
+        parts.append("no non-prod twin")
+    if not parts:
+        parts.append("no source names an environment")
+    return f"{CLASS_LABEL[mark['class']]} ({'; '.join(parts)})"
 
 
 def card_lines(held: list[dict]) -> list[str]:
@@ -483,6 +560,8 @@ def _mark_line(mark: dict, shaped: bool = False) -> str:
         state = (f"{state}; {_class_text(mark)}, read for shape and connections only after one yes"
                  if mark["class"] in TRIPS else
                  f"{_class_text(mark)}: never read in full, for shape and connections only after one yes")
+    elif mark.get("class") in CLASSES:
+        state = f"{state}; {_class_text(mark)}"
     return f"- {mark['env']} ({HOST_LABEL[mark['host']]} {mark['kind'].replace('-', ' ')}): {state}."
 
 
@@ -493,6 +572,73 @@ def _sign_in(unread: list[dict]) -> str | None:
                         if row["code"] == "not-signed-in"})
         return " and ".join(f"`{tool}`" for tool in tools)
     return None
+
+
+# The Azure Boards lines (C126) -----------------------------------------------------------
+# On an Azure DevOps repo the environment read appends, once per project, the Azure Boards task type line (the work
+# item type a task becomes: the recorded child-type, default User Story) and that type's done-state line, read from the
+# project with one read-only GET. A project whose lines are in the log is not read or appended again.
+BOARDS_SOURCE = "Azure DevOps work item type states"
+DONE_QUERY = "value[?category=='Completed'].name"
+
+
+def boards_project(place: dict) -> str | None:
+    """The Azure DevOps project (``org/project``) of the repo, or None when the repo is not on Azure DevOps."""
+    if place.get("host") != "azure" or not place.get("project"):
+        return None
+    return f"{place['org']}/{place['project']}" if place.get("org") else place["project"]
+
+
+def boards_lines(project: Path, root: Path, place: dict) -> dict | None:
+    """The Azure Boards task type and done-state lines of the repo's Azure DevOps project (C126), or None off Azure
+    DevOps. Once per project: when a ``boards.lined`` for it is in the log, its lines come from there, nothing is
+    read and ``new`` is false. Otherwise the done state is read; ``unread`` says why when it could not be."""
+    from crav1_2.boards import chosen  # noqa: PLC0415
+    from crav1_2.repo import read_all_events  # noqa: PLC0415
+
+    where = boards_project(place)
+    if not where:
+        return None
+    for event in read_all_events(project):
+        data = event.get("data") or {}
+        if event.get("type") == "boards.lined" and data.get("project") == where:
+            return {"project": where, "task_type": data["task_type"], "done_state": data["done_state"], "new": False,
+                    "unread": None}
+    task_type = chosen(project)["child_type"]
+    org = ["--org", f"https://dev.azure.com/{place['org']}"] if place.get("org") else []
+    cmd = ["az", "devops", "invoke", "--area", "wit", "--resource", "workItemTypeStates", "--route-parameters",
+           f"project={place['project']}", f"type={task_type}", "--http-method", "GET", "--api-version", "7.1",
+           "--query", DONE_QUERY, "--output", "json", *org]
+    out = {"project": where, "task_type": task_type, "done_state": None, "new": True, "unread": None}
+    try:
+        states = _names_of({"host": "azure-devops"}, host_read._call("azure", cmd, root))  # noqa: SLF001
+    except host_read.Unreadable as exc:
+        out["unread"] = exc.message
+        return out
+    if states:
+        out["done_state"] = states[0]
+    else:
+        out["unread"] = f"the project shows no done state for {task_type}"
+    return out
+
+
+def boards_text(boards: dict | None) -> list[str]:
+    """The two Azure Boards lines, as 1.x wrote them, or why the done state was not read."""
+    if not boards:
+        return []
+    where = boards["project"]
+    if boards["done_state"] is None:
+        return [f"Not read: the done state of {boards['task_type']} in {where} ({boards['unread']}); the Azure Boards "
+                "lines are appended once it can be read."]
+    lines = [f"Azure Boards task type ({where}): {boards['task_type']}",
+             f"Azure Boards task done state ({where}): {boards['done_state']}"]
+    if not boards["new"]:
+        lines.append(f"The Azure Boards lines of {where} are already in the log; they are appended once per project.")
+    return lines
+
+
+def _boards_due(boards: dict | None) -> bool:
+    return bool(boards and boards["new"] and boards["done_state"])
 
 
 def read_words(rest: list[str]) -> tuple[str | None, list[str]]:
@@ -510,8 +656,16 @@ def read_words(rest: list[str]) -> tuple[str | None, list[str]]:
 
 def request_stop(asked: list[str]) -> str | None:
     """The word that names production in the request that starts the read, or None (C125). Prod wins: a request
-    that also names test or dev stops all the same."""
+    that also names test or dev stops all the same. Every word of the request counts: the request is the user's own
+    words, not a list with comments, so a request line that starts with `#` still stops the read when it names
+    production."""
     return production_token(" ".join(asked))
+
+
+def word_lines(text: str) -> list[str]:
+    """The lines of a list of environment words or marks lines that carries comments (C126): a blank line and a line
+    that starts with `#` are ignored. Never applied to the request words of ``env read for``."""
+    return [line for line in text.splitlines() if line.strip() and not line.lstrip().startswith("#")]
 
 
 def _request_stopped(hit: str, command: str) -> dict:
@@ -560,6 +714,9 @@ def read_word(project: Path, rest: list[str], name: str | None, yes: bool) -> di
         lines.append(f"Never read in full: {', '.join(shape_only)} {'is' if len(shape_only) == 1 else 'are'} "
                      f"production, so after your yes only the shape was read ({SHAPE_READ}).")
     lines += [f"Not read: {row['what']} ({row['source']}): {row['reason']}." for row in unread]
+    # The Azure Boards task type and done-state lines, once per Azure DevOps project (C126).
+    boards = boards_lines(project, root, place) if marks else None
+    lines += boards_text(boards)
     card, shapes, not_read, skipped = None, [], [], []
     if held and answer == "shape":
         shapes = [shape_read(root, mark, answer) for mark in held]
@@ -575,9 +732,9 @@ def read_word(project: Path, rest: list[str], name: str | None, yes: bool) -> di
     elif held:
         card = shape_card()
         lines += card_lines(held)
-    result = {"marks": [_mark_data(mark) for mark in marks], "stopped": stopped, "unread": unread,
+    result = {"marks": [_shown(mark) for mark in marks], "stopped": stopped, "unread": unread,
               "new": [_mark_data(mark) for mark in fresh], "shape_only": [_held_data(mark) for mark in held],
-              "card": card, "shapes": shapes, "not_read": not_read, "skipped": skipped}
+              "card": card, "shapes": shapes, "not_read": not_read, "skipped": skipped, "boards": boards}
     if not marks:
         fix = _sign_in(unread)
         ending = (f"Run next:\nSign the host CLI in, then read again:\n{fix}\n" if fix else
@@ -589,6 +746,9 @@ def read_word(project: Path, rest: list[str], name: str | None, yes: bool) -> di
     if not yes:
         what = (f"Would append {len(fresh)} env.marked ({', '.join(mark['env'] for mark in fresh)})." if fresh
                 else "Every mark is already in the log: would append nothing.")
+        if _boards_due(boards):
+            what = (f"{what[:-1] if fresh else 'Every mark is already in the log: would append no env.marked'}, and "
+                    f"1 boards.lined (the Azure Boards lines of {boards['project']}).")
         ending = (f"Run next:\nAnswer the shape card first, then say yes; the skill adds shape or no-shape, then "
                   f"yes, to the same words:\n`{command}`\n" if card else
                   f"Run next:\nSay yes to do exactly this; the skill adds yes to the same words:\n`{command}`\n")
@@ -607,15 +767,25 @@ def read_word(project: Path, rest: list[str], name: str | None, yes: bool) -> di
         if logins[family]:
             data["login"] = logins[family]
         events.append(sg.event("env.marked", data))
+    marked = len(events)
+    if _boards_due(boards):
+        # Once per project: the task type and its done state, with the Azure login (C126).
+        if "azure" not in logins:
+            logins["azure"] = host_read.signed_in_on(root, "azure")
+        data = {"project": boards["project"], "task_type": boards["task_type"], "done_state": boards["done_state"],
+                "source": BOARDS_SOURCE, **({"login": logins["azure"]} if logins["azure"] else {})}
+        events.append(sg.event("boards.lined", data))
     if events:
         append_events(project, events, host_root=root)
     wrote = write_page(project)
     ending = wt.run_next("Map which branch each pipeline takes to these environments:", "add-to-sot", "map-cicd")
+    said = (f"\nAppended {marked} env.marked." if marked else
+            "\nEvery mark was already in the log: appended no env.marked." if len(events) > marked else
+            "\nEvery mark was already in the log: appended nothing.")
+    if len(events) > marked:
+        said += f" Appended 1 boards.lined (the Azure Boards lines of {boards['project']})."
     return {"wrote": bool(events or wrote), **result, "appended": [event["type"] for event in events],
-            "pages": wrote,
-            "text": "\n".join(lines) + (f"\nAppended {len(events)} env.marked." if events
-                                        else "\nEvery mark was already in the log: appended nothing.")
-                    + (" Rebuilt the environments page.\n" if wrote else "\n"),
+            "pages": wrote, "text": "\n".join(lines) + said + (" Rebuilt the environments page.\n" if wrote else "\n"),
             "ending": ending}
 
 

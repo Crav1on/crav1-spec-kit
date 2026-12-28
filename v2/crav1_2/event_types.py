@@ -144,6 +144,12 @@ is the board's numeric id, ``host`` the shape ``workitem-host``, azure, and ``lo
 all required but ``task``). The latest link of a spec or a task wins. Only ``boards push`` writes it, after the
 yes. The spec's ``work-item.md`` is its generated view. ``v`` stays 1; an older reader skips the type with its one
 warning.
+
+C126 adds ``boards.lined`` to group 9, environments: the Azure Boards task type and done-state lines of one Azure
+DevOps ``project`` (``org/project``): ``task_type`` (the work item type a task becomes), ``done_state`` (that type's
+done state, read from the project) and ``source`` (the read), with the optional ``login``. Only ``env read yes``
+writes it, once per project; a later read never writes it again. ``v`` stays 1; an older reader skips the type with
+its one warning.
 """
 
 from __future__ import annotations
@@ -296,6 +302,10 @@ TYPES: dict[str, tuple[tuple[str, str, bool], ...]] = {
     # client repo record (as on pr.opened); unresolved names the fields that hold an unresolved value as written.
     "promotion.lined": (("pipeline", "yaml-path", R), ("repo", "text", O), ("env", "text", R), ("branch", "text", R),
                         ("order", "number", R), ("source", "text", O), ("unresolved", "unresolved", O)),
+    # The Azure Boards task type and done-state lines of one Azure DevOps project (C126), appended once per project
+    # by the environment read: the work item type a task becomes, and that type's done state read from the project.
+    "boards.lined": (("project", "text", R), ("task_type", "text", R), ("done_state", "text", R),
+                     ("source", "text", R), ("login", "text", O)),
     # 10. Reviews (2.0.0-alpha.33, placeholders: A4 D3). One run of one check on one target by one fresh agent; ref
     # names the slug, topic, branch or pull request. Not review.posted, which is a pull request review.
     "review.ran": (("review", "id:review", R), ("check", "review-check", R), ("target", "review-target", R),
@@ -355,7 +365,7 @@ ENGINE_WORDS = {"decision.made": "design decide", "scan.done": "source apply yes
                 "design.pr": "ship pr for-design (2.0.0-alpha.40)",
                 "copy.redacted": "starter apply yes", "review.posted": "review post or review posted",
                 "thread.recorded": "review thread (2.0.0-alpha.39)",
-                "env.marked": "env read yes", "promotion.lined": "env map yes",
+                "env.marked": "env read yes", "promotion.lined": "env map yes", "boards.lined": "env read yes (C126)",
                 # 2.0.0-alpha.33: reviews. finding.closed has no user word; the alpha.38 close-check writes it.
                 "review.ran": "critique record", "finding.recorded": "critique record, strike or bring-back",
                 "finding.closed": "the shared close-check (2.0.0-alpha.38)",

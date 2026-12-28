@@ -44,6 +44,45 @@ class GuardTest(unittest.TestCase):
         self.assertIn("- product-api: not production", out["text"])
         self.assertTrue(out["ending"].startswith("Run next:"))
 
+    def test_environment_words_come_from_one_table(self):
+        # C126: the seven environment words and their aliases, through the one table; whole words only.
+        self.assertEqual(env.ENV_WORDS, {"dev": ("dev", "development"), "test": ("test", "testing"),
+                                         "stage": ("stage", "staging"), "uat": ("uat",), "pre-prod": ("preprod",),
+                                         "prod": ("prod", "production", "prd"), "live": ("live",)})
+        self.assertEqual(env.PROD_TOKENS, ("prod", "production", "prd", "live"))
+        for word, aliases in env.ENV_WORDS.items():
+            for alias in aliases:
+                with self.subTest(alias=alias):
+                    self.assertEqual(env.verdict(f"Sample-{alias.upper()}-db")["words"], [word])
+                    self.assertEqual(env.is_production(f"sample-{alias}"), word in ("prod", "live"))
+        self.assertEqual(env.verdict("sample-pre-prod")["words"], ["pre-prod"])
+        for name in ("sample-device", "sample-protest", "sample-backstage", "sample-equator", "sample-qa"):
+            with self.subTest(name=name):
+                self.assertEqual(env.verdict(name)["words"], [])
+        self.assertEqual(env.verdict("uat-testing-prod")["words"], ["uat", "test", "prod"])
+        out = env.guard_word(["sample-testing", "sample-device"])
+        self.assertIn("- sample-testing: not production (no whole word marks production (prod, production, prd, "
+                      "live)). Environment words: test.", out["text"])
+        self.assertNotIn("Environment words", out["text"].splitlines()[1])
+
+    def test_pre_prod_pair_is_pre_prod_not_production(self):
+        # C126: the pair `pre` then `prod` is pre-prod, not production, written with `-`, `_`, `.` or a space;
+        # `pre-production` and `prod-pre` are production. Order matters.
+        for name in ("pre-prod", "sample-pre-prod", "pre_prod", "pre.prod", "Sample-PRE-PROD", "eu/pre prod"):
+            with self.subTest(name=name):
+                self.assertFalse(env.is_production(name))
+                self.assertIsNone(env.production_token(name))
+                self.assertIn("it says pre-prod, which is not production", env.verdict(name)["why"])
+                self.assertEqual(env.guarded_read(name, lambda: "read"), "read")
+        for name in ("pre-production", "sample_pre_production", "prod-pre", "sample-prod-pre", "pre-prod-live"):
+            with self.subTest(name=name):
+                self.assertTrue(env.is_production(name))
+                with self.assertRaises(env.ProductionStop):
+                    env.guarded_read(name, lambda: self.fail("a data read ran past a production name"))
+        out = env.guard_word(["sample-pre-prod", "sample-pre-production", "sample-prod-pre"])
+        self.assertEqual(out["production"], ["sample-pre-production", "sample-prod-pre"])
+        self.assertIn("- sample-pre-prod: not production (it says pre-prod", out["text"])
+
     def test_the_word_from_the_command_line(self):
         cli = [sys.executable, "-X", "utf8", "-m", "crav1_2", "env", "guard", "sample-live", "sample-stage"]
         done = subprocess.run(cli, text=True, capture_output=True, timeout=120, cwd=V2,

@@ -24,6 +24,7 @@ from crav1_2 import host_write
 from crav1_2 import words as wt
 from crav1_2 import ship_git as sg
 from crav1_2 import view_model as vm
+from crav1_2.env import ENV_WORDS
 from crav1_2.errors import EngineError
 from crav1_2.event_types import BRANCH_NAME
 from crav1_2.ids import new_id
@@ -31,9 +32,12 @@ from crav1_2.ids import new_id
 QUESTION = "Which branch is released into which? Say `ship release <source> into <target>`."
 NO_LINES = ("There are no promotion lines for this repo yet, so the release pair is not known. Map the pipelines "
             "first, or name both branches: `ship release <source> into <target>`.")
-# The environment chain, by whole-word token: dev < test < stage, uat, qa < pre-prod < prod. A production word (the
-# guard's: prod, production, prd, live) ranks last; `pre` right before a production word is pre-prod.
-RANK = {"dev": 0, "development": 0, "test": 1, "stage": 2, "staging": 2, "uat": 2, "qa": 2, "preprod": 3}
+# The environment chain: dev < test < stage, uat, qa < pre-prod < prod. Each step's words and aliases come from the
+# one word table (``ENV_WORDS`` in env.py), so the rank and the guard read every shared word alike; qa is a release
+# step only, not an environment word of the read. A name the guard calls production (prod, production, prd, live)
+# ranks last; the pair `pre` then `prod` is pre-prod, as in the guard.
+STEPS = {"dev": 0, "test": 1, "stage": 2, "uat": 2, "pre-prod": 3}
+RANK = {alias: STEPS[word] for word, aliases in ENV_WORDS.items() if word in STEPS for alias in aliases} | {"qa": 2}
 USAGE = "ship release [<source>] [into <target>] [draft], then optional repo <name> and yes"
 
 
@@ -59,16 +63,16 @@ def _words(rest: list[str]) -> tuple[str | None, str | None, bool]:
 
 
 def name_rank(env: str) -> int | None:
-    """The rank an environment's name says, by whole-word token; None when no token names a step of the chain."""
-    from crav1_2.env import PROD_TOKENS, tokens  # noqa: PLC0415  the guard's own tokens (2.0.0-alpha.30)
+    """The rank an environment's name says, by whole-word token; None when no token names a step of the chain.
+    Production is the guard's own verdict (C126), so the two agree on every name: ``pre-prod`` is pre-prod, and
+    ``pre-production`` and ``prod-pre`` are production. The other steps' words come from the same table (``RANK``)."""
+    from crav1_2.env import is_production, says_pre_prod, tokens  # noqa: PLC0415  the guard's own rule
 
-    words = tokens(env)
-    found = []
-    for at, word in enumerate(words):
-        if word in PROD_TOKENS:
-            found.append(RANK["preprod"] if at and words[at - 1] == "pre" else 4)
-        elif word in RANK:
-            found.append(RANK[word])
+    if is_production(env):
+        return 4
+    found = [RANK[word] for word in tokens(env) if word in RANK]
+    if says_pre_prod(env):
+        found.append(RANK["preprod"])
     return max(found) if found else None
 
 
