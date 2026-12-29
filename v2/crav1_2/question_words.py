@@ -541,6 +541,9 @@ UNBLOCKED = "that approval is on record and the task can start"
 LIVE_STILL = ("{task} runs live: the build still needs your own live yes in that build run, after its dry run "
               "(`build live {slug} {task} approve`). An approval on record never replaces it, and {task} stays "
               "unticked until then.")
+# The 1.x commit command the Uncommitted line points to, as the 1.x line does (crav1-docs/from-record-approval.md):
+# the one 1.x command whose 2.0 step is the commit skill, read from the words table's 1.x map, which spells it.
+FINALIZE_COMMIT = next(old for old, step in wt.ONE_X.items() if step == ("commit", None))
 
 
 def approved_line(yes: dict) -> str:
@@ -594,7 +597,8 @@ def spec_constraints(project: Path, slug: str, words: list[str]) -> list[str]:
 
 def uncommitted_line(project: Path, rels: list[str]) -> str | None:
     """``Uncommitted:`` (C046, 1.x from-record-approval): the files this run changed that git still shows as not
-    committed, and the commit step that saves them. None when git shows none."""
+    committed, pointing to the 1.x finalize-commit command (``FINALIZE_COMMIT``), which saves them. None when git
+    shows none."""
     from crav1_2 import ship_git as sg  # noqa: PLC0415
 
     dirty = []
@@ -606,8 +610,8 @@ def uncommitted_line(project: Path, rels: list[str]) -> str | None:
             continue
     if not dirty:
         return None
-    return (f"Uncommitted: {', '.join(dirty)} changed and is not committed. Commit it with the finalize-commit "
-            f"step: `{wt.command('commit')}`.")
+    return (f"Uncommitted: {', '.join(dirty)} changed and is not committed. Commit it with "
+            f"`{FINALIZE_COMMIT}`.")
 
 
 def _said_words(rest: list[str], slug: str, handle: str) -> dict[str, str]:

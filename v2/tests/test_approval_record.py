@@ -21,7 +21,6 @@ from crav1_2.question_words import uncommitted_line
 from crav1_2.ready_check import evaluate
 from crav1_2.repo import read_events
 from crav1_2.slice_read import approval_holds
-from crav1_2.words import one_x
 from ship_support import git
 from test_question_words import SLUG, QuestionCase
 
@@ -174,10 +173,10 @@ class Ending(RecordCase):
     def test_the_uncommitted_line_names_finalize_commit(self):
         done = self.record("quote", "Ship it.", "yes")
         self.assertIn(f"Uncommitted: {PROJECT_DIR}/events.jsonl changed", done["text"])
-        # The 2.0 step of the 1.x /crav1-finalize-commit, from the words table; the engine never spells a 1.x command.
-        self.assertIn(f"Commit it with the finalize-commit step: `{one_x('/crav1-finalize-commit')}`.",
-                      done["uncommitted"])
-        self.assertEqual(one_x("/crav1-finalize-commit"), names.command("commit"))
+        # The line itself points to /crav1-finalize-commit, as the 1.x line does.
+        self.assertIn("Commit it with `/crav1-finalize-commit`.", done["uncommitted"])
+        self.assertTrue(done["uncommitted"].startswith(f"Uncommitted: {PROJECT_DIR}/events.jsonl changed"))
+        self.assertIn(done["uncommitted"], done["text"])
         # Once the log is committed, the line is gone.
         git(self.root, "add", "-A")
         git(self.root, "commit", "-q", "-m", "log")
