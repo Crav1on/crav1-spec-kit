@@ -11,6 +11,7 @@ import unittest
 
 from build_support import OPEN_ITEMS, SLUG, BuildCase
 
+from crav1_2 import names
 from crav1_2.build_plan import build_word
 from crav1_2.ready_check import evaluate
 
@@ -41,7 +42,7 @@ class NeedsYes(BuildCase):
         self.assertIn("Waiting: the yes of security lead for T1", done["text"])
         self.assertIn("T1 is waiting, not blocked", done["text"])
         self.assertIn("That yes is not on record yet", done["ending"])
-        self.assertIn(f"`/crav1-2-walk record-approval {SLUG}`", done["ending"])
+        self.assertIn(f"`{names.command('walk')} record-approval {SLUG}`", done["ending"])
         ready = evaluate(self.project, SLUG)
         self.assertIn("T1", ready["held"])
         row = next(item for item in ready["tasks"] if item["task"] == "T1")
@@ -64,7 +65,8 @@ class NeedsYes(BuildCase):
         self.assertEqual(self.of("approval.requested"), [])
         self.assertIn("Waiting: the yes of security lead for T1", done["text"])
         self.assertIn("That approval is not asked for yet; this drafts the request", done["ending"])
-        self.assertIn(f"`/crav1-2-walk record-approval {SLUG} request \"security lead\" holds T1`", done["ending"])
+        self.assertIn(f"`{names.command('walk')} record-approval {SLUG} request \"security lead\" holds T1`",
+                      done["ending"])
 
     def test_no_role_named_says_nobody_yet(self):
         done = self.stop("yes")
@@ -77,12 +79,13 @@ class GuideText(unittest.TestCase):
     def test_the_build_guide_offers_the_item_card(self):
         from support import V2  # noqa: PLC0415
 
-        text = (V2 / "skills" / "crav1-2-build" / "references" / "build-task.md").read_text(encoding="utf-8")
+        build = V2 / "skills" / f"{names.SKILL_PREFIX}build" / "references"
+        text = (build / "build-task.md").read_text(encoding="utf-8")
         for needle in ("The task is waiting, not blocked.", "**Write the item (Recommended)** (`item write`)",
                        "**Leave it** (`item leave`)", "never write `Approved:`",
                        "record-approval, or the request draft when the item is left"):
             self.assertIn(needle, text)
-        branch = (V2 / "skills" / "crav1-2-build" / "references" / "build-branch.md").read_text(encoding="utf-8")
+        branch = (build / "build-branch.md").read_text(encoding="utf-8")
         self.assertIn("`needs_yes`: the task is waiting, not blocked.", branch)
 
 

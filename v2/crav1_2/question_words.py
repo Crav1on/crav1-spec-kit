@@ -44,7 +44,8 @@ USAGE = {
     "settle": "question settle <slug> | for-design <topic> | all-open [after <Q>] [answer] [yes]",
     "hold": "question hold <Q> scope <full|S#> [waits-for <text>] [yes]",
     "approval": "question approval <slug> [request <role> holds <T>...] [<AP> role <role> who <person> "
-                "[quote <text>]] [yes]",
+                "[source <link|mail|meeting> said-on <date>] [quote <text>] [accepted-on <date>]] "
+                "[<AP> clear material-change <why>] [gate merge|verify|ready|walk [skip reason <text>]] [yes]",
 }
 NOBODY = "nobody named yet"
 
@@ -449,10 +450,89 @@ def approval_word(project: Path, args: list[str]) -> dict:
         return {"wrote": True, "approval": data["approval"], "appended": ["approval.requested"],
                 "text": f"Did: {shown}. Appended approval.requested.\n",
                 "ending": wt.run_next("See which tasks are ready:", "walk", "ready-check", slug)}
+    if rest[0] == "gate":
+        return gate_word(project, state, events, slug, slice_rec, rest[1:], yes)
     return _record(project, state, slug, slice_rec, rest, yes, mine)
 
 
-_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+GATE_NEXT = {"merge": ("ship", "merge-pr"), "verify": ("verify", "verify-tasks"), "ready": ("walk", "ready-check"),
+             "walk": ("build", "build-branch")}
+
+
+def gate_word(project: Path, state: dict, events: list[dict], slug: str, slice_rec: dict, rest: list[str],
+              yes: bool) -> dict:
+    """``record-approval <slug> gate merge|verify|ready|walk [tasks <T>...] [repo <name>] [skip reason <text>] [yes]``
+    (C046, 1.x gate_skip.py): an implied approval for a test-only, docs-only or chore-only change, else one card,
+    wait or skip with a typed reason. A passed gate appends approval.skipped and one spec Trace line."""
+    from crav1_2 import approval_gate as ag  # noqa: PLC0415
+    from crav1_2 import ship_git as sg  # noqa: PLC0415
+    from crav1_2.event_types import APPROVAL_GATES  # noqa: PLC0415
+    from crav1_2.names import PROJECT_DIR  # noqa: PLC0415
+    from crav1_2.repo import append_events, git_user  # noqa: PLC0415
+    from crav1_2.schema import now_utc  # noqa: PLC0415
+
+    usage = f"`record-approval {slug} gate merge|verify|ready|walk [tasks <T>...] [skip reason \"<reason>\"]`"
+    words, name = sg.take_repo(list(rest))
+    if not words or words[0] not in APPROVAL_GATES:
+        raise EngineError(f"Refused: gate takes merge, verify, ready or walk. Words: {usage}.")
+    gate, words = words[0], words[1:]
+    reason = None
+    if "skip" in words:
+        at = words.index("skip")
+        tail = words[at + 1:]
+        if tail[:1] != ["reason"] or not " ".join(tail[1:]).strip():
+            raise EngineError("Refused: a skip needs the user's typed reason: `skip reason \"<reason>\"`. A skip "
+                              "without a reason is not a skip; never a silent skip. Wrote nothing.")
+        reason, words = " ".join(" ".join(tail[1:]).split()), words[:at]
+    tasks = None
+    if words:
+        if words[0] != "tasks" or len(words) < 2:
+            raise EngineError(f"Refused: say the tasks of the step after tasks. Words: {usage}.")
+        tasks = _task_ids(state, slice_rec["slice"], words[1:])
+    try:
+        root = sg.code_root(project, name)[0]
+    except EngineError:
+        root = None
+    rows = ag.check(state, events, slice_rec["slice"], tasks, root)
+    implied = [row for row in rows if row["result"] == "implied"]
+    asked = [row for row in rows if row["result"] == "ask"]
+    if not rows:
+        if reason:
+            raise EngineError(f"Refused: no approval holds this step of {slug}, so there is nothing to skip.")
+        return {"wrote": False, "gate": gate, "rows": [], "text": "No approval holds this step. Wrote nothing.\n",
+                "ending": wt.run_next("Go on:", *GATE_NEXT[gate], slug)}
+    on = now_utc()[:10]
+    who = git_user(project) if reason else None
+    data = [ag.skipped_data(row, gate, "implied", row["reason"], None, on) for row in implied]
+    if reason:
+        data += [ag.skipped_data(row, gate, "skipped", reason, who, on) for row in asked]
+    trace = [ag.trace_entry(state, gate, item) for item in data]
+    lines = [row["line"] for row in implied]
+    cards = [] if reason else [ag.card(row, gate, slug) for row in asked]
+    if reason:
+        lines += [ag.gate_line(state, item) for item in data if item["how"] == "skipped"]
+    out = {"gate": gate, "rows": rows, "lines": lines, "card_text": "".join(cards) or None, "trace": trace}
+    body = "".join(f"{line}\n" for line in lines) + "".join(cards)
+    waits = asked and not reason
+    after = (wt.run_next("Wait for the approval; record the yes when it comes:", "walk", "record-approval", slug)
+             if waits else wt.run_next("Go on:", *GATE_NEXT[gate], slug))
+    if not yes or not data:
+        what = (f"Would append {len(data)} approval.skipped and write {len(trace)} line"
+                f"{'s' if len(trace) != 1 else ''} under ## Trace. " if data else "")
+        return {**out, "wrote": False, "text": f"{body}{what}Wrote nothing.\n",
+                "ending": (wt.run_next("Say yes to record it; the skill adds yes to the same words:", "walk",
+                                       "record-approval", slug, "gate", gate) if data else after)}
+    rel = ag.write_trace(project, slug, trace)
+    append_events(project, [sg.event("approval.skipped", item) for item in data])
+    unc = uncommitted_line(project, [path for path in (rel, f"{PROJECT_DIR}/events.jsonl") if path])
+    return {**out, "wrote": True, "appended": ["approval.skipped"] * len(data), "uncommitted": unc,
+            "text": f"{body}Appended {len(data)} approval.skipped" + (f" and wrote the Trace lines in {rel}" if rel
+                                                                       else "") + ". The hold on those tasks is "
+                    "released; a later yes is still recorded with record-approval.\n" + (f"{unc}\n" if unc else ""),
+            "ending": after}
+
+
+_DATE =re.compile(r"^\d{4}-\d{2}-\d{2}$")
 # The marks of a recorded yes (C046). Inside a quote only a hyphenated mark starts the next value, so the quote may
 # hold the words role, who or source.
 RECORD_MARKS = ("role", "who", "source", "said-on", "quote", "accepted-on")

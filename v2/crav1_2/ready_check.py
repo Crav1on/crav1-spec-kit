@@ -300,10 +300,28 @@ def evaluate(repo: Path, slug: str, user: str | None = None, now: str | None = N
         "user": user,
         "read": [f"{PROJECT_DIR}/events.jsonl"] if (repo / PROJECT_DIR / "events.jsonl").is_file() else [],
         "wrote": [],
+        "gates": _gate_lines(state, slug) if state is not None else [],
     }
     out["run_next"] = ready_ending(out)
     out["text"] = render(out)
     return out
+
+
+def _gate_lines(state: dict, slug: str) -> list[str]:
+    """The approval gates of the spec (C046): each passed one (``Approval implied: ...``, ``Approval skipped: ...``)
+    and, for an approval still waiting, the gate word that checks it. Read from the log; the check runs no git."""
+    from crav1_2 import approval_gate as ag  # noqa: PLC0415
+    from crav1_2 import view_model as vm  # noqa: PLC0415
+
+    slice_rec = vm.slices_by_slug(state).get(slug)
+    if not slice_rec:
+        return []
+    tasks = [rec["task"] for rec in vm.slice_tasks(state, slice_rec["slice"]) if not rec.get("removed")]
+    lines = ag.notes_for(state, tasks)
+    if ag.open_gates(state, slice_rec["slice"]):
+        lines.append(f"An approval still waits: `record-approval {slug} gate ready` says whether the change implies "
+                     "it (tests, docs or chores only), or asks one card: wait for it, or skip it with a reason.")
+    return lines
 
 
 def _pin_warnings(repo: Path) -> list[str]:
@@ -393,6 +411,8 @@ def render(out: dict) -> str:
             if row["bucket"] == "waiting" and row.get("who") and row["who"] not in why:
                 why = f"{why}. Waiting for {row['who']}" if why else f"Waiting for {row['who']}"
             lines.append(f"- {label(row)}" + (f": {why}" if why and bucket != "done" else ""))
+    if out.get("gates"):
+        lines += ["", "Approval gates:"] + [f"- {line}" for line in out["gates"]]
     for warning in out["warnings"]:
         lines += ["", f"Warning: {warning}."]
     for problem in out["problems"]:

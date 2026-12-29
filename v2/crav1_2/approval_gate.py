@@ -136,22 +136,39 @@ def skipped_data(row: dict, gate: str, how: str, reason: str, who: str | None, o
             **({"who": who} if who else {}), "on": on}
 
 
-def trace_text(text: str, lines: list[str]) -> str:
-    """The spec with one ``- Trace: approval gate, ...`` line per passed gate under ``## Trace`` (made when missing)."""
-    if not lines:
+TRACE_HEADING = "## Trace"
+
+
+def trace_entry(state: dict, gate: str, data: dict) -> tuple[str, str]:
+    """(the Trace words, the approval handle that owns the line) for one passed gate."""
+    return f"approval gate, {gate}: {gate_line(state, data)}", ids.handle(data["approval"])
+
+
+def trace_text(text: str, entries: list[tuple[str, str]]) -> str:
+    """The spec with one owned bullet per passed gate under ``## Trace``, the heading made (owned) when missing.
+
+    Only owned lines are added (``crav1-2:item``), so every line kit 2.0 does not own stays as it is."""
+    from crav1_2.spec_edit import item_comment  # noqa: PLC0415
+
+    if not entries:
         return text
-    add = "".join(f"- Trace: {line}.\n" for line in lines)
-    body = text if text.endswith("\n") else text + "\n"
-    found = re.search(r"^## Trace[ \t]*\n", body, re.M)
-    if not found:
-        return body + "\n## Trace\n\n" + add
-    following = re.search(r"^## ", body[found.end():], re.M)
-    end = found.end() + following.start() if following else len(body)
-    head = body[:end].rstrip("\n") + "\n"
-    return head + add + ("\n" + body[end:] if following else "")
+    add = [f"- {words}. {item_comment(owner)}" for words, owner in entries]
+    lines = text.split("\n")
+    ended = text.endswith("\n")
+    if ended:
+        lines = lines[:-1]
+    at = next((index for index, line in enumerate(lines) if re.match(r"^## Trace(?:\s|$)", line)), None)
+    if at is None:
+        lines += [f"{TRACE_HEADING} {item_comment('trace')}", *add]
+    else:
+        end = next((index for index in range(at + 1, len(lines)) if lines[index].startswith("## ")), len(lines))
+        while end > at + 1 and not lines[end - 1].strip():
+            end -= 1
+        lines[end:end] = add
+    return "\n".join(lines) + ("\n" if ended or at is None else "")
 
 
-def write_trace(project: Path, slug: str, lines: list[str]) -> str | None:
+def write_trace(project: Path, slug: str, lines: list[tuple[str, str]]) -> str | None:
     """Write the Trace lines into the spec through the guarded spec write; the spec's path, or None without a spec."""
     from crav1_2.paths import guarded_write, spec_rel  # noqa: PLC0415
 

@@ -13,6 +13,7 @@ import unittest
 from plan_fixtures import SLUG, git_repo, make_spec, plan_payload
 from support import SPECS, remove, temp_dir
 
+from crav1_2 import names
 from crav1_2 import view_model as vm
 from crav1_2.errors import EngineError
 from crav1_2.fold import fold_events
@@ -84,7 +85,7 @@ class GuideText(unittest.TestCase):
     def test_make_plan_says_the_approval_rule(self):
         from support import V2  # noqa: PLC0415
 
-        text = (V2 / "skills" / "crav1-2-walk" / "references" / "make-plan.md").read_text(encoding="utf-8")
+        text = (V2 / "skills" / f"{names.SKILL_PREFIX}walk" / "references" / "make-plan.md").read_text(encoding="utf-8")
         for needle in ("gives a yes before", "`approvals`", "one approval that holds the tasks that do that work",
                        "never written a second time", "asks once", "never records the yes and never writes `Approved:`"):
             self.assertIn(needle, text)

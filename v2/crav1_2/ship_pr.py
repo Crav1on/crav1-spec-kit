@@ -497,6 +497,7 @@ def merge_word(project: Path, slug: str, rest: list[str], name: str | None, yes:
                             f"`{sg.command_for('merge', slug)}`." + bug)
     count = len(checks["checks"])
     seen = f"{count} check{'s' if count != 1 else ''} green" if count else "no checks on it"
+    gate = _approval_gate(project, state, slice_rec, branch, root, slug, number)
     keep, why_keep = "keep-branch" in flags, "keep-branch was said"
     if not keep:
         into = host_write.prs_into(root, branch["name"])
@@ -521,12 +522,15 @@ def merge_word(project: Path, slug: str, rest: list[str], name: str | None, yes:
     elif "for-release" in flags:
         notes.append("for-release noted; no hold of this spec waits for this release")
     note_text = "".join(f" {note[0].upper() + note[1:]}." for note in notes)
+    gate_text = "".join(f"; {line}" for line in gate["lines"])
     if not yes:
         return {"wrote": False, "number": number, "head": head, "checks": checks["checks"], "keep_branch": keep,
                 "blocking": blocking,
                 "text": f"Would merge pull request {number} ({branch['name']} into {pr['into']}) with a merge commit, "
-                        f"head {str(head)[:12]} pinned ({seen}), and {branch_text}.{note_text} Would append pr.merged"
+                        f"head {str(head)[:12]} pinned ({seen}{gate_text}), and {branch_text}.{note_text} Would "
+                        "append pr.merged"
                         + ("" if keep else " and branch.deleted") + (" and question.unheld (met)" if met else "")
+                        + (f" and {len(gate['events'])} approval.skipped (implied)" if gate["events"] else "")
                         + ", then tick the merged tasks. Wrote nothing.\n",
                 "ending": sg.preview_ending(slug, "merge")}
     done = host_write.merge(root, number, head, delete_branch=not keep)
@@ -542,16 +546,54 @@ def merge_word(project: Path, slug: str, rest: list[str], name: str | None, yes:
         # A8 D12 (2.0.0-alpha.35): the release this hold waited for is merged, so the hold is met. Since
         # 2.0.0-alpha.47 only that hold is lifted (its scope); a hold of the same question this merge did not meet stays.
         events.append(sg.event("question.unheld", {"question": question, "how": "met", "scope": scope}))
+    # C046: an implied approval at the merge is recorded with the merge, with its spec Trace line.
+    events += gate["events"]
+    if gate["trace"]:
+        from crav1_2.approval_gate import write_trace  # noqa: PLC0415
+
+        write_trace(project, slug, gate["trace"])
     append_events(project, events, host_root=root)
     result = {"wrote": True, "number": number, "commit": done["commit"], "keep_branch": keep,
-              "appended": [e["type"] for e in events],
-              "text": f"Merged pull request {number} with merge commit {done['commit'][:12]} ({seen})"
+              "appended": [e["type"] for e in events], "gate_lines": gate["lines"],
+              "text": f"Merged pull request {number} with merge commit {done['commit'][:12]} ({seen}{gate_text})"
                       + (f"; kept {branch['name']} ({why_keep})" if keep else "") + ". Appended "
                       + ", ".join(e["type"] for e in events) + ".\n",
               "ending": sg.ending("Switch to the base branch and remove the merged branch:", "tidy", slug)}
     result.update(_tick_after(project, slug, result, name, root))
     result.update(_runs_after(project, root, repo_name, pr["into"], slug, result["ending"]))
     return result
+
+
+def _approval_gate(project: Path, state: dict, slice_rec: dict | None, branch: dict, root: Path, slug: str,
+                   number: int) -> dict:
+    """The approval gate at the merge (C046, 1.x gate-skip.md): an open approval on the pull request's tasks is
+    implied by a test-only, docs-only or chore-only change, else the merge stops with one card (wait, or skip with a
+    typed reason through record-approval). The merge line carries every gate note of its tasks, earlier ones too."""
+    from crav1_2 import approval_gate as ag  # noqa: PLC0415
+    from crav1_2.repo import read_events  # noqa: PLC0415
+    from crav1_2.schema import now_utc  # noqa: PLC0415
+
+    empty = {"lines": [], "events": [], "trace": []}
+    if not slice_rec:
+        return empty
+    placed = vm._branch_names(state)[0]
+    tasks = [task for task, name in placed.items() if name == branch.get("name")]
+    if not tasks:
+        return empty
+    rows = ag.check(state, read_events(project), slice_rec["slice"], tasks, root)
+    asked = [row for row in rows if row["result"] == "ask"]
+    if asked:
+        raise EngineError(f"Refused: an approval holds the tasks of pull request {number}, and the change is not "
+                          "only tests, docs or chores. Nothing was merged.\n" + "".join(ag.card(row, "merge", slug)
+                                                                                        for row in asked)
+                          + f"Wait for the approval (`{wt.command('walk', 'record-approval', slug)}` records it), or "
+                            f"skip it with the user's typed reason: `record-approval {slug} gate merge skip reason "
+                            "\"<reason>\"`; then merge again.")
+    on = now_utc()[:10]
+    data = [ag.skipped_data(row, "merge", "implied", row["reason"], None, on) for row in rows]
+    lines = ag.notes_for(state, tasks) + [row["line"] for row in rows]
+    return {"lines": lines, "events": [sg.event("approval.skipped", item) for item in data],
+            "trace": [ag.trace_entry(state, "merge", item) for item in data]}
 
 
 def _met_holds(state: dict, slice_rec: dict | None, pr: dict, branch: dict, flags: set[str]) -> list[dict]:

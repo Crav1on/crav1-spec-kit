@@ -28,7 +28,7 @@ For each task to check, in the order `verify show` prints:
 
 ## 4. Record the batch
 
-Show the lines, then one closing question for the whole batch. On yes, for each task: `verify record <slug> <T> <status> how "<evidence>" yes`. The how names the command or the file a stranger could rerun, at most 300 characters; on an unmerged branch it names the branch and the commit. A `Refused:` line stops that row: print it.
+Show the lines, then one closing question for the whole batch. On yes, for each task: `verify record <slug> <T> <status> how "<evidence>" yes`. The how names the command or the file a stranger could rerun, at most 300 characters; on an unmerged branch it names the branch and the commit. A `Refused:` line stops that row: print it. When an approval with no recorded yes holds the task, a test-only, docs-only or chore-only change is an implied approval, recorded with the row (`Approval implied: <kind> change (T<n>)`); any other change stops the row with one card, **Wait for the approval (Recommended)** or **Skip it, with a reason**: a skip runs `/crav1-2-walk record-approval <slug> gate verify skip reason "<reason>"` with the user's typed reason and its yes. Never a silent skip.
 
 **After a build** (2.0.0-alpha.38). A build verifies the tasks it just built itself: `/crav1-2-build build-branch`, `launch-result` and `build-task` run `verify after-build <slug> [branch <name>] [task <T>]` and record each row with `yes` and no card, because the build's yes covers it. Run here, `verify-tasks` keeps its one closing question. Either way a verified row ticks its task and the reply prints its proof line from `covers`.
 

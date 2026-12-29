@@ -12,7 +12,7 @@ from __future__ import annotations
 import unittest
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
-from crav1_2 import ids
+from crav1_2 import ids, names
 from crav1_2.build_live import live_word
 from crav1_2.errors import EngineError
 from crav1_2.names import PROJECT_DIR
@@ -169,7 +169,7 @@ class Ending(RecordCase):
         self.assertIn("Unblocks: T2 Read the feed", done["text"])
         self.assertEqual(done["unblocks"], ["T2"])
         self.assertIn("that approval is on record and the task can start", done["ending"])
-        self.assertIn(f"`/crav1-2-build build-task {SLUG} T2`", done["ending"])
+        self.assertIn(f"`{names.command('build')} build-task {SLUG} T2`", done["ending"])
 
     def test_the_uncommitted_line_names_finalize_commit(self):
         done = self.record("quote", "Ship it.", "yes")
@@ -177,7 +177,7 @@ class Ending(RecordCase):
         # The 2.0 step of the 1.x /crav1-finalize-commit, from the words table; the engine never spells a 1.x command.
         self.assertIn(f"Commit it with the finalize-commit step: `{one_x('/crav1-finalize-commit')}`.",
                       done["uncommitted"])
-        self.assertEqual(one_x("/crav1-finalize-commit"), "/crav1-2-commit")
+        self.assertEqual(one_x("/crav1-finalize-commit"), names.command("commit"))
         # Once the log is committed, the line is gone.
         git(self.root, "add", "-A")
         git(self.root, "commit", "-q", "-m", "log")
@@ -216,18 +216,19 @@ class NotAnAnswer(RecordCase):
                 with self.subTest(payload=payload, yes=yes), self.assertRaises(EngineError) as caught:
                     self.q("settle", SLUG, "answer", *yes, payload=payload)
                 self.assertIn("a yes for an approval is not an answer", caught.exception.message)
-                self.assertIn("/crav1-2-walk record-approval", caught.exception.message)
+                self.assertIn(f"{names.command('walk')} record-approval", caught.exception.message)
         self.assertEqual(self.count(), before)
         self.assertEqual((self.root / spec_rel(SLUG)).read_text(encoding="utf-8"), spec)
         self.assertNotIn("Approved:", spec)
         self.assertEqual(self.state()["questions"][window]["status"], "open")
-        self.assertIn("A yes for an approval is not an answer: record it with `/crav1-2-walk record-approval "
-                      f"{SLUG}`", self.q("list", SLUG)["text"])
+        self.assertIn(f"A yes for an approval is not an answer: record it with `{names.command('walk')} "
+                      f"record-approval {SLUG}`", self.q("list", SLUG)["text"])
 
 
 class GuideText(unittest.TestCase):
     def test_the_walk_guide_says_the_record_rules(self):
-        text = (support.V2 / "skills" / "crav1-2-walk" / "references" / "questions.md").read_text(encoding="utf-8")
+        text = (support.V2 / "skills" / f"{names.SKILL_PREFIX}walk" / "references" / "questions.md").read_text(
+            encoding="utf-8")
         for needle in ('`Approved: <person>, <source date>, <source>, "<quote>" (accepted by <recorder> <date>)`',
                        "Both dates are kept.", "is not `YYYY-MM-DD`", "holds a double quote",
                        "a secret is always removed and is never a choice",

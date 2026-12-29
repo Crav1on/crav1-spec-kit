@@ -198,7 +198,9 @@ def plan_next(project: Path, slug: str, rest: list[str], name: str | None, word:
         # counting it as a failure (2.0.0-alpha.38). A host-setup task is built by a worker.
         why = ho.not_built_here(task, slug, handle) or _waits(found, tid, unit, handles, placed, started_by, slug)
         if why:
-            waiting.append({**row, "why": why})
+            # C046: a task held for approval names the build walk's approval gate (implied, or wait or skip).
+            gate = f"record-approval {slug} gate walk" if found.get("kind") == "approval" else None
+            waiting.append({**row, "why": why, **({"gate": gate} if gate else {})})
             continue
         if usable is not None:
             estimate = _input_tokens(state, latest, handles, slug, tid)
@@ -322,6 +324,8 @@ def ending_lines(plan: dict) -> str:
     text = "Run next:\n" + "\n".join(lines) + "\n"
     for row in plan["waiting"]:
         text += f"Waiting: {row['handle']} {row['label']}: {row['why']}\n"
+        if row.get("gate"):
+            text += f"  Approval gate: `{row['gate']}` says implied, or asks wait or skip with a reason.\n"
     # One nominations line (2.0.0-alpha.37): the open nominations of the slice wait in the fix-item queue.
     from crav1_2.nominate import ending_line  # noqa: PLC0415
 
@@ -358,7 +362,8 @@ def next_word(project: Path, rest: list[str], name: str | None) -> dict:
                                     for row in entry["tasks"]],
                           "new_tasks": entry["new_tasks"]} for entry in plan["branches"]],
             "built": [{key: row[key] for key in ("task", "handle", "branch", "why")} for row in plan["built"]],
-            "waiting": [{key: row[key] for key in ("task", "handle", "why")} for row in plan["waiting"]],
+            "waiting": [{key: row[key] for key in ("task", "handle", "why", "gate") if key in row}
+                        for row in plan["waiting"]],
             "text": "\n".join(lines) + "\n", "ending": ending_lines(plan)}
 
 
