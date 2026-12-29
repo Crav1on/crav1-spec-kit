@@ -33,7 +33,8 @@ Never build a task in this chat. Never run two tasks in one worker. Never pass a
 
 Stop the walk only at a real stop and show the task's line and its first `left` line:
 
-- `needs_yes`, `needs_fix`: ask the user (a fix, a yes, or stop).
+- `needs_yes`: the task is waiting, not blocked. Offer the Approval needed item card as `references/build-task.md` says (`item write` or `item leave`), print the Waiting line, and ask the user what to do.
+- `needs_fix`: ask the user (a fix or stop).
 - `needs_ready`, `needs_dependency`, `blocked`, `failed`: say what it waits on; the walk ends here.
 - `permission_refused`: show the exact command; the user runs it or allows it.
 - `overrun`: offer `build split <slug> <T> into "<label>" "<label>"` and say that nothing is compacted.

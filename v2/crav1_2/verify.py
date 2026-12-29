@@ -438,17 +438,22 @@ def record_word(project: Path, rest: list[str], name: str | None, yes: bool) -> 
     if last and last["result"] == result and last["how"] == how:
         return {"wrote": False, "task": task, "result": result,
                 "text": f"{handle} already has this row ({result}: {how}). Nothing new to record.\n", "ending": after}
-    tick = tick_events(state, task, result)
-    what = f"record {handle} as {result}: {how}"
+    gate = _approval_gate(project, state, events, slice_rec, task, slug, name) if result == VERIFIED else {}
+    tick = tick_events(state, task, result) + gate.get("events", [])
+    what = f"record {handle} as {result}: {how}" + "".join(f"; {line}" for line in gate.get("lines", []))
     kinds = ["verify.recorded"] + [item["type"] for item in tick]
     said = {"task.ticked": f"; {handle} ticks done (verified)",
-            "task.unticked": f"; {handle} is no longer done ({result}, not merged)"}
+            "task.unticked": f"; {handle} is no longer done ({result}, not merged)", "approval.skipped": ""}
     what += "".join(said[item["type"]] for item in tick)
     if not yes:
         return {"wrote": False, "task": task, "result": result,
                 "text": f"Would {what}. Appends {', '.join(kinds)}. Wrote nothing.\n",
                 "ending": cl.run_next([("Say yes to do exactly this; the skill adds yes to the same words:",
                                         f"verify record {slug} {handle} {result} how \"...\"")])}
+    if gate.get("trace"):
+        from crav1_2.approval_gate import write_trace  # noqa: PLC0415
+
+        write_trace(project, slug, gate["trace"])
     append_events(project, [sg.event("verify.recorded", {"task": task, "result": result, "how": how}), *tick])
     from crav1_2 import close_check  # noqa: PLC0415  the shared close-check runs after every verify record
 
@@ -463,6 +468,32 @@ def record_word(project: Path, rest: list[str], name: str | None, yes: bool) -> 
            "ticked": [task] if any(item["type"] == "task.ticked" for item in tick) else [],
            "text": f"Did {what}. Appended {', '.join(kinds)}.\n{proof}", "ending": after}
     return close_check.fold_into(out, closed)
+
+
+def _approval_gate(project: Path, state: dict, events: list[dict], slice_rec: dict | None, task: str, slug: str,
+                   name: str | None) -> dict:
+    """The approval gate at verify (C046, 1.x gate-skip.md): an open approval on the task is implied by a test-only,
+    docs-only or chore-only change and recorded with the row; any other change stops with one card."""
+    from crav1_2 import approval_gate as ag  # noqa: PLC0415
+    from crav1_2.schema import now_utc  # noqa: PLC0415
+
+    if not slice_rec:
+        return {}
+    try:
+        root = sg.code_root(project, name)[0]
+    except EngineError:
+        root = None
+    rows = ag.check(state, events, slice_rec["slice"], [task], root)
+    asked = [row for row in rows if row["result"] == "ask"]
+    if asked:
+        raise EngineError("Refused: an approval holds this task, and the change is not only tests, docs or chores. "
+                          "Nothing was recorded.\n" + "".join(ag.card(row, "verify", slug) for row in asked)
+                          + f"Wait for the approval (`{sg.wt.command('walk', 'record-approval', slug)}` records it), or "
+                            f"skip it with the user's typed reason: `record-approval {slug} gate verify skip reason "
+                            "\"<reason>\"`; then record the row again.")
+    data = [ag.skipped_data(row, "verify", "implied", row["reason"], None, now_utc()[:10]) for row in rows]
+    return {"lines": [row["line"] for row in rows], "events": [sg.event("approval.skipped", item) for item in data],
+            "trace": [ag.trace_entry(state, "verify", item) for item in data]}
 
 
 def tick_events(state: dict, task: str, result: str) -> list[dict]:

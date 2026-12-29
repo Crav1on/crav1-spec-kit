@@ -12,7 +12,7 @@ What holds a task, in order:
 - built or verified on a branch whose pull request is still open: it waits for that merge;
 - another user's claim: claimed (your own claim never holds you);
 - a kept review finding that blocks the plan: every open task is blocked;
-- an approval with no recorded yes: held, and waiting for that role; a recorded yes clears it;
+- an approval with no recorded yes: held, and waiting for that role; a recorded yes clears it, and so does a gate that was passed (`Approval implied: <kind> change (T<n>)`, or `Approval skipped:` with the user's reason). When the change implies the approval (tests, docs or chores only), the check records it itself, once (the one thing it writes), and says `Approval implied: <kind> change (T<n>)`; any other change stays held and shows one card, wait for it, or skip it with a typed reason (`record-approval <slug> gate ready skip reason "<reason>"`);
 - tasks whose `after` waits loop, branches whose bases point at each other, and a merge deadlock (the task's branch must merge before the branch that finishes what it waits on) are blocked;
 - a recorded `after` task that is not done: waits in order, or waits for that task's branch to merge;
 - a release gate (an approval with the role `release`): waits for the first release and a prod yes.

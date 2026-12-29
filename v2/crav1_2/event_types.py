@@ -11,7 +11,7 @@ Groups:
 2. tasks and verify: task.created, task.changed, task.ticked, task.unticked, task.removed, verify.recorded
 3. identity: slice.created, item.renamed
 4. questions and approvals: question.opened, question.answered, approval.requested, approval.recorded, and
-   (2.0.0-alpha.35) question.held, question.unheld
+   (2.0.0-alpha.35) question.held, question.unheld, and (C046) approval.cleared, approval.skipped
    (``answer.matched`` gains a by-id form in ``crav1_2.schema``)
 5. claims and todos: claim.taken, claim.released, todo.added, todo.closed, todo.reopened (alpha.12)
 6. designs and stages: design.opened, stage.defined, stage.changed, stage.settled, and (2.0.0-alpha.13)
@@ -233,12 +233,23 @@ TYPES: dict[str, tuple[tuple[str, str, bool], ...]] = {
     "question.opened": (("question", "id:question", R), ("slice", "id:slice", O), ("text", "text", R),
                         ("design", "id:design", O), ("who", "text", O)),
     "question.answered": (("question", "id:question", R), ("answer", "text", R), ("refs", "refs", O)),
+    # what (C046): what the role gives a yes to, from the spec constraint or the build's needs_yes stop; one role and
+    # one what is one approval.
     "approval.requested": (("approval", "id:approval", R), ("role", "text", R), ("holds", "ids:task", R),
-                           ("slice", "id:slice", O)),
+                           ("slice", "id:slice", O), ("what", "text", O)),
     # who and quote (2.0.0-alpha.35, C046): the person of the role who said yes, and their words. A record whose role
-    # is not the requested role clears nothing.
+    # is not the requested role clears nothing. source, said_on, accepted_by and accepted_on (C046): where the quote
+    # came from (a link, mail or meeting) and its date, and who accepted it and when; both dates are kept.
     "approval.recorded": (("approval", "id:approval", R), ("role", "text", R), ("who", "text", O),
-                          ("quote", "text", O)),
+                          ("quote", "text", O), ("source", "text", O), ("said_on", "date", O),
+                          ("accepted_by", "text", O), ("accepted_on", "date", O)),
+    # C046: a material change clears the recorded yes (1.x `Cleared:`); the approval holds its tasks again, and a
+    # new yes recorded after it counts even when its words match the old one.
+    "approval.cleared": (("approval", "id:approval", R), ("on", "date", R), ("why", "text", R)),
+    # C046: an approval gate that did not wait (1.x gate_skip): implied by a test-only, docs-only or chore-only
+    # change, or skipped with the user's typed reason. It releases the hold on its tasks; it is not the yes.
+    "approval.skipped": (("approval", "id:approval", R), ("how", "gate-how", R), ("gate", "approval-gate", R),
+                         ("reason", "text", R), ("tasks", "ids:task", R), ("who", "text", O), ("on", "date", R)),
     # Holds (2.0.0-alpha.35, placeholders: A2 D12, decision 42). An open question with no hold blocks nothing. A hold
     # names its scope: full (every task of the spec) or one spec step (S2: the tasks whose step is S2). waits_for is
     # an outside pull request or release, in plain words. unheld lifts every hold of the question, or with the
@@ -442,12 +453,16 @@ SUGGESTION_STATES = ("kept", "dismissed")
 # Work items (2.0.0-alpha.45): the board's host, and a spec's feature or a task's child item.
 WORKITEM_HOSTS = ("azure",)
 WORKITEM_KINDS = ("feature", "child")
+# Approval gates (C046): where a gate stops for an approval, and how one that did not wait was passed.
+APPROVAL_GATES = ("merge", "verify", "ready", "walk")
+GATE_HOWS = ("implied", "skipped")
 _WORD_SHAPES = {"review-check": REVIEW_CHECKS, "review-target": REVIEW_TARGETS, "severity": SEVERITIES,
                 "finding-state": FINDING_STATES, "finding-blocks": FINDING_BLOCKS,
                 "nomination-kind": NOMINATION_KINDS, "nomination-fix": NOMINATION_FIXES,
                 "nomination-how": NOMINATION_HOWS, "suggestion-state": SUGGESTION_STATES,
                 "finding-kind": FINDING_KINDS, "thread-status": THREAD_STATUSES,
-                "workitem-host": WORKITEM_HOSTS, "workitem-kind": WORKITEM_KINDS}
+                "workitem-host": WORKITEM_HOSTS, "workitem-kind": WORKITEM_KINDS,
+                "gate-how": GATE_HOWS, "approval-gate": APPROVAL_GATES}
 MAX_COVERED = 5000
 NOTE_KINDS = ("concern", "idea")
 POLICY_MODES = ("auto-accept", "review")

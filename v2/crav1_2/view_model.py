@@ -283,7 +283,9 @@ def task_states(state: dict, slug: str, user: str | None = None, *, mine: set[st
                        who=first.get("who"), waits_for=first.get("waits_for"),
                        why=f"held by question {handle(first['question'])}: {first['text']}{wait}")
             continue
-        holds = [item for item in approvals if tid in (item.get("holds") or [])]
+        # C046: an approval gate that was passed (implied or skipped with a reason) no longer holds its tasks.
+        holds = [item for item in approvals if tid in (item.get("holds") or [])
+                 and not any(tid in (skip.get("tasks") or []) for skip in item.get("skipped") or [])]
         gates = [item for item in holds if item.get("role") == RELEASE_ROLE]
         others = [item for item in holds if item.get("role") != RELEASE_ROLE]
         if others:

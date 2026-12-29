@@ -50,7 +50,7 @@ PLAN_KEYS = ("constraints", "approach", "risks")
 # verify_note (the named checks), edge, algorithm and touches (C071, crav1_2.plan_checks).
 TASK_KEYS = {"label", "step", "covers", "checks", "files", "after", "steps", "verify_note", "edge", "algorithm",
              "touches", "owner"}
-PAYLOAD_KEYS = {"plan", "linter", "missed", "tasks", "pieces", "no_linter", "security"}
+PAYLOAD_KEYS = {"plan", "linter", "missed", "tasks", "pieces", "no_linter", "security", "approvals"}
 # What a plan does with each built piece (2.0.0-alpha.47, rollup 2.5): finish it, add a test for it, or leave it.
 # finish and add-a-test cut one task each; leave cuts nothing. add-a-test takes unit (the default) or integration.
 PIECE_CHOICES = ("finish", "add-a-test", "leave")
@@ -618,8 +618,15 @@ def write_word(project: Path, args: list[str], payload: dict | None) -> dict:
     if yes and problems:
         raise EngineError(f"Refused: the plan lint found {len(problems)} problem{'s' if len(problems) != 1 else ''}: "
                           + " ".join(problems) + f" {pc.lint_line(problems)} Nothing was written.")
+    # C046: a constraint where a named person gives a yes before something becomes one approval holding its tasks.
+    from crav1_2 import approval_items  # noqa: PLC0415
+
+    approval_lines, approvals = approval_items.plan_approvals(state, slice_rec["slice"], spec_text, rows,
+                                                              payload.get("approvals"), need=yes)
+    extra += approval_lines
     created = len(events)
     events += pc.link_events(state, links, len(order))
+    linked = len(events) - created
     title = vm.label(state, slice_rec["slice"])
     old_plan = project / spec_rel(slug, "plan.md")
     text = render_plan(title, parsed["plan"], piece_lines(pieces, choices), parsed["linter"],
@@ -635,13 +642,17 @@ def write_word(project: Path, args: list[str], payload: dict | None) -> dict:
     if not yes:
         return {**out, "wrote": False,
                 "text": card + f"Would write {spec_rel(slug, 'plan.md')} and append {created} task.created"
-                               + (f" and {len(events) - created} task.changed (security links)"
-                                  if len(events) > created else "") + ". Wrote nothing.\n",
+                               + (f" and {linked} task.changed (security links)" if linked else "")
+                               + (f" and {len(approvals)} approval.requested" if approvals else "")
+                               + ". Wrote nothing.\n",
                 "ending": wt.run_next("Say yes to write the plan and cut the tasks; the skill adds yes to the same "
                                       "words:", "walk", "make-plan", slug)}
     for rel in manual:
         if (project / rel).exists():
             raise EngineError(f"Refused: {rel} already exists; a cut never writes over a steps file.")
+    from crav1_2.ship_git import event as new_event  # noqa: PLC0415
+
+    events += [new_event("approval.requested", data) for data in approvals]
     if events:
         append_events(project, events)
     guarded_plan_write(project, slug, text)
@@ -651,8 +662,9 @@ def write_word(project: Path, args: list[str], payload: dict | None) -> dict:
     return {**out, "wrote": True, "appended": [event["type"] for event in events], "views": views,
             "text": f"Wrote {spec_rel(slug, 'plan.md')} (build reasoning only) and cut {created} tasks as "
                     "task.created events" + (f", with {len(manual)} guided steps files" if manual else "")
-                    + (f", and linked {len(events) - created} tasks to the kept security findings they prove"
-                       if len(events) > created else "") + ".\n",
+                    + (f", and linked {linked} tasks to the kept security findings they prove" if linked else "")
+                    + (f", and requested {len(approvals)} approval{'s' if len(approvals) != 1 else ''} the "
+                       "constraints ask for (approval.requested; no yes is recorded)" if approvals else "") + ".\n",
             "ending": wt.run_next("Review the plan with one fresh agent, then walk its findings one at a time:",
                                   "walk", "review-plan", slug)}
 
