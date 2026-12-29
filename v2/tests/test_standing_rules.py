@@ -176,7 +176,9 @@ class FullText(unittest.TestCase):
                       "A 1.x spec folder is still read", "## Instructions, skills and specs are kept apart",
                       "Never put a whole spec in always-on instructions.", "## The folder shape",
                       "`python -X utf8 -m crav1_2 lint` runs the folder lint",
-                      f"`~/.claude/rules/{names.PLUGIN_ID}.md`", f"`rules/{names.PLUGIN_ID}.mdc`"):
+                      "Claude Code into your user rules folder, `~/.claude/rules/`",
+                      "for Cursor into the kit plugin's `rules/` folder",
+                      f"installed beside the engine as `{names.STANDING_RULES}`"):
             with self.subTest(words=words):
                 self.assertIn(words, full)
         self.assertNotIn(names.STANDING_RULES.rsplit("/", 1)[-1], names.DOCS_SKIPPED)
@@ -207,9 +209,9 @@ class WritingRules(unittest.TestCase):
         ("add-to-sot", "| `system-picture` | `references/system-picture.md` |", "references/system-picture.md",
          ("When the page already exists, read it first and send the whole picture: the parts and links already "
           "there, plus what is new. Do not drop a part the user did not take out.",
-          f"It lives in one page, `{names.SYSTEM_DIR}/picture.md`, and nothing else writes there.")),
+          "It lives in one page, `crav1/sot/system/picture.md`, and nothing else writes there.")),
         ("spec", "| `from-notes [<notes>] [repos <name>...]` | `references/from-notes.md` |", "references/from-notes.md",
-         (f"That page is the landscape, `{names.SYSTEM_DIR}/landscape.md`: the bundle's inputs, repos, features and "
+         ("That page is the landscape, `crav1/sot/system/landscape.md`: the bundle's inputs, repos, features and "
           "assumptions, written through the system notes' one writer; a hand-written `## Confirmed` section in it "
           "stays as it is.",)),
         ("what-do-we-know", "| `research-terms [<terms>]` |", "references/glossary.md",

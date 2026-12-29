@@ -1,6 +1,6 @@
 # Standing rules, in full
 
-The always-on rule keeps only the rules every session needs, in short form. Install writes it for Cursor into the kit's plugin (`rules/crav1-2.mdc`, applied always) and for Claude Code into your user rules folder (`~/.claude/rules/crav1-2.md`, loaded in every session). This page is its full text, installed beside the engine as `~/.crav1-2/engine/docs/standing-rules.md`; `/crav1-2-help ask-kit` quotes it with its file and line. A skill's own `SKILL.md` and the references it names still hold that skill's rules.
+The always-on rule keeps only the rules every session needs, in short form. Install writes it for Cursor into the kit plugin's `rules/` folder (applied always) and for Claude Code into your user rules folder, `~/.claude/rules/` (loaded in every session); uninstall removes both. This page is its full text, installed beside the engine as `docs/standing-rules.md`; the help skill's `ask-kit` word quotes it with its file and line. A skill's own `SKILL.md` and the references it names still hold that skill's rules.
 
 The rules hold in a project that uses kit 2.0: one with a `crav1/` folder or a `.crav1-2/` folder. In another project they do not apply.
 
