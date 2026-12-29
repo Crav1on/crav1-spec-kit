@@ -532,7 +532,7 @@ def gate_word(project: Path, state: dict, events: list[dict], slug: str, slice_r
             "ending": after}
 
 
-_DATE =re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 # The marks of a recorded yes (C046). Inside a quote only a hyphenated mark starts the next value, so the quote may
 # hold the words role, who or source.
 RECORD_MARKS = ("role", "who", "source", "said-on", "quote", "accepted-on")
