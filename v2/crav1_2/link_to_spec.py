@@ -989,7 +989,9 @@ def _finalize(repo: Path, session: dict, choices: list[dict]) -> dict:
     state, existing = _state(repo)
     ids = _Ids(state, plan.get("reserved") or [])
     built = _effects(repo, plan, choices, ids)
-    events = _events(plan, built, session["id"])
+    marked = {(note_id, row["value"]) for note_id, rows in (state.get("marks") or {}).items() for row in rows
+              if row["mark"] == "used_by"}
+    events = _events(plan, built, session["id"], marked)
     for event in events:
         validate_event(event)
     before = lint_events(existing, repo)
@@ -1223,7 +1225,28 @@ def _decision(extras, ids, card, word, plan, facts, affects, check, accepting) -
     return decision
 
 
-def _events(plan: dict, built: dict, run: str) -> list[dict]:
+def _used_by(plan: dict, built: dict, marked: set[tuple[str, str]]) -> list[tuple[str, dict]]:
+    """The Used by mark (C001, the shared conventions): a note a spec now quotes, in a line written into the spec or
+    in the answer that closes one of its questions, gets one ``note.marked`` (used_by ``spec <slug>``), the same mark
+    from-notes writes. Once per note and spec: a note already marked for that spec gets none."""
+    note_of = {row["fact"]: row["note"] for row in plan["facts"]}
+    pairs: list[tuple[str, str]] = []
+    for gap in plan["gaps"]:
+        if gap.get("_items"):
+            pairs += [(note_of[fact], gap["spec"]) for fact in gap["facts"] if fact in note_of]
+    for kind, data in built["extras"]:
+        if kind == "question.answered" and plan.get("spec"):
+            pairs += [(note_of[fact], plan["spec"]) for fact in data.get("refs") or [] if fact in note_of]
+    rows = []
+    for note_id, slug in pairs:
+        value = f"spec {slug}"
+        if (note_id, value) not in marked:
+            marked.add((note_id, value))
+            rows.append(("note.marked", {"note": note_id, "mark": "used_by", "value": value}))
+    return rows
+
+
+def _events(plan: dict, built: dict, run: str, marked: set[tuple[str, str]] | None = None) -> list[dict]:
     rows: list[tuple[str, dict]] = []
     for fact in plan["facts"]:
         if not fact["new"]:
@@ -1254,6 +1277,7 @@ def _events(plan: dict, built: dict, run: str) -> list[dict]:
         for item in gap.get("_items") or []:
             rows.append(("item.linked", item))
     rows.extend(built["extras"])
+    rows.extend(_used_by(plan, built, set(marked or ())))
     # One note.read per note and spec it was read against; in the sort, every 2.0 spec it was compared with.
     pairs = plan["reads"] if "reads" in plan else [[note_id, plan["spec"]] for note_id in plan["notes"]]
     for note_id, slug in pairs:

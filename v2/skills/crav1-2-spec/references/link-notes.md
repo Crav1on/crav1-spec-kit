@@ -4,6 +4,14 @@
 
 The engine refuses a 1.x spec folder (no `slice.created`, or no status line) with a plain reason; print it and stop. Open questions are never spec lines: they are events shown on the spec's generated status page.
 
+## Shared conventions
+
+- **Sources.** A source is kept as its note's flat, redacted text copy in `crav1/sot/<YYYY-MM-DD-slug>/`, written by `/crav1-2-add-to-sot`. A spec line quotes the note's passage and links its fact; it never copies the source.
+- **Personal data and secrets.** Every capture runs the personal-data and secrets check before it writes; a secret is redacted in the copy and in the note. link-notes reads only the note's passages that check let through.
+- **Questions.** An open question is a `question.opened` event on the status page, never a spec line; `/crav1-2-walk hold-tasks` records what it holds and who it waits for. An answer closes it with `question.answered`, whose `Answered:` line cites the fact. A question a captured source asks of you is an `asked.opened` event until it is closed. A 1.x spec's `Pending:`, `Asked:` and `Answered:` lines are read as they are and never written.
+- **Stale marks.** A passage that contradicts a spec line comes up as a conflicting gap card (`prefer-source`, `keep-spec`, `ask-owner`); no stale mark is written into a note. A spec claim the code no longer bears out is a `/crav1-2-what-do-we-know recheck-repos` finding, kept only after a yes.
+- **Used by.** Each note a spec now quotes, in a line written into the spec or in an answer that closes one of its questions, gets one `Used by: spec <slug>` mark (`note.marked`), shown on the note's page. A note already marked for that spec gets no second one.
+
 ## Option words
 
 Take a word that is already in the invocation. Do not ask which word it was.
