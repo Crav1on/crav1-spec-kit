@@ -9,17 +9,22 @@ Synthetic names only; no host is called.
 
 from __future__ import annotations
 
+import subprocess
 import unittest
+from unittest import mock
 
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
 from crav1_2 import ids, names
 from crav1_2.build_live import live_word
+from crav1_2.build_plan import build_word
 from crav1_2.errors import EngineError
 from crav1_2.names import PROJECT_DIR
 from crav1_2.paths import spec_rel
 from crav1_2.question_words import uncommitted_line
 from crav1_2.ready_check import evaluate
-from crav1_2.repo import read_events
+from crav1_2.names import INFRA_DIRS
+from crav1_2.repo import append_events, read_events
+from crav1_2.ship_git import event
 from crav1_2.slice_read import approval_holds
 from ship_support import git
 from test_question_words import SLUG, QuestionCase
@@ -201,6 +206,56 @@ class LiveYes(RecordCase):
         self.assertNotEqual(found["bucket"], "done")
         self.assertIn("T2", evaluate(self.root, SLUG)["held"])
         self.assertFalse(self.state()["tasks"][self.t2].get("done"))
+
+    def test_a_live_apply_through_record_approval_is_refused_even_with_another_yes_on_record(self):
+        # A host-setup task that runs live, with a faked apply script: if anything ran it, the marker would appear.
+        t3 = ids.new_id("task")
+        append_events(self.root, [event("task.created", {"task": t3, "slice": self.slice, "label": "Protect main",
+                                                         "step": "S2", "checks": ["host-setup"]})])
+        folder = f"{INFRA_DIRS['github']}/{SLUG}"
+        marker = self.root / "live-change-applied"
+        scripts = {f"{folder}/t3-apply.sh": f"#!/usr/bin/env bash\ntouch {marker}\n",
+                   f"{folder}/t3-check.sh": "#!/usr/bin/env bash\ntest -f live-change-applied\n"}
+        for rel, text in scripts.items():
+            (self.root / rel).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / rel).write_text(text, encoding="utf-8")
+        owner = self.q("approval", SLUG, "request", "network owner", "holds", "T3", "yes")["approval"]
+        live_word(self.root, [SLUG, "T3", "mark"], None, True)
+        live = next(rec for rec in self.state()["approvals"].values()
+                    if rec.get("role") == "live" and t3 in rec.get("holds", []))
+        # Another approval on the same task is already on record.
+        self.q("approval", SLUG, ids.handle(owner), "role", "network owner", "who", "person B", "quote",
+               "Apply it.", "yes")
+        self.assertTrue(self.state()["approvals"][owner]["recorded"])
+        before = self.count()
+        ran: list = []
+        real = subprocess.Popen
+
+        def fake_popen(args, *rest, **kwargs):
+            if "t3-apply" in " ".join(map(str, args if isinstance(args, (list, tuple)) else [args])):
+                ran.append(args)
+            return real(args, *rest, **kwargs)
+
+        with mock.patch("subprocess.Popen", side_effect=fake_popen):
+            for words in (("role", "live", "who", "person B", "quote", "Run it live.", "yes"), ("apply", "yes")):
+                with self.subTest(words=words), self.assertRaises(EngineError) as caught:
+                    self.q("approval", SLUG, ids.handle(live["approval"]), *words)
+                self.assertIn("is the live yes of T3", caught.exception.message)
+                self.assertIn("the build still needs your own live yes in that build run", caught.exception.message)
+                self.assertIn("An approval on record never replaces it", caught.exception.message)
+                self.assertIn("T3 stays unticked until then", caught.exception.message)
+            with self.assertRaises(EngineError) as caught:
+                build_word(self.root, ["host-setup", SLUG, "T3", "apply"])
+            self.assertIn("apply runs only after the recorded live yes; T3's is not recorded", caught.exception.message)
+        self.assertEqual(ran, [])
+        self.assertFalse(marker.exists())
+        self.assertEqual(self.count(), before)
+        state = self.state()
+        self.assertIsNone(state["approvals"][live["approval"]].get("recorded"))
+        self.assertFalse(state["tasks"][t3].get("done"))
+        self.assertIn("T3", evaluate(self.root, SLUG)["held"])
+        for rel, text in scripts.items():
+            self.assertEqual((self.root / rel).read_text(encoding="utf-8"), text)
 
 
 class NotAnAnswer(RecordCase):
