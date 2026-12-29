@@ -122,11 +122,121 @@ class Gates(BuildCase):
         self.assertTrue(later["wrote"])
 
     def test_build_walk_names_the_gate(self):
+        # No change yet, so nothing implies the approval: the task stays held, nothing is recorded, the one card is
+        # shown, and neither step points at a gate word as an extra step.
+        before = self.log_bytes()
         out = self.call(build_word, "next", SLUG)
         row = next(item for item in out["waiting"] if item["handle"] == "T1")
-        self.assertEqual(row["gate"], f"record-approval {SLUG} gate walk")
-        self.assertIn(f"Approval gate: `record-approval {SLUG} gate walk`", out["ending"])
-        self.assertIn(f"`record-approval {SLUG} gate ready`", evaluate(self.project, SLUG)["text"])
+        self.assertEqual(row["why"], "held for approval by security lead")
+        self.assertNotIn("T1", [task["handle"] for entry in out["branches"] for task in entry["tasks"]])
+        self.assertIn("Card: Wait for the approval of security lead before the build walk (T1)?", out["ending"])
+        self.assertNotIn("Approval gate:", out["ending"])
+        self.assertNotIn(f"`record-approval {SLUG} gate walk`", out["ending"])
+        self.assertFalse(out["wrote"])
+        ready = evaluate(self.project, SLUG)
+        self.assertIn("T1", ready["held"])
+        self.assertIn("Card: Wait for the approval of security lead before the ready check (T1)?", ready["text"])
+        self.assertNotIn(f"`record-approval {SLUG} gate ready`", ready["text"])
+        self.assertNotIn("An approval still waits", ready["text"])
+        self.assertEqual(ready["wrote"], [])
+        self.assertEqual(self.log_bytes(), before)
+        self.assertEqual(self.of("approval.skipped"), [])
+        self.assertEqual(self.kind_of("T1"), "approval")
+
+
+class ReadyAndWalkRecord(Gates):
+    """The ready check and the build walk record an implied approval themselves, once, with no other command."""
+
+    KINDS = (("tests/test_import.py", "test-only"), ("docs/import.md", "docs-only"), (".gitignore", "chore-only"))
+
+    @staticmethod
+    def reason(ready: dict, handle: str) -> str:
+        return next(row["reason"] for row in ready["tasks"] if row["task"] == handle)
+
+    def hint_absent(self, text: str) -> None:
+        for gate in ("ready", "walk"):
+            self.assertNotIn(f"record-approval {SLUG} gate {gate}`", text)
+        self.assertNotIn("Approval gate:", text)
+        self.assertNotIn("An approval still waits", text)
+        self.assertNotIn("Card: Wait for the approval", text)
+
+    def test_the_ready_check_records_each_implied_kind(self):
+        for path, kind in self.KINDS:
+            with self.subTest(kind=kind):
+                self.setUp()
+                self.commit(path)
+                line = f"Approval implied: {kind} change (T1)"
+                ready = evaluate(self.project, SLUG)
+                self.assertIn(line, ready["text"])
+                self.hint_absent(ready["text"])
+                self.assertNotIn("approval", self.reason(ready, "T1"))
+                self.assertNotEqual(self.kind_of("T1"), "approval")
+                skipped = self.of("approval.skipped")
+                self.assertEqual([(item["how"], item["gate"], item["reason"], item["tasks"]) for item in skipped],
+                                 [("implied", "ready", f"{kind} change", [self.task("T1")])])
+                self.assertIn(f"- approval gate, ready: {line}.", self.spec())
+                self.assertIn(f"{SPECS}/{SLUG}/spec.md", ready["wrote"])
+                # Implied is not the yes.
+                self.assertIsNone(self.state()["approvals"][self.approval]["recorded"])
+                # Once: the ready check, the build walk and the ready check again add nothing.
+                walk = self.call(build_word, "next", SLUG)
+                again = evaluate(self.project, SLUG)
+                self.assertEqual(len(self.of("approval.skipped")), 1)
+                self.assertEqual(self.spec().count(line), 1)
+                self.assertIn(line, again["text"])
+                self.assertEqual(again["wrote"], [])
+                self.assertFalse(walk["wrote"])
+                self.hint_absent(walk["text"] + walk["ending"])
+                self.assertNotIn("T1", [row["handle"] for row in walk["waiting"]])
+
+    def test_the_build_walk_records_each_implied_kind(self):
+        for path, kind in self.KINDS:
+            with self.subTest(kind=kind):
+                self.setUp()
+                self.commit(path)
+                line = f"Approval implied: {kind} change (T1)"
+                walk = self.call(build_word, "next", SLUG)
+                self.assertTrue(walk["wrote"])
+                self.assertEqual(walk["appended"], ["approval.skipped"])
+                self.assertIn(line, walk["text"])
+                self.hint_absent(walk["text"] + walk["ending"])
+                self.assertNotIn("T1", [row["handle"] for row in walk["waiting"]])
+                self.assertNotEqual(self.kind_of("T1"), "approval")
+                skipped = self.of("approval.skipped")
+                self.assertEqual([(item["how"], item["gate"], item["reason"]) for item in skipped],
+                                 [("implied", "walk", f"{kind} change")])
+                self.assertIn(f"- approval gate, walk: {line}.", self.spec())
+                self.assertIsNone(self.state()["approvals"][self.approval]["recorded"])
+                # Once: the walk again and the ready check add nothing.
+                again = self.call(build_word, "next", SLUG)
+                ready = evaluate(self.project, SLUG)
+                self.assertFalse(again["wrote"])
+                self.assertEqual(ready["wrote"], [])
+                self.assertEqual(len(self.of("approval.skipped")), 1)
+                self.assertEqual(self.spec().count(line), 1)
+                self.assertIn(line, ready["text"])
+                self.assertNotIn("approval", self.reason(ready, "T1"))
+
+    def test_another_change_stays_held_and_records_nothing(self):
+        self.commit("src/app.py")
+        before, spec = self.log_bytes(), self.spec()
+        for _ in range(2):
+            walk = self.call(build_word, "next", SLUG)
+            ready = evaluate(self.project, SLUG)
+            self.assertFalse(walk["wrote"])
+            self.assertEqual(ready["wrote"], [])
+            self.assertIn("Card: Wait for the approval of security lead before the build walk (T1)?", walk["ending"])
+            self.assertIn("- Skip it, with a reason:", walk["ending"])
+            self.assertIn("Never a silent skip.", walk["ending"])
+            self.assertIn("Card: Wait for the approval of security lead before the ready check (T1)?", ready["text"])
+            self.assertIn("T1", ready["held"])
+            self.assertNotIn("Approval implied", walk["text"] + walk["ending"] + ready["text"])
+            self.assertNotIn(f"`record-approval {SLUG} gate ready`", ready["text"])
+            self.assertNotIn("Approval gate:", walk["ending"])
+        self.assertEqual(self.kind_of("T1"), "approval")
+        self.assertEqual(self.log_bytes(), before)
+        self.assertEqual(self.spec(), spec)
+        self.assertEqual(self.of("approval.skipped"), [])
 
 
 class MergeLine(BuildCase):

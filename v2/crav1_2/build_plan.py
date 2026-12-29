@@ -134,14 +134,19 @@ def _cut(text: str) -> str:
     return text if len(text) <= TEXT_CUT else text[:TEXT_CUT - 1] + "…"
 
 
-def plan_next(project: Path, slug: str, rest: list[str], name: str | None, word: str = "next") -> dict:
-    """What ``build next`` says, as data: ready branches, built tasks and waiting tasks. Reads the log only."""
+def plan_next(project: Path, slug: str, rest: list[str], name: str | None, word: str = "next",
+              record_gates: bool = False) -> dict:
+    """What ``build next`` says, as data: ready branches, built tasks and waiting tasks. Reads the log only, except
+    that with ``record_gates`` (the build walk, C046) an approval the change implies is recorded first, once."""
     opts = _pick_words(rest, word)
     state, slice_rec = sg.slice_of(project, slug)
     root, repo_name = sg.code_root(project, name)
     caller = cl.me(project)
     if not slice_rec:
         raise EngineError(f"Refused: {slug} has no tasks yet. Add one: `task-add {slug} \"<label>\"`.")
+    gate = _walk_gate(project, state, slice_rec, slug, root) if record_gates else None
+    if gate and gate["wrote"]:
+        state, slice_rec = sg.slice_of(project, slug)
     events = cl.ordered_events(project)
     latest = ho.latest_handovers(events)
     handles = vm.task_handles(state)
@@ -198,9 +203,7 @@ def plan_next(project: Path, slug: str, rest: list[str], name: str | None, word:
         # counting it as a failure (2.0.0-alpha.38). A host-setup task is built by a worker.
         why = ho.not_built_here(task, slug, handle) or _waits(found, tid, unit, handles, placed, started_by, slug)
         if why:
-            # C046: a task held for approval names the build walk's approval gate (implied, or wait or skip).
-            gate = f"record-approval {slug} gate walk" if found.get("kind") == "approval" else None
-            waiting.append({**row, "why": why, **({"gate": gate} if gate else {})})
+            waiting.append({**row, "why": why})
             continue
         if usable is not None:
             estimate = _input_tokens(state, latest, handles, slug, tid)
@@ -228,7 +231,20 @@ def plan_next(project: Path, slug: str, rest: list[str], name: str | None, word:
             entry["new_tasks"].append(row["task"])
     return {"slug": slug, "slice": slice_rec["slice"], "state": state, "root": root, "repo": repo_name,
             "base": base, "caller": caller, "branches": branches, "built": built, "waiting": waiting,
-            "handles": handles, "statuses": status, "context": usable}
+            "handles": handles, "statuses": status, "context": usable, "gate": gate}
+
+
+def _walk_gate(project: Path, state: dict, slice_rec: dict, slug: str, root: Path) -> dict | None:
+    """The build walk's approval gate (C046): an open approval that the change implies (tests, docs or chores only)
+    is recorded here, once, as verify and the merge record it; any other change stays held with one card (wait, or
+    skip with a typed reason). None when no approval is open."""
+    from crav1_2 import approval_gate as ag  # noqa: PLC0415
+
+    if not ag.open_gates(state, slice_rec["slice"]):
+        return None
+    found = ag.record_implied(project, state, cl.ordered_events(project), slice_rec["slice"], slug, "walk", root)
+    found["cards"] = [ag.card(row, "walk", slug) for row in found["asked"]]
+    return found
 
 
 def _input_tokens(state: dict, latest: dict, handles: dict, slug: str, task_id: str) -> int:
@@ -324,8 +340,8 @@ def ending_lines(plan: dict) -> str:
     text = "Run next:\n" + "\n".join(lines) + "\n"
     for row in plan["waiting"]:
         text += f"Waiting: {row['handle']} {row['label']}: {row['why']}\n"
-        if row.get("gate"):
-            text += f"  Approval gate: `{row['gate']}` says implied, or asks wait or skip with a reason.\n"
+    # C046: an approval the change does not imply stays held, with its one card.
+    text += "".join((plan.get("gate") or {}).get("cards") or [])
     # One nominations line (2.0.0-alpha.37): the open nominations of the slice wait in the fix-item queue.
     from crav1_2.nominate import ending_line  # noqa: PLC0415
 
@@ -337,8 +353,13 @@ def ending_lines(plan: dict) -> str:
 def next_word(project: Path, rest: list[str], name: str | None) -> dict:
     if not rest:
         raise EngineError(f"Refused: build next takes the slice slug. Words: {USAGE}.")
-    plan = plan_next(project, rest[0], rest[1:], name)
+    plan = plan_next(project, rest[0], rest[1:], name, record_gates=True)
     lines = []
+    gate = plan.get("gate") or {}
+    if gate.get("implied"):
+        lines += [row["line"] for row in gate["implied"]]
+        lines.append(f"Recorded the implied approval in {' and '.join(gate['wrote'])}; the hold is released. It is "
+                     "not the yes: a later yes is still recorded with record-approval.")
     note = context_floor.note()
     if note:
         lines.append(note)
@@ -356,13 +377,15 @@ def next_word(project: Path, rest: list[str], name: str | None) -> dict:
     if plan["built"]:
         lines.append("Built, waiting for the merge:")
         lines += [f"- {row['handle']} {row['label']} on {row['branch']}" for row in plan["built"]]
-    return {"wrote": False, "slug": plan["slug"], "context": plan["context"],
+    return {"wrote": bool(gate.get("wrote")), "slug": plan["slug"], "context": plan["context"],
+            **({"appended": ["approval.skipped"] * len(gate["implied"]), "written": gate["wrote"]}
+               if gate.get("wrote") else {}),
             "branches": [{"name": entry["name"], "recorded": entry["recorded"], "repo": entry["repo"],
                           "tasks": [{key: row[key] for key in ("task", "handle", "label", "resume") if key in row}
                                     for row in entry["tasks"]],
                           "new_tasks": entry["new_tasks"]} for entry in plan["branches"]],
             "built": [{key: row[key] for key in ("task", "handle", "branch", "why")} for row in plan["built"]],
-            "waiting": [{key: row[key] for key in ("task", "handle", "why", "gate") if key in row}
+            "waiting": [{key: row[key] for key in ("task", "handle", "why") if key in row}
                         for row in plan["waiting"]],
             "text": "\n".join(lines) + "\n", "ending": ending_lines(plan)}
 

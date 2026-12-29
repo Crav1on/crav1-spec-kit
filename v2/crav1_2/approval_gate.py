@@ -9,7 +9,8 @@ A gate looks at the open approvals (no recorded yes, not passed) that hold the t
   it, with a reason** (the user types the reason). Never a silent skip: a skip without a reason is refused.
 
 A gate that did not wait appends one ``approval.skipped`` (how ``implied`` or ``skipped``) and writes one line under
-the spec's ``## Trace``. That releases the hold on the tasks it names; it is not the yes, so a later real yes is
+the spec's ``## Trace``. Verify, the merge, the ready check and the build walk record an implied approval
+themselves (``record_implied``), once; a skip with a reason is recorded with ``record-approval <slug> gate``. That releases the hold on the tasks it names; it is not the yes, so a later real yes is
 still recorded with record-approval. The merge line carries every gate note of the pull request's tasks.
 """
 
@@ -178,6 +179,43 @@ def write_trace(project: Path, slug: str, lines: list[tuple[str, str]]) -> str |
         return None
     guarded_write(project, rel, trace_text(path.read_text(encoding="utf-8"), lines).encode("utf-8"))
     return rel
+
+
+def gate_root(project: Path, state: dict, slice_id: str) -> Path | None:
+    """The code repo whose commits a step's gate reads: the one repo the slice's branches name, else the project's
+    own work tree. None when there is no git work tree to read."""
+    from crav1_2 import ship_git as sg  # noqa: PLC0415
+
+    repos = {rec.get("repo") for rec in (state.get("branches") or {}).values()
+             if rec.get("slice") == slice_id and not rec.get("deleted") and not rec.get("missing")}
+    name = next(iter(repos)) if len(repos) == 1 else None
+    try:
+        return sg.code_root(project, name)[0]
+    except EngineError:
+        return None
+
+
+def record_implied(project: Path, state: dict, events: list[dict], slice_id: str, slug: str, gate: str,
+                   root: Path | None) -> dict:
+    """Pass every open approval of the step that the change implies, as verify and the merge do: one
+    ``approval.skipped`` (how ``implied``) each and one owned line under the spec's ``## Trace``. An approval already
+    passed is not open, so a second run records nothing again. Any other change stays held: its rows come back as
+    ``asked``, with no write. Returns the implied rows, the asked rows and the files written."""
+    from crav1_2 import ship_git as sg  # noqa: PLC0415
+    from crav1_2.names import PROJECT_DIR  # noqa: PLC0415
+    from crav1_2.repo import append_events  # noqa: PLC0415
+    from crav1_2.schema import now_utc  # noqa: PLC0415
+
+    rows = check(state, events, slice_id, None, root)
+    implied = [row for row in rows if row["result"] == "implied"]
+    asked = [row for row in rows if row["result"] == "ask"]
+    wrote: list[str] = []
+    if implied:
+        data = [skipped_data(row, gate, "implied", row["reason"], None, now_utc()[:10]) for row in implied]
+        rel = write_trace(project, slug, [trace_entry(state, gate, item) for item in data])
+        append_events(project, [sg.event("approval.skipped", item) for item in data])
+        wrote = [path for path in (rel, f"{PROJECT_DIR}/events.jsonl") if path]
+    return {"implied": implied, "asked": asked, "wrote": wrote}
 
 
 def notes_for(state: dict, tasks: list[str]) -> list[str]:

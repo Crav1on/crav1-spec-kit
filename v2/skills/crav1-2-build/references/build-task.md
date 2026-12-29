@@ -8,7 +8,7 @@
 
 - **Context line.** When it prints `Context: ... below the floor`, say in one line that tasks must be smaller for this setup, and offer `build split <slug> <T> into "<label>" "<label>"` before building.
 - **Too big.** A task listed under Waiting as "too big for this setup" or "too big for the last worker" is not built here; offer `build split`.
-- **Held for approval.** A task listed under Waiting as held for approval names its gate, `record-approval <slug> gate walk`: run it through `/crav1-2-walk record-approval`. It says `Approval implied: <kind> change (T<n>)`, or shows one card, **Wait for the approval (Recommended)** or **Skip it, with a reason**. Never a silent skip.
+- **Held for approval.** When the change implies the approval (tests, docs or chores only), `build next` records it itself, once, and says `Approval implied: <kind> change (T<n>)`; that releases the hold, and there is nothing else to run. Any other change stays held and shows one card, **Wait for the approval (Recommended)** or **Skip it, with a reason**; a skip is `record-approval <slug> gate walk skip reason "<reason>"` with the user's typed reason, through `/crav1-2-walk record-approval`. Never a silent skip.
 - **New branch.** When the branch is marked `new`, make it first with `ship branch <slug>` (preview, its own yes). When the name `build next` gives is not `feat/<slug>`, say so and stop: offer `launch-build`, which records it.
 
 ## 2. Claim it

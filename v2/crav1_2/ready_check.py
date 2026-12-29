@@ -248,7 +248,8 @@ def rows_for(events: list[dict], state: dict, slug: str, user: str | None, now: 
 
 
 def evaluate(repo: Path, slug: str, user: str | None = None, now: str | None = None) -> dict:
-    """The 2.0 ready-check result for one spec, from the folded event log only. Writes nothing."""
+    """The 2.0 ready-check result for one spec, from the folded event log. Writes nothing, except an approval that
+    the change implies (C046): the check records it itself, once, as verify and the merge do."""
     from crav1_2 import view_model as vm  # noqa: PLC0415
 
     if not isinstance(slug, str) or not SPEC_SLUG.fullmatch(slug):
@@ -264,6 +265,9 @@ def evaluate(repo: Path, slug: str, user: str | None = None, now: str | None = N
     if state is not None and slug not in vm.slices_by_slug(state) and not (repo / SPECS_DIR / slug).is_dir():
         raise EngineError(f"Refused: {slug} has no spec in the event log ({PROJECT_DIR}/events.jsonl). "
                           f"Add its first task: `task-add {slug} \"<label>\"`.")
+    gate = _record_gates(repo, events, state, slug) if state is not None else None
+    if gate and gate["wrote"]:
+        events, state, problems = _fold(repo)
     rows = rows_for(events, state, slug, user, now) if state is not None else []
     kinds: list[str] = []
     held: dict[str, dict] = {}
@@ -299,17 +303,32 @@ def evaluate(repo: Path, slug: str, user: str | None = None, now: str | None = N
         "scenarios": {"checked": False, "reason": SCENARIOS_ELSEWHERE},
         "user": user,
         "read": [f"{PROJECT_DIR}/events.jsonl"] if (repo / PROJECT_DIR / "events.jsonl").is_file() else [],
-        "wrote": [],
-        "gates": _gate_lines(state, slug) if state is not None else [],
+        "wrote": list(gate["wrote"]) if gate else [],
+        "gates": _gate_lines(state, slug, gate) if state is not None else [],
+        "cards": _gate_cards(gate, slug),
     }
     out["run_next"] = ready_ending(out)
     out["text"] = render(out)
     return out
 
 
-def _gate_lines(state: dict, slug: str) -> list[str]:
-    """The approval gates of the spec (C046): each passed one (``Approval implied: ...``, ``Approval skipped: ...``)
-    and, for an approval still waiting, the gate word that checks it. Read from the log; the check runs no git."""
+def _record_gates(repo: Path, events: list[dict], state: dict, slug: str) -> dict | None:
+    """The ready check's approval gate (C046): an open approval that the change implies (tests, docs or chores
+    only) is recorded here, once, as verify and the merge record it; any other change stays held and gets one card.
+    Git is read only when an approval is open. None when the spec has no open approval."""
+    from crav1_2 import approval_gate as ag  # noqa: PLC0415
+    from crav1_2 import view_model as vm  # noqa: PLC0415
+
+    slice_rec = vm.slices_by_slug(state).get(slug)
+    if not slice_rec or not ag.open_gates(state, slice_rec["slice"]):
+        return None
+    root = ag.gate_root(repo, state, slice_rec["slice"])
+    return ag.record_implied(repo, state, events, slice_rec["slice"], slug, "ready", root)
+
+
+def _gate_lines(state: dict, slug: str, gate: dict | None) -> list[str]:
+    """The approval gates of the spec (C046): each passed one (``Approval implied: ...``, ``Approval skipped: ...``),
+    and what this check recorded."""
     from crav1_2 import approval_gate as ag  # noqa: PLC0415
     from crav1_2 import view_model as vm  # noqa: PLC0415
 
@@ -318,10 +337,18 @@ def _gate_lines(state: dict, slug: str) -> list[str]:
         return []
     tasks = [rec["task"] for rec in vm.slice_tasks(state, slice_rec["slice"]) if not rec.get("removed")]
     lines = ag.notes_for(state, tasks)
-    if ag.open_gates(state, slice_rec["slice"]):
-        lines.append(f"An approval still waits: `record-approval {slug} gate ready` says whether the change implies "
-                     "it (tests, docs or chores only), or asks one card: wait for it, or skip it with a reason.")
+    if gate and gate["implied"]:
+        names = ", ".join(row["names"] for row in gate["implied"])
+        lines.append(f"This check recorded the implied approval ({names}) in {' and '.join(gate['wrote'])}; the "
+                     "hold is released. It is not the yes: a later yes is still recorded with record-approval.")
     return lines
+
+
+def _gate_cards(gate: dict | None, slug: str) -> list[str]:
+    """One card per approval the change does not imply: wait for it, or skip it with a typed reason."""
+    from crav1_2 import approval_gate as ag  # noqa: PLC0415
+
+    return [ag.card(row, "ready", slug) for row in (gate or {}).get("asked") or []]
 
 
 def _pin_warnings(repo: Path) -> list[str]:
@@ -395,7 +422,7 @@ def label(row: dict) -> str:
 def render(out: dict) -> str:
     counts = out["counts"]
     lines = [
-        f"Ready check for {out['slug']} (read-only, kit 2.0 engine, event log only)",
+        f"Ready check for {out['slug']} ({'' if out.get('wrote') else 'read-only, '}kit 2.0 engine, event log only)",
         "",
         f"Result: {RESULT_WORDS[out['result']]} ({out['result']}).",
         "Ready {ready}, Waiting {waiting}, Waits in order {waits_in_order}, Blocked {blocked}, "
@@ -411,8 +438,9 @@ def render(out: dict) -> str:
             if row["bucket"] == "waiting" and row.get("who") and row["who"] not in why:
                 why = f"{why}. Waiting for {row['who']}" if why else f"Waiting for {row['who']}"
             lines.append(f"- {label(row)}" + (f": {why}" if why and bucket != "done" else ""))
-    if out.get("gates"):
-        lines += ["", "Approval gates:"] + [f"- {line}" for line in out["gates"]]
+    if out.get("gates") or out.get("cards"):
+        lines += ["", "Approval gates:"] + [f"- {line}" for line in out.get("gates") or []]
+        lines += [card.rstrip("\n") for card in out.get("cards") or []]
     for warning in out["warnings"]:
         lines += ["", f"Warning: {warning}."]
     for problem in out["problems"]:
@@ -433,7 +461,9 @@ def render(out: dict) -> str:
             lines += [f"- line {row['line']}: {row['message']}" for row in flagged]
     else:
         lines.append(f"- {scenarios['reason']}")
-    lines += ["", "Source: " + (", ".join(out["read"]) or "(no event log)"), "Wrote nothing."]
+    wrote = out.get("wrote") or []
+    lines += ["", "Source: " + (", ".join(out["read"]) or "(no event log)"),
+              f"Wrote {', '.join(wrote)} (the implied approval only)." if wrote else "Wrote nothing."]
     if out.get("run_next"):
         lines += ["", out["run_next"].rstrip("\n")]
     return "\n".join(lines) + "\n"
