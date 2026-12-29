@@ -4,7 +4,8 @@ Ids, pointers, origin kind, and MUST-on-assumption are decided from the whole
 log, so line order does not change the findings. The 1.x line byte check lives
 in crav1_2.lines and the check-lines command. Scenario ids in a spec are
 checked by crav1_2.scenarios (``lint_spec_scenarios``), which lint_repo adds, and
-each spec's plan by the prod lint (``lint_repo_plans``, C071).
+each spec's plan by the prod lint (``lint_repo_plans``, C071), and the project's folders by the folder lint
+(``paths.folder_problems``, C001).
 
 Every message names an item by its plain name first and its code after it,
 through crav1_2.refs. A finding's ``id`` field keeps the bare code for search.
@@ -280,9 +281,12 @@ def lint_repo(repo: Path) -> list[dict]:
     from crav1_2.repo import read_events, require_init
     from crav1_2.scenarios import lint_repo_specs
 
+    from crav1_2.paths import folder_problems
+
     require_init(repo)
     events = read_events(repo)
-    return lint_events(events, repo) + lint_repo_specs(repo) + lint_repo_plans(repo, events)
+    return (lint_events(events, repo) + lint_repo_specs(repo) + lint_repo_plans(repo, events)
+            + folder_problems(repo))
 
 
 def lint_repo_plans(repo: Path, events: list[dict]) -> list[dict]:

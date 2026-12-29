@@ -85,6 +85,9 @@ VIEWS_DIR = f"{CONTENT_ROOT}/views"
 SPECS_DIR = f"{CONTENT_ROOT}/specs"
 # The design sandbox: one folder per topic with reviews/ and exports/.
 DESIGN_DIR = f"{CONTENT_ROOT}/design"
+# The content root's four parts, and nothing else (Folder Decisions 1-3): the folder lint flags any other folder or
+# file directly under the content root (``paths.folder_problems``).
+CONTENT_PARTS = tuple(rel[len(CONTENT_ROOT) + 1:] for rel in (SOT_DIR, VIEWS_DIR, SPECS_DIR, DESIGN_DIR))
 # A guided task's steps file, in its spec folder (2.0.0-alpha.38, C150): manual/<T>.md.
 MANUAL_DIR = "manual"
 # A host-setup task's scripts, in the code repo (2.0.0-alpha.38, C131, A11 D10): infra/<host>/<slug>/<t>-apply|check.
