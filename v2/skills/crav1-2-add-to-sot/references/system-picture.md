@@ -17,6 +17,8 @@ Build one JSON object from what the user told you or showed you. Do not invent a
 }
 ```
 
+When the page already exists, read it first and send the whole picture: the parts and links already there, plus what is new. Do not drop a part the user did not take out.
+
 `components` needs at least one entry: `name` (one line) and an optional `what`. Each link's `from` and `to` name a component; `how` is optional. `mermaid` is optional diagram text, without the fence. `title`, `slug`, `date` and `added_by` may sit beside `picture`, as for any capture.
 
 Run `add-to-sot system-picture dry-run` first. It writes nothing and returns `picture_markdown`. Show it, and confirm the write once with a single yes. Then run `add-to-sot system-picture` with the same JSON.

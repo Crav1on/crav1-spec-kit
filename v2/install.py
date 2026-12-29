@@ -4,7 +4,8 @@ remove-vendor codex, dry-run.
 
 --home is an internal test hook. It is not a user-facing option.
 The installer never writes a project's content root (crav1/, 2.0.0-alpha.25) or the project folder's events.jsonl.
-Claude Code and Cursor are always installed. Codex (2.0.0-alpha.43, C145) is installed at user level, its skills
+Claude Code and Cursor are always installed, each with the always-on rule (C001) that holds the short standing
+rules. Codex (2.0.0-alpha.43, C145) is installed at user level, its skills
 only, with $-prefixed commands until the swap-over (decision 25), once add-vendor codex adds it; the install record
 lists the vendors, and install keeps the list of the previous record.
 Every folder name, prefix, and install path comes from crav1_2/names.py (2.0.0-alpha.21).
@@ -78,6 +79,7 @@ def payloads(root: Path, vendors: tuple[str, ...] | list[str] = names.DEFAULT_VE
     files.append((f"{names.USER_DIR}/install.py", (root / "install.py").read_bytes()))
     plugin = (root / "cursor-plugin" / "plugin.json").read_bytes()
     files.append((f"{names.CURSOR_PLUGIN}/.cursor-plugin/plugin.json", plugin))
+    files.extend(always_on(root))
     skills_root = root / "skills"
     for skill in sorted(path for path in skills_root.iterdir() if path.is_dir() and path.name.startswith(names.SKILL_PREFIX)):
         for path in sorted(item for item in skill.rglob("*") if item.is_file()):
@@ -112,12 +114,47 @@ def record_vendors(record: dict | None) -> list[str]:
 
 
 def filled(path: Path) -> bytes:
-    """Skill or agent text with the project-folder token filled in (2.0.0-alpha.21); other files as they are."""
+    """Skill, agent or rule text with the project-folder token (2.0.0-alpha.21) and the content-root token (C001)
+    filled in; other files as they are."""
     data = path.read_bytes()
-    token = names.PROJECT_DIR_TOKEN.encode("utf-8")
-    if path.suffix != ".md" or token not in data:
+    tokens = (names.PROJECT_DIR_TOKEN.encode("utf-8"), names.CONTENT_ROOT_TOKEN.encode("utf-8"))
+    if path.suffix not in (".md", ".mdc") or not any(token in data for token in tokens):
         return data
-    return data.replace(token, names.PROJECT_DIR.encode("utf-8"))
+    return names.fill(data.decode("utf-8")).encode("utf-8")
+
+
+def always_on(root: Path) -> list[tuple[str, bytes]]:
+    """The always-on rule (C001), filled in: the Cursor plugin's rule as it is, and Claude Code's user rule without
+    the Cursor front matter, so both hosts load the same short rules in every session."""
+    data = filled(root / names.ALWAYS_ON_SOURCE)
+    text = data.decode("utf-8")
+    if not text.startswith("---\n") or "\n---\n" not in text[4:]:
+        raise SystemExit(f"Refused: {names.ALWAYS_ON_SOURCE} has no front matter.")
+    body = text[4:].split("\n---\n", 1)[1].lstrip("\n")
+    problem = rule_problem(root, body)
+    if problem:
+        raise SystemExit(f"Refused: the always-on rule {names.ALWAYS_ON_SOURCE} {problem}.")
+    return [(names.CURSOR_RULE, data), (names.CLAUDE_RULE, body.encode("utf-8"))]
+
+
+# The always-on rule stays the short form (C001): its full text is the standing rules page beside the engine.
+RULE_MAX_LINES = 24
+_SPEC_TEXT = re.compile(r"^(?:#{2,3} AC\d+\b|(?:Given|When|Then|And|But) \S)")
+
+
+def rule_problem(root: Path, text: str) -> str | None:
+    """Why the always-on rule may not be installed, or None. Instructions, skills and specs are kept apart (C001):
+    the rule stays short, and it never holds a spec: no section heading or status line of the spec template, and no
+    scenario."""
+    lines = text.splitlines()
+    template = (root / names.ENGINE_PACKAGE / "templates" / "spec.md").read_text(encoding="utf-8").splitlines()
+    spec_lines = {line.strip() for line in template if line.startswith(("## ", "Status: "))}
+    for line in lines:
+        if line.strip() in spec_lines or _SPEC_TEXT.match(line):
+            return f"holds spec text ({line.strip()}); never put a spec in always-on instructions, name its folder"
+    if len(lines) > RULE_MAX_LINES:
+        return f"has {len(lines)} lines; the short form keeps to {RULE_MAX_LINES} and the full text is the docs page"
+    return None
 
 
 def _parse_version(value: str | None) -> tuple[int, int, int] | None:

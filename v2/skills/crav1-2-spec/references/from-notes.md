@@ -27,7 +27,7 @@ Run `python -X utf8 -m crav1_2 spec from-notes <words>` with `~/{{PROJECT_DIR}}/
    ```
 
    The engine prints `card_text`: one card for the whole bundle. Show it as it is and ask one yes. Put the user's answer to a mushy slug's question in `answer`; a mushy slug with no answer waits.
-3. **Yes.** Run the same words with `yes` at the end and the same JSON. The engine writes one worker packet per v0 slug that has no spec yet, in one run (`run`), and the bundle's system notes page once. A `later` slug is suggested and not walked.
+3. **Yes.** Run the same words with `yes` at the end and the same JSON. The engine writes one worker packet per v0 slug that has no spec yet, in one run (`run`), and the bundle's system notes page once. That page is the landscape, `crav1/sot/system/landscape.md`: the bundle's inputs, repos, features and assumptions, written through the system notes' one writer; a hand-written `## Confirmed` section in it stays as it is. A `later` slug is suggested and not walked.
 4. **Workers.** Launch one fresh worker per packet, all at once where the host allows. Give each worker only its packet. Each worker returns its sections, each line with `from` naming its packet's passages, and a five-field handover (`done:`, `checked:`, `decided:`, `watch:`, `left:`). A worker writes no file and runs no engine word.
 5. **Land.** Run `spec from-notes land <run>` with `{"workers": {"<slug>": {"sections": {...}, "handover": "..."}}}` on stdin. The engine checks each handover; a bad one writes nothing for its slug, and the others still land. Each spec is written from the template with every line linked to its source passages. A slug that already has a spec is skipped, so a rerun is safe.
 

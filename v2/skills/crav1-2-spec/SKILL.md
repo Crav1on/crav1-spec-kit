@@ -14,7 +14,7 @@ description: >-
 
 # Spec
 
-The kit writes only 2.0 specs: a spec that `new-spec` started, with its status line. A 1.x spec folder is refused. This skill does not commit. The same words apply in Cursor, Claude Code, and Codex.
+Specs, not chat history, are the source of truth: change work lives in its spec folder, `crav1/specs/<slug>/`. The kit writes only 2.0 specs: a spec that `new-spec` started, with its status line. A 1.x spec folder is refused. This skill does not commit. The same words apply in Cursor, Claude Code, and Codex.
 
 ## Words
 
