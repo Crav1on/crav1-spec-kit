@@ -250,6 +250,10 @@ def closing_note(project: Path, in_git: list[str], outside: list[Path], *, made:
     if redacted:
         lines.append(f"{redacted} secret{'s' if redacted != 1 else ''} redacted before rendering.")
     lines += list(extra or [])
+    # Where a spec meets the document an outside reader gets (C001): the reminder, in the note and never the export.
+    from crav1_2.words import REMINDER  # noqa: PLC0415
+
+    lines.append(REMINDER)
     lines.append("git shows no binary export. Nothing was staged or committed." if checked
                  else "There is no git here to check. Nothing was staged or committed.")
     return "\n".join(lines) + "\n"

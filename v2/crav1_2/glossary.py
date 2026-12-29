@@ -180,6 +180,14 @@ def _hit_lines(hits: dict[str, list[dict]], areas=WIDE) -> tuple[list[str], list
     return lines, cited
 
 
+def _reminder() -> str:
+    """The reminder sentence (decision 35, C001): every glossary word prints it, where the spec and feature words
+    meet; the glossary page and its working copy stay as they are."""
+    from crav1_2 import words as wt  # noqa: PLC0415
+
+    return wt.REMINDER
+
+
 def _research_next(term: str | None = None) -> str:
     from crav1_2 import words as wt  # noqa: PLC0415
 
@@ -250,9 +258,10 @@ def look_up(project: Path, words: list[str], repo_name: str | None = None) -> di
     if as_file:
         paths.guarded_write(project, paths.GLOSSARY_LIST, text.encode("utf-8"))
         return {**out, "wrote": True, "paths": [paths.GLOSSARY_LIST],
-                "text": text + f"\nWrote only `{paths.GLOSSARY_LIST}`, the git-ignored working copy.\n",
+                "text": text + f"\n{_reminder()}\nWrote only `{paths.GLOSSARY_LIST}`, the git-ignored working copy.\n",
                 **({"ending": ending} if ending else {})}
-    return {**out, "wrote": False, "text": text + "\nRead-only: wrote nothing.\n", **({"ending": ending} if ending else {})}
+    return {**out, "wrote": False, "text": text + f"\n{_reminder()}\nRead-only: wrote nothing.\n",
+            **({"ending": ending} if ending else {})}
 
 
 # research-terms -------------------------------------------------------------------------------------------------
@@ -337,7 +346,7 @@ def research(project: Path, words: list[str], payload: dict | None, repo_name: s
         terms = [row["term"] for row in rows if not researched(row)]
     if not terms:
         return {"wrote": False, "terms": [], "text": "No term is marked to be researched. Name the terms, as in "
-                "`research-terms retry window, cutoff`.\nRead-only: wrote nothing.\n"}
+                f"`research-terms retry window, cutoff`.\n{_reminder()}\nRead-only: wrote nothing.\n"}
     # A row whose meaning a source states is never rewritten: a meaning given for it is set aside and said so.
     settled = [item["term"] for item in meanings if (row := find(rows, item["term"])) and researched(row)]
     meanings = [item for item in meanings if item["term"] not in settled]
@@ -378,7 +387,7 @@ def research(project: Path, words: list[str], payload: dict | None, repo_name: s
                          "[{\"term\", \"meaning\", \"from\": \"chat\" or \"web\", \"source\", \"quote\"}]}.")
         if plan:
             lines.append("With yes: " + "; ".join(plan) + ".")
-        lines += [NO_QUESTION, "Wrote nothing."]
+        lines += [NO_QUESTION, _reminder(), "Wrote nothing."]
         ending = wt.run_next("Say yes to write exactly this; the skill adds yes to the same words:",
                              "what-do-we-know", "research-terms", ", ".join(terms))
         return {"wrote": False, "terms": terms, "packet": packet, "settled": settled, "text": "\n".join(lines) + "\n",
@@ -406,7 +415,7 @@ def research(project: Path, words: list[str], payload: dict | None, repo_name: s
     done.append(f"Glossary rows written: {', '.join(changed)}." if changed else "The glossary already had these rows.")
     if settled:
         done.append(f"Not rewritten, a source already states the meaning: {', '.join(settled)}.")
-    done.append(NO_QUESTION)
+    done += [NO_QUESTION, _reminder()]
     return {"wrote": bool(notes or page), "terms": terms, "notes": notes, "changed": changed, "settled": settled,
             "paths": notes + ([page] if page else []), "text": "\n".join(done) + "\n",
             "ending": "Run next: nothing needed now.\n"}
