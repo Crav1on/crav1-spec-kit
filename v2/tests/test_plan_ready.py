@@ -105,6 +105,72 @@ class SideFiles(Base):
         self.assertIn("points to tighten-spec or export-spec", text)
 
 
+class KeptOpenRisks(Base):
+    """Line 2383: ready with leftovers; each kept-open question is its own Risks entry, and nobody is asked."""
+
+    def setUp(self):
+        super().setUp()
+        state = fold_events(read_events(self.root))
+        self.slice = vm.slices_by_slug(state)[SLUG]["slice"]
+        self.first = open_question(self.root, self.slice, "Which partner sends the test feed?", 1)
+        self.second = open_question(self.root, self.slice, "Does a late feed count as failed after 2 hours?", 2)
+
+    def hold(self, question: str) -> None:
+        from crav1_2.ulid import ulid  # noqa: PLC0415
+
+        append_events(self.root, [{"v": 1, "id": ulid(), "at": "2026-11-26T10:00:00+01:00", "by": "engine",
+                                   "type": "question.held", "data": {"question": question, "scope": "full"}}])
+
+    def risks(self) -> list[str]:
+        text = (self.root / SPECS / SLUG / "plan.md").read_text(encoding="utf-8")
+        part = text.split("## Risks", 1)[1]
+        return [line[2:] for line in part.splitlines() if line.startswith("- ")]
+
+    def test_each_kept_open_question_is_its_own_risks_entry(self):
+        from crav1_2.ids import handle  # noqa: PLC0415
+
+        out = self.check()
+        self.assertTrue(out["ready"], "an open question that holds nothing does not stop the plan")
+        self.assertEqual(len(out["kept_open"]), 2)
+        self.assertIn("Kept-open questions, each its own Risks entry in plan.md: 2", out["text"])
+        plan_word(self.root, ["write", SLUG, "yes"], plan_payload())
+        risks = self.risks()
+        self.assertIn("The partner may change the feed columns.", risks, "the worker's own risks stay")
+        first = [line for line in risks if handle(self.first) in line]
+        second = [line for line in risks if handle(self.second) in line]
+        self.assertEqual(len(first), 1)
+        self.assertEqual(len(second), 1)
+        self.assertNotEqual(first, second, "each question is its own entry")
+        self.assertTrue(first[0].endswith("Which partner sends the test feed?"))
+        self.assertTrue(second[0].endswith("Does a late feed count as failed after 2 hours?"))
+        self.assertIn("is kept open and the plan goes around it", first[0])
+
+    def test_no_question_about_parking_keeping_or_answering(self):
+        from crav1_2.ids import handle  # noqa: PLC0415
+
+        out = plan_word(self.root, ["write", SLUG], plan_payload())
+        self.assertIn(f"Question {handle(self.first)} is still open: Which partner sends the test feed?",
+                      out["missed"], "what-have-I-missed lists the open question as a point, not a question")
+        card = out["card_text"]
+        self.assertEqual(card.count("Card:"), 1, "the one recap card is the only question")
+        for word in ("park", "Keep it", "keep it open?", "Answer it", "answer it now"):
+            self.assertNotIn(word, card)
+        self.assertEqual(sum(1 for line in out["plan_text"].splitlines() if "is kept open" in line), 2)
+        text = make_plan_text()
+        self.assertIn("Do not ask whether to park it, keep it or answer it", text)
+        self.assertIn("writes each such question as its own entry under `## Risks` in plan.md", text)
+
+    def test_a_question_that_holds_planning_still_stops(self):
+        self.hold(self.first)
+        before = snapshot(self.root)
+        text = self.refused("check", SLUG)
+        self.assertIn("holds planning", text)
+        self.assertIn("Which partner sends the test feed?", text)
+        self.refused("write", SLUG, "yes", payload=plan_payload())
+        self.assertEqual(before, snapshot(self.root))
+        self.assertFalse((self.root / SPECS / SLUG / "plan.md").exists())
+
+
 def make_plan_text() -> str:
     from support import V2  # noqa: PLC0415
 

@@ -19,7 +19,8 @@
   Without ``yes`` it prints the one recap card (the missed points first, then plan.md, then the tasks grouped by
   spec step) and writes nothing. With ``yes`` it writes ``<specs>/<slug>/plan.md`` with build reasoning only (A5
   D8): constraints, approach, the built pieces it plans around (read from the slice's work branches on the log,
-  never changed) and risks. No task, check box or acceptance line goes into plan.md: the tasks are cut as
+  never changed) and risks, with each kept-open question (open, not holding planning) as its own Risks line. No
+  task, check box or acceptance line goes into plan.md: the tasks are cut as
   ``task.created`` events with ``step``, ``covers``, ``checks`` and ``files``.
 
 The cut follows decision 44: tasks are grouped by spec step, each covers the spec (an acceptance id or a step id
@@ -225,9 +226,21 @@ def check(project: Path, slug: str, state: dict | None = None) -> dict:
         missing.append("a v0 (a Goals line or a step outcome that starts with v0)")
     if not facts["non_goals"]:
         missing.append("non-goals (at least one filled line under Non-goals)")
-    for hold in _blocking_holds(state, slug):
+    blocking = _blocking_holds(state, slug)
+    for hold in blocking:
         missing.append(f"an answer to question {handle(hold['question'])}, which holds planning: {hold['text']}")
-    return {"slug": slug, "facts": facts, "missing": missing, "reads": reads, "clashes": clashes}
+    return {"slug": slug, "facts": facts, "missing": missing, "reads": reads, "clashes": clashes,
+            "kept_open": kept_open_risks(state, slug, {hold["question"] for hold in blocking})}
+
+
+def kept_open_risks(state: dict, slug: str, blocking: set[str]) -> list[str]:
+    """Ready with leftovers: each open question on the spec that does not hold planning is kept open, and becomes
+    its own Risks line of plan.md. Nobody is asked to park, keep or answer it here; answering is settle-questions."""
+    from crav1_2.questions import open_questions  # noqa: PLC0415
+
+    return [f"Question {handle(row['id'])} is kept open and the plan goes around it until it is answered: "
+            + " ".join(row["question"].split())
+            for row in open_questions(state=state, slug=slug) if row["id"] not in blocking]
 
 
 def _stop(found: dict) -> None:
@@ -250,8 +263,11 @@ def check_word(project: Path, args: list[str]) -> dict:
     facts = found["facts"]
     text = (f"Plan check for {slug}: ready to plan.\n- Primary user: {facts['primary_user']}\n- v0: {facts['v0']}\n"
             f"- Non-goals: {len(facts['non_goals'])}\n- Steps: {len(facts['steps'])}\n"
-            f"- Read beside spec.md: {', '.join(found['reads']) or 'nothing else'}\nWrote nothing.\n")
-    return {"wrote": False, "slug": slug, "ready": True, "facts": facts, "reads": found["reads"], "text": text,
+            f"- Read beside spec.md: {', '.join(found['reads']) or 'nothing else'}\n"
+            f"- Kept-open questions, each its own Risks entry in plan.md: {len(found['kept_open'])}\n"
+            + "".join(f"  - {line}\n" for line in found["kept_open"]) + "Wrote nothing.\n")
+    return {"wrote": False, "slug": slug, "ready": True, "facts": facts, "reads": found["reads"],
+            "kept_open": found["kept_open"], "text": text,
             "ending": wt.run_next("Next, see what the plan may miss before the cut:", "walk", "make-plan", slug)}
 
 
@@ -282,7 +298,7 @@ def missed(project: Path, slug: str, state: dict, proposed: list[dict] | None = 
         if step["id"] not in covered and step["id"] not in by_step:
             out.append(f"Step {step['id']} has no task: {step['outcome']}")
     for row in open_questions(state=state, slug=slug):
-        out.append(f"Question {handle(row['question'])} is still open: {row['text']}")
+        out.append(f"Question {handle(row['id'])} is still open: {row['question']}")
     # The kept test suggestions (2.0.0-alpha.38, C049): the same engine as suggest-tests and add-scenarios.
     from crav1_2.tests_suggest import points as suggested  # noqa: PLC0415
 
@@ -697,6 +713,8 @@ def write_word(project: Path, args: list[str], payload: dict | None) -> dict:
     # The prod verify rule and its lint: a Risks line's task #N names that task's handle in plan.md.
     parsed["plan"]["risks"] = pc.resolve_places(parsed["plan"]["risks"], rows)
     problems = pc.prod_problems(rows, parsed["plan"]["risks"])
+    # Ready with leftovers (C068): each kept-open question is its own Risks line; the user is not asked about it.
+    parsed["plan"]["risks"] += [line for line in found["kept_open"] if line not in parsed["plan"]["risks"]]
     extra += pc.prod_lines(rows) + ["", "Prod lint before the cut:", *(f"- {line}" for line in problems),
                                     pc.lint_line(problems)]
     if yes and problems:
