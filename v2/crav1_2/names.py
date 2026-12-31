@@ -71,6 +71,8 @@ TEMP_PREFIX = PLUGIN_ID + "-"
 ENGINE_PACKAGE = "crav1_2"
 # The token skill and agent text uses where it must name the project folder; install fills it.
 PROJECT_DIR_TOKEN = "{{PROJECT_DIR}}"
+# The token the always-on rule uses where it names the content root (C001); install fills it with the real root.
+CONTENT_ROOT_TOKEN = "{{CONTENT_ROOT}}"
 
 # The content root and its four parts (2.0.0-alpha.25). Engine code names a content path through these (or the
 # helpers in crav1_2.paths), never by spelling it.
@@ -85,6 +87,9 @@ VIEWS_DIR = f"{CONTENT_ROOT}/views"
 SPECS_DIR = f"{CONTENT_ROOT}/specs"
 # The design sandbox: one folder per topic with reviews/ and exports/.
 DESIGN_DIR = f"{CONTENT_ROOT}/design"
+# The content root's four parts, and nothing else (Folder Decisions 1-3): the folder lint flags any other folder or
+# file directly under the content root (``paths.folder_problems``).
+CONTENT_PARTS = tuple(rel[len(CONTENT_ROOT) + 1:] for rel in (SOT_DIR, VIEWS_DIR, SPECS_DIR, DESIGN_DIR))
 # A guided task's steps file, in its spec folder (2.0.0-alpha.38, C150): manual/<T>.md.
 MANUAL_DIR = "manual"
 # A host-setup task's scripts, in the code repo (2.0.0-alpha.38, C131, A11 D10): infra/<host>/<slug>/<t>-apply|check.
@@ -132,6 +137,14 @@ REFUSED_SEGMENT = "originals"
 CURSOR_PLUGIN = f".cursor/plugins/local/{PLUGIN_ID}"
 CLAUDE_SKILLS = ".claude/skills"
 CLAUDE_AGENTS = ".claude/agents"
+# The always-on rule (C001): the short standing rules every session loads. Its one source sits in the Cursor plugin's
+# rules/ folder in the kit; install writes it into the installed plugin's rules/ folder (Cursor applies it always)
+# and, without its front matter, into the user rules folder Claude Code loads in every session. Its full text is a
+# kit doc that install copies beside the engine, where ask-kit reads it.
+ALWAYS_ON_SOURCE = "cursor-plugin/rules/always-on.mdc"
+CURSOR_RULE = f"{CURSOR_PLUGIN}/rules/{PLUGIN_ID}.mdc"
+CLAUDE_RULE = f".claude/rules/{PLUGIN_ID}.md"
+STANDING_RULES = "docs/standing-rules.md"
 # Codex at user level (2.0.0-alpha.43, C145, decision 25): the skills only, with $-prefixed commands until the
 # swap-over. Added and removed with add-vendor codex and remove-vendor codex; the install record lists the vendors.
 # 2.0.0-alpha.47 (3.17): not confirmed against the current Codex docs (not reachable from the build). The 1.x vendor
@@ -185,8 +198,9 @@ def command(skill: str) -> str:
 
 
 def fill(text: str) -> str:
-    """Skill or agent text with every project-folder token replaced by the folder name."""
-    return text.replace(PROJECT_DIR_TOKEN, PROJECT_DIR)
+    """Skill, agent or rule text with every project-folder token replaced by the folder name, and every content-root
+    token by the content root."""
+    return text.replace(PROJECT_DIR_TOKEN, PROJECT_DIR).replace(CONTENT_ROOT_TOKEN, CONTENT_ROOT)
 
 
 # Skills an earlier alpha built that fold into a final skill and word (2.0.0-alpha.27): (old skill, final skill,

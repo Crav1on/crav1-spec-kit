@@ -578,6 +578,10 @@ def report(project: Path, words: list[str], repo_name: str | None = None) -> dic
         path.write_text(text, encoding="utf-8")
         paths.append(str(path))
         note.append(f"Saved a copy outside the repository: {path.as_uri()}")
+    # Where the spec meets the report (C001): the reminder goes in the note, never in the report, which says feature.
+    from crav1_2.words import REMINDER  # noqa: PLC0415
+
+    note.append(REMINDER)
     note.append("Nothing was written in git." if not paths else "Nothing else was written, and nothing in git.")
     return {"wrote": bool(paths), "type": kind, "depth": depth, "target": target, "report": text, "text": text,
             "note": "\n".join(note) + "\n", "sources": sources, "dropped": out.dropped, "saved": paths,

@@ -224,6 +224,44 @@ def _forbidden(rel: str) -> bool:
     return names.REFUSED_SEGMENT in rel.split("/")[:-1]
 
 
+def folder_problems(repo) -> list[dict]:
+    """The folder lint (C001, Folder Decisions 1-3): the project's folders against the one shape the path guard
+    writes. The content root holds only its four parts (``names.CONTENT_PARTS``); machine state sits in the project
+    folder. Each finding names one folder: a 1.x or pre-alpha.25 content folder (``names.REFUSED_CONTENT``, the root
+    SoT folder among them), anything else directly under the content root, and any ``originals`` folder under the
+    content root. It only reads; the guard in ``classify`` still refuses every write there."""
+    from pathlib import Path  # noqa: PLC0415
+
+    from crav1_2 import words as wt  # noqa: PLC0415  words reads this module's names
+
+    root = Path(repo)
+    out: list[dict] = []
+
+    def add(rel: str, why: str) -> None:
+        out.append({"code": "folder", "path": rel, "message": f"{rel}/ {why}"})
+
+    move = wt.command("misc", "move-from-1x")
+    for rel in names.REFUSED_CONTENT:
+        if (root / rel).exists():
+            add(rel, f"is not a kit 2.0 folder: kit 2.0 keeps its content under {CONTENT_ROOT}/ and never writes "
+                     f"here. {move} moves it.")
+    content = root / CONTENT_ROOT
+    if not content.is_dir() or content.is_symlink():
+        return out
+    parts = ", ".join(f"{part}/" for part in names.CONTENT_PARTS)
+    for child in sorted(content.iterdir(), key=lambda item: item.name):
+        if child.name not in names.CONTENT_PARTS:
+            add(f"{CONTENT_ROOT}/{child.name}", f"is not a part of the content root: {CONTENT_ROOT}/ holds only "
+                                                f"{parts}; machine state goes in {PROJECT_DIR}/.")
+    for top, folders, _files in os.walk(content, followlinks=False):
+        folders.sort()
+        for name in folders:
+            if name == names.REFUSED_SEGMENT and Path(top) != content:
+                rel = (Path(top) / name).relative_to(root).as_posix()
+                add(rel, "is not a kit 2.0 folder: stored copies sit flat in their note folder.")
+    return out
+
+
 def classify(rel: str) -> str:
     rel = normalize_rel(rel)
     if rel in EXACT:

@@ -43,6 +43,6 @@ If the preview shows `Before the yes:`, fix that first: ask the owner to set `gi
 
 Print the preview. Ask one card: **Write this plan?** `yes (Recommended)` writes it; `change` takes your edits and the answers to numbered items, then previews again; `stop` writes nothing. Answers come in the same reply.
 
-On yes, run `starter apply yes` with the same JSON plus `answers`. Print its summary.
+On yes, run `starter apply yes` with the same JSON plus `answers`. Print its summary. When the log has no `scan.done` yet, the same yes records the repo's starting position as one `scan.done`, the 2.0 form of a 1.x `Synced at` line; `import-changes` imports only what comes after it. No `Synced at` line is written.
 
 End with one line: `Next: /crav1-2-what-do-we-know show-sot`.
