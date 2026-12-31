@@ -25,10 +25,10 @@ Take a word that is already in the invocation. Do not ask which word it was.
 
 | Option | Meaning |
 | --- | --- |
-| `<slug>` | the spec, required |
+| `<slug>` | the spec; with no slug, the `@`-mentioned spec, else the latest edited one |
 | `user <name>` | whose claims count as yours; the default is `git config user.name`. Claims are matched to the events written for that user. |
 
-With no slug, stop and list the specs `/crav1-2-what-do-we-know show-sot` names. Do not guess one.
+With no slug, pass the spec the user `@`-mentions as it is (`@crav1/specs/<slug>/`); the engine checks that one. With no mention either, run the words without a slug: the engine checks the latest edited spec under `crav1/specs/` (never `_template/`; only the file times are looked at) and says so on its first line. When several specs were edited last at the same time, it stops with `Refused:` and asks which slug; ask the user, then run it with that slug. Do not guess one.
 
 ## Run
 

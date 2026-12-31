@@ -12,7 +12,7 @@ from crav1_2.design import design_word
 from crav1_2.ending import _check as check_ending
 from crav1_2.link_to_spec import link_to_spec
 from crav1_2.measure import measured
-from crav1_2.ready_check import evaluate
+from crav1_2.ready_check import evaluate_chosen
 from crav1_2.errors import EngineError
 from crav1_2.events import load_jsonl
 from crav1_2.host_read import host_word
@@ -562,9 +562,10 @@ def _ready_check(args: list[str], repo: Path, plain: bool) -> int:
             raise EngineError("Refused: user takes a name, as in `user person A`.")
         user = words[at + 1]
         del words[at:at + 2]
-    if len(words) != 1:
+    if len(words) > 1 and not all(word.startswith("@") for word in words):
         raise EngineError("Refused: ready-check takes one slug, then optional words: " + ", ".join(READY_WORDS) + ".")
-    _emit(evaluate(repo, words[0], user), plain=plain)
+    # No slug (C068): the @-mentioned spec, else the latest edited one; several that fit are asked about.
+    _emit(evaluate_chosen(repo, words, user), plain=plain)
     return 0
 
 
@@ -1063,7 +1064,8 @@ def _usage() -> None:
         "add-to-sot and link-to-spec read one JSON object from stdin. show-sot writes nothing.\n"
         "mail-messages <file> is read-only: one object per message (who, when, own paragraphs) for the extractor.\n"
         "scenarios and todo read an optional JSON object from stdin. spec-template prints the 2.0 spec template.\n"
-        "ready-check <slug> is read-only and reads the event log only. user <name> is its optional word.\n"
+        "ready-check <slug> is read-only and reads the event log only. user <name> is its optional word. With no "
+        "slug it checks the @-mentioned spec, else the latest edited one, and asks which slug when several fit.\n"
         "ci-status <pr> or ci-status branch <name>, and pr-threads <pr>, read the host through gh or az, "
         "read-only. from-file <json> reads a recorded result instead.\n"
         "flow show <name>, flow check <name|path>, flow plan <name> <slug> [finding <part> <what>] "
