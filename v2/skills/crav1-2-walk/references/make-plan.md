@@ -63,6 +63,13 @@ The plan names the checks; it writes no test code and invents no behaviour. `che
 - **The prod lint** reads each `;` item and flags only one whose target is production and that writes, `integration:` items included. A `main.prod.bicepparam` file name, a `PROD-like` setting, a `unit` or `contract` item and a local compile item that is purely a compile or build step are never flagged. The card shows it, and the yes is refused while it has a problem. After the cut, and whenever plan.md or a task changes, run `plan lint <slug> plain`: it reads the spec as it is now and ends with `Lint: N problems.` The repo's `lint` word reports the same problems.
 - **Stay out**: Smoke after deploy, chaos and fuzzing for its own sake stay out; there is no such kind, and a label or item that plans one is refused. A property check for an algorithm stays.
 
+## Planning only
+
+- **No application code.** make-plan writes no feature file, no refactor and no scaffold, not even a quick one. When the user asks to build, say no and tell them to start a new chat with the plan: plan.md and the tasks in `tasks.md`.
+- **The files, not the host plan UI.** Do not use the host plan UI (Cursor Plan Mode or Claude Code plan mode) as a substitute for the files. The plan is plan.md and the tasks this run cuts; write them even when the host shows its own plan.
+- **Nothing invented.** Do not invent endpoints, entities, screens or a performance goal the spec does not require.
+- **No other skill's review.** Do not run review-security, review-pr or suggest-tests. Map the kept security checks and kept test suggestions that are already written (section 4).
+
 ## Every step
 
 `PYTHONPATH` is `~/{{PROJECT_DIR}}/engine`, or `v2` in this kit repo. The project is the working directory, also when the code lives in a repo beside the kit. Do not pipe the output. A line that starts with `Refused:` stops the step: print it. Print the `Run next:` ending as it is and add no `Next:` line.

@@ -171,6 +171,38 @@ class KeptOpenRisks(Base):
         self.assertFalse((self.root / SPECS / SLUG / "plan.md").exists())
 
 
+class PlanningOnly(unittest.TestCase):
+    """Lines 2387 and 2388: the make-plan guide, which the walk's make-plan word reads, keeps the run to planning."""
+
+    def setUp(self):
+        self.text = make_plan_text()
+        self.rules = self.text.split("## Planning only", 1)[1].split("\n## ", 1)[0]
+
+    def test_the_walk_reads_the_make_plan_guide(self):
+        from support import V2  # noqa: PLC0415
+
+        skill = (V2 / "skills" / f"{names.SKILL_PREFIX}walk" / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("| `make-plan <slug>` | `references/make-plan.md` |", skill)
+        self.assertIn("## Planning only", self.text)
+
+    def test_refuses_application_code_and_sends_a_build_to_a_new_chat(self):
+        self.assertIn("make-plan writes no feature file, no refactor and no scaffold", self.rules)
+        self.assertIn("When the user asks to build, say no and tell them to start a new chat with the plan",
+                      self.rules)
+
+    def test_files_not_the_host_plan_ui(self):
+        self.assertIn("Do not use the host plan UI (Cursor Plan Mode or Claude Code plan mode) as a substitute for "
+                      "the files", self.rules)
+        self.assertIn("write them even when the host shows its own plan", self.rules)
+
+    def test_invents_nothing(self):
+        self.assertIn("Do not invent endpoints, entities, screens or a performance goal the spec does not require",
+                      self.rules)
+
+    def test_runs_no_other_review(self):
+        self.assertIn("Do not run review-security, review-pr or suggest-tests", self.rules)
+
+
 def make_plan_text() -> str:
     from support import V2  # noqa: PLC0415
 
