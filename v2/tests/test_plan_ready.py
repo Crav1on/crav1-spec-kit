@@ -190,16 +190,12 @@ class PlanningOnly(unittest.TestCase):
         self.assertIn("When the user asks to build, say no and tell them to start a new chat with the plan",
                       self.rules)
 
-    def test_files_not_the_host_plan_ui(self):
+    def test_limits_of_planning(self):
         self.assertIn("Do not use the host plan UI (Cursor Plan Mode or Claude Code plan mode) as a substitute for "
                       "the files", self.rules)
         self.assertIn("write them even when the host shows its own plan", self.rules)
-
-    def test_invents_nothing(self):
         self.assertIn("Do not invent endpoints, entities, screens or a performance goal the spec does not require",
                       self.rules)
-
-    def test_runs_no_other_review(self):
         self.assertIn("Do not run review-security, review-pr or suggest-tests", self.rules)
 
 
