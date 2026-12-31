@@ -66,6 +66,7 @@ _LINTER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,40}$")
 _INDEX = re.compile(r"^#([1-9]\d*)$")
 # The folders the plan check reads beside spec.md and diagrams.md (C068): the spec stays the source of truth.
 SIDE_FOLDERS = ("adr", "export")
+SIDE_TEXT = (".md", ".txt", ".yaml", ".yml", ".json", ".feature")
 _SIDE_ID = re.compile(r"\b(AC\d+|REQ-\d{3}|S\d+)\b")
 _NUMBER = re.compile(r"(?<![\w.,])\d+(?:[.,]\d+)?(?![\w])")
 
@@ -178,8 +179,8 @@ def side_clashes(project: Path, slug: str, spec_text: str, spec_steps: list[dict
     known = _spec_id_texts(spec_text, spec_steps)
     out = []
     for rel in reads:
-        if rel.startswith(spec_rel(slug, "adr/")):
-            continue  # an ADR records a decision; only an export or a diagram can contradict the spec
+        if rel.startswith(spec_rel(slug, "adr/")) or not rel.endswith(SIDE_TEXT):
+            continue  # an ADR records a decision; only an export or a diagram, as text, can contradict the spec
         text = (project / rel).read_text(encoding="utf-8", errors="replace")
         current = None  # the one id a heading or a line named; the lines under it, with no id, are about it
         for number, line in enumerate(text.splitlines(), 1):

@@ -80,6 +80,16 @@ class SideFiles(Base):
         self.put("adr/0001-one-reader.md", ADR + "\nIt covers AC7 and retries 5 times.\n")
         self.assertTrue(self.check()["ready"])
 
+    def test_a_yaml_export_is_read_and_a_binary_one_is_only_listed(self):
+        self.put("export/spec.yaml", "requirements:\n  - id: AC2\n    kind: rule\n    text: A failed import retries "
+                                     "once.\n")
+        self.put("export/spec.pdf", "%PDF AC9 retries 7 times\n")
+        out = self.check()
+        self.assertIn(f"{SPECS}/{SLUG}/export/spec.pdf", out["reads"])
+        self.put("export/spec.yaml", "requirements:\n  - id: AC2\n    kind: rule\n    text: A failed import retries "
+                                     "4 times.\n")
+        self.assert_stops("export/spec.yaml line 4 says 4 for AC2")
+
     def assert_stops(self, said: str) -> None:
         before = snapshot(self.root)
         for word in ("check", "missed"):
