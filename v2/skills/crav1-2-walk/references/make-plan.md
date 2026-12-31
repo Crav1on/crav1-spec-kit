@@ -11,6 +11,8 @@ Run `python -X utf8 -m crav1_2 plan check <slug> plain`. It writes nothing. It s
 - **non-goals**: at least one filled line under Non-goals;
 - an answer to a question that **holds planning** (a finding with `blocks: plan`).
 
+Beside `spec.md` it reads the spec's `diagrams.md`, `adr/` and `export/` when they are there, and names them on its `Read beside spec.md:` line. The spec is the source of truth: an export or a diagram that names an id the spec does not have, or gives a number the spec's line for that id does not give, contradicts it. The check then stops, writes nothing and points to tighten-spec or export-spec; print that line and end.
+
 On a stop, print the line and end: the spec is tightened first, through the walk.
 
 ## 2. What have I missed

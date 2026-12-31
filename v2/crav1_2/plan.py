@@ -2,7 +2,9 @@
 
 - ``plan check <slug>`` (C068) stops when the spec has no primary user, no v0, no non-goals, or is not an active
   2.0 spec (``spec_new.is_2_0_spec``, ``spec_lifecycle.is_active``), and names each thing that is missing. A held
-  question that blocks planning (a ``blocks: plan`` finding, alpha.33 and alpha.35) stops it too. Writes nothing.
+  question that blocks planning (a ``blocks: plan`` finding, alpha.33 and alpha.35) stops it too. It reads
+  ``diagrams.md``, ``adr/`` and ``export/`` beside ``spec.md``; the spec is the source of truth, so an export or a
+  diagram that contradicts it (``side_clashes``) stops it with tighten-spec and export-spec. Writes nothing.
 - ``plan missed <slug>`` is the what-have-I-missed check (A5 D7). It runs before tasks are cut, inside
   ``plan write`` too, and its points go to the user: acceptance items and spec steps no task covers, open
   questions, and the skill's own points. Writes nothing.
@@ -61,6 +63,10 @@ FILES_SECTION = "Files likely touched"
 _LEAD = re.compile(r"^(?:[-*](?:\s+|$)|\d+[.)](?:\s+|$))")
 _LINTER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,40}$")
 _INDEX = re.compile(r"^#([1-9]\d*)$")
+# The folders the plan check reads beside spec.md and diagrams.md (C068): the spec stays the source of truth.
+SIDE_FOLDERS = ("adr", "export")
+_SIDE_ID = re.compile(r"\b(AC\d+|REQ-\d{3}|S\d+)\b")
+_NUMBER = re.compile(r"(?<![\w.,])\d+(?:[.,]\d+)?(?![\w])")
 
 
 # Reading the spec ----------------------------------------------------------------------------------------------
@@ -129,6 +135,73 @@ def _blocking_holds(state: dict, slug: str) -> list[dict]:
     return [hold for hold in hl.live_holds(state, slice_rec["slice"]) if hold["scope"] == "full"]
 
 
+def side_files(project: Path, slug: str) -> list[str]:
+    """The files the plan check reads beside spec.md, as project paths: ``diagrams.md``, each file under ``adr/``
+    and each file under ``export/``, when they are there."""
+    from crav1_2.paths import spec_rel  # noqa: PLC0415
+
+    out = []
+    if (project / spec_rel(slug, "diagrams.md")).is_file():
+        out.append(spec_rel(slug, "diagrams.md"))
+    for folder in SIDE_FOLDERS:
+        root = project / spec_rel(slug, folder)
+        if root.is_dir():
+            out += sorted(spec_rel(slug, path.relative_to(project / spec_rel(slug, "")).as_posix())
+                          for path in root.rglob("*") if path.is_file())
+    return out
+
+
+def _spec_id_texts(spec_text: str, spec_steps: list[dict]) -> dict[str, str]:
+    """Each id the spec has (an acceptance id, a REQ id or a step id) with the words of its line."""
+    from crav1_2.export import requirement_lines  # noqa: PLC0415  the one reader of the requirement lines
+
+    out = {}
+    for row in requirement_lines(spec_text):
+        words = [row.get("text") or row.get("name") or ""]
+        for key in ("given", "when", "then"):
+            words += row.get(key) or []
+        examples = row.get("examples") or {}
+        for line in [examples.get("header") or [], *(examples.get("rows") or [])]:
+            words += list(line)
+        out[row["id"]] = " ".join(words)
+    for step in spec_steps:
+        out.setdefault(step["id"], step["outcome"])
+    return out
+
+
+def side_clashes(project: Path, slug: str, spec_text: str, spec_steps: list[dict], reads: list[str]) -> list[str]:
+    """Where an export or a diagram contradicts the spec, the source of truth: a line that names an id the spec
+    does not have, or a line about one spec id that gives a number that id's line in the spec does not give."""
+    from crav1_2.paths import spec_rel  # noqa: PLC0415
+
+    known = _spec_id_texts(spec_text, spec_steps)
+    out = []
+    for rel in reads:
+        if rel.startswith(spec_rel(slug, "adr/")):
+            continue  # an ADR records a decision; only an export or a diagram can contradict the spec
+        text = (project / rel).read_text(encoding="utf-8", errors="replace")
+        current = None  # the one id a heading or a line named; the lines under it, with no id, are about it
+        for number, line in enumerate(text.splitlines(), 1):
+            ids = list(dict.fromkeys(_SIDE_ID.findall(line)))
+            unknown = [ident for ident in ids if ident not in known]
+            if unknown:
+                out.append(f"{rel} line {number} names {', '.join(unknown)}, which the spec does not have")
+                current = None
+                continue
+            if len(ids) > 1 or (not ids and line.lstrip().startswith(("#", "```"))):
+                current = None
+                continue
+            current = ids[0] if ids else current
+            if current is None:
+                continue
+            said = set(_NUMBER.findall(_SIDE_ID.sub(" ", _LEAD.sub("", line.strip()))))
+            extra = sorted(said - set(_NUMBER.findall(_SIDE_ID.sub(" ", known[current]))))
+            if extra:
+                out.append(f"{rel} line {number} says {', '.join(extra)} for {current}, which the spec's "
+                           f"{current} does not say")
+    return out
+
+
 def check(project: Path, slug: str, state: dict | None = None) -> dict:
     """``plan check``: what is missing before a plan, as data. Refuses a spec that is not an active 2.0 spec."""
     from crav1_2.spec_lifecycle import inactive_problem  # noqa: PLC0415
@@ -141,7 +214,10 @@ def check(project: Path, slug: str, state: dict | None = None) -> dict:
     problem = inactive_problem(state, slug, "make-plan")
     if problem:
         raise EngineError(problem)
-    facts = spec_facts(_spec_text(project, slug))
+    spec_text = _spec_text(project, slug)
+    facts = spec_facts(spec_text)
+    reads = side_files(project, slug)
+    clashes = side_clashes(project, slug, spec_text, facts["steps"], reads)
     missing = []
     if not facts["primary_user"]:
         missing.append("a primary user (a `Primary user:` line or a filled line under Users and journeys)")
@@ -151,10 +227,17 @@ def check(project: Path, slug: str, state: dict | None = None) -> dict:
         missing.append("non-goals (at least one filled line under Non-goals)")
     for hold in _blocking_holds(state, slug):
         missing.append(f"an answer to question {handle(hold['question'])}, which holds planning: {hold['text']}")
-    return {"slug": slug, "facts": facts, "missing": missing}
+    return {"slug": slug, "facts": facts, "missing": missing, "reads": reads, "clashes": clashes}
 
 
 def _stop(found: dict) -> None:
+    slug = found["slug"]
+    if found.get("clashes"):
+        raise EngineError(f"Refused: plan check stops for {slug}. The spec is the source of truth, and an export or "
+                          "a diagram beside it contradicts it: " + "; ".join(found["clashes"])
+                          + f". Change the spec with tighten-spec, `{wt.one_x('crav1-tighten-spec', slug)}`, or "
+                          f"write the export again from the spec with export-spec, "
+                          f"`{wt.one_x('crav1-export-spec', slug)}`. Nothing was written.")
     if found["missing"]:
         raise EngineError(f"Refused: plan check stops for {found['slug']}. Missing: " + "; ".join(found["missing"])
                           + f". Tighten the spec first: `{wt.command('walk', None, found['slug'])}`.")
@@ -166,8 +249,9 @@ def check_word(project: Path, args: list[str]) -> dict:
     _stop(found)
     facts = found["facts"]
     text = (f"Plan check for {slug}: ready to plan.\n- Primary user: {facts['primary_user']}\n- v0: {facts['v0']}\n"
-            f"- Non-goals: {len(facts['non_goals'])}\n- Steps: {len(facts['steps'])}\nWrote nothing.\n")
-    return {"wrote": False, "slug": slug, "ready": True, "facts": facts, "text": text,
+            f"- Non-goals: {len(facts['non_goals'])}\n- Steps: {len(facts['steps'])}\n"
+            f"- Read beside spec.md: {', '.join(found['reads']) or 'nothing else'}\nWrote nothing.\n")
+    return {"wrote": False, "slug": slug, "ready": True, "facts": facts, "reads": found["reads"], "text": text,
             "ending": wt.run_next("Next, see what the plan may miss before the cut:", "walk", "make-plan", slug)}
 
 
