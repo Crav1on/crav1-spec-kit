@@ -3,8 +3,9 @@
 - ``plan check <slug>`` (C068) stops when the spec has no primary user, no v0, no non-goals, or is not an active
   2.0 spec (``spec_new.is_2_0_spec``, ``spec_lifecycle.is_active``), and names each thing that is missing. A held
   question that blocks planning (a ``blocks: plan`` finding, alpha.33 and alpha.35) stops it too. It reads
-  ``diagrams.md``, ``adr/`` and ``export/`` beside ``spec.md``; the spec is the source of truth, so an export or a
-  diagram that contradicts it (``side_clashes``) stops it with tighten-spec and export-spec. Writes nothing.
+  ``diagrams.md``, ``adr/`` and ``export/`` beside ``spec.md``; the spec is the source of truth, so a diagram, an
+  ADR or a text export that clearly contradicts it (``side_clashes``) stops it with tighten-spec and export-spec,
+  and a fuzzy mismatch is a warning that ``plan write`` adds as a Risks line. Writes nothing.
 - ``plan missed <slug>`` is the what-have-I-missed check (A5 D7). It runs before tasks are cut, inside
   ``plan write`` too, and its points go to the user: acceptance items and spec steps no task covers, open
   questions, and the skill's own points. Writes nothing.
@@ -69,6 +70,16 @@ SIDE_FOLDERS = ("adr", "export")
 SIDE_TEXT = (".md", ".txt", ".yaml", ".yml", ".json", ".feature")
 _SIDE_ID = re.compile(r"\b(AC\d+|REQ-\d{3}|S\d+)\b")
 _NUMBER = re.compile(r"(?<![\w.,])\d+(?:[.,]\d+)?(?![\w])")
+# A number written as a word: beside a digit it is only a fuzzy mismatch, never a clear contradiction.
+_NUMBER_WORD = re.compile(r"\b(once|twice|thrice|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|"
+                          r"twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|"
+                          r"forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million|dozen)\b", re.I)
+# Where an id is used as an item id: the key a line starts with (after a list lead, a heading or a label such as
+# ``Requirement:`` or ``id:``), or a diagram node with a label, as in ``S3[Mail the partner]``.
+_KEY_LEAD = re.compile(r"^[\s>#*+\[{,-]*(?:\d+[.)]\s+)?(?:[\"'`]?(?:id|key|requirement|scenario|step|item|"
+                       r"acceptance(?:\s+check)?)[\"'`]?\s*[:=]?\s*)?[\"'`]?", re.I)
+_SOURCE_LINKS = re.compile(r"\(\[[^\]]*\]\([^)]*\)(?:,\s*\[[^\]]*\]\([^)]*\))*\)")
+_KEY_END =r"(?![\w-])[\"'`]?\s*(?:$|[:.,;)\]=|]|[-–—]\s)"
 
 
 # Reading the spec ----------------------------------------------------------------------------------------------
@@ -165,43 +176,101 @@ def _spec_id_texts(spec_text: str, spec_steps: list[dict]) -> dict[str, str]:
         examples = row.get("examples") or {}
         for line in [examples.get("header") or [], *(examples.get("rows") or [])]:
             words += list(line)
-        out[row["id"]] = " ".join(words)
+        # Without its source links, whose dates and note ids are not numbers the spec gives.
+        out[row["id"]] = _SOURCE_LINKS.sub(" ", " ".join(words))
     for step in spec_steps:
         out.setdefault(step["id"], step["outcome"])
     return out
 
 
-def side_clashes(project: Path, slug: str, spec_text: str, spec_steps: list[dict], reads: list[str]) -> list[str]:
-    """Where an export or a diagram contradicts the spec, the source of truth: a line that names an id the spec
-    does not have, or a line about one spec id that gives a number that id's line in the spec does not give."""
-    from crav1_2.paths import spec_rel  # noqa: PLC0415
+def _id_format(known: dict[str, str]) -> re.Pattern | None:
+    """The spec's own id format: the prefix pattern of the ids it has, as in ``AC\\d+``, ``REQ-\\d{3}`` or ``S\\d+``."""
+    parts = set()
+    for ident in known:
+        found = re.fullmatch(r"([A-Za-z]+)(-?)(\d+)", ident)
+        if found:
+            prefix, dash, digits = found.groups()
+            parts.add(re.escape(prefix + dash) + (rf"\d{{{len(digits)}}}" if dash else r"\d+"))
+    return re.compile("|".join(sorted(parts))) if parts else None
 
+
+def _as_item_id(line: str, ident: str, mermaid: bool) -> bool:
+    """Whether a side-file line uses ``ident`` as an item id: as the key the line starts with, or, in a diagram,
+    as a node with a label. An id in running text, as in ``the files are kept in S3``, is only a name."""
+    if mermaid and re.search(rf"(?<![\w-]){re.escape(ident)}\s*[\[({{]", line):
+        return True
+    return re.match(re.escape(ident) + _KEY_END, _KEY_LEAD.sub("", line, count=1)) is not None
+
+
+def _numbers(text: str) -> tuple[set[str], set[str]]:
+    """The numbers a line gives, without its ids: those written as digits, and those written as words."""
+    body = _SIDE_ID.sub(" ", _LEAD.sub("", text.strip()))
+    return set(_NUMBER.findall(body)), {word.casefold() for word in _NUMBER_WORD.findall(body)}
+
+
+def side_clashes(project: Path, slug: str, spec_text: str, spec_steps: list[dict],
+                 reads: list[str]) -> tuple[list[str], list[dict]]:
+    """Where a diagram, an ADR or a text export differs from the spec, the source of truth, in two levels.
+
+    Clear (stops): a line that uses an id in the spec's own id format, as an item id, that the spec does not have;
+    or a line about one spec id that gives a number in digits the spec's line for that id does not give, where that
+    spec line writes its numbers in digits too. Fuzzy (warns): anything else that differs, such as a number in words
+    against one in digits, or an id-like name (``S3``) in running text. A binary file is listed, never compared."""
     known = _spec_id_texts(spec_text, spec_steps)
-    out = []
+    spec_format = _id_format(known)
+    clear: list[str] = []
+    fuzzy: list[dict] = []
     for rel in reads:
-        if rel.startswith(spec_rel(slug, "adr/")) or not rel.endswith(SIDE_TEXT):
-            continue  # an ADR records a decision; only an export or a diagram, as text, can contradict the spec
+        if not rel.endswith(SIDE_TEXT):
+            continue  # a binary file is listed on the Read beside line but never compared
         text = (project / rel).read_text(encoding="utf-8", errors="replace")
         current = None  # the one id a heading or a line named; the lines under it, with no id, are about it
+        mermaid = fenced = False
         for number, line in enumerate(text.splitlines(), 1):
+            if line.lstrip().startswith("```"):
+                fenced = not fenced
+                mermaid = fenced and "mermaid" in line
             ids = list(dict.fromkeys(_SIDE_ID.findall(line)))
             unknown = [ident for ident in ids if ident not in known]
-            if unknown:
-                out.append(f"{rel} line {number} names {', '.join(unknown)}, which the spec does not have")
+            items = [ident for ident in unknown if spec_format and spec_format.fullmatch(ident)
+                     and _as_item_id(line, ident, mermaid)]
+            if items:
+                clear.append(f"{rel} line {number} names {', '.join(items)}, which the spec does not have")
                 current = None
                 continue
-            if len(ids) > 1 or (not ids and line.lstrip().startswith(("#", "```"))):
+            if unknown:
+                fuzzy.append({"file": rel, "line": number,
+                              "said": f"names {', '.join(unknown)}, which the spec does not have as an item id; "
+                                      "it is read as a name, not as an item"})
+            ids = [ident for ident in ids if ident in known]
+            if len(ids) > 1 or (not ids and not unknown and line.lstrip().startswith(("#", "```"))):
                 current = None
                 continue
             current = ids[0] if ids else current
             if current is None:
                 continue
-            said = set(_NUMBER.findall(_SIDE_ID.sub(" ", _LEAD.sub("", line.strip()))))
-            extra = sorted(said - set(_NUMBER.findall(_SIDE_ID.sub(" ", known[current]))))
-            if extra:
-                out.append(f"{rel} line {number} says {', '.join(extra)} for {current}, which the spec's "
-                           f"{current} does not say")
-    return out
+            digits, words = _numbers(line)
+            spec_digits, spec_words = _numbers(known[current])
+            extra = sorted(digits - spec_digits)
+            if extra and spec_digits and spec_words <= words:
+                clear.append(f"{rel} line {number} says {', '.join(extra)} for {current}, which the spec's "
+                             f"{current} does not say")
+            elif extra or words - spec_words:
+                said = ", ".join(extra + sorted(words - spec_words))
+                spec_said = ", ".join(sorted(spec_digits) + sorted(spec_words)) or "no number"
+                fuzzy.append({"file": rel, "line": number,
+                              "said": f"says {said} for {current}, where the spec's {current} says {spec_said}"})
+    return clear, fuzzy
+
+
+def _warning(row: dict) -> str:
+    return f"{row['file']} line {row['line']} {row['said']}"
+
+
+def _side_risk(row: dict) -> str:
+    """The plan.md Risks line of one fuzzy mismatch: the side file and what differs; the plan follows the spec."""
+    return (f"The side file {row['file']} differs from the spec at line {row['line']}: it {row['said']}. The spec "
+            "is the source of truth, so the plan follows the spec.")
 
 
 def check(project: Path, slug: str, state: dict | None = None) -> dict:
@@ -219,7 +288,7 @@ def check(project: Path, slug: str, state: dict | None = None) -> dict:
     spec_text = _spec_text(project, slug)
     facts = spec_facts(spec_text)
     reads = side_files(project, slug)
-    clashes = side_clashes(project, slug, spec_text, facts["steps"], reads)
+    clashes, fuzzy = side_clashes(project, slug, spec_text, facts["steps"], reads)
     missing = []
     if not facts["primary_user"]:
         missing.append("a primary user (a `Primary user:` line or a filled line under Users and journeys)")
@@ -231,6 +300,7 @@ def check(project: Path, slug: str, state: dict | None = None) -> dict:
     for hold in blocking:
         missing.append(f"an answer to question {handle(hold['question'])}, which holds planning: {hold['text']}")
     return {"slug": slug, "facts": facts, "missing": missing, "reads": reads, "clashes": clashes,
+            "warnings": [_warning(row) for row in fuzzy], "side_risks": [_side_risk(row) for row in fuzzy],
             "kept_open": kept_open_risks(state, slug, {hold["question"] for hold in blocking})}
 
 
@@ -247,8 +317,8 @@ def kept_open_risks(state: dict, slug: str, blocking: set[str]) -> list[str]:
 def _stop(found: dict) -> None:
     slug = found["slug"]
     if found.get("clashes"):
-        raise EngineError(f"Refused: plan check stops for {slug}. The spec is the source of truth, and an export or "
-                          "a diagram beside it contradicts it: " + "; ".join(found["clashes"])
+        raise EngineError(f"Refused: plan check stops for {slug}. The spec is the source of truth, and an export, "
+                          "a diagram or an ADR beside it contradicts it: " + "; ".join(found["clashes"])
                           + f". Change the spec with tighten-spec, `{wt.one_x('crav1-tighten-spec', slug)}`, or "
                           f"write the export again from the spec with export-spec, "
                           f"`{wt.one_x('crav1-export-spec', slug)}`. Nothing was written.")
@@ -266,9 +336,12 @@ def check_word(project: Path, args: list[str]) -> dict:
             f"- Non-goals: {len(facts['non_goals'])}\n- Steps: {len(facts['steps'])}\n"
             f"- Read beside spec.md: {', '.join(found['reads']) or 'nothing else'}\n"
             f"- Kept-open questions, each its own Risks entry in plan.md: {len(found['kept_open'])}\n"
-            + "".join(f"  - {line}\n" for line in found["kept_open"]) + "Wrote nothing.\n")
+            + "".join(f"  - {line}\n" for line in found["kept_open"])
+            + f"- Warnings, side files that differ from the spec without contradicting it, each its own Risks "
+              f"entry in plan.md: {len(found['warnings'])}\n"
+            + "".join(f"  - Warning: {line}\n" for line in found["warnings"]) + "Wrote nothing.\n")
     return {"wrote": False, "slug": slug, "ready": True, "facts": facts, "reads": found["reads"],
-            "kept_open": found["kept_open"], "text": text,
+            "kept_open": found["kept_open"], "warnings": found["warnings"], "text": text,
             "ending": wt.run_next("Next, see what the plan may miss before the cut:", "walk", "make-plan", slug)}
 
 
@@ -716,6 +789,10 @@ def write_word(project: Path, args: list[str], payload: dict | None) -> dict:
     problems = pc.prod_problems(rows, parsed["plan"]["risks"])
     # Ready with leftovers (C068): each kept-open question is its own Risks line; the user is not asked about it.
     parsed["plan"]["risks"] += [line for line in found["kept_open"] if line not in parsed["plan"]["risks"]]
+    # A fuzzy side-file mismatch warns: one Risks line each, naming the side file and what differs; nobody is asked.
+    for line in found["side_risks"]:
+        if line not in parsed["plan"]["risks"]:
+            parsed["plan"]["risks"].append(line)
     extra += pc.prod_lines(rows) + ["", "Prod lint before the cut:", *(f"- {line}" for line in problems),
                                     pc.lint_line(problems)]
     if yes and problems:
@@ -738,6 +815,7 @@ def write_word(project: Path, args: list[str], payload: dict | None) -> dict:
     guided = [row for row in rows if "manual" in row["checks"] and not row.get("kept")]
     manual = [manual_rel(slug, row["handle"]) for row in guided]
     out = {"slug": slug, "missed": points, "plan": spec_rel(slug, "plan.md"), "plan_text": text,
+           "warnings": found["warnings"],
            "tasks": [{key: row.get(key) for key in ("handle", "label", "step", "covers", "checks", "files", "waits",
                                                     "kept")} for row in rows], "manual": manual, "card_text": card,
            "pieces": [{"name": row["name"], "choice": (choices.get(row["name"]) or {}).get("choice")}

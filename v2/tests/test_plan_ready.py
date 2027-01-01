@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import unittest
 
-from plan_fixtures import SLUG, git_repo, make_spec, plan_payload
+from plan_fixtures import SLUG, git_repo, make_spec, plan_payload, spec_payload
 from support import SPECS, open_question, remove, snapshot, temp_dir
 
 from crav1_2 import names
@@ -43,7 +43,7 @@ class Base(unittest.TestCase):
 
 
 class SideFiles(Base):
-    """Line 2380: reads spec.md plus diagrams.md, adr/ and export/; a contradicting export or diagram stops."""
+    """Line 2380: reads spec.md plus diagrams.md, adr/ and export/; a clear contradiction stops, a fuzzy one warns."""
 
     def test_reads_diagrams_adr_and_export_when_they_agree(self):
         self.put("diagrams.md", DIAGRAM_OK)
@@ -64,8 +64,44 @@ class SideFiles(Base):
         self.assertIn("Read beside spec.md: nothing else", out["text"])
 
     def test_export_that_contradicts_the_spec_stops(self):
+        # A clear contradiction: the spec's AC2 says 2, the export's AC2 says 3, both written as digits.
+        self.use_digit_spec()
         self.put("export/openspec/spec.md", EXPORT_OK.replace("retry once", "retry 3 times"))
-        self.assert_stops("export/openspec/spec.md line 5 says 3 for AC2")
+        self.assert_stops("export/openspec/spec.md line 5 says 3 for AC2, which the spec's AC2 does not say")
+
+    def test_a_digit_against_a_number_in_words_warns(self):
+        # Was a stop: the spec says once and the export a digit. A number in words against digits only warns.
+        self.put("export/openspec/spec.md", EXPORT_OK.replace("retry once", "retry 3 times"))
+        self.assert_warns("export/openspec/spec.md", 5, "says 3 for AC2, where the spec's AC2 says once")
+
+    def test_once_against_1_time_warns_and_becomes_a_risk(self):
+        state = fold_events(read_events(self.root))
+        question = open_question(self.root, vm.slices_by_slug(state)[SLUG]["slice"], "Which partner sends it?", 1)
+        self.put("export/openspec/spec.md", EXPORT_OK.replace("retry once", "retry 1 time"))
+        risks = self.assert_warns("export/openspec/spec.md", 5, "says 1 for AC2, where the spec's AC2 says once")
+        from crav1_2.ids import handle  # noqa: PLC0415
+
+        self.assertEqual(len([line for line in risks if handle(question) in line and "is kept open" in line]), 1,
+                         "the kept-open question keeps its own Risks entry beside the warning")
+
+    def test_a_number_in_words_against_digits_in_the_spec_warns(self):
+        self.use_digit_spec()
+        self.put("export/openspec/spec.md", EXPORT_OK.replace("retry once", "retry twice"))
+        self.assert_warns("export/openspec/spec.md", 5, "says twice for AC2, where the spec's AC2 says 2")
+
+    def test_an_s3_storage_name_warns_without_stopping(self):
+        self.put("diagrams.md", DIAGRAM_OK.replace("S2[Retry once]\n", "S2[Retry once]\n"
+                                                   "  S2 -->|keeps a copy in S3| Store[(Feed store)]\n"))
+        self.assert_warns("diagrams.md", 6, "names S3, which the spec does not have as an item id")
+
+    def test_an_s3_in_running_text_warns_without_stopping(self):
+        self.put("export/openspec/spec.md", EXPORT_OK + "The import keeps the feed files in S3 between runs.\n")
+        self.assert_warns("export/openspec/spec.md", 6, "names S3, which the spec does not have as an item id")
+
+    def test_a_clear_contradiction_stops_beside_a_fuzzy_mismatch(self):
+        self.put("export/openspec/spec.md", EXPORT_OK.replace("retry once", "retry 3 times")
+                 + "- AC9: The import shall mail the partner.\n")
+        self.assert_stops("export/openspec/spec.md line 6 names AC9, which the spec does not have")
 
     def test_export_that_adds_an_item_stops(self):
         self.put("export/ears.md", "- AC1: The nightly import shall read the partner feed.\n"
@@ -76,25 +112,85 @@ class SideFiles(Base):
         self.put("diagrams.md", DIAGRAM_OK.replace("S2[Retry once]", "S2[Retry once] --> S3[Mail the partner]"))
         self.assert_stops("diagrams.md line 5 names S3, which the spec does not have")
 
-    def test_an_adr_never_stops_the_check(self):
+    def test_an_adr_is_read_with_the_same_rule(self):
+        # Was: an ADR never stops. ADRs are read now: an agreeing one passes, a fuzzy one warns, a clear one stops.
+        self.put("adr/0001-one-reader.md", ADR)
+        self.assertEqual(self.check()["warnings"], [])
+        self.put("adr/0001-one-reader.md", ADR + "\n- AC7: The import mails the partner.\n")
+        self.assert_stops("adr/0001-one-reader.md line 7 names AC7, which the spec does not have")
         self.put("adr/0001-one-reader.md", ADR + "\nIt covers AC7 and retries 5 times.\n")
-        self.assertTrue(self.check()["ready"])
+        self.assert_warns("adr/0001-one-reader.md", 7, "names AC7, which the spec does not have as an item id")
+
+    def test_an_adr_that_gives_another_digit_stops(self):
+        self.use_digit_spec()
+        self.put("adr/0002-retry.md", "# 0002 Retry\n\n## AC2\n\nA failed import retries 5 times.\n")
+        self.assert_stops("adr/0002-retry.md line 5 says 5 for AC2, which the spec's AC2 does not say")
+
+    def test_an_adr_that_writes_the_number_in_words_warns(self):
+        self.use_digit_spec()
+        self.put("adr/0002-retry.md", "# 0002 Retry\n\n## AC2\n\nA failed import retries two times.\n")
+        self.assert_warns("adr/0002-retry.md", 5, "says two for AC2, where the spec's AC2 says 2")
 
     def test_a_yaml_export_is_read_and_a_binary_one_is_only_listed(self):
         self.put("export/spec.yaml", "requirements:\n  - id: AC2\n    kind: rule\n    text: A failed import retries "
                                      "once.\n")
         self.put("export/spec.pdf", "%PDF AC9 retries 7 times\n")
+        self.put("adr/sketch.png", "PNG AC9 retries 7 times\n")
         out = self.check()
         self.assertIn(f"{SPECS}/{SLUG}/export/spec.pdf", out["reads"])
+        self.assertIn(f"{SPECS}/{SLUG}/adr/sketch.png", out["reads"])
+        self.assertEqual(out["warnings"], [], "a binary file is listed, not compared")
+        # Was a stop: the spec's AC2 says once and the export 4. Now a warning; a clear one in the yaml stops.
+        self.put("export/spec.yaml", "requirements:\n  - id: AC9\n    kind: rule\n    text: A failed import mails "
+                                     "the partner.\n")
+        self.assert_stops("export/spec.yaml line 2 names AC9, which the spec does not have")
         self.put("export/spec.yaml", "requirements:\n  - id: AC2\n    kind: rule\n    text: A failed import retries "
                                      "4 times.\n")
-        self.assert_stops("export/spec.yaml line 4 says 4 for AC2")
+        self.assert_warns("export/spec.yaml", 4, "says 4 for AC2, where the spec's AC2 says once")
+
+    def use_digit_spec(self) -> None:
+        """A fresh repo whose spec writes its AC2 number as a digit: A failed import retries 2 times."""
+        from crav1_2.repo import init_repo  # noqa: PLC0415
+        from crav1_2.spec_new import new_spec  # noqa: PLC0415
+        from crav1_2.spec_steps import split_steps_word  # noqa: PLC0415
+
+        self.root = temp_dir()
+        self.addCleanup(lambda root=self.root: remove(root))
+        git_repo(self.root)
+        init_repo(self.root)
+        payload = spec_payload()
+        payload["sections"]["Acceptance checks"][1] = {"text": "AC2: A failed import retries 2 times."}
+        new_spec(self.root, [SLUG, "yes"], payload)
+        split_steps_word(self.root, [SLUG, "yes"], {"steps": [{"outcome": "The import reads the feed"},
+                                                              {"outcome": "The import retries"}]})
+
+    def assert_warns(self, rel: str, line: int, said: str) -> list[str]:
+        """check, missed and write go on; the warning names the file and its line, and plan.md gets one Risks line
+        naming the side file and what differs. Nobody is asked about it. Returns the Risks lines."""
+        path = f"{SPECS}/{SLUG}/{rel}"
+        out = self.check()
+        self.assertTrue(out["ready"])
+        warned = f"{path} line {line} {said}"
+        self.assertTrue(any(row.startswith(warned) for row in out["warnings"]), out["warnings"])
+        self.assertIn(f"  - Warning: {path} line {line} {said}", out["text"])
+        plan_word(self.root, ["missed", SLUG], None)
+        card = self.write(yes=False)["card_text"]
+        self.assertEqual(card.count("Card:"), 1, "the one recap card is the only question")
+        self.write()
+        text = (self.root / SPECS / SLUG / "plan.md").read_text(encoding="utf-8")
+        risks = [row[2:] for row in text.split("## Risks", 1)[1].splitlines() if row.startswith("- ")]
+        self.assertIn("The partner may change the feed columns.", risks, "the worker's own risks stay")
+        self.assertIn(f"The side file {path} differs from the spec at line {line}: it {said}", "\n".join(risks))
+        self.assertEqual(len([row for row in risks if row.startswith(f"The side file {path} ")]),
+                         len([row for row in out["warnings"] if row.startswith(f"{path} ")]))
+        return risks
 
     def assert_stops(self, said: str) -> None:
         before = snapshot(self.root)
         for word in ("check", "missed"):
             text = self.refused(word, SLUG)
             self.assertIn("The spec is the source of truth", text)
+            self.assertIn("an export, a diagram or an ADR beside it contradicts it", text)
             self.assertIn(said, text)
             self.assertIn(f"tighten-spec, `{wt.one_x('crav1-tighten-spec', SLUG)}`", text)
             self.assertIn(f"export-spec, `{wt.one_x('crav1-export-spec', SLUG)}`", text)
@@ -113,6 +209,8 @@ class SideFiles(Base):
         self.assertIn("Beside `spec.md` it reads the spec's `diagrams.md`, `adr/` and `export/`", text)
         self.assertIn("The spec is the source of truth", text)
         self.assertIn("points to tighten-spec or export-spec", text)
+        self.assertIn("is a warning with its file and line, and `plan write` adds it as its own line under "
+                      "`## Risks`; do not ask about it", text)
 
 
 class KeptOpenRisks(Base):
