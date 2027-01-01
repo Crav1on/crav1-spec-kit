@@ -252,7 +252,7 @@ def side_clashes(project: Path, slug: str, spec_text: str, spec_steps: list[dict
             digits, words = _numbers(line)
             spec_digits, spec_words = _numbers(known[current])
             extra = sorted(digits - spec_digits)
-            if extra and spec_digits and spec_words <= words:
+            if extra and spec_digits:
                 clear.append(f"{rel} line {number} says {', '.join(extra)} for {current}, which the spec's "
                              f"{current} does not say")
             elif extra or words - spec_words:

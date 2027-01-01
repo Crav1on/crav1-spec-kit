@@ -126,6 +126,12 @@ class SideFiles(Base):
         self.put("adr/0002-retry.md", "# 0002 Retry\n\n## AC2\n\nA failed import retries 5 times.\n")
         self.assert_stops("adr/0002-retry.md line 5 says 5 for AC2, which the spec's AC2 does not say")
 
+    def test_other_digits_stop_even_beside_a_number_in_words(self):
+        # The spec's AC2 says 2 and also one partner in words; the export's AC2 says 3. Differing digits always stop.
+        self.use_digit_spec("AC2: A failed import retries 2 times for one partner.")
+        self.put("export/openspec/spec.md", EXPORT_OK.replace("shall retry once", "retries 3 times"))
+        self.assert_stops("export/openspec/spec.md line 5 says 3 for AC2, which the spec's AC2 does not say")
+
     def test_an_adr_that_writes_the_number_in_words_warns(self):
         self.use_digit_spec()
         self.put("adr/0002-retry.md", "# 0002 Retry\n\n## AC2\n\nA failed import retries two times.\n")
@@ -148,7 +154,7 @@ class SideFiles(Base):
                                      "4 times.\n")
         self.assert_warns("export/spec.yaml", 4, "says 4 for AC2, where the spec's AC2 says once")
 
-    def use_digit_spec(self) -> None:
+    def use_digit_spec(self, ac2: str = "AC2: A failed import retries 2 times.") -> None:
         """A fresh repo whose spec writes its AC2 number as a digit: A failed import retries 2 times."""
         from crav1_2.repo import init_repo  # noqa: PLC0415
         from crav1_2.spec_new import new_spec  # noqa: PLC0415
@@ -159,7 +165,7 @@ class SideFiles(Base):
         git_repo(self.root)
         init_repo(self.root)
         payload = spec_payload()
-        payload["sections"]["Acceptance checks"][1] = {"text": "AC2: A failed import retries 2 times."}
+        payload["sections"]["Acceptance checks"][1] = {"text": ac2}
         new_spec(self.root, [SLUG, "yes"], payload)
         split_steps_word(self.root, [SLUG, "yes"], {"steps": [{"outcome": "The import reads the feed"},
                                                               {"outcome": "The import retries"}]})
