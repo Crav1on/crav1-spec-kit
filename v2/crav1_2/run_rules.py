@@ -151,21 +151,22 @@ def _label(text: str) -> str:
 
 
 def get_line(text: str, field: str) -> str | None:
-    """One field of plain text: the value of the first line labelled ``<field>:`` (case, spaces, ``-`` and ``_`` do
-    not count), with the lines under it that are indented or listed, as in a ``Run next:`` block. None when no line
-    has that label."""
+    """One field of plain text: the value of the first line labelled ``<field>:`` (case, spaces, a leading list dash,
+    ``-`` and ``_`` do not count). A label with nothing after it, as in a ``Run next:`` block, takes the lines under
+    it up to the next blank line; a label with a value takes the indented lines under it. None when no line has that
+    label."""
     want = _label(field)
     lines = text.splitlines()
     for at, line in enumerate(lines):
         head, sep, rest = line.partition(":")
         if not sep or _label(head) != want:
             continue
-        out = [rest.strip()] if rest.strip() else []
+        block = not rest.strip()
+        out = [] if block else [rest.strip()]
         for below in lines[at + 1:]:
-            if below.startswith((" ", "\t", "- ")) or re.match(r"^\d+\. ", below):
-                out.append(below.strip())
-                continue
-            break
+            if not below.strip() or (not block and not below.startswith((" ", "\t"))):
+                break
+            out.append(below.strip())
         return "\n".join(out)
     return None
 
@@ -178,9 +179,10 @@ def pick_output(field: str, payload: object | None, text: str) -> str:
     return "" if found is None else found.rstrip("\n") + "\n"
 
 
-def cap(text: str, words: str | None = None, most: int = CAP_LINES) -> str:
-    """Plain output over ``most`` lines keeps its first lines and its last one, and says how to see the rest: the
-    same words with ``--get text``. Shorter output is unchanged."""
+def cap(text: str, words: str | None = None, most: int | None = None) -> str:
+    """Plain output over ``most`` lines (``CAP_LINES``) keeps its first lines and its last one, and says how to see
+    the rest: the same words with ``--get text``. Shorter output is unchanged."""
+    most = CAP_LINES if most is None else most
     lines = text.rstrip("\n").split("\n")
     if len(lines) <= most:
         return text

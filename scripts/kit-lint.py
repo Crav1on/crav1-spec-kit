@@ -1737,11 +1737,62 @@ def run_rule_2_0_problems(kit):
     return out
 
 
+# C005 (1.222.0 for 1.x): a 2.0 reference over 6 KB, or a 2.0 skill whose first reads (its SKILL.md, the references
+# it says to read first, and the reference its common word loads) are over 15 KB. A file already over when the check
+# arrived is listed here, by the skill's short name (the folder name without its prefix, so the list holds after the
+# swap-over renames the folders), and may not grow. Split a file by word and delete its row; never raise a number.
+LOAD_BASELINE_2_0 = {
+    "add-to-sot/references/capture.md": 7568,
+    "add-to-sot/references/read-environment.md": 6168,
+    "spec/references/link-notes.md": 6814,
+    "walk/references/make-plan.md": 12197,
+    "walk/references/questions.md": 7181,
+}
+
+
+def load_size_2_0_problems(kit, baseline=None):
+    baseline = LOAD_BASELINE_2_0 if baseline is None else baseline
+    out = []
+    root = os.path.join(kit, _engine_rel(kit, "skills"))
+    if not os.path.isdir(root):
+        return out
+    found = _engine_modules(kit, "measure", "names")
+    measure, prefix = (found[0], found[1].SKILL_PREFIX) if found else (None, "")
+    for skill in sorted(os.listdir(root)):
+        folder = os.path.join(root, skill)
+        if not os.path.isfile(os.path.join(folder, "SKILL.md")):
+            continue
+        short = skill[len(prefix):] if prefix and skill.startswith(prefix) else skill
+        for path in sorted(glob.glob(os.path.join(folder, "references", "**", "*.md"), recursive=True)):
+            rel = os.path.relpath(path, root).replace(os.sep, "/")
+            size = os.path.getsize(path)
+            allowed = baseline.get(short + rel[len(skill):])
+            if size > REF_MAX and allowed is None:
+                out.append(f"{rel}: {size} bytes, over the 6 KB reference limit; move the rest into the word's own "
+                           "reference (C005)")
+            elif allowed is not None and size > allowed:
+                out.append(f"{rel}: {size} bytes, grew past its baseline of {allowed}; split it by word (C005)")
+        files = read_first_files(folder)
+        # The 2.0 first load is the SKILL.md and the reference its common word loads (crav1_2/measure.py).
+        with open(os.path.join(folder, "SKILL.md"), encoding="utf-8") as handle:
+            common = measure.common_reference(handle.read()) if measure else None
+        if common and common not in files and os.path.isfile(os.path.join(folder, common)):
+            files.append(common)
+        total = sum(os.path.getsize(os.path.join(folder, f)) for f in files)
+        allowed = baseline.get(f"{short}/read-first")
+        if total > READ_FIRST_MAX and (allowed is None or total > allowed):
+            out.append(f"{skill}: the first reads ({', '.join(files)}) are {total} bytes, over 15 KB"
+                       + (f" and past the baseline of {allowed}" if allowed is not None else "")
+                       + "; load the rest only in the word that needs it (C005)")
+    return out
+
+
 def checks_2_0(kit):
     """The 2.0 checks: the parity ledger, the names, the content root, the test names, the card wording and the run
-    rules (inline scripts and /tmp)."""
+    rules (inline scripts, /tmp, and the load sizes)."""
     return [*ledger_problems(kit), *gate_block_problems(kit), *old_name_problems(kit), *content_root_problems(kit),
-            *test_name_problems(kit), *card_2_0_problems(kit), *run_rule_2_0_problems(kit)]
+            *test_name_problems(kit), *card_2_0_problems(kit), *run_rule_2_0_problems(kit),
+            *load_size_2_0_problems(kit)]
 
 
 def main_2_0(kit):
