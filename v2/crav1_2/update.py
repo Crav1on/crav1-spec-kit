@@ -21,7 +21,6 @@ from __future__ import annotations
 import json
 import re
 import subprocess
-import sys
 import tempfile
 from pathlib import Path
 
@@ -89,7 +88,10 @@ def fetch(source: str, version: str, into: Path) -> Path:
 
 def run_install(kit: Path, home: Path, *words: str) -> dict:
     """Run one kit's install.py at user level, in ``home``; its JSON answer, or a refusal with its words."""
-    done = subprocess.run([sys.executable, str(kit / "install.py"), "--home", str(home), *words],
+    # The engine's own interpreter, with -X utf8 and PYTHONUTF8=1, as every kit script in a run (C005).
+    from crav1_2.run_rules import script_command, script_env  # noqa: PLC0415
+
+    done = subprocess.run(script_command(kit / "install.py", "--home", str(home), *words), env=script_env(),
                           capture_output=True, text=True, timeout=600, check=False, stdin=subprocess.DEVNULL)
     if done.returncode != 0:
         raise EngineError((done.stderr.strip() or "Refused: install did not run.").splitlines()[-1])
