@@ -371,7 +371,7 @@ def fix_plan_word(project: Path, number: int, name: str | None, rest: list[str])
               "asked, never on a base branch. A fix reply names its commit; a pushback reply names none; a decision "
               "row stays an open question and edits no spec. You post the replies inside the threads; a reply is "
               "never recorded as a review: `review thread <pr> <thread> reply \"<text>\"` records it on the thread. "
-              "`review nominate <pr>` puts the fix rows in the fix queue for fix-item.", "Apply this fix plan?"]
+              "`review nominate <pr>` puts the fix rows in the fix queue for fix-item."]
     return {"wrote": False, "number": number, "rows": rows, "question": "Apply this fix plan?",
             "text": "\n".join(lines) + "\n", "card_text": plan_card(rows, branch),
             "ending": rv.ending("Say which rows to change, then apply the plan one thread at a time:", "fix", number,
