@@ -3,7 +3,9 @@
 The check folds the project folder's events.jsonl and asks ``view_model.task_states`` (the one task-state
 function the walk, ``crav1/views/ready.md`` and ``build next`` share) which tasks are ready, which wait and on
 what. It reads no spec, plan, tasks, verify, claims or walk-progress file, writes nothing, runs no git command
-except ``git config user.name``, and asks no host.
+except ``git config user.name``, and asks no host. With no slug (``choose_spec``, C068) it checks the @-mentioned
+spec, else the latest edited spec folder (only file times are looked at, never ``_template/``), and asks which slug
+when several fit.
 
 The Run next rules that stay from the 1.x reader: merge order from ``branch.created`` ``base`` (a merge deadlock
 and a branch loop block), release gates, approvals and their recorded yes (``Cleared:`` in 1.x), and claims
@@ -28,6 +30,64 @@ NOT_CHECKED = {
     "host": "Whether the host merged a pull request the spec waits on (the check reads the event log only).",
 }
 SCENARIOS_ELSEWHERE = "Scenarios without a test: the spec check lists them; the ready check reads no spec file."
+
+
+# Which spec (C068): the files the engine writes are not edits, so they do not make a spec the latest edited.
+GENERATED = ("tasks.md", "verify.md", "status.md", "work-item.md", "walk-progress.md", "claims.md")
+_MENTION = re.compile(rf"^@(?:(?:\./)?{re.escape(SPECS_DIR)}/([a-z0-9]+(?:-[a-z0-9]+)*)(?:/\S*)?"
+                      rf"|([a-z0-9]+(?:-[a-z0-9]+)*))$")
+
+
+def _edited_at(root: Path) -> int:
+    """The newest modification time of the files in one spec folder, the generated views and progress left out.
+    Only the times are looked at, never a file's text."""
+    times = [path.stat().st_mtime_ns for path in root.rglob("*") if path.is_file()
+             and path.name not in GENERATED and "build-progress" not in path.relative_to(root).parts]
+    return max(times, default=0)
+
+
+def choose_spec(repo: Path, words: list[str]) -> dict:
+    """The spec a ready check is for: the slug word, else the ``@``-mentioned spec, else the latest edited spec
+    folder under the specs folder (never ``_template/``). Several that fit equally are refused with a question
+    that asks which slug; nothing is guessed."""
+    ask = f"Say which slug: `{wt.command('walk', 'ready-check', '<slug>')}`."
+    mentioned = []
+    for word in words:
+        found = _MENTION.fullmatch(word)
+        if word.startswith("@") and not found:
+            raise EngineError(f"Refused: {word} names no spec; mention a spec as @{SPECS_DIR}/<slug>/.")
+        slug = (found.group(1) or found.group(2)) if found else word
+        if slug not in mentioned:
+            mentioned.append(slug)
+    if len(mentioned) > 1:
+        raise EngineError(f"Refused: several specs are named ({', '.join(mentioned)}). {ask}")
+    if mentioned:
+        how = "mentioned" if any(word.startswith("@") for word in words) else "named"
+        return {"slug": mentioned[0], "how": how}
+    specs = repo / SPECS_DIR
+    folders = sorted(path for path in (specs.iterdir() if specs.is_dir() else [])
+                     if path.is_dir() and SPEC_SLUG.fullmatch(path.name) and (path / "spec.md").is_file())
+    if not folders:
+        raise EngineError(f"Refused: there is no spec under {SPECS_DIR}/ yet, so there is nothing to check.")
+    edited = {path.name: _edited_at(path) for path in folders}
+    latest = max(edited.values())
+    tied = [name for name, at in edited.items() if at == latest]
+    if len(tied) > 1:
+        raise EngineError(f"Refused: no slug was given and several specs were edited last, at the same time: "
+                          f"{', '.join(tied)}. {ask}")
+    return {"slug": tied[0], "how": "latest"}
+
+
+def evaluate_chosen(repo: Path, words: list[str], user: str | None = None) -> dict:
+    """``ready-check [<slug> | @<spec>]``: the ready check of the spec ``choose_spec`` picks, which says so first."""
+    chosen = choose_spec(repo, words)
+    out = evaluate(repo, chosen["slug"], user)
+    if chosen["how"] != "named":
+        said = ("the spec you mentioned" if chosen["how"] == "mentioned"
+                else f"no slug was given, so the latest edited spec under {SPECS_DIR}/")
+        out["chosen"] = chosen
+        out["text"] = f"Spec: {chosen['slug']} ({said}).\n" + out["text"]
+    return out
 
 
 def slice_root(repo: Path, slug: str) -> Path:

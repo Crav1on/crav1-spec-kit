@@ -2,7 +2,10 @@
 
 - ``plan check <slug>`` (C068) stops when the spec has no primary user, no v0, no non-goals, or is not an active
   2.0 spec (``spec_new.is_2_0_spec``, ``spec_lifecycle.is_active``), and names each thing that is missing. A held
-  question that blocks planning (a ``blocks: plan`` finding, alpha.33 and alpha.35) stops it too. Writes nothing.
+  question that blocks planning (a ``blocks: plan`` finding, alpha.33 and alpha.35) stops it too. It reads
+  ``diagrams.md``, ``adr/`` and ``export/`` beside ``spec.md``; the spec is the source of truth, so a diagram, an
+  ADR or a text export that clearly contradicts it (``side_clashes``) stops it with tighten-spec and export-spec,
+  and a fuzzy mismatch is a warning that ``plan write`` adds as a Risks line. Writes nothing.
 - ``plan missed <slug>`` is the what-have-I-missed check (A5 D7). It runs before tasks are cut, inside
   ``plan write`` too, and its points go to the user: acceptance items and spec steps no task covers, open
   questions, and the skill's own points. Writes nothing.
@@ -17,7 +20,8 @@
   Without ``yes`` it prints the one recap card (the missed points first, then plan.md, then the tasks grouped by
   spec step) and writes nothing. With ``yes`` it writes ``<specs>/<slug>/plan.md`` with build reasoning only (A5
   D8): constraints, approach, the built pieces it plans around (read from the slice's work branches on the log,
-  never changed) and risks. No task, check box or acceptance line goes into plan.md: the tasks are cut as
+  never changed) and risks, with each kept-open question (open, not holding planning) as its own Risks line. No
+  task, check box or acceptance line goes into plan.md: the tasks are cut as
   ``task.created`` events with ``step``, ``covers``, ``checks`` and ``files``.
 
 The cut follows decision 44: tasks are grouped by spec step, each covers the spec (an acceptance id or a step id
@@ -61,6 +65,21 @@ FILES_SECTION = "Files likely touched"
 _LEAD = re.compile(r"^(?:[-*](?:\s+|$)|\d+[.)](?:\s+|$))")
 _LINTER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,40}$")
 _INDEX = re.compile(r"^#([1-9]\d*)$")
+# The folders the plan check reads beside spec.md and diagrams.md (C068): the spec stays the source of truth.
+SIDE_FOLDERS = ("adr", "export")
+SIDE_TEXT = (".md", ".txt", ".yaml", ".yml", ".json", ".feature")
+_SIDE_ID = re.compile(r"\b(AC\d+|REQ-\d{3}|S\d+)\b")
+_NUMBER = re.compile(r"(?<![\w.,])\d+(?:[.,]\d+)?(?![\w])")
+# A number written as a word: beside a digit it is only a fuzzy mismatch, never a clear contradiction.
+_NUMBER_WORD = re.compile(r"\b(once|twice|thrice|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|"
+                          r"twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|"
+                          r"forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million|dozen)\b", re.I)
+# Where an id is used as an item id: the key a line starts with (after a list lead, a heading or a label such as
+# ``Requirement:`` or ``id:``), or a diagram node with a label, as in ``S3[Mail the partner]``.
+_KEY_LEAD = re.compile(r"^[\s>#*+\[{,-]*(?:\d+[.)]\s+)?(?:[\"'`]?(?:id|key|requirement|scenario|step|item|"
+                       r"acceptance(?:\s+check)?)[\"'`]?\s*[:=]?\s*)?[\"'`]?", re.I)
+_SOURCE_LINKS = re.compile(r"\(\[[^\]]*\]\([^)]*\)(?:,\s*\[[^\]]*\]\([^)]*\))*\)")
+_KEY_END =r"(?![\w-])[\"'`]?\s*(?:$|[:.,;)\]=|]|[-–—]\s)"
 
 
 # Reading the spec ----------------------------------------------------------------------------------------------
@@ -129,6 +148,131 @@ def _blocking_holds(state: dict, slug: str) -> list[dict]:
     return [hold for hold in hl.live_holds(state, slice_rec["slice"]) if hold["scope"] == "full"]
 
 
+def side_files(project: Path, slug: str) -> list[str]:
+    """The files the plan check reads beside spec.md, as project paths: ``diagrams.md``, each file under ``adr/``
+    and each file under ``export/``, when they are there."""
+    from crav1_2.paths import spec_rel  # noqa: PLC0415
+
+    out = []
+    if (project / spec_rel(slug, "diagrams.md")).is_file():
+        out.append(spec_rel(slug, "diagrams.md"))
+    for folder in SIDE_FOLDERS:
+        root = project / spec_rel(slug, folder)
+        if root.is_dir():
+            out += sorted(spec_rel(slug, path.relative_to(project / spec_rel(slug, "")).as_posix())
+                          for path in root.rglob("*") if path.is_file())
+    return out
+
+
+def _spec_id_texts(spec_text: str, spec_steps: list[dict]) -> dict[str, str]:
+    """Each id the spec has (an acceptance id, a REQ id or a step id) with the words of its line."""
+    from crav1_2.export import requirement_lines  # noqa: PLC0415  the one reader of the requirement lines
+
+    out = {}
+    for row in requirement_lines(spec_text):
+        words = [row.get("text") or row.get("name") or ""]
+        for key in ("given", "when", "then"):
+            words += row.get(key) or []
+        examples = row.get("examples") or {}
+        for line in [examples.get("header") or [], *(examples.get("rows") or [])]:
+            words += list(line)
+        # Without its source links, whose dates and note ids are not numbers the spec gives.
+        out[row["id"]] = _SOURCE_LINKS.sub(" ", " ".join(words))
+    for step in spec_steps:
+        out.setdefault(step["id"], step["outcome"])
+    return out
+
+
+def _id_format(known: dict[str, str]) -> re.Pattern | None:
+    """The spec's own id format: the prefix pattern of the ids it has, as in ``AC\\d+``, ``REQ-\\d{3}`` or ``S\\d+``."""
+    parts = set()
+    for ident in known:
+        found = re.fullmatch(r"([A-Za-z]+)(-?)(\d+)", ident)
+        if found:
+            prefix, dash, digits = found.groups()
+            parts.add(re.escape(prefix + dash) + (rf"\d{{{len(digits)}}}" if dash else r"\d+"))
+    return re.compile("|".join(sorted(parts))) if parts else None
+
+
+def _as_item_id(line: str, ident: str, mermaid: bool) -> bool:
+    """Whether a side-file line uses ``ident`` as an item id: as the key the line starts with, or, in a diagram,
+    as a node with a label. An id in running text, as in ``the files are kept in S3``, is only a name."""
+    if mermaid and re.search(rf"(?<![\w-]){re.escape(ident)}\s*[\[({{]", line):
+        return True
+    return re.match(re.escape(ident) + _KEY_END, _KEY_LEAD.sub("", line, count=1)) is not None
+
+
+def _numbers(text: str) -> tuple[set[str], set[str]]:
+    """The numbers a line gives, without its ids: those written as digits, and those written as words."""
+    body = _SIDE_ID.sub(" ", _LEAD.sub("", text.strip()))
+    return set(_NUMBER.findall(body)), {word.casefold() for word in _NUMBER_WORD.findall(body)}
+
+
+def side_clashes(project: Path, slug: str, spec_text: str, spec_steps: list[dict],
+                 reads: list[str]) -> tuple[list[str], list[dict]]:
+    """Where a diagram, an ADR or a text export differs from the spec, the source of truth, in two levels.
+
+    Clear (stops): a line that uses an id in the spec's own id format, as an item id, that the spec does not have;
+    or a line about one spec id that gives a number in digits the spec's line for that id does not give, where that
+    spec line writes its numbers in digits too. Fuzzy (warns): anything else that differs, such as a number in words
+    against one in digits, or an id-like name (``S3``) in running text. A binary file is listed, never compared."""
+    known = _spec_id_texts(spec_text, spec_steps)
+    spec_format = _id_format(known)
+    clear: list[str] = []
+    fuzzy: list[dict] = []
+    for rel in reads:
+        if not rel.endswith(SIDE_TEXT):
+            continue  # a binary file is listed on the Read beside line but never compared
+        text = (project / rel).read_text(encoding="utf-8", errors="replace")
+        current = None  # the one id a heading or a line named; the lines under it, with no id, are about it
+        mermaid = fenced = False
+        for number, line in enumerate(text.splitlines(), 1):
+            if line.lstrip().startswith("```"):
+                fenced = not fenced
+                mermaid = fenced and "mermaid" in line
+            ids = list(dict.fromkeys(_SIDE_ID.findall(line)))
+            unknown = [ident for ident in ids if ident not in known]
+            items = [ident for ident in unknown if spec_format and spec_format.fullmatch(ident)
+                     and _as_item_id(line, ident, mermaid)]
+            if items:
+                clear.append(f"{rel} line {number} names {', '.join(items)}, which the spec does not have")
+                current = None
+                continue
+            if unknown:
+                fuzzy.append({"file": rel, "line": number,
+                              "said": f"names {', '.join(unknown)}, which the spec does not have as an item id; "
+                                      "it is read as a name, not as an item"})
+            ids = [ident for ident in ids if ident in known]
+            if len(ids) > 1 or (not ids and not unknown and line.lstrip().startswith(("#", "```"))):
+                current = None
+                continue
+            current = ids[0] if ids else current
+            if current is None:
+                continue
+            digits, words = _numbers(line)
+            spec_digits, spec_words = _numbers(known[current])
+            extra = sorted(digits - spec_digits)
+            if extra and spec_digits:
+                clear.append(f"{rel} line {number} says {', '.join(extra)} for {current}, which the spec's "
+                             f"{current} does not say")
+            elif extra or words - spec_words:
+                said = ", ".join(extra + sorted(words - spec_words))
+                spec_said = ", ".join(sorted(spec_digits) + sorted(spec_words)) or "no number"
+                fuzzy.append({"file": rel, "line": number,
+                              "said": f"says {said} for {current}, where the spec's {current} says {spec_said}"})
+    return clear, fuzzy
+
+
+def _warning(row: dict) -> str:
+    return f"{row['file']} line {row['line']} {row['said']}"
+
+
+def _side_risk(row: dict) -> str:
+    """The plan.md Risks line of one fuzzy mismatch: the side file and what differs; the plan follows the spec."""
+    return (f"The side file {row['file']} differs from the spec at line {row['line']}: it {row['said']}. The spec "
+            "is the source of truth, so the plan follows the spec.")
+
+
 def check(project: Path, slug: str, state: dict | None = None) -> dict:
     """``plan check``: what is missing before a plan, as data. Refuses a spec that is not an active 2.0 spec."""
     from crav1_2.spec_lifecycle import inactive_problem  # noqa: PLC0415
@@ -141,7 +285,10 @@ def check(project: Path, slug: str, state: dict | None = None) -> dict:
     problem = inactive_problem(state, slug, "make-plan")
     if problem:
         raise EngineError(problem)
-    facts = spec_facts(_spec_text(project, slug))
+    spec_text = _spec_text(project, slug)
+    facts = spec_facts(spec_text)
+    reads = side_files(project, slug)
+    clashes, fuzzy = side_clashes(project, slug, spec_text, facts["steps"], reads)
     missing = []
     if not facts["primary_user"]:
         missing.append("a primary user (a `Primary user:` line or a filled line under Users and journeys)")
@@ -149,12 +296,32 @@ def check(project: Path, slug: str, state: dict | None = None) -> dict:
         missing.append("a v0 (a Goals line or a step outcome that starts with v0)")
     if not facts["non_goals"]:
         missing.append("non-goals (at least one filled line under Non-goals)")
-    for hold in _blocking_holds(state, slug):
+    blocking = _blocking_holds(state, slug)
+    for hold in blocking:
         missing.append(f"an answer to question {handle(hold['question'])}, which holds planning: {hold['text']}")
-    return {"slug": slug, "facts": facts, "missing": missing}
+    return {"slug": slug, "facts": facts, "missing": missing, "reads": reads, "clashes": clashes,
+            "warnings": [_warning(row) for row in fuzzy], "side_risks": [_side_risk(row) for row in fuzzy],
+            "kept_open": kept_open_risks(state, slug, {hold["question"] for hold in blocking})}
+
+
+def kept_open_risks(state: dict, slug: str, blocking: set[str]) -> list[str]:
+    """Ready with leftovers: each open question on the spec that does not hold planning is kept open, and becomes
+    its own Risks line of plan.md. Nobody is asked to park, keep or answer it here; answering is settle-questions."""
+    from crav1_2.questions import open_questions  # noqa: PLC0415
+
+    return [f"Question {handle(row['id'])} is kept open and the plan goes around it until it is answered: "
+            + " ".join(row["question"].split())
+            for row in open_questions(state=state, slug=slug) if row["id"] not in blocking]
 
 
 def _stop(found: dict) -> None:
+    slug = found["slug"]
+    if found.get("clashes"):
+        raise EngineError(f"Refused: plan check stops for {slug}. The spec is the source of truth, and an export, "
+                          "a diagram or an ADR beside it contradicts it: " + "; ".join(found["clashes"])
+                          + f". Change the spec with tighten-spec, `{wt.one_x('crav1-tighten-spec', slug)}`, or "
+                          f"write the export again from the spec with export-spec, "
+                          f"`{wt.one_x('crav1-export-spec', slug)}`. Nothing was written.")
     if found["missing"]:
         raise EngineError(f"Refused: plan check stops for {found['slug']}. Missing: " + "; ".join(found["missing"])
                           + f". Tighten the spec first: `{wt.command('walk', None, found['slug'])}`.")
@@ -166,8 +333,15 @@ def check_word(project: Path, args: list[str]) -> dict:
     _stop(found)
     facts = found["facts"]
     text = (f"Plan check for {slug}: ready to plan.\n- Primary user: {facts['primary_user']}\n- v0: {facts['v0']}\n"
-            f"- Non-goals: {len(facts['non_goals'])}\n- Steps: {len(facts['steps'])}\nWrote nothing.\n")
-    return {"wrote": False, "slug": slug, "ready": True, "facts": facts, "text": text,
+            f"- Non-goals: {len(facts['non_goals'])}\n- Steps: {len(facts['steps'])}\n"
+            f"- Read beside spec.md: {', '.join(found['reads']) or 'nothing else'}\n"
+            f"- Kept-open questions, each its own Risks entry in plan.md: {len(found['kept_open'])}\n"
+            + "".join(f"  - {line}\n" for line in found["kept_open"])
+            + f"- Warnings, side files that differ from the spec without contradicting it, each its own Risks "
+              f"entry in plan.md: {len(found['warnings'])}\n"
+            + "".join(f"  - Warning: {line}\n" for line in found["warnings"]) + "Wrote nothing.\n")
+    return {"wrote": False, "slug": slug, "ready": True, "facts": facts, "reads": found["reads"],
+            "kept_open": found["kept_open"], "warnings": found["warnings"], "text": text,
             "ending": wt.run_next("Next, see what the plan may miss before the cut:", "walk", "make-plan", slug)}
 
 
@@ -198,7 +372,7 @@ def missed(project: Path, slug: str, state: dict, proposed: list[dict] | None = 
         if step["id"] not in covered and step["id"] not in by_step:
             out.append(f"Step {step['id']} has no task: {step['outcome']}")
     for row in open_questions(state=state, slug=slug):
-        out.append(f"Question {handle(row['question'])} is still open: {row['text']}")
+        out.append(f"Question {handle(row['id'])} is still open: {row['question']}")
     # The kept test suggestions (2.0.0-alpha.38, C049): the same engine as suggest-tests and add-scenarios.
     from crav1_2.tests_suggest import points as suggested  # noqa: PLC0415
 
@@ -613,6 +787,12 @@ def write_word(project: Path, args: list[str], payload: dict | None) -> dict:
     # The prod verify rule and its lint: a Risks line's task #N names that task's handle in plan.md.
     parsed["plan"]["risks"] = pc.resolve_places(parsed["plan"]["risks"], rows)
     problems = pc.prod_problems(rows, parsed["plan"]["risks"])
+    # Ready with leftovers (C068): each kept-open question is its own Risks line; the user is not asked about it.
+    parsed["plan"]["risks"] += [line for line in found["kept_open"] if line not in parsed["plan"]["risks"]]
+    # A fuzzy side-file mismatch warns: one Risks line each, naming the side file and what differs; nobody is asked.
+    for line in found["side_risks"]:
+        if line not in parsed["plan"]["risks"]:
+            parsed["plan"]["risks"].append(line)
     extra += pc.prod_lines(rows) + ["", "Prod lint before the cut:", *(f"- {line}" for line in problems),
                                     pc.lint_line(problems)]
     if yes and problems:
@@ -635,6 +815,7 @@ def write_word(project: Path, args: list[str], payload: dict | None) -> dict:
     guided = [row for row in rows if "manual" in row["checks"] and not row.get("kept")]
     manual = [manual_rel(slug, row["handle"]) for row in guided]
     out = {"slug": slug, "missed": points, "plan": spec_rel(slug, "plan.md"), "plan_text": text,
+           "warnings": found["warnings"],
            "tasks": [{key: row.get(key) for key in ("handle", "label", "step", "covers", "checks", "files", "waits",
                                                     "kept")} for row in rows], "manual": manual, "card_text": card,
            "pieces": [{"name": row["name"], "choice": (choices.get(row["name"]) or {}).get("choice")}

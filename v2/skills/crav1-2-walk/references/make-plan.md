@@ -11,6 +11,8 @@ Run `python -X utf8 -m crav1_2 plan check <slug> plain`. It writes nothing. It s
 - **non-goals**: at least one filled line under Non-goals;
 - an answer to a question that **holds planning** (a finding with `blocks: plan`).
 
+Beside `spec.md` it reads the spec's `diagrams.md`, `adr/` and `export/` when they are there, and names them on its `Read beside spec.md:` line. The spec is the source of truth: a diagram, an ADR or a text export (a binary file is only listed) clearly contradicts it when it uses, as an item id, an id in the spec's own format that the spec does not have, or gives a digit for a spec id where the spec's line gives another digit. The check then stops, writes nothing and points to tighten-spec or export-spec; print that line and end. Any other difference, such as `once` against `1 time` or `S3` as a service name in running text, is a warning with its file and line, and `plan write` adds it as its own line under `## Risks`; do not ask about it.
+
 On a stop, print the line and end: the spec is tightened first, through the walk.
 
 ## 2. What have I missed
@@ -35,6 +37,7 @@ Draft one JSON object and give it on stdin to `plan write <slug> plain`:
 ```
 
 - **plan.md holds build reasoning only**: constraints, approach and risks. The engine adds the built pieces it plans around, read from the spec's work branches on the log without changing them, and keeps the Files likely touched that the code-check part wrote. No task, check box or acceptance line goes in.
+- **Kept-open questions are Risks.** When the spec is ready but an open question does not hold planning, the engine writes each such question as its own entry under `## Risks` in plan.md; `plan check` lists them. Do not ask whether to park it, keep it or answer it, and do not answer it yourself; answering stays with settle-questions.
 - **One choice per built piece.** The recap lists each built piece with `finish`, `add-a-test` and `leave`. Ask the user for each piece and put the answer in `pieces`, keyed by the piece name the recap shows. `finish` cuts one build task, `add-a-test` one test task (`{"choice": "add-a-test", "checks": "integration"}` for an integration test; `unit` is the default), and `leave` cuts nothing. The Built pieces line in plan.md records the choice. The yes is refused while a piece has no choice, and the refusal names it.
 - **Tasks are events.** Each task is small, testable on its own and tied to the spec: `covers` names the acceptance ids or step ids it proves. When the spec has steps, each task names its `step`; the engine groups the cut by step.
 - **Only real waits.** `after` names an existing task (`T1`), an earlier task of this cut (`#1`, its place in the list) or an earlier step (`S1`, all its tasks). Never add a wait for order alone; the engine infers none.
@@ -59,6 +62,13 @@ The plan names the checks; it writes no test code and invents no behaviour. `che
 - **Production verify.** Verify runs on DEV or TEST. A check on production may only read: health, version, config, or that a resource exists. A write to production (posting a message, running a job, loading data) is its own task: `prod-write` as one item of its `verify_note`, its `owner`, the user's yes on the card, and a Risks line that names it (`Task #2 posts one message to production; ...`; plan.md gets its T#). A manual task whose own words drop or change production data needs `owner` and a Risks line too.
 - **The prod lint** reads each `;` item and flags only one whose target is production and that writes, `integration:` items included. A `main.prod.bicepparam` file name, a `PROD-like` setting, a `unit` or `contract` item and a local compile item that is purely a compile or build step are never flagged. The card shows it, and the yes is refused while it has a problem. After the cut, and whenever plan.md or a task changes, run `plan lint <slug> plain`: it reads the spec as it is now and ends with `Lint: N problems.` The repo's `lint` word reports the same problems.
 - **Stay out**: Smoke after deploy, chaos and fuzzing for its own sake stay out; there is no such kind, and a label or item that plans one is refused. A property check for an algorithm stays.
+
+## Planning only
+
+- **No application code.** make-plan writes no feature file, no refactor and no scaffold, not even a quick one. When the user asks to build, say no and tell them to start a new chat with the plan: plan.md and the tasks in `tasks.md`.
+- **The files, not the host plan UI.** Do not use the host plan UI (Cursor Plan Mode or Claude Code plan mode) as a substitute for the files. The plan is plan.md and the tasks this run cuts; write them even when the host shows its own plan.
+- **Nothing invented.** Do not invent endpoints, entities, screens or a performance goal the spec does not require.
+- **No other skill's review.** Do not run review-security, review-pr or suggest-tests. Map the kept security checks and kept test suggestions that are already written (section 4).
 
 ## Every step
 
