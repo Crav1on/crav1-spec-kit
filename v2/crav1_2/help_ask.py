@@ -176,8 +176,10 @@ def skills_text() -> dict:
              "To start, from the workflow order:"]
     for old, (name, text) in wt.STARTERS.items():
         lines.append(f"- `{wt.command(name, text)}` (was `{old}`)")
-    lines += ["", f"Every kit script runs the same way on every host: `{ENGINE_CALL} <words>`.", "", wt.REMINDER,
-              "Wrote nothing."]
+    from crav1_2.run_rules import host_lines  # noqa: PLC0415  the interpreter order and UTF-8 (C005)
+
+    lines += ["", f"Every kit script runs the same way on every host: `{ENGINE_CALL} <words>`.", *host_lines(), "",
+              wt.REMINDER, "Wrote nothing."]
     return {"wrote": False, "starters": [wt.command(*pair) for pair in wt.STARTERS.values()],
             "text": "\n".join(lines) + "\n"}
 

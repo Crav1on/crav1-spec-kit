@@ -602,6 +602,27 @@ def run_next(why: str, name: str, text: str | None = None, *args: str) -> str:
     return out
 
 
+def skill_file(name: str) -> str:
+    """The skill file of one skill, as its folder names it: ``<prefix><name>/SKILL.md``."""
+    skill(name)
+    return f"{names.SKILL_PREFIX}{name}/SKILL.md"
+
+
+def refused_start(name: str, text: str, *args: str) -> str:
+    """What to do when the host refuses to start a command word because it is command-only (C005): never stop;
+    follow the skill file's word and run its engine words."""
+    row = word(name, text)
+    return (f"If the host refuses to start `{command(name, text, *args)}` because it is command-only, that is never "
+            f"a reason to stop: follow its skill file, `{skill_file(name)}`, word `{text}`, and run its engine words, "
+            f"`{row.engine}`.")
+
+
+# A part or a word that runs inside another step (C005): it does not start its command again, and it prints no
+# Run next of its own; the step that runs it ends the run.
+INSIDE = ("This runs inside the walk's step: do not start its command again, and print no Run next of its own. "
+          "The walk's reply ends the run.")
+
+
 def one_x(old: str, *args: str) -> str:
     """The 2.0 command for a 1.x command (the 1.x skill name, with or without its slash) with its words."""
     key = old if old.startswith("/") else "/" + old
@@ -697,4 +718,11 @@ def words_word(args: list[str]) -> dict:
         row = word(args[1], args[2])
         ending = run_next(row.description, args[1], args[2], *args[3:])
         return {"wrote": False, "command": command(args[1], args[2], *args[3:]), "ending": ending}
-    raise EngineError("Refused: words takes `list`, `card <skill>`, or `run-next <skill> <word> [words]`.")
+    if len(args) >= 3 and args[0] == "engine":
+        # A refused command start is never a reason to stop (C005): the skill file's word and its engine words.
+        row = word(args[1], args[2])
+        line = refused_start(args[1], args[2], *args[3:])
+        return {"wrote": False, "command": command(args[1], args[2], *args[3:]), "skill_file": skill_file(args[1]),
+                "engine": row.engine, "line": line, "text": line + "\n"}
+    raise EngineError("Refused: words takes `list`, `card <skill>`, `run-next <skill> <word> [words]`, or "
+                      "`engine <skill> <word> [words]`.")

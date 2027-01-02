@@ -12,5 +12,6 @@ These rules hold in a project that uses kit 2.0: one with a `{{CONTENT_ROOT}}/` 
 - The visible kit root is `{{CONTENT_ROOT}}/`, with `sot/`, `views/`, `specs/` and `design/` only. Machine state is in `{{PROJECT_DIR}}/`. `python -X utf8 -m crav1_2 lint` flags any other folder.
 - Instructions, skills and specs are kept apart. This rule holds only what every session needs; each skill holds its own playbook; each spec stays in its own folder. Never put a whole spec in always-on instructions: name its folder instead.
 - The running skill's own `SKILL.md`, and the references it names, hold its rules. Follow them.
+- Change a kit file with the host's file edit tool, never with an inline `python -`, `node -e` or heredoc script. Name a local file as a code span, the repo first when there are several; never a link, `file://` or an absolute path. How kit scripts run on every host: `~/{{PROJECT_DIR}}/engine/docs/running-scripts.md`.
 
 The full text, with the detail, is `~/{{PROJECT_DIR}}/engine/docs/standing-rules.md`. The help skill's `ask-kit` word quotes it with its file and line.

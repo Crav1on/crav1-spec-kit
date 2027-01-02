@@ -478,7 +478,7 @@ def change_report(project: Path, state: dict, change: dict, feature: dict | None
 
 
 def _outside_folder(project: Path, raw: str | None, roots: list[Path]) -> Path:
-    import tempfile  # noqa: PLC0415
+    from crav1_2.run_rules import temp_dir  # noqa: PLC0415  the host temp directory, never /tmp (C005)
 
     if raw:
         folder = Path(raw).expanduser()
@@ -488,7 +488,7 @@ def _outside_folder(project: Path, raw: str | None, roots: list[Path]) -> Path:
         from crav1_2.export import downloads_folder  # noqa: PLC0415
 
         downloads = downloads_folder()
-        folder = downloads if downloads.is_dir() else Path(tempfile.gettempdir())
+        folder = downloads if downloads.is_dir() else temp_dir()
     if not folder.is_dir():
         raise EngineError(f"Refused: {raw} is not a folder.")
     for top in {Path(project).resolve(), *(root.resolve() for root in roots)}:

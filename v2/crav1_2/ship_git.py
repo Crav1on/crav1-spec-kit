@@ -87,6 +87,10 @@ def git(root: Path, *args: str, timeout: int = GIT_TIMEOUT, stdin: str | None = 
             raise EngineError(f"Refused: git {arg} never runs here.")
     env = {key: value for key, value in os.environ.items() if not key.startswith(("GIT_AUTHOR_", "GIT_COMMITTER_"))}
     env.update(GIT_TERMINAL_PROMPT="0", GIT_EDITOR="true", GIT_MERGE_AUTOEDIT="no")
+    # A rev:path argument on Git Bash runs with MSYS_NO_PATHCONV=1 (C005, crav1_2/run_rules.py).
+    from crav1_2.run_rules import git_env  # noqa: PLC0415
+
+    env = git_env(list(args), env) or env
     try:
         done = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, encoding="utf-8",
                               errors="replace", input=stdin, stdin=None if stdin is not None else subprocess.DEVNULL,

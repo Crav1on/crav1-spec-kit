@@ -251,8 +251,11 @@ def _repo_pointer(add, fact: str, data: dict, project: Path, match: dict) -> Non
     if not base.is_dir():
         return
     if match.get("commit"):
-        done = subprocess.run(["git", "-C", str(base), "show", f"{match['commit']}:{match['path']}"],
-                              capture_output=True, check=False)
+        from crav1_2.run_rules import git_env  # noqa: PLC0415  MSYS_NO_PATHCONV=1 on Git Bash (C005)
+
+        shown = f"{match['commit']}:{match['path']}"
+        done = subprocess.run(["git", "-C", str(base), "show", shown], capture_output=True, check=False,
+                              env=git_env([shown]))
         if done.returncode != 0:
             add("broken-pointer", f"{fact} passage file is missing at its commit.", data["fact"])
             return

@@ -134,8 +134,19 @@ def flow_next(repo: Path, flow_name: str, slug: str, user: str | None = None) ->
         part = find_part(flow, row["part"])
         out["next"] = _packet(view, flow, part, row, records, slug, reopens.get(part["id"]))
     out["run_next"] = _ending(out, slug)
+    out["if_refused"] = _if_refused(out, slug)
     out["text"] = _text(out, flow)
     return out
+
+
+def _if_refused(out: dict, slug: str) -> str | None:
+    """A refused start of the word the ending names is never a reason to stop (C005): follow its skill file."""
+    gate = next((gate for gate in out["gates"] if gate["runs"]), None)
+    if gate:
+        return wt.refused_start("review", gate["check"], slug)
+    if out["next"] is None:
+        return wt.refused_start("walk", "ready-check", slug)
+    return None
 
 
 def _packet(view, flow: dict, part: dict, row: dict, records: dict, slug: str, finding: dict | None) -> dict:
@@ -151,6 +162,8 @@ def _packet(view, flow: dict, part: dict, row: dict, records: dict, slug: str, f
         "previous_handover": _previous_handover(flow, records, part["id"]),
         "start": f"part-start {flow['id']} {slug} {part['id']}",
         "finish": f"part-finish {flow['id']} {slug} {part['id']} handover-file <path>",
+        # The part runs inside the walk's step (C005): no second start, no Run next of its own.
+        "inside": wt.INSIDE,
     }
     if finding:
         what = view.named(part["writes"][0])
@@ -201,10 +214,13 @@ def _text(out: dict, flow: dict) -> str:
             lines.append(f"- Record the reopen first: `{packet['reopen']}`")
         lines.append(f"- Start: `{packet['start']}`")
         lines.append(f"- Finish: `{packet['finish']}`")
+        lines.append(f"- Inside: {packet['inside']}")
     if out["skipped"]:
         lines.append("")
         lines.append("Untouched, not rerun: " + ", ".join(out["skipped"]) + ".")
     lines += ["", "Source: " + (", ".join(out["read"]) or "no spec files and no event log"), "Wrote nothing.", ""]
+    if out.get("if_refused"):
+        lines += [out["if_refused"], ""]
     lines.append(out["run_next"].rstrip("\n"))
     return "\n".join(lines) + "\n"
 

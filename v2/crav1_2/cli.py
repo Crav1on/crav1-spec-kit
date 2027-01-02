@@ -6,7 +6,7 @@ import json
 import sys
 from pathlib import Path
 
-from crav1_2 import event_types, flows, parts, schema, snapshot, stamp, words
+from crav1_2 import event_types, flows, parts, run_rules, schema, snapshot, stamp, words
 from crav1_2.add_to_sot import add_to_sot, parse_invocation
 from crav1_2.design import design_word
 from crav1_2.ending import _check as check_ending
@@ -162,6 +162,10 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _main(argv: list[str]) -> int:
+    # `--get <field>` prints one field of the answer, JSON or plain text, so nothing is piped (C005).
+    field, argv = run_rules.take_get(argv)
+    _RUN.update(get=field, words=" ".join([run_rules.engine_call("python"),
+                                           *(f'"{arg}"' if " " in arg else arg for arg in argv)]))
     plain, argv = _take_plain(argv)
     if not argv or argv[0] in {"help"}:
         _usage()
@@ -961,7 +965,18 @@ def _write_text(text: str) -> None:
     line, _wrote = _stamp_line()
     if line:
         text = text.rstrip("\n") + "\n\n" + line + "\n"
-    sys.stdout.write(text)
+    sys.stdout.write(_shown_text(None, text))
+
+
+def _shown_text(payload: dict | None, text: str) -> str:
+    """Plain output as printed (C005): ``--get <field>`` prints that one field (``--get text`` all of the text), and
+    without it long output is cut and says how to see the rest."""
+    field = _RUN.get("get")
+    if field == "text":
+        return text
+    if field:
+        return run_rules.pick_output(field, payload, text)
+    return run_rules.cap(text, _RUN.get("words"))
 
 
 def _no_tool_line(payload: dict) -> dict:
@@ -977,7 +992,11 @@ def _no_tool_line(payload: dict) -> dict:
 def _emit(payload: dict, plain: bool = False) -> None:
     payload = _with_stamp(_no_tool_line(payload))
     if plain:
-        sys.stdout.write(_plain_text(payload))
+        sys.stdout.write(_shown_text(payload, _plain_text(payload)))
+        return
+    if _RUN.get("get"):
+        # One field of the JSON answer; a field the answer lacks is looked up in its plain text.
+        sys.stdout.write(run_rules.pick_output(_RUN["get"], payload, _plain_text(payload)))
         return
     sys.stdout.write(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True) + "\n")
 
