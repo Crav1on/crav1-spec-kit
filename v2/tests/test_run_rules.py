@@ -8,6 +8,8 @@ with stand-in commands. Synthetic names only.
 from __future__ import annotations
 
 import os
+import re
+import shlex
 import shutil
 import stat
 import subprocess
@@ -33,6 +35,69 @@ def _probe(works: dict[str, tuple[int | None, str]]):
         return works.get(candidate, (None, ""))
 
     return probe, tried
+
+
+_NAME = r"``?(python3|python|py -3)``?"
+# A written order: two or more interpreter names joined by ", then" (one or two backticks, as in Markdown or a
+# docstring).
+_CHAIN = re.compile(_NAME.replace("(", "(?:", 1) + r"(?:,\s+then\s+" + _NAME.replace("(", "(?:", 1) + r")+")
+
+
+def _pick_order(os_name: str | None) -> tuple[str, ...]:
+    """The order ``run_rules.pick`` really tries, with stand-in interpreters that are all missing."""
+    probe, tried = _probe({})
+    assert run_rules.pick(probe, os_name) is None
+    return tuple(tried)
+
+
+def _written_orders(text: str) -> list[tuple[str, tuple[str, ...]]]:
+    """Each order written in ``text``, with the system the words just before it name: ``nt`` for Windows,
+    ``posix`` for elsewhere (the one named last wins), ``?`` when neither is named."""
+    found = []
+    for match in _CHAIN.finditer(text):
+        before = text[max(0, match.start() - 80):match.start()].lower()
+        windows, elsewhere = before.rfind("windows"), before.rfind("elsewhere")
+        system = "?" if windows == elsewhere == -1 else ("nt" if windows > elsewhere else "posix")
+        found.append((system, tuple(re.findall(_NAME, match.group()))))
+    return found
+
+
+def _order_problems(name: str, text: str, both: bool) -> list[str]:
+    """Where the order written in ``text`` is not the order ``pick`` tries; with ``both``, each system must be
+    written at least once."""
+    actual = {"nt": _pick_order("nt"), "posix": _pick_order("posix")}
+    written = _written_orders(text)
+    problems = [f"{name}: {system} order written as {names}, pick tries {actual.get(system)}"
+                for system, names in written if actual.get(system) != names]
+    if both:
+        problems += [f"{name}: no {system} order written" for system in actual
+                     if system not in {found for found, _names in written}]
+    return problems
+
+
+def _finder_problems(doc: str) -> list[str]:
+    """Where the silent finders on the page try another order than ``pick``: the first list is elsewhere, the
+    ones after it are Windows."""
+    actual = {"nt": _pick_order("nt"), "posix": _pick_order("posix")}
+    problems = []
+    for shell, lists in (("bash", [tuple(shlex.split(found)) for found in re.findall(r"candidates=\(([^)]*)\)", doc)]),
+                         ("powershell", [tuple(re.findall(r'"([^"]+)"', found))
+                                         for found in re.findall(r"\$candidates = @\(([^)]*)\)", doc)])):
+        if len(lists) < 2:
+            problems.append(f"{shell}: finder lists not found")
+            continue
+        if lists[0] != actual["posix"]:
+            problems.append(f"{shell}: elsewhere {lists[0]}, pick tries {actual['posix']}")
+        problems += [f"{shell}: Windows {found}, pick tries {actual['nt']}" for found in lists[1:]
+                     if found != actual["nt"]]
+    return problems
+
+
+def _host_line_problems(line: str, os_name: str | None) -> list[str]:
+    """Where the list-skills interpreter line names another order than ``pick`` tries on that system."""
+    names = tuple(re.findall(r"`(python3|python|py -3)`", line))
+    actual = _pick_order(os_name)
+    return [] if names == actual else [f"list-skills ({os_name}): {names}, pick tries {actual}"]
 
 
 class InterpreterOrder(unittest.TestCase):
@@ -74,7 +139,9 @@ class InterpreterOrder(unittest.TestCase):
 
     def test_the_ready_check_and_the_run_rules_page_state_the_order(self):
         ready = (WALK / "references" / "ready-check.md").read_text(encoding="utf-8")
-        self.assertIn("`python` on Windows and `python3` elsewhere, then the other name, then `py -3`", ready)
+        self.assertIn("On Windows try `python`, then `py -3`, then `python3`. Elsewhere try `python3`, then `python`, "
+                      "then `py -3`; the Store alias", ready)
+        self.assertNotIn("the other name", ready)
         self.assertIn("the Store alias message `Python was not found` means not found, so try the next one", ready)
         doc = DOC.read_text(encoding="utf-8")
         self.assertIn("On Windows the interpreter is `python`, then `py -3`, then `python3`. Elsewhere it is "
@@ -82,6 +149,47 @@ class InterpreterOrder(unittest.TestCase):
         out = help_ask.ask("which python interpreter on windows store alias not found")
         self.assertTrue(any(row["cite"].startswith("docs/running-scripts.md:") for row in out["answers"]),
                         out["answers"])
+
+    def test_the_written_order_is_the_order_pick_tries(self):
+        ready = (WALK / "references" / "ready-check.md").read_text(encoding="utf-8")
+        doc = DOC.read_text(encoding="utf-8")
+        problems = _order_problems("ready-check.md", ready, both=True)
+        problems += _order_problems("docs/running-scripts.md", doc, both=True)
+        problems += _order_problems("run_rules.py docstring", run_rules.__doc__, both=True)
+        problems += _finder_problems(doc)
+        for os_name in ("nt", "posix"):
+            problems += _host_line_problems(run_rules.host_lines(os_name)[0], os_name)
+        text = help_ask.skills_text()["text"]
+        host = [line for line in text.splitlines() if "On this host the interpreter is" in line]
+        self.assertEqual(len(host), 1, text)
+        problems += _host_line_problems(host[0], None)
+        # Any other skill text that writes the order must write the same one.
+        for path in sorted((V2 / "skills").rglob("*.md")):
+            problems += _order_problems(str(path.relative_to(V2)), path.read_text(encoding="utf-8"), both=False)
+        self.assertEqual(problems, [])
+        self.assertIn(("nt", ("python", "py -3", "python3")), _written_orders(ready))
+
+    def test_the_written_order_check_fails_when_either_side_changes(self):
+        ready = (WALK / "references" / "ready-check.md").read_text(encoding="utf-8")
+        doc = DOC.read_text(encoding="utf-8")
+        # pick changes and the words do not.
+        with mock.patch.object(run_rules, "WINDOWS_ORDER", ("python", "python3", "py -3")):
+            self.assertTrue(_order_problems("ready-check.md", ready, both=True))
+            self.assertTrue(_order_problems("docs/running-scripts.md", doc, both=True))
+            self.assertTrue(_order_problems("run_rules.py docstring", run_rules.__doc__, both=True))
+            self.assertTrue(_finder_problems(doc))
+        with mock.patch.object(run_rules, "OTHER_ORDER", ("python", "python3", "py -3")):
+            self.assertTrue(_order_problems("ready-check.md", ready, both=True))
+            self.assertTrue(_finder_problems(doc))
+        # The words change and pick does not.
+        wrong = ("On Windows try `python`, then `python3`, then `py -3`. Elsewhere try `python3`, then `python`, "
+                 "then `py -3`.")
+        self.assertTrue(_order_problems("wrong", wrong, both=True))
+        self.assertTrue(_order_problems("half", "On Windows try `python`, then `py -3`, then `python3`.", both=True))
+        self.assertTrue(_finder_problems(doc.replace('candidates=(python "py -3" python3)',
+                                                     'candidates=(python python3 "py -3")')))
+        self.assertTrue(_host_line_problems("On this host the interpreter is `python`; when it is missing, "
+                                            "`python3`, then `py -3`.", "nt"))
 
 
 class Utf8AndOneInterpreter(unittest.TestCase):

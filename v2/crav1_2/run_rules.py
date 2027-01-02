@@ -3,8 +3,9 @@
 The full text is ``docs/running-scripts.md`` beside the engine, which the help skill's ``ask-kit`` word quotes with its
 file and line. This module holds the parts the engine itself applies:
 
-- the interpreter order: ``python`` on Windows and ``python3`` elsewhere, then the other name, then ``py -3``; the
-  Windows Store alias message ``Python was not found`` means not found (``order``, ``not_found``, ``pick``);
+- the interpreter order: on Windows ``python``, then ``py -3``, then ``python3``; elsewhere ``python3``, then
+  ``python``, then ``py -3``; the Windows Store alias message ``Python was not found`` means not found (``order``,
+  ``not_found``, ``pick``);
 - UTF-8 for every script the engine starts, with the same interpreter as the engine (``script_command``,
   ``script_env``);
 - the silent finders for bash and PowerShell (``BASH_FINDER``, ``POWERSHELL_FINDER``);
