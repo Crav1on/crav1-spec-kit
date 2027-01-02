@@ -75,7 +75,7 @@ class LocalFileNames(unittest.TestCase):
         from crav1_2.errors import EngineError  # noqa: PLC0415
 
         good = ("Run next:\nSee `crav1/specs/orders/spec.md` and `orders-api/src/orders.py`:\n"
-                "`/crav1-2-walk ready-check orders`\nAlso [the guide](https://example.com/a/b).\n")
+                f"`/{names.SKILL_PREFIX}walk ready-check orders`\nAlso [the guide](https://example.com/a/b).\n")
         _check(good)
         self.assertIsNone(local_name_problem(good))
         for bad, why in (("See file:///home/sample/spec.md", "a file:// address"),
@@ -85,7 +85,7 @@ class LocalFileNames(unittest.TestCase):
             with self.subTest(bad=bad):
                 self.assertEqual(local_name_problem(bad), why)
                 with self.assertRaises(EngineError) as caught:
-                    _check("Run next:\n" + bad + "\n`/crav1-2-walk ready-check orders`\n")
+                    _check("Run next:\n" + bad + f"\n`/{names.SKILL_PREFIX}walk ready-check orders`\n")
                 self.assertIn(f"names a local file as {why}", caught.exception.message)
 
     def test_the_rule_says_code_span_repo_first_never_a_link(self):
