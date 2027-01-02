@@ -314,13 +314,31 @@ class SkillText(unittest.TestCase):
         self.assertIn("prints one `Already settled:` line and no card; print it and ask nothing", text)
 
 
-class NoQuestionsTool(unittest.TestCase):
+class NoQuestionsTool(Repo):
     def test_every_printed_card_opens_with_the_no_tool_line(self):
+        import json  # noqa: PLC0415
         from test_cli import run  # noqa: PLC0415  the engine as a script
 
         shown = run(support.V2, "words", "card", "misc", "plain")
         self.assertEqual(shown.returncode, 0, shown.stderr)
         self.assertTrue(shown.stdout.startswith(cards.NO_TOOL_LINE + "\nCard: Which word for "))
+        self.assertEqual(shown.stdout.count(cards.NO_TOOL_LINE), 1)
+        # The JSON output's card_text opens with the same line, from the same string, once.
+        bare = run(self.root, "add-to-sot", stdin="")
+        self.assertEqual(bare.returncode, 0, bare.stderr)
+        card = json.loads(bare.stdout)["card_text"]
+        self.assertTrue(card.startswith(cards.NO_TOOL_LINE + "\nCard: Which word for "), card)
+        self.assertEqual(card.count(cards.NO_TOOL_LINE), 1)
+        batch = run(self.root, "link-to-spec", SLUG, "repo", str(self.root),
+                    stdin=json.dumps(self.finder([self.silent(), self.low("The weekly file can wait.")])))
+        self.assertEqual(batch.returncode, 0, batch.stderr)
+        card = json.loads(batch.stdout)["card_text"]
+        self.assertIn(f"\n{cards.NO_TOOL_LINE}\nCard: Apply all 3 recommendations?\n", card)
+        self.assertEqual(card.count(cards.NO_TOOL_LINE), 1)
+        plain = run(self.root, "link-to-spec", "one-by-one", "repo", str(self.root), "plain", stdin="{}")
+        self.assertEqual(plain.returncode, 0, plain.stderr)
+        self.assertIn(f"\n{cards.NO_TOOL_LINE}\nCard: What should the spec do with this silent gap?\n", plain.stdout)
+        self.assertEqual(plain.stdout.count(cards.NO_TOOL_LINE), 1)
         printed = cards.for_print("Background.\n\nCard: Write it?\n- **Yes**: a b c\n")
         self.assertEqual(printed, f"Background.\n\n{cards.NO_TOOL_LINE}\nCard: Write it?\n- **Yes**: a b c\n")
         self.assertEqual(cards.for_print(printed), printed)  # never twice

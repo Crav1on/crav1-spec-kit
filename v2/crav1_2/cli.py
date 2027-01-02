@@ -964,8 +964,18 @@ def _write_text(text: str) -> None:
     sys.stdout.write(text)
 
 
+def _no_tool_line(payload: dict) -> dict:
+    """The card in the JSON ``card_text`` opens with ``cards.NO_TOOL_LINE`` too, as in plain output (C003)."""
+    card = payload.get("card_text")
+    if not (isinstance(card, str) and card.strip()):
+        return payload
+    from crav1_2.cards import for_print  # noqa: PLC0415
+
+    return {**payload, "card_text": for_print(card)}
+
+
 def _emit(payload: dict, plain: bool = False) -> None:
-    payload = _with_stamp(payload)
+    payload = _with_stamp(_no_tool_line(payload))
     if plain:
         sys.stdout.write(_plain_text(payload))
         return

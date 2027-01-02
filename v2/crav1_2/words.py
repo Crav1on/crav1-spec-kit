@@ -639,8 +639,10 @@ def card_text(name: str) -> str:
     built = rows(name, built_only=True)
     if not built:
         return f"{shown} takes no word. {found.description}\n"
-    # A card the script prints opens with the no-questions-tool line (C003, crav1_2.cards.NO_TOOL_LINE).
-    lines = ["Questions tool not available: reply yes, or type changes.", f"Card: Which word for {shown}?"]
+    # A card the script prints opens with the no-questions-tool line (C003): the one string in crav1_2.cards.
+    from crav1_2.cards import NO_TOOL_LINE  # noqa: PLC0415  only this line; cards imports the table lazily too
+
+    lines = [NO_TOOL_LINE, f"Card: Which word for {shown}?"]
     for row in built:
         options = f" Options: {', '.join(row.options)}." if row.options else ""
         lines.append(f"- `{_usage(row)}`: {row.description}{options}")
