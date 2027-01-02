@@ -37,6 +37,7 @@ import re
 import subprocess
 from pathlib import Path
 
+from crav1_2 import cards
 from crav1_2 import repos as repos_record
 from crav1_2 import view_model as vm
 from crav1_2 import words as wt
@@ -336,7 +337,10 @@ def branch_word(project: Path, slug: str, rest: list[str], name: str | None, yes
         tasks = [task["task"] for task in vm.slice_tasks(state, slice_rec["slice"])
                  if not task.get("removed") and not task.get("done") and task["task"] not in taken]
     appends = ([] if slice_rec else ["slice.created"]) + ["branch.created"]
-    text = (f"Would make {branch} from {start}{' in repo ' + repo_name if repo_name else ''}, switch to it, and "
+    # An obvious default is picked and stated, not asked (C003): the default branch is the base.
+    using = "" if source is not None else cards.default_line(
+        base, "base", f"the default branch of {remote_name}" if remote_name else "the default branch here") + " "
+    text = using + (f"Would make {branch} from {start}{' in repo ' + repo_name if repo_name else ''}, switch to it, and "
             f"append {', then '.join(appends)} (base {base}, {len(tasks)} open task{'s' if len(tasks) != 1 else ''}).")
     if not yes:
         return {"wrote": False, "branch": branch, "base": base, "text": text + " Wrote nothing.\n",
@@ -352,7 +356,7 @@ def branch_word(project: Path, slug: str, rest: list[str], name: str | None, yes
     events.append(event("branch.created", data))
     append_events(project, events)
     return {"wrote": True, "branch": branch, "base": base, "appended": appends,
-            "text": f"Made {branch} from {start} and switched to it. Appended {', '.join(appends)}.\n",
+            "text": using + f"Made {branch} from {start} and switched to it. Appended {', '.join(appends)}.\n",
             "ending": ending("When the work is done, commit the named files:", "commit", slug)}
 
 

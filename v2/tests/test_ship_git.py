@@ -82,6 +82,16 @@ class Inside(ShipCase):
         self.assertIn("detached", self.refused("commit", SLUG, "files", "src/app.py", "message", "M", "yes"))
         self.assertEqual(self.of("commit.created"), [])
 
+    def test_the_base_is_picked_and_stated_not_asked(self):
+        shown = self.ok("ship", "branch", "other-slice")
+        self.assertTrue(shown["text"].startswith("Using main as the base: the default branch of origin. Would make"))
+        self.assertNotIn("Card:", shown["text"])
+        made = self.ok("ship", "branch", "other-slice", "yes")
+        self.assertTrue(made["text"].startswith("Using main as the base: "))
+        self.assertEqual(made["base"], "main")
+        stacked = self.ok("ship", "branch", "stacked-part", "from-branch", f"feat/{SLUG}")
+        self.assertNotIn("Using ", stacked["text"])  # a named branch is not a default
+
     def test_previews_write_nothing(self):
         write(self.code, {"src/app.py": "print('four')\n"})
         before_tree, before_log = tree(self.code), self.log_bytes()

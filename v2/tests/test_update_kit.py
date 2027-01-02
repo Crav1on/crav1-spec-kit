@@ -105,6 +105,34 @@ class UpdateKit(unittest.TestCase):
         self.assertEqual(missing.returncode, 2)
         self.assertIn("no release tag v2.0.0-alpha.99", missing.stderr)
 
+    def test_a_settled_update_is_one_line_and_the_default_is_stated(self):
+        from crav1_2 import cards  # noqa: PLC0415
+
+        # The install record and the pin already say this version: one line, no card, no yes asked (C003).
+        (self.project / names.PROJECT_DIR / "settings.json").write_text(
+            json.dumps({"version_pin": ENGINE}) + "\n", encoding="utf-8")
+        settled = json.loads(engine(self.project, self.home, "update", "kit").stdout)
+        self.assertTrue(settled["settled"])
+        self.assertIn(f"Already settled: kit {ENGINE} is already installed and pinned here (the install record",
+                      settled["text"])
+        self.assertNotIn("Card:", settled["text"])
+        self.assertEqual(settled["ending"], "Run next: nothing needed now.\n")
+        # Another pin: the newest tag is the obvious default, picked and stated, then one outcome card.
+        (self.project / names.PROJECT_DIR / "settings.json").write_text(
+            json.dumps({"version_pin": "2.0.0-alpha.40"}) + "\n", encoding="utf-8")
+        shown = engine(self.project, self.home, "update", "kit", "plain")
+        self.assertEqual(shown.returncode, 0, shown.stderr)
+        self.assertIn(f"Using {ENGINE} as the version: the newest release tag.", shown.stdout)
+        self.assertIn(f"{cards.NO_TOOL_LINE}\nCard: Install kit {ENGINE}?\n", shown.stdout)
+        self.assertEqual(cards.text_problems(shown.stdout), [])
+        named = json.loads(engine(self.project, self.home, "update", "kit", "to-version", ENGINE).stdout)
+        self.assertNotIn("Using ", named["text"])  # a named version is not a default
+        # A flag already on is settled too: one line and no yes.
+        update.flags_word(self.project, "flag-on", ["early-words", "yes"])
+        again = update.flags_word(self.project, "flag-on", ["early-words"])
+        self.assertTrue(again["text"].startswith("Already settled: the flag early-words is already on for you"))
+        self.assertNotIn("ending", again)
+
     def test_mismatch_warns_in_update_kit_and_ready_check(self):
         (self.project / names.PROJECT_DIR / "settings.json").write_text(
             json.dumps({"version_pin": "2.0.0-alpha.40"}) + "\n", encoding="utf-8")

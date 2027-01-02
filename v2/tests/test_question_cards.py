@@ -125,6 +125,25 @@ class SkillText(unittest.TestCase):
                      "closing yes", "one closing yes lists every write", "never asked again", "`Already settled:`",
                      "`change-something <n>`"):
             self.assertIn(part, text)
+        self.assertIn(f"opens with `{cards.NO_TOOL_LINE}`; with a questions tool, ask the card there", text)
+
+    def test_update_kit_names_the_stated_default_and_the_settled_line(self):
+        text = (support.V2 / "skills" / (support._names.SKILL_PREFIX + "misc") / "references"
+                / "update-kit.md").read_text(encoding="utf-8")
+        self.assertIn("states the version it took (`Using <v> as the version`)", text)
+        self.assertIn("prints one `Already settled:` line and no card; print it and ask nothing", text)
+
+
+class NoQuestionsTool(unittest.TestCase):
+    def test_every_printed_card_opens_with_the_no_tool_line(self):
+        from test_cli import run  # noqa: PLC0415  the engine as a script
+
+        shown = run(support.V2, "words", "card", "misc", "plain")
+        self.assertEqual(shown.returncode, 0, shown.stderr)
+        self.assertTrue(shown.stdout.startswith(cards.NO_TOOL_LINE + "\nCard: Which word for "))
+        printed = cards.for_print("Background.\n\nCard: Write it?\n- **Yes**: a b c\n")
+        self.assertEqual(printed, f"Background.\n\n{cards.NO_TOOL_LINE}\nCard: Write it?\n- **Yes**: a b c\n")
+        self.assertEqual(cards.for_print(printed), printed)  # never twice
 
 
 if __name__ == "__main__":

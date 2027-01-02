@@ -1037,7 +1037,10 @@ def _plain_text(payload: dict) -> str:
         parts.append("Wrote nothing.")
     if not parts:
         parts.append("Wrote nothing.")
-    return "\n\n".join(parts) + "\n"
+    # Every card this script prints opens with the no-questions-tool line (C003); with the tool, ask it there.
+    from crav1_2.cards import for_print  # noqa: PLC0415
+
+    return for_print("\n\n".join(parts) + "\n")
 
 
 def _word_list() -> str:
