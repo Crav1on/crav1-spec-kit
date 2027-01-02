@@ -96,7 +96,12 @@ class GitHubInside(ReviewCase):
         before = self.log_bytes()
         out, _ = self.review(["open", "threads"], "fix-plan", "41")
         self.assertEqual(out["question"], "Apply this fix plan?")
-        self.assertTrue(out["text"].rstrip().endswith("Apply this fix plan?"))
+        # The card asks it, once: the text before it does not ask it again (C003).
+        from crav1_2.cli import _plain_text  # noqa: PLC0415  the plain output the engine prints
+
+        self.assertIn("\nCard: Apply this fix plan?\n", "\n" + out["card_text"])
+        self.assertNotIn("Apply this fix plan?", out["text"])
+        self.assertEqual(_plain_text(out).count("Apply this fix plan?"), 1)
         self.assertEqual(out["rows"][0]["kind"], "fix")
         self.assertIn(BRANCH, out["text"])
         self.assertEqual(self.log_bytes(), before)

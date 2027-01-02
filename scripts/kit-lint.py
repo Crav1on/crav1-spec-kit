@@ -1643,10 +1643,70 @@ def test_name_problems(kit):
     return out
 
 
+# 2.0 card wording (C003): every `Card:` block in a 2.0 skill or reference, and the cards the engine prints for
+# link-notes (batch and closing yes), review-pr (the fix plan, with and without a posted promise), fix-bug and
+# update-kit, are checked by the engine's own rules (crav1_2/cards.py, text_problems): no brackets or kit terms in
+# the question, one question, at least two options, Recommended first, no self-correcting or type-elsewhere option,
+# a hint on a typed change, a write that says where it lands, no Recommended option on a "What did" card, no script
+# word in a label, and a card that leads with keeping a promise a posted reply made.
+def _engine_modules(kit, *names_):
+    folder = os.path.join(kit, engine_dir(kit))
+    if not os.path.isfile(os.path.join(folder, "crav1_2", "cards.py")):
+        return None
+    if folder not in sys.path:
+        sys.path.insert(0, folder)
+    import importlib  # noqa: PLC0415
+
+    return [importlib.import_module(f"crav1_2.{name}") for name in names_]
+
+
+def engine_sample_cards(kit):
+    """(where, text) for each card the engine prints that kit-lint checks."""
+    found = _engine_modules(kit, "cards", "review_threads", "build_cause", "update")
+    if found is None:
+        return []
+    cards, threads, cause, update = found
+    items = [{"id": "C-0001", "issue": "Silent gap: the feed moves", "options": ["add-pointer", "skip"],
+              "recommendation": "add-pointer", "why": "F-0001 cited in the note"},
+             {"id": "C-0002", "issue": "2 open questions with a matched answer", "options": ["close-all", "skip"],
+              "recommendation": "close-all", "why": "F-0002 cited in the note"}]
+    rows = [{"thread": "104", "kind": "fix", "why": "open", "place": "src/a.py:3", "text": "Name it."}]
+    promised = [{**rows[0], "promise": "I will rename it."}]
+    return [
+        ("crav1_2/cards.py batch_card", cards.batch_card(items, ["specs/feed/spec.md", "events.jsonl"],
+                                                          one_by_one="shows each card in turn.")),
+        ("crav1_2/cards.py closing_card", cards.closing_card([{"file": "specs/feed/spec.md", "text": "A line."}],
+                                                              change="change-something 1")),
+        ("crav1_2/cards.py format_card", cards.format_card(cards.build_keep_card(["F-0001"]), why="it is quoted",
+                                                           preamble="")),
+        ("crav1_2/review_threads.py plan_card", threads.plan_card(rows, "feat/feed")),
+        ("crav1_2/review_threads.py plan_card, promised", threads.plan_card(promised, "feat/feed")),
+        ("crav1_2/build_cause.py fix_card", cause.fix_card()),
+        ("crav1_2/update.py install_card", update.install_card("2.0.0", True)),
+    ]
+
+
+def card_2_0_problems(kit):
+    """C003: the wording of every 2.0 `Card:` block, in the skills and in the cards the engine prints."""
+    found = _engine_modules(kit, "cards")
+    if found is None:
+        return []
+    cards = found[0]
+    out = []
+    for path in sorted(glob.glob(os.path.join(kit, _engine_rel(kit, "skills/**/*.md")), recursive=True)):
+        with open(path, encoding="utf-8") as handle:
+            text = handle.read()
+        for lineno, why in cards.text_problems(text):
+            out.append(f"{os.path.relpath(path, kit)}:{lineno}: card wording: {why} (crav1_2/cards.py)")
+    for where, text in engine_sample_cards(kit):
+        out += [f"{where}: card wording: {why} (crav1_2/cards.py)" for _lineno, why in cards.text_problems(text)]
+    return out
+
+
 def checks_2_0(kit):
-    """The 2.0 checks: the parity ledger, the names, the content root and the test names."""
+    """The 2.0 checks: the parity ledger, the names, the content root, the test names and the card wording."""
     return [*ledger_problems(kit), *gate_block_problems(kit), *old_name_problems(kit), *content_root_problems(kit),
-            *test_name_problems(kit)]
+            *test_name_problems(kit), *card_2_0_problems(kit)]
 
 
 def main_2_0(kit):

@@ -25,7 +25,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from crav1_2 import names
+from crav1_2 import cards, names
 from crav1_2 import words as wt
 from crav1_2.errors import EngineError
 from crav1_2.version import ENGINE, version_key
@@ -131,6 +131,15 @@ def _source(home: Path, found: dict | None) -> str:
     return source
 
 
+def install_card(target: str, project: bool) -> str:
+    """The update card: what each answer does and where it lands, in outcome words (C003)."""
+    pin = f" and pins this project to it in {names.PROJECT_DIR}/settings.json, not committed" if project else ""
+    return (f"Card: Install kit {target}?\n"
+            f"- **Yes, install at user level (Recommended)** (`yes`): installs kit {target} at user level from its "
+            f"release tag, keeping your vendors{pin}. Why: it is the version named above.\n"
+            "- **Not now** (`not-now`): nothing is installed and nothing is written.")
+
+
 def update_kit(repo: Path, home: Path, words: list[str]) -> dict:
     """``update kit [to-version <v>] [yes]``."""
     from crav1_2 import settings  # noqa: PLC0415
@@ -161,6 +170,17 @@ def update_kit(repo: Path, home: Path, words: list[str]) -> dict:
         lines.append(f"Warning: this project pins kit {pin}; the update installs {target} and moves the pin to it.")
     elif warning:
         lines.append(f"Warning: {warning}.")
+    installed = (found or {}).get("version")
+    if not yes and installed == target and (not project or pin == target):
+        # Never ask what the files settle (C003): the install record and the pin already say this version.
+        where = "the install record" + (f" and version_pin in {names.PROJECT_DIR}/settings.json" if project else "")
+        lines.append(cards.settled_line(f"kit {target} is already installed" + (" and pinned here" if project else ""),
+                                        where))
+        return {"wrote": False, "target": target, "pin": pin, "tags": tags, "settled": True,
+                "text": "\n".join(lines) + "\n", "ending": "Run next: nothing needed now.\n"}
+    if not wanted:
+        # An obvious default is picked and stated, not asked (C003).
+        lines.append(cards.default_line(target, "version", "the newest release tag"))
     if not yes:
         what = (f"Would install kit {target} at user level from the tag {TAG_PREFIX}{target}, keeping the vendors "
                 "you have" + (f", then set version_pin to {target} in {names.PROJECT_DIR}/settings.json (not "
@@ -168,7 +188,7 @@ def update_kit(repo: Path, home: Path, words: list[str]) -> dict:
                 "or pushed. Wrote nothing.")
         ending = ("Run next:\nSay yes to do exactly this; the skill adds yes to the same words:\n"
                   f"`{wt.command('misc', 'update-kit')}" + (f" to-version {wanted}" if wanted else "") + "`\n")
-        return {"wrote": False, "target": target, "pin": pin, "tags": tags, "text": "\n".join(lines + [what]) + "\n",
+        return {"wrote": False, "target": target, "pin": pin, "tags": tags, "text": "\n".join(lines + [what, "", install_card(target, project)]) + "\n",
                 "ending": ending}
     with tempfile.TemporaryDirectory(prefix=names.TEMP_PREFIX + "update-") as scratch:
         kit = fetch(source, target, Path(scratch))
@@ -240,7 +260,10 @@ def flags_word(repo: Path, word: str, words: list[str]) -> dict:
                           "set it.")
     after = sorted(set(on) | {flag}) if word == "flag-on" else sorted(set(on) - {flag})
     if after == sorted(on):
-        return {"wrote": False, "flags": on, "text": f"The flag {flag} is already {word[5:]}. Wrote nothing.\n"}
+        # Never ask what the files settle (C003): one line, and no yes is asked.
+        return {"wrote": False, "flags": on, "settled": True,
+                "text": cards.settled_line(f"the flag {flag} is already {word[5:]} for you",
+                                           f"{names.PROJECT_DIR}/settings.local.json") + " Wrote nothing.\n"}
     if words[1:] != ["yes"]:
         return {"wrote": False, "flags": on,
                 "text": f"Would turn the flag {flag} {word[5:]} for you in {names.PROJECT_DIR}/settings.local.json "

@@ -8,6 +8,8 @@ Each word prints what it would do and writes nothing. Show its `text`. After the
 
 `python -X utf8 -m crav1_2 update kit [to-version <v>]`. The engine lists the `v2.0.0-*` release tags of the kit source the install record names, takes the newest or the version named, and says what it would install. With `yes` it clones that tag into a temporary folder outside every project, reruns its `install.py` at user level with the vendors you have, and writes `version_pin` into `{{PROJECT_DIR}}/settings.json` when run in a project. It is never a branch or an open pull request. It never fetches into, commits or pushes the project; the pin is not committed.
 
+With no `to-version` the engine states the version it took (`Using <v> as the version`). When the install record and the pin already say that version, it prints one `Already settled:` line and no card; print it and ask nothing.
+
 A project pinned to another version than the engine that runs gets one warning line here and in `/crav1-2-walk ready-check`.
 
 ## add-vendor codex, remove-vendor codex

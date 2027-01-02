@@ -176,11 +176,18 @@ class Repo(unittest.TestCase):
         return row
 
     def drive(self, items, words):
+        spec, logged = self.spec_path().read_text(encoding="utf-8"), len(read_events(self.root))
         result = link_to_spec(self.root, [SLUG], self.finder(items))
         for word in words:
             if result.get("ending"):
                 break
             result = link_to_spec(self.root, word.split(), {})
+        if not result.get("ending") and "\nCard: Write these " in result["card_text"]:
+            # Answering from the batch card ends on the closing yes that lists every write (C003); nothing before it.
+            self.assertFalse(result["wrote"])
+            self.assertEqual(self.spec_path().read_text(encoding="utf-8"), spec)
+            self.assertEqual(len(read_events(self.root)), logged)
+            result = link_to_spec(self.root, ["yes"], {})
         return result
 
     def snapshot(self):
@@ -380,7 +387,11 @@ class Ending(Repo):
         step = link_to_spec(self.root, ["add-pointer"], {})
         self.assertIsNone(step["ending"])
         self.assertIn("open questions have answers in the SoT", step["card_text"])
-        done = link_to_spec(self.root, ["skip"], {})
+        closing = link_to_spec(self.root, ["skip"], {})
+        self.assertIsNone(closing["ending"])  # the closing yes comes before the ending (C003)
+        self.assertFalse(closing["wrote"])
+        self.assertIn("\nCard: Write these ", closing["card_text"])
+        done = link_to_spec(self.root, ["yes"], {})
         self.assertTrue(done["ending"].startswith("Run next:"))
         self.assertLessEqual(sum(line.startswith("Also recorded:") for line in done["ending"].splitlines()), 1)
         self.assertFalse(any(line.startswith("Next:") for line in done["ending"].splitlines()))
@@ -407,7 +418,11 @@ class Park(Repo):
         advanced = _fresh(self.root, "resume", "add-pointer")
         self.assertFalse(advanced["wrote"])
         self.assertIn("open questions have answers in the SoT", advanced["card_text"])
-        written = _fresh(self.root, "resume", "skip")
+        closing = _fresh(self.root, "resume", "skip")
+        self.assertFalse(closing["wrote"])  # the closing yes comes first (C003)
+        self.assertIn("\nCard: Write these ", closing["card_text"])
+        self.assertNotIn("crav1-2:item", self.spec_path().read_text(encoding="utf-8"))  # kit-name literal: the stored item mark
+        written = _fresh(self.root, "resume", "yes")
         self.assertTrue(written["wrote"])
         self.assertTrue(written["ending"].startswith("Run next:"))
         self.assertIn("crav1-2:item", self.spec_path().read_text(encoding="utf-8"))  # kit-name literal: the stored item mark

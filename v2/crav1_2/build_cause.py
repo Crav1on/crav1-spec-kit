@@ -174,6 +174,11 @@ def _record_cause(project, state, slice_rec, slug, bug, rec, seen, evidence, cau
     return _card_result(state, slug, nm.find(state, new["data"]["nomination"]), f"Recorded {what}.")
 
 
+def fix_card() -> str:
+    """The fix-bug card in outcome words: each option says what it does; kit-lint checks its wording (C003)."""
+    return "Card: How is it fixed?\n" + "".join(f"- {CARD[word]}\n" for word in FIXES)
+
+
 def _card_result(state: dict, slug: str, rec: dict, lead: str, *, wrote: bool = True) -> dict:
     """The fix card. Reached only with a confirmed cause on record."""
     if not rec.get("cause"):
@@ -182,8 +187,7 @@ def _card_result(state: dict, slug: str, rec: dict, lead: str, *, wrote: bool = 
     lines = [lead, f"Bug: {rec['text']}", f"Cause: {rec['cause']}", f"Evidence: {rec.get('evidence') or 'none'}"]
     if rec.get("fix"):
         lines.append(f"Fix picked: {rec['fix']}")
-    lines.append("Card: How is it fixed?")
-    lines += [f"- {CARD[word]}" for word in FIXES]
+    lines.append(fix_card().rstrip("\n"))
     ending = run_next([("Pick one; full names its regression test:",
                         f'build cause {slug} {handle} full test "<the regression test>"')])
     return {"wrote": wrote, "slug": slug, "nomination": rec["nomination"], "handle": handle, "confirmed": True,
