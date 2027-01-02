@@ -1703,10 +1703,45 @@ def card_2_0_problems(kit):
     return out
 
 
+# C005: the run rules in the 2.0 skill text and engine code. A skill never tells the agent to change a file with an
+# inline script (`python -c`, `python -` with a heredoc, `node -e`, or any heredoc), and neither a skill nor the engine
+# uses /tmp as a portable path: the host temp directory is crav1_2/run_rules.py temp_dir().
+_INLINE_SPAN = re.compile(r"`(?:python3?|py(?: -3)?)(?: -X utf8)? -(?:c\b|(?=[ `]))[^`]*`|`node -e\b[^`]*`")
+_HEREDOC = re.compile(r"<<-?\s*['\"]?[A-Za-z_]+['\"]?")
+_TMP_TEXT = re.compile(r"(?<![\w.~$/-])/tmp(?:/|\b)")
+_TMP_CODE = re.compile(r"""["']/tmp(?:/|["'])""")
+
+
+def run_rule_2_0_problems(kit):
+    """C005: an inline edit script in a 2.0 skill, and /tmp as a path in a 2.0 skill or in engine code."""
+    out = []
+    texts = sorted(glob.glob(os.path.join(kit, _engine_rel(kit, "skills/**/*.md")), recursive=True))
+    texts += sorted(glob.glob(os.path.join(kit, _engine_rel(kit, "agents/**/*.md")), recursive=True))
+    for path in texts:
+        with open(path, encoding="utf-8") as handle:
+            lines = handle.read().splitlines()
+        rel = os.path.relpath(path, kit).replace(os.sep, "/")
+        for lineno, line in enumerate(lines, 1):
+            if _INLINE_SPAN.search(line) or _HEREDOC.search(line):
+                out.append(f"{rel}:{lineno}: an inline script; change a kit file with the host's file edit tool "
+                           "(C005, docs/running-scripts.md)")
+            if _TMP_TEXT.search(line):
+                out.append(f"{rel}:{lineno}: /tmp is not a portable path; use the host temp directory (C005)")
+    for path in sorted(glob.glob(os.path.join(kit, _engine_rel(kit, "crav1_2/**/*.py")), recursive=True)):
+        with open(path, encoding="utf-8") as handle:
+            lines = handle.read().splitlines()
+        rel = os.path.relpath(path, kit).replace(os.sep, "/")
+        for lineno, line in enumerate(lines, 1):
+            if _TMP_CODE.search(line):
+                out.append(f"{rel}:{lineno}: /tmp is not a portable path; use run_rules.temp_dir() (C005)")
+    return out
+
+
 def checks_2_0(kit):
-    """The 2.0 checks: the parity ledger, the names, the content root, the test names and the card wording."""
+    """The 2.0 checks: the parity ledger, the names, the content root, the test names, the card wording and the run
+    rules (inline scripts and /tmp)."""
     return [*ledger_problems(kit), *gate_block_problems(kit), *old_name_problems(kit), *content_root_problems(kit),
-            *test_name_problems(kit), *card_2_0_problems(kit)]
+            *test_name_problems(kit), *card_2_0_problems(kit), *run_rule_2_0_problems(kit)]
 
 
 def main_2_0(kit):

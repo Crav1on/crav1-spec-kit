@@ -35,6 +35,12 @@ Three things steer the agent, and they are not collapsed into one:
 
 Never put a whole spec in always-on instructions. It wastes the context of every session, and the agent treats yesterday's feature as today's law. Name the spec's folder instead, and let the skill that needs it read it.
 
+## Changing kit files and naming local files
+
+Change a kit file with the host's file edit tool. Never change one with an inline script: no `python -`, no `node -e` and no heredoc. The engine writes its own files through its path guard.
+
+Name a local file as a code span, such as `crav1/specs/orders/spec.md`. When the work spans several repos, put the repo first, as in `orders-api/src/orders.py`. Never name a local file as a link, a `file://` address or an absolute path. How kit scripts run on every host, the interpreter, UTF-8, the temp folder and one field of the output: `docs/running-scripts.md`.
+
 ## Shared conventions
 
 The conventions every writing skill shares are carried by `/crav1-2-spec link-notes` (`references/link-notes.md`): the sources a note keeps, the personal-data and secrets check, how a question is asked and answered, how a contradicted line is shown, and the `Used by` mark on a note a spec quotes.

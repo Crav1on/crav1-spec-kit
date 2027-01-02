@@ -8,7 +8,7 @@ A binary with no commit to cite (from outside the repo, or untracked and named i
 
 For what the engine cannot convert, give your own result in `outcomes`, keyed by the scan path. `outcomes` holds only a convert's result:
 
-- **A diagram in an image** that you can view and redraw without loss: Mermaid for flows and sequences, ASCII for small boxes and trees, SVG when layout matters. Write it to a file in the system temp folder, never in the repo, and list every label you read: `{"outcome": "converted", "text_file": "/tmp/.../sketch.mmd", "name": "sketch.mmd", "labels": ["Client", "Gateway"]}`. The engine leaves the file out when a label is missing or an SVG is unsafe.
+- **A diagram in an image** that you can view and redraw without loss: Mermaid for flows and sequences, ASCII for small boxes and trees, SVG when layout matters. Write it to a file in the system temp folder, never in the repo, and list every label you read: `{"outcome": "converted", "text_file": "<system temp folder>/.../sketch.mmd", "name": "sketch.mmd", "labels": ["Client", "Gateway"]}`. The engine leaves the file out when a label is missing or an SVG is unsafe.
 - **A PDF with no PDF tool:** read it, write its text to a temp file, and give it as `converted` the same way. The word-for-word compare is skipped.
 - **A photo or a screen** that would lose part of the picture: `{"outcome": "left-out", "description": "..."}`. The description says what it is. It carries no personal data and no location.
 - **An image you cannot view:** keep the default and tell the user to check it. Never guess at a picture.

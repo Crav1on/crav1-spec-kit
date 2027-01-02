@@ -183,3 +183,26 @@ def _check(text: str) -> None:
             also += 1
     if also > 1:
         raise EngineError("Refused: the ending has more than one Also recorded line.")
+    named = local_name_problem(text)
+    if named:
+        raise EngineError(f"Refused: the ending names a local file as {named}; name it as a code span from the "
+                          "repo, such as `crav1/specs/<slug>/spec.md` (C005).")
+
+
+# A local file is named as a code span from its repo (C005): never a file:// address, a link to a local file, or an
+# absolute path. A slash command (`/crav1-...`) and a web address are not local files.
+_FILE_URL = re.compile(r"file://", re.IGNORECASE)
+_LOCAL_LINK = re.compile(r"\]\((?!https?:|mailto:|#)([^)\s]+)\)")
+_ABSOLUTE = re.compile(r"(?<![\w.~$:/-])(?:/(?!crav1)[\w.@+-]+/[\w.@+/-]*|[A-Za-z]:[\\/][^\s`]*|\\\\[\w.-]+\\[^\s`]*)")
+
+
+def local_name_problem(text: str) -> str | None:
+    """How a text names a local file the wrong way: a ``file://`` address, a link or an absolute path; None when every
+    local file is a code span from its repo."""
+    if _FILE_URL.search(text):
+        return "a file:// address"
+    if _LOCAL_LINK.search(text):
+        return "a link"
+    if _ABSOLUTE.search(text):
+        return "an absolute path"
+    return None

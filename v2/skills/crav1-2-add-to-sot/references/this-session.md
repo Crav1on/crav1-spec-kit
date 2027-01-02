@@ -12,7 +12,7 @@ Set `vendor` to `cursor`, `claude`, or `codex` for the host you are running in. 
   "date": "2026-11-26",
   "vendor": "claude",
   "session_id": "sess-synthetic-1",
-  "home": "/tmp/crav1-2-home",
+  "home": "~",
   "compacted": false,
   "extractor": {
     "passages": [
