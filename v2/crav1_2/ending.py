@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 
 from crav1_2.errors import EngineError
-from crav1_2.names import SPECS_DIR
+from crav1_2.names import CONTENT_ROOT, PROJECT_DIR, SPECS_DIR
 from crav1_2.refs import ref, short
 from crav1_2.schema import SPEC_SLUG
 from crav1_2.words import KIND_WORDS, command, one_x
@@ -190,19 +190,26 @@ def _check(text: str) -> None:
 
 
 # A local file is named as a code span from its repo (C005): never a file:// address, a link to a local file, or an
-# absolute path. A slash command (`/crav1-...`) and a web address are not local files.
+# absolute path to a file in the project's kit folders. A slash command (`/crav1-...`) and a web address are not local
+# files; a file the user named outside every repo (a handover file in the temp folder, a download to import) has no
+# repo to be named from, so its path is shown as given.
 _FILE_URL = re.compile(r"file://", re.IGNORECASE)
 _LOCAL_LINK = re.compile(r"\]\((?!https?:|mailto:|#)([^)\s]+)\)")
 _ABSOLUTE = re.compile(r"(?<![\w.~$:/-])(?:/(?!crav1)[\w.@+-]+/[\w.@+/-]*|[A-Za-z]:[\\/][^\s`]*|\\\\[\w.-]+\\[^\s`]*)")
 
 
+def _in_project(path: str) -> bool:
+    parts = re.split(r"[\\/]+", path)
+    return CONTENT_ROOT in parts[1:] or PROJECT_DIR in parts[1:]
+
+
 def local_name_problem(text: str) -> str | None:
-    """How a text names a local file the wrong way: a ``file://`` address, a link or an absolute path; None when every
-    local file is a code span from its repo."""
+    """How a text names a local file the wrong way: a ``file://`` address, a link, or an absolute path into the
+    project's kit folders; None when every such file is a code span from its repo."""
     if _FILE_URL.search(text):
         return "a file:// address"
     if _LOCAL_LINK.search(text):
         return "a link"
-    if _ABSOLUTE.search(text):
+    if any(_in_project(match.group(0)) for match in _ABSOLUTE.finditer(text)):
         return "an absolute path"
     return None

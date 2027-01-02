@@ -78,10 +78,14 @@ class LocalFileNames(unittest.TestCase):
                 f"`/{names.SKILL_PREFIX}walk ready-check orders`\nAlso [the guide](https://example.com/a/b).\n")
         _check(good)
         self.assertIsNone(local_name_problem(good))
+        # A file the user named outside every repo (a handover file in the temp folder) is shown as given.
+        self.assertIsNone(local_name_problem("`commit <slug> ... handover-file /home/sample/tmp/handover.md`"))
+        specs = names.SPECS_DIR.replace("/", "\\")
         for bad, why in (("See file:///home/sample/spec.md", "a file:// address"),
-                         ("See [the spec](crav1/specs/orders/spec.md)", "a link"),
-                         ("See `/home/sample/work/crav1/specs/orders/spec.md`", "an absolute path"),
-                         ("See C:\\work\\orders\\spec.md", "an absolute path")):
+                         (f"See [the spec]({names.SPECS_DIR}/orders/spec.md)", "a link"),
+                         (f"See `/home/sample/work/{names.SPECS_DIR}/orders/spec.md`", "an absolute path"),
+                         (f"See /home/sample/work/{names.PROJECT_DIR}/events.jsonl", "an absolute path"),
+                         (f"See C:\\work\\{specs}\\orders\\spec.md", "an absolute path")):
             with self.subTest(bad=bad):
                 self.assertEqual(local_name_problem(bad), why)
                 with self.assertRaises(EngineError) as caught:

@@ -65,7 +65,7 @@ function Get-Crav1Python {
 
 Change a kit file with the host's file edit tool. Never change one with an inline script: no `python -`, no `python -c`, no `node -e` and no heredoc. The engine writes its own files through its path guard.
 
-Name a local file as a code span, such as `crav1/specs/orders/spec.md`. When the work spans several repos, put the repo first, as in `orders-api/src/orders.py`. Never name a local file as a link, a `file://` address or an absolute path. An ending the engine prints refuses a `file://` address, a link to a local file and an absolute path.
+Name a local file as a code span, such as `crav1/specs/orders/spec.md`. When the work spans several repos, put the repo first, as in `orders-api/src/orders.py`. Never name a local file as a link, a `file://` address or an absolute path. An ending the engine prints refuses a `file://` address, a link to a local file and an absolute path into the project's kit folders; a file you named outside every repo, such as a handover file in the temp folder, is shown as you gave it.
 
 Do not use `/tmp` as a portable path: on Windows it is not the temp folder. Use the host temp directory (`$TMPDIR`, `$TEMP`, or `[System.IO.Path]::GetTempPath()`), or read the answer from the output and skip the file. The engine's own temp files go to the host temp directory.
 
