@@ -139,10 +139,19 @@ class InterpreterOrder(unittest.TestCase):
 
     def test_the_ready_check_and_the_run_rules_page_state_the_order(self):
         ready = (WALK / "references" / "ready-check.md").read_text(encoding="utf-8")
-        self.assertIn("On Windows try `python`, then `py -3`, then `python3`. Elsewhere try `python3`, then `python`, "
-                      "then `py -3`; the Store alias", ready)
+        # The Store alias rule is its own Windows sentence, right after the Windows order; the order elsewhere
+        # follows it and ends with a period.
+        self.assertIn("On Windows try `python`, then `py -3`, then `python3`. On Windows, the Store alias message "
+                      "`Python was not found` means not found, so try the next one. Elsewhere try `python3`, then "
+                      "`python`, then `py -3`. Set", ready)
         self.assertNotIn("the other name", ready)
-        self.assertIn("the Store alias message `Python was not found` means not found, so try the next one", ready)
+        self.assertNotIn("`py -3`; the Store alias", ready)
+        sentences = re.split(r"(?<=\.)\s+", ready)
+        alias = [s for s in sentences if "Store alias" in s]
+        self.assertEqual(alias, ["On Windows, the Store alias message `Python was not found` means not found, so "
+                                 "try the next one."])
+        self.assertTrue(sentences[sentences.index(alias[0]) - 1].endswith(
+            "On Windows try `python`, then `py -3`, then `python3`."))
         doc = DOC.read_text(encoding="utf-8")
         self.assertIn("On Windows the interpreter is `python`, then `py -3`, then `python3`. Elsewhere it is "
                       "`python3`, then `python`, then `py -3`.", doc)

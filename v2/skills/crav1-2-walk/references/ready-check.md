@@ -32,7 +32,7 @@ With no slug, pass the spec the user `@`-mentions as it is (`@crav1/specs/<slug>
 
 ## Run
 
-Run `python -X utf8 -m crav1_2 ready-check <slug> plain`, adding `user <name>` when the invocation has it. `python` is the interpreter the run rules pick. On Windows try `python`, then `py -3`, then `python3`. Elsewhere try `python3`, then `python`, then `py -3`; the Store alias message `Python was not found` means not found, so try the next one. Set `PYTHONUTF8=1` as well as `-X utf8`, and use that same interpreter for every kit script in the run (`docs/running-scripts.md`). `PYTHONPATH` is `~/{{PROJECT_DIR}}/engine`, or `v2` in this kit repo. The project is the working directory. Add `repo <path>` only when it is somewhere else.
+Run `python -X utf8 -m crav1_2 ready-check <slug> plain`, adding `user <name>` when the invocation has it. `python` is the interpreter the run rules pick. On Windows try `python`, then `py -3`, then `python3`. On Windows, the Store alias message `Python was not found` means not found, so try the next one. Elsewhere try `python3`, then `python`, then `py -3`. Set `PYTHONUTF8=1` as well as `-X utf8`, and use that same interpreter for every kit script in the run (`docs/running-scripts.md`). `PYTHONPATH` is `~/{{PROJECT_DIR}}/engine`, or `v2` in this kit repo. The project is the working directory. Add `repo <path>` only when it is somewhere else.
 
 Do not pipe or redirect the engine output (`| head`, `| python -c`, `>`). Read it directly.
 
