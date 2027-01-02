@@ -83,6 +83,6 @@ Plain output over 400 lines is cut. The cut line says how many lines were cut an
 
 ## Another skill's command
 
-A `Run next:` line names command words, and every command word runs through its engine words. A host that refuses to start a command because it is command-only is never a reason to stop: follow the skill file instead, and run the engine words its word names, `python -X utf8 -m crav1_2 <engine words>`. `list-skills` names each word's skill and engine words.
+A `Run next:` line names command words, and every command word runs through its engine words. A host that refuses to start a command because it is command-only is never a reason to stop: follow the skill file instead, the word's section in that skill's `SKILL.md`, and run the engine words it names. `python -X utf8 -m crav1_2 words engine <skill> <word>` prints the skill file and the engine words of one command word, and the walk's next part names them for the step it ends on.
 
-A part that runs inside a walk step does not start its command again, and prints no `Run next:` of its own: the walk's reply ends the run. The walk's packet for the part says so.
+A part that runs inside a walk step does not start its command again, and prints no `Run next:` of its own: the walk's reply ends the run. The walk's packet for the part says so on its `Inside:` line.
