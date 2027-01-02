@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 from pathlib import Path
 
+from crav1_2 import cards as shared_cards
 from crav1_2.cards import card_problems
 from crav1_2.ending import render_covered, render_held, render_settled
 from crav1_2.errors import EngineError
@@ -34,7 +35,7 @@ from crav1_2.measure import judgment_of, measured
 from crav1_2 import words as wt  # the words table (2.0.0-alpha.27)
 from crav1_2.names import PROJECT_DIR, SOT_DIR, SPECS_DIR
 from crav1_2.refs import Names, code_of, names_for, short
-from crav1_2.repo import append_events, read_events, rebuild_views, require_init
+from crav1_2.repo import EVENTS, append_events, by_user, git_user, read_events, rebuild_views, require_init
 from crav1_2.schema import (
     HYPHEN_WORD,
     NOTE_ID,
@@ -58,7 +59,11 @@ _ANSWERS = {
     "skip", "close-all", "pick-some", "accept-all", "change-some",
     "add-pointer", "open-question", "leave-out", "prefer-source",
     "keep-spec", "ask-owner", "use-proposed",
+    # The batch card and the closing yes (C003): one prompt for the cards that remain, one yes for every write.
+    "apply-all", "one-by-one", "not-now", "yes", "change-something",
 }
+_BATCH = ("apply-all", "one-by-one", "not-now")
+_CLOSING = ("yes", "change-something", "not-now")
 _WRITE = {"add-pointer", "prefer-source", "use-proposed"}
 _ASK = {"open-question", "ask-owner"}
 _LEAVE = {"leave-out", "keep-spec", "skip"}
@@ -150,7 +155,7 @@ def parse_invocation(words: list[str]) -> Invocation:
         raise EngineError("Refused: resume and park are different steps.")
     if inv.dry_run and inv.answer:
         raise EngineError("Refused: dry-run writes nothing and takes no card word.")
-    if inv.picks and inv.answer not in {"pick-some", "change-some"}:
+    if inv.picks and inv.answer not in {"pick-some", "change-some", "change-something"}:
         raise EngineError("Refused: a number needs pick-some or change-some.")
     # No slug is the sort (2.0.0-alpha.31): the finder proposes the spec for each item among the 2.0 specs.
     return inv
@@ -179,6 +184,9 @@ def _link(repo: Path, inv: Invocation, payload: dict) -> dict:
         done = _finalize(repo, _shell(repo, plan, parked=False), [])
         if not plan.get("unsorted"):
             done["ending"] = render_covered()
+        if plan.get("settled"):
+            done["settled"] = list(plan["settled"])
+            done["text"] = "\n".join(plan["settled"]) + "\n"
         return done
     session = _save(repo, plan, parked=inv.park, previous=None)
     if inv.answer:
@@ -384,6 +392,10 @@ def _build_plan(repo: Path, inv: Invocation, payload: dict) -> dict:
             continue
         gaps.append(_gap_from(raw, cite, ids, target, known_tasks[target]))
     gaps = [gap for gap in gaps if not gap.get("covered")]
+    # Never ask again what an answer on record already settles (C003): one line each, and no card.
+    answered = _on_record(events, git_user(repo))
+    settled = [_settled(gap, answered[_gap_key(gap)]) for gap in gaps if _gap_key(gap) in answered]
+    gaps = [gap for gap in gaps if _gap_key(gap) not in answered]
     for gap in gaps:
         _check_target(repo, state, gap)
     slices = {slug: vm.slices_by_slug(state)[slug]["slice"] for slug in slugs}
@@ -418,7 +430,40 @@ def _build_plan(repo: Path, inv: Invocation, payload: dict) -> dict:
         "held": held,
         "unsorted": unsorted,
         "reserved": sorted(ids.taken),
+        "settled": settled,
     }
+
+
+def _gap_key(gap: dict) -> tuple:
+    return (gap["spec"], gap["kind"], tuple(sorted(gap["facts"])))
+
+
+def _on_record(events: list[dict], user: str | None) -> dict[tuple, dict]:
+    """The gaps this user already answered: (spec, kind, facts) to the latest decision on record (C003).
+
+    Only the events written for this user count (``for``); another person's answer is not theirs."""
+    gap_of, asked, found = {}, {}, {}
+    for event in events:
+        data = event.get("data") or {}
+        if event.get("type") == "gap.found":
+            gap_of[data["gap"]] = data
+        elif event.get("type") == "card.asked":
+            asked[data["card"]] = data.get("gap")
+    for event in by_user(events, user):
+        data = event.get("data") or {}
+        if event.get("type") != "decision.recorded":
+            continue
+        gap = gap_of.get(asked.get(data.get("card")))
+        if gap is None or not data.get("facts"):
+            continue
+        key = (gap["spec"], gap["kind"], tuple(sorted(data["facts"])))
+        found[key] = {"chosen": data["chosen"], "at": str(event.get("at") or "")[:10], "for": event.get("for")}
+    return found
+
+
+def _settled(gap: dict, answer: dict) -> str:
+    return shared_cards.settled_line(f"the {gap['kind']} gap \"{gap['text']}\" was answered {answer['chosen']} on "
+                                     f"{answer['at']}", f"your answer in {EVENTS}")
 
 
 def _read_pairs(state: dict) -> set[tuple[str, str]]:
@@ -930,20 +975,99 @@ def _save(repo: Path, plan: dict, *, parked: bool, previous: dict | None) -> dic
     return body
 
 
+def _batch_open(payload: dict) -> bool:
+    """Two or more cards remain and the user has not asked to go one by one: they share one batch card."""
+    return len(payload["plan"]["cards"]) - payload["cursor"] >= 2 and not payload.get("one_by_one")
+
+
+def _issue(plan: dict, card: dict) -> str:
+    if card["role"] == "gap":
+        gap = next(row for row in plan["gaps"] if row["gap"] == card["gap"])
+        return f"{gap['kind'].capitalize()} gap: {gap['text']}"
+    if card["role"] == "assumptions":
+        return f"{len(card['gap_ids'])} low-impact gaps as assumptions"
+    if card["role"] == "answers":
+        return f"{len(plan['answers'])} open questions with a matched answer"
+    return f"Sort {len(card['gap_ids'])} lines onto the specs"
+
+
+def _where(plan: dict, file: str) -> str:
+    """The full path of a write: the answers card names only its status page."""
+    return f"{SPECS_DIR}/{plan['spec']}/{file}" if "/" not in file and plan.get("spec") else file
+
+
+def _batch_text(plan: dict, cursor: int) -> str:
+    """The one prompt for the cards that remain (C003): the findings table, one bullet each, the card, On yes."""
+    items, destinations = [], []
+    for card in plan["cards"][cursor:]:
+        body = card["card"]
+        recommended = body.get("recommended")
+        words = [option["word"] for option in body["options"]]
+        items.append({
+            "id": card["card_id"],
+            "issue": _issue(plan, card),
+            "options": words + ([] if "skip" in words else ["skip"]),
+            "recommendation": recommended or "skip, no cited passage backs a recommendation",
+            "why": f"{', '.join(body['facts'])} cited in the note" if recommended else body["missing_fact"],
+        })
+        if recommended:
+            destinations += [_where(plan, row["file"]) for row in card["proposed"]]
+    text = shared_cards.batch_card(items, destinations + [EVENTS],
+                                   one_by_one="shows each card in turn, then one closing yes lists every write.")
+    return shared_cards.checked(text)
+
+
+def _pending(plan: dict, choices: list[dict]) -> list[dict]:
+    """What the closing yes writes: each answered card's lines, and the answers in the log."""
+    rows = []
+    gaps = {gap["gap"]: gap for gap in plan["gaps"]}
+    for choice in choices:
+        card, word, picks = plan["cards"][choice["index"]], choice["word"], choice["picks"]
+        if word == "skip":
+            continue
+        if card["role"] == "gap":
+            previews = _preview_lines(gaps[card["gap"]], word)
+        elif card["role"] in {"assumptions", "sort", "answers"}:
+            every = list(card["proposed"])
+            all_word = {"assumptions": "accept-all", "sort": "accept-all", "answers": "close-all"}[card["role"]]
+            previews = every if word == all_word else [every[n - 1] for n in picks if 1 <= n <= len(every)]
+        else:
+            previews = []
+        rows += [{"file": _where(plan, row["file"]), "text": f"{row.get('section') or ''}: {row['text']}".lstrip(": ")}
+                 for row in previews]
+    rows.append({"file": EVENTS, "text": f"{len(choices)} answers, as events"})
+    return rows
+
+
+def _closing_text(plan: dict, choices: list[dict]) -> str:
+    text = shared_cards.closing_card(_pending(plan, choices),
+                                     change="change-something 2 answers the second card again")
+    return shared_cards.checked(text)
+
+
 def _show(session: dict) -> dict:
     plan = session["payload"]["plan"]
     cursor = session["payload"]["cursor"]
-    card = plan["cards"][cursor]
+    card = plan["cards"][min(cursor, len(plan["cards"]) - 1)]
     parked = session["id"] if session["status"] == "parked" else None
+    if session["payload"].get("closing"):
+        text = _closing_text(plan, session["payload"]["choices"])
+    elif _batch_open(session["payload"]):
+        text = _batch_text(plan, cursor)
+    else:
+        text = card["card_text"]
+    if plan.get("settled"):
+        text = "\n".join(plan["settled"]) + "\n\n" + text
     return {
         "wrote": False,
         "dry_run": False,
         "needs_finder": False,
         "spec": plan["spec"],
         "ending": None,
-        "card_text": card["card_text"],
-        "cards": [card["card_text"]],
+        "card_text": text,
+        "cards": [text],
         "proposed_items": card["proposed"],
+        "settled": list(plan.get("settled") or []),
         "parked": parked,
         "session": session["id"],
         "events": [],
@@ -954,18 +1078,70 @@ def _apply(repo: Path, session: dict, inv: Invocation) -> dict:
     payload = session["payload"]
     plan = payload["plan"]
     cursor = payload["cursor"]
+    if payload.get("closing"):
+        return _closing_answer(repo, session, inv)
     if cursor >= len(plan["cards"]):
         return _finalize(repo, session, payload["choices"])
+    if inv.answer in _BATCH and _batch_open(payload):
+        return _batch_answer(repo, session, inv)
     card = plan["cards"][cursor]
     _check_answer(card, inv)
     payload["choices"].append({"index": cursor, "word": inv.answer, "picks": list(inv.picks)})
     payload["cursor"] = cursor + 1
+    if payload["cursor"] >= len(plan["cards"]) and payload.get("one_by_one"):
+        # One by one ends on the closing yes that lists every write (C003); nothing is written before it.
+        payload["closing"] = True
     status = session["status"]
     saved = write_session(
         repo, session["id"], status, step="card", at=plan["at"], payload=payload,
     )
-    if payload["cursor"] >= len(plan["cards"]):
+    if payload["cursor"] >= len(plan["cards"]) and not payload.get("closing"):
         return _finalize(repo, saved, payload["choices"])
+    return _show(saved)
+
+
+def _park(repo: Path, session: dict, payload: dict) -> dict:
+    saved = write_session(repo, session["id"], "parked", step="card", at=payload["plan"]["at"], payload=payload)
+    return _show(saved)
+
+
+def _batch_answer(repo: Path, session: dict, inv: Invocation) -> dict:
+    """The batch card's answer: apply-all is the one closing yes; one-by-one shows each card; not-now parks."""
+    payload = session["payload"]
+    plan = payload["plan"]
+    if inv.picks:
+        raise EngineError(f"Refused: {inv.answer} takes no numbers.")
+    if inv.answer == "not-now":
+        return _park(repo, session, payload)
+    if inv.answer == "one-by-one":
+        payload["one_by_one"] = True
+        saved = write_session(repo, session["id"], session["status"], step="card", at=plan["at"], payload=payload)
+        return _show(saved)
+    for index in range(payload["cursor"], len(plan["cards"])):
+        payload["choices"].append({"index": index, "word": plan["cards"][index]["card"].get("recommended") or "skip",
+                                   "picks": []})
+    payload["cursor"] = len(plan["cards"])
+    saved = write_session(repo, session["id"], session["status"], step="card", at=plan["at"], payload=payload)
+    return _finalize(repo, saved, payload["choices"])
+
+
+def _closing_answer(repo: Path, session: dict, inv: Invocation) -> dict:
+    """The closing yes: yes writes everything listed; change-something N answers card N again; not-now parks."""
+    payload = session["payload"]
+    plan = payload["plan"]
+    if inv.answer not in _CLOSING:
+        raise EngineError(f"Refused: {inv.answer} is not an option on this card. Words: {', '.join(_CLOSING)}.")
+    if inv.answer == "not-now":
+        return _park(repo, session, payload)
+    if inv.answer == "yes":
+        return _finalize(repo, session, payload["choices"])
+    if len(inv.picks) != 1 or not 1 <= inv.picks[0] <= len(plan["cards"]):
+        raise EngineError(f"Refused: change-something takes the number of one card, 1 to {len(plan['cards'])}.")
+    again = inv.picks[0] - 1
+    payload["choices"] = [choice for choice in payload["choices"] if choice["index"] < again]
+    payload["cursor"] = again
+    payload["closing"] = False
+    saved = write_session(repo, session["id"], session["status"], step="card", at=plan["at"], payload=payload)
     return _show(saved)
 
 

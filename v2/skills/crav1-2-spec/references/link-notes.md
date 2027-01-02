@@ -25,7 +25,7 @@ Take a word that is already in the invocation. Do not ask which word it was.
 | `resume` | carry on a parked run from its session file |
 | `park` | stop and keep that run for resume |
 
-Card words: `skip`, `close-all`, `pick-some`, `accept-all`, `change-some`, `add-pointer`, `open-question`, `leave-out`, `prefer-source`, `keep-spec`, `ask-owner`, `use-proposed`. With `resume`, `park` or a card word, go to Cards; otherwise Read.
+Card words: `skip`, `close-all`, `pick-some`, `accept-all`, `change-some`, `add-pointer`, `open-question`, `leave-out`, `prefer-source`, `keep-spec`, `ask-owner`, `use-proposed`, and on the batch and closing cards `apply-all`, `one-by-one`, `not-now`, `yes`, `change-something`. With `resume`, `park` or a card word, go to Cards; otherwise Read.
 
 ## Engine
 
@@ -54,8 +54,12 @@ A card is on screen, or the user said `park` or `resume`. Send the word back wit
 | Assumptions | `accept-all`, `change-some`, `skip` |
 | Answers | `close-all`, `pick-some`, `skip` |
 | Sort (no slug) | `accept-all`, `pick-some`, `skip` |
+| Batch (two or more cards left) | `apply-all`, `one-by-one`, `not-now`; a word of the first card still answers that card |
+| Closing yes (after one by one) | `yes`, `change-something <n>`, `not-now` |
 
 A high-impact gap is its own card; low-impact gaps that do not say MUST share one assumption card. Open questions with a matched passage share one card. In the sort, one card covers every item. A recommendation is present only when a fact is cited; otherwise the card names the missing fact and who could give it.
+
+The questions that remain are one prompt: with two or more cards left, the engine prints one batch card, its findings table (Id, Issue, Options, Recommendation) and its `On yes:` line first. `apply-all` is the one closing yes and writes every recommendation. `one-by-one` shows each card, then one closing yes lists every write; nothing is written before it. A gap you already answered is never asked again: the engine prints one `Already settled:` line instead. Print the card text as it is.
 
 `open-question` and `ask-owner` open a question on the status page. `close-all` and `pick-some` close the questions in the log with the cited fact. An item no spec fits is left for `new-spec` and is never written into a spec.
 

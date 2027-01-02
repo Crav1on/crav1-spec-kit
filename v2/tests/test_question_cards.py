@@ -1,0 +1,131 @@
+"""Few questions, on plain cards with one closing yes (C003), through the real link-notes flow and the card rules.
+
+The remaining questions share one batch card: its findings table and its `On yes:` line come first, and one yes
+writes everything. Going one by one ends on one closing yes that lists every write. A gap this user already
+answered is not asked again; another person's answer does not count. Synthetic data only.
+"""
+
+from __future__ import annotations
+
+import subprocess
+import unittest
+
+import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
+from crav1_2 import cards
+from crav1_2.errors import EngineError
+from crav1_2.link_to_spec import link_to_spec
+from crav1_2.repo import read_events
+from test_link import NOTE, OUTBOUND, SLUG, Repo
+
+TABLE = "| Id | Issue | Options | Recommendation |"
+
+
+class Batch(Repo):
+    def items(self):
+        return [self.silent(), self.low("The weekly file can wait.")]
+
+    def test_one_prompt_with_the_findings_table_and_on_yes_then_one_yes_writes_all(self):
+        opened = link_to_spec(self.root, [SLUG], self.finder(self.items()))
+        text = opened["card_text"]
+        self.assertFalse(opened["wrote"])
+        self.assertEqual(len(opened["cards"]), 1)  # one prompt, not one card per turn
+        self.assertIn(TABLE, text)
+        self.assertIn("Card: Apply all 3 recommendations?", text)
+        lines = text.splitlines()
+        card = lines.index("Card: Apply all 3 recommendations?")
+        self.assertLess(lines.index(TABLE), card)  # the table comes before the card
+        self.assertTrue(lines[card + 1].startswith("On yes: Silent gap: "))
+        self.assertIn(": add-pointer", lines[card + 1])
+        self.assertIn(": accept-all", lines[card + 1])
+        self.assertIn(": close-all", lines[card + 1])
+        self.assertTrue(lines[card + 2].startswith(f"- **Yes, write to `{support.SPECS}/{SLUG}/spec.md`"))
+        self.assertIn("(Recommended)", lines[card + 2])
+        self.assertIn("**Not now**", text)
+        self.assertEqual(cards.text_problems(text), [])
+        self.assertNotIn(OUTBOUND, self.spec_path().read_text(encoding="utf-8"))
+        done = link_to_spec(self.root, ["apply-all"], {})
+        self.assertTrue(done["wrote"])
+        self.assertIn(OUTBOUND, self.spec_path().read_text(encoding="utf-8"))
+        chosen = sorted(event["data"]["chosen"] for event in read_events(self.root)
+                        if event["type"] == "decision.recorded")
+        self.assertIn("add-pointer", chosen)
+        self.assertTrue(all(rec["status"] == "answered" for rec in self.questions().values()))
+
+    def test_one_by_one_ends_on_one_closing_yes_that_lists_every_write(self):
+        link_to_spec(self.root, [SLUG], self.finder(self.items()))
+        first = link_to_spec(self.root, ["one-by-one"], {})
+        self.assertIn("Card: What should the spec do with this silent gap?", first["card_text"])
+        self.assertNotIn(TABLE, first["card_text"])
+        link_to_spec(self.root, ["add-pointer"], {})
+        link_to_spec(self.root, ["accept-all"], {})
+        closing = link_to_spec(self.root, ["close-all"], {})
+        self.assertFalse(closing["wrote"])
+        text = closing["card_text"]
+        self.assertIn("Card: Write these", text)
+        self.assertIn(f"`{support.SPECS}/{SLUG}/spec.md`: Constraints: {OUTBOUND}", text)
+        self.assertIn("**Change something** (`change-something`)", text)
+        self.assertIn(cards.CHANGE_HINT, text)  # the typed change carries its hint on that option
+        self.assertIn("**Not now** (`not-now`)", text)
+        self.assertEqual(cards.text_problems(text), [])
+        self.assertNotIn(OUTBOUND, self.spec_path().read_text(encoding="utf-8"))  # nothing before the yes
+        again = link_to_spec(self.root, ["change-something", "1"], {})
+        self.assertIn("Card: What should the spec do with this silent gap?", again["card_text"])
+        link_to_spec(self.root, ["leave-out"], {})
+        link_to_spec(self.root, ["accept-all"], {})
+        closing = link_to_spec(self.root, ["close-all"], {})
+        self.assertNotIn(OUTBOUND, closing["card_text"])  # the changed answer writes no line
+        parked = link_to_spec(self.root, ["not-now"], {})
+        self.assertTrue(parked["parked"])
+        self.assertNotIn(OUTBOUND, self.spec_path().read_text(encoding="utf-8"))
+        with self.assertRaises(EngineError):
+            link_to_spec(self.root, ["add-pointer"], {})
+        done = link_to_spec(self.root, ["resume", "yes"], {})
+        self.assertTrue(done["wrote"])
+        chosen = [event["data"]["chosen"] for event in read_events(self.root) if event["type"] == "decision.recorded"]
+        self.assertIn("leave-out", chosen)
+        self.assertNotIn("add-pointer", chosen)
+
+    def test_a_single_card_is_not_batched_and_batch_words_need_a_batch(self):
+        opened = link_to_spec(self.root, [SLUG], self.finder([self.silent(holds=[])]))
+        self.assertIn(TABLE, opened["card_text"])  # a gap and the answers: two cards, one batch
+        link_to_spec(self.root, ["one-by-one"], {})
+        last = link_to_spec(self.root, ["add-pointer"], {})
+        self.assertNotIn(TABLE, last["card_text"])
+        with self.assertRaises(EngineError):
+            link_to_spec(self.root, ["apply-all"], {})
+
+
+class NoReAsk(Repo):
+    def test_an_answer_on_record_is_not_asked_again_and_only_counts_for_its_user(self):
+        link_to_spec(self.root, [SLUG], self.finder([self.silent()]))
+        for word in ("one-by-one", "leave-out", "skip", "yes"):
+            out = link_to_spec(self.root, [word], {})
+        self.assertTrue(out["wrote"])
+        again = link_to_spec(self.root, [SLUG, f"note-{NOTE}"], self.finder([self.silent()]))
+        text = again["card_text"]
+        self.assertEqual(len(again["settled"]), 1)
+        self.assertTrue(text.startswith("Already settled: the silent gap"))
+        self.assertIn("was answered leave-out on", text)
+        self.assertNotIn("What should the spec do with this silent gap?", text)
+        self.assertNotIn("Silent gap:", text)
+        link_to_spec(self.root, ["skip"], {})
+        # A yes on record counts for the user who gave it: another person is asked.
+        subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
+        subprocess.run(["git", "config", "user.name", "person C"], cwd=self.root, check=True)
+        other = link_to_spec(self.root, [SLUG, f"note-{NOTE}"], self.finder([self.silent()]))
+        self.assertEqual(other["settled"], [])
+        self.assertIn("Silent gap:", other["card_text"])
+
+
+class SkillText(unittest.TestCase):
+    def test_link_notes_names_the_batch_card_the_closing_yes_and_no_re_ask(self):
+        text = (support.V2 / "skills" / (support._names.SKILL_PREFIX + "spec") / "references"
+                / "link-notes.md").read_text(encoding="utf-8")
+        for part in ("findings table (Id, Issue, Options, Recommendation)", "`On yes:` line", "`apply-all` is the one "
+                     "closing yes", "one closing yes lists every write", "never asked again", "`Already settled:`",
+                     "`change-something <n>`"):
+            self.assertIn(part, text)
+
+
+if __name__ == "__main__":
+    unittest.main()
