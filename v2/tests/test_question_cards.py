@@ -10,6 +10,7 @@ from __future__ import annotations
 import subprocess
 import unittest
 
+import samples
 import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
 from crav1_2 import cards
 from crav1_2.errors import EngineError
@@ -112,7 +113,7 @@ class NoReAsk(Repo):
         link_to_spec(self.root, ["skip"], {})
         # A yes on record counts for the user who gave it: another person is asked.
         subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
-        subprocess.run(["git", "config", "user.name", "person C"], cwd=self.root, check=True)
+        subprocess.run(["git", "config", "user.name", samples.ORG], cwd=self.root, check=True)
         other = link_to_spec(self.root, [SLUG, f"note-{NOTE}"], self.finder([self.silent()]))
         self.assertEqual(other["settled"], [])
         self.assertIn("Silent gap:", other["card_text"])
