@@ -87,6 +87,49 @@ class Batch(Repo):
         self.assertIn("leave-out", chosen)
         self.assertNotIn("add-pointer", chosen)
 
+    def test_the_first_cards_own_word_on_the_batch_card_ends_on_the_closing_yes(self):
+        from crav1_2.link_to_spec import EVENTS  # noqa: PLC0415
+
+        opened = link_to_spec(self.root, [SLUG], self.finder(self.items()))
+        self.assertIn(TABLE, opened["card_text"])
+        spec, logged = self.spec_path().read_text(encoding="utf-8"), len(read_events(self.root))
+        for word in ("add-pointer", "accept-all", "close-all"):  # add-pointer is the first card's own word
+            shown = link_to_spec(self.root, [word], {})
+            self.assertFalse(shown["wrote"])
+            self.assertNotIn(TABLE, shown["card_text"])  # card by card from here
+            self.assertEqual(self.spec_path().read_text(encoding="utf-8"), spec)  # nothing before the closing yes
+            self.assertEqual(len(read_events(self.root)), logged)
+        text = shown["card_text"]
+        self.assertIn("Card: Write these 5 changes?", text)
+        where = f"{support.SPECS}/{SLUG}"
+        for row in (f"1. `{where}/spec.md`: Constraints: {OUTBOUND}",
+                    f"2. `{where}/spec.md`: Constraints: The weekly file can wait.",
+                    f"3. `{where}/status.md`: Answered questions: ", f"4. `{where}/status.md`: Answered questions: ",
+                    f"5. `{EVENTS}`: 3 answers, as events"):
+            self.assertIn("\n" + row, text)
+        self.assertIn("**Change something** (`change-something`)", text)
+        self.assertIn("**Not now** (`not-now`)", text)
+        self.assertEqual(cards.text_problems(text), [])
+        # Changing an answer goes back to that card and ends on the closing yes again, still writing nothing.
+        again = link_to_spec(self.root, ["change-something", "2"], {})
+        self.assertIn("Card: These low-impact gaps can be recorded as assumptions.", again["card_text"])
+        link_to_spec(self.root, ["skip"], {})
+        closing = link_to_spec(self.root, ["close-all"], {})
+        self.assertFalse(closing["wrote"])
+        self.assertIn("Card: Write these 4 changes?", closing["card_text"])
+        self.assertNotIn("The weekly file can wait.", closing["card_text"])
+        self.assertEqual(self.spec_path().read_text(encoding="utf-8"), spec)
+        self.assertEqual(len(read_events(self.root)), logged)
+        done = link_to_spec(self.root, ["yes"], {})
+        self.assertTrue(done["wrote"])
+        after = self.spec_path().read_text(encoding="utf-8")
+        self.assertIn(OUTBOUND, after)
+        self.assertNotIn("The weekly file can wait.", after)
+        self.assertTrue(all(rec["status"] == "answered" for rec in self.questions().values()))
+        chosen = sorted(event["data"]["chosen"] for event in read_events(self.root)
+                        if event["type"] == "decision.recorded")
+        self.assertIn("add-pointer", chosen)
+
     def test_a_single_card_is_not_batched_and_batch_words_need_a_batch(self):
         opened = link_to_spec(self.root, [SLUG], self.finder([self.silent(holds=[])]))
         self.assertIn(TABLE, opened["card_text"])  # a gap and the answers: two cards, one batch

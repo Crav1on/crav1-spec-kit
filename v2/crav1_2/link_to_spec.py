@@ -1086,6 +1086,9 @@ def _apply(repo: Path, session: dict, inv: Invocation) -> dict:
         return _batch_answer(repo, session, inv)
     card = plan["cards"][cursor]
     _check_answer(card, inv)
+    if _batch_open(payload):
+        # The first card's own word on the batch card goes card by card, so it ends on the closing yes too (C003).
+        payload["one_by_one"] = True
     payload["choices"].append({"index": cursor, "word": inv.answer, "picks": list(inv.picks)})
     payload["cursor"] = cursor + 1
     if payload["cursor"] >= len(plan["cards"]) and payload.get("one_by_one"):
