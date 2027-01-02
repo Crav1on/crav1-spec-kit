@@ -162,6 +162,10 @@ BAD_CARDS = """# A skill with broken cards
 Card: Write the notes (all of them)?
 - **Yes (Recommended)**: writes every note now.
 
+Card: Keep the payload as it is?
+- **Keep it (Recommended)**: keeps the lines as they are now.
+- **Drop it**: drops the lines from this run.
+
 Card: Which one? Or both?
 - **First**: keeps the first note only.
 - **Second (Recommended)**: keeps the second note only.
@@ -213,7 +217,7 @@ class KitLint(unittest.TestCase):
         skill.parent.mkdir(parents=True)
         skill.write_text(BAD_CARDS, encoding="utf-8")
         found = "\n".join(lint.card_2_0_problems(str(kit)))
-        for why in ("the question has brackets", "the card has one option", "two questions on one card",
+        for why in ("the question has brackets", "the question uses the kit term `payload`", "the card has one option", "two questions on one card",
                     "option `Second (Recommended)` is Recommended but not first",
                     "option `Yes, save it (Recommended)` writes or posts but does not say where it lands",
                     "option `No rows (Recommended)` is Recommended on a question about what you saw",
