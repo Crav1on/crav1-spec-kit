@@ -29,6 +29,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from crav1_2 import cards as shared_cards
 from crav1_2 import host_read
 from crav1_2 import review as rv
 from crav1_2 import ship_git as sg
@@ -39,6 +40,8 @@ MODES = ("as-reviewer", "as-author")
 STATUS_ORDER = ("waiting on", "needs", "open", "agreed", "done", "declined")
 _SHA = re.compile(r"^[0-9a-f]{40}$")
 AROUND = 2
+# A posted reply that promises a change (C003): the fix plan card leads with keeping it.
+PROMISE = re.compile(r"(?i)\b(?:I will|I'll|we will|we'll|will (?:fix|add|change|update|rename|remove|handle|do))\b")
 
 
 def recorded_reviews(project: Path, number: int, repo_name: str | None) -> list[dict]:
@@ -299,11 +302,24 @@ def threads_word(project: Path, number: int, name: str | None, rest: list[str]) 
 KINDS = ("fix", "decision", "pushback", "skip")
 
 
-def plan_rows(rows: list[dict]) -> list[dict]:
-    """One row per thread waiting on the author, fix first, then decision, then skip."""
+def promises(recorded: dict, me: str | None) -> dict[str, str]:
+    """The replies you recorded as posted that promise a change, by thread. Only your own login counts."""
+    return {thread: rec["reply"] for thread, rec in recorded.items()
+            if me and rec.get("login") == me and rec.get("reply") and PROMISE.search(rec["reply"])}
+
+
+def plan_rows(rows: list[dict], promised: dict[str, str] | None = None) -> list[dict]:
+    """One row per thread waiting on the author, fix first, then decision, then skip.
+
+    A thread whose posted reply promised a change is a fix row that comes first, whatever the host says (C003)."""
     out = []
+    promised = promised or {}
     for row in rows:
         status = row["status"]
+        if str(row["id"]) in promised:
+            out.append({"thread": row["id"], "kind": "fix", "why": "your posted reply promised it",
+                        "place": _place(row), "text": row["first_line"], "promise": promised[str(row["id"])]})
+            continue
         if status.startswith("needs"):
             kind, why = "decision", "a question: it is an open question, and no spec is edited"
         elif status.startswith("waiting on") and status != "waiting on the reviewer" or status == "open":
@@ -316,7 +332,26 @@ def plan_rows(rows: list[dict]) -> list[dict]:
             continue
         out.append({"thread": row["id"], "kind": kind, "why": why, "place": _place(row),
                     "text": row["first_line"]})
-    return sorted(out, key=lambda item: KINDS.index(item["kind"]))
+    return sorted(out, key=lambda item: (not item.get("promise"), KINDS.index(item["kind"])))
+
+
+def plan_card(rows: list[dict], branch: str | None) -> str:
+    """The fix plan card in outcome words; a promise a posted reply made is kept first (C003)."""
+    where = branch or "the head branch"
+    kept = [row for row in rows if row.get("promise")]
+    lines = [f"Promised: {row['promise']} (thread {row['thread']})" for row in kept]
+    if kept:
+        which = f"thread {kept[0]['thread']}" if len(kept) == 1 else f"the {len(kept)} promised threads"
+        first = (f"- **Keep the promise: fix {which} on {where} (Recommended)** (`yes`): one commit on {where} per fix "
+                 "row, the promised ones first; you post the replies in the threads. Why: your posted reply said so.")
+    else:
+        first = (f"- **Yes, fix on {where} (Recommended)** (`yes`): one commit on {where} per fix row; you post the "
+                 "replies in the threads. Why: each row waits on you.")
+    lines += ["Card: Apply this fix plan?", first,
+              "- **Change something** (`change-something`): nothing is committed yet and the rows are shown again. "
+              f"{shared_cards.CHANGE_HINT} thread 104 pushback",
+              f"- **Not now** (`not-now`): nothing is committed on {where} and nothing is posted."]
+    return shared_cards.checked("\n".join(lines) + "\n")
 
 
 def fix_plan_word(project: Path, number: int, name: str | None, rest: list[str]) -> dict:
@@ -326,10 +361,11 @@ def fix_plan_word(project: Path, number: int, name: str | None, rest: list[str])
     if found["read"]["read"] != "ok":
         raise EngineError(f"Refused: the threads could not be read: {found['read']['reason']}. No fix plan is made "
                           "from a guess.")
-    rows = plan_rows(found["rows"])
+    rows = plan_rows(found["rows"], promises(found["recorded"], found["me"]))
     branch = ctx["pr"].get("branch")
     lines = [rv._head_line(ctx), f"Fix plan ({len(rows)} row{'s' if len(rows) != 1 else ''}):"]
-    lines += [f"- {item['kind']}: {item['place']}: {item['text']} ({item['why']})" for item in rows] or \
+    lines += [f"- {item['kind']}: {item['place']}: {item['text']} ({item['why']})"
+              + (f" Promised: {item['promise']}" if item.get("promise") else "") for item in rows] or \
         ["- nothing waits on the author"]
     lines += [f"Fixes are ordinary commits on {branch} (`commit`), one per fixed thread, a test when one was "
               "asked, never on a base branch. A fix reply names its commit; a pushback reply names none; a decision "
@@ -337,7 +373,7 @@ def fix_plan_word(project: Path, number: int, name: str | None, rest: list[str])
               "never recorded as a review: `review thread <pr> <thread> reply \"<text>\"` records it on the thread. "
               "`review nominate <pr>` puts the fix rows in the fix queue for fix-item.", "Apply this fix plan?"]
     return {"wrote": False, "number": number, "rows": rows, "question": "Apply this fix plan?",
-            "text": "\n".join(lines) + "\n",
+            "text": "\n".join(lines) + "\n", "card_text": plan_card(rows, branch),
             "ending": rv.ending("Say which rows to change, then apply the plan one thread at a time:", "fix", number,
                                 ctx["repo"])}
 

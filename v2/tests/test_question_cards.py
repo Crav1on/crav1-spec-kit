@@ -14,8 +14,9 @@ import support  # noqa: F401  puts v2/ on sys.path before crav1_2 imports
 from crav1_2 import cards
 from crav1_2.errors import EngineError
 from crav1_2.link_to_spec import link_to_spec
-from crav1_2.repo import read_events
+from crav1_2.repo import append_events, read_events
 from test_link import NOTE, OUTBOUND, SLUG, Repo
+from test_review import ReviewCase
 
 TABLE = "| Id | Issue | Options | Recommendation |"
 
@@ -117,6 +118,131 @@ class NoReAsk(Repo):
         self.assertIn("Silent gap:", other["card_text"])
 
 
+class PromiseCard(ReviewCase):
+    """review-pr: a reply you posted that promised a change makes the fix plan card lead with keeping it."""
+
+    def setUp(self):
+        super().setUp()
+        from crav1_2 import ship_git  # noqa: PLC0415
+        from crav1_2.ids import new_id  # noqa: PLC0415
+
+        append_events(self.project, [ship_git.event("pr.opened", {
+            "pr": new_id("pr"), "number": 41, "branch": self.branch_id, "into": "main"})])
+
+    def plan(self, login: str):
+        from unittest import mock  # noqa: PLC0415
+        from crav1_2 import host_read  # noqa: PLC0415
+
+        with mock.patch.object(host_read, "signed_in", return_value=login):
+            return self.review(["open", "threads"], "fix-plan", "41")[0]
+
+    def test_the_fix_plan_card_keeps_a_posted_promise_first(self):
+        from unittest import mock  # noqa: PLC0415
+        from crav1_2 import host_read  # noqa: PLC0415
+
+        plain = self.plan("person-a")
+        self.assertIn("Card: Apply this fix plan?\n- **Yes, fix on ", plain["card_text"])
+        self.assertNotIn("Promised:", plain["card_text"])
+        self.assertEqual(cards.text_problems(plain["card_text"]), [])
+        thread = str(plain["rows"][-1]["thread"])
+        with mock.patch.object(host_read, "signed_in", return_value="person-a"):
+            self.review(["open", "threads"], "thread", "41", thread, "reply", "I will fix the heading.", "yes")
+        kept = self.plan("person-a")
+        text = kept["card_text"]
+        self.assertTrue(text.startswith(f"Promised: I will fix the heading. (thread {thread})\nCard: "))
+        self.assertIn(f"- **Keep the promise: fix thread {thread} on ", text)
+        self.assertEqual(str(kept["rows"][0]["thread"]), thread)  # the promised row comes first
+        self.assertEqual(cards.text_problems(text), [])
+        # The promise is the posted reply of the signed-in user only; another login's reply is not theirs.
+        self.assertNotIn("Promised:", self.plan("person-b")["card_text"])
+
+
+BAD_CARDS = """# A skill with broken cards
+
+Card: Write the notes (all of them)?
+- **Yes (Recommended)**: writes every note now.
+
+Card: Which one? Or both?
+- **First**: keeps the first note only.
+- **Second (Recommended)**: keeps the second note only.
+
+Card: Save this note?
+- **Yes, save it (Recommended)**: saves the note and moves on.
+- **Not now**: nothing is written at all.
+
+Card: What did the check show just now?
+- **No rows (Recommended)**: the step is shown again with what to do.
+- **Rows**: the step goes on to the next one.
+
+Promised: I will rename it.
+Card: Apply the fixes?
+- **Skip the thread (Recommended)**: leaves the thread as it is on feat/x.
+- **Not now**: nothing is written at all.
+
+Card: Go on with the build?
+- **Follow the plan (Recommended)**: builds the next task on feat/x now.
+- **Edits**: type your changes under Other to change the task.
+- **Change it**: type your changes to the task list first.
+- **Later**: stops here, no: on the next run it asks again.
+"""
+
+
+class KitLint(unittest.TestCase):
+    """kit-lint checks every 2.0 Card: block: the skills' and the cards the engine prints (C003)."""
+
+    @staticmethod
+    def lint():
+        import importlib.util  # noqa: PLC0415
+
+        spec = importlib.util.spec_from_file_location("kit_lint_for_cards", support.REPO / "scripts" / "kit-lint.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    def test_the_kit_passes_and_a_broken_card_fails(self):
+        import shutil  # noqa: PLC0415
+
+        lint = self.lint()
+        self.assertEqual(lint.card_2_0_problems(str(support.REPO)), [])
+        self.assertGreaterEqual(len(lint.engine_sample_cards(str(support.REPO))), 7)
+        kit = support.temp_dir()
+        self.addCleanup(lambda: support.remove(kit))
+        engine = kit if support.SWAPPED else kit / support.KIT_V2
+        shutil.copytree(support.V2 / "crav1_2", engine / "crav1_2", ignore=shutil.ignore_patterns("__pycache__"))
+        skill = engine / "skills" / "sample" / "SKILL.md"
+        skill.parent.mkdir(parents=True)
+        skill.write_text(BAD_CARDS, encoding="utf-8")
+        found = "\n".join(lint.card_2_0_problems(str(kit)))
+        for why in ("the question has brackets", "the card has one option", "two questions on one card",
+                    "option `Second (Recommended)` is Recommended but not first",
+                    "option `Yes, save it (Recommended)` writes or posts but does not say where it lands",
+                    "option `No rows (Recommended)` is Recommended on a question about what you saw",
+                    "a posted reply made a promise, but the card does not lead with keeping it",
+                    "option `Skip the thread (Recommended)` drops a promise a posted reply made",
+                    "option `Follow the plan (Recommended)` uses the script word",
+                    "option `Edits` only tells you to type or edit elsewhere",
+                    "option `Change it` takes typed changes but carries no hint",
+                    "option `Later` corrects itself mid-sentence"):
+            self.assertIn(why, found)
+
+    def test_a_card_the_engine_prints_is_checked_too(self):
+        from unittest import mock  # noqa: PLC0415
+        from crav1_2 import update  # noqa: PLC0415
+
+        lint = self.lint()
+        with mock.patch.object(update, "install_card", return_value="Card: Install the kit?\n- **Yes**: installs "
+                               "the kit for you now.\n"):
+            found = lint.card_2_0_problems(str(support.REPO))
+        self.assertTrue(any(line.startswith("crav1_2/update.py install_card: card wording: the card has one option")
+                            for line in found), found)
+
+    def test_a_kept_promise_passes(self):
+        text = ("Promised: I will rename it. (thread 104)\nCard: Apply this fix plan?\n"
+                "- **Keep the promise: fix thread 104 on feat/x (Recommended)** (`yes`): one commit on feat/x. Why: "
+                "you said so.\n- **Not now** (`not-now`): nothing is committed on feat/x.\n")
+        self.assertEqual(cards.text_problems(text), [])
+
+
 class SkillText(unittest.TestCase):
     def test_link_notes_names_the_batch_card_the_closing_yes_and_no_re_ask(self):
         text = (support.V2 / "skills" / (support._names.SKILL_PREFIX + "spec") / "references"
@@ -126,6 +252,12 @@ class SkillText(unittest.TestCase):
                      "`change-something <n>`"):
             self.assertIn(part, text)
         self.assertIn(f"opens with `{cards.NO_TOOL_LINE}`; with a questions tool, ask the card there", text)
+
+    def test_review_pr_names_the_promise_card(self):
+        text = (support.V2 / "skills" / (support._names.SKILL_PREFIX + "review-pr") / "references"
+                / "answer-threads.md").read_text(encoding="utf-8")
+        self.assertIn("when a reply you posted promised a change, that row comes first and the card leads with "
+                      "keeping the promise", text)
 
     def test_update_kit_names_the_stated_default_and_the_settled_line(self):
         text = (support.V2 / "skills" / (support._names.SKILL_PREFIX + "misc") / "references"

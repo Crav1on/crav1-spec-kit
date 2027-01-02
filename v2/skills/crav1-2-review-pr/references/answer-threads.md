@@ -2,7 +2,7 @@
 
 You are the pull request's author, working the threads waiting on you.
 
-1. `review fix-plan <pr>`: one row per thread waiting on the author, each **fix**, **skip**, **pushback** or **decision**, with a why. Show the rows and ask "Apply this fix plan?" The user may change any row; nothing is applied before the answer.
+1. `review fix-plan <pr>`: one row per thread waiting on the author, each **fix**, **skip**, **pushback** or **decision**, with a why. Show the rows and ask "Apply this fix plan?" with the engine's `card_text`; when a reply you posted promised a change, that row comes first and the card leads with keeping the promise. The user may change any row; nothing is applied before the answer.
 2. `review nominate <pr>`: each **fix** row goes into the fix queue for `fix-item` (one nomination per thread, kind thread). Show what it would nominate; it writes after the same yes.
 3. Then one thread at a time, in the plan's order:
    - **fix**: the smallest change that answers the thread, and a test when the thread asked for one, one commit per thread on the pull request's head branch. Never on a base branch. `fix-item` builds it from the queue. When the user asks to fix it here and now, commit it with `commit <slug> files <path>... message "<text>"` (preview, then the yes). Draft the reply in first person, naming the commit.
